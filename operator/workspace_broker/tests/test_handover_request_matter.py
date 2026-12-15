@@ -1,0 +1,171 @@
+"""A firm job request handed to the workspace knows its matter's delivered documents, keeps the revision its lane
+found, and takes a second email on the same work onto its open row (handover_return ``_delivered_files``,
+job_intake ``Handed.found`` and ``attach``). Every value is invented.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+
+import pytest
+
+from workspace_broker import handover, handover_return, job_intake
+
+MATTER = "0d0d0d0d-2222-4333-8444-555555555555"
+OTHER = "0e0e0e0e-2222-4333-8444-555555555555"
+GATEWAY = 4242
+PRIOR = "01JABCDEFGHJKMNPQRSTVWXYZ0"
+
+
+#: Each email's thread as the mailbox would say it (every other email: the one thread "conv-1").
+THREADS: dict[str, str] = {}
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+    THREADS.clear()
+    monkeypatch.setattr(job_intake, "_threads", lambda _b: lambda ref: frozenset({THREADS.get(ref, "conv-1")}))
+    return str(tmp_path / "audit.db")
+
+
+def _ask(db: str, ref: str, *, matter: str = MATTER, klass: str = "memo", found: dict | None = None) -> dict:
+    """A gateway's drafting submit whose lane passed every check (it reached its write)."""
+    envelope = {
+        "request_ref": ref,
+        "requested_by": "paralegal@firm.example",
+        "request_text": f"Invented words of {ref}.",
+        "matter": {"id": matter, "number": "2026-0099"},
+        "document_class": klass,
+    }
+
+    def lane(_b, _act, _req, _pid, _uid):
+        job_intake.at_create(None, found)
+        return {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
+
+    broker = type("B", (), {"audit_db_path": db, "gateway_pid": GATEWAY})()
+    return job_intake.straight_to_workspace(lane)(broker, "drafting_job_submit", {"envelope": envelope}, GATEWAY, 1000)
+
+
+def _rows(db: str) -> list[dict]:
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    try:
+        return [dict(r) for r in conn.execute("SELECT * FROM smd_owed ORDER BY created_at")]
+    finally:
+        conn.close()
+
+
+def _owed(db: str, ref: str) -> str:
+    return next(r["id"] for r in _rows(db) if r["request_ref"] == ref)
+
+
+def _file(fid: str, sha: str) -> list[dict]:
+    return [{"file_id": fid, "name": "Invented Memo.docx", "bytes": 700, "sha256": sha}]
+
+
+def test_a_second_revision_of_a_document_a_hand_over_delivered_finds_its_handed_file(db) -> None:
+    """FALSIFIER: read only the stopped job's files (revise_of/job_id) and every request row's ``delivered`` is
+    empty, so a revision's new version fails the filing check (file_not_handed_over)."""
+    assert _ask(db, "<req-A1@firm.example>")["handed_to_workspace"] is True
+    first = _owed(db, "<req-A1@firm.example>")
+    assert handover_return.read_row(db, first)["delivered"] == []
+    handover_return.deliver(db, None, first, "new_document", _file("F-1", "a" * 64), [])
+
+    _ask(db, "<req-A2@firm.example>")
+    second = _owed(db, "<req-A2@firm.example>")
+    (handed,) = handover_return.read_row(db, second)["delivered"]
+    assert handed["file_id"] == "F-1" and handed["sha256"] == "a" * 64
+    handover_return.deliver(db, None, second, "revision", _file("F-1", "b" * 64), [])
+
+    _ask(db, "<req-A3@firm.example>")
+    third = _owed(db, "<req-A3@firm.example>")
+    (handed,) = handover_return.read_row(db, third)["delivered"]
+    assert handed["file_id"] == "F-1" and handed["sha256"] == "b" * 64  # the newest version stands for it
+
+
+def test_another_matters_or_classs_delivery_is_never_handed(db) -> None:
+    _ask(db, "<req-B1@firm.example>", matter=OTHER)
+    handover_return.deliver(db, None, _owed(db, "<req-B1@firm.example>"), "new_document", _file("F-7", "c" * 64), [])
+    _ask(db, "<req-B2@firm.example>", klass="mediation_brief")
+    handover_return.deliver(db, None, _owed(db, "<req-B2@firm.example>"), "new_document", _file("F-8", "d" * 64), [])
+    _ask(db, "<req-B3@firm.example>")
+    assert handover_return.read_row(db, _owed(db, "<req-B3@firm.example>"))["delivered"] == []
+
+
+def test_the_revision_its_lane_found_is_kept_on_the_row(db) -> None:
+    _ask(db, "<req-C1@firm.example>", found={"revise_of": PRIOR, "folder_id": "never-kept"})
+    (row,) = _rows(db)
+    kept = json.loads(row["envelope_json"])
+    assert kept["revise_of"] == PRIOR and "folder_id" not in kept
+
+
+def test_a_second_email_on_the_same_work_joins_the_open_row(db) -> None:
+    """FALSIFIER: drop ``attach`` from ``hand`` and the second email opens a second row: two jobs on one
+    request, two replies."""
+    _ask(db, "<req-D1@firm.example>")
+    assert _ask(db, "<req-D2@firm.example>")["handed_to_workspace"] is True
+    (row,) = _rows(db)
+    also = json.loads(row["envelope_json"])[job_intake.ALSO]
+    assert [a["request_ref"] for a in also] == ["<req-D2@firm.example>"]
+    assert also[0]["request_text"] == "Invented words of <req-D2@firm.example>."
+    _ask(db, "<req-D2@firm.example>")  # the same email again changes nothing
+    (row,) = _rows(db)
+    assert len(json.loads(row["envelope_json"])[job_intake.ALSO]) == 1
+
+
+def test_a_different_class_or_matter_or_a_closed_row_opens_its_own(db) -> None:
+    _ask(db, "<req-E1@firm.example>")
+    _ask(db, "<req-E2@firm.example>", klass="mediation_brief")
+    _ask(db, "<req-E3@firm.example>", matter=OTHER)
+    assert len(_rows(db)) == 3
+    handover_return.deliver(db, None, _owed(db, "<req-E1@firm.example>"), "new_document", _file("F-2", "e" * 64), [])
+    _ask(db, "<req-E4@firm.example>")
+    assert len(_rows(db)) == 4  # the first row is closed: a later email is a new request
+
+
+def test_an_email_after_the_row_is_claimed_opens_its_own(db) -> None:
+    """FALSIFIER: attach to a claimed row and the email is added after the work read the row: never read, never
+    answered."""
+    _ask(db, "<req-G1@firm.example>")
+    handover_return.read_row(db, _owed(db, "<req-G1@firm.example>"))  # the workspace's claim: the work has begun
+    _ask(db, "<req-G2@firm.example>")
+    rows = _rows(db)
+    assert len(rows) == 2 and job_intake.ALSO not in json.loads(rows[0]["envelope_json"])
+
+
+def test_an_email_in_another_thread_opens_its_own(db) -> None:
+    THREADS["<req-H2@firm.example>"] = "conv-2"
+    _ask(db, "<req-H1@firm.example>")
+    _ask(db, "<req-H2@firm.example>")
+    assert len(_rows(db)) == 2
+
+
+def test_without_the_mailbox_to_compare_threads_each_email_opens_its_own(db, monkeypatch) -> None:
+    monkeypatch.setattr(job_intake, "_threads", lambda _b: None)
+    _ask(db, "<req-J1@firm.example>")
+    _ask(db, "<req-J2@firm.example>")
+    assert len(_rows(db)) == 2
+
+
+def test_the_matter_id_the_lanes_check_took_is_kept_when_the_turn_gave_only_a_number(db) -> None:
+    """FALSIFIER: keep only the turn's envelope and a request whose lane resolved the matter reaches the workspace
+    as having no matter id: nothing pulled, nothing prepared."""
+    envelope = {"request_ref": "<req-K1@firm.example>", "matter_id": "2026-0099", "request_text": "Invented."}
+
+    def lane(_b, _act, _req, _pid, _uid):
+        job_intake.at_create(None, {"matter_id": MATTER})
+        return {"ok": True}
+
+    broker = type("B", (), {"audit_db_path": db, "gateway_pid": GATEWAY})()
+    job_intake.straight_to_workspace(lane)(broker, "medchron_job_submit", {"envelope": envelope}, GATEWAY, 1000)
+    (row,) = _rows(db)
+    assert json.loads(row["envelope_json"])["matter"] == {"id": MATTER, "number": "2026-0099"}
+    assert handover_return.read_row(db, row["id"])["matter_id"] == MATTER
+
+
+def test_a_matter_id_of_no_known_shape_is_never_kept(db) -> None:
+    _ask(db, "<req-L1@firm.example>", found={"matter_id": "../../etc"})
+    (row,) = _rows(db)
+    assert json.loads(row["envelope_json"])["matter"]["id"] == MATTER  # the turn's own id stands

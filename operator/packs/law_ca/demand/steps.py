@@ -29,6 +29,9 @@ from packs.law_ca.discovery.briefs import READING
 from records_contract import wall
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
+#: A demand's variants, each its own library slot ``demand_letter.<variant>`` (job.py ``_slot``).
+VARIANTS = ("pre_suit", "litigation")
+
 LAYOUT = "demand_layout"
 #: The lay-out's version this kind reads (jobs/demand/workspace_layout.py VERSION).
 VERSION = 1
@@ -71,7 +74,7 @@ def layout_step(ctx: Ctx) -> Outcome:
         path = "coverage"
     elif "demand" in wants:
         path = "demand"
-        if laid.get("variant") not in ("pre_suit", "litigation") or not laid.get("signer"):
+        if laid.get("variant") not in VARIANTS or not laid.get("signer"):
             return NeedHelp(LAYOUT_UNUSABLE, tried="the lay-out decided no variant or signer for a demand")
     else:
         path = "gap_only"

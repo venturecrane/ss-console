@@ -60,8 +60,7 @@ from ..matter import pull as matter_pull
 from .base import StageRun, read_json, read_jsonl
 from .update_base import update_dir
 
-IN_TOKENS_PER_PAGE = 1900
-OUT_TOKENS_PER_PAGE = 800
+IN_TOKENS_PER_PAGE, OUT_TOKENS_PER_PAGE = budget.IN_TOKENS_PER_PAGE, budget.OUT_TOKENS_PER_PAGE  # one home: budget.py
 EXTS = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"}
 REFRESH = "billing_refresh.json"
 #: ``update_billing_docs`` holds: another client's folder on the matter, and no client named for it
@@ -170,11 +169,7 @@ def rate_for(cfg: Any) -> float | None:
     for path in (os.environ.get(budget.PRICING_ENV), budget.PRICING_DEFAULT, str(tree)):
         try:
             if path and Path(path).is_file():
-                r = budget.Pricing.load(Path(path)).rate_for(model)
-                cents = (
-                    IN_TOKENS_PER_PAGE * r.input_per_million_cents + OUT_TOKENS_PER_PAGE * r.output_per_million_cents
-                )
-                return cents / 1e8
+                return budget.page_usd(budget.Pricing.load(Path(path)).rate_for(model))
         except (OSError, ValueError, KeyError, budget.BudgetError):
             continue
     return None

@@ -464,42 +464,15 @@ class Doorway:
         if self.before_batch is not None:
             self.before_batch(stage, len(items), batch_chars(items))
         by_id = {it.custom_id: it for it in items}
-        need = self._round(
-            stage,
-            items,
-            by_id,
-            summary,
-            on_result,
-            retry=False,
-            model=model,
-            max_tokens=max_tokens,
-            batch_dir=batch_dir,
-            system=system,
-            effort=effort,
-            cache_blocks=cache_blocks,
-            tools=tools,
-            tool_choice=tool_choice,
-            thinking=thinking,
-        )
+        shape: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "batch_dir": batch_dir, "system": system,
+                                 "effort": effort, "cache_blocks": cache_blocks, "tools": tools,
+                                 "tool_choice": tool_choice, "thinking": thinking}  # fmt: skip
+        need = self._round(stage, items, by_id, summary, on_result, retry=False, **shape)
         if need:
             self.log(f"  batch: retrying {len(need)} item(s) once")
-            again = self._round(
-                stage,
-                [by_id[c] for c in need],
-                by_id,
-                summary,
-                on_result,
-                retry=True,
-                model=model,
-                max_tokens=max_tokens,
-                batch_dir=batch_dir,
-                system=system,
-                effort=effort,
-                cache_blocks=cache_blocks,
-                tools=tools,
-                tool_choice=tool_choice,
-                thinking=thinking,
-            )
+            if self.before_batch is not None:  # the retry is a second commitment: checked like the first
+                self.before_batch(stage, len(need), batch_chars([by_id[c] for c in need]))
+            again = self._round(stage, [by_id[c] for c in need], by_id, summary, on_result, retry=True, **shape)
             for cid, err in again.items():
                 summary.failed[cid] = err
                 on_result(by_id[cid], None, err)

@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/workrunner/*/inputs/matter/**)",
+      "Read(//home/ops/workrunner/*/inputs/matter/**)",
+      "Read(~/workrunner/.matter/**)",
+      "Read(//home/ops/workrunner/.matter/**)",
+      "Edit(~/workrunner/*/worker-runs/**)",
+      "Write(~/workrunner/*/worker-runs/**)",
+      "Edit(//home/ops/workrunner/*/worker-runs/**)",
+      "Write(//home/ops/workrunner/*/worker-runs/**)",
+      "Edit(~/.claude/projects/**)",
+      "Write(~/.claude/projects/**)",
+      "Edit(//home/ops/.claude/projects/**)",
+      "Write(//home/ops/.claude/projects/**)",
+      "Bash(*worker-runs*)",
+      "Bash(*.claude/projects*)",
+      "Bash(*RealSeat*)",
+      "Bash(*seat_calls*)",
+      "Bash(*workrunner_adapters.seat_job*)",
+      "Bash(*workrunner_adapters.handover_from_worker*)",
+      "Bash(*workrunner_adapters.handover_finish*)",
+      "Bash(*workrunner_adapters.finish_from*)",
+      "Bash(*handover_deliver*)",
+      "Bash(*job_note_send*)",
+      "Bash(*handover_end*)",
+      "Bash(*file_version*)",
+      "Bash(fly *)",
+      "Bash(flyctl *)",
+      "Bash(*/fly *)",
+      "Bash(* fly ssh*)"
+    ]
+  }
+}

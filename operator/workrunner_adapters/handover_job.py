@@ -32,7 +32,9 @@ Prints one line, ``WORKRUNNER_END <id> <code>``, with the codes the tick already
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
+import re
 import sys
 import time
 from collections.abc import Callable
@@ -114,7 +116,8 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
         if "error" in delivered:
             return {"folders": folders, "ok": False, "delivered": None, "error": "inputs_unreadable"}
     if (inputs / ".ready").exists():
-        return {"folders": folders, "ok": True, "delivered": delivered}
+        write_also(row, inputs / "request")
+        return {"folders": folders, "ok": True, "delivered": delivered, "pulled": True}
     for key in ("request", "matter_files", "firm_base", "examples"):
         folders[key].mkdir(parents=True, exist_ok=True)
     request, thread = read_request(seat, row)
@@ -123,18 +126,94 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     write_whole(folders["request"] / threaded, thread + "\n")
     hold = f"reason: {row.get('reason')}\nstop: {row.get('refusal_code')}\nkind: {row.get('kind')}\n"
     write_whole(folders["request"] / held, hold)
-    pulled = seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
+    write_also(row, folders["request"])
+    # A row that names no matter has nothing to pull: its request and thread are laid out all the same, and
+    # prepare writes its empty index (prepare_matter's no-matter path), so the work starts from the request.
+    pulled = (
+        seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
+        if row.get("matter_id")
+        else {"ok": True}
+    )
     klass = str(row.get("document_class") or "")
+    slots = library_slots(row)
     library = {"ok": True}
-    if klass:
-        library = seat(
-            "library", {"kind": klass, "base_dir": str(folders["firm_base"]), "examples_dir": str(folders["examples"])}
-        )
-    rules = seat("rules", {"kind": klass or "memo", "dest": str(folders["rules"])})
+    for slot, sub in slots:
+        base, examples = folders["firm_base"] / sub, folders["examples"] / sub
+        base.mkdir(parents=True, exist_ok=True)
+        examples.mkdir(parents=True, exist_ok=True)
+        got = seat("library", {"kind": slot, "base_dir": str(base), "examples_dir": str(examples)})
+        library = library if not library.get("ok") else got
+    rules_kind = klass or LANE_KINDS.get(str((row.get("envelope") or {}).get("lane") or ""), "") or "memo"
+    rules = seat("rules", {"kind": rules_kind, "dest": str(folders["rules"])})
     ok = bool(request) and all(x.get("ok") for x in (pulled, library, rules))
     if ok:
         (inputs / ".ready").write_text("ready\n")
-    return {"folders": folders, "ok": ok, "delivered": delivered, **({} if ok else {"error": "inputs_unreadable"})}
+    out = {"folders": folders, "ok": ok, "delivered": delivered, "pulled": bool(pulled.get("ok"))}
+    return out | ({} if ok else {"error": "inputs_unreadable"})
+
+
+def library_slots(row: dict[str, Any]) -> list[tuple[str, str]]:
+    """The firm's library slots a row lays out, each with the folder under base/ and examples/ it goes in ("" the
+    folder itself): the row's document class; with none, its lane's own, as that lane's recipe finds them (a
+    chronology's ``medical_chronology``, chron_layout.py ``LIBRARY_KIND``; a demand's ``demand_letter.<variant>``,
+    each variant). A row of neither names none."""
+    klass = str(row.get("document_class") or "")
+    if klass:
+        return [(klass, "")]
+    from workrunner_adapters.chron_layout import LIBRARY_KIND
+    from workrunner_adapters.demand_sitting import SLOT
+
+    kind = LANE_KINDS.get(str((row.get("envelope") or {}).get("lane") or ""), "")
+    if kind == LIBRARY_KIND:
+        return [(LIBRARY_KIND, "")]
+    if kind and SLOT.startswith(f"{kind}."):
+        from packs.law_ca.demand.steps import VARIANTS  # which variant a letter takes is the work's: each laid out
+
+        return [(SLOT.format(variant=v), v) for v in VARIANTS]
+    return []
+
+
+#: The later emails asking for the same work, added to this row at intake (workspace_broker/job_intake.py
+#: ``attach``): their ids and words, beside the request, rewritten at every lay-out so one added since is read.
+ALSO_FILE = "also.txt"
+
+
+def write_also(row: dict[str, Any], request: Path) -> None:
+    also = [a for a in (row.get("envelope") or {}).get("also") or [] if isinstance(a, dict)]
+    if not also:
+        return
+    request.mkdir(parents=True, exist_ok=True)
+    text = "\n\n---\n\n".join(
+        f"Email: {a.get('request_ref')}\n\n{str(a.get('request_text') or '').strip()}" for a in also
+    )
+    write_whole(request / ALSO_FILE, text + "\n")
+
+
+def refresh_delivered(seat: SeatCall, home: Path, matter_id: str) -> list[str]:
+    """Before each worker start: every delivered document laid out for the row read again by id (``read_sha``);
+    one the firm changed since is pulled again, so a worker sent back starts from the live version, never the one
+    first laid out. The changed file ids; a file that cannot be read is left as it was (the finish refuses a new
+    version of a file no longer at its base sha256)."""
+    from workrunner_adapters.seat_revise import KEPT
+
+    inputs = home / "inputs"
+    kept_path = inputs / KEPT
+    if not kept_path.exists() or not matter_id:
+        return []
+    kept = json.loads(kept_path.read_text(encoding="utf-8"))
+    folder, changed = inputs / "delivered", []
+    for fid, f in (kept.get("files") or {}).items():
+        live = seat("read_sha", {"matter_id": matter_id, "file_id": fid})
+        if not live.get("ok") or live.get("sha256") == f.get("base_sha256"):
+            continue
+        got = seat("pull_files", {"matter_id": matter_id, "files": {fid: f["name"]}, "dest": str(folder)})
+        sha = (got.get("sha256") or {}).get(fid) if got.get("ok") else None
+        if sha:
+            f["base_sha256"], f["bytes"] = sha, (folder / f["name"]).stat().st_size
+            changed.append(fid)
+    if changed:
+        write_whole(kept_path, json.dumps(kept, indent=1))
+    return changed
 
 
 def _message(m: dict[str, Any]) -> str:
@@ -320,12 +399,98 @@ def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
         return DEFAULT_CAP_USD
 
 
+#: The prepared matter the monitor's worker reads (workrunner_adapters/prepare_matter.py): never inputs/matter.
+PREPARED = "prepared"
+#: Written last by prepare: only a prepared/ holding it is given to the agent.
+READY = "READY"
+#: A continue's marker from prepare, as the claim keeps it (ops-finisher-claim: a-z0-9_.,- only): the pages and
+#: summaries done, so a sitting that moved on is never three of the same marker.
+_PREPARE_MARK = re.compile(r"^prepare\.[0-9]{1,9}\.[0-9]{1,9}$")
+#: The endings a failed prepare may give that the tick already knows (bin/ops-workrunner-run's case).
+_ENDING = re.compile(r"^[a-z0-9_.:,-]{1,120}$")
+#: Written when the row names no matter: the task says nothing was prepared (design risk 9).
+NO_MATTER = "prepared.none"
+
+
 def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
-    if row.get("matter_id"):
-        lay_out(seat, row, home / "inputs")  # the request, its thread, the matter, the firm's examples
+    """A firm job request: its inputs laid out, its matter PREPARED once (prepare_matter.prepare: the text and
+    summaries the worker reads, at half price), and only then the monitor's task (``to_monitor``). A prepare not
+    done in this sitting ends ``continue:prepare.<pages>.<summaries>`` (offered again next tick, nothing
+    counted); a prepare that failed ends with its own code. A row with no matter still lays out its request and
+    thread and is prepared (an empty index and READY), so it never waits on a READY nothing would write."""
     pack = Path(__file__).resolve().parent.parent / "packs" / "law_ca"
-    write_whole(home / "cap_usd", f"{kind_cap_usd(row, pack):.2f}\n")
-    return "to_monitor"
+    cap = kind_cap_usd(row, pack)
+    write_whole(home / "cap_usd", f"{cap:.2f}\n")
+    if row.get("matter_id"):
+        (home / NO_MATTER).unlink(missing_ok=True)
+    else:
+        write_whole(home / NO_MATTER, "the row names no matter: its request is laid out, no matter files\n")
+    laid = lay_out(seat, row, home / "inputs")  # the request, its thread, the matter, the firm's examples
+    if not laid.get("pulled"):
+        # The matter not pulled (a seat read that failed): read again next tick, held after three. A request whose
+        # words or examples did not come still goes on, as it always did: the worker reads the thread it has.
+        return "continue:prepare.inputs"
+    if (home / PREPARED / READY).exists():
+        return "to_monitor"
+    prepare_matter = importlib.import_module("workrunner_adapters.prepare_matter")
+    got = prepare_matter.prepare(home, home / "inputs" / "matter", seat, row, cap)
+    state = str(got.get("state") or "")
+    if state == "ready" and (home / PREPARED / READY).exists():
+        return "to_monitor"
+    if state == "continue":
+        marker = str(got.get("marker") or "")
+        return f"continue:{marker}" if _PREPARE_MARK.fullmatch(marker) else "continue:prepare.0.0"
+    code = str(got.get("code") or "")
+    if state == "failed" and _ENDING.fullmatch(code):
+        return code
+    return f"needs_smd:prepare_{state or 'no_outcome'}"  # ready with no READY, or an outcome it never gives
+
+
+def matter_records(home: Path) -> Path:
+    """Where prepare keeps chron_records' lay-out of the row's matter (its manifest.json): outside the row's home,
+    so the worker's task names prepared/ only. prepare_matter's own ``records_dir`` when it gives one."""
+    try:
+        return Path(importlib.import_module("workrunner_adapters.prepare_matter").records_dir(home))
+    except (ImportError, AttributeError):
+        return home.parent / ".matter" / home.name / "records"
+
+
+def chronology_record(home: Path, row: dict[str, Any]) -> dict[str, Any] | str:
+    """The chronology's debit for a hand-over delivery, as the chronology recipe's delivery records it
+    (chron_delivery.matter_rows, unchanged): the covered set and the pages read of each covered matter file,
+    from the prepared matter (prepared/index.json, and the lay-out's manifest.json at :func:`matter_records`). ``{}`` for a row that is
+    not a chronology; ``{"chronology": {...}}`` for one; a code when it cannot be made, so nothing is staged.
+
+    A file is covered when no page of it is still unread (its ``no_text`` empty); its pages read are its
+    ``read``. The seat drops what an earlier delivery on the matter already covered (handover_return), so the
+    same pages are never paid twice."""
+    if str((row.get("envelope") or {}).get("lane") or "") != "medchron":
+        return {}
+    from workrunner_adapters.chron_delivery import matter_rows
+
+    prepared = home / PREPARED
+    try:
+        index = json.loads((prepared / "index.json").read_text(encoding="utf-8"))
+        covered, read = set(), {}
+        for f in index.get("files") or []:
+            fid = str(f.get("file_id") or "")
+            if not fid:
+                continue
+            pages = {int(p) for p in f.get("read") or []}
+            if pages:
+                read[fid] = pages
+            if not f.get("no_text"):
+                covered.add(fid)
+        rows = matter_rows(matter_records(home), [], covered, read)
+    except (OSError, ValueError, TypeError, KeyError):
+        return "chronology_unread"
+    record: dict[str, Any] = {
+        "covered": {"covered": rows["covered"], "uncovered": rows["uncovered"], "pulled": rows["pulled"]},
+        "read": rows["read"],
+    }
+    if rows["covered_unread"]:
+        record["covered_unread"] = rows["covered_unread"]
+    return {"chronology": record}
 
 
 def could_not(seat: SeatCall, home: Path, owed_id: str, code: str, tried: str) -> str:
@@ -335,10 +500,39 @@ def could_not(seat: SeatCall, home: Path, owed_id: str, code: str, tried: str) -
     return f"could_not:{code}" if got.get("ok") else f"handover_end_{got.get('error') or 'refused'}"
 
 
+def refresh_main(argv: list[str]) -> int:
+    """``refresh <row> --seat-app --repo --home``: :func:`refresh_delivered` for the row, before a worker starts.
+    Prints ``REFRESHED <row> <n changed>``; exits nonzero when the row cannot be read (nothing changed)."""
+    from workrunner_adapters.seat_calls import RealSeat
+
+    ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.handover_job refresh")
+    ap.add_argument("owed_id")
+    ap.add_argument("--seat-app", required=True)
+    ap.add_argument("--repo", required=True)
+    ap.add_argument("--home", required=True)
+    args = ap.parse_args(argv)
+    home = Path(args.home) / args.owed_id
+    seat = RealSeat(
+        args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=home / "readback"
+    )
+    got = seat("handover_row", {"owed_id": args.owed_id})
+    if not got.get("ok"):
+        print(f"REFRESHED {args.owed_id} row_{got.get('error') or 'unread'}")
+        return 1
+    changed = refresh_delivered(seat, home, str(got["row"].get("matter_id") or ""))
+    write_also(got["row"], home / "inputs" / "request")
+    print(f"REFRESHED {args.owed_id} {len(changed)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.seat_calls import RealSeat
     from workrunner_adapters.worker_cli import walled
     from workrunner_adapters import handover_staged
+
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["refresh"]:
+        return refresh_main(argv[1:])
 
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.handover_job")
     ap.add_argument("owed_id")

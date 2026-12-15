@@ -43,7 +43,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import handover, handover_reply
+from . import handover, handover_chron, handover_reply
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 
@@ -96,17 +96,63 @@ def _envelope(raw: Any) -> dict[str, Any]:
     return found if isinstance(found, dict) else {}
 
 
-def _delivered_files(db_path: str, env: dict[str, Any]) -> list[dict[str, Any]]:
-    """The documents the thread's delivered job filed, as the ledger proved them; [] when none or unread."""
+def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id: str = "") -> list[dict[str, Any]]:
+    """The documents SMD delivered that the row's work may revise, each as it was proven on the matter; [] when
+    none or unread. A stopped job's row: that job's files. A firm job request (its envelope names its lane,
+    job_intake): every document delivered on its matter, of its class when it names one, whichever route filed
+    it: a seat job (``drafting_jobs``, by its read-back), or an earlier hand-over (``handover_deliveries``,
+    newest first). One file id once: a hand-over's newest version of a file stands for it (a revision files a
+    new version under the same id)."""
     job = str(env.get("revise_of") or env.get("job_id") or "")
-    if not _ULID.match(job):
-        return []
     from .drafting_ledger import DraftingLedger
 
+    out: dict[str, dict[str, Any]] = {}
     try:
-        return DraftingLedger(db_path, "").proven_files(job) or []
+        if not env.get("lane"):
+            return (DraftingLedger(db_path, "").proven_files(job) or []) if _ULID.match(job) else []
+        matter = _matter_id(db_path, env)
+        if not matter:
+            return []
+        for f in _handed_on_matter(db_path, matter, str(env.get("lane") or ""), klass, owed_id):
+            out.setdefault(f["file_id"], f)
+        ledger = DraftingLedger(db_path, "")
+        jobs = [job] if _ULID.match(job) else []
+        if klass:
+            jobs += [str(r["id"]) for r in ledger.delivered_on_matter(matter, klass) if str(r["id"]) != job]
+        for j in jobs:
+            for f in ledger.proven_files(j) or []:
+                if f.get("file_id"):
+                    out.setdefault(str(f["file_id"]), {**f, "prior_job_id": j})
     except (sqlite3.Error, OSError, ValueError, TypeError):
-        return []
+        return list(out.values())
+    return list(out.values())
+
+
+def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str, owed_id: str) -> list[dict[str, Any]]:
+    """Every document an earlier hand-over of the same lane and document class delivered on ``matter``, newest
+    first, each ``{role, file_id, name, size, sha256}`` as its delivery read it back; [] when none or unread."""
+    conn = _connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT o.envelope_json, o.document_class, d.files_json FROM handover_deliveries d "
+            "JOIN smd_owed o ON o.id = d.owed_id WHERE d.owed_id != ? AND o.document_class = ? "
+            "ORDER BY d.delivered_at DESC",
+            (owed_id, klass),
+        ).fetchall()
+    except sqlite3.Error:
+        return []  # no hand-over delivered yet on this seat: its table is not there
+    finally:
+        conn.close()
+    out = []
+    for r in rows:
+        env = _envelope(r["envelope_json"])
+        if str(env.get("lane") or "") != lane or _matter_id(db_path, env) != matter:
+            continue
+        for f in json.loads(r["files_json"] or "[]"):
+            if isinstance(f, dict) and f.get("file_id") and f.get("name"):
+                out.append({"role": "draft", "file_id": str(f["file_id"]), "name": str(f["name"]),
+                            "size": f.get("bytes"), "sha256": f.get("sha256")})  # fmt: skip
+    return out
 
 
 def _matter_id(db_path: str, env: dict[str, Any]) -> str:
@@ -196,7 +242,7 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "envelope": env,
         # A row with no settled matter may be answered, never filed to (the design's section 2).
         "matter_id": _matter_id(db_path, env),
-        "delivered": _delivered_files(db_path, env),
+        "delivered": _delivered_files(db_path, env, str(row["document_class"] or ""), str(row["id"])),
     }
 
 
@@ -240,10 +286,30 @@ def _files(raw: Any) -> list[dict[str, Any]]:
     return out
 
 
+CHRONOLOGY_LANE = handover_chron.LANE
+
+
+def _chron(fn: Callable[..., Any], *args: Any) -> Any:
+    try:
+        return fn(*args)
+    except handover_chron.Bad as exc:
+        raise Refused(exc.code, str(exc)) from exc
+
+
 def deliver(
-    db_path: str, append: Callable[[dict[str, Any]], Any] | None, owed_id: str, form: str, files: Any, answer: Any
+    db_path: str,
+    append: Callable[[dict[str, Any]], Any] | None,
+    owed_id: str,
+    form: str,
+    files: Any,
+    answer: Any,
+    chronology: Any = None,
 ) -> dict[str, Any]:
-    """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer."""
+    """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer.
+
+    A chronology request's document delivery (the row's lane ``medchron``) also records the chronology's page
+    debit and covered set (handover_chron ``debit``) in the same transaction; one without them is refused before
+    anything is written, so no chronology reaches the firm off the page allowance."""
     owed_id = _owed_id(owed_id)
     proven = _files(files)
     if form != "answer" and not proven:
@@ -252,10 +318,25 @@ def deliver(
         text = handover_reply.compose(form, proven, answer if isinstance(answer, list) else [])
     except handover_reply.Unworded as exc:
         raise Refused("unworded", str(exc)) from exc
+    debits = False
+    conn = _connect(db_path)
+    try:
+        lane = conn.execute("SELECT envelope_json FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
+    finally:
+        conn.close()
+    if lane is not None and form != "answer" and _envelope(lane["envelope_json"]).get("lane") == CHRONOLOGY_LANE:
+        _chron(handover_chron.pages, chronology)  # refused here, before any write, when missing or malformed
+        from .medchron_ledger import MedchronLedger
+
+        MedchronLedger(db_path)  # its table and columns, before the transaction that writes the debit
+        debits = True
     conn = _connect(db_path)
     try:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT closed_at, taker, reason FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
+        row = conn.execute(
+            "SELECT closed_at, taker, reason, envelope_json, matter_number, request_ref FROM smd_owed WHERE id = ?",
+            (owed_id,),
+        ).fetchone()
         if row is None or not row["reason"]:
             conn.rollback()
             raise Refused("no_such_row", "there is no hand-over row with that id")
@@ -273,6 +354,9 @@ def deliver(
         conn.execute(
             "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, "handover_delivered", owed_id)
         )
+        if debits:
+            matter = _matter_id(db_path, _envelope(row["envelope_json"]))
+            _chron(handover_chron.debit, conn, db_path, row, owed_id, now, chronology, matter)
         _cover(conn, owed_id, now)
         conn.commit()
     finally:
@@ -504,6 +588,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 str(request.get("form") or ""),
                 request.get("files"),
                 request.get("answer"),
+                request.get("chronology"),
             )
         )
     if action == "handover_end":

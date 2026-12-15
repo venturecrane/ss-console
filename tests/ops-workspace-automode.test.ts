@@ -65,6 +65,10 @@ describe('ops-workspace-automode', () => {
     expect(text).toContain('fly ssh console -a hermes-example-firm')
     expect(text).toContain('`ops-example-firm`')
     expect(text).toContain('`example-firm`')
+    // Code stages and finishes a firm job request (bin/ops-monitor); the agent is allowed neither.
+    const agent = am.allow.find((r) => r.startsWith('Workspace monitor agent')) ?? ''
+    expect(agent).not.toMatch(/`python -m workrunner_adapters\.(handover_from_worker|seat_job)/)
+    expect(agent).toContain('prepare_matter read')
   })
 
   it('keeps every other key and replaces a stale autoMode block', () => {
