@@ -97,7 +97,9 @@ if [ -n "$task" ] && [ -s "$task" ]; then
   mkdir -p "$HOME/outbox"
   # The id ops-handoff put in the file name (pending-<stamp>-<id>.md) names this
   # session, which is the address ops-handoff printed on the laptop.
-  id=$(basename "$task" .md | sed -n 's/^pending-[0-9T]*-\([0-9A-Za-z]*\)$/\1/p')
+  # A person's task is pending-<stamp>-<id>.md; the monitor agent's own is monitor-<stamp>-<row>.md, given to a
+  # worker by name (a plain attach never takes one: bin/ops-workrunner-run hand_work_task).
+  id=$(basename "$task" .md | sed -E -n 's/^(pending|monitor)-[0-9T]*-([0-9A-Za-z]*)$/\2/p')
   name="ops-$slug-${id:-$$}"
   contact=" Your session name is $name; the laptop session that handed this over can type messages into this session. When you finish (or stop), the outbox file is how it hears back."
   if [ "$code" = worker ]; then

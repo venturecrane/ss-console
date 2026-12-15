@@ -117,3 +117,25 @@ def test_a_result_the_reply_cannot_word_or_a_filing_with_no_matter_is_not_staged
     got = handover_worker.stage_result(OWED, home_root=home_root, seat=no_matter, result=json.loads(path.read_text()))
     assert got == "not_staged:no_matter"
     assert not (home_root / OWED / handover_staged.OUT / handover_staged.STAGED_JSON).exists()
+
+
+def test_a_request_rows_worker_stops_at_its_kinds_wall_or_the_rows_deadline(tmp_path) -> None:
+    """``stop_by``: the kind's own wall (``[limits] wall_s``, else the work runner's general wall) from now, or the
+    row's deadline on the seat, whichever comes first. FALSIFIER: drop STOP_FILE from prepare and bin/ops-monitor
+    lets a worker run on a row the seat has already swept could-not."""
+    from workrunner_adapters import seat_job
+
+    seat = RequestSeat(lane="medchron")
+    assert _run(tmp_path, seat) == handover_worker.ENDING
+    written = int((tmp_path / "workrunner" / OWED / handover_worker.STOP_FILE).read_text())
+    row = {"envelope": {"lane": "medchron"}, "deadline_at": ""}
+    assert handover_worker.wall_s(row) == seat_job.WALL_S  # the chronology kind declares no wall of its own
+    assert handover_worker.stop_by(row, 1000.0) == 1000 + seat_job.WALL_S
+    soon = {**row, "deadline_at": "1970-01-01T00:30:00.000Z"}  # the seat's deadline comes first
+    assert handover_worker.stop_by(soon, 1000.0) == 1800
+    assert written > 0
+    walled = tmp_path / "kinds" / "medical_chronology"
+    walled.mkdir(parents=True)
+    src = (handover_worker.PACK_KINDS / "medical_chronology" / "kind.toml").read_text()
+    (walled / "kind.toml").write_text(src + "\n[limits]\nwall_s = 600\n")
+    assert handover_worker.wall_s(row, tmp_path / "kinds") == 600  # a kind's own declared wall governs

@@ -360,22 +360,29 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   eight hours with no outbox file, as a MISS (`hand_work_waiting`, `bin/lib/work_health_workspace_tasks.py`).
 - A firm person's job request (a draft, a demand, records, a chronology) goes straight to the workspace at
   intake (reason `request`, 2026-12-15, `workspace_broker/job_intake.py`): when the model turn submits it, the
-  broker opens the email's hand-over row instead of queuing the lane's job, and the lane's tool says nothing
+  lane runs every check it runs today (a Named Administrator, the skill and class on, the allowance, the same
+  email or a job already underway, the revision routing), and only where it would write its job the broker
+  opens the email's hand-over row instead; a refusal or an `underway` is the lane's own answer and opens no
+  row. The row's deadline on the seat is `handover.REQUEST_DEADLINE` (12 hours, room for the longest kind's
+  wall), and the lane's tool says nothing
   about it to the firm (`say: "none"`); the first thing the firm gets is the result. Only the gateway's four
   email submits are passed on; SMD's and the workspace's own submits (root), and the scheduled negotiation
   check and litigation list, take today's path. Off by removing `request` from the seat's `handover_reasons`.
   On the workspace a `request` row never runs the walled general kind (a $0 proof on 2026-12-15 showed that
   route passing 8 of 9 flawed results): the work runner claims it as every row, `handover_job.run_job` hands it
   to `workrunner_adapters/handover_worker.py`, which lays out its inputs and writes its cap (`cap_usd`: the
-  kind's own per-job cap from its `kind.toml`, or the general kind's for a request of no known kind) with no
-  model run, and the claim ends `done to_monitor` with one hand-work task for the monitor agent's worker. The
+  kind's own per-job cap from its `kind.toml`, or the general kind's for a request of no known kind) and its
+  stop time (`stop_by`: the kind's own wall, else the work runner's general one, or the row's deadline, whichever
+  is first) with no model run, and the claim ends `done to_monitor` with one hand-work task for the monitor
+  agent's worker. The
   worker's result is staged with `handover_worker stage` (the held seat a staged run uses) and filed by the
   checked finish.
 - The workspace's MONITOR AGENT (2026-12-15) does what the A&P monitor session did by hand: one standing
   Claude session on the workspace (`bin/ops-start` `OPS_START_CODE=monitor`, its brief
   `ops-machine/finisher/monitor-brief.md`), on the firm's key, kept running while hand work waits by
   `bin/ops-monitor` (the workspace's cron, every 5 minutes; `monitor.enabled` in `workspaces.json`). For each
-  hand-work task in `~/inbox` it opens one worker (`OPS_START_CODE=worker`, its brief
+  hand-work task it owns (`~/inbox/monitor-*.md`, written instead of `pending-*.md` where the monitor is on, so a
+  person's `ops <client>` never takes one) it opens one worker (`OPS_START_CODE=worker`, its brief
   `ops-machine/finisher/hand-work-brief.md`), waits for its `OUTCOME:` line, and on `READY TO FILE`, with the
   workspace's `handover.file` "supervised" and the runner's staged result present, runs the checked finish
   (`workrunner_adapters.seat_job <row> --finish-from ~/workrunner/<row>/staged`) once. Anything else waits
@@ -383,7 +390,10 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   outcome is one line in `~/outbox/monitor-<row>.md` (`ops-handoff <client> --results`). `bin/ops-monitor`
   stops a worker at its row's cap (`~/workrunner/<row>/cap_usd` when the work runner wrote one, else the
   general kind's `handover_job.DEFAULT_CAP_USD`), priced from the worker's
-  own usage records (`finisher/session_cost.py`), and pages; it starts the agent at most 4 times an hour.
+  own usage records (`finisher/session_cost.py`), or at its row's `stop_by`, and pages; a worker that ended with
+  no outcome gets `OUTCOME: COULD NOT worker_gone` once. It stops the monitor agent itself at its own cap
+  (`handover_worker.MONITOR_CAP_USD`), pages, and leaves it down for the rest of that UTC day. It starts the
+  agent only while a monitor task waits or a live worker holds one, at most 4 times an hour.
 - A request with no reply and no job at 30 minutes (reason `no_reply`) is handed over by the gateway's
   request-card ticker (`shared/request_cards.py`) instead of sending SMD the NO REPLY alarm; the alarm goes
   out only when the row could not open. A reply the seat sends late, after the row opened, refuses the

@@ -16,8 +16,7 @@
           "could_not_reply",
           "unfamiliar_request",
           "job_stopped",
-          "no_reply",
-          "request"
+          "no_reply"
         ]
       },
       "workrunner": {

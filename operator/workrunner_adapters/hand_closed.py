@@ -11,8 +11,8 @@ delivered it, or the staged result failed its check), nothing would ever close e
 
 * every open help request of the run is cancelled, by the runner's own code (workrunner/core/help.py
   ``cancel_open``);
-* the row's waiting task is renamed ``closed-<name>`` beside it: ops-start takes and the triage lists only
-  ``pending-*`` and ``task-*``, so it is kept, read by nobody;
+* the row's waiting task (a person's ``pending-*`` or the monitor agent's ``monitor-*``) is renamed
+  ``closed-<name>`` beside it: nothing takes or lists ``closed-*``, so it is kept, read by nobody;
 * ``<home>/<id>/closed.json`` records why and when;
 * with ``--end-row <code>`` and the seat named: a hand-over row still open and the workspace's (a staged one) is
   ended could-not with that code on the seat (``handover_end``: back to SMD, paged), so the triage's staged line
@@ -43,7 +43,7 @@ _WHY = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 
 def set_aside_tasks(inbox: Path, job: str) -> int:
     """The row's waiting tasks renamed ``closed-<name>``; how many."""
-    found = sorted(inbox.glob(f"pending-*-{job}.md")) if inbox.is_dir() else []
+    found = sorted([*inbox.glob(f"pending-*-{job}.md"), *inbox.glob(f"monitor-*-{job}.md")]) if inbox.is_dir() else []
     for task in found:
         task.rename(task.with_name(f"closed-{task.name}"))
     return len(found)

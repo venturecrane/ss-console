@@ -139,6 +139,13 @@ TAKER_WORKSPACE = "workspace"
 TAKER_SMD = "smd"
 #: Room for two of the workspace's walls (the design's section 5, proposed).
 DEADLINE = timedelta(hours=3)
+#: A JOB REQUEST's row (reason :data:`REQUEST`): the whole job is done on the workspace, so its row needs room
+#: for the longest kind's own wall there (each kind's ``[limits] wall_s``, else the work runner's general wall,
+#: ``workrunner_adapters/seat_job.py`` ``WALL_S``, 7 hours, which no kind overrides today), plus the claim and
+#: the stage. The workspace stops its worker at the kind's wall or this deadline, whichever comes first
+#: (``workrunner_adapters/handover_worker.py`` ``STOP_BY``, bin/ops-monitor). Bug review of PR #4664: with
+#: :data:`DEADLINE` a chronology or demand was swept could-not mid-run and could never be filed.
+REQUEST_DEADLINE = timedelta(hours=12)
 #: A row the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py): its deadline
 #: moves to this long from the staging (``handover_return.stage``), so the 3-hour clock never ends a result that
 #: is only waiting on the check. The hourly triage pages while it waits past an hour (bin/lib/work_health_owed.py).
@@ -257,8 +264,9 @@ def reason_for(source: str, code: str) -> str:
     return reason if reason and reason in switched_on() else ""
 
 
-def deadline_from(now: datetime | None = None) -> str:
-    return _stamp((now or datetime.now(timezone.utc)) + DEADLINE)
+def deadline_from(now: datetime | None = None, reason: str = "") -> str:
+    """A new hand-over row's deadline: :data:`REQUEST_DEADLINE` for a job request, else :data:`DEADLINE`."""
+    return _stamp((now or datetime.now(timezone.utc)) + (REQUEST_DEADLINE if reason == REQUEST else DEADLINE))
 
 
 def _stamp(dt: datetime) -> str:
@@ -424,8 +432,8 @@ def _ops_reconcile(broker: BrokerContext) -> None:
 
 def row_values(reason: str, opened: datetime | None = None) -> tuple[str, str, str]:
     """``(taker, reason, deadline_at)`` for a new row: a hand-over's, or today's empty three.
-    ``opened`` is the row's own opening instant, so its deadline is exactly ``DEADLINE`` after it."""
-    return (TAKER_WORKSPACE, reason, deadline_from(opened)) if reason else ("", "", "")
+    ``opened`` is the row's own opening instant, so its deadline is exactly its reason's deadline after it."""
+    return (TAKER_WORKSPACE, reason, deadline_from(opened, reason)) if reason else ("", "", "")
 
 
 def stamp(dt: datetime) -> str:
@@ -444,6 +452,7 @@ __all__ = [
     "KIND_WORKSPACE_STOPPED",
     "NO_REPLY",
     "REQUEST",
+    "REQUEST_DEADLINE",
     "REASONS",
     "SWITCH_KEY",
     "end_could_not",

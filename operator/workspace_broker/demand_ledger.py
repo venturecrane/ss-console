@@ -63,7 +63,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import job_measures
+from . import job_intake, job_measures
 from .audit_ledger import _iso_utc, _ulid
 from .cycle_window import cycle_window
 from .lane_ledger import ReplyOnce, SpendMeter, StateRecord, require_cents
@@ -334,6 +334,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                     raise SubmitRefused(
                         f"this cycle's demand allowance is spent ({used} of {allowance} in {window.label})"
                     )
+            job_intake.at_create(conn)  # every check passed: a firm's request goes to the workspace here
             conn.execute(
                 "INSERT INTO demand_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
                 "file_to_matter_id, requester, request_ref, envelope_digest, supersedes) "

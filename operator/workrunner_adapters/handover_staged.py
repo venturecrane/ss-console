@@ -55,21 +55,33 @@ HELD_PREFIX = "staged-"
 #: SMD and sends the firm nothing), and marking it staged. Filings are held; the delivery is never sent.
 PASSED = HANDOVER_READS | {"handover_end", "handover_stage"}
 HELD = frozenset({"file", "file_version"})
-#: Where the hand-work task is left (bin/ops-start takes ``pending-*.md`` from it). A test seam.
+#: Where the hand-work task is left (a person's ``pending-*.md``, the monitor agent's ``monitor-*.md``). A test seam.
 INBOX_ENV = "OPS_INBOX"
+
+
+def _entry(repo: Path, seat_app: str) -> dict[str, Any]:
+    """This workspace's entry in workspaces.json, or {} when it cannot be read."""
+    try:
+        doc = json.loads((repo / "operator" / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    for entry in (doc.get("workspaces") or {}).values():
+        if isinstance(entry, dict) and entry.get("seat_app") == seat_app:
+            return entry
+    return {}
 
 
 def file_mode(repo: Path, seat_app: str) -> str:
     """This workspace's ``handover.file``: ``live`` only when its entry says so; anything else is staged."""
-    try:
-        doc = json.loads((repo / "operator" / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return STAGED
-    for entry in (doc.get("workspaces") or {}).values():
-        if isinstance(entry, dict) and entry.get("seat_app") == seat_app:
-            handover = entry.get("handover")
-            return LIVE if isinstance(handover, dict) and handover.get("file") == LIVE else STAGED
-    return STAGED
+    handover = _entry(repo, seat_app).get("handover")
+    return LIVE if isinstance(handover, dict) and handover.get("file") == LIVE else STAGED
+
+
+def task_prefix(repo: Path, seat_app: str) -> str:
+    """The hand-work task's name: ``monitor`` (read only by bin/ops-monitor and the monitor's brief, never taken
+    by a person attaching) where this workspace's monitor agent is on, else ``pending`` (a person's)."""
+    monitor = _entry(repo, seat_app).get("monitor")
+    return "monitor" if isinstance(monitor, dict) and monitor.get("enabled") is True else "pending"
 
 
 #: The row's mode, written in its home on its first run: a row started staged stays staged until its finish,
@@ -210,7 +222,7 @@ def stage(
         "finish": finish_command(owed_id, seat, home),
     }
     write_whole(out / STAGED_JSON, json.dumps(staged, indent=1, sort_keys=True))
-    leave_task(home, owed_id, str(staged["finish"]))
+    leave_task(home, owed_id, str(staged["finish"]), task_prefix(repo_of(seat), seat_app_of(seat)))
     return ENDING
 
 
@@ -229,9 +241,13 @@ def would_reply(record: dict[str, Any]) -> str:
         return f"(not worded: {exc})"
 
 
+def repo_of(seat: StagedSeat) -> Path:
+    return Path(str(getattr(seat.inner, "repo", "") or Path.home() / "dev" / "ss-console"))
+
+
 def finish_command(owed_id: str, seat: StagedSeat, home: Path) -> str:
     """The one command that files a checked staged hand-over, run as ops on the workspace from its checkout."""
-    repo = Path(str(getattr(seat.inner, "repo", "") or Path.home() / "dev" / "ss-console"))
+    repo = repo_of(seat)
     run = ["runners/jobs/.venv/bin/python", "-m", "workrunner_adapters.seat_job", owed_id]
     run += ["--finish-from", str(home / OUT), "--seat-app", seat_app_of(seat)]
     run += ["--repo", str(repo), "--home", str(home.parent)]
@@ -259,8 +275,8 @@ file was written by the client.
 """
 
 
-def leave_task(home: Path, owed_id: str, finish: str) -> None:
-    """One hand-work task per row, in the file form ops-start takes; a mark in the home makes it once."""
+def leave_task(home: Path, owed_id: str, finish: str, prefix: str = "pending") -> None:
+    """One hand-work task per row (``prefix``: :func:`task_prefix`); a mark in the home makes it once."""
     mark = home / "hand-work.task"
     if mark.exists():
         return
@@ -270,7 +286,7 @@ def leave_task(home: Path, owed_id: str, finish: str) -> None:
     text = TASK.format(owed=owed_id, matter=matter or "not settled", out=home / OUT, home=home, finish=finish)
     tmp = inbox / f".pending-{owed_id}.tmp"
     tmp.write_text(text, encoding="utf-8")
-    tmp.replace(inbox / f"pending-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-{owed_id}.md")
+    tmp.replace(inbox / f"{prefix}-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-{owed_id}.md")
     mark.write_text("staged\n")
 
 
@@ -285,6 +301,7 @@ __all__ = [
     "STAGED",
     "StagedSeat",
     "file_mode",
+    "task_prefix",
     "hold",
     "inbox_dir",
     "named_filings",
