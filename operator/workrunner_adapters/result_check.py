@@ -9,7 +9,8 @@ never matter text. A finding refuses; a note (a name or number no matter source 
 examples) is for the agent to judge and never refuses. ``fixable: false`` marks what the worker cannot fix
 (``not_prepared`` reruns prepare; ``check_unavailable``, ``no_library_example``, ``transcript_unread`` and
 ``check_crashed`` are SMD's). ``repeat``: every finding's code and paragraph were in the last failed check, so the
-agent ends the row rather than send it back again.
+agent ends the row rather than send it back again; except that a repeat whose findings are all ``format_differs``
+passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most).
 
 CODE NAMES WHAT IS FILED. A new document's name and folder are code's (jobs/drafting/folder.py, the title from
 the firm's own example where there is one); a revision's file id and ``base_sha256`` are code's, read from the
@@ -26,7 +27,8 @@ Each check is an existing one, never a copy:
   its quote (documents/cited ``holds``; a bill's amount in cents). Each claim's value is in the document. A file
   filed as new with nothing cited is ``no_claims``.
 * the document itself and the answer, part by part (result_sweep.py): a revision only on its changed paragraphs,
-  and a base paragraph it drops that the request does not name is ``base_text_removed``.
+  and a base paragraph it drops that the request does not name is the note ``base_text_removed`` (a reworded
+  paragraph reads as dropped, so it is the agent's to judge).
 * a revision whose words are the base's (format only): packs.general.handover.conform ``prove_conform``.
 * no run of words from a walled file in any lane (demand/checks ``walled_findings``, index.json ``walled``).
 * demand: the bills checked like claims, none twice; code's total in the letter and every amount the letter states
@@ -77,6 +79,7 @@ CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "check
 REQUEST, DEMAND_LANE, CHRONOLOGY_LANE = "request", "demand", "medchron"
 UNFIXABLE = frozenset({"not_prepared", "check_unavailable", "no_library_example", "transcript_unread", "check_crashed"})
 FORMS = frozenset({"new_document", "revision", "answer"})
+FORMAT_DIFFERS = "format_differs"
 #: The pack's kind (packs/law_ca/kinds/<kind>, the format check) for a drafting class the row names
 #: (jobs/drafting/firm.py ``CLASSES``) where the two names differ; every other class is its own kind.
 PACK_KIND = {"discovery_response": "discovery_responses", "memo": "legal_memo"}
@@ -578,7 +581,7 @@ def _document_findings(
         found, noted = rs.sweep({"file": f.name}, paras, base, amounts=lane != DEMAND_LANE)
         out, notes = out + found, notes + noted
         asked = _flat(" ".join(request))
-        out += [{"code": "base_text_removed", "file": f.name, "part": d["part"], "paragraph": d["paragraph"]}
+        notes += [{"code": "base_text_removed", "file": f.name, "part": d["part"], "paragraph": d["paragraph"]}
                 for d in dropped if _flat(d["text"]) not in asked]  # fmt: skip
         letter = rs.text_of(f.data)
         words.append(letter)
@@ -631,6 +634,10 @@ def _written(home: Path, findings: list[dict[str, Any]], notes: list[dict[str, A
         bool(cleaned) and isinstance(last, dict) and last.get("ok") is False and {_key(f) for f in cleaned} <= before
     )
     kept_notes = [{**{k: n[k] for k in _KEYS if n.get(k) not in (None, "")}} for n in notes]
+    if repeat and all(f["code"] == FORMAT_DIFFERS for f in cleaned):
+        # The same format finding twice: the firm's own examples vary, so the agent judges it, not a person.
+        kept_notes += [{k: v for k, v in f.items() if k != "fixable"} for f in cleaned]
+        cleaned = []
     done = Checked(ok=not cleaned, findings=cleaned, skipped=skipped, repeat=repeat, notes=kept_notes)
     doc: dict[str, Any] = {"ok": done.ok, "repeat": repeat, "sha256": shas, "findings": cleaned, "notes": kept_notes}
     doc |= {"skipped": skipped} if skipped else {}

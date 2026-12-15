@@ -61,7 +61,7 @@ def _row(lane: str = "drafting", delivered: list[dict[str, Any]] | None = None) 
             "envelope": {"lane": lane}, "delivered": delivered or []}  # fmt: skip
 
 
-RUN = "20261215T120000"
+RUN = "2"
 ZONE = "America/Phoenix"
 CLEAN_TALK = json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "read the pages"}]}})
 
@@ -74,7 +74,7 @@ def _home(
     (home / "inputs" / "examples" / "Mediation Brief.docx").write_bytes(EXAMPLE)
     if runs:  # the worker's run, and its transcript as ops-monitor-worker copies it beside the run
         (home / "worker-runs").mkdir()
-        (home / "worker-runs" / f"{RUN}.json").write_text(json.dumps({"session_id": "sess-0417"}))
+        (home / "worker-runs" / f"worker-{RUN}.json").write_text(json.dumps({"session_id": "sess-0417"}))
         (home / "worker-runs" / f"transcript-{RUN}.jsonl").write_text(CLEAN_TALK + "\n")
     if prepared:
         p = home / "prepared"
@@ -403,6 +403,8 @@ def test_the_same_findings_twice_are_marked_repeat(tmp_path, monkeypatch) -> Non
 def test_a_page_read_as_a_picture_fails(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path)
     (home / "worker-runs" / "prepare-1.json").write_text(json.dumps({"total_cost_usd": 0.5}))
+    (home / "worker-runs" / "read-1.given").write_text("not the worker's run")
+    (home / "worker-runs" / "monitor-1.given").write_text("not the worker's run")
     talk = home / "worker-runs" / f"transcript-{RUN}.jsonl"
     image = {"type": "image", "source": {"type": "base64", "data": "AAAA"}}
     pdf = {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": "AAAA"}}
@@ -503,22 +505,6 @@ def test_a_format_only_revision_is_proven_on_the_bytes_that_are_held(tmp_path, m
     assert any(c.startswith("conform_") for c in _codes(home))
 
 
-def test_a_revision_that_drops_a_paragraph_nobody_asked_to_drop_is_refused(tmp_path, monkeypatch) -> None:
-    base = _brief(*GOOD_TEXT, "Treated by Dr. Ines Calloway on March 3, 2025.")
-    home, result = _revision(tmp_path, base, _brief(*GOOD_TEXT))
-    end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
-    _refused(end, seat, home)
-    assert _check(home)["findings"] == [{"code": "base_text_removed", "file": "Brief.docx", "part": "body",
-                                         "paragraph": 4, "fixable": True}]  # fmt: skip
-    home2, result = _revision(tmp_path / "2", base, _brief(*GOOD_TEXT))
-    (home2 / "inputs" / "request").mkdir()
-    (home2 / "inputs" / "request" / "request.txt").write_text(
-        'Please take out "Treated by Dr. Ines Calloway on March 3, 2025." from the brief.'
-    )
-    end, _seat = _stage(tmp_path, home2, _asked(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home2)
-
-
 def test_a_revision_of_a_firm_file_nobody_named_is_refused(tmp_path, monkeypatch) -> None:
     """The firm's other live Word file is never given a new version the request did not ask for."""
     live = _brief("FIRM PLEADING", "Plaintiff was seen on March 3, 2025.")
@@ -576,7 +562,7 @@ def test_a_request_whose_latest_run_cannot_be_read_fails_unfixable(tmp_path, mon
         shutil.rmtree(runs)
     elif cut == "no session":
         (runs / f"transcript-{RUN}.jsonl").unlink()
-        (runs / f"{RUN}.json").write_text(json.dumps({"total_cost_usd": 1}))
+        (runs / f"worker-{RUN}.json").write_text(json.dumps({"total_cost_usd": 1}))
     else:
         (runs / f"transcript-{RUN}.jsonl").unlink()
     end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
@@ -586,7 +572,7 @@ def test_a_request_whose_latest_run_cannot_be_read_fails_unfixable(tmp_path, mon
 
 def test_an_earlier_run_cut_off_is_a_note_and_the_latest_decides(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path)
-    (home / "worker-runs" / "20261215T110000.given").write_text("the brief, invented")  # cut off: no record
+    (home / "worker-runs" / "worker-1.given").write_text("the brief, invented")  # cut off: no record
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
     assert _check(home)["notes"] == [{"code": "earlier_run_unread"}]
@@ -794,3 +780,44 @@ def test_every_drafting_class_has_its_packs_format_check() -> None:
     kinds = Path(result_check.__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
     missing = [c for c in firm.CLASSES if not (kinds / result_check.PACK_KIND.get(c, c)).is_dir()]
     assert firm.CLASSES and missing == []
+
+
+def test_a_revision_that_drops_a_paragraph_nobody_asked_to_drop_is_a_note(tmp_path, monkeypatch) -> None:
+    """A reworded paragraph reads as dropped, so a drop is the agent's to judge, never a refusal."""
+    base = _brief(*GOOD_TEXT, "Treated by Dr. Ines Calloway on March 3, 2025.")
+    home, result = _revision(tmp_path, base, _brief(*GOOD_TEXT))
+    end, _seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    assert _check(home)["notes"] == [{"code": "base_text_removed", "file": "Brief.docx", "part": "body",
+                                      "paragraph": 4}]  # fmt: skip
+    home2, result = _revision(tmp_path / "2", base, _brief(*GOOD_TEXT))
+    (home2 / "inputs" / "request").mkdir()
+    (home2 / "inputs" / "request" / "request.txt").write_text(
+        'Please take out "Treated by Dr. Ines Calloway on March 3, 2025." from the brief.'
+    )
+    end, _seat = _stage(tmp_path, home2, _asked(), result, monkeypatch)
+    assert end == handover_staged.ENDING and _check(home2)["notes"] == []  # the request asked for it
+
+
+def test_a_format_finding_refuses_once_and_its_repeat_passes_for_the_agent_to_judge(tmp_path, monkeypatch) -> None:
+    home = _home(tmp_path)
+    good = _brief(*GOOD_TEXT)
+    single = wordxml.with_xml(good, wordxml.read_xml(good).replace(docs.DOUBLE, SINGLE))
+    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, single, CLAIMS), monkeypatch)
+    _refused(end, seat, home)  # the first time it is the worker's to fix
+    assert _codes(home) == {"format_differs"}
+    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, single, CLAIMS), monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    check = _check(home)
+    assert check["ok"] is True and check["repeat"] is True and check["findings"] == []
+    assert {n["code"] for n in check["notes"]} == {"format_differs"}
+
+
+def test_a_repeat_with_more_than_format_still_refuses(tmp_path, monkeypatch) -> None:
+    home = _home(tmp_path)
+    good = _brief(*DIGIT_TEXT)
+    single = wordxml.with_xml(good, wordxml.read_xml(good).replace(docs.DOUBLE, SINGLE))
+    for _ in range(2):
+        end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, single, CLAIMS), monkeypatch)
+        _refused(end, seat, home)
+    assert _check(home)["repeat"] is True and "format_differs" in _codes(home)
