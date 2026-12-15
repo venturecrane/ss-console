@@ -43,7 +43,8 @@ for. They are your only memory between runs. Append to them before you exit; nev
 Its outcome is the last `OUTCOME:` line of `~/outbox/worker-<row>.md`. Read the worker's whole outbox entry,
 then check its result yourself before anything is filed. When you find a problem, have it fixed and carry on,
 as the monitoring session does: start the worker again (`ops-monitor-worker`, same task), with what is wrong
-appended to the task file under a `Sent back:` heading, and exit.
+appended to the task file under a `Sent back:` heading, and exit. All the workers on one request share its one
+spend cap: `WORKER <row> cap_spent` (or `spend_unread`) means no more can be started, so it is a person's (below).
 
 The checks, every one, before filing:
 

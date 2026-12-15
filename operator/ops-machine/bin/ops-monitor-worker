@@ -15,9 +15,16 @@ mkdir -p "$ST" "$HOME/outbox" "$HOME/logs"
 if kill -0 "$(cat "$ST/worker-$id.pid" 2>/dev/null)" 2>/dev/null; then echo "WORKER $id already_running"; exit 1; fi
 cap=$(tr -cd '0-9.' < "$HOME/workrunner/$id/cap_usd" 2>/dev/null)
 [ -n "$cap" ] || { echo "WORKER $id no_cap"; exit 1; }
+# The cap is the request's, not one worker's: what earlier workers on this row reported spending (Claude Code's own
+# total_cost_usd, its JSON result) is taken off it, so sending work back never adds to the limit.
+runs="$HOME/workrunner/$id/worker-runs"; mkdir -p "$runs"
+spent=$(cat "$runs"/*.json 2>/dev/null | grep '^{' | jq -s 'map(.total_cost_usd // 0) | add // 0') || { echo "WORKER $id spend_unread"; exit 1; }
+left=$(awk -v c="$cap" -v s="$spent" 'BEGIN { printf "%.2f", c - s }')
+awk -v l="$left" 'BEGIN { exit !(l >= 0.5) }' || { echo "WORKER $id cap_spent"; exit 1; }
 out="$HOME/outbox/worker-$id.md"
 nohup env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
   "You are a worker on one firm request. Read $REPO/operator/ops-machine/finisher/hand-work-brief.md, then your task, $task. Write your outcome to $out." \
-  --max-budget-usd "$cap" --permission-mode auto >> "$HOME/logs/monitor-worker-$id.log" 2>&1 < /dev/null &
+  --max-budget-usd "$left" --permission-mode auto --output-format json \
+  > "$runs/$(date -u +%Y%m%dT%H%M%S).json" 2>> "$HOME/logs/monitor-worker-$id.log" < /dev/null &
 echo $! > "$ST/worker-$id.pid"
 echo "WORKER $id $! $out"

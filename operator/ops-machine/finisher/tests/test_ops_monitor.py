@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parents[2] / "bin"
@@ -82,6 +83,46 @@ def test_the_same_work_still_waiting_pages_once_and_starts_nothing_more(tmp_path
     _run(env)
     (page,) = _lines(tmp_path / "pages")
     assert ROW in page and "agent_ended_work_waiting" in page and "/fail" in page
+    assert len(_lines(tmp_path / "agents")) == 1
+
+
+def test_the_agent_is_not_given_the_lock(tmp_path: Path) -> None:
+    """FALSIFIER: take 9>&- off the launch and fd 9 is open in the agent, so a worker it leaves running keeps
+    the lock and no new request starts until that worker ends (the 2026-12-07 ops-lock-run incident)."""
+    agent = f"if (: >&9) 2>/dev/null; then echo open; else echo closed; fi > {tmp_path}/fd9"
+    env = _monitor(tmp_path, agent=agent)
+    (Path(env["HOME"]) / "inbox" / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
+    _run(env)
+    assert _lines(tmp_path / "fd9") == ["closed"]
+
+
+def test_every_worker_on_a_request_shares_its_one_cap(tmp_path: Path) -> None:
+    """FALSIFIER: pass the cap file's number each time and a request sent back spends its cap again."""
+    env = _monitor(tmp_path)
+    home = Path(env["HOME"])
+    task = home / "inbox" / f"task-monitor-20261215T000000-{ROW}.md"
+    task.write_text("task\n")
+    runs = home / "workrunner" / ROW / "worker-runs"
+    runs.mkdir(parents=True)
+    (home / "workrunner" / ROW / "cap_usd").write_text("5.00\n")
+
+    def start() -> str:
+        cmd = [str(BIN / "ops-monitor-worker"), str(task)]
+        got = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=20, check=False)  # noqa: S603 - the script under test
+        pid = home / "state" / "monitor" / f"worker-{ROW}.pid"
+        for _ in range(100):
+            try:
+                os.kill(int(pid.read_text()), 0)
+            except (OSError, ValueError):  # no pid file, or the worker has ended
+                break
+            time.sleep(0.05)
+        return got.stdout
+
+    (runs / "a.json").write_text('{"total_cost_usd": 3.25}\n')
+    assert start().startswith(f"WORKER {ROW} ")
+    assert "--max-budget-usd 1.75 " in _lines(tmp_path / "agents")[-1]
+    (runs / "b.json").write_text('{"total_cost_usd": 1.5}\n')
+    assert start().strip() == f"WORKER {ROW} cap_spent"
     assert len(_lines(tmp_path / "agents")) == 1
 
 
