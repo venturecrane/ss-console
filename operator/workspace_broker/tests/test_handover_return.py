@@ -517,8 +517,7 @@ def test_an_unknown_lane_is_refused_before_any_sql(lane) -> None:
 def test_the_limits_statements_cover_every_lane_by_its_own_key() -> None:
     from workspace_broker import job_lanes
 
-    assert set(handover_return.LIMITS_SQL) == set(job_lanes.JOB_LANES)
-    for lane, (table, statement) in handover_return.LIMITS_SQL.items():
-        assert table == f"{lane}_jobs"
-        key = "job_id" if lane == "records" else "id"
+    assert set(handover_return.LIMITS_SQL) == {f"{lane}_jobs" for lane in job_lanes.JOB_LANES}
+    for table, statement in handover_return.LIMITS_SQL.items():
+        key = "job_id" if table == "records_jobs" else "id"
         assert statement.split() == ["SELECT", "limits_json", "FROM", table, "WHERE", key, "=", "?"]

@@ -229,15 +229,15 @@ def limits(db_path: str, env: dict[str, Any], today: str | None = None) -> dict[
 
 #: Each lane's jobs table and the one literal statement that reads a job's recorded limits from it, keyed by the
 #: table's own key column (``job_measures.key_column``: ``job_id`` on records, ``id`` elsewhere). The only SQL
-#: :func:`recorded_limits` runs; a lane not here is refused before any SQL.
-LIMITS_SQL: dict[str, tuple[str, str]] = {
-    "medchron": ("medchron_jobs", "SELECT limits_json FROM medchron_jobs WHERE id = ?"),
-    "demand": ("demand_jobs", "SELECT limits_json FROM demand_jobs WHERE id = ?"),
-    "drafting": ("drafting_jobs", "SELECT limits_json FROM drafting_jobs WHERE id = ?"),
-    "litigation": ("litigation_jobs", "SELECT limits_json FROM litigation_jobs WHERE id = ?"),
-    "negotiation": ("negotiation_jobs", "SELECT limits_json FROM negotiation_jobs WHERE id = ?"),
-    "note": ("note_jobs", "SELECT limits_json FROM note_jobs WHERE id = ?"),
-    "records": ("records_jobs", "SELECT limits_json FROM records_jobs WHERE job_id = ?"),
+#: :func:`recorded_limits` runs; a lane whose table is not here is refused before any SQL.
+LIMITS_SQL: dict[str, str] = {
+    "medchron_jobs": "SELECT limits_json FROM medchron_jobs WHERE id = ?",
+    "demand_jobs": "SELECT limits_json FROM demand_jobs WHERE id = ?",
+    "drafting_jobs": "SELECT limits_json FROM drafting_jobs WHERE id = ?",
+    "litigation_jobs": "SELECT limits_json FROM litigation_jobs WHERE id = ?",
+    "negotiation_jobs": "SELECT limits_json FROM negotiation_jobs WHERE id = ?",
+    "note_jobs": "SELECT limits_json FROM note_jobs WHERE id = ?",
+    "records_jobs": "SELECT limits_json FROM records_jobs WHERE job_id = ?",
 }
 
 
@@ -245,10 +245,9 @@ def recorded_limits(conn: sqlite3.Connection, tables: set[str], lane: str, job: 
     """The limits the lane's reader recorded for ``job`` (its ``limits_json``), or None when the lane is not in
     :data:`LIMITS_SQL` (refused before any SQL), keeps no such table or no record yet (a table made before the
     column), or does not hold the job."""
-    if lane not in LIMITS_SQL:
-        return None
-    table, statement = LIMITS_SQL[lane]
-    if table not in tables:
+    table = f"{lane}_jobs"  # a key into the fixed mapping, never into SQL
+    statement = LIMITS_SQL.get(table)
+    if statement is None or table not in tables:
         return None
     try:
         found = conn.execute(statement, (job,)).fetchone()
