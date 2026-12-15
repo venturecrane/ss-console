@@ -10,7 +10,7 @@ Research map, 2026-11-06. Step 1 of the document-library work. No design here.
 
 - Four read-only traces of the code on `origin/main` at `3405d72e5`, one per mechanism, each cell carrying a file and line. I re-read the lines the conclusions rest on.
 - The client seat's authored config in `venturecrane/engagements` at `origin/main` `6c06ffa` (`operator/customers/<client>/drafting/drafting-firm.yaml`, `demand/demand-firm.yaml`).
-- Seat facts come from three sources, named where used: `operator/bin/fleet status` (run 11-06), the drafting session's seat reads of 11-06, and the de-identified drafting answer key (`docs/plans/logic-in-code/drafting-answer-key-2026-11-05.md`, "KEY" below).
+- Seat facts come from three sources, named where used: `operator/bin/fleet status` (run 11-06), the drafting session's seat reads of 11-06, and the de-identified drafting answer key (`docs/archive/plans/logic-in-code/drafting-answer-key-2026-11-05.md`, "KEY" below).
 - Tests: the drafting lane's files ran offline (1,265 passed, 11 skipped); 16 overlay spec files (314 passed) and 5 `operator/bin` spec files (64 passed). The connector and demand tests were not run locally; CI runs them (`.github/workflows/operator-substrate.yml:252,332`).
 - Not established: whether the firm's attorneys differ in how they write, as opposed to how their documents look (a read-only measurement is running in the client ops workspace); and anything on the pilot seat, which had no read route.
 

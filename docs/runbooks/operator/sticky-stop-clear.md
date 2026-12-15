@@ -1,6 +1,6 @@
 # Sticky-stop clear: seeing, investigating, and resuming a stopped seat
 
-**Status:** standing runbook. **Owner:** Operator platform.
+**Status:** current, checked against the code 2026-12-15. Standing runbook. **Owner:** Operator platform.
 **Source incident:** `incidents/2026-09-01-sticky-stop-raw-sqlite-bypass.md` -
 a HARD_STOP was cleared by raw sqlite on a production seat while the built,
 authenticated clear surface sat unused, because nothing in the ops path named
@@ -9,9 +9,10 @@ it. This runbook is that pointer.
 ## What the sticky stop is
 
 The seat's automated circuit breaker (ADR 0062; `operator/hermes-smd-overlay/shared/sticky_stop.py`,
-the one copy, which the gateway imports). Two states, `OK -> HARD_STOP`, driven by recorded
-conditions - cost spend, consecutive tool failures, refusal cascades, time
-budget (`operator/contracts/runtime-controls.yaml`, the
+the one copy, which the gateway imports). Two states, `OK -> HARD_STOP`, set by recorded
+conditions - cost spend, consecutive tool failures, refusal cascades - or by a
+client admin's pause from the portal; the time budget is recorded but never
+stops a seat (`operator/contracts/runtime-controls.yaml`, the
 `sticky_stop_*` rows). State is one row per `(customer, persona)` in
 `/opt/data/smd/sticky_stop.db` on the seat's volume; it survives reprovision by
 design. At HARD_STOP the trust plugin blocks every tool call, the gate 503s
@@ -33,12 +34,12 @@ at the same count now. A seat still running a pre-collapse overlay can report
   surface directly. Follow it.
 - **Admin console.** `https://admin.smd.services/admin/operator/<slug>` shows
   the level (from the heartbeat's `sticky_stop_level`) and, at HARD_STOP,
-  renders the **"Clear cost stop"** form. It still renders at a legacy
+  renders the **"Clear stop"** form. It still renders at a legacy
   SOFT_STOP too, so a pre-collapse seat is clearable from the same place.
 - **On the seat** (when the heartbeat is in doubt): the jobs daemon's
   heartbeat json carries the level's consequences, and the state row itself is
   readable via a read-only query of `sticky_stop_state` (the shape
-  `operator/runners/jobs/jobs/daemon.py` `sticky_level()` uses).
+  `sticky_level()` in `operator/runners/jobs/jobs/seat_probes.py` uses).
 - **Why it tripped:** the row's `reason`/`condition` columns, and the Machine
   audit ledger around the trip (`AGENT_STOPPED` for HARD_STOP;
   `INVARIANT_VIOLATION` now marks an observation that changed no level, and on
@@ -62,7 +63,7 @@ a seat against the same fault:
 ## The one blessed clear path
 
 Admin console -> `https://admin.smd.services/admin/operator/<slug>` ->
-**"Clear cost stop"** -> type the reason (required) -> submit.
+**"Clear stop"** -> type the reason (required) -> submit.
 
 End to end, that is: admin session authenticates you ->
 `POST /api/admin/operator/<slug>/clear-stop`

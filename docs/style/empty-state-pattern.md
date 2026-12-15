@@ -101,8 +101,8 @@ the same conditional shape, never a string literal as the fallback.
 **Server-truth gating.** When the section's presence depends on a database
 state (a `superseding` row exists, the quote is `accepted_at`-set, the
 invoice is `paid_at`-set), gate on that row, not on a derived placeholder.
-This is what `src/pages/portal/quotes/[id].astro:252-255` already does
-correctly with `'A revised version is available.'` (the sentence renders only
+This is what `src/pages/portal/engagement/proposals/[id].astro` already does
+correctly with `'A revised version is available'` (the sentence renders only
 when a superseding row exists).
 
 **Component prop default note.** If a presentational component (for example
@@ -118,7 +118,7 @@ These are real instances from the 2026-04-15 audit
 (`docs/audits/client-facing-content-2026-04-15.md`). Each shows the violation
 and the empty-state pattern that should have been used.
 
-**1. Fallback consultant identity at `src/pages/portal/quotes/[id].astro:85`.**
+**1. Fallback consultant identity at `src/pages/portal/quotes/[id].astro:85` (since removed).**
 
 ```ts
 const consultantName = 'Scott Durgan'

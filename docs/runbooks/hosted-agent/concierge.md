@@ -1,5 +1,7 @@
 # Self-serve Operator: concierge runbook (ADR 0067)
 
+**Status:** current, checked against the code 2026-12-15.
+
 The self-serve offering of the one Operator (ADR 0100). This folder keeps its old `hosted-agent/` name so links to it keep resolving.
 
 Per-sale, Captain-side. The storefront and webhook automate everything up to the work item; this runbook is the manual half. Every numbered step is a named automation seam (ADR 0067 §Concierge seams).
@@ -12,13 +14,11 @@ Email to team@smd.services ("Self-serve purchase") + a new row in the self-serve
 
 1. **Wait for intake.** The buyer completes the questionnaire in their portal (queue row flips to `intake_submitted`). Nudge by replying to their welcome-email thread if it stalls.
 2. **Assign the slug** in the queue (pattern `^[a-z0-9][a-z0-9-]{0,31}$`). This names the Fly app (`hermes-<slug>`), the Infisical path (`/ss/hosted/<slug>`), and unlocks the customer's key form.
-3. **Key staging.** Two paths:
-   - Portal relay wired (`INFISICAL_UA_*` env present): the buyer pastes the key in their portal; queue shows `key received`.
-   - Relay not wired: collect at go-live via `crane_secret_set` (clipboard path) into `/ss/hosted/<slug>` as `ANTHROPIC_API_KEY`. Never ask for the key over chat/email in plaintext.
-4. **AgentMail inbox.** Create the per-customer inbox in the AgentMail dashboard; register the webhook to `https://hermes-<slug>.fly.dev/webhooks/agentmail` (the path every live seat's `connectors.Email.webhook_url` names); stage the Svix signing secret as `WEBHOOK_SECRET_AGENTMAIL__<SLUG>` in `/ss`.
+3. **Key staging.** The provisioner stages the seat's model key from `ANTHROPIC_API_KEY__<CID>` in `/ss` (`<CID>` is the customer id upper-cased, `-` to `_`). Collect the buyer's key at go-live with `crane_secret_set` (clipboard path) under that name. Never ask for the key over chat or email in plaintext. The portal relay (`INFISICAL_UA_*`) is not wired, and when it is, it writes `/ss/hosted/<slug>/ANTHROPIC_API_KEY`, which the provisioner does not read yet ([keyless-build-handoff.md](../operator/keyless-build-handoff.md)).
+4. **AgentMail inbox.** Create the per-customer inbox in the AgentMail dashboard; register the webhook to `https://hermes-<slug>.fly.dev/webhooks/agentmail` (the path every live seat's `connectors.Email.webhook_url` names); stage the Svix signing secret as `WEBHOOK_SECRET_AGENTMAIL__<CID>` in `/ss`.
 5. **Telegram bot** (when the intake row has a handle): create via BotFather, stage `TELEGRAM_BOT_TOKEN` as a Fly secret, resolve the buyer's numeric Telegram id, set `telegram.enabled: true` and put it in `telegram.allow_from` (MANDATORY: empty allowlist fails open). `allowed_users` is a deprecated alias; do not author it.
-6. **Author customer.yaml** from the self-serve preset, `operator/customers/_template/presets/self-serve/customer.yaml`, using the queue row's fields. Validate: `npx tsx scripts/validate-customer-yaml.ts operator/customers/<slug>/customer.yaml`. Commit via PR (git is the config source of truth, ADR 0012).
-7. **Provision:** `operator/bin/reprovision.sh <slug>` then `operator/bin/boot-smoke-test.sh <slug>`.
+6. **Author customer.yaml** from the self-serve preset, `operator/customers/_template/presets/self-serve/customer.yaml`, using the queue row's fields. Validate: `npx tsx scripts/validate-customer-yaml.ts operator/customers/<slug>/customer.yaml`. Commit via PR (git is the config source of truth, ADR 0094).
+7. **Provision:** `operator/bin/reprovision.sh <slug>` ([first-boot.md](../operator/first-boot.md)). It ends with the boot smoke test.
 8. **Send-a-message check.** From an allowlisted sender, email the agent; confirm the digest cron is scheduled; confirm Telegram round-trip if wired.
 9. **Activate** in the admin queue: author the channel-details paragraph (bot handle, agent email address, allowlisted senders) and submit. This flips the subscription `active`, closes the work item, and emails the buyer.
 

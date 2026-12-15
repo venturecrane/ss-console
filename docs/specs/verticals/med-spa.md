@@ -8,6 +8,8 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 # Vertical Spec: Med Spa
 
+**Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
+
 The brief that drives the med-spa pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the patient coordinator), not with software; the spa-management platform is a **connection target, not a competitor**.
 
 > **Where med spa sits.** Integration is the easy end: the platforms (Boulevard, Zenoti, Mangomint) are modern cloud software with APIs, so a `build:` adapter on a clean API. The seat is open, the category is booming and staffing churns. The AI in the market is native-platform slices (Zenoti's AI Workforce, Boulevard's texting), booking and SMS inside the platform, not the connective whole. The med-spa-specific twist is compliance: treatments are medical, performed under medical direction, so the coordination has hard lines a salon does not.

@@ -1,5 +1,7 @@
 # Trust-ceiling decision logging
 
+> **Archived 2026-12-15.** `log_decision()` (`operator/safety_substrate/trust_ceiling_log.py`) has no caller on a seat; the gate's decision is recorded as the trust trail on each per-tool audit row instead. Current: [audit-emit-points.md](audit-emit-points.md).
+
 **Spec for issue #864.** Emission contract for trust-ceiling enforcement
 decisions. Wraps `enforce()` with a synchronous audit_log write so the
 substrate's allow / draft_for_review / refuse decisions are visible to

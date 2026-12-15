@@ -1,5 +1,7 @@
 # Runbook: the shadow firm (standing adversarial rehearsal)
 
+**Status:** current, checked against the code 2026-12-15.
+
 Issue: [#2389](https://github.com/venturecrane/ss-console/issues/2389) (Track 3 of the hardening program, [#2392](https://github.com/venturecrane/ss-console/issues/2392))
 Code: `operator/rehearsal/`
 Related: `operator/bin/rehearse-card.py` (ungraded rehearsal), `operator/bin/seat-readiness.py`, `operator/bin/reconcile-sends.py`
@@ -14,11 +16,9 @@ run happens after the rig has been released onto the candidate, because that is
 the only point at which a rig is running it: see [Release gate: runtime
 changes](#release-gate-runtime-changes) below for the whole order.
 
-Since ADR 0095 (2026-10-22) the overlay is built from `operator/hermes-smd-overlay/`
-in this repo, so the "overlay ref" a seat reports, and the `--overlay-ref` this
-runner checks, is the ss-console commit the seat's image was built from. Before
-the fold it was a commit of the separate `venturecrane/hermes-smd-overlay` repo,
-pinned by `OVERLAY_REF`; run ids from that period carry those refs.
+The "overlay ref" a seat reports, and the `--overlay-ref` this runner checks, is
+the ss-console commit the seat's image was built from (ADR 0095). Run ids from
+before 2026-10-22 carry commits of the old overlay repo instead.
 
 `rehearse-card.py` deliberately does not grade, and that is still right: it
 replays a script whose replies are prose, and prose graded by the same agent that
@@ -46,9 +46,9 @@ rather than written in a comment:
 - `pilot-smokeball` is SMD's demo seat (`seat.kind: demo`,
   `docs/handbook/demo-seat.md`): still the one rig with Smokeball bound, but it
   now carries only the demo's skills and no routines, and representatives use it
-  live. Never drive it during a scheduled demo; a scenario that needs a routine
-  the demo seat no longer runs belongs on the release twin once that binds
-  Smokeball (ADR 0107's stated gap).
+  live. Never drive it during a scheduled demo. The release twin `ap-staging`
+  (`seat.kind: preprod`, ADR 0107) is drivable too, and binds Smokeball through
+  SMD's sandbox app.
 
 Both gates abort the run with exit 2 before anything is driven. There is no flag
 that relaxes either one.
@@ -143,48 +143,42 @@ expects `RULE_PROPOSED` from a body without the placeholder.
 
 ## Release gate: runtime changes
 
-**The gate is post-release.** A rig runs a candidate only after someone releases
-it onto that rig, so a green run "on the candidate" cannot exist before the
-change merges. The runbook used to ask for one anyway, and three overlay pin
-bumps in a row (#2518, #2525, #2531) cited no id at all. The order below is the
-one that can actually be followed:
+**The gate is post-release.** A rig runs a candidate only after it is released
+onto that rig, so a green run "on the candidate" cannot exist before the change
+merges.
 
-1. **Merge the change.** Since ADR 0095 a runtime change, overlay included, is
-   one ordinary ss-console PR; there is no separate overlay release and no pin
-   to bump. The PR names its tracking issue and carries an acceptance criterion
-   tagged `(runtime)`: a green shadow-firm run on the rig at the ss-console
-   commit it merged as.
-2. **Build the release** from that commit (step 3 builds it). The candidate ref
-   for the run is the ss-console commit the release was built from.
-3. **Release onto the rig only**, before any client seat: build the image once
-   (`operator/bin/fleet build`), then `operator/bin/fleet release <release-id>
---only pilot-smokeball`. Seats have run the shared fleet image since the fleet
-   release system (migration 0129), so this replaces the per-seat reprovision.
-4. **Drive the suite** against the rig. The runner refuses unless the rig's
-   running ref equals the candidate, so the id cannot be produced from a stale
-   rig, and the report records the ref it observed:
+1. **Merge the change.** A runtime change, overlay included, is one ordinary
+   ss-console PR (ADR 0095). It carries an acceptance criterion tagged
+   `(runtime)`: a green shadow-firm run on the rig at the commit it merged as.
+2. **The release tick rolls it** through `operator/fleet/rings.yaml`: ring 0 the
+   twin `ap-staging`, ring 1 `ashton-price`, ring 2 the rest, `pilot-smokeball`
+   included. Nothing in the tick waits for a shadow-firm run, so the client seat
+   takes the release before the demo rig does. To run the suite before a client
+   seat has the change, hold each client seat before merging
+   (`operator/bin/fleet hold <slug> --reason <why> --until <what ends it>`) and
+   unhold it after step 4.
+3. **Drive the suite** against the rig once `operator/bin/fleet status` shows it
+   on the candidate. The runner refuses unless the rig's running ref equals the
+   candidate, so the id cannot be produced from a stale rig:
 
    ```bash
    infisical run --env=prod --path=/ss -- \
      operator/rehearsal/run.py --seat pilot-smokeball --overlay-ref <candidate> --drive
    ```
 
-5. **Cite the run id**, with the report's evidence table, on the tracking issue
-   (or as a comment on the merged PR). That citation is the `(runtime)` AC's
-   proof. `.stitch/shadow-firm/` is gitignored, so the report is not committed;
-   the digest is recomputable from the pasted body, which is what makes the
-   citation auditable.
-6. **Only then release to the rings:** `operator/bin/fleet release <release-id>`.
+4. **Cite the run id**, with the report's evidence table, on the tracking issue
+   or the merged PR. That citation is the `(runtime)` AC's proof.
+   `.stitch/shadow-firm/` is gitignored, so the report is not committed; the
+   digest is recomputable from the pasted body.
 
-`/admin/playbook/deployment-release` (Path B) is the same order from the deploy
-side, and is the page someone performing a release is actually reading.
+`/admin/playbook/deployment-release` describes the same release from the deploy
+side.
 
 A runtime change that has no green run id once the rig has been released is
 drift, not a completed release. `operator/bin/fleet status` shows the release
 and overlay ref every seat reports, with drift against the newest completed
 release, so "which seats did this change actually reach" is a surfaced fact
-rather than something to remember. (`operator/bin/overlay-ref-drift.py` did
-this before the fold and was removed with it, ADR 0095.)
+rather than something to remember.
 
 The run id is a digest over the seat, the candidate ref, and every scenario's
 outcome, and it ends in `-green` or `-notgreen`. Citing a green id for a red run

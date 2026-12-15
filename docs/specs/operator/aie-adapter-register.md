@@ -1,5 +1,7 @@
 # Operator Adapter Register - Hermes Hook Surface (Phase A.5)
 
+> **Archived 2026-12-15.** The adapter-side `aie_adapter.py` / `hermes_hook.py` register surface this describes was deleted in the 2026-05-24 realignment; the overlay's plugins attach to Hermes' own hooks directly. Current: `operator/hermes-smd-overlay/docs/hook-surface.md` and [audit-emit-points.md](audit-emit-points.md).
+
 **Status:** Implemented in PR for [#841](https://github.com/venturecrane/ss-console/issues/841).
 
 **Related:** [ADR 0015 Hermes Fork vs Upstream](../../adr/0015-hermes-fork-vs-upstream.md), [refusal-handling.md](refusal-handling.md), [audit-log-immutability.md](audit-log-immutability.md), [trust-ceiling-logging.md](trust-ceiling-logging.md), [sticky-stop.md](sticky-stop.md).

@@ -1,132 +1,34 @@
-# R2 Object Key + Vectorize Index Naming
+# Per-seat storage naming (R2, the volume, and the Vectorize indexes that were never built)
 
-**Spec for issue #801.** Per-customer storage isolation enforced through naming convention. Decommissioning depends on enumerable prefixes. Cross-Machine query prohibition (invariant #7) depends on the runtime verifying its bindings match its slug.
+**Status:** current, checked against the code 2026-12-15.
 
-## Contract
+**Spec for issue #801.** One seat's storage must be findable by its slug, so decommission can remove it and the boot check can refuse a seat wired to another client's storage (invariant #7, [ADR 0009](../../adr/0009-cross-machine-query-prohibition.md)). This spec first planned a bucket per customer (`hermes-{slug}-r2`), two Vectorize indexes per customer (`hermes-{slug}-vault`, `hermes-{slug}-corrections`), a per-customer D1 and Cloudflare bindings in a Fly template. None of that was built: provisioning creates no such bucket, index or database, and no seat has Cloudflare bindings. This page describes what is named today.
 
-### R2 buckets
+## What a seat's storage is
 
-**One R2 bucket per customer:** `hermes-{customer-slug}-r2`.
+The one list is `operator/bin/lib/decommission_inventory.py`, built as the inverse of `operator/bin/provision-customer.sh`. In short:
 
-**Key namespace inside the bucket:**
+| Store                 | Name                                                                                                           | Holds                                                                                                                                                                                                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shared config bucket  | `smd-customer-config` (`R2_BUCKET_CONFIG`), keys under `vaults/<slug>/` and `customers/<slug>/`                | the seat's `customer.yaml`, its signed seat spec pointer, firm inputs per lane, lane proofs, the attorney roster and the portal-written `output-classes.json` ([ADR 0094](../../adr/0094-customer-configuration-as-built.md)). Isolation is the key path, not the bucket. |
+| Skill-bodies bucket   | `ss-operator-<slug>-skills` (`R2_SKILL_BODIES_BUCKET`; `ss-ai-employee-<slug>-skills` before the #1189 rename) | the seat's skill bodies. Created by provisioning step 5b; one bucket per seat.                                                                                                                                                                                            |
+| Audit archive         | `smd-audit-archive`, keys under `audit/<slug>/`                                                                | the object-locked audit export, the retention copy. Decommission never deletes it ([audit-retention.md](audit-retention.md)).                                                                                                                                             |
+| The seat's Fly volume | `/opt/data` on the Machine of app `hermes-<slug>`                                                              | everything the running seat keeps: the audit ledger (`SMD_D1_AUDIT_BINDING`), agent state (`SMD_D1_AGENT_STATE_BINDING`), OAuth tokens (ADR 0010), profile homes and job state. The volume is the client boundary (ADR 0007).                                             |
 
-```
-{customer-slug}/drafts/{draft-id}.md                    -- agent draft (markdown)
-{customer-slug}/drafts/{draft-id}.sent.md               -- post-approval canonical sent version
-{customer-slug}/drafts/{draft-id}.diff.json             -- structural delta when sent-folder watching opted in
-{customer-slug}/voice/samples/{sample-id}.md            -- voice anchor sample
-{customer-slug}/voice/bootstrap/{sample-id}.md          -- pre-demo scraped sample
-{customer-slug}/voice/cohort/{cohort-id}/{sample-id}.md -- per-cohort grouped sample
-{customer-slug}/vault/process/{document-id}.md          -- process knowledge
-{customer-slug}/vault/corrections/{correction-id}.md    -- edit-diff exemplars
-{customer-slug}/vault/narrative/{doc-id}.md             -- customer-curated narrative knowledge
-{customer-slug}/exports/{export-id}.zip                 -- memory exports
-{customer-slug}/audit-exports/{export-id}.json          -- audit log exports
-{customer-slug}/decommission-archive/final-{ts}.zip     -- 30-day post-decommission retention
-{customer-slug}/escalation-payloads/{event-id}.json     -- escalation_events.r2_payload_key
-```
+There is no per-seat Vectorize index. The `memory.vectorize_index` value in `customer.yaml` (`hermes-<slug>-vault`) is still required and checked against the slug, and no runtime reads it. `operator/adapter/namespace_assertion.py` still carries a Vectorize client that accepts only those two index names; nothing creates the indexes.
 
-The `customer-slug/` prefix is mandatory on every object. Adapters that write to R2 use a shared helper `r2_key(customer_slug, segment, object_id)` that enforces the prefix — no raw bucket writes from skill code.
+## Invariant #7 boot check
 
-### Vectorize indexes
+`operator/safety_substrate/invariants/invariant_7.py`, run by `operator/templates/entrypoint.sh` before any skill loads or connector signs in. It derives every expected name from `CUSTOMER_SLUG` and refuses to boot (exit 3) when:
 
-**Two indexes per customer:**
+- `R2_SKILL_BODIES_BUCKET` is not `ss-operator-<slug>-skills`;
+- `R2_BUCKET_CONFIG` names another seat's skill-bodies bucket;
+- a SQLite path escapes `/opt/data` or names another customer's slug;
+- `SMD_CUSTOMER_SLUG` and `CUSTOMER_SLUG` disagree;
+- the module is missing or will not import.
 
-```
-hermes-{customer-slug}-vault         -- semantic recall over R2 vault (process, narrative, corrections)
-hermes-{customer-slug}-corrections   -- finer-grained recall over correction exemplars only
-```
+A failure prints the offending binding to stderr and writes an `INVARIANT_BOOT_CHECK_FAILED` row through the broker's audit socket, best effort. The exit code is the refusal.
 
-No shared indexes with metadata filtering. Filter-based isolation is one bypass away from cross-customer leakage; per-index isolation is one missing binding away from a failed health check.
+## Decommissioning
 
-### Per-customer Cloudflare bindings
-
-In `config/fly/hermes-template.toml`:
-
-```toml
-[[d1_databases]]
-binding = "DB"
-database_name = "hermes-{customer-slug}-d1"
-
-[[r2_buckets]]
-binding = "VAULT"
-bucket_name = "hermes-{customer-slug}-r2"
-
-[[vectorize]]
-binding = "VEC_VAULT"
-index_name = "hermes-{customer-slug}-vault"
-
-[[vectorize]]
-binding = "VEC_CORRECTIONS"
-index_name = "hermes-{customer-slug}-corrections"
-```
-
-`provision-customer.sh` substitutes `{customer-slug}` before deploy.
-
-## Invariant #7 boot-check
-
-At Machine boot, the runtime verifies every binding's name matches `customer.yaml.customer_id`:
-
-```python
-def verify_invariant_7():
-    slug = customer_yaml["customer_id"]
-    expected = {
-        "DB":              f"hermes-{slug}-d1",
-        "VAULT":           f"hermes-{slug}-r2",
-        "VEC_VAULT":       f"hermes-{slug}-vault",
-        "VEC_CORRECTIONS": f"hermes-{slug}-corrections",
-    }
-    for binding, name in env.list_bindings():
-        if expected.get(binding) != name:
-            sys.stdout.write(f"INVARIANT_7_VIOLATION: {binding} bound to {name}, expected {expected.get(binding)}\n")
-            sys.exit(3)
-```
-
-Failure → exit 3 before any request is served. Boot-check result written to `invariant_boot_checks` (D1) only after the binding verification passes; the row itself can't be written until DB binding is verified clean.
-
-## Decommissioning enumeration
-
-`bin/decommission-customer.sh` per decommission-customer.md uses the prefix to enumerate and delete:
-
-```bash
-# R2 objects
-wrangler r2 object list hermes-${SLUG}-r2 --prefix "${SLUG}/" --json \
-  | jq -r '.[].key' \
-  | xargs -P 4 -I {} wrangler r2 object delete "hermes-${SLUG}-r2/{}"
-
-# Vectorize indexes
-wrangler vectorize delete hermes-${SLUG}-vault
-wrangler vectorize delete hermes-${SLUG}-corrections
-
-# R2 bucket itself (after empty)
-wrangler r2 bucket delete hermes-${SLUG}-r2
-
-# D1
-wrangler d1 delete hermes-${SLUG}-d1
-```
-
-The decommission-archive at `{slug}/decommission-archive/final-{ts}.zip` is moved to a separate retention bucket `smd-decommission-archive` before bucket deletion, kept 30 days, deleted by a scheduled cleanup Worker.
-
-## Failure modes
-
-- **Vectorize per-account index limit** (100 indexes on standard paid plan): at 50 customers × 2 indexes/customer = 100 indexes. Phase 4 constraint, not Phase 1. Validator warns when customer count × 2 ≥ 80.
-- **R2 bucket per-account limit** (1000 buckets default): not a near-term concern at the scale Phase 1-4 contemplates.
-- **R2 prefix scan slowness** (decommission of a customer with 1M+ objects): batched delete with `-P 8` parallel `xargs`; at 100 obj/sec/worker × 8 = 800/sec; 1M objects in ~20 min. Acceptable for compliance window.
-- **Skill writes to wrong customer's prefix** (bug): runtime helper `r2_key()` enforces; a skill that bypasses by writing directly to R2 SDK is a code review failure. CI grep at `tests/operator/no-raw-r2-writes.test.ts` blocks PRs that import R2 SDK outside the helper module.
-- **Decommission archive bucket itself ungoverned**: a separate retention policy at `smd-decommission-archive/{slug}/{ts}/` with a 30-day TTL Worker enforces deletion; Captain alerted if any archive object exceeds 35 days.
-
-## Verification
-
-1. **Boot-check test** (`tests/operator/invariant-7-boot.test.ts`): provision a fixture customer, then swap one binding to a different slug's name, restart the Machine, assert exit 3 with the documented stdout.
-2. **Decommission enumeration test**: seed an R2 bucket with 100 objects under `{slug}/`, plus 5 objects under `other-{slug}/` (simulating mistaken cross-namespace writes), run decommission; assert only `{slug}/`-prefixed objects deleted, the 5 stray objects flagged in stderr.
-3. **CI guardrail**: grep at `tests/operator/no-raw-r2-writes.test.ts` ensures only `operator/adapter/r2_helper.py` (or its TS twin) imports the R2 SDK.
-4. **Per-customer Vectorize index count probe** (Captain dashboard daily): emits `VECTORIZE_QUOTA_HIGH` alert at ≥80 indexes.
-
-## Implementation notes
-
-- New module: `operator/adapter/r2_helper.py` (Python) and `src/lib/operator/r2-helper.ts` (TS) — only files allowed to import the R2 SDK directly. Exports `r2_key(slug, segment, object_id)` + `r2_put`, `r2_get`, `r2_list_prefix`, `r2_delete_prefix`.
-- `provision-customer.sh` step 4 creates the bucket and writes a `.healthcheck` object at `{slug}/.healthcheck` containing the provisioning timestamp; boot-check reads this to confirm the bucket binding is live.
-- Vectorize index naming aligned with binding name (1:1) to make the boot check trivial.
-- Retention bucket `smd-decommission-archive` provisioned at platform setup, not per-customer. Captain-only access via wrangler creds.
-
-[AMBIGUITY: Wrangler/Cloudflare API throttling on bulk delete (decommissioning a heavy customer with hundreds of thousands of R2 objects) may exceed account rate limits and stretch decommissioning beyond the 60-second drain window in decommission-customer.md. Validate against a synthetic heavy customer fixture before launch.]
+Step 03 of [decommission-customer.md](decommission-customer.md) empties the two shared-bucket prefixes, empties and deletes the skill-bodies bucket, re-lists all of them and fails if anything is left. It never touches `smd-audit-archive`. Step 06 destroys the Fly app, which takes the volume. The decommission archive stays on the operator's disk under `--archive-root`; there is no `smd-decommission-archive` bucket and no cleanup Worker.

@@ -32,8 +32,12 @@ The "why" canon. Numbered ADRs (`0001` through `0093`, 91 files, with gaps) capt
 
 Formal specs, each the implementation contract for a build issue. Two subtrees:
 
-- **`specs/operator/`** - the Operator platform specs (35 files including `index.md`). Examples: `customer-yaml-schema.md`, `capability-contracts.md`, `d1-schema.md` (the per-customer D1 that was never built; historical), `audit-emit-points.md`, `safety-invariants.md`, `inbound-trust-boundary.md`, `voice-ingestion.md`, `decommission-customer.md`, `vertical-manifest-schema.md`. `index.md` maps each spec to its P0/P1 issue.
+- **`specs/operator/`** - the Operator platform specs (start at `index.md`, the map of the product by area). Examples: `customer-yaml-schema.md`, `d1-schema.md` (the seat audit log; the per-customer D1 was never built), `audit-emit-points.md`, `safety-invariants.md`, `inbound-trust-boundary.md`, `voice-ingestion.md`, `decommission-customer.md`, `vertical-manifest-schema.md`.
 - **`specs/verticals/`** - one spec per industry vertical pack: `law-firm.md`, `marketing-agency.md`, `insurance.md`, `accounting.md`, `dental.md`, `home-services.md`, `med-spa.md`, `mortgage.md`, `property-management.md`, `ria.md`, `title.md`, `veterinary.md`, plus `_template.md`.
+
+### `docs/plans/` - Build plans
+
+Dated plans. Only `plans/job-runner/` is live: its `map.md` is the authority on the job runner. The others stay because code cites them; finished ones move to `docs/archive/plans/`.
 
 ### `docs/collateral/` - Sales and marketing collateral
 
@@ -49,11 +53,11 @@ Reusable templates filled in per engagement. Top-level: `sow-template.md`. Subtr
 
 ### `docs/runbooks/` - Operational runbooks
 
-Step-by-step operational procedures, in two subtrees. `runbooks/hosted-agent/` holds the self-serve Operator runbooks (the folder keeps its old name): `concierge.md` (the per-sale manual half of ADR 0067) and `couples-setup.md` (ADR 0090, ADR 0091). `runbooks/operator/` holds the Operator runbooks, among them `implementation-playbook.md`, `sticky-stop-clear.md`, `first-boot.md` (standing up a customer Machine end to end), `curator-supervised-consolidation.md`, `ms-graph-azure-ad-setup.md`, `enable-gate-checklist.md` (the per-routine promotion instrument: three rungs, one recorded artifact per rung, and the pre-committed demotion rule a SEV1 triggers), `routine-lifecycle.md` (how a routine definition is created, changed, added and retired across the six artifacts that hold it, and which check catches a skipped step), and the Hermes fleet promotion runbooks `hermes-v0.18-upgrade-plan.md`, `hermes-v0.20-upgrade-plan.md`, `hermes-v0.21-upgrade-plan.md`, `hermes-v0.22-upgrade-plan.md` and `hermes-v1.0-upgrade-plan.md` (how a pinned Hermes version is evaluated, staged across the seats, and blessed). Nested under it, `runbooks/operator/incidents/` holds the dated post-incident notes mandated by [Incident Response](/admin/playbook/incident-response), plus `_TEMPLATE.md` and a `README.md` index.
+Step-by-step operational procedures, in two subtrees. `runbooks/hosted-agent/` holds the self-serve Operator runbooks (the folder keeps its old name): `concierge.md` (the per-sale manual half of ADR 0067) and `couples-setup.md` (ADR 0090, ADR 0091). `runbooks/operator/` holds the Operator runbooks, among them `implementation-playbook.md`, `sticky-stop-clear.md`, `first-boot.md` (standing up a customer Machine end to end), `curator-supervised-consolidation.md`, `ms-graph-azure-ad-setup.md`, `enable-gate-checklist.md` (the per-routine promotion instrument: three rungs, one recorded artifact per rung, and the pre-committed demotion rule a SEV1 triggers), `routine-lifecycle.md` (how a routine definition is created, changed, added and retired across the six artifacts that hold it, and which check catches a skipped step), and `hermes-upgrade.md` (how a new Hermes version is evaluated, rolled across the seats, and blessed; each past promotion's record is in `docs/archive/runbooks/`). Nested under it, `runbooks/operator/incidents/` holds the dated post-incident notes mandated by [Incident Response](/admin/playbook/incident-response), plus `_TEMPLATE.md` and a `README.md` index.
 
 ### `docs/security/` - Security documents
 
-`smd-services-security-overview.md` (external-facing controls overview), `operator-threat-model.md` (living document), `phase2-design-package.md` (security design tracks awaiting review), and `branch-protection.md` (the documented snapshot of `main` branch protection).
+`smd-services-security-overview.md` (external-facing controls overview), `operator-threat-model.md` (living document), and `branch-protection.md` (the documented snapshot of `main` branch protection).
 
 ### `docs/operator/` - Operator design documents
 

@@ -1,23 +1,17 @@
-# ss-console Docs
+# ss-console docs
 
-Documentation for the SMD Services client portal (ss-console). This is a spoke repo - the canonical enterprise docs live in crane-console and are fetched via `crane_doc`.
+Where to start, by what you are doing. The full map of this folder is [the docs map](./handbook/docs-map.md).
 
-## Directory Index
+| You are                                   | Start at                                                                                      |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Changing the Operator                     | [The Operator, product area by product area](./specs/operator/index.md)                       |
+| Changing how a job runs                   | [The job runner's map](./plans/job-runner/map.md)                                             |
+| Running, releasing or repairing a seat    | [The operating guides](./runbooks/operator/) and [releases](./handbook/deployment-release.md) |
+| Changing the website, console or portal   | [UI patterns](./style/UI-PATTERNS.md) and the [repository map](./handbook/repository-map.md)  |
+| Asking why something is the way it is     | [The decision records](./adr/index.md)                                                        |
+| Learning how the business runs            | [The handbook](./handbook/README.md)                                                          |
+| Looking for something finished or retired | [The archive](./archive/)                                                                     |
 
-| Directory                            | Description                                                       |
-| ------------------------------------ | ----------------------------------------------------------------- |
-| [adr/](./adr/index.md)               | Architecture Decision Records - strategic and technical decisions |
-| [collateral/](./collateral/index.md) | Sales and marketing collateral                                    |
-| [design/](./design/index.md)         | Functional design specifications and UX docs                      |
-| [handoffs/](./handoffs/index.md)     | Session handoff records                                           |
-| [pm/](./pm/index.md)                 | Product requirements and PRDs                                     |
-| [process/](./process/index.md)       | Project instructions and operational workflows                    |
-| [reviews/](./reviews/index.md)       | Code review and platform audit records                            |
-| [spikes/](./spikes/index.md)         | Technical research spikes and feasibility investigations          |
-| [templates/](./templates/index.md)   | Document and deliverable templates                                |
-| [wireframes/](./wireframes/index.md) | UI wireframes                                                     |
+`reviews/`, `research/`, `audits/`, `handoffs/`, `spikes/` and `plans/` (except the job runner) are dated records. They say what was true on their date and are not instructions.
 
-## Notes
-
-- The canonical design spec is not stored here. Fetch it at runtime: `crane_doc('ss', 'design-spec.md')`.
-- Session handoffs are stored in `handoffs/` - one file per session, named by date.
+Client material is never kept here: it lives in the private `venturecrane/engagements` repository.
