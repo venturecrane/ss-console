@@ -1,5 +1,7 @@
 # Operator deadline work: the case manager, not the alarm
 
+> **Archived 2026-12-15.** The task review, date-prep brief and `case_manager:` block were removed 2026-11-10, never switched on for any seat; it stays at this path because code under `operator/` cites it for the casework ledger and the digest's "done with 1" reply, which remain. Current: nothing; the remaining behavior is documented in `operator/skills/deadline-miss-escalator/SKILL.md`.
+
 Status: **Removed 2026-11-10** (Captain-approved, code audit of that day). The task
 review (`task-list-keeper`), the date-prep brief (`date-prep-brief`), the
 `case_manager:` block and the escalator's half of this spec were deleted: no seat

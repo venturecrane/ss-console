@@ -5,14 +5,14 @@ status: accepted
 captain: Scott Durgan
 amends: 0037-operator-thesis.md
 related-adr: 0004-productized-operator-offering.md, 0005-external-send-identity.md, 0022-vertical-pack-architecture.md, 0025-autonomy-ceilings-configurable-exposure-vs-initiation.md, 0034-operator-product-naming.md, 0035-no-imposed-entitlement-defaults.md, 0038-operator-vertical-delivery-method.md, 0039-operator-led-assessment-funnel.md
-related-doc: docs/specs/operator/competitive-landscape.md
+related-doc: docs/archive/specs/competitive-landscape.md
 ---
 
 # ADR 0040 — Operator Positioning & Why-Us (Law-First GTM)
 
 **Status:** Accepted (Captain decision, 2026-06-07).
 
-**Purpose.** The citable answer to _how we position the Operator and answer a buyer's "why you, why this,"_ law-first. It derives from [ADR 0037](./0037-operator-thesis.md) (the thesis) and turns it into the words we use in market. All downstream collateral — the sales talk-track + objection responses, and the marketing pages (`src/pages/operator.astro`, `src/pages/packs/law-firm.astro`) — derives from this ADR; it is not authored independently. The evidence behind the competitive posture lives in the [competitive landscape reference](../specs/operator/competitive-landscape.md).
+**Purpose.** The citable answer to _how we position the Operator and answer a buyer's "why you, why this,"_ law-first. It derives from [ADR 0037](./0037-operator-thesis.md) (the thesis) and turns it into the words we use in market. All downstream collateral — the sales talk-track + objection responses, and the marketing pages (`src/pages/operator.astro`, `src/pages/packs/law-firm.astro`) — derives from this ADR; it is not authored independently. The evidence behind the competitive posture lives in the [competitive landscape reference](../archive/specs/competitive-landscape.md).
 
 **Why this exists.** Across strategy sessions the positioning kept drifting back to stale framings (send-identity-as-the-product, "we don't do legal work," fixed-limit language, "AI employee" as the opener). This ADR locks the corrected framing so collateral is generated _from_ it rather than re-derived — and re-importing the errors — each time.
 
@@ -100,4 +100,4 @@ We are following this decision when: collateral leads with the hire frame and th
 - [ADR 0004](./0004-productized-operator-offering.md) / [ADR 0034](./0034-operator-product-naming.md) (the SKU and naming)
 - [ADR 0005](./0005-external-send-identity.md) / [ADR 0025](./0025-autonomy-ceilings-configurable-exposure-vs-initiation.md) / [ADR 0035](./0035-no-imposed-entitlement-defaults.md) (entitlements — the basis of the rip)
 - [ADR 0022](./0022-vertical-pack-architecture.md) (packs), [ADR 0038](./0038-operator-vertical-delivery-method.md) (delivery method), [ADR 0039](./0039-operator-led-assessment-funnel.md) (assessment funnel + the trust finding)
-- [Competitive landscape reference](../specs/operator/competitive-landscape.md) (the evidence behind the competitive posture)
+- [Competitive landscape reference](../archive/specs/competitive-landscape.md) (the evidence behind the competitive posture)

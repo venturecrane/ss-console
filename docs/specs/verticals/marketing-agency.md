@@ -8,6 +8,8 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 # Vertical Spec: Marketing Agency
 
+> **Archived 2026-12-15.** Market research for a pack with no client and no build: 2 of the 14 skills its manifest declares exist in `operator/skills/`, and no seat authors `vertical: marketing-agency`; it stays at this path because `operator/verticals/marketing-agency/vertical.yaml` cites it, and the public page `src/pages/packs/marketing-agency.astro` was written from it. Current: nothing; this pack was never built.
+
 The brief that drives the marketing-agency pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the account coordinator and project manager), not with software; the project-management platform is a **connection target, not a competitor**.
 
 > **The lightest-regulated vertical, with one sharp line.** A marketing agency has no UPL, no HIPAA, no SEC. The one hard line is fabrication: the Operator delivers only authored deliverables, authored report metrics, and authored status, never an invented number, claim, or result. Client confidentiality (no cross-client leakage) and no unilateral scope or contract commitment round out the floor.

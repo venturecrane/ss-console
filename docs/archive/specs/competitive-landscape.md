@@ -8,6 +8,8 @@ related-adr: 0040-operator-positioning-and-why-us.md, 0037-operator-thesis.md
 
 # Operator Competitive Landscape — Law-First
 
+> **Archived 2026-12-15.** A point-in-time competitor scan from 2026-06-07 that was never re-scanned; it is history, not a description of anything built. Current: the positioning itself is [ADR 0040](../../adr/0040-operator-positioning-and-why-us.md).
+
 The evidence behind the competitive posture in [ADR 0040](../../adr/0040-operator-positioning-and-why-us.md). A **2026-06-07 snapshot**, distilled from five competitive-research passes (four internal streams plus two external analyses). The category moves weekly; treat this as point-in-time and **re-scan quarterly** (the live watch-items are Clio and Anthropic).
 
 **Sourcing discipline:** pricing and funding figures are mostly vendor pages and comparison/analyst content — directional, not audited. Separate _positioning fact_ (what a competitor claims) from _performance fact_ (what it delivers). The structural findings (camps, the empty cell, edges-hold-on-silence) are the robust ones; exact dollar figures are secondary.

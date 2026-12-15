@@ -2,13 +2,13 @@
 
 **Spec for issue [#893](https://github.com/venturecrane/ss-console/issues/893).** Per-vertical retention window for `audit_log` rows, with a `customer.yaml` override mechanism (override-up-only) and a decommission carve-out that preserves the audit log after the rest of the per-customer substrate is destroyed.
 
-Sibling to [`memory-retention.md`](./memory-retention.md) (continuous per-data-type cleanup) and [`decommission-customer.md`](./decommission-customer.md) (one-shot end-of-engagement off-boarding). The retention policy declared here is the contract; the audit-log sweep code itself is filed as a follow-on against `memory-retention.md` §"Per-pipeline scope" (depends on Captain's redaction tooling). This spec defines the policy, the override schema, and the decommission preservation behavior.
+Sibling to [`memory-retention.md`](../../archive/specs/memory-retention.md) (continuous per-data-type cleanup) and [`decommission-customer.md`](./decommission-customer.md) (one-shot end-of-engagement off-boarding). The retention policy declared here is the contract; the audit-log sweep code itself is filed as a follow-on against `memory-retention.md` §"Per-pipeline scope" (depends on Captain's redaction tooling). This spec defines the policy, the override schema, and the decommission preservation behavior.
 
 ## Source
 
 - Platform PRD §13 (Compliance & Privacy Posture)
 - Law Firm PRD — 7-year retention requirement per state-bar audit norms
-- [Memory retention spec](./memory-retention.md) — sibling continuous-sweep runner; declares the same `audit_log_days` field for forward-compat
+- [Memory retention spec](../../archive/specs/memory-retention.md) — sibling continuous-sweep runner; declares the same `audit_log_days` field for forward-compat
 - [Decommission customer spec](./decommission-customer.md) — the off-boarding pipeline this spec extends with an audit-log carve-out
 - [customer.yaml schema](./customer-yaml-schema.md) §"Memory retention" — the `memory.retention.*` block this spec adds field rules to
 - [D1 schema](./d1-schema.md) §1 — `audit_log` table shape
@@ -149,7 +149,7 @@ When the customer raises the override (e.g. to 10 years), the clause re-renders 
 
 ## Cross-references
 
-- [`memory-retention.md`](./memory-retention.md) — sibling continuous-sweep spec; consumes the same `audit_log_days` field
+- [`memory-retention.md`](../../archive/specs/memory-retention.md) — sibling continuous-sweep spec; consumes the same `audit_log_days` field
 - [`decommission-customer.md`](./decommission-customer.md) — the off-boarding pipeline extended by §"Decommission carve-out"
 - [`customer-yaml-schema.md`](./customer-yaml-schema.md) §"Memory retention" — the `memory.retention.*` block this spec adds field rules to
 - [`d1-schema.md`](./d1-schema.md) §1 — `audit_log` table shape; accepted `action_type` values (the `AUDIT_LOG_PRESERVED` follow-on lives here)

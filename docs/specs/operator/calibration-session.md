@@ -1,5 +1,7 @@
 # Calibration session workflow
 
+> **Archived 2026-12-15.** The portal surface was removed (ADR 0052) and the voice and memory seams it fed were removed with the pipelines behind them; it stays at this path because `operator/migrations/0007_persona_observations.sql` cites it. Current: nothing; voice is now established conversationally (ADR 0085) by the procedure in [voice-distillation.md](../../runbooks/operator/voice-distillation.md).
+
 > **⚠️ PARTIALLY SUPERSEDED (2026-06-20) by [ADR 0052](../../adr/0052-operator-portal-management-console-not-data-surface.md).**
 > The **portal surface** described here is removed — calibration is an off-portal onboarding/delivery activity, not a shipped client portal surface (it was a hardcoded law ritual wired to a dead stub). The calibration _methodology_ (the seams back to voice ingestion, memory rules, and trust-ceiling logging) may still inform delivery, but it is not a portal feature. Where calibration state must surface to the client at all, it belongs under the single Configure surface as a readiness indicator, not a standalone surface.
 

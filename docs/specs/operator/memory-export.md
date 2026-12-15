@@ -1,11 +1,13 @@
 # Memory + Voice Export Pipeline
 
+> **Archived 2026-12-15.** The export pipeline it describes (`operator/adapter/memory/export.py`, `operator/bin/lib/export.py`) was removed with the ADR 0008 plane in #1362; it stays at this path because `operator/verticals/law-firm/pitch-readiness.md` cites it. Current: [decommission-customer.md](./decommission-customer.md) (step 02 pulls the seat's audit ledger and memory tables before the machine is destroyed).
+
 **Spec for issue [#862](https://github.com/venturecrane/ss-console/issues/862).** Per ADR 0008 (customer-owned memory artifact), the customer can request a portable export of their memory on offboarding. This spec defines the archive layout, the integrity manifest, the signing seam, and the decommission integration point.
 
 ## Source
 
 - [ADR 0008 -- Customer-Owned Memory Artifact](../../adr/0008-customer-owned-memory-artifact.md)
-- [Memory Ingestion Pipeline](./memory-ingestion.md) -- what gets ingested becomes what gets exported
+- [Memory Ingestion Pipeline](../../archive/specs/memory-ingestion.md) -- what gets ingested becomes what gets exported
 - [Voice Ingestion Pipeline](./voice-ingestion.md) -- privacy floor (structural-diff only) carried through
 - [Decommission Customer Script](./decommission-customer.md) -- pre-step where the export runs
 - [D1 Schema](./d1-schema.md) §1 -- accepted `action_type` values
