@@ -59,6 +59,13 @@ def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[st
     number = str(matter.get("number") or "") if isinstance(matter, dict) else str(envelope.get("matter_id") or "")
     klass = str(envelope.get("document_class") or "")
     detail = f"a firm person's {lane} request, passed to the workspace at intake"
+    # What the workspace reads back with the row (handover_return.row): the lane (its kind and cap there), the
+    # matter the turn named when it carries an id, and the request's words should the mailbox not give them.
+    kept: dict[str, Any] = {"lane": lane}
+    if isinstance(matter, dict) and str(matter.get("id") or "").strip():
+        kept["matter"] = {"id": str(matter["id"]), "number": number[:64]}
+    if str(envelope.get("request_text") or "").strip():
+        kept["request_text"] = str(envelope["request_text"])
     opened = smd_owed.record(
         broker.audit_db_path,
         None,
@@ -68,7 +75,7 @@ def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[st
         page=False,
         document_class=klass,
         matter_number=number[:64],
-        envelope={"lane": lane},
+        envelope=kept,
     )
     if not opened:
         logger.info("job_intake: %s for %s not handed over; the lane takes it", lane, ref[-16:])

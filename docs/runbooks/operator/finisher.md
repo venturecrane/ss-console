@@ -364,6 +364,13 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   about it to the firm (`say: "none"`); the first thing the firm gets is the result. Only the gateway's four
   email submits are passed on; SMD's and the workspace's own submits (root), and the scheduled negotiation
   check and litigation list, take today's path. Off by removing `request` from the seat's `handover_reasons`.
+  On the workspace a `request` row never runs the walled general kind (a $0 proof on 2026-12-15 showed that
+  route passing 8 of 9 flawed results): the work runner claims it as every row, `handover_job.run_job` hands it
+  to `workrunner_adapters/handover_worker.py`, which lays out its inputs and writes its cap (`cap_usd`: the
+  kind's own per-job cap from its `kind.toml`, or the general kind's for a request of no known kind) with no
+  model run, and the claim ends `done to_monitor` with one hand-work task for the monitor agent's worker. The
+  worker's result is staged with `handover_worker stage` (the held seat a staged run uses) and filed by the
+  checked finish.
 - The workspace's MONITOR AGENT (2026-12-15) does what the A&P monitor session did by hand: one standing
   Claude session on the workspace (`bin/ops-start` `OPS_START_CODE=monitor`, its brief
   `ops-machine/finisher/monitor-brief.md`), on the firm's key, kept running while hand work waits by
@@ -374,7 +381,8 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   (`workrunner_adapters.seat_job <row> --finish-from ~/workrunner/<row>/staged`) once. Anything else waits
   for a person as `~/inbox/pending-*-person.md`, paged through the workspace's healthchecks.io check; each row's
   outcome is one line in `~/outbox/monitor-<row>.md` (`ops-handoff <client> --results`). `bin/ops-monitor`
-  stops a worker at the general kind's per-job cap (`handover_job.DEFAULT_CAP_USD`), priced from the worker's
+  stops a worker at its row's cap (`~/workrunner/<row>/cap_usd` when the work runner wrote one, else the
+  general kind's `handover_job.DEFAULT_CAP_USD`), priced from the worker's
   own usage records (`finisher/session_cost.py`), and pages; it starts the agent at most 4 times an hour.
 - A request with no reply and no job at 30 minutes (reason `no_reply`) is handed over by the gateway's
   request-card ticker (`shared/request_cards.py`) instead of sending SMD the NO REPLY alarm; the alarm goes

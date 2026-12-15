@@ -4,6 +4,7 @@ and a plain question (which calls no submit), take today's path. Every value is 
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from types import SimpleNamespace
 
@@ -61,6 +62,8 @@ def test_a_job_email_opens_the_row_and_starts_no_lane_job(ledger, proofs, action
     (row,) = _rows(db)
     assert (row["kind"], row["taker"], row["reason"]) == (handover.KIND_JOB_REQUEST, "workspace", "request")
     assert row["request_ref"] == EMAIL and row["deadline_at"]
+    # The workspace reads the lane back with the row (its kind and cap there); a matter with no id is not kept.
+    assert json.loads(row["envelope_json"]) == {"lane": job_intake.LANES[action]}
     assert pages == []
     # The same email again (a redelivery): still the workspace's, one row, still no lane job.
     assert _submit(calls, _broker(db), action, GATEWAY, _envelope())["handed_to_workspace"] is True
@@ -113,3 +116,18 @@ def test_the_firm_seat_has_the_switch_on() -> None:
     seat = Path(__file__).resolve().parents[2] / "customers" / "ashton-price" / "lane-proofs.yaml"
     assert handover.REQUEST in handover.REASONS
     assert handover.REQUEST in yaml.safe_load(seat.read_text())[handover.SWITCH_KEY]
+
+
+def test_the_row_keeps_the_matter_the_turn_named_and_the_request_words(ledger, proofs) -> None:
+    db, _append, _pages = ledger
+    proofs(handover.REQUEST)
+    env = _envelope(matter={"id": "mat-invented-1", "number": "9999-INV"}, request_text="Invented words.")
+    _submit([], _broker(db), "demand_job_submit", GATEWAY, env)
+    (row,) = _rows(db)
+    kept = json.loads(row["envelope_json"])
+    want = {
+        "lane": "demand",
+        "matter": {"id": "mat-invented-1", "number": "9999-INV"},
+        "request_text": "Invented words.",
+    }
+    assert kept == want

@@ -36,9 +36,17 @@ The workspace's slug is in /etc/smd-ops-workspace; the seat app is `$OPS_SEAT_AP
 3. Wait for its outcome: the last `OUTCOME:` line of its outbox file (`~/outbox/task-*.md`, the name ops-start
    gave it). Look every few minutes (`sleep 300` between looks), and meanwhile take the next waiting task.
 4. Act on the outcome:
+   - `READY TO FILE` on a job request (its task says it was passed to the workspace at intake), with the
+     worker's result file named in its outcome (`~/work/<slug>/handover-<row>/result.json`): stage it first,
+     once, through the held seat a staged run uses (it files and sends nothing):
+
+         cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.handover_worker stage <row> --result ~/work/<slug>/handover-<row>/result.json --seat-app $OPS_SEAT_APP --repo ~/dev/ss-console --home ~/workrunner
+
+     Its last line is `WORKRUNNER_END <row> staged_for_check` when staged; anything else is a person's.
+
    - `READY TO FILE`, with the workspace's `handover.file` "supervised" (in
      `~/dev/ss-console/operator/ops-machine/workspaces.json`, the entry whose `seat_app` is this workspace's)
-     and the runner's staged result present (`~/workrunner/<row>/staged/dry-manifest.json`): run the handback,
+     and the row's staged result present (`~/workrunner/<row>/staged/dry-manifest.json`): run the handback,
      once, from the checkout:
 
          cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.seat_job <row> --finish-from ~/workrunner/<row>/staged --seat-app $OPS_SEAT_APP --repo ~/dev/ss-console --home ~/workrunner
