@@ -18,13 +18,24 @@ job's order (format_check.references).
 
 WHAT CODE DOES with a document laid on pleading paper (its own header numbers its margin, or it carries
 w:lnNumType): ``lay`` writes the grid's margins on its last section, the pitch on its number box's paragraphs,
-and on each body paragraph whose line is not exact at a multiple of half the pitch, that line as the nearest
-one that is (a double line becomes the pitch, a single line half of it), its space before and after snapped to
-half pitches. ``check`` reads the result back: the text line pitch equals the number pitch, every body line on
-the grid, the number box as many numbers as the grid's, and the last numbered line above the footer.
-A document whose margin numbers are drawn in a box, with no grid any stocked example gives, is held
-(``UNKNOWN``): code never guesses a pitch or a margin. Word's own line numbering numbers each text line where it
-falls, so it never drifts off its text: it is laid on the firm's grid when one is known and never held for one.
+and on each body paragraph whose line is not exact at a multiple of half the pitch, the nearest line that is,
+always an exact rule (a double line becomes the pitch, a single line half of it). Space before and after is left
+as drafted: the firm's own papers offset a first paragraph, and their number box with it. ``check`` reads the
+result back: the text line pitch equals the number pitch, every body line on the grid, the number box as many
+numbers as the grid's, and the last numbered line above the footer.
+
+NEVER A GUESSED GRID. Examples that draw their numbers in a box and give no grid hold the job at its library
+step, before any paid run (``library_holds``, ``UNKNOWN``); a drafted document drawn on a frame no example gives
+a grid for is held before filing by the format check, its finding naming ``UNKNOWN``. Word's own line numbering
+numbers each text line where it falls, so it never drifts off its text: it is laid on the firm's grid when one is
+known and never held for one.
+
+MEASURED (2026-12-14, numbers only). The served set's frame and the firm's own finished pleadings differ in
+exactly these: body 480 auto beside 480 exact; document defaults 276 auto beside 240 exact; header numbers 455
+exact then 480 auto beside 480 exact throughout; margins top 720, bottom 994, footer 432 beside top 1440, bottom
+720, footer 180. The law pack's writer brings the firm's styles across (format_apply), so its body follows the
+firm's, but it never touched the section's margins or the header's numbers: the frame's numbers still ran at
+27.6 point beside a 24 point body. Both halves are laid here.
 
 The standard library only, as format_check.py; every part is read through its guarded reader.
 """
@@ -53,8 +64,6 @@ MIN_NUMBERS = 20
 _MARGINS = ("top", "bottom", "left", "right", "header", "footer")
 #: Word's Letter page height, for a section that names no page size.
 LETTER_H = 15840
-#: Twentieths of a point by which a box may sit off the first line and still be on it.
-_SLACK = 20
 
 
 @dataclass(frozen=True)
@@ -276,34 +285,26 @@ def firm_grid(examples: Iterable[bytes]) -> Grid | None:
 # -- writing --------------------------------------------------------------------------------------------------
 
 
-def _snap(value: int, half: int) -> int:
-    return max(0, round(value / half)) * half
-
-
-def _set_spacing(p: ElementTree.Element, line: int, before: int, after: int) -> None:
+def _set_line(p: ElementTree.Element, line: int) -> None:
+    """A paragraph's own line set exact at ``line``; its space before and after as they were (the firm's own
+    finished papers offset a first paragraph, and their number box with it)."""
     from packs.law_ca.documents import format_apply as fa
 
     spacing = fa._child(fa._props(p, "pPr"), "spacing", fa.P_ORDER)
-    for attr in ("beforeLines", "beforeAutospacing", "afterLines", "afterAutospacing"):
-        spacing.attrib.pop(f"{_W}{attr}", None)
-    spacing.set(f"{_W}before", str(before))
-    spacing.set(f"{_W}after", str(after))
     spacing.set(f"{_W}line", str(line))
     spacing.set(f"{_W}lineRule", "exact")
 
 
-def _target(p: ElementTree.Element, styles: fc.Styles, half: int) -> tuple[int, int, int] | None:
-    """(line, before, after) that put the paragraph on the grid, or None when it is on it already."""
+def _target(p: ElementTree.Element, styles: fc.Styles, half: int) -> int | None:
+    """The exact line that puts the paragraph on the grid, or None when it is on it already."""
     shape = fc.layout_of(p, styles)
-    line, before, after = _int(shape["line"]) or fc.SINGLE, _int(shape["before"]) or 0, _int(shape["after"]) or 0
-    on = shape["lineRule"] == "exact" and line > 0 and line % half == 0
-    if on and before % half == 0 and after % half == 0:
+    line = _int(shape["line"]) or fc.SINGLE
+    if shape["lineRule"] == "exact" and line > 0 and line % half == 0:
         return None
-    if shape["lineRule"] == "exact" or shape["lineRule"] == "atLeast":
-        want = max(1, round(line / half)) * half
-    else:  # auto: in lines of single spacing, each a half pitch (a double line is the pitch)
-        want = max(1, round(line / fc.SINGLE)) * half
-    return (line if on else want), _snap(before, half), _snap(after, half)
+    if shape["lineRule"] == "atLeast":
+        return max(1, round(line / half)) * half
+    # auto (or an exact line off the grid): in lines of single spacing, each a half pitch (double is the pitch)
+    return max(1, round(line / (fc.SINGLE if shape["lineRule"] != "exact" else half))) * half
 
 
 def _laid(f: _File, grid: Grid) -> dict[str, ElementTree.Element]:
@@ -320,18 +321,15 @@ def _laid(f: _File, grid: Grid) -> dict[str, ElementTree.Element]:
     for p in _body(root):
         want = _target(p, f.styles, grid.half)
         if want is not None:
-            _set_spacing(p, *want)
+            _set_line(p, want)
             changed[DOC] = root
     for name, header in f.roots.items():
         if name == DOC:
             continue
         for box in _boxes(header):
             for p in box.paras:
-                shape = fc.layout_of(p, f.styles)
-                if (shape["lineRule"], shape["line"], shape["before"], shape["after"]) != (
-                    "exact", str(grid.pitch), "0", "0"
-                ):  # fmt: skip
-                    _set_spacing(p, grid.pitch, 0, 0)
+                if _exact_line(p, f.styles) != grid.pitch:
+                    _set_line(p, grid.pitch)
                     changed[name] = header
     return changed
 
@@ -377,8 +375,7 @@ def check(data: bytes, grid: Grid | None) -> list[str]:
     for p in _body(f.roots[DOC]):
         shape = fc.layout_of(p, f.styles)
         line = _int(shape["line"]) or 0
-        spaced = [_int(shape[k]) or 0 for k in ("before", "after")]
-        if shape["lineRule"] != "exact" or line <= 0 or line % grid.half or any(s % grid.half for s in spaced):
+        if shape["lineRule"] != "exact" or line <= 0 or line % grid.half:
             off += 1
     if off:
         fails.append(f"{off} paragraph(s) are not at the margin numbers' line pitch ({grid.pitch / 20:g} point)")
@@ -390,8 +387,6 @@ def check(data: bytes, grid: Grid | None) -> list[str]:
         if box.count != grid.lines:
             fails.append(f"the margin carries {box.count} numbers, the firm's paper {grid.lines}")
         top = _box_top(box, grid.margin("top"))
-        if top is not None and abs(top - grid.margin("top")) > _SLACK:
-            fails.append("the margin numbers do not start on the first line of text")
         start = top if top is not None else grid.margin("top")
         if start + box.count * grid.pitch > grid.page_h - grid.margin("bottom"):
             fails.append("the last margin number falls below the text, under the footer")
@@ -406,6 +401,14 @@ def finding(file: str, data: bytes, examples: Iterable[bytes]) -> dict[str, obje
     if not fails:
         return None
     return {"file": file, "request": None, "code": fc.CODE, "rule": None, "say": "Pleading paper: " + "; ".join(fails)}
+
+
+def library_holds(examples: Iterable[bytes]) -> list[tuple[str, str]]:
+    """The library step's hold, before any paid run: examples that draw their margin numbers, none giving a grid."""
+    examples = list(examples)
+    if any(drawn(bytes(e)) for e in examples) and firm_grid(examples) is None:
+        return [(UNKNOWN, "no stocked example gives its pleading paper's exact line pitch, margins and numbers")]
+    return []
 
 
 def unknown(data: bytes, examples: Iterable[bytes]) -> bool:
