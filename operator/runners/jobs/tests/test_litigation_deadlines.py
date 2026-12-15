@@ -19,7 +19,7 @@ import pytest
 
 from litigation_testkit import JOB, LIBRARY, M1, M2, STAFF_A, STAFF_B, LitSeat, make_inputs, make_job
 from jobs.litigation.deadlines import book, run as run_mod
-from jobs.litigation.deadlines.pull import in_scope
+from jobs.litigation.deadlines.pull import in_scope, read_matter
 from jobs.litigation import job as job_mod
 from jobs.skill_load import load_line
 
@@ -347,3 +347,23 @@ def test_a_file_name_the_code_did_not_compose_never_reaches_the_wake(tmp_path: P
     lane.tick()
     task = lane._daemon_state(JOB)["wake"]["task"]
     assert "Gamma" not in task
+
+
+def test_a_deleted_file_is_not_on_the_matter() -> None:
+    """FALSIFIER: drop the isDeleted test in pull.file_names and deleted pleadings make a matter count as in
+    litigation, in the deadlines workbooks and in the reassign selection."""
+    from jobs.litigation.reassign import select
+
+    rows = [
+        {"id": "a", "name": "Complaint", "isDeleted": True},
+        {"id": "b", "fileName": "Answer", "isDeleted": True},
+        {"id": "c", "name": "Letter", "isDeleted": False},
+        {"id": "d", "fileName": "Intake form"},
+    ]
+
+    def get(path: str, **_params: Any) -> dict[str, Any]:
+        return {"value": rows if path.endswith("/documents/files") else []}
+
+    live = ["Letter", "Intake form"]
+    assert read_matter(get, {"id": "m1"})["fileNames"] == live
+    assert select.read_candidate(get, {"id": "m1"}, True, set())["fileNames"] == live
