@@ -233,12 +233,30 @@ def deliver(seat: SeatCall, home: Path, owed_id: str) -> str:
 
 
 def run_job(
-    owed_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callable[[], Worker], pack: str, cap_usd: float
+    owed_id: str,
+    *,
+    home_root: Path,
+    seat: SeatCall,
+    make_worker: Callable[[], Worker],
+    pack: str,
+    cap_usd: float,
+    file_mode: str = "staged",
 ) -> str:
     home = home_root / owed_id
     home.mkdir(parents=True, exist_ok=True)
     if (home / "delivered.json").exists():
         return "already_delivered"
+    # STAGED (handover_staged.py, workspaces.json handover.file): every step runs, every filing is held and the
+    # delivery that sends the reply is never called; the hand process checks the result and files it.
+    from workrunner_adapters import handover_staged
+
+    staging = (
+        handover_staged.pinned_mode(home, file_mode) != handover_staged.LIVE
+    )  # the row's mode, never the switch's now
+    if staging and (home / handover_staged.OUT / handover_staged.STAGED_JSON).exists():
+        return handover_staged.ENDING
+    if staging:
+        seat = handover_staged.hold(seat, home)
     got = seat("handover_row", {"owed_id": owed_id})
     if not got.get("ok"):
         error = str(got.get("error") or "unread")
@@ -264,6 +282,8 @@ def run_job(
     )
     end = run_runner(home, row, doorway, make_worker(), pack, cap_usd)
     if end == "finished":
+        if isinstance(seat, handover_staged.StagedSeat):
+            return handover_staged.stage(seat, home, owed_id, str(row["matter_id"]), deliver, could_not)
         return deliver(seat, home, owed_id)
     # The runner's own cost question (core/spend.py on_limit) is never asked of the firm here: the cap ends it.
     code = "cost_limit" if end == "needs_firm:cost_limit" else end.removeprefix("help_")
@@ -284,6 +304,7 @@ def could_not(seat: SeatCall, home: Path, owed_id: str, code: str, tried: str) -
 def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.seat_calls import RealSeat
     from workrunner_adapters.worker_cli import walled
+    from workrunner_adapters import handover_staged
 
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.handover_job")
     ap.add_argument("owed_id")
@@ -297,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
     deadline = STARTED + WALL_S - DELIVER_MARGIN_S
     set_call_deadline(deadline)  # no seat call waits out a release past it
+    mode = handover_staged.file_mode(Path(args.repo), args.seat_app)  # a missing or unread switch: staged
     end = run_job(
         args.owed_id,
         home_root=Path(args.home),
@@ -304,9 +326,10 @@ def main(argv: list[str] | None = None) -> int:
         make_worker=lambda: walled(deadline=deadline),
         pack=args.pack,
         cap_usd=args.cap_usd,
+        file_mode=mode,
     )
     print(f"WORKRUNNER_END {args.owed_id} {end}")
-    return 0 if end in ("delivered", "already_delivered") or end.startswith("could_not:") else 1
+    return 0 if end in ("delivered", "already_delivered", handover_staged.ENDING) or end.startswith("could_not:") else 1
 
 
 if __name__ == "__main__":

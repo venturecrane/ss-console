@@ -45,6 +45,7 @@ DIRECT = (
     "handover_end",
     "handover_mail",
     "handover_row",
+    "handover_stage",
     "handover_stop_open",
     "handover_sweep",
     "job_measures_record",

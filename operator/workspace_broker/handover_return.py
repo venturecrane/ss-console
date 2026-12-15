@@ -22,6 +22,11 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
 * ``handover_end``: the workspace could not: the row ends could-not with one code of the closed list
   (``handover.COULD_NOT``), goes back to SMD and pages (``handover.end_could_not``). What the agent saw
   never reaches the seat: only the code.
+* ``handover_stage``: the workspace finished the row and STAGED it for SMD's check
+  (workrunner_adapters/handover_staged.py): nothing filed, nothing sent. The row stays open and the
+  workspace's; ``staged_at`` is set once and its deadline moves to ``handover.STAGED_DEADLINE`` from then, so
+  the seat's 3-hour clock never ends a result that only waits on the check. A row not open, or not the
+  workspace's, is refused.
 * ``handover_stop_open``: row g. A job the workspace ran that ended held opens a hand-over row naming
   the job, by the one rule (``handover.hands_over``), when the seat has ``job_stopped`` on and the job
   filed nothing. A job of the general kind (``as_asked``) never opens one, so a hand-over can never hand
@@ -35,6 +40,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from datetime import datetime, timezone
 from typing import Any, Callable
 
 from . import handover, handover_reply
@@ -49,7 +55,14 @@ CREATE_SQL = (
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-VERBS: tuple[str, ...] = ("handover_row", "handover_mail", "handover_deliver", "handover_end", "handover_stop_open")
+VERBS: tuple[str, ...] = (
+    "handover_row",
+    "handover_mail",
+    "handover_deliver",
+    "handover_end",
+    "handover_stage",
+    "handover_stop_open",
+)
 
 
 class Refused(ValueError):
@@ -185,6 +198,26 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "matter_id": _matter_id(db_path, env),
         "delivered": _delivered_files(db_path, env),
     }
+
+
+def stage(db_path: str, owed_id: str) -> dict[str, Any]:
+    """The open row marked staged for SMD's check, once, its deadline moved to the staged one. Raises Refused."""
+    row = read_open(db_path, owed_id)
+    if row["staged_at"]:
+        return {"ok": True, "staged": False, "staged_at": row["staged_at"], "deadline_at": row["deadline_at"]}
+    now = handover.stamp(datetime.now(timezone.utc))
+    due = handover.stamp(datetime.now(timezone.utc) + handover.STAGED_DEADLINE)
+    conn = _connect(db_path)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE smd_owed SET staged_at = ?, deadline_at = ? WHERE id = ? AND staged_at = '' "
+                "AND closed_at IS NULL AND taker = ?",
+                (now, due, row["id"], handover.TAKER_WORKSPACE),
+            )
+    finally:
+        conn.close()
+    return {"ok": True, "staged": True, "staged_at": now, "deadline_at": due}
 
 
 def _files(raw: Any) -> list[dict[str, Any]]:
@@ -483,6 +516,8 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 "ended": handover.end_could_not(db, _append(broker), _owed_id(request.get("owed_id")), code),
             }
         )
+    if action == "handover_stage":
+        return _answer(lambda: stage(db, str(request.get("owed_id") or "")))
     if action == "handover_stop_open":
         opened = open_stop(
             db,
@@ -505,5 +540,6 @@ __all__ = [
     "open_stop",
     "read_open",
     "read_row",
+    "stage",
     "verb",
 ]

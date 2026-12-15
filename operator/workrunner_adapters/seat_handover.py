@@ -51,6 +51,12 @@ class HandoverOps:
             return {"ok": False, "error": "bad_id"}
         return self._handover("mail", owed_id)
 
+    def op_handover_stage(self, owed_id: str) -> dict[str, Any]:
+        """The row marked staged for SMD's check on the seat (its longer deadline): nothing filed or sent."""
+        if not _ID.match(owed_id):
+            return {"ok": False, "error": "bad_id"}
+        return self._handover("stage", owed_id)
+
     def op_handover_end(self, owed_id: str, code: str) -> dict[str, Any]:
         if not _ID.match(owed_id) or not _CODE.match(code):
             return {"ok": False, "error": "bad_id"}

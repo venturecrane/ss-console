@@ -25,6 +25,10 @@ sitting does after the work is done, against the real seat, with no model call:
 
 A second run finds the job delivered and does nothing.
 
+A STAGED HAND-OVER (its manifest says ``lane: handover``; handover_staged.py) is finished by its own route
+(``handover_finish.finish_handover``): the same output checks and the same filing, once, read back, then the
+row's delivery on the seat, which sends the one reply.
+
 A DOCUMENT JOB (a dry run of a drafting job, a first draft or a revision; its manifest says ``lane:
 drafting``) is finished the same way through its own lane (``finish_document``): no take (the drafting
 lane's job waits queued until its delivery stops it), its envelope from the drafting queue, a revision's
@@ -304,6 +308,10 @@ def finish(job_id: str, *, out: Path, home_root: Path, seat: SeatCall, claims: P
     lane = json.loads((out / FINISH).read_text()).get("lane") if (out / FINISH).is_file() else None
     if lane == "drafting":
         return finish_document(job_id, out=out, home=home, seat=seat, claims=claims)
+    if lane == "handover":  # a staged hand-over (handover_finish.py): its row's delivery, not a job's
+        from workrunner_adapters import handover_finish
+
+        return handover_finish.finish_handover(job_id, out=out, home=home, seat=seat, claims=claims)
     filed = all_filed(job_id, home, out)
     if filed is not None:
         # Every filing already landed (a finish whose answer was lost after it): the matter has its documents
@@ -433,7 +441,7 @@ def main(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     manifest = Path(a.finish_from) / FINISH
     lane = json.loads(manifest.read_text()).get("lane") if manifest.is_file() else None
-    if refused_here("drafting" if lane == "drafting" else "chron"):
+    if refused_here(lane if lane in ("drafting", "handover") else "chron"):
         return 2  # never a run in a python the lane cannot load in
     scratch = Path(a.home) / a.job_id / "readback"
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
