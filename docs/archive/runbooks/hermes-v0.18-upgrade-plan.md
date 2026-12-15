@@ -1,5 +1,7 @@
 # Hermes v0.14.0 → v0.18.0 Fleet Upgrade Plan
 
+> **Archived 2026-12-15.** A finished promotion (v0.14.0 to v0.18.0, 2026-07-07); the fleet now runs v1.0.1. Current: [hermes-upgrade.md](../../runbooks/operator/hermes-upgrade.md).
+
 **Status:** ✅ Executed 2026-07-07 — all 4 live seats on v0.18.0, blessed, release-watch live.
 **Date:** 2026-07-07
 **Author:** agent session (Captain: Scott Durgan)

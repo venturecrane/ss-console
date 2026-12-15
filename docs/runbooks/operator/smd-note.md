@@ -1,5 +1,7 @@
 # An SMD note: have the Operator tell a firm colleague something
 
+**Status:** current, checked against the code 2026-12-15.
+
 When SMD did something for a firm colleague (filed a document she asked for,
 finished a request by hand) and she needs to hear it, the Operator should tell
 her: from the Operator mailbox, as a reply in the thread she started, copying
