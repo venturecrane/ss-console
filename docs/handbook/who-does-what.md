@@ -4,7 +4,7 @@ section: running
 order: 5
 owner: captain
 review_every: 30
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-15"
 summary: Every position at SMD, human and AI, with what it owns, what it may do alone, what it must escalate and how to stop it; then every point where a person must approve.
 sources:
   - label: Agent operating doctrine

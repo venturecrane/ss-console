@@ -4,7 +4,7 @@ section: running
 order: 1
 owner: captain
 review_every: 30
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-15"
 summary: Your first week reading the Playbook, and what you should be able to do on your own by day 30.
 sources:
   - label: Handbook guide (who this is written for)
