@@ -36,3 +36,8 @@ repropose = "claude-opus-5-5"
 # tier of the planner's second set read (#4611), text only.
 "format:a" = "claude-sonnet-5-5"
 "format:b" = "claude-sonnet-5-5"
+# Preparing a matter once for the job runner's agent (workrunner_adapters/prepare_matter.py), at batch half price:
+# a scanned page read as the seat's chronology reads it, and each file's summary (Opus for a chronology's records).
+"prepare:vision" = "claude-opus-5-5"
+"prepare:summary" = "claude-sonnet-5-5"
+"prepare:summary:medchron" = "claude-opus-5-5"
