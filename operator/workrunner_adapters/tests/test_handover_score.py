@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from functools import partial
 import tempfile
 from pathlib import Path
@@ -19,7 +20,7 @@ from packs.general.handover import flow
 from packs.law_ca.tests import revise_support as docs
 from records_contract import filing_check
 from records_contract.filing_check import Checks
-from workrunner_adapters import handover_score
+from workrunner_adapters import case_class, handover_score
 
 CLEAN = {"findings": []}
 LEFT = {"findings": [{"code": "left_undone", "file": "wrong-1.docx"}]}
@@ -430,6 +431,49 @@ def test_a_case_whose_kind_does_not_read_is_unreplayable_never_checked_with_no_k
     worker = _Worker()
     assert handover_score.run_read(case, "final", work_root=tmp_path / "w", worker=worker) is None
     assert worker.tasks == []
+
+
+def _case_save(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """ops-case-save itself, on the workspace's layout: the cases under ``root``, this checkout as the repo, this
+    test's python as the jobs venv's."""
+    env = {**os.environ, "OPS_CASES": str(root), "OPS_REPO": str(CASE_SAVE.parents[3]), "OPS_JOBS_PY": sys.executable}
+    return subprocess.run(  # noqa: S603 - the repo's own script and an argv the test built; no shell
+        [str(CASE_SAVE), *args], env=env, capture_output=True, text=True, check=False
+    )
+
+
+@pytest.mark.parametrize("klass", ["osc_response", "revise_pleadings_chart", "depo_outline.revise"])
+def test_a_hand_laid_case_stamped_with_its_class_is_replayed_not_no_kind(tmp_path, merged, klass) -> None:
+    """FALSIFIER: read a case's class only from what a failed job wrote and a case laid by hand (no miss.json,
+    as the workspace's hand-laid cases are) is ``unreplayable:no_kind`` for good. Stamped with ops-case-save
+    ``class`` it is scored on its documents like any other; the classes here are none the fix was built on."""
+    cases = tmp_path / "cases"
+    case = _full(_case(cases / "drafting", "H1"))
+    (case / "miss.json").unlink()
+    notes: list[str] = []
+    handover_score.score(cases, "law_ca", notes=notes)
+    assert notes == ["HANDOVER_CASE drafting/H1 unreplayable:no_kind"]
+    done = _case_save(cases, "class", "drafting", "H1", klass)
+    assert done.returncode == 0 and done.stdout.strip() == f"CLASSED drafting/H1 {klass}"
+    assert handover_score.kind_of(case) and handover_score.library_class(case) == case_class.bare(klass)
+    notes = []
+    counts = handover_score.score(cases, "law_ca", notes=notes)
+    assert notes == [] and counts["originals_unreplayable"] == 0 and counts["wrong_unreplayable"] == 0
+
+
+def test_a_case_laid_by_hand_must_name_a_seat_document_class(tmp_path) -> None:
+    """FALSIFIER: let ``lay`` keep a case with no class, or with the lane's name for one, and it is laid only to
+    score ``no_kind``. Nothing is written for a class that does not read."""
+    cases = tmp_path / "cases"
+    assert _case_save(cases, "lay", "drafting", "H2").returncode == 2
+    for bad in ("drafting", "no_such_class", "revise_"):
+        assert _case_save(cases, "lay", "drafting", "H2", "--class", bad).returncode == 2
+    assert not (cases / "drafting" / "H2").exists()
+    assert _case_save(cases, "class", "drafting", "H3", "memo").returncode == 2  # no such folder: never made
+    assert not (cases / "drafting" / "H3").exists()
+    done = _case_save(cases, "lay", "drafting", "H2", "--class", "discovery_set")
+    assert done.returncode == 0
+    assert handover_score.kind_of(cases / "drafting" / "H2") == "discovery_set"
 
 
 # -- the replay's code check is the live one: the same function, given what live gives it -------------------
