@@ -136,6 +136,10 @@ EOF
 # Tell a handed-off task's session that stopped at its prompt with no outcome to carry on.
 */5 * * * * /opt/ops/bin/ops-task-nudge >> /home/ops/logs/task-nudge.log 2>&1
 EOF
+    grep -q ops-monitor "$HOME_DIR/.crontab" || cat >> "$HOME_DIR/.crontab" <<'EOF'
+# Keep the monitor agent running while a firm job request waits for it.
+*/5 * * * * /opt/ops/bin/ops-monitor >> /home/ops/logs/monitor.log 2>&1
+EOF
   else
     # smd-ops only: the tick (bin/ops-finisher-tick) wakes client workspaces
     # from here; a client workspace never runs it.

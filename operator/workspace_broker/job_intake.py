@@ -1,6 +1,6 @@
 """A firm person's job request goes straight to the firm's workspace (the Captain, 2026-12-15).
 
-When a firm email asks for a job (a draft, a demand, records, a chronology), the Operator does not start its
+When a firm email asks for a job (a draft, a demand, a chronology; a records request stays on the seat), the Operator does not start its
 own job. The model turn picks the lane as it does today and calls that lane's submit, and the lane's handler
 runs EVERY check it runs today (the Named Administrator, the skill and class enabled, the allowance, the
 duplicate and the job already underway, the revision routing). Only where it would write its job, its ledger
@@ -129,15 +129,10 @@ def _passes(broker: BrokerContext, action: str, request: dict[str, Any], peer_pi
 
 
 def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[str, Any] | None:
-    """The hand-over row opened for a submit whose lane passed every check: the answer, or None (not opened)."""
-    lane = LANES.get(action)
-    envelope = request.get("envelope")
-    if lane is None or not isinstance(envelope, dict) or handover.REQUEST not in handover.switched_on():
-        return None
-    got = asked(envelope)
+    """The hand-over row opened for a submit :func:`_passes` let through, its lane having passed every check:
+    the answer, or None (not opened)."""
+    lane, got = LANES[action], asked(request["envelope"])
     ref = got.ref
-    if not smd_owed._MESSAGE_ID.match(ref):
-        return None
     detail = f"a firm person's {lane} request, passed to the workspace at intake"
     # What the workspace reads back with the row (handover_return.row): the lane (its kind and cap there), the
     # matter the turn named (its id and number, or only its number, as the records tool gives it), and

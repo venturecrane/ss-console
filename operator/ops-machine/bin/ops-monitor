@@ -1,0 +1,61 @@
+#!/bin/bash
+# ops-monitor (cron, every 5 minutes, client workspaces): keeps the workspace's monitor agent running while a
+# firm job request waits for it, and starts nothing when none does (workspaces.json monitor.enabled).
+#
+# Work waits when ~/inbox holds a monitor-<stamp>-<row>.md the work runner left (bin/ops-workrunner-run,
+# to_monitor), or a task the agent claimed (task-monitor-<stamp>-<row>.md) has no outcome in ~/outbox under the
+# same name and no worker running on it (ops-monitor-worker's pid file). The agent is
+# `claude -p --max-budget-usd`: its spend limit is Claude Code's own, nothing here reads a cost. It runs under
+# ops-job (the idle stop leaves the Machine up) and through the claude shim without OPS_HAND_WORK, so on the
+# firm's API key, with --permission-mode auto (workspace-automode.json). One at a time (flock). What it does
+# is in finisher/monitor-brief.md, by judgment.
+#
+# When the agent cannot start, or ends with the same work still waiting, the workspace's healthchecks.io check
+# is failed ONCE (ids and a code only), and the agent is not started again until the waiting work changes.
+# Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP.
+set -uo pipefail
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+ST="$HOME/state/monitor"
+mkdir -p "$ST" "$HOME/logs" "$HOME/inbox" "$HOME/outbox"
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+on=$(jq -r --arg s "${OPS_SEAT_APP:-}" '[.workspaces[] | select(.seat_app == $s) | .monitor.enabled // false] | first // false' \
+  "$REPO/operator/ops-machine/workspaces.json" 2>/dev/null)
+[ "$on" = true ] || exit 0
+exec 9>"$ST/lock"
+flock -n 9 || exit 0
+
+ID='[0-9A-HJKMNP-TV-Z]{26}'
+waiting() {
+  local f id
+  for f in "$HOME"/inbox/monitor-*.md "$HOME"/inbox/task-monitor-*.md; do
+    [ -e "$f" ] || continue
+    id=$(basename "$f" .md | grep -oE "$ID\$") || continue
+    case "$(basename "$f")" in
+      task-monitor-*)
+        [ ! -e "$HOME/outbox/$(basename "$f")" ] || continue
+        kill -0 "$(cat "$ST/worker-$id.pid" 2>/dev/null)" 2>/dev/null && continue ;;
+    esac
+    echo "$id"
+  done | sort -u | tr '\n' ' '
+}
+page() {
+  if [ -z "${OPS_HC_URL:-}" ]; then echo "$(date -u +%FT%TZ) no OPS_HC_URL; not paged: $1"; return; fi
+  curl -fsS -m 10 --retry 3 --data-raw "$1" "$OPS_HC_URL/fail" >/dev/null || echo "$(date -u +%FT%TZ) page failed: $1"
+}
+
+work=$(waiting)
+[ -n "$work" ] || { rm -f "$ST/stuck"; exit 0; }
+[ "$work" != "$(cat "$ST/stuck" 2>/dev/null)" ] || exit 0  # paged for exactly this already: wait for a person
+cap="${OPS_MONITOR_CAP_USD:-10}"
+brief="$REPO/operator/ops-machine/finisher/monitor-brief.md"
+echo "$(date -u +%FT%TZ) monitor: starting for $work"
+env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
+  "You are this workspace's monitor agent. Read $brief and do what it says for the work waiting now: $work" \
+  --max-budget-usd "$cap" --permission-mode auto >> "$HOME/logs/monitor-agent.log" 2>&1
+rc=$?
+after=$(waiting)
+if [ -n "$after" ] && [ "$after" = "$work" ]; then
+  echo "$work" > "$ST/stuck"
+  page "monitor ${work}agent_ended_work_waiting rc=$rc"
+fi

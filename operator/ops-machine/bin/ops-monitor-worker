@@ -1,0 +1,23 @@
+#!/bin/bash
+# ops-monitor-worker <claimed task file>: the monitor agent's one way to start a worker on a task it claimed
+# (~/inbox/task-monitor-<stamp>-<row>.md). The worker is `claude -p --max-budget-usd <the kind's cap>` (the
+# row's ~/workrunner/<row>/cap_usd, which the work runner writes for every request row, from the kind's
+# kind.toml or else handover_job.DEFAULT_CAP_USD; with none it starts nothing), under ops-job, on the firm's key (no OPS_HAND_WORK), --permission-mode auto,
+# detached. Its brief is finisher/hand-work-brief.md; its outcome goes to ~/outbox/worker-<row>.md. Prints
+# WORKER <row> <pid> <outbox>. Never two on one row: a live worker's pid refuses a second.
+set -uo pipefail
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+ST="$HOME/state/monitor"
+task="${1:-}"
+id=$(basename "$task" .md | grep -oE '^task-monitor-[0-9T]+-[0-9A-HJKMNP-TV-Z]{26}$' | grep -oE '[0-9A-Z]{26}$')
+[ -f "$task" ] && [ -n "$id" ] || { echo "usage: ops-monitor-worker ~/inbox/task-monitor-<stamp>-<row>.md" >&2; exit 2; }
+mkdir -p "$ST" "$HOME/outbox" "$HOME/logs"
+if kill -0 "$(cat "$ST/worker-$id.pid" 2>/dev/null)" 2>/dev/null; then echo "WORKER $id already_running"; exit 1; fi
+cap=$(tr -cd '0-9.' < "$HOME/workrunner/$id/cap_usd" 2>/dev/null)
+[ -n "$cap" ] || { echo "WORKER $id no_cap"; exit 1; }
+out="$HOME/outbox/worker-$id.md"
+nohup env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
+  "You are a worker on one firm request. Read $REPO/operator/ops-machine/finisher/hand-work-brief.md, then your task, $task. Write your outcome to $out." \
+  --max-budget-usd "$cap" --permission-mode auto >> "$HOME/logs/monitor-worker-$id.log" 2>&1 < /dev/null &
+echo $! > "$ST/worker-$id.pid"
+echo "WORKER $id $! $out"
