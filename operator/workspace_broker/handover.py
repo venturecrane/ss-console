@@ -183,12 +183,17 @@ def switched_on() -> frozenset[str]:
 
 
 #: The only endings that are not "the Operator does not know what to do" (the Captain, 12-14), by code: a person's
-#: explicit stop or discard, and a client's declined spend. Every other ending of any job hands over.
+#: explicit stop or discard, a review hold a person configured, and a client's declined spend. Every other
+#: ending of any job hands over.
 NOT_HANDED_OVER: dict[str, str] = {
     "stop_requested": "a person asked for the job to stop",
     "stopped_by_smd": "SMD stopped the job by hand",
     "held_for_smd_discarded": "SMD discarded the held draft",
     "cost_declined": "the client chose not to go over the limit",
+    # The review-before-delivery hold: a safeguard a person configured (the firm's ``review_first``), the same
+    # kind of decision as a stop, not the Operator not knowing what to do.
+    "held_for_smd": "held for a person to read before delivery, as configured",
+    "review_held": "held for a person to read before delivery, as configured",
 }
 
 

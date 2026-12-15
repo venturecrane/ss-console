@@ -38,7 +38,7 @@
 #    sent_unanswered) is mailed "do not finish by hand". THE ONE RULE first
 #    (the Captain, 12-14): every held claim but a hand-over's own is handed to
 #    the workspace by `ops-workrunner-run --handover` before it is mailed, and
-#    only one the seat did not take (someone's stop or discard, a client's
+#    only one the seat did not take (someone's stop, discard or configured review hold, a client's
 #    declined spend, the switch off, the seat out of reach) is mailed.
 # 4. A work-runner claim that answers ASKED (the runner asked the firm for a
 #    library example; ops-finisher-claim says when it is next due) is not woken

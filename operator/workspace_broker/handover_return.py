@@ -24,7 +24,8 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
   never reaches the seat: only the code.
 * ``handover_stop_open``: row g. A job the workspace ran that ended held opens a hand-over row naming
   the job, by the one rule (``handover.hands_over``: every job the Operator did not finish but someone's
-  stop or discard and a client's declined spend), when the seat has ``job_stopped`` on. A job of the
+  stop, discard or configured review hold and a client's declined spend), when the seat has ``job_stopped``
+  on. A job of the
   general kind (``as_asked``) never opens one, so a hand-over can never hand over again.
 
 Ids and codes only in every audit row (Law 15).
@@ -184,7 +185,76 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         # A row with no settled matter may be answered, never filed to (the design's section 2).
         "matter_id": _matter_id(db_path, env),
         "delivered": _delivered_files(db_path, env),
+        "limits": limits(db_path, env),
     }
+
+
+def limits(db_path: str, env: dict[str, Any], today: str | None = None) -> dict[str, Any]:
+    """The firm's caps the hand-over runs inside (the Captain, 12-14), for the stopped job's own lane, read where
+    the lanes record them (``job_measures``): the per-job cap and the lane's monthly budget the job ran under
+    (its ``limits_json``, written by its lane's own reader), and the lane's spend this month
+    (``job_measures.month``, the same sum every lane's month is measured by). In dollars:
+    ``per_job_cap_usd`` and ``month_left_usd``, each only when the lane has it on record. ``lifted`` is the
+    seat's own setting (``job_measures.lifted``, customer.yaml ``limits: {mode: proceed}``): with it on, no
+    lane's cap binds a job of the firm's, and the hand-over follows the same setting. ``{}`` when the row names
+    no job or its lane keeps no record; an unreadable record answers ``{"unreadable": True}``, which the
+    workspace reads as nothing left (never a spend on a guess)."""
+    from . import job_measures
+
+    job = str(env.get("revise_of") or env.get("job_id") or "")
+    if not _ULID.match(job):
+        return {}
+    which = today or _iso_utc()[:7]
+    conn = sqlite3.connect(db_path, timeout=5.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for lane in job_measures.JOB_LANES:
+            found = recorded_limits(conn, tables, lane, job)
+            if found is None:
+                continue
+            spent = int(job_measures.month(conn, which)["totals"].get(lane, {}).get("cents", 0))
+            out: dict[str, Any] = {"lane": lane, "lifted": job_measures.lifted()}
+            if found.get("cap_cents") is not None:
+                out["per_job_cap_usd"] = int(found["cap_cents"]) / 100
+            if found.get("budget_cents") is not None:
+                out["month_left_usd"] = max(int(found["budget_cents"]) - spent, 0) / 100
+            return out
+    except (sqlite3.Error, ValueError, TypeError):
+        return {"unreadable": True}
+    finally:
+        conn.close()
+    return {}
+
+
+#: Each lane's jobs table and the one literal statement that reads a job's recorded limits from it, keyed by the
+#: table's own key column (``job_measures.key_column``: ``job_id`` on records, ``id`` elsewhere). The only SQL
+#: :func:`recorded_limits` runs; a lane not here is refused before any SQL.
+LIMITS_SQL: dict[str, tuple[str, str]] = {
+    "medchron": ("medchron_jobs", "SELECT limits_json FROM medchron_jobs WHERE id = ?"),
+    "demand": ("demand_jobs", "SELECT limits_json FROM demand_jobs WHERE id = ?"),
+    "drafting": ("drafting_jobs", "SELECT limits_json FROM drafting_jobs WHERE id = ?"),
+    "litigation": ("litigation_jobs", "SELECT limits_json FROM litigation_jobs WHERE id = ?"),
+    "negotiation": ("negotiation_jobs", "SELECT limits_json FROM negotiation_jobs WHERE id = ?"),
+    "note": ("note_jobs", "SELECT limits_json FROM note_jobs WHERE id = ?"),
+    "records": ("records_jobs", "SELECT limits_json FROM records_jobs WHERE job_id = ?"),
+}
+
+
+def recorded_limits(conn: sqlite3.Connection, tables: set[str], lane: str, job: str) -> dict[str, Any] | None:
+    """The limits the lane's reader recorded for ``job`` (its ``limits_json``), or None when the lane is not in
+    :data:`LIMITS_SQL` (refused before any SQL), keeps no such table or no record yet (a table made before the
+    column), or does not hold the job."""
+    if lane not in LIMITS_SQL:
+        return None
+    table, statement = LIMITS_SQL[lane]
+    if table not in tables:
+        return None
+    try:
+        found = conn.execute(statement, (job,)).fetchone()
+    except sqlite3.OperationalError:
+        return None  # the lane's table from before the limits column: nothing on record
+    return json.loads(found[0] or "{}") if found is not None else None
 
 
 def _files(raw: Any) -> list[dict[str, Any]]:

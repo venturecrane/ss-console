@@ -142,11 +142,13 @@ def test_the_census_marks_what_the_broker_admits_read_from_its_own_table() -> No
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
-    for code in ("drafting:revise_not_pinned", "drafting:held_for_smd", "drafting:work_failed", "demand:a_new_code"):
+    for code in ("drafting:revise_not_pinned", "drafting:gate_refused", "drafting:work_failed", "demand:a_new_code"):
         assert module.admitted("job", code), code
     for code in (
         "drafting:stopped_by_smd",
         "drafting:held_for_smd_discarded",
+        "drafting:held_for_smd",
+        "drafting:review_held",
         "medchron:cost_declined",
         "drafting:unreadable",
     ):

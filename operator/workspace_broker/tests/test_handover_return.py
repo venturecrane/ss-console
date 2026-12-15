@@ -211,6 +211,8 @@ def test_row_g_opens_for_any_workspace_stop_with_job_stopped_on(db, switched) ->
         {"stop_code": "stop_requested"},  # a person's stop
         {"stop_code": "stopped_by_smd"},
         {"stop_code": "held_for_smd_discarded"},  # a person's discard
+        {"stop_code": "held_for_smd"},  # the review hold a person configured
+        {"stop_code": "review_held"},
         {"stop_code": "cost_declined"},  # a client's declined spend
     ],
 )
@@ -296,7 +298,6 @@ def test_a_negotiation_watch_or_a_note_hands_over_like_any_job(db, switched, tab
         "work_failed",
         "walled_text",
         "revise_form_by_hand",
-        "held_for_smd",  # the review hold
         "filing_send_unknown",  # a filing that may be on the matter: the agents check first
         "per_job_cap",
         "a_code_never_seen_before",
@@ -427,3 +428,97 @@ def test_each_return_verb_is_root_only_and_answers_through_the_broker(tmp_path, 
     assert broker.handle(end, **root) == {"ok": True, "ended": False}  # delivered: closed, nothing to end
     with pytest.raises(PermissionError):
         broker.handle({"action": "handover_row", "owed_id": owed}, peer_pid=42, peer_uid=1000)
+
+
+def _with_spend(path: str, job: str, *, cap_cents: int, budget_cents: int, cents: int, month: str) -> None:
+    """The stopped job's limits as its lane's reader records them (job_measures), and its spend this month."""
+    from workspace_broker import job_measures
+
+    conn = sqlite3.connect(path)
+    try:
+        with conn:
+            job_measures.ensure(conn, "drafting_jobs")
+            conn.execute(
+                "UPDATE drafting_jobs SET limits_json = ?, cents = ?, created_at = ? WHERE id = ?",
+                (
+                    json.dumps({"cap_cents": cap_cents, "budget_cents": budget_cents}),
+                    cents,
+                    f"{month}-03T10:00:00Z",
+                    job,
+                ),
+            )
+    finally:
+        conn.close()
+
+
+def test_a_hand_over_row_carries_the_stopped_jobs_lane_caps(db, switched, monkeypatch) -> None:
+    """The Captain (12-14): the hand-over runs inside the firm's per-job and monthly caps, read where the lane
+    records them. FALSIFIER: send no limits and every hand-over runs on its own $20 alone."""
+    from workspace_broker import job_measures
+
+    monkeypatch.setattr(job_measures, "lifted", lambda *a, **k: False)
+    path, append, _ = db
+    switched("job_stopped")
+    job = "01JKKKKKKKKKKKKKKKKKKKKKKK"
+    _lane_job(path, "drafting_jobs", job, "<CAcap@mail.firm.example>")
+    month = handover_return._iso_utc()[:7]
+    _with_spend(path, job, cap_cents=1000, budget_cents=5000, cents=3500, month=month)
+    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="work_failed")
+    (row,) = smd_owed.open_items(path)["owed"]
+    got = handover_return.read_row(path, row["id"])["limits"]
+    assert got == {"lane": "drafting", "lifted": False, "per_job_cap_usd": 10.0, "month_left_usd": 15.0}
+
+
+def test_a_lane_at_its_month_cap_leaves_the_hand_over_nothing_to_spend(db, switched, monkeypatch) -> None:
+    from workrunner_adapters import handover_job
+    from workspace_broker import job_measures
+
+    monkeypatch.setattr(job_measures, "lifted", lambda *a, **k: False)
+    path, append, _ = db
+    switched("job_stopped")
+    job = "01JMMMMMMMMMMMMMMMMMMMMMMM"
+    _lane_job(path, "drafting_jobs", job, "<CAmonth@mail.firm.example>")
+    _with_spend(path, job, cap_cents=1000, budget_cents=5000, cents=5200, month=handover_return._iso_utc()[:7])
+    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="work_failed")
+    (row,) = smd_owed.open_items(path)["owed"]
+    got = handover_return.read_row(path, row["id"])["limits"]
+    assert got["month_left_usd"] == 0.0 and handover_job.within_caps(20.0, got) == 0.0
+
+
+def test_with_the_seats_limits_lifted_the_hand_over_keeps_its_own_cap(db, switched, monkeypatch) -> None:
+    """The seat's own setting (customer.yaml ``limits: proceed``) lifts every lane's caps for the firm's jobs:
+    the hand-over follows it, and its own cap alone binds."""
+    from workrunner_adapters import handover_job
+    from workspace_broker import job_measures
+
+    monkeypatch.setattr(job_measures, "lifted", lambda *a, **k: True)
+    path, append, _ = db
+    switched("job_stopped")
+    job = "01JNNNNNNNNNNNNNNNNNNNNNNP"
+    _lane_job(path, "drafting_jobs", job, "<CAlift@mail.firm.example>")
+    _with_spend(path, job, cap_cents=1000, budget_cents=5000, cents=5200, month=handover_return._iso_utc()[:7])
+    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="work_failed")
+    (row,) = smd_owed.open_items(path)["owed"]
+    got = handover_return.read_row(path, row["id"])["limits"]
+    assert got["lifted"] is True and handover_job.within_caps(20.0, got) == 20.0
+
+
+class _NoSql:
+    def execute(self, *args, **kwargs):  # pragma: no cover - the assertion is that this never runs
+        raise AssertionError("SQL ran for a lane not in LIMITS_SQL")
+
+
+@pytest.mark.parametrize("lane", ["unknown", "drafting_jobs; DROP TABLE smd_owed", ""])
+def test_an_unknown_lane_is_refused_before_any_sql(lane) -> None:
+    """Every statement is a literal in one fixed mapping; a lane not in it runs no SQL at all."""
+    assert handover_return.recorded_limits(_NoSql(), {"drafting_jobs"}, lane, "01JKKKKKKKKKKKKKKKKKKKKKKK") is None  # type: ignore[arg-type]
+
+
+def test_the_limits_statements_cover_every_lane_by_its_own_key() -> None:
+    from workspace_broker import job_lanes
+
+    assert set(handover_return.LIMITS_SQL) == set(job_lanes.JOB_LANES)
+    for lane, (table, statement) in handover_return.LIMITS_SQL.items():
+        assert table == f"{lane}_jobs"
+        key = "job_id" if lane == "records" else "id"
+        assert statement.split() == ["SELECT", "limits_json", "FROM", table, "WHERE", key, "=", "?"]
