@@ -29,6 +29,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 from . import draft_budget, seat_config
+from .listing import live_files
 
 DEFAULT_CUSTOMER_YAML = "/var/lib/smd-config/customer.yaml"
 CUSTOMER_YAML_ENV = "SMD_CUSTOMER_YAML_PATH"
@@ -408,7 +409,7 @@ def list_matter_files(client: Any, matter_id: str) -> list[dict[str, Any]]:
         except Exception as exc:  # any transport error is a failed read, surfaced as ListingFailed
             raise ListingFailed(matter_id, offset, exc, files) from exc
         items = _listing(resp)
-        files.extend(items)
+        files.extend(live_files(items))
         if len(items) < 500:
             break
         offset += 500

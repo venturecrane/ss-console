@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import Any
 
 from .library import CUSTOMER_YAML_ENV, DEFAULT_CUSTOMER_YAML, _listing, _walk_folder_paths
+from .listing import live_files
 from . import seat_config
 
 CONFIG_BLOCK = "matter_file_delivery"
@@ -155,7 +156,7 @@ def _all_files(client: Any, matter_id: str) -> tuple[list[dict[str, Any]], bool]
     rows: list[dict[str, Any]] = []
     for page in range(_MAX_PAGES):
         batch = _listing(client.get(f"/matters/{matter_id}/documents/files", Limit=_PAGE, Offset=page * _PAGE))
-        rows.extend(batch)
+        rows.extend(live_files(batch))
         if len(batch) < _PAGE:
             return rows, True
     return rows, False

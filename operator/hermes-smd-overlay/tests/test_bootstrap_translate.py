@@ -552,7 +552,9 @@ def test_translate_emits_disabled_toolsets_fleet_default(tmp_path):
     # client-verification-tracker, and skills/file/memory/todo are core. The
     # web assertion is ROLE-SCOPED (ADR 0099): only the marketing role drops
     # the native web toolset (test_translate_marketing_role_disables_native_web).
-    for ts in ("web", "skills", "file", "memory", "todo", "escalation", "jobs"):
+    # ``jobs`` left this list 2026-12-15 (#2368): its one way in is a
+    # code_execution call this persona is refused (test_refused_toolsets.py).
+    for ts in ("web", "skills", "file", "memory", "todo", "escalation"):
         assert ts not in disabled
 
 
@@ -576,7 +578,7 @@ def test_translate_marketing_role_disables_native_web(tmp_path, monkeypatch):
     config = yaml.safe_load((hermes_home / "profiles" / "marcus" / "config.yaml").read_text())
     disabled = config["agent"]["disabled_toolsets"]
     assert "web" in disabled
-    for ts in ("skills", "file", "memory", "todo", "escalation", "jobs"):
+    for ts in ("skills", "file", "memory", "todo", "escalation"):
         assert ts not in disabled
 
 
@@ -644,7 +646,7 @@ def test_translate_disables_code_toolsets_when_code_execution_unauthored(tmp_pat
     )
     config = yaml.safe_load((hermes_home / "profiles" / "marcus" / "config.yaml").read_text())
     disabled = config["agent"]["disabled_toolsets"]
-    for ts in ("terminal", "code_execution", "delegation"):
+    for ts in ("terminal", "code_execution", "delegation", "jobs"):
         assert ts in disabled
 
 
