@@ -7,9 +7,15 @@ cap or reply words, so the agent cannot name one.
     outcome    "done" | "could_not"
     form       "revision" | "new_document" | "answer"
     changes    revision: [{quote, file, target, part, kind, text, cites}]
-    documents  new_document: [{path, library_class}]
+    documents  the manifest: one entry for everything the request needs, [{need, is, id?, path?, library_class?}]
+               (new_document: any entry; revision: ``already_filed`` entries beside its changes)
     answer     answer: [{sentence, quote, file, page}]
     could_not  {code: one of COULD_NOT}
+
+An entry's ``need`` is the email's own words for what it covers; ``is`` says what it is: ``new`` (a document
+made here, ``path`` and ``library_class``), ``already_filed`` (a document ``request/on_matter.json`` lists,
+``id``), or ``new_version`` (whole new bytes for a document filed for this request, ``id``, ``path`` and
+``library_class``). Which of those code accepts against the facts is ``manifest.py``'s.
 
 Anything else is :class:`Malformed`, which code treats as a failed run (one re-ask, then could-not).
 """
@@ -33,7 +39,10 @@ CHANGE_KINDS = (*WORD_KINDS, CONFORM)
 COULD_NOT = AGENT_COULD_NOT
 KEYS = frozenset({"outcome", "form", "changes", "documents", "answer", "could_not"})
 CHANGE_KEYS = frozenset({"quote", "file", "target", "part", "kind", "text", "cites"})
-DOCUMENT_KEYS = frozenset({"path", "library_class"})
+DOCUMENT_KEYS = frozenset({"need", "is", "id", "path", "library_class"})
+#: What a manifest entry is: made here, already on the matter for this request, or a new version of one.
+NEW, ALREADY_FILED, NEW_VERSION = "new", "already_filed", "new_version"
+IS = (NEW, ALREADY_FILED, NEW_VERSION)
 ANSWER_KEYS = frozenset({"sentence", "quote", "file", "page"})
 
 
@@ -54,9 +63,14 @@ class Change:
 
 
 @dataclass(frozen=True)
-class NewDocument:
-    path: str
-    library_class: str
+class Entry:
+    """One manifest entry: ``is_`` is the result's ``is``; ``id`` names a row of ``on_matter.json``."""
+
+    need: str
+    is_: str
+    id: str = ""
+    path: str = ""
+    library_class: str = ""
 
 
 @dataclass(frozen=True)
@@ -72,7 +86,7 @@ class Result:
     outcome: str
     form: str = ""
     changes: tuple[Change, ...] = ()
-    documents: tuple[NewDocument, ...] = ()
+    documents: tuple[Entry, ...] = ()
     answer: tuple[Sentence, ...] = ()
     could_not: str = ""
 
@@ -108,6 +122,24 @@ def _change(row: dict[str, Any]) -> Change:
     )
 
 
+def _entry(row: dict[str, Any]) -> Entry:
+    is_ = row.get("is")
+    if is_ not in IS:
+        raise Malformed(f"a document's is is one of {IS}")
+    need = _text(row.get("need"), "a document's need")
+    if is_ == ALREADY_FILED:
+        if "path" in row or "library_class" in row:
+            raise Malformed("an already filed document carries its id only")
+        return Entry(need, is_, id=_text(row.get("id"), "its id"))
+    made = Entry(need, is_, path=_text(row.get("path"), "a document's path"),
+                 library_class=_text(row.get("library_class"), "its class"))  # fmt: skip
+    if is_ == NEW:
+        if "id" in row:
+            raise Malformed("a new document names no id")
+        return made
+    return Entry(need, is_, id=_text(row.get("id"), "its id"), path=made.path, library_class=made.library_class)
+
+
 def _sentence(row: dict[str, Any]) -> Sentence:
     page = row.get("page")
     if not isinstance(page, int) or isinstance(page, bool) or page < 1:
@@ -135,14 +167,16 @@ def parse(raw: Any) -> Result:
         raise Malformed(f"outcome is one of {OUTCOMES}")
     form = raw.get("form")
     if form == "revision":
-        return Result("done", form, changes=tuple(_change(r) for r in _rows(raw, "changes", CHANGE_KEYS)))
+        changes = tuple(_change(r) for r in _rows(raw, "changes", CHANGE_KEYS))
+        listed = tuple(_entry(r) for r in _rows(raw, "documents", DOCUMENT_KEYS)) if "documents" in raw else ()
+        if any(e.is_ != ALREADY_FILED for e in listed):
+            raise Malformed("a revision lists beside its changes only documents already filed")
+        return Result("done", form, changes=changes, documents=listed)
     if form == "new_document":
-        docs = [
-            NewDocument(_text(r.get("path"), "a document's path"), _text(r.get("library_class"), "its class"))
-            for r in _rows(raw, "documents", DOCUMENT_KEYS)
-        ]
-        return Result("done", form, documents=tuple(docs))
+        return Result("done", form, documents=tuple(_entry(r) for r in _rows(raw, "documents", DOCUMENT_KEYS)))
     if form == "answer":
+        if "documents" in raw or "changes" in raw:
+            raise Malformed("an answer files nothing")
         return Result("done", form, answer=tuple(_sentence(r) for r in _rows(raw, "answer", ANSWER_KEYS)))
     raise Malformed(f"form is one of {FORMS}")
 
@@ -150,13 +184,17 @@ def parse(raw: Any) -> Result:
 __all__ = [
     "CHANGE_KINDS",
     "CODE_COULD_NOT",
+    "ALREADY_FILED",
     "CONFORM",
     "COULD_NOT",
     "FORMS",
+    "IS",
+    "NEW",
+    "NEW_VERSION",
     "WORD_KINDS",
     "Change",
+    "Entry",
     "Malformed",
-    "NewDocument",
     "Result",
     "Sentence",
     "parse",

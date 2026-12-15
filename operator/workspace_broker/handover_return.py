@@ -41,8 +41,7 @@ from typing import Any, Callable
 
 from . import handover, handover_reply
 from .handover_facts import envelope as _envelope
-from .handover_facts import answered, limits, original, record_spend, settled
-from .handover_facts import merged as _merged
+from .handover_facts import limits, original, record_spend, settled
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 
@@ -161,8 +160,9 @@ def _claim(db_path: str, owed_id: str) -> None:
         conn.close()
 
 
-def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
-    """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's."""
+def read_row(db_path: str, owed_id: str, customer_path: str | None = None) -> dict[str, Any]:
+    """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's.
+    ``customer_path`` is the seat's customer.yaml, where a lane's authored billing cycle is read (limits)."""
     read_open(db_path, owed_id)
     _claim(db_path, owed_id)
     row = read_open(db_path, owed_id)
@@ -183,9 +183,11 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "envelope": env,
         # A row with no settled matter may be answered, never filed to (the design's section 2).
         "matter_id": _matter_id(db_path, env),
-        "delivered": _merged(_delivered_files(db_path, env), facts.get("files") or []),
+        # The thread's proven deliveries before this request; what the job it took over filed for it is in
+        # ``original`` (the workspace reads both back by id: workrunner_adapters/on_matter.py).
+        "delivered": _delivered_files(db_path, env),
         "original": facts,
-        "limits": limits(db_path, env, facts),
+        "limits": limits(db_path, env, facts, customer_path=customer_path),
     }
 
 
@@ -365,7 +367,7 @@ class HandoverLedger:
         conn = _connect(self.db_path)
         try:
             row = conn.execute(
-                "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, o.reason, o.created_at, o.envelope_json, "
+                "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, o.reason, o.created_at, "
                 "d.form, d.text, d.files_json, "
                 "d.delivered_at, d.reply_sent_at, d.reply_key FROM smd_owed o LEFT JOIN handover_deliveries d ON d.owed_id = o.id "
                 "WHERE o.id = ? AND o.reason != ''",
@@ -402,9 +404,6 @@ class HandoverLedger:
             )
             or "",
             "since_request": row["reason"] == handover.NO_REPLY,
-            # The job it took over already filed AND replied to this request (its ledger, or a bound reply under
-            # its key): the request is answered, and a second email is refused.
-            "original_replied": answered(original(self.db_path, _envelope(row["envelope_json"]))),
         }
 
     def mark_replied(self, owed_id: str, key: str = "reply") -> bool:
@@ -441,6 +440,14 @@ def _db(broker: BrokerContext) -> str:
     return str(broker.audit_db_path)
 
 
+def _customer_path(broker: BrokerContext) -> str | None:
+    """The seat's customer.yaml, or None when this broker names none (a lane's cycle is then the calendar's)."""
+    try:
+        return str(broker.customer_path)
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
 def _append(broker: BrokerContext) -> Callable[[dict[str, Any]], Any] | None:
     return broker.ledger.append if broker.ledger is not None else None
 
@@ -463,7 +470,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 handover_mail.fill(db, handover_mail.resolver(broker.msgraph))
             except Exception:  # noqa: BLE001 - the row is answered all the same; its ids are filled later
                 pass
-        return _answer(lambda: {"ok": True, "row": read_row(db, owed)})
+        return _answer(lambda: {"ok": True, "row": read_row(db, owed, _customer_path(broker))})
     if action == "handover_mail":
         if broker.msgraph is None:
             return {"ok": False, "error": "no_mailbox"}

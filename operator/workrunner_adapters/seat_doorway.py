@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -42,8 +41,6 @@ from workrunner_adapters.seat_home import write_whole
 #: The roles a filing may say it has beside a draft (the delivery record files it under its role): the firm's
 #: note, and an exhibit PDF code cut from the matter's pages (never a draft to revise, never a unit of one).
 ROLES = ("attorney_notes", "exhibit", "exhibit_index", "form")
-#: The laid-out name of a delivered file that shares its name with another (seat_revise ``laid_names``).
-_FILED_COPY = re.compile(r" \(filed copy \d+ of \d+\)$")
 #: A filing that failed before any byte reached the seat's connector: safe to try again.
 NOTHING_SENT = ("spool_failed", "no_such_op")
 
@@ -71,13 +68,6 @@ class SeatDoorway:
         self.folder = folder
         #: A revision's delivered documents: {"folder_id", "files": {file id: {"name", "base_sha256"}}}.
         self.delivered = delivered
-        #: A hand-over's: the documents the job it took over filed for this request, file id -> role ("" when its
-        #: delivery recorded none). A new document the hand-over makes is filed as a new version of the one it
-        #: pairs to by role, never as a new file (:meth:`_paired`; review of #4649).
-        self.originals: dict[str, str] = {}
-        #: A hand-over's: filings of the job it took over whose outcome is unknown (an intent with no receipt):
-        #: such a filing has no file id to version, so no new file is made beside it (handover_job.with_own_filings).
-        self.unknown_names: list[str] = []
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
@@ -159,11 +149,6 @@ class SeatDoorway:
     def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:
         if verb != "file_document" or target != self.matter or payload.get("matter") != self.matter:
             raise ReceiverError("refused: a filing for another matter, or not a filing")
-        version_of = self._revises(payload)  # a hand-over's document that cannot be paired holds here
-        if self.unknown_names and version_of is None and not payload.get("revises"):
-            # A hand-over of a job whose own filing may already be on the matter (its intent has no receipt, so
-            # no file id to version): no new file is made beside it on a guess. Unknown at once; a person looks.
-            raise NotSupported("a filing by the job taken over may already be on the matter")
         data = read_kept(self.state_dir, parse_call_idem_key(idem_key)[0], payload)
         held = self._held()
         if self._folder_lost(held, idem_key):
@@ -174,7 +159,7 @@ class SeatDoorway:
             raise NotSupported("the job's folder is not known after a filing cut short; a person finishes the job")
         name = Path(str(payload["name"])).name
         intent = {"in_flight": True, "document": name, "sha256": hashlib.sha256(data).hexdigest()}
-        intent |= {"bytes": len(data), "version_of": version_of, **self._said(payload)}
+        intent |= {"bytes": len(data), "version_of": self._revises(payload), **self._said(payload)}
         held[idem_key] = intent
         self._save(held)
         with tempfile.TemporaryDirectory(dir=self.home) as scratch:
@@ -213,39 +198,12 @@ class SeatDoorway:
         return {"role": role, "echo": echo, **printed}
 
     def _revises(self, payload: dict[str, Any]) -> str | None:
-        """The file id of the delivered document this payload's document is a new version of, if any: the one it
-        names (``revises``), or on a hand-over the job's own filing it pairs to (:meth:`_paired`)."""
+        """The file id of the delivered document this payload's document is a new version of, if any."""
         revises = payload.get("revises")
-        if self.delivered is None:
+        if self.delivered is None or not revises:
             return None
-        if not revises:
-            return self._paired(payload)
         ids = [fid for fid, e in self.delivered["files"].items() if e["name"] == str(revises)]
         return ids[0] if len(ids) == 1 else None
-
-    def _paired(self, payload: dict[str, Any]) -> str | None:
-        """THE RULE for a document a hand-over makes (review of #4649): when the job it took over already filed a
-        document of the same role for this request, the new one is a NEW VERSION of that filed document, never a
-        new file, whatever it is named ("Brief v2.docx" versions "Brief.docx"). Identity is the document's role,
-        never its name: a name is at most a pre-filter among several filings of one role (case-blind, the laid
-        out "(filed copy N of M)" set aside). A filing whose role its delivery did not record pairs with every
-        role. None when the job filed nothing of this role (a document of a new kind is filed new); held (unknown
-        at once, a person looks) when it pairs to more than one."""
-        if not self.originals or self.delivered is None:
-            return None
-        role = self._said(payload)["role"]
-        files = self.delivered["files"]
-        same = [fid for fid, r in self.originals.items() if r in (role, "")]
-        if not same:
-            return None  # the job filed nothing of this kind: a document of a new kind is filed new
-        if any(fid not in files for fid in same):
-            raise NotSupported("the job taken over filed a document of this kind that is not laid out to version")
-        if len(same) > 1:
-            name = _plain(str(payload.get("name") or ""))
-            same = [fid for fid in same if _plain(str(files[fid].get("name") or "")) == name]
-        if len(same) != 1:
-            raise NotSupported("a new document does not pair to exactly one document the job taken over filed")
-        return same[0]
 
     def _folder_of(self, name: str) -> str:
         """The folder the delivered file ``name`` was filed in, as its delivery recorded it; "" when unknown."""
@@ -256,7 +214,7 @@ class SeatDoorway:
 
     def _file(self, held: dict[str, Any], payload: dict[str, Any], path: Path) -> dict[str, Any]:
         """One document onto the matter: a new version of the delivered file it revises, else a new file."""
-        if self.delivered is not None and (payload.get("revises") or self._revises(payload)):
+        if self.delivered is not None and payload.get("revises"):
             # The drafter names the laid-out file; each name stands for one file id (seat_revise.py).
             file_id = self._revises(payload)
             if file_id is None:
@@ -299,9 +257,3 @@ class SeatDoorway:
         name = receipt.get("document") or receipt["name"]
         held = {"name": name, "sha256": receipt["sha256"], "size": receipt["bytes"], "matter": self.matter}
         return {**held, **(receipt.get("echo") or {})}
-
-
-def _plain(name: str) -> str:
-    """A file name as a case-blind pre-filter compares it: the laid-out "(filed copy N of M)" set aside."""
-    path = Path(name)
-    return (_FILED_COPY.sub("", path.stem) + path.suffix).casefold()

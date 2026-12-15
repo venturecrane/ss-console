@@ -394,11 +394,6 @@ def _verify_job(broker: BrokerContext, kind: str, ident: str, db_path: str) -> t
     key = reply_key(kind, ident, row)
     if bound_replies.claimed(db_path, key):
         raise _job_refused(f"{noun} job {ident} has already had its reply for this outcome", "already_replied")
-    if kind == "handover_job" and row.get("original_replied"):
-        # The job it took over already answered the request: never a second email (review of #4649).
-        raise _job_refused(
-            f"{noun} {ident}: the job it took over already replied to this request; nothing was sent", "already_replied"
-        )
     return row, key
 
 

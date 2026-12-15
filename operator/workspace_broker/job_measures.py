@@ -260,6 +260,17 @@ def pacific_month(which: str) -> tuple[str, str]:
     return utc(start), utc(nxt)
 
 
+def pacific_label(now: str) -> str:
+    """The Pacific calendar month (``YYYY-MM``) an ISO-8601 UTC stamp falls in: the month every metered lane's
+    budget reads at that instant (``demand_verbs``/``drafting_verbs`` ``_month_spend``, ``litigation_verbs.month_window``)."""
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    at = datetime.fromisoformat(now.replace("Z", "+00:00"))
+    at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
+    return at.astimezone(ZoneInfo("America/Los_Angeles")).strftime("%Y-%m")
+
+
 def handover_cents(conn: sqlite3.Connection, lane: str, start: str, end: str) -> int:
     """What the hand-overs of ``lane``'s jobs spent in ``[start, end)`` (``handover_spend``, dated when the
     workspace reported it): the ONE read of hand-over spend every lane's monthly budget counts (review of #4649:

@@ -386,7 +386,8 @@ def test_a_new_document_needs_the_firms_base_and_example_of_its_class(tmp_path) 
     made = {
         "files": {"Letter.docx": docs.brief()},
         "json": {"result.json": {"outcome": "done", "form": "new_document",
-                                 "documents": [{"path": "Letter.docx", "library_class": "letter"}]}},
+                                 "documents": [{"need": "change the answer to number 5", "is": "new",
+                                                "path": "Letter.docx", "library_class": "letter"}]}},
     }  # fmt: skip
     ctx = Ctx(tmp_path, {"work": made})
     assert _run(ctx).stop_code == "no_library_example"  # laid out for no class: nothing is drafted

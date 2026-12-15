@@ -143,9 +143,11 @@ AGENT_COULD_NOT: tuple[str, ...] = (
 )
 #: Code's own endings on the workspace: a change not proven, a check that still blocked after its one re-ask, an
 #: answer whose quote was not found, the cost limit reached, the run itself failed (``work_not_finished``), and
-#: the job it took over already filed and answered the request (``already_answered``: nothing to redo or send).
+#: the job it took over already filed and answered the request (``already_answered``: nothing to redo or send), and
+#: a manifest that does not hold to the documents on the matter after its one re-ask (``manifest_refused``).
 CODE_COULD_NOT: tuple[str, ...] = (
     "change_not_proven",
+    "manifest_refused",
     "check_blocked",
     "answer_not_found",
     "cost_limit",
