@@ -7,11 +7,10 @@ fetch with the size it was told to expect and what it served or answered),
 every sleep, what the site returned, and every file it left in its download
 directory (its manifest rows parsed, the downloaded bytes as their length).
 
-The sites, each called as its lane calls it: ``stages.download.run(sr)``,
-``stages.msg.pull_containers``, ``stages.update_base._pull``,
-``demand.pull.fetch_all``, ``litigation.fetch.fetch_matter``,
-``NegotiationRun._fetch``, ``ReviseRun._download`` and
-``proof.readback.confirm_files``.
+The sites, each called as its lane calls it: ``demand.pull.fetch_all``,
+``litigation.fetch.fetch_matter`` and ``proof.readback.confirm_files``. (The
+chronology update's, the negotiation run's and the drafting revision's own
+downloads were removed with the seat's closed routes, 2026-12-14.)
 
 Three files ride every scenario: ``a`` (a typed PDF), ``b`` (a scan), ``c`` (a
 text note). The scenarios act on ``a`` or ``b`` as their names say.
@@ -19,7 +18,6 @@ text note). The scenarios act on ``a`` or ``b`` as their names say.
 
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -109,21 +107,6 @@ def _twice(scenario: str, seat: rk.Seat, once: Callable[[], Any]) -> list[Any]:
 
 
 # ---- the sites ---------------------------------------------------------------------------
-def _medchron_sr(tmp: Path, seat: rk.Seat) -> Any:
-    from reader_lanes import _stage_run
-
-    return _stage_run(tmp / "mc", rk.Model(), seat)
-
-
-def update_base(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
-    from jobs.stages import update_base as ub
-
-    sr = _medchron_sr(tmp, seat)
-    rows = [{"id": d["id"], "name": d["name"] + d["ext"], "size": d["size"]} for d in seat.docs]
-    dest = sr.slug_dir / "update-base"
-    return _twice(scenario, seat, lambda: ub._pull(sr, rows, dest)), sr.slug_dir
-
-
 def demand_pull(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
     from jobs.demand import pull
 
@@ -142,44 +125,6 @@ def litigation_fetch(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any]
     return _twice(scenario, seat, lambda: fetch.fetch_matter(seat, MID, seat.docs, ids, data, lambda _m: None)), data
 
 
-def negotiation_fetch(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
-    from reader_lanes import _pricing
-
-    from jobs.negotiation.run import NegotiationRun
-
-    jd = tmp / "neg-job"
-    (jd / "data").mkdir(parents=True)
-    job = {"kind": "negotiation", "job_id": "01KTJ0BX0000000000000000NG", "slug": "example",
-           "matter_statuses": ["Open"], "firm_words": ["example"], "per_job_cap_usd": 50.0,
-           "monthly_budget_usd": 100.0, "month_cents_used": 0}  # fmt: skip
-    (jd / "job.json").write_text(json.dumps(job), encoding="utf-8")
-    run = NegotiationRun(jd, state_dir=tmp / "neg-state", pricing=_pricing(tmp), seat_factory=lambda: seat,
-                         client=rk.Model(), log=lambda _m: None)  # fmt: skip
-
-    def once() -> list[Any]:
-        return [str(run._fetch(MID, dict(d))) for d in seat.docs]
-
-    return _twice(scenario, seat, once), run.data
-
-
-def revise_download(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
-    from types import SimpleNamespace
-
-    from jobs.drafting.revise.run import ReviseRun
-
-    run = object.__new__(ReviseRun)
-    run.data = tmp / "revise"
-    run.job = SimpleNamespace(file_to_id=MID)
-    run._seat, run._seat_factory = seat, None
-    run.revise = {"files": [{"role": "draft", "file_id": d["id"]} for d in seat.docs[:1]]
-                  + [{"role": "attorney_notes", "file_id": d["id"]} for d in seat.docs[1:2]]}  # fmt: skip
-
-    def once() -> list[Any]:
-        return [str(run._download(role)) for role in ("draft", "attorney_notes")]
-
-    return _twice(scenario, seat, once), run.data
-
-
 def readback(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
     import hashlib
 
@@ -196,11 +141,8 @@ def readback(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
 
 
 SITES: dict[str, Callable[[Path, rk.Seat, str], tuple[list[Any], Path]]] = {
-    "update_base": update_base,
     "demand_pull": demand_pull,
     "litigation_fetch": litigation_fetch,
-    "negotiation_fetch": negotiation_fetch,
-    "revise_download": revise_download,
     "readback": readback,
 }
 #: Every site runs every scenario; none is declared not applicable.

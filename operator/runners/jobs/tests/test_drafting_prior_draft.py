@@ -72,17 +72,6 @@ def test_a_hand_file_naming_every_operator_set_as_drafted_is_invalid(tmp_path: P
         served.parse(served.to_file([_set("special_interrogatories", prior=PRIOR)]).encode(), tmp_path)
 
 
-def test_an_unasked_amended_reading_on_an_unproven_lane_lets_the_finder_go_on_as_on_main():
-    """Review 11-23: no new stop. Every set answered and a letter on file, the request
-    not asking for amended responses, the lane not proven: NOT (the finder ends served_none)."""
-    from jobs.drafting import amended
-
-    answered, letters = [(_set("special_interrogatories"), object())], [object()]
-    req = "Please draft responses to the discovery on matter 100001."
-    assert amended.decide(req, False, answered, letters, is_proven=lambda: False) == amended.NOT  # type: ignore[arg-type]
-    assert amended.decide(req, False, answered, letters, is_proven=lambda: True) == amended.AMENDED  # type: ignore[arg-type]
-
-
 def test_a_prior_draft_without_its_job_is_invalid(tmp_path: Path):
     raw = json.loads(served.to_file([_set("special_interrogatories"), _set("requests_for_production")]))
     raw["sets"][0]["prior_draft"] = PRIOR

@@ -93,24 +93,6 @@ def test_the_same_bytes_are_still_a_copy_with_no_text(tmp_path):
     assert all(rows[("13", p)]["kind"] == "duplicate" for p in (1, 2, 3))
 
 
-def test_the_rule_asks_the_chronology_s_text_signature(monkeypatch):
-    """One definition of "the same words" (``matter.page_sig.text_sig``), and
-    the chronology's names still import from ``stages.exhibit_merge``."""
-    from jobs.drafting import exhibit_pages_rules as P
-    from jobs.matter import page_sig
-    from jobs.stages import exhibit_merge
-
-    assert exhibit_merge.text_sig is page_sig.text_sig and exhibit_merge.MIN_TEXT == page_sig.MIN_TEXT
-    rows: list[dict[str, Any]] = [
-        {"letter": "A", "id": f, "page": n, "sha256": f"sha-{f}"} for f in "xy" for n in (1, 2)
-    ]
-    prints = dict.fromkeys(range(4), "same-print")
-    words = {0: "t:1", 1: "t:2", 2: "t:1", 3: "t:2"}
-    assert P.duplicates(rows, prints, words) == {2, 3}
-    assert P.duplicates(rows, prints, {**words, 3: "t:3"}) == set()
-    assert P.duplicates(rows, prints, {**words, 1: None, 3: None}) == set()  # no words, never a copy by look
-
-
 def _ocr_scan(text: str) -> bytes:
     """A scanned page with a short text layer over its picture (the picture
     check decodes the picture to measure its area)."""

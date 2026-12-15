@@ -9,7 +9,8 @@ the proof gate, the infrastructure retry, an ending the broker did not take,
 for a chronology the workspace delivers. This stand-in gives those tests a lane
 with a scripted child again: the job file and the verdict mapping the lane had
 before 2026-12-12, cut to what the shared mechanisms read (no redo, no update
-outcome, no coverage record). A test of the chronology's own verdict wording
+outcome, no coverage record, no unrecorded-ending store: that went with the
+run, 2026-12-14). A test of the chronology's own verdict wording
 does not belong here; it went with the run.
 """
 
@@ -22,7 +23,6 @@ from typing import Any
 from jobs import job_notes, requeue, run_record, spend, verdict as verdict_mod
 from jobs.broker_client import BrokerError
 from jobs.daemon import TERMINAL
-from jobs.medchron import unrecorded
 from jobs.medchron.lane import MedchronLane
 from jobs.proof import watch as proof_watch
 
@@ -88,11 +88,10 @@ class ScriptedChronologyLane(MedchronLane):
             code=None if outcomes or state == "delivered" else "no_verdict",
             with_release=state == "delivered",
         )
-        missed = ""
         try:
             self.broker.record(job_id, state, fields)
-        except BrokerError as exc:
-            missed = str(exc) or type(exc).__name__
+        except BrokerError:
+            pass  # the state file keeps it, as every lane's ending does
         finished = self.clock() if state in TERMINAL or state == "held" else None
         self._write_state(job_id, state=state, finished_at=finished, reason=fields.get("reason"))
         if state == "failed" and (self._daemon_state(job_id).get("proof_alerts") or {}) == paged_before:
@@ -100,15 +99,4 @@ class ScriptedChronologyLane(MedchronLane):
         if finished is not None and proof_watch.wake_owed(self, state, fields.get("reason")):
             task = self._compose_wake(job_id, state, fields, stage=stage)
             self._write_state(job_id, wake={"pending": True, "attempts": 0, "task": task})
-        if missed:
-            proof = state == "delivered" and self.proof_recorded is False
-            unrecorded.keep(self, job_id, state, fields, proof=proof, why=missed)
         return state
-
-    def poll_requests(self) -> None:
-        super().poll_requests()
-        if not unrecorded.retry(self):
-            return
-
-    def before_wipe(self, job_id: str) -> None:
-        unrecorded.at_wipe(self, job_id)

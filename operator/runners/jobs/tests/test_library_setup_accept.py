@@ -18,13 +18,11 @@ import docx
 import pytest
 
 import library_setup_testkit as kit
-import library_testkit as lt
-from operator_connector_sdk.library import MARKED, MemoryLibrary
 from jobs import firmbase, library_setup_handoff as H
-from jobs.drafting import brief_base, library_pick
+from jobs.drafting import brief_base
 from jobs.library_setup import accept as A, file as F, make as M
 from test_drafting_brief_base import CLS, MD, accepted  # noqa: F401 - the fixture, used by name
-from test_drafting_library_pick import _env, _run  # noqa: F401 - the autouse env fixture, used by name
+from test_drafting_library_pick import _env  # noqa: F401 - the autouse env fixture, used by name
 from test_drafting_memo_base import _firm_memo
 
 FIRM = ["Example & Example, LLP", "One Example Way", "Exampletown, California 90000", "(000) 000-0000"]
@@ -631,22 +629,6 @@ def test_an_answer_that_never_comes_holds(tmp_path, monkeypatch):
 
 
 # ---- the next draft is made in the new file ------------------------------------------------------
-
-
-def test_the_first_draft_after_it_records_the_new_file_in_library_resolution_json(firm_brief, tmp_path, monkeypatch):
-    from test_drafting_brief_base import _job_brief
-
-    made = M.make(CLS, firm_brief, _src(firm_brief), FIRM).data
-    lib = MemoryLibrary()
-    spec = tmp_path / "specs"
-    lt.install(spec, lt.entry(lib, "new-1", CLS, made, contract=MARKED))
-    monkeypatch.setattr(library_pick, "open_store", lambda _seat: lib)
-    r, v, log = _run(tmp_path / "job", base=made, draft=_job_brief())
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    rec = lt.record(r.data)
-    assert rec["base"]["source"] == "accepted_library_file" and rec["base"]["contract"] == "marked"
-    assert rec["resolution"]["file"]["file_id"] == "new-1"
-    assert rec["resolution"]["file"]["sha256"] == hashlib.sha256(made).hexdigest()
 
 
 def _blank_form():

@@ -21,7 +21,7 @@ import pytest
 
 from drafting_testkit import CAPTION, seat_with
 from jobs.drafting import parties, render, sets
-from test_drafting_review import KINDS, Client, _run, docs_with_note, one_set
+from test_drafting_review import Client, docs_with_note, one_set
 
 RFA, RFP, SROG = "Requests for Admission", "Requests for Production", "Special Interrogatories"
 DISTRICT, CITY = "EXAMPLETOWN UNIFIED SCHOOL DISTRICT", "CITY OF EXAMPLETOWN"
@@ -42,15 +42,6 @@ def _checker(monkeypatch):
     from test_drafting_review import CHECKER
 
     monkeypatch.setenv("SMD_DRAFTING_GATE_CHECK", str(CHECKER))
-
-
-@pytest.fixture
-def pricing(tmp_path):
-    from jobs_testkit import PRICING
-
-    p = tmp_path / "pricing.json"
-    p.write_text(json.dumps(PRICING), encoding="utf-8")
-    return p
 
 
 def _cap(*values: str) -> dict:
@@ -227,92 +218,6 @@ def _seat_and_caption():
     return json.dumps(cap), seat_with(docs_with_note(), record=record)
 
 
-def test_two_named_parties_get_every_set_each_in_one_job_and_one_delivery(tmp_path, pricing):
-    cap, seat = _seat_and_caption()
-    drafts = {(label, p): _to(label, p) for label in KINDS for p in (DISTRICT, CITY)}
-    drafts[(RFA, CITY)] = _to(RFA, DISTRICT)  # the model wrote the wrong party: code binds the right one
-    client = PartyClient(caption=[cap], by_party=drafts)
-    r, v, seat = _run(tmp_path, pricing, client, request=TWO, seat=seat)
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    plan = json.loads((r.data / "state.json").read_text())["units"]
-    assert [(p["label"], p["party"]) for p in plan] == [(k, p) for p in (DISTRICT, CITY) for k in (RFA, RFP, SROG)]
-    drafts_filed = [f["name"] for f in v.files if f["role"] == "draft"]
-    assert len(drafts_filed) == 6
-    for p in (DISTRICT, CITY):
-        assert sum(f" to {p} " in n for n in drafts_filed) == 3, drafts_filed
-    for i, p in enumerate(plan, 1):
-        final = (r.data / f"set-{i}" / "draft-final.md").read_text()
-        assert render.party(final, "RESPONDING PARTY") == p["party"], i
-        assert sets.definition_texts(final)["YOU"][2] == f'"YOU" means {p["party"]}.', i
-    assert client.count("DIGEST-PROMPT") == 1  # one paid read of the record for all six
-    assert [f["role"] for f in v.files].count("attorney_notes") == 1
-
-
-def test_the_scope_line_drafts_three_sets_to_the_district_whose_you_never_names_the_city(tmp_path, pricing):
-    cap, seat = _seat_and_caption()
-    drafts = {(label, DISTRICT): _to(label, CITY) for label in KINDS}  # every compose wrote the City
-    client = PartyClient(caption=[cap], by_party=drafts)
-    r, v, _ = _run(tmp_path, pricing, client, request=SCOPED, seat=seat)
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    plan = json.loads((r.data / "state.json").read_text())["units"]
-    assert [p["party"] for p in plan] == [DISTRICT] * 3
-    for i in (1, 2, 3):
-        final = (r.data / f"set-{i}" / "draft-final.md").read_text()
-        you = sets.definition_texts(final)["YOU"][2]
-        assert DISTRICT in you and CITY not in you.upper()
-        assert render.party(final, "RESPONDING PARTY") == DISTRICT
-
-
-def test_a_request_naming_no_party_of_several_fails_before_any_compose(tmp_path, pricing):
-    cap, seat = _seat_and_caption()
-    client = PartyClient(caption=[cap], by_party={})
-    _r, v, seat = _run(tmp_path, pricing, client, request="Please draft RFAs set one to the defendant.", seat=seat)
-    assert v.outcome == "failed" and v.reason.startswith("party_unknown: "), (v.stage, v.reason)
-    assert client.count("COMPOSE-PROMPT") == 0 and seat.created == []
-
-
-def _units_for(tmp_path, pricing, request_text, cap=None):
-    from drafting_testkit import make_inputs, make_job
-    from jobs.drafting.run import DraftingRun
-
-    _c, seat = _seat_and_caption()
-    make_inputs(tmp_path / "inputs")
-    jd = make_job(tmp_path / "job", cls="discovery_set")
-    doc = json.loads((jd / "job.json").read_text())
-    doc["request_text"] = request_text
-    (jd / "job.json").write_text(json.dumps(doc))
-    r = DraftingRun(
-        jd,
-        inputs_dir=str(tmp_path / "inputs"),
-        pricing=str(pricing),
-        seat_factory=lambda: seat,
-        client=Client(),
-        log=lambda _m: None,
-    )
-    (r.data / "caption.json").write_text(json.dumps(cap or _cap(V1, V2)))
-    return r
-
-
-def test_one_set_to_one_scoped_party_keeps_its_party(tmp_path, pricing):
-    r = _units_for(
-        tmp_path, pricing, TWO.replace("RFA, RFPD and SROG", "RFAs") + "\n\nSMD: to City of Exampletown only."
-    )
-    assert [(u.key, u.party) for u in r.units()] == [("set-1", CITY)]
-
-
-def test_a_request_to_one_party_of_one_plans_exactly_as_before(tmp_path, pricing):
-    r = _units_for(tmp_path, pricing, "Draft RFAs set one and SROGs set one to Delta Example.", _cap("DELTA EXAMPLE"))
-    assert [(u.key, u.label, u.party) for u in r.units()] == [("set-1", RFA, None), ("set-2", SROG, None)]
-
-
-def test_a_plan_frozen_before_parties_resumes_unchanged(tmp_path, pricing):
-    r = _units_for(tmp_path, pricing, TWO)  # a fresh plan here would be six units with parties
-    frozen = [{"key": f"set-{i}", "variant": u.key, "label": u.label} for i, u in enumerate(sets.variants(TWO), 1)]
-    r._put("units", frozen)
-    assert [(u.key, u.label, u.party) for u in r.units()] == [(p["key"], p["label"], None) for p in frozen]
-    assert json.loads((r.data / "state.json").read_text())["units"] == frozen
-
-
 # ---- a request spelling with an extra word (rehearsal 4) -----------------------------------
 
 N_DISTRICT, N_CITY = "NORTHFIELD JOINT UNION SCHOOL DISTRICT", "CITY OF NORTHFIELD"
@@ -346,22 +251,9 @@ def test_one_request_name_inside_two_caption_parties_stops():
         parties.resolve("Propound discovery to Northfield High School District and to City of Northfield.", values)
 
 
-def test_the_extra_word_shape_plans_six_units_and_three_for_the_scope_line(tmp_path, pricing):
-    r = _units_for(tmp_path / "a", pricing, N_TWO, _cap(*N_VALUES))
-    assert [u.party for u in r.units()] == [N_DISTRICT] * 3 + [N_CITY] * 3
-    r = _units_for(tmp_path / "b", pricing, N_SCOPED, _cap(*N_VALUES))
-    assert [u.party for u in r.units()] == [N_DISTRICT] * 3
-
-
 # ---- the firm's signature and a quoted reply are not the request (rehearsal 5) --------------
 
 SIGNED = N_TWO + "\n\nThanks,\nAlpha Example\nExample Law, 123 Main St, Northfield, CA 95555, Tel 555-555-0100"
-
-
-def test_a_signature_carrying_ca_before_the_zip_plans_six_units_and_never_stops(tmp_path, pricing):
-    assert parties.resolve(SIGNED, N_VALUES).planned == [N_DISTRICT, N_CITY]
-    r = _units_for(tmp_path, pricing, SIGNED, _cap(*N_VALUES))
-    assert [u.party for u in r.units()] == [N_DISTRICT] * 3 + [N_CITY] * 3
 
 
 def test_a_near_miss_needs_two_shared_words_and_more_than_half():

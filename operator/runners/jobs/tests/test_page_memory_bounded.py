@@ -3,7 +3,7 @@
 WHY (2026-12-09): the firm's demand job was killed by its 3 GB memory cap
 while transcribing a pooled scan: every queued page was rendered to a base64
 picture before the first was read, and all were held to the last. The same
-shape was in the chronology's page reading and its billing reading. Each test
+shape was in the chronology's page reading. Each test
 here reads a synthetic scan of many distinct noisy pages (each picture a
 megabyte or so) and measures the peak of what Python holds while the stage
 runs: it must stay a small number of pages, whatever the page count. All
@@ -24,8 +24,8 @@ import pytest
 
 from jobs import llm
 from jobs.demand import transcribe
-from jobs.stages import billing as billing_stage, page_images, vision as vision_stage
-from test_paid_stages import Scripted, _billing_docs, _msg, _seed_scan, _sr
+from jobs.stages import page_images, vision as vision_stage
+from test_paid_stages import Scripted, _msg, _seed_scan, _sr
 
 PAGES = 40
 
@@ -217,59 +217,6 @@ def test_chronology_vision_queued_holds_one_group(
     peak = _peak(lambda: vision_stage.run(sr))
     assert sum(sizes) == PAGES and len(sizes) > 1
     assert peak < 12 * page, f"held {peak / page:.1f} pages' pictures at once"
-
-
-# ---- the chronology's billing reading ----------------------------------------------
-BILL = json.dumps({"doc_type": "MEDICAL_BILL", "provider": "Example Clinic", "printed_totals": [], "line_items": []})
-
-
-def test_billing_live_holds_a_few_ranges_not_the_document(
-    job_dir: Path, firm_config_path: Path, data_root: Path, monkeypatch
-) -> None:
-    client = _Counting(BILL)
-    sr = _sr(job_dir, firm_config_path, data_root, client)
-    _billing_docs(sr, {"Example pooled bill": _noise_scan()})
-    import base64
-
-    import pymupdf
-
-    with pymupdf.open(sr.slug_dir / "raw" / "Example pooled bill.pdf") as doc:  # billing renders at its own dpi
-        page = len(base64.standard_b64encode(doc[0].get_pixmap(dpi=billing_stage.RENDER_DPI).tobytes("png")))
-    peak = _peak(lambda: billing_stage.run(sr))
-    assert client.calls == -(-PAGES // billing_stage.PAGES_PER_CALL)
-    rec = json.loads((sr.slug_dir / "billing_extract.jsonl").read_text().splitlines()[-1])
-    assert rec["pages"] == PAGES and rec["failures"] == []
-    # WORKERS calls of PAGES_PER_CALL pages each in flight, and a little slack.
-    bound = billing_stage.WORKERS * billing_stage.PAGES_PER_CALL + 6
-    assert bound < PAGES, "the document is not larger than what is in flight"
-    assert peak < bound * page, f"held {peak / page:.1f} pages' pictures at once"
-
-
-def test_billing_queued_holds_one_group(job_dir: Path, firm_config_path: Path, data_root: Path, monkeypatch) -> None:
-    client = Scripted(lambda p: _msg(BILL))
-    sr = _sr(job_dir, firm_config_path, data_root, client)
-    _billing_docs(sr, {"Example pooled bill": _noise_scan(), "Example second bill": _noise_scan(4)})
-    page = _one_page_b64(sr.slug_dir / "raw" / "Example pooled bill.pdf")
-    monkeypatch.setattr(page_images, "GROUP_B64_BUDGET", 6 * page)
-    sizes: list[int] = []
-
-    def batch_call(stage, items, on_result, **kw):
-        sizes.append(len(items))
-        for it in items:
-            on_result(it, NS(text=BILL, usage=NS(input_tokens=1, output_tokens=1)), None)
-        return llm.BatchSummary(ok=[it.custom_id for it in items])
-
-    monkeypatch.setattr(sr.doorway, "batch_stages", frozenset({"billing"}))
-    monkeypatch.setattr(sr.doorway, "batch_call", batch_call)
-    peak = _peak(lambda: billing_stage.run(sr))
-    assert len(sizes) > 1 and client.calls == []
-    recs = [json.loads(x) for x in (sr.slug_dir / "billing_extract.jsonl").read_text().splitlines()]
-    assert [(r["file"], r["pages"], r["failures"]) for r in recs] == [
-        ("Example pooled bill", PAGES, []),
-        ("Example second bill", 4, []),
-    ]
-    assert all(len(r["chunks"]) == -(-r["pages"] // billing_stage.PAGES_PER_CALL) for r in recs)
-    assert peak < 14 * page, f"held {peak / page:.1f} pages' pictures at once"
 
 
 # ---- the pool itself --------------------------------------------------------------

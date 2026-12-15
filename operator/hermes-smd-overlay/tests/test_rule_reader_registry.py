@@ -350,9 +350,8 @@ def test_a_damaged_store_is_recorded_not_in_effect(tmp_path, monkeypatch, pages)
 def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
     """PARITY, the wording half. :data:`shared.wording_rules_store.LANE_KINDS` is
     what the install letter may call in effect. It must be the drafting lane's
-    classes plus the demand lane's kind, and both lanes must freeze rules on
-    their way to compose, so a kind added to the set with no lane reading it
-    (a letter, a chronology) fails here."""
+    classes plus the demand lane's kind, so a kind added to the set with no
+    lane behind it (a letter, a chronology) fails here."""
     from shared import wording_rules_store
 
     assert _JOBS_RUNNER.is_dir(), f"the jobs runner is not at {_JOBS_RUNNER}"
@@ -363,16 +362,9 @@ def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
     firm_wording = (_JOBS_RUNNER / "jobs" / "firm_wording.py").read_text("utf-8")
     demand = set(re.findall(r'^DEMAND_KIND = "([a-z_]+)"$', firm_wording, re.M))
     assert wording_rules_store.LANE_KINDS == frozenset(drafting | demand)
-    # A drafting job freezes for its document's reader by its class (piece 7). The seat's own demand
-    # run, which froze once its variant was read, is removed (2026-12-12): the firm's workspace runs it.
-    drafting_run = (_JOBS_RUNNER / "jobs" / "drafting" / "run.py").read_text("utf-8")
-    assert (
-        "firm_wording.freeze_or_hold(self.data, self.cls, f, DraftingHold, reader)" in drafting_run
-    )
-    # ...and each lane hands the frozen rules to every drafter it builds.
-    for rel in ("drafting/finish.py", "drafting/evidence_lane.py"):
-        text = (_JOBS_RUNNER / "jobs" / rel).read_text("utf-8")
-        assert "firm_wording.attach(" in text, rel
+    # The seat's own drafting run, which froze the rules for its document's reader and handed them to
+    # every drafter it built (drafting/run.py, finish.py, evidence_lane.py), was removed 2026-12-14 with
+    # the seat's closed routes: the firm's workspace drafts. What stays is the set the letter may name.
 
 
 def test_record_products_and_letters_are_no_lane_kind():

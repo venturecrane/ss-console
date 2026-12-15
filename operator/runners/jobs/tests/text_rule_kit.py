@@ -43,10 +43,6 @@ TARGETS: tuple[tuple[str, str], ...] = (
     ("jobs.demand.review", "firm_banned"),
     ("jobs.demand.review", "malformed_markers"),
     ("jobs.demand.review", "wording"),
-    ("jobs.stages.review", "_system_findings"),
-    ("jobs.stages.review", "_as_date"),
-    ("jobs.stages.review", "_date_forms"),
-    ("jobs.stages.review", "heading_findings"),
     ("jobs.litigation.extract", "garbled"),
     ("jobs.litigation.extract", "strip_rtf"),
     ("jobs.litigation.extract", "rtf_text"),
@@ -54,9 +50,6 @@ TARGETS: tuple[tuple[str, str], ...] = (
     ("jobs.litigation.extract", "html_text"),
     ("jobs.negotiation.text", "ocr_pages"),
     ("jobs.negotiation.text", "html_text"),
-    ("jobs.wording", "fill"),
-    ("jobs.wording", "subjects"),
-    ("jobs.wording", "names_records_differ"),
 )
 #: A stored call's arguments may not exceed this many characters of JSON.
 MAX_ARG_CHARS = 10_000
@@ -66,13 +59,11 @@ MAX_CALLS = 200
 
 def modules() -> dict[str, Any]:
     """The target modules, each imported by name here (never a computed import)."""
-    from jobs import wording
     from jobs.demand import gapaudit, review as demand_review
     from jobs.drafting import citations
     from jobs.litigation import extract as litigation_extract
     from jobs.negotiation import text as negotiation_text
     from jobs.proof import checks, review as proof_review
-    from jobs.stages import review as stages_review
 
     got = {
         "jobs.proof.checks": checks,
@@ -80,10 +71,8 @@ def modules() -> dict[str, Any]:
         "jobs.drafting.citations": citations,
         "jobs.demand.gapaudit": gapaudit,
         "jobs.demand.review": demand_review,
-        "jobs.stages.review": stages_review,
         "jobs.litigation.extract": litigation_extract,
         "jobs.negotiation.text": negotiation_text,
-        "jobs.wording": wording,
     }
     assert set(got) == {m for m, _ in TARGETS}
     return got

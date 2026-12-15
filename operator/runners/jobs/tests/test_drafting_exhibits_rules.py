@@ -11,7 +11,6 @@ import pytest
 
 import exhibits_build_kit as K
 from jobs.drafting import exhibit_plan as xp, exhibits as X
-from jobs.drafting.replay import compare, key as key_mod, real, stages as S
 
 
 def _rows(tmp_path: Path, files: list[K.File], facts: dict | None = None) -> dict:
@@ -152,26 +151,6 @@ def _saved(tmp_path: Path) -> K.Matter:
     return m
 
 
-def test_the_replay_stage_decides_the_saved_pages_without_touching_the_saved_matter(tmp_path):
-    m = _saved(tmp_path)
-    before = sorted(p.name for p in m.data.iterdir())
-    matter = S.Matter.at(m.data)
-    work = tmp_path / "work"
-    real.work_data(matter, work)
-    scoped = {"record": json.loads((m.data / "scope.json").read_text())}
-    rows = real.exhibit_pages(matter, work, scoped, K.firm())
-    key = key_mod.parse({"served_sets": [{"type": "rfp", "set": "One"}], "exhibit_pages": [
-        {"letter": "A", "documents": [{"sha256": m.sha["1"], "kept": [4, 5, 6, 12, 13]}],
-         "excluded": [{"sha256": m.sha["2"], "page": n, "class": "other"} for n in range(1, 6)]}]})  # fmt: skip
-    sec = compare.exhibit_pages(key, rows)
-    # Pages kept here that this short key holds in no exhibit never fail (lead, 2026-12-02).
-    assert sec.status == "ok", sec.mismatches
-    assert not any(m.sha["2"][:12] in x for x in sec.mismatches) and not any(
-        m.sha["1"][:12] in x for x in sec.mismatches
-    )
-    assert sorted(p.name for p in m.data.iterdir()) == before
-
-
 def test_the_workspace_command_prints_counts_and_no_page_text(tmp_path, capsys):
     m = _saved(tmp_path)
     (tmp_path / "firm.yaml").write_text(json.dumps(K.firm()))
@@ -268,34 +247,6 @@ def test_the_shared_readers_answer_as_before_page_by_page(tmp_path, name):
     )
     assert got == RECORDED[name]
     assert [x["text"] for x in layers] == K.page_texts(p)
-
-
-def _replayed(tmp_path: Path, looks: dict[str, str]) -> dict[tuple[str, int], dict]:
-    from jobs.drafting import exhibit_reads as R
-    from jobs.stages import whose_page
-
-    m = _saved(tmp_path)
-    if looks:
-        sha, model = whose_page.prompt_sha(), whose_page.DEFAULT_MODEL
-        R._save(m.data / R.LOOKS, {f"{k}:{sha}:{model}": v for k, v in looks.items()})
-    matter, work = S.Matter.at(m.data), tmp_path / "work"
-    real.work_data(matter, work)
-    rows = real.exhibit_pages(matter, work, {"record": json.loads((m.data / "scope.json").read_text())}, K.firm())
-    return {(str(r["id"]), int(r["page"])): r for r in rows}
-
-
-def test_the_replay_applies_the_looks_the_job_saved_at_no_cost(tmp_path):
-    """Rehearsal 2 item 5 (2026-12-02): after one real job saves its reads and
-    looks, the replay decides every page from them at $0. The ledger's page 2
-    ties to no one; its saved look says it is another person's."""
-    rows = _replayed(tmp_path, {"4:2": "other"})
-    assert rows[("4", 2)]["whose"] == "other" and rows[("4", 2)]["decision"] == "leave_out_named"
-
-
-def test_a_page_the_replay_has_no_saved_look_for_waits_never_decided_unlooked(tmp_path):
-    """FALSIFIER: without the waiting mark the page is kept and named as if looked at."""
-    rows = _replayed(tmp_path, {})
-    assert rows[("4", 2)]["decision"] == "needs_read"
 
 
 # ---- the neighbour rule (rehearsal 2, 2026-12-02) ----------------------------------------------

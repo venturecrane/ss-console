@@ -13,12 +13,9 @@ Every name, number and date here is invented.
 
 from __future__ import annotations
 
-import json
-
 import pytest
-from test_drafting_served_find import CAPTION, CLIENT, DEF, THREE, Fake, matter, run, three_docs
-
-from jobs.drafting import render, served, served_find, served_papers
+from jobs.drafting import render, served_papers
+from test_drafting_served_find import CAPTION, DEF
 
 BODY = (
     CAPTION + "PLAINTIFF GAMMA EXAMPLE'S RESPONSES TO SPECIAL INTERROGATORIES, SET ONE\n"
@@ -142,22 +139,3 @@ def test_a_paper_with_no_proof_reads_as_before(text, served_):
 
 def test_a_draft_by_name_never_is_served():
     assert not served_papers.was_served("DRAFT r.docx", BODY + filled())
-
-
-def test_our_response_draft_with_our_open_proof_keeps_its_served_set_to_draft(tmp_path):
-    docs = [*three_docs(), {"id": "r1", "name": "Resp SROGs.docx", "ext": ".docx", "text": BODY + ours(),
-                            "created": "2026-11-17T09:00:00"}]  # fmt: skip
-    data, jd = matter(tmp_path, docs)
-    run(data, jd, Fake(THREE))
-    got = [s.set_type for s in served.read(jd, [CLIENT])]
-    assert got == ["special_interrogatories", "requests_for_production", "form_interrogatories"]
-    row = next(r for r in json.loads((jd / served_find.REPORT).read_text())["candidates"] if r["id"] == "r1")
-    assert not row["kept"] and "not served" in row["why"]
-
-
-def test_the_same_draft_with_its_proof_filled_in_answers_the_set(tmp_path):
-    docs = [*three_docs(), {"id": "r1", "name": "Resp SROGs.docx", "ext": ".docx", "text": BODY + filled(),
-                            "created": "2026-11-17T09:00:00"}]  # fmt: skip
-    data, jd = matter(tmp_path, docs)
-    run(data, jd, Fake(THREE))
-    assert [s.set_type for s in served.read(jd, [CLIENT])] == ["requests_for_production", "form_interrogatories"]

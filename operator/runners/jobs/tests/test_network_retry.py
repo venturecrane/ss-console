@@ -409,15 +409,13 @@ print(json.dumps([{"unit": "alpha", "outcome": "delivered", "reason": None, "sta
 
 
 def test_a_stage_exit_of_75_is_infrastructure_and_retried(tmp_path) -> None:
-    """compose.INFRA_EXIT (75, #3464): map and repair return it when an API
-    error outlived its retries. The daemon reads the stage's exit code off
-    the job's state.json and retries; the same failure with exit 1 (a defect)
-    is failed at once."""
+    """INFRA_EXIT (75, #3464): a stage returns it when an API error outlived
+    its retries. The daemon reads the stage's exit code off the job's
+    state.json and retries; the same failure with exit 1 (a defect) is failed
+    at once."""
     from jobs import requeue
 
-    from jobs.stages import compose
-
-    assert requeue.INFRA_EXIT == compose.INFRA_EXIT == 75, "one number, the stage's and the daemon's"
+    assert requeue.INFRA_EXIT == 75
     d, broker = _daemon(tmp_path, INFRA_RUNNER % {"code": 75, "sha": "a" * 64})
     _submit(d, broker, "01A")
     assert d.tick() == "requeued" and "model API error at map" in broker.records[-1][2]["reason"]

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from ..medchron import config as config_mod, job as job_mod
+from ..medchron import config as config_mod
 from ..seat import Seat
 from ..ledger import Ledger
 from ..llm import Doorway
@@ -27,9 +27,9 @@ class StageRefusal(RuntimeError):
 
 @dataclass
 class StageRun:
-    job: job_mod.Job
+    job: Any  # the chronology envelope (its seat run was removed 2026-12-12)
     cfg: config_mod.FirmConfig
-    unit: job_mod.Unit
+    unit: Any
     slug_dir: Path
     decided: dict[str, Any]
     log: Callable[[str], None]

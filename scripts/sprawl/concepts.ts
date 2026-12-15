@@ -348,8 +348,7 @@ export const CONCEPTS: Concept[] = [
   {
     id: 'send-record-copies',
     rule: 'Non-test Python file under operator/runners/jobs/jobs/ that calls a seat file write (`.add_file(` or `.add_file_version(`) and sets a `pending` or `sent` flag itself.',
-    target:
-      "2 (jobs/filing.SendRecord, and revise's version intent in drafting/revise/versions.py)",
+    target: '1 (jobs/filing.SendRecord)',
     instances: (files) => matching(python(files, RUNNER), keepsItsOwnSendRecord),
   },
   {

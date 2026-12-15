@@ -18,18 +18,15 @@ Every value here is invented.
 from __future__ import annotations
 
 import copy
-import importlib.util
 import re
 import zipfile
 from pathlib import Path
 from typing import Any
 
 import pytest
-
 from drafting_testkit import firm_data
 from jobs.drafting import firm, format_check, render
 from jobs.drafting.forms import render_body
-from jobs.drafting.revise import checklist
 from test_forms_render_checks import POLICY, _six_four
 
 #: The new layout key (format.layout.discovery_response.<KEY>), in inches.
@@ -40,16 +37,6 @@ TWIPS = int(INCHES * 1440)
 CLS = "discovery_response"
 _LETTERED = re.compile(r"^\([a-g]\)\s")
 _NUMBERED = re.compile(r"^\(\d+\)\s")
-
-_OVERLAY = Path(__file__).resolve().parents[3] / "hermes-smd-overlay" / "shared" / "layout_rules.py"
-
-
-def _overlay() -> Any:
-    spec = importlib.util.spec_from_file_location("overlay_layout_rules_indent", _OVERLAY)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _fmt(layout_for: str | None) -> dict[str, Any]:
@@ -151,23 +138,6 @@ def test_the_firm_file_accepts_the_key_and_refuses_an_out_of_range_value():
     assert not [p for p in firm._layout(lay) if KEY in p], firm._layout(lay)
     for bad in (-0.5, "half", True):
         assert [p for p in firm._layout({CLS: {KEY: bad}}) if KEY in p], bad
-
-
-def test_the_revise_checklist_accepts_the_key_and_refuses_an_out_of_range_value():
-    """A change request's formatting item (``revise/checklist.LAYOUT_KEYS``)."""
-    assert KEY in checklist.LAYOUT_KEYS
-    assert checklist._layout_problems({KEY: INCHES}) == []
-    for bad in (-1.0, 99.0, "half", True):
-        assert checklist._layout_problems({KEY: bad}), bad
-
-
-def test_the_overlays_copy_of_the_keys_holds_it_with_the_same_bounds():
-    """Parity: the seat's rule compiler (overlay ``shared/layout_rules.py``) and
-    the lane hold one key set (``test_drafting_firm_rules.py`` holds the whole set)."""
-    lr = _overlay()
-    assert KEY in lr.LAYOUT_KEYS and lr.LAYOUT_KEYS[KEY] == checklist.LAYOUT_KEYS[KEY]
-    for value in (INCHES, -1.0, 99.0, "half", True):
-        assert bool(lr.problems(KEY, value)) == bool(checklist._layout_problems({KEY: value})), value
 
 
 def test_the_key_has_a_home():

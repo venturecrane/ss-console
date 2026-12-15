@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 
 from drafting_testkit import COURT, SECTIONS, firm_data
-from jobs.drafting import finish, firm, format_check, page_limits, render
+from jobs.drafting import firm, format_check, page_limits, render
 from jobs.drafting.outcome import DraftingFailed
 
 LIAB = "V. LIABILITY"
@@ -116,18 +116,6 @@ def test_a_class_without_limits_converts_nothing(monkeypatch, tmp_path):
     run = _Run(cls="mediation_brief", wrote=[], repaired=False)
     run.enforce(tmp_path / "x.docx", firm_data()["format"], res)
     assert res.ok and not run.wrote
-
-
-def test_the_job_runs_the_measure_after_the_format_check():
-    """Wired, not only built: the render step calls it with the format repair's state."""
-    import inspect
-
-    src = inspect.getsource(finish.Finish._render_unit)
-    assert (
-        src.index("format_check.check(")
-        < src.index("page_limits.step(self, u, path, fmt, res)")
-        < src.index("repair_format(")
-    )
 
 
 @pytest.mark.skipif(page_limits.soffice() is None, reason="LibreOffice is not on this machine (the seat image has it)")

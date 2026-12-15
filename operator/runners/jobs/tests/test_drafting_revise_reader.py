@@ -11,31 +11,15 @@ invented (Example / Exampletown). Each test names the line it defends.
 from __future__ import annotations
 
 import io
-import json
 from pathlib import Path
 
 import docx
 import pytest
-from test_firm_wording import _rule, _store, _switch
-
 from jobs import firm_wording
 from jobs.drafting.paper import target as rs
-from jobs.drafting.revise import prior, rules as rules_mod
+from jobs.drafting.revise import prior
+from test_firm_wording import _rule, _store, _switch
 
-PROD = (
-    "Responding Party will produce all non-privileged, responsive documents within Responding Party's "
-    "possession, custody, or control, which can be found at Exhibit"
-)
-NONE_EXIST = "Responding Party has made a diligent search and no such documents are known to exist."
-RULES = [
-    {
-        "rule_id": "wr-prod",
-        "text": "Use the production wording.",
-        "wording": [f'Where documents will be produced, say "{PROD} "', f'Where none exist, say "{NONE_EXIST}"'],
-        "doc_kinds": ["discovery_response"],
-        "attorney": None,
-    }
-]
 INDEX = [
     "INDEX OF EXHIBITS",
     "EXHIBIT A: SAMPLE RECORDS",
@@ -252,72 +236,11 @@ def _doc(tmp: Path, index: list[str] | None = INDEX) -> rs.Document:
     return rs.read(md_of(tmp, build("REQUEST FOR PRODUCTION", ["1", "2"], index=index)))
 
 
-def test_the_exhibit_letter_comes_from_the_documents_own_index(tmp_path) -> None:
-    """FALSIFIER: write the phrase as the rule quotes it and the response ends
-    '...found at Exhibit' with no letter."""
-    doc = _doc(tmp_path)
-    raw = {"values": [{"request": "2", "rule": "wr-prod", "action": "replace", "phrase": 1,
-                       "sentence": "Documents will be produced.", "exhibits": ["Sample Bills"]}]}  # fmt: skip
-    values, _c, problems = rules_mod.check(raw, RULES, doc)
-    assert not problems and values[0].exhibits == ("Sample Bills",)
-    new, did, skipped = rules_mod.apply(doc, values)
-    assert did and not skipped
-    assert new.text_of(new.by_number()["2"]).endswith(f"{PROD} B.")  # its own period, not two
-
-
-def test_a_letter_from_the_model_is_refused(tmp_path) -> None:
-    doc = _doc(tmp_path)
-    for exhibits in (["B"], ["Exhibit B"], "SAMPLE BILLS", [""]):
-        raw = {"values": [{"request": "2", "rule": "wr-prod", "action": "end", "phrase": 1, "exhibits": exhibits}]}
-        values, _c, problems = rules_mod.check(raw, RULES, doc)
-        assert not values and problems, exhibits
-    raw = {"values": [{"request": "2", "rule": "wr-prod", "action": "end", "phrase": 2}]}
-    assert rules_mod.check(raw, RULES, doc)[0]  # a phrase with no slot takes no exhibit
-
-
-@pytest.mark.parametrize(
-    "index",
-    [
-        None,  # no index at all
-        INDEX[:3],  # the title is not in it
-        [*INDEX, "EXHIBIT C: SAMPLE BILLS"],  # the title is in it twice
-    ],
-)
-def test_an_exhibit_the_index_does_not_name_once_leaves_the_response_as_filed(tmp_path, index) -> None:
-    doc = _doc(tmp_path, index)
-    value = rules_mod.Value("2", "wr-prod", "end", PROD, "", ("Sample Bills",))
-    new, did, skipped = rules_mod.apply(doc, [value])
-    assert not did and new.md == doc.md
-    assert skipped and rs.EXHIBIT_UNRESOLVED in skipped[0]
-
-
-def test_no_exhibit_named_leaves_that_response_and_fails_nothing(tmp_path) -> None:
-    """FALSIFIER: refuse an empty list and a document whose index code cannot
-    read fails the whole job (revise_unchecked) after its retry."""
-    doc = _doc(tmp_path, None)
-    for exhibits in ([], None):
-        raw = {"values": [{"request": "2", "rule": "wr-prod", "action": "end", "phrase": 1, "exhibits": exhibits},
-                          {"request": "1", "rule": "wr-prod", "action": "end", "phrase": 2}]}  # fmt: skip
-        values, _c, problems = rules_mod.check(raw, RULES, doc)
-        assert not problems and len(values) == 2
-        new, did, skipped = rules_mod.apply(doc, values)
-        assert did == ["1 (wr-prod): end"] and rs.EXHIBIT_UNRESOLVED in skipped[0]
-        assert new.text_of(new.by_number()["2"]) == doc.text_of(doc.by_number()["2"])
-
-
 def test_two_exhibits_are_named_in_order_with_the_plural_word(tmp_path) -> None:
     index = ["INDEX OF EXHIBITS", "EXHIBIT A: Bills", "EXHIBIT B: Records"]
     doc = _doc(tmp_path, index)
     assert rs.fill(doc, "found at Exhibit", ("Records", "Bills")) == ("found at Exhibits A and B.", "")
     assert rs.fill(doc, "found at Exhibit", ("Records",)) == ("found at Exhibit B.", "")
-
-
-def test_a_response_that_already_says_the_phrase_without_its_period_is_left(tmp_path) -> None:
-    """FALSIFIER: compare with the filled phrase's own period and the phrase is added a second time."""
-    said = f"Responding party answers item 2. {PROD} B"
-    doc = rs.read(md_of(tmp_path, build("REQUEST FOR PRODUCTION", ["1", "2"], {"2": said}, index=INDEX)))
-    new, did, skipped = rules_mod.apply(doc, [rules_mod.Value("2", "wr-prod", "end", PROD, "", ("SAMPLE BILLS",))])
-    assert not did and new.md == doc.md and "already reads" in skipped[0]
 
 
 def test_exhibit_lines_without_a_colon_and_with_two_letters_are_exhibits(tmp_path) -> None:
@@ -330,14 +253,6 @@ def test_exhibit_lines_without_a_colon_and_with_two_letters_are_exhibits(tmp_pat
         ("AA", "Records", 0),
         ("B", "Records of Dr. Example", 0),
     ]
-
-
-def test_values_keep_their_exhibits_through_the_jobs_file() -> None:
-    v = rules_mod.Value("2", "wr-prod", "end", PROD, "", ("Sample Bills",))
-    back, _c = rules_mod.from_json(rules_mod.to_json([v], []))
-    assert back == [v]
-    old = json.dumps({"values": [{k: x for k, x in v.to_dict().items() if k != "exhibits"}], "conflicts": []})
-    assert rules_mod.from_json(old)[0][0].exhibits == ()  # a values.json written before this reads
 
 
 # ---- the score --------------------------------------------------------------------------------

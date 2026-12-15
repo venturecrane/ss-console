@@ -28,10 +28,9 @@ import json
 from pathlib import Path
 
 import pytest
-
-from drafting_testkit import CAPTION, make_inputs, make_job, seat_with, standard_docs
-from jobs.drafting import outcome, parties, review as review_mod, served, sets
-from jobs.drafting.run import DraftingRun
+from drafting_testkit import CAPTION, make_inputs, seat_with, standard_docs
+from jobs.drafting import outcome, parties, served, sets
+from jobs.drafting import review as review_mod
 from test_drafting_review import Client
 
 DELTA, CITY = "DELTA EXAMPLE CORPORATION", "CITY OF EXAMPLETOWN"
@@ -56,10 +55,6 @@ def pricing(tmp_path):
     return p
 
 
-class _Estimated(Exception):
-    """Raised at the estimate: the test reads what was settled before it."""
-
-
 def _record(*others: str) -> dict:
     return {
         "case_number": "CV-0001",
@@ -70,131 +65,11 @@ def _record(*others: str) -> dict:
     }
 
 
-def _runner(tmp_path, pricing, request, cls, client, seat, defaults=None):
-    # The firm input, drafting-firm.yaml ``discovery_defaults``, loaded and validated by firm.py.
-    make_inputs(tmp_path / "inputs", **({sets.DEFAULTS_KEY: defaults} if defaults is not None else {}))
-    jd = make_job(tmp_path / "job", cls=cls)
-    doc = json.loads((jd / "job.json").read_text())
-    (jd / "job.json").write_text(json.dumps({**doc, "request_text": request}))
-    r = DraftingRun(
-        jd,
-        inputs_dir=str(tmp_path / "inputs"),
-        pricing=str(pricing),
-        seat_factory=lambda: seat,
-        client=client,
-        log=lambda _m: None,
-        readback_pause=0.0,
-    )
-    return r
-
-
-def _stop_at_finish(monkeypatch, seen):
-    """Stop a propounded-set job where it plans, after its transcription and
-    its caption stage (``finish``), as on origin/main: the test reads what was
-    settled and in which order."""
-
-    def at_finish(self, digest):
-        self.units()  # the plan, made here as on main
-        seen["units"] = self._state().get("units")
-        seen["state"] = list(self._state())
-        raise _Estimated()
-
-    monkeypatch.setattr(DraftingRun, "_finish", at_finish)
-
-
-def _stop_at_estimate(monkeypatch, seen):
-    """Stop the job just after its plan, before the transcription: the test
-    reads what was settled (the estimate has run before it, at no cost)."""
-    plan = DraftingRun._plan_before_spend
-
-    def after_plan(self):
-        plan(self)
-        seen["units"] = self._state().get("units")
-        seen["state"] = sorted(self._state())
-        raise _Estimated()
-
-    monkeypatch.setattr(DraftingRun, "_plan_before_spend", after_plan)
-
-
 def _two_defendants():
     cap = json.dumps({**CAPTION, "defendants": [DELTA, CITY]})
     return Client(caption=[cap]), seat_with(
         standard_docs(), record=_record("Delta Example Corporation", "City of Exampletown")
     )
-
-
-def _calls_other_than_the_caption_read(client) -> list[str]:
-    return [
-        json.dumps(c.get("system"))[:60] for c in client.calls if "COPY THE CAPTION" not in json.dumps(c.get("system"))
-    ]
-
-
-# ---- 1. discovery to the defense: the plan before any spend --------------------------------
-
-
-def test_discovery_to_the_defense_plans_three_sets_to_each_defendant_at_the_caption_stage(
-    tmp_path, pricing, monkeypatch
-):
-    """The 11-19 request, at the caption stage where main plans: "the defense"
-    is every defendant on the court's caption."""
-    seen: dict = {}
-    _stop_at_finish(monkeypatch, seen)
-    client, seat = _two_defendants()
-    r = _runner(tmp_path, pricing, DEFENSE, "discovery_set", client, seat, defaults=DEFAULTS)
-    r.run()
-    plan = seen["units"]
-    assert [(p["label"], p["party"]) for p in plan] == [(k, p) for p in (DELTA, CITY) for k in (SROG, RFP, RFA)]
-
-
-def test_a_propounded_set_reads_its_caption_after_the_transcription_when_a_paper_may_still_gain_text(
-    tmp_path, pricing, monkeypatch
-):
-    """FALSIFIER (final review, 11-19): an early caption read froze the wrong
-    paper's caption and wrote corrections from it. A later complaint with no
-    text yet (a scan) could outrank the paper visible now, so the caption is
-    read once, after the transcription, and nothing plans before it."""
-    from drafting_testkit import make_pdf
-
-    seen: dict = {}
-    _stop_at_finish(monkeypatch, seen)
-    client, _seat = _two_defendants()
-    scan = ("d4", "First Amended Complaint 3-1-26.pdf", make_pdf([""]), "f-plead")
-    seat = seat_with([*standard_docs(), scan], record=_record("Delta Example Corporation", "City of Exampletown"))
-    r = _runner(tmp_path, pricing, DEFENSE, "discovery_set", client, seat, defaults=DEFAULTS)
-    r.run()
-    order = seen["state"]
-    assert order.index("transcribe") < order.index("caption") and "plan" not in order
-    assert not (r.data / "caption-plan.json").exists()
-    assert client.count("COPY THE CAPTION") == 1
-
-
-def test_a_propounded_set_plans_before_the_transcription_when_its_caption_paper_is_settled(
-    tmp_path, pricing, monkeypatch
-):
-    """B0: the complaint already carries its text and nothing could outrank it,
-    so the caption is read once, before the file, and the plan follows it."""
-    seen: dict = {}
-    _stop_at_finish(monkeypatch, seen)
-    client, seat = _two_defendants()
-    r = _runner(tmp_path, pricing, DEFENSE, "discovery_set", client, seat, defaults=DEFAULTS)
-    r.run()
-    order = seen["state"]
-    assert order.index("caption") < order.index("plan") < order.index("transcribe")
-    assert client.count("COPY THE CAPTION") == 1 and len(seen["units"]) == 6
-
-
-def test_a_resumed_job_reads_the_caption_once_and_reuses_its_plan(tmp_path, pricing, monkeypatch):
-    seen: dict = {}
-    _stop_at_finish(monkeypatch, seen)
-    client, seat = _two_defendants()
-    r = _runner(tmp_path, pricing, DEFENSE, "discovery_set", client, seat, defaults=DEFAULTS)
-    r.run()
-    first = seen["units"]
-    again = DraftingRun(r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), pricing=str(pricing),
-                        seat_factory=lambda: seat, client=client, log=lambda _m: None)  # fmt: skip
-    again.run()  # a resume: the plan on disk is reused, the caption not read again
-    assert seen["units"] == first and len(first) == 6
-    assert client.count("COPY THE CAPTION") == 1
 
 
 # ---- 2. "the defense" and its look-alikes ---------------------------------------------------
@@ -285,49 +160,7 @@ def test_the_defense_followed_by_counsel_an_expert_or_a_possessive_is_not_every_
     assert len(got) == 1 and parties.same(got[0], DELTA), got
 
 
-# ---- 3. the caption names nobody: party_unknown with nothing spent ---------------------------
-
-
-def test_to_the_defendants_with_no_court_paper_and_no_other_party_drafts_as_main_did(tmp_path, pricing, monkeypatch):
-    """FALSIFIER (final review, 11-19): a matter whose only complaint is a scan
-    stopped before the transcription; main drafted it. It still does."""
-    seen: dict = {}
-    _stop_at_finish(monkeypatch, seen)
-    seat = seat_with(standard_docs()[:2], record=_record())  # no court paper in the file, no other side recorded
-    r = _runner(tmp_path, pricing, "Please draft RFAs set one to the defendants.", "discovery_set", Client(), seat)
-    v = r.run()
-    assert "party_unknown" not in (v.reason or ""), v.reason
-    assert seen["units"] == [{"key": "", "variant": "requests_for_admission", "label": ""}]
-
-
 # ---- 3b. a request naming no kind of set ------------------------------------------------------
-
-
-def test_no_set_named_and_no_firm_default_drafts_the_standard_package(tmp_path, pricing, monkeypatch):
-    """FALSIFIER (final review, 11-19): with no default sets authored (the firm
-    seat today), a request naming no set stopped request_incomplete. Since
-    2026-11-23 "discovery" naming no kind is the standard package, to the party
-    it names (``set_package.py``), never a question to the attorney."""
-    seen: dict = {}
-    _stop_at_finish(monkeypatch, seen)
-    client, seat = _two_defendants()
-    r = _runner(
-        tmp_path, pricing, "Please draft discovery to Delta Example Corporation.", "discovery_set", client, seat
-    )
-    v = r.run()
-    assert "request_incomplete" not in (v.reason or ""), v.reason
-    assert [(p["label"], p["party"]) for p in seen["units"]] == [(k, DELTA) for k in (SROG, RFA, RFP)]
-
-
-def test_a_request_naming_no_kind_and_not_discovery_drafts_the_one_set_as_main_did(tmp_path, pricing, monkeypatch):
-    seen: dict = {}
-    _stop_at_finish(monkeypatch, seen)
-    client, seat = _two_defendants()
-    request = "Please draft a set to Delta Example Corporation about the brake records."
-    r = _runner(tmp_path, pricing, request, "discovery_set", client, seat)
-    v = r.run()
-    assert "request_incomplete" not in (v.reason or ""), v.reason
-    assert seen["units"] == [{"key": "", "variant": None, "label": ""}]
 
 
 def test_a_request_naming_a_kind_the_lane_does_not_split_never_takes_the_defaults():
@@ -359,30 +192,6 @@ def test_one_default_set_keeps_its_own_unit_and_instruction():
 # ---- 4. responses: SMD's served.json, or nothing is spent ---------------------------------------
 
 
-def _response_run(tmp_path, pricing, client=None, request="Please draft responses to the discovery on matter 100001."):
-    seat = seat_with(standard_docs())
-    r = _runner(tmp_path, pricing, request, "discovery_response", client or Client(), seat)
-    # Our client's names, as the facts stage reads them (a full run writes them again).
-    (r.data / "facts.json").write_text(json.dumps({"client_names": ["Gamma Example"], "matter_number": "100001"}))
-    return r
-
-
-def test_responses_with_no_served_set_in_the_file_end_served_none_with_nothing_spent_and_the_frozen_rules_for_smd(
-    tmp_path, pricing
-):
-    client = Client()
-    r = _response_run(tmp_path, pricing, client)
-    frozen = {"kind": "discovery_response", "attorney": None, "reader": None, "rules": [{"id": "r1", "text": "x"}]}
-    (r.data / "wording-rules.json").write_text(json.dumps(frozen))  # as freeze() leaves it when switched on
-    v = r.run()
-    # The finder runs first (served_find.py): a file with no served set stops it, nothing read or paid.
-    assert v.outcome == "failed" and "served_none: " in v.reason, (v.stage, v.reason)
-    assert v.dollars == 0 and client.calls == [] and v.stage == "find"
-    note = json.loads((r.job.job_dir / served.STOP_NOTE).read_text())
-    assert note["code"] == "served_none" and note["wording_rules"] == frozen
-    assert note["write"]["file"] == served.FILE
-
-
 def _set(set_type, n, by, number=1, text=None):
     body = text if text is not None else "\n\n".join(f"REQUEST NO. {i}: Example request {i}." for i in range(1, n + 1))
     return {
@@ -396,123 +205,8 @@ def _set(set_type, n, by, number=1, text=None):
     }
 
 
-THREE = [
-    _set("special_interrogatories", 22, "operator"),
-    _set("form_interrogatories", 62, "smd"),
-    _set("requests_for_production", 19, "operator"),
-]
-
-
 def _write_served(job_dir: Path, sets_: list) -> None:
     (job_dir / served.FILE).write_text(json.dumps({"sets": sets_}))
-
-
-def test_served_sets_plan_one_document_per_operator_set_each_with_its_verbatim_requests(tmp_path, pricing):
-    r = _response_run(tmp_path, pricing)
-    three = [*THREE]
-    three[0] = _set("special_interrogatories", 1, "operator", text="SPECIAL INTERROGATORY NO. 1: IDENTIFY the driver.")
-    _write_served(r.job.job_dir, three)
-    units = r.units()
-    assert [(u.key, u.label) for u in units] == [
-        ("set-1", "Responses to Special Interrogatories, Set One"),
-        ("set-2", "Responses to Requests for Production, Set One"),
-    ]
-    assert "SPECIAL INTERROGATORY NO. 1: IDENTIFY the driver." in units[0].instruction
-    assert "exactly 1 responses" in units[0].instruction and "exactly 19 responses" in units[1].instruction
-    assert "Form Interrogatories" in units[0].instruction  # told the other sets are answered separately
-    (r.data / "facts.json").write_text(json.dumps({"client_name": "Gamma Example", "matter_number": "100001"}))
-    assert units[0].instruction in r._drafter(units[0]).context  # what compose sends the model
-
-
-def test_the_delivered_job_lists_two_sets_filed_and_one_being_prepared_by_us(tmp_path, pricing):
-    r = _response_run(tmp_path, pricing)
-    _write_served(r.job.job_dir, THREE)
-    r.units()
-    rows = r.served_outcomes()
-    assert [(x["set"], x["status"]) for x in rows] == [
-        ("Responses to Special Interrogatories, Set One", "filed"),
-        ("Responses to Form Interrogatories, Set One", "being prepared by us"),
-        ("Responses to Requests for Production, Set One", "filed"),
-    ]
-    assert all(x["document"] and x["document"].endswith(".docx") for x in rows if x["status"] == "filed")
-    served.write_outcomes(r.data, rows)
-    lines = json.loads((r.data / served.OUTCOMES).read_text())["lines"]
-    assert lines[1] == "Responses to Form Interrogatories, Set One: being prepared by us."
-    assert lines[0].startswith('Responses to Special Interrogatories, Set One: filed as "')
-
-
-def test_a_served_plan_is_frozen_so_an_edited_hand_file_does_not_change_a_resumed_job(tmp_path, pricing):
-    r = _response_run(tmp_path, pricing)
-    _write_served(r.job.job_dir, THREE)
-    first = [(u.key, u.label) for u in r.units()]
-    _write_served(r.job.job_dir, [_set("requests_for_admission", 5, "operator")])
-    r2 = DraftingRun(r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), pricing=str(pricing),
-                     seat_factory=lambda: None, client=Client(), log=lambda _m: None)  # fmt: skip
-    assert [(u.key, u.label) for u in r2.units()] == first
-
-
-def test_served_none_then_smd_writes_the_file_and_a_resume_plans_from_it(tmp_path, pricing, monkeypatch):
-    seen: dict = {}
-    r = _response_run(tmp_path, pricing)
-    assert "served_none: " in r.run().reason
-    _write_served(r.job.job_dir, THREE)
-    _stop_at_estimate(monkeypatch, seen)
-    r2 = DraftingRun(r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), pricing=str(pricing),
-                     seat_factory=lambda: seat_with(standard_docs()), client=Client(), log=lambda _m: None)  # fmt: skip
-    r2.run()
-    assert [p["label"] for p in seen["units"]] == [
-        "Responses to Special Interrogatories, Set One",
-        "Responses to Requests for Production, Set One",
-    ]
-
-
-@pytest.mark.parametrize(
-    "sets_, code",
-    [
-        ([_set("requests_for_inspection_of_land", 4, "operator")], "served_other_set"),
-        ([_set("special_interrogatories", 0, "operator")], "served_invalid"),
-        ([{**_set("special_interrogatories", 3, "operator"), "drafted_by": "the firm"}], "served_invalid"),
-        ([{**_set("special_interrogatories", 3, "operator"), "notes": "x"}], "served_invalid"),
-        ([_set("form_interrogatories", 62, "smd")], "served_invalid"),  # nothing for the Operator to draft
-        (
-            [_set("special_interrogatories", 3, "operator"), _set("special_interrogatories", 3, "operator")],
-            "served_invalid",
-        ),
-        # Review, 11-19: an Operator form set passed numbered 1, 2, 3 for 1.1, 2.1, 3.1.
-        ([_set("form_interrogatories", 3, "operator")], "served_invalid"),
-        # A count that is not the numbered requests in the text.
-        ([{**_set("special_interrogatories", 3, "operator"), "request_count": 4}], "served_invalid"),
-        # A responding party that is not our client: SMD drafts it, or corrects the party.
-        ([{**_set("special_interrogatories", 3, "operator"), "responding_party": "Zeta Example"}], "served_invalid"),
-        # A kind outside the list recorded as "other" may only be SMD's.
-        ([{**_set("other", 3, "operator"), "label": "Demands for Inspection of Land"}], "served_invalid"),
-        ([{**_set("other", 3, "smd")}], "served_invalid"),  # "other" needs its label
-    ],
-)
-def test_a_served_file_outside_the_closed_shape_ends_before_spend(tmp_path, pricing, sets_, code):
-    client = Client()
-    r = _response_run(tmp_path, pricing, client)
-    _write_served(r.job.job_dir, sets_)
-    v = r.run()
-    assert v.outcome == "failed" and f"{code}: " in v.reason, (v.stage, v.reason)
-    assert v.dollars == 0 and client.calls == []
-    assert json.loads((r.job.job_dir / served.STOP_NOTE).read_text())["code"] == code
-
-
-def test_a_kind_outside_the_list_is_recorded_as_other_and_named_in_the_outcomes(tmp_path, pricing):
-    r = _response_run(tmp_path, pricing)
-    land = {**_set("other", 4, "smd"), "label": "Demands for Inspection of Land"}
-    _write_served(r.job.job_dir, [_set("special_interrogatories", 3, "operator"), land])
-    r.units()
-    rows = r.served_outcomes()
-    assert rows[1] == {
-        "set": "Responses to Demands for Inspection of Land, Set One",
-        "drafted_by": "smd",
-        "status": "being prepared by us",
-        "document": None,
-    }
-    with pytest.raises(outcome.DraftingFailed, match="a form interrogatory set is drafted by SMD for now; mark it"):
-        served.parse(json.dumps({"sets": [_set("form_interrogatories", 3, "operator")]}).encode(), tmp_path)
 
 
 def test_a_served_file_that_is_not_json_or_has_no_sets_is_invalid(tmp_path):
@@ -629,78 +323,6 @@ def test_a_form_set_is_counted_by_its_dotted_numbers():
     assert review_mod.response_findings([_paper(text)], form)
 
 
-def test_responses_are_a_strict_class():
-    from jobs.drafting import compose
-
-    assert "discovery_response" in compose.STRICT_CLASSES and "discovery_set" in compose.STRICT_CLASSES
-
-
-# ---- 7. what worked still works ---------------------------------------------------------------
-
-
-def test_a_set_request_naming_its_parties_and_sets_plans_as_before(tmp_path, pricing, monkeypatch):
-    seen: dict = {}
-    _stop_at_finish(monkeypatch, seen)
-    client, seat = _two_defendants()
-    request = "Please draft RFAs set one and SROGs set one to Delta Example Corporation and to City of Exampletown."
-    r = _runner(tmp_path, pricing, request, "discovery_set", client, seat, defaults=DEFAULTS)  # defaults unused
-    r.run()
-    assert [(p["label"], p["party"]) for p in seen["units"]] == [(k, p) for p in (DELTA, CITY) for k in (RFA, SROG)]
-
-
-def test_a_job_with_a_frozen_plan_resumes_without_planning_again(tmp_path, pricing, monkeypatch):
-    seen: dict = {}
-    _stop_at_finish(monkeypatch, seen)
-    client, seat = _two_defendants()
-    r = _runner(tmp_path, pricing, DEFENSE, "discovery_set", client, seat)
-    frozen = [{"key": "", "variant": None, "label": ""}]
-    r._put("units", frozen)  # planned by the release before this one
-    r.run()
-    assert seen["units"] == frozen
-
-
-def test_over_its_allowance_a_job_pays_nothing(tmp_path, pricing):
-    """The allowance check is first, as on main: no model call at all."""
-    client, seat = _two_defendants()
-    r = _runner(tmp_path, pricing, DEFENSE, "discovery_set", client, seat, defaults=DEFAULTS)
-    doc = json.loads((r.job.job_dir / "job.json").read_text())
-    (r.job.job_dir / "job.json").write_text(json.dumps({**doc, "allowance_remaining": 0}))
-    r2 = DraftingRun(r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), pricing=str(pricing),
-                     seat_factory=lambda: seat, client=client, log=lambda _m: None)  # fmt: skip
-    v = r2.run()
-    assert v.reason.startswith("limit: drafting_allowance_per_cycle"), v.reason
-    assert client.calls == [] and v.dollars == 0
-
-
-@pytest.mark.parametrize(
-    "request_text, want",
-    [
-        ("Please draft discovery before the deposition next week", DEFAULTS["sets"]),
-        ("Please draft discovery for document production issues", DEFAULTS["sets"]),
-        (
-            "Please draft RFAs and the usual",
-            ["requests_for_admission", "special_interrogatories", "requests_for_production"],
-        ),  # fmt: skip
-        ("Please draft RFAs set one", ["requests_for_admission"]),
-    ],
-)
-def test_prose_never_names_a_set_and_the_usual_adds_the_firm_defaults(tmp_path, pricing, request_text, want):
-    client, seat = _two_defendants()
-    r = _runner(tmp_path, pricing, request_text + " to Delta Example Corporation", "discovery_set", client, seat,
-                defaults=DEFAULTS)  # fmt: skip
-    (r.data / "caption.json").write_text(json.dumps({"fields": {"defendants": [{"value": DELTA}]}}))
-    assert [u.variant for u in r.units()] == want
-
-
-def test_the_usual_with_no_firm_defaults_drafts_the_named_sets_and_never_stops(tmp_path, pricing):
-    """FALSIFIER (final review, 11-19): no defaults authored made a job fail that main ran."""
-    client, seat = _two_defendants()
-    r = _runner(tmp_path, pricing, "Please draft RFAs and the usual to Delta Example Corporation", "discovery_set",
-                client, seat)  # fmt: skip
-    (r.data / "caption.json").write_text(json.dumps({"fields": {"defendants": [{"value": DELTA}]}}))
-    assert [u.variant for u in r.units()] == ["requests_for_admission"]
-
-
 # ---- 5b. end to end: two documents filed, one set with SMD ------------------------------------
 
 
@@ -733,55 +355,7 @@ class ResponsesClient(Client):
         return super()._answer(params)
 
 
-def test_two_operator_sets_deliver_two_documents_and_the_outcomes_name_the_smd_set(tmp_path, pricing):
-    small = [
-        _set("special_interrogatories", 3, "operator"),
-        _set("form_interrogatories", 62, "smd"),
-        _set("requests_for_production", 2, "operator"),
-    ]
-    client = ResponsesClient(
-        by_label={
-            "Responses to Special Interrogatories, Set One": _response_doc(
-                "SPECIAL INTERROGATORY", "SPECIAL INTERROGATORIES", 3
-            ),
-            "Responses to Requests for Production, Set One": _response_doc(
-                "REQUEST FOR PRODUCTION", "REQUESTS FOR PRODUCTION", 2
-            ),
-        }
-    )
-    r = _response_run(tmp_path, pricing, client)
-    _write_served(r.job.job_dir, small)
-    v = r.run()
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    assert len([f for f in v.files if f["role"] == "draft"]) == 2
-    rows = json.loads((r.data / served.OUTCOMES).read_text())["sets"]
-    assert [x["status"] for x in rows] == ["filed", "being prepared by us", "filed"]
-    filed = {f["name"] for f in v.files}
-    assert all(x["document"] in filed for x in rows if x["status"] == "filed")
-
-
-def test_a_drafted_set_missing_a_response_is_held_by_the_code_check_and_nothing_is_filed(tmp_path, pricing):
-    gap = _response_doc("SPECIAL INTERROGATORY", "SPECIAL INTERROGATORIES", 3).replace(
-        "RESPONSE TO SPECIAL INTERROGATORY NO. 2:\n\nResponding party responds.\n\n", ""
-    )
-    client = ResponsesClient(by_label={"Responses to Special Interrogatories, Set One": gap})
-    r = _response_run(tmp_path, pricing, client)
-    _write_served(r.job.job_dir, [_set("special_interrogatories", 3, "operator")])
-    v = r.run()
-    # The gap is found by code at the audit (``asked.missing_rows``) and handed to
-    # an item repair; this repair returns nothing, so the set holds naming the number.
-    assert v.outcome == "failed" and v.reason.startswith("audit_unrepaired: "), (v.stage, v.reason)
-    assert "MISSING_ITEM at No. 2" in v.reason
-    assert v.files == [] and not (r.data / served.OUTCOMES).exists()
-
-
 # ---- the lead's follow-ups: codes, the firm input, the reply, the page, the CLI ---------------
-
-
-def test_the_served_codes_are_reason_codes_so_no_verdict_reads_unexpected(tmp_path, pricing):
-    assert set(served.PLAN_STOPS) <= set(outcome.REASON_CODES)
-    r = _response_run(tmp_path, pricing)
-    assert r.run().reason.startswith("served_none: ")
 
 
 def test_the_delivered_verdict_carries_served_sets_and_every_other_verdict_is_unchanged():
@@ -935,7 +509,8 @@ def test_a_file_id_already_on_the_job_is_refused(seat):
 def test_a_rerun_finishes_a_set_whose_local_copy_did_not_land(seat, monkeypatch):
     """FALSIFIER: the ledger took the set and the job's own copy failed; a
     rerun refused "already filed" and the local outcomes stayed wrong."""
-    from jobs.drafting import deliver_by_smd as dbs, served_deliver
+    from jobs.drafting import deliver_by_smd as dbs
+    from jobs.drafting import served_deliver
 
     broker, _client, lane, _db, _q = seat
     jid = _delivered_with_owed(seat, [FORM])
@@ -971,7 +546,6 @@ def test_a_set_on_a_job_not_delivered_or_not_owed_is_refused(seat):
 
 def test_smds_page_for_a_stop_before_spend_says_what_to_do_and_counts_the_frozen_rules(tmp_path):
     import test_job_notes as tjn
-
     from jobs import job_notes
 
     lane, client = tjn._lane(tmp_path)

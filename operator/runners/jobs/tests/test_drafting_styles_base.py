@@ -34,13 +34,9 @@ import yaml
 from docx.oxml import parse_xml
 from docx.oxml.ns import qn
 from docx.shared import Pt
-
-import library_testkit as lt
-from drafting_testkit import ScriptedClient, firm_data, make_inputs, make_job, seat_with, standard_docs
-from jobs_testkit import PRICING
+from drafting_testkit import firm_data
 from jobs.__main__ import main as jobs_main
-from jobs.drafting import base_lay, firm, firm_rules, format_check, library_pick, pleading
-from jobs.drafting.run import DraftingRun
+from jobs.drafting import base_lay, firm, firm_rules, pleading
 from jobs.library_setup import make as make_mod
 
 CHECKER = Path(__file__).resolve().parents[3] / "templates" / "drafting" / "drafting_gate_check.py"
@@ -100,33 +96,6 @@ def _line_numbering_setting() -> bytes:
     return _save(d)
 
 
-def _with_styles_pin(inputs: Path, cls: str, blob: bytes, layout: dict | None = None) -> None:
-    rel = f"{cls}-styles-base.docx"
-    (inputs / rel).write_bytes(blob)
-    data = yaml.safe_load((inputs / "drafting-firm.yaml").read_text())
-    data["format"]["firm_bases"] = {cls: {"path": rel, "contract": "styles", "source": SOURCE}}
-    if layout is not None:
-        data["format"]["layout"][cls] = layout
-    data["inputs"][rel] = hashlib.sha256(blob).hexdigest()
-    (inputs / "drafting-firm.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
-
-
-def _run(root: Path, cls: str, blob: bytes, layout: dict | None = None) -> DraftingRun:
-    root.mkdir(parents=True, exist_ok=True)
-    (root / "pricing.json").write_text(json.dumps(PRICING), encoding="utf-8")
-    inputs = make_inputs(root / "inputs")
-    _with_styles_pin(inputs, cls, blob, layout)
-    return DraftingRun(
-        make_job(root / "job", cls=cls),
-        inputs_dir=str(inputs),
-        pricing=str(root / "pricing.json"),
-        seat_factory=lambda: seat_with(standard_docs()),
-        client=ScriptedClient(),
-        log=lambda _m: None,
-        readback_pause=0.0,
-    )
-
-
 # ---- 1. the config ------------------------------------------------------------------------
 
 
@@ -159,33 +128,6 @@ def test_firm_base_answers_marked_pins_only_and_styles_base_the_styles_pins(tmp_
     assert f.styles_base("mediation_brief") is None
     assert f.firm_base("discovery_set") is None
     assert f.styles_base("discovery_set") == (tmp_path / "set.docx", SOURCE)
-
-
-# ---- 1. the job renders on it, composing and placing, and says so -------------------------
-
-
-@pytest.mark.parametrize("marked_ok", [True, False], ids=["composing", "placing"])
-@pytest.mark.parametrize("cls", ["discovery_set", "discovery_response", "memo", "depo_outline"])
-def test_the_job_is_made_in_the_pinned_styles_file_on_both_paths(cls, marked_ok, tmp_path):
-    blob = _firm_file()
-    r = _run(tmp_path, cls, blob)
-    made_in = library_pick.pick_base(r, marked_ok=marked_ok)
-    assert made_in.styles == blob and made_in.held is None
-    rec = lt.record(r.data)
-    assert rec["resolution"]["status"] == "none_accepted"
-    assert rec["base"] == {
-        "source": "pinned_firm_input",
-        "sha256": hashlib.sha256(blob).hexdigest(),
-        "name": f"{cls}-styles-base.docx",
-        "contract": "styles",
-    }
-    path, _report, _laid, _checked = base_lay.lay_out(
-        firm_rules.PROBE_MD, tmp_path / "out.docx", cls, r.firm.data["format"], "plain", made_in.held, None,
-        styles=made_in.styles,
-    )  # fmt: skip
-    filed = docx.Document(str(path))
-    assert filed.sections[0].header.paragraphs[0].text == "EXAMPLE FIRM LLP"
-    assert "A body paragraph of some matter." not in [p.text for p in filed.paragraphs]
 
 
 # ---- 2. no second set of line numbers -----------------------------------------------------
@@ -251,36 +193,6 @@ def test_the_firms_paper_with_another_line_count_is_refused(tmp_path):
 # ---- 3. a stated rule wins over the base ---------------------------------------------------
 
 #: The attorney's spacing rules, as Chris's D3 and R1 state them for his papers.
-STATED = {"line_spacing": 2.0, "justify": True, "first_line_indent_in": 0.5, "page_numbers_always": True}
-
-
-def test_the_format_the_check_reads_keeps_every_authored_key_and_the_base_does_not_override_it(tmp_path):
-    cls = "memo"
-    r = _run(tmp_path, cls, _firm_file(), layout=dict(STATED))
-    made_in = library_pick.pick_base(r)
-    fmt = r.firm.data["format"]
-    path, _r, _l, checked = base_lay.lay_out(
-        firm_rules.PROBE_MD, tmp_path / "m.docx", cls, fmt, "plain", made_in.held, None, styles=made_in.styles
-    )
-    assert made_in.styles is not None
-    assert checked["layout"][cls] == STATED
-    assert format_check.check(path, cls, checked, "", None, "plain").fails == []
-    body = [p for p in docx.Document(str(path)).paragraphs if p.text.startswith("A first paragraph")]
-    assert body and body[0].paragraph_format.line_spacing == 2.0
-
-
-def test_the_check_would_see_a_base_that_overrode_the_stated_rule(tmp_path):
-    """The falsifier: the same file checked against a stricter stated spacing fails."""
-    cls = "memo"
-    r = _run(tmp_path, cls, _firm_file(), layout=dict(STATED))
-    made_in = library_pick.pick_base(r)
-    fmt = r.firm.data["format"]
-    path, _r, _l, checked = base_lay.lay_out(
-        firm_rules.PROBE_MD, tmp_path / "m.docx", cls, fmt, "plain", None, None, styles=made_in.styles
-    )
-    stricter = copy.deepcopy(checked)
-    stricter["layout"][cls]["line_spacing"] = 1.5
-    assert format_check.check(path, cls, stricter, "", None, "plain").fails
 
 
 def test_the_body_on_a_firms_file_carries_the_role_the_check_reads_and_the_firms_styles_stay(tmp_path):

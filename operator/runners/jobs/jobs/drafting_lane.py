@@ -57,7 +57,7 @@ from . import (
     verdict as verdict_mod,
 )
 from .broker_client import BrokerClient, BrokerError
-from .drafting import firm_rules, layout_into_library, progress as progress_mod, repair_budget
+from .drafting import firm_rules, layout_into_library, progress as progress_mod
 from .drafting.forms import saved as form_saved
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
@@ -286,7 +286,6 @@ class DraftingLane(Daemon):
     def _after_child(self, job_id: str) -> None:
         if self.DRAFTING_STEPS:
             firm_rules.alert_refused(self, job_id)
-            repair_budget.alert_exhausted(self, job_id)
             layout_into_library.alert_unplaced(self, job_id)  # a rule the ledger could not place (piece 5)
 
     def _after_ending(self, job_id: str) -> None:

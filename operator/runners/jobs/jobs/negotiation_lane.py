@@ -226,7 +226,7 @@ def build_lane(d: Daemon) -> NegotiationLane | None:
     if not raw:
         logger.info("no %s; the negotiation lane is not started", QUEUE_ENV)
         return None
-    from .negotiation.run import default_state_dir
+    from .negotiation.state import state_dir as default_state_dir
 
     return NegotiationLane(
         run_dir=d.run_dir,

@@ -14,7 +14,6 @@ from jobs import ledger as ledger_mod, llm, request_size as RS
 from jobs.drafting.outcome import REASON as DRAFTING_REASON
 from jobs.limits import LimitHold
 from jobs.litigation.outcome import REASON as LITIGATION_REASON
-from jobs.stages import entry_audit_io as EA
 
 IMG = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AAAA"}}
 BIG = "claude-sonnet-5"  # a 1,000,000-token model
@@ -347,10 +346,18 @@ def test_the_ledger_report_counts_no_unsent_row_as_a_call(ledger: ledger_mod.Led
     assert "review" in out and '"calls": 1' in out
 
 
-def test_the_size_refusal_check_moved_and_the_stage_wrapper_still_reads_it() -> None:
+class _StageError(RuntimeError):
+    """A stage's own wrapper of a model error, carrying it as ``.cause``."""
+
+    def __init__(self, cause: BaseException) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+
+
+def test_the_size_refusal_check_reads_a_stop() -> None:
     exc = RS.RequestTooLarge(stage="read", model=BIG, custom_id="c", measured=2, limit=1, max_tokens=1)
-    assert RS.is_size_refusal(exc) and EA.ModelError(exc).too_large()
-    assert not EA.ModelError(RuntimeError("other")).too_large()
+    assert RS.is_size_refusal(exc)
+    assert not RS.is_size_refusal(RuntimeError("other"))
 
 
 def test_the_chronology_holds_with_its_fixed_sentence() -> None:
@@ -359,8 +366,8 @@ def test_the_chronology_holds_with_its_fixed_sentence() -> None:
     assert isinstance(hold, LimitHold) and hold.reason == RS.CHRONOLOGY_HOLD
     assert not any(ch.isdigit() for ch in hold.reason), "the firm reads it: no token counts"
     try:
-        raise EA.ModelError(exc) from exc  # a stage that wraps it
-    except EA.ModelError as wrapped:
+        raise _StageError(exc) from exc  # a stage that wraps it
+    except _StageError as wrapped:
         assert RS.as_hold(wrapped).reason == RS.CHRONOLOGY_HOLD
     limit = LimitHold("per_job_cap_usd", "per_job_cap_usd: held")
     assert RS.as_hold(limit) is limit and RS.as_hold(RuntimeError("crash")) is None
@@ -427,10 +434,9 @@ def test_the_ratchet_can_fail() -> None:
 def test_a_request_too_large_raised_by_the_doorway_reads_as_too_large_to_the_splitting_stages(
     ledger: ledger_mod.Ledger,
 ) -> None:
-    """update_review and the update summary split when
-    ``entry_audit_io.ModelError(exc).too_large()`` is true: a stop the doorway
-    raises before sending, and a refusal it translates, must both read as too
-    large, or those stages fail instead of splitting."""
+    """A stop the doorway raises before sending, and a refusal it translates,
+    must both read as too large, or a stage that splits its work on a size
+    refusal fails instead of splitting."""
     d = _door(ledger, _NeverCalled(counted=1_187_421))
     with pytest.raises(llm.RequestTooLarge) as stopped:
         d.call("review", model=BIG, messages=_pages(200), max_tokens=32_000, custom_id="r-2")
@@ -442,4 +448,4 @@ def test_a_request_too_large_raised_by_the_doorway_reads_as_too_large_to_the_spl
     with pytest.raises(llm.RequestTooLarge) as translated:
         _door(ledger, _Client(refuse=refusal)).call("review", model=BIG, messages=_pages(1), max_tokens=8)
     for exc in (stopped.value, translated.value):
-        assert llm.is_size_refusal(exc) and EA.ModelError(exc).too_large()
+        assert llm.is_size_refusal(exc)

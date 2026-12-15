@@ -787,17 +787,6 @@ def test_every_other_hold_still_refuses_a_resume(verbs, reason):
     assert not (queue / f".resume-{j}.json").exists()
 
 
-def test_update_review_hold_reason_is_the_one_the_broker_resumes():
-    """The update review's hold text lives in the runner (update_review_settle.hold_line); read
-    the source so the broker's prefix cannot drift from it. (The seat's chronology DAG that also
-    wrote it, and the audit-gate hold, went with the seat's chronology run, 2026-12-12.)"""
-    from workspace_broker.medchron_verbs import UPDATE_REVIEW_HOLD_PREFIX
-
-    pkg = Path(__file__).resolve().parents[2] / "runners" / "jobs" / "jobs"
-    settle = (pkg / "stages" / "update_review_settle.py").read_text(encoding="utf-8")
-    assert f'f"{UPDATE_REVIEW_HOLD_PREFIX} ' in settle
-
-
 def test_transitions_are_monotonic_and_each_pins_its_audit_type(verbs):
     v, ledger, _ = verbs
     j = call(v, "medchron_job_submit", envelope=envelope())["job_id"]

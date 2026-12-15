@@ -10,10 +10,9 @@ import json
 from pathlib import Path
 
 import pytest
-from evidence_testkit import CHECKER, BILL, CHART, FORM, ScriptedDoorway, candidates, corpus
+from evidence_testkit import CHECKER, ScriptedDoorway
 
-from jobs.drafting.evidence import extract, images, index, verify
-from jobs.drafting.evidence.shapes import DocPages, Ledger
+from jobs.drafting.evidence import extract
 
 
 @pytest.fixture(autouse=True)
@@ -112,92 +111,7 @@ def test_an_answer_at_the_ceiling_is_read_again_in_halves(tmp_path):
 # ---- images ----------------------------------------------------------------------------
 
 
-def _form_ledger() -> tuple[Ledger, dict[str, DocPages]]:
-    corp = corpus()
-    return verify.verify(candidates(), corp), corp
-
-
-@pytest.mark.parametrize(
-    "answer, kind",
-    [
-        ('{"answer": "no", "reading": "signature line blank, date blank"}', "inference"),
-        ('{"answer": "yes", "reading": "signed and dated"}', "fact"),
-        ("I cannot tell", "inference"),
-    ],
-)
-def test_a_signed_claim_on_a_form_page_is_confirmed_from_its_image(tmp_path, answer, kind):
-    """Taxonomy item 2: text extraction prints a blank verification as if it
-    were complete; only the image shows the empty signature line."""
-    led, corp = _form_ledger()
-    door = ScriptedDoorway(answer)
-    seen = []
-    out = images.confirm(
-        led,
-        corp,
-        tmp_path,
-        door,
-        "m",
-        log=lambda _m: None,
-        renderer=lambda src, p, log, n: seen.append((n, p)) or "iVBORw0KGgo=",
-    )
-    f = next(x for x in out if x.claim == "Plaintiff verified the responses")
-    assert f.kind == kind and (FORM, 1) in seen
-    assert door.calls[0]["messages"][0]["content"][0]["type"] == "image"
-    again = ScriptedDoorway()
-    images.confirm(led, corp, tmp_path, again, "m", log=lambda _m: None, renderer=lambda *a: "iVBORw0KGgo=")
-    assert again.calls == []  # cached per page and question
-
-
-def test_no_page_image_means_the_fact_is_unconfirmed(tmp_path):
-    led, corp = _form_ledger()
-    door = ScriptedDoorway()
-    out = images.confirm(led, corp, tmp_path, door, "m", log=lambda _m: None)  # the form's PDF is not on disk
-    f = next(x for x in out if x.claim == "Plaintiff verified the responses")
-    assert f.kind == "inference" and door.calls == []
-
-
-def test_only_pages_whose_text_cannot_carry_the_fact_are_sent_for_images():
-    led, corp = _form_ledger()
-    q = {
-        f.claim: images.question(f, corp[f.file].pages[f.page], f.page in corp[f.file].machine) for f in led if f.usable
-    }
-    assert q["Plaintiff verified the responses"] is not None  # a form behind a verified claim
-    assert q["Knee still swollen"] is None  # a full chart page
-    assert q["Surgery charges"] is not None  # a figure on a thin bill page: OCR garbles digits
-    machine = DocPages(CHART, corp[CHART].pages, frozenset({3}))
-    fut = next(f for f in led if f.claim == "Knee still swollen").with_(kind="figure", value="25000.00", unit="usd")
-    assert images.question(fut, machine.pages[2], True) is not None  # a figure on a machine-read page
-
-
 # ---- index -----------------------------------------------------------------------------
-
-
-def test_the_index_shows_usable_facts_only_and_marks_the_unconfirmed():
-    led, _ = _form_ledger()
-    form = next(f for f in led if f.claim == "Plaintiff verified the responses")
-    led = Ledger(tuple(f.with_(kind="inference") if f.id == form.id else f for f in led))
-    idx = index.build(led)
-    rejected = led.rejected()[0]
-    assert rejected.id not in idx.text and rejected.id not in idx.digest
-    assert f"{form.id} | UNCONFIRMED (name it only with {{{{A:{form.id}}}}})" in idx.text
-    billed = next(f for f in led if f.claim == "Surgery charges")
-    assert f"{billed.id} | figure:billed | FILE: {BILL}, p. 2" in idx.text and "value=$8,300.00" in idx.text
-    assert "(Example Dep. 12:4-5)" not in idx.text and "Example Dep. 12:4-5" in idx.text
-    assert idx.digest.startswith("## 1 | ") and f"(FILE: {BILL}, p. 2)" in idx.digest
-
-
-def test_over_budget_the_index_trims_plain_facts_first_and_logs_every_id():
-    led, _ = _form_ledger()
-    full = index.build(led)
-    logs: list[str] = []
-    small = index.build(led, budget_chars=len(full.text) - 200, log=logs.append)
-    assert len(small.text) <= len(full.text) - 200 or small.trimmed
-    assert small.trimmed and all(led.get(i).kind in ("fact", "quote", "inference") for i in small.trimmed[:1])
-    assert all(i in logs[0] for i in small.trimmed)
-    assert set(small.kept) | set(small.trimmed) == set(full.kept)
-    figures = {f.id for f in led if f.kind == "figure" and f.usable}
-    assert figures <= set(small.kept)
-    assert CHART in full.text
 
 
 def test_the_estimate_counts_windows_pages_and_input_before_anything_is_paid(tmp_path):

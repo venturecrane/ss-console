@@ -18,7 +18,6 @@ from pathlib import Path
 
 import pytest
 
-import library_testkit as lt
 from operator_connector_sdk.library import roster as sdk_roster
 from smokeball_connector import form_letter_facts as flf
 
@@ -211,62 +210,6 @@ def test_library_setup_reads_the_roster_and_no_staff_listing(tmp_path, monkeypat
 # ---- (b) + (d) the drafting job: identity and the caption's attorney block -----------------
 
 
-def _drafting(tmp_path: Path, name: str):
-    from test_drafting_attorneys import _run
-
-    (tmp_path / name).mkdir()
-    return _run(tmp_path / name, [{"email": "lead@firm.example", "block": LEAD_BLOCK}], "lead@firm.example")
-
-
-@pytest.fixture
-def drafting_env(monkeypatch):
-    checker = RUNNER.parents[1] / "templates" / "drafting" / "drafting_gate_check.py"
-    monkeypatch.setenv("SMD_DRAFTING_GATE_CHECK", str(checker))
-
-
-def test_a_roster_that_says_what_the_drafting_inputs_say_sends_and_files_the_same(drafting_env, tmp_path, monkeypatch):
-    old, v_old, c_old = _drafting(tmp_path, "old")
-    install(tmp_path, monkeypatch, roster_doc())
-    new, v_new, c_new = _drafting(tmp_path, "new")
-    assert v_old.outcome == v_new.outcome == "delivered", (v_old.reason, v_new.reason)
-    assert json.loads((new.data / "caption.json").read_text()) == json.loads((old.data / "caption.json").read_text())
-    # Every model request, identical (as a set: the section audits run concurrently).
-    assert sorted(json.dumps(c, sort_keys=True) for c in c_new.calls) == sorted(
-        json.dumps(c, sort_keys=True) for c in c_old.calls
-    )
-    assert lt.record(new.data)["resolution"] == lt.record(old.data)["resolution"]
-
-
-def test_the_rosters_caption_block_wins(drafting_env, tmp_path, monkeypatch):
-    block = ["Lead Attorney, Esq. (SBN 123456)", "NEW FIRM NAME, LLP", "Email: lead@firm.example"]
-    install(tmp_path, monkeypatch, roster_doc(caption_block=block))
-    r, v, _ = _drafting(tmp_path, "job")
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    assert json.loads((r.data / "caption.json").read_text())["attorney_block"]["lines"] == block
-
-
-@pytest.mark.parametrize(
-    "doc,outcome,code",
-    [
-        (
-            {"schema_version": 1, "attorneys": [{"name": "Somebody Else", "emails": []}]},
-            "held",
-            "attorney_not_rostered",
-        ),
-        ("{", "failed", "roster_unreadable"),
-    ],
-)
-def test_a_drafting_job_whose_attorney_the_roster_cannot_sign_for_stops(
-    drafting_env, tmp_path, monkeypatch, doc, outcome, code
-):
-    install(tmp_path, monkeypatch, doc)
-    r, v, client = _drafting(tmp_path, "job")
-    assert v.outcome == outcome and v.reason.startswith(f"{code}: "), (v.outcome, v.reason)
-    assert client.calls == []  # settled before anything is paid: no transcription, digest or compose
-    rec = lt.record(r.data)
-    assert rec["resolution"]["status"] == "refused" and rec["base"]["source"] == "not_started"
-
-
 # ---- the draft-roster tool (run in a firm's ops workspace) --------------------------------
 
 
@@ -422,40 +365,6 @@ def test_a_former_record_beside_an_active_one_is_left_out_and_the_draft_validate
     assert len(former) == 3 and all(line.startswith("REVIEW: staff row ") for line in former)
     names = {tool.full_name(r) for r in rows} | {"Pat", "Second", "Counsel", "Assistant"}
     assert not any(n in line for line in review for n in names)  # positions, never names
-
-
-def test_a_render_only_resume_with_nothing_accepted_and_no_roster_builds_no_seat(drafting_env, tmp_path, monkeypatch):
-    """The roster is a file on disk: reading it never asks a run for its seat.
-    A real ``DraftingRun`` over made-up inputs asks the resolver for its base
-    the way a render-only resume does. FALSIFIER: read the roster through
-    ``run.seat`` and the seat factory (on a seat, the case-system client) runs."""
-    from drafting_testkit import make_inputs, make_job
-    from jobs.drafting import firm_rules, library_pick
-    from jobs.drafting.run import DraftingRun
-    from jobs_testkit import PRICING
-
-    (tmp_path / "specs").mkdir()
-    monkeypatch.setenv(firm_rules.ENV_DIR, str(tmp_path / "specs"))
-    pricing = tmp_path / "pricing.json"
-    pricing.write_text(json.dumps(PRICING), encoding="utf-8")
-    built: list[int] = []
-
-    def factory():
-        built.append(1)
-        raise AssertionError("the seat was built")
-
-    r = DraftingRun(
-        make_job(tmp_path / "job"),
-        inputs_dir=str(make_inputs(tmp_path / "inputs")),
-        pricing=str(pricing),
-        seat_factory=factory,
-        log=lambda m: None,
-        readback_pause=0.0,
-    )
-    r.data.mkdir(parents=True, exist_ok=True)
-    (r.data / "facts.json").write_text(json.dumps({"responsible_attorney": "Example Lawyer"}), encoding="utf-8")
-    picked = library_pick.pick_base(r)
-    assert picked.resolution.status == "none_accepted" and built == []
 
 
 # ---- the probe the self-test runs (operator/templates/attorney-roster-agrees-probe.py) ----

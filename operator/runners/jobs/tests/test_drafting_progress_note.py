@@ -123,29 +123,6 @@ def test_nothing_is_sent_without_a_stage_the_broker_reads(tmp_path: Path, bad: d
     assert lane.sent == []
 
 
-def test_a_stage_names_itself_as_it_starts(tmp_path: Path) -> None:
-    """FALSIFIER: drop the ``current`` put from ``DraftingRun._stage`` and a
-    running stage is unnamed until it finishes (a 26-minute pull said nothing)."""
-    from jobs.drafting.run import DraftingRun
-
-    class _Run:
-        data = tmp_path
-        _state, _put, _done, _is_done = (
-            DraftingRun._state,
-            DraftingRun._put,
-            DraftingRun._done,
-            DraftingRun._is_done,
-        )
-
-        def log(self, _line: str) -> None:
-            pass
-
-    run = _Run()
-    seen: list[str] = []
-    DraftingRun._stage(run, "pull", lambda: seen.append(run._state()["current"]["stage"]))
-    assert seen == ["pull"] and run._state()["pull"]["status"] == "done"
-
-
 TIMED_RUNNER = """
 import json, sys, pathlib
 jd = pathlib.Path(sys.argv[1])
