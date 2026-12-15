@@ -25,13 +25,13 @@ gone from the matter ends it ``revise_delivered_file_missing``: both before
 any paid work and before anything is written.
 
 THE FIRM'S COPY IS THE DOCUMENT WHEN IT REPLACED OURS (2026-12-14). A firm that
-deletes our file and saves its edited copy beside it, or saves a newer copy
-beside ours, has moved the document to another file id. The seat finds that
-copy by its lineage (revise_lineage.py: same folder, our name inside its name,
-made after our delivery, not by the Operator), reads it, and the entry is kept
-under THE COPY'S file id, so the new version is filed onto it (``based_on``
-names our delivered file and why). Several such copies of a file that is gone
-end the run ``revise_firm_copy_ambiguous``.
+deletes our file and saves its edited copy beside it has moved the document to
+another file id. The seat finds that copy (revise_lineage.py: a name holding
+ours narrows where to look, and only a copy holding most of our document's
+paragraphs is ours; never one we wrote), reads it, and the entry is kept under
+THE COPY'S file id, so the new version is filed onto it (``based_on`` names our
+delivered file). A delivered file still there is revised as it is, whatever
+sits beside it. None, or several, such copies of a gone file hold the run.
 """
 
 from __future__ import annotations
@@ -117,12 +117,18 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict
 
 def lineage_of(revise: dict[str, Any], named: dict[str, str]) -> dict[str, Any]:
     """What the seat finds each delivered file's firm copy by (revise_lineage.py): its filed name, the folder
-    and delivery that filed it, and every file id the block names (never taken for a firm copy)."""
+    and delivery that filed it, the sha256 and size it was filed at (its words are read from those bytes), and
+    every file id the block names (never taken for a firm copy)."""
     came = deliveries_of(revise)
     rows = [*(revise.get("units") or []), *(revise.get("files") or []), *(revise.get("forms") or [])]
     if isinstance(revise.get("notes"), dict):
         rows.append(revise["notes"])
-    files = {fid: {"name": name, **came.get(fid, {})} for fid, name in named.items()}
+    filed = {
+        str(r["file_id"]): {k: r[k] for k in ("sha256", "size") if r.get(k) is not None}
+        for r in rows
+        if r.get("file_id")
+    }
+    files = {fid: {"name": name, **came.get(fid, {}), **filed.get(fid, {})} for fid, name in named.items()}
     return {"files": files, "named": sorted({str(r["file_id"]) for r in rows if r.get("file_id")})}
 
 
