@@ -279,16 +279,10 @@ def set_aside_hold(d: Any, job_id: str, dest: Path) -> Path | None:
 
 
 def seat_verbs() -> frozenset[str]:
-    """The commands ``jobs`` registers on this build (``jobs/__main__._tree``)."""
-    global _SEAT_VERBS
-    if _SEAT_VERBS is None:
-        from .__main__ import _tree
+    """The commands ``jobs`` registers on this build (``seat_verbs.VERBS``, held equal to the CLI's tree)."""
+    from .seat_verbs import VERBS
 
-        _SEAT_VERBS = frozenset(_tree()[1].choices)
-    return _SEAT_VERBS
-
-
-_SEAT_VERBS: frozenset[str] | None = None
+    return VERBS
 
 
 def runs_on_seat(d: Any, env: dict[str, Any]) -> bool:
@@ -335,6 +329,11 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     if not marker.is_file():
         closed = proofs.revocation(key)
         why = "; ".join(proofs.problems) or (closed_note(closed) if closed else "never proven on this seat")
+        if not closed and proofs.is_proven(key):
+            # Proven, but the seat has no run of its own for it any more (``runs_on_seat``): said as such,
+            # never as an unproven lane.
+            verb = d.child_verb(env) if hasattr(d, "child_verb") else None
+            why = f"no run of its own on this seat (jobs {verb or 'run'} is removed)"
         try:
             d.broker.record(job_id, state, {"reason": f"{HOLD_PREFIX}{key}"})
         except Exception as exc:  # noqa: BLE001 - retried next tick; the job is not claimed either way
@@ -350,7 +349,11 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
         # requester is told nothing (job_notes, Captain 2026-11-06).
         from . import job_notes
 
-        page = f"{closed_head(closed)}: {why}" if closed else f"waiting on the {key} proof run"
+        page = (
+            f"{closed_head(closed)}: {why}"
+            if closed
+            else (f"waiting: {why}" if proofs.is_proven(key) else f"waiting on the {key} proof run")
+        )
         job_notes.tell(d, job_id, why=page)
     return False
 

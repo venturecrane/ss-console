@@ -73,3 +73,88 @@ def test_a_proof_run_refuses_a_job_whose_seat_command_is_gone(tmp_path):
     env.write_text(json.dumps({"kind": "negotiation-watch"}))
     assert proof_run._runs_on_seat(_lane(negotiation_lane.negotiation_runner_cmd()), env) is False
     assert proof_run._runs_on_seat(_lane(litigation_lane.litigation_runner_cmd()), env) is True
+
+
+# -- a real request of a held kind, end to end through the lane's claim ----------------------------
+
+JOB = "01DEMAND0000000000000000AA"
+
+
+def _demand_lane(tmp_path, client):
+    import os
+
+    from demand_testkit import make_inputs
+    from test_lane_proof import RUNNER
+
+    run_dir = tmp_path / "run"
+    (run_dir / "demand-queue").mkdir(parents=True)
+    script = tmp_path / "runner.py"
+    script.write_text(RUNNER)
+    # The seat's own argv shape: the runner's path, then the removed command (the script stands in for it).
+    cmd = [os.environ.get("PYTHON", "python3"), str(script), daemon.RUNNER_BIN, "demand"]
+    return demand_lane.DemandLane(
+        run_dir=run_dir,
+        broker=demand_lane.DemandBroker(client),
+        runner_cmd=cmd,
+        customer_slug="example",
+        sticky_db=str(tmp_path / "sticky.db"),
+        cgroup_root=tmp_path / "cg",
+        child_uid=None,
+        clock=lambda: 1_000_000.0,
+        queue_dir=run_dir / "demand-queue",
+        inputs_dir=str(make_inputs(tmp_path / "inputs")),
+    )
+
+
+def _submit(d, client, job_id):
+    from demand_testkit import job_doc
+
+    client.rows[job_id] = {"state": "submitted"}
+    env = {k: v for k, v in job_doc(job_id).items() if k not in ("slug", "month_cents_used")}
+    (d.queue / f"{job_id}.json").write_text(json.dumps(env))
+
+
+def _authored(d, lanes, revoked):
+    import yaml
+
+    (d.run_dir / lane_proof.AUTHORED_NAME).write_text(yaml.safe_dump({"lanes": lanes, "revoked": revoked}))
+
+
+def test_a_request_of_a_kind_the_workspace_takes_waits_for_it_as_before(tmp_path, real_lane_gate):
+    """The route on main, unchanged: a closed kind (revoked, taken by the work runner) is not claimed, its
+    envelope stays in the queue where the workspace's take reads it, and its row carries the lane gate's
+    ``lane_unproven`` note, the note every workspace pickup keys on."""
+    from test_lane_proof import Client
+
+    client = Client()
+    d = _demand_lane(tmp_path, client)
+    _authored(d, {}, [{"key": "demand-letter-drafter", "taken_by": "workrunner", "why": "closed"}])
+    _submit(d, client, JOB)
+    assert d.tick() is None
+    assert client.records == [(JOB, "submitted", {"reason": "lane_unproven: demand-letter-drafter"})]
+    assert (d.queue / f"{JOB}.json").is_file() and not (d.jobs / JOB).exists()
+    assert not (d.run_dir / "FILED").exists()
+
+
+def test_a_proven_kind_with_no_seat_run_is_held_noted_and_never_started(tmp_path, real_lane_gate):
+    """FALSIFIER for the rule: proven, the same job was claimed and its child started; now it waits with the
+    same note, and the hold says the seat has no run for it rather than that the lane is unproven."""
+    from test_lane_proof import Client
+
+    client = Client()
+    d = _demand_lane(tmp_path, client)
+    _authored(d, {"demand-letter-drafter": {"evidence": "7 delivered"}}, [])
+    _submit(d, client, JOB)
+    assert d.tick() is None
+    assert client.records == [(JOB, "submitted", {"reason": "lane_unproven: demand-letter-drafter"})]
+    assert (d.queue / f"{JOB}.json").is_file() and not (d.jobs / JOB).exists()
+    assert not (d.run_dir / "FILED").exists()
+    [hold] = lane_proof.holds(d.run_dir)
+    assert "no run of its own on this seat (jobs demand is removed)" in hold["why"]
+
+
+def test_the_verb_list_is_the_clis_own_tree():
+    """``seat_verbs.VERBS`` names exactly the commands ``jobs`` registers, so a removed command leaves both."""
+    from jobs.__main__ import _tree
+
+    assert lane_proof.seat_verbs() == frozenset(_tree()[1].choices)
