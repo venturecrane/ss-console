@@ -241,13 +241,71 @@ def test_a_document_failing_the_format_check_is_not_staged_and_the_worker_gets_t
     assert got == handover_staged.ENDING and not (home / handover_staged.CHECK_FILE).exists()
 
 
-def test_a_revision_whose_firm_example_cannot_be_read_is_not_staged(tmp_path) -> None:
-    """No example of the firm's laid out (the library read nothing): the Word file is checked against nothing,
-    so it blocks. FALSIFIER: drop the no-example finding in check_findings and it is staged unchecked."""
+class _StoppedSeat(RequestSeat):
+    """The shape of a real workspace row: reason job_stopped, no document class (values invented)."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        got = super().__call__(op, args)
+        if op == "handover_row" and got.get("ok"):
+            got["row"].update(reason="job_stopped", kind="drafting_job_stopped", document_class="", envelope={})
+        return got
+
+
+@pytest.mark.parametrize(("klass", "lane", "reason"), [("memo", "drafting", "request"), ("", "", "job_stopped")])
+def test_a_row_with_no_firm_example_ends_once_and_pages_never_loops(tmp_path, klass, lane, reason) -> None:
+    """No example of the firm's laid out (the library read nothing; or a row of reason job_stopped with no class,
+    inputs ready, 0 base files and 0 examples): the Word file would be checked against nothing, so it is never
+    staged, and since the worker cannot fix that the row ends once, paged, with no send-back. FALSIFIER: drop the
+    backstop from stage_result and the worker is sent back to the cap; drop the no-example finding in
+    check_findings and it is staged unchecked."""
     path, sha = _result(tmp_path, b"the delivered draft", example=False)
-    seat = RequestSeat(klass="memo", lane="drafting", base=sha)
+    seat = (RequestSeat if reason == "request" else _StoppedSeat)(klass=klass, lane=lane, base=sha)
     home = tmp_path / "workrunner" / OWED
+    (home / "inputs" / "base").mkdir(parents=True, exist_ok=True)
+    (home / "inputs" / "examples").mkdir(parents=True, exist_ok=True)
+    (home / "inputs" / ".ready").write_text("ready\n")
+    if reason != "request":
+        assert seat("handover_row", {"owed_id": OWED})["row"]["reason"] == "job_stopped"
     got = handover_worker.stage_result(OWED, home_root=home.parent, seat=seat, result=json.loads(path.read_text()))
-    assert got == handover_staged.NOT_STAGED_CHECK
+    assert got.startswith("could_not:work_not_finished"), got
+    assert seat.ended == "work_not_finished" and seat.ops.count("handover_end") == 1
     found = json.loads((home / handover_staged.CHECK_FILE).read_text())
     assert {"code": "check_unavailable", "file": "Responses.docx", "part": "format"} in found
+    assert not (home / handover_worker.CHECK_SEND).exists()
+    assert not (home / handover_staged.OUT / handover_staged.STAGED_JSON).exists() and seat.staged == 0
+
+
+def test_a_rows_library_slot_rules_and_check_read_one_name() -> None:
+    """The class; else the lane's own slot (chronology; a demand of a settled variant); else none."""
+    from workrunner_adapters import chron_layout, demand_sitting
+
+    name = handover_job.library_name
+    assert name({"document_class": "memo", "envelope": {"lane": "drafting"}}) == "memo"
+    assert name({"document_class": "", "envelope": {"lane": "medchron"}}) == chron_layout.LIBRARY_KIND
+    pre = {"document_class": "", "envelope": {"lane": "demand", "variant": "pre_suit"}}
+    assert name(pre) == demand_sitting.SLOT.format(variant="pre_suit")
+    assert name({"document_class": "", "envelope": {"lane": "demand"}}) == ""  # variant not settled: none
+    assert name({"document_class": "", "envelope": {}}) == ""
+
+
+def test_a_follow_up_after_staging_blocks_the_finish_and_sends_the_worker_back(tmp_path) -> None:
+    """FALSIFIER: drop _late_follow_ups from finish_handover and the document is filed without the follow-up."""
+    path, sha = _result(tmp_path, b"the delivered draft")
+    seat = RequestSeat(klass="memo", lane="drafting", base=sha, follow_ups=[])
+    home_root = tmp_path / "workrunner"
+    home = home_root / OWED
+    out = home / handover_staged.OUT
+    result = {**json.loads(path.read_text()), "follow_ups": []}
+    assert handover_worker.stage_result(OWED, home_root=home_root, seat=seat, result=result) == handover_staged.ENDING
+    seat.follow_ups = FOLLOW_UPS[:1]  # the firm writes again after the staging
+    claims = tmp_path / "claims"
+    got = finish_from.finish(OWED, out=out, home_root=home_root, seat=seat, claims=claims)
+    assert got == handover_worker.FOLLOW_UP
+    assert not {"file", "file_version"} & set(seat.ops) and seat.sends == 0
+    assert (home / handover_worker.SEND_BACK).exists() and not (out / handover_staged.STAGED_JSON).exists()
+    assert FOLLOW_UPS[0]["text"] in (home / handover_worker.FOLLOW_UPS_FILE).read_text()
+    # Taken in and staged again: the finish files once and replies once.
+    result["follow_ups"] = [FOLLOW_UPS[0]["message_id"]]
+    assert handover_worker.stage_result(OWED, home_root=home_root, seat=seat, result=result) == handover_staged.ENDING
+    assert finish_from.finish(OWED, out=out, home_root=home_root, seat=seat, claims=claims) == "delivered"
+    assert seat.ops.count("file_version") == 1 and seat.sends == 1

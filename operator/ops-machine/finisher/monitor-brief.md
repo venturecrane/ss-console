@@ -68,7 +68,9 @@ ops-<slug>-<row> "` is 0), or code stopped it at its cap or stop time, a person 
 
      It files each document once, reads each back by sha256, and has the Operator send the one reply; the
      seat reads the filing back again before any reply. Its last line is `WORKRUNNER_END <row> <code>`:
-     `delivered`, `delivered:not_marked` or `already_delivered` is filed. Never run it twice for one outcome
+     `delivered`, `delivered:not_marked` or `already_delivered` is filed. `not_staged:follow_up` means a follow-up came after the staging: nothing was filed, the staged result was
+     undone, and bin/ops-monitor sends the worker back; wait for its new outcome, stage it again, then run this
+     handback again. Never run it twice for one outcome
      except to retry a reply that did not go (it says so), and never run any other filing or send.
 
    - `READY TO FILE` anywhere else (the switch "staged", or no staged result): a person files it.

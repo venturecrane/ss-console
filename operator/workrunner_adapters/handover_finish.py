@@ -51,6 +51,9 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
         return f"handover_row_{row.get('error') or 'unread'}"  # delivered another way, or no longer ours
     if str(row["row"].get("matter_id") or "") != str(m["matter_id"]):
         return "finish_other_matter"
+    late = _late_follow_ups(out, home, row["row"])
+    if late:
+        return late
     record = json.loads((out / "record.json").read_text(encoding="utf-8"))
     unproven = _unproven(seat, record, m)
     if unproven:
@@ -70,6 +73,24 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     ]
     write_whole(sent, json.dumps(record, indent=1, sort_keys=True))
     return _deliver(seat, home, owed_id, out, record)
+
+
+def _late_follow_ups(out: Path, home: Path, row: dict[str, Any]) -> str:
+    """A follow-up the seat holds on the row that the staged result did not take in (one that arrived after the
+    staging): nothing is filed, its words go to the worker (handover_worker), and the staging is undone so the
+    worker's next result is staged afresh. "" when there is none."""
+    from workrunner_adapters import handover_worker
+    from workrunner_adapters.handover_staged import STAGED_JSON
+
+    staged = json.loads((out / STAGED_JSON).read_text(encoding="utf-8")) if (out / STAGED_JSON).exists() else {}
+    taken = {str(x) for x in staged.get("follow_ups") or []}
+    missing = [f for f in handover_worker.follow_ups(row) if str(f["message_id"]) not in taken]
+    if not missing:
+        return ""
+    handover_worker.write_follow_ups(home, missing, send_back=True)
+    for name in (STAGED_JSON, finish_from.FINISH, "record.json"):
+        (out / name).unlink(missing_ok=True)
+    return handover_worker.FOLLOW_UP
 
 
 def _unproven(seat: SeatCall, record: dict[str, Any], m: dict[str, Any]) -> str:
