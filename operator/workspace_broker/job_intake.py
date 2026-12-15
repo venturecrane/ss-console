@@ -10,7 +10,8 @@ hand-over row for the firm's workspace instead (kind :data:`handover.KIND_JOB_RE
 unchanged, and opens no row (bug review of PR #4664, 2026-12-15: the row had opened before those checks). The workspace
 takes the row from there: the work runner claims it and leaves one task for the workspace's monitor agent
 (ops-machine/bin/ops-monitor), which does the work by judgment. A second email asking for the same work (the
-same lane, matter and class) while that row is open is added to it (:func:`attach`), never a second row.
+same lane, matter and class, in the same thread) while that row is open and not yet claimed is added to it
+(:func:`attach`); otherwise it opens its own row.
 
 ONE SWITCH, per seat: ``request`` in ``handover_reasons`` in the seat's root-owned lane-proofs.yaml
 (:func:`handover.switched_on`, the switch every hand-over reason has). Off, absent or unreadable: today's
@@ -158,7 +159,7 @@ def hand(
         kept["matter"] = {"id": got.matter_id, "number": got.matter_number}
     if got.words.strip():
         kept["request_text"] = got.words
-    if attach(broker.audit_db_path, lane, got, kept):
+    if attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
         logger.info("job_intake: %s for %s added to the open row on its matter", lane, ref[-16:])
         return {"ok": True, "accepted": False, "code": CODE, "handed_to_workspace": True, "smd_told": False}
     opened = smd_owed.record(
@@ -183,42 +184,85 @@ def hand(
 ALSO = "also"
 
 
-def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any]) -> bool:
-    """A second email asking for the same work (the same lane, matter and document class) while the first's row is
-    still open and the workspace's: added to that row (its envelope's :data:`ALSO`), so one job does the request
-    and one reply answers it, never two jobs racing on one matter. True when added; False opens a row as before
-    (no open row, or one that names no matter: nothing to tell two requests apart by)."""
+Threads = Callable[[str], "frozenset[str]"]
+
+
+def _threads(broker: BrokerContext) -> Threads | None:
+    """The mailbox's "which thread is this email in" (msgraph_lookup ``conversation_ids``), or None without one."""
+    ops = getattr(broker, "msgraph", None)
+    if ops is None:
+        return None
+    from . import msgraph_lookup
+
+    return lambda ref: msgraph_lookup.conversation_ids(ops, ref)
+
+
+def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], threads: Threads | None) -> bool:
+    """A second email asking for the same work, added to the first's row (its envelope's :data:`ALSO`) so one job
+    does the request and one reply answers it. Only while that row is open, the workspace's and NOT YET CLAIMED
+    (a claimed row's work has begun from what it read, and an email added since would never be read), only for
+    the same lane, matter and document class, and only in the same email thread (``threads``: the row's
+    ``conversation_id``, else its email's, against this email's). True when added; False opens its own row as
+    before (no such row, no thread to compare, or the mailbox could not say)."""
     matter = got.matter_id or got.matter_number
-    if not db_path or not matter:
+    if not db_path or not matter or threads is None:
         return False
+    try:
+        conn = smd_owed._connect(db_path)
+        try:
+            rows = conn.execute(
+                "SELECT id, request_ref, envelope_json, conversation_id FROM smd_owed WHERE reason = ? AND taker = ? "
+                "AND closed_at IS NULL AND claimed_at = '' AND kind = ? AND document_class = ? ORDER BY created_at",
+                (handover.REQUEST, handover.TAKER_WORKSPACE, handover.KIND_JOB_REQUEST, got.document_class),
+            ).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+    mine: frozenset[str] | None = None
+    for r in rows:
+        env = _json(r["envelope_json"])
+        m = env.get("matter")
+        if env.get("lane") != lane or not (
+            isinstance(m, dict) and matter in (str(m.get("id") or ""), str(m.get("number") or ""))
+        ):
+            continue
+        if r["request_ref"] == got.ref or any(a.get("request_ref") == got.ref for a in env.get(ALSO) or []):
+            return True  # the same email again: already on the row
+        try:
+            mine = threads(got.ref) if mine is None else mine
+            theirs = frozenset({r["conversation_id"]}) if r["conversation_id"] else threads(r["request_ref"])
+        except Exception:  # noqa: BLE001 - the mailbox could not say (any error): its own row, as before
+            return False
+        if mine and mine & theirs and _add(db_path, r["id"], got, kept):
+            return True
+    return False
+
+
+def _json(raw: Any) -> dict[str, Any]:
+    try:
+        found = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _add(db_path: str, owed_id: str, got: Asked, kept: dict[str, Any]) -> bool:
+    """The email added to the row's envelope, only if the row is still open and unclaimed when written."""
     conn = smd_owed._connect(db_path)
     try:
         conn.execute("BEGIN IMMEDIATE")
-        rows = conn.execute(
-            "SELECT id, request_ref, envelope_json FROM smd_owed WHERE reason = ? AND taker = ? AND closed_at IS NULL "
-            "AND kind = ? AND document_class = ? ORDER BY created_at",
-            (handover.REQUEST, handover.TAKER_WORKSPACE, handover.KIND_JOB_REQUEST, got.document_class),
-        ).fetchall()
-        for r in rows:
-            try:
-                env = json.loads(r["envelope_json"] or "{}")
-            except ValueError:
-                continue
-            m = env.get("matter") if isinstance(env, dict) else None
-            same = isinstance(m, dict) and matter in (str(m.get("id") or ""), str(m.get("number") or ""))
-            if not same or env.get("lane") != lane:
-                continue
-            if r["request_ref"] == got.ref or any(a.get("request_ref") == got.ref for a in env.get(ALSO) or []):
-                conn.rollback()
-                return True  # the same email again: already on the row
-            env[ALSO] = [*(env.get(ALSO) or []), {"request_ref": got.ref, "request_text": kept.get("request_text", "")}]
-            conn.execute(
-                "UPDATE smd_owed SET envelope_json = ? WHERE id = ?", (json.dumps(env, sort_keys=True), r["id"])
-            )
-            conn.commit()
-            return True
-        conn.rollback()
-        return False
+        row = conn.execute(
+            "SELECT envelope_json FROM smd_owed WHERE id = ? AND closed_at IS NULL AND claimed_at = ''", (owed_id,)
+        ).fetchone()
+        if row is None:
+            conn.rollback()
+            return False
+        env = _json(row["envelope_json"])
+        env[ALSO] = [*(env.get(ALSO) or []), {"request_ref": got.ref, "request_text": kept.get("request_text", "")}]
+        conn.execute("UPDATE smd_owed SET envelope_json = ? WHERE id = ?", (json.dumps(env, sort_keys=True), owed_id))
+        conn.commit()
+        return True
     except sqlite3.Error:
         conn.rollback()
         return False

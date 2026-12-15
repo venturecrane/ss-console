@@ -2,8 +2,8 @@
 ``handover``, after a person has checked the staged result.
 
 1. Refused, touching nothing, while the work runner's claim on the row is open, or when the staged outputs are
-   not the bytes the run left (finish_from ``check_outputs``), or code's check (``check.json``) did not pass
-   exactly those files, or the row is no longer open and the workspace's, or names another matter, or a
+   not the bytes the run left (finish_from ``check_outputs``), or, for a firm's job request, code's check
+   (``check.json``) did not pass exactly those files, or the row is no longer open and the workspace's, or names another matter, or a
    delivered file a new version replaces changed since (``before_filing``: no finish is begun, so the worker
    can be sent back).
 2. THE REPLY NAMES ONLY WHAT IS PROVEN. Before anything is filed, every document the record names must be either
@@ -48,11 +48,11 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     m = finish_from.check_outputs(owed_id, out)
     if isinstance(m, str):
         return m
-    if not checked(home, m):
-        return "finish_not_checked"  # code's check did not pass these very files: nothing is filed
     row = seat("handover_row", {"owed_id": owed_id})
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"  # delivered another way, or no longer ours
+    if row["row"].get("reason") == REQUEST and not checked(home, m):
+        return "finish_not_checked"  # code's check did not pass these very files: nothing is filed
     if str(row["row"].get("matter_id") or "") != str(m["matter_id"]):
         return "finish_other_matter"
     record = json.loads((out / "record.json").read_text(encoding="utf-8"))
@@ -81,6 +81,9 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     return _deliver(seat, home, owed_id, out, record)
 
 
+#: The reason of a firm's job request (workspace_broker/handover.py ``REQUEST``): the four-step route, whose
+#: result code checks before it is staged. The other reasons stage through handover_staged.stage, unchecked.
+REQUEST = "request"
 #: What code's check of the staged result wrote (workrunner_adapters/result_check.py): ``ok`` and the sorted
 #: sha256s of the files it checked.
 CHECK_JSON = "check.json"

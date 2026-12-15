@@ -18,9 +18,15 @@ GATEWAY = 4242
 PRIOR = "01JABCDEFGHJKMNPQRSTVWXYZ0"
 
 
+#: Each email's thread as the mailbox would say it (every other email: the one thread "conv-1").
+THREADS: dict[str, str] = {}
+
+
 @pytest.fixture
 def db(tmp_path, monkeypatch):
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST}))
+    THREADS.clear()
+    monkeypatch.setattr(job_intake, "_threads", lambda _b: lambda ref: frozenset({THREADS.get(ref, "conv-1")}))
     return str(tmp_path / "audit.db")
 
 
@@ -117,3 +123,27 @@ def test_a_different_class_or_matter_or_a_closed_row_opens_its_own(db) -> None:
     handover_return.deliver(db, None, _owed(db, "<req-E1@firm.example>"), "new_document", _file("F-2", "e" * 64), [])
     _ask(db, "<req-E4@firm.example>")
     assert len(_rows(db)) == 4  # the first row is closed: a later email is a new request
+
+
+def test_an_email_after_the_row_is_claimed_opens_its_own(db) -> None:
+    """FALSIFIER: attach to a claimed row and the email is added after the work read the row: never read, never
+    answered."""
+    _ask(db, "<req-G1@firm.example>")
+    handover_return.read_row(db, _owed(db, "<req-G1@firm.example>"))  # the workspace's claim: the work has begun
+    _ask(db, "<req-G2@firm.example>")
+    rows = _rows(db)
+    assert len(rows) == 2 and job_intake.ALSO not in json.loads(rows[0]["envelope_json"])
+
+
+def test_an_email_in_another_thread_opens_its_own(db) -> None:
+    THREADS["<req-H2@firm.example>"] = "conv-2"
+    _ask(db, "<req-H1@firm.example>")
+    _ask(db, "<req-H2@firm.example>")
+    assert len(_rows(db)) == 2
+
+
+def test_without_the_mailbox_to_compare_threads_each_email_opens_its_own(db, monkeypatch) -> None:
+    monkeypatch.setattr(job_intake, "_threads", lambda _b: None)
+    _ask(db, "<req-J1@firm.example>")
+    _ask(db, "<req-J2@firm.example>")
+    assert len(_rows(db)) == 2
