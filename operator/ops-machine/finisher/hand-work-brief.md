@@ -26,7 +26,8 @@ on demand comes off as well. The workspace's slug is in /etc/smd-ops-workspace. 
    matter with its sha256, page count and modified time, the pages read (`read`), the pages not yet read
    (`no_text`), a file that could not be read at all (`not_read`, a code), and where its text and its summary
    are. Then the summaries (`prepared/summary/`, every line ends with its file and page) and the page text
-   (`prepared/text/`, each page under a `=== <file name> | page <n> ===` head).
+   (`prepared/text/`, each page under a `=== <file name> | page <n> ===` head), and the matter's Word files,
+   unchanged, in `prepared/word/`.
 
 ## The matter comes only from prepared/
 
@@ -38,16 +39,19 @@ on demand comes off as well. The workspace's slug is in /etc/smd-ops-workspace. 
 
       $PY -m workrunner_adapters.prepare_matter read <row> "<file name as index.json names it>" <pages, e.g. 3-5,9>
 
-  Ask only for the pages you need: each read is paid from the request's one limit. A file listed `not_read`
-  cannot be read; say so in your outcome by its code.
+  Ask only for the pages you need: each read is paid from the request's one limit, out of a read allowance set
+  aside for you as you started (`~/workrunner/<row>/read_allowance_usd`), and the command refuses a read past
+  it. Then write from the pages you have, and name what you could not read in your outcome. A file listed
+  `not_read` cannot be read; say so in your outcome by its code.
 
 ## The work
 
-- Find the true starting point: the version live on the matter now (the Word files `prepared/index.json` lists,
-  with their sha256 and modified time, and the row's delivered files if it is a revision). The attorney may have
+- Find the true starting point: the version live on the matter now. Every Word file on the matter is copied,
+  unchanged, into `prepared/word/`, and `prepared/index.json` lists each with its `"word"` path, sha256 and
+  modified time; the row's delivered files are in `inputs/delivered/` if it is a revision. The attorney may have
   saved their own edit after our filing, or deleted our file and saved a renamed copy in another folder: look
-  across the whole matter and build on their copy, keeping their changes. Record its file id and its sha256 as
-  you found it.
+  across every Word file in `prepared/word/` and build on their copy, keeping their changes. Never look for it in
+  `inputs/matter/`. Record its file id and its sha256 as you found it.
 - Make every change asked for, and only those. Every fact comes from the prepared matter or the attorney's own
   words. Where they write "if so", check the source, and leave the point out if it is not supported. Never
   guess.

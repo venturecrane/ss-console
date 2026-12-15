@@ -1,26 +1,44 @@
 #!/bin/bash
-# ops-monitor (cron, every 5 minutes, client workspaces): keeps the workspace's monitor agent running while a
-# firm job request waits for it, and starts nothing when none does (workspaces.json monitor.enabled).
+# ops-monitor (cron, every 5 minutes, client workspaces): finishes each firm job request the work runner left this
+# workspace (~/inbox/monitor-<stamp>-<row>.md, bin/ops-workrunner-run to_monitor), by code where code can, and
+# starts the monitor agent only for what needs judgment. Nothing runs when nothing waits (workspaces.json
+# monitor.enabled). One at a time (flock).
 #
-# Work waits when ~/inbox holds a monitor-<stamp>-<row>.md the work runner left (bin/ops-workrunner-run,
-# to_monitor), or a task the agent claimed (task-monitor-<stamp>-<row>.md) has no outcome in ~/outbox under the
-# same name and no worker running on it (ops-monitor-worker's pid file). The agent is
-# `claude -p --max-budget-usd`: its spend limit is Claude Code's own, nothing here reads a cost. It runs under
-# ops-job (the idle stop leaves the Machine up) and through the claude shim without OPS_HAND_WORK, so on the
-# firm's API key, with --permission-mode auto (workspace-automode.json). One at a time (flock). The agent is not given the
-# lock (9>&-): a worker it leaves running would hold it, and no new request would start until it ended. What it does
-# is in finisher/monitor-brief.md, by judgment.
+# BY CODE, each tick, for each claimed task (~/inbox/task-monitor-<stamp>-<row>.md) whose worker has ended:
+# - the worker ended `OUTCOME: READY TO FILE` with an outbox not yet staged: the result is staged
+#   (workrunner_adapters.handover_from_worker, which checks it in code first and holds every filing, filing
+#   nothing). `check_failed` sends the worker back with check.json's path (ops-monitor-worker), no agent; a
+#   check.json with "repeat": true is a person's (check_repeat). A finding marked "fixable": false is never sent
+#   back: not_prepared prepares the matter again (workrunner_adapters.prepare_matter prepare <row>) and the result
+#   is checked again next tick; any other (check_unavailable, no_library_example) is SMD's (setup_fault).
+#   `handover_row_*`: the row was answered another way, closed. A clean stage waits for the agent's judgment.
+# - the agent judged it (~/state/monitor/judged-<row>): the one finish runs (workrunner_adapters.seat_job
+#   --finish-from). delivered/already_delivered closes the row. help_filing_cut_short/help_filing_unproven is a
+#   person's (may_have_filed), waiting_allowance* is a person's. reply_* runs again next tick; any other code goes
+#   back to the agent. Those two together get at most FINISH_TRIES per row, then it is a person's (finish_repeat).
+# - a send-back refused for the cap (WORKER <row> cap_spent) is a person's (cap_used). A person's ending leaves
+#   ~/inbox/pending-<stamp>-<row>-person.md, pages once and closes the task.
 #
-# When the agent cannot start, or ends with the same work still waiting, the workspace's healthchecks.io check
-# is failed ONCE (ids and a code only), and the agent is not started again until the waiting work changes.
+# THE AGENT. Work waits for it when ~/inbox holds a monitor-*.md, or a claimed task has no outcome in ~/outbox
+# under its own name, no worker running on it (ops-monitor-worker's pid file), was not finished by code this tick,
+# and has no judgment waiting for the finish. The agent is `claude -p --max-budget-usd` under ops-job (the idle
+# stop leaves the Machine up), through the claude shim without OPS_HAND_WORK, so on the firm's API key, with
+# --permission-mode auto (workspace-automode.json). It is not given the lock (9>&-): a worker it leaves running
+# would hold it, and no new request would start until it ended. What it does is in finisher/monitor-brief.md, by
+# judgment. Its own spend (its JSON result's total_cost_usd, or its whole limit when it left none) is put on the
+# rows it was given that run, split evenly, as ~/workrunner/<row>/worker-runs/monitor-<n>.json, so it comes off
+# each request's one cap and a request the agent keeps going round on ends at its cap.
 #
 # Both models are named, never defaulted: the agent runs on workspaces.json monitor.model (--model), and the
-# workers it starts on monitor.worker_model (ops-monitor-worker). With either absent nothing is started and the
-# check is failed ONCE (monitor_no_model) until both are named again.
-# Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP.
+# workers on monitor.worker_model (ops-monitor-worker). With either absent nothing is started and the
+# workspace's healthchecks.io check is failed ONCE (monitor_no_model) until both are named again. When the agent
+# ends with the same work still waiting, the check is failed ONCE (ids and a code only), and the agent is not
+# started again until the waiting work changes.
+# Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_WORKER.
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 ST="$HOME/state/monitor"
+FINISH_TRIES=3
 mkdir -p "$ST" "$HOME/logs" "$HOME/inbox" "$HOME/outbox"
 # shellcheck disable=SC1091
 [ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
@@ -34,6 +52,16 @@ exec 9>"$ST/lock"
 flock -n 9 || exit 0
 
 ID='[0-9A-HJKMNP-TV-Z]{26}'
+PY="${OPS_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
+WORKER="${OPS_WORKER:-/opt/ops/bin/ops-monitor-worker}"
+SLUG="${OPS_WORKSPACE_SLUG:-$(cat /etc/smd-ops-workspace 2>/dev/null)}"
+DONE=" "  # rows code finished this tick: not the agent's
+now() { date -u +%Y%m%dT%H%M%SZ; }
+page() {
+  if [ -z "${OPS_HC_URL:-}" ]; then echo "$(now) no OPS_HC_URL; not paged: $1"; return; fi
+  curl -fsS -m 10 --retry 3 --data-raw "$1" "$OPS_HC_URL/fail" >/dev/null || echo "$(now) page failed: $1"
+}
+live() { kill -0 "$(cat "$ST/worker-$1.pid" 2>/dev/null)" 2>/dev/null; }
 waiting() {
   local f id
   for f in "$HOME"/inbox/monitor-*.md "$HOME"/inbox/task-monitor-*.md; do
@@ -42,15 +70,103 @@ waiting() {
     case "$(basename "$f")" in
       task-monitor-*)
         [ ! -e "$HOME/outbox/$(basename "$f")" ] || continue
-        kill -0 "$(cat "$ST/worker-$id.pid" 2>/dev/null)" 2>/dev/null && continue ;;
+        live "$id" && continue
+        [[ "$DONE" == *" $id "* ]] && continue
+        [ ! -e "$ST/judged-$id" ] || continue ;;
     esac
     echo "$id"
   done | sort -u | tr '\n' ' '
 }
-page() {
-  if [ -z "${OPS_HC_URL:-}" ]; then echo "$(date -u +%FT%TZ) no OPS_HC_URL; not paged: $1"; return; fi
-  curl -fsS -m 10 --retry 3 --data-raw "$1" "$OPS_HC_URL/fail" >/dev/null || echo "$(date -u +%FT%TZ) page failed: $1"
+py() {  # py <module> <args...>: an adapter, as the work runner runs it; its last line
+  (cd "$REPO/operator" && export FLY_API_TOKEN="${FLY_API_TOKEN:-}" && unset ANTHROPIC_API_KEY \
+    && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -m "$@" \
+      --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" --home "$HOME/workrunner") 2>> "$HOME/logs/monitor.log" | tail -n 1
 }
+forget() { rm -f "$ST/staged-$1" "$ST/stagecode-$1" "$ST/judged-$1" "$ST/finishcode-$1" "$ST/tries-$1"; }
+close() {  # close <row> <task> <outbox line>
+  echo "MONITOR $1 $3 at=$(now)" >> "$HOME/outbox/$(basename "$2")"
+  mv "$2" "$HOME/inbox/closed-$(basename "$2" | sed 's/^task-//')"
+  forget "$1"
+  DONE="$DONE$1 "
+}
+person() {  # person <row> <task> <ending>
+  local finish="python -m workrunner_adapters.seat_job $1 --finish-from ~/workrunner/$1/staged --seat-app ${OPS_SEAT_APP:-} --repo ~/dev/ss-console --home ~/workrunner"
+  printf 'Row: %s\nEnding: %s\nWorker outbox: %s\nFinish: %s\n' "$1" "$3" "$HOME/outbox/worker-$1.md" "$finish" \
+    > "$HOME/inbox/pending-$(now)-$1-person.md"
+  page "monitor $1 $3"
+  close "$1" "$2" "person:$3"
+}
+send_back() {  # send_back <row> <task> <what>: the worker started again on the task, with what is wrong
+  local got
+  printf '\nSent back:\n%s\n' "$3" >> "$2"
+  got=$("$WORKER" "$2" 2>/dev/null)
+  case "$got" in
+    "WORKER $1 cap_spent") person "$1" "$2" cap_used ;;
+    "WORKER $1 "[0-9]*) DONE="$DONE$1 " ;;
+    *) DONE="$DONE$1 "
+       [ -e "$ST/paged-$1" ] || { : > "$ST/paged-$1"; page "monitor $1 worker_${got##* }"; } ;;
+  esac
+}
+tries() {  # tries <row>: one more finish try; false past FINISH_TRIES
+  local n; n=$(( $(cat "$ST/tries-$1" 2>/dev/null || echo 0) + 1 ))
+  echo "$n" > "$ST/tries-$1"
+  [ "$n" -le "$FINISH_TRIES" ]
+}
+tend() {  # tend <task>: what code does for one claimed task whose worker has ended
+  local task=$1 id out sum code
+  id=$(basename "$task" .md | grep -oE "$ID\$") || return
+  [ ! -e "$HOME/outbox/$(basename "$task")" ] || return
+  live "$id" && return
+  out="$HOME/outbox/worker-$id.md"
+  [ "$(grep '^OUTCOME:' "$out" 2>/dev/null | tail -n 1)" = "OUTCOME: READY TO FILE" ] || return
+  sum=$(cksum < "$out")
+  if [ "$sum" != "$(cat "$ST/staged-$id" 2>/dev/null)" ]; then
+    rm -f "$ST/judged-$id" "$ST/finishcode-$id"
+    code=$(py workrunner_adapters.handover_from_worker "$id" "$HOME/work/$SLUG/handover-$id/result.json")
+    code=${code#"STAGED $id "}
+    echo "$sum" > "$ST/staged-$id"; echo "$code" > "$ST/stagecode-$id"
+    case "$code" in
+      check_failed)
+        check="$HOME/workrunner/$id/check.json"
+        fixed=$(jq -r '[.findings[]? | select(.fixable == false) | .code] | unique | join(" ")' "$check" 2>/dev/null)
+        if [ "$fixed" = not_prepared ]; then  # the matter was not prepared: prepare it again, then check again
+          rm -f "$ST/staged-$id" "$ST/stagecode-$id"
+          case "$(py workrunner_adapters.prepare_matter prepare "$id")" in
+            *failed*) person "$id" "$task" setup_fault ;;
+            *) DONE="$DONE$id " ;;
+          esac
+        elif [ -n "$fixed" ]; then  # check_unavailable, no_library_example: no worker can fix it
+          person "$id" "$task" setup_fault
+        elif [ "$(jq -r '.repeat // false' "$check" 2>/dev/null)" = true ]; then
+          person "$id" "$task" check_repeat
+        else
+          send_back "$id" "$task" "The code check failed: read $check"
+        fi
+        return ;;
+      handover_row_*) close "$id" "$task" "closed:$code"; return ;;
+      finish_begun) : > "$ST/judged-$id" ;;  # the finish began before: only the finish is left
+    esac
+  fi
+  [ -e "$ST/judged-$id" ] || return  # a clean stage waits for the agent's judgment
+  case "$(cat "$ST/stagecode-$id" 2>/dev/null)" in
+    staged_for_check | finish_begun) ;;
+    *) rm -f "$ST/judged-$id"; return ;;  # nothing staged to finish: back to the agent
+  esac
+  code=$(py workrunner_adapters.seat_job "$id" --finish-from "$HOME/workrunner/$id/staged")
+  code=${code#"WORKRUNNER_END $id "}
+  case "$code" in
+    delivered | already_delivered | delivered:*) close "$id" "$task" "filed" ;;
+    help_filing_cut_short | help_filing_unproven) person "$id" "$task" may_have_filed ;;
+    waiting_allowance*) person "$id" "$task" waiting_allowance ;;
+    reply_*) if tries "$id"; then DONE="$DONE$id "; else person "$id" "$task" finish_repeat; fi ;;
+    *) if tries "$id"; then rm -f "$ST/judged-$id"; echo "$code" > "$ST/finishcode-$id"
+       else person "$id" "$task" finish_repeat; fi ;;
+  esac
+}
+
+for task in "$HOME"/inbox/task-monitor-*.md; do
+  [ -e "$task" ] && tend "$task"
+done
 
 work=$(waiting)
 [ -n "$work" ] || { rm -f "$ST/stuck"; exit 0; }
@@ -63,11 +179,26 @@ fi
 rm -f "$ST/no-model"
 cap="${OPS_MONITOR_CAP_USD:-10}"
 brief="$REPO/operator/ops-machine/finisher/monitor-brief.md"
-echo "$(date -u +%FT%TZ) monitor: starting for $work"
+echo "$(now) monitor: starting for $work"
+result="$ST/run-$(now).json"
 env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
   "You are this workspace's monitor agent. Read $brief and do what it says for the work waiting now: $work" \
-  --model "$model" --max-budget-usd "$cap" --permission-mode auto >> "$HOME/logs/monitor-agent.log" 2>&1 9>&-
+  --model "$model" --max-budget-usd "$cap" --permission-mode auto --output-format json \
+  > "$result" 2>> "$HOME/logs/monitor-agent.log" 9>&-
 rc=$?
+cat "$result" >> "$HOME/logs/monitor-agent.log" 2>/dev/null
+cost=$({ grep '^{' "$result" 2>/dev/null || true; } | jq -s 'map(.total_cost_usd // empty) | if length > 0 then add else empty end' 2>/dev/null)
+[ -n "$cost" ] || cost="$cap"
+rm -f "$result"
+read -ra rows <<< "$work"
+for id in "${rows[@]}"; do
+  runs="$HOME/workrunner/$id/worker-runs"
+  [ -d "$HOME/workrunner/$id" ] || continue
+  mkdir -p "$runs"
+  share=$(awk -v c="$cost" -v n="${#rows[@]}" 'BEGIN { printf "{\"total_cost_usd\": %.4f}", c / n }')
+  n=1
+  until (set -o noclobber; echo "$share" > "$runs/monitor-$n.json") 2>/dev/null; do n=$((n + 1)); done
+done
 after=$(waiting)
 if [ -n "$after" ] && [ "$after" = "$work" ]; then
   echo "$work" > "$ST/stuck"

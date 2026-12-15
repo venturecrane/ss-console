@@ -41,13 +41,28 @@ def _monitor(
     _exe(fake / "flock", f"#!/bin/sh\nexit {0 if lock_free else 1}\n")
     _exe(fake / "curl", f'#!/bin/sh\necho "$@" >> {tmp_path}/pages\n')
     _exe(fake / "ops-job", '#!/bin/sh\nexec "$@"\n')
-    _exe(fake / "claude", f'#!/bin/sh\necho "$@" >> {tmp_path}/agents\n{agent}\n')
+    claude = f'#!/bin/sh\necho "$@" >> {tmp_path}/agents\n{agent}\n'
+    claude += '[ -n "${FAKE_SILENT:-}" ] || echo "{\\"total_cost_usd\\": ${FAKE_COST:-0}}"\n'
+    _exe(fake / "claude", claude)
+    # The adapters, as code runs them: each call logged, each answer set by the test.
+    py = f'#!/bin/sh\necho "$@" >> {tmp_path}/py\ncase "$2" in\n'
+    py += '  *handover_from_worker) echo "STAGED $3 ${FAKE_STAGE:-staged_for_check}" ;;\n'
+    py += '  *seat_job) echo "WORKRUNNER_END $3 ${FAKE_FINISH:-delivered}" ;;\n'
+    py += '  *prepare_matter) echo "${FAKE_PREPARE:-ready}" ;;\nesac\n'
+    _exe(fake / "python", py)
+    _exe(
+        fake / "ops-monitor-worker",
+        f'#!/bin/sh\necho "$@" >> {tmp_path}/workers\necho "${{FAKE_WORKER:-WORKER {ROW} 1 out}}"\n',
+    )
     return {
         "PATH": f"{fake}:{os.environ['PATH']}",
         "HOME": str(home),
         "OPS_REPO": str(repo),
         "OPS_JOB": str(fake / "ops-job"),
         "OPS_CLAUDE_SHIM": str(fake / "claude"),
+        "OPS_PY": str(fake / "python"),
+        "OPS_WORKER": str(fake / "ops-monitor-worker"),
+        "OPS_WORKSPACE_SLUG": "x",
     }
 
 
@@ -124,38 +139,6 @@ def test_the_agent_is_not_given_the_lock(tmp_path: Path) -> None:
     assert _lines(tmp_path / "fd9") == ["closed"]
 
 
-def test_every_worker_on_a_request_shares_its_one_cap(tmp_path: Path) -> None:
-    """FALSIFIER: pass the cap file's number each time and a request sent back spends its cap again."""
-    env = _monitor(tmp_path)
-    home = Path(env["HOME"])
-    task = home / "inbox" / f"task-monitor-20261215T000000-{ROW}.md"
-    task.write_text("task\n")
-    runs = home / "workrunner" / ROW / "worker-runs"
-    runs.parent.mkdir(parents=True)
-    (home / "workrunner" / ROW / "cap_usd").write_text("5.00\n")
-
-    def start() -> str:
-        cmd = [str(BIN / "ops-monitor-worker"), str(task)]
-        got = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=20, check=False)  # noqa: S603 - the script under test
-        pid = home / "state" / "monitor" / f"worker-{ROW}.pid"
-        for _ in range(100):
-            try:
-                os.kill(int(pid.read_text()), 0)
-            except (OSError, ValueError):  # no pid file, or the worker has ended
-                break
-            time.sleep(0.05)
-        return got.stdout
-
-    assert start().startswith(f"WORKER {ROW} ")  # the first worker: nothing spent yet, the whole cap
-    assert "--max-budget-usd 5.00 " in _lines(tmp_path / "agents")[-1]
-    (runs / "a.json").write_text('{"total_cost_usd": 3.25}\n')
-    assert start().startswith(f"WORKER {ROW} ")
-    assert "--max-budget-usd 1.75 " in _lines(tmp_path / "agents")[-1]
-    (runs / "b.json").write_text('{"total_cost_usd": 1.5}\n')
-    assert start().strip() == f"WORKER {ROW} cap_spent"
-    assert len(_lines(tmp_path / "agents")) == 2
-
-
 def _start_worker(env: dict, task: Path) -> str:
     home = Path(env["HOME"])
     cmd = [str(BIN / "ops-monitor-worker"), str(task)]
@@ -198,6 +181,21 @@ def test_a_worker_with_no_model_in_config_starts_nothing(tmp_path: Path) -> None
     assert _lines(tmp_path / "agents") == []
 
 
+def test_every_worker_on_a_request_shares_its_one_cap(tmp_path: Path) -> None:
+    """FALSIFIER: pass the cap file's number each time and a request sent back spends its cap again."""
+    env = _monitor(tmp_path)
+    task = _worker_row(env, "5.00")
+    runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
+    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")  # nothing spent yet: $1 to read, $4 to work
+    assert "--max-budget-usd 4.00 " in _lines(tmp_path / "agents")[-1]
+    (runs / "a.json").write_text('{"total_cost_usd": 3.25}\n')
+    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
+    assert "--max-budget-usd 0.75 " in _lines(tmp_path / "agents")[-1]
+    (runs / "b.json").write_text('{"total_cost_usd": 1.5}\n')
+    assert _start_worker(env, task).strip() == f"WORKER {ROW} cap_spent"
+    assert len(_lines(tmp_path / "agents")) == 2
+
+
 def test_prepare_spend_comes_off_the_workers_cap(tmp_path: Path) -> None:
     """FALSIFIER: sum only the workers' own run files and the matter's reading is paid a second time from the
     worker's limit."""
@@ -206,9 +204,136 @@ def test_prepare_spend_comes_off_the_workers_cap(tmp_path: Path) -> None:
     runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
     (runs / "prepare-1.json").write_text('{"total_cost_usd": 7.5}\n')
     assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
-    assert "--max-budget-usd 12.50 " in _lines(tmp_path / "agents")[-1]
+    assert "--max-budget-usd 10.00 " in _lines(tmp_path / "agents")[-1]  # $12.50 left: $2.50 to read
     (runs / "prepare-2.json").write_text('{"total_cost_usd": 12.25}\n')
     assert _start_worker(env, task).strip() == f"WORKER {ROW} cap_spent"
+
+
+def test_a_read_allowance_is_split_off_what_is_left(tmp_path: Path) -> None:
+    """FALSIFIER: give the worker all that is left and the pages it reads on demand overrun the request's cap."""
+    env = _monitor(tmp_path)
+    task = _worker_row(env, "20.00")
+    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
+    assert (Path(env["HOME"]) / "workrunner" / ROW / "read_allowance_usd").read_text().strip() == "4.00"
+    assert "--max-budget-usd 16.00 " in _lines(tmp_path / "agents")[-1]
+
+
+def test_a_killed_worker_counts_all_it_was_given(tmp_path: Path) -> None:
+    """FALSIFIER: count only the JSON lines and a worker killed before it wrote one spent nothing, so every
+    kill hands the next worker the whole cap again."""
+    env = _monitor(tmp_path)
+    task = _worker_row(env, "20.00")
+    runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
+    (runs / "worker-1.given").write_text("5.00\n")  # a $5 run, killed before it wrote anything
+    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
+    allowance = float((Path(env["HOME"]) / "workrunner" / ROW / "read_allowance_usd").read_text())
+    args = _lines(tmp_path / "agents")[-1].split()
+    assert allowance + float(args[args.index("--max-budget-usd") + 1]) == 15.0
+    assert (runs / "worker-2.given").exists()  # the next free number, never the killed run's
+
+
+def test_the_agents_spend_is_split_across_the_rows_it_was_given(tmp_path: Path) -> None:
+    """FALSIFIER: leave the agent's own spend off the rows and a request it keeps going round on never ends at
+    its cap."""
+    env = _monitor(tmp_path) | {"FAKE_COST": "4"}
+    home = Path(env["HOME"])
+    rows = [ROW, ROW.replace("M", "N")]
+    for i, row in enumerate(rows):
+        (home / "inbox" / f"monitor-2026121{i}T000000-{row}.md").write_text("task\n")
+        (home / "workrunner" / row).mkdir(parents=True)
+    _run(env)
+    for row in rows:
+        (spend,) = (home / "workrunner" / row / "worker-runs").glob("monitor-*.json")
+        assert json.loads(spend.read_text()) == {"total_cost_usd": 2.0}
+
+
+def _ended(env: dict, check: dict | None = None) -> Path:
+    """A claimed task whose worker ended READY TO FILE, and the check.json code would write for it."""
+    home = Path(env["HOME"])
+    task = home / "inbox" / f"task-monitor-20261215T000000-{ROW}.md"
+    task.write_text("task\n")
+    (home / "outbox" / f"worker-{ROW}.md").parent.mkdir(parents=True, exist_ok=True)
+    (home / "outbox" / f"worker-{ROW}.md").write_text("example x\nOUTCOME: READY TO FILE\n")
+    (home / "workrunner" / ROW).mkdir(parents=True, exist_ok=True)
+    if check is not None:
+        (home / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
+    return task
+
+
+def _closed(env: dict) -> list[str]:
+    return sorted(p.name for p in (Path(env["HOME"]) / "inbox").iterdir())
+
+
+def test_a_failed_check_is_sent_back_by_code_with_no_agent(tmp_path: Path) -> None:
+    """FALSIFIER: leave check_failed to the agent and every failed check pays for an agent run."""
+    env = _monitor(tmp_path) | {"FAKE_STAGE": "check_failed"}
+    task = _ended(env, {"ok": False, "findings": [{"code": "quote_not_on_page", "claim": 0}]})
+    _run(env)
+    assert _lines(tmp_path / "agents") == []
+    assert _lines(tmp_path / "workers") == [str(task)]
+    assert "Sent back:" in task.read_text() and f"workrunner/{ROW}/check.json" in task.read_text()
+    assert _lines(tmp_path / "pages") == []
+
+
+def test_a_repeated_check_failure_is_a_persons(tmp_path: Path) -> None:
+    """FALSIFIER: send a repeat back and the worker goes round on the same findings until the cap."""
+    env = _monitor(tmp_path) | {"FAKE_STAGE": "check_failed"}
+    _ended(env, {"ok": False, "repeat": True, "findings": [{"code": "quote_not_on_page", "claim": 0}]})
+    _run(env)
+    assert _lines(tmp_path / "workers") == [] and _lines(tmp_path / "agents") == []
+    names = _closed(env)
+    assert f"closed-monitor-20261215T000000-{ROW}.md" in names
+    assert any(n.startswith("pending-") and n.endswith(f"-{ROW}-person.md") for n in names)
+    (page,) = _lines(tmp_path / "pages")
+    assert ROW in page and "check_repeat" in page
+
+
+def test_an_unfixable_finding_is_never_sent_back(tmp_path: Path) -> None:
+    """FALSIFIER: send an unfixable finding back and the worker is asked to fix our setup."""
+    for code, prepared in (("not_prepared", True), ("no_library_example", False)):
+        base = tmp_path / code
+        env = _monitor(base) | {"FAKE_STAGE": "check_failed"}
+        _ended(env, {"ok": False, "findings": [{"code": code, "fixable": False}]})
+        _run(env)
+        assert _lines(base / "workers") == [] and _lines(base / "agents") == []
+        prepare = [c for c in _lines(base / "py") if "prepare_matter" in c]
+        if prepared:  # the matter is prepared again, the row stays open, and it is checked again next tick
+            assert len(prepare) == 1 and _lines(base / "pages") == []
+            _run(env)
+            assert len([c for c in _lines(base / "py") if "handover_from_worker" in c]) == 2
+        else:
+            assert prepare == []
+            (page,) = _lines(base / "pages")
+            assert "setup_fault" in page
+
+
+def test_a_judged_result_is_finished_by_code(tmp_path: Path) -> None:
+    """A clean stage waits for the agent; once judged, code runs the finish and closes the row. FALSIFIER: run
+    the finish before the judgment and a result no one judged is filed."""
+    env = _monitor(tmp_path, agent=f"touch {tmp_path}/home/state/monitor/judged-{ROW}")  # the agent judges it good
+    _ended(env)
+    _run(env)
+    assert [c for c in _lines(tmp_path / "py") if "seat_job" in c] == []
+    assert len(_lines(tmp_path / "agents")) == 1  # the agent, to judge
+    _run(env)
+    assert len([c for c in _lines(tmp_path / "py") if "seat_job" in c]) == 1
+    assert f"closed-monitor-20261215T000000-{ROW}.md" in _closed(env)
+    assert len(_lines(tmp_path / "agents")) == 1 and _lines(tmp_path / "pages") == []
+
+
+def test_the_finish_endings_code_gives_a_person(tmp_path: Path) -> None:
+    """may_have_filed at once; a reply that will not go, after three tries (finish_repeat). FALSIFIER: no bound
+    and a finish that never succeeds runs every five minutes for ever."""
+    for finish, runs, ending in (("help_filing_unproven", 1, "may_have_filed"), ("reply_failed", 4, "finish_repeat")):
+        base = tmp_path / finish
+        env = _monitor(base, agent=f"touch {base}/home/state/monitor/judged-{ROW}") | {"FAKE_FINISH": finish}
+        _ended(env)
+        _run(env)  # staged; the agent judges it good
+        for _ in range(runs):
+            _run(env)
+        (page,) = _lines(base / "pages")
+        assert ending in page
+        assert f"closed-monitor-20261215T000000-{ROW}.md" in _closed(env)
 
 
 def _denied(rule_path: str, path: str) -> bool:
