@@ -390,7 +390,10 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   (three hours from opening) ends the row and pages if it never finishes.
 
 Piece 0, the $0 test that can kill it, runs on the workspace over the kept cases:
-`cd ~/dev/ss-console/operator && PYTHONPATH=.:runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.handover_score ~/cases --read`.
+`cd ~/dev/ss-console/operator && PYTHONPATH=.:runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.handover_score ~/cases`.
+The second reader's verdict on each candidate is done by hand on the subscription (a hand-work session) and
+saved beside it as `check-<name>.json`. `--read` runs that read on the walled agent, which on the firm's
+workspace bills the firm's own key, so there it is refused (`workrunner_adapters/paid_guard.py`).
 It reads `~/cases` as ops-case-save keeps it (`<lane>/<job>/miss.json`, the document kind from `miss.json`,
 the seat's class read as the pack's kind by `seat_job.KIND_OF`);
 each case scores from `request.txt`, `prior.docx`, `final.docx`, `wrong*.docx` and `label-<wrong>.json`
@@ -439,7 +442,8 @@ restart, never by a release.
   `workrunner_adapters/stub_worker.py`): no paid call of any kind, each agent session, model call and batch
   round answered from the job's saved answers in `~/workrunner/<job_id>` (or `--answers-from <job home>`),
   else with an empty reply the step's own checks judge. `--worker subscription` and `--worker walled` are
-  refused on a workspace whose agent runs on the firm's metered key.
+  refused wherever a model run bills the firm's own key, as on every client workspace
+  (`workrunner_adapters/paid_guard.py`); the $0 ways are the stub worker or hand work on the subscription.
 - **Filing a dry run for real** (`--finish-from <dry out>`) is only for a job that was waiting when its dry run
   read it. Every dry manifest records `waiting_at_dry`, which is false when the envelope came from a job dir's
   copy (a job the seat already claimed), and finish-from refuses such a manifest (`finish_not_waiting_at_dry`)
