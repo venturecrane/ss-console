@@ -27,6 +27,7 @@ _OP = Path(__file__).resolve().parents[2]
 _PROVISION = _OP / "bin" / "provision-customer.sh"
 _STAGE_SMOKEBALL = _OP / "bin" / "lib" / "stage-smokeball.sh"
 _STAGE_WEB = _OP / "bin" / "lib" / "stage-web-connectors.sh"
+_STAGE_MODEL_KEY = _OP / "bin" / "lib" / "stage-model-key.sh"
 
 # Secrets a reader can see are unambiguously a customer's own credential — the
 # set that MUST classify as customer or the keyless/staging isolation leaks.
@@ -55,7 +56,9 @@ def _staged_secret_names() -> set[str]:
     are intentionally out of this static parse."""
     # The Smokeball staging block is a sourced library since ss#2425; it stages
     # names in the same shell, so it is part of the surface this parse must see.
-    text = "\n".join(p.read_text(encoding="utf-8") for p in (_PROVISION, _STAGE_SMOKEBALL, _STAGE_WEB))
+    text = "\n".join(
+        p.read_text(encoding="utf-8") for p in (_PROVISION, _STAGE_SMOKEBALL, _STAGE_WEB, _STAGE_MODEL_KEY)
+    )
     names: set[str] = set()
     for m in re.finditer(r"\bstage_secret_from_env\s+([A-Z_][A-Z0-9_]*)", text):
         names.add(m.group(1))
