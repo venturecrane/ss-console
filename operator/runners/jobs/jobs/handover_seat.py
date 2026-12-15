@@ -17,7 +17,8 @@ layout). Each subcommand is one broker verb of
 * ``row``: the open hand-over row the workspace works from (``handover_row``);
 * ``mail``: the request email and its thread up to the claim, read by id from the Operator's mailbox
   (``handover_mail``); text, for the workspace's job home only;
-* ``deliver``: ``{"owed_id", "form", "files", "answer"}``: first every named file read back by id on the row's
+* ``deliver``: ``{"owed_id", "form", "files", "answer", "chronology"?}`` (a chronology's covered set and pages
+  read, which debit the page allowance): first every named file read back by id on the row's
   matter and its sha256 confirmed (:func:`unproven`: a file not there at that sha ends the row could-not,
   paged, and nothing is recorded or replied), then the delivery recorded and the row closed
   (``handover_deliver``), then the Operator's one reply sent in code by the broker itself
@@ -98,7 +99,7 @@ def _deliver(
     why = unproven(request, args, sha_of)
     if why:
         return {"ok": False, "error": why}
-    keys = ("owed_id", "form", "files", "answer")
+    keys = ("owed_id", "form", "files", "answer", "chronology")  # a chronology: its debit (handover_return)
     got = request({"action": "handover_deliver", **{k: args.get(k) for k in keys}})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}

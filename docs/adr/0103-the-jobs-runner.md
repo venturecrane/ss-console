@@ -17,6 +17,7 @@ enforced_by:
 # ADR 0103: The jobs runner
 
 - **Status:** Accepted (2026-11-04)
+- **Superseded in part, for new work only, by [ADR 0108](./0108-the-work-runner.md):** decisions 1 and 2.
 - **Decider:** Captain (the ask: the runner is named for what it is, and designed as a job runner in general, not for the job it was first built to run); mechanism by the agent
 - **Amends:** ADR 0100 (the jobs bundle's layout and the installer's rule), ADR 0024 item 5 (the quiesce file's run dir, `/run/smd-jobs/quiesce` from R2), ADR 0102 amendment 4 (the page index's path, `/opt/data/jobs/page-index` from R2)
 

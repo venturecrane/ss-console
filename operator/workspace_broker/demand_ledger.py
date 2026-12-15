@@ -334,7 +334,8 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                     raise SubmitRefused(
                         f"this cycle's demand allowance is spent ({used} of {allowance} in {window.label})"
                     )
-            job_intake.at_create(conn)  # every check passed: a firm's request goes to the workspace here
+            # Every check passed: a firm's request goes to the workspace here, with the matter id its check took.
+            job_intake.at_create(conn, {"matter_id": env["matter"]["id"]})
             conn.execute(
                 "INSERT INTO demand_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
                 "file_to_matter_id, requester, request_ref, envelope_digest, supersedes) "

@@ -27,7 +27,10 @@ def test_a_staged_row_keeps_its_owner_and_its_deadline_moves_to_the_staged_one(d
     assert got["staged"] is True and after["staged_at"] and after["taker"] == handover.TAKER_WORKSPACE
     assert after["closed_at"] is None
     moved = _ts(after["deadline_at"]) - _ts(after["staged_at"])
-    assert moved == handover.STAGED_DEADLINE and _ts(after["deadline_at"]) > _ts(before["deadline_at"])
+    # The two stamps are written separately, so they may differ by a few milliseconds.
+    assert abs(moved - handover.STAGED_DEADLINE) < timedelta(seconds=1) and _ts(after["deadline_at"]) > _ts(
+        before["deadline_at"]
+    )
     # Staged once: a second mark changes nothing.
     assert handover_return.stage(path, owed)["staged"] is False and _row(path, owed) == after
 

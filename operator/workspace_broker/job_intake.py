@@ -9,8 +9,9 @@ hand-over row for the firm's workspace instead (kind :data:`handover.KIND_JOB_RE
 :data:`handover.REQUEST`). A refusal, an ``underway`` or a change kept waiting is the lane's own answer,
 unchanged, and opens no row (bug review of PR #4664, 2026-12-15: the row had opened before those checks). The workspace
 takes the row from there: the work runner claims it and leaves one task for the workspace's monitor agent
-(ops-machine/bin/ops-monitor), which does the work by judgment. A second email on the same request opens its
-own row; the agent sees both.
+(ops-machine/bin/ops-monitor), which does the work by judgment. A second email asking for the same work (the
+same lane, matter and class, in the same thread) while that row is open and not yet claimed is added to it
+(:func:`attach`); otherwise it opens its own row.
 
 ONE SWITCH, per seat: ``request`` in ``handover_reasons`` in the seat's root-owned lane-proofs.yaml
 (:func:`handover.switched_on`, the switch every hand-over reason has). Off, absent or unreadable: today's
@@ -32,6 +33,7 @@ from __future__ import annotations
 
 import contextvars
 import functools
+import json
 import logging
 import re
 import sqlite3
@@ -62,17 +64,34 @@ _HANDING: contextvars.ContextVar[bool] = contextvars.ContextVar("job_intake_hand
 
 
 class Handed(Exception):
-    """A lane's ledger reached its job's write with every check passed: the request goes to the workspace."""
+    """A lane's ledger reached its job's write with every check passed: the request goes to the workspace.
+    ``found``: what the lane's own request parsing settled that the row keeps (a revision's ``revise_of``, the
+    delivered job its routing found), ids only."""
+
+    def __init__(self, found: dict[str, str] | None = None) -> None:
+        super().__init__("handed")
+        self.found = dict(found or {})
 
 
-def at_create(conn: sqlite3.Connection | None = None) -> None:
+#: What a lane may hand on with :class:`Handed`, each with the shape it must have: a revision's ``revise_of``
+#: (a job id), and ``matter_id``, the matter id the lane's own envelope check accepted (the row keeps it as its
+#: matter's id, so the workspace never reads a checked request as having no matter).
+FOUND_KEYS = {
+    "revise_of": re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$"),
+    "matter_id": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"),
+}
+
+
+def at_create(conn: sqlite3.Connection | None = None, found: dict[str, Any] | None = None) -> None:
     """Called by each request lane's ledger at the one point it writes its job. Under a gateway's submit with
-    ``request`` on, the write is rolled back and :class:`Handed` raised; anywhere else, nothing."""
+    ``request`` on, the write is rolled back and :class:`Handed` raised, carrying ``found`` (a revision's
+    ``revise_of``); anywhere else, nothing."""
     if not _HANDING.get():
         return
     if conn is not None:
         conn.rollback()
-    raise Handed()
+    kept = {k: str(v) for k, v in (found or {}).items() if k in FOUND_KEYS and FOUND_KEYS[k].match(str(v or ""))}
+    raise Handed(kept)
 
 
 #: Where each lane's tool writes the request email's RFC id, who asked, and the matter, in the order read. The
@@ -128,20 +147,28 @@ def _passes(broker: BrokerContext, action: str, request: dict[str, Any], peer_pi
     return bool(smd_owed._MESSAGE_ID.match(asked(envelope).ref)) and handover.REQUEST in handover.switched_on()
 
 
-def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[str, Any] | None:
+def hand(
+    broker: BrokerContext, action: str, request: dict[str, Any], found: dict[str, str] | None = None
+) -> dict[str, Any] | None:
     """The hand-over row opened for a submit :func:`_passes` let through, its lane having passed every check:
-    the answer, or None (not opened)."""
+    the answer, or None (not opened). ``found``: what the lane's routing settled (``Handed.found``)."""
     lane, got = LANES[action], asked(request["envelope"])
     ref = got.ref
     detail = f"a firm person's {lane} request, passed to the workspace at intake"
     # What the workspace reads back with the row (handover_return.row): the lane (its kind and cap there), the
     # matter the turn named (its id and number, or only its number, as the records tool gives it), and
     # the request's words should the mailbox not give them.
-    kept: dict[str, Any] = {"lane": lane}
-    if got.matter_id or got.matter_number:
-        kept["matter"] = {"id": got.matter_id, "number": got.matter_number}
+    found = dict(found or {})
+    checked_id = found.pop("matter_id", "")
+    kept: dict[str, Any] = {"lane": lane, **found}
+    mid = got.matter_id or checked_id
+    if mid or got.matter_number:
+        kept["matter"] = {"id": mid, "number": got.matter_number}
     if got.words.strip():
         kept["request_text"] = got.words
+    if attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
+        logger.info("job_intake: %s for %s added to the open row on its matter", lane, ref[-16:])
+        return {"ok": True, "accepted": False, "code": CODE, "handed_to_workspace": True, "smd_told": False}
     opened = smd_owed.record(
         broker.audit_db_path,
         None,
@@ -160,6 +187,96 @@ def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[st
     return {"ok": True, "accepted": False, "code": CODE, "handed_to_workspace": True, "smd_told": False}
 
 
+#: Where a second email on an open request is kept on that row's envelope: its RFC id and words, in order.
+ALSO = "also"
+
+
+Threads = Callable[[str], "frozenset[str]"]
+
+
+def _threads(broker: BrokerContext) -> Threads | None:
+    """The mailbox's "which thread is this email in" (msgraph_lookup ``conversation_ids``), or None without one."""
+    ops = getattr(broker, "msgraph", None)
+    if ops is None:
+        return None
+    from . import msgraph_lookup
+
+    return lambda ref: msgraph_lookup.conversation_ids(ops, ref)
+
+
+def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], threads: Threads | None) -> bool:
+    """A second email asking for the same work, added to the first's row (its envelope's :data:`ALSO`) so one job
+    does the request and one reply answers it. Only while that row is open, the workspace's and NOT YET CLAIMED
+    (a claimed row's work has begun from what it read, and an email added since would never be read), only for
+    the same lane, matter and document class, and only in the same email thread (``threads``: the row's
+    ``conversation_id``, else its email's, against this email's). True when added; False opens its own row as
+    before (no such row, no thread to compare, or the mailbox could not say)."""
+    matter = str((kept.get("matter") or {}).get("id") or "") or got.matter_number
+    if not db_path or not matter or threads is None:
+        return False
+    try:
+        conn = smd_owed._connect(db_path)
+        try:
+            rows = conn.execute(
+                "SELECT id, request_ref, envelope_json, conversation_id FROM smd_owed WHERE reason = ? AND taker = ? "
+                "AND closed_at IS NULL AND claimed_at = '' AND kind = ? AND document_class = ? ORDER BY created_at",
+                (handover.REQUEST, handover.TAKER_WORKSPACE, handover.KIND_JOB_REQUEST, got.document_class),
+            ).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+    mine: frozenset[str] | None = None
+    for r in rows:
+        env = _json(r["envelope_json"])
+        m = env.get("matter")
+        if env.get("lane") != lane or not (
+            isinstance(m, dict) and matter in (str(m.get("id") or ""), str(m.get("number") or ""))
+        ):
+            continue
+        if r["request_ref"] == got.ref or any(a.get("request_ref") == got.ref for a in env.get(ALSO) or []):
+            return True  # the same email again: already on the row
+        try:
+            mine = threads(got.ref) if mine is None else mine
+            theirs = frozenset({r["conversation_id"]}) if r["conversation_id"] else threads(r["request_ref"])
+        except Exception:  # noqa: BLE001 - the mailbox could not say (any error): its own row, as before
+            return False
+        if mine and mine & theirs and _add(db_path, r["id"], got, kept):
+            return True
+    return False
+
+
+def _json(raw: Any) -> dict[str, Any]:
+    try:
+        found = json.loads(raw or "{}")
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _add(db_path: str, owed_id: str, got: Asked, kept: dict[str, Any]) -> bool:
+    """The email added to the row's envelope, only if the row is still open and unclaimed when written."""
+    conn = smd_owed._connect(db_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT envelope_json FROM smd_owed WHERE id = ? AND closed_at IS NULL AND claimed_at = ''", (owed_id,)
+        ).fetchone()
+        if row is None:
+            conn.rollback()
+            return False
+        env = _json(row["envelope_json"])
+        env[ALSO] = [*(env.get(ALSO) or []), {"request_ref": got.ref, "request_text": kept.get("request_text", "")}]
+        conn.execute("UPDATE smd_owed SET envelope_json = ? WHERE id = ?", (json.dumps(env, sort_keys=True), owed_id))
+        conn.commit()
+        return True
+    except sqlite3.Error:
+        conn.rollback()
+        return False
+    finally:
+        conn.close()
+
+
 def straight_to_workspace(handler: Handler) -> Handler:
     """``handler`` with a gateway's job submit passed to the workspace at its job's write (see the module)."""
 
@@ -169,13 +286,14 @@ def straight_to_workspace(handler: Handler) -> Handler:
     ) -> dict[str, Any]:
         if _passes(broker, action, request, peer_pid):
             token = _HANDING.set(True)
+            found: dict[str, str] = {}
             try:
                 return handler(broker, action, request, peer_pid, peer_uid)  # a refusal or underway: the lane's
-            except Handed:
-                pass
+            except Handed as handed:
+                found = handed.found
             finally:
                 _HANDING.reset(token)
-            out = hand(broker, action, request)
+            out = hand(broker, action, request, found)
             if out is not None:
                 return out
         # Not passed on, or the row could not be opened: today's path, so a request is never dropped.
@@ -184,4 +302,4 @@ def straight_to_workspace(handler: Handler) -> Handler:
     return wrapped
 
 
-__all__ = ["CODE", "LANES", "Asked", "Handed", "asked", "at_create", "hand", "straight_to_workspace"]
+__all__ = ["ALSO", "CODE", "LANES", "Asked", "Handed", "asked", "at_create", "attach", "hand", "straight_to_workspace"]

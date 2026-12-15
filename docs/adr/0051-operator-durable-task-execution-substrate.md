@@ -10,6 +10,8 @@ related-adr: 0050-operator-task-execution-framework.md, 0037-operator-thesis.md,
 
 **Status:** Accepted (Captain decision, 2026-06-18; plan rev. 2, hardened against three critique rounds + a source-level Phase-0 verification). This ADR is the **decision record**; the full design (decisions, lifecycle, file map, verification) lives in [`docs/design/operator/durable-task-execution-substrate.md`](../design/operator/durable-task-execution-substrate.md). **Amended 2026-06-23** — B1 acceptance is re-pointed to a synthetic `_reference` duration job; see § Amendment.
 
+**Superseded in part by [ADR 0108](./0108-the-work-runner.md):** tenets 1, 2, 3 and 7.
+
 ## Amendment (2026-06-23) — B1 is accepted against a synthetic reference job, not "multi-document review"
 
 Per the [ADR 0050 amendment of 2026-06-23](./0050-operator-task-execution-framework.md), a rail is proven by a synthetic `_reference` exerciser, not by its first real job — the same over-fit correction [ADR 0053](./0053-author-built-mcp-connectors-per-customer-installed.md) made for connectors. This ADR named its proof as a specific application ("Proof is a long **Class-D** job (multi-document review)", Consequences below). That is re-pointed:

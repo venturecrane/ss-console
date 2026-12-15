@@ -2,8 +2,10 @@
 ``handover``, after a person has checked the staged result.
 
 1. Refused, touching nothing, while the work runner's claim on the row is open, or when the staged outputs are
-   not the bytes the run left (finish_from ``check_outputs``), or the row is no longer open and the workspace's,
-   or names another matter.
+   not the bytes the run left (finish_from ``check_outputs``), or, for a firm's job request, code's check
+   (``check.json``) did not pass exactly those files, or the row is no longer open and the workspace's, or names another matter, or a
+   delivered file a new version replaces changed since (``before_filing``: no finish is begun, so the worker
+   can be sent back).
 2. THE REPLY NAMES ONLY WHAT IS PROVEN. Before anything is filed, every document the record names must be either
    a filing the manifest holds (filed now, below) or already on the matter at that sha256 (read back by id, now).
    A held filing the record does not name, or a named document that is neither, is refused and the row ends
@@ -20,8 +22,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -43,21 +48,16 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     sent = home / FINISH_HOME / SENT
     if sent.exists():  # filed and asked before: only the reply is left to ask for, with the same record
         return _deliver(seat, home, owed_id, out, json.loads(sent.read_text(encoding="utf-8")))
-    m = finish_from.check_outputs(owed_id, out)
+    with _stage_lock(home) as held:
+        if not held:
+            return "finish_stage_running"  # a stage of this row is writing its result: never read half of it
+        m = finish_from.check_outputs(owed_id, out)
+        begun = m if isinstance(m, str) else _begin(seat, home, owed_id, out, m)
     if isinstance(m, str):
         return m
-    row = seat("handover_row", {"owed_id": owed_id})
-    if not row.get("ok"):
-        return f"handover_row_{row.get('error') or 'unread'}"  # delivered another way, or no longer ours
-    if str(row["row"].get("matter_id") or "") != str(m["matter_id"]):
-        return "finish_other_matter"
-    record = json.loads((out / "record.json").read_text(encoding="utf-8"))
-    unproven = _unproven(seat, record, m)
-    if unproven:
-        got = seat("handover_end", {"owed_id": owed_id, "code": "work_not_finished"})
-        return f"finish_refused:{unproven}" + ("" if got.get("ok") else ":not_paged")
-    first = next((str(f["folder_id"]) for f in m["filings"] if f.get("folder_id")), "")
-    (home / FINISH_HOME).mkdir(parents=True, exist_ok=True)
+    if isinstance(begun, str):
+        return begun
+    record, first = begun
     receipts = finish_from.file_all(
         seat, home / FINISH_HOME, out, m, lambda f: str(f.get("folder_name") or ""), first_folder=first
     )
@@ -70,6 +70,70 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     ]
     write_whole(sent, json.dumps(record, indent=1, sort_keys=True))
     return _deliver(seat, home, owed_id, out, record)
+
+
+#: The lock a stage holds across writing its result (handover_from_worker ``stage_result``) and the finish holds
+#: from reading the row and check.json through making finish/, so the two never interleave.
+STAGE_LOCK = ".stage.lock"
+
+
+@contextlib.contextmanager
+def _stage_lock(home: Path) -> Iterator[bool]:
+    """The row's stage lock, taken without waiting; yields whether it was taken."""
+    home.mkdir(parents=True, exist_ok=True)
+    with open(home / STAGE_LOCK, "a+") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def _begin(seat: SeatCall, home: Path, owed_id: str, out: Path, m: dict[str, Any]) -> tuple[dict[str, Any], str] | str:
+    """Under the stage lock: the row and code's check read, nothing stopping the first filing, and finish/ made;
+    (the record, the first folder), or the ending code."""
+    row = seat("handover_row", {"owed_id": owed_id})
+    if not row.get("ok"):
+        return f"handover_row_{row.get('error') or 'unread'}"  # delivered another way, or no longer ours
+    if row["row"].get("reason") == REQUEST and not checked(home, m):
+        return "finish_not_checked"  # code's check did not pass these very files: nothing is filed
+    if str(row["row"].get("matter_id") or "") != str(m["matter_id"]):
+        return "finish_other_matter"
+    record = json.loads((out / "record.json").read_text(encoding="utf-8"))
+    unproven = _unproven(seat, record, m)
+    if unproven:
+        got = seat("handover_end", {"owed_id": owed_id, "code": "work_not_finished"})
+        return f"finish_refused:{unproven}" + ("" if got.get("ok") else ":not_paged")
+    first = next((str(f["folder_id"]) for f in m["filings"] if f.get("folder_id")), "")
+    # The finish's folder is made only once nothing stops the first filing: a refusal here (a delivered file the
+    # firm changed since) leaves no finish begun, so the worker can be sent back and its result staged again.
+    before = finish_from.before_filing(seat, home / FINISH_HOME, m)
+    if before:
+        return before
+    (home / FINISH_HOME).mkdir(parents=True, exist_ok=True)
+    return record, first
+
+
+#: The reason of a firm's job request (workspace_broker/handover.py ``REQUEST``): the four-step route, whose
+#: result code checks before it is staged. The other reasons stage through handover_staged.stage, unchecked.
+REQUEST = "request"
+#: What code's check of the staged result wrote (workrunner_adapters/result_check.py): ``ok`` and the sorted
+#: sha256s of the files it checked.
+CHECK_JSON = "check.json"
+
+
+def checked(home: Path, m: dict[str, Any]) -> bool:
+    """Whether code's check passed and names exactly the files staged for filing (their sha256s)."""
+    try:
+        got = json.loads((home / CHECK_JSON).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    staged = sorted(str(f["sha256"]) for f in m["filings"])
+    return isinstance(got, dict) and got.get("ok") is True and sorted(map(str, got.get("sha256") or [])) == staged
 
 
 def _unproven(seat: SeatCall, record: dict[str, Any], m: dict[str, Any]) -> str:
@@ -99,4 +163,4 @@ def _deliver(seat: SeatCall, home: Path, owed_id: str, out: Path, record: dict[s
     return "delivered" if got.get("reply") == "sent" else "already_delivered"
 
 
-__all__ = ["REPLY_WENT", "finish_handover"]
+__all__ = ["CHECK_JSON", "STAGE_LOCK", "REPLY_WENT", "checked", "finish_handover"]
