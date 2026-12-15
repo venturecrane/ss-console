@@ -43,7 +43,7 @@ def _monitor(
     _exe(fake / "curl", f'#!/bin/sh\necho "$@" >> {tmp_path}/pages\n')
     _exe(fake / "ops-job", f'#!/bin/sh\necho "$@" >> {tmp_path}/jobs\nexec "$@"\n')
     claude = f'#!/bin/sh\necho "$@" >> {tmp_path}/agents\n{agent}\n'
-    claude += '[ -n "${FAKE_SILENT:-}" ] || echo "{\\"total_cost_usd\\": ${FAKE_COST:-0}}"\n'
+    claude += '[ -n "${FAKE_SILENT:-}" ] || echo "{\\"total_cost_usd\\": ${FAKE_COST:-0}, \\"session_id\\": \\"${FAKE_SESSION:-}\\"}"\n'
     _exe(fake / "claude", claude)
     # The adapters, as code runs them: each call logged, each answer set by the test.
     py = f'#!/bin/sh\necho "$@" >> {tmp_path}/py\ncase "$2" in\n'
@@ -757,3 +757,24 @@ def test_a_re_prepare_still_running_next_tick_holds_the_row(tmp_path: Path) -> N
     assert _lines(tmp_path / "pages") == [] and _lines(tmp_path / "agents") == []
     assert (home / "state" / "monitor" / f"preparing-{ROW}").exists()
     _prepared(env)
+
+
+def test_a_worker_leaves_a_read_only_copy_of_its_transcript_it_may_not_touch(tmp_path: Path) -> None:
+    """FALSIFIER: keep no copy and the check cannot see which page images the worker looked at; drop a deny and
+    the worker can delete the copy, or the transcript it was made from."""
+    env = dict(_monitor(tmp_path), FAKE_SESSION="session-1")
+    task = _worker_row(env, "20.00")
+    source = Path(env["HOME"]) / ".claude" / "projects" / "-home-ops" / "session-1.jsonl"
+    source.parent.mkdir(parents=True)
+    source.write_text('{"type": "user"}\n')
+    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
+    copy = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs" / "transcript-1.jsonl"
+    assert copy.read_text() == source.read_text()
+    assert copy.stat().st_mode & 0o222 == 0
+    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")  # no session found: no copy, and no failure
+    deny = json.loads((FINISHER / "worker-settings.json").read_text())["permissions"]["deny"]
+    for tool in ("Edit", "Write"):
+        assert f"{tool}(~/workrunner/*/worker-runs/**)" in deny and f"{tool}(~/.claude/projects/**)" in deny
+    bash = [r[len("Bash(") : -1] for r in deny if r.startswith("Bash(")]
+    for cmd in (f"rm -f ~/workrunner/{ROW}/worker-runs/transcript-1.jsonl", "rm ~/.claude/projects/-home-ops/s.jsonl"):
+        assert any(fnmatch.fnmatchcase(cmd, b) for b in bash), cmd
