@@ -40,11 +40,18 @@ def _para(text: str, p_pr: str) -> str:
     return f'<w:p>{p_pr}<w:r><w:t xml:space="preserve">{text}</w:t></w:r></w:p>'
 
 
-def _box(count: int, pitch_twips: int, rel: str = "margin", off_emu: int = 0) -> str:
-    """A header text box of the numbers 1 to ``count``, one a paragraph, each exact at ``pitch_twips``."""
+def _box(
+    count: int, pitch_twips: int, rel: str = "margin", off_emu: int = 0, rule: str = "exact", first: int = 0
+) -> str:
+    """A header text box of the numbers 1 to ``count``, one a paragraph, each at ``pitch_twips`` by ``rule``
+    (the first at ``first`` exact, when given)."""
+
+    def spacing(n: int) -> str:
+        line, how = (first, "exact") if n == 1 and first else (pitch_twips, rule)
+        return f'<w:spacing w:before="0" w:after="0" w:line="{line}" w:lineRule="{how}"/>'
+
     numbers = "".join(
-        f'<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="{pitch_twips}" w:lineRule="exact"/>'
-        f'<w:jc w:val="right"/></w:pPr><w:r><w:t>{n}</w:t></w:r></w:p>'
+        f'<w:p><w:pPr>{spacing(n)}<w:jc w:val="right"/></w:pPr><w:r><w:t>{n}</w:t></w:r></w:p>'
         for n in range(1, count + 1)
     )
     return (
@@ -65,8 +72,26 @@ def _sect(margins: dict[str, int], line_numbers: bool = False) -> str:
     return f'<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar {mar}/>{ln}</w:sectPr>'
 
 
-def _docx(body_ppr: str, margins: dict[str, int], header: str | None, line_numbers: bool = False) -> bytes:
-    body = _para("SPECIAL INTERROGATORY NO. 1:", body_ppr) + "".join(
+def _styles(defaults: str = "", normal: str = "") -> str:
+    """A styles part: the document defaults' and the Normal style's paragraph spacing, when given."""
+    out = f"<w:docDefaults><w:pPrDefault><w:pPr>{defaults}</w:pPr></w:pPrDefault></w:docDefaults>" if defaults else ""
+    if normal:
+        out += (
+            '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>'
+            f"<w:pPr>{normal}</w:pPr></w:style>"
+        )
+    return out
+
+
+def _docx(
+    body_ppr: str,
+    margins: dict[str, int],
+    header: str | None,
+    line_numbers: bool = False,
+    styles: str = "",
+    first_ppr: str | None = None,
+) -> bytes:
+    body = _para("SPECIAL INTERROGATORY NO. 1:", body_ppr if first_ppr is None else first_ppr) + "".join(
         _para(f"State each fact about event {i}.", body_ppr) for i in range(1, 9)
     )
     body += _para("An indented quotation set single spaced.", SINGLE_AUTO if body_ppr == DOUBLE_AUTO else EXACT_12)
@@ -78,7 +103,7 @@ def _docx(body_ppr: str, margins: dict[str, int], header: str | None, line_numbe
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", '<?xml version="1.0"?><Types xmlns="x"/>')
         z.writestr("word/document.xml", xml)
-        z.writestr("word/styles.xml", f'<?xml version="1.0" encoding="UTF-8"?><w:styles {NS}/>')
+        z.writestr("word/styles.xml", f'<?xml version="1.0" encoding="UTF-8"?><w:styles {NS}>{styles}</w:styles>')
         if header is not None:
             z.writestr("word/header1.xml", f'<?xml version="1.0" encoding="UTF-8"?><w:hdr {NS}>{header}</w:hdr>')
     return out.getvalue()
@@ -88,6 +113,76 @@ def _docx(body_ppr: str, margins: dict[str, int], header: str | None, line_numbe
 FIRM = _docx(EXACT_24, FIRM_MARGINS, _box(28, 480))
 #: The old frame as served: double auto body beside 28 numbers at exact 24 point, the old fixed margins.
 OLD = _docx(DOUBLE_AUTO, OLD_MARGINS, _box(28, 480))
+
+
+def _spacing(line: int, rule: str) -> str:
+    return f'<w:spacing w:line="{line}" w:lineRule="{rule}"/>'
+
+
+#: The two papers as measured on 2026-12-14, in numbers only. The frame: body inheriting Normal at 480 auto,
+#: document defaults 276 auto, the header's numbers 455 exact then 480 auto, margins top 720, bottom 994, header
+#: 720, footer 432. The firm's finished pleadings: body 480 exact, defaults 240 exact, numbers 480 exact, margins
+#: top 1440, bottom 720, header 720, footer 180, the first body paragraph 200 before (its box offset with it).
+MEASURED_FRAME = _docx(
+    "",
+    dict(top=720, bottom=994, left=1440, right=720, header=720, footer=432),
+    _box(28, 480, rule="auto", first=455),
+    styles=_styles(_spacing(276, "auto"), _spacing(480, "auto")),
+)
+MEASURED_FIRM = _docx(
+    EXACT_24,
+    dict(top=1440, bottom=720, left=1440, right=720, header=720, footer=180),
+    _box(28, 480, off_emu=200 * 635),
+    styles=_styles(_spacing(240, "exact")),
+    first_ppr='<w:pPr><w:spacing w:before="200" w:after="0" w:line="480" w:lineRule="exact"/></w:pPr>',
+)
+
+
+def _numbers(data: bytes) -> set[tuple[str, str]]:
+    f = pleading_grid._open(data)
+    assert f is not None
+    return {
+        (fc.layout_of(p, f.styles)["line"], fc.layout_of(p, f.styles)["lineRule"])
+        for name, root in f.roots.items()
+        if name != pleading_grid.DOC
+        for box in pleading_grid._boxes(root)
+        for p in box.paras
+    }
+
+
+def test_the_measured_frame_is_laid_on_the_measured_firm_grid() -> None:
+    """The case as measured: the frame's numbers at 455 exact then 480 auto, its body inheriting 480 auto, its
+    margins not the firm's. Laid on the grid of the firm's own pleadings, every line and number is 480 exact."""
+    grid = pleading_grid.grid_of(MEASURED_FIRM)
+    assert grid is not None and (grid.pitch, grid.lines) == (480, 28)
+    assert dict(grid.margins) == dict(top=1440, bottom=720, left=1440, right=720, header=720, footer=180)
+    assert pleading_grid.check(MEASURED_FIRM, grid) == []  # the firm's own paper passes its own check
+    fails = pleading_grid.check(MEASURED_FRAME, grid)
+    assert any("margin numbers are not at exactly 24 point" in f for f in fails), fails
+    assert any("line pitch" in f for f in fails) and any("margins" in f for f in fails), fails
+    laid = pleading_grid.lay(MEASURED_FRAME, grid)
+    assert pleading_grid.check(laid, grid) == []
+    # The inherited 480 auto body is now 480 exact; the frame's single spaced quotation stays at half the pitch.
+    assert _numbers(laid) == {("480", "exact")} and _body_spacing(laid) == {("480", "exact"), ("240", "exact")}
+
+
+def test_the_law_pack_writer_with_the_firms_styles_still_lays_the_frames_numbers_and_margins() -> None:
+    """The law pack's writer brings the firm's styles across, so the body follows the firm's; before this fix it
+    left the frame's numbers and margins as they were. Through the one writer every first draft passes, the
+    measured frame comes out on the firm's grid, and the check before filing finds nothing of it."""
+    refs = reference.References([MEASURED_FIRM], held=True)
+    kept: dict[str, bytes] = {}
+
+    def keep(name: str, data: bytes) -> dict[str, str]:
+        kept[name] = data
+        return {"kept": name}
+
+    format_apply.documents([{"name": "set.docx"}], lambda d: MEASURED_FRAME, keep, refs, 10**8)
+    laid = kept["set.docx"]
+    assert pleading_grid.check(laid, pleading_grid.grid_of(MEASURED_FIRM)) == []
+    assert _numbers(laid) == {("480", "exact")}
+    found = reference.findings([{"name": "set.docx"}], lambda d: laid, refs)
+    assert not [f for f in found if "Pleading paper" in str(f.get("say"))]
 
 
 def _body_spacing(data: bytes) -> set[tuple[str, str]]:
@@ -220,3 +315,12 @@ def test_every_document_kind_declares_the_grid_hold(name: str) -> None:
     if "format_differs" in (toml.get("stops") or {}):
         assert pleading_grid.UNKNOWN in toml["stops"], name
     assert job.SHARED_STOPS  # the job module imports the grid: one home for the code
+
+
+def test_the_library_step_holds_drawn_examples_that_give_no_grid_before_any_paid_run() -> None:
+    off_grid = _docx(DOUBLE_AUTO, FIRM_MARGINS, _box(28, 480))
+    assert pleading_grid.library_holds([off_grid]) == [
+        (pleading_grid.UNKNOWN, "no stocked example gives its pleading paper's exact line pitch, margins and numbers")
+    ]
+    assert pleading_grid.library_holds([off_grid, MEASURED_FIRM]) == []
+    assert pleading_grid.library_holds([_docx(DOUBLE_AUTO, OLD_MARGINS, None)]) == []  # plain paper: nothing to hold

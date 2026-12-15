@@ -66,7 +66,6 @@ from packs.law_ca.documents import (
     levers,
     models,
     planned,
-    pleading_grid,
     prepared,
     reference,
     second_look,
@@ -454,11 +453,11 @@ class Job:
         # kind of set is voted on the kinds its matter served, where the kind answers served papers.
         refs = format_check.references(_examples_dir(ctx, self.spec))
         firms = subkinds.firms(ctx, str(ctx.inputs().get("ask") or ""), refs, self.spec.answers_served)
-        for firm in firms:
-            if firm.unsettled:
-                return NeedHelp(format_check.UNSETTLED, tried=format_check.unsettled_why(firm)[:300])
-        if any(pleading_grid.drawn(e) for e in refs) and pleading_grid.firm_grid(refs) is None:
-            return NeedHelp(pleading_grid.UNKNOWN, tried="no stocked example gives the pleading paper's line grid")
+        # A role the examples split on, or pleading paper drawn with no grid any example gives (pleading_grid.py).
+        held = [(format_check.UNSETTLED, format_check.unsettled_why(f)) for f in firms if f.unsettled]
+        held += format_apply.pleading_grid.library_holds(refs)
+        if held:
+            return NeedHelp(held[0][0], tried=held[0][1][:300])
         decided = sorted({d for f in firms for d in f.decided})
         return Done({"base": base, "examples": examples, **forms, **({"format_decided": decided} if decided else {})})
 
@@ -572,9 +571,6 @@ class Job:
         # formatting is code's (format_apply.py), never the drafter's to copy.
         refs = self._references(ctx)  # the one answer the writer and both checks take (reference.py)
         docs = format_apply.documents(docs, lambda d: _readable(ctx, d), ctx.keep, refs, MAX_KEPT_BYTES)
-        words = [_readable(ctx, d) for d in docs if str(d.get("name", "")).lower().endswith(".docx")]
-        if any(pleading_grid.unknown(b, refs.of(b).examples) for b in words):  # on pleading paper: never a guessed grid
-            return NeedHelp(pleading_grid.UNKNOWN, tried="a document on pleading paper with no grid of the firm's")
         out = {"result": result, "documents": docs, "usage_micros": reply.get("usage_micros", 0)}
         if prep is not None:
             out["prepared"] = prep  # every later run of the job reads this set, never the matter again
