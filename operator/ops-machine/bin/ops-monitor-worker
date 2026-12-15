@@ -1,16 +1,25 @@
 #!/bin/bash
-# ops-monitor-worker <claimed task file>: the monitor agent's one way to start a worker on a task it claimed
-# (~/inbox/task-monitor-<stamp>-<row>.md). The worker is `claude -p --max-budget-usd <the kind's cap>` (the
-# row's ~/workrunner/<row>/cap_usd, which the work runner writes for every request row, from the kind's
-# kind.toml or else handover_job.DEFAULT_CAP_USD; with none it starts nothing), under ops-job, on the firm's key (no OPS_HAND_WORK), --permission-mode auto,
-# detached. Its brief is finisher/hand-work-brief.md; its outcome goes to ~/outbox/worker-<row>.md. Prints
-# WORKER <row> <pid> <outbox>. Never two on one row: a live worker's pid refuses a second.
+# ops-monitor-worker <claimed task file>: the one way to start a worker on a claimed task
+# (~/inbox/task-monitor-<stamp>-<row>.md), used by the monitor agent and by bin/ops-monitor's own send-back. The
+# worker is `claude -p --max-budget-usd <its share of what is left of the request's cap>` (the row's
+# ~/workrunner/<row>/cap_usd, which the work runner writes for every request row, from the kind's kind.toml or else
+# handover_job.DEFAULT_CAP_USD; with none it starts nothing), under ops-job, on the firm's key (no OPS_HAND_WORK),
+# --permission-mode auto, detached. Its brief is finisher/hand-work-brief.md; its outcome goes to
+# ~/outbox/worker-<row>.md. Prints WORKER <row> <pid> <outbox>. Never two on one row: a live worker's pid refuses a
+# second.
 #
 # The worker runs on workspaces.json monitor.worker_model (--model), named and never defaulted: with none it starts
 # nothing (WORKER <row> no_model). It runs with finisher/worker-settings.json (--settings), which denies it any
 # read of a row's raw matter files (~/workrunner/<row>/inputs/matter/): it works from the row's prepared/ only.
-# Every spend on the row (each worker's run, and prepare's own prepare-<n>.json) is in worker-runs/ as one JSON
-# line with total_cost_usd, and all of it comes off the one cap.
+#
+# THE ONE CAP. Every spend on the row is in worker-runs/ as one JSON line with total_cost_usd (each worker's run,
+# prepare's own prepare-<n>.json, the monitor agent's share, monitor-<n>.json), and all of it comes off the cap, so
+# sending work back never adds to the limit. A worker's limit is kept as it starts (worker-<n>.given): a run that
+# left no JSON line (killed, or the Machine stopped under it) counts as having spent all it was given, since no
+# live worker is on the row by now (the pid check). Of what is left, a read allowance is set aside first for the
+# pages the worker asks for on demand (~/workrunner/<row>/read_allowance_usd: a fifth, at least $1; the read
+# command refuses past it), and the worker gets the rest. Every spend file is made exclusively, at the next free
+# number, so two writers never share one.
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 ST="$HOME/state/monitor"
@@ -24,20 +33,29 @@ model=$(jq -r --arg s "${OPS_SEAT_APP:-}" '[.workspaces[] | select(.seat_app == 
   "$REPO/operator/ops-machine/workspaces.json" 2>/dev/null)
 [ -n "$model" ] || { echo "WORKER $id no_model"; exit 1; }
 if kill -0 "$(cat "$ST/worker-$id.pid" 2>/dev/null)" 2>/dev/null; then echo "WORKER $id already_running"; exit 1; fi
-cap=$(tr -cd '0-9.' < "$HOME/workrunner/$id/cap_usd" 2>/dev/null)
+row="$HOME/workrunner/$id"
+cap=$(tr -cd '0-9.' < "$row/cap_usd" 2>/dev/null)
 [ -n "$cap" ] || { echo "WORKER $id no_cap"; exit 1; }
-# The cap is the request's, not one worker's: what earlier workers on this row reported spending (Claude Code's own
-# total_cost_usd, its JSON result) and what prepare spent reading the matter (prepare-<n>.json, the same field) is
-# taken off it, so sending work back never adds to the limit.
-runs="$HOME/workrunner/$id/worker-runs"; mkdir -p "$runs"
+runs="$row/worker-runs"; mkdir -p "$runs"
 spent=$({ cat "$runs"/*.json 2>/dev/null | grep '^{' || true; } | jq -s 'map(.total_cost_usd // 0) | add // 0') || { echo "WORKER $id spend_unread"; exit 1; }
+for g in "$runs"/*.given; do
+  [ -e "$g" ] || continue
+  grep -q '^{' "${g%.given}.json" 2>/dev/null && continue
+  given=$(tr -cd '0-9.' < "$g")
+  spent=$(awk -v s="$spent" -v g="${given:-0}" 'BEGIN { printf "%.4f", s + g }')
+done
 left=$(awk -v c="$cap" -v s="$spent" 'BEGIN { printf "%.2f", c - s }')
-awk -v l="$left" 'BEGIN { exit !(l >= 0.5) }' || { echo "WORKER $id cap_spent"; exit 1; }
+allowance=$(awk -v l="$left" 'BEGIN { a = l / 5; if (a < 1) a = 1; printf "%.2f", a }')
+budget=$(awk -v l="$left" -v a="$allowance" 'BEGIN { printf "%.2f", l - a }')
+awk -v b="$budget" 'BEGIN { exit !(b >= 0.5) }' || { echo "WORKER $id cap_spent"; exit 1; }
+n=1
+until (set -o noclobber; echo "$budget" > "$runs/worker-$n.given") 2>/dev/null; do n=$((n + 1)); done
+echo "$allowance" > "$row/read_allowance_usd"
 out="$HOME/outbox/worker-$id.md"
 nohup env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
   "You are a worker on one firm request. Read $REPO/operator/ops-machine/finisher/hand-work-brief.md, then your task, $task. Write your outcome to $out." \
   --model "$model" --settings "$REPO/operator/ops-machine/finisher/worker-settings.json" \
-  --max-budget-usd "$left" --permission-mode auto --output-format json \
-  > "$runs/$(date -u +%Y%m%dT%H%M%S).json" 2>> "$HOME/logs/monitor-worker-$id.log" < /dev/null &
+  --max-budget-usd "$budget" --permission-mode auto --output-format json \
+  > "$runs/worker-$n.json" 2>> "$HOME/logs/monitor-worker-$id.log" < /dev/null &
 echo $! > "$ST/worker-$id.pid"
 echo "WORKER $id $! $out"
