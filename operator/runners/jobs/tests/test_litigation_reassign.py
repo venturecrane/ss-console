@@ -54,8 +54,21 @@ def tid(n: int) -> str:
 CASE = "Matter/CaseDetails/StandardCaseDetails/CaseNumber"
 
 
+def eid(n: int) -> str:
+    return f"dddddddd-0000-4000-8000-{n:012d}"
+
+
+FUTURE, PAST = "2099-01-05T09:00:00", "2001-01-05T09:00:00"
+
+
+def event(n: int, matter: str | None, people: list[str], start: str = FUTURE, **more: Any) -> dict[str, Any]:
+    return {"id": eid(n), "matter": {"id": matter} if matter else None, "subject": f"Event {n}", "startTime": start,
+            "endTime": start[:11] + "10:00:00", "timeZone": "America/Los_Angeles", "type": "Normal",
+            "additionalData": {"source": f"x{n}"}, "attendees": [{"id": i} for i in people], **more}  # fmt: skip
+
+
 def world() -> dict[str, Any]:
-    """matters: id -> row, layouts, file names; tasks: id -> task."""
+    """matters: id -> row, layouts, file names; tasks: id -> task; events: id -> event."""
     m = {
         # Ed's litigation case, Pat assisting: moves. T1 the vendor moves; T2 it does not.
         mid(1): ({"id": mid(1), "number": "100001", "personResponsibleStaffId": ED1, "personAssistingStaffId": PAT},
@@ -81,7 +94,16 @@ def world() -> dict[str, Any]:
         tid(3): {"id": tid(3), "matter": {"id": mid(2)}, "subject": "Serve the summons", "assignees": [{"id": WEN}]},
         tid(4): {"id": tid(4), "matter": {"id": mid(3)}, "subject": "Not ours", "assignees": [{"id": PAT}]},
     }  # fmt: skip
-    return {"matters": m, "tasks": t}
+    e = {
+        eid(1): event(1, mid(1), [PAT]),  # on a moving case: moves
+        eid(2): event(2, mid(2), [OTHER, WEN, CHR]),  # several people, a moving case: Wendy -> Dana only
+        eid(3): event(3, mid(3), [PAT]),  # on a case outside the request
+        eid(4): event(4, None, [PAT, OTHER]),  # on no case (a staff meeting)
+        eid(5): event(5, mid(1), [PAT], start=PAST),  # past: the record, listed despite From
+        eid(6): event(6, mid(1), [OTHER]),  # names no FROM person
+        eid(7): event(7, mid(1), [PAT], isDeleted=True),  # a tombstone the listing returned anyway
+    }
+    return {"matters": m, "tasks": t, "events": e}
 
 
 class Vendor:
@@ -97,6 +119,7 @@ class Vendor:
         self.sent: dict[str, int] = {}
         self.writes: list[tuple[str, str, dict[str, Any]]] = []
         self.reads: dict[str, int] = {}
+        self.event_listings: list[dict[str, Any]] = []
 
     def _tick(self, key: str) -> None:
         self.reads[key] = self.reads.get(key, 0) + 1
@@ -116,10 +139,13 @@ class Vendor:
             return {"value": [row for row, _l, _f in self.w["matters"].values()] if params["Status"] == "Open" else []}
         if path == "/tasks":
             return {"value": [t for t in self.w["tasks"].values() if t["matter"]["id"] == params["MatterId"]]}
+        if path == "/events":  # firm-wide; ``From`` is NOT honoured here, so the job's own date check is tested
+            self.event_listings.append(params)
+            return {"value": copy.deepcopy(list(self.w.get("events", {}).values()))}
         parts = path.strip("/").split("/")
-        if parts[0] == "tasks":
+        if parts[0] in ("tasks", "events"):
             self._tick(path)
-            return copy.deepcopy(self.w["tasks"][parts[1]])
+            return copy.deepcopy(self.w[parts[0]][parts[1]])
         row, layout, files = self.w["matters"][parts[1]]
         if path.endswith("/layouts"):
             return {"value": [{"values": [{"key": k, "value": v} for k, v in layout.items()]}]}
@@ -136,6 +162,8 @@ class Vendor:
             return {}
         if kind == "matters":
             self.pending[path] = [2, lambda: self._patch_matter(key, json)]
+        elif kind == "events":
+            self.pending[path] = [2, lambda: self._put_event(key, json)]
         else:
             self.pending[path] = [2, lambda: self._put_task(key, json)]
         return {}
@@ -156,6 +184,13 @@ class Vendor:
                 if t["matter"]["id"] == key and t["id"] in self.auto and old != row["personAssistingStaffId"]:
                     t["assignees"] = [{"id": row["personAssistingStaffId"] if a["id"] == old else a["id"]}
                                       for a in t["assignees"]]  # fmt: skip
+
+    def _put_event(self, key: str, body: dict[str, Any]) -> None:
+        """A full replace: the fields the body omits are gone."""
+        cur = self.w["events"][key]
+        self.w["events"][key] = {"id": key, "matter": {"id": body["matterId"]} if body.get("matterId") else None,
+                                 **{k: v for k, v in body.items() if k not in ("matterId", "attendees")},
+                                 "attendees": [{"id": i} for i in body["attendees"]], "isDeleted": cur.get("isDeleted")}  # fmt: skip
 
     def _put_task(self, key: str, body: dict[str, Any]) -> None:
         self.w["tasks"][key]["assignees"] = [{"id": i} for i in body["assigneeIds"]]
@@ -240,7 +275,7 @@ def test_the_straggler_puts_are_pinned_on_the_wire(tmp_path: Path) -> None:
     carries categories, one does not. ``JOBS_WRITE_KIT_GOLDENS=1`` rewrites it."""
     v = Vendor(world())
     verdict(make_run(tmp_path, v))
-    got = gk.wire_writes([w for w in v.writes if w[0] == "PUT"])
+    got = gk.wire_writes([w for w in v.writes if w[0] == "PUT" and w[1].startswith("/tasks/")])
     path = gk.GOLDENS / "task_puts" / "litigation_reassign.json"
     assert gk.write_or_compare(path, got, gk.allowed("task_puts")["litigation_reassign"]) == []
 
@@ -481,3 +516,119 @@ def test_assisting_desired_state_rules() -> None:
     assert assisting.desired(OTHER, [PAT, WEN, CHR], f, DANA) == (OTHER, [DANA, CHR])
     assert assisting.desired(PAT, [DANA, WEN], f, DANA) == (DANA, [])  # TO leaves the list when it is the main
     assert assisting.body("", [PAT], f, DANA) == {"personAssistingStaffIds": [DANA]}  # no main is never sent empty
+
+
+# ---- calendar events (2026-12-14: the outgoing person's upcoming calendar) ----------------
+
+
+def attendees(v: Vendor, e: str) -> list[str]:
+    return [a["id"] for a in v.w["events"][e]["attendees"]]
+
+
+def event_puts(v: Vendor) -> list[tuple[str, str, dict[str, Any]]]:
+    return [w for w in v.writes if w[1].startswith("/events/")]
+
+
+def test_upcoming_events_on_the_moved_cases_follow_them_and_the_rest_are_counted(tmp_path: Path) -> None:
+    v = Vendor(world())
+    out = verdict(make_run(tmp_path, v))
+    assert out["verdict"] == "delivered", out
+    c = out["counts"]
+    assert (c["events_naming_from"], c["events_to_move"], c["events_moved"], c["events_not_moved"]) == (4, 2, 2, 0)
+    assert c["events_outside_scope"] == 2
+    assert attendees(v, eid(1)) == [DANA]
+    assert attendees(v, eid(2)) == [OTHER, DANA, CHR]  # only the FROM person replaced, the others kept in order
+    assert attendees(v, eid(3)) == [PAT] and attendees(v, eid(4)) == [PAT, OTHER]  # outside: left as they were
+    assert attendees(v, eid(5)) == [PAT]  # past: the record, even though the listing returned it
+    assert sorted(p for _m, p, _b in event_puts(v)) == [f"/events/{eid(1)}", f"/events/{eid(2)}"]
+    d = out["reassign"]
+    assert d["events_scope"] == "cases" and d["events_outside"] == {"another case": 1, "no case": 1}
+    assert v.event_listings and v.event_listings[0]["From"].endswith("T00:00:00")
+    assert v.event_listings[0]["ExcludeDeletedEvents"] is True
+
+
+def test_every_calendar_event_when_the_email_asks_moves_events_on_no_case_too(tmp_path: Path) -> None:
+    v = Vendor(world())
+    out = verdict(make_run(tmp_path, v, all_events=True))
+    c = out["counts"]
+    assert out["verdict"] == "delivered" and (c["events_moved"], c["events_outside_scope"]) == (4, 0)
+    assert attendees(v, eid(3)) == [DANA] and attendees(v, eid(4)) == [DANA, OTHER]
+    assert attendees(v, eid(5)) == [PAT] and attendees(v, eid(6)) == [OTHER]
+    assert out["reassign"]["events_scope"] == "all"
+
+
+def test_an_event_put_resends_the_event_as_read(tmp_path: Path) -> None:
+    """The connector's full-replace body: the matter link, times, zone and the
+    LawToolBox data survive; a PUT that dropped them would clear them."""
+    v = Vendor(world())
+    verdict(make_run(tmp_path, v))
+    body = next(b for _m, p, b in event_puts(v) if p == f"/events/{eid(2)}")
+    assert body["matterId"] == mid(2) and body["startTime"] == FUTURE and body["timeZone"] == "America/Los_Angeles"
+    assert body["additionalData"] == {"source": "x2"} and body["type"] == "Normal" and body["subject"] == "Event 2"
+    assert v.w["events"][eid(2)]["matter"] == {"id": mid(2)} and v.w["events"][eid(2)]["additionalData"] == {
+        "source": "x2"
+    }
+
+
+def test_an_event_applied_late_is_read_again_before_it_is_called_failed(tmp_path: Path) -> None:
+    v = Vendor(world(), late=(eid(1),))
+    out = verdict(make_run(tmp_path, v))
+    assert out["verdict"] == "delivered" and attendees(v, eid(1)) == [DANA]
+    assert v.sent[f"/events/{eid(1)}"] == 2
+
+
+def test_an_event_that_never_takes_holds_the_job_and_resumes_with_only_what_is_left(tmp_path: Path) -> None:
+    v = Vendor(world(), stuck=(eid(2),))
+    r = make_run(tmp_path, v)
+    out = verdict(r)
+    assert out["verdict"] == "held" and out["stage"] == "events"
+    assert "and 1 calendar event(s) did not take" in out["reason"] and "proof" not in out
+    assert out["counts"]["events_not_moved"] == 1 and out["reassign"]["events_not_moved"] == {
+        "no change on read-back": 1
+    }
+    assert v.sent[f"/events/{eid(2)}"] == run_mod.ATTEMPTS
+    v.stuck.clear()
+    before = len(event_puts(v))
+    again = run_mod.ReassignRun(
+        r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), seat_factory=lambda: Seat(v), log=lambda m: None,
+        poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
+    )  # fmt: skip
+    out = verdict(again)
+    assert out["verdict"] == "delivered" and out["counts"]["events_moved"] == 2
+    assert [p for _m, p, _b in event_puts(v)[before:]] == [f"/events/{eid(2)}"]  # the moved one is not touched again
+
+
+def test_a_repeating_event_is_not_written_and_is_named_as_not_moved(tmp_path: Path) -> None:
+    w = world()
+    w["events"][eid(1)]["type"] = "Recurring"
+    v = Vendor(w)
+    out = verdict(make_run(tmp_path, v))
+    assert out["verdict"] == "held" and out["reassign"]["events_not_moved"] == {"repeating": 1}
+    assert not any(p == f"/events/{eid(1)}" for _m, p, _b in event_puts(v)) and attendees(v, eid(1)) == [PAT]
+    assert attendees(v, eid(2)) == [OTHER, DANA, CHR]  # the rest still moved
+
+
+def test_a_proof_run_counts_the_events_and_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JOBS_PROOF_RUN", "1")
+    v = Vendor(world())
+    out = verdict(make_run(tmp_path, v, all_events=True))
+    assert out["verdict"] == "dry_run" and out["counts"]["events_to_move"] == 4 and v.writes == []
+
+
+def test_a_job_queued_before_the_calendar_step_reads_all_events_as_false(tmp_path: Path) -> None:
+    assert spec_mod.validate(SPEC)["all_events"] is False
+    with pytest.raises(spec_mod.SpecError):
+        spec_mod.validate({**SPEC, "all_events": "yes"})
+
+
+def test_the_wake_names_the_calendar_scope_and_fixed_reasons_only() -> None:
+    text = wake_mod.compose(
+        job_id="01KTJ0BX0000000000000000AA", skill="litigation-status", state="delivered",
+        fields={"counts": {"events_moved": 3}}, env={"requester": "admin@firm.example"},
+        trig="request", stage=None, hold_line=None,
+        detail={"from": ["Pat Example"], "to": "Dana Newhire", "statuses": ["Open"], "events_scope": "all",
+                "events_outside": {"no case": 2, "<b>": 1}, "events_not_moved": {}},
+    )  # fmt: skip
+    assert "Calendar events: every upcoming event, on any case or none." in text
+    assert "Events left outside the scope: no case 2." in text and "<b>" not in text
+    assert "Events not moved: none." in text and "Counts: events_moved 3." in text

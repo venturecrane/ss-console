@@ -15,7 +15,10 @@ WHAT IS PARSED, and what is not. This module reads the email for its SHAPE:
 who the cases move from (one or more names), who they move to (exactly one
 name), an optional responsible attorney ("Lee's new paralegal", "Lee's
 cases"), litigation-only or not, and the statuses (Open and Pending unless the
-email says otherwise). It never resolves a name: the broker holds no copy of
+email says otherwise), and whether the email asks for EVERY calendar event
+the people it moves from are on ("all calendar events", "her whole calendar":
+``all_events``), not only the events on the cases that move. It never
+resolves a name: the broker holds no copy of
 the practice system's staff list, so the runner resolves every name against
 ``GET /staff`` and refuses one it cannot match to exactly one person. A request
 that reads as a reassignment but whose shape this module cannot read is
@@ -87,6 +90,20 @@ _NOT_LITIGATION = re.compile(
 _WITH_CLOSED = re.compile(
     r"(?i)\b(?:including|incl\.?|and|plus|also|even)\s+(?:the\s+)?closed\b|\bclosed\s+(?:cases|matters|files)\s+(?:too|as\s+well|also)\b"
 )
+#: Every calendar event, not only the moved cases' own: "all (of her) (upcoming)
+#: calendar events", "all events", "all appointments", "her whole/entire
+#: calendar", "everything on her calendar".
+_ALL_EVENTS = re.compile(
+    r"(?i)\ball\s+(?:of\s+)?(?:(?:her|his|their|the|its)\s+)?(?:(?:upcoming|future|calendar|scheduled)\s+){0,2}"
+    r"(?:events|appointments|calendar\s+entries|calendar\s+items|calendar)\b"
+    r"|\b(?:whole|entire|full)\s+calendar\b|\beverything\s+on\s+(?:her|his|their|the)\s+calendar\b"
+)
+#: ...unless the same words tie the events to the cases: "all calendar events on
+#: those cases" is the cases' own events, the default.
+_CASE_EVENTS = re.compile(
+    r"(?i)\b(?:events|appointments|calendar(?:\s+(?:entries|items))?)\s+(?:on|for|in|tied\s+to|linked\s+to)\s+"
+    r"(?:(?:those|these|the|their|her|his|each|that|its)\s+)?(?:cases|matters|files|case)\b"
+)
 _OPEN_ONLY = re.compile(r"(?i)\bopen\s+(?:cases|matters|files)\s+only\b|\bonly\s+(?:the\s+)?open\b")
 
 
@@ -154,6 +171,7 @@ def parse(text: str) -> dict[str, Any]:
             "attorney_names": _attorneys(text, taken)[:MAX_ATTORNEYS],
             "litigation_only": bool(_LITIGATION.search(text)) and not _NOT_LITIGATION.search(text),
             "statuses": _statuses(text),
+            "all_events": bool(_ALL_EVENTS.search(text)) and not _CASE_EVENTS.search(text),
         }
     raise ReassignUnreadable(
         'I could not tell from the email whose cases move and to whom (for example: "move the cases '
@@ -173,10 +191,14 @@ def _name_list(raw: Any, key: str, cap: int, allow_empty: bool) -> list[str]:
 
 
 def validate(raw: Any) -> dict[str, Any]:
-    """The envelope's ``reassign`` block, checked (broker and runner alike)."""
+    """The envelope's ``reassign`` block, checked (broker and runner alike).
+    ``all_events`` is optional (a row queued before the calendar step has
+    none) and reads false when absent."""
     keys = {"from_names", "to_name", "attorney_names", "litigation_only", "statuses"}
-    if not isinstance(raw, dict) or set(raw) != keys:
-        raise ValueError(f"reassign carries exactly {sorted(keys)}")
+    if not isinstance(raw, dict) or not keys <= set(raw) <= keys | {"all_events"}:
+        raise ValueError(f"reassign carries exactly {sorted(keys)}, and all_events when asked")
+    if not isinstance(raw.get("all_events", False), bool):
+        raise ValueError("reassign.all_events must be true or false")
     to = raw["to_name"]
     if not isinstance(to, str) or not to.strip() or len(to) > MAX_NAME:
         raise ValueError("reassign.to_name must be one name")
@@ -191,6 +213,7 @@ def validate(raw: Any) -> dict[str, Any]:
         "attorney_names": _name_list(raw["attorney_names"], "attorney_names", MAX_ATTORNEYS, True),
         "litigation_only": raw["litigation_only"],
         "statuses": [s for s in STATUSES if s in st],
+        "all_events": raw.get("all_events", False),
     }
 
 

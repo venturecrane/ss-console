@@ -156,6 +156,23 @@ def test_a_staff_reassignment_names_the_requests_people_and_its_scope() -> None:
     assert fixed_wording.render("litigation_job", nothing)[0].startswith("No case was changed. Scope:")
 
 
+def test_a_staff_reassignment_counts_the_calendar_events_it_moved_and_left() -> None:
+    row = {
+        "state": "delivered",
+        "report": "reassign",
+        "reassign_json": json.dumps({"from_names": ["Pat Doe"], "to_name": "Dana Roe", "attorney_names": [],
+                                     "litigation_only": False, "statuses": ["Open"], "all_events": False}),
+        "counts_json": json.dumps({"cases_moved": 3, "tasks_moved": 5, "events_moved": 27,
+                                   "events_outside_scope": 4, "events_naming_from": 31}),
+    }  # fmt: skip
+    (text,) = fixed_wording.render("litigation_job", row)
+    assert "Open tasks moved with them: 5. Upcoming calendar events moved: 27." in text
+    assert "Upcoming calendar events left as they were because they are not on the cases in this request: 4." in text
+    assert "31" not in text
+    quiet = {**row, "counts_json": json.dumps({"cases_moved": 3, "tasks_moved": 5})}
+    assert "calendar" not in fixed_wording.render("litigation_job", quiet)[0]
+
+
 def test_the_discovery_breakdown_names_its_two_files_and_the_declined_count() -> None:
     row = {
         "state": "delivered",

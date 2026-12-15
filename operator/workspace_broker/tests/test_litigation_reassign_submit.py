@@ -33,6 +33,7 @@ ASK = (
 )
 M1 = "bbbbbbbb-0000-4000-8000-000000000001"
 T1 = "cccccccc-0000-4000-8000-000000000001"
+E1 = "dddddddd-0000-4000-8000-000000000001"
 
 
 def test_the_firms_own_sentence_parses_from_to_attorney_and_scope() -> None:
@@ -43,6 +44,7 @@ def test_the_firms_own_sentence_parses_from_to_attorney_and_scope() -> None:
         "attorney_names": ["Lee"],
         "litigation_only": True,
         "statuses": ["Open", "Pending"],
+        "all_events": False,
     }
 
 
@@ -95,6 +97,31 @@ def test_a_shape_it_cannot_read_is_refused_never_guessed(text, why) -> None:
     assert is_reassignment(text)
     with pytest.raises(ReassignUnreadable, match=why):
         parse(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "every"),
+    [
+        (ASK, False),  # tasks only: the moved cases' own events, the default
+        ("Please move Pat's cases to Dana, and all of her calendar events too.", True),
+        ("Move all cases from Pat Example to Dana Roe. Please also move all upcoming calendar events.", True),
+        ("Please move Pat's cases to Dana and her whole calendar.", True),
+        ("Reassign Pat's files to Dana, including everything on her calendar.", True),
+        ("Please move Pat's cases to Dana, with all calendar events on those cases.", False),
+        ("Please move Pat's cases to Dana, calendar events included.", False),
+    ],
+)
+def test_every_calendar_event_is_read_from_the_emails_own_words(text, every) -> None:
+    assert parse(text)["all_events"] is every
+
+
+def test_a_reassignment_queued_before_the_calendar_step_still_validates() -> None:
+    from workspace_broker.litigation_reassign import validate
+
+    old = {k: v for k, v in parse(ASK).items() if k != "all_events"}
+    assert validate(old)["all_events"] is False
+    with pytest.raises(ValueError, match="all_events"):
+        validate({**old, "all_events": "yes"})
 
 
 def _on(y: str, value: str = "enabled") -> str:
@@ -154,11 +181,13 @@ def test_the_write_list_rides_the_audit_row_and_is_checked(seat) -> None:
         call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="delivered",
              fields={"writes": [{"method": "DELETE", "path": f"/matters/{M1}"}]})  # fmt: skip
     writes = [{"method": "PATCH", "path": f"/matters/{M1}", "status": 200, "ok": True},
-              {"method": "PUT", "path": f"/tasks/{T1}", "status": None, "ok": False}]  # fmt: skip
+              {"method": "PUT", "path": f"/tasks/{T1}", "status": None, "ok": False},
+              {"method": "PUT", "path": f"/events/{E1}", "status": 200, "ok": True}]  # fmt: skip
+    counts = {"cases_moved": 1, "tasks_not_moved": 1, "events_moved": 1, "events_outside_scope": 2}
     call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state="delivered",
-         fields={"counts": {"cases_moved": 1, "tasks_not_moved": 1}, "writes": writes})  # fmt: skip
+         fields={"counts": counts, "writes": writes})  # fmt: skip
     kind, meta = audit_rows(db)[-1]
     assert kind == "LITIGATION_JOB_DELIVERED" and meta["writes"] == writes
-    assert meta["counts"] == {"cases_moved": 1, "tasks_not_moved": 1}
+    assert meta["counts"] == counts
     got = call(broker, "litigation_job_status", job_id=job)["job"]
     assert got["report"] == "reassign" and "writes" not in got
