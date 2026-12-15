@@ -48,7 +48,8 @@ from pathlib import Path
 #: What the vision pass records for a page it skipped because of this module.
 #: ``select`` reads it as unread unless this module's record accounts for the
 #: page, so a skipped page can never pass as blank.
-SKIPPED = "[not transcribed: the same page image is read elsewhere]"
+from ...stages.vision import SKIPPED as SKIPPED
+
 HASH_DPI = 24
 EXACT_DPI = 72
 HASH_MAX = 28

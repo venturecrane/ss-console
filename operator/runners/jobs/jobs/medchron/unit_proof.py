@@ -22,7 +22,7 @@ from .update import outcome as outcome_mod
 #: keys on, and the findings with it. ``update_held:`` (2026-10-13): the
 #: stage's own line is what ``proof/holds.classify`` reads to tell a filed
 #: update whose earlier version is still beside it from one that filed nothing.
-PAGED_PREFIXES = ("review_held:", "readback_mismatch:", "update_held:")
+from ..verdict import PAGED_PREFIXES
 
 
 #: The transient members of the SDK's closed error vocabulary

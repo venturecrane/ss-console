@@ -180,7 +180,7 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # retired recompose's value) is read as `visit_first`. Absent means
         # `each_writeup`. Recorded per unit at ``visit_cut`` (``medchron/form``).
         "visits": ("str", False),
-        # The visit-first shortening rules turned off (``visits/switches``):
+        # The visit-first shortening rules turned off (``VISITS_OFF_SWITCHES``):
         # each one off restores the safe form (a visit written as treatment,
         # a page kept in its window). Absent means every rule on.
         "visits_off": ("list[str]", False),
@@ -252,6 +252,21 @@ VISITS_FIRST, VISITS_EACH, VISITS_ONCE = "visit_first", "each_writeup", "once"
 VISITS_FORMS = {VISITS_FIRST, VISITS_EACH}
 #: What a firm file may say: the two forms, and the retired value.
 VISITS_SETTINGS = VISITS_FORMS | {VISITS_ONCE}
+#: The visit-first shortening rules a firm may list in ``chronology.visits_off``.
+VISITS_OFF_SWITCHES: tuple[str, ...] = (
+    "history_split",
+    "r5_unrelated",
+    "r5p_primary",
+    "listing_titled_kinds",
+    "listing_signature_kinds",
+    "listing_no_care",
+    "listing_blank",
+    "listing_run_continuation",
+    "window_copies",
+    "nonvisit_demote",
+    "dated_care_attach",
+    "billing_left_out",
+)
 #: `chronology.visit_writer`: the visit-first writer (``stages/compose_facts``).
 WRITER_FACTS, WRITER_PROSE = "fact_list", "prose"
 VISIT_WRITERS = {WRITER_FACTS, WRITER_PROSE}
@@ -448,11 +463,10 @@ def _chronology_checks(chron: dict[str, Any]) -> list[str]:
     ):
         if chron.get(key) not in (None, *allowed):
             out.append(f"chronology.{key}: expected one of {sorted(allowed)}")
-    from .visits.switches import NAMES
-
-    bad = sorted(set(chron.get("visits_off") or []) - set(NAMES)) if isinstance(chron.get("visits_off"), list) else []
+    names = VISITS_OFF_SWITCHES
+    bad = sorted(set(chron.get("visits_off") or []) - set(names)) if isinstance(chron.get("visits_off"), list) else []
     if bad:
-        out.append(f"chronology.visits_off: unknown switch(es) {bad}; expected among {list(NAMES)}")
+        out.append(f"chronology.visits_off: unknown switch(es) {bad}; expected among {list(names)}")
     return out
 
 

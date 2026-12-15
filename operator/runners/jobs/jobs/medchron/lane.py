@@ -38,9 +38,21 @@ from ..daemon import Daemon
 from ..proof import holds as proof_holds
 from ..skill_load import load_line
 from . import allowance as allowance_mod
-from .covered import wake_folder_lines
 
 logger = logging.getLogger("jobs.daemon")
+
+
+def wake_folder_lines(state: str, fields: dict[str, Any]) -> list[str]:
+    """The DELIVER wake's folder line. A joint matter delivered one chronology
+    per client, each in its own folder, and the wake names every one (ids
+    only; the deliver turn reads each folder's name)."""
+    folders = [str(f) for f in (fields.get("delivery") or {}).get("folders") or []]
+    if state == "delivered" and len(folders) > 1:
+        return [f"Delivered folder ids (one chronology per client, {len(folders)} clients): {', '.join(folders)}."]
+    if fields.get("folder_id"):
+        return [f"Delivered folder id: {fields['folder_id']}."]
+    return []
+
 
 #: The chronology's own memory cap (``jobs/lane_memory.py``, ``machine.lane_memory_mb.medchron``). No
 #: child runs under it since 2026-12-12; kept so the authored cap and its seat check read as before.

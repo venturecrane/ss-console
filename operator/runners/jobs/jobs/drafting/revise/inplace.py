@@ -14,7 +14,7 @@ in meaning:
   its first run's rPr kept), a new one is a clone of the paragraph it
   replaces or of the nearest sibling of its role (heading, body, list,
   table), and a removed one is removed.
-* LAYOUT: each formatting key (``checklist.LAYOUT_KEYS``) edits only the
+* LAYOUT: each formatting key (``layout_keys.LAYOUT_KEYS``) edits only the
   elements it names (body or heading paragraphs, the charts, the caption,
   the first page, the signature lines, the lettered subparts), every element
   in its schema's order.

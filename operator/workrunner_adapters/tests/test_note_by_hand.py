@@ -144,9 +144,9 @@ def test_a_filed_text_files_words_are_the_bytes_hashed(tmp_path: Path, monkeypat
 def test_a_filed_word_files_words_are_read_from_its_bytes(tmp_path: Path, monkeypatch) -> None:
     """FALSIFIER: hand the Word reader the path and it reads the file again."""
     seen: list[Any] = []
-    fake = types.ModuleType("jobs.stages.review")
-    fake.docx_text = lambda src: seen.append(src) or "the words"  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "jobs.stages.review", fake)
+    fake = types.ModuleType("jobs.matter.word")
+    fake.cells_once_docx_text = lambda src: seen.append(src) or "the words"  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "jobs.matter.word", fake)
     doc = tmp_path / "responses.docx"
     doc.write_bytes(b"PK word bytes")
     [got] = note_by_hand.filed_documents([str(doc)])

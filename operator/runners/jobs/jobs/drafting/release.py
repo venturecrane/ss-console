@@ -25,8 +25,8 @@ import sys
 from typing import Any
 
 from ..broker_client import BrokerClient, BrokerError
+from ..seat_env import SOCKET_ENV
 
-SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"
 HELD = "held_for_smd:"
 DISCARDED = "held_for_smd_discarded:"
 

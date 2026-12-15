@@ -166,10 +166,10 @@ class ChronOps(TakeOps):
     def op_chron_facts(
         self, job: str, matter_id: str, request_ref: str = "", cap_usd: float | None = None
     ) -> dict[str, Any]:
-        from jobs import daemon  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        from jobs.seat_env import RUN_DIR_ENV, SOCKET_ENV  # pyright: ignore[reportMissingImports] - the jobs runner
 
         argv = [
-            "env", f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}", f"{daemon.RUN_DIR_ENV}={self.layout['JOBS_RUN']}",
+            "env", f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}", f"{RUN_DIR_ENV}={self.layout['JOBS_RUN']}",
             self.layout["JOBS_PYTHON"], "-I", "-c", FACTS_SCRIPT, job, matter_id, request_ref,
             self.layout["JOBS_RUN"], self.layout["BROKER_SOCKET"], self.layout["REQUESTS_DB"],
             "" if cap_usd is None else str(float(cap_usd)),

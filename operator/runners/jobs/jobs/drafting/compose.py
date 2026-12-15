@@ -25,6 +25,7 @@ from ..demand import draft as d
 from ..demand.gapaudit import output_max
 from ..demand.summarize import sha
 from . import audit_accept, quote_tail, response_scope
+from .outcome import DraftingError
 
 if TYPE_CHECKING:
     from ..limits import Limits
@@ -244,10 +245,6 @@ EXEMPLAR_CHARS = 120_000
 #: tokens): with the 128K-token output ceiling it stays inside a 1M-token
 #: context window. Asserted before the call, never discovered by a 400.
 COMPOSE_INPUT_MAX_CHARS = 2_400_000
-
-
-class DraftingError(RuntimeError):
-    """Our machinery could not finish a stage: ``failed``, resumable."""
 
 
 def exemplar_text(path: Path) -> str:
