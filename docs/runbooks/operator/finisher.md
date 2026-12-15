@@ -396,8 +396,14 @@ the seat's class read as the pack's kind by `seat_job.KIND_OF`);
 each case scores from `request.txt`, `prior.docx`, `final.docx`, `wrong*.docx` and `label-<wrong>.json`
 (read first) kept beside its `miss.json`, with the matter's files in `matter/`, the firm's rules in
 `rules.txt` and its base and examples in `base/` and `examples/`: the second read is given exactly what the
-live one gets (the hand-over flow's `READS` under its `AS` names). A case whose kind does not read
-(no `miss.json`, or the lane's name in place of a class) is `unreplayable:no_kind`; one without its matter
+live one gets (the hand-over flow's `READS` under its `AS` names). A case keeps its document class in
+one place, whatever made it: `miss.json`'s `kind` (`workrunner_adapters/case_class.py`). A failed job's
+case gets it from ops-case-save `save` as ops-triage calls it; a case laid by hand is made with
+`ops-case-save lay <lane> <case> --class <class>` (the class is required), and a folder already laid is
+stamped with `ops-case-save class <lane> <case> <class>`. Both refuse a class no pack kind does (the seat
+job's own table, `seat_job.KIND_OF`, and the pack's kind folders; a revision is `<class>.revise`). A case
+whose kind does not read (no `miss.json`, or the lane's name in place of a class) is
+`unreplayable:no_kind`: stamp it with its class and score again. One without its matter
 files or rules, or a revision without its delivered document, is `unreplayable` for the reader, and a
 `HANDOVER_CASE <lane>/<job> unreplayable:<reasons>` line names each. Code's verdict and the reader's are
 counted apart, and a wrong result is caught when either refuses it. A case kept with its codes alone is
