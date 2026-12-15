@@ -27,8 +27,6 @@ import re
 from pathlib import Path
 from typing import Any, Iterable
 
-from records_contract import set_names
-
 from packs.law_ca.documents.revise import named
 
 SET_UNCHANGED = "revise_set_unchanged"
@@ -44,25 +42,10 @@ _EVERY_SET = re.compile(
     rf"(?!\s*(?:\.\d|items?|requests?|interrogator|objections?|responses?|answers?|pages?|nos?\b|numbers?|days?))"
     rf"|\bevery\s+one\s+of\s+(?:the\s+|these\s+|those\s+)?(?:responses|sets|discovery)\b"
 )
-#: Words before a set's name that make it a reference to where something already is, never a set to change.
-_AS_REFERENCE = re.compile(
-    r"(?i)\b(?:match(?:es|ing)?|consistent\s+with|same\s+as|as\s+(?:in|with)|like|per|according\s+to|see|"
-    r"refer(?:s|ring)?\s+to|cited\s+in|identified\s+in|listed\s+in|referenced\s+in|in\s+line\s+with)"
-    r"(?:\s+(?:the|our|its|their|that|those|these))?\s*$"
-)
 
 
 def _sets(docs: dict[str, Any]) -> dict[str, Any]:
     return {f: u for f, u in docs.items() if u.items()}
-
-
-def _without_references(request: str) -> str:
-    """The request with each set name blanked that stands as a reference ("to match SROG 5")."""
-    text = request or ""
-    for m in reversed(set_names.mentions(text)):
-        if _AS_REFERENCE.search(text[max(0, m.start - 40) : m.start]):
-            text = text[: m.start] + " " * (m.end - m.start) + text[m.end :]
-    return text
 
 
 def _by_title(request: str, sets: dict[str, Any]) -> set[str]:
@@ -80,7 +63,7 @@ def named_sets(request: str, docs: dict[str, Any]) -> list[str]:
     sets = _sets(docs)
     if not sets:
         return []
-    text = _without_references(request)
+    text = named.without_set_references(request)
     out: set[str] = set(_by_title(request, sets))
     types = named.named_set_types(text)
     if types:
