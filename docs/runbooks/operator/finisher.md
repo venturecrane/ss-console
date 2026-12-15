@@ -266,9 +266,8 @@ at 0 cents (its cost went unreported). A run on the subscription says
 
 ## The work runner's negotiation watch
 
-One more kind, `negotiation_offers`, is the negotiation watch's weekday slot
-(`docs/plans/job-runner/remaining-kinds.md`, "Negotiation"). On for ashton-price
-since 2026-12-12 (the Captain's order to remove the old route), its seat route
+One more kind, `negotiation_offers`, is the negotiation watch's weekday slot.
+On for ashton-price since 2026-12-12 (the Captain's order to remove the old route), its seat route
 revoked for the work runner in `lane-proofs.yaml`.
 
 - **Which slots.** `candidates.py` reads the lane's own seat rows
@@ -328,8 +327,8 @@ revoked for the work runner in `lane-proofs.yaml`.
 
 ## The work runner's hand-over rows
 
-A request the seat has no recipe for can be handed to the firm's workspace by itself
-(`docs/plans/job-runner/workspace-handoff.md`). The seat opens a hand-over row
+A request the seat has no recipe for can be handed to the firm's workspace by itself.
+The seat opens a hand-over row
 (`workspace_broker/handover.py`) only for a stop on its allow-list whose reason the seat lists in
 `handover_reasons` in its `lane-proofs.yaml`. The tick offers each open row whose reason the workspace lists
 in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while the workspace runner is held
