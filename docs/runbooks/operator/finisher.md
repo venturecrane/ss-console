@@ -363,10 +363,16 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   record, and the workspace's own `filed.json`), is read back by id now and listed in `request/on_matter.json`
   with its sha (`workrunner_adapters/on_matter.py`); identity is the id and the sha, never a name or a role. The
   agents return one list of everything the request needs, each entry new, already filed (an id) or a new
-  version of a document filed for this request; code refuses a list that names an id not on the matter, a
-  need not in the email, or leaves out a document this request filed (`packs/general/handover/manifest.py`,
+  version of a document filed for this request, and an answer beside them when the email also asks a
+  question; code makes one document of entries with the same bytes, refuses a list that names an id not on
+  the matter, a need not in the thread's words, whole new bytes over a document delivered before the request
+  (it changes only through proven changes), or leaves out a document this request filed
+  (`packs/general/handover/manifest.py`, in the work step and again on the bytes to be filed;
   `could_not:manifest_refused` after one re-ask), files only what is not already there at that sha, and the
-  seat sends one reply naming every document. A filing of the stopped job with no file id (cut short, or a
+  seat sends one reply naming every document. Whether the list covers the whole request is the second
+  reader's, shown the request and every entry (`left_undone`), never code's. A reply that does not go (refused,
+  failed) is never a delivery: the row reopens to SMD and pages (`could_not:reply_not_sent`). Another email of
+  the thread is closed as covered only when a need quotes that email's own words; any other runs next. A filing of the stopped job with no file id (cut short, or a
   record that cannot be read) ends the hand-over before any spend; a job that filed and replied ends
   `could_not:already_answered` with nothing filed or sent; a job delivered, stopped, discarded or declined on the
   seat is not handed over whatever the claim said; an ending the claim retries is retried first

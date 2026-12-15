@@ -43,11 +43,13 @@ class FakeSeat:
         before: list[dict[str, Any]] | None = None,
         document_class: str = "",
         email: str = EMAIL,
+        reply: str = "sent",
+        earlier: str = "The first ask in the thread.",
     ) -> None:
         self.ops: list[str] = []
         self.limits = limits
         self.original = original
-        self.mail, self.words, self.email = mail, words, email
+        self.mail, self.words, self.email, self.reply, self.earlier = mail, words, email, reply, earlier
         self.row_error, self.matter, self.document_class = row_error, matter, document_class
         self.files = dict(files) if files is not None else {"fi-0": ("Responses.docx", docs.responses())}
         self.before = (
@@ -91,7 +93,7 @@ class FakeSeat:
                 return {"ok": False, "error": "request_not_found"}
             request = {"graph_message_id": "AAMkR", "sender": "a@firm.example", "received_at": "2031-03-04T10:00:00Z",
                        "subject": "Re: notice", "text": self.email}  # fmt: skip
-            earlier = {**request, "graph_message_id": "AAMkE", "text": "The first ask in the thread."}
+            earlier = {**request, "graph_message_id": "AAMkE", "text": self.earlier}
             return {"ok": True, "request": request, "thread": [earlier, request]}
         if op == "pull_matter":
             (Path(args["dest"]) / "fi-9 Notice.txt").write_text(NOTICE)
@@ -127,7 +129,7 @@ class FakeSeat:
             return {**self._receipt(fid), "folder_id": args["folder_id"] or self.folders_made[-1]}
         if op == "handover_deliver":
             self.record = args["record"]
-            return {"ok": True, "delivered": True, "already": False, "reply": "sent"}
+            return {"ok": True, "delivered": True, "already": False, "reply": self.reply}
         if op == "handover_end":
             self.ended, self.end_args = args["code"], dict(args)
             return {"ok": True, "ended": True}
@@ -197,6 +199,7 @@ def test_a_checked_answer_is_recorded_on_the_seat_and_nothing_is_filed(tmp_path)
             {"sentence": "The deposition is set for March 4, 2025 at 10:00 a.m.", "page": 2, "file_name": "Notice.txt"}
         ],
         "cents": 0,  # its spend, recorded on the seat against the lane of the job it took over
+        "covers": [],  # no other email of the thread is answered by it
     }
     assert _run(tmp_path, seat, ANSWER) == "already_delivered"  # the home's mark: never twice
 
@@ -333,12 +336,17 @@ def _manifest(*entries: dict[str, Any], files: dict[str, bytes] | None = None) -
     return {"outcome": "done", "form": "new_document", "documents": list(entries), "_files": files or {}}
 
 
+#: Every second reader's brief the scripted agent was given (the newest last).
+READ_BRIEFS: list[str] = []
+
+
 def _agent_files(results: dict[str, Any], check: dict[str, Any] | None = None):
     """The scripted agent, leaving the result's own Word files beside result.json."""
 
     def job(task: WorkTask) -> WorkerReply:
         out = Path(task["out_dir"])
         if "second reader" in task["brief"]:
+            READ_BRIEFS.append(task["brief"])
             files = {"check.json": json.dumps(check or {"findings": []}).encode()}
         else:
             made = dict(results.get("_files") or {})
@@ -352,9 +360,9 @@ def _agent_files(results: dict[str, Any], check: dict[str, Any] | None = None):
     return job
 
 
-def _sitting(tmp: Path, seat: FakeSeat, results: dict[str, Any]) -> str:
+def _sitting(tmp: Path, seat: FakeSeat, results: dict[str, Any], check: dict[str, Any] | None = None) -> str:
     return handover_job.run_job(OWED, home_root=tmp / "workrunner", seat=seat,
-                                make_worker=lambda: StandinWorker(_agent_files(results)), pack="law_ca",
+                                make_worker=lambda: StandinWorker(_agent_files(results, check)), pack="law_ca",
                                 cap_usd=20.0)  # fmt: skip
 
 
@@ -463,7 +471,8 @@ def test_a_revisions_own_version_is_seen_by_its_id_and_sha(tmp_path) -> None:
     assert _sitting(tmp_path, seat, result) == "delivered"
     facts = json.loads((tmp_path / "workrunner" / OWED / "inputs" / "request" / "on_matter.json").read_text())
     assert facts == [{"id": "fi-0", "name": "Brief.docx", "role": "draft", "bytes": len(revised),
-                      "sha256_now": _sha(revised), "from": "this_request", "sha256_before": _sha(before)}]  # fmt: skip
+                      "sha256_now": _sha(revised), "from": "this_request", "delivered_before": True,
+                      "sha256_before": _sha(before)}]  # fmt: skip
     assert seat.filed == [] and [f["file_id"] for f in seat.record["files"]] == ["fi-0"]
     # The same job, had it replied, answered the request: nothing is redone or sent.
     _own_filings(tmp_path / "b", {"k1": _receipt("fi-0", "Brief.docx", revised)})
@@ -583,3 +592,96 @@ def test_two_new_documents_beside_one_already_on_the_matter_go_in_one_folder(tmp
     assert _sitting(tmp_path, seat, result) == "delivered"
     assert seat.ops.count("file") == 2 and seat.folders_made == ["fo-made-0"]
     assert seat.record is not None and len(seat.record["files"]) == 3
+
+
+def test_one_document_listed_for_two_needs_is_filed_once(tmp_path) -> None:
+    """#4658 review F1: one file covers two needs, listed once per need. It is one document, filed once, named once.
+    FALSIFIER: keep one document per entry and the same bytes are filed twice."""
+    seat = FakeSeat(files={}, document_class="legal_memo", email="Please draft the demand and the cover letter.")
+    result = _manifest(
+        {"need": "draft the demand", "is": "new", "path": "Demand.docx", "library_class": "legal_memo"},
+        {"need": "the cover letter", "is": "new", "path": "Demand.docx", "library_class": "legal_memo"},
+        files={"Demand.docx": _variant("Juniper Lane")},
+    )
+    assert _sitting(tmp_path, seat, result) == "delivered"
+    assert seat.ops.count("file") == 1 and [f["name"] for f in seat.record["files"]] == ["Demand.docx"]
+
+
+def test_whole_new_bytes_over_a_delivered_document_versioned_for_this_request_are_refused(tmp_path) -> None:
+    """#4658 review F2: the stopped job versioned a document delivered before the request; it is still an earlier
+    document and changes only through proven changes."""
+    before, revised = _variant("Aspen Hill"), _variant("Poplar Bend")
+    _own_filings(tmp_path, {"k1": _receipt("fi-0", "Brief.docx", revised)})
+    seat = FakeSeat(original=_stopped(), files={"fi-0": ("Brief.docx", revised)},
+                    before=[{"file_id": "fi-0", "name": "Brief.docx", "role": "draft", "sha256": _sha(before)}],
+                    document_class="legal_memo", email="Please tighten the brief.")  # fmt: skip
+    result = _manifest({"need": "tighten the brief", "is": "new_version", "id": "fi-0", "path": "Brief.docx",
+                        "library_class": "legal_memo"}, files={"Brief.docx": _variant("Quite Rewritten")})  # fmt: skip
+    assert _sitting(tmp_path, seat, result) == "could_not:manifest_refused"
+    assert not {"file", "file_version", "handover_deliver"} & set(seat.ops)
+
+
+def test_a_need_the_list_leaves_out_is_caught_by_the_reader_shown_the_request_and_every_entry(tmp_path) -> None:
+    """#4658 review F3: whether the list covers the whole request is the second reader's, never code's. The reader
+    is shown the request word for word and every entry; its left_undone gets one re-ask, then nothing is filed or
+    sent."""
+    letter = _variant("Sumac Road")
+    _own_filings(tmp_path, {"k1": _receipt("fi-1", "Demand Letter.docx", letter)})
+    seat = FakeSeat(
+        original={**_stopped(), "lane": "demand"},
+        files={"fi-1": ("Demand Letter.docx", letter)},
+        document_class="legal_memo",
+        email="Please draft the demand letter and the records gap audit.",
+    )
+    result = _manifest({"need": "the demand letter", "is": "already_filed", "id": "fi-1"})
+    undone = {"findings": [{"code": "left_undone", "file": "", "say": "the records gap audit"}]}
+    READ_BRIEFS.clear()
+    assert _sitting(tmp_path, seat, result, undone) == "could_not:check_blocked"
+    assert not {"file", "file_version", "handover_deliver"} & set(seat.ops)
+    assert len(READ_BRIEFS) == 2  # the read and the re-read after the one re-ask
+    brief = READ_BRIEFS[0]
+    assert "Please draft the demand letter and the records gap audit." in brief
+    assert '"the demand letter"' in brief and "Demand Letter.docx" in brief
+
+
+def test_a_request_that_revises_and_asks_a_question_is_delivered_whole_in_one_reply(tmp_path) -> None:
+    """#4658 review, the mixed request: the email asks when the deposition is and changes answer 5. FALSIFIER:
+    drop the answer beside a revision and the question is never answered."""
+    seat = FakeSeat(delivered=True)
+    mixed = {**REVISION, "answer": ANSWER["answer"]}
+    assert _run(tmp_path, seat, mixed) == "delivered"
+    assert seat.ops.count("file_version") == 1
+    assert seat.record is not None and seat.record["form"] == "revision"
+    assert seat.record["answer"] and seat.record["answer"][0]["page"] == 2
+
+
+@pytest.mark.parametrize("reply", ["refused", "failed", "not_owed", "unknown"])
+def test_filed_work_whose_reply_did_not_go_is_never_delivered(tmp_path, reply) -> None:
+    """#4658 review S1: the seat recorded the delivery but its one reply did not go (a reply the thread guard
+    refused, a failed send). It ends could-not, so the seat reopens the row to SMD and pages; never "delivered".
+    FALSIFIER: read any reply outcome as delivered and the firm is never told, with no alarm."""
+    seat = FakeSeat(reply=reply)
+    assert _run(tmp_path, seat, ANSWER) == "could_not:reply_not_sent"
+    assert seat.ended == "reply_not_sent"
+    assert not (tmp_path / "workrunner" / OWED / "delivered.json").exists()
+
+
+def test_only_another_email_a_need_quotes_is_named_covered(tmp_path) -> None:
+    """#4658 review S2: a later email of the thread is answered by this delivery only when a need of its manifest
+    quotes that email's own words (not the request's). FALSIFIER: name every earlier email covered and a second
+    request in the thread is closed and never done."""
+    seat = FakeSeat(files={}, document_class="legal_memo", email="Please draft the demand.",
+                    earlier="Also send the cover letter.")  # fmt: skip
+    result = _manifest(
+        {"need": "draft the demand", "is": "new", "path": "Demand.docx", "library_class": "legal_memo"},
+        files={"Demand.docx": _variant("Cherry Way")},
+    )
+    assert _sitting(tmp_path / "a", seat, result) == "delivered"
+    assert seat.record is not None and seat.record["covers"] == []
+    both = FakeSeat(files={}, document_class="legal_memo", email="Please draft the demand.",
+                    earlier="Also send the cover letter.")  # fmt: skip
+    result["documents"].append({"need": "send the cover letter", "is": "new", "path": "Cover.docx",
+                                "library_class": "legal_memo"})  # fmt: skip
+    result["_files"]["Cover.docx"] = _variant("Plum Way")
+    assert _sitting(tmp_path / "b", both, result) == "delivered"
+    assert both.record is not None and both.record["covers"] == ["AAMkE"]

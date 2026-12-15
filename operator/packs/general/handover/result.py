@@ -8,8 +8,9 @@ cap or reply words, so the agent cannot name one.
     form       "revision" | "new_document" | "answer"
     changes    revision: [{quote, file, target, part, kind, text, cites}]
     documents  the manifest: one entry for everything the request needs, [{need, is, id?, path?, library_class?}]
-               (new_document: any entry; revision: ``already_filed`` entries beside its changes)
-    answer     answer: [{sentence, quote, file, page}]
+               (new_document: any entry; revision: ``already_filed`` and ``new`` entries beside its changes)
+    answer     answer: [{sentence, quote, file, page}]; beside the documents too, when the request also asks
+               a question (one reply carries both)
     could_not  {code: one of COULD_NOT}
 
 An entry's ``need`` is the email's own words for what it covers; ``is`` says what it is: ``new`` (a document
@@ -166,14 +167,17 @@ def parse(raw: Any) -> Result:
     if outcome != "done":
         raise Malformed(f"outcome is one of {OUTCOMES}")
     form = raw.get("form")
+    # A request may also ask a question beside its documents: the answer rides in the same one reply.
+    answer = tuple(_sentence(r) for r in _rows(raw, "answer", ANSWER_KEYS)) if "answer" in raw else ()
     if form == "revision":
         changes = tuple(_change(r) for r in _rows(raw, "changes", CHANGE_KEYS))
         listed = tuple(_entry(r) for r in _rows(raw, "documents", DOCUMENT_KEYS)) if "documents" in raw else ()
-        if any(e.is_ != ALREADY_FILED for e in listed):
-            raise Malformed("a revision lists beside its changes only documents already filed")
-        return Result("done", form, changes=changes, documents=listed)
+        if any(e.is_ == NEW_VERSION for e in listed):
+            raise Malformed("a revision changes a document only through its changes, never whole new bytes")
+        return Result("done", form, changes=changes, documents=listed, answer=answer)
     if form == "new_document":
-        return Result("done", form, documents=tuple(_entry(r) for r in _rows(raw, "documents", DOCUMENT_KEYS)))
+        docs = tuple(_entry(r) for r in _rows(raw, "documents", DOCUMENT_KEYS))
+        return Result("done", form, documents=docs, answer=answer)
     if form == "answer":
         if "documents" in raw or "changes" in raw:
             raise Malformed("an answer files nothing")

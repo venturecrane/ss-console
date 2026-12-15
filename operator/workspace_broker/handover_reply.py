@@ -2,8 +2,9 @@
 
 Every word is code's. A revision or a new document: one fixed sentence naming the files, by the names
 they were filed under. An answer: the sentences the workspace's code checked (each quoted fact found on
-its cited page, ``packs/general/handover/answer.py``) inside one fixed frame. No agent text is slotted into
-a document reply, and nothing here asks the firm anything.
+its cited page, ``packs/general/handover/answer.py``) inside one fixed frame; a request that asked a question
+beside its documents gets the document sentence and then the answer in the same frame. No other agent text
+is slotted into a reply, and nothing here asks the firm anything.
 
 Stdlib only. Nothing here reads a mailbox, a matter or a document: :func:`compose` is handed what the
 seat recorded (``handover_return.deliver``).
@@ -77,11 +78,14 @@ def compose(form: str, files: list[dict[str, Any]], answer: list[Any]) -> str:
             raise Unworded("an answer files nothing")
         lines = "\n".join(f"- {s}" for s in _answer(answer))
         return f"{SENTENCES['answer_lead']}\n\n{lines}\n\n{SENTENCES['answer_where']}"
-    if answer:
-        raise Unworded("a document reply carries no answer sentences")
     names = _files(files)
     key = f"{form}_{'one' if len(names) == 1 else 'many'}"
-    return SENTENCES[key].format(files=and_list(names))
+    text = SENTENCES[key].format(files=and_list(names))
+    if not answer:
+        return text
+    # A request that asked a question beside its documents: the one reply carries both, each in code's frame.
+    lines = "\n".join(f"- {s}" for s in _answer(answer))
+    return f"{text}\n\n{SENTENCES['answer_lead']}\n\n{lines}\n\n{SENTENCES['answer_where']}"
 
 
 __all__ = ["FORMS", "MAX_SENTENCES", "SENTENCES", "Unworded", "and_list", "compose"]

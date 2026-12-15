@@ -95,13 +95,21 @@ def test_an_answer_sentence_that_asks_or_states_a_limit_is_refused(sentence: str
         handover_reply.compose("answer", [], [{**ANSWER[0], "sentence": sentence}])
 
 
-def test_an_answer_sentence_without_its_page_or_a_document_reply_with_answer_words_is_refused() -> None:
+def test_an_answer_sentence_without_its_page_or_an_answer_that_files_is_refused() -> None:
     with pytest.raises(handover_reply.Unworded):
         handover_reply.compose("answer", [], [{**ANSWER[0], "page": 0}])
     with pytest.raises(handover_reply.Unworded):
-        handover_reply.compose("revision", FILED, ANSWER)
-    with pytest.raises(handover_reply.Unworded):
         handover_reply.compose("answer", FILED, ANSWER)
+    with pytest.raises(handover_reply.Unworded):  # an answer beside documents is held to the answer's own rules
+        handover_reply.compose("revision", FILED, [{**ANSWER[0], "sentence": "Could you send it?"}])
+
+
+def test_a_request_that_asks_a_question_beside_its_documents_gets_both_in_the_one_reply() -> None:
+    """pD of the #4658 review: a revision and a question in one email. FALSIFIER: refuse answer words beside a
+    document and the request can never be delivered whole."""
+    text = handover_reply.compose("revision", FILED, ANSWER)
+    assert text.startswith("The revised document is filed on the matter")
+    assert handover_reply.SENTENCES["answer_lead"] in text and '("Notice.pdf", page 2)' in text
 
 
 # -- the row the workspace reads --------------------------------------------------------------------
@@ -129,6 +137,26 @@ def test_a_row_that_is_not_a_hand_over_or_went_back_to_smd_is_refused(db, switch
 
 
 # -- the delivery -----------------------------------------------------------------------------------
+
+
+def test_filed_work_whose_reply_did_not_go_reopens_to_smd_and_pages(db, switched) -> None:
+    """#4658 review S1: the delivery was recorded and the row closed, then its one reply did not go. The could-not
+    reopens the row to SMD and pages once; a delivery whose reply went is never reopened. FALSIFIER: leave the
+    closed row closed and the firm is never told, with no alarm."""
+    path, append, pages = db
+    switched("change_to_filed")
+    owed = _open(path, append)
+    assert handover_return.deliver(path, append, owed, "revision", FILED, [])["delivered"] is True
+    before = len(pages)
+    assert handover.end_could_not(path, append, owed, "reply_not_sent") is True
+    row = _row(path, owed)
+    assert row["closed_at"] is None and row["taker"] == handover.TAKER_SMD and len(pages) == before + 1
+    # A delivery whose reply is marked sent is never reopened by the same code.
+    sent = _open(path, append, ref="AAMkSENTREPLY0000000003=")
+    assert handover_return.deliver(path, append, sent, "revision", FILED, [])["delivered"] is True
+    assert handover_return.HandoverLedger(path).mark_replied(sent, "k") is True
+    assert handover.end_could_not(path, append, sent, "reply_not_sent") is False
+    assert _row(path, sent)["closed_why"] == "handover_delivered"
 
 
 def test_a_delivery_is_recorded_once_and_closes_the_row(db, switched) -> None:

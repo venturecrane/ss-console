@@ -81,19 +81,28 @@ def _set(path: str, owed: str, **cols: str) -> None:
         conn.close()
 
 
-def test_a_delivery_covers_an_earlier_unclaimed_row_of_its_thread_and_leaves_a_later_one_queued(tmp_path) -> None:
-    """Before the claim a later email is part of the row (covered by its delivery); after it, its own row waits."""
+@pytest.mark.parametrize("quoted", [True, False])
+def test_a_delivery_covers_only_an_earlier_row_its_manifest_quotes_and_leaves_a_later_one_queued(
+    tmp_path, quoted
+) -> None:
+    """Before the claim a later email is covered by the delivery only when a need of its manifest quotes that
+    email's own words (``covers``, by Graph id; #4658 review S2); any other stays open and runs next, as does one
+    after the claim. FALSIFIER: close every earlier row of the thread and a second request is never done."""
     path = str(tmp_path / "audit.db")
     now = datetime.now(timezone.utc)
     first, before, after = (_open(path, f"AAMkTHREADMESSAGE{n}0000=") for n in (1, 2, 3))
-    for owed in (first, before, after):
-        _set(path, owed, conversation_id="CONV-7")
+    for n, owed in enumerate((first, before, after)):
+        _set(path, owed, conversation_id="CONV-7", request_graph_id=f"AAMkGRAPH{n}=")
     _set(path, first, created_at=_stamp(now - timedelta(minutes=30)), claimed_at=_stamp(now - timedelta(minutes=10)))
     _set(path, before, created_at=_stamp(now - timedelta(minutes=20)))
     _set(path, after, created_at=_stamp(now - timedelta(minutes=5)))
-    assert handover_return.deliver(path, None, first, "new_document", FILED, [])["delivered"] is True
-    assert _row(path, before)["closed_why"] == f"handover_covered:{first}"
-    assert _row(path, after)["closed_at"] is None
+    covers = ["AAMkGRAPH1=", "AAMkGRAPH2="] if quoted else []
+    assert handover_return.deliver(path, None, first, "new_document", FILED, [], covers)["delivered"] is True
+    if quoted:
+        assert _row(path, before)["closed_why"] == f"handover_covered:{first}"
+    else:
+        assert _row(path, before)["closed_at"] is None
+    assert _row(path, after)["closed_at"] is None  # after the claim: its own turn, whatever the delivery says
 
 
 def _thread_box(late: str) -> FakeMailbox:

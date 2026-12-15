@@ -118,8 +118,13 @@ def test_a_manifest_that_breaks_any_rule_files_nothing(tmp_path, monkeypatch, se
     elif corrupt == "need_not_in_request":
         entries.append({"need": "a deposition outline", "is": "already_filed", "id": rows[0]["id"]})
     else:
-        entries.append({"need": NEEDS[2], "is": "already_filed", "id": rows[0]["id"]})
-        entries.append({"need": NEEDS[3], "is": "already_filed", "id": rows[0]["id"]})
+        # One id, two different things: listed as already filed and given whole new bytes too.
+        if not this:
+            pytest.skip("this draw has no document filed for this request")
+        made["twice.docx"] = b"another version"
+        entries.append({"need": NEEDS[2], "is": "already_filed", "id": this[0]["id"]})
+        entries.append({"need": NEEDS[3], "is": "new_version", "id": this[0]["id"], "path": "twice.docx",
+                        "library_class": "memo"})  # fmt: skip
     ctx = _ctx(tmp_path, rows, data, entries, made)
     out = _run(ctx)
     assert isinstance(out, NeedHelp) and out.stop_code == "manifest_refused" and corrupt in out.tried
@@ -151,16 +156,42 @@ def test_a_manifest_entry_out_of_its_shape_is_malformed(entry) -> None:
         result.parse({"outcome": "done", "form": "new_document", "documents": [entry]})
 
 
-def test_a_revision_lists_beside_its_changes_only_documents_already_filed() -> None:
+def test_a_revision_may_list_new_and_filed_documents_and_an_answer_but_never_whole_new_bytes() -> None:
+    """pD of the #4658 review: a revision, a new document and a question in one email are one result."""
     change = {"quote": "number 5", "file": "R.docx", "target": "item:5", "part": "answer", "kind": "replace",
               "text": "Yes."}  # fmt: skip
-    ok = result.parse({"outcome": "done", "form": "revision", "changes": [change],
-                       "documents": [{"need": "x", "is": "already_filed", "id": "fi-1"}]})  # fmt: skip
-    assert ok.documents[0].id == "fi-1"
+    said = {"sentence": "The deposition is set.", "quote": "set", "file": "N.pdf", "page": 1}
+    ok = result.parse({"outcome": "done", "form": "revision", "changes": [change], "answer": [said],
+                       "documents": [{"need": "x", "is": "already_filed", "id": "fi-1"},
+                                     {"need": "y", "is": "new", "path": "L.docx", "library_class": "m"}]})  # fmt: skip
+    assert [e.is_ for e in ok.documents] == ["already_filed", "new"] and ok.answer[0].page == 1
     with pytest.raises(result.Malformed):
         result.parse({"outcome": "done", "form": "revision", "changes": [change],
-                      "documents": [{"need": "x", "is": "new", "path": "L.docx", "library_class": "m"}]})  # fmt: skip
+                      "documents": [{"need": "x", "is": "new_version", "id": "fi-1", "path": "L.docx",
+                                     "library_class": "m"}]})  # fmt: skip
 
 
 def test_the_email_words_are_the_requests_own() -> None:
     assert all(n in EMAIL for n in NEEDS)
+
+
+def test_two_documents_the_filing_scrub_makes_the_same_bytes_are_filed_once(tmp_path, monkeypatch) -> None:
+    """#4658 review F1, on the bytes actually filed: two made files that differ only by a mark the scrub removes
+    are one document after ``code_check``, filed once with both needs. FALSIFIER: merge in the work step only and
+    the same filed bytes go to the matter twice."""
+    from records_contract.filing_check import Checks
+
+    def parts(pack: str, examples: Any, **_: Any) -> Checks:
+        return Checks(format=lambda n, d, e: [], marks=lambda d: [], examples=tuple(examples),
+                      ready=lambda d: d.replace(b" MARK-1", b"").replace(b" MARK-2", b""))  # fmt: skip
+
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", parts)
+    entries = [
+        {"need": NEEDS[1], "is": "new", "path": "A.docx", "library_class": "memo"},
+        {"need": NEEDS[2], "is": "new", "path": "B.docx", "library_class": "memo"},
+    ]
+    ctx = _ctx(tmp_path, [], {}, entries, {"A.docx": b"one letter MARK-1", "B.docx": b"one letter MARK-2"})
+    out = _run(ctx)
+    assert isinstance(out, Done) and len(ctx.effects) == 1
+    (filed,) = [d for d in ctx.results["code_check"]["documents"] if d.get("sha256")]
+    assert filed["needs"] == [NEEDS[1], NEEDS[2]]
