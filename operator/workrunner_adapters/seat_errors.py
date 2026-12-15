@@ -71,6 +71,22 @@ def log_progress(log: Callable[[str], None], stderr: bytes | str | None) -> None
         log(f"seat progress: {line}")
 
 
+def logged_run(log: Callable[[str], None]) -> Callable[..., subprocess.CompletedProcess[Any]]:
+    """``subprocess.run`` that logs each try's progress lines (``log_progress``), on an answer, a bound stop
+    and a local wait alike: passed as ``run_call``'s ``run`` so every retried try is seen (#4645)."""
+
+    def run(*args: Any, **kw: Any) -> subprocess.CompletedProcess[Any]:
+        try:
+            done = subprocess.run(*args, **kw)  # noqa: S603 - argv is fly and a fixed, quoted command line
+        except subprocess.TimeoutExpired as exc:
+            log_progress(log, exc.stderr)
+            raise
+        log_progress(log, done.stderr)
+        return done
+
+    return run
+
+
 class SeatUnreachable(RuntimeError):
     """A read whose answer never came back (no sentinel in the output): the connection, not the seat."""
 
