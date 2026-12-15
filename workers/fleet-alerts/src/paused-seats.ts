@@ -9,9 +9,13 @@
  * WHAT. A seat whose `operator/customers/<slug>/seat.yaml` authors `paused:`
  * (rendered into src/lib/operator/seat-purposes.generated.ts) is left out of
  * the fleet_status rows before any condition is evaluated, and named in the run
- * log and summary, never dropped silently. An alert already open for it stays
- * open (nothing evaluates it); bringing the seat back means deleting the key,
- * and the next run grades it again.
+ * log and summary, never dropped silently.
+ *
+ * An alert already open for it is closed, with no email (2026-12-15). Nothing
+ * evaluates a stopped seat, so an open alert could never recover: seven sat open
+ * on five stopped seats and were counted as work owed. Bringing the seat back
+ * means deleting the key, and the next run grades it again and opens whatever is
+ * still wrong.
  */
 
 import {
@@ -37,4 +41,25 @@ export function withoutPausedSeats<T extends { customer_slug: string }>(
     else kept.push(row)
   }
   return { kept, paused }
+}
+
+/**
+ * Close what is open on the paused seats, without a recovery notice: the fault
+ * was not repaired, the seat is off. Fail-soft, like every read in the pager.
+ */
+export async function closePausedSeatAlerts(db: D1Database, paused: PausedSeat[]): Promise<void> {
+  for (const { slug } of paused) {
+    try {
+      await db
+        .prepare(
+          `UPDATE fleet_alert_state
+              SET status = 'resolved', resolved_at = datetime('now'), updated_at = datetime('now')
+            WHERE customer_slug = ? AND status = 'open'`
+        )
+        .bind(slug)
+        .run()
+    } catch (err) {
+      console.error('[fleet-alerts] closing paused seat alerts failed:', slug, err)
+    }
+  }
 }
