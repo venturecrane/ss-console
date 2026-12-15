@@ -82,6 +82,7 @@ from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.sitting import as_marker
 from workrunner_adapters.sitting import end_code as end_code
+from workrunner_adapters.sitting_end import read_ending
 
 KIND = "medical_chronology"
 #: The library ledger's kind for a chronology's base and examples, and the rules' reach.
@@ -202,9 +203,11 @@ def folder_for(s: Sitting, unit: dict[str, Any]) -> str:
 
 
 def runner_for(
-    s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str
-) -> tuple[Runner, store.Store, int]:
-    """Each client's runner, its store and its runner job (submitted once, under the seat job and the client)."""
+    s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str,
+    pause: float | None = None,
+) -> tuple[Runner, store.Store, int]:  # fmt: skip
+    """Each client's runner, its store and its runner job (submitted once, under the seat job and the client).
+    ``pause``: the sitting's pause point; no batch round is waited on past it (direct_model ``deadline``)."""
     name = str(unit["unit"])
     state = s.state_dir(name)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
@@ -213,8 +216,9 @@ def runner_for(
     # seat's chronology reads it (seat_chron ``chron_facts``' ``levers``).
     levers = s.facts.get("levers") or {}
     direct, route = direct_model.for_workspace(
-        state, list(levers.get("batch_stages") or []), chron_route=str(levers.get("chron_route") or "direct")
-    )
+        state, list(levers.get("batch_stages") or []), chron_route=str(levers.get("chron_route") or "direct"),
+        deadline=pause, on_wait=s.waiting,
+    )  # fmt: skip
     if direct is not None:
         ports.model = direct
     ports.doorway = ChronDoorway(
@@ -268,16 +272,16 @@ def run_chron(
          "cap_usd": env.get("cap_usd")},
     )  # fmt: skip
     if not facts.get("ok"):
-        return f"facts_{facts.get('error')}"
+        return read_ending("facts", facts.get("error"))
     if not facts["limits"].get("authored", True):
         return "allowance_not_authored"
     approved = seat("chron_approved", {"job": job_id})
     if not approved.get("ok"):
-        return f"approved_{approved.get('error')}"
+        return read_ending("approved", approved.get("error"))
     facts["approved_pages"] = int(approved["approved_pages"])
     names = seat("client_names", {"matter_id": str(env["matter"]["id"])})
     if not names.get("ok"):
-        return f"client_names_{names.get('error')}"  # whose a page is is decided against them: never guessed
+        return read_ending("client_names", names.get("error"))  # whose a page is is decided against them: never guessed
     facts["clients"] = list(names.get("clients") or [])
     s = Sitting(job_id, home, seat, env, facts)
     if not (home / "inputs" / ".ready").exists():
@@ -298,7 +302,7 @@ def run_chron(
         return sitting.not_laid_out(s, why)
     end = sit(s, make_worker, tools, pause_at)
     report_measures(s)
-    if not end.startswith(("delivered", "could_not_")):
+    if not end.startswith(("delivered", "could_not_")) or end.startswith(sitting.END_NOT_WRITTEN):
         # Held, waiting or continued: the seat row carries the job's cost as it stands (the month budget).
         s.note(s.last_marker or "start")
     return end
@@ -337,7 +341,7 @@ def drive_unit(
     the job driven again at once: it never waits for SMD (2026-12-08, the Captain's standing rule)."""
     for turn in (1, 2):
         s.gate = None  # each client's job is checked against the seat before it files, with every page so far
-        runner, st, job_id = runner_for(s, unit, worker, tools, ask)
+        runner, st, job_id = runner_for(s, unit, worker, tools, ask, pause)
         runner.start()
         try:
             sitting.drive(s, runner, st, job_id, pause)

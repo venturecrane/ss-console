@@ -53,6 +53,13 @@ _DEFAULT_HERMES_HOME = "/opt/data"
 _BUFFER_MAX_ROWS = 2000
 _RETRY_DEADLINE_SECONDS = 120.0
 _RETRY_MAX_BACKOFF_SECONDS = 30.0
+#: Late-reply bounds (SMD-OPERATOR-9, 2026-12-12). A row the broker took but
+#: did not answer within the hook's timeout is waited on in the background, so
+#: its fate is read from the broker's own answer instead of guessed. The broker
+#: may itself wait 5s for the ledger lock at BEGIN IMMEDIATE and again at
+#: commit; this outlasts both with room for a CPU-starved boot.
+_LATE_REPLY_SECONDS = 60.0
+_LATE_REPLY_MAX = 64
 
 
 class AuditWriteError(RuntimeError):
@@ -92,6 +99,7 @@ class AuditWriteError(RuntimeError):
         self, *args: Any, reason: str | None = None, action_type: str | None = None
     ) -> None:
         super().__init__(*args)
+        self.reason = reason
         record_audit_write_failure(
             str(args[0]) if args else "audit write failed",
             reason=reason,
@@ -166,6 +174,48 @@ def _with_buffered_at(row: dict[str, Any], at: str) -> dict[str, Any]:
     return out
 
 
+def _page_loss(reason: str, count: int, action_type: str | None) -> None:
+    """One ERROR line, and so one Sentry event, for rows the gap buffer or a
+    late-reply waiter really lost. A row it holds and then delivers never
+    reaches here: only a loss pages. The tally beside it is unchanged; this is
+    the page a synchronous writer already gets from its own ``audit_log INSERT
+    failed`` line. Reason and action_type are code constants, never content."""
+    logger.error(
+        "audit row(s) lost after a broker gap: count=%d reason=%s action_type=%s",
+        count,
+        reason,
+        action_type,
+    )
+
+
+def _reply_problem(buf: bytes) -> tuple[dict[str, Any], tuple[str, str] | None]:
+    """The broker's reply, and ``(reason, message)`` when it is not a success.
+
+    Pure: it tallies nothing, so the sync path (which raises) and the late-reply
+    waiter (which must settle before it counts) share one reading of a reply.
+    """
+    try:
+        data = json.loads(buf)
+    except ValueError:
+        return {}, ("broker_bad_reply", "audit broker returned invalid JSON")
+    if not isinstance(data, dict) or data.get("ok") is not True:
+        message = (data.get("message") or data.get("error")) if isinstance(data, dict) else None
+        text = str(message or "unknown error")
+        reason = "refused_not_gateway" if _NOT_GATEWAY_REFUSAL in text else "broker_refused"
+        return {}, (reason, f"audit broker refused append: {text}")
+    return data, None
+
+
+def _read_reply_into(sock: Any, buf: bytearray) -> None:
+    """Read until the broker's newline or EOF, into ``buf`` (kept on a timeout,
+    so a late-reply waiter resumes from whatever had already arrived)."""
+    while not buf.endswith(b"\n"):
+        chunk = sock.recv(broker_socket.RECV_BYTES)
+        if not chunk:
+            return
+        buf.extend(chunk)
+
+
 def _action_type_of(payload: dict[str, Any]) -> str | None:
     """The row's action_type, for the loss record. Shape-checked downstream."""
     row = payload.get("row") if isinstance(payload, dict) else None
@@ -228,6 +278,8 @@ def count_rows_held_by_a_dead_gateway(hermes_home: str | None = None) -> int:
         path.unlink()
     except OSError:
         logger.warning("audit gap buffer: could not clear held record %s", path)
+    if held:
+        _page_loss("gap_dead_gateway", held, None)
     return held
 
 
@@ -264,6 +316,14 @@ class _GapBuffer:
     row may have landed; sending it again could duplicate it, so it is tallied
     once and dropped, the same stance as ``shared.routine_change_spool``). A
     row that is delivered is never counted.
+
+    A LATE REPLY IS NOT AN AMBIGUOUS SEND (SMD-OPERATOR-9, 2026-12-12). A row
+    the broker took but did not answer within the hook's 5s (the broker's own
+    ledger lock wait is 5s, and a starved boot adds to it) was counted and paged
+    as lost, though the broker went on to write it. Now the socket is handed to
+    a waiter (:meth:`await_late_reply`) that reads the broker's real answer;
+    only a refusal, a bad reply, or silence past ``late_reply_seconds`` counts.
+    Every real loss above logs one ERROR (:func:`_page_loss`), so it pages.
     """
 
     def __init__(
@@ -272,6 +332,7 @@ class _GapBuffer:
         max_rows: int = _BUFFER_MAX_ROWS,
         deadline_seconds: float = _RETRY_DEADLINE_SECONDS,
         max_backoff_seconds: float = _RETRY_MAX_BACKOFF_SECONDS,
+        late_reply_seconds: float = _LATE_REPLY_SECONDS,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         hermes_home: str | None = None,
@@ -279,6 +340,7 @@ class _GapBuffer:
         self._max_rows = max_rows
         self._deadline = deadline_seconds
         self._max_backoff = max_backoff_seconds
+        self._late_reply_seconds = late_reply_seconds
         self._clock = clock
         self._sleep = sleep
         self._hermes_home = hermes_home
@@ -289,6 +351,16 @@ class _GapBuffer:
         self._pending: deque[dict[str, Any]] = deque()
         self._gap_started: float | None = None
         self._retrier: threading.Thread | None = None
+        #: Rows sent whose reply is late, token -> action_type. Only the party
+        #: that removes a token (the waiter, or the exit drain) may count it.
+        self._awaiting: dict[int, str | None] = {}
+        self._next_token = 0
+        self._full_paged = False
+
+    def _held_now_locked(self) -> int:
+        """Rows whose fate this gateway does not know yet: a hard kill loses
+        (or may lose) every one of them, so the held record counts both."""
+        return len(self._pending) + len(self._awaiting)
 
     def reset_in_forked_child(self) -> None:
         """A forked child is not the gateway: drop the parent's rows uncounted
@@ -312,13 +384,16 @@ class _GapBuffer:
                     reason="gap_full",
                     action_type=_action_type_of(payload),
                 )
+                if not self._full_paged:
+                    self._full_paged = True
+                    _page_loss("gap_full", 1, _action_type_of(payload))
                 return
             self._pending.append(
                 {**payload, "row": _with_buffered_at(payload["row"], _utc_now_iso())}
             )
             if self._gap_started is None:
                 self._gap_started = self._clock()
-            _record_held(len(self._pending), self._hermes_home)
+            _record_held(self._held_now_locked(), self._hermes_home)
             if self._retrier is None or not self._retrier.is_alive():
                 self._retrier = threading.Thread(
                     target=self._retry_loop, args=(send,), name="smd-audit-gap-retry", daemon=True
@@ -332,7 +407,8 @@ class _GapBuffer:
                 if not self._pending:
                     self._gap_started = None
                     self._retrier = None
-                    _record_held(0, self._hermes_home)
+                    self._full_paged = False
+                    _record_held(self._held_now_locked(), self._hermes_home)
                     return
                 if self._gap_started is not None and (
                     self._clock() - self._gap_started >= self._deadline
@@ -349,34 +425,120 @@ class _GapBuffer:
                 self._sleep(backoff)
                 backoff = min(backoff * 2, self._max_backoff)
                 continue
-            except AuditWriteError:
-                pass  # ambiguous or refused: tallied by the constructor, never resent
+            except AuditWriteError as exc:
+                # Refused or ambiguous: tallied by the constructor, never resent.
+                _page_loss(exc.reason or "unclassified", 1, _action_type_of(head))
             except Exception as exc:  # noqa: BLE001 — the retry thread must not die
                 record_audit_write_failure(
                     f"audit gap flush failed: {type(exc).__name__}",
                     reason="gap_flush_error",
                     action_type=_action_type_of(head),
                 )
+                _page_loss("gap_flush_error", 1, _action_type_of(head))
             with self._lock:
                 # Only this thread removes from the head, so it is still `head`.
                 if self._pending and self._pending[0] is head:
                     self._pending.popleft()
-                _record_held(len(self._pending), self._hermes_home)
+                _record_held(self._held_now_locked(), self._hermes_home)
             backoff = 1.0
 
     def _abandon_locked(self, context: str, reason: str) -> None:
+        lost = 0
+        action_type: str | None = None
         while self._pending:
             row = self._pending.popleft()
-            record_audit_write_failure(context, reason=reason, action_type=_action_type_of(row))
+            action_type = _action_type_of(row)
+            record_audit_write_failure(context, reason=reason, action_type=action_type)
+            lost += 1
         self._gap_started = None
-        _record_held(0, self._hermes_home)
+        self._full_paged = False
+        _record_held(self._held_now_locked(), self._hermes_home)
+        if lost:
+            _page_loss(reason, lost, action_type)
+
+    def await_late_reply(self, sock: Any, buf: bytearray, payload: dict[str, Any]) -> None:
+        """Take over a socket whose row was sent and whose reply is late.
+
+        The broker answers every request it reads, so its answer, when it comes,
+        says whether the row landed. A background thread waits for it (bounded
+        by ``late_reply_seconds``) and counts the row only if the broker refused
+        it, answered nonsense, or stayed silent past the bound: then, and only
+        then, is it a loss. Nothing is resent, so nothing can be duplicated.
+
+        Raises :class:`AuditWriteError` (``broker_io``, the old outcome) when
+        ``_LATE_REPLY_MAX`` replies are already awaited: a broker that slow is
+        not answering, and the threads must stay bounded.
+        """
+        action_type = _action_type_of(payload)
+        with self._lock:
+            token: int | None = None
+            if len(self._awaiting) < _LATE_REPLY_MAX:
+                token = self._next_token
+                self._next_token += 1
+                self._awaiting[token] = action_type
+                _record_held(self._held_now_locked(), self._hermes_home)
+        if token is None:
+            raise AuditWriteError(
+                "audit broker socket error: timed out", reason="broker_io", action_type=action_type
+            )
+        threading.Thread(
+            target=self._late_reply,
+            args=(token, sock, buf, action_type),
+            name="smd-audit-late-reply",
+            daemon=True,
+        ).start()
+
+    def _late_reply(self, token: int, sock: Any, buf: bytearray, action_type: str | None) -> None:
+        problem: tuple[str, str] | None
+        try:
+            with sock:
+                end = self._clock() + self._late_reply_seconds
+                while not buf.endswith(b"\n"):
+                    left = end - self._clock()
+                    if not left > 0:  # also NaN, from a clock that jumped to inf
+                        raise TimeoutError("timed out")
+                    sock.settimeout(min(left, 1.0))
+                    try:
+                        chunk = sock.recv(broker_socket.RECV_BYTES)
+                    except TimeoutError:
+                        continue
+                    if not chunk:
+                        break
+                    buf.extend(chunk)
+            problem = _reply_problem(buf)[1]
+        except Exception as exc:  # noqa: BLE001 — a waiter that dies would hold its row forever
+            problem = ("broker_io", f"audit broker socket error: {exc}")
+        with self._lock:
+            mine = token in self._awaiting
+            self._awaiting.pop(token, None)
+            if mine:
+                _record_held(self._held_now_locked(), self._hermes_home)
+        if not mine:
+            return  # the exit drain already counted it
+        if problem is None:
+            logger.info("audit row landed after a slow broker reply (action_type=%s)", action_type)
+            return
+        record_audit_write_failure(problem[1], reason=problem[0], action_type=action_type)
+        _page_loss(problem[0], 1, action_type)
 
     def drain_at_exit(self) -> None:
         if not self._lock.acquire(timeout=1.0):
             return  # cannot happen (no I/O under the lock); the held record still counts them
         try:
+            awaiting = list(self._awaiting.values())
+            self._awaiting.clear()
+            for action_type in awaiting:
+                record_audit_write_failure(
+                    "audit row still awaiting its broker reply at interpreter exit",
+                    reason="gap_exit",
+                    action_type=action_type,
+                )
             if self._pending:
                 self._abandon_locked("audit rows still buffered at interpreter exit", "gap_exit")
+            elif awaiting:
+                _record_held(self._held_now_locked(), self._hermes_home)
+            if awaiting:
+                _page_loss("gap_exit", len(awaiting), awaiting[-1])
         finally:
             self._lock.release()
 
@@ -399,7 +561,8 @@ class BrokerAuditClient:
 
     ``buffer_on_unreachable`` (default False) lets the GATEWAY hold rows across
     a broker gap instead of losing them (see :class:`_GapBuffer`). A held row
-    returns 1 without having reached the broker yet. Only the audit plugin's
+    returns 1 without having reached the broker yet, and so does a sent row
+    whose reply is late (it is settled in the background, never resent). Only the audit plugin's
     observational hooks opt in. Callers whose rule is "a transition that cannot
     be recorded did not happen" (the cost breaker, outbound and reply gates)
     keep the default: for them, no exception still means the broker took it.
@@ -441,14 +604,15 @@ class BrokerAuditClient:
         if not self._buffer_on_unreachable or not _process_is_gateway():
             self._request(payload)
             return 1
+        send = self._send_deferring
         if self._gap.holding():
             # Queue behind the held rows: order is kept and the hook does no I/O.
-            self._gap.hold(payload, self._send)
+            self._gap.hold(payload, send)
             return 1
         try:
-            self._send(payload)
+            send(payload)
         except _BrokerUnreachable:
-            self._gap.hold(payload, self._send)
+            self._gap.hold(payload, send)
         return 1
 
     def execute_config_write(self, sql: str, *params: Any) -> int:
@@ -500,8 +664,22 @@ class BrokerAuditClient:
                 action_type=_action_type_of(payload),
             ) from exc
 
-    def _send(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """One request. :class:`_BrokerUnreachable` when nothing was delivered."""
+    def _send_deferring(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """:meth:`_send` for the gateway's held path: a slow reply is waited on
+        in the background (:meth:`_GapBuffer.await_late_reply`), never guessed."""
+        return self._send(payload, late=self._gap.await_late_reply)
+
+    def _send(
+        self, payload: dict[str, Any], *, late: Callable[..., None] | None = None
+    ) -> dict[str, Any]:
+        """One request. :class:`_BrokerUnreachable` when nothing was delivered.
+
+        ``late``: when the whole row was SENT but the reply did not come within
+        the timeout, the open socket goes to ``late`` and this returns
+        ``{"ok": True, "pending": True}`` rather than counting a row that may
+        well have landed. Without it (every fail-closed writer) that is
+        ``broker_io``, as before.
+        """
         encoded = broker_socket.encode(payload, sort_keys=True, separators=(",", ":"))
         action_type = _action_type_of(payload)
         try:
@@ -510,41 +688,42 @@ class BrokerAuditClient:
             raise AuditWriteError(
                 f"audit broker socket error: {exc}", reason="broker_io", action_type=action_type
             ) from exc
-        with client:
+        handed_off = False
+        buf = bytearray()
+        try:
             try:
                 client.settimeout(self._timeout)
                 client.connect(self._socket_path)
             except _UNREACHABLE_AT_CONNECT as exc:
                 raise _BrokerUnreachable(str(exc)) from exc
+            try:
+                client.sendall(encoded)
             except OSError as exc:
                 raise AuditWriteError(
                     f"audit broker socket error: {exc}", reason="broker_io", action_type=action_type
                 ) from exc
             try:
-                client.sendall(encoded)
-                buf = broker_socket.read_reply(client)
-            except OSError as exc:
-                raise AuditWriteError(
-                    f"audit broker socket error: {exc}", reason="broker_io", action_type=action_type
-                ) from exc
-        try:
-            data = json.loads(buf)
-        except ValueError as exc:
+                _read_reply_into(client, buf)
+            except TimeoutError as exc:
+                if late is None:
+                    raise AuditWriteError(
+                        f"audit broker socket error: {exc}",
+                        reason="broker_io",
+                        action_type=action_type,
+                    ) from exc
+                late(client, buf, payload)
+                handed_off = True
+                return {"ok": True, "pending": True}
+        except OSError as exc:  # connect (not "unreachable"), or the reply read
             raise AuditWriteError(
-                "audit broker returned invalid JSON",
-                reason="broker_bad_reply",
-                action_type=action_type,
+                f"audit broker socket error: {exc}", reason="broker_io", action_type=action_type
             ) from exc
-        if not isinstance(data, dict) or data.get("ok") is not True:
-            message = (data.get("message") or data.get("error")) if isinstance(data, dict) else None
-            text = str(message or "unknown error")
-            raise AuditWriteError(
-                f"audit broker refused append: {text}",
-                reason=(
-                    "refused_not_gateway" if _NOT_GATEWAY_REFUSAL in text else "broker_refused"
-                ),
-                action_type=action_type,
-            )
+        finally:
+            if not handed_off:
+                client.close()
+        data, problem = _reply_problem(buf)
+        if problem is not None:
+            raise AuditWriteError(problem[1], reason=problem[0], action_type=action_type)
         return data
 
 

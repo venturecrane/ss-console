@@ -403,6 +403,18 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   says so loudly. A probe or quiesce call that loses its connection to Fly is
   retried, a poll apart, up to 3 times in a row; a connection that stays down,
   or a probe that ran and failed, halts the seat as a tooling error.
+- **A client workspace's call to the seat holds the release too** (2026-12-14: one slot failed three
+  times in a day to releases restarting the seat mid-call). The release holds no token for the
+  workspace app, so each workspace call shows itself on the seat: it runs under a small guard
+  shell (`operator/runners/jobs/jobs/seat_bound.py`) that stays in the seat's process table while
+  the call runs, and the busy probe counts each one as busy for at most the call's own bound (a
+  call the seat's `timeout` did not end is named in the seat's outcome and not waited on). The
+  guard reads the quiesce marker first, and refuses a new workspace call only while the marker
+  also says `"workspace": true`, which the gate writes only when nothing but workspace calls
+  stands between it and the restart (a seat busy with its own work never holds the workspace
+  back), and always before the probe its idle answer comes from. A refused call did nothing; it
+  waits the release out (up to 45 minutes) and runs again by itself, never the job step around
+  it, so nothing is filed twice.
 - **A running job can be paused instead of waited on** (`operator/bin/lib/fleet/drain.py`,
   2026-12-02). A job pauses for a release only when the release does not change that kind of
   job's own code. The kinds a release may pause are listed in `operator/fleet/drain-lanes.yaml`:

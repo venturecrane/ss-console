@@ -34,7 +34,7 @@ from .. import hand_delivery, workspace_take, workspace_write
 from ..broker_client import BrokerError
 from ..hand_delivery import Refused
 from ..workspace_write import Changed, Transient
-from . import enter_apply, enter_plan, enter_record
+from . import enter_apply, enter_plan, enter_record, plan_budget
 from .workspace_job import BINDING, build
 
 _ULID = re.compile(r"\A[0-9A-HJKMNP-TV-Z]{26}\Z")
@@ -59,12 +59,19 @@ def shown(plan: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
+    """The confirmed plan written (``enter_apply.apply``), then the plan read's kept reads removed: the job
+    is delivered (``plan_budget.forget``). A write that failed partway keeps them for its own finish."""
+    enter_apply.apply(lane, job_id, plan)
+    plan_budget.forget(lane, job_id)
+
+
 WRITER = workspace_write.Writer(
     binding=BINDING,
     parse=enter_record.parse,
     digest=enter_record.digest,
     plan=enter_plan.plan,
-    apply=enter_apply.apply,
+    apply=apply,
     shown=shown,
     verb="enter",
 )
@@ -113,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     return dry_given(build(), a.job_id, rec, a.by.strip())
 
 
-__all__ = ["WRITER", "dry_given", "main", "outcomes", "shown"]
+__all__ = ["WRITER", "apply", "dry_given", "main", "outcomes", "shown"]
 
 
 if __name__ == "__main__":

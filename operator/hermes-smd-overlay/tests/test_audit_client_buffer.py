@@ -41,6 +41,10 @@ class FakeBroker:
         self.rows: list[dict] = []
         self.reply = True
         self.hang_seconds = 0.0
+        self.answer = b'{"ok":true}\n'
+        #: Send this many bytes of the answer, pause, then the rest.
+        self.split_at: int | None = None
+        self.split_pause = 0.0
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
 
@@ -89,7 +93,12 @@ class FakeBroker:
                 time.sleep(self.hang_seconds)
             if self.reply:
                 try:
-                    conn.sendall(b'{"ok":true}\n')
+                    if self.split_at is None:
+                        conn.sendall(self.answer)
+                    else:
+                        conn.sendall(self.answer[: self.split_at])
+                        time.sleep(self.split_pause)
+                        conn.sendall(self.answer[self.split_at :])
                 except OSError:
                     pass
 
@@ -160,7 +169,9 @@ def no_retrier_outlives_its_test(machine_home):
     yield
     over.set()
     started = [
-        t for t in threading.enumerate() if t.name == "smd-audit-gap-retry" and t not in before
+        t
+        for t in threading.enumerate()
+        if t.name in ("smd-audit-gap-retry", "smd-audit-late-reply") and t not in before
     ]
     for t in started:
         t.join(timeout=5)
@@ -400,3 +411,153 @@ def test_factory_passes_the_flag_through(monkeypatch, broker):
         audit_client.audit_client_from_env("x", buffer_on_unreachable=True)._buffer_on_unreachable
         is True
     )
+
+
+# ---------------------------------------------------------------------------
+# Late replies and what pages (SMD-OPERATOR-9, 2026-12-12). The gateway's
+# LLM_TURN_COMPLETED row, eight seconds into a release boot, waited past the 5s
+# hook timeout for the broker's answer, was counted as lost (broker_io) and
+# paged, though the broker goes on to write a row it has read. A late reply is
+# now waited on in the background and only a real loss counts and pages.
+# Falsifier: passing ``late=None`` in ``BrokerAuditClient._send_deferring``
+# fails ``test_late_reply_that_lands_is_not_counted_or_paged`` (tally 1 and an
+# ERROR line), the shape of the 2026-12-12 event.
+# ---------------------------------------------------------------------------
+
+
+def _reasons(home: Path) -> dict[str, int]:
+    return counter.read_audit_write_failure_reasons(str(home)) or {}
+
+
+def _errors(caplog) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+
+
+def _late_threads_done() -> bool:
+    return not [t for t in threading.enumerate() if t.name == "smd-audit-late-reply"]
+
+
+def test_late_reply_that_lands_is_not_counted_or_paged(machine_home, broker, as_gateway, caplog):
+    broker.hang_seconds = 0.4
+    c = _client(broker, _gap(machine_home), timeout=0.1)
+    started = time.monotonic()
+    assert c.execute("INSERT", *_params(1)) == 1
+    assert time.monotonic() - started < 0.35  # the hook waited its timeout, not the broker
+    assert _held_file(machine_home).read_text() == "1"  # a kill now would count it
+    assert _wait_until(_late_threads_done)
+    assert [r["skill_name"] for r in broker.rows] == ["row-1"]  # sent once, never resent
+    assert _tally(machine_home) == 0
+    assert _errors(caplog) == []
+    assert not _held_file(machine_home).exists()
+
+
+def test_a_reply_split_across_the_timeout_is_read_whole(machine_home, broker, as_gateway, caplog):
+    """Variation the fix was not built from: part of the answer arrives before
+    the hook gives up, the rest after. The waiter must keep the part it has."""
+    broker.split_at = 5
+    broker.split_pause = 0.4
+    c = _client(broker, _gap(machine_home), timeout=0.1)
+    c.execute("INSERT", *_params(1))
+    assert _wait_until(_late_threads_done)
+    assert _tally(machine_home) == 0
+    assert _errors(caplog) == []
+
+
+def test_late_refusal_is_counted_and_pages(machine_home, broker, as_gateway, caplog):
+    broker.hang_seconds = 0.3
+    broker.answer = b'{"ok":false,"error":"internal_error"}\n'
+    c = _client(broker, _gap(machine_home), timeout=0.1)
+    c.execute("INSERT", *_params(1))
+    assert _wait_until(_late_threads_done)
+    assert _tally(machine_home) == 1
+    assert _reasons(machine_home) == {"broker_refused:TOOL_CALL_COMPLETED": 1}
+    assert any("reason=broker_refused" in m for m in _errors(caplog))
+
+
+def test_silence_past_the_late_bound_is_counted_and_pages(machine_home, broker, as_gateway, caplog):
+    broker.reply = False
+    broker.hang_seconds = 3.0
+    c = _client(broker, _gap(machine_home, late_reply_seconds=0.3), timeout=0.1)
+    c.execute("INSERT", *_params(1))
+    assert _wait_until(_late_threads_done)
+    assert _tally(machine_home) == 1
+    assert _reasons(machine_home) == {"broker_io:TOOL_CALL_COMPLETED": 1}
+    assert any("reason=broker_io" in m for m in _errors(caplog))
+    assert not _held_file(machine_home).exists()
+
+
+def test_exit_while_awaiting_counts_once(machine_home, broker, as_gateway, caplog):
+    broker.hang_seconds = 0.5
+    gap = _gap(machine_home)
+    c = _client(broker, gap, timeout=0.1)
+    c.execute("INSERT", *_params(1))
+    gap.drain_at_exit()
+    assert _tally(machine_home) == 1
+    assert any("reason=gap_exit" in m for m in _errors(caplog))
+    assert _wait_until(_late_threads_done)  # the reply lands later; not counted again
+    assert _tally(machine_home) == 1
+
+
+def test_a_fail_closed_writer_still_fails_on_a_slow_reply(machine_home, broker, as_gateway):
+    """The cost breaker and the gates hold no row: a slow reply is still a
+    loss on the spot, raised to them, exactly as before."""
+    broker.hang_seconds = 0.4
+    c = BrokerAuditClient(socket_path=broker.path, gap_buffer=_gap(machine_home), timeout=0.1)
+    with pytest.raises(AuditWriteError, match="timed out"):
+        c.execute("INSERT", *_params(1))
+    assert _tally(machine_home) == 1
+    assert _late_threads_done()
+
+
+def test_a_row_held_through_broker_startup_pages_nothing_and_lands(
+    machine_home, broker, as_gateway, caplog
+):
+    gap = _gap(machine_home)
+    c = _client(broker, gap)
+    broker.stop()
+    c.execute("INSERT", *_params(1))
+    broker.start()
+    assert _wait_until(lambda: len(broker.rows) == 1 and len(gap) == 0)
+    assert _tally(machine_home) == 0
+    assert _errors(caplog) == []
+
+
+def test_every_gap_loss_pages(machine_home, broker, as_gateway, caplog):
+    # First, before any buffer here has a thread that could rewrite the record.
+    _held_file(machine_home).write_text("2")
+    assert count_rows_held_by_a_dead_gateway(str(machine_home)) == 2
+    assert any("count=2 reason=gap_dead_gateway" in m for m in _errors(caplog))
+
+    caplog.clear()
+    gap = _gap(machine_home, deadline_seconds=0.05)
+    c = _client(broker, gap)
+    broker.stop()
+    c.execute("INSERT", *_params(1))
+    assert _wait_until(lambda: len(gap) == 0)
+    assert any("reason=gap_deadline" in m for m in _errors(caplog))
+
+    caplog.clear()
+    full = _gap(machine_home, max_rows=1, pause=10)
+    c = _client(broker, full)
+    for n in (1, 2, 3):
+        c.execute("INSERT", *_params(n))
+    assert sum("reason=gap_full" in m for m in _errors(caplog)) == 1  # once per gap
+
+    caplog.clear()
+    full.drain_at_exit()
+    assert any("reason=gap_exit" in m for m in _errors(caplog))
+
+
+def test_a_non_gateway_writers_unreachable_still_pages(machine_home, broker, monkeypatch, caplog):
+    """Through the real AuditLogWriter, as the hooks call it: a process that
+    is not the gateway has no gap buffer, so the loss raises and pages."""
+    from tests.test_audit_emit import load_plugin
+
+    monkeypatch.setenv("SMD_GATEWAY_PID", str(os.getpid() + 1))
+    plugin = load_plugin("hermes-smd-audit")
+    writer = plugin.emit.AuditLogWriter(_client(broker, _gap(machine_home)))
+    broker.stop()
+    with pytest.raises(AuditWriteError):
+        writer.write(plugin.schemas.AuditEvent(action_type="TOOL_CALL_COMPLETED", actor="agent"))
+    assert _tally(machine_home) == 1
+    assert any("audit_log INSERT failed" in m for m in _errors(caplog))

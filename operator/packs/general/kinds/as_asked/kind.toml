@@ -40,46 +40,62 @@ max_round_trips = 1
 time_limit_s = 3600
 step_in_limit_s = 7200
 
+# Each stop's owner (workspace_broker/stop_owners.py): "workspace" only when the hand-over's own checks cover
+# what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
+# hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
 # The agent's own could-not codes (handover/result.py COULD_NOT): each ends the hand-over, SMD is paged.
 [stops.not_clear_what_is_asked]
 text = "What the request asks could not be read from the request and its thread."
+owner = "smd"
 
 [stops.matter_not_settled]
 text = "The request's matter is not settled, so nothing could be filed."
+owner = "smd"
 
 [stops.needs_firm_input]
 text = "The work needs something only the firm can give."
+owner = "smd"
 
 [stops.no_library_example]
 text = "The firm's Document Library holds no base and finished example for this kind of document."
+owner = "smd"
 
 [stops.outside_the_file]
 text = "What was asked is not in the matter's file."
+owner = "smd"
 
 [stops.legal_judgment_needed]
 text = "The request needs a legal judgment, which is the attorney's."
+owner = "smd"
 
 [stops.inputs_unreadable]
 text = "The request, the matter's files or the delivered documents could not be read."
+owner = "smd"
 
 # Code's own endings (handover/result.py CODE_COULD_NOT).
 [stops.change_not_proven]
 text = "A change could not be written and proven in the firm's file, asked twice, so nothing was filed."
+owner = "smd"
 
 [stops.check_blocked]
 text = "The second read or the shared check still blocked the work after one re-ask, so nothing was filed or sent."
+owner = "smd"
 
 [stops.answer_not_found]
 text = "A fact in the answer was not found on the page it cites, so the answer was not sent."
+owner = "smd"
 
 [stops.cost_limit]
 text = "The work reached its cost limit."
+owner = "smd"
 
 [stops.work_not_finished]
 text = "The work did not finish: its run failed and was not retried into a result."
+owner = "smd"
 
 [stops.work_failed]
 text = "The work run did not finish or left no readable result."
+owner = "smd"
 
 [effects.file_document]
 text = "file the document on the handed-over matter"

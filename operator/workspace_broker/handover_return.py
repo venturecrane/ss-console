@@ -22,9 +22,10 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
 * ``handover_end``: the workspace could not: the row ends could-not with one code of the closed list
   (``handover.COULD_NOT``), goes back to SMD and pages (``handover.end_could_not``). What the agent saw
   never reaches the seat: only the code.
-* ``handover_stop_open``: row g. A workspace RECIPE job that ended on a stop its kind declares
-  ``handover = true`` opens a hand-over row naming the job, when the seat has ``job_stopped`` on. A job
-  of the general kind (``as_asked``) never opens one, so a hand-over can never hand over again.
+* ``handover_stop_open``: row g. A job the workspace ran that ended held opens a hand-over row naming
+  the job, by the one rule (``handover.hands_over``), when the seat has ``job_stopped`` on and the job
+  filed nothing. A job of the general kind (``as_asked``) never opens one, so a hand-over can never hand
+  over again.
 
 Ids and codes only in every audit row (Law 15).
 """
@@ -103,14 +104,36 @@ def _matter_id(db_path: str, env: dict[str, Any]) -> str:
     job = str(env.get("revise_of") or env.get("job_id") or "")
     if not _ULID.match(job):
         return ""
+    try:
+        return str((_lane_row(db_path, job, MATTER_LOOKUP) or ("",))[0] or "")
+    except sqlite3.Error:
+        return ""  # unread: the row is answered, never filed to (the design's section 2)
+
+
+#: The stopped job's matter, per lane ledger as its CREATE_SQL names the columns (records keys its jobs on
+#: ``job_id``; a litigation list, a negotiation watch and a note name no matter).
+MATTER_LOOKUP: dict[str, str] = {
+    "drafting_jobs": "SELECT matter_id FROM drafting_jobs WHERE id = ?",
+    "medchron_jobs": "SELECT matter_id FROM medchron_jobs WHERE id = ?",
+    "demand_jobs": "SELECT matter_id FROM demand_jobs WHERE id = ?",
+    "records_jobs": "SELECT matter_id FROM records_jobs WHERE job_id = ?",
+}
+
+
+def _lane_row(db_path: str, job_id: str, lookup: dict[str, str]) -> tuple[Any, ...]:
+    """The first lane ledger's row for ``job_id`` (each statement run only where its table exists, so a wrong
+    column is an error, never read as "no such job"); () when no ledger holds it."""
     conn = sqlite3.connect(db_path, timeout=5.0)
     try:
-        row = conn.execute("SELECT matter_id FROM drafting_jobs WHERE id = ?", (job,)).fetchone()
-    except sqlite3.Error:
-        return ""
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for table, statement in lookup.items():
+            if table in tables:
+                row = conn.execute(statement, (job_id,)).fetchone()
+                if row is not None:
+                    return tuple(row)
     finally:
         conn.close()
-    return str(row[0]) if row and row[0] else ""
+    return ()
 
 
 def read_open(db_path: str, owed_id: str) -> sqlite3.Row:
@@ -245,6 +268,45 @@ def _cover(conn: sqlite3.Connection, owed_id: str, now: str) -> None:
     )
 
 
+#: The lane ledgers a workspace job's request is found in by the job's id, each one literal statement: the
+#: request email, the matter's number ("" where the lane keeps none) and its delivery record (NULL where none).
+JOB_LOOKUP: dict[str, str] = {
+    "drafting_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM drafting_jobs WHERE id = ?",
+    "medchron_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM medchron_jobs WHERE id = ?",
+    "demand_jobs": "SELECT request_ref, matter_number, delivery_json, 0 FROM demand_jobs WHERE id = ?",
+    "records_jobs": "SELECT request_ref, '', delivery_json, 0 FROM records_jobs WHERE job_id = ?",
+    "litigation_jobs": "SELECT request_ref, '', delivery_json, 0 FROM litigation_jobs WHERE id = ?",
+    # SMD's always: a negotiation watch enters offers and emails the firm per offer, and a note sends SMD's own
+    # words; neither keeps a record that tells nothing was sent, so neither is ever handed over (fails closed).
+    "negotiation_jobs": "SELECT request_ref, '', NULL, 1 FROM negotiation_jobs WHERE id = ?",
+    "note_jobs": "SELECT request_ref, '', NULL, 1 FROM note_jobs WHERE id = ?",
+}
+
+
+def _job_request(db_path: str, job_id: str) -> tuple[str, str, bool]:
+    """(request email, matter number, filed or SMD's alone) of a seat job by its id, from whichever lane ledger
+    has it; ("", "", False) when none does."""
+    row = _lane_row(db_path, job_id, JOB_LOOKUP)
+    if not row:
+        return "", "", False
+    return str(row[0] or ""), str(row[1] or ""), bool(row[3]) or handover.filed({"delivery_json": row[2]})
+
+
+def _handed(db_path: str, request_ref: str) -> str:
+    """``open`` when the email's hand-over row is open with the workspace, ``ended`` when it has one in any
+    other state (delivered, or back with SMD and paged), else ""."""
+    conn = _connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT taker, closed_at FROM smd_owed WHERE request_ref = ? AND reason != '' LIMIT 1", (request_ref,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return ""
+    return "open" if row["taker"] == handover.TAKER_WORKSPACE and row["closed_at"] is None else "ended"
+
+
 def open_stop(
     db_path: str,
     append: Callable[[dict[str, Any]], Any] | None,
@@ -252,19 +314,31 @@ def open_stop(
     job_id: str,
     kind: str,
     stop_code: str,
-    request_ref: str,
+    request_ref: str = "",
     matter_number: str = "",
-    handover_declared: bool = False,
 ) -> bool:
-    """Row g: a workspace recipe job's declared stop opens a hand-over row. False when not admitted."""
+    """Row g: a job the workspace ran that ended held opens a hand-over row by the one rule
+    (``handover.hands_over``, its reason ``job_stopped`` on). The request and the matter are the job's own,
+    read from its lane's ledger when the workspace does not name them. False, so SMD is told as before, when
+    the stop is SMD's alone, the job filed something, the email's hand-over already ended (one per email: a
+    could-not is final), or the row could not be written. True when the email's row is open with the
+    workspace, new or already (no second hand-over for one request)."""
     from . import smd_owed
 
-    if kind == handover.GENERAL_KIND or not handover_declared or not _KIND.match(kind):
+    if kind == handover.GENERAL_KIND or not _KIND.match(kind) or not _ULID.match(job_id):
         return False
-    if not _ULID.match(job_id) or not request_ref:
+    try:
+        found_ref, found_number, filed = _job_request(db_path, job_id)
+    except sqlite3.Error:
+        return False  # the job's ledger could not be read: SMD is mailed, never a hand-over on a guess
+    request_ref, matter_number = request_ref or found_ref, matter_number or found_number
+    if not request_ref or filed or not handover.reason_for(handover.KIND_WORKSPACE_STOPPED, stop_code):
         return False
+    state = _handed(db_path, request_ref)
+    if state:
+        return state == "open"
     detail = f"{kind} job {job_id} for matter {matter_number or '(none named)'} stopped on the workspace: {stop_code}"
-    return smd_owed.record(
+    if not smd_owed.record(
         db_path,
         append,
         handover.KIND_WORKSPACE_STOPPED,
@@ -275,7 +349,9 @@ def open_stop(
         matter_number=matter_number,
         refusal_code=stop_code,
         envelope={"job_id": job_id, "kind": kind},
-    )
+    ):
+        return False
+    return _handed(db_path, request_ref) == "open"
 
 
 class HandoverLedger:
@@ -416,7 +492,6 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
             stop_code=str(request.get("stop_code") or ""),
             request_ref=str(request.get("request_ref") or ""),
             matter_number=str(request.get("matter_number") or ""),
-            handover_declared=request.get("handover") is True,
         )
         return {"ok": True, "opened": opened}
     raise ValueError(f"unknown hand-over verb {action}")

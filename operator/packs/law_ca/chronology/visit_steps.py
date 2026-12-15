@@ -143,7 +143,11 @@ def _label(ctx: Ctx, runs: Runs, mine: list[pages.Page], texts: dict[str, str]) 
     record = [p for p in mine if not CS.residual_page(texts[p.key], ())]
     brief = common.brief("labels", runs.version)
     out: dict[str, dict[str, Any]] = {}
-    for n, batch in enumerate(_batches(record)):
+    batches = _batches(record)
+    if runs.batches("labels"):  # the firm's half-price batch: every label run at once, each then replayed below
+        runs.prefetch([a for n, b in enumerate(batches) for a in runs.asked(
+            f"labels:{n}", brief, [runs.text_input("pages.txt", render(b, texts))], "labels.json")])  # fmt: skip
+    for n, batch in enumerate(batches):
         if ctx.should_pause():
             raise _Pause
         reads = [runs.text_input("pages.txt", render(batch, texts))]

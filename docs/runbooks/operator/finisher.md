@@ -167,9 +167,19 @@ key, no subscription token`.
 A client workspace (`/etc/smd-ops-workspace` present) with no key in
 `~/.ops-secrets` fails closed: the wrapper answers every call `NO_CLIENT_KEY`
 (exit 5), its canary fails and no pass counts, and the job waits
-`needs_smd:workrunner_no_client_key`. It never runs on the subscription, whatever
+`needs_smd:workrunner_no_client_key`. The agent never runs on the subscription, whatever
 tokens the Machine holds. Set `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app
 and restart.
+
+The workspace does hold the Captain's plan account tokens, for hand work only
+(the Captain, 2026-12-13): a session `bin/ops-start` opens for `ops <client>` or
+`ops-handoff` runs on them (docs/handbook/ops-machine.md, "The Claude
+accounts"). None of that reaches a job. The wrapper looks for the client's key
+first and never opens `/home/ops/.claude-oauth` when there is one, so
+`--accounts` still answers `CLIENT_KEY`; the shim lists no account to
+`OPS_CLAUDE_LIST_ACCOUNTS=1`, which is how the runner asks; and the `finisher`
+user cannot read the file (`ops-selftest`: `PASS finisher: cannot read the Max
+login`).
 
 ### On a Machine with no client key: the subscription
 
@@ -271,13 +281,50 @@ revoked for the work runner in `lane-proofs.yaml`.
   (`jobs/negotiation/decide.py`), enters it and emails the firm. A declared
   stop (a read that did not finish) ends the slot failed on the seat and its
   claim held, mailed once; the next slot reads the same documents again.
+  A slot whose plan read fails is never given back to wait (a waiting slot
+  refuses every later one, "already underway"): its seat row ends failed.
+  A plan read that only timed out ends `next_slot:plan_timeout_expired`,
+  done and not mailed; the claim is held only when the lane's last three
+  slots all ended that way (`ops-finisher-claim`, counted from the claim
+  records). A refused plan read ends with its fixed reason,
+  `could_not_plan_refused:<code>` (the shared `bad_by`, `no_lane`, `no_job`,
+  `not_waiting`, `no_envelope`; the lane read's own, such as
+  `no_firm_domain` or `seed_unusable`; `error_broker`, `error_os` or
+  `error_value` for an error no read raises on purpose; `unlabelled` for a
+  refusal raised without a code or a code outside the one registry,
+  `records_contract/plan_refusals.py`, which is ours to fix), held and
+  mailed. Any other job
+  whose read of the seat timed out with nothing changed ends `continue:`
+  and is offered again, held on the third time running.
 - **The hold-and-check.** Run
   `python -m workrunner_adapters.seat_job --dry --negotiation --held --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
-  It runs the real slot's code over the seat's held documents in slots of whole
-  matters (at most twenty documents, a larger matter alone), the seat's writer
-  deciding in its own dry run, writing nothing. `<out>/outcomes.json` holds
-  every slot's decided outcomes and `<out>/slots.json` each slot's files and
-  ending, for the scorer to compare with the answer key and the other runs.
+  It first reads the held set as ids alone (`plan_by_workspace --held
+--ids-only`: each held file, its matter and its counters, nothing fetched
+  from Smokeball), then runs the real slot's code over the held documents in
+  slots of whole matters (at most the seat's twenty, a larger matter alone),
+  each slot planning only its own documents, the seat's writer deciding in its
+  own dry run, writing nothing. `<out>/outcomes.json` holds every slot's
+  decided outcomes and `<out>/slots.json` each slot's files and ending, for the
+  scorer to compare with the answer key and the other runs. The held set is
+  never read whole: one call that fetched and read every held document ran past
+  the workspace's 900-second seat call three times (2026-12-13). It needs a seat
+  release that carries `--ids-only`; an older seat refuses it and the sitting
+  says so.
+- **The capped rehearsal.** Run
+  `python -m workrunner_adapters.seat_job --dry --negotiation --files <id,id,...> --seat-app hermes-<slug> --repo <checkout> --out <dir>`
+  (at most twenty file ids). It needs no held set and no job home: the seat
+  plans exactly those documents, and the kind runs on them through the real
+  slot, on the stub worker by default (no paid call), the seat's writer
+  deciding in its dry run. Use it to exercise the kind's own steps at $0 on
+  documents you name.
+- **Seat commands are bounded on the seat.** Every root command the workspace
+  sends under a wait runs under the Machine's own `timeout`, stopped a tenth
+  of the wait (at most 30 seconds) before the wait ends
+  (`runners/jobs/jobs/seat_bound.py`, the one rule; `seat-probe.sh` applies
+  the `SMD_SEAT_TIMEOUT` its caller names, and the shell callers use
+  `bin/lib/fly-transport.sh seat_bound_words`), so a read the workspace gives
+  up on is stopped on the seat too and never left running there. A probe run
+  by hand, with no wait, is unbounded.
 
 ## The work runner's hand-over rows
 
@@ -289,6 +336,28 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 (`workrunner.enabled_kinds` empty); the two lists must agree
 (`finisher/tests/test_workrunner_kinds_built.py`).
 
+- A job the workspace ran that ends held on a content failure of its kind is handed over by one rule
+  (reason `job_stopped`, 2026-12-14, `workrunner_adapters/handover_stops.py`), which fails closed. The ending
+  is parsed by its structure and its code read against the runner's own tables
+  (`workrunner/core/states.py`). Who finishes a stop is declared where the stop is defined: every
+  `[stops.<code>]` in every `kind.toml` carries `owner = "workspace"` (a content or work failure of the kind)
+  or `owner = "smd"` (a safeguard, an ask only SMD decides, a question for the firm, machinery), and one
+  function reads it on both sides (`workspace_broker/stop_owners.py`, held to the kinds' files by
+  `workrunner_adapters/tests/test_stop_owners.py`). Only a `help_<stop>` declared `workspace`, with nothing filed, is
+  offered. A cost or allowance ending, an approval ending, a person's stop, a firm question, a row-state repair
+  (`could_not_end:`, `could_not_release:`), machinery, any filing, upload or delivery stage (filing outcome
+  unknown counts as filed), a seat reason no kind declares (`held_for_smd`, `held_for_smd_discarded`) and any
+  code it cannot place stay SMD's. Adding a stop to a kind means choosing its owner and updating
+  `stop_owners.py` (the test prints the tables). The seat judges the stop once more with the same function
+  (`workspace_broker/handover.py` `hands_over`), finds the request by the job's id
+  in its lane's ledger, and opens the row; the claim ends `done handed_over:<code>`, never mailed. Anything
+  else, and a row that could not open, ends held and is mailed as before. A negotiation watch and a note are
+  never handed over. One request is handed over once (a second held job finds its row open; one whose row
+  already ended is SMD's). A seat-run drafting, chronology or demand job that ends held takes the seat's half
+  of the rule.
+- Nothing sits unseen: the hourly triage lists a row the workspace has not started an hour after it opened as
+  a MISS (`handover_not_started`), and a hand-work task left in `~/inbox` two hours untaken, or taken and
+  eight hours with no outbox file, as a MISS (`hand_work_waiting`, `bin/lib/work_health_workspace_tasks.py`).
 - A request with no reply and no job at 30 minutes (reason `no_reply`) is handed over by the gateway's
   request-card ticker (`shared/request_cards.py`) instead of sending SMD the NO REPLY alarm; the alarm goes
   out only when the row could not open. A reply the seat sends late, after the row opened, refuses the
@@ -308,6 +377,15 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 - Could not: the row goes back to SMD on the seat and SMD is paged there (`proof:smd_owed`); the claim ends
   `done could_not:<code>` and is never taken again. What the agent saw is kept in
   `~/workrunner/<row id>/could_not.seen` on the workspace; finish the request by hand from there.
+  The run also leaves one waiting task for it, `~/inbox/pending-<stamp>-<row id>.md` (ids and the code, never
+  the request's words), which opens as a hand-work session on the next `ops <client>`; nothing scheduled opens
+  it, and `ops-sweep` never deletes it unopened. One task per row: `~/workrunner/<row id>/hand-work.task`
+  marks it left.
+  A recipe job whose stop is SMD's hand work ends the same way (`workrunner_adapters/seat_order.py`
+  `ending`; today the discovery set's form alone with no served copy stocked, `could_not:form_not_stocked`):
+  the firm is asked and told nothing, the seat job stays open, and the run leaves the same task, which also
+  names `~/workrunner/<job id>/hand-work.order.json`, the job's matter and order (parties and sets) as codes.
+  Fill the form and file and deliver it from there.
 - Any other ending (a usage limit, the seat unreachable) waits for the next offer; the seat's own deadline
   (three hours from opening) ends the row and pages if it never finishes.
 
@@ -349,7 +427,17 @@ restart, never by a release.
 - **A $0 practice run** of a demand the seat still keeps:
   `python -m workrunner_adapters.seat_job <job_id> --dry --seat-app hermes-<slug> --repo <checkout> --out <dir>`.
   Every write is logged and answered as done; `<out>/filed/` holds what would be filed and
-  `<out>/record.json` the recorder's file list.
+  `<out>/record.json` the recorder's file list. It runs on the stub worker by default (`--worker stub`,
+  `workrunner_adapters/stub_worker.py`): no paid call of any kind, each agent session, model call and batch
+  round answered from the job's saved answers in `~/workrunner/<job_id>` (or `--answers-from <job home>`),
+  else with an empty reply the step's own checks judge. `--worker subscription` and `--worker walled` are
+  refused on a workspace whose agent runs on the firm's metered key.
+- **Filing a dry run for real** (`--finish-from <dry out>`) is only for a job that was waiting when its dry run
+  read it. Every dry manifest records `waiting_at_dry`, which is false when the envelope came from a job dir's
+  copy (a job the seat already claimed), and finish-from refuses such a manifest (`finish_not_waiting_at_dry`)
+  and any readiness replay's (`finish_replay_manifest`). A real envelope read is the queue's alone; a job the
+  workspace itself took goes on from its dir's copy only when the lane's take answers that the workspace holds
+  it, and one the seat's daemon claimed ends `envelope_not_queued` with nothing filed.
 
 ## The firm's answer to a job's question
 
@@ -435,6 +523,17 @@ hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner`. It prints counts onl
   ending, SMD paged on a hold or a failure, and the DELIVER wake that replies to the firm, as on the seat's
   route. A delivered list ends the claim done; a held or failed one ends it done as `could_not:<stage>`, the
   seat holding it.
+- **A dry sitting of a list ($0).** `python -m workrunner_adapters.seat_job <job_id> --dry --seat-app
+hermes-<slug> --repo ~/dev/ss-console --out <empty dir> [--answers-from <a past list's job home>]` runs the
+  same sitting and the same child job with nothing written to the seat and no model called
+  (`workrunner_adapters/litigation_dry.py`): the child gets the dry seat backend (`JOBS_SEAT=dry`,
+  `jobs/dry_seat.py`: reads to the seat, every write logged in `<out>/seat-writes.log`, each workbook kept in
+  `<out>/filed/` and read back from there) and the stub model client (`JOBS_MODEL_CLIENT=stub`). It runs in the
+  out folder only: the lane's data is a copy of `~/workrunner/litigation-data` (never written), and a past list's
+  saved reads (each matter's `read1`-`read3`) are laid in its job dir, so those matters are not read again.
+  A matter with no saved read gets an empty answer and the list holds on its own gates. The seat's reads of a
+  job the sitting never takes are `--dry` reads (`workspace_job inputs|state|textcache --dry`), which a seat
+  answers once it runs a release with them. The verdict is `<out>/litigation-verdict.json`.
 
 ## The work runner's python
 
@@ -605,7 +704,9 @@ fly ssh console -a ops-<slug> -u ops -C "/opt/ops/bin/ops-finisher-claim list"
 fly ssh console -a ops-<slug> -u ops -C "tail -20 /home/ops/logs/finisher-<job>-a<attempt>.log"
 ```
 
-A held claim is final: it is never tried again. Where the email says "Do not
+A held claim is final: it is never tried again. A held ending of the work that filed nothing reaches this
+email only when it could not be handed over (an ask only SMD decides, or the row could not open; the
+attempt's log says `hand-over not opened` and why); otherwise it went to the workspace's hand-over. Where the email says "Do not
 finish by hand", check the ledger and the matter first: a hand delivery would
 file beside the Operator's. Every other reason: finish the job by hand
 ([drafting-deliver-by-smd](drafting-deliver-by-smd.md)).

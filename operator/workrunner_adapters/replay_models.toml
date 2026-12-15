@@ -1,0 +1,7 @@
+# Model facts the $0 replay (stub_worker.py) needs about runs saved in the past. Data, beside the packs'
+# kind.toml model lines, so no model id is typed into the replay's Python.
+
+# The model a work run that named none ran on until #4600 (2026-12-13) named every paid step's: the agent
+# program's own default, "the tier it ran on by default. No step changes tier." (c3f67a48e). A run saved
+# before then is the same ask as today's run on this model when naming it is the only difference.
+unnamed_ran_on = "claude-opus-5-5"

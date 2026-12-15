@@ -25,27 +25,21 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import firm_rules
+from workrunner_adapters.seat_scripts import LEDGER_HEAD
 
 #: The examples folder's voice subfolder, its brief and its record.
 FOLDER, TEXT, RECORD = "voice", "voice.txt", "voice.json"
 
 #: Every accepted example of one kind, with its file id and digest (the library script's shape, plus ids).
-VOICE_SCRIPT = """
-import base64, json, sys
-root = sys.argv[1] + "/library"
-kind = sys.argv[2]
-try:
-    doc = json.load(open(root + "/accepted.json"))
-except (OSError, ValueError):
-    print("@@SEAT@@" + json.dumps({"ok": True, "examples": []}))
-    raise SystemExit
+VOICE_SCRIPT = (
+    LEDGER_HEAD
+    + """
 def blob(e):
-    data = base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
-    return {"data": data, "attorney": e.get("attorney"), "set_type": e.get("set_type"),
+    return {"data": word(e), "attorney": e.get("attorney"), "set_type": e.get("set_type"),
             "file_id": e.get("file_id"), "sha256": e.get("sha256")}
-mine = [e for e in doc.get("entries") or [] if isinstance(e, dict) and e.get("kind") == kind]
-print("@@SEAT@@" + json.dumps({"ok": True, "examples": [blob(e) for e in mine if e.get("contract") == "example"]}))
+print("@@SEAT@@" + json.dumps({"ok": True, "examples": [blob(e) for e in entries() if e["contract"] == EXAMPLE]}))
 """
+)
 
 
 def _word(value: object, default: str) -> str:

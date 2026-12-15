@@ -8,6 +8,7 @@
     "cycle_start": "2026-11-01T00:00:00.000Z",
     "enabled_classes": [],
     "ok": true,
+    "overage": null,
     "remaining": 0,
     "unit": "drafts",
     "used": 0
@@ -21,6 +22,7 @@
     "cycle_start": "2026-11-01T00:00:00.000Z",
     "enabled_classes": [],
     "ok": true,
+    "overage": null,
     "remaining": 0,
     "unit": "drafts",
     "used": 0
@@ -34,6 +36,7 @@
     "cycle_start": "2026-11-01T00:00:00.000Z",
     "enabled_classes": [],
     "ok": true,
+    "overage": null,
     "remaining": 0,
     "unit": "drafts",
     "used": 0
@@ -47,6 +50,7 @@
     "cycle_start": "2026-11-01T00:00:00.000Z",
     "enabled_classes": [],
     "ok": true,
+    "overage": null,
     "remaining": 0,
     "unit": "drafts",
     "used": 0

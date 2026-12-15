@@ -103,7 +103,7 @@ class Seat:
             return {"ok": False, "error": "not_queued"}  # another lane's queue: not this job
         return handler(**args) if handler else {"ok": True}
 
-    def op_demand_inputs(self, job: str) -> dict[str, Any]:
+    def op_demand_inputs(self, job: str, dry: bool = False) -> dict[str, Any]:
         firm = {
             p.relative_to(self.firm).as_posix(): base64.b64encode(p.read_bytes()).decode()
             for p in self.firm.rglob("*")

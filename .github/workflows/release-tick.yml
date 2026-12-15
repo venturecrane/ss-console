@@ -230,11 +230,17 @@ jobs:
           # never hears it and is SIGKILLed with its seat lease still in D1 for
           # the 2 h TTL (2026-10-30: A&P, and every seat behind it, stalled).
           # Run fleet in the background and pass the signal on, so its lease
-          # context managers release before the runner's kill.
+          # context managers release before the runner's kill. The trap is armed
+          # before the fork: a cancel landing between the fork and the trap was
+          # lost (bash finished its wait and fleet ran on to the runner's kill),
+          # so one that arrives before fleet's pid is known is kept and sent on
+          # as soon as it is. fleet ignores a second TERM while it unwinds.
           run_fleet() {
+            local pid="" rc cancelled=""
+            trap 'cancelled=1; if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null || true; fi' INT TERM
             operator/bin/fleet "$@" &
-            local pid=$! rc
-            trap 'kill -TERM "$pid" 2>/dev/null' INT TERM
+            pid=$!
+            if [ -n "$cancelled" ]; then kill -TERM "$pid" 2>/dev/null || true; fi
             wait "$pid"; rc=$?
             # wait returns early when a trapped signal arrives; collect the real exit.
             while kill -0 "$pid" 2>/dev/null; do wait "$pid"; rc=$?; done

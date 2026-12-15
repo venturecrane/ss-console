@@ -86,12 +86,14 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import drafting_levers, firm_answer, job_measures, seat_order
+from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_answered, seat_order
 from workrunner_adapters.seat_calls import SeatCall
-from workrunner_adapters.sitting_end import deferred_ending, marker
+from workrunner_adapters.seat_errors import set_call_deadline
+from workrunner_adapters.sitting_end import deferred_ending, marker, unreached
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
 from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, second_rounds, write_whole
 from workrunner_adapters.seat_revise import KEPT, lay_out_delivered
+from workrunner_adapters.sitting_end import read_ending
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
 #: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
@@ -170,6 +172,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     """The run's inputs, once: the matter's files, the accepted base and examples, the recorded rules,
     and for a revision the documents it revises."""
     folders = {"matter_files": inputs / "matter", "firm_base": inputs / "base", "examples": inputs / "examples"}
+    folders[form_sets.FOLDER] = inputs / form_sets.FOLDER  # the firm's served court forms (form_sets.py)
     folders["rules"] = inputs / "rules.txt"
     folders[drafting_levers.TARGET] = inputs / drafting_levers.NAME  # the firm's switches, as planned
     delivered = None
@@ -186,7 +189,8 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     # before anything else is read; an attorney the roster does not list stops the job here, unspent.
     asked = seat("matter_attorney", {"matter_id": job["matter_id"], "request": str(job.get("request_text") or "")})
     if not asked.get("ok"):
-        return {"folders": folders, "ok": False, "delivered": delivered, "error": "inputs_not_pulled"}
+        why = unreached(asked) or "inputs_not_pulled"  # a seat out of reach waits (sitting_end ``unreached``)
+        return {"folders": folders, "ok": False, "delivered": delivered, "error": why}
     whose = dict(asked["whose"])
     if whose.get("hold"):
         return {"folders": folders, "ok": False, "delivered": delivered, "error": str(whose["hold"])}
@@ -199,6 +203,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
             "base_dir": str(folders["firm_base"]),
             "examples_dir": str(folders["examples"]),
             "whose": whose,
+            "forms_dir": str(folders[form_sets.FOLDER]),
         },
     )
     if pulled.get("error") == "no_space":
@@ -217,7 +222,8 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     ok = all(x.get("ok") for x in (pulled, library, rules, voice, levers)) and planned  # voice: voice_inputs.py
     if ok:
         (inputs / ".ready").write_text("ready\n")
-    return {"folders": folders, "ok": ok, "delivered": delivered}
+    why = None if ok else unreached(pulled, library, rules, voice, levers)  # a seat out of reach waits, never held
+    return {"folders": folders, "ok": ok, "delivered": delivered, **({"error": why} if why else {})}
 
 
 def _drive(runner: Runner, st: store.Store, job_id: int, deadline: float) -> None:
@@ -269,7 +275,13 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     lines = seat_order.coverage(st.conn, job_id)
     if lines:  # the order's fixed reply lines, for the delivery record (finish_delivery)
         write_whole(home / COVERAGE, json.dumps(lines))
-    return ending(st.conn, job_id, first)
+    answered = seat_answered.codes_of(st.conn, job_id)
+    if answered:  # a revision code proved needs nothing: answered in fixed words, nothing filed (seat_answered.py)
+        seat_answered.keep(home, answered, job, kind)
+    end = ending(st.conn, job_id, first)
+    if end.startswith("could_not:"):  # SMD's hand work: the order, as codes, for the task the workspace leaves
+        seat_order.hand_work(st.conn, job_id, home, str(job.get("matter_number") or job.get("matter_id") or ""))
+    return end
 
 
 #: The worker's error code for a run whose output held a credential (worker_cli): the job is held for SMD.
@@ -398,9 +410,11 @@ def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
     return True
 
 
-def answer_wait(home: Path, job_id: str, runner_job: int, wait_id: int, state_dir: Path | None = None) -> None:
-    """The open example question answered through the runner's own signal; applied at its next tick."""
-    opened = (runner_job, wait_id, LIBRARY_QUESTION, 0.0)
+def answer_wait(
+    home: Path, job_id: str, runner_job: int, wait_id: int, state_dir: Path | None = None, code: str = LIBRARY_QUESTION
+) -> None:
+    """The open library question answered through the runner's own signal; applied at its next tick."""
+    opened = (runner_job, wait_id, code, 0.0)
     firm_answer.signal(home, job_id, opened, "added to the library", source="library", state_dir=state_dir)
 
 
@@ -435,6 +449,10 @@ def picked_up(
     return firm_answer.from_thread(seat, home, job, found.decl if found else None, waiting, state_dir=state_dir)
 
 
+#: The roles a first delivery's document may be filed under: a Word draft, or a court form code filled.
+DOCUMENT_ROLES = ("draft", "form")
+
+
 def record_problem(files: list[dict[str, Any]], *, revision: bool = False) -> str | None:
     """Why the delivery record could not be recorded, before the seat job is stopped for it: every file
     read back (a file id, its sha256), and a draft among them (deliver_by_smd ``parse_record``). A
@@ -442,7 +460,9 @@ def record_problem(files: list[dict[str, Any]], *, revision: bool = False) -> st
     file (``revises``), and the recorder accepts that for a revision alone."""
     if any(not f.get("file_id") or not SHA256.fullmatch(str(f.get("sha256") or "")) for f in files):
         return "deliver_unproven_filing"
-    if any(f["role"] == "draft" for f in files) or (revision and all(f.get("revises") for f in files)):
+    # A filed court form (role ``form``, documents/forms_step.py) is the job's document where nothing else is: a
+    # request for form interrogatories alone files the form and its note, and no Word draft.
+    if any(f["role"] in DOCUMENT_ROLES for f in files) or (revision and all(f.get("revises") for f in files)):
         return None
     return "deliver_no_draft"
 
@@ -508,7 +528,7 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     if lane_end is not None:
         return lane_end
     if not got.get("ok"):
-        return f"envelope_{got.get('error')}"
+        return read_ending("envelope", got.get("error"))
     job = got["job"]
     if job.get("job_id") != job_id:
         return "envelope_mismatch"
@@ -539,10 +559,8 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     if end.startswith("needs_firm:"):
         return ask_firm(seat, home, job, kind)
     if end != "finished":
-        # Row g: a stop the kind declares ``handover = true`` opens a hand-over row (handover_stops.py).
-        from workrunner_adapters.handover_stops import open_if_declared
-
-        open_if_declared(seat, PACK_KINDS, kind, job, end)
+        # A held ending goes to the workspace's hand-over by the one rule, in bin/ops-workrunner-run
+        # (handover_stops.py), for every lane's ending alike.
         return end
     return finish_delivery(seat, home, job_id)
 
@@ -551,6 +569,8 @@ def finish_delivery(seat: SeatCall, home: Path, job_id: str) -> str:
     """The filed documents recorded as the job's delivery, from what this job's home holds: its receipts
     (filed.json) and, for a revision, its delivered folder."""
     receipts = json.loads((home / "filed.json").read_text()) if (home / "filed.json").exists() else {}
+    if not receipts and (home / seat_answered.ANSWERED).exists():
+        return seat_answered.answer(seat, home, job_id)
     kept = home / "inputs" / KEPT
     folder = str(json.loads(kept.read_text()).get("folder_id") or "") if kept.exists() else ""
     covered = json.loads((home / COVERAGE).read_text()) if (home / COVERAGE).exists() else None
@@ -596,8 +616,10 @@ def main(argv: list[str] | None = None) -> int:
     os.environ[firm_answer.ENV] = "1" if firm_answer.switched_on(Path(args.repo), args.seat_app) else "0"
     scratch = Path(args.home) / args.job_id / "readback"
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
-    # No agent run outlives the wall: each is held to the time left before the runner's own deadline.
+    # No agent run outlives the wall: each is held to the time left before the runner's own deadline, and no
+    # seat call waits out a release past it (seat_errors.set_call_deadline).
     deadline = STARTED + WALL_S - DELIVER_MARGIN_S
+    set_call_deadline(deadline)
     end = run_job(
         args.job_id,
         home_root=Path(args.home),

@@ -45,7 +45,7 @@ ROWS = [
     _row("2031-03-02T09:03:00Z", "REPLY_SENT"),
     # Job A: held on an allow-listed stop, stopped by SMD, then delivered by hand.
     _job("2031-03-03T08:00:00Z", "SUBMITTED", "A"),
-    _job("2031-03-03T08:10:00Z", "HELD", "A", reason=f"served_amended: {SECRET}"),
+    _job("2031-03-03T08:10:00Z", "HELD", "A", reason=f"revise_no_such_number: {SECRET}"),
     _job("2031-03-03T08:20:00Z", "FAILED", "A", reason="stopped_by_smd: by someone: " + SECRET),
     _job("2031-03-03T09:00:00Z", "DELIVERED", "A"),
     # Job B: held on a gate, still held.
@@ -57,7 +57,7 @@ ROWS = [
     # Job D: delivered with no stop: not an SMD-owed ending.
     _job("2031-03-03T08:00:00Z", "SUBMITTED", "D"),
     _job("2031-03-03T08:50:00Z", "DELIVERED", "D"),
-    # Job E: another lane's hold: counted, never allow-listed.
+    # Job E: another lane's hold on a seat reason no kind declares: SMD's (12-14).
     _job("2031-03-03T08:00:00Z", "SUBMITTED", "E", lane="RECORDS"),
     _job("2031-03-03T08:55:00Z", "HELD", "E", lane="RECORDS", reason="finder_failed"),
     # Job F: a reason that is not a code at all.
@@ -89,13 +89,13 @@ def test_counts_every_ending_by_code_and_marks_the_allow_list(tmp_path: Path) ->
     assert t[("owed", "rule_stated")] == ["no", "1", "-", "-", "-"]
     assert t[("reply", "looking_into")] == ["yes", "2", "-", "-", "-"]
     assert t[("reply", "not_permitted")] == ["no", "1", "-", "-", "-"]
-    assert t[("job", "drafting:served_amended")] == ["yes", "1", "1", "1", "0"]
+    assert t[("job", "drafting:revise_no_such_number")] == ["yes", "1", "1", "1", "0"]
     assert t[("job", "drafting:gate_refused")] == ["no", "1", "0", "0", "1"]
     assert t[("job", "drafting:stopped_by_smd")] == ["no", "1", "1", "0", "1"]
     assert t[("job", "records:finder_failed")] == ["no", "1", "0", "0", "1"]
     assert t[("job", "drafting:unreadable")] == ["no", "1", "0", "0", "1"]
     assert ("job", "drafting:delivered") not in t and len(t) == 12
-    # 2 + 1 + 2 + 1 allow-listed of 14 endings counted.
+    # 2 + 1 + 2 + 1 handed over of 14 endings counted.
     assert "total\t14\tallow_listed\t6\tnot\t8" in done.stdout
 
 
@@ -132,24 +132,28 @@ def test_an_unreadable_rows_file_is_an_error_never_an_empty_table(tmp_path: Path
 
 
 def test_the_census_marks_what_the_broker_admits_read_from_its_own_table() -> None:
-    """The census reads ``workspace_broker/handover.py`` ``ADMITS``, never a copy of its own: a code the
-    broker admits is ``yes`` here, and a safeguard the broker keeps out is ``no``. FALSIFIER: keep a
-    census copy and the widening of 12-09 never reaches the count."""
+    """The census reads the broker's own judgement, never a copy: a job's stop by its one rule (any lane, any code
+    not SMD's alone), anything else by ``ADMITS``. FALSIFIER: keep a census copy and the one rule never reaches
+    the count."""
     import importlib.util
-
-    from workspace_broker import handover
 
     spec = importlib.util.spec_from_file_location("_census_admits", CENSUS)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
+    for code in ("drafting:revise_not_pinned", "medchron:records_unreadable", "demand:placeholder_in_paper"):
+        assert module.admitted("job", code), code
+    for code in (
+        "drafting:held_for_smd",
+        "drafting:work_failed",
+        "medchron:allowance_declined",
+        "drafting:unexpected",
+        "demand:walled_text",
+        "drafting:unreadable",
+    ):
+        assert not module.admitted("job", code), code
     admits = module.ADMITS
-    assert ("job", "drafting:unexpected") in admits and ("job", "medchron:update_held") in admits
-    assert ("job", "demand:no_verdict") in admits and ("owed", "reply_not_fulfilled") in admits
+    assert ("owed", "reply_not_fulfilled") in admits
     assert ("owed", "drafting_refused:prior_filed_by_smd") in admits and ("reply", "looking_into") in admits
-    assert not {c for c in admits if c[1].split(":")[-1] in handover.NEVER_CODES}
-    assert {c for c in admits if c[1].endswith("review_held")} == set()
-    assert len({c for c in admits if c[0] == "job"}) == sum(
-        1 for s, _ in handover.ADMITS if s in handover.JOB_KINDS.values()
-    )
+    assert not {c for c in admits if c[0] == "job"}

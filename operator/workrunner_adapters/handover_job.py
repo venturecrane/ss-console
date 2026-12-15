@@ -48,6 +48,7 @@ from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_errors import set_call_deadline
 from workrunner_adapters.seat_doorway import SeatDoorway
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.seat_job import _drive, ending
@@ -238,6 +239,8 @@ def run_job(
             error, f"handover_row_{error}"
         )
     row = got["row"]
+    # The matter's number, for the hand-work task bin/ops-workrunner-run leaves when this ends could-not.
+    write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
     if not row.get("matter_id"):
         return could_not(seat, home, owed_id, "matter_not_settled", "the row names no matter")
     laid = lay_out(seat, row, home / "inputs")
@@ -286,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
     scratch = Path(args.home) / args.owed_id / "readback"
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
     deadline = STARTED + WALL_S - DELIVER_MARGIN_S
+    set_call_deadline(deadline)  # no seat call waits out a release past it
     end = run_job(
         args.owed_id,
         home_root=Path(args.home),

@@ -26,8 +26,10 @@ import json
 import os
 import shlex
 import subprocess
+import time
 from typing import Any
 
+from . import seat_bound
 from .seat import SEAT_PYTHON, SENTINEL, SeatError, SshSeat
 
 #: Who the seat-probe stamps on every write (``SMD_DIRECT_WRITE_ACTOR``): the firm's workspace.
@@ -108,13 +110,15 @@ class WorkspaceSeat(SshSeat):
     def connector(self, script: str, *args: str) -> dict[str, Any]:
         """One connector script on the seat as the hermes user (seat-probe names the writer); its JSON."""
         code = f"import sys;sys.argv=['seat',{','.join(json.dumps(a) for a in args)}];exec({script!r})"
-        done = subprocess.run(  # noqa: S603 - argv is the checkout's seat-probe.sh, the slug and a fixed script; no shell
+        done = seat_bound.run_call(  # a refusal by the release drain is waited out here, this call only
             [self.probe, self.customer_slug, SEAT_PYTHON, "-c", code],
+            TIMEOUT_S,
+            run=subprocess.run,
+            sleep=time.sleep,
+            clock=time.monotonic,
             capture_output=True,
             text=True,
-            timeout=TIMEOUT_S,
-            env={**os.environ, "SMD_ACTOR": ACTOR},
-            check=False,
+            env={**os.environ, "SMD_ACTOR": ACTOR, **seat_bound.probe_env(TIMEOUT_S, self.mark)},
         )
         if SENTINEL not in done.stdout:
             raise SeatError(f"seat call returned no payload: {done.stderr.strip()[-300:]}")
@@ -124,13 +128,16 @@ class WorkspaceSeat(SshSeat):
     def _place(self, path: str, data: bytes) -> None:
         """The bytes at ``path`` in the seat's /tmp, the hermes user's, 0600 (root over ``fly ssh``)."""
         script = f"umask 077; cat > {shlex.quote(path)}; chown hermes {shlex.quote(path)}"
-        command = "env -i PATH=/usr/bin:/bin " + shlex.join(["sh", "-c", script])
-        done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
+        # Stopped on the seat before we stop waiting.
+        command = seat_bound.seat_command(["sh", "-c", script], TIMEOUT_S, self.mark)
+        done = seat_bound.run_call(
             ["fly", "ssh", "console", "-a", APP_PREFIX + self.customer_slug, "--pty=false", "-C", command],
+            TIMEOUT_S,
+            run=subprocess.run,
+            sleep=time.sleep,
+            clock=time.monotonic,
             input=data,
             capture_output=True,
-            timeout=TIMEOUT_S,
-            check=False,
         )
         if done.returncode != 0:
             raise SeatError(f"the file's bytes could not be placed on the seat (exit {done.returncode})")

@@ -240,3 +240,46 @@ def test_a_stopped_job_handed_over_is_named_as_one() -> None:
 
 def hhmm_due() -> str:
     return wh.hhmm(NOW + timedelta(hours=3))
+
+
+def _handed_stop(minutes: int, claimed: str = "", **over) -> dict:
+    return {
+        "id": OWED,
+        "created_at": (NOW - timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z"),
+        "kind": "workspace_job_stopped",
+        "request_ref": REF,
+        "document_class": "revise_memo",
+        "matter_number": "4417",
+        "refusal_code": "revise_no_such_number",
+        "detail": "revise_memo job 01JJOBAAAAAAAAAAAAAAAAAAAA for matter 4417 stopped on the workspace",
+        "taker": "workspace",
+        "reason": "job_stopped",
+        "deadline_at": (NOW + timedelta(hours=2)).isoformat().replace("+00:00", "Z"),
+        "claimed_at": claimed,
+        **over,
+    }
+
+
+def test_a_hand_over_never_started_past_the_bound_is_flagged_as_a_miss() -> None:
+    """Nothing sits unseen (the Captain, 12-14): a held job handed to the workspace that no run has read within
+    the bound is a new MISS line, never "nothing to do". FALSIFIER: drop the claimed_at check and this row reads
+    as with the workspace, nothing to do, until its deadline."""
+    open_owed = {"owed": [_handed_stop(61)], "owed_jobs": []}
+    (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed=open_owed)
+    assert it.kind == owed_wh.KIND_NOT_STARTED and it.key.endswith(":not_started")
+    assert it.what.startswith("MISS: handed to the firm's workspace (job_stopped)") and "61 minutes" in it.what
+    assert "finisher-tick.log" in it.todo
+
+
+def test_a_hand_over_started_or_still_inside_the_bound_is_not_a_miss() -> None:
+    for row in (_handed_stop(59), _handed_stop(200, claimed="2026-11-19T15:00:00.000Z")):
+        (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
+        assert it.kind == owed_wh.KIND and "Nothing to do while the workspace has it" in it.todo
+
+
+def test_a_row_from_a_seat_that_serves_no_claim_column_is_never_flagged() -> None:
+    """A seat on a release before the column: absence of the field is not "never started"."""
+    row = _handed_stop(300)
+    del row["claimed_at"]
+    (it,) = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, open_owed={"owed": [row], "owed_jobs": []})
+    assert it.kind == owed_wh.KIND

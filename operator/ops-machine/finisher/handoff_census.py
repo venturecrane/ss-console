@@ -28,8 +28,9 @@ WHAT IT COUNTS, since ``--since`` (default 2026-11-06, the start of the job runn
 An owed row and a could-not reply can be the same email (a "let me look into that" reply writes both),
 and a held job can also have an owed row: the table counts endings as recorded, not distinct requests.
 
-``admitted`` is the broker's allow-list (``workspace_broker/handover.py`` ``ADMITS``, read through
-``_admits`` below): shut by default, so a code not listed there is ``no``.
+``admitted`` is the broker's own judgement, read, never copied (:func:`admitted`): a job's stop by the
+one rule (``workspace_broker/handover.py`` ``hands_over``), any other ending by its allow-list
+(``ADMITS``), shut by default.
 
 THE 22 WRONG REVISIONS (``--cases``). The finisher's check accepted 7 to 15 of 22 revisions known to be
 wrong (#4305). Whether they are still kept was never measured. Per lane this counts the cases kept, how
@@ -66,18 +67,16 @@ UNREADABLE = "unreadable"
 
 
 def _admits() -> frozenset[tuple[str, str]]:
-    """The broker's allow-list (``workspace_broker/handover.py`` ``ADMITS``) in this census's spelling:
-    ``owed`` codes are ``<kind>`` or ``drafting_refused:<refusal code>``, ``reply`` codes the could-not
-    code, ``job`` codes ``<lane>:<stop code>``. An owed ``reply_not_fulfilled`` row carries no code here,
-    so it counts as admitted whole (a ``cannot_find`` among them is counted with it)."""
+    """The broker's allow-list for the stops that are not a job's (``workspace_broker/handover.py``
+    ``ADMITS``) in this census's spelling: ``owed`` codes are ``<kind>`` or ``drafting_refused:<refusal
+    code>``, ``reply`` codes the could-not code. An owed ``reply_not_fulfilled`` row carries no code here,
+    so it counts as admitted whole (a ``cannot_find`` among them is counted with it). A job's stop is
+    judged by the broker's one rule instead (:func:`admitted`)."""
     from workspace_broker import handover  # the operator tree is on the path (candidates.py)
 
-    lane_of = {kind: lane for lane, kind in handover.JOB_KINDS.items()}
     out: set[tuple[str, str]] = set()
     for source, code in handover.ADMITS:
-        if source in lane_of:
-            out.add(("job", f"{lane_of[source]}:{code}"))
-        elif source == "reply_not_fulfilled":
+        if source == "reply_not_fulfilled":
             out |= {("reply", code), ("owed", source)}
         elif source == code:
             out.add(("owed", code))
@@ -86,8 +85,20 @@ def _admits() -> frozenset[tuple[str, str]]:
     return frozenset(out)
 
 
-#: What the census marks admitted: the broker's own table, read, never a copy.
+#: What the census marks admitted among the stops that are not a job's: the broker's own table, read.
 ADMITS: frozenset[tuple[str, str]] = _admits()
+
+
+def admitted(source: str, code: str) -> bool:
+    """Whether the broker hands ``(source, code)`` over: a job's stop (``<lane>:<code>``, any lane) by its one
+    rule (``handover.hands_over``, 12-14), never a copy; anything else by :data:`ADMITS`."""
+    from workspace_broker import handover
+
+    if source == "job":
+        stop = code.split(":", 1)[-1]
+        return stop != UNREADABLE and handover.hands_over(stop)
+    return (source, code) in ADMITS
+
 
 _CODE = re.compile(r"^[a-z][a-z0-9_]{1,59}$")
 #: A reason's leading code: a plain token that is the whole reason or is followed by a colon.
@@ -185,13 +196,13 @@ def _since(text: str) -> datetime:
 
 def _print_table(table: dict[tuple[str, str], Counter[str]]) -> None:
     print("# source\tcode\tadmitted\tn\tby_hand\tdelivered_after\tstill_stopped")
-    total = admitted = 0
+    total = handed = 0
     for (source, code), c in sorted(table.items(), key=lambda kv: (kv[0][0], -kv[1]["n"], kv[0][1])):
-        yes = (source, code) in ADMITS
-        total, admitted = total + c["n"], admitted + (c["n"] if yes else 0)
+        yes = admitted(source, code)
+        total, handed = total + c["n"], handed + (c["n"] if yes else 0)
         more = [str(c[k]) for k in ("by_hand", "delivered_after", "still_stopped")] if source == "job" else ["-"] * 3
         print("\t".join([source, code, "yes" if yes else "no", str(c["n"]), *more]))
-    print(f"total\t{total}\tallow_listed\t{admitted}\tnot\t{total - admitted}")
+    print(f"total\t{total}\tallow_listed\t{handed}\tnot\t{total - handed}")
 
 
 def main(argv: Optional[list[str]] = None) -> int:

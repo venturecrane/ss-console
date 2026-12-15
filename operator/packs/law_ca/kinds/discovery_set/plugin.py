@@ -1,13 +1,14 @@
 """A set of written discovery our client propounds: the law pack's document job (documents/job.py) with this kind's one note.
 
 ``KIND.needs`` is what this kind needs that a finished example alone does not give; the rest of the task is
-the general one (documents/briefs.py). Code reads the request first (documents/propounded.py): which sets
-to make (none named means all three), the count it states and whether it waives the limit, told to the
-drafter (``told``). The check reads the set whole and confirms the numbering, the addressee and the
-admissions about fault (``check_also``); code confirms from the Word files themselves the sets made, their
-counts against the request, the declaration for additional discovery over 35, and that each admission about
-fault names the tortfeasor (``code_check``). It names no exhibits. Before the draft, the request planner reads who
-the sets go to, and the draft makes one set per line of its order (documents/planned.py).
+the general one (documents/briefs.py). Before the draft, the request planner reads who the sets go to and code
+decides, once, which sets each party gets (documents/planned.py, documents/sets_decided.py); the draft makes one
+set per line of that order. The drafter is told the order's Word sets and why, and the count the request states
+and whether it waives the limit (documents/propounded.py ``told``). The check reads the set whole and confirms
+the numbering, the addressee and the admissions about fault (``check_also``); code confirms from the Word files
+themselves that each holds its own line's set, their counts against the request, the declaration for additional
+discovery over 35, and that each admission about fault names the tortfeasor (``code_check``). It names no
+exhibits.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
-from packs.law_ca.documents import briefs, job, planned, propounded
+from packs.law_ca.documents import briefs, job, parts_order, planned, propounded
 
 KIND = briefs.Kind(
     words="set of written discovery requests",
@@ -38,10 +39,7 @@ KIND = briefs.Kind(
         'and list it, with what the file lacks, in that set\'s "left_out" in result.json.'
     ),
     questions={
-        "set_unclear": (
-            "the request names more than one party without saying which one the set goes to, or code says "
-            "below that it asks only for form interrogatories"
-        ),
+        "set_unclear": "the request names more than one party without saying which one the set goes to",
     },
     check_also=(
         "Confirm the requests are numbered in order from 1 with no gap or repeat, that the set goes to "
@@ -59,7 +57,9 @@ JOB = job.Job(
         code_check=propounded.findings,
         code_codes=propounded.CODES,
         planned=True,
-        hold_codes=(planned.NOT_FOLLOWED,),
+        hold_codes=(planned.NOT_FOLLOWED, parts_order.PARTS_OUT_OF_ORDER),
+        # Form interrogatories: the court's form, filled by code (documents/forms_step.py).
+        forms=True,
     ),
     Path(__file__).parent,
 )

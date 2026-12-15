@@ -47,3 +47,14 @@ def test_without_a_stand_in_free_space_is_the_volumes_own(tmp_path: Path) -> Non
     actual = shutil.disk_usage(tmp_path).free // (1024 * 1024)
     assert abs(int(said.group(1)) - actual) < 256  # the same disk, read a moment apart
     assert _sweep(tmp_path, OPS_SWEEP_DISK_FLOOR_MB=str(actual + 100_000)).returncode == 1
+
+
+def test_an_old_inbox_note_goes_and_a_task_nobody_opened_stays(tmp_path: Path) -> None:
+    inbox = tmp_path / "home" / "inbox"
+    inbox.mkdir(parents=True)
+    for name in ("pending-20310101T000000-42.md", "pending.md", "task-20310101T000000-7.md", "say-9.md"):
+        (inbox / name).write_text("a note\n")
+        os.utime(inbox / name, (1_000_000, 1_000_000))
+    done = _sweep(tmp_path, OPS_SWEEP_FREE_MB="9000")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert sorted(p.name for p in inbox.iterdir()) == ["pending-20310101T000000-42.md", "pending.md"]

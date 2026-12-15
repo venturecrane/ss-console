@@ -87,7 +87,7 @@ class Seat:
             return {"ok": False, "error": "not_queued"}  # another lane's queue: not this job
         return handler(**args) if handler else {"ok": True}
 
-    def op_records_plan(self, job: str) -> dict[str, Any]:
+    def op_records_plan(self, job: str, dry: bool = False) -> dict[str, Any]:
         return dict(self.plan)
 
     def op_pull_files(self, matter_id: str, files: dict[str, str], dest: str) -> dict[str, Any]:

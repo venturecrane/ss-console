@@ -19,3 +19,13 @@ def test_the_route_switch_accepts_direct_or_sessions_and_may_be_absent() -> None
         assert not [p for p in config_mod.validate(data) if "chron_route" in p], value
     data["levers"]["chron_route"] = "session"
     assert any("levers.chron_route" in p for p in config_mod.validate(data))
+
+
+def test_the_batch_setting_accepts_each_workspace_chronology_step_nobody_waits_on() -> None:
+    """``labels``, ``revise``, ``measure``, ``sort`` and ``cite`` (packs/law_ca/chronology/direct.py): accepted when
+    the firm names them; a misspelt one is refused, so a typo never silently leaves a step one call at a time."""
+    data = copy.deepcopy(FIRM_CONFIG)
+    data["levers"]["batch_stages"] = ["vision", "facts", "write", "labels", "revise", "measure", "sort", "cite"]
+    assert not [p for p in config_mod.validate(data) if "batch_stages" in p]
+    data["levers"]["batch_stages"] = ["citation"]
+    assert any("`citation` is not a batchable stage" in p for p in config_mod.validate(data))

@@ -1,0 +1,106 @@
+{
+  "refs": [
+    { "quote": "Acme and Park", "parties": ["ACME FREIGHT, LLC", "LEE PARK"] },
+    { "quote": "Park only", "parties": ["LEE PARK"] },
+    { "quote": "to Acme", "parties": ["ACME FREIGHT, LLC"] }
+  ],
+  "cells": [
+    {
+      "party": "DOE, JANE",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "special_interrogatories",
+      "state": "made",
+      "basis": "named",
+      "quotes": ["Send SROGs to Acme and Park"],
+      "ref": 0
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "refused",
+      "quotes": ["no RFAs to Acme."],
+      "ref": 2
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "LEE PARK",
+      "set": "special_interrogatories",
+      "state": "made",
+      "basis": "named",
+      "quotes": ["Send SROGs to Acme and Park"],
+      "ref": 0
+    },
+    {
+      "party": "LEE PARK",
+      "set": "requests_for_admission",
+      "state": "made",
+      "basis": "named",
+      "quotes": ["RFAs to Park only"],
+      "ref": 1
+    },
+    {
+      "party": "LEE PARK",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "LEE PARK",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    }
+  ],
+  "passing": []
+}

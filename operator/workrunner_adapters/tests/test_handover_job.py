@@ -175,6 +175,8 @@ def test_the_agents_could_not_reaches_the_seat_as_its_code_only(tmp_path) -> Non
     seat = FakeSeat()
     out = _run(tmp_path, seat, {"outcome": "could_not", "could_not": {"code": "legal_judgment_needed"}})
     assert out == "could_not:legal_judgment_needed" and seat.ended == "legal_judgment_needed"
+    # The matter the hand-work task names (bin/ops-workrunner-run).
+    assert (tmp_path / "workrunner" / OWED / "matter").read_text() == "M-1"
 
 
 @pytest.mark.parametrize(

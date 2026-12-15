@@ -1,0 +1,70 @@
+{
+  "refs": [],
+  "cells": [
+    {
+      "party": "DOE, JANE",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "DOE, JANE",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "special_interrogatories",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Same as last time for Acme"],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_admission",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Same as last time for Acme"],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "requests_for_production",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Same as last time for Acme"],
+      "ref": null
+    },
+    {
+      "party": "ACME FREIGHT, LLC",
+      "set": "form_interrogatories",
+      "state": "unsure",
+      "basis": null,
+      "quotes": ["Same as last time for Acme"],
+      "ref": null
+    }
+  ],
+  "passing": []
+}

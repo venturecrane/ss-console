@@ -82,6 +82,10 @@ SENTENCES: dict[str, dict[str, str]] = {
         "reassign_scope": "Scope: {scope}.",
         "reassign_tasks": "Open tasks moved with them: {n}.",
         "reassign_outside": "Cases left as they were because they are outside this request: {n}.",
+        "reassign_events": "Upcoming calendar events moved: {n}.",
+        "reassign_events_outside": (
+            "Upcoming calendar events left as they were because they are not on the cases in this request: {n}."
+        ),
         "reassign_skipped": "Cases left alone because someone else was already assigned before the move: {n}.",
         "outside": OUTSIDE,
     },
@@ -261,7 +265,9 @@ def _reassign(row: dict[str, Any]) -> str:
         lead,
         _lit("reassign_scope", scope=_scope_words(asked)),
         _lit("reassign_tasks", n=positive(counts.get("tasks_moved"))) if moved else None,
+        _lit("reassign_events", n=positive(counts.get("events_moved"))),
         _lit("reassign_outside", n=positive(counts.get("cases_outside_scope"))),
+        _lit("reassign_events_outside", n=positive(counts.get("events_outside_scope"))),
         _lit("reassign_skipped", n=positive(counts.get("cases_skipped"))),
     )
 

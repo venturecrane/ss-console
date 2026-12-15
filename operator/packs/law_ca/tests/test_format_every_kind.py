@@ -87,17 +87,17 @@ def test_a_memo_like_its_example_passes_with_a_single_spaced_quote_among_its_bod
     assert format_check.findings("Memo.docx", MEMO_KEPT, format_check.firm_uses([MEMO_EXAMPLE])) == []
 
 
-def test_memo_examples_split_evenly_on_their_body_hold_the_job_before_any_paid_run(tmp_path: Path) -> None:
-    """No role is left unchecked: an even split on any role is SMD's to settle, never a guess."""
+def test_memo_examples_split_evenly_on_their_body_are_settled_by_the_rule_for_every_kind(tmp_path: Path) -> None:
+    """No role is left unchecked and none is held: an even split is settled by format_tie's rule in every kind."""
     split = format_check.firm_uses([MEMO_EXAMPLE, _memo(spaced=SINGLE, heading=UNDER)])
-    assert (format_check.BODY, format_check.SPACING) in split.unsettled
+    assert not split.unsettled and (format_check.BODY, format_check.SPACING) in split.settled
     ctx = _Library(runs={}, tmp=tmp_path)
     (tmp_path / "examples").mkdir()
     (tmp_path / "examples" / "a.docx").write_bytes(MEMO_EXAMPLE)
     (tmp_path / "examples" / "b.docx").write_bytes(_memo(spaced=SINGLE, heading=UNDER))
-    held = _memo_job().run_step("library", ctx)
-    assert isinstance(held, job.NeedHelp) and held.stop_code == "format_role_ambiguous"
-    assert "body paragraphs" in held.tried and ctx.brief_of == {}
+    done = _memo_job().run_step("library", ctx)
+    assert isinstance(done, job.Done) and ctx.brief_of == {}
+    assert any(d[0] == format_check.BODY for d in done.result["format_decided"])
 
 
 class _Library(Ctx):

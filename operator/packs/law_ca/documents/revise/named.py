@@ -47,6 +47,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Protocol
 
+from records_contract import set_names
+
 #: The declared stops a request code cannot pin ends in; each is a hold for SMD, never a question to the firm.
 NOT_PINNED = "revise_not_pinned"
 WHICH_DOCUMENT = "revise_which_document"
@@ -74,11 +76,11 @@ class Units(Protocol):
 
     def items(self) -> list[Any]: ...
 
-    def sections_named(self, words: Any) -> list[Any]: ...
+    def sections_named(self, words: Any, /) -> list[Any]: ...
 
-    def quoted(self, text: str) -> list[Any]: ...
+    def quoted(self, text: str, /) -> list[Any]: ...
 
-    def caption(self, field: str) -> Any: ...
+    def caption(self, field: str, /) -> Any: ...
 
 
 class Unpinned(Exception):
@@ -209,13 +211,6 @@ def numbers_in(text: str, known: frozenset[str] = frozenset()) -> tuple[str, ...
 
 # ---- the set a request names (mirrors set_units.named_set_types) ---------------------------------------
 
-NAMED_SETS: dict[str, re.Pattern[str]] = {
-    "special_interrogatories": re.compile(r"\bspecial\s+(?:rog|interrogator)|\bSROGs?\b", re.I),
-    "form_interrogatories": re.compile(r"\bform\s+(?:rog|interrogator)|\bFROGs?\b", re.I),
-    "requests_for_production": re.compile(r"\bproduction\b|\bRFPs?\b|\bdocument\s+requests?\b", re.I),
-    "requests_for_admission": re.compile(r"\badmissions?\b|\bRFAs?\b", re.I),
-}
-_INTERROGATORIES = re.compile(r"\binterrogator(?:y|ies)\b|\brogs\b", re.I)
 _PAREN = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
 _EXAMPLE = re.compile(r"\b(?:such\s+as|e\.\s?g\.|for\s+(?:example|instance))[^.;:\n]*", re.I)
 _REFERENCE = re.compile(r"\b(?:identified|listed|disclosed|referenced|elsewhere)\b[^.;:\n]{0,40}$", re.I)
@@ -228,17 +223,15 @@ def _without_asides(text: str) -> str:
     return _EXAMPLE.sub(" ", text)
 
 
-def _names_set(pat: re.Pattern[str], text: str) -> bool:
-    return any(not _REFERENCE.search(text[max(0, m.start() - 60) : m.start()]) for m in pat.finditer(text))
-
-
 def named_set_types(text: str) -> set[str]:
-    """The set types ``text`` names as the documents to change; an aside or a reference names none."""
+    """The set types ``text`` names as the documents to change, read by the one grammar of set names
+    (records_contract.set_names ``filed``: a bare interrogatories noun names either interrogatories set when the
+    text names neither by its type); an aside or a reference names none."""
     text = _without_asides(text or "")
-    got = {kind for kind, pat in NAMED_SETS.items() if _names_set(pat, text)}
-    if not got & {"special_interrogatories", "form_interrogatories"} and _names_set(_INTERROGATORIES, text):
-        got |= {"special_interrogatories", "form_interrogatories"}
-    return got
+    for m in reversed(set_names.mentions(text)):
+        if _REFERENCE.search(text[max(0, m.start - 60) : m.start]):
+            text = text[: m.start] + " " * (m.end - m.start) + text[m.end :]
+    return set(set_names.filed(text))
 
 
 def set_type_of(file: str, units: Units) -> str | None:
@@ -256,7 +249,7 @@ def set_type_of(file: str, units: Units) -> str | None:
 
 def set_type_in(text: str) -> str | None:
     """The one set type ``text`` (a title, a file name) names; None when it names none or more than one."""
-    hit = [k for k, pat in NAMED_SETS.items() if pat.search(text)]
+    hit = set_names.filed(text or "")
     return hit[0] if len(hit) == 1 else None
 
 
@@ -335,21 +328,31 @@ def known_numbers(docs: dict[str, Units]) -> frozenset[str]:
     return frozenset(n for u in docs.values() for n in _item_numbers(u))
 
 
-def _scope(request: str, docs: dict[str, Units]) -> dict[str, Units]:
+def _scope(request: str, docs: dict[str, Units], *, strict: bool = True) -> dict[str, Units]:
     """The numbered documents the request is about: those of the set types it names, or all of them. A set it
     names that no delivered document is never falls back to another set's item of the same number (review
     2026-12-07: "Special Interrogatory No. 3" pinned the production responses' No. 3); a document whose set
-    type neither its title nor its name says may still be the one meant."""
+    type neither its title nor its name says may still be the one meant.
+
+    Only a read that resolves a number or an item (a number mention, "every response", an append) calls this,
+    and only once the request makes that mention: a set the request names is then the set the item is in. A set
+    named anywhere else is what the words are about ("remove the interrogatory citations" in a brief), never a
+    reason to hold the request (2026-12-14: a brief's revision was held as ``revise_no_such_number`` though it
+    named no number). ``strict=False`` is for a read with a fallback of its own (an exhibit): with no numbered
+    document delivered it answers {}, since a set named in a brief's revision is what its words are about; with
+    one delivered that is not the named set it still holds, never moving the change to another set."""
     numbered = _numbered(docs)
     named = named_set_types(request)
     if not named:
-        return numbered
+        return _for_party(request, numbered)
     picked = {f: u for f, u in numbered.items() if set_type_of(f, u) in named}
     unsaid = {f: u for f, u in numbered.items() if set_type_of(f, u) is None}
     if not picked and not unsaid:
+        if not strict and not numbered:
+            return {}
         said = ", ".join(sorted(k.replace("_", " ") for k in named))
         raise Unpinned(NO_SUCH_NUMBER, f"the request names {said}, and no delivered document is that set")
-    return picked or unsaid
+    return _for_party(request, picked or unsaid)
 
 
 def _one_document(pool: dict[str, Units], what: str) -> str:
@@ -387,9 +390,11 @@ def _series(head: str, pool: dict[str, Units]) -> list[tuple[str, str]]:
 def _numbers_targets(
     text: str, request: str, docs: dict[str, Units], known: frozenset[str]
 ) -> tuple[list[Target], list[tuple[int, int, tuple[str, ...]]]]:
-    pool = _scope(request, docs)
     out: list[Target] = []
     found = _outside_appends(text, mentions(text, known))
+    if not found:  # no number mentioned: a set the request names scopes nothing here
+        return out, found
+    pool = _scope(request, docs)
     for s, e, nums in found:
         # The part a mention names is read from its own clause: from the sentence start up to the mention.
         clause_start = max(text.rfind(c, 0, s) for c in ".;\n") + 1
@@ -414,22 +419,82 @@ def _every_targets(text: str, request: str, docs: dict[str, Units]) -> list[Targ
 _CORRECTION = re.compile(
     r"(?i)\b(?:(?:correct|fix|change|revise|update|amend|edit|reword|conform)(?:s|ed|ing)?|corrections?)\b"
 )
-#: A request about how the document looks: its line spacing, its underlining, its formatting. A revision
-#: changes words in the firm's own formatting and proves the formatting did not move (prove.py), so code
-#: cannot make it: such a request is held before any paid run, never pinned as a change of words and never
-#: dropped beside one (2026-12-09: an attorney returned responses not double spaced and not underlined).
+#: A request about how the document looks: its line spacing, its underlining, its formatting. One that asks
+#: for formatting and nothing else gets each document it is about written again by code in the firm's own
+#: formatting (formatting.py; 2026-12-13: two of the firm's seven workspace revisions were formatting alone, both
+#: held for SMD when this refused them). One that also names a part to change, or quotes words, is still held
+#: for SMD before any paid run, never pinned as a change of words beside formatting nor formatting beside one.
 _FORMATTING = re.compile(
     r"(?i)\b(?:formatting|re-?format\w*|(?:double|single)[- ]?spac\w*|line\s+spacing|underlin\w*)\b"
 )
 #: Every set, named by what it is rather than by its type: "every request", "all of the discovery".
-_ALL_SETS = re.compile(r"(?i)\b(?:all|every|each)\s+(?:of\s+)?(?:the\s+|our\s+)?(?:discovery|requests?|sets?)\b")
+_ALL_SETS = re.compile(
+    r"(?i)\b(?:all|every|each|both)\s+(?:of\s+)?(?:the\s+|our\s+|these\s+|those\s+)?"
+    r"(?:(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+)?"
+    r"(?:discovery|requests?|sets?|papers?|documents?)\b"
+)
+#: Discovery named by what it is, after which a party may follow ("the discovery to Dana Roe").
+_PAPERS = re.compile(r"(?i)\b(?:discovery|requests?|sets?|papers?|documents?)\b")
+#: Where a party is named after a set: "to", "directed to", "for", "propounded to", "served on".
+_TO_PARTY = re.compile(
+    r"(?i)\s*,?\s*(?:directed\s+to|propounded\s+(?:to|on)|served\s+on|to|for|on)\s+([^.;:!?\n]{1,120})"
+)
+#: Words of a file's name or title that never tell one party's paper from another's.
+_NOT_A_NAME = frozenset("the and set one two three four five plaintiff plaintiffs defendant defendants docx".split())
+
+
+def _file_words(f: str, units: Units) -> set[str]:
+    cap = units.caption("title")
+    title = _text_of_parts(cap) if cap is not None else ""
+    return {w for w in re.findall(r"[a-z]{3,}", f"{f} {title}".lower()) if w not in _NOT_A_NAME}
+
+
+def _for_party(text: str, pool: dict[str, Units]) -> dict[str, Units]:
+    """The pool narrowed to one party's papers when the request names a party with the set ("the special
+    interrogatories to Dana Roe"): the words after the set that tell some of the pool's files (their names and
+    titles) from the rest. Words that tell no file apart ("to reflect who was driving") narrow nothing."""
+    if len(pool) < 2:
+        return pool
+    words = {f: _file_words(f, u) for f, u in pool.items()}
+    every = set().union(*words.values())
+    telling = every - set.intersection(*words.values())
+    anchors = [m.end for m in set_names.mentions(text)] + [m.end() for m in _PAPERS.finditer(text)]
+    for end in sorted(anchors):
+        m = _TO_PARTY.match(text, end)
+        run: list[str] = []  # the name right after "to": the words of the files' names it opens with
+        for w in re.findall(r"[a-z]+", m.group(1).lower()) if m else []:
+            if w in _NOT_A_NAME or len(w) < 3 and not run:
+                continue
+            if w not in every:
+                break
+            run.append(w)
+        said = set(run) & telling
+        narrowed = {f: u for f, u in pool.items() if said and said <= words[f]}
+        if narrowed:
+            return narrowed
+    return pool
+
+
+def _before_items(units: Units) -> list[Any]:
+    """The paragraphs and headed sections between the caption and item 1: the preliminary statement and the
+    definitions ("Change the definition of YOU in each set") a correction of whole sets may change."""
+    out = []
+    for u in units.units:
+        if u.kind == "item":
+            break
+        if u.kind in ("paragraph", "section"):
+            out.append(u)
+    return out
 
 
 def _whole_set_targets(text: str, docs: dict[str, Units]) -> list[Target]:
-    """Every item of each set a correction of whole sets names, each one the agent may leave as it is."""
+    """Every item of each set a correction of whole sets names, and the paragraphs before its first item,
+    each one the agent may leave as it is; only the named party's papers when the request names one."""
     if not _CORRECTION.search(text):
         return []
     numbered = _numbered(docs)
+    if not numbered:  # no delivered set: a set named in a brief's or memo's revision is what its words are about
+        return []
     types = named_set_types(text)
     if types:
         pool = {f: u for f, u in numbered.items() if set_type_of(f, u) in types}
@@ -440,7 +505,12 @@ def _whole_set_targets(text: str, docs: dict[str, Units]) -> list[Target]:
         pool = numbered
     else:
         return []
-    return [Target(f, f"item:{n}", "whole", may_keep=True) for f in sorted(pool) for n in _item_numbers(pool[f])]
+    pool = _for_party(text, pool)
+    out: list[Target] = []
+    for f in sorted(pool):
+        out += [Target(f, u.id, "whole", may_keep=True) for u in _before_items(pool[f])]
+        out += [Target(f, f"item:{n}", "whole", may_keep=True) for n in _item_numbers(pool[f])]
+    return out
 
 
 def _section_targets(text: str, docs: dict[str, Units]) -> list[Target]:
@@ -503,7 +573,7 @@ def _exhibit_targets(text: str, request: str, docs: dict[str, Units]) -> list[Ta
     and which pages of which file, the change names; code cuts them (exhibits.py)."""
     if not _EXHIBIT.search(text):
         return []
-    pool = _scope(request, docs) or docs
+    pool = _scope(request, docs, strict=False) or docs
     f = _one_document(pool, "the exhibit")
     return [Target(f, EXHIBIT, "whole")]
 
@@ -552,12 +622,17 @@ def read(text: str, request: str, docs: dict[str, Units]) -> list[Target]:
     return list(dict.fromkeys(out))
 
 
+FORMATTING_REFUSED = "the request asks for a change of formatting, which a revision does not make"
+
+
 def pin(request: str, docs: dict[str, Units]) -> list[Target]:
     """The targets the request names, or Unpinned. Code reads them before any paid work."""
     if not docs:
         raise Unpinned(NOT_PINNED, "no delivered document to revise")
     if _FORMATTING.search(request):
-        raise Unpinned(NOT_PINNED, "the request asks for a change of formatting, which a revision does not make")
+        # A request about formatting is read by two reads before this (format_reads.py, flow.py ``draft``): one
+        # that reaches here is not formatting alone, and is held as it always was.
+        raise Unpinned(NOT_PINNED, FORMATTING_REFUSED)
     got = read(request, request, docs)
     if not got:
         raise Unpinned(NOT_PINNED, "the request names no item, section, quoted words, caption field or append")

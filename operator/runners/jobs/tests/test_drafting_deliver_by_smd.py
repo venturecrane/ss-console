@@ -739,3 +739,25 @@ def test_a_lane_delivery_wake_carries_no_hand_lines(seat):
     jid = _ended(seat, "stopped")
     task = lane._compose_wake(jid, "delivered", {"cents": 1, "folder_id": "f", "files": []})
     assert "Delivered by" not in task and "Firm rules check" not in task
+
+
+def test_a_court_form_alone_is_recorded_as_the_jobs_document_under_its_own_role(seat):
+    """Form interrogatories only (2026-12-13): the work runner files the filled court form (role ``form``) and its
+    note, and no Word draft. The record takes the form as the job's document, under its own role, so a change
+    request never hands it to the Word lane as a set. FALSIFIER: drop "form" from ROLES or DOCUMENT_ROLES and
+    this record is refused."""
+    broker, _client, lane, _db, _queue = seat
+    jid = _ended(seat, "stopped")
+    rec = _rec()
+    rec["files"] = [
+        {"file_id": "file-form", "name": "Form Interrogatories, Set One - SAM DRIVER.pdf", "bytes": 9000,
+         "sha256": "e" * 64, "role": "form"},
+        {"file_id": "file-notes", "name": "Check before serving.docx", "bytes": 700, "sha256": "f" * 64,
+         "role": "attorney_notes"},
+    ]  # fmt: skip
+    notes_only = {**rec, "files": [rec["files"][1]]}
+    with pytest.raises(dbs.Refused, match="at least one filed draft"):
+        dbs.plan(lane, jid, notes_only, quiet=False)
+    dbs.apply(lane, dbs.plan(lane, jid, rec, quiet=True))
+    stored = json.loads(_row(broker, jid)["delivery_json"])["files"]
+    assert [f["role"] for f in stored] == ["form", "attorney_notes"]

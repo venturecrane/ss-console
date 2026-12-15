@@ -344,6 +344,7 @@ def test_the_allowance_projects_counts_and_classes_never_cents(drafting, monkeyp
         "remaining": 3,
         "authored": True,
         "enabled_classes": ["memo"],
+        "overage": None,
     }
 
 
