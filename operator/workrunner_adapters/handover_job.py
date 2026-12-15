@@ -266,6 +266,8 @@ def run_job(
     row = got["row"]
     # The matter's number, for the hand-work task bin/ops-workrunner-run leaves when this ends could-not.
     write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
+    if row.get("reason") == REQUEST:
+        return to_monitor(seat, home, row)
     if not row.get("matter_id"):
         return could_not(seat, home, owed_id, "matter_not_settled", "the row names no matter")
     laid = lay_out(seat, row, home / "inputs")
@@ -292,6 +294,38 @@ def run_job(
     if end.startswith(FINAL_ENDINGS):
         return could_not(seat, home, owed_id, "work_not_finished", end)
     return end
+
+
+#: A firm person's job request passed to the workspace at intake (workspace_broker/job_intake.py): no model and
+#: no walled run here. Its inputs are laid out when the row names a matter, its kind's cap is written, and the
+#: claim ends ``to_monitor``: bin/ops-workrunner-run leaves its one task for the monitor agent (bin/ops-monitor).
+REQUEST = "request"
+LANE_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
+
+
+def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
+    """The row's kind's own per-job cap (kind.toml ``[cost] cap_micros``), else :data:`DEFAULT_CAP_USD`."""
+    import tomllib
+
+    from workrunner_adapters.seat_job import KIND_OF
+
+    lane = str((row.get("envelope") or {}).get("lane") or "")
+    kind = LANE_KINDS.get(lane) or KIND_OF.get(str(row.get("document_class") or ""), "")
+    if not kind:
+        return DEFAULT_CAP_USD
+    try:
+        cost = tomllib.loads((pack / "kinds" / kind / "kind.toml").read_text(encoding="utf-8")).get("cost") or {}
+        return int(cost["cap_micros"]) / 1_000_000
+    except (OSError, ValueError, KeyError, TypeError):
+        return DEFAULT_CAP_USD
+
+
+def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
+    if row.get("matter_id"):
+        lay_out(seat, row, home / "inputs")  # the request, its thread, the matter, the firm's examples
+    pack = Path(__file__).resolve().parent.parent / "packs" / "law_ca"
+    write_whole(home / "cap_usd", f"{kind_cap_usd(row, pack):.2f}\n")
+    return "to_monitor"
 
 
 def could_not(seat: SeatCall, home: Path, owed_id: str, code: str, tried: str) -> str:
@@ -329,7 +363,8 @@ def main(argv: list[str] | None = None) -> int:
         file_mode=mode,
     )
     print(f"WORKRUNNER_END {args.owed_id} {end}")
-    return 0 if end in ("delivered", "already_delivered", handover_staged.ENDING) or end.startswith("could_not:") else 1
+    done = ("delivered", "already_delivered", handover_staged.ENDING, "to_monitor")
+    return 0 if end in done or end.startswith("could_not:") else 1
 
 
 if __name__ == "__main__":

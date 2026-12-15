@@ -461,6 +461,17 @@ workspace's it is listed as waiting on SMD's check, and a MISS (`handover_staged
 an hour; it is gone however the row ends (delivered, ended back to SMD, closed in `work-health-closed.yaml`).
 The seat needs the release with the `handover_stage` verb: before it, the row keeps its 3-hour deadline.
 
+### A firm's job request, finished by the workspace's monitor agent
+
+With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand or chronology request (records stay on the seat) runs every check the lane runs today, and at the point the lane would write its job the broker opens a hand-over row instead, reason `request` (workspace_broker/job_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The work runner claims the row like any other, runs no model, lays out the inputs and the kind's spend cap (`~/workrunner/<row>/cap_usd`, from the kind's `kind.toml`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`).
+
+`bin/ops-monitor` (every 5 minutes, on with `monitor.enabled` in workspaces.json) starts the monitor agent, `claude -p` on the firm's key with a $10 limit, whenever a monitor task waits or a worker has ended without being acted on. The agent never waits: each run it starts a worker (`bin/ops-monitor-worker`, detached under `ops-job`, the kind's cap) for each new task, checks each ended worker's result, sends it back with what is wrong or files it, writes its notes and exits. Its steps are `operator/ops-machine/finisher/monitor-brief.md`; the worker's are `finisher/hand-work-brief.md`. Nobody at SMD looks before filing (the Captain, 2026-12-15). The filing is two commands, the second the only seat write:
+
+    python -m workrunner_adapters.handover_from_worker <row> <result.json> --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
+    python -m workrunner_adapters.seat_job <row> --finish-from ~/workrunner/<row>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
+
+The first builds the staged folder from the worker's saved documents (a new document, or a new version of a live file id at the sha256 it started from) and files nothing; the second files each once and has the Operator reply once (above). A row it cannot finish leaves `~/inbox/pending-<stamp>-<row>-person.md` and pages once. To take a request over by hand, rename its `monitor-*` task to `task-hand-<UTC stamp>-<row>.md` (the agent then leaves it) and finish with the same two commands.
+
 ### Closing what a run left open when its request was delivered by hand
 
 A could-not run leaves its runner's open help request in `~/workrunner/<id>/state/state.db` and its waiting

@@ -12,3 +12,6 @@ TZ=America/Phoenix
 # carry on (bin/ops-task-nudge; the entrypoint also adds this line to a volume
 # crontab that lacks it).
 */5 * * * * /opt/ops/bin/ops-task-nudge >> /home/ops/logs/task-nudge.log 2>&1
+# Keep the monitor agent running while a firm job request waits for it (bin/ops-monitor; the entrypoint
+# also adds this line to a volume crontab that lacks it).
+*/5 * * * * /opt/ops/bin/ops-monitor >> /home/ops/logs/monitor.log 2>&1

@@ -134,6 +134,9 @@ def _medchron_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -
         if update.get("chronology_file_id"):
             envelope["update"]["chronology_file_id"] = str(update["chronology_file_id"])
     resp = JobsBrokerClient().submit(envelope)
+    passed = demand.handed(resp)
+    if passed is not None:
+        return passed
     if not resp.get("accepted"):
         # A duplicate refusal names the live job and, per client, which job is
         # theirs and which client no job covers: the skill words each truthfully.

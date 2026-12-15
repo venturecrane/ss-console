@@ -1,0 +1,187 @@
+"""Each lane's REAL submit envelope reaches the firm's workspace at intake (workspace_broker/job_intake.py).
+
+The envelopes here are not written by the test: each one is the dict the lane's own tool builds and hands the
+broker client (medchron, demand, drafting, records), captured and passed to the broker's intake as the gateway's
+submit would be. The 12-15 miss: the records tool writes the email's id as ``internet_message_id`` and the
+matter number as ``matter_id``, the intake read only ``request_ref``, and every records request took the seat's
+own route while the intake's tests, built on one invented envelope, passed. Every value is invented."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+import pytest
+
+from shared import inbound
+from tests.conftest import load_plugin
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from workspace_broker import (  # noqa: E402 - after the operator tree is on the path
+    handover,
+    job_intake,
+)
+
+IMID = "<CAintake-envelope@mail.firm.example>"
+ASKER = "paralegal@firm.example"
+WORDS = "Invented words: please do this on matter 9999-INV."
+NUMBER = "9999-INV"
+GATEWAY = 4242
+
+ORIGIN = inbound.InboundOrigin(
+    sender_address=ASKER,
+    message_id="AAMkGRAPH-intake=",
+    internet_message_id=IMID,
+    reply_text=WORDS,
+    subject="Invented request",
+)
+
+
+class _Capture:
+    """The broker client each tool calls: keeps the envelope and answers that the request was handed over."""
+
+    def __init__(self) -> None:
+        self.envelopes: list[dict] = []
+
+    def _took(self, envelope: dict) -> dict:
+        self.envelopes.append(json.loads(json.dumps(envelope)))
+        return {
+            "ok": True,
+            "accepted": False,
+            "code": "handed_to_workspace",
+            "handed_to_workspace": True,
+        }
+
+    submit = demand_submit = drafting_submit = records_submit = _took
+
+
+def _lanes(lanes) -> dict[str, tuple[object, str, dict]]:
+    """Lane -> (the module the tool calls its client from, the tool's name, the model's own arguments)."""
+    return {
+        "medchron": (
+            lanes,
+            "_medchron_job_submit",
+            {"client_name": "Dana Example", "surname": "Example", "matter_number": NUMBER},
+        ),  # fmt: skip
+        "demand": (lanes.demand, "demand_job_submit", {"matter_number": NUMBER}),
+        "drafting": (
+            lanes.drafting,
+            "drafting_job_submit",
+            {"document_class": "memo", "matter_number": NUMBER},
+        ),
+        "records": (lanes.records, "records_job_submit", {"matter_number": NUMBER}),
+    }
+
+
+def _envelope(lane: str, monkeypatch: pytest.MonkeyPatch) -> dict:
+    """The envelope the lane's real tool builds for this invented email."""
+    lanes = load_plugin("hermes-smd-lanes")
+    module, tool, args = _lanes(lanes)[lane]
+    client = _Capture()
+    for mod in (lanes, lanes.demand, lanes.drafting, lanes.records):
+        monkeypatch.setattr(mod, "JobsBrokerClient", lambda *a, **k: client, raising=False)
+        monkeypatch.setattr(mod, "_origin", lambda *a, **k: ORIGIN, raising=False)
+    getattr(module, tool)(dict(args), session_id="mail-turn-intake")
+    (envelope,) = client.envelopes
+    return envelope
+
+
+@pytest.fixture
+def seat(tmp_path, monkeypatch):
+    """The seat's switch with ``request`` on, and its audit database."""
+    proofs = tmp_path / "proofs"
+    proofs.mkdir()
+    (proofs / "lane-proofs.yaml").write_text(
+        f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons:\n  - {handover.REQUEST}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(proofs))
+    return str(tmp_path / "audit.db")
+
+
+@pytest.mark.parametrize("lane", ["medchron", "demand", "drafting"])
+def test_each_lanes_real_envelope_opens_the_workspace_row(lane, seat, monkeypatch) -> None:
+    """FALSIFIER: drop the lane from job_intake.LANES and its handler writes its job; no row opens."""
+    envelope = _envelope(lane, monkeypatch)
+    action = f"{lane}_job_submit"
+    calls: list[str] = []
+
+    def lane_handler(_broker, act, _request, _pid, _uid):
+        job_intake.at_create()  # every check passed: where the lane's ledger would write its job
+        calls.append(act)
+        return {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
+
+    broker = type("B", (), {"audit_db_path": seat, "gateway_pid": GATEWAY})()
+    got = job_intake.straight_to_workspace(lane_handler)(
+        broker, action, {"envelope": envelope}, GATEWAY, 1000
+    )
+    assert got.get("handed_to_workspace") is True and calls == [], (lane, got)
+    conn = sqlite3.connect(seat)
+    conn.row_factory = sqlite3.Row
+    try:
+        (row,) = [dict(r) for r in conn.execute("SELECT * FROM smd_owed")]
+    finally:
+        conn.close()
+    assert row["request_ref"] == IMID and row["reason"] == handover.REQUEST
+    assert row["matter_number"] == NUMBER
+    kept = json.loads(row["envelope_json"])
+    assert kept["lane"] == lane and kept["matter"]["number"] == NUMBER
+    # The request's words, where the lane's tool sends them (the chronology tool sends none).
+    assert kept.get("request_text", WORDS) == WORDS
+
+
+def test_the_one_reader_reads_the_same_request_from_every_lanes_envelope(monkeypatch) -> None:
+    """Who asked, the email and the matter number come out the same from every lane's own envelope."""
+    for lane in ("medchron", "demand", "drafting", "records"):
+        got = job_intake.asked(_envelope(lane, monkeypatch))
+        assert (got.ref, got.sender, got.matter_number) == (IMID, ASKER, NUMBER), lane
+
+
+def _broker(seat: str):
+    return type("B", (), {"audit_db_path": seat, "gateway_pid": GATEWAY})()
+
+
+def _rows(seat: str) -> int:
+    conn = sqlite3.connect(seat)
+    try:
+        return conn.execute("SELECT count(*) FROM smd_owed").fetchone()[0]
+    except sqlite3.OperationalError:
+        return 0
+    finally:
+        conn.close()
+
+
+def test_a_request_the_lane_refuses_opens_no_row(seat, monkeypatch) -> None:
+    """A lane check that refuses before its job's write is the lane's own answer, and nothing is handed over."""
+    envelope = _envelope("drafting", monkeypatch)
+    refused = {"ok": True, "accepted": False, "reason": "not enabled"}
+    got = job_intake.straight_to_workspace(lambda *_a: dict(refused))(
+        _broker(seat), "drafting_job_submit", {"envelope": envelope}, GATEWAY, 1000
+    )
+    assert got == refused and _rows(seat) == 0
+
+
+def test_switch_off_and_records_take_todays_path(seat, monkeypatch, tmp_path) -> None:
+    """With ``request`` off, and for records always, the lane's handler writes its job as today."""
+    written: list[str] = []
+
+    def lane_handler(_b, act, _r, _p, _u):
+        job_intake.at_create()
+        written.append(act)
+        return {"ok": True, "accepted": True}
+
+    records = _envelope("records", monkeypatch)
+    job_intake.straight_to_workspace(lane_handler)(
+        _broker(seat), "records_job_submit", {"envelope": records}, GATEWAY, 1000
+    )
+    (tmp_path / "proofs" / "lane-proofs.yaml").write_text(
+        "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons: []\n", encoding="utf-8"
+    )
+    drafting = _envelope("drafting", monkeypatch)
+    job_intake.straight_to_workspace(lane_handler)(
+        _broker(seat), "drafting_job_submit", {"envelope": drafting}, GATEWAY, 1000
+    )
+    assert written == ["records_job_submit", "drafting_job_submit"] and _rows(seat) == 0
