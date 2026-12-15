@@ -567,7 +567,8 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
     def submit(self, envelope: dict[str, Any], *, remaining: int) -> str:
         """Row + queue file, in that order, so an envelope on disk always has
         its row (the daemon quarantines the other way round)."""
-        job_intake.at_create()  # every check passed: a firm's request goes to the workspace here
+        # Every check passed: a firm's request goes to the workspace here, with the matter id its envelope check took.
+        job_intake.at_create(None, {"matter_id": (envelope.get("matter") or {}).get("id")})
         job_id = _ulid()
         now = _iso_utc()
         queued = dict(envelope)
