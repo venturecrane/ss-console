@@ -1,5 +1,6 @@
 """Piece 0 of the hand-over, scored by code: the check refuses every real wrong revision and accepts every
-delivered original (docs/plans/job-runner/workspace-handoff.md, section 7). $0: no paid run.
+delivered original (docs/plans/job-runner/workspace-handoff.md, section 7). $0: no paid run (``--read`` is
+refused wherever it would be one).
 
     python -m workrunner_adapters.handover_score <cases dir> [--pack law_ca] [--read] [--work-dir <dir>]
 
@@ -37,8 +38,11 @@ of the hand-over's flow (flow.READS) the case keeps, laid out under the live nam
 candidate under flow.MADE. A case missing a read the brief judges against (flow.CHECK_JUDGES), a file of
 the request read, or a revision's delivered document, is ``unreplayable: no_<read>`` for the reader, and a verdict saved for it is
 not counted: a reader never runs on a partial folder. A candidate with no
-saved verdict is ``unread``, a miss: with ``--read`` the second read is run for it first, on the workspace's
-subscription accounts (the walled agent, $0), and its verdict saved beside it. The read's folders are made
+saved verdict is ``unread``, a miss: with ``--read`` the second read is run for it first, on the walled agent,
+and its verdict saved beside it. ``--read`` IS A MODEL RUN: on a client workspace the walled agent runs on the
+firm's own metered key (ops-machine/bin/workrunner-agent, since 2026-12-11), so there ``--read`` is refused
+before any case is read (paid_guard.py); the $0 way is the second read done by hand on the subscription and
+saved as ``check-<name>.json``, then scored without ``--read``. The read's folders are made
 under ``--work-dir`` (default ``~/workrunner/score``, under the root the work runner keeps its jobs in,
 ``ops-workrunner-run --home``): the walled wrapper takes only folders under ``/home/ops/workrunner/``, so a
 folder under the system's temp folder is refused and nothing is read.
@@ -73,6 +77,7 @@ from typing import Any, Callable, Iterator
 from packs.general.handover import checks as checks_mod
 from packs.general.handover import flow, second_read
 from records_contract import filing_check
+from workrunner_adapters.paid_guard import refuse_on_client_key
 from workrunner_adapters.seat_job import KIND_OF, PACK_KINDS
 
 #: A verdict reader: (case folder, candidate stem) -> the second read's check.json, or None when not read.
@@ -80,6 +85,11 @@ Reader = Callable[[Path, str], Any]
 #: Where the read's folders are made: under the work runner's own root (``ops-workrunner-run --home``),
 #: the one the walled wrapper takes (``workrunner-agent`` OPS_WORK). Never the system's temp folder.
 WORK_ROOT = Path.home() / "workrunner" / "score"
+#: The $0 way to a missing verdict, named when ``--read`` is refused on a client key.
+READ_INSTEAD = (
+    "the second read done by hand on the subscription (a hand-work session), saved as check-<name>.json, "
+    "then scored without --read"
+)
 #: What makes a folder a case (ops-case-save's miss.json, or the scorer's own files).
 MARKERS = ("miss.json", "request.txt", "final.docx")
 #: A revision's delivered document, as a case keeps it in place of a delivered/ folder.
@@ -331,8 +341,9 @@ def _work_dir(root: Path) -> Path:
 
 
 def run_read(case: Path, stem: str, *, work_root: Path = WORK_ROOT, worker: Any = None) -> Any:
-    """The second read for one candidate, on the walled agent (the workspace's subscription: $0), saved.
-    ``cannot_read`` (not saved) when code finds an input that does not read."""
+    """The second read for one candidate, on the walled agent, saved. With no ``worker`` given, refused first
+    where the walled agent would bill a client's key (paid_guard.py). ``cannot_read`` (not saved) when code
+    finds an input that does not read."""
     if not kind_of(case) or read_gaps(case):
         return None  # unreplayable: score names why, and the reader never runs on a partial folder
     saved = _saved(case, stem)
@@ -344,6 +355,7 @@ def run_read(case: Path, stem: str, *, work_root: Path = WORK_ROOT, worker: Any 
     if worker is None:
         from workrunner_adapters.worker_cli import walled
 
+        refuse_on_client_key("handover_score --read", READ_INSTEAD)
         worker = walled()
     tmp = _work_dir(work_root)
     try:
@@ -366,13 +378,16 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.handover_score")
     ap.add_argument("cases")
     ap.add_argument("--pack", default="law_ca")
-    ap.add_argument("--read", action="store_true", help="run the second read where no verdict is saved ($0)")
+    ap.add_argument("--read", action="store_true",
+                    help="run the second read where no verdict is saved: a model run, refused on a client key")  # fmt: skip
     ap.add_argument("--work-dir", default=str(WORK_ROOT), help="where the read's folders are made")
     a = ap.parse_args(argv)
     cases = Path(a.cases)
     if not cases.is_dir():
         print("HANDOVER_SCORE FAIL no_cases_dir")
         return 2
+    if a.read:
+        refuse_on_client_key("handover_score --read", READ_INSTEAD)
     read: Reader = partial(run_read, work_root=Path(a.work_dir)) if a.read else _saved
     notes: list[str] = []
     counts = score(cases, a.pack, read, notes)
