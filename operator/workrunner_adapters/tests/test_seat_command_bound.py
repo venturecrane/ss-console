@@ -29,8 +29,13 @@ def _seat() -> seat_calls.RealSeat:
 
 
 def _remote(argv: list[str]) -> list[str]:
-    """The words of the command the seat runs, from a ``fly ssh console ... -C <command>`` line."""
-    return shlex.split(argv[argv.index("-C") + 1])
+    """The words of the command the seat runs, from a ``fly ssh console ... -C <command>`` line, with a
+    workspace call's release guard (``/bin/sh -c <guard> <tag>``, test_seat_release_guard.py) set aside."""
+    words = shlex.split(argv[argv.index("-C") + 1])
+    if words[3:5] == ["/bin/sh", "-c"] and words[5] == seat_bound.GUARD:
+        assert words[6].startswith(seat_bound.CALL_TAG + ":")
+        words = words[:3] + words[7:]
+    return words
 
 
 def test_a_root_command_runs_under_the_seats_timeout_shorter_than_the_workspaces(monkeypatch: Any) -> None:
@@ -118,9 +123,11 @@ SH_SSH = re.compile(r"^(?!\s*#).*\bfly ssh console\b.*(?:-C|--command)\b", re.M)
 PY_WAIT = re.compile(r"\btimeout\s*=")
 SH_WAIT = re.compile(r"^(?!\s*#).*(?:\bwith_timeout\b|\btimeout\s+[0-9$])", re.M)
 #: The one rule, as each kind of caller reaches it.
-BOUND = re.compile(r"\bseat_bound\b|\bseat_command\(|\bSMD_SEAT_TIMEOUT\b|\bseat_bound_words\b")
+BOUND = re.compile(r"\bseat_bound\b|\bseat_command\(|\brun_call\(|\bSMD_SEAT_TIMEOUT\b|\bseat_bound_words\b")
 #: A Python call of seat-probe.sh under a local wait, and the rule's variable for it.
-PROBE_CALL = re.compile(r"subprocess\.run\(\s*(?:#[^\n]*\n\s*)?\[\s*(?:str\()?(?:self\.probe|SEAT_PROBE)", re.M)
+PROBE_CALL = re.compile(
+    r"(?:subprocess\.run|run_call)\(\s*(?:#[^\n]*\n\s*)?\[\s*(?:str\()?(?:self\.probe|SEAT_PROBE)", re.M
+)
 
 
 def _sources() -> list[Path]:
@@ -170,7 +177,7 @@ def test_every_python_call_of_seat_probe_under_a_wait_names_the_seats_bound() ->
         for m in PROBE_CALL.finditer(text):
             seen += 1
             fn = _function_around(text, m.start())
-            if "timeout=" in fn and "probe_env" not in fn:
+            if ("timeout=" in fn or "run_call(" in fn) and "probe_env" not in fn:
                 missing.append(str(path.relative_to(OPERATOR)))
     assert seen >= 4  # seat_calls, jobs.seat, jobs.workspace_seat, control-probes
     assert missing == []

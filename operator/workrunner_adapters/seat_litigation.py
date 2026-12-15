@@ -20,9 +20,10 @@ import json
 import os
 import re
 import subprocess
+import time
 from typing import Any
 
-from workrunner_adapters.seat_errors import raise_if_timed_out, seat_command
+from workrunner_adapters.seat_errors import run_call, seat_command
 from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, dry_unknown, take_argv
 
 #: The longest stage note a litigation row carries (jobs/litigation/workspace_job.py ``MARKER_MAX``).
@@ -108,16 +109,19 @@ class LitigationOps(TakeOps):
         """The lane's store of paid text, as one gzipped tar, written to ``dest`` here (read only on the seat).
         Streamed to the file, never held in memory: the store can run to hundreds of megabytes."""
         argv = take_argv(self.layout, LITIGATION, "textcache", job, *(["--dry"] if dry else []))
-        command = seat_command(argv, TEXTCACHE_TIMEOUT_S)  # its own bound: the store can take long to stream
+        # Its own bound: the store can take long to stream.
+        command = seat_command(argv, TEXTCACHE_TIMEOUT_S, getattr(self, "mark", None))
         with open(dest, "wb") as out:
-            done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
+            # A refusal by the release drain is read from stderr (stdout is the file) and waited out here.
+            done = run_call(
                 ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", command],  # type: ignore[attr-defined]
+                TEXTCACHE_TIMEOUT_S,
+                run=subprocess.run,
+                sleep=time.sleep,
+                clock=time.monotonic,
                 stdout=out,
                 stderr=subprocess.PIPE,
-                timeout=TEXTCACHE_TIMEOUT_S,
-                check=False,
             )
-        raise_if_timed_out(done, TEXTCACHE_TIMEOUT_S)
         if done.returncode != DONE:
             return {"ok": False, "error": f"textcache_{done.returncode}"}
         return {"ok": True, "bytes": os.path.getsize(dest)}
