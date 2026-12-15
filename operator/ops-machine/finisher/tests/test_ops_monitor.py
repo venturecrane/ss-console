@@ -92,7 +92,7 @@ def test_a_waiting_task_starts_one_agent_with_its_spend_limit(tmp_path: Path) ->
     (inbox / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
     _run(env)
     (args,) = _lines(tmp_path / "agents")
-    assert args.startswith("-p ") and ROW in args and "--max-budget-usd 10.00 --permission-mode auto" in args
+    assert args.startswith("-p ") and ROW in args and "--max-budget-usd 2.00 --permission-mode auto" in args
     assert "--model model-monitor-x " in args
     assert _lines(tmp_path / "pages") == []
 
@@ -188,13 +188,13 @@ def test_a_worker_with_no_model_in_config_starts_nothing(tmp_path: Path) -> None
 def test_every_worker_on_a_request_shares_its_one_cap(tmp_path: Path) -> None:
     """FALSIFIER: pass the cap file's number each time and a request sent back spends its cap again."""
     env = _monitor(tmp_path)
-    task = _worker_row(env, "5.00")
+    task = _worker_row(env, "8.00")
     runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
-    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")  # nothing spent yet: $1 to read, $4 to work
-    assert "--max-budget-usd 4.00 " in _lines(tmp_path / "agents")[-1]
+    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")  # $2 to judge, $1.20 to read, $4.80 to work
+    assert "--max-budget-usd 4.80 " in _lines(tmp_path / "agents")[-1]
     (runs / "a.json").write_text('{"total_cost_usd": 3.25}\n')
-    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
-    assert "--max-budget-usd 0.75 " in _lines(tmp_path / "agents")[-1]
+    assert _start_worker(env, task).startswith(f"WORKER {ROW} ")  # $4.75 left: $2 to judge, $1 to read
+    assert "--max-budget-usd 1.75 " in _lines(tmp_path / "agents")[-1]
     (runs / "b.json").write_text('{"total_cost_usd": 1.5}\n')
     assert _start_worker(env, task).strip() == f"WORKER {ROW} cap_spent"
     assert len(_lines(tmp_path / "agents")) == 2
@@ -208,7 +208,7 @@ def test_prepare_spend_comes_off_the_workers_cap(tmp_path: Path) -> None:
     runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
     (runs / "prepare-1.json").write_text('{"total_cost_usd": 7.5}\n')
     assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
-    assert "--max-budget-usd 10.00 " in _lines(tmp_path / "agents")[-1]  # $12.50 left: $2.50 to read
+    assert "--max-budget-usd 8.40 " in _lines(tmp_path / "agents")[-1]  # $12.50 left: $2 to judge, $2.10 to read
     (runs / "prepare-2.json").write_text('{"total_cost_usd": 12.25}\n')
     assert _start_worker(env, task).strip() == f"WORKER {ROW} cap_spent"
 
@@ -221,8 +221,8 @@ def test_a_read_allowance_is_split_off_what_is_left(tmp_path: Path) -> None:
     (runs / "read-1.json").write_text('{"total_cost_usd": 0.75}\n')  # an earlier worker's page reads
     assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
     got = json.loads((Path(env["HOME"]) / "workrunner" / ROW / "read_allowance_usd").read_text())
-    assert got == {"allowance_usd": 3.85, "reads_before_usd": 0.75}  # a fifth of the $19.25 left
-    assert "--max-budget-usd 15.40 " in _lines(tmp_path / "agents")[-1]
+    assert got == {"allowance_usd": 3.45, "reads_before_usd": 0.75}  # a fifth of the $19.25 left past $2 to judge
+    assert "--max-budget-usd 13.80 " in _lines(tmp_path / "agents")[-1]
 
 
 def test_a_killed_worker_counts_all_it_was_given(tmp_path: Path) -> None:
@@ -235,7 +235,7 @@ def test_a_killed_worker_counts_all_it_was_given(tmp_path: Path) -> None:
     assert _start_worker(env, task).startswith(f"WORKER {ROW} ")
     allowance = json.loads((Path(env["HOME"]) / "workrunner" / ROW / "read_allowance_usd").read_text())["allowance_usd"]
     args = _lines(tmp_path / "agents")[-1].split()
-    assert allowance + float(args[args.index("--max-budget-usd") + 1]) == 15.0
+    assert allowance + float(args[args.index("--max-budget-usd") + 1]) == 13.0  # $15 left, $2 held to judge
     assert (runs / "worker-2.given").exists()  # the next free number, never the killed run's
 
 
@@ -403,8 +403,8 @@ def test_the_agents_limit_is_held_to_what_its_rows_have_left(tmp_path: Path) -> 
         (home / "workrunner" / row / "cap_usd").write_text(f"{cap}\n")
     _run(env)
     (args,) = _lines(tmp_path / "agents")
-    assert "--max-budget-usd 3.00 " in args and spent not in args.split(": ", 1)[1].split(" --")[0]
-    assert _lines(tmp_path / "left_while_running") == ["0.00"]  # the running agent's share is counted
+    assert "--max-budget-usd 2.00 " in args and spent not in args.split(": ", 1)[1].split(" --")[0]
+    assert _lines(tmp_path / "left_while_running") == ["1.00"]  # the running agent's $2 share is counted
     assert [p for p in _lines(tmp_path / "pages") if spent in p and "cap_used" in p] != []
     assert f"closed-monitor-20261215T000000-{spent}.md" in _closed(env)
 
@@ -452,10 +452,15 @@ def test_a_prepare_that_keeps_continuing_past_an_hour_is_a_setup_fault(tmp_path:
 
 
 def test_staging_endings_that_are_not_the_workers(tmp_path: Path) -> None:
-    """Over the page allowance is a person's (waiting_allowance); no code at all is our setup's (setup_fault).
+    """Over the page allowance is a person's (waiting_allowance); any other chronology refusal, and no code at all,
+    is our setup's (setup_fault), never a seat out of reach.
     FALSIFIER: hand either back and a worker is sent to fix what it cannot."""
-    for stage, ending in (("not_staged:chronology:waiting_allowance", "waiting_allowance"), ("", "setup_fault")):
-        base = tmp_path / (ending or "x")
+    for stage, ending in (
+        ("not_staged:chronology:waiting_allowance", "waiting_allowance"),
+        ("not_staged:chronology:chronology_unread", "setup_fault"),
+        ("", "setup_fault"),
+    ):
+        base = tmp_path / (stage.rsplit(":", 1)[-1] or "none")
         env = dict(_monitor(base), FAKE_STAGE=stage)
         if not stage:  # a traceback: the adapter's last line is not a STAGED line
             fake = base / "bin" / "python"
@@ -535,6 +540,9 @@ def test_neither_agent_can_stage_file_send_or_reach_the_seat(tmp_path: Path) -> 
         bash = [r[len("Bash(") : -1] for r in deny if r.startswith("Bash(")]
         for cmd in banned:
             assert any(fnmatch.fnmatchcase(cmd, b) for b in bash), (name, cmd)
+    worker = json.loads((FINISHER / "worker-settings.json").read_text())["permissions"]["deny"]
+    reading = f"jq -r '.file' ~/workrunner/{ROW}/result.json"  # result.json's own key
+    assert not any(fnmatch.fnmatchcase(reading, r[len("Bash(") : -1]) for r in worker if r.startswith("Bash("))
     monitor = json.loads((FINISHER / "monitor-settings.json").read_text())["permissions"]["deny"]
     assert not any(fnmatch.fnmatchcase(reread, r[len("Bash(") : -1]) for r in monitor if r.startswith("Bash("))
     env = _monitor(tmp_path)
@@ -586,3 +594,69 @@ def test_the_runner_leaves_a_request_one_monitor_task_and_runs_no_model(tmp_path
     assert len(tasks) == 1 and tasks[0].startswith("monitor-") and tasks[0].endswith(f"-{ROW}.md")
     assert "20.00" in (home / "inbox" / tasks[0]).read_text()
     assert _lines(tmp_path / "claim.log") == [f"end {ROW} 1 done to_monitor"] * 2
+
+
+def _new_prepared_request(env: dict, cap: str, prepare_spend: str) -> Path:
+    home = Path(env["HOME"])
+    new = home / "inbox" / f"monitor-20261215T000000-{ROW}.md"
+    new.write_text("task\n")
+    (home / "workrunner" / ROW / "worker-runs").mkdir(parents=True)
+    (home / "workrunner" / ROW / "cap_usd").write_text(f"{cap}\n")
+    (home / "workrunner" / ROW / "prepared").mkdir()
+    (home / "workrunner" / ROW / "prepared" / "READY").touch()
+    (home / "workrunner" / ROW / "worker-runs" / "prepare-1.json").write_text(
+        f'{{"total_cost_usd": {prepare_spend}}}\n'
+    )
+    return new
+
+
+def test_code_starts_the_first_worker_with_no_agent_run(tmp_path: Path) -> None:
+    """A $20 request with $3 of prepare spend: code claims it and starts its worker, and the worker gets all but the
+    $2 judging reserve and its read allowance. FALSIFIER: leave the first start to the agent and every request
+    pays an agent run before any work, and the agent's share starves the worker."""
+    env = dict(_monitor(tmp_path), OPS_WORKER=str(BIN / "ops-monitor-worker"))
+    new = _new_prepared_request(env, "20.00", "3.00")
+    _run(env)
+    pid = Path(env["HOME"]) / "state" / "monitor" / f"worker-{ROW}.pid"
+    for _ in range(100):
+        if not pid.exists():
+            break
+        time.sleep(0.05)
+    (args,) = _lines(tmp_path / "agents")  # one run, and it is the worker's: no agent
+    assert args.startswith("-p You are a worker on one firm request.")
+    budget = float(args.split()[args.split().index("--max-budget-usd") + 1])
+    allowance = json.loads((Path(env["HOME"]) / "workrunner" / ROW / "read_allowance_usd").read_text())["allowance_usd"]
+    assert budget + allowance == 15.0 and budget >= 12.0  # $17 left: $2 held to judge
+    assert not new.exists()
+    assert [p.name for p in (Path(env["HOME"]) / "inbox").glob(f"task-monitor-*-{ROW}.md")] != []
+    assert _lines(tmp_path / "pages") == []
+
+
+def test_a_new_request_a_person_holds_is_left_to_the_agent(tmp_path: Path) -> None:
+    """FALSIFIER: start the first worker on every prepared request and a worker runs on one a person has."""
+    inbox = tmp_path / "home" / "inbox"
+    claim = f"mv {inbox}/monitor-20261215T000000-{ROW}.md {inbox}/closed-monitor-20261215T000000-{ROW}.md"
+    env = _monitor(tmp_path, agent=claim)
+    _new_prepared_request(env, "20.00", "0")
+    (Path(env["HOME"]) / "work" / "x" / "seat" / ROW).mkdir(parents=True)
+    _run(env)
+    assert _lines(tmp_path / "workers") == []
+    (args,) = _lines(tmp_path / "agents")
+    assert "monitor agent" in args
+
+
+def test_a_worker_that_spends_its_whole_budget_still_leaves_the_agent_its_reserve(tmp_path: Path) -> None:
+    """FALSIFIER: give the worker all that is left and its result is never judged: the row ends cap_used."""
+    agent = f"touch {tmp_path}/home/state/monitor/judged-{ROW}"
+    env = _monitor(tmp_path, agent=agent)
+    _ended(env)
+    runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
+    runs.mkdir(parents=True)
+    (Path(env["HOME"]) / "workrunner" / ROW / "cap_usd").write_text("10.00\n")
+    (runs / "worker-1.given").write_text("6.40\n")
+    (runs / "worker-1.json").write_text('{"total_cost_usd": 6.40}\n')  # all of it: $10 less $2 to judge, $1.60 to read
+    (runs / "read-1.json").write_text('{"total_cost_usd": 1.60}\n')
+    _run(env)
+    (args,) = _lines(tmp_path / "agents")
+    assert "monitor agent" in args and "--max-budget-usd 2.00 " in args
+    assert not [p for p in _lines(tmp_path / "pages") if "cap_used" in p]

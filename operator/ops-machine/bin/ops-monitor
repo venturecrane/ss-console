@@ -4,6 +4,11 @@
 # starts the monitor agent only for what needs judgment. Nothing runs when nothing waits (workspaces.json
 # monitor.enabled). One at a time (flock).
 #
+# THE FIRST WORKER, by code, no agent: a new request (~/inbox/monitor-*.md) whose matter is prepared
+# (~/workrunner/<row>/prepared/READY) and that has no worker run yet is claimed and its worker started
+# (ops-monitor-worker). A request a person already holds (an ops-handoff task names it, or ~/work/<slug>/seat/<row>
+# exists) is left to the agent, which judges it.
+#
 # BY CODE, each tick, for each claimed task (~/inbox/task-monitor-<stamp>-<row>.md) whose worker has ended:
 # - the worker ended `OUTCOME: READY TO FILE` with an outbox not yet staged: the result is staged
 #   (workrunner_adapters.handover_from_worker, which checks it in code first and holds every filing, filing
@@ -13,10 +18,11 @@
 #   ops-job so no other row waits on it; twice at most, and never past an hour of `continue` answers), and the
 #   result is checked again once it is ready; any other (check_unavailable, no_library_example) is SMD's
 #   (setup_fault). A chronology staged over its page allowance (not_staged:...waiting_allowance, over_ceiling) is a
-#   person's (waiting_allowance). No code at all, or a traceback, from staging or the finish is setup_fault.
+#   person's (waiting_allowance); any other chronology refusal (not_staged:chronology:*, e.g. chronology_unread) is
+#   SMD's (setup_fault). No code at all, or a traceback, from staging or the finish is setup_fault.
 #   `handover_row_already_delivered` / `handover_row_not_the_workspaces`: the row was answered another way, or
 #   went back to SMD: closed. A clean stage waits for the agent's judgment.
-# - THE SEAT OUT OF REACH (a restart, a timeout, any other failed read, or no answer at all) while staging or
+# - THE SEAT OUT OF REACH (seat_unreachable, or a handover_row_* read that did not answer) while staging or
 #   finishing is never an ending: nothing is sent back and no finish try is used; it is tried again next tick,
 #   and SMD is paged once (seat_unreachable) when it has lasted past an hour.
 # - the agent judged it (~/state/monitor/judged-<row>): the one finish runs (workrunner_adapters.seat_job
@@ -26,14 +32,16 @@
 # - a send-back refused for the cap (WORKER <row> cap_spent) is a person's (cap_used). A person's ending leaves
 #   ~/inbox/pending-<stamp>-<row>-person.md, pages once and closes the task.
 #
-# THE AGENT. Work waits for it when ~/inbox holds a monitor-*.md, or a claimed task has no outcome in ~/outbox
+# THE AGENT judges a finished worker's result, and what a send-back left. Work waits for it when ~/inbox holds a monitor-*.md, or a claimed task has no outcome in ~/outbox
 # under its own name, no worker running on it (ops-monitor-worker's pid file), was not finished by code this tick,
 # and has no judgment waiting for the finish. The agent is `claude -p --max-budget-usd` under ops-job (the idle
 # stop leaves the Machine up), through the claude shim without OPS_HAND_WORK, so on the firm's API key, with
 # --permission-mode auto (workspace-automode.json). It is not given the lock (9>&-): a worker it leaves running
 # would hold it, and no new request would start until it ended. What it does is in finisher/monitor-brief.md, by
-# judgment. Its own spend (its JSON result's total_cost_usd, or its whole limit when it left none) is put on the
-# rows it was given that run, split evenly, as ~/workrunner/<row>/worker-runs/monitor-<n>.json, so it comes off
+# judgment. Its limit is the rows' judging reserves summed (each the smaller of $2 and what the row has left,
+# the same reserve ops-monitor-worker keeps out of every worker's limit), never above OPS_MONITOR_CAP_USD ($10); a
+# row whose reserve is gone ends cap_used. Its own spend (its JSON result's total_cost_usd, or its whole limit when
+# it left none) is put on the rows it was given that run, in proportion to their reserves, as ~/workrunner/<row>/worker-runs/monitor-<n>.json, so it comes off
 # each request's one cap and a request the agent keeps going round on ends at its cap.
 #
 # Both models are named, never defaulted: the agent runs on workspaces.json monitor.model (--model), and the
@@ -96,11 +104,8 @@ py() {  # py <module> <args...>: an adapter, as the work runner runs it (under o
     PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "${OPS_JOB:-/opt/ops/bin/ops-job}" "$PY" -m "$@" \
       --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" --home "$HOME/workrunner") 2>> "$HOME/logs/monitor.log" | tail -n 1
 }
-unreached() {  # unreached <code>: the seat could not be read or reached (a restart, a timeout), not an answer
-  case "$1" in
-    *seat_unreachable* | *timeout* | *no_payload* | *broker_unreachable* | *no_broker_socket* | *seat_error* \
-      | *connection* | *unread | *no_matter_read) return 0 ;;
-  esac
+unreached() {  # unreached <code>: the seat could not be reached (a restart), not an answer
+  case "$1" in *seat_unreachable*) return 0 ;; esac
   return 1
 }
 reach_wait() {  # reach_wait <row>: try again next tick, uncounted; page once when it has lasted past an hour
@@ -132,9 +137,8 @@ person() {  # person <row> <task> <ending>
   page "monitor $1 $3"
   close "$1" "$2" "person:$3"
 }
-send_back() {  # send_back <row> <task> <what>: the worker started again on the task, with what is wrong
+start_worker() {  # start_worker <row> <task>: a worker on the claimed task, by code
   local got
-  printf '\nSent back:\n%s\n' "$3" >> "$2"
   got=$("$WORKER" "$2" 2>/dev/null)
   case "$got" in
     "WORKER $1 cap_spent") person "$1" "$2" cap_used ;;
@@ -143,6 +147,32 @@ send_back() {  # send_back <row> <task> <what>: the worker started again on the 
     *) DONE="$DONE$1 "
        [ -e "$ST/paged-$1" ] || { : > "$ST/paged-$1"; page "monitor $1 worker_${got##* }"; } ;;
   esac
+}
+send_back() {  # send_back <row> <task> <what>: the worker started again on the task, with what is wrong
+  printf '\nSent back:\n%s\n' "$3" >> "$2"
+  start_worker "$1" "$2"
+}
+held_by_person() {  # held_by_person <row>: an ops-handoff task names it, or a seat folder a person made: the agent's
+  local f
+  for f in "$HOME"/inbox/task-*.md; do
+    case "$(basename "$f")" in task-monitor-*) continue ;; esac
+    [ -e "$f" ] && grep -q "$1" "$f" && return 0
+  done
+  [ -d "$HOME/work/$SLUG/seat/$1" ]
+}
+first() {  # first <row> <task>: a row prepare readied, with no worker run yet: code claims it and starts the
+  # first worker, with no agent run. Anything less plain is the agent's.
+  local task=$2
+  [ -e "$HOME/workrunner/$1/prepared/READY" ] || return 1
+  compgen -G "$HOME/workrunner/$1/worker-runs/worker-*.given" > /dev/null && return 1
+  case "$(basename "$task")" in
+    monitor-*)
+      held_by_person "$1" && return 1
+      task="$HOME/inbox/task-monitor-$(date -u +%Y%m%dT%H%M%S)-$1.md"
+      mv "$2" "$task" 2>/dev/null || return 1
+      touch "$task" ;;
+  esac
+  start_worker "$1" "$task"
 }
 tries() {  # tries <row>: one more finish try; false past FINISH_TRIES
   local n; n=$(( $(cat "$ST/tries-$1" 2>/dev/null || echo 0) + 1 ))
@@ -196,6 +226,7 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
   [ ! -e "$HOME/outbox/$(basename "$task")" ] || return
   live "$id" && return
   if [ -e "$ST/preparing-$id" ]; then preparing "$id" "$task" && return; fi
+  first "$id" "$task" && return
   out="$HOME/outbox/worker-$id.md"
   [ "$(grep '^OUTCOME:' "$out" 2>/dev/null | tail -n 1)" = "OUTCOME: READY TO FILE" ] || return
   sum=$(cksum < "$out")
@@ -228,6 +259,7 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
         fi
         return ;;
       not_staged:*waiting_allowance* | *over_ceiling*) person "$id" "$task" waiting_allowance; return ;;
+      not_staged:chronology:*) person "$id" "$task" setup_fault; return ;;  # e.g. chronology_unread: no worker fixes it
       handover_row_*) close "$id" "$task" "closed:$code"; return ;;  # delivered another way, or back with SMD
       finish_begun) : > "$ST/judged-$id" ;;  # the finish began before: only the finish is left
     esac
@@ -262,6 +294,10 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
   esac
 }
 
+for task in "$HOME"/inbox/monitor-*.md; do
+  [ -e "$task" ] || continue
+  id=$(basename "$task" .md | grep -oE "$ID\$") && first "$id" "$task"
+done
 for task in "$HOME"/inbox/task-monitor-*.md; do
   [ -e "$task" ] && tend "$task"
 done
@@ -275,10 +311,11 @@ if [ -z "$model" ] || [ -z "$(conf worker_model)" ]; then
   exit 0
 fi
 rm -f "$ST/no-model"
-# The agent's limit is held to the rows' own caps: a row with nothing left ends cap_used first, and the agent gets
-# the smaller of its own cap and what the given rows have left between them. Its share of that limit is written to
-# each row as it starts (monitor-<n>.given), so a worker started meanwhile counts it, and replaced by its real cost
-# when it ends (monitor-<n>.json).
+# The agent's limit is held to the rows' own caps: each row holds back a judging reserve, the smaller of $2 and what
+# it has left (ops-monitor-worker keeps it out of every worker's limit), and the agent gets the sum of its rows'
+# reserves. A row whose reserve is gone ends cap_used. Its share is written to each row as it starts
+# (monitor-<n>.given), so a worker started meanwhile counts it, and replaced by its real cost when it ends
+# (monitor-<n>.json).
 SPEND="${OPS_SPEND:-$(dirname "$0")/ops-monitor-worker}"
 task_of() {  # task_of <row>: its task in ~/inbox, new or claimed
   local f
@@ -286,25 +323,30 @@ task_of() {  # task_of <row>: its task in ~/inbox, new or claimed
 }
 pool=0
 given=()
+held=()
 read -ra rows <<< "$work"
 for id in "${rows[@]}"; do
   left=$("$SPEND" --left "$id" 2>/dev/null) || continue  # no cap to hold it to: code pages its worker's refusal
   if awk -v l="$left" 'BEGIN { exit !(l < 0.5) }'; then person "$id" "$(task_of "$id")" cap_used; continue; fi
-  pool=$(awk -v p="$pool" -v l="$left" 'BEGIN { printf "%.2f", p + l }')
-  given+=("$id")
+  r=$(awk -v l="$left" 'BEGIN { printf "%.4f", (l < 2 ? l : 2) }')
+  pool=$(awk -v p="$pool" -v r="$r" 'BEGIN { printf "%.4f", p + r }')
+  given+=("$id"); held+=("$r")
 done
 work=$(waiting)
 [ -n "$work" ] || exit 0
+# The sum of the reserves, never above OPS_MONITOR_CAP_USD; with no row to hold it to (every cap unreadable: code
+# pages those), $2. Each row is charged its own reserve's part of it.
 cap=$(awk -v c="${OPS_MONITOR_CAP_USD:-10}" -v p="$pool" -v n="${#given[@]}" \
-  'BEGIN { if (n == 0 || p > c) p = c; printf "%.2f", p }')
-awk -v c="$cap" 'BEGIN { exit !(c >= 0.5) }' || exit 0
+  'BEGIN { if (n == 0) p = 2; if (p > c) p = c; printf "%.2f", p }')
 slots=()
+i=0
 for id in ${given[@]+"${given[@]}"}; do
   runs="$HOME/workrunner/$id/worker-runs"; mkdir -p "$runs"
+  share=$(awk -v c="$cap" -v p="$pool" -v r="${held[$i]}" 'BEGIN { printf "%.4f", r * c / p }')
   n=1
-  until (set -o noclobber; awk -v c="$cap" -v k="${#given[@]}" 'BEGIN { printf "%.4f\n", c / k }' > "$runs/monitor-$n.given") \
-    2>/dev/null; do n=$((n + 1)); done
-  slots+=("$runs/monitor-$n")
+  until (set -o noclobber; echo "$share" > "$runs/monitor-$n.given") 2>/dev/null; do n=$((n + 1)); done
+  slots+=("$runs/monitor-$n:$share")
+  i=$((i + 1))
 done
 brief="$REPO/operator/ops-machine/finisher/monitor-brief.md"
 echo "$(now) monitor: starting for $work"
@@ -319,8 +361,8 @@ cat "$result" >> "$HOME/logs/monitor-agent.log" 2>/dev/null
 cost=$({ grep '^{' "$result" 2>/dev/null || true; } | jq -s 'map(.total_cost_usd // empty) | if length > 0 then add else empty end' 2>/dev/null)
 [ -n "$cost" ] || cost="$cap"  # no result: it spent what it was given
 rm -f "$result"
-for at in ${slots[@]+"${slots[@]}"}; do
-  awk -v c="$cost" -v k="${#slots[@]}" 'BEGIN { printf "{\"total_cost_usd\": %.4f}\n", c / k }' > "$at.json"
+for at in ${slots[@]+"${slots[@]}"}; do  # the real cost, split as the shares were
+  awk -v c="$cost" -v cap="$cap" -v s="${at##*:}" 'BEGIN { printf "{\"total_cost_usd\": %.4f}\n", c * s / cap }' > "${at%:*}.json"
 done
 after=$(waiting)
 if [ -n "$after" ] && [ "$after" = "$work" ]; then
