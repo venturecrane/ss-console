@@ -76,3 +76,17 @@ def test_a_refusal_before_the_first_filing_begins_no_finish(staged, monkeypatch)
     monkeypatch.setattr(finish_from, "before_filing", lambda *_a: "revise_delivered_changed")
     assert _finish(staged, Seat("job_stopped")) == "revise_delivered_changed"
     assert not (home / handover_staged.FINISH_HOME).exists()
+
+
+def test_a_finish_never_runs_while_a_stage_holds_the_rows_lock(staged) -> None:
+    """FALSIFIER: take no lock and a finish reads check.json and the staged files while a stage rewrites them."""
+    import fcntl
+
+    home, _out = staged
+    home.mkdir(parents=True, exist_ok=True)
+    seat = Seat("job_stopped")
+    with open(home / handover_finish.STAGE_LOCK, "a+") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)  # a stage writing its result
+        assert _finish(staged, seat) == "finish_stage_running"
+        assert seat.ops == [] and not (home / handover_staged.FINISH_HOME).exists()
+    assert _finish(staged, seat) == "delivered"  # released: the finish goes on

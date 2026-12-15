@@ -22,8 +22,11 @@
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -45,9 +48,52 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     sent = home / FINISH_HOME / SENT
     if sent.exists():  # filed and asked before: only the reply is left to ask for, with the same record
         return _deliver(seat, home, owed_id, out, json.loads(sent.read_text(encoding="utf-8")))
-    m = finish_from.check_outputs(owed_id, out)
-    if isinstance(m, str):
-        return m
+    with _stage_lock(home) as held:
+        if not held:
+            return "finish_stage_running"  # a stage of this row is writing its result: never read half of it
+        m = finish_from.check_outputs(owed_id, out)
+        begun = m if isinstance(m, str) else _begin(seat, home, owed_id, out, m)
+    if isinstance(begun, str):
+        return begun
+    record, first = begun
+    receipts = finish_from.file_all(
+        seat, home / FINISH_HOME, out, m, lambda f: str(f.get("folder_name") or ""), first_folder=first
+    )
+    if isinstance(receipts, str):
+        return receipts
+    by_held = {str(r["dry_file_id"]): r for r in receipts}
+    record["files"] = [
+        {**f, **{k: by_held[str(f["file_id"])][k] for k in _KEYS}} if str(f.get("file_id")) in by_held else f
+        for f in record.get("files") or []
+    ]
+    write_whole(sent, json.dumps(record, indent=1, sort_keys=True))
+    return _deliver(seat, home, owed_id, out, record)
+
+
+#: The lock a stage holds across writing its result (handover_from_worker ``stage_result``) and the finish holds
+#: from reading the row and check.json through making finish/, so the two never interleave.
+STAGE_LOCK = ".stage.lock"
+
+
+@contextlib.contextmanager
+def _stage_lock(home: Path) -> Iterator[bool]:
+    """The row's stage lock, taken without waiting; yields whether it was taken."""
+    home.mkdir(parents=True, exist_ok=True)
+    with open(home / STAGE_LOCK, "a+") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+
+
+def _begin(seat: SeatCall, home: Path, owed_id: str, out: Path, m: dict[str, Any]) -> tuple[dict[str, Any], str] | str:
+    """Under the stage lock: the row and code's check read, nothing stopping the first filing, and finish/ made;
+    (the record, the first folder), or the ending code."""
     row = seat("handover_row", {"owed_id": owed_id})
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"  # delivered another way, or no longer ours
@@ -67,18 +113,7 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     if before:
         return before
     (home / FINISH_HOME).mkdir(parents=True, exist_ok=True)
-    receipts = finish_from.file_all(
-        seat, home / FINISH_HOME, out, m, lambda f: str(f.get("folder_name") or ""), first_folder=first
-    )
-    if isinstance(receipts, str):
-        return receipts
-    by_held = {str(r["dry_file_id"]): r for r in receipts}
-    record["files"] = [
-        {**f, **{k: by_held[str(f["file_id"])][k] for k in _KEYS}} if str(f.get("file_id")) in by_held else f
-        for f in record.get("files") or []
-    ]
-    write_whole(sent, json.dumps(record, indent=1, sort_keys=True))
-    return _deliver(seat, home, owed_id, out, record)
+    return record, first
 
 
 #: The reason of a firm's job request (workspace_broker/handover.py ``REQUEST``): the four-step route, whose
@@ -126,4 +161,4 @@ def _deliver(seat: SeatCall, home: Path, owed_id: str, out: Path, record: dict[s
     return "delivered" if got.get("reply") == "sent" else "already_delivered"
 
 
-__all__ = ["CHECK_JSON", "REPLY_WENT", "checked", "finish_handover"]
+__all__ = ["CHECK_JSON", "STAGE_LOCK", "REPLY_WENT", "checked", "finish_handover"]
