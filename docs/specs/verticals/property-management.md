@@ -8,6 +8,8 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 # Vertical Spec: Property Management
 
+> **Archived 2026-12-15.** Market research for a pack with no client and no build: 2 of the 14 skills its manifest declares exist in `operator/skills/`, and no seat authors `vertical: property-management`; it stays at this path because `operator/verticals/property-management/vertical.yaml` cites it, and the public page `src/pages/packs/property-management.astro` was written from it. Current: nothing; this pack was never built.
+
 The brief that drives the property-management pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the leasing and tenant coordinator), not with software; the property-management platform is a **connection target, not a competitor**.
 
 > **The distinctive floor here is Fair Housing.** Every prospect-facing and resident-facing message is subject to the Fair Housing Act, and HUD has confirmed the FHA applies when AI is used in screening and advertising. The pack enforces it architecturally: consistent criteria applied the same way to everyone, no protected-class inference, no steering, an audit trail, and human escalation for any protected-class-sensitive question. The second floor is the maintenance emergency, a habitability emergency (no heat, flood, gas, fire) is routed to a person immediately, never handled async.

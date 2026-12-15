@@ -1,5 +1,7 @@
 # Memory Ingestion Pipeline
 
+> **Archived 2026-12-15.** The ingestion pipeline and the per-customer Cloudflare D1, R2 vault and Vectorize store it wrote to were never provisioned and the code was removed with the ADR 0008 plane in #1362 (`operator/bin/lib/decommission.py` docstring). Current: nothing; seats keep only Hermes flat-file memory (ADR 0016, Phase 2 deferred).
+
 **Spec for issue #860.** Vendor-neutral pipeline that consumes capability-adapter outputs and writes to the per-customer memory store (D1 + R2 + Vectorize). Scheduled daily plus on-demand, sharing one entrypoint.
 
 ## Source
