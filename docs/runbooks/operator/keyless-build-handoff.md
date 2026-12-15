@@ -1,5 +1,7 @@
 # Keyless build → inject-at-handoff (Operator provisioning discipline)
 
+**Status:** current, checked against the code 2026-12-15.
+
 **Issue:** [#1783](https://github.com/venturecrane/ss-console/issues/1783) · **Guard:** `operator/bin/lib/secret_custody.py` · **Classification:** `operator/contracts/env-consumption.yaml` (`custody:`)
 
 ## Why
@@ -44,16 +46,10 @@ uv run --with pyyaml python3 operator/bin/lib/secret_custody.py isolate-names <s
 
 The customer (or Captain at go-live) injects each customer-owned secret through a relay whose plaintext the build never observes:
 
-- **BYO Anthropic (Hosted Agent):** `src/lib/operator/infisical-secret-transport.ts` writes the key to per-customer `/ss/hosted/<slug>/ANTHROPIC_API_KEY`; the provisioner's per-seat path reads it back. Ships dark until `INFISICAL_UA_*` is wired (returns `not_enabled`).
+- **BYO Anthropic (self-serve):** `src/lib/operator/infisical-secret-transport.ts` writes the key to `/ss/hosted/<slug>/ANTHROPIC_API_KEY`. It is dark until `INFISICAL_UA_*` is set (returns `not_enabled`). Nothing reads that path back yet: `reprovision.sh` injects `/ss` without its subfolders, and the provisioner reads the seat's key as `ANTHROPIC_API_KEY__<CUSTOMER_ID>` in `/ss`. Until that is fixed, stage the key there by hand (`crane_secret_set`).
 - **Connector secrets:** `src/lib/operator/credential-secret-transport.ts` (ADR 0036 per-customer Fly-secret relay). Deliberately stubbed fail-closed (`not_enabled`) until wired.
 
 The value flows in over TLS and only a non-secret `ref` comes back; it is never logged or returned.
-
-## Follow-on (phase 2, not yet built — issue #1783)
-
-- `operator/bin/build-keyless.sh` — prod keyless build against an **emulated vault**: every customer-owned slot filled with `secret_custody.placeholder_for(name)` and `SMD_BUILD_PHASE=keyless`, guarded by `secret_custody.assert_no_real_customer_secret(env)` (raises if any customer-owned var holds a non-placeholder value). _(This whole-env guard is NOT wired into `reprovision-staging.sh`: `/ss` legitimately holds other seats' per-seat keys, so staging isolates by the contract-derived blank list instead.)_
-- `assert_sealed` wired into `provision-customer.sh` post-deploy — refuse go-live while any bound customer-owned secret is still a placeholder.
-- Emulated S3 for the config-bucket upload during a keyless build.
 
 ## Do / don't
 

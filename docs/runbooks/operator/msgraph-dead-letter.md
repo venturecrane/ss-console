@@ -1,6 +1,8 @@
 # msgraph dead letters: what they are, when you are paged, how to replay
 
-Overlay `shared/msgraph_poller.py` (overlay#275, overlay PR #278) never drops
+**Status:** current, checked against the code 2026-12-15.
+
+The overlay's `shared/msgraph_poller.py` never drops
 inbound mail silently. When a delta item cannot be forwarded to the agent's
 webhook door, the poller HOLDS its cursor and retries every cycle — a held
 cursor still delivers new mail, so holding is cheap. Two outcomes exist:
@@ -37,16 +39,13 @@ anything else it is left in place. Exit codes: 0 accepted, 1 rejected,
 dropped, or transport failure, 2 bad input.
 
 **A 2xx is not a delivery.** The Hermes webhook adapter answers **HTTP 200
-`{"status":"duplicate"}`** when the request id (sha256 of the Graph message
-id) is still in its 1-hour in-memory idempotency cache, and starts no turn.
-That happens when the poller or an earlier replay sent the same message less
-than an hour ago. The replay reads the response body (overlay PR #439): a
-duplicate, or a 200 `{"status":"ignored"}` filter drop, exits 1, leaves the
-file, and logs `replay: NOT delivered` with the request id and when the cache
-entry expires (an hour after that earlier send, or on a gateway restart).
-Replay again after that. Older overlay builds renamed the file and exited 0
-on a duplicate; on a seat whose `OVERLAY_REF` predates #439, an exit 0 proves
-nothing.
+`{"status":"duplicate"}`** and starts no turn when the request id (sha256 of the
+Graph message id) is already committed in its durable admission ledger: the
+poller, or an earlier attempt whose answer was lost, delivered it. That does not
+expire, so replaying again changes nothing. Find that delivery's
+`webhook:msgraph` session; if the Operator must answer again, re-wake it (below).
+A duplicate, or a 200 `{"status":"ignored"}` filter drop, exits 1 and leaves the
+file.
 
 **Confirm a new session row before calling it recovered.** Exit 0 means the
 adapter queued a turn, not that the turn ran. Check the seat's Hermes session
@@ -65,18 +64,15 @@ answer the original request again, through the same fenced door. A re-wake
 signs a fresh re-wake id into the envelope (`smd_rewake`); `event_id` and the
 message itself keep the original Graph id, so the reply threads to the
 client's own email. The webhook router keys its replay guard on
-`<message id>:rewake:<re-wake id>`, so a re-wake inside the hour is a new
-event while a second copy of the same email is still dropped. (Before this,
-the router dropped every re-wake inside the hour as `replayed event id`,
-after the adapter had already answered 202; A&P, 2026-11-03.)
+`<message id>:rewake:<re-wake id>`, so a re-wake is a new event while a second
+copy of the same email is still dropped.
 
 **Exit 0 means a turn started.** After the adapter's 2xx the tool waits up to
 three minutes for the router's outcome journal
 (`/opt/data/smd/rewake-outcomes/<re-wake id>.json`): `turn_started` exits 0
 and names the session; `refused` exits 1 with the router's reason; a delivery
 the router dispatched but no turn picked up, or no journal entry at all,
-exits 1 and says which. On a seat image older than the journal, every re-wake
-exits 1 with "recorded no outcome"; check the session store by hand there.
+exits 1 and says which.
 
 ## After every incident
 
@@ -91,14 +87,11 @@ exits 1 with "recorded no outcome"; check the session store by hand there.
 
 ## Sources
 
-- `hermes-smd-overlay:shared/msgraph_poller.py` (hold/poison/dead-letter) and
-  `shared/msgraph_replay.py` (the replay tool), tests
+- `operator/hermes-smd-overlay/shared/msgraph_poller.py` (hold, poison, dead
+  letter) and `shared/msgraph_replay.py` (the replay tool); tests
   `tests/test_msgraph_poller.py`, `tests/test_msgraph_replay.py`
-- `hermes-smd-overlay:shared/rewake_outcome.py` (the re-wake marker and
-  outcome journal), `plugins/hermes-smd-webhook-router/__init__.py`
-  (`_verification_failure`, `on_pre_llm_call`), test
+- `shared/rewake_outcome.py` (the re-wake marker and outcome journal) and
+  `plugins/hermes-smd-webhook-router/__init__.py` (the replay guard); test
   `tests/test_rewake_replay_guard.py`
-- Hermes `gateway/platforms/webhook.py` at the pinned `HERMES_REF`
-  (`operator/templates/Dockerfile`): `_record_delivery_id` (1h TTL) and the
-  `{"status":"duplicate"}` 200 answer
-- overlay#275 carries the reachability contract and the runtime verify IDs
+- Hermes `gateway/platforms/webhook.py` at the pin in `operator/templates/Dockerfile`
+  (the `{"status":"duplicate"}` answer)

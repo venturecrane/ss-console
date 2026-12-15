@@ -1,5 +1,7 @@
 # Hermes v0.20.4 to v0.21.3 Fleet Upgrade Plan
 
+> **Archived 2026-12-15.** A finished promotion (v0.20.4 to v0.21.3, 2026-09-15); the fleet now runs v1.0.1. Current: [hermes-upgrade.md](../../runbooks/operator/hermes-upgrade.md).
+
 **Status:** Executed 2026-09-15. smd-staging and pilot-smokeball promoted and proven on 09-15 (#2801, #2804); scott and ashton-price promoted and the pin blessed by the PR that adds this file. Release-watch reads the new pin.
 **Date:** 2026-09-15
 **Author:** agent session (Captain: Scott Durgan)

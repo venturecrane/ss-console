@@ -1,5 +1,7 @@
 # Hermes v0.21.3 to v0.22.5 Fleet Upgrade Plan
 
+> **Archived 2026-12-15.** A finished promotion (v2026.9.14 to v0.22.5); the fleet now runs v1.0.1. Current: [hermes-upgrade.md](../../runbooks/operator/hermes-upgrade.md).
+
 **Status:** In progress. The repo half (this file's PR) is built; the rollout to seats is staged and held per seat, as recorded below.
 **Date:** 2026-10-27
 **Author:** agent session (Captain: Scott Durgan)
