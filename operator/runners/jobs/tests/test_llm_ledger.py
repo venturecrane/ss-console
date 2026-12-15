@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace as NS
 
+from typing import Any
+
 import pytest
 
 from jobs import budget as budget_mod, ledger as ledger_mod, llm
@@ -432,3 +434,25 @@ def test_ledger_report_prices_from_the_shared_table(ledger: ledger_mod.Ledger, p
     assert blob["dollars_by_stage"]["compose"] == pytest.approx(7.9125, abs=1e-4)
     assert blob["dollars_by_stage"]["vision"] == pytest.approx((0.02 + 0.01) * 0.5, abs=1e-6)
     assert blob["tokens_by_stage"]["vision"]["pages"] == 3
+
+
+def test_the_retry_round_is_checked_by_before_batch_like_the_first(ledger: ledger_mod.Ledger, tmp_path: Path) -> None:
+    """A retry is a second commitment: before_batch sees it (the two items the first round sent back), and a
+    hold there stops the retry while the first round's answers stand."""
+    from jobs.limits import LimitHold
+
+    seen: list[int] = []
+
+    def gate(stage: str, n: int, chars: int) -> None:
+        seen.append(n)
+        if len(seen) > 1:
+            raise LimitHold("cap", "cap: held")
+
+    got: dict[str, Any] = {}
+    b = Batches(_script)
+    d = llm.Doorway(ledger, batch_stages=frozenset({"vision"}), poll_s=0, client=client_for(batches=b),
+                    log=lambda *_: None, before_batch=gate)  # fmt: skip
+    with pytest.raises(LimitHold):
+        d.batch_call("vision", _items(), lambda it, r, e: got.update({it.custom_id: r.text if r else e}),
+                     model="claude-sonnet-5", max_tokens=5, batch_dir=tmp_path / "b")  # fmt: skip
+    assert seen == [3, 2] and len(b.created) == 1 and got == {"b": "B-out"}

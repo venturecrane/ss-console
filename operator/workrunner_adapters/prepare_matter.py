@@ -15,7 +15,8 @@ are under the row's home when the worker starts:
         word/<file>         every Word file on the matter, byte for byte (a revision builds on the live copy)
         READY               empty, written last: only a prepared/ holding it is given to the agent
     ~/workrunner/.matter/<row>/records/   chron_records.lay_out's own layout (manifest.json), outside the row
-    ~/workrunner/.matter/<row>/work/      the doorway's ledger and batch claims
+    ~/workrunner/.matter/<row>/work/      the doorway's usage ledger and the wall's inputs (wall.json)
+    ~/workrunner/prepared-cache/<matter>/batch/  the matter's batch claims: a second row resumes them unpaid
 
 ALL EXISTING READERS. The layout is ``chron_records.lay_out`` ($0). A page with no text is read first from
 every store that holds it, the seat's and then the workspace's (``order_pages.chained`` with
@@ -29,17 +30,24 @@ on the page it cites, at $0, and a line that fails is dropped.
 THE PRIVILEGE WALL, every kind. A saved email between the firm and its client, or inside the firm, is held out
 by records_contract.wall ``wall_reason`` on its addresses (the demand lane's rule, jobs/demand/pull.py), and a
 printed one by ``printed_email_wall``: no text, no summary, no page read, no Word copy, ``"walled": true``. A seat
-that does not give the firm's privilege settings walls every saved email (fail closed).
+that answers without the firm's privilege settings, or without the client's contacts, walls every saved email
+and every page shaped like a printed email (fail closed). A seat that cannot be reached is no answer at all:
+prepare ends ``continue:prepare.unreachable.<what>`` and writes no READY.
 
 SPEND, IN CODE. Prepare may spend half the row's cap (``prepare_ceiling``), less what earlier prepares spent.
-When every unread page's projected price (its most) fits, all are read; otherwise none is paid and each is
+A page is priced as the chronology route projects one (jobs.budget ``page_usd``). As many unread pages as fit
+are read, most useful first (the files the request names, then the newest, then the rest); the remainder is
 listed ``no_text`` for the worker's ``read``. A chronology never reads part of its records: pages past the
 ceiling, or past the seat's page allowance (chron_facts ``pages_left``), end ``failed`` before anything is paid
-(``over_ceiling``, ``waiting_allowance``). The doorway's ``before_batch``/``before_request`` refuse anything past
-the ceiling. What is spent is written as ONE line, ``{"total_cost_usd": x}``, to a new
-``worker-runs/prepare-<n>.json`` (``read-<n>.json`` for the worker's reads), created exclusively.
+(``over_ceiling``, ``waiting_allowance``), and a page that came back unread is asked again next sitting, then
+``failed:pages_unread``. The doorway's ``before_batch``/``before_request`` refuse anything past the ceiling;
+what was paid is read from the doorway's usage ledger (a refused request is billed there too). Before the
+first paid call a new ``worker-runs/prepare-<n>.given`` holds the ceiling, created exclusively; when prepare
+ends, however it ends, ``prepare-<n>.json`` holds ONE line, ``{"total_cost_usd": x}`` (a killed prepare is
+counted at its whole ceiling). The worker's reads do the same per page (``read-<n>``, prepare_ondemand.py).
 
-TIME. A batch not back by the sitting's wall is cancelled and its pages listed ``no_text`` (never read directly
+TIME. Every batch is submitted, then waited on once, to the sitting's wall. One not back by then is cancelled,
+its unanswered requests charged at their projected price, and its pages listed ``no_text`` (never read directly
 at full price); a chronology's ends ``continue`` (``prepare.<pages>.<summaries>``) and the next call resumes
 the same batch unpaid.
 
@@ -58,12 +66,14 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import json
 import os
 import shutil
 import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -71,8 +81,21 @@ from typing import Any
 from packs.law_ca.documents import models
 from workrunner_adapters import chron_records as CR
 from workrunner_adapters import order_pages
-from workrunner_adapters.prepare_layout import lay_out, read_record, summarize, wall, write_index, write_texts
+from workrunner_adapters.prepare_layout import (
+    lay_out,
+    read_record,
+    summarize,
+    wall,
+    wall_inputs,
+    write_index,
+    write_texts,
+)
 from workrunner_adapters.prepare_reads import (
+    PAGES_UNREAD,
+    UNREAD_SITTINGS,
+    WALL,
+    Unreachable,
+    asked,
     CACHE,
     DIGEST,
     INDEX,
@@ -96,11 +119,11 @@ from workrunner_adapters.prepare_reads import (
     _log,
     _outcome,
     matter_side,
-    parse_pages,
     prepare_ceiling,
-    read_pages,
-    record_spend,
+    reserve,
+    settle,
 )
+from workrunner_adapters.prepare_ondemand import parse_pages, read_pages
 
 # ---- prepare ---------------------------------------------------------------------------------------------
 
@@ -144,17 +167,42 @@ def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], ca
     with matter_lock(row_home.parent / CACHE / _matter_key(matter)) as held:
         if not held:
             return _outcome("continue", "prepare.0.0")
-        purse = Purse(prepare_ceiling(row_home, cap_usd))
-        side = matter_side(row_home)
-        reader = Reader(side / WORK, matter, client, purse, row_home.parent / PAGE_STORE, render)
+        ceiling, held = prepare_ceiling(row_home, cap_usd), []
+        purse = Purse(ceiling)
+        purse.on_paid = lambda: held.append(reserve(row_home, "prepare", ceiling))
+        side, cache = matter_side(row_home), row_home.parent / CACHE / _matter_key(matter)
+        reader = Reader(side / WORK, matter, client, purse, row_home.parent / PAGE_STORE, render, cache / "batch")
         try:
             Path(matter_dir).mkdir(parents=True, exist_ok=True)  # a matter with no files: an empty index
             ended = _prepare(reader, Path(matter_dir), out, side / RECORDS, seat, row, tools or CR.Poppler(), deadline, cap_usd)  # fmt: skip
         except CR.NoSpace:
             ended = _outcome("failed", "needs_smd:no_space", code="no_space")
-        if purse.paid:
-            record_spend(row_home, purse.spent)
+        except Unreachable as gone:  # an outage is never an answer: no READY, and the next call prepares it
+            ended = _outcome("continue", f"prepare.unreachable.{gone.what}")
+        finally:  # whatever was paid is on the row, whatever follows the call
+            if held:
+                settle(held[0], purse.spent)
         return {**ended, "spent_usd": round(purse.spent, 6)}
+
+
+def _order(wanted: list[tuple[dict[str, Any], int]], request: str) -> list[tuple[dict[str, Any], int]]:
+    """The pages to read, most useful first: the files the request names, then the newest, then the rest."""
+    said = " ".join(request.split()).casefold()
+
+    def rank(item: tuple[dict[str, Any], int]) -> tuple[int, float, str, int]:
+        e, n = item
+        stem = " ".join(Path(str(e["name"])).stem.split()).casefold()
+        named = bool(stem) and stem in said
+        when = datetime.fromisoformat(e["modified"]).timestamp() if e.get("modified") else 0.0
+        return (0 if named else 1, -when, str(e["name"]), n)
+
+    return sorted(wanted, key=rank)
+
+
+def _request_text(matter_dir: Path) -> str:
+    folder = Path(matter_dir).parent / "request"
+    files = sorted(folder.glob("*")) if folder.is_dir() else []
+    return "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in files if p.is_file())
 
 
 def _store_pages(entries: list[dict[str, Any]], stores: Any, skip: set[str]) -> list[tuple[dict[str, Any], int]]:
@@ -177,11 +225,8 @@ def _store_pages(entries: list[dict[str, Any]], stores: Any, skip: set[str]) -> 
 def chronology_gate(seat: Any, row: dict[str, Any], records: Path, entries: list[dict[str, Any]], cap_usd: float) -> tuple[str | None, set[str]]:  # fmt: skip
     """A chronology's pages against the seat's page allowance, read as the chronology reads it (chron_facts):
     (the failing code or None, the file ids a delivery already covers)."""
-    try:
-        facts = seat("chron_facts", {"job": str(row.get("id") or ""), "matter_id": str(row["matter_id"]),
-                                     "request_ref": "", "cap_usd": cap_usd})  # fmt: skip
-    except Exception:  # noqa: BLE001 - the allowance cannot be read: nothing is paid
-        facts = {}
+    args = {"job": str(row.get("id") or ""), "matter_id": str(row["matter_id"]), "request_ref": "", "cap_usd": cap_usd}
+    facts = asked(seat, "chron_facts", args, "chron_facts")  # an outage raises Unreachable: nothing is paid
     if not facts.get("ok"):
         return WAITING, set()
     covered = set(CR.expand_covered(records, list(facts.get("covered") or [])))
@@ -198,6 +243,7 @@ def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: A
     chronology = str((row.get("envelope") or {}).get("lane") or "") == "medchron"
     entries = lay_out(matter_dir, records, tools, own_records=not chronology)
     record = read_record(seat, reader.matter, reader.work)
+    (reader.work / WALL).write_text(json.dumps(wall_inputs(record)), encoding="utf-8")  # the worker's reads wall too
     wall(entries, record)
     covered: set[str] = set()
     if chronology:
@@ -209,11 +255,11 @@ def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: A
         entries, order_pages.chained(_SeatStore(seat) if seat is not None else None, root=root), covered
     )
     wall(entries, record)  # a printed email's text may have come from a store
-    wanted = [(e, n) for e, n in wanted if not e.get("walled")]
-    fits = reader.purse.fits(reader.page_cost(len(wanted), batch=True))
-    if chronology and wanted and not fits:
+    wanted = _order([(e, n) for e, n in wanted if not e.get("walled")], _request_text(matter_dir))
+    if chronology and wanted and not reader.purse.fits(reader.page_cost(len(wanted), batch=True)):
         return _outcome("failed", f"needs_smd:{OVER}", code=OVER)  # never part of a chronology's records
-    if wanted and fits:  # all or none: past the ceiling every page is listed no_text, read on demand
+    wanted = wanted[: reader.affordable(batch=True)]  # as many as fit, most useful first; the rest no_text
+    if wanted:  # read group by group, the real spend checked before each (the doorway's before_batch)
         window = reader.window(VISION, deadline)
         if window < MIN_WINDOW_S and not reader.claimed(VISION):
             return _paused(out, reader.matter, entries, record)
@@ -223,9 +269,12 @@ def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: A
                 e["_pages"][n] = got[(e["sha256"], n)]
         if waiting and chronology:
             return _paused(out, reader.matter, entries, record)
+        if chronology and any((e["sha256"], n) not in got for e, n in wanted):
+            return _unread(reader.work, out, reader.matter, entries, record)
         if waiting:
             reader.give_up(VISION)  # not back by the wall: the rest no_text, never read at full price
         wall(entries, record)
+    (reader.work / UNREAD_SITTINGS).unlink(missing_ok=True)
     write_texts(out, entries)
     window = reader.window(DIGEST, deadline)
     if window < MIN_WINDOW_S and not reader.claimed(DIGEST):
@@ -238,6 +287,18 @@ def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: A
     write_index(out, reader.matter, entries, record)
     (out / READY).write_text("", encoding="utf-8")
     return _outcome("ready", "prepare.ready")
+
+
+def _unread(work: Path, out: Path, matter: str, entries: list[dict[str, Any]], record: dict[str, Any]) -> Outcome:
+    """A chronology with pages that came back unread (refused, failed): asked again next sitting, and after
+    a second such sitting ``failed:pages_unread``. Never READY with part of its records."""
+    path = work / UNREAD_SITTINGS
+    n = (int(path.read_text(encoding="utf-8") or 0) if path.is_file() else 0) + 1
+    if n >= 2:
+        path.unlink(missing_ok=True)
+        return _outcome("failed", f"needs_smd:{PAGES_UNREAD}", code=PAGES_UNREAD)
+    path.write_text(str(n), encoding="utf-8")
+    return _paused(out, matter, entries, record)
 
 
 def _paused(out: Path, matter: str, entries: list[dict[str, Any]], record: dict[str, Any]) -> Outcome:
@@ -275,9 +336,9 @@ def again(row_home: Path, seat_app: str, repo: Path) -> str:
 
     seat = RealSeat(seat_app, repo, log=_log, scratch=matter_side(row_home) / "scratch")
     try:
-        got = seat("handover_row", {"owed_id": row_home.name})
-    except Exception as exc:  # noqa: BLE001 - an unreachable seat: the row is prepared on the next call
-        return f"continue:prepare.unreachable.{type(exc).__name__}"
+        got = asked(seat, "handover_row", {"owed_id": row_home.name}, "handover_row")
+    except Unreachable:  # the row is prepared on the next call
+        return "continue:prepare.unreachable.handover_row"
     if not got.get("ok"):
         return f"failed:handover_row_{got.get('error') or 'unread'}"
     try:
