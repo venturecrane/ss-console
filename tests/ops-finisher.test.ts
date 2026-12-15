@@ -502,8 +502,11 @@ ${tokenGate}case "$1 $2" in
   "ssh console") cmd="\${@: -1}"
     case "$cmd" in
       "echo finisher-awake") echo finisher-awake ;;
-      *"ops-finisher-claim start"*) j="\${cmd##*start }"; j="\${j%% *}"
-        if [ -f "$HOME/answer-$j" ]; then cat "$HOME/answer-$j"; else echo "STARTED \${cmd##*start }"; fi ;;
+      *"ops-finisher-claim start"*)
+        # With ~/workspace, the workspace's real claim answers (its own home, nothing launched).
+        if [ -d "$HOME/workspace" ]; then
+          HOME="$HOME/workspace" OPS_FINISHER_LAUNCH=true OPS_FINISHER_FREE_MB=99999 bash "${CLAIM}" \${cmd#/opt/ops/bin/ops-finisher-claim }
+        else echo "STARTED \${cmd##*start }"; fi ;;
       *"ops-finisher-claim report"*) cat "$HOME/report.txt" ;;
       *"ops-finisher-claim ack"*) echo "$cmd" >> "$HOME/acked" ;;
     esac ;;
@@ -531,8 +534,6 @@ esac
       // Not the repo the test runs in: the tick brings OPS_REPO's checkout to origin's main.
       OPS_REPO: join(home, 'repo'),
       OPS_FINISHER_SLEEP: '0',
-      // Every run a full pass, as before the soon pass (step 7); the soon pass's own tests set it.
-      OPS_FINISHER_TICK_FULL_SECONDS: '0',
     })
     const read = (f: string) =>
       existsSync(join(home, f)) ? readFileSync(join(home, f), 'utf8') : ''
@@ -727,7 +728,6 @@ esac
         OPS_WORKSPACES_JSON: join(t.home, 'ws.json'),
         OPS_REPO: join(t.home, 'repo'),
         OPS_FINISHER_SLEEP: '0',
-        OPS_FINISHER_TICK_FULL_SECONDS: '0',
       },
       stdio: 'pipe',
     })
@@ -766,76 +766,34 @@ esac
     expect(t.log).toContain('mail not sent; tried again next tick')
   })
 
-  it('a job that answered WAIT is offered again by the next minute, with no seat read and nothing woken', () => {
-    // MUTATION: drop the soon pass (or keep the every-10-minutes line) and the job waits for the next full
-    // pass, ten minutes, after the claim it waited on ended (2026-12-15: three requests a tick apart).
-    const keys = 'm0123456789abcdef,t1111111111111111'
+  it("two requests on different matters start in the same pass; a second on the first one's matter waits", () => {
+    // MUTATION: drop the keys column (or let the claim ignore it) and the second row on another matter
+    // waits for the next pass behind the first (2026-12-15).
+    const mx = 'm0123456789abcdef'
+    const my = 'mfedcba9876543210'
     const t = setup({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tas_asked\thandover\t${keys}\nCAND\tacme-law\tops-acme-law\t${JOB_B}\tas_asked\thandover\n`,
+      cands:
+        `CAND\tacme-law\tops-acme-law\t${JOB_A}\tas_asked\thandover\t${mx},t1111111111111111\n` +
+        `CAND\tacme-law\tops-acme-law\t${JOB_B}\tas_asked\thandover\t${my},t2222222222222222\n` +
+        `CAND\tacme-law\tops-acme-law\t${JOB_C}\tas_asked\thandover\t${mx},t3333333333333333\n`,
       report: '',
     })
-    t.env.OPS_FINISHER_TICK_FULL_SECONDS = '600'
-    writeFileSync(join(t.home, `answer-${JOB_A}`), `WAIT ${JOB_A} documents ${JOB_C}\n`)
-    const tick = () =>
-      execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
-        env: t.env,
-        stdio: 'pipe',
-      })
-    tick() // the full pass: A waits behind C on its matter, B starts
-    expect(t.read('fly.log')).toContain(
-      `/opt/ops/bin/ops-finisher-claim start ${JOB_A} as_asked workrunner ${keys}`
-    )
-    expect(t.read('state/finisher-tick.waits')).toBe(
-      `acme-law\tops-acme-law\t${JOB_A}\tas_asked\thandover\t${keys}\n`
-    )
-    // C ended on the workspace: the next minute's pass offers A again, and only A.
-    rmSync(join(t.home, `answer-${JOB_A}`))
-    writeFileSync(join(t.home, 'cands.txt'), 'not read by a soon pass\n')
-    writeFileSync(join(t.home, 'fly.log'), '')
-    tick()
-    const fly = t.read('fly.log').trim().split('\n')
-    expect(fly).toEqual([
-      expect.stringContaining(`ops-finisher-claim start ${JOB_A} as_asked workrunner ${keys}`),
-    ])
-    expect(t.read('logs/finisher-tick.log')).toContain(
-      `acme-law ${JOB_A} as_asked (handover): STARTED`
-    )
-    expect(t.read('state/finisher-tick.waits')).toBe('')
-  })
-
-  it('with nothing waiting and no full pass due, a minute costs nothing: no fly call, no log line, no lock', () => {
-    // MUTATION: run the full pass every minute and each idle minute lists Machines and reads every seat.
-    const t = setup({
-      cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
-      report: '',
+    mkdirSync(join(t.home, 'workspace'))
+    execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
+      env: t.env,
+      stdio: 'pipe',
     })
-    t.env.OPS_FINISHER_TICK_FULL_SECONDS = '600'
-    const tick = () =>
-      execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
-        env: t.env,
-        stdio: 'pipe',
-      })
-    tick() // a full pass: A starts, nothing waits
-    expect(t.read('fly.log')).toContain('machine start')
     const log = t.read('logs/finisher-tick.log')
-    writeFileSync(join(t.home, 'fly.log'), '')
-    rmSync(join(t.home, 'started'))
-    tick()
-    expect(t.read('fly.log')).toBe('')
-    expect(t.read('logs/finisher-tick.log')).toBe(log)
-    // Ten minutes on, the full pass is due again.
-    writeFileSync(
-      join(t.home, 'state', 'finisher-tick.full'),
-      String(Math.floor(Date.now() / 1000) - 601)
-    )
-    tick()
-    expect(t.read('fly.log')).toContain('machine start m1 -a ops-acme-law')
+    expect(log).toContain(`acme-law ${JOB_A} as_asked (handover): STARTED ${JOB_A} attempt 1`)
+    expect(log).toContain(`acme-law ${JOB_B} as_asked (handover): STARTED ${JOB_B} attempt 1`)
+    expect(log).toContain(`acme-law ${JOB_C} as_asked (handover): WAIT ${JOB_C} documents ${JOB_A}`)
   })
 
   it("the tick's schedule has one home: smd-ops's crontab, which the entrypoint copies into the volume", () => {
-    // MUTATION: write a schedule into the entrypoint again and a volume keeps the old every-10-minutes line.
+    // MUTATION: write a schedule into the entrypoint again and a volume keeps the old every-10-minutes line;
+    // put the line back to every 10 minutes and a held request waits up to 10 minutes after the one ahead.
     const cron = readFileSync(join(OPS, 'crontab'), 'utf8')
-    expect(cron).toMatch(/^\* \* \* \* \* \/opt\/ops\/bin\/ops-finisher-tick$/m)
+    expect(cron).toMatch(/^\*\/2 \* \* \* \* \/opt\/ops\/bin\/ops-finisher-tick$/m)
     const entry = readFileSync(join(OPS, 'entrypoint.sh'), 'utf8')
     expect(entry).not.toMatch(/^[^#\n]*\*[^\n]*ops-finisher-tick$/m)
     expect(entry).toContain("grep -E '^[^#]*ops-finisher-tick' /opt/ops/crontab")
@@ -854,7 +812,7 @@ esac
       .replace(/^\s*chown .*$/gm, '')
     execFileSync('bash', ['-c', `HOME_DIR=${d}\n${script}`])
     expect(readFileSync(join(d, '.crontab'), 'utf8')).toBe(
-      '# keep\n* * * * * /opt/ops/bin/ops-claude-failover\n* * * * * /opt/ops/bin/ops-finisher-tick\n'
+      '# keep\n* * * * * /opt/ops/bin/ops-claude-failover\n*/2 * * * * /opt/ops/bin/ops-finisher-tick\n'
     )
   })
 })

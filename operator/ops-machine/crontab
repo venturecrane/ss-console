@@ -18,9 +18,8 @@ TZ=America/Phoenix
 * * * * * /opt/ops/bin/ops-claude-failover >> /home/ops/logs/claude-failover.log 2>&1
 # Start the work runner for each job waiting on a seat, on a workspace that
 # switched the job's kind on, and mail each held one (bin/ops-finisher-tick,
-# which writes its own log). Every minute: the tick reads the seats once every
-# 10 minutes (its FULL_EVERY) and in between only re-offers a job that was
-# waiting behind another, so an idle minute costs nothing. This line is the one
-# home of the schedule: the entrypoint copies it from the image into the volume
-# crontab, replacing any older line for the tick. No model runs here.
-* * * * * /opt/ops/bin/ops-finisher-tick
+# which writes its own log). Every 2 minutes, so a job held behind another on
+# its matter starts soon after that one ends. This line is the one home of the
+# schedule: the entrypoint copies it from the image into the volume crontab,
+# replacing any older line for the tick. No model runs here.
+*/2 * * * * /opt/ops/bin/ops-finisher-tick
