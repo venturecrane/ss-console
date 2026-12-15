@@ -1,0 +1,149 @@
+#!/bin/bash
+# ops-monitor (cron every 5 minutes, client workspaces only): keep the workspace's monitor agent running while
+# there is hand work, and hold every worker it opens to the row's cap.
+#
+# Why (2026-12-15, the Captain: "Why can't there just be essentially the monitoring session, which is just an
+# agent running on the workspace that does the work that the monitoring session does now?"). For three weeks a
+# monitor session opened one workspace session per hand-over, waited for READY TO FILE, ran the handback and
+# wrote the outcome. That job is now a standing Claude session on the workspace (bin/ops-start
+# OPS_START_CODE=monitor, its brief finisher/monitor-brief.md), on the firm's own API key like everything code
+# starts. Its workers are ops-start OPS_START_CODE=worker sessions, on the same key. This script is only the
+# keep-alive and the cap; what to do with each task is the agent's, from its brief.
+#
+# Each run:
+#   0. The switch: `monitor.enabled` true in this workspace's entry of workspaces.json (the entry whose
+#      seat_app is this workspace's OPS_SEAT_APP). Otherwise nothing runs: OFF.
+#   1. THE ROW'S CAP. Every live worker (~/state/code-sessions/<id>, role=worker, its Claude running) is
+#      priced from its own usage records (finisher/session_cost.py, the jobs runner's own pricing). At the
+#      row's cap, the general kind's per-job cap the Captain approved (workrunner_adapters/handover_job.py
+#      DEFAULT_CAP_USD, read from there, never a number here), or when its spend cannot be read, it is
+#      stopped, its outcome file gets "OUTCOME: COULD NOT cost_limit" (or cost_unread), and SMD is paged.
+#      Never raised, never a second budget of its own.
+#   2. THE AGENT. While any task waits (~/inbox/pending-*.md, a taken task-*.md with no outcome: a worker
+#      still on it), the monitor agent must be running: started in a tmux window of "main" when it is not, at most
+#      START_MAX (4) times an hour, past which SMD is paged and it is left down. With nothing waiting it is not
+#      started; the agent ends its own session when it has nothing left (its brief), so it spends nothing idle.
+#   3. A monitor that has printed nothing for IDLE_MINUTES (10) while work waits is told, in one typed line, to
+#      look again; never into a permission question or a usage-limit screen.
+#
+# Paging is the workspace's own: its healthchecks.io check (OPS_HC_URL) fails, which emails team@, as
+# bin/ops-task-nudge and bin/ops-claude-failover page. Ids and codes only, in ~/logs/monitor.log.
+# Test seams: OPS_REPO, OPS_WORKSPACES_JSON, OPS_MONITOR_PY (the jobs venv python), OPS_MONITOR_CAP_USD,
+# OPS_MONITOR_TMUX, OPS_MONITOR_ALIVE / OPS_MONITOR_STOP / OPS_MONITOR_COST (commands given a session id),
+# OPS_MONITOR_MONITOR_UP (a command: is the monitor agent running), OPS_MONITOR_PAGE (a command given the
+# message), OPS_MONITOR_START (the ops-start path), OPS_MONITOR_NOW.
+set -uo pipefail
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+reg="${OPS_WORKSPACES_JSON:-$REPO/operator/ops-machine/workspaces.json}"
+PY="${OPS_MONITOR_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
+TMUX_BIN="${OPS_MONITOR_TMUX:-tmux}"
+START="${OPS_MONITOR_START:-/opt/ops/bin/ops-start}"
+IDLE_MIN="${OPS_MONITOR_IDLE_MINUTES:-10}"
+START_MAX=4
+S="$HOME/state" SESS="$HOME/state/code-sessions"
+now="${OPS_MONITOR_NOW:-$(date +%s)}"
+mkdir -p "$HOME/logs" "$S" "$SESS"
+log() { echo "$(date -u +%FT%TZ) $*" >> "$HOME/logs/monitor.log"; }
+
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+unset ANTHROPIC_API_KEY  # this script runs no model; the agent gets the key from the shim
+seat="${OPS_SEAT_APP:-}"
+slug=$(cat "${SMD_OPS_WORKSPACE_MARKER:-/etc/smd-ops-workspace}" 2>/dev/null | tr -cd 'a-z0-9-')
+on=$(jq -r --arg s "$seat" '[.workspaces[] | select(.seat_app == $s) | .monitor.enabled // false] | first // false' "$reg" 2>/dev/null)
+[ "$on" = true ] && [ -n "$slug" ] || { echo "OFF"; exit 0; }
+
+page() {
+  log "PAGE $1"
+  if [ -n "${OPS_MONITOR_PAGE:-}" ]; then $OPS_MONITOR_PAGE "$1"; return; fi
+  if [ -z "${OPS_HC_URL:-}" ]; then log "no OPS_HC_URL on this Machine; not paged"; return 1; fi
+  curl -fsS -m 10 --retry 3 --data-raw "ops-monitor $slug: $1" "$OPS_HC_URL/fail" >/dev/null
+}
+alive() {
+  if [ -n "${OPS_MONITOR_ALIVE:-}" ]; then $OPS_MONITOR_ALIVE "$1"; return; fi
+  pgrep -f -- "--session-id $1" >/dev/null 2>&1
+}
+stop() {
+  if [ -n "${OPS_MONITOR_STOP:-}" ]; then $OPS_MONITOR_STOP "$1"; return; fi
+  pkill -TERM -f -- "--session-id $1" 2>/dev/null; sleep 5; pkill -KILL -f -- "--session-id $1" 2>/dev/null; true
+}
+priced() {
+  if [ -n "${OPS_MONITOR_COST:-}" ]; then $OPS_MONITOR_COST "$1"; return; fi
+  PYTHONPATH="$REPO/operator/runners/jobs" "$PY" -I "$REPO/operator/ops-machine/finisher/session_cost.py" --session "$1" 2>>"$HOME/logs/monitor.log"
+}
+field() { sed -n "s/^$2=//p" "$1" | head -1; }
+
+# 1. The row's cap on every live worker.
+cap="${OPS_MONITOR_CAP_USD:-$(cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -c \
+  'from workrunner_adapters.handover_job import DEFAULT_CAP_USD; print(DEFAULT_CAP_USD)' 2>>"$HOME/logs/monitor.log")}"
+if ! [[ "$cap" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+  # No cap can be read: no worker may run past an unread cap, and the agent is not started to open more.
+  for f in "$SESS"/*; do
+    [ -f "$f" ] && [ "$(field "$f" role)" = worker ] && [ -z "$(field "$f" stopped)" ] || continue
+    sid=$(basename "$f"); alive "$sid" || continue
+    stop "$sid"; echo "stopped=no_cap" >> "$f"
+    out=$(field "$f" out); [ -n "$out" ] && echo "OUTCOME: COULD NOT cost_unread" >> "$out"
+  done
+  page "the row cap could not be read; no worker runs and the monitor agent is not started"
+  exit 0
+fi
+for f in "$SESS"/*; do
+  [ -f "$f" ] && [ "$(field "$f" role)" = worker ] && [ -z "$(field "$f" stopped)" ] || continue
+  sid=$(basename "$f")
+  alive "$sid" || continue
+  c=$(priced "$sid")
+  why=''
+  if [[ "$c" =~ ^COST\ ([0-9]+(\.[0-9]+)?)\  ]]; then
+    awk -v c="${BASH_REMATCH[1]}" -v m="$cap" 'BEGIN { exit !(c + 0 >= m + 0) }' && why=cost_limit
+  else
+    why=cost_unread
+  fi
+  [ -n "$why" ] || continue
+  stop "$sid"
+  echo "stopped=$why" >> "$f"
+  out=$(field "$f" out)
+  [ -n "$out" ] && echo "OUTCOME: COULD NOT $why (stopped by bin/ops-monitor at the row cap of USD $cap)" >> "$out"
+  page "worker $(field "$f" name) for row $(field "$f" row) stopped: $why (cap USD $cap)"
+done
+
+# 2. Is there work, and is the agent up?
+work=0
+# A task the agent left for a person (pending-*-person.md) is not work for it: the triage flags it if it sits.
+for t in "$HOME"/inbox/pending-*.md; do
+  [ -e "$t" ] && [[ "$t" != *-person.md ]] && work=1
+done
+for t in "$HOME"/inbox/task-*.md; do
+  [ -e "$t" ] && [ ! -e "$HOME/outbox/$(basename "$t")" ] && work=1
+done
+monitor_up() {
+  if [ -n "${OPS_MONITOR_MONITOR_UP:-}" ]; then $OPS_MONITOR_MONITOR_UP; return; fi
+  pgrep -f -- "--name ops-$slug-monitor " >/dev/null 2>&1
+}
+if monitor_up; then
+  [ "$work" = 1 ] || exit 0
+  # 3. Idle with work waiting: one line typed into its window, never into a question.
+  w=$("$TMUX_BIN" list-windows -t main -F '#{window_name} #{window_activity}' 2>/dev/null | awk '$1 == "monitor" {print $2; exit}')
+  [[ "$w" =~ ^[0-9]+$ ]] && [ $((now - w)) -ge $((IDLE_MIN * 60)) ] || exit 0
+  screen=$("$TMUX_BIN" capture-pane -p -t main:monitor 2>/dev/null | tail -15)
+  if printf '%s' "$screen" | grep -qiE 'do you want|usage limit|limit reached'; then exit 0; fi
+  "$TMUX_BIN" send-keys -t main:monitor -l "[keep-alive] Look for waiting work now, as your brief says, and carry on." \
+    && sleep 1 && "$TMUX_BIN" send-keys -t main:monitor Enter
+  log "nudged the monitor agent (idle $(((now - w) / 60)) minutes with work waiting)"
+  exit 0
+fi
+[ "$work" = 1 ] || exit 0
+starts="$S/monitor-starts"
+recent=$(awk -v n="$now" '$1 > n - 3600' "$starts" 2>/dev/null | wc -l | tr -d ' ')
+if [ "${recent:-0}" -ge "$START_MAX" ]; then
+  [ -e "$S/monitor-paged-$((now / 3600))" ] || { page "the monitor agent stopped $recent times in an hour; left down"; : > "$S/monitor-paged-$((now / 3600))"; }
+  exit 0
+fi
+echo "$now" >> "$starts"
+cmd="exec env TERM=xterm-256color OPS_START_CODE=monitor $START"
+if "$TMUX_BIN" has-session -t main 2>/dev/null; then
+  "$TMUX_BIN" new-window -d -t main -n monitor "$cmd"
+else
+  "$TMUX_BIN" new-session -d -s main -n monitor "$cmd"
+fi
+log "started the monitor agent (work waiting)"
+exit 0

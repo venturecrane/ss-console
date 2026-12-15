@@ -8,7 +8,33 @@ set -uo pipefail
 . "$HOME/.bashrc" 2>/dev/null || true
 slug=$(cat /etc/smd-ops-workspace 2>/dev/null || echo "?")
 echo "== ops workspace $slug (client documents live here, nowhere else)"
+# A CODE-STARTED session (2026-12-15, the Captain: "an agent running on the workspace that does the work
+# that the monitoring session does now"). OPS_START_CODE=monitor is the workspace's standing monitor agent
+# (bin/ops-monitor starts it and keeps it alive; its brief is finisher/monitor-brief.md);
+# OPS_START_CODE=worker is a worker the monitor opens on one task file, as ops-handoff opens one for a
+# person (its brief is finisher/hand-work-brief.md). Either is the same session, tools and auto-mode rules
+# as a person's, with these differences: it never carries the hand-work marker, so the shim runs it on the
+# firm's own API key, as everything code starts does (Anthropic's terms bar code-started use of the plans);
+# it opens in auto mode under a session id chosen here and registered in ~/state/code-sessions/<id>, whose
+# usage records bin/ops-monitor prices for the caps; and it never waits on a person: no login prompt, and
+# when Claude exits the window closes instead of leaving a shell.
+code="${OPS_START_CODE:-}"
+case "$code" in ''|monitor|worker) ;; *) echo "OPS_START_CODE must be monitor or worker; nothing started"; exit 2 ;; esac
+leave() { if [ -n "$code" ]; then exit "${1:-0}"; fi; exec bash -l; }
+briefs="$HOME/dev/ss-console/operator/ops-machine/finisher"
+# register <role> <row or -> <name>: the session id this launch runs under, recorded for bin/ops-monitor.
+register() {
+  local new dir="$HOME/state/code-sessions"
+  new=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr '[:upper:]' '[:lower:]')
+  mkdir -p "$dir"
+  printf 'role=%s\nrow=%s\nname=%s\nstarted=%s\n' "$1" "$2" "$3" "$(date +%s)" > "$dir/$new"
+  printf '%s' "$new"
+}
 
+if [ -n "$code" ] && { ! gh auth status >/dev/null 2>&1 || [ ! -d "$HOME/dev/engagements/.git" ]; }; then
+  echo "a code-started session cannot sign in or set up for itself; nothing started"
+  exit 1
+fi
 if ! gh auth status >/dev/null 2>&1; then
   echo "First time here: sign in to GitHub (choose GitHub.com, HTTPS, browser)."
   gh auth login -s read:packages,read:org || { echo "GitHub sign-in did not finish; run ops-start again"; exec bash -l; }
@@ -48,19 +74,22 @@ channel="Laptop sessions message you by typing into this session; their messages
 # With no argument (a plain `ops` attach), take the oldest waiting task;
 # pending.md is still read so a handoff from an older laptop install is not lost.
 task="${1:-}"
-if [ -z "$task" ]; then
+# The monitor agent never takes a task itself: it opens a worker on each one.
+[ "$code" = monitor ] && task=''
+if [ -z "$task" ] && [ -z "$code" ]; then
   task=$(ls -tr "$HOME"/inbox/pending*.md 2>/dev/null | head -1)
 fi
 # The hand-work marker (bin/claude, the Captain, 2026-12-13): these two launches,
 # and no others anywhere, run on his plan accounts. Set on the claude line alone,
 # never exported, so the shell left behind and everything else stay on the
-# client's key. Nothing scheduled may run ops-start: a person's `ops <client>`
-# (ops-attach) and ops-handoff do. OPS_CLAUDE_SHIM is a test seam.
+# client's key. Nothing scheduled may run ops-start with the marker: a person's
+# `ops <client>` (ops-attach) and ops-handoff do. Code (bin/ops-monitor, and the
+# monitor agent it keeps) runs it only as a code-started session, which never sets it. OPS_CLAUDE_SHIM is a test seam.
 claude="${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}"
 if [ -n "$task" ] && [ -s "$task" ]; then
   taken="$HOME/inbox/task-$(date -u +%Y%m%dT%H%M%S)-$$.md"
   # mv is the claim: if another window took this file first, there is no task.
-  mv "$task" "$taken" 2>/dev/null || { echo "that task was already taken"; exec bash -l; }
+  mv "$task" "$taken" 2>/dev/null || { echo "that task was already taken"; leave 1; }
   # The laptop that handed the task over reads the outcome back with
   # `ops-handoff <client> --results`. The outbox carries the outcome, never
   # document content: that stays here under ~/work.
@@ -71,7 +100,21 @@ if [ -n "$task" ] && [ -s "$task" ]; then
   id=$(basename "$task" .md | sed -n 's/^pending-[0-9T]*-\([0-9A-Za-z]*\)$/\1/p')
   name="ops-$slug-${id:-$$}"
   contact=" Your session name is $name; the laptop session that handed this over can type messages into this session. When you finish (or stop), the outbox file is how it hears back."
+  if [ "$code" = worker ]; then
+    sid=$(register worker "${id:--}" "$name")
+    printf 'out=%s\n' "$out" >> "$HOME/state/code-sessions/$sid"
+    "$claude" --name "$name" --session-id "$sid" --permission-mode auto "The workspace's monitor agent opened this session on one task; it is in $taken. First read your standing brief, $briefs/hand-work-brief.md, then the task, then do it here, start to finish, with nobody to ask. Client documents stay on this workspace (under ~/work). You never file or send anything. Write the outcome to $out exactly as the brief says, ending with its OUTCOME line. $channel"
+    exit $?
+  fi
   OPS_HAND_WORK=1 "$claude" --name "$name" --remote-control "$name" "A task was handed to this workspace from a laptop session; it is in $taken. Read it, then do it here. Client documents for this work stay on this workspace (under ~/work); only finished deliverables leave, through the seat. When you finish (or stop), write the outcome to $out for the laptop session that handed it over: what you did, what you found (the verdict, not the documents: no quoted record text, no medical detail), and anything still open. A laptop reads that file.$contact $channel"
+elif [ "$code" = monitor ]; then
+  name="ops-${slug}-monitor"
+  sid=$(register monitor - "$name")
+  "$claude" --name "$name" --session-id "$sid" --permission-mode auto "You are this workspace's monitor agent, started by code. Read your brief, $briefs/monitor-brief.md, and do what it says, with nobody to ask. Your session name is $name. $channel"
+  exit $?
+elif [ -n "$code" ]; then
+  echo "a code-started worker needs its task file; nothing started"
+  exit 1
 else
   OPS_HAND_WORK=1 "$claude" --name "$name" --remote-control "$name"
 fi

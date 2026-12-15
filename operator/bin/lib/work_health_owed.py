@@ -132,6 +132,10 @@ _WHAT = {
         "A firm person's request had no reply and no job at {at}, 30 minutes or more after it arrived. "
         "Request email {ref}."
     ),
+    "job_request": (
+        "A firm person's job request was passed to the firm's workspace at {at}, before any job on the seat. "
+        "Request email {ref}."
+    ),
     "drafting_job_stopped": (
         "A drafting job stopped on a step outside what the Operator drafts at {at} ({detail}); the requester was "
         "told it is in hand, so the document is owed. Request email {ref}."

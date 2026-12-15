@@ -358,6 +358,24 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 - Nothing sits unseen: the hourly triage lists a row the workspace has not started an hour after it opened as
   a MISS (`handover_not_started`), and a hand-work task left in `~/inbox` two hours untaken, or taken and
   eight hours with no outbox file, as a MISS (`hand_work_waiting`, `bin/lib/work_health_workspace_tasks.py`).
+- A firm person's job request (a draft, a demand, records, a chronology) goes straight to the workspace at
+  intake (reason `request`, 2026-12-15, `workspace_broker/job_intake.py`): when the model turn submits it, the
+  broker opens the email's hand-over row instead of queuing the lane's job, and the lane's tool says nothing
+  about it to the firm (`say: "none"`); the first thing the firm gets is the result. Only the gateway's four
+  email submits are passed on; SMD's and the workspace's own submits (root), and the scheduled negotiation
+  check and litigation list, take today's path. Off by removing `request` from the seat's `handover_reasons`.
+- The workspace's MONITOR AGENT (2026-12-15) does what the A&P monitor session did by hand: one standing
+  Claude session on the workspace (`bin/ops-start` `OPS_START_CODE=monitor`, its brief
+  `ops-machine/finisher/monitor-brief.md`), on the firm's key, kept running while hand work waits by
+  `bin/ops-monitor` (the workspace's cron, every 5 minutes; `monitor.enabled` in `workspaces.json`). For each
+  hand-work task in `~/inbox` it opens one worker (`OPS_START_CODE=worker`, its brief
+  `ops-machine/finisher/hand-work-brief.md`), waits for its `OUTCOME:` line, and on `READY TO FILE`, with the
+  workspace's `handover.file` "supervised" and the runner's staged result present, runs the checked finish
+  (`workrunner_adapters.seat_job <row> --finish-from ~/workrunner/<row>/staged`) once. Anything else waits
+  for a person as `~/inbox/pending-*-person.md`, paged through the workspace's healthchecks.io check; each row's
+  outcome is one line in `~/outbox/monitor-<row>.md` (`ops-handoff <client> --results`). `bin/ops-monitor`
+  stops a worker at the general kind's per-job cap (`handover_job.DEFAULT_CAP_USD`), priced from the worker's
+  own usage records (`finisher/session_cost.py`), and pages; it starts the agent at most 4 times an hour.
 - A request with no reply and no job at 30 minutes (reason `no_reply`) is handed over by the gateway's
   request-card ticker (`shared/request_cards.py`) instead of sending SMD the NO REPLY alarm; the alarm goes
   out only when the row could not open. A reply the seat sends late, after the row opened, refuses the
