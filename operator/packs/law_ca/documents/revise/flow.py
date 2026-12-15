@@ -35,7 +35,7 @@ from packs.law_ca.documents import briefs, format_apply, format_check, format_st
 from packs.law_ca.documents import reference, second_look
 from packs.law_ca.documents.revise import apply as apply_mod
 from packs.law_ca.documents.revise import changes as ch
-from packs.law_ca.documents.revise import exhibits, format_pass, formatting, implied, named, pairing, prove
+from packs.law_ca.documents.revise import exhibits, firm_copy, format_pass, formatting, implied, named, pairing, prove
 from packs.law_ca.documents.revise import units as units_mod
 from packs.law_ca.wordxml import WordError, read_xml, spans, text_of, with_xml
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
@@ -543,6 +543,14 @@ def carry_note(note: bytes, changed: dict[str, set[str]]) -> bytes | None:
     return with_xml(note, "".join(out))
 
 
+def _came(ctx: Ctx) -> Any:
+    """The Doorway's ``deliveries`` read as served; None from a Doorway without it (a rehearsal's folder)."""
+    try:
+        return ctx.read(exhibits.DELIVERIES, {"matter": _matter(ctx)})
+    except Exception:  # noqa: BLE001 - a Doorway with no such read names no firm copy
+        return None
+
+
 def carried_note(ctx: Ctx, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     """The firm's note carried forward as a new version of it, or None when it has no line to drop."""
     path = _delivered_dir(ctx) / companion.NAME
@@ -554,6 +562,8 @@ def carried_note(ctx: Ctx, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
             changed.setdefault(str(r["file"]), set()).add(str(r["target"]).split(":", 1)[1])
     try:
         data = carry_note(path.read_bytes(), changed)
+        said = firm_copy.lines(_came(ctx))  # a document read from the firm's own copy is named in the note
+        data = firm_copy.with_lines(data or path.read_bytes(), said) if said else data
     except WordError:
         return None
     if data is None:

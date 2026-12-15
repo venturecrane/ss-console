@@ -28,6 +28,7 @@ from workrunner_adapters.readiness_finder import SOURCES, Saved
 INPUT_CODES = ("envelope_", "snapshot_", "missing_input:", "no_runner_entry:", "kind_not_built:",
                "inputs_not_pulled", "replay_timeout:before_runner", "continue:envelope",
                "revise_base_changed_since_submit", "revise_base_swept", "revise_delivered_file_missing",
+               "revise_firm_copy_",
                "saved_answer_stale:", "relay_route_mismatch", "disk_low", "base_unread_today",
                "base_saved_differs", "plan_refused:no_envelope", "plan_dry_read_unknown")  # fmt: skip
 

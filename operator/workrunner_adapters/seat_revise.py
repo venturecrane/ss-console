@@ -23,6 +23,15 @@ envelope's order, so both are revised. Only names that still collide after
 that end the run ``revise_ambiguous_delivery``, and a delivered file that is
 gone from the matter ends it ``revise_delivered_file_missing``: both before
 any paid work and before anything is written.
+
+THE FIRM'S COPY IS THE DOCUMENT WHEN IT REPLACED OURS (2026-12-14). A firm that
+deletes our file and saves its edited copy beside it, or saves a newer copy
+beside ours, has moved the document to another file id. The seat finds that
+copy by its lineage (revise_lineage.py: same folder, our name inside its name,
+made after our delivery, not by the Operator), reads it, and the entry is kept
+under THE COPY'S file id, so the new version is filed onto it (``based_on``
+names our delivered file and why). Several such copies of a file that is gone
+end the run ``revise_firm_copy_ambiguous``.
 """
 
 from __future__ import annotations
@@ -82,21 +91,39 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict
         return {"error": AMBIGUOUS}
     folder = inputs / "delivered"
     folder.mkdir(parents=True, exist_ok=True)
-    got = seat("pull_files", {"matter_id": job["matter_id"], "files": laid, "dest": str(folder)})
+    args = {"matter_id": job["matter_id"], "files": laid, "dest": str(folder), "lineage": lineage_of(revise, named)}
+    got = seat("pull_files", args)
     if not got.get("ok"):
         return {"error": f"revise_{got.get('error') or 'not_pulled'}"}
     shas, roles, came = got["sha256"], roles_of(revise), deliveries_of(revise)
-    files = {
-        fid: {"name": name, "base_sha256": shas[fid], "bytes": (folder / name).stat().st_size, "role": roles.get(fid),
-              **came.get(fid, {})}
-        for fid, name in laid.items()
-    }  # fmt: skip
+    current: dict[str, dict[str, str]] = dict(got.get("current") or {})
+    files = {}
+    for fid, name in laid.items():
+        entry = {"name": name, "base_sha256": shas[fid], "bytes": (folder / name).stat().st_size,
+                 "role": roles.get(fid), **came.get(fid, {})}  # fmt: skip
+        copy = current.get(fid)
+        if copy:
+            # The firm's copy is the document now (revise_lineage.py): it is what was read, and its id is the
+            # file the new version goes onto, never our delivered file's.
+            entry["based_on"] = {"delivered": fid, "name": str(copy["name"]), "why": str(copy["why"])}
+        files[str(copy["file_id"]) if copy else fid] = entry
     out: dict[str, Any] = {"folder_id": str(revise.get("folder_id") or ""), "files": files}
     forms = forms_of(revise)
     if forms:
         out["forms"] = forms  # named, never laid out: a revision never changes a filed court form
     kept.write_text(json.dumps(out, indent=1))
     return out
+
+
+def lineage_of(revise: dict[str, Any], named: dict[str, str]) -> dict[str, Any]:
+    """What the seat finds each delivered file's firm copy by (revise_lineage.py): its filed name, the folder
+    and delivery that filed it, and every file id the block names (never taken for a firm copy)."""
+    came = deliveries_of(revise)
+    rows = [*(revise.get("units") or []), *(revise.get("files") or []), *(revise.get("forms") or [])]
+    if isinstance(revise.get("notes"), dict):
+        rows.append(revise["notes"])
+    files = {fid: {"name": name, **came.get(fid, {})} for fid, name in named.items()}
+    return {"files": files, "named": sorted({str(r["file_id"]) for r in rows if r.get("file_id")})}
 
 
 def forms_of(revise: dict[str, Any]) -> dict[str, dict[str, str]]:
@@ -135,6 +162,7 @@ def came_from(delivered: dict[str, Any]) -> dict[str, dict[str, str]]:
     kept (an older ``delivered-by-id.json``) says none: one delivery, as before."""
     out = {
         str(e["name"]): {"delivery": str(e.get("delivery") or ""), "role": str(e.get("role") or "")}
+        | ({"firm_copy": str(e["based_on"]["name"]), "why": str(e["based_on"]["why"])} if e.get("based_on") else {})
         for e in delivered.get("files", {}).values()
     }
     # The court forms the deliveries filed, never laid out: named with their role, so a revision about them stops.

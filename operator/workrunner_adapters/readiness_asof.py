@@ -153,7 +153,7 @@ def base_as_of_submit(
     if not got.get("ok"):
         return _missing(got, args, base, sizes, where) if got.get("error") == MISSING else got
     files, dest = dict(args.get("files") or {}), Path(str(args.get("dest") or ""))
-    shas = dict(got.get("sha256") or {})
+    shas, current = dict(got.get("sha256") or {}), dict(got.get("current") or {})
     for fid, now in list(shas.items()):
         then = base.get(str(fid))
         if then is None or now == then:
@@ -163,7 +163,10 @@ def base_as_of_submit(
             return _no_copy(then, where, CHANGED)
         (dest / Path(str(files[str(fid)])).name).write_bytes(data)
         shas[fid] = then
-    return {**got, "sha256": shas}
+        current.pop(str(fid), None)  # as of submit the document was our delivered file, not a later firm copy
+    return (
+        {k: v for k, v in got.items() if k != "current"} | {"sha256": shas} | ({"current": current} if current else {})
+    )
 
 
 __all__ = ["CHANGED", "MISSING", "SWEPT", "Where", "base_as_of_submit", "filed_shas", "filed_sizes", "kept_bytes",

@@ -29,7 +29,8 @@ code, so no seat release is needed:
   its size, downloaded, sha256 compared).
 - ``pull_files``: the delivered documents a revision changes, by file id, as
   the firm has them now: the same listing and downloader as ``pull_matter``,
-  each laid out under the name it was filed with.
+  each laid out under the name it was filed with; a file the firm replaced
+  with its own copy is read from that copy (seat_delivered.py).
 - ``file_version``: a revision's document as a NEW VERSION of the delivered
   file, in place, by id, the way the old lane revises
   (jobs/drafting/revise/versions.py): the file's version and its current bytes
@@ -84,6 +85,7 @@ from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
 from workrunner_adapters.seat_kept import KeptOps
+from workrunner_adapters.seat_delivered import DeliveredOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
@@ -226,6 +228,7 @@ class RealSeat(
     AnswerOps,
     OrderOps,
     KeptOps,
+    DeliveredOps,
 ):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
@@ -460,23 +463,6 @@ class RealSeat(
         if any(f["why"] == "no_space" for f in not_read):
             return {"ok": False, "error": "no_space", "files": laid}
         return {"ok": True, "files": laid, "not_read": not_read}
-
-    def op_pull_files(self, matter_id: str, files: dict[str, str], dest: str) -> dict[str, Any]:
-        """``files``: file id -> the name to lay it out under. Answers each file's sha256 as fetched now."""
-        if len({Path(n).name.casefold() for n in files.values()}) != len(files):
-            return {"ok": False, "error": "ambiguous_delivery"}  # two ids, one path: never one over the other
-        fetched = self._pull(matter_id, dest, frozenset(files))
-        rows = {str(r["id"]): r for r in fetched if r.get("ok") and r.get("path")}
-        got = {}
-        for file_id, name in files.items():
-            row = rows.get(file_id)
-            if row is None:
-                return {"ok": False, "error": "delivered_file_missing"}
-            data = Path(row["path"]).read_bytes()
-            (Path(dest) / Path(name).name).write_bytes(data)
-            got[file_id] = hashlib.sha256(data).hexdigest()
-        shutil.rmtree(Path(dest).parent / ".pull-delivered", ignore_errors=True)
-        return {"ok": True, "sha256": got}
 
     def op_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:
         data = Path(path).read_bytes()
