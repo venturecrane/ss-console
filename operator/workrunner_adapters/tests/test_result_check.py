@@ -19,7 +19,7 @@ import pytest
 
 from packs.law_ca import wordxml
 from packs.law_ca.tests import revise_support as docs
-from workrunner_adapters import handover_from_worker, handover_staged, result_check, result_transcript
+from workrunner_adapters import handover_from_worker, handover_job, handover_staged, result_check, result_transcript
 
 MATTER = "matter-0417-invented"
 RECORDS = "Harbor Urgent Care records.pdf"
@@ -290,6 +290,11 @@ def _chron_home(tmp_path: Path, **kw: Any) -> Path:
     home = _home(tmp_path, **kw)
     (home / "inputs" / "base").mkdir()
     (home / "inputs" / "base" / "Chronology base.docx").write_bytes(_chronology())
+    # The lay-out's records manifest, where the chronology's delivery reads its covered set (matter_records).
+    records = handover_job.matter_records(home)
+    records.mkdir(parents=True, exist_ok=True)
+    manifest = {"files": [{"file": RECORDS, "file_id": "rec-1", "page_count": 3}]}
+    (records / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     return home
 
 
