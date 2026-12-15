@@ -30,13 +30,17 @@ class DeliveredOps:
             return {"ok": False, "error": "ambiguous_delivery"}  # two ids, one path: never one over the other
         work = Path(dest).parent / ".pull-delivered"
         listing = self._ssh_seat().list_files(matter_id)  # type: ignore[attr-defined]
+        read: dict[str, list[str] | None] = {}
 
         def same(fid: str, ids: list[str]) -> list[str] | None:
             mine = self._delivered_bytes(matter_id, (lineage or {})["files"][fid], fid, listing, work)
-            if mine is None:
+            if "parties" not in read:  # read once, and only when a copy is weighed
+                read["parties"] = self._party_names(matter_id)
+            parties = read["parties"]
+            if mine is None or parties is None:
                 return None
             got = self._fetched(matter_id, listing, set(ids), work)
-            return [i for i in ids if i in got and revise_lineage.same_document(mine, got[i])]
+            return [i for i in ids if i in got and revise_lineage.same_document(mine, got[i], parties)]
 
         found = revise_lineage.resolve(lineage, listing, self._ours_made, same) if lineage else {"current": {}}
         if "error" in found:
@@ -87,6 +91,16 @@ class DeliveredOps:
             return None
         fetched = [Path(r["path"]).read_bytes() for r in rows if r.get("ok") and r.get("path")]
         return fetched[0] if fetched and (not sha or hashlib.sha256(fetched[0]).hexdigest() == sha) else None
+
+    def _party_names(self, matter_id: str) -> list[str] | None:
+        """The matter's party names as its party records hold them (seat_order ``PARTIES_SCRIPT``, the request
+        planner's own read), read only; None when they could not be read."""
+        from workrunner_adapters.seat_order import PARTIES_SCRIPT
+
+        got = self._connector(PARTIES_SCRIPT, matter_id)  # type: ignore[attr-defined]
+        if not got.get("ok"):
+            return None
+        return [str(p["name"]) for p in got.get("parties") or [] if isinstance(p, dict) and p.get("name")]
 
     def _ours_made(self, ids: set[str], jobs: set[str]) -> set[str] | None:
         """Of ``ids``, those we wrote (revise_lineage ``OURS_SCRIPT``), read only; None when the seat's audit db

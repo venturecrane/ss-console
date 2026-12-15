@@ -2,7 +2,8 @@
 seat_delivered.py, seat_revise.py, 2026-12-14).
 
 The firm deleted the files we delivered about half an hour after filing and saved its own edited copies as new
-files in the same folder, each under our file's name with words added; the revision looked only for our file
+files, each under our file's name with words added (on the case measured 2026-12-14, every final in a folder of
+the firm's own, never ours); the revision looked only for our file
 ids and was held ``revise_delivered_file_missing``. A copy is the firm's copy of our document only when it holds
 most of our document's paragraphs: a name holding ours is a pre-filter, never the identity (review of #4651:
 "- Second Defendant", "- signed", "Cover letter re ...", "Defendant ..." all carry our name). Every id, name,
@@ -144,11 +145,10 @@ def test_a_copy_is_dated_against_our_delivery_job_never_our_files_modified_time(
     assert got["current"]["fi"]["file_id"] == "fc"
 
 
-def test_only_a_later_copy_of_the_same_kind_in_the_same_folder_is_looked_at() -> None:
+def test_only_a_later_live_copy_of_the_same_kind_is_looked_at() -> None:
     gone = [_row("fi", SI, created=DELIVERED_AT, deleted=True)]
     for decoy in (
         _row("d1", "Responses to SI Set One - JD.docx", created=EARLIER),  # made before our delivery
-        _row("d2", "Responses to SI Set One - JD.docx", folder="fo-other"),  # another folder
         _row("d3", "Responses to SI Set One - JD.pdf"),  # another kind of file
         _row("d4", "Responses to SI Set One - JD.docx", deleted=True),  # deleted itself
     ):
@@ -162,6 +162,69 @@ def test_one_copy_never_stands_for_two_delivered_files() -> None:
     listing.append(_row("fc", "Responses to SI Set One - JD.docx"))
     same = _by_content({f: _docx(OURS_TEXT) for f in files}, {"fc": _docx(EDITED)})
     assert rl.resolve(_lineage(files), listing, _none, same) == {"error": rl.AMBIGUOUS}
+
+
+def test_the_firms_copy_in_a_folder_of_its_own_is_found_and_a_decoy_elsewhere_fails_on_content() -> None:
+    """The real case (2026-12-14): the firm's finals were in another folder than our delivery's, every one. The
+    matter is searched whole; a third folder's file under our name with other words is never taken."""
+    listing = [_row("fi", SI, created=DELIVERED_AT, deleted=True),
+               _row("fc", "Responses to SI Set One FINAL.docx", folder="fo-firm-finals"),
+               _row("dx", "Responses to SI Set One - Second Defendant.docx", folder="fo-third")]  # fmt: skip
+    same = _by_content({"fi": _docx(OURS_TEXT)}, {"fc": _docx(EDITED), "dx": _docx(OTHER)})
+    got = rl.resolve(_lineage({"fi": SI}), listing, _none, same)
+    assert got == {"current": {"fi": {"file_id": "fc", "name": "Responses to SI Set One FINAL.docx",
+                                      "why": rl.REPLACED}}}  # fmt: skip
+
+
+def _raw(paras_xml: list[str]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", f"<w:document><w:body>{''.join(paras_xml)}</w:body></w:document>")
+    return buf.getvalue()
+
+
+def test_words_curly_quotes_dashes_tabs_and_breaks_are_the_same_words() -> None:
+    """A firm's edit in Word turns our straight quotes curly and our hyphens into dashes; a tab or a break
+    between words is a space."""
+    plain = [f"Plaintiff's answer to item {i} - see the &quot;records&quot; produced on request." for i in range(10)]
+    ours = _raw([f"<w:p><w:r><w:t>{p}</w:t></w:r></w:p>" for p in plain])
+    curly = [p.replace("'", "’").replace(" - ", " – ").replace("&quot;records&quot;", "“records”") for p in plain]
+    theirs = _raw(
+        [
+            f"<w:p><w:r><w:t>{c.split(' see ', 1)[0]}</w:t><w:tab/><w:t>see</w:t><w:br/>"
+            f"<w:t>{c.split(' see ', 1)[1]}</w:t></w:r></w:p>"
+            for c in curly
+        ]
+    )
+    assert rl.paragraphs(theirs) == rl.paragraphs(ours)
+    assert rl.same_document(ours, theirs)
+
+
+def test_a_copy_that_names_a_party_ours_never_named_is_another_document() -> None:
+    """The same responses served for another defendant share most of our paragraphs; the matter's party
+    records say whose they are. A firm's edit that names no new party is still ours."""
+    parties = ["Pat Quill", "Lee Harrow Freight LLC", "Second Mover Inc."]
+    ours = _docx([*OURS_TEXT, "Responding party Lee Harrow Freight LLC answers as follows."])
+    variant = _docx([*OURS_TEXT, "Responding party Second Mover, Inc. answers as follows."])
+    edited = _docx([*EDITED, "Responding party Lee Harrow Freight LLC answers as follows."])
+    assert not rl.same_document(ours, variant, parties)
+    assert rl.same_document(ours, variant, [])  # no party records: content alone
+    assert rl.same_document(ours, edited, parties)
+
+
+def test_a_paragraph_of_ours_back_with_another_partys_name_is_another_document_though_our_caption_names_all() -> None:
+    """Our caption names every party, so the copy as a whole names no one new; the responding-party line, the
+    same words with another defendant put in, is what says whose responses these are."""
+    parties = ["Pat Quill", "Lee Harrow Freight LLC", "Second Mover Inc."]
+    caption = "Pat Quill, plaintiff, v. Lee Harrow Freight LLC and Second Mover, Inc., defendants."
+    ours = _docx([caption, *OURS_TEXT, "Responding party Lee Harrow Freight LLC answers as follows."])
+    variant = _docx([caption, *OURS_TEXT, "Responding party Second Mover Inc. answers as follows."])
+    # A firm's edit that rewrites a paragraph and adds one naming the plaintiff is still ours.
+    edited = _docx([caption, *EDITED, "Responding party Lee Harrow Freight LLC answers as follows.",
+                    "Pat Quill reserves the right to amend these responses."])  # fmt: skip
+    assert rl.names_in(variant, parties) == rl.names_in(ours, parties)  # the whole document hides it
+    assert not rl.same_document(ours, variant, parties)
+    assert rl.same_document(ours, edited, parties)
 
 
 def test_the_share_threshold_holds_at_its_edges() -> None:
@@ -200,6 +263,15 @@ def test_a_file_any_of_our_writes_returned_or_a_proof_names_is_ours(tmp_path: Pa
     db = _audit(tmp_path / "b.db", [("DELIVERY_PROOF_FAILED", {"job_id": JOB, "code": "readback_unproven"})])
     assert _ours(db, ["firm"], [JOB])["unproven"] is True
     assert _ours(db, ["firm"], ["01OTHERJOB"])["unproven"] is False
+
+
+def test_only_a_failed_filing_proof_not_proven_after_holds(tmp_path: Path) -> None:
+    failed = ("DELIVERY_PROOF_FAILED", {"job_id": JOB, "code": "readback_mismatch"})
+    proven = ("DELIVERY_PROVEN", {"job_id": JOB, "files": [{"file_id": "p1"}]})
+    review = ("DELIVERY_PROOF_FAILED", {"job_id": JOB, "code": "review_held"})
+    assert _ours(_audit(tmp_path / "c.db", [failed, proven]), ["x"], [JOB])["unproven"] is False  # proven after
+    assert _ours(_audit(tmp_path / "d.db", [proven, failed]), ["x"], [JOB])["unproven"] is True  # failed after
+    assert _ours(_audit(tmp_path / "e.db", [review]), ["x"], [JOB])["unproven"] is False  # not a filing code
 
 
 # ---- through the seat's own pull and the revision's lay-out, onto the copy's id --------------------------------
@@ -243,6 +315,7 @@ def _real_seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rows: list[dict[
     monkeypatch.setattr(seat, "_ssh_seat", lambda: JobsSeat(rows, data))
     monkeypatch.setattr("jobs.matter.pull.RETRY_PAUSE_SECONDS", 0)  # a deleted file's pull is retried, unpaused
     monkeypatch.setattr(seat, "_ours_made", lambda ids, _jobs: set(ids) & made)
+    monkeypatch.setattr(seat, "_party_names", lambda _m: ["Pat Quill"])  # the matter's party records
     monkeypatch.setattr(readiness_asof, "as_filed", lambda *_a: kept)  # this workspace's kept copy of our bytes
     return seat
 
@@ -252,10 +325,11 @@ def test_the_revision_reads_the_firms_copy_and_files_its_new_version_onto_that_c
 ) -> None:
     from workrunner_adapters import seat_job, seat_revise
 
-    copy = "Responses to SI Set One - attorney edits.docx"
+    copy = "Responses to SI Set One FINAL.docx"
     data = {"fc-si": _docx(EDITED), "fc-other": _docx(OTHER)}
-    rows = [_row("fi-si", SI, created=DELIVERED_AT, deleted=True), _row("fc-si", copy),
-            _row("fc-other", "Responses to SI Set One - Second Defendant.docx")]  # fmt: skip
+    # The firm's final in a folder of its own, and a decoy under our name in a third that fails on content.
+    rows = [_row("fi-si", SI, created=DELIVERED_AT, deleted=True), _row("fc-si", copy, folder="fo-firm-finals"),
+            _row("fc-other", "Responses to SI Set One - Second Defendant.docx", folder="fo-third")]  # fmt: skip
     real = _real_seat(tmp_path, monkeypatch, rows, data, made=set(), kept=OURS_BYTES["fi-si"])
     versioned: list[dict[str, Any]] = []
 
@@ -327,7 +401,7 @@ def test_the_note_names_the_firms_copy_the_revision_was_made_on() -> None:
     came = {SI: {"delivery": JOB, "role": "draft", "firm_copy": "Responses to SI Set One - JD.docx", "why": rl.REPLACED},
             MB: {"delivery": JOB, "role": "draft"}}  # fmt: skip
     said = firm_copy.lines(came)
-    assert said == [f"This revision was made on Responses to SI Set One - JD.docx, the copy saved in this folder in "
+    assert said == [f"This revision was made on Responses to SI Set One - JD.docx, the copy saved on this matter in "
                     f"place of {SI}."]  # fmt: skip
     note = companion.plain([("Check before serving", True), ("Request 3: check the date.", False)])
     text = text_of(read_xml(firm_copy.with_lines(note, said)))
