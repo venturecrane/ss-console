@@ -68,6 +68,14 @@ def _monitor(
     }
 
 
+def _ran(home: Path, row: str = ROW) -> None:
+    """A worker has already run on the row (at no cost), so what is left of it is the agent's to judge."""
+    runs = home / "workrunner" / row / "worker-runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    (runs / "worker-1.given").write_text("0\n")
+    (runs / "worker-1.json").write_text('{"total_cost_usd": 0}\n')
+
+
 def _run(env: dict) -> None:
     subprocess.run([str(BIN / "ops-monitor")], env=env, check=True, timeout=20)  # noqa: S603 - the script under test
 
@@ -90,6 +98,7 @@ def test_a_waiting_task_starts_one_agent_with_its_spend_limit(tmp_path: Path) ->
     claim = f"mv {inbox}/monitor-20261215T000000-{ROW}.md {inbox}/closed-monitor-20261215T000000-{ROW}.md"
     env = _monitor(tmp_path, agent=claim)
     (inbox / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
+    _ran(inbox.parent)
     _run(env)
     (args,) = _lines(tmp_path / "agents")
     assert args.startswith("-p ") and ROW in args and "--max-budget-usd 2.00 --permission-mode auto" in args
@@ -104,6 +113,7 @@ def test_a_model_missing_from_config_starts_nothing_and_pages_once(tmp_path: Pat
         base = tmp_path / missing
         env = _monitor(base, agent="true", models={k: v for k, v in MODELS.items() if k != missing})
         (Path(env["HOME"]) / "inbox" / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
+        _ran(Path(env["HOME"]))
         _run(env)
         _run(env)
         assert _lines(base / "agents") == []
@@ -117,6 +127,7 @@ def test_a_model_missing_from_config_starts_nothing_and_pages_once(tmp_path: Pat
 def test_an_ended_worker_with_no_outcome_line_starts_the_agent(tmp_path: Path) -> None:
     env = _monitor(tmp_path, agent="true")
     (Path(env["HOME"]) / "inbox" / f"task-monitor-20261215T000000-{ROW}.md").write_text("task\n")
+    _ran(Path(env["HOME"]))
     _run(env)
     assert len(_lines(tmp_path / "agents")) == 1
 
@@ -124,6 +135,7 @@ def test_an_ended_worker_with_no_outcome_line_starts_the_agent(tmp_path: Path) -
 def test_the_same_work_still_waiting_pages_once_and_starts_nothing_more(tmp_path: Path) -> None:
     env = _monitor(tmp_path, agent="true")
     (Path(env["HOME"]) / "inbox" / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
+    _ran(Path(env["HOME"]))
     _run(env)
     _run(env)
     (page,) = _lines(tmp_path / "pages")
@@ -137,6 +149,7 @@ def test_the_agent_is_not_given_the_lock(tmp_path: Path) -> None:
     agent = f"if (: >&9) 2>/dev/null; then echo open; else echo closed; fi > {tmp_path}/fd9"
     env = _monitor(tmp_path, agent=agent)
     (Path(env["HOME"]) / "inbox" / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
+    _ran(Path(env["HOME"]))
     _run(env)
     assert _lines(tmp_path / "fd9") == ["closed"]
 
@@ -247,7 +260,8 @@ def test_the_agents_spend_is_split_across_the_rows_it_was_given(tmp_path: Path) 
     rows = [ROW, ROW.replace("M", "N")]
     for i, row in enumerate(rows):
         (home / "inbox" / f"monitor-2026121{i}T000000-{row}.md").write_text("task\n")
-        (home / "workrunner" / row).mkdir(parents=True)
+        _ran(home, row)
+        (home / "workrunner" / row).mkdir(parents=True, exist_ok=True)
         (home / "workrunner" / row / "cap_usd").write_text("20.00\n")
     _run(env)
     for row in rows:
@@ -262,7 +276,7 @@ def _ended(env: dict, check: dict | None = None) -> Path:
     task.write_text("task\n")
     (home / "outbox" / f"worker-{ROW}.md").parent.mkdir(parents=True, exist_ok=True)
     (home / "outbox" / f"worker-{ROW}.md").write_text("example x\nOUTCOME: READY TO FILE\n")
-    (home / "workrunner" / ROW).mkdir(parents=True, exist_ok=True)
+    _ran(home)
     if check is not None:
         (home / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
     return task
@@ -378,15 +392,18 @@ def test_a_seat_out_of_reach_while_staging_closes_nothing_and_is_tried_again(tmp
 def test_a_seat_out_of_reach_while_finishing_uses_no_try_and_the_finish_runs_under_ops_job(tmp_path: Path) -> None:
     """FALSIFIER: count an unreachable seat as a finish try and a restart ends a request as finish_repeat; run
     the finish outside ops-job and the idle stop can cut a filing off halfway."""
-    agent = f"touch {tmp_path}/home/state/monitor/judged-{ROW}"
-    env = dict(_monitor(tmp_path, agent=agent), FAKE_FINISH="seat_unreachable:timeout")
-    task = _ended(env)
-    for _ in range(6):
-        _run(env)
-    assert task.exists() and _lines(tmp_path / "pages") == []
-    assert not (Path(env["HOME"]) / "state" / "monitor" / f"tries-{ROW}").exists()
-    finishes = [c for c in _lines(tmp_path / "jobs") if "seat_job" in c]
-    assert len(finishes) == 5 and all("--finish-from" in c for c in finishes)
+    for i, finish in enumerate(("seat_unreachable:timeout", "timeout_expired", "timeout_error")):
+        base = tmp_path / str(i)
+        agent = f"touch {base}/home/state/monitor/judged-{ROW}"
+        env = dict(_monitor(base, agent=agent), FAKE_FINISH=finish)
+        task = _ended(env)
+        for _ in range(6):
+            _run(env)
+        assert task.exists() and _lines(base / "pages") == [], finish
+        assert len(_lines(base / "agents")) == 1, finish  # judged once; a timed-out finish is never the agent's
+        assert not (Path(env["HOME"]) / "state" / "monitor" / f"tries-{ROW}").exists()
+        finishes = [c for c in _lines(base / "jobs") if "seat_job" in c]
+        assert len(finishes) == 5 and all("--finish-from" in c for c in finishes)
 
 
 def test_the_agents_limit_is_held_to_what_its_rows_have_left(tmp_path: Path) -> None:
@@ -399,7 +416,8 @@ def test_the_agents_limit_is_held_to_what_its_rows_have_left(tmp_path: Path) -> 
     home = Path(env["HOME"])
     for row, cap in ((spent, "0.25"), (other, "3.00")):
         (home / "inbox" / f"monitor-20261215T000000-{row}.md").write_text("task\n")
-        (home / "workrunner" / row).mkdir(parents=True)
+        _ran(home, row)
+        (home / "workrunner" / row).mkdir(parents=True, exist_ok=True)
         (home / "workrunner" / row / "cap_usd").write_text(f"{cap}\n")
     _run(env)
     (args,) = _lines(tmp_path / "agents")
@@ -547,6 +565,7 @@ def test_neither_agent_can_stage_file_send_or_reach_the_seat(tmp_path: Path) -> 
     assert not any(fnmatch.fnmatchcase(reread, r[len("Bash(") : -1]) for r in monitor if r.startswith("Bash("))
     env = _monitor(tmp_path)
     (Path(env["HOME"]) / "inbox" / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
+    _ran(Path(env["HOME"]))
     _run(env)
     args = _lines(tmp_path / "agents")[-1].split()
     assert args[args.index("--settings") + 1] == str(
@@ -651,7 +670,6 @@ def test_a_worker_that_spends_its_whole_budget_still_leaves_the_agent_its_reserv
     env = _monitor(tmp_path, agent=agent)
     _ended(env)
     runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
-    runs.mkdir(parents=True)
     (Path(env["HOME"]) / "workrunner" / ROW / "cap_usd").write_text("10.00\n")
     (runs / "worker-1.given").write_text("6.40\n")
     (runs / "worker-1.json").write_text('{"total_cost_usd": 6.40}\n')  # all of it: $10 less $2 to judge, $1.60 to read
@@ -660,3 +678,82 @@ def test_a_worker_that_spends_its_whole_budget_still_leaves_the_agent_its_reserv
     (args,) = _lines(tmp_path / "agents")
     assert "monitor agent" in args and "--max-budget-usd 2.00 " in args
     assert not [p for p in _lines(tmp_path / "pages") if "cap_used" in p]
+
+
+def test_the_refresh_starts_a_worker_only_on_a_count(tmp_path: Path) -> None:
+    """A row answered another way, or back with SMD, is its own ending; any other answer is the seat out of reach.
+    FALSIFIER: accept any REFRESHED line and a worker starts on a row the seat refused."""
+    for i, (answer, got) in enumerate(
+        (
+            (f"REFRESHED {ROW} 3", None),
+            (f"REFRESHED {ROW} row_already_delivered", "handover_row_already_delivered"),
+            (f"REFRESHED {ROW} row_not_the_workspaces", "handover_row_not_the_workspaces"),
+            (f"REFRESHED {ROW} row_lookup_error", "seat_unreachable"),
+            (f"REFRESHED {ROW} ", "seat_unreachable"),
+        )
+    ):
+        base = tmp_path / str(i)
+        env = dict(_monitor(base), FAKE_REFRESH=answer)
+        said = _start_worker(env, _worker_row(env, "20.00")).strip()
+        if got is None:
+            assert said.startswith(f"WORKER {ROW} ") and len(_lines(base / "agents")) == 1
+        else:
+            assert said == f"WORKER {ROW} {got}" and _lines(base / "agents") == [], answer
+
+
+def test_a_refresh_the_seat_refuses_closes_the_row(tmp_path: Path) -> None:
+    """FALSIFIER: read row_already_delivered as the seat out of reach and the row is tried every tick for ever."""
+    for code in ("row_already_delivered", "row_not_the_workspaces"):
+        base = tmp_path / code
+        env = dict(_monitor(base), OPS_WORKER=str(BIN / "ops-monitor-worker"), FAKE_REFRESH=f"REFRESHED {ROW} {code}")
+        _new_prepared_request(env, "20.00", "0")
+        _run(env)
+        assert _lines(base / "agents") == [] and _lines(base / "pages") == []
+        assert [n for n in _closed(env) if n.startswith("closed-monitor-") and n.endswith(f"-{ROW}.md")] != []
+        assert not [n for n in _closed(env) if n.startswith(("monitor-", "task-monitor-"))]
+
+
+def test_a_request_with_no_prepared_matter_is_prepared_again_never_the_agents(tmp_path: Path) -> None:
+    """FALSIFIER: leave a row with no READY to the agent and it is called, and paid, on every tick."""
+    env = _monitor(tmp_path, agent="true")
+    home = Path(env["HOME"])
+    (home / "inbox" / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
+    (home / "workrunner" / ROW).mkdir(parents=True)
+    (home / "workrunner" / ROW / "cap_usd").write_text("20.00\n")
+    for _ in range(4):
+        env["FAKE_PREPARE"] = "failed"  # prepare never readies it
+        _run(env)
+        _prepared(env)
+    assert _lines(tmp_path / "agents") == []
+    assert len([c for c in _lines(tmp_path / "py") if "prepare_matter" in c]) == 1
+    (page,) = _lines(tmp_path / "pages")
+    assert "setup_fault" in page
+
+
+def test_a_worker_start_refused_not_prepared_goes_to_re_prepare(tmp_path: Path) -> None:
+    """FALSIFIER: page not_prepared as a setup refusal, or hand it to the agent, and the matter is never read again."""
+    env = dict(_monitor(tmp_path), FAKE_WORKER=f"WORKER {ROW} not_prepared")
+    _new_prepared_request(env, "20.00", "0")
+    for _ in range(3):
+        _run(env)
+        _prepared(env)
+    assert _lines(tmp_path / "agents") == []
+    assert len([c for c in _lines(tmp_path / "py") if "prepare_matter" in c]) == 2
+    assert [p for p in _lines(tmp_path / "pages") if "setup_fault" in p] != []
+
+
+def test_a_re_prepare_still_running_next_tick_holds_the_row(tmp_path: Path) -> None:
+    """FALSIFIER: compare the pid file's start time with ps's padded one and a running prepare reads as ended with
+    no answer, a setup_fault, on the very next tick."""
+    env = _monitor(tmp_path)
+    fake = tmp_path / "bin" / "python"
+    fake.write_text(fake.read_text().replace('echo "${FAKE_PREPARE:-ready}"', "sleep 2; echo ready"))
+    home = Path(env["HOME"])
+    (home / "inbox" / f"monitor-20261215T000000-{ROW}.md").write_text("task\n")
+    (home / "workrunner" / ROW).mkdir(parents=True)
+    (home / "workrunner" / ROW / "cap_usd").write_text("20.00\n")
+    _run(env)
+    _run(env)  # the prepare is still running
+    assert _lines(tmp_path / "pages") == [] and _lines(tmp_path / "agents") == []
+    assert (home / "state" / "monitor" / f"preparing-{ROW}").exists()
+    _prepared(env)
