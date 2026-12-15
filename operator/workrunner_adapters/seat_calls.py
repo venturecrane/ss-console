@@ -89,7 +89,7 @@ from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
 from workrunner_adapters.seat_errors import probe_env, reached_nothing, run_call, seat_command
 from workrunner_adapters.seat_errors import workspace_mark
-from workrunner_adapters.seat_errors import shown_name, why_not_read
+from workrunner_adapters.seat_errors import log_progress, shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
@@ -275,10 +275,21 @@ class RealSeat(
         """One command as root on the seat, from an empty environment, as the hand-work runbooks run it,
         under the seat's own bound (seat_errors ``seat_command``): a command that runs past it is stopped on
         the seat, never left running there after the workspace gives up."""
+
+        def run(*args: Any, **kw: Any) -> subprocess.CompletedProcess[Any]:
+            # Each try's progress lines are logged, on an answer, a bound stop and a local wait alike (#4645).
+            try:
+                done = subprocess.run(*args, **kw)  # noqa: S603 - argv is fly and a fixed, quoted command line
+            except subprocess.TimeoutExpired as exc:
+                log_progress(self.log, exc.stderr)
+                raise
+            log_progress(self.log, done.stderr)
+            return done
+
         return run_call(
             ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, TIMEOUT_S, self.mark)],
             TIMEOUT_S,
-            run=subprocess.run,
+            run=run,
             sleep=time.sleep,
             clock=time.monotonic,
             input=stdin,
