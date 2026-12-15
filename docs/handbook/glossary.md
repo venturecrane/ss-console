@@ -4,7 +4,7 @@ section: running
 order: 25
 owner: captain
 review_every: 30
-last_reviewed: "2026-11-10"
+last_reviewed: "2026-12-15"
 summary: The venture's vocabulary, defined for a newcomer with zero context
 sources:
   - label: CLAUDE.md (project instructions)
@@ -73,7 +73,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **healthchecks.io.** An outside service that expects a regular "still running" signal from each of SMD's watchers (the 2-minute alerter, the triage agent, each ops workspace) and emails when one goes silent. It is what makes an empty inbox trustworthy ([The Administrator's Week](/admin/playbook/administrators-week)).
 
-**triage agent.** The AI agent that runs every hour on `smd-ops`, investigates each new work-health item with read-only tools, and emails team@ one report: what it handled, what needs you, and fixes for the Captain to approve. It may not change code, restart anything or message a client (`operator/ops-machine/TRIAGE.md`; [Work Health](/admin/playbook/work-health)).
+**triage agent.** The AI agent that runs every hour on `smd-ops`, investigates each new work-health item with read-only tools, and emails team@ only when something needs a person's decision. What it handled stays on `smd-ops`, and the fixes it proposes wait in `~/state/fixes/` for the next agent session, with no approval asked. It may not change code, restart anything or message a client (`operator/ops-machine/TRIAGE.md`; [Work Health](/admin/playbook/work-health)).
 
 **work health.** The hourly check of the work on every live seat: unanswered requests, stuck or held jobs, missed scheduled runs, dead sign-ins ([Work Health](/admin/playbook/work-health)).
 
@@ -81,7 +81,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **ops workspace.** A client's own locked-down machine in the cloud (`ops-<slug>`), the only place that client's documents are opened and worked on; never a laptop ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
-**smd-ops.** SMD's own operations machine. It runs the hourly triage agent and keeps archived agent transcripts for 30 days; it holds no client documents ([Client Ops Workspaces](/admin/playbook/ops-machine)).
+**smd-ops.** SMD's own operations machine. It runs the hourly triage agent, starts the work runner on a client's workspace every ten minutes when a job is waiting, and keeps archived agent transcripts for 30 days; it holds no client documents ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
 **break-glass.** Doing something the normal rules forbid because a client is waiting and the normal path is down, such as opening client documents on a laptop when the workspace is broken. It must name a reason, and it is recorded ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
@@ -91,7 +91,17 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **SHORTFALL.** The older name of the team@ email about a **shortfall** (below). Since 2026-11-02 it reads `[SMD Ops] <seat>: a reply did not go out` or `a limit stopped the work`, and other shortfalls go to the triage agent without an email.
 
-**lane.** A kind of job a seat runs in the background, such as a medical chronology, a demand letter, or drafting one class of document (`docs/runbooks/operator/lane-proof.md`).
+**lane.** A kind of job the Operator runs in the background, such as a medical chronology, a demand letter, or drafting one class of document. The lanes are declared once in `operator/contracts/job-lanes.yaml`, and which kinds are proven on a seat is in its `lane-proofs.yaml` (`docs/runbooks/operator/lane-proof.md`).
+
+**work runner (job runner).** The code that does a firm's document jobs in that firm's own ops workspace, from reading the matter to filing the document, with nobody at SMD involved. It takes only the kinds listed for that workspace in `operator/ops-machine/workspaces.json` ([Client Ops Workspaces](/admin/playbook/ops-machine)).
+
+**hand work.** Work on a client's request done by a person's Claude session in the client's ops workspace, because no job could finish it. It is a stopgap and a defect to close, never the normal way a request ends (CLAUDE.md).
+
+**hand-over.** A request the Operator could not finish by itself, passed to the firm's ops workspace to be done as a whole. Until the hand-over's own check is proven, its result is held for a person to read before anything is filed or sent ([Client Ops Workspaces](/admin/playbook/ops-machine)).
+
+**Document Library.** The folder of a firm's own forms, bases and finished examples, kept in its own matter system. Every document the Operator makes starts from it, in the firm's own format and voice (CLAUDE.md).
+
+**READY.** The word for a feature that is truly done: built and merged, rehearsed at no cost on real saved inputs, running on the seat, with every gate open for the client's request, and watched by the hourly triage. Merged or tested alone is not READY (CLAUDE.md, "Done means the client can do it").
 
 **NEW KIND OF ASK / proof run.** When a client asks for a job its seat has never done, the seat holds the job and emails team@ "NEW KIND OF ASK". An agent then does a proof run: the whole job on the client's real matter with nothing filed or sent, so you can read the result and accept it or say no before it runs for real (`docs/runbooks/operator/lane-proof.md`).
 
@@ -127,7 +137,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **private companion.** The `admin/` pages in the private engagements repository that hold what cannot be public: accounts, recovery contacts, vendor bills, and each client's commercial detail ([Handoff Companion](/admin/playbook/handoff-companion)).
 
-**Max login.** The Captain's personal Claude subscription login. Agents, `smd-ops` and every ops workspace run Claude on it today, which is one of the single-person dependencies on [Continuity](/admin/playbook/continuity). He has two subscriptions (accounts A and B); the ops machines can run on either through a long-lived token per account and move a session to the other account when one reaches its usage limit ([Client Ops Workspaces](/admin/playbook/ops-machine)).
+**Max login.** The Captain's personal Claude subscription login. Agents, `smd-ops` and hand work on an ops workspace run Claude on it today, which is one of the single-person dependencies on [Continuity](/admin/playbook/continuity); everything code starts on a client's workspace runs on that client's own Anthropic key instead. He has three subscriptions (accounts A, B and C); the ops machines run on them through a long-lived token per account and move a session to the next account when one reaches its usage limit ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
 ## The Operator and its architecture
 
@@ -161,7 +171,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **heartbeat.** The status report each seat posts to `POST /api/internal/heartbeat` about every 60 seconds. The console upserts it into `fleet_status`, and the `ss-fleet-alerts` pager pages when it goes stale (ADR 0023; `src/pages/api/internal/heartbeat.ts`).
 
-**request card.** A one-line record the seat posts for every request a person sends it (`replied`, `no_reply`, or `job_done`), which the console emails to SMD ops, so an unanswered request does not look like a quiet day (migration 0122). A `job_done` card may name the request kind (`document-drafter.discovery_response`); the console stores it in `lane_key`, never in the email.
+**request card.** A one-line record the seat posts for every request a person sends it (`replied`, `no_reply`, `job_done`, `lane_unproven` for a kind not yet proven on the seat, or `held_reply` when the requester writes again on a held job), which the console emails to SMD ops, so an unanswered request does not look like a quiet day (migrations 0122, 0125, 0136). A `job_done` card may name the request kind (`document-drafter.discovery_response`); the console stores it in `lane_key`, never in the email.
 
 **shortfall.** A time the Operator could not give a person what they asked: refused, hit a limit, failed, or did only part of it. The seat reports shortfalls on its heartbeat and SMD is paged (migration 0120).
 
