@@ -159,6 +159,18 @@ def test_filed_work_whose_reply_did_not_go_reopens_to_smd_and_pages(db, switched
     assert _row(path, sent)["closed_why"] == "handover_delivered"
 
 
+def test_a_reply_whose_outcome_is_unknown_pages_to_check_the_mailbox_before_answering(db, switched) -> None:
+    """A send read as failed (a timeout) may have gone out after all: the reopened row's page says the outcome is
+    unknown and to check the mailbox before answering, so it never prompts a second answer."""
+    path, append, pages = db
+    switched("change_to_filed")
+    owed = _open(path, append)
+    assert handover_return.deliver(path, append, owed, "revision", FILED, [])["delivered"] is True
+    assert handover.end_could_not(path, append, owed, "reply_outcome_unknown") is True
+    assert _row(path, owed)["closed_at"] is None
+    assert "outcome unknown, check the mailbox before answering" in json.dumps(pages[-1])
+
+
 def test_a_delivery_is_recorded_once_and_closes_the_row(db, switched) -> None:
     """FALSIFIER: drop the closed_at check and a second delivery records twice."""
     path, append, pages = db

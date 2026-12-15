@@ -61,8 +61,6 @@ from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.seat_job import _drive, ending
 from workspace_broker.handover import WORKSPACE_COULD_NOT
 
-#: Each thread message by its Graph id, beside thread.txt: what a delivery covers is read from it (:func:`covers`).
-THREAD_IDS = "thread.json"
 GENERAL_KINDS = Path(__file__).resolve().parents[1] / "packs" / "general" / "kinds"
 KIND = "as_asked"
 #: The seat's could-not codes a sitting may end a row with: imported from their one home
@@ -101,10 +99,9 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, delivered: dict[s
         return {"folders": folders, "ok": True, "delivered": delivered}
     for key in ("request", "matter_files", "firm_base", "examples"):
         folders[key].mkdir(parents=True, exist_ok=True)
-    request, thread, ids = read_request(seat, row)
+    request, thread = read_request(seat, row)
     write_whole(folders["request"] / "request.txt", request + "\n")
     write_whole(folders["request"] / "thread.txt", thread + "\n")
-    write_whole(folders["request"] / THREAD_IDS, json.dumps(ids))
     pulled = seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
     klass = str(row.get("document_class") or "")
     library = {"ok": True}
@@ -124,20 +121,16 @@ def _message(m: dict[str, Any]) -> str:
     return f"{head}\n\n{str(m.get('text') or '').strip()}"
 
 
-def read_request(seat: SeatCall, row: dict[str, Any]) -> tuple[str, str, list[dict[str, Any]]]:
-    """(the request email, its thread up to the claim, each thread message by its Graph id with its words), read
-    by id from the Operator's mailbox on the seat (seat_handover ``handover_mail``); text kept in this job's home
-    only. When the mailbox cannot give it, the words the seat recorded with the row (a refused drafting
-    request's envelope), and no thread."""
+def read_request(seat: SeatCall, row: dict[str, Any]) -> tuple[str, str]:
+    """(the request email, its thread up to the claim), read by id from the Operator's mailbox on the seat
+    (seat_handover ``handover_mail``); text kept in this job's home only. When the mailbox cannot give it,
+    the words the seat recorded with the row (a refused drafting request's envelope), and no thread."""
     got = seat("handover_mail", {"owed_id": str(row["id"])})
     if got.get("ok") and isinstance(got.get("request"), dict):
         thread = [m for m in got.get("thread") or [] if isinstance(m, dict)]
-        own = str(got["request"].get("graph_message_id") or "")
-        ids = [{"graph_message_id": str(m.get("graph_message_id") or ""), "text": str(m.get("text") or ""),
-                "request": str(m.get("graph_message_id") or "") == own} for m in thread]  # fmt: skip
-        return _message(got["request"]), "\n\n---\n\n".join(_message(m) for m in thread), ids
+        return _message(got["request"]), "\n\n---\n\n".join(_message(m) for m in thread)
     env = row.get("envelope") or {}
-    return str(env.get("request_text") or "").strip(), "", []
+    return str(env.get("request_text") or "").strip(), ""
 
 
 def within_caps(cap_usd: float, limits: Any) -> float:
@@ -252,7 +245,7 @@ def deliver(seat: SeatCall, home: Path, owed_id: str) -> str:
     files += [f for f in _listed(home) if str(f.get("file_id")) not in seen]
     if form != "answer":
         form = "revision" if files and all(f.get("revises") for f in files) else "new_document"
-    record = {"owed_id": owed_id, "form": form, "files": files, "answer": answer, "covers": covers(home)}
+    record = {"owed_id": owed_id, "form": form, "files": files, "answer": answer}
     spent = spent_cents(home)
     if spent is not None:
         record["cents"] = spent
@@ -260,9 +253,11 @@ def deliver(seat: SeatCall, home: Path, owed_id: str) -> str:
     if not got.get("ok"):
         return f"deliver_{got.get('error') or 'refused'}"
     if got.get("reply") not in REPLY_WENT:
-        # Filed and recorded, but the firm was not told (a refused or failed send, "unknown"): never "delivered".
-        # The seat reopens the row to SMD and pages (``handover.end_could_not``, ``reply_not_sent``).
-        return could_not(seat, home, owed_id, "reply_not_sent", f"reply {got.get('reply')}")
+        # Filed and recorded, but the firm was not told, or it cannot be told whether it was: never "delivered".
+        # The seat reopens the row to SMD and pages (``handover.end_could_not``). A refusal or a reply not owed
+        # sent nothing; any other outcome (a send that failed or timed out) may yet have gone, and says so.
+        code = "reply_not_sent" if got.get("reply") in REPLY_REFUSED else "reply_outcome_unknown"
+        return could_not(seat, home, owed_id, code, f"reply {got.get('reply')}")
     write_whole(home / "delivered.json", json.dumps({"owed_id": owed_id, "at": time.time(), "reply": got.get("reply")}))
     return "already_delivered" if got.get("already") else "delivered"
 
@@ -270,27 +265,9 @@ def deliver(seat: SeatCall, home: Path, owed_id: str) -> str:
 #: The outcomes of the seat's one reply (``job_note_send``) that mean the firm was told: sent now, or this reply
 #: key's own reply already sent. Anything else (refused, failed, not owed, unknown) is not a delivery.
 REPLY_WENT = ("sent", "already_sent")
-
-
-def covers(home: Path) -> list[str]:
-    """The other emails of the thread this delivery answers too: each one a need of the delivered manifest quotes
-    from that email's own words and not from the request's (``request/thread.json``, by Graph id). Only these are
-    closed as covered on the seat; any other request in the thread stays open and runs next."""
-    from packs.general.handover.words import quote_in
-
-    request_dir = home / "inputs" / "request"
-    try:
-        request = (request_dir / "request.txt").read_text(encoding="utf-8")
-        thread = json.loads((request_dir / THREAD_IDS).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    needs = [n for d in _step_result(home, "code_check").get("documents") or [] for n in d.get("needs") or []]
-    return [
-        str(m["graph_message_id"])
-        for m in thread
-        if isinstance(m, dict) and m.get("graph_message_id") and not m.get("request")
-        and any(quote_in(str(m.get("text") or ""), n) and not quote_in(request, n) for n in needs)
-    ]  # fmt: skip
+#: The outcomes that sent nothing: the binding refused it, or no reply was owed. Every other outcome not in
+#: :data:`REPLY_WENT` (a failed send, a timeout read as unknown) may have gone out after all.
+REPLY_REFUSED = ("refused", "not_owed")
 
 
 def run_job(

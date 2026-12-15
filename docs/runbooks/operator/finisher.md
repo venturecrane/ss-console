@@ -365,14 +365,17 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   agents return one list of everything the request needs, each entry new, already filed (an id) or a new
   version of a document filed for this request, and an answer beside them when the email also asks a
   question; code makes one document of entries with the same bytes, refuses a list that names an id not on
-  the matter, a need not in the thread's words, whole new bytes over a document delivered before the request
+  the matter, a need not in the row's own email, whole new bytes over a document delivered before the request
   (it changes only through proven changes), or leaves out a document this request filed
   (`packs/general/handover/manifest.py`, in the work step and again on the bytes to be filed;
   `could_not:manifest_refused` after one re-ask), files only what is not already there at that sha, and the
-  seat sends one reply naming every document. Whether the list covers the whole request is the second
-  reader's, shown the request and every entry (`left_undone`), never code's. A reply that does not go (refused,
-  failed) is never a delivery: the row reopens to SMD and pages (`could_not:reply_not_sent`). Another email of
-  the thread is closed as covered only when a need quotes that email's own words; any other runs next. A filing of the stopped job with no file id (cut short, or a
+  seat sends one reply naming every document. Whether the list covers the whole request, and whether a change
+  to an earlier document changes only what was asked, are the second reader's, shown the request, every entry
+  and the thread's earlier deliveries (`left_undone`, `not_what_was_asked`), never code's. A reply that does not
+  go is never a delivery: the one row reopens to SMD and pages (`could_not:reply_not_sent` when refused;
+  `could_not:reply_outcome_unknown` when a send failed or timed out and may yet have gone, whose page says to
+  check the mailbox before answering). One email, one row, one hand-over: no delivery closes another row. A
+  filing of the stopped job with no file id (cut short, or a
   record that cannot be read) ends the hand-over before any spend; a job that filed and replied ends
   `could_not:already_answered` with nothing filed or sent; a job delivered, stopped, discarded or declined on the
   seat is not handed over whatever the claim said; an ending the claim retries is retried first
@@ -389,8 +392,8 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 - The row carries its request email's Graph id and its thread's conversation id (ids only), filled by the
   seat's sweep from the Operator's mailbox (`workspace_broker/handover_mail.py`). The workspace reads the
   request and the thread by those ids, up to its claim, into the job's home only. A later email in the
-  same thread before the claim is covered by the row's delivery; after the claim its own row waits until
-  the one ahead has ended. A row whose thread is not resolved yet is not offered.
+  same thread has its own row, which waits until the one ahead has ended and then runs; a document the one
+  ahead already filed for it is already on the matter at its sha and is named, never filed again. A row whose thread is not resolved yet is not offered.
 - The claim's kind is `as_asked`, the general kind (`operator/packs/general/kinds/as_asked`), carried by
   `workrunner_adapters/handover_job.py` under the kind's own wall (`[limits] wall_s`, one hour). It waits
   while any recipe document job on the workspace is live, retrying or waiting on a usage limit (the

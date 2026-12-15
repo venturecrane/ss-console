@@ -47,7 +47,7 @@ SENTINEL = "@@SEAT@@"
 
 
 def _deliver(request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any]) -> dict[str, Any]:
-    keys = ("owed_id", "form", "files", "answer", "cents", "covers")
+    keys = ("owed_id", "form", "files", "answer", "cents")
     got = request({"action": "handover_deliver", **{k: args.get(k) for k in keys}})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}
