@@ -145,7 +145,7 @@ switch): provisioning/lifecycle and cost. Each domain maps to real surfaces:
 | Memory & agent-skills    | review / dismiss / enable observations + agent-authored skills                                                   | Yes                                                         | [memory-ingestion.md](../../specs/operator/memory-ingestion.md)                                                                                    |
 | People & access          | users, roles, PTO, voice profiles                                                                                | Yes                                                         | [dashboard-roles.md](../../specs/operator/dashboard-roles.md)                                                                                      |
 | Compliance & audit       | evidence packets, retention posture (read), holds                                                                | Yes (read always on)                                        | [compliance-evidence-packet.md](../../specs/operator/compliance-evidence-packet.md), [audit-retention.md](../../specs/operator/audit-retention.md) |
-| Observability & health   | heartbeat, connector health, sticky-stop state                                                                   | Read for all; limited actions (ack, pause) gated by Layer 2 | [sticky-stop.md](../../specs/operator/sticky-stop.md), [connector-smoke-tests.md](../../specs/operator/connector-smoke-tests.md)                   |
+| Observability & health   | heartbeat, connector health, sticky-stop state                                                                   | Read for all; limited actions (ack, pause) gated by Layer 2 | [sticky-stop.md](../../specs/operator/sticky-stop.md), [connector-smoke-tests.md](../../archive/specs/connector-smoke-tests.md)                    |
 
 ### 4.3 How the posture manifests
 
@@ -311,7 +311,7 @@ it doesn't, these govern:
 **Legacy portal/UX artifacts — do not adopt (clean slate, §1):**
 
 - The "**Pattern A / autonomous sends BANNED / no `send` method**" framing in
-  [capability-contracts.md](../../specs/operator/capability-contracts.md), [audit-emit-points.md](../../specs/operator/audit-emit-points.md),
+  [capability-contracts.md](../../archive/specs/capability-contracts.md), [audit-emit-points.md](../../specs/operator/audit-emit-points.md),
   and the specs [index.md](../../specs/operator/index.md) is a **dead default** superseded by
   [ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md). We do not design to it. The portals treat draft-review
   as **one authored mode among many** (a surface that exists only when a skill is authored to draft) and fully support

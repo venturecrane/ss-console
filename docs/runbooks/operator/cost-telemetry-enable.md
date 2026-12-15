@@ -1,6 +1,6 @@
 # Enable the cost telemetry pipeline
 
-**Status:** active runbook. **Owner:** Operator platform. **Source:** ADR 0062 (Operator cost plane), issue [#1660](https://github.com/venturecrane/ss-console/issues/1660).
+**Status:** current, checked against the code 2026-12-15. **Owner:** Operator platform. **Source:** ADR 0062 (Operator cost plane), issue [#1660](https://github.com/venturecrane/ss-console/issues/1660).
 
 The `ss-cost-telemetry` worker ingests the Anthropic usage report nightly (02:00 UTC) into the central `cost_telemetry` table. Two Captain steps stand between the code and live per-seat data. Until step 1 is done the cron logs one error per night and exits cleanly (no crashloop). Until step 2 is done for a seat, that seat's usage lands under the reserved slug `_unmapped` and only the `_org` reconciliation row is authoritative.
 

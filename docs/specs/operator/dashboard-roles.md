@@ -1,115 +1,30 @@
-# Dashboard Multi-User Role Schema
+# Client portal roles
 
-**Spec for issue #788.** Three-role permission model: Principal, Operator, Compliance. Beta-1 blocker per UX, BA, PM, Target Customer ("Maria in the room"). Without this, paralegals can't edit memory without partner approval; compliance counsel can't see audit log without draft-approval rights.
+**Status:** current, checked against the code 2026-12-15.
 
-## Contract
+**Spec for issue #788.** A client's own people hold one or more of three roles on their Operator: `principal`, `staff` and `compliance`. `staff` replaced the first draft's `operator` so the role would not share the product's name. This page first held a tab-by-tab permission matrix for a dashboard (Today, Queue, Memory, Voice, blind tests) that was never built; the portal is a management console, not a work surface ([ADR 0052](../../adr/0052-operator-portal-management-console-not-data-surface.md)), and the role model was re-derived from [the client portal design](../../design/operator/02-client-portal.md) §2.
 
-### Roles
+## Where roles live
 
-| Role         | Persona                                                       | Auth                                            | Sessions                                       |
-| ------------ | ------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------- |
-| `principal`  | Partner/owner/founder. The buyer.                             | Clerk SSO via `portal.smd.services`             | 24h refresh                                    |
-| `operator`   | Paralegal/office manager/admin. Day-to-day user.              | Clerk SSO                                       | 24h refresh                                    |
-| `compliance` | Outside counsel / compliance officer. Read-only audit access. | Clerk SSO + per-customer "compliance" org claim | 1h refresh (shorter; per audit-window posture) |
+- **Grants:** the console D1 table `product_roles` (migration `0038_portal_clerk_subscriptions_substrate.sql`), one row per user, client, product and role. A principal grants and revokes roles on the Team page; the writes are `src/lib/portal/product-roles-mutations.ts`. A user may hold several roles; they add up.
+- **Checks:** every Operator portal page calls `resolveOperatorAccess` (`src/lib/portal/operator-access.ts`) with the roles it admits. A user without one of them is redirected. Sign-in is Clerk.
+- **`customer.yaml` `users[]`** lists the client's people with a role from the same vocabulary (`ACCEPTED_USER_ROLES` in `src/lib/operator/customer-yaml/types.ts`). The validator checks it, and the `mcp_connector` block may only grant access to an email listed there. It does not grant portal access; `product_roles` does.
 
-Roles are stored in `customer.yaml.users[]` per customer-yaml-schema.md. Clerk org claims map `users[].email → role`. Runtime resolves on every dashboard request.
+## What each role may do
 
-### Permission matrix
+| Role         | Who                                                | May operate (when SMD has switched the domain on for the client)  |
+| ------------ | -------------------------------------------------- | ----------------------------------------------------------------- |
+| `principal`  | the owner or partner; the buyer                    | every switchable domain, the team, connections and setup          |
+| `staff`      | the day-to-day people                              | `runtime` and `observability` (acting on routed work, ack, pause) |
+| `compliance` | outside counsel or a compliance officer; read-only | `compliance` (exporting the evidence packet)                      |
 
-| Capability                                                                   | principal | operator                                             | compliance           |
-| ---------------------------------------------------------------------------- | --------- | ---------------------------------------------------- | -------------------- |
-| **Today tab** view                                                           | yes       | yes                                                  | no                   |
-| **Queue tab** view                                                           | yes       | yes                                                  | no                   |
-| **Queue** approve/reject draft                                               | yes       | yes (limited; see below)                             | no                   |
-| **Memory tab** view                                                          | yes       | yes                                                  | no                   |
-| **Memory tab** add/edit memory rule                                          | yes       | yes (non-promoting only)                             | no                   |
-| **Memory tab** delete memory rule                                            | yes       | yes (requires principal confirmation for hard rules) | no                   |
-| **Audit tab** view                                                           | yes       | yes                                                  | yes (Audit tab only) |
-| **Audit tab** export compliance packet                                       | yes       | yes                                                  | yes                  |
-| **Persona tab** view                                                         | yes       | yes                                                  | no                   |
-| **Persona tab** edit signature/avatar/name                                   | yes       | no                                                   | no                   |
-| **Persona tab** edit voice samples                                           | yes       | yes                                                  | no                   |
-| **Skills tab** view                                                          | yes       | yes                                                  | no                   |
-| **Skills tab** enable/disable skill                                          | yes       | no                                                   | no                   |
-| **Skills tab** **promote trust ceiling** (draft_for_review → autonomous)     | yes       | no                                                   | no                   |
-| **Skills tab** **demote trust ceiling** (any → draft_for_review or disabled) | yes       | yes                                                  | no                   |
-| **Skills tab** configure skill scope/params                                  | yes       | yes                                                  | no                   |
-| **Voice tab** view                                                           | yes       | yes                                                  | no                   |
-| **Voice tab** edit voice rules                                               | yes       | yes                                                  | no                   |
-| **Voice tab** run blind-test                                                 | yes       | yes                                                  | no                   |
-| **Voice tab** mark blind-test passed (unlocks first external draft)          | yes       | no                                                   | no                   |
-| **Pause** all agent activity (sticky stop)                                   | yes       | yes                                                  | no                   |
-| **Resume** after pause                                                       | yes       | no                                                   | no                   |
+The matrix is `OPERABILITY` in `src/lib/portal/operator/client-rbac.ts`. It is one of three layers a client action passes: SMD's authority switch for the domain (`src/lib/operator/authority.ts`, the `authority:` block), this role check, and the Operator's own entitlements (ADR 0056). Read access is separate: every role can read every domain except cost (`canClientRead`). While a domain's switch is off, every role sees it read-only with a way to ask SMD.
 
-### Operator's "limited" draft approval
+Pages that admit only principals: OAuth connect and its callback, setup intake, and the API key page. The Compliance view and its audit record admit principals and compliance. The rest of the Operator pages admit all three roles.
 
-Operator may approve drafts on skills where the principal has pre-authorized that skill for operator approval. The pre-authorization itself requires principal action (Skills tab → "Operator may approve" toggle, per-skill). Default: principal-approval-only for every skill.
+## The dedicated Compliance view (#895)
 
-This addresses the BA OQ-004 question: a paralegal can run the agent's day-to-day inbox without partner involvement, but the partner stays in the loop on judgment-bearing skills (e.g. settlement-statement-prep) until they actively delegate.
+`/portal/products/operator/<instance>/compliance` groups the audit entry point, the firm's audit retention and the evidence packet for a compliance reviewer (`src/lib/portal/operator/compliance.ts`).
 
-### "Maria in the room" scenario
-
-A principal and a day-to-day delegate are onboarded together. Onboarding creates both users:
-
-- Partner = principal
-- Paralegal = operator
-
-In v1 the partner pre-authorizes `inbox-triage-and-draft` and `morning-digest` for operator approval. The paralegal runs the day-to-day. Partner reviews the morning digest, taps approvals from their phone. Compliance counsel (the firm's outside ethics lawyer) is added later — only when the firm requests an audit packet.
-
-## Failure modes
-
-- **Role not present in customer.yaml** → user is denied access at dashboard load; redirected to "request access" page that notifies the principal via escalation.failure_recipients
-- **Operator attempts trust promotion** → API returns 403 with body `{ error: "principal-only", required_role: "principal" }`; UI hides the button server-side (no client-side bypass)
-- **Compliance attempts to view Today/Queue/Memory** → 403 with body `{ error: "compliance-role-restricted-to-audit" }`
-- **Clerk session expires mid-action** → user lands on re-auth screen; their pending action persists in localStorage for ≤5 min and resumes on re-auth
-- **customer.yaml.users[] has duplicate email** → validator rejects at provision time per customer-yaml-schema.md
-
-## Verification
-
-1. **RBAC test suite** at `tests/operator/dashboard-rbac.test.ts` covers the full permission matrix: for every row × role combination, assert the API returns the documented response (200 / 403 / 404).
-2. **UI visibility tests** at `tests/operator/dashboard-ui-roles.test.ts` (Playwright) cover that compliance users see only the Audit tab in the nav, operators see all except Skills/Persona admin actions, principals see everything.
-3. **Audit log assertion**: every trust promotion / demotion / role-restricted action writes a `RBAC_EVENT` to `audit_log` per d1-schema.md (`action_type`, `actor`, `attempted_action`, `outcome`).
-4. **Clerk integration test**: validates org claim resolution → role mapping under three customer.yaml configurations (principal-only; principal+operator; principal+operator+compliance).
-
-## Dedicated Compliance dashboard view (#895)
-
-The `compliance` role grants direct access to the audit surface (per the matrix above) regardless of any opt-in. Separately, customers may opt in to a **dedicated Compliance dashboard view** at `/portal/products/operator/compliance` that groups the audit-log entry point, the read-only retention posture, and the evidence packet entry into a single landing for the compliance reviewer.
-
-### Opt-in: `customer.yaml.compliance_enabled`
-
-Top-level optional boolean. Defaults to `false`.
-
-- **`compliance_enabled: false`** (the default). The dedicated Compliance view does NOT render. Sub-50-attorney PI firms typically don't retain ethics counsel; the principal wears the compliance hat and works from the existing Audit surface. RBAC on the audit surface is unchanged — compliance-role users who exist in `users[]` can still hit `/portal/products/operator/audit` directly.
-
-- **`compliance_enabled: true`**. The dedicated Compliance view renders for compliance and principal roles. The view is the separation-of-duties landing the compliance reviewer uses; the principal sees it as a read-only summary.
-
-Wiring this as an explicit boolean (not auto-derived from "does any user have `role: compliance`") preserves the explicit-config posture: separation of duties is a deliberate firm decision, not a side effect of seat provisioning.
-
-### Visibility matrix for the dedicated Compliance view
-
-| Capability                                                   | principal                                                | operator         | compliance                   |
-| ------------------------------------------------------------ | -------------------------------------------------------- | ---------------- | ---------------------------- |
-| Compliance card on Operator landing                          | yes if `compliance_enabled`                              | no               | yes (always)                 |
-| Compliance dashboard renders enabled view                    | yes if `compliance_enabled`                              | n/a (redirected) | yes if `compliance_enabled`  |
-| Compliance dashboard renders "not enabled" empty state       | n/a (no card surfaced)                                   | n/a (redirected) | yes if `!compliance_enabled` |
-| Audit log entry from Compliance dashboard                    | yes                                                      | n/a              | yes                          |
-| Retention posture (read-only)                                | yes                                                      | n/a              | yes                          |
-| Evidence packet entry (today: instructions only; #878 wires) | yes                                                      | n/a              | yes                          |
-| Retention mutation                                           | yes (via principal-only Settings + customer.yaml git PR) | no               | no                           |
-
-When `compliance_enabled: false` and the caller has the compliance role, the dashboard view renders an honest empty state pointing the user to the audit log surface directly. This is the standard empty-state pattern (`docs/style/empty-state-pattern.md`): no fabricated controls, no "coming soon" copy.
-
-### Why retention is read-only here
-
-Audit retention is `customer.yaml.memory.retention.audit_log_days`, governed by the override-up-only enforcement in `audit-retention.md`. Mutating customer.yaml requires a git PR; the principal-only Settings surface is the in-portal write path. The Compliance dashboard intentionally shows the current state without offering mutation so a compliance reviewer can confirm the firm's posture without needing principal credentials or coordinating a config-repo PR for every read.
-
-## Implementation notes
-
-- New file: `src/lib/operator/rbac.ts` — declares the permission matrix as a typed const; exports `can(user, capability) → boolean` helper.
-- Dashboard middleware at `src/middleware.ts` extends existing role check to load `customer.yaml.users[]` for the requested customer (or denies).
-- Tab visibility configured in `src/components/operator/Dashboard.tsx` from `rbac.visibleTabs(role)`.
-- Clerk org setup: each Operator customer maps to one Clerk org; user roles are Clerk org roles (`principal`, `operator`, `compliance`). The dashboard reads `user.publicMetadata.role` from the active org.
-- `customer.yaml.users[]` schema lives in customer-yaml-schema.md.
-- Audit-log RBAC event shape defined in d1-schema.md.
-
-Removes the §19 open decision: "Multi-user role model in dashboard (principal-only vs principal+operator+compliance multi-role): demoed as principal-only; multi-role in beta-1. Role schema not yet specified." → Replaced by this spec. Multi-role available from v1.
+- **Opt-in: `customer.yaml` `compliance_enabled`** (top-level boolean, default false), read from the D1 projection. When false, the view shows an empty state that points to the activity log, which all three roles can open (`/portal/products/operator/<instance>/activity`). The flag is explicit rather than derived from "someone holds the compliance role", so separation of duties is a decision the firm makes.
+- **Retention is read-only here.** It shows `memory.retention.audit_log_days` against the vertical's default (`VERTICAL_AUDIT_LOG_DAYS_DEFAULTS`), and the default when no override has projected. Changing it is a `customer.yaml` pull request ([audit-retention.md](audit-retention.md)).

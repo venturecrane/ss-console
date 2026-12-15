@@ -32,7 +32,7 @@ The "why" canon. Numbered ADRs (`0001` through `0093`, 91 files, with gaps) capt
 
 Formal specs, each the implementation contract for a build issue. Two subtrees:
 
-- **`specs/operator/`** - the Operator platform specs (35 files including `index.md`). Examples: `customer-yaml-schema.md`, `capability-contracts.md`, `d1-schema.md` (the per-customer D1 that was never built; historical), `audit-emit-points.md`, `safety-invariants.md`, `inbound-trust-boundary.md`, `voice-ingestion.md`, `decommission-customer.md`, `vertical-manifest-schema.md`. `index.md` maps each spec to its P0/P1 issue.
+- **`specs/operator/`** - the Operator platform specs (34 files including `index.md`). Examples: `customer-yaml-schema.md`, `d1-schema.md` (the seat audit log; the per-customer D1 was never built), `audit-emit-points.md`, `safety-invariants.md`, `inbound-trust-boundary.md`, `voice-ingestion.md`, `decommission-customer.md`, `vertical-manifest-schema.md`. `index.md` maps each spec to its P0/P1 issue.
 - **`specs/verticals/`** - one spec per industry vertical pack: `law-firm.md`, `marketing-agency.md`, `insurance.md`, `accounting.md`, `dental.md`, `home-services.md`, `med-spa.md`, `mortgage.md`, `property-management.md`, `ria.md`, `title.md`, `veterinary.md`, plus `_template.md`.
 
 ### `docs/collateral/` - Sales and marketing collateral
