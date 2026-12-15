@@ -165,6 +165,10 @@ updates:
     open-pull-requests-limit: 5
     ignore:
       - dependency-name: pydantic-core
+      # pydantic pins its core exactly, so moving it here without the core can
+      # never install: the weekly group (#4533, 41 packages) failed on that
+      # alone. Both move together when compile.sh re-resolves.
+      - dependency-name: pydantic
     groups:
       pip-minor-patch:
         update-types:
