@@ -1,5 +1,7 @@
 # Connector Smoke-Test Framework
 
+> **Archived 2026-12-15.** The adapters, probe harness and smoke script this described were deleted or never existed (2026-06-12). Current: the connector conformance suite `operator/connectors/_sdk/operator_connector_sdk/conformance.py`, run by each connector package's tests.
+
 > **SUPERSEDED (2026-06-12, Captain decision).** The filevine / no_pm /
 > lawpay adapter packages this harness covered were deleted (ADR 0020 went
 > MCP-first; the adapters had zero runtime wiring, and

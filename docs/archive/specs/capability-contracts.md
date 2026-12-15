@@ -1,5 +1,7 @@
 # Capability Interface Contracts
 
+> **Archived 2026-12-15.** The TypeScript capability interfaces and adapters this specified were removed on 2026-09-10 (#2732); connectors are MCP servers and only the capability names remain. Current: `src/lib/operator/capabilities/types.ts`, [ADR 0053](../../adr/0053-author-built-mcp-connectors-per-customer-installed.md), and send rules in [ADR 0056](../../adr/0056-persona-exposure-skill-initiation-entitlements.md).
+
 **Spec for issue #791.** TypeScript signatures for all 11 capability interfaces. Adapters bind to these interfaces; skills call interface methods without knowing the concrete adapter. Phase-1-minimum coverage; verticals may extend per-interface.
 
 ## Source
