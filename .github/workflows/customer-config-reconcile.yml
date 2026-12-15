@@ -323,7 +323,7 @@ jobs:
       # Exit 2 covers REFUSED as well as drift, so a refused seat must not keep
       # every old drift alert open: this reads the report's own counts. A report
       # that checked no seat matches neither line and closes nothing.
-      - name: Close earlier drift alerts when every seat matches
+      - name: Close earlier alerts when every seat matches
         if: github.event_name != 'pull_request' && (steps.reconcile.outputs.status == '0' || steps.reconcile.outputs.status == '2')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -333,4 +333,8 @@ jobs:
             && grep -qE '^drifted: +0$' reconcile-r2.txt \
             && grep -qE '^spec findings: +0$' reconcile-r2.txt; then
             bash scripts/close-cleared-alerts.sh "R2 seat config drift"
+          fi
+          if grep -qE '^seats checked: +[1-9]' reconcile-r2.txt \
+            && grep -qE '^refused \(image\): +0$' reconcile-r2.txt; then
+            bash scripts/close-cleared-alerts.sh "R2 seat config refused by the image guard"
           fi
