@@ -234,6 +234,25 @@ def named_set_types(text: str) -> set[str]:
     return set(set_names.filed(text))
 
 
+#: Words before a set's name that make it a reference to where something already is ("to match the SROG
+#: responses", "consistent with the RFP responses"), never a set to change (revise/coverage.py).
+_AS_REFERENCE = re.compile(
+    r"(?i)\b(?:match(?:es|ing)?|consistent\s+with|same\s+as|as\s+(?:in|with)|like|per|according\s+to|see|"
+    r"refer(?:s|ring)?\s+to|cited\s+in|identified\s+in|listed\s+in|referenced\s+in|in\s+line\s+with)"
+    r"(?:\s+(?:the|our|its|their|that|those|these))?\s*$"
+)
+
+
+def without_set_references(text: str) -> str:
+    """``text`` with each set name blanked that stands as a reference ("to match SROG 5"): what is left names
+    the sets the request is about changing."""
+    text = text or ""
+    for m in reversed(set_names.mentions(text)):
+        if _AS_REFERENCE.search(text[max(0, m.start - 40) : m.start]):
+            text = text[: m.start] + " " * (m.end - m.start) + text[m.end :]
+    return text
+
+
 def set_type_of(file: str, units: Units) -> str | None:
     """The set type a delivered document is, from its caption title and its file name; None when neither says."""
     title = ""
