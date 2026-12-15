@@ -49,6 +49,7 @@ REASSIGN_COUNTS = (
     "events_naming_from",
     "events_to_move",
     "events_moved",
+    "events_skipped",
     "events_not_moved",
     "events_outside_scope",
 )

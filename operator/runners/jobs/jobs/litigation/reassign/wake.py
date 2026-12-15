@@ -25,7 +25,7 @@ _EVENT_SCOPES = {
     "cases": "upcoming events on the moved cases",
     "all": "every upcoming event, on any case or none",
 }
-_EVENT_WHY = re.compile(r"another case|no case|repeating|no change on read-back")
+_EVENT_WHY = re.compile(r"another case|no case|case not moved|repeating|no change on read-back")
 
 
 def _names(raw: Any) -> list[str]:

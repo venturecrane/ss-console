@@ -44,7 +44,6 @@ def test_the_firms_own_sentence_parses_from_to_attorney_and_scope() -> None:
         "attorney_names": ["Lee"],
         "litigation_only": True,
         "statuses": ["Open", "Pending"],
-        "all_events": False,
     }
 
 
@@ -109,16 +108,22 @@ def test_a_shape_it_cannot_read_is_refused_never_guessed(text, why) -> None:
         ("Reassign Pat's files to Dana, including everything on her calendar.", True),
         ("Please move Pat's cases to Dana, with all calendar events on those cases.", False),
         ("Please move Pat's cases to Dana, calendar events included.", False),
+        ("Please move Pat's cases to Dana and every calendar event she is on.", True),
+        ("Please move Pat's cases to Dana, and her calendar events as well.", True),
+        ("Please move Pat's cases to Dana, all upcoming events on Lee's cases.", False),
+        ("Please move Pat's cases to Dana with all calendar events on her open cases.", False),
+        ("Please move Pat's cases to Dana, all of her events and tasks on these matters.", False),
     ],
 )
 def test_every_calendar_event_is_read_from_the_emails_own_words(text, every) -> None:
-    assert parse(text)["all_events"] is every
+    assert parse(text).get("all_events", False) is every
 
 
 def test_a_reassignment_queued_before_the_calendar_step_still_validates() -> None:
     from workspace_broker.litigation_reassign import validate
 
-    old = {k: v for k, v in parse(ASK).items() if k != "all_events"}
+    old = parse(ASK)
+    assert "all_events" not in old  # emitted only when true: an older runner refuses an unknown key
     assert validate(old)["all_events"] is False
     with pytest.raises(ValueError, match="all_events"):
         validate({**old, "all_events": "yes"})

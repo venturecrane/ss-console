@@ -51,6 +51,9 @@ DONE = "events_done.jsonl"
 OTHER_CASE, NO_CASE = "another case", "no case"
 #: Why an event that should have moved did not.
 REPEATING, READ_BACK = "repeating", "no change on read-back"
+#: Why an event is done: moved by this job, or left (gone, past, or someone
+#: took the FROM person off it before this job wrote it).
+MOVED, LEFT = "moved", "left"
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
 
@@ -83,9 +86,11 @@ def plan(
     rows: list[dict[str, Any]], day: dt.date, from_ids: set[str], cases: set[str], all_events: bool
 ) -> dict[str, Any]:
     """Which upcoming events naming a FROM person move, which are left outside
-    the request and why, and which cannot be written (repeating)."""
-    move: list[str] = []
-    repeating: list[str] = []
+    the request and why, and which cannot be written (repeating). ``move`` and
+    ``repeating`` hold ``[event id, matter id]`` pairs: the events stage keeps
+    only those whose case actually moved (``in_moved_cases``)."""
+    move: list[list[str]] = []
+    repeating: list[list[str]] = []
     outside = {OTHER_CASE: 0, NO_CASE: 0}
     naming = 0
     for r in rows:
@@ -96,88 +101,129 @@ def plan(
         if not (all_events or mid in cases):
             outside[OTHER_CASE if mid else NO_CASE] += 1
             continue
-        (move if r.get("type") in (None, "Normal") else repeating).append(r["id"].strip())
+        (move if r.get("type") in (None, "Normal") else repeating).append([r["id"].strip(), mid])
     return {
         "naming_from": naming,
-        "move": list(dict.fromkeys(move)),
-        "repeating": list(dict.fromkeys(repeating)),
+        "move": _once(move),
+        "repeating": _once(repeating),
         "outside": {k: v for k, v in outside.items() if v},
         "scope": "all" if all_events else "cases",
     }
 
 
-def done_ids(data: Path) -> set[str]:
+def _once(pairs: list[list[str]]) -> list[list[str]]:
+    seen: set[str] = set()
+    return [p for p in pairs if not (p[0] in seen or seen.add(p[0]))]
+
+
+def in_moved_cases(ev: dict[str, Any], moved: set[str], key: str) -> tuple[list[str], int]:
+    """(the event ids of ``ev[key]`` still in scope, how many fell out). On the
+    cases' scope an event follows its case only when the case MOVED: one the
+    matters stage skipped (someone else changed it since) or could not move
+    keeps its events as they are, counted outside the request."""
+    keep = [e for e, mid in ev[key] if ev["scope"] == "all" or mid in moved]
+    return keep, len(ev[key]) - len(keep)
+
+
+def done_ids(data: Path) -> dict[str, str]:
+    """{event id: why}: ``moved`` (TO on it, no FROM person), or ``left`` (gone,
+    past, or no FROM person on it before this job wrote it)."""
     p = data / DONE
     if not p.is_file():
-        return set()
-    out = set()
+        return {}
+    out: dict[str, str] = {}
     for line in p.read_text(encoding="utf-8").splitlines():
         try:
-            out.add(str(json.loads(line)["id"]))
-        except (ValueError, KeyError, TypeError):
+            row = json.loads(line)
+            out[str(row["id"])] = str(row.get("why") or MOVED)
+        except (ValueError, KeyError, TypeError, AttributeError):
             continue
     return out
 
 
-def mark_done(data: Path, eid: str) -> None:
+def mark_done(data: Path, eid: str, why: str) -> None:
     with (data / DONE).open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps({"id": eid}) + "\n")
+        fh.write(json.dumps({"id": eid, "why": why}) + "\n")
 
 
-def writer_for(
-    get: Callable[..., Any], send: Callable[[str, str, dict[str, Any]], bool], from_ids: set[str], to: str
-) -> Callable[[str], None]:
-    """One event's write, from a fresh read: nothing is sent when no FROM
-    person is on it any more (moved already, or changed by someone since)."""
-    from smokeball_connector.event_update import merge_event_update
+class Mover:
+    """One event's write and its read-back, sharing what this run did to it.
 
-    def write(eid: str) -> None:
-        cur = get(f"/events/{eid}")
-        if not isinstance(cur, dict) or cur.get("isDeleted"):
-            return
-        ids = staff_ids(cur.get("attendees"))
-        if not set(ids) & from_ids:
-            return
-        try:
-            body, _link = merge_event_update(cur, attendees=swapped(ids, from_ids, to))
-        except ValueError:  # turned repeating since the plan: left for the read-back to report
-            return
-        send("PUT", f"/events/{eid}", body)
+    The write reads the event fresh and sends nothing when there is nothing
+    left to do: deleted, now in the past (a resumed or reopened run on a later
+    day: the plan's day has gone by), or no FROM person on it any more (moved
+    already, or changed by someone since). Such an event is recorded as done at
+    once, as is one whose read already shows the change, so a run cut short
+    resumes with only the rest. An event that cannot be written (it turned
+    repeating since the plan) is kept in ``refused``.
 
-    return write
+    The read-back passes when no FROM person is on the event and, where this
+    run sent a PUT, TO is on it; or the event is gone or past."""
 
+    def __init__(
+        self, get: Callable[..., Any], send: Callable[[str, str, dict[str, Any]], bool],
+        from_ids: set[str], to: str, data: Path, day: dt.date,
+    ) -> None:  # fmt: skip
+        self.get, self.send, self.from_ids, self.to, self.data, self.day = get, send, from_ids, to, data, day
+        self.sent: set[str] = set()
+        self.refused: set[str] = set()
 
-def checker(get: Callable[..., Any], from_ids: set[str], to: str, data: Path) -> Callable[[str], bool]:
-    """The read-back: TO on the event and no FROM person, or the event gone
-    (deleted by someone meanwhile: nothing left to move). Each event that
-    shows is recorded as done at once."""
-
-    def check(eid: str) -> bool:
-        cur = get(f"/events/{eid}")
+    def _settled(self, cur: Any, eid: str) -> str | None:
+        """Why nothing is left to move on it (``moved`` or ``left``), or None."""
         if not isinstance(cur, dict):
-            return False
+            return None
+        if cur.get("isDeleted") or not upcoming(cur, self.day):
+            return LEFT
         ids = staff_ids(cur.get("attendees"))
-        ok = bool(cur.get("isDeleted")) or (to in ids and not set(ids) & from_ids)
-        if ok:
-            mark_done(data, eid)
-        return ok
+        if set(ids) & self.from_ids:
+            return None
+        if self.to in ids:
+            return MOVED
+        return None if eid in self.sent else LEFT
 
-    return check
+    def write(self, eid: str) -> None:
+        from smokeball_connector.event_update import merge_event_update
+
+        cur = self.get(f"/events/{eid}")
+        why = self._settled(cur, eid)
+        if why:
+            mark_done(self.data, eid, why)
+            return
+        if not isinstance(cur, dict):
+            return
+        ids = staff_ids(cur.get("attendees"))
+        try:
+            body, _link = merge_event_update(cur, attendees=swapped(ids, self.from_ids, self.to))
+        except ValueError:  # turned repeating since the plan: the API will not take it
+            self.refused.add(eid)
+            return
+        self.sent.add(eid)
+        self.send("PUT", f"/events/{eid}", body)
+
+    def check(self, eid: str) -> bool:
+        if eid in self.refused:
+            return False
+        why = self._settled(self.get(f"/events/{eid}"), eid)
+        if why:
+            mark_done(self.data, eid, why)
+        return why is not None
 
 
 __all__ = [
     "DONE",
+    "LEFT",
+    "MOVED",
     "NO_CASE",
     "OTHER_CASE",
     "READ_BACK",
     "REPEATING",
-    "checker",
+    "Mover",
     "done_ids",
+    "in_moved_cases",
     "listing",
     "mark_done",
     "matter_of",
     "plan",
     "today",
     "upcoming",
-    "writer_for",
 ]

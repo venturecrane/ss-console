@@ -30,6 +30,10 @@ STAGES = ("staff", "select", "matters", "settle", "tasks", "events", "report")
 #: How long the practice system is given to move the person's tasks itself
 #: after the matters move (it took under a minute on 2026-10-15).
 SETTLE_SECONDS = 90.0
+#: Events written and read back per round: a run cut short by the sitting's
+#: wall keeps every finished round's read-backs (one person had 1,827 upcoming
+#: events on 2026-12-14, each write a fresh read and a PUT).
+EVENT_CHUNK = 100
 
 
 class ReassignRun:
@@ -126,7 +130,11 @@ class ReassignRun:
             self.data / "plan.json",
             select_mod.run(self.seat, self.data, self._load("resolve.json"), self.spec, rules, self.log),
         )
-        self._plan_events()
+        try:
+            self._plan_events()
+        except Exception as exc:  # noqa: BLE001 - the calendar never stops the cases: planned again at ``events``
+            (self.data / "events_plan.json").unlink(missing_ok=True)
+            self.log(f"[select] the calendar listing raised {type(exc).__name__}; planned again at the events stage")
 
     def _plan_events(self) -> None:
         """Which upcoming calendar events move (``events.py``), planned with the
@@ -228,21 +236,36 @@ class ReassignRun:
         """After the tasks, so a case's own work has moved first. Each event is
         written from a fresh read and read back in the bounded loop; one that
         shows is recorded at once, so a cut-short run resumes with the rest."""
-        if not (self.data / "events_plan.json").is_file():  # a job planned before the calendar step
-            self._plan_events()
+        if not (self.data / "events_plan.json").is_file():  # planned before the calendar step, or its listing raised
+            try:
+                self._plan_events()
+            except Exception as exc:  # the cases and tasks have moved; only the calendar waits
+                raise LitigationFailed(
+                    f"read_incomplete: the calendar listing could not be read ({type(exc).__name__}); resumable"
+                ) from exc
         res, ev = self._load("resolve.json"), self._load("events_plan.json")
-        to, from_ids = res["to_id"], set(res["from_ids"])
+        day = events_mod.today(str(self.firm.get("timezone")))  # today, not the plan's day: a resume may be later
+        mover = events_mod.Mover(self.get, self._writer().send, set(res["from_ids"]), res["to_id"], self.data, day)
+        cases = set(self._load("matters.json")["moved"])
+        move, fell = events_mod.in_moved_cases(ev, cases, "move")
+        repeating, fell_r = events_mod.in_moved_cases(ev, cases, "repeating")
         done = events_mod.done_ids(self.data)
-        writer = self._writer()
-        not_moved, reads = converge(
-            [e for e in ev["move"] if e not in done],
-            events_mod.writer_for(self.get, writer.send, from_ids, to),
-            events_mod.checker(self.get, from_ids, to, self.data),
-            attempts=ATTEMPTS, polls=POLLS, pause=self.poll_seconds, sleep=self.sleep, check_first=False,
-        )  # fmt: skip
-        left = {events_mod.REPEATING: len(ev["repeating"]), events_mod.READ_BACK: len(not_moved)}
-        dump(self.data / "events.json", {"moved": len(ev["move"]) - len(not_moved),
-                                         "not_moved": {k: v for k, v in left.items() if v}, "reads": reads})  # fmt: skip
+        todo = [e for e in move if e not in done]
+        not_moved, reads = [], 0
+        for i in range(0, len(todo), EVENT_CHUNK):  # chunked, so each chunk's read-backs are recorded before the next
+            still, n = converge(todo[i : i + EVENT_CHUNK], mover.write, mover.check, attempts=ATTEMPTS, polls=POLLS,
+                                pause=self.poll_seconds, sleep=self.sleep, check_first=False)  # fmt: skip
+            not_moved, reads = not_moved + still, reads + n
+        refused = [e for e in not_moved if e in mover.refused]
+        left = {events_mod.REPEATING: len(repeating) + len(refused),
+                events_mod.READ_BACK: len(not_moved) - len(refused)}  # fmt: skip
+        why = events_mod.done_ids(self.data)
+        dump(self.data / "events.json", {
+            "to_move": len(move) + len(repeating), "outside_since": fell + fell_r,
+            "moved": sum(1 for e in move if why.get(e) == events_mod.MOVED),
+            "skipped": sum(1 for e in move if why.get(e) == events_mod.LEFT),
+            "not_moved": {k: v for k, v in left.items() if v}, "reads": reads,
+        })  # fmt: skip
 
     # ---- the walk and the verdict -------------------------------------------------
     def _walk(self) -> Verdict:
@@ -274,9 +297,11 @@ class ReassignRun:
             ev = self._load("events_plan.json")
             c.update(events_naming_from=int(ev["naming_from"]), events_to_move=len(ev["move"]) + len(ev["repeating"]),
                      events_outside_scope=sum(int(v) for v in ev["outside"].values()))  # fmt: skip
-        if (self.data / "events.json").is_file():
+        if (self.data / "events.json").is_file():  # the stage's own scope: only events on cases that moved
             e = self._load("events.json")
-            c.update(events_moved=int(e["moved"]), events_not_moved=sum(int(v) for v in e["not_moved"].values()))
+            c.update(events_to_move=int(e["to_move"]), events_moved=int(e["moved"]), events_skipped=int(e["skipped"]),
+                     events_outside_scope=c.get("events_outside_scope", 0) + int(e["outside_since"]),
+                     events_not_moved=sum(int(v) for v in e["not_moved"].values()))  # fmt: skip
         return c
 
     def _detail(self) -> dict[str, Any]:
@@ -302,7 +327,10 @@ class ReassignRun:
             ev = self._load("events_plan.json")
             d.update(events_scope=ev["scope"], events_outside=ev["outside"])
         if (self.data / "events.json").is_file():
-            d["events_not_moved"] = self._load("events.json")["not_moved"]
+            e = self._load("events.json")
+            d["events_not_moved"] = e["not_moved"]
+            if int(e["outside_since"]):
+                d["events_outside"] = {**d.get("events_outside", {}), "case not moved": int(e["outside_since"])}
         return d
 
     def _delivered(self) -> Verdict:

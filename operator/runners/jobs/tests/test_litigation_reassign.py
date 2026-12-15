@@ -632,3 +632,102 @@ def test_the_wake_names_the_calendar_scope_and_fixed_reasons_only() -> None:
     assert "Calendar events: every upcoming event, on any case or none." in text
     assert "Events left outside the scope: no case 2." in text and "<b>" not in text
     assert "Events not moved: none." in text and "Counts: events_moved 3." in text
+
+
+class _GoneBeforeWrite(Vendor):
+    """Someone takes the outgoing person off an event after the plan and before the write."""
+
+    def get(self, path: str, **params: Any) -> Any:
+        if path == f"/events/{eid(1)}" and not self.reads.get(path):
+            self.w["events"][eid(1)]["attendees"] = [{"id": OTHER}]
+        return super().get(path, **params)
+
+
+def test_an_event_someone_already_changed_is_left_and_does_not_hold_the_job(tmp_path: Path) -> None:
+    v = _GoneBeforeWrite(world())
+    out = verdict(make_run(tmp_path, v))
+    assert out["verdict"] == "delivered", out
+    assert not any(p == f"/events/{eid(1)}" for _m, p, _b in event_puts(v)) and attendees(v, eid(1)) == [OTHER]
+
+
+def test_a_resume_after_the_events_date_has_passed_writes_nothing_more(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import datetime as dt
+
+    from jobs.litigation.reassign import events as events_mod
+
+    v = Vendor(world(), stuck=(eid(2),))
+    r = make_run(tmp_path, v)
+    assert verdict(r)["verdict"] == "held"
+    sent = v.sent[f"/events/{eid(2)}"]
+    v.stuck.clear()
+    monkeypatch.setattr(events_mod, "today", lambda zone: dt.date(2100, 1, 1))  # every planned event is past now
+    again = run_mod.ReassignRun(
+        r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), seat_factory=lambda: Seat(v), log=lambda m: None,
+        poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
+    )  # fmt: skip
+    out = verdict(again)
+    assert out["verdict"] == "delivered" and v.sent[f"/events/{eid(2)}"] == sent  # not written into the past
+
+
+class _CalendarDown(Vendor):
+    down = True
+
+    def get(self, path: str, **params: Any) -> Any:
+        if path == "/events" and self.down:
+            return "not a listing"
+        return super().get(path, **params)
+
+
+def test_a_calendar_listing_that_fails_never_stops_the_cases_and_resumes(tmp_path: Path) -> None:
+    v = _CalendarDown(world())
+    r = make_run(tmp_path, v)
+    out = verdict(r)
+    assert out["verdict"] == "failed" and out["stage"] == "events" and out["reason"].startswith("read_incomplete:")
+    assert v.w["matters"][mid(1)][0]["personAssistingStaffId"] == DANA and assignees(v, tid(3)) == [DANA]
+    v.down = False
+    again = run_mod.ReassignRun(
+        r.job.job_dir, inputs_dir=str(tmp_path / "inputs"), seat_factory=lambda: Seat(v), log=lambda m: None,
+        poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
+    )  # fmt: skip
+    out = verdict(again)
+    assert out["verdict"] == "delivered" and out["counts"]["events_moved"] == 2
+
+
+def test_events_are_recorded_done_round_by_round(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jobs.litigation.reassign import events as events_mod
+
+    monkeypatch.setattr(run_mod, "EVENT_CHUNK", 1)
+    v = Vendor(world())
+    r = make_run(tmp_path, v, all_events=True)
+    assert verdict(r)["verdict"] == "delivered"
+    done = events_mod.done_ids(r.data)
+    assert {k: done[k] for k in (eid(1), eid(2), eid(3), eid(4))} == dict.fromkeys(
+        (eid(1), eid(2), eid(3), eid(4)), "moved"
+    )
+
+
+class _TakenOverBeforeTheMove(Vendor):
+    """Someone else is made the case's paralegal after select and before the move."""
+
+    def get(self, path: str, **params: Any) -> Any:
+        if path == f"/matters/{mid(2)}" and not self.reads.get(path):
+            self.w["matters"][mid(2)][0]["personAssistingStaffId"] = OTHER
+        return super().get(path, **params)
+
+
+def test_a_case_skipped_at_the_move_keeps_its_events(tmp_path: Path) -> None:
+    v = _TakenOverBeforeTheMove(world())
+    out = verdict(make_run(tmp_path, v))
+    assert out["verdict"] == "delivered", out
+    c = out["counts"]
+    assert c["cases_skipped"] == 1 and (c["events_to_move"], c["events_moved"], c["events_outside_scope"]) == (1, 1, 3)
+    assert attendees(v, eid(2)) == [OTHER, WEN, CHR]  # the skipped case's event is left with it
+    assert out["reassign"]["events_outside"] == {"another case": 1, "no case": 1, "case not moved": 1}
+
+
+def test_an_event_someone_already_changed_is_counted_as_left_not_moved(tmp_path: Path) -> None:
+    v = _GoneBeforeWrite(world())
+    c = verdict(make_run(tmp_path, v))["counts"]
+    assert (c["events_moved"], c["events_skipped"]) == (1, 1)

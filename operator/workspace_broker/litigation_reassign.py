@@ -91,18 +91,21 @@ _WITH_CLOSED = re.compile(
     r"(?i)\b(?:including|incl\.?|and|plus|also|even)\s+(?:the\s+)?closed\b|\bclosed\s+(?:cases|matters|files)\s+(?:too|as\s+well|also)\b"
 )
 #: Every calendar event, not only the moved cases' own: "all (of her) (upcoming)
-#: calendar events", "all events", "all appointments", "her whole/entire
-#: calendar", "everything on her calendar".
+#: calendar events", "all events", "all appointments", "every calendar event",
+#: "her whole/entire calendar", "everything on her calendar", "move her
+#: calendar too", "her calendar events as well".
 _ALL_EVENTS = re.compile(
-    r"(?i)\ball\s+(?:of\s+)?(?:(?:her|his|their|the|its)\s+)?(?:(?:upcoming|future|calendar|scheduled)\s+){0,2}"
-    r"(?:events|appointments|calendar\s+entries|calendar\s+items|calendar)\b"
+    r"(?i)\b(?:all\s+(?:of\s+)?(?:(?:her|his|their|the|its)\s+)?|every\s+)"
+    r"(?:(?:upcoming|future|calendar|scheduled)\s+){0,2}"
+    r"(?:events?|appointments?|calendar\s+entr(?:y|ies)|calendar\s+items?|calendar)\b"
     r"|\b(?:whole|entire|full)\s+calendar\b|\beverything\s+on\s+(?:her|his|their|the)\s+calendar\b"
+    r"|\b(?:her|his|their)\s+calendar(?:\s+(?:events|entries|items|appointments))?\s+(?:too|as\s+well|also)\b"
 )
 #: ...unless the same words tie the events to the cases: "all calendar events on
 #: those cases" is the cases' own events, the default.
 _CASE_EVENTS = re.compile(
-    r"(?i)\b(?:events|appointments|calendar(?:\s+(?:entries|items))?)\s+(?:on|for|in|tied\s+to|linked\s+to)\s+"
-    r"(?:(?:those|these|the|their|her|his|each|that|its)\s+)?(?:cases|matters|files|case)\b"
+    r"(?i)\b(?:events?|appointments?|calendar(?:\s+(?:entries|items))?)(?:\s+and\s+\w+)?"
+    r"\s+(?:on|for|in|tied\s+to|linked\s+to)\s+(?:[\w'’]+\s+){0,3}?(?:cases?|matters?|files?)\b"
 )
 _OPEN_ONLY = re.compile(r"(?i)\bopen\s+(?:cases|matters|files)\s+only\b|\bonly\s+(?:the\s+)?open\b")
 
@@ -171,7 +174,8 @@ def parse(text: str) -> dict[str, Any]:
             "attorney_names": _attorneys(text, taken)[:MAX_ATTORNEYS],
             "litigation_only": bool(_LITIGATION.search(text)) and not _NOT_LITIGATION.search(text),
             "statuses": _statuses(text),
-            "all_events": bool(_ALL_EVENTS.search(text)) and not _CASE_EVENTS.search(text),
+            # Only when true: a runner from before the calendar step refuses an unknown key.
+            **({"all_events": True} if _ALL_EVENTS.search(text) and not _CASE_EVENTS.search(text) else {}),
         }
     raise ReassignUnreadable(
         'I could not tell from the email whose cases move and to whom (for example: "move the cases '
