@@ -403,7 +403,10 @@ case gets it from ops-case-save `save` as ops-triage calls it; a case laid by ha
 stamped with `ops-case-save class <lane> <case> <class>`. Both refuse a class no pack kind does (the seat
 job's own table, `seat_job.KIND_OF`, and the pack's kind folders; a revision is `<class>.revise`). A case
 whose kind does not read (no `miss.json`, or the lane's name in place of a class) is
-`unreplayable:no_kind`: stamp it with its class and score again. One without its matter
+`unreplayable:no_kind`: stamp it with its class, then run `handover_score ~/cases` with no `--read`
+(on the firm's workspace `--read` is a paid run on the firm's key) for the code verdicts and which cases
+are now replayable. The reader's verdict on the workspace is done by hand, on the subscription, and saved
+beside the case as `check-<name>.json`. One without its matter
 files or rules, or a revision without its delivered document, is `unreplayable` for the reader, and a
 `HANDOVER_CASE <lane>/<job> unreplayable:<reasons>` line names each. Code's verdict and the reader's are
 counted apart, and a wrong result is caught when either refuses it. A case kept with its codes alone is
