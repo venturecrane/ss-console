@@ -325,7 +325,7 @@ VERBS: tuple[Verb, ...] = (
     # (root, which alone may queue with no acknowledgement). No agent uid: no
     # cron or execute_code child queues a records job. Record, resume and close
     # are the runner daemon's and SMD's, root only.
-    Verb("records_job_submit", GATEWAY_OR_ROOT, job_intake.straight_to_workspace(records_verbs.records_dispatch)),
+    Verb("records_job_submit", GATEWAY_OR_ROOT, records_verbs.records_dispatch),
     Verb("records_job_status", GATEWAY_ROOT_OR_AGENT, records_verbs.records_dispatch),
     Verb("records_job_record", _only(ROOT), records_verbs.records_dispatch),
     Verb("records_job_resume", _only(ROOT), records_verbs.records_dispatch),
