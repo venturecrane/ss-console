@@ -103,7 +103,7 @@ def test_every_worker_on_a_request_shares_its_one_cap(tmp_path: Path) -> None:
     task = home / "inbox" / f"task-monitor-20261215T000000-{ROW}.md"
     task.write_text("task\n")
     runs = home / "workrunner" / ROW / "worker-runs"
-    runs.mkdir(parents=True)
+    runs.parent.mkdir(parents=True)
     (home / "workrunner" / ROW / "cap_usd").write_text("5.00\n")
 
     def start() -> str:
@@ -118,12 +118,14 @@ def test_every_worker_on_a_request_shares_its_one_cap(tmp_path: Path) -> None:
             time.sleep(0.05)
         return got.stdout
 
+    assert start().startswith(f"WORKER {ROW} ")  # the first worker: nothing spent yet, the whole cap
+    assert "--max-budget-usd 5.00 " in _lines(tmp_path / "agents")[-1]
     (runs / "a.json").write_text('{"total_cost_usd": 3.25}\n')
     assert start().startswith(f"WORKER {ROW} ")
     assert "--max-budget-usd 1.75 " in _lines(tmp_path / "agents")[-1]
     (runs / "b.json").write_text('{"total_cost_usd": 1.5}\n')
     assert start().strip() == f"WORKER {ROW} cap_spent"
-    assert len(_lines(tmp_path / "agents")) == 1
+    assert len(_lines(tmp_path / "agents")) == 2
 
 
 def test_off_or_already_running_starts_nothing(tmp_path: Path) -> None:

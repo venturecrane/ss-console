@@ -18,7 +18,7 @@ cap=$(tr -cd '0-9.' < "$HOME/workrunner/$id/cap_usd" 2>/dev/null)
 # The cap is the request's, not one worker's: what earlier workers on this row reported spending (Claude Code's own
 # total_cost_usd, its JSON result) is taken off it, so sending work back never adds to the limit.
 runs="$HOME/workrunner/$id/worker-runs"; mkdir -p "$runs"
-spent=$(cat "$runs"/*.json 2>/dev/null | grep '^{' | jq -s 'map(.total_cost_usd // 0) | add // 0') || { echo "WORKER $id spend_unread"; exit 1; }
+spent=$({ cat "$runs"/*.json 2>/dev/null | grep '^{' || true; } | jq -s 'map(.total_cost_usd // 0) | add // 0') || { echo "WORKER $id spend_unread"; exit 1; }
 left=$(awk -v c="$cap" -v s="$spent" 'BEGIN { printf "%.2f", c - s }')
 awk -v l="$left" 'BEGIN { exit !(l >= 0.5) }' || { echo "WORKER $id cap_spent"; exit 1; }
 out="$HOME/outbox/worker-$id.md"
