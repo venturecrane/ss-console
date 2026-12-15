@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import shutil
+import time
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -61,6 +62,7 @@ def _row(lane: str = "drafting", delivered: list[dict[str, Any]] | None = None) 
 
 
 RUN = "20261215T120000"
+ZONE = "America/Phoenix"
 CLEAN_TALK = json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "read the pages"}]}})
 
 
@@ -87,7 +89,9 @@ def _home(
             (p / "word" / "Brief.docx").write_bytes(live)
             files.append({"name": "Brief.docx", "file_id": LIVE_ID, "sha256": hashlib.sha256(live).hexdigest(),
                           "kind": "docx"})  # fmt: skip
-        (p / "index.json").write_text(json.dumps({"matter": MATTER, "files": files, "pages_read": {}}))
+        (p / "index.json").write_text(
+            json.dumps({"matter": MATTER, "files": files, "pages_read": {}, "timezone": ZONE})
+        )
         (p / "READY").touch()
     return home
 
@@ -746,7 +750,7 @@ def test_a_date_at_an_offset_the_firms_example_shows_passes(tmp_path, monkeypatc
     (home / "inputs" / "examples" / "Mediation Brief.docx").write_bytes(
         _brief("MEDIATION BRIEF", "Dated January 4, 2020.", "Please answer by February 3, 2020.")
     )
-    due = (result_check.rs.firm_today() + dt.timedelta(days=30)).strftime("%B %-d, %Y")
+    due = (result_check.rs.firm_today(ZONE) + dt.timedelta(days=30)).strftime("%B %-d, %Y")
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT, f"Please answer by {due}."), CLAIMS),
                         monkeypatch)  # fmt: skip
     assert end == handover_staged.ENDING, _check(home)
@@ -768,3 +772,25 @@ def test_the_record_holds_a_claim_number_with_a_digit_the_first_date_and_the_ins
     assert result_check._record_findings("L.docx", good, prep) == []
     bad = "Claim number: pending\nDate of loss: April 9, 2025 and March 3, 2025"
     assert [f["code"] for f in result_check._record_findings("L.docx", bad, prep)] == ["date_of_loss_not_record"]
+
+
+def test_with_no_firm_timezone_the_date_written_is_never_the_machines(tmp_path, monkeypatch) -> None:
+    home = _home(tmp_path)
+    index = json.loads((home / "prepared" / "index.json").read_text())
+    del index["timezone"]
+    (home / "prepared" / "index.json").write_text(json.dumps(index))
+    today = time.strftime("%B %-d, %Y")
+    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT, f"Dated {today}."), CLAIMS),
+                       monkeypatch)  # fmt: skip
+    _refused(end, seat, home)
+    assert _codes(home) == {"date_not_cited"} and {"code": "date_written_unchecked"} in _check(home)["notes"]
+
+
+def test_every_drafting_class_has_its_packs_format_check() -> None:
+    """A class the drafting lane names (jobs/drafting/firm.py CLASSES) with no packs/law_ca/kinds folder would be
+    filed with no format check of its kind: every one maps to a folder."""
+    from jobs.drafting import firm
+
+    kinds = Path(result_check.__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
+    missing = [c for c in firm.CLASSES if not (kinds / result_check.PACK_KIND.get(c, c)).is_dir()]
+    assert firm.CLASSES and missing == []

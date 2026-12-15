@@ -77,6 +77,9 @@ CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "check
 REQUEST, DEMAND_LANE, CHRONOLOGY_LANE = "request", "demand", "medchron"
 UNFIXABLE = frozenset({"not_prepared", "check_unavailable", "no_library_example", "transcript_unread", "check_crashed"})
 FORMS = frozenset({"new_document", "revision", "answer"})
+#: The pack's kind (packs/law_ca/kinds/<kind>, the format check) for a drafting class the row names
+#: (jobs/drafting/firm.py ``CLASSES``) where the two names differ; every other class is its own kind.
+PACK_KIND = {"discovery_response": "discovery_responses", "memo": "legal_memo"}
 #: Only where the firm's library example gives none: the chronology's header and each lane's document title.
 CHRON_COLUMNS = ["Date", "Provider", "Summary", "Source"]
 LANE_TITLES = {DEMAND_LANE: "Demand Letter", CHRONOLOGY_LANE: "Medical Chronology"}
@@ -486,7 +489,8 @@ def _file_checks(
 ) -> tuple[list[dict[str, Any]], list[File]]:
     """The shared check on every file and the Word checks on its ready bytes: (findings, the files as held)."""
     matter = str(row.get("matter_id") or "")
-    checks = flow.checks_for(pack, home / "inputs" / "examples", str(row.get("document_class") or ""))
+    klass = str(row.get("document_class") or "")
+    checks = flow.checks_for(pack, home / "inputs" / "examples", PACK_KIND.get(klass, klass))
     handed = frozenset(f.file_id for f in files if f.file_id) | frozenset(
         x["file_id"] for x in _live(row, prepared(home))
     )
@@ -599,7 +603,7 @@ def _document_findings(
     found, noted = rs.sweep({}, [rs.Paragraph("answer", i + 1, t) for i, t in enumerate(said)], src)
     out += [{"code": "answer_not_cited", "answer": x["paragraph"] - 1} for x in found]
     notes += [{"code": n["code"], "class": n.get("class"), "answer": n["paragraph"] - 1} for n in noted]
-    return out, notes
+    return out, notes + ([{"code": "date_written_unchecked"}] if src.today is None else [])
 
 
 def _key(f: dict[str, Any]) -> tuple[Any, ...]:
