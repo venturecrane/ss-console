@@ -5,7 +5,6 @@
  */
 import { describe, expect, it } from 'vitest'
 
-// @ts-expect-error -- plain .mjs hook library, no types
 import * as sos from '../.claude/hooks/lib/sos-brief.mjs'
 
 const TODAY = '2026-12-15'
