@@ -172,7 +172,10 @@ def test_a_demand_home_is_read_through_its_own_layout(tmp_path: Path) -> None:
     root = readiness_entries.laid_out_root(home / "state" / "state.db", entry.marker)
     door = entry.build(root, DEMAND, tmp_path / "scratch", tmp_path / "state", None)
     assert isinstance(door, DemandDoorway) and door.folders[LAYOUT] == home / "layout"
-    assert door.read(LAYOUT, {"matter": "M-7", "part": "scan"}) == {"path": str(home / "layout" / "scan")}
+    assert door.read(LAYOUT, {"matter": "M-7"}) == {"path": str(home / "layout")}
+    # Its scanned pages go to the shared page reader (demand_pages.py), with no page store in a replay.
+    (home / "layout" / "laid_out.json").write_text(json.dumps({"documents": []}))
+    assert door.read("stored_pages", {"matter": "M-7", "pages": [["doc-1", 1]]}) == {"pages": {}}
     assert door.folders["firm_base"] == home / "base" and door.folders["rules"].read_text() == ""
 
 
