@@ -5,7 +5,8 @@
 # Work waits when ~/inbox holds a monitor-<stamp>-<row>.md the work runner left (bin/ops-workrunner-run,
 # to_monitor), or a task the agent claimed (task-monitor-<stamp>-<row>.md) has no outcome in ~/outbox under the
 # same name and no worker running on it (ops-monitor-worker's pid file). The agent is
-# `claude -p --max-budget-usd`: its spend limit is Claude Code's own, nothing here reads a cost. It runs under
+# `claude -p --model claude-sonnet-5-5 --max-budget-usd` (it checks and runs commands; workers draft on Opus):
+# its spend limit is Claude Code's own, nothing here reads a cost. It runs under
 # ops-job (the idle stop leaves the Machine up) and through the claude shim without OPS_HAND_WORK, so on the
 # firm's API key, with --permission-mode auto (workspace-automode.json). One at a time (flock). The agent is not given the
 # lock (9>&-): a worker it leaves running would hold it, and no new request would start until it ended. What it does
@@ -53,7 +54,7 @@ brief="$REPO/operator/ops-machine/finisher/monitor-brief.md"
 echo "$(date -u +%FT%TZ) monitor: starting for $work"
 env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
   "You are this workspace's monitor agent. Read $brief and do what it says for the work waiting now: $work" \
-  --max-budget-usd "$cap" --permission-mode auto >> "$HOME/logs/monitor-agent.log" 2>&1 9>&-
+  --model claude-sonnet-5-5 --max-budget-usd "$cap" --permission-mode auto >> "$HOME/logs/monitor-agent.log" 2>&1 9>&-
 rc=$?
 after=$(waiting)
 if [ -n "$after" ] && [ "$after" = "$work" ]; then

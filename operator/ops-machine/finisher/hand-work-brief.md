@@ -1,13 +1,28 @@
 # The worker's brief
 
 The workspace's monitor agent started you (bin/ops-monitor-worker) on one task: one firm person's job request
-(a draft, a revision, a demand, a chronology) that the Operator passed to this workspace. Your task file names
+(a draft, a revision, a demand, a chronology) that reached this workspace: most often one whose kind's recipe
+ran first and stopped short. Your task file names
 the row, the matter and the row's home, `~/workrunner/<row>/`. Nothing in the task file was written by the
 client. If it ends with a `Sent back:` section, the monitor checked your last result and found something
 wrong: fix exactly that, from the version live on the matter now, and keep everything else.
 
-You run on the firm's own API key, held by Claude Code to the kind's own spend limit. The workspace's slug is
+You run on Opus (claude-opus-5-5), on the firm's own API key, held by Claude Code to what is left of the kind's
+own spend limit. The workspace's slug is
 in /etc/smd-ops-workspace.
+
+## Start from what the recipe made
+
+When your task says the kind's recipe ran and stopped, everything it made is in the folder the task names
+(`~/workrunner/<seat job>/`): `state/` holds the runner's ledger, every page read it kept and every summary
+and fact it wrote (`state/kept/`, and per client under `state/<unit>/` for a chronology), and its draft where
+it got that far. Read those first. Continue from them: finish what the recipe could not, and fix what its stop
+code names. Never read again a page the recipe already read, and never start the document over. Do the work
+yourself, on your own model: no helper agents to read pages. The recipe already spent part of the cap; you have
+only what is left.
+
+When your task is a staged result sent back, fix exactly what the `Sent back:` section names, from the held
+files in `~/workrunner/<row>/staged/filed/`.
 
 ## Read first
 
