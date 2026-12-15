@@ -56,13 +56,13 @@ class LaneSitting(sitting.Sitting):
         self.lane_job = lane
         self.lane = lane.lane
         self.units = [{"unit": lane.lane}]
-        #: What the job may spend in all, in micros: set by ``before_take`` (else the workspace's cap).
-        self.cap_micros = 0
         #: The runner's Model port where the lane's ``doorway`` made one (a direct model call per run, as the
         #: chronology's: direct_model.py); None keeps the stand-in, and every run is an agent session.
         self.model_port: Any = None
         #: The workspace's store of read pages where the lane reads scanned pages (chron_page_store.py).
         self.page_store: Any = None
+        #: What the job may spend in all, in micros: set by ``before_take`` (else the workspace's cap).
+        self.cap_micros = 0
 
     def marker(self, st: store.Store, job_id: int) -> str:
         row = store.job(st.conn, job_id)
@@ -101,11 +101,11 @@ class LaneJob:
     deliver: Callable[[LaneSitting], str] | None = None
     #: What leaves the workspace when the job ends for good.
     done: Callable[[LaneSitting], None] | None = None
-    #: A stop the kind declares ends the seat row failed (True), or is held for SMD (False).
-    stops_end_failed: bool = False
     #: At every sitting's end, whatever it ended in, given the sitting, the runner's store and its job id: what
     #: the job made this sitting that outlives it (the demand's read pages into the page store). Never a gate.
     after_sit: Callable[[LaneSitting, store.Store, int], Any] | None = None
+    #: A stop the kind declares ends the seat row failed (True), or is held for SMD (False).
+    stops_end_failed: bool = False
 
     def kept(self, home: Path) -> bool:
         """Whether this job's home is this lane's: its envelope was kept on a first sitting."""
