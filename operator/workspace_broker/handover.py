@@ -59,7 +59,6 @@ Ids and codes only (Law 15).
 from __future__ import annotations
 
 import logging
-import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
@@ -144,6 +143,8 @@ COULD_NOT = frozenset(
         "answer_not_found",
         "cost_limit",
         "work_not_finished",
+        # The job it took over already filed and answered the request: nothing to redo, nothing to send.
+        "already_answered",
         "deadline",
     }
 )
@@ -163,7 +164,6 @@ COLUMNS = {
 }
 INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_owed (request_ref) WHERE reason != ''"
 _STAMP = "%Y-%m-%dT%H:%M:%S."
-_REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 
 VERBS: tuple[str, ...] = ("handover_sweep",)
 
@@ -195,6 +195,45 @@ NOT_HANDED_OVER: dict[str, str] = {
     "held_for_smd": "held for a person to read before delivery, as configured",
     "review_held": "held for a person to read before delivery, as configured",
 }
+
+
+#: The runner's job states (``workrunner/core/states.py`` ``STATES``), longest first so ``waiting_client_x`` is
+#: never read as ``waiting``: the seat's broker ships without the runner, so they are written here once and held
+#: to the runner's own by ``workrunner_adapters/tests/test_handover_stops.py``.
+RUNNER_STATES: tuple[str, ...] = (
+    "waiting_approval",
+    "waiting_client",
+    "waiting_help",
+    "could_not",
+    "finished",
+    "running",
+    "stopped",
+    "queued",
+)
+#: The prefix a workspace claim's held reason carries (bin/ops-workrunner-run ``workrunner_<code>``).
+RUN_PREFIX = "workrunner_"
+
+
+def code_of(ending: str) -> str:
+    """The code an ending or a job's reason names, in every form either side writes one: ``help_<stop>``,
+    ``<state>_<reason>``, ``<prefix>:<code>`` (a seat reason's ``<code>: <words>`` too; a cap's
+    ``cost_limit:<setting>`` names the setting), a bare code, each with or without the claim's ``workrunner_``
+    prefix. The ONE parser the seat (:func:`on_job_ended`, ``handover_return.open_stop``) and the workspace
+    (``workrunner_adapters/handover_stops.py``) both read an ending with."""
+    text = str(ending or "").strip()
+    while text.startswith(RUN_PREFIX):
+        text = text[len(RUN_PREFIX) :]
+    if text in NOT_HANDED_OVER:
+        return text  # written whole (``stopped_by_smd``), never read as a state and a reason
+    if ":" in text:
+        prefix, rest = text.split(":", 1)
+        return rest.strip() if prefix == "cost_limit" else prefix.strip()
+    if text.startswith("help_"):
+        return text.removeprefix("help_")
+    for state in RUNNER_STATES:
+        if text.startswith(f"{state}_"):
+            return text[len(state) + 1 :]
+    return text
 
 
 def hands_over(code: str) -> bool:
@@ -246,8 +285,7 @@ def on_job_ended(db_path: str | None, row: Mapping[str, Any], lane: str = "draft
     when its stop is admitted and that reason is on. True only when a row was opened. Never raises."""
     from . import smd_owed  # imports this module: read at call time
 
-    head = _REASON_HEAD.match(str(row.get("reason") or ""))
-    code = head.group(0) if head else ""
+    code = code_of(str(row.get("reason") or ""))
     ref = str(row.get("request_ref") or "")
     kind = JOB_KINDS.get(lane, "")
     if not db_path or not ref or not row.get("id") or not kind or not reason_for(kind, code):
@@ -405,6 +443,8 @@ __all__ = [
     "sweep",
     "admitted",
     "hands_over",
+    "code_of",
+    "RUNNER_STATES",
     "NOT_HANDED_OVER",
     "STOPPED_KINDS",
     "sweep_verb",

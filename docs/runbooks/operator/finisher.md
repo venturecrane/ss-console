@@ -357,7 +357,13 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   itself (expired, stale, no progress) before it would mail it. Opened: the claim ends or is acknowledged
   `handed_over`, never mailed. Not opened (an exception, the switch off, the seat out of reach): mailed as
   before. A seat out of reach mid-run stays a rerun, and a job waiting (on the firm's answer, an allowance,
-  a usage limit) is not ended, so it is not handed over. One request is handed over once.
+  a usage limit) is not ended, so it is not handed over. One request is handed over once. The hand-over acts on what only code knows (`workspace_broker/handover_facts.py`): the stopped job's filed
+  files (its delivery record, and the workspace's own `filed.json`) are its delivered base and are revised as new
+  versions; a filing whose outcome is unknown is never filed again; a job that filed and replied ends
+  `could_not:already_answered` with nothing filed or sent; a job delivered, stopped, discarded or declined on the
+  seat is not handed over whatever the claim said; an ending the claim retries is retried first
+  (`ops-finisher-claim retries`); and the hand-over's spend is recorded on the seat (`handover_spend`) and counted
+  in its lane's month.
 - Nothing sits unseen: the hourly triage lists a row the workspace has not started an hour after it opened as
   a MISS (`handover_not_started`), and a hand-work task left in `~/inbox` two hours untaken, or taken and
   eight hours with no outbox file, as a MISS (`hand_work_waiting`, `bin/lib/work_health_workspace_tasks.py`).

@@ -51,10 +51,11 @@ class HandoverOps:
             return {"ok": False, "error": "bad_id"}
         return self._handover("mail", owed_id)
 
-    def op_handover_end(self, owed_id: str, code: str) -> dict[str, Any]:
+    def op_handover_end(self, owed_id: str, code: str, cents: int | None = None) -> dict[str, Any]:
         if not _ID.match(owed_id) or not _CODE.match(code):
             return {"ok": False, "error": "bad_id"}
-        return self._handover("end", owed_id, code)
+        spent = [str(cents)] if isinstance(cents, int) and not isinstance(cents, bool) and cents >= 0 else []
+        return self._handover("end", owed_id, code, *spent)
 
     def _placed_call(self, verb: str, name: str, record: dict[str, Any]) -> dict[str, Any]:
         path = f"/tmp/workrunner-handover-{name}.json"

@@ -66,7 +66,13 @@ FIRM_QUESTION = frozenset({ANOTHER_PERSON, WHICH_CHRONOLOGY, STAFF_UNRESOLVED, R
 #: Reasons already paged under their own code by ``watch.settle``.
 PROOF_PREFIXES = ("review_held", "readback_mismatch", "readback_unproven", "dry_run_reported")
 
-_LIMIT_SETTINGS = ("per_job_cap_usd", "chronology_package_page_allowance_per_month", "monthly_budget_usd", "limit:")
+_LIMIT_SETTINGS = (
+    "per_job_cap_usd",
+    "chronology_package_page_allowance_per_month",
+    "monthly_budget_usd",
+    "limit:",
+    "cost_declined:",  # an allowance declined (medchron/allowance.py DECLINED_REASON)
+)
 
 #: (substring of an ``update_held:`` reason, class, page code). First match wins.
 #: "nothing new to" (2026-10-25): an update that concludes nothing new now ends

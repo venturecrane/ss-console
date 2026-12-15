@@ -32,34 +32,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from workrunner.core import states
 from workrunner_adapters.seat_calls import SeatCall
-from workspace_broker.handover import NOT_HANDED_OVER
+from workspace_broker.handover import NOT_HANDED_OVER, code_of
 
 GENERAL = "as_asked"
-#: The prefix the claim's held reason carries (bin/ops-workrunner-run ``workrunner_<code>``).
-RUN_PREFIX = "workrunner_"
 _CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
-#: The runner's states, longest first, so ``waiting_client_x`` is never read as ``waiting``.
-_STATES = tuple(sorted(states.STATES, key=len, reverse=True))
-
-
-def code_of(ending: str) -> str:
-    """The code an ending names, in every form the workspace writes one."""
-    text = str(ending or "").strip()
-    while text.startswith(RUN_PREFIX):
-        text = text[len(RUN_PREFIX) :]
-    if text in NOT_HANDED_OVER:
-        return text  # written whole (``stopped_by_smd``), never read as a state and a reason
-    if ":" in text:
-        prefix, rest = text.split(":", 1)
-        return rest.strip() if prefix == "cost_limit" else prefix  # a cap names its setting after the colon
-    if text.startswith("help_"):
-        return text.removeprefix("help_")
-    for state in _STATES:
-        if text.startswith(f"{state}_"):
-            return text[len(state) + 1 :]
-    return text
 
 
 def decide(ending: str) -> tuple[bool, str]:

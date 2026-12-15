@@ -405,7 +405,10 @@ def test_the_run_reads_continue_from_the_drivers_last_line(tmp_path: Path) -> No
         repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
         f"#!/bin/sh\ncase \"$*\" in *--check-kind*) exit 0 ;; esac\necho 'WORKRUNNER_END {NEW} continue:batches_12_of_35 not_read=0'\nexit 1\n",
     )
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(
+        fake / "ops-finisher-claim",
+        f'#!/bin/sh\n[ "$1" = retries ] && {{ echo "FINAL $2"; exit 0; }}\necho "$@" >> {tmp_path}/claim.log\n',
+    )
     _checkout_on_main(repo, fake)
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
@@ -527,7 +530,10 @@ def _run_with_line(tmp_path: Path, line: str) -> list[str]:
         repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
         f"#!/bin/sh\ncase \"$*\" in *--check-kind*) exit 0 ;; esac\necho '{line}'\nexit 1\n",
     )
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(
+        fake / "ops-finisher-claim",
+        f'#!/bin/sh\n[ "$1" = retries ] && {{ echo "FINAL $2"; exit 0; }}\necho "$@" >> {tmp_path}/claim.log\n',
+    )
     _checkout_on_main(repo, fake)
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",

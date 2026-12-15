@@ -117,3 +117,13 @@ def test_the_general_kind_never_hands_over_again() -> None:
 )
 def test_a_hand_over_the_seat_does_not_open_is_kept_so_smd_is_mailed(answer, kept) -> None:
     assert handover_stops.route(Seat(answer), "memo", JOB, "help_revise_no_such_number") == kept
+
+
+def test_the_seats_copy_of_the_runners_states_is_the_runners_own() -> None:
+    """The one parser lives on the seat, which ships without the runner: its states are held to the runner's here."""
+    from workrunner.core import states
+    from workspace_broker import handover
+
+    assert set(handover.RUNNER_STATES) == set(states.STATES)
+    assert list(handover.RUNNER_STATES) == sorted(handover.RUNNER_STATES, key=len, reverse=True)
+    assert handover_stops.code_of is handover.code_of

@@ -294,7 +294,7 @@ def test_decline_ends_the_job_tells_smd_and_writes_no_wake(tmp_path):
     allowance.apply_decline(d, allowance.plan_decline(d, JOB, by="Scott"))
     job, state, fields = broker.records[-1]
     assert (job, state) == (JOB, "failed")
-    assert fields["reason"].startswith("chronology_package_page_allowance_per_month: declined by SMD")
+    assert fields["reason"].startswith("cost_declined: chronology_package_page_allowance_per_month declined by SMD")
     assert "has not been told" in fields["reason"]
     # The held unit read nothing it is charged for.
     assert fields["pages"] == 0

@@ -34,13 +34,16 @@ class FakeSeat:
         mail: bool = True,
         words: str = "",
         limits: dict[str, Any] | None = None,
+        original: dict[str, Any] | None = None,
     ) -> None:
         self.ops: list[str] = []
         self.limits = limits
+        self.original = original
         self.mail, self.words = mail, words
         self.row_error, self.with_delivered, self.matter = row_error, delivered, matter
         self.record: dict[str, Any] | None = None
         self.ended: str = ""
+        self.end_args: dict[str, Any] = {}
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.ops.append(op)
@@ -60,6 +63,7 @@ class FakeSeat:
                 "envelope": {"request_text": self.words} if self.words else {},
                 "delivered": files,
                 **({"limits": self.limits} if self.limits is not None else {}),
+                **({"original": self.original} if self.original is not None else {}),
             }
             return {"ok": True, "row": row}
         if op == "handover_mail":
@@ -89,7 +93,7 @@ class FakeSeat:
             self.record = args["record"]
             return {"ok": True, "delivered": True, "already": False, "reply": "sent"}
         if op == "handover_end":
-            self.ended = args["code"]
+            self.ended, self.end_args = args["code"], dict(args)
             return {"ok": True, "ended": True}
         return {"ok": False, "error": "no_such_op"}
 
@@ -156,6 +160,7 @@ def test_a_checked_answer_is_recorded_on_the_seat_and_nothing_is_filed(tmp_path)
         "answer": [
             {"sentence": "The deposition is set for March 4, 2025 at 10:00 a.m.", "page": 2, "file_name": "Notice.txt"}
         ],
+        "cents": 0,  # its spend, recorded on the seat against the lane of the job it took over
     }
     assert _run(tmp_path, seat, ANSWER) == "already_delivered"  # the home's mark: never twice
 
@@ -248,3 +253,89 @@ def test_a_month_already_spent_ends_the_hand_over_before_any_work_and_escalates(
     seat = FakeSeat(limits={"per_job_cap_usd": 10, "month_left_usd": 0})
     assert _run(tmp_path, seat, ANSWER) == "could_not:cost_limit"
     assert seat.ops == ["handover_row", "handover_end"]
+
+
+STOPPED = "01HSSSSSSSSSSSSSSSSSSSSSSS"
+
+
+def _own_filings(tmp: Path, receipts: dict[str, Any]) -> None:
+    """The job taken over's own filing record on this workspace, as SeatDoorway writes it (invented values)."""
+    home = tmp / "workrunner" / STOPPED
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "filed.json").write_text(json.dumps(receipts))
+
+
+@pytest.mark.parametrize(
+    "ending", ["workrunner_help_effect_unknown", "deliver_unproven_filing", "workrunner_wall_clock", "finisher_partial"]
+)
+def test_a_job_that_filed_and_replied_is_never_filed_or_sent_again(tmp_path, ending) -> None:
+    """Review of #4649, finding 1: whatever ending the job taken over gave, when it already filed and replied, the
+    hand-over files nothing, sends nothing, and goes back to SMD to record it. FALSIFIER: drop the facts from the
+    row and the hand-over drafts the document again, a second copy and a second email."""
+    _own_filings(tmp_path, {"k1": {"file_id": "fi-7", "name": "Brief.docx", "folder_id": "fo-7", "sha256": "a" * 64}})
+    seat = FakeSeat(original={"job_id": STOPPED, "lane": "drafting", "state": "held", "code": ending,
+                              "files": [], "replied": True})  # fmt: skip
+    assert _run(tmp_path, seat, REVISION) == "could_not:already_answered"
+    assert not {"file", "file_version", "handover_deliver"} & set(seat.ops)
+    assert seat.ended == "already_answered"
+
+
+def test_a_job_whose_ledger_names_its_filing_and_reply_is_answered_too(tmp_path) -> None:
+    seat = FakeSeat(original={"job_id": STOPPED, "lane": "demand", "state": "failed", "code": "deliver_x",
+                              "files": [{"file_id": "fi-8", "name": "Demand.docx"}], "replied": True})  # fmt: skip
+    assert _run(tmp_path, seat, REVISION) == "could_not:already_answered"
+    assert "handover_deliver" not in seat.ops
+
+
+def test_its_own_filings_are_the_delivered_base_and_an_unknown_one_is_never_filed_again(tmp_path) -> None:
+    """Filed but not replied: the known filing is laid out to be revised in place, and a filing whose receipt never
+    came back is a name the hand-over may not file again."""
+    receipts = {
+        "k1": {"file_id": "fi-0", "name": "Responses.docx", "folder_id": "fo-1", "sha256": "b" * 64},
+        "k2": {"in_flight": True, "document": "Notes.docx", "sha256": "c" * 64},
+    }
+    out, unknown = handover_job.with_own_filings(tmp_path / "workrunner", {"job_id": STOPPED}, [])
+    assert (out, unknown) == ([], [])
+    _own_filings(tmp_path, receipts)
+    out, unknown = handover_job.with_own_filings(tmp_path / "workrunner", {"job_id": STOPPED}, [])
+    assert out == [{"file_id": "fi-0", "name": "Responses.docx", "role": "draft", "folder_id": "fo-1"}]
+    assert unknown == ["Notes.docx"]
+
+
+def test_an_unreadable_filing_record_blocks_every_name(tmp_path) -> None:
+    (tmp_path / "workrunner" / STOPPED).mkdir(parents=True)
+    (tmp_path / "workrunner" / STOPPED / "filed.json").write_text("{not json")
+    assert handover_job.with_own_filings(tmp_path / "workrunner", {"job_id": STOPPED}, [])[1] == ["*"]
+
+
+def test_the_hand_overs_spend_reaches_the_seat_on_its_could_not_too(tmp_path) -> None:
+    seat = FakeSeat(limits={"month_left_usd": 0})
+    assert _run(tmp_path, seat, ANSWER) == "could_not:cost_limit"
+    assert seat.end_args.get("cents") == 0
+
+
+def test_on_a_hand_overs_base_a_document_named_as_a_filed_one_is_its_new_version(tmp_path) -> None:
+    """Never a second copy in a new folder: the name of an already-filed file is a new version of that file."""
+    from workrunner_adapters.seat_doorway import SeatDoorway
+
+    base = {"folder_id": "fo-1", "files": {"fi-0": {"name": "Responses.docx", "base_sha256": "x"}}}
+    plain = SeatDoorway(seat=FakeSeat(), matter="M-1", matter_id="m-1", folders={}, home=tmp_path, delivered=base)
+    assert plain._revises({"name": "Responses.docx"}) is None  # a recipe revision, unchanged
+    handed = SeatDoorway(
+        seat=FakeSeat(), matter="M-1", matter_id="m-1", folders={}, home=tmp_path,
+        delivered=handover_job._versions_by_name(base),
+    )  # fmt: skip
+    assert handed._revises({"name": "Responses.docx"}) == "fi-0"
+    assert handed._revises({"name": "Exhibit A.pdf"}) is None  # a new file goes in the delivered folder
+
+
+def test_a_name_whose_filing_may_be_on_the_matter_is_never_filed_again(tmp_path) -> None:
+    from workrunner.ports.errors import NotSupported
+    from workrunner_adapters.seat_doorway import SeatDoorway
+
+    seat = FakeSeat()
+    doorway = SeatDoorway(seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path)
+    doorway.unknown_names = ["Notes.docx"]
+    with pytest.raises(NotSupported):
+        doorway.perform("k", "file_document", "M-1", {"matter": "M-1", "name": "notes.docx"})
+    assert seat.ops == []
