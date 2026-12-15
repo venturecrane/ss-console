@@ -14,7 +14,7 @@
  *
  * Write `USD 34`, `2 cents`, or `15/75 per million tokens` instead.
  *
- * @see docs/skills/medchron/SKILL.md — "Never write a bare `$` followed by a digit"
+ * That skill was removed 2026-12-15; the rule holds for every one left.
  */
 
 import { describe, it, expect } from 'vitest'
