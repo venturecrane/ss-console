@@ -206,7 +206,9 @@ def test_the_gate_withdraws_the_drain_when_other_work_appears() -> None:
     log: list[str] = []
     assert not gate.wait_idle("seat-a", 600, log.append).busy
     drains = [d for e in fly.events if isinstance(e, tuple) for d in [e[1]]]
-    assert drains[:4] == [None, {"drafting": FP_A}, {"drafting": FP_A}, None], fly.events
+    # Each change of what the marker asks (a rewrite that only holds or frees the workspace repeats it).
+    changes = [d for i, d in enumerate(drains) if i == 0 or d != drains[i - 1]]
+    assert changes[:3] == [None, {"drafting": FP_A}, None], fly.events
     assert any("no longer asking" in line for line in log)
 
 

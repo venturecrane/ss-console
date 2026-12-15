@@ -180,7 +180,7 @@ def child_env(home: Path, jd: Path, job_id: str, probe: str, doors: dict[str, st
     """The child's environment: the doors above, the lane's data dir, and the job's limits as the seat's
     route gave them (job_measures.child_env). ``doors``: a dry sitting's seat and model doors in their place
     (the seat's ``child_doors``, litigation_dry.py), so the child writes nothing and calls no model."""
-    from jobs import budget, job_measures, seat  # pyright: ignore[reportMissingImports] - the jobs runner
+    from jobs import budget, job_measures, seat, seat_bound  # pyright: ignore[reportMissingImports] - the jobs runner
     from jobs.litigation import manifest  # pyright: ignore[reportMissingImports] - the jobs runner
     from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
     from jobs.paid import session  # pyright: ignore[reportMissingImports] - the jobs runner
@@ -189,6 +189,7 @@ def child_env(home: Path, jd: Path, job_id: str, probe: str, doors: dict[str, st
     return {
         **os.environ,
         seat.SEAT_ENV: "workspace",
+        seat_bound.CALL_ENV: seat_bound.WORKSPACE_MARK,  # the child's seat calls are this workspace's too
         seat.SEAT_PROBE_ENV: probe,
         session.CLIENT_ENV: "wrapper",
         budget.PRICING_ENV: str(PRICING),

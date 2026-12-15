@@ -87,8 +87,9 @@ from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable
 from workrunner_adapters.seat_errors import error_code as error_code
-from workrunner_adapters.seat_errors import probe_env, raise_if_timed_out, reached_nothing, seat_command
-from workrunner_adapters.seat_errors import log_progress, shown_name, why_not_read
+from workrunner_adapters.seat_errors import probe_env, reached_nothing, run_call, seat_command
+from workrunner_adapters.seat_errors import workspace_mark
+from workrunner_adapters.seat_errors import logged_run, shown_name, why_not_read
 from workrunner_adapters.seat_errors import transient as transient
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
@@ -132,6 +133,9 @@ READ_PAUSE_S = 10.0
 #: three times over 80 s and was held for a person). 1+2+3+6+6+6+6 = 30 units: 300 s at 10 s.
 RESTART_PAUSES = (1, 2, 3, 6, 6, 6, 6)
 RESTART_WAIT_S = 330.0
+#: A call the release guard refused (a release about to restart the seat) is waited out where it is made, in
+#: ``_root`` and ``_connector`` (seat_errors ``run_call``), never by asking the whole op again: an op's later
+#: call refused after its write went through re-runs alone, so nothing is ever filed twice.
 
 
 TIMEOUT_S = 900
@@ -240,6 +244,9 @@ class RealSeat(
         self.scratch = scratch or Path(tempfile.mkdtemp(prefix="workrunner-readback-"))
         self.layout = layout(repo)
         self.probe = repo / "operator" / "bin" / "seat-probe.sh"
+        #: Every call this seat makes carries the workspace's mark: the release waits for it and holds new ones
+        #: back while it restarts the seat (jobs.seat_bound, "A CLIENT WORKSPACE'S CALLS ARE MARKED AND DRAINED").
+        self.mark = workspace_mark()
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         handler = getattr(self, f"op_{op}", None)
@@ -268,20 +275,16 @@ class RealSeat(
         """One command as root on the seat, from an empty environment, as the hand-work runbooks run it,
         under the seat's own bound (seat_errors ``seat_command``): a command that runs past it is stopped on
         the seat, never left running there after the workspace gives up."""
-        try:
-            done = subprocess.run(  # noqa: S603 - argv is fly and a fixed, quoted command line; no shell here
-                ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, TIMEOUT_S)],
-                input=stdin,
-                capture_output=True,
-                timeout=TIMEOUT_S,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            log_progress(self.log, exc.stderr)  # what the command printed before the local wait ran out
-            raise
-        log_progress(self.log, done.stderr)  # an answer, or a command the seat stopped at its bound: either way
-        raise_if_timed_out(done, TIMEOUT_S)
-        return done
+
+        return run_call(
+            ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, TIMEOUT_S, self.mark)],
+            TIMEOUT_S,
+            run=logged_run(self.log),
+            sleep=time.sleep,
+            clock=time.monotonic,
+            input=stdin,
+            capture_output=True,
+        )
 
     @staticmethod
     def _payload(stdout: bytes) -> dict[str, Any]:
@@ -411,7 +414,9 @@ class RealSeat(
     def _ssh_seat(self) -> Any:
         from jobs.seat import SshSeat  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
-        return SshSeat(self.slug, probe=str(self.probe))
+        seat = SshSeat(self.slug, probe=str(self.probe))
+        seat.mark = self.mark  # its calls are this workspace's too
+        return seat
 
     def _pull(
         self, matter_id: str, dest: str, ids: frozenset[str] | None, cache: str | None = None
@@ -528,14 +533,15 @@ class RealSeat(
         """One connector script on the seat as the hermes user, through seat-probe.sh (it names the writer),
         bounded on the seat (``probe_env``: the probe runs it under ``timeout``)."""
         code = f"import sys;sys.argv=['seat',{','.join(json.dumps(a) for a in args)}];exec({script!r})"
-        done = subprocess.run(  # noqa: S603 - argv is the checkout's seat-probe.sh, the slug and a fixed script; no shell
+        done = run_call(
             [str(self.probe), self.slug, CONNECTOR_PYTHON, "-c", code],
+            TIMEOUT_S,
+            run=subprocess.run,
+            sleep=time.sleep,
+            clock=time.monotonic,
             capture_output=True,
-            timeout=TIMEOUT_S,
-            env={**os.environ, "SMD_ACTOR": BY, **probe_env(TIMEOUT_S)},
-            check=False,
+            env={**os.environ, "SMD_ACTOR": BY, **probe_env(TIMEOUT_S, self.mark)},
         )
-        raise_if_timed_out(done, TIMEOUT_S)
         return self._payload(done.stdout)
 
     def _remote_sha(self, matter_id: str, file_id: str) -> str | None:
