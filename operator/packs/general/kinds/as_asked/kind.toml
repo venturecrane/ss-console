@@ -78,6 +78,9 @@ text = "The work reached its cost limit."
 [stops.work_not_finished]
 text = "The work did not finish: its run failed and was not retried into a result."
 
+[stops.already_answered]
+text = "The job it took over already filed and answered the request, so nothing was redone or sent."
+
 [stops.work_failed]
 text = "The work run did not finish or left no readable result."
 

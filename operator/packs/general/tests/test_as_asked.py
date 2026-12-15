@@ -68,9 +68,13 @@ def test_a_result_with_a_field_for_a_recipient_a_matter_or_reply_words_or_an_unl
 
 
 def test_the_workspace_and_the_seat_hold_the_same_could_not_codes() -> None:
+    # ONE home: both sides import the seat's lists, so neither can add a code the other lacks.
+    assert result.COULD_NOT is handover.AGENT_COULD_NOT
+    assert result.CODE_COULD_NOT is handover.CODE_COULD_NOT
     assert set(result.COULD_NOT) | set(result.CODE_COULD_NOT) | {"deadline"} == set(handover.COULD_NOT)
     from workrunner_adapters import handover_job
 
+    assert handover_job.COULD_NOT is handover.WORKSPACE_COULD_NOT
     assert handover_job.COULD_NOT == handover.COULD_NOT - {"deadline"}
     declared = flow_stops()
     assert set(result.COULD_NOT) | set(result.CODE_COULD_NOT) <= declared

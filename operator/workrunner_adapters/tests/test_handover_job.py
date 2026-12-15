@@ -314,22 +314,93 @@ def test_the_hand_overs_spend_reaches_the_seat_on_its_could_not_too(tmp_path) ->
     assert seat.end_args.get("cents") == 0
 
 
-def test_on_a_hand_overs_base_a_document_named_as_a_filed_one_is_its_new_version(tmp_path) -> None:
-    """Never a second copy in a new folder: the name of an already-filed file is a new version of that file."""
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+@pytest.mark.parametrize("where", ["ledger", "workspace"])
+def test_a_job_that_filed_and_never_replied_gets_its_one_reply_and_nothing_is_redone(tmp_path, where) -> None:
+    """Review of #4649, finding 2: the job taken over filed (its filing known and proven) and never replied. The
+    hand-over runs no work and files nothing; it reads each filing back by id and records the delivery, so the
+    seat sends the one reply naming what was filed. Both places a filing is known from: the lane's delivery
+    record on the seat, and the job's own receipts on this workspace. FALSIFIER: drop the branch and the general
+    kind re-runs, files a second copy or ends could-not, and the request never gets its reply."""
+    filing = {"file_id": "fi-0", "name": "Responses.docx", "role": "draft", "sha256": _sha(docs.responses())}
+    if where == "workspace":
+        _own_filings(tmp_path, {"k1": {**filing, "folder_id": "fo-1", "bytes": len(docs.responses())}})
+    files = [filing] if where == "ledger" else []
+    seat = FakeSeat(original={"job_id": STOPPED, "lane": "drafting", "state": "held", "code": "work_failed",
+                              "files": files, "replied": False})  # fmt: skip
+    assert _run(tmp_path, seat, REVISION) == "delivered"
+    assert not {"file", "file_version", "pull_matter", "library", "handover_end"} & set(seat.ops)
+    assert seat.record == {
+        "owed_id": OWED,
+        "form": "new_document",
+        "files": [{"file_id": "fi-0", "name": "Responses.docx", "bytes": len(docs.responses()),
+                   "sha256": _sha(docs.responses())}],
+        "answer": [],
+    }  # fmt: skip
+    assert _run(tmp_path, seat, REVISION) == "already_delivered"  # never twice
+
+
+def test_a_filing_that_changed_since_it_was_filed_is_not_replied_about_on_a_guess(tmp_path) -> None:
+    seat = FakeSeat(original={"job_id": STOPPED, "lane": "demand", "state": "failed", "code": "deliver_x",
+                              "files": [{"file_id": "fi-0", "name": "Responses.docx", "sha256": "d" * 64}],
+                              "replied": False})  # fmt: skip
+    assert _run(tmp_path, seat, REVISION) == "could_not:inputs_unreadable"
+    assert seat.record is None and "file" not in seat.ops and "file_version" not in seat.ops
+
+
+def _handed(tmp: Path, files: dict[str, str], originals: dict[str, str], seat: FakeSeat | None = None):
     from workrunner_adapters.seat_doorway import SeatDoorway
 
-    base = {"folder_id": "fo-1", "files": {"fi-0": {"name": "Responses.docx", "base_sha256": "x"}}}
-    plain = SeatDoorway(seat=FakeSeat(), matter="M-1", matter_id="m-1", folders={}, home=tmp_path, delivered=base)
-    assert plain._revises({"name": "Responses.docx"}) is None  # a recipe revision, unchanged
-    handed = SeatDoorway(
-        seat=FakeSeat(), matter="M-1", matter_id="m-1", folders={}, home=tmp_path,
-        delivered=handover_job._versions_by_name(base),
-    )  # fmt: skip
-    assert handed._revises({"name": "Responses.docx"}) == "fi-0"
-    assert handed._revises({"name": "Exhibit A.pdf"}) is None  # a new file goes in the delivered folder
+    base = {"folder_id": "fo-1", "files": {fid: {"name": name, "base_sha256": "x"} for fid, name in files.items()}}
+    door = SeatDoorway(seat=seat or FakeSeat(), matter="M-1", matter_id="m-1", folders={}, home=tmp, delivered=base)
+    door.originals = originals
+    return door
 
 
-def test_a_name_whose_filing_may_be_on_the_matter_is_never_filed_again(tmp_path) -> None:
+@pytest.mark.parametrize("name", ["Brief.docx", "Brief v2.docx", "BRIEF.DOCX", "brief - revised.docx"])
+def test_a_document_of_a_kind_the_job_filed_is_a_new_version_of_that_filing_whatever_its_name(tmp_path, name) -> None:
+    """Review of #4649, finding 3: identity is the document's role, never its name. FALSIFIER: pair by the exact
+    name and "Brief v2.docx" or a case change files a second copy beside the first."""
+    door = _handed(tmp_path, {"fi-0": "Brief.docx"}, {"fi-0": "draft"})
+    assert door._revises({"name": name}) == "fi-0"
+    # A document of another kind than the job filed is filed new, in the delivered folder.
+    assert door._revises({"name": "Exhibit A.pdf", "role": "exhibit"}) is None
+
+
+def test_a_filing_whose_role_was_not_recorded_pairs_with_every_kind(tmp_path) -> None:
+    door = _handed(tmp_path, {"fi-0": "Brief.docx"}, {"fi-0": ""})
+    assert door._revises({"name": "Exhibit A.pdf", "role": "exhibit"}) == "fi-0"
+
+
+@pytest.mark.parametrize(
+    ("files", "name", "paired"),
+    [
+        ({"fi-0": "Brief.docx", "fi-1": "Reply.docx"}, "reply.DOCX", "fi-1"),  # the name narrows two drafts to one
+        ({"fi-0": "Brief.docx", "fi-1": "Reply.docx"}, "Brief v2.docx", None),
+        ({"fi-0": "Brief (filed copy 1 of 2).docx", "fi-1": "Brief (filed copy 2 of 2).docx"}, "Brief.docx", None),
+    ],
+)
+def test_a_document_that_pairs_to_more_than_one_filing_holds(tmp_path, files, name, paired) -> None:
+    from workrunner.ports.errors import NotSupported
+
+    door = _handed(tmp_path, files, dict.fromkeys(files, "draft"))
+    if paired:
+        assert door._revises({"name": name}) == paired
+        return
+    with pytest.raises(NotSupported):
+        door._revises({"name": name})
+
+
+def test_without_a_hand_over_nothing_is_paired(tmp_path) -> None:
+    door = _handed(tmp_path, {"fi-0": "Responses.docx"}, {})
+    assert door._revises({"name": "Responses.docx"}) is None  # a recipe revision names what it revises
+
+
+@pytest.mark.parametrize("name", ["Notes.docx", "notes.docx", "Other.docx"])
+def test_beside_a_filing_whose_outcome_is_unknown_no_new_file_is_made(tmp_path, name) -> None:
     from workrunner.ports.errors import NotSupported
     from workrunner_adapters.seat_doorway import SeatDoorway
 
@@ -337,5 +408,5 @@ def test_a_name_whose_filing_may_be_on_the_matter_is_never_filed_again(tmp_path)
     doorway = SeatDoorway(seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path)
     doorway.unknown_names = ["Notes.docx"]
     with pytest.raises(NotSupported):
-        doorway.perform("k", "file_document", "M-1", {"matter": "M-1", "name": "notes.docx"})
+        doorway.perform("k", "file_document", "M-1", {"matter": "M-1", "name": name})
     assert seat.ops == []

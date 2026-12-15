@@ -8,7 +8,10 @@ Run on the client's ops workspace by bin/ops-workrunner-run (the claim's kind ``
 
 1. reads the open row from the seat (seat_handover ``handover_row``): the request's envelope, the matter,
    why it was handed over, and the documents the thread delivered; a row closed meanwhile ends
-   ``already_delivered`` (another route delivered it), one back with SMD ends ``handover_not_ours``;
+   ``already_delivered`` (another route delivered it), one back with SMD ends ``handover_not_ours``; when
+   the job it took over already filed and replied, the row ends ``already_answered``; when it filed (every
+   filing known) and never replied, no work runs: its filings are read back by id and delivered, and the
+   seat sends the one reply for them (:func:`reply_for_filed`);
 2. lays out the inputs under ``<home>/<id>/inputs``: the request email and its thread, read by id from the
    Operator's mailbox up to the claim (``request/request.txt``, ``request/thread.txt``; seat_handover
    ``handover_mail``), and the hold (``request/hold.txt``), the matter's
@@ -52,28 +55,13 @@ from workrunner_adapters.seat_doorway import SeatDoorway
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.seat_job import _drive, ending
 from workrunner_adapters.seat_revise import lay_out_delivered
+from workspace_broker.handover import WORKSPACE_COULD_NOT
 
 GENERAL_KINDS = Path(__file__).resolve().parents[1] / "packs" / "general" / "kinds"
 KIND = "as_asked"
-#: The seat's could-not codes a sitting may end a row with (workspace_broker/handover.py COULD_NOT, less
-#: ``deadline``, which is the seat's own).
-COULD_NOT = frozenset(
-    {
-        "not_clear_what_is_asked",
-        "matter_not_settled",
-        "needs_firm_input",
-        "no_library_example",
-        "outside_the_file",
-        "legal_judgment_needed",
-        "inputs_unreadable",
-        "change_not_proven",
-        "check_blocked",
-        "answer_not_found",
-        "cost_limit",
-        "work_not_finished",
-        "already_answered",
-    }
-)
+#: The seat's could-not codes a sitting may end a row with: imported from their one home
+#: (``workspace_broker/handover.py`` ``WORKSPACE_COULD_NOT``: every code but the seat's own ``deadline``).
+COULD_NOT = WORKSPACE_COULD_NOT
 #: The runner's endings that are over for this sitting and will not become a result by waiting: a step's help
 #: (a stop not on the list above, such as ``work_failed``), or the job failed or cancelled. The row ends
 #: ``work_not_finished`` at once, paged. A deferral (a usage limit, no time left) and a seat that could not be
@@ -272,11 +260,15 @@ def run_job(
     original = row.get("original") if isinstance(row.get("original"), dict) else {}
     before = list(row.get("delivered") or [])
     row["delivered"], unknown = with_own_filings(home_root, original, before)
-    filed_by_it = bool(original.get("files")) or len(row["delivered"]) > len(before) or bool(unknown)
-    if original.get("unreadable") or (filed_by_it and original.get("replied")):
+    filed = own_filed(original, row["delivered"][len(before) :])
+    if original.get("unreadable") or ((filed or unknown) and original.get("replied")):
         # The job it took over already filed and answered this request (or what it did cannot be read): nothing
         # is redone, nothing is sent; the row goes back to SMD, paged, to record it (review of #4649).
         return could_not(seat, home, owed_id, "already_answered", "the job it took over filed and replied")
+    if filed and not unknown:
+        # It filed, every filing known, and never replied (review of #4649): the work is not redone and nothing
+        # is filed again; the request gets its one reply, for what was filed.
+        return reply_for_filed(seat, home, owed_id, row, filed)
     cap_usd = within_caps(cap_usd, row.get("limits"))
     if cap_usd <= 0:
         # The firm's month is spent: nothing is run or spent, and the row goes back to SMD, paged (an escalation).
@@ -293,8 +285,10 @@ def run_job(
         folders=laid["folders"],
         home=home,
         folder=f"Requested {time.strftime('%Y-%m-%d', time.localtime())} {owed_id[-6:]}",
-        delivered=_versions_by_name(laid["delivered"]),
+        delivered=laid["delivered"],
     )
+    # Every document the hand-over makes of a kind the job already filed is a new version of that filing.
+    doorway.originals = {str(f["file_id"]): str(f.get("role") or "") for f in filed}
     doorway.unknown_names = unknown
     end = run_runner(home, row, doorway, make_worker(), pack, cap_usd)
     if end == "finished":
@@ -338,10 +332,53 @@ def with_own_filings(
     return out, unknown
 
 
-def _versions_by_name(delivered: Any) -> Any:
-    """The delivered base a hand-over files on: a document named as an already-filed one is its new version
-    (``versions_by_name``), never a second copy in a new folder."""
-    return {**delivered, "versions_by_name": True} if isinstance(delivered, dict) else delivered
+def own_filed(original: dict[str, Any], own: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The documents the job a hand-over took over filed for this request, once each by file id: those its
+    lane's delivery record names (``original.files``, read on the seat) and its filings on this workspace
+    (``own``: its ``filed.json`` receipts beyond the thread's delivered base)."""
+    seen: set[str] = set()
+    out = []
+    for f in [*(original.get("files") or []), *own]:
+        fid = str((f or {}).get("file_id") or "") if isinstance(f, dict) else ""
+        if fid and fid not in seen:
+            seen.add(fid)
+            out.append(f)
+    return out
+
+
+def reply_for_filed(seat: SeatCall, home: Path, owed_id: str, row: dict[str, Any], filed: list[dict[str, Any]]) -> str:
+    """The one reply for what the job a hand-over took over filed and never replied about (review of #4649). No
+    work is run and nothing is filed. Each filing is read back by its file id on the matter as the firm has it
+    now (``pull_files``), and must still hold the bytes its filing recorded where one was recorded; then the
+    delivery is recorded on the seat exactly as an ``as_asked`` new document's (``handover_deliver``), and the
+    seat sends the general reply in code, naming the files. No lane has a reply path a stopped job can take
+    (each lane's reply goes out on its job's delivered state, which a held or failed job never reaches), so the
+    general reply is the one. A filing that cannot be read back, or has changed, is not replied about on a
+    guess: the row ends ``inputs_unreadable``, paged."""
+    if not row.get("matter_id"):
+        return could_not(seat, home, owed_id, "matter_not_settled", "the row names no matter")
+    dest = home / "inputs" / "filed"
+    dest.mkdir(parents=True, exist_ok=True)
+    names = {str(f["file_id"]): Path(str(f.get("name") or f.get("document") or "")).name for f in filed}
+    got = seat("pull_files", {"matter_id": row["matter_id"], "files": names, "dest": str(dest)})
+    if not got.get("ok") or not isinstance(got.get("sha256"), dict):
+        return could_not(seat, home, owed_id, "inputs_unreadable", f"pull_files {got.get('error') or 'refused'}")
+    files = []
+    for f in filed:
+        fid, name = str(f["file_id"]), names[str(f["file_id"])]
+        sha, path = str(got["sha256"].get(fid) or ""), dest / name
+        recorded = str(f.get("sha256") or "")
+        if not sha or not path.exists() or (recorded and recorded != sha):
+            return could_not(seat, home, owed_id, "inputs_unreadable", f"the filing {fid} is not as it was filed")
+        files.append({"file_id": fid, "name": name, "bytes": path.stat().st_size, "sha256": sha})
+    record = {"owed_id": owed_id, "form": "new_document", "files": files, "answer": []}
+    done = seat("handover_deliver", {"record": record})
+    if not done.get("ok"):
+        return f"deliver_{done.get('error') or 'refused'}"
+    write_whole(
+        home / "delivered.json", json.dumps({"owed_id": owed_id, "at": time.time(), "reply": done.get("reply")})
+    )
+    return "already_delivered" if done.get("already") else "delivered"
 
 
 def spent_cents(home: Path) -> int | None:

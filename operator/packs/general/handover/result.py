@@ -19,6 +19,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from workspace_broker.handover import AGENT_COULD_NOT, CODE_COULD_NOT
+
 OUTCOMES = ("done", "could_not")
 FORMS = ("revision", "new_document", "answer")
 #: The words revision's kinds: each written by the firm's own pack and proven (words.py).
@@ -26,21 +28,9 @@ WORD_KINDS = ("replace", "shorten", "add_sentence", "caption_field", "append_ite
 #: The format revision (conform.py).
 CONFORM = "conform_format"
 CHANGE_KINDS = (*WORD_KINDS, CONFORM)
-#: The agent's own could-not codes, a closed list. The seat's list (workspace_broker/handover.py COULD_NOT)
-#: holds these and the codes code itself ends with (:data:`CODE_COULD_NOT`); a test keeps them in step.
-COULD_NOT = (
-    "not_clear_what_is_asked",
-    "matter_not_settled",
-    "needs_firm_input",
-    "no_library_example",
-    "outside_the_file",
-    "legal_judgment_needed",
-    "inputs_unreadable",
-)
-#: What code ends a hand-over with when the work did not pass: a change not proven, a check that still
-#: blocked after its one re-ask, an answer whose quote was not found, the cost limit reached.
-#: ``work_not_finished``: the run itself failed and was not retried into a result (the driver's own ending).
-CODE_COULD_NOT = ("change_not_proven", "check_blocked", "answer_not_found", "cost_limit", "work_not_finished")
+#: The agent's own could-not codes and the codes code itself ends with: ONE home, the seat's list
+#: (``workspace_broker/handover.py``), imported here so the two sides cannot drift.
+COULD_NOT = AGENT_COULD_NOT
 KEYS = frozenset({"outcome", "form", "changes", "documents", "answer", "could_not"})
 CHANGE_KEYS = frozenset({"quote", "file", "target", "part", "kind", "text", "cites"})
 DOCUMENT_KEYS = frozenset({"path", "library_class"})

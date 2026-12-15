@@ -24,7 +24,6 @@ SPEND_SQL = (
     "CREATE TABLE IF NOT EXISTS handover_spend (owed_id TEXT PRIMARY KEY, lane TEXT NOT NULL, cents INTEGER NOT NULL, "
     "at TEXT NOT NULL)"
 )
-_SPEND_IN_MONTH = "SELECT COALESCE(SUM(cents), 0) FROM handover_spend WHERE lane = ? AND substr(at, 1, 7) = ?"
 
 
 def envelope(raw: Any) -> dict[str, Any]:
@@ -57,16 +56,27 @@ def record_spend(db_path: str, owed_id: str, cents: Any) -> None:
 
 
 #: Each lane's jobs table and the one literal statement that reads what code alone knows of a stopped job: its
-#: state, its reason, its delivery record, its spend and its ledger's reply mark (NULL where a lane keeps none).
+#: state, its reason, its delivery record, its spend and its ledger's reply mark (``reply_sent_at``, which every
+#: lane's ledger keeps and sets at its first send; NULL only for a column the lane's ledger has none of: note has
+#: no reason, cents or delivery, negotiation no delivery). Held to each ledger's real columns by
+#: ``tests/test_handover_return.py`` ``test_every_lanes_reply_mark_is_read_from_its_ledgers_own_column``.
 ORIGINAL_SQL: dict[str, str] = {
     "drafting_jobs": "SELECT state, reason, delivery_json, cents, reply_sent_at FROM drafting_jobs WHERE id = ?",
-    "medchron_jobs": "SELECT state, reason, delivery_json, cents, NULL FROM medchron_jobs WHERE id = ?",
+    "medchron_jobs": "SELECT state, reason, delivery_json, cents, reply_sent_at FROM medchron_jobs WHERE id = ?",
     "demand_jobs": "SELECT state, reason, delivery_json, cents, reply_sent_at FROM demand_jobs WHERE id = ?",
     "litigation_jobs": "SELECT state, reason, delivery_json, cents, reply_sent_at FROM litigation_jobs WHERE id = ?",
     "negotiation_jobs": "SELECT state, reason, NULL, cents, reply_sent_at FROM negotiation_jobs WHERE id = ?",
     "note_jobs": "SELECT state, NULL, NULL, 0, reply_sent_at FROM note_jobs WHERE id = ?",
+    "records_jobs": "SELECT state, reason, delivery_json, cents, reply_sent_at FROM records_jobs WHERE job_id = ?",
+}
+#: The lanes whose reply mark was added after their table first shipped (``medchron_update.ADDED_COLUMNS``,
+#: ``records_ledger.ADDED_COLUMNS``, 2026-11-13): a file from before the column, which its ledger has not yet
+#: opened, is read by this statement, and its job reads as not replied (as the ledger's own NULL reads).
+BEFORE_REPLY_MARK_SQL: dict[str, str] = {
+    "medchron_jobs": "SELECT state, reason, delivery_json, cents, NULL FROM medchron_jobs WHERE id = ?",
     "records_jobs": "SELECT state, reason, delivery_json, cents, NULL FROM records_jobs WHERE job_id = ?",
 }
+_COLUMNS = "SELECT name FROM pragma_table_info(?)"
 #: A stopped job's states that end the request without the workspace: delivered, or stopped by a person.
 SETTLED_STATES = frozenset({"delivered", "stopped", "declined"})
 #: The bound reply a lane's job was answered under (``reply_binding.reply_key``: ``<kind>:<id>:<attempt>:<state>``).
@@ -88,6 +98,10 @@ def original(db_path: str, env: dict[str, Any]) -> dict[str, Any]:
         for table, statement in ORIGINAL_SQL.items():
             if table not in tables:
                 continue
+            if table in BEFORE_REPLY_MARK_SQL and "reply_sent_at" not in {
+                r[0] for r in conn.execute(_COLUMNS, (table,))
+            }:
+                statement = BEFORE_REPLY_MARK_SQL[table]
             row = conn.execute(statement, (job,)).fetchone()
             if row is None:
                 continue
@@ -144,8 +158,8 @@ def limits(
     """The firm's caps the hand-over runs inside (the Captain, 12-14), for the stopped job's own lane, read where
     the lanes record them (``job_measures``): the per-job cap less what the stopped job itself spent, and the
     lane's monthly budget the job ran under (its ``limits_json``, written by its lane's own reader) less the lane's
-    spend this month (``job_measures.month``, the same sum every lane's month is measured by) and what the
-    hand-overs of that lane's jobs spent this month (``handover_spend``). In dollars:
+    spend this month, hand-overs included, read by the same reader the lane's own budget check reads
+    (:func:`month_spent`). In dollars:
     ``per_job_cap_usd`` and ``month_left_usd``, each only when the lane has it on record. ``lifted`` is the
     seat's own setting (``job_measures.lifted``, customer.yaml ``limits: {mode: proceed}``): with it on, no
     lane's cap binds a job of the firm's, and the hand-over follows the same setting. ``{}`` when the row names
@@ -165,9 +179,7 @@ def limits(
             found = recorded_limits(conn, tables, lane, job)
             if found is None:
                 continue
-            spent = int(job_measures.month(conn, which)["totals"].get(lane, {}).get("cents", 0))
-            if "handover_spend" in tables:
-                spent += int(conn.execute(_SPEND_IN_MONTH, (lane, which)).fetchone()[0])
+            spent = month_spent(conn, lane, which)
             own = int((facts or {}).get("cents") or 0)  # the stopped job already spent this much of its cap
             out: dict[str, Any] = {"lane": lane, "lifted": job_measures.lifted()}
             if found.get("cap_cents") is not None:
@@ -180,6 +192,28 @@ def limits(
     finally:
         conn.close()
     return {}
+
+
+def month_spent(conn: sqlite3.Connection, lane: str, which: str) -> int:
+    """The lane's month spend as its own budget check reads it, hand-overs included (the one reader,
+    ``job_measures.month_spend``, on the Pacific month the metered lanes use; the chronology lane's debit rule on
+    its calendar cycle, which the same hand-over read is added to in ``medchron_ledger.debits``)."""
+    from . import job_measures
+
+    if lane == "medchron":
+        from .medchron_debits import _DEBITS_SQL
+
+        start, end = f"{which}-01T00:00:00.000Z", _next_month(which)
+        row = conn.execute(_DEBITS_SQL, (start, end)).fetchone()
+        return int(row["cents"]) + job_measures.handover_cents(conn, lane, start, end)
+    start, end = job_measures.pacific_month(which)
+    return job_measures.month_spend(conn, lane, start, end)
+
+
+def _next_month(which: str) -> str:
+    year, month = int(which[:4]), int(which[5:])
+    year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return f"{year:04d}-{month:02d}-01T00:00:00.000Z"
 
 
 #: Each lane's jobs table and the one literal statement that reads a job's recorded limits from it, keyed by the
@@ -212,6 +246,7 @@ def recorded_limits(conn: sqlite3.Connection, tables: set[str], lane: str, job: 
 
 
 __all__ = [
+    "BEFORE_REPLY_MARK_SQL",
     "LIMITS_SQL",
     "ORIGINAL_SQL",
     "SPEND_SQL",
@@ -219,6 +254,7 @@ __all__ = [
     "envelope",
     "limits",
     "merged",
+    "month_spent",
     "original",
     "record_spend",
     "recorded_limits",

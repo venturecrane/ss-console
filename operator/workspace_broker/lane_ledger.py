@@ -64,7 +64,6 @@ def _statements(jobs: str, key: str, spend: str | None) -> dict[str, str]:
     }
     if spend:
         out["spend_insert"] = f"INSERT INTO {spend} (job_id, at, cents) VALUES (?,?,?)"  # noqa: S608 - identifiers checked at class creation
-        out["spend_sum"] = f"SELECT COALESCE(SUM(cents), 0) AS c FROM {spend} WHERE at >= ? AND at < ? AND job_id != ?"  # noqa: S608 - identifiers checked at class creation
     return out
 
 
@@ -290,11 +289,11 @@ class SpendMeter(LaneLedger):
     """A month's spend is the sum of the increases written inside it."""
 
     def spend_between(self, start: str, end: str, exclude: str = "") -> int:
-        """Cents WRITTEN in [start, end), without ``exclude``'s."""
+        """Cents WRITTEN in [start, end), without ``exclude``'s, and what the hand-overs of this lane's jobs
+        spent in it: the one reader, ``job_measures.month_spend``, which every lane's monthly budget reads."""
         conn = self._connect()
         try:
-            row = conn.execute(self._SQL["spend_sum"], (start, end, exclude)).fetchone()
-            return int(row["c"])
+            return job_measures.month_spend(conn, self.JOBS.removesuffix("_jobs"), start, end, exclude)
         finally:
             conn.close()
 
