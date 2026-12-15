@@ -43,40 +43,73 @@ def _record(path: str, append, ref: str, kind: str = "drafting_refused", code: s
     return _row(path, ref)
 
 
-def test_a_row_of_a_stop_never_seen_before_is_taken_by_the_workspace_never_left(db, monkeypatch) -> None:
-    """FALSIFIER: give an owner only to a listed stop and this row sits with no taker, no job and no reply."""
-    path, append, _ = db
+NONE = {"workspace": [], "hand_work": [], "smd": []}
+
+
+def _target(monkeypatch, *listed: str) -> None:
+    """The seat's one setting (lane-proofs.yaml ``ownerless_rows_to``), as authored."""
+    from workspace_broker import lane_takers
+
+    real = lane_takers.authored_list
+    monkeypatch.setattr(
+        lane_takers, "authored_list", lambda key: list(listed) if key == owed_owner.TARGET_KEY else real(key)
+    )
+
+
+def test_a_row_of_a_stop_never_seen_before_is_taken_by_the_hand_process_never_left(db, monkeypatch) -> None:
+    """By default an ownerless row the workspace may take goes to the HAND-WORK path: paged, and one inbox task on
+    the workspace for the person who runs the hand process, never the automatic hand-over while its second reader
+    is not trusted alone. FALSIFIER: give an owner only to a listed stop and this row sits with no taker, no job
+    and no reply; default it to the automatic hand-over and it files on its own."""
+    path, append, pages = db
     _switch(monkeypatch, handover.UNFAMILIAR_REQUEST)
+    _target(monkeypatch)
     row = _record(path, append, "<CAnew1@mail.firm.example>")
     assert row["taker"] == "" and row["reason"] == ""  # recorded the old way: nobody has it yet
     now = datetime.now(timezone.utc)
-    assert owed_owner.adopt(path, append, now) == {"workspace": [], "smd": []}  # inside the unclaimed clock
+    assert owed_owner.adopt(path, append, now) == NONE  # inside the unclaimed clock
+    before = len(pages)
     got = owed_owner.adopt(path, append, now + LATER)
-    assert got["workspace"] == [row["id"]]
+    assert got == {**NONE, "hand_work": [row["id"]]}
     taken = _row(path, "<CAnew1@mail.firm.example>")
+    assert (taken["taker"], taken["reason"]) == ("hand_work", "")
+    assert len(pages) == before + 1 and "the hand process has it" in pages[-1]["detail"]
+
+
+def test_the_one_setting_flips_the_default_to_the_automatic_hand_over_without_code(db, monkeypatch) -> None:
+    path, append, pages = db
+    _switch(monkeypatch, handover.UNFAMILIAR_REQUEST)
+    _target(monkeypatch, "workspace")
+    row = _record(path, append, "<CAnew2@mail.firm.example>")
+    before = len(pages)
+    got = owed_owner.adopt(path, append, datetime.now(timezone.utc) + LATER)
+    assert got == {**NONE, "workspace": [row["id"]]}
+    taken = _row(path, "<CAnew2@mail.firm.example>")
     assert (taken["taker"], taken["reason"]) == ("workspace", handover.UNFAMILIAR_REQUEST) and taken["deadline_at"]
+    assert len(pages) == before  # its own deadline pages, as any hand-over's
 
 
 def test_a_named_exception_or_a_reason_switched_off_goes_to_smd_with_a_page(db, monkeypatch) -> None:
     """Only the named exceptions (a declined spend here) and a reason the seat's switch has off are SMD's, paged."""
     path, append, pages = db
     _switch(monkeypatch, handover.UNFAMILIAR_REQUEST)
+    _target(monkeypatch, "workspace")
     declined = _record(path, append, "<CAdeclined@mail.firm.example>", code="cost_declined")
     _switch(monkeypatch)  # the switch off: nothing goes to the workspace
     off = _record(path, append, "<CAoff@mail.firm.example>")
     before = len(pages)
     got = owed_owner.adopt(path, append, datetime.now(timezone.utc) + LATER)
-    assert sorted(got["smd"]) == sorted([declined["id"], off["id"]]) and got["workspace"] == []
+    assert sorted(got["smd"]) == sorted([declined["id"], off["id"]]) and got["workspace"] == got["hand_work"] == []
     assert {_row(path, r)["taker"] for r in ("<CAdeclined@mail.firm.example>", "<CAoff@mail.firm.example>")} == {"smd"}
     assert len(pages) == before + 2 and all("no owner" in str(p.get("detail")) for p in pages[before:])
-    assert owed_owner.adopt(path, append, datetime.now(timezone.utc) + LATER) == {"workspace": [], "smd": []}
+    assert owed_owner.adopt(path, append, datetime.now(timezone.utc) + LATER) == NONE
 
 
 def test_smds_own_tasks_and_rows_with_an_owner_are_left_as_they_are(db, monkeypatch) -> None:
     path, append, _ = db
     _switch(monkeypatch, handover.UNFAMILIAR_REQUEST)
     task = _record(path, append, "<CAtask@mail.firm.example>", kind=smd_owed.KIND_RULE, code=smd_owed.KIND_RULE)
-    assert owed_owner.adopt(path, append, datetime.now(timezone.utc) + LATER) == {"workspace": [], "smd": []}
+    assert owed_owner.adopt(path, append, datetime.now(timezone.utc) + LATER) == NONE
     assert _row(path, "<CAtask@mail.firm.example>")["taker"] == "" and task["kind"] == smd_owed.KIND_RULE
 
 

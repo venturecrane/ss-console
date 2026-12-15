@@ -137,6 +137,36 @@ def test_a_could_not_hand_over_leaves_one_hand_work_task_however_often_it_ends(t
     assert _tasks(tmp_path) == [taken]
 
 
+def test_an_ownerless_row_given_the_hand_work_path_gets_one_inbox_task_and_nothing_runs(tmp_path: Path) -> None:
+    """The seat gave an owed row with no owner the hand-work path (owed_owner.py): the tick's ``--hand-work`` call
+    leaves one inbox task for the hand process, once, and runs no claim, no seat call and no driver."""
+    home = tmp_path / "home"
+    env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_FINISHER_BIN": str(tmp_path / "nobin")}
+    argv = [str(BIN / "ops-workrunner-run"), "--hand-work", ROW, "owed_no_owner:a_stop_never_seen"]
+    first = subprocess.run(argv, env=env, capture_output=True, text=True, check=True, timeout=25).stdout  # noqa: S603 - the script under test
+    (task,) = _tasks(tmp_path)
+    assert first.strip() == f"HANDWORK {ROW} left" and "owed_no_owner:a_stop_never_seen" in task.read_text()
+    again = subprocess.run(argv, env=env, capture_output=True, text=True, check=True, timeout=25).stdout  # noqa: S603 - the script under test
+    assert again.strip() == f"HANDWORK {ROW} kept" and _tasks(tmp_path) == [task]
+    assert not (tmp_path / "driver").exists() and not (tmp_path / "claim.log").exists()
+
+
+def test_the_candidates_name_each_hand_work_row_once_as_its_codes() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("candidates", BIN.parent / "finisher" / "candidates.py")
+    assert spec is not None and spec.loader is not None
+    cands = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cands)
+    owed = [
+        {"id": ROW, "taker": "hand_work", "kind": "drafting_refused", "refusal_code": "a stop; never seen",
+         "created_at": "2031-03-04T10:00:00.000Z"},
+        {"id": RECIPE, "taker": "workspace", "kind": "drafting_refused", "created_at": "2031-03-04T09:00:00.000Z"},
+        {"id": "not-an-id", "taker": "hand_work"},
+    ]  # fmt: skip
+    assert cands.hand_work(owed) == [(ROW, "owed_no_owner:a_stop__never_seen")]
+
+
 def test_a_reply_whose_outcome_is_unknown_leaves_no_task_beside_the_seats_page(tmp_path: Path) -> None:
     """ONE prompt for a reply that may already have gone (#4658 review): the seat's page, which begins "check the
     mailbox first". A hand-work task beside it would prompt a second answer. FALSIFIER: leave the task too."""
@@ -234,6 +264,41 @@ def test_the_tick_starts_a_hand_over_row_as_a_work_runner_claim(tmp_path: Path) 
     sent = (tmp_path / "ssh.log").read_text()
     assert f"/opt/ops/bin/ops-finisher-claim start {ROW} as_asked workrunner" in sent
     assert f"ops-finisher-claim orphans {ROW}" in sent  # offered: its claim is never orphaned while the row is open
+
+
+def test_the_tick_leaves_a_hand_work_rows_task_on_its_workspace_once(tmp_path: Path) -> None:
+    """A HANDWORK candidate line: the tick asks the workspace for its one inbox task, and asks no more once left."""
+    import shutil
+
+    tick = tmp_path / "bin" / "ops-finisher-tick"
+    tick.parent.mkdir()
+    shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")
+    _exe(tmp_path / "bin" / "ops-triage", "#!/bin/sh\nexit 0\n")
+    _exe(
+        tmp_path / "path" / "fly",
+        "#!/bin/sh\n"
+        'if [ "$1" = machine ]; then echo \'[{"state":"started","id":"m1","created_at":"2026-12-06"}]\'; exit 0; fi\n'
+        f'echo "$*" >> {tmp_path}/ssh.log\n'
+        f'case "$*" in *finisher-awake*) echo finisher-awake ;; *--hand-work*) echo "HANDWORK {ROW} left" ;; esac\n',
+    )
+    home = tmp_path / "home"
+    line = f"HANDWORK\\tacme\\tops-acme\\t{ROW}\\towed_no_owner:a_stop"
+    _exe(home / "bin" / "ss-env", f"#!/bin/sh\nprintf '{line}\\n'\n")
+    spaces = {"workspaces": {"acme": {"app": "ops-acme", "seat_app": "hermes-acme",
+                                      "handover": {"reasons": ["change_to_filed"]}}}}  # fmt: skip
+    (tmp_path / "ws.json").write_text(json.dumps(spaces))
+    env = {
+        "PATH": f"{tmp_path / 'path'}:{os.environ['PATH']}",
+        "HOME": str(home),
+        "OPS_WORKSPACES_JSON": str(tmp_path / "ws.json"),
+        "OPS_REPO": str(tmp_path / "repo"),
+        "OPS_FINISHER_SLEEP": "0",
+    }
+    for _ in range(2):
+        subprocess.run([str(tick)], env=env, check=True, timeout=60)  # noqa: S603 - the script under test
+    sent = (tmp_path / "ssh.log").read_text()
+    assert sent.count(f"/opt/ops/bin/ops-workrunner-run --hand-work {ROW} owed_no_owner:a_stop") == 1
 
 
 def test_a_recipe_job_waits_for_a_live_hand_over_and_recipe_jobs_still_run_beside_each_other(tmp_path: Path) -> None:

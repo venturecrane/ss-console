@@ -3,11 +3,12 @@ and a row its own request has since been answered for is closed. Run by the seat
 
 ONE OWNER FOR EVERY ROW (:func:`adopt`). An owed row took an owner only when its stop was on the hand-over's
 allow-list; any other (an unlisted stop, a row from before its stop was listed) sat with no taker, no job and no
-reply. Now every open row with no taker, past the unclaimed clock, takes one whatever its kind or code: the firm's
-workspace by default (its listed reason, else ``unfamiliar_request``, each only when the seat's switch has it on),
-and SMD, paged, for the named exceptions (``handover.NOT_HANDED_OVER``: a person's stop or discard, a review hold,
-a declined spend), for a reason the switch has off, for a row with no request email, and for an email that
-already has its one hand-over row. SMD's own tasks (``smd_owed.INTERNAL_KINDS``) and the operations requests,
+reply. Now every open row with no taker, past the unclaimed clock, takes one whatever its kind or code: one the
+firm's workspace may take (its listed reason, else ``unfamiliar_request``, each only when the seat's switch has it
+on) goes where the one setting says (:func:`default_target`: the hand-work path by default, an inbox task for the
+hand process and a page; the automatic hand-over when the seat lists it). SMD, paged, has the named exceptions
+(``handover.NOT_HANDED_OVER``: a person's stop or discard, a review hold, a declined spend), a reason the switch
+has off, a row with no request email, and an email that already has its one hand-over row. SMD's own tasks (``smd_owed.INTERNAL_KINDS``) and the operations requests,
 which close by their own rule, are not owed to the firm and are left as they are.
 
 ONE RULE CLOSES AN ANSWERED ROW (:func:`close_answered`). An open row is closed when its own request email has,
@@ -106,16 +107,40 @@ def owner_of(kind: str, code: str, request_ref: str) -> str:
     return handover.UNFAMILIAR_REQUEST if handover.UNFAMILIAR_REQUEST in handover.switched_on() else ""
 
 
+#: THE ONE SETTING for where an ownerless row the firm's workspace may take goes: a top-level list in the seat's
+#: authored ``lane-proofs.yaml``. Absent (the default), the hand-work path: one inbox task on the workspace for the
+#: hand process a person runs, and a page. ``[workspace]``, the automatic hand-over, which files on its own: not
+#: the default while its second reader is not trusted alone (the $0 proof of 2026-12-15 passed 8 of 9 flawed
+#: results). Flipping it needs no code.
+TARGET_KEY = "ownerless_rows_to"
+TAKER_HAND_WORK = "hand_work"
+
+
+def default_target() -> str:
+    """``workspace`` when the seat's setting says so, else ``hand_work``."""
+    from . import lane_takers
+
+    return (
+        handover.TAKER_WORKSPACE
+        if handover.TAKER_WORKSPACE in lane_takers.authored_list(TARGET_KEY)
+        else (TAKER_HAND_WORK)
+    )
+
+
 def adopt(
     db_path: str, append: Callable[[dict[str, Any]], Any] | None, now: datetime | None = None
 ) -> dict[str, list[str]]:
-    """Give every open row with no taker, past :data:`UNCLAIMED_AFTER`, its owner. ``{"workspace": [...], "smd":
-    [...]}`` (a row whose page did not land is left as it was, to be tried on the next sweep)."""
+    """Give every open row with no taker, past :data:`UNCLAIMED_AFTER`, its owner. ``{"workspace": [...],
+    "hand_work": [...], "smd": [...]}``. A row the firm's workspace may take goes where :func:`default_target`
+    says: the automatic hand-over (no page: its own deadline pages), or the hand-work path (paged, and one inbox
+    task on the workspace, ``ops-finisher-tick``). Any other row is SMD's, paged. A row whose page did not land is
+    left as it was, to be tried on the next sweep."""
     from .smd_owed import _connect, alert_row
 
     at = now or datetime.now(timezone.utc)
     due = handover.stamp(at - UNCLAIMED_AFTER)
-    out: dict[str, list[str]] = {"workspace": [], "smd": []}
+    target = default_target()
+    out: dict[str, list[str]] = {handover.TAKER_WORKSPACE: [], TAKER_HAND_WORK: [], handover.TAKER_SMD: []}
     conn = _connect(db_path)
     try:
         rows = [r for r in conn.execute(_OPEN_SQL).fetchall() if not r["taker"] and not r["reason"]]
@@ -124,31 +149,43 @@ def adopt(
             if _skip(kind) or str(row["created_at"] or "") > due:
                 continue
             reason = owner_of(kind, str(row["refusal_code"] or "") or kind, ref)
-            if reason and not handover.held_for(conn, ref, frozenset()) == "handed":
+            if reason and target == handover.TAKER_WORKSPACE and handover.held_for(conn, ref, frozenset()) != "handed":
                 try:
                     with conn:
                         conn.execute(
                             "UPDATE smd_owed SET taker = ?, reason = ?, deadline_at = ? WHERE id = ? AND taker = ''",
                             (handover.TAKER_WORKSPACE, reason, handover.deadline_from(at), row["id"]),
                         )
-                    out["workspace"].append(str(row["id"]))
+                    out[handover.TAKER_WORKSPACE].append(str(row["id"]))
                     continue
                 except sqlite3.IntegrityError:
                     pass  # the email's one hand-over row opened meanwhile: SMD's, below
-            detail = f"owed with no owner since {row['created_at']}; SMD's now ({kind}:{row['refusal_code'] or kind})"
+            taker = TAKER_HAND_WORK if reason and target == TAKER_HAND_WORK else handover.TAKER_SMD
+            who = (
+                "the hand process has it (an inbox task on the workspace)" if taker == TAKER_HAND_WORK else "SMD's now"
+            )
+            detail = f"owed with no owner since {row['created_at']}; {who} ({kind}:{row['refusal_code'] or kind})"
             try:
                 landed = bool(append and append(alert_row(kind, str(row["id"]), ref, detail)))
             except Exception:  # noqa: BLE001 - an unlanded page is tried again on the next sweep
                 landed = False
             if landed:
                 with conn:
-                    conn.execute(
-                        "UPDATE smd_owed SET taker = ? WHERE id = ? AND taker = ''", (handover.TAKER_SMD, row["id"])
-                    )
-                out["smd"].append(str(row["id"]))
+                    conn.execute("UPDATE smd_owed SET taker = ? WHERE id = ? AND taker = ''", (taker, row["id"]))
+                out[taker].append(str(row["id"]))
     finally:
         conn.close()
     return out
 
 
-__all__ = ["ANSWERED_SQL", "REPLIES_SQL", "UNCLAIMED_AFTER", "adopt", "close_answered", "owner_of"]
+__all__ = [
+    "ANSWERED_SQL",
+    "REPLIES_SQL",
+    "TAKER_HAND_WORK",
+    "TARGET_KEY",
+    "UNCLAIMED_AFTER",
+    "adopt",
+    "close_answered",
+    "default_target",
+    "owner_of",
+]
