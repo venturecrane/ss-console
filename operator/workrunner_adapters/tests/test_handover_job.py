@@ -111,6 +111,7 @@ def _run(tmp: Path, seat: FakeSeat, results: dict[str, Any], check: dict[str, An
         make_worker=lambda: StandinWorker(_agent(results, check)),
         pack="law_ca",
         cap_usd=20.0,
+        file_mode="live",
     )
 
 

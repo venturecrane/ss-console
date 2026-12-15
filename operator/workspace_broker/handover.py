@@ -128,6 +128,10 @@ TAKER_WORKSPACE = "workspace"
 TAKER_SMD = "smd"
 #: Room for two of the workspace's walls (the design's section 5, proposed).
 DEADLINE = timedelta(hours=3)
+#: A row the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py): its deadline
+#: moves to this long from the staging (``handover_return.stage``), so the 3-hour clock never ends a result that
+#: is only waiting on the check. The hourly triage pages while it waits past an hour (bin/lib/work_health_owed.py).
+STAGED_DEADLINE = timedelta(hours=72)
 #: The codes a hand-over ends could-not with: the workspace's closed list, and the seat's deadline.
 COULD_NOT = frozenset(
     {
@@ -160,6 +164,8 @@ COLUMNS = {
     "conversation_id": "ALTER TABLE smd_owed ADD COLUMN conversation_id TEXT NOT NULL DEFAULT ''",
     # When the workspace first read the row (its claim): the thread it works from ends there.
     "claimed_at": "ALTER TABLE smd_owed ADD COLUMN claimed_at TEXT NOT NULL DEFAULT ''",
+    # When the workspace staged its finished result for SMD's check (``handover_return.stage``).
+    "staged_at": "ALTER TABLE smd_owed ADD COLUMN staged_at TEXT NOT NULL DEFAULT ''",
 }
 INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_owed (request_ref) WHERE reason != ''"
 _STAMP = "%Y-%m-%dT%H:%M:%S."

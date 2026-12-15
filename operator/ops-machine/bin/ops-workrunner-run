@@ -26,6 +26,9 @@
 #                                  e.g. the form alone with no served copy stocked) ends the same way,
 #                                  its order kept as codes beside it (hand-work.order.json), and
 #                                  leaves the same task; the firm is asked and told nothing
+#   staged_for_check           -> done: a hand-over done in full and held, nothing filed or sent
+#                                  (workspaces.json handover.file staged); its task in ~/inbox names
+#                                  the finish command (workrunner_adapters/handover_staged.py)
 #   next_slot:<code>           -> done: a scheduled slot whose seat read timed out with nothing
 #                                  done, its seat row ended failed; the next slot reads again.
 #                                  Held (mailed) only on the third slot running
@@ -311,6 +314,10 @@ case "$code" in
   could_not:*)
     if [ "$kind" = as_asked ] || [ -e "$HOME/workrunner/$job/hand-work.order.json" ]; then hand_work_task "$code"; fi
     end "done" "$code" ;;
+  # A hand-over done in full and STAGED (workspaces.json handover.file): nothing filed, no reply sent. The driver
+  # left the result and one hand-work task naming its finish command (workrunner_adapters/handover_staged.py);
+  # the claim is over and the hand process files it.
+  staged_for_check) end "done" "$code" ;;
   # A scheduled slot whose seat read timed out with nothing done: its seat row is ended failed and the next
   # slot reads again (workrunner_adapters/lane_sitting.py slot_not_laid_out). Done, not mailed; the claim
   # holds it only on the third slot running (ops-finisher-claim SLOT_HOLD).
