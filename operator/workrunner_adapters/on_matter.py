@@ -96,6 +96,8 @@ def lay_out(
         done_here = fid in mine and (fid not in earlier or mine[fid].get("sha256") == now)
         row = {"id": fid, "name": e["name"], "role": e.get("role") or "", "bytes": e.get("bytes"),
                "sha256_now": now, "from": THIS if done_here else BEFORE}  # fmt: skip
+        if fid in earlier:
+            row["delivered_before"] = True  # it changes only through proven changes (manifest.refusals)
         if done_here and fid in earlier and earlier[fid].get("sha256"):
             row["sha256_before"] = str(earlier[fid]["sha256"])
         rows.append(row)

@@ -212,9 +212,17 @@ def _files(raw: Any) -> list[dict[str, Any]]:
 
 
 def deliver(
-    db_path: str, append: Callable[[dict[str, Any]], Any] | None, owed_id: str, form: str, files: Any, answer: Any
+    db_path: str,
+    append: Callable[[dict[str, Any]], Any] | None,
+    owed_id: str,
+    form: str,
+    files: Any,
+    answer: Any,
+    covers: Any = None,
 ) -> dict[str, Any]:
-    """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer."""
+    """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer.
+    ``covers``: the Graph ids of the thread's other emails this delivery answers too (a need of its manifest
+    quotes each one's own words); only their rows are closed as covered."""
     owed_id = _owed_id(owed_id)
     proven = _files(files)
     if form != "answer" and not proven:
@@ -244,23 +252,25 @@ def deliver(
         conn.execute(
             "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, "handover_delivered", owed_id)
         )
-        _cover(conn, owed_id, now)
+        _cover(conn, owed_id, now, [str(c) for c in covers if c] if isinstance(covers, list) else [])
         conn.commit()
     finally:
         conn.close()
     return {"ok": True, "delivered": True}
 
 
-def _cover(conn: sqlite3.Connection, owed_id: str, now: str) -> None:
-    """A later email in the same thread that arrived before the claim was read with the thread and answered by
-    this delivery: its own row, still waiting, is closed as covered (the design's section 2). One that opened
-    after the claim stays: it waits its turn (the tick offers it once this row has ended)."""
+def _cover(conn: sqlite3.Connection, owed_id: str, now: str, covers: list[str]) -> None:
+    """A later email in the same thread that arrived before the claim, whose own words a need of this delivery's
+    manifest quotes (``covers``, by Graph id), was answered by this delivery: its own row, still waiting, is
+    closed as covered (the design's section 2). Any other row of the thread, one the delivery does not quote or
+    one that opened after the claim, stays open: it is a request of its own and runs next."""
     row = conn.execute("SELECT conversation_id, claimed_at FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
-    if row is None or not row["conversation_id"] or not row["claimed_at"]:
+    if row is None or not row["conversation_id"] or not row["claimed_at"] or not covers:
         return
     conn.execute(
         "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE conversation_id = ? AND id != ? AND reason != '' "
-        "AND taker = ? AND closed_at IS NULL AND claimed_at = '' AND created_at <= ?",
+        "AND taker = ? AND closed_at IS NULL AND claimed_at = '' AND created_at <= ? "
+        "AND request_graph_id != '' AND request_graph_id IN (SELECT value FROM json_each(?))",
         (
             now,
             f"handover_covered:{owed_id}",
@@ -268,6 +278,7 @@ def _cover(conn: sqlite3.Connection, owed_id: str, now: str) -> None:
             owed_id,
             handover.TAKER_WORKSPACE,
             row["claimed_at"],
+            json.dumps(covers),
         ),
     )
 
@@ -367,7 +378,7 @@ class HandoverLedger:
         conn = _connect(self.db_path)
         try:
             row = conn.execute(
-                "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, o.reason, o.created_at, "
+                "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, o.reason, o.created_at, o.claimed_at, "
                 "d.form, d.text, d.files_json, "
                 "d.delivered_at, d.reply_sent_at, d.reply_key FROM smd_owed o LEFT JOIN handover_deliveries d ON d.owed_id = o.id "
                 "WHERE o.id = ? AND o.reason != ''",
@@ -396,11 +407,16 @@ class HandoverLedger:
             # nothing answered it counts from the request's own arrival (``since_request``: the binding
             # puts the email's received time here), so any reply to it, the seat's late one or a hand reply,
             # refuses the workspace's; the row's opening stands in when that time cannot be read.
-            # A job the workspace took over counts from the row's opening, when the job stopped: a reply sent in
-            # the thread since then (a hand reply, the job's own late one) refuses the workspace's. Not from the
-            # request's arrival: the request's own acknowledgment went before the job ran.
+            # A job the workspace took over counts from the workspace's claim: the thread the workspace worked from
+            # is read up to that moment (the stopped job's own held or holding reply included, which answers
+            # nothing), so only a reply sent after it, one that answers the request while the workspace worked
+            # (a hand reply), refuses the workspace's. The row's opening stands in before any claim.
             "updated_at": (
-                row["created_at"] if row["reason"] in (handover.NO_REPLY, handover.JOB_STOPPED) else row["delivered_at"]
+                row["created_at"]
+                if row["reason"] == handover.NO_REPLY
+                else (row["claimed_at"] or row["created_at"])
+                if row["reason"] == handover.JOB_STOPPED
+                else row["delivered_at"]
             )
             or "",
             "since_request": row["reason"] == handover.NO_REPLY,
@@ -492,6 +508,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 str(request.get("form") or ""),
                 request.get("files"),
                 request.get("answer"),
+                request.get("covers"),
             )
         )
     if action == "handover_end":
