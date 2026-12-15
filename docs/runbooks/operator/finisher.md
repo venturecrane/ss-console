@@ -384,24 +384,18 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 - Nothing sits unseen: the hourly triage lists a row the workspace has not started an hour after it opened as
   a MISS (`handover_not_started`), and a hand-work task left in `~/inbox` two hours untaken, or taken and
   eight hours with no outbox file, as a MISS (`hand_work_waiting`, `bin/lib/work_health_workspace_tasks.py`).
-- Nothing is dropped: the seat's clock (`handover_sweep`, `workspace_broker/owed_owner.py`) gives every open
-  owed row with no owner, an hour after it was recorded, one, whatever its kind or code. A row the firm's
-  workspace may take (its listed reason, else `unfamiliar_request`, each only with the seat's switch on) goes
-  where ONE setting says, `ownerless_rows_to` in the seat's `lane-proofs.yaml`: absent (the default), the
-  hand-work path, taker `hand_work`: SMD is paged and the finisher tick leaves one task in the workspace's
-  `~/inbox` for the hand process (`ops-workrunner-run --hand-work`), never the automatic hand-over while its
-  second reader is not trusted alone (the $0 proof of 2026-12-15 passed 8 of 9 flawed results);
-  `[workspace]`, the automatic hand-over, with no code change. SMD is paged and has it for a person's stop or
-  discard, a review hold, a declined spend, a reason switched off, or an email that already has its hand-over. SMD's own rule tasks and the operations requests are left to their
-  own rules. The triage lists any owed row still with no owner past the hour as a MISS (`owed_no_owner`). The
-  same clock closes a row whose own email has since been answered: a delivered job or a sent note for that
-  email, or a second reply this mailbox sent to it (the first is the row's own acknowledgment).
+- Nothing sits unseen: the seat's clock (`handover_sweep`, `workspace_broker/owed_owner.py`) pages SMD once
+  for each open owed row with no owner an hour after it was recorded, whatever its kind or code ("owed row
+  with no owner: <kind>:<code>"), and the triage lists it as a MISS (`owed_no_owner`). Notice only: code
+  changes nothing about the row; a person takes it, and closes it with a `work-health-closed.yaml` entry. A row
+  older than two days is never paged in a burst: the triage lists it. SMD's own rule tasks and the operations
+  requests are left to their own rules.
 - What a thread already delivered has one home (`workspace_broker/thread_deliveries.py`): every delivery
-  record, the lanes' and the hand-overs' alike, by the email conversation. A hand-over row reads it, and the
-  workspace treats a document delivered earlier whose bytes have changed since as this request's, its
-  delivered bytes found by their sha in the earlier delivery's own job home for the second reader (`before/`);
-  not found, the row ends could-not before any spend. The request is the email's own words (Graph
-  `uniqueBody`), never the history it quotes.
+  record, the lanes' and the hand-overs' alike, by the email conversation, the newest delivery of each file
+  kept. It is advisory: a mailbox lookup that fails marks the history incomplete (`thread_history_complete`)
+  and the hand-over goes on. A document delivered earlier whose bytes have changed since, by the firm or a
+  stopped job, is shown as `changed_since_delivered` to the reader and on the list, never judged. The request is
+  the email's own words (Graph `uniqueBody`), never the history it quotes.
 - A request with no reply and no job at 30 minutes (reason `no_reply`) is handed over by the gateway's
   request-card ticker (`shared/request_cards.py`) instead of sending SMD the NO REPLY alarm; the alarm goes
   out only when the row could not open. A reply the seat sends late, after the row opened, refuses the

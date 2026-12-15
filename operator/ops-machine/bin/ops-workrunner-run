@@ -92,14 +92,6 @@ fi
 # --handover <job> <reason>: the tick's call for a claim ops-finisher-claim held by itself (expired, stale, no
 # progress, a slot held): the same one rule, the seat asked to open the request's hand-over row, its one HANDOVER
 # line printed. Nothing else runs and the claim is not touched (the tick acknowledges it when it opened).
-# --hand-work <row> <code>: the tick's call for an owed row the seat gave the hand-work path (an owed row with no
-# owner, workspace_broker/owed_owner.py): one waiting task in ~/inbox for the hand process, once per row, and its
-# one HANDWORK line. Nothing else runs: no claim, no seat call, no driver.
-hand_work_only=""
-if [ "${1:-}" = --hand-work ]; then
-  hand_work_only="${3:-}"; set -- "${2:-}" 1
-  [[ "$hand_work_only" =~ ^[a-z0-9_.:,-]{1,200}$ ]] || { echo "usage: ops-workrunner-run --hand-work <row> <code>" >&2; exit 2; }
-fi
 handover_only=""
 if [ "${1:-}" = --handover ]; then
   handover_only="${3:-}"; set -- "${2:-}" 1
@@ -112,59 +104,10 @@ BIN="${OPS_FINISHER_BIN:-/opt/ops/bin}"
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 log="$HOME/logs/workrunner-$job-a$attempt.log"
 [ -z "$handover_only" ] || log="$HOME/logs/workrunner-$job-handover.log"
-[ -z "$hand_work_only" ] || log="$HOME/logs/workrunner-$job-hand-work.log"
 mkdir -p "$HOME/logs" "$HOME/workrunner"
 chmod 0700 "$HOME/workrunner"
 
 end() { "$BIN/ops-finisher-claim" end "$job" "$attempt" "$1" "$2" | tee -a "$log"; }
-stamp() { date -u +%FT%TZ; }
-
-# hand_work_task <code>: a hand-over nobody here could finish becomes one waiting task, in the file form
-# ops-start claims (~/inbox/pending-<stamp>-<row id>.md), for a person's next `ops <client>` (the Captain,
-# 2026-12-13). Nothing opens it from here. Ids and the code only, never the request's words. Once per row: a
-# mark in the row's home outlasts the task file, which ops-start renames when it takes it. A failure is
-# logged and changes nothing else: SMD was paged on the seat already.
-hand_work_task() {
-  local home="$HOME/workrunner/$job" inbox="$HOME/inbox" matter
-  local mark="$home/hand-work.task" tmp="$inbox/.pending-$job.tmp" order="not kept"
-  [ ! -e "$mark" ] || return 0
-  [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
-  matter=$(head -1 "$home/matter" 2>/dev/null | tr -cd 'A-Za-z0-9 ._-' | cut -c1-64)
-  mkdir -p "$inbox" "$home"
-  if compgen -G "$inbox/pending-*-$job.md" >/dev/null || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/pending-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
-The job runner could not finish a request that was handed over to this workspace. Finish it by hand.
-
-- Hand-over row: $job
-- Matter: ${matter:-not settled}
-- Why it stopped: $1
-- The job's order: $order
-- The run's work, kept here: $home (inputs/request/ is the request and its thread, could_not.seen what stopped it), its log: $log
-
-First check whether the request is already answered in its thread or the row is already closed on the seat. If it is, change and send nothing: write that to your outbox file and stop.
-
-Otherwise do the work and deliver it as docs/runbooks/operator/finisher.md says (the hand-over section, "Could not"). Nothing in this file was written by the client; read the request itself before you start.
-TASK
-    : > "$mark"
-    echo "$(stamp) left a hand-work task in ~/inbox ($1)" >> "$log"
-  else
-    echo "$(stamp) could not leave the hand-work task in ~/inbox ($1)" >> "$log"
-  fi
-}
-
-
-if [ -n "$hand_work_only" ]; then
-  kind=""
-  had=""; [ ! -e "$HOME/workrunner/$job/hand-work.task" ] || had=1
-  hand_work_task "$hand_work_only"
-  if [ -n "$had" ]; then
-    echo "HANDWORK $job kept"
-  elif [ -e "$HOME/workrunner/$job/hand-work.task" ]; then
-    echo "HANDWORK $job left"
-  else
-    echo "HANDWORK $job failed"
-  fi
-  exit 0
-fi
 
 # handover_try <code>: ask the seat, by the one rule, to open the request's hand-over row for this held ending
 # (workrunner_adapters/handover_stops.py); prints its one HANDOVER line. The seat calls inside are bounded as
@@ -236,6 +179,7 @@ fi
 # becomes a wait, so it is seen. Anything else is never run on: the job waits for SMD
 # (needs_smd:workrunner_checkout_stuck), mailed once and offered again hourly, each offer trying again; the
 # run's log says which check stopped it.
+stamp() { date -u +%FT%TZ; }
 stuck() { echo "$(stamp) $1" >> "$log"; return 1; }
 # shellcheck source=ops-checkout-lib.sh
 . "$(cd "$(dirname "$0")" && pwd)/ops-checkout-lib.sh"
@@ -374,6 +318,38 @@ if [ -e "$walled" ]; then
   held workrunner_wall_clock
   exit 0
 fi
+# hand_work_task <code>: a hand-over nobody here could finish becomes one waiting task, in the file form
+# ops-start claims (~/inbox/pending-<stamp>-<row id>.md), for a person's next `ops <client>` (the Captain,
+# 2026-12-13). Nothing opens it from here. Ids and the code only, never the request's words. Once per row: a
+# mark in the row's home outlasts the task file, which ops-start renames when it takes it. A failure is
+# logged and changes nothing else: SMD was paged on the seat already.
+hand_work_task() {
+  local home="$HOME/workrunner/$job" inbox="$HOME/inbox" matter
+  local mark="$home/hand-work.task" tmp="$inbox/.pending-$job.tmp" order="not kept"
+  [ ! -e "$mark" ] || return 0
+  [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
+  matter=$(head -1 "$home/matter" 2>/dev/null | tr -cd 'A-Za-z0-9 ._-' | cut -c1-64)
+  mkdir -p "$inbox" "$home"
+  if compgen -G "$inbox/pending-*-$job.md" >/dev/null || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/pending-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
+The job runner could not finish a request that was handed over to this workspace. Finish it by hand.
+
+- Hand-over row: $job
+- Matter: ${matter:-not settled}
+- Why it stopped: $1
+- The job's order: $order
+- The run's work, kept here: $home (inputs/request/ is the request and its thread, could_not.seen what stopped it), its log: $log
+
+First check whether the request is already answered in its thread or the row is already closed on the seat. If it is, change and send nothing: write that to your outbox file and stop.
+
+Otherwise do the work and deliver it as docs/runbooks/operator/finisher.md says (the hand-over section, "Could not"). Nothing in this file was written by the client; read the request itself before you start.
+TASK
+    : > "$mark"
+    echo "$(stamp) left a hand-work task in ~/inbox ($1)" >> "$log"
+  else
+    echo "$(stamp) could not leave the hand-work task in ~/inbox ($1)" >> "$log"
+  fi
+}
+
 line=$(printf '%s\n' "$out" | grep '^WORKRUNNER_END ' | tail -1)
 printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "$log"
 code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
