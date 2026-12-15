@@ -13,11 +13,10 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import seat_calls, seat_records
+from workrunner_adapters import seat_calls, seat_records, sitting
 from workrunner_adapters.seat_errors import unreached_delivery
 
 REPO = Path(__file__).resolve().parents[3]
-CLAIM = REPO / "operator" / "ops-machine" / "bin" / "ops-finisher-claim"
 JOB = "01HZZZZZZZZZZZZZZZZZZZRECS"
 
 
@@ -49,10 +48,8 @@ def test_the_demand_and_document_writers_read_a_cut_off_call_the_same_way(monkey
     assert _seat(monkeypatch, CRASHED)._deliver(JOB, "/tmp/r.json", None)["error"] == "deliver_exit_1"
 
 
-def test_a_delivery_the_seat_never_answered_ends_as_the_claims_rerun_reads_it() -> None:
-    rerun = re.search(r"^RERUN='(.+)'$", CLAIM.read_text(), re.M)
-    assert rerun is not None
+def test_a_delivery_the_seat_never_answered_ends_as_a_seat_out_of_reach_the_claim_runs_again() -> None:
     end = unreached_delivery("deliver_seat_unreachable")
-    assert end == "seat_unreachable:deliver" and re.fullmatch(rerun.group(1), end)
+    assert end == f"{sitting.UNREACHABLE}deliver" and re.fullmatch(r"seat_unreachable:[a-z0-9_]{1,100}", end)
     for own in ("deliver_exit_1", "deliver_tab_changed", "delivered", "could_not_tab_changed", "seat_unreachable:x"):
         assert unreached_delivery(own) == own
