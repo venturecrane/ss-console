@@ -490,7 +490,9 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                 row = conn.execute(_DEBITS_SQL_EXCLUDING, (window.start, window.end, exclude_job_id)).fetchone()
             else:
                 row = conn.execute(_DEBITS_SQL, (window.start, window.end)).fetchone()
-            return {"pages": int(row["pages"]), "documents": int(row["documents"]), "cents": int(row["cents"])}
+            # The cents count what the hand-overs of this lane's jobs spent in the window (the one read).
+            cents = int(row["cents"]) + job_measures.handover_cents(conn, "medchron", window.start, window.end)
+            return {"pages": int(row["pages"]), "documents": int(row["documents"]), "cents": cents}
         finally:
             conn.close()
 

@@ -456,6 +456,12 @@ def _with_spend(path: str, job: str, *, cap_cents: int, budget_cents: int, cents
                     job,
                 ),
             )
+            # The lane dates its spend where its budget reads it (DraftingLedger's spend table).
+            from workspace_broker.drafting_ledger import CREATE_SPEND_SQL
+
+            conn.execute(CREATE_SPEND_SQL)
+            conn.execute("INSERT INTO drafting_spend (job_id, at, cents) VALUES (?, ?, ?)",
+                         (job, f"{month}-03T10:00:00.000Z", cents))  # fmt: skip
     finally:
         conn.close()
 

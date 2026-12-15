@@ -127,27 +127,34 @@ TAKER_WORKSPACE = "workspace"
 TAKER_SMD = "smd"
 #: Room for two of the workspace's walls (the design's section 5, proposed).
 DEADLINE = timedelta(hours=3)
-#: The codes a hand-over ends could-not with: the workspace's closed list, and the seat's deadline.
-COULD_NOT = frozenset(
-    {
-        "not_clear_what_is_asked",
-        "matter_not_settled",
-        "needs_firm_input",
-        "no_library_example",
-        "outside_the_file",
-        "legal_judgment_needed",
-        "inputs_unreadable",
-        # Code's own endings on the workspace (packs/general/handover/result.py CODE_COULD_NOT).
-        "change_not_proven",
-        "check_blocked",
-        "answer_not_found",
-        "cost_limit",
-        "work_not_finished",
-        # The job it took over already filed and answered the request: nothing to redo, nothing to send.
-        "already_answered",
-        "deadline",
-    }
+#: THE ONE HOME of the could-not codes (review of #4649: two copies drifted and CI broke). The general kind's
+#: agent may end with :data:`AGENT_COULD_NOT` (``packs/general/handover/result.py`` imports it); code on the
+#: workspace ends with :data:`CODE_COULD_NOT` (the same module, and ``workrunner_adapters/handover_job.py``
+#: through :data:`WORKSPACE_COULD_NOT`); the seat's own deadline is ``deadline``. Each side imports these; none
+#: restates them.
+AGENT_COULD_NOT: tuple[str, ...] = (
+    "not_clear_what_is_asked",
+    "matter_not_settled",
+    "needs_firm_input",
+    "no_library_example",
+    "outside_the_file",
+    "legal_judgment_needed",
+    "inputs_unreadable",
 )
+#: Code's own endings on the workspace: a change not proven, a check that still blocked after its one re-ask, an
+#: answer whose quote was not found, the cost limit reached, the run itself failed (``work_not_finished``), and
+#: the job it took over already filed and answered the request (``already_answered``: nothing to redo or send).
+CODE_COULD_NOT: tuple[str, ...] = (
+    "change_not_proven",
+    "check_blocked",
+    "answer_not_found",
+    "cost_limit",
+    "work_not_finished",
+    "already_answered",
+)
+#: The codes a sitting on the workspace may end a row with (everything but the seat's own deadline).
+WORKSPACE_COULD_NOT = frozenset({*AGENT_COULD_NOT, *CODE_COULD_NOT})
+COULD_NOT = frozenset({*WORKSPACE_COULD_NOT, "deadline"})
 #: The switch's key in the seat's lane-proofs.yaml.
 SWITCH_KEY = "handover_reasons"
 
@@ -424,7 +431,10 @@ def stamp(dt: datetime) -> str:
 
 __all__ = [
     "ADMITS",
+    "AGENT_COULD_NOT",
+    "CODE_COULD_NOT",
     "COULD_NOT",
+    "WORKSPACE_COULD_NOT",
     "DEADLINE",
     "GENERAL_KIND",
     "KIND_JOB_STOPPED",

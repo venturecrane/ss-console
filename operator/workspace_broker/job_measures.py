@@ -229,6 +229,60 @@ def _lane_jobs(conn: sqlite3.Connection, lane: str, which: str) -> list[dict[str
 #: each row named by the lane of the job it took over.
 HANDOVER_LANE = "handover"
 _HANDOVER_ROWS = "SELECT owed_id, lane, cents, at FROM handover_spend WHERE substr(at, 1, 7) = ? ORDER BY at"
+_HANDOVER_BETWEEN = "SELECT COALESCE(SUM(cents), 0) FROM handover_spend WHERE lane = ? AND at >= ? AND at < ?"
+#: Each metered lane's dated spend, one literal statement per lane (its ledger's ``SPEND`` table, held to it by
+#: ``tests/test_handover_return.py``): the cents written in ``[start, end)``, without one job's.
+LANE_SPEND_SQL: dict[str, str] = {
+    "drafting": "SELECT COALESCE(SUM(cents), 0) FROM drafting_spend WHERE at >= ? AND at < ? AND job_id != ?",
+    "demand": "SELECT COALESCE(SUM(cents), 0) FROM demand_spend WHERE at >= ? AND at < ? AND job_id != ?",
+    "litigation": "SELECT COALESCE(SUM(cents), 0) FROM litigation_spend WHERE at >= ? AND at < ? AND job_id != ?",
+    "negotiation": "SELECT COALESCE(SUM(cents), 0) FROM negotiation_spend WHERE at >= ? AND at < ? AND job_id != ?",
+    "records": "SELECT COALESCE(SUM(cents), 0) FROM records_spend WHERE at >= ? AND at < ? AND job_id != ?",
+}
+
+
+def pacific_month(which: str) -> tuple[str, str]:
+    """``[start, end)`` of the Pacific calendar month ``which`` (``YYYY-MM``) as UTC stamps in the ledgers' form:
+    the window every metered lane's monthly budget is read on (``litigation_verbs.month_window``)."""
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+
+    if not _MONTH.match(which):
+        raise ValueError("month must be YYYY-MM")
+    pacific = ZoneInfo("America/Los_Angeles")
+    start = datetime(int(which[:4]), int(which[5:]), 1, tzinfo=pacific)
+    nxt = (start + timedelta(days=32)).replace(day=1)
+    nxt = datetime(nxt.year, nxt.month, 1, tzinfo=pacific)
+
+    def utc(dt: datetime) -> str:
+        return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+    return utc(start), utc(nxt)
+
+
+def handover_cents(conn: sqlite3.Connection, lane: str, start: str, end: str) -> int:
+    """What the hand-overs of ``lane``'s jobs spent in ``[start, end)`` (``handover_spend``, dated when the
+    workspace reported it): the ONE read of hand-over spend every lane's monthly budget counts (review of #4649:
+    each lane's own budget had left it out). 0 on a seat where no hand-over has recorded spend yet."""
+    try:
+        return int(conn.execute(_HANDOVER_BETWEEN, (lane, start, end)).fetchone()[0])
+    except sqlite3.OperationalError:
+        return 0  # no handover_spend table yet
+
+
+def month_spend(conn: sqlite3.Connection, lane: str, start: str, end: str, exclude: str = "") -> int:
+    """THE ONE READER of a metered lane's month spend: the cents its own jobs wrote in ``[start, end)``
+    (without ``exclude``'s) and what the hand-overs of its jobs spent in the same window. Every lane's monthly
+    budget check reads it (``lane_ledger.SpendMeter.spend_between``), and so does the hand-over's own budget
+    (``handover_facts.limits``). A lane with no dated spend table counts its hand-overs alone."""
+    statement = LANE_SPEND_SQL.get(lane)
+    own = 0
+    if statement is not None:
+        try:
+            own = int(conn.execute(statement, (start, end, exclude)).fetchone()[0])
+        except sqlite3.OperationalError:
+            own = 0  # the lane's spend table is not made yet on this seat
+    return own + handover_cents(conn, lane, start, end)
 
 
 def _handover_jobs(conn: sqlite3.Connection, which: str) -> list[dict[str, Any]]:
