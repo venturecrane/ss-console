@@ -4,9 +4,11 @@
 # starts the monitor agent only for what needs judgment. Nothing runs when nothing waits (workspaces.json
 # monitor.enabled). One at a time (flock).
 #
-# THE FIRST WORKER, by code, no agent: a new request (~/inbox/monitor-*.md) whose matter is prepared
-# (~/workrunner/<row>/prepared/READY) and that has no worker run yet is claimed and its worker started
-# (ops-monitor-worker). A request a person already holds (an ops-handoff task names it, or ~/work/<slug>/seat/<row>
+# THE FIRST WORKER, by code, no agent: a new request (~/inbox/monitor-*.md) with no worker run yet is claimed and
+# its worker started (ops-monitor-worker); with its matter not prepared (no ~/workrunner/<row>/prepared/READY), or
+# a worker start refused `not_prepared`, it is prepared again instead (twice at most, then setup_fault), never
+# left to the agent. A worker start refused because the row was answered another way or went back to SMD
+# (handover_row_already_delivered / handover_row_not_the_workspaces, from the refresh) closes it. A request a person already holds (an ops-handoff task names it, or ~/work/<slug>/seat/<row>
 # exists) is left to the agent, which judges it.
 #
 # BY CODE, each tick, for each claimed task (~/inbox/task-monitor-<stamp>-<row>.md) whose worker has ended:
@@ -22,7 +24,8 @@
 #   SMD's (setup_fault). No code at all, or a traceback, from staging or the finish is setup_fault.
 #   `handover_row_already_delivered` / `handover_row_not_the_workspaces`: the row was answered another way, or
 #   went back to SMD: closed. A clean stage waits for the agent's judgment.
-# - THE SEAT OUT OF REACH (seat_unreachable, or a handover_row_* read that did not answer) while staging or
+# - THE SEAT OUT OF REACH (seat_unreachable and the other codes of seat_errors.UNREACHABLE, or a timeout:
+#   timeout_expired, timeout_error) while staging or
 #   finishing is never an ending: nothing is sent back and no finish try is used; it is tried again next tick,
 #   and SMD is paged once (seat_unreachable) when it has lasted past an hour.
 # - the agent judged it (~/state/monitor/judged-<row>): the one finish runs (workrunner_adapters.seat_job
@@ -105,7 +108,14 @@ py() {  # py <module> <args...>: an adapter, as the work runner runs it (under o
       --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" --home "$HOME/workrunner") 2>> "$HOME/logs/monitor.log" | tail -n 1
 }
 unreached() {  # unreached <code>: the seat could not be reached (a restart), not an answer
-  case "$1" in *seat_unreachable*) return 0 ;; esac
+  # The codes workrunner_adapters/seat_errors.py error_code gives a call that never reached the seat (its
+  # UNREACHABLE set), and a timeout (timeout_expired, timeout_error), as while a release restarts the Machine. A
+  # finish that timed out is safe to run again: it reads back what it began (finish_begun).
+  case "$1" in
+    *seat_unreachable* | *seat_error* | *seat_draining* | *connection_error* | *connection_refused_error* \
+      | *connection_reset_error* | *connection_aborted_error* | *broken_pipe_error* | *timeout_expired* \
+      | *timeout_error*) return 0 ;;
+  esac
   return 1
 }
 reach_wait() {  # reach_wait <row>: try again next tick, uncounted; page once when it has lasted past an hour
@@ -143,6 +153,8 @@ start_worker() {  # start_worker <row> <task>: a worker on the claimed task, by 
   case "$got" in
     "WORKER $1 cap_spent") person "$1" "$2" cap_used ;;
     "WORKER $1 seat_unreachable") reach_wait "$1" ;;  # the refresh could not reach the seat: next tick, uncounted
+    "WORKER $1 not_prepared") reprepare "$1" "$2" ;;  # never the agent's: it would be called again every tick
+    "WORKER $1 handover_row_"*) close "$1" "$2" "closed:${got##* }" ;;  # delivered another way, or back with SMD
     "WORKER $1 "[0-9]*) DONE="$DONE$1 " ;;
     *) DONE="$DONE$1 "
        [ -e "$ST/paged-$1" ] || { : > "$ST/paged-$1"; page "monitor $1 worker_${got##* }"; } ;;
@@ -160,10 +172,14 @@ held_by_person() {  # held_by_person <row>: an ops-handoff task names it, or a s
   done
   [ -d "$HOME/work/$SLUG/seat/$1" ]
 }
-first() {  # first <row> <task>: a row prepare readied, with no worker run yet: code claims it and starts the
-  # first worker, with no agent run. Anything less plain is the agent's.
+reprepare() {  # reprepare <row> <task>: the matter is not prepared: prepare it again (twice at most), then go on
+  rm -f "$ST/staged-$1" "$ST/stagecode-$1"
+  : > "$ST/preparing-$1"
+  if prep_start "$1"; then DONE="$DONE$1 "; else person "$1" "$2" setup_fault; fi
+}
+first() {  # first <row> <task>: a request with no worker run yet is code's, with no agent run: claimed, then its
+  # first worker started, or, with its matter not prepared, prepared again. One a person may hold is the agent's.
   local task=$2
-  [ -e "$HOME/workrunner/$1/prepared/READY" ] || return 1
   compgen -G "$HOME/workrunner/$1/worker-runs/worker-*.given" > /dev/null && return 1
   case "$(basename "$task")" in
     monitor-*)
@@ -172,18 +188,21 @@ first() {  # first <row> <task>: a row prepare readied, with no worker run yet: 
       mv "$2" "$task" 2>/dev/null || return 1
       touch "$task" ;;
   esac
-  start_worker "$1" "$task"
+  if [ -e "$HOME/workrunner/$1/prepared/READY" ]; then start_worker "$1" "$task"; else reprepare "$1" "$task"; fi
 }
 tries() {  # tries <row>: one more finish try; false past FINISH_TRIES
   local n; n=$(( $(cat "$ST/tries-$1" 2>/dev/null || echo 0) + 1 ))
   echo "$n" > "$ST/tries-$1"
   [ "$n" -le "$FINISH_TRIES" ]
 }
-started_at() { ps -o lstart= -p "$1" 2>/dev/null; }
+started_at() {  # started_at <pid>: when it started, one space between words and none at either end (ps pads it,
+  # and read would strip that padding from the pid file)
+  ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'
+}
 prep_live() {  # prep_live <row>: its prepare is running (the pid file names the pid and when that pid started)
   local pid at
   read -r pid at < "$ST/prepare-$1.pid" 2>/dev/null || return 1
-  [ -n "$pid" ] && [ "$(started_at "$pid" | tr -s ' ')" = "$at" ]
+  [ -n "$pid" ] && [ -n "$at" ] && [ "$(started_at "$pid")" = "$at" ]
 }
 prep_start() {  # prep_start <row>: prepare the row's matter again, detached under ops-job (twice at most)
   local again pid
@@ -202,7 +221,7 @@ prep_start() {  # prep_start <row>: prepare the row's matter again, detached und
     rm -f "$ST/prepare-$1.pid"
   ) > /dev/null 2>&1 &
   pid=$!
-  echo "$pid $(started_at "$pid" | tr -s ' ')" > "$ST/prepare-$1.pid"
+  echo "$pid $(started_at "$pid")" > "$ST/prepare-$1.pid"
 }
 preparing() {  # preparing <row> <task>: 0 while a re-prepare holds the row (handled), 1 once it is ready
   local res
@@ -224,6 +243,7 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
   local task=$1 id out sum code
   id=$(basename "$task" .md | grep -oE "$ID\$") || return
   [ ! -e "$HOME/outbox/$(basename "$task")" ] || return
+  [[ "$DONE" == *" $id "* ]] && return  # code already handled it this tick
   live "$id" && return
   if [ -e "$ST/preparing-$id" ]; then preparing "$id" "$task" && return; fi
   first "$id" "$task" && return
@@ -247,9 +267,7 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
         check="$HOME/workrunner/$id/check.json"
         fixed=$(jq -r '[.findings[]? | select(.fixable == false) | .code] | unique | join(" ")' "$check" 2>/dev/null)
         if [ "$fixed" = not_prepared ]; then  # the matter was not prepared: prepare it again, then check again
-          rm -f "$ST/staged-$id" "$ST/stagecode-$id"
-          : > "$ST/preparing-$id"
-          if prep_start "$id"; then DONE="$DONE$id "; else person "$id" "$task" setup_fault; fi
+          reprepare "$id" "$task"
         elif [ -n "$fixed" ]; then  # check_unavailable, no_library_example: no worker can fix it
           person "$id" "$task" setup_fault
         elif [ "$(jq -r '.repeat // false' "$check" 2>/dev/null)" = true ]; then

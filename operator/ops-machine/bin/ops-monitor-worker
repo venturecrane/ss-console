@@ -76,13 +76,22 @@ allowance=$(awk -v l="$left" -v r="$reserve" 'BEGIN { a = (l - r) / 5; if (a < 1
 budget=$(awk -v l="$left" -v r="$reserve" -v a="$allowance" 'BEGIN { printf "%.2f", l - r - a }')
 awk -v b="$budget" 'BEGIN { exit !(b >= 0.5) }' || { echo "WORKER $id cap_spent"; exit 1; }
 # The row's delivered documents are brought up to date first (a firm's edit since the last pull), exactly as the
-# work runner calls adapters: the client's key never in this environment. Any answer but REFRESHED is a seat out
-# of reach: nothing starts, and code tries again next tick.
+# work runner calls adapters: the client's key never in this environment. Only REFRESHED <row> <count> starts the
+# worker; any other answer starts nothing, and code tries again next tick.
 PY="${OPS_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
 fresh=$(cd "$REPO/operator" && env -u ANTHROPIC_API_KEY FLY_API_TOKEN="${FLY_API_TOKEN:-}" \
   PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -m workrunner_adapters.handover_job refresh "$id" \
   --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" --home "$HOME/workrunner" 2>> "$HOME/logs/monitor-worker-$id.log" | tail -n 1)
-case "$fresh" in "REFRESHED $id "*) ;; *) echo "WORKER $id seat_unreachable"; exit 1 ;; esac
+# REFRESHED <row> <count> starts the worker. The row answered another way, or gone back to SMD, is its own ending
+# (WORKER <row> handover_row_already_delivered / handover_row_not_the_workspaces: code closes it).
+if ! [[ "$fresh" == "REFRESHED $id "* && "${fresh#"REFRESHED $id "}" =~ ^[0-9]+$ ]]; then
+  case "$fresh" in
+    *row_already_delivered*) echo "WORKER $id handover_row_already_delivered" ;;
+    *row_not_the_workspaces*) echo "WORKER $id handover_row_not_the_workspaces" ;;
+    *) echo "WORKER $id seat_unreachable" ;;
+  esac
+  exit 1
+fi
 n=1
 until (set -o noclobber; echo "$budget" > "$runs/worker-$n.given") 2>/dev/null; do n=$((n + 1)); done
 # The read command keeps to it as: allowance_usd - (its read-<n>.json spend now - reads_before_usd).

@@ -30,7 +30,7 @@ for. They are your only memory between runs. Append to them before you exit; nev
 
 ## For each new task
 
-Code starts the first worker on a new task itself, without you, as soon as its matter is prepared. A new task
+Code starts the first worker on a new task itself, without you, and prepares its matter again when it is not prepared. A new task
 comes to you only when code left it, because a person may already have it:
 
 1. Skip it if a person already has it: an `~/inbox/task-*.md` from `ops-handoff` that names the row, or a
@@ -68,7 +68,9 @@ judge it. When you find a problem, have it fixed and carry on, as the monitoring
 back. That is: start the worker again (`ops-monitor-worker`, same task), with what is wrong appended to the task
 file under a `Sent back:` heading, and exit. All the workers on one request, and your own runs, share its one
 spend cap: `WORKER <row> cap_spent` means no more can be started, and it is a person's (below). `WORKER <row>
-already_running` means a worker is still on it: leave it. `WORKER <row> seat_unreachable` means the
+already_running` means a worker is still on it: leave it. `WORKER <row> not_prepared` means its matter is not prepared: leave it, code prepares it again. `WORKER <row>
+handover_row_already_delivered` or `handover_row_not_the_workspaces` means the row was answered another way or went
+back to SMD: leave it, code closes it. `WORKER <row> seat_unreachable` means the
 seat could not be reached to bring the row's files up to date: leave it, and start it again next run. Any other `WORKER` refusal starts nothing: note it and
 exit; it is a fault of our setup, and code pages SMD.
 
