@@ -233,11 +233,13 @@ def stage(
     library_class: str,
     pack: str = "law_ca",
     checked_in_run: bool = False,
+    follow_ups: list[str] | None = None,
 ) -> str:
     """A finished run's result kept for the check: the record ``deliver`` builds (captured, never sent), the
     held filings it names and the reply code would send. Any other ending of ``deliver`` is returned as it is.
     A held document the shared check blocks is not staged: :data:`NOT_STAGED_CHECK`, its findings in
-    :data:`CHECK_FILE`. ``checked_in_run``: only the walled run, whose own ``code_check`` step ran the same check
+    :data:`CHECK_FILE`. ``follow_ups``: the follow-up message ids the result took in, kept in ``staged.json`` so
+    the finish refuses a follow-up that arrived after the staging (handover_finish.py). ``checked_in_run``: only the walled run, whose own ``code_check`` step ran the same check
     on these same held bytes in this run (packs/general/handover/flow.py)."""
     got = deliver(seat, home, owed_id)
     if got != "deliver_staged" or seat.record is None:
@@ -281,6 +283,7 @@ def stage(
         "reply": would_reply(record),
         "seat_marked_staged": bool(marked.get("ok")),
         "finish": finish_command(owed_id, seat, home),
+        "follow_ups": list(follow_ups or []),
     }
     write_whole(out / STAGED_JSON, json.dumps(staged, indent=1, sort_keys=True))
     leave_task(home, owed_id, str(staged["finish"]), task_prefix(repo_of(seat), seat_app_of(seat)))

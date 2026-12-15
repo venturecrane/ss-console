@@ -97,6 +97,30 @@ def _seen(home: Path, code: str, tried: str) -> None:
     write_whole(home / "could_not.seen", json.dumps({"code": code, "tried": tried, "at": time.time()}))
 
 
+#: The demand lane's variants (contracts/document-kinds.yaml ``demand_letter.variants``), each its own slot.
+DEMAND_VARIANTS = ("pre_suit", "litigation")
+
+
+def library_name(row: dict[str, Any]) -> str:
+    """The one name a row's library slot, rules and format check are read under: the row's document class; for a
+    row with none, the lane's own slot (a chronology's ``chron_layout.LIBRARY_KIND``; a demand's
+    ``demand_sitting.SLOT`` of a variant the row settles); "" when none can be settled (no examples are laid out,
+    and the staging ends the row once, for a person: handover_worker.stage_result)."""
+    from workrunner_adapters import chron_layout, demand_sitting
+
+    klass = str(row.get("document_class") or "")
+    if klass:
+        return klass
+    env = row.get("envelope") or {}
+    lane = str(env.get("lane") or "")
+    if lane == "medchron":
+        return chron_layout.LIBRARY_KIND
+    variant = str(env.get("variant") or "")
+    if lane == "demand" and variant in DEMAND_VARIANTS:
+        return demand_sitting.SLOT.format(variant=variant)
+    return ""
+
+
 def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]:
     """The run's inputs, once. ``{"folders", "ok", "delivered", "error"?}``."""
     folders = {
@@ -124,7 +148,7 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     hold = f"reason: {row.get('reason')}\nstop: {row.get('refusal_code')}\nkind: {row.get('kind')}\n"
     write_whole(folders["request"] / held, hold)
     pulled = seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
-    klass = str(row.get("document_class") or "")
+    klass = library_name(row)
     library = {"ok": True}
     if klass:
         library = seat(
@@ -290,7 +314,7 @@ def run_job(
         if isinstance(seat, handover_staged.StagedSeat):
             # The run's own code_check step ran the shared check on these held bytes (flow.py), so not twice.
             return handover_staged.stage(seat, home, owed_id, str(row["matter_id"]), deliver, could_not,
-                                         library_class=str(row.get("document_class") or ""), pack=pack,
+                                         library_class=library_name(row), pack=pack,
                                          checked_in_run=True)  # fmt: skip
         return deliver(seat, home, owed_id)
     # The runner's own cost question (core/spend.py on_limit) is never asked of the firm here: the cap ends it.

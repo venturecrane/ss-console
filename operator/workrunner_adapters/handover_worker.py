@@ -218,10 +218,20 @@ def stage_result(owed_id: str, *, home_root: Path, seat: SeatCall, result: dict[
         sent = seat_("handover_deliver", {"record": record})
         return "delivered" if sent.get("ok") else f"deliver_{sent.get('error') or 'refused'}"
 
+    named = result.get("follow_ups")
+    taken = [str(x) for x in named] if isinstance(named, list) else []
     got_ = handover_staged.stage(held, home, owed_id, matter_id, deliver, handover_job.could_not,
-                                 library_class=str(got["row"].get("document_class") or ""))  # fmt: skip
+                                 library_class=handover_job.library_name(got["row"]),
+                                 follow_ups=taken)  # fmt: skip
     if got_ == handover_staged.NOT_STAGED_CHECK:
-        # The shared check blocked a document: its findings are in the row's home, and the worker is sent back.
+        found = json.loads((home / handover_staged.CHECK_FILE).read_text(encoding="utf-8"))
+        if all(f.get("code") == "check_unavailable" for f in found):
+            # Nothing of the firm's to check against (no example laid out, or no check for the pack): the worker
+            # cannot fix that, so the row ends once and pages, never a loop to the cap.
+            return handover_job.could_not(
+                held, home, owed_id, "work_not_finished", "check_unavailable: no firm example"
+            )
+        # The shared check blocked a document the worker can fix: its findings are in the row's home.
         write_whole(home / CHECK_SEND, "check\n")
     return got_
 
