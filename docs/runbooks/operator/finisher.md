@@ -419,6 +419,45 @@ takes. A read that could not read an input is counted `cannot_read`, never a ref
 `HANDOVER_SCORE PASS`. The shared check is filing's own (the scrub, the marks and the law pack's format
 check), and the line ends `shared_check=available`.
 
+### A staged hand-over (filed only after a person's check)
+
+Until the hand-over's own check is proven (a $0 proof on 2026-12-15 had its second reader pass 8 of 9 flawed
+results), a workspace's `handover.file` in `operator/ops-machine/workspaces.json` is `staged`; a missing key
+or an unreadable file counts as staged, and only `live` files and replies by itself
+(`workrunner_adapters/handover_staged.py`). Staged, the run does every step but files nothing and sends no
+reply: each filing is held as a dry sitting holds it, and the row's delivery, which sends the Operator's one
+reply, is never called. The claim ends `done staged_for_check`, and the row stays open on the seat. The run
+leaves `~/workrunner/<row id>/staged/`: `staged.json` (each held file's name, sha256 and target, the record
+the delivery would be given, and the reply code would send), the held files in `filed/`, and the finish's
+manifest. It also leaves one task, `~/inbox/pending-<stamp>-<row id>.md`, which opens as a hand-work session
+on the next `ops <client>` and names the one finish command:
+
+```bash
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.seat_job <row id> --finish-from ~/workrunner/<row id>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
+```
+
+Read the request and every held file against it first. The finish goes through `finish_from.py`'s checked
+route: refused while the claim is open or when a held file or the record changed since the run, then each
+document filed once, its intent written before it is sent and read back by sha256 (receipts in
+`~/workrunner/<row id>/finish/`), then the row's delivery once, which sends the one reply. Run twice, it
+does nothing. If the check fails, run nothing and finish it by hand. The hourly triage lists a staged row
+not finished an hour after it was staged as a MISS (`handover_staged_waiting`). The seat's own deadline still
+ends a row left too long, and a finish after that is refused by the seat.
+
+### Closing what a run left open when its request was delivered by hand
+
+A could-not run leaves its runner's open help request in `~/workrunner/<id>/state/state.db` and its waiting
+task in `~/inbox`. When the request was answered another way, close both on the workspace, as ops:
+
+```bash
+cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.hand_closed <id> --why delivered_by_hand
+```
+
+It prints `CLOSED <id> help=<n> tasks=<n>`, sets the task aside as `closed-<name>` and writes
+`~/workrunner/<id>/closed.json`; it changes nothing on the seat. The seat's row, back with SMD after the
+could-not, is closed for the triage by an entry in `operator/contracts/work-health-closed.yaml`
+(`job: <row id>`), in a PR.
+
 ## The work runner's demand
 
 One more kind, `demand_letter`, is the demand and its gap audit, the law pack's kind run on the firm's
