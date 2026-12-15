@@ -36,7 +36,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import job_measures, sitting
+from workrunner_adapters import direct_model, job_measures, sitting
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
 
@@ -58,6 +58,9 @@ class LaneSitting(sitting.Sitting):
         self.units = [{"unit": lane.lane}]
         #: What the job may spend in all, in micros: set by ``before_take`` (else the workspace's cap).
         self.cap_micros = 0
+        #: The practice system's ``model_route`` (direct_model.py ``route``) for a lane whose kind makes direct
+        #: calls (``LaneJob.direct``), set before its doorway is made; agent sessions until then.
+        self.route: dict[str, Any] = direct_model.route(False, [])
 
     def marker(self, st: store.Store, job_id: int) -> str:
         row = store.job(st.conn, job_id)
@@ -98,6 +101,10 @@ class LaneJob:
     done: Callable[[LaneSitting], None] | None = None
     #: A stop the kind declares ends the seat row failed (True), or is held for SMD (False).
     stops_end_failed: bool = False
+    #: The kind's paid runs are direct model calls where the workspace can make them (the runner's model port
+    #: on the client's key, direct_model.py ``for_workspace``); the doorway answers ``model_route`` from
+    #: ``LaneSitting.route``. False: agent sessions only.
+    direct: bool = False
 
     def kept(self, home: Path) -> bool:
         """Whether this job's home is this lane's: its envelope was kept on a first sitting."""
@@ -195,6 +202,10 @@ def sit(s: LaneSitting, kind: str, worker: Worker, pause_at: float | None) -> st
     name = str(s.units[0]["unit"])
     state = s.state_dir(name)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
+    if lane.direct:
+        port, s.route = direct_model.for_workspace(state, [])
+        if port is not None:
+            ports.model = port
     ports.doorway = s.doorway = lane.doorway(s)  # type: ignore[misc]
     ports.worker = worker
     ports.level = FixedLevel("handles")
