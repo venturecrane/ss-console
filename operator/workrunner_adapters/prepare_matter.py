@@ -6,7 +6,8 @@ reads the matter once, at the batch's half price, and the agent works from what 
 are under the row's home when the worker starts:
 
     ~/workrunner/<row>/prepared/
-        index.json          every file: {"name", "file_id", "sha256", "pages", "modified", "kind", "read",
+        index.json          "timezone" (the firm's clock, customer.yaml business_hours.timezone, or null);
+                            every file: {"name", "file_id", "sha256", "pages", "modified", "kind", "read",
                             "no_text", "not_read", "text", "summary", "word"?, "walled"?, "duplicate_of"?},
                             and "pages_read" {sha256: n}
         record.json         the seat's matter record (seat_matter_record.py): its fields, null where not read
@@ -82,6 +83,8 @@ from packs.law_ca.documents import models
 from workrunner_adapters import chron_records as CR
 from workrunner_adapters import order_pages
 from workrunner_adapters.prepare_layout import (
+    firm_timezone,
+    seat_customer_yaml,
     lay_out,
     read_record,
     summarize,
@@ -156,7 +159,7 @@ def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], ca
     out, matter = row_home / PREPARED, str(row.get("matter_id") or "")
     if not matter:
         out.mkdir(parents=True, exist_ok=True)  # nothing to prepare: an empty index, and the worker starts
-        write_index(out, "", [], {"matter": None, "read": False})
+        write_index(out, "", [], {"matter": None, "read": False, "_timezone": firm_timezone(seat_customer_yaml(seat))})
         (out / READY).write_text("", encoding="utf-8")
         return _outcome("ready", "no_matter", code="no_matter")
     if (out / READY).exists():
@@ -242,7 +245,7 @@ def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: A
              tools: CR.PdfTools, deadline: float | None, cap_usd: float) -> Outcome:  # fmt: skip
     chronology = str((row.get("envelope") or {}).get("lane") or "") == "medchron"
     entries = lay_out(matter_dir, records, tools, own_records=not chronology)
-    record = read_record(seat, reader.matter, reader.work)
+    record = {**read_record(seat, reader.matter, reader.work), "_timezone": firm_timezone(seat_customer_yaml(seat))}
     (reader.work / WALL).write_text(json.dumps(wall_inputs(record)), encoding="utf-8")  # the worker's reads wall too
     wall(entries, record)
     covered: set[str] = set()
