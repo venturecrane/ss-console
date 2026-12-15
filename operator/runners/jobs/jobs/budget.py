@@ -31,6 +31,18 @@ from . import seat_layout
 # ``python -m jobs.stop`` on ashton-price could not price the job it stopped.
 PRICING_ENV = "JOBS_PRICING_JSON"
 PRICING_DEFAULT = seat_layout.JOBS_PRICING
+#: One page read from its picture, as the chronology route projects it (stages/billing_update.py RATE): about
+#: one page image plus a third of the prompt in, and a page's transcription out. An estimate, stated as one;
+#: the ledger records what was spent. The billing refresh and the job runner's prepared matter both price by it.
+IN_TOKENS_PER_PAGE = 1900
+OUT_TOKENS_PER_PAGE = 800
+
+
+def page_usd(rate: Any) -> float:
+    """Dollars for one page read at ``rate`` (a ``Pricing.rate_for`` row), before any batch discount."""
+    return (
+        IN_TOKENS_PER_PAGE * rate.input_per_million_cents + OUT_TOKENS_PER_PAGE * rate.output_per_million_cents
+    ) / 1e8
 
 
 class BudgetError(RuntimeError):

@@ -21,6 +21,7 @@ from records_contract import wall as contract_wall
 from packs.law_ca.documents.prepared import page_block
 from workrunner_adapters import chron_records as CR
 from workrunner_adapters.prepare_reads import (
+    asked,
     BRIEF,
     DIGEST,
     INDEX,
@@ -78,7 +79,7 @@ def _laid(records: Path, manifest: dict[str, Any], sources: dict[str, Path]) -> 
                 e["_pages"][int(p["page"])] = (records / p["text"]).read_text(encoding="utf-8")
         out.append(e)
     for d in manifest["documents"]:
-        path = sources.get(d["file_id"])
+        path = sources.get(d["file_id"] or d["file"])
         out.append(_entry(d["file"], d["file_id"], path, kind="docx", pages=1,
                           _pages={1: (records / d["text"]).read_text(encoding="utf-8")}))  # fmt: skip
     return out
@@ -106,7 +107,7 @@ def lay_out(matter_dir: Path, records: Path, tools: CR.PdfTools, own_records: bo
         if path.suffix.lower() in CR.EMAILS and fid not in unread:
             entries.append(_email(path, fid))
     for u in manifest["not_read"]:
-        path = sources.get(u["file_id"])
+        path = sources.get(u["file_id"] or u["file"])
         entries.append(_entry(u["file"], u["file_id"], path, kind=_kind(path, "other"), not_read=_why(path, u["why"])))
     entries += _subfolder_and_attached_word(matter_dir, records)
     by_id = {e["file_id"]: e for e in entries}
@@ -187,15 +188,16 @@ def _why(path: Path | None, why: str) -> str:
 
 def read_record(seat: Any, matter: str, work: Path) -> dict[str, Any]:
     """The seat's matter record and the firm's privilege settings (seat_matter_record.py), and the matter's
-    parties (seat_order ``matter_parties``); every field null and no privilege when the seat does not answer."""
+    parties (seat_order ``matter_parties``). A seat that answered without them (an image before the op) gives
+    every field null and no privilege settings, so every saved email is walled; one that could not be reached
+    raises Unreachable, and nothing is written."""
     from workrunner_adapters.seat_matter_record import FIELDS
 
     def ask(op: str, args: dict[str, Any]) -> dict[str, Any]:
-        try:
-            got = seat(op, args) if seat is not None else {}
-        except Exception:  # noqa: BLE001 - a seat that cannot answer: fail closed, never a failed prepare
+        if seat is None:
             return {}
-        return got if isinstance(got, dict) and got.get("ok") else {}
+        got = asked(seat, op, args, op)
+        return got if got.get("ok") else {}
 
     got = ask("matter_record", {"matter_id": matter})
     work.mkdir(parents=True, exist_ok=True)
@@ -203,7 +205,8 @@ def read_record(seat: Any, matter: str, work: Path) -> dict[str, Any]:
     if ask("matter_parties", {"matter_id": matter, "dest": str(work / "parties.json")}):
         parties = json.loads((work / "parties.json").read_text(encoding="utf-8")).get("parties") or []
     record = {k: (got.get("record") or {}).get(k) for k in FIELDS}
-    return {"matter": matter, "read": bool(got), **record, "parties": parties, "_privilege": got.get("privilege")}
+    return {"matter": matter, "read": bool(got), **record, "parties": parties, "_privilege": got.get("privilege"),
+            "_errors": [str(x) for x in got.get("errors") or []]}  # fmt: skip
 
 
 def _parties(path: Path) -> tuple[str, list[str]] | None:
@@ -221,21 +224,48 @@ def _parties(path: Path) -> tuple[str, list[str]] | None:
         return None
 
 
+#: The matter record's read errors that leave its client set unknown (jobs/demand/facts.py ``_safe`` names).
+CLIENT_READS = ("client contact", "matter", "the seat backend has no connector client")
+
+
+def wall_inputs(record: dict[str, Any]) -> dict[str, Any]:
+    """What the wall weighs, as kept on the matter side for the worker's own reads (``wall.json``): the firm's
+    privilege settings (None: not read, so every saved email is walled and every page shaped like a printed
+    email), the client's addresses, and whether the client set is known at all."""
+    unknown = any(str(e).split(":", 1)[0].strip() in CLIENT_READS for e in record.get("_errors") or [])
+    return {"privilege": record.get("_privilege") or None, "client": sorted(record.get("client_emails") or []),
+            "client_unknown": unknown or not record.get("read")}  # fmt: skip
+
+
+def page_walled(text: str, inputs: dict[str, Any]) -> bool:
+    """Whether a page's text is a printed email the wall holds out. With no privilege settings the shape
+    alone walls it (contract_wall ``printed_email_wall``'s four header lines and an address)."""
+    head, privilege = text[:3000], inputs.get("privilege")
+    shaped = all(re.search(rf"(?im)^\s*{f}\s*:", head) for f in ("from", "sent", "to", "subject"))
+    if not shaped or "@" not in contract_wall.header_line(head, "from") + contract_wall.header_line(head, "to"):
+        return False
+    if not privilege or inputs.get("client_unknown"):
+        return True
+    firm, consumer = tuple(privilege["firm_domains"]), tuple(privilege["consumer_domains"])
+    return bool(contract_wall.printed_email_wall(head, firm, consumer, set(inputs.get("client") or [])))
+
+
 def wall(entries: list[dict[str, Any]], record: dict[str, Any]) -> None:
-    """Each saved email the wall holds out, its attachments with it, and each printed email: ``walled``."""
-    privilege = record.get("_privilege") or None
-    client = set(record.get("client_emails") or [])
+    """Each saved email the wall holds out, its attachments with it, and each printed email: ``walled``. With
+    no privilege settings, or no known client set, every saved email is walled."""
+    inputs = wall_inputs(record)
+    privilege, client = inputs["privilege"], set(inputs["client"])
     firm = tuple(privilege["firm_domains"]) if privilege else ()
     consumer = tuple(privilege["consumer_domains"]) if privilege else ()
     held: set[str] = set()
     for e in entries:
         if e["kind"] == "email" and e.get("_path") and not e.get("duplicate_of"):
-            who = _parties(Path(e["_path"])) if privilege else None
+            who = _parties(Path(e["_path"])) if privilege and not inputs["client_unknown"] else None
             if who is None or contract_wall.wall_reason(who[0], who[1], firm, client, consumer):
                 held.add(e["file_id"])
     for e in entries:
-        text = "\n".join(e["_pages"][n] for n in sorted(e["_pages"]))[:3000]
-        printed = privilege and e["kind"] != "email" and contract_wall.printed_email_wall(text, firm, consumer, client)
+        text = "\n".join(e["_pages"][n] for n in sorted(e["_pages"]))
+        printed = e["kind"] != "email" and page_walled(text, inputs)
         if e["file_id"] in held or e.get("_parent") in held or printed:
             e.update(walled=True, _pages={})
 
@@ -310,7 +340,7 @@ def checked(text: str, entry: dict[str, Any]) -> str:
     kept = []
     for line in text.splitlines():
         m = _CITE.search(line)
-        page = entry["_pages"].get(int(m["page"])) if m and m["file"].strip() == entry["name"] else None
+        page = entry["_pages"].get(int(m["page"])) if m and m["file"].strip() == entry["name"].strip() else None
         if page is not None and all(holds(v, page) for v in _FIGURE.findall(line[: m.start()])):  # type: ignore[union-attr]
             kept.append(line.rstrip())
     return "\n".join(kept) + ("\n" if kept else "")
@@ -356,16 +386,21 @@ def summarize(reader: Reader, out: Path, cache: Path, entries: list[dict[str, An
     reader.purse.shapes[DIGEST] = (model, 0, SUMMARY_MAX_TOKENS, len(brief) + SUMMARY_CHARS)
 
     def on_result(item: Any, result: Any, error: str | None) -> None:
+        if item.custom_id in reader.answered:
+            return
+        reader.answered.add(item.custom_id)
+        reader.purse.settle(DIGEST)  # its cost is the ledger's row (Purse.spent)
         if result is not None and error is None:
-            reader.purse.take(model, result)
             if result.stop_reason in ("end_turn", "stop_sequence"):
                 answers[item.custom_id] = result.text
 
     try:
         summary = reader.door(window, batched=True).batch_call(
-            DIGEST, items, on_result, model=model, system=brief, max_tokens=SUMMARY_MAX_TOKENS, batch_dir=reader.work / "batch")  # fmt: skip
+            DIGEST, items, on_result, model=model, system=brief, max_tokens=SUMMARY_MAX_TOKENS, batch_dir=reader.batch_dir)  # fmt: skip
     except LimitHold:
         return False
+    if not summary.timed_out:
+        reader.collected(DIGEST)
     for sha, (e, kept, pieces) in todo.items():
         got = [answers.get(f"s{sha[:20]}-{i}") for i in range(len(pieces))]
         text = checked("\n".join(g for g in got if g), e) if all(g is not None for g in got) else ""
@@ -375,7 +410,16 @@ def summarize(reader: Reader, out: Path, cache: Path, entries: list[dict[str, An
     return bool(summary.timed_out)
 
 
-def _place(out: Path, entry: dict[str, Any], kept: Path) -> str:
+def _place(out: Path, entry: dict[str, Any], kept: Path) -> str | None:
+    """The kept summary (keyed on the file's bytes) placed for this entry: each cite named as this entry is
+    named, then checked against this entry's pages again; None when no line holds."""
+    lines = []
+    for line in kept.read_text(encoding="utf-8").splitlines():
+        m = _CITE.search(line)
+        lines.append(f"{line[: m.start()]}({entry['name']}, page {m['page']})" if m else line)
+    text = checked("\n".join(lines), entry)
+    if not text.strip():
+        return None
     rel = f"{SUMMARY}/{Path(str(entry['text'])).stem}.md"
-    shutil.copyfile(kept, out / rel)
+    (out / rel).write_text(text, encoding="utf-8")
     return rel

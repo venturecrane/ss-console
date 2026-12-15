@@ -48,6 +48,8 @@ class FakeClient:
     def __init__(self, key: bool = True) -> None:
         self.calls: list[str] = []
         self.key = key
+        #: Request ids answered with a refusal (billed, never an answer).
+        self.refused: set[str] = set()
         client = self
 
         class Batches:
@@ -65,6 +67,8 @@ class FakeClient:
             def results(self, bid: str) -> Any:
                 for r in self.held[bid]:
                     msg = _message(_answer(r["params"]), r["params"]["model"])
+                    if r["custom_id"] in client.refused:
+                        msg.stop_reason = "refusal"
                     yield SimpleNamespace(
                         custom_id=r["custom_id"], result=SimpleNamespace(type="succeeded", message=msg)
                     )
@@ -109,8 +113,8 @@ class Seat:
     """The seat's answers: nothing in its page store, a matter record, the matter's parties, chron facts."""
 
     def __init__(self, record: dict[str, Any] | None = None, privilege: dict[str, Any] | None = None,
-                 pages_left: int = 1000) -> None:  # fmt: skip
-        self.record, self.privilege, self.pages_left = record, privilege, pages_left
+                 pages_left: int = 1000, errors: list[str] | None = None) -> None:  # fmt: skip
+        self.record, self.privilege, self.pages_left, self.errors = record, privilege, pages_left, errors or []
         self.asked: list[str] = []
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -118,7 +122,7 @@ class Seat:
         if op == "matter_record":
             if self.record is None:
                 return {"ok": False, "error": "no_such_op"}
-            return {"ok": True, "record": self.record, "privilege": self.privilege}
+            return {"ok": True, "record": self.record, "privilege": self.privilege, "errors": self.errors}
         if op == "matter_parties":
             Path(args["dest"]).write_text(json.dumps({"parties": [{"name": "Robin Example", "side": "client"}]}))
             return {"ok": True}
@@ -153,10 +157,12 @@ def _row(tmp: Path, files: dict[str, bytes], row_id: str = "row1", lane: str = "
     return home
 
 
-def _go(home: Path, client: FakeClient, seat: Any = None, lane: str = "drafting", cap: float = 10.0) -> dict[str, Any]:
+def _go(home: Path, client: FakeClient, seat: Any = None, lane: str = "drafting", cap: float = 10.0,
+        deadline: float | None = None) -> dict[str, Any]:  # fmt: skip
     row = {"id": home.name, "matter_id": "m-1", "envelope": {"lane": lane}}
     return PM.prepare(home, home / "inputs" / "matter", seat if seat is not None else Seat(RECORD, PRIVILEGE),
-                      row, cap, client=client, tools=FakeTools(), render=lambda _p, _n, _name: B64)  # fmt: skip
+                      row, cap, client=client, tools=FakeTools(), render=lambda _p, _n, _name: B64,
+                      deadline=deadline)  # fmt: skip
 
 
 def _allow(home: Path, usd: float, before: float = 0.0) -> None:
@@ -323,7 +329,11 @@ def test_the_read_cli_reads_just_the_named_pages_directly_within_the_allowance(t
     assert got["ok"] and got["read"] == [3, 4, 9] and client.calls == ["direct"] * 3
     entry = _file(home, "Scan.pdf")
     assert entry["read"] == [3, 4, 9] and 3 not in entry["no_text"]
-    assert len(list((home / "worker-runs").glob("read-*.json"))) == 1
+    runs = home / "worker-runs"  # each page reserved (its .given) before its call and settled after it
+    assert sorted(p.name for p in runs.glob("read-*")) == [
+        f"read-{n}.{x}" for n in (1, 2, 3) for x in ("given", "json")
+    ]
+    assert PR.spent_on(home, "read-") == pytest.approx(got["spent_usd"]) and got["spent_usd"] > 0
     _allow(home, 0.0)
     assert PM.read_pages(home, "Scan.pdf", [5], client=client)["error"] == "read_allowance_spent"
     # A second worker after a send-back: its own fresh allowance, the first worker's reads already counted.
@@ -340,9 +350,9 @@ def test_spend_files_are_created_exclusively(tmp_path: Path) -> None:
 
 
 def test_parse_pages_and_purge_and_probe(tmp_path: Path) -> None:
-    assert PR.parse_pages("3-5,9") == [3, 4, 5, 9]
+    assert PM.parse_pages("3-5,9") == [3, 4, 5, 9]
     with pytest.raises(ValueError):
-        PR.parse_pages("5-3")
+        PM.parse_pages("5-3")
     kept = tmp_path / PR.CACHE / "m-1" / "summary" / "x.md"
     kept.parent.mkdir(parents=True)
     kept.write_text("invented")
@@ -421,3 +431,248 @@ def test_a_row_with_no_matter_or_no_files_is_ready_with_an_empty_index(tmp_path:
         none, none / "inputs" / "matter", Seat(RECORD, PRIVILEGE), {"id": "row2"}, 10.0, client=FakeClient()
     )
     assert end["state"] == "ready" and (none / "prepared" / "READY").exists() and _index(none)["files"] == []
+
+
+def test_a_twenty_dollar_row_reads_its_300_scanned_pages(tmp_path: Path) -> None:
+    home = _row(tmp_path, {f"f{k} Scan {k}.pdf": fake_pdf(*[" " * k] * 30) for k in range(10)}, cap=20.0)
+    client = FakeClient()
+    assert _go(home, client, cap=20.0)["state"] == "ready"
+    assert len(_vision(client)) == 300
+    assert all(f["no_text"] == [] for f in _index(home)["files"])
+
+
+def test_past_the_ceiling_the_named_file_then_the_newest_are_read_first(tmp_path: Path) -> None:
+    import os
+
+    files = {"f1 Old Notes.pdf": fake_pdf("", "", ""), "f2 New Notes.pdf": fake_pdf("", "", "", PAGE),
+             "f3 Named Report.pdf": fake_pdf("", "", "", PAGE + " Named.")}  # fmt: skip
+    home = _row(tmp_path, files)
+    for name, when in (
+        ("f1 Old Notes.pdf", 1_000_000),
+        ("f2 New Notes.pdf", 3_000_000),
+        ("f3 Named Report.pdf", 2_000),
+    ):
+        os.utime(home / "inputs" / "matter" / name, (when, when))
+    (home / "inputs" / "request").mkdir()
+    (home / "inputs" / "request" / "request.txt").write_text("Please use the named report for this.")
+    client = FakeClient()
+    _go(home, client, cap=0.1)  # half is $0.05: four pages at the projected page price
+    assert _file(home, "Named Report.pdf")["no_text"] == []
+    assert _file(home, "New Notes.pdf")["no_text"] == [2, 3]
+    assert _file(home, "Old Notes.pdf")["no_text"] == [1, 2, 3] and len(_vision(client)) == 4
+
+
+def test_a_chronology_the_size_of_the_largest_measured_one_fits_its_cap(tmp_path: Path) -> None:
+    # 509 pages: the measured update in runners/jobs/tests/test_medchron_windows.py; the chronology kind's cap is
+    # packs/law_ca/kinds/medical_chronology/kind.toml cap_micros.
+    import tomllib
+
+    cap = tomllib.loads((Path(PM.__file__).parents[1] / "packs/law_ca/kinds/medical_chronology/kind.toml").read_text())
+    usd = int(cap["cost"]["cap_micros"]) / 1_000_000
+    sizes = (96, 78, 131, 140, 64)
+    home = _row(tmp_path, {f"f{k} Records {k}.pdf": fake_pdf(*[""] * n) for k, n in enumerate(sizes)}, cap=usd)
+    client = FakeClient()
+    end = _go(home, client, lane="medchron", cap=usd)
+    assert end["state"] == "ready" and len(_vision(client)) == sum(sizes) == 509
+
+
+def test_an_unreachable_seat_leaves_no_ready_and_no_walled_index(tmp_path: Path) -> None:
+    def gone(op: str, _args: dict[str, Any]) -> dict[str, Any]:
+        raise OSError("connection refused")
+
+    home = _row(tmp_path, {"e1 Records.eml": _eml("clinic@clinic.example", "intake@firm.example")})
+    end = _go(home, FakeClient(), gone)
+    assert end["state"] == "continue" and end["marker"] == "prepare.unreachable.matter_record"
+    assert not (home / "prepared" / "READY").exists() and not (home / "prepared" / "index.json").exists()
+
+    class StoreDown(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "page_readings":
+                return {"ok": False, "error": "seat_unreachable:no page readings from the seat"}
+            return super().__call__(op, args)
+
+    scan = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("")}, "row2")
+    client = FakeClient()
+    assert _go(scan, client, StoreDown(RECORD, PRIVILEGE))["marker"] == "prepare.unreachable.page_store"
+    assert client.calls == [] and not (scan / "prepared" / "READY").exists()
+
+
+def test_a_cancelled_batchs_cost_is_on_the_row(tmp_path: Path, monkeypatch: Any) -> None:
+    import time
+
+    monkeypatch.setattr(PM, "MIN_WINDOW_S", 0.0)
+    monkeypatch.setattr(PR.Reader, "poll_s", 0.05)
+    client = FakeClient()
+    type(client.messages.batches).retrieve = lambda self, bid: SimpleNamespace(id=bid, processing_status="in_progress")
+    home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("")})
+    end = _go(home, client, deadline=time.monotonic() + 0.3)
+    assert end["state"] == "continue" and not (home / "prepared" / "READY").exists()  # the wall reached
+    assert _file(home, "Scan.pdf")["no_text"] == [1] and not list((home.parent / "prepared-cache").rglob("batch-*"))
+    assert end["spent_usd"] > 0
+    assert PR.spent_on(home, "prepare-") == pytest.approx(end["spent_usd"])
+
+
+PRINTED = ("From: Counsel <a@firm.example>\nSent: Monday\nTo: Robin <robin@mail.example>\n"
+           "Subject: invented advice\n\nInvented privileged advice body.")  # fmt: skip
+
+
+@pytest.mark.parametrize("seat", [Seat(None), Seat(RECORD, None), Seat(RECORD, PRIVILEGE)])
+def test_a_printed_email_is_walled_with_or_without_privilege_settings(tmp_path: Path, seat: Seat) -> None:
+    home = _row(tmp_path, {"f1 Printed.pdf": fake_pdf(PRINTED)})
+    _go(home, FakeClient(), seat)
+    got = _file(home, "Printed.pdf")
+    assert got["walled"] and not got.get("text")
+
+
+def test_a_failed_client_contact_read_walls_every_saved_email(tmp_path: Path) -> None:
+    seat = Seat(RECORD, PRIVILEGE, errors=["client contact: HTTPError: invented"])
+    home = _row(tmp_path, {"e1 Records.eml": _eml("clinic@clinic.example", "intake@firm.example")})
+    _go(home, FakeClient(), seat)
+    assert _file(home, "Records.eml")["walled"]
+    ok = _row(tmp_path, {"e1 Records.eml": _eml("clinic@clinic.example", "intake@firm.example")}, "row2")
+    _go(ok, FakeClient(), Seat(RECORD, PRIVILEGE))
+    assert not _file(ok, "Records.eml").get("walled")  # the same email, the client set known: a record
+
+
+def test_a_page_read_on_demand_that_is_a_printed_email_walls_its_file(tmp_path: Path, monkeypatch: Any) -> None:
+    home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("", "")})
+    _go(home, FakeClient(), cap=0.02)
+    _allow(home, 5.0)
+    monkeypatch.setitem(globals(), "_answer", lambda _params: PRINTED)
+    got = PM.read_pages(home, "Scan.pdf", [1], client=FakeClient(), render=lambda _p, _n, _name: B64)
+    assert got == {"ok": False, "error": "walled"}
+    entry = _file(home, "Scan.pdf")
+    assert entry["walled"] and not entry.get("text") and not list((home / "prepared" / "text").glob("*"))
+    assert PR.spent_on(home, "read-") > 0  # the read that showed it is still paid for
+
+
+def test_a_read_on_demand_reads_at_most_its_bound_and_says_what_is_left(tmp_path: Path) -> None:
+    from workrunner_adapters import prepare_ondemand as PO
+
+    home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf(*[""] * 30)})
+    _go(home, FakeClient(), cap=0.02)
+    _allow(home, 5.0)
+    got = PM.read_pages(home, "Scan.pdf", list(range(1, 26)), client=FakeClient(), render=lambda _p, _n, _name: B64)
+    assert got["read"] == list(range(1, PO.READ_MAX_PAGES + 1)) and got["left"] == list(range(21, 26))
+
+
+def test_a_read_on_demand_holds_the_rows_read_lock(tmp_path: Path) -> None:
+    import fcntl
+    import os
+
+    from workrunner_adapters import prepare_ondemand as PO
+
+    home = tmp_path / "row1"
+    with PO.read_lock(home):
+        fd = os.open(home / "worker-runs" / PO.LOCK, os.O_RDWR)
+        with pytest.raises(BlockingIOError):
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        os.close(fd)
+
+
+def test_a_chronology_with_a_page_unread_is_asked_again_then_fails(tmp_path: Path) -> None:
+    home = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, lane="medchron")
+    client = FakeClient()
+    client.refused = {c for c in (f"{PR._rid({'sha256': hashlib.sha256(fake_pdf('', '')).hexdigest()})}-p2",)}
+    first = _go(home, client, lane="medchron")
+    assert first["state"] == "continue" and not (home / "prepared" / "READY").exists()
+    second = _go(home, client, lane="medchron")
+    assert second == {**second, "state": "failed", "code": "pages_unread"}
+    assert not (home / "prepared" / "READY").exists()
+
+
+def test_a_refused_page_is_still_billed(tmp_path: Path) -> None:
+    home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("")})
+    client = FakeClient()
+    client.refused = {f"{PR._rid({'sha256': hashlib.sha256(fake_pdf('')).hexdigest()})}-p1"}
+    end = _go(home, client)
+    assert len(_vision(client)) == 2 and _file(home, "Scan.pdf")["no_text"] == [1]  # asked, then asked once again
+    assert end["spent_usd"] > 0 and PR.spent_on(home, "prepare-") == pytest.approx(end["spent_usd"])
+
+
+def test_every_group_is_submitted_before_one_wait(tmp_path: Path, monkeypatch: Any) -> None:
+    import time
+
+    monkeypatch.setattr(PM, "MIN_WINDOW_S", 0.0)
+    monkeypatch.setattr(PR.Reader, "poll_s", 0.05)
+    monkeypatch.setattr(PR.Reader, "group_bytes", 1)  # one page a batch
+    client = FakeClient()
+    asked: list[str] = []
+    batches = type(client.messages.batches)
+    batches.retrieve = lambda self, bid: (asked.append(bid), SimpleNamespace(id=bid, processing_status="in_progress"))[
+        1
+    ]
+    home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("", "", "")})
+    start = time.monotonic()
+    end = _go(home, client, deadline=start + 0.5)
+    assert len(client.messages.batches.held) == 3 and time.monotonic() - start < 2.0
+    assert set(asked) == {"b1", "b2", "b3"}  # every group submitted, each looked at without a wait, then one wait
+    assert end["spent_usd"] > 0 and _file(home, "Scan.pdf")["no_text"] == [1, 2, 3]  # cancelled, and charged
+
+
+def test_the_same_page_twice_is_one_request(tmp_path: Path) -> None:
+    home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("")})
+    (home / "inputs" / "matter" / "f1 Scan.pdf").write_bytes(fake_pdf(""))
+    purse, client = PR.Purse(5.0), FakeClient()
+    reader = PR.Reader(tmp_path / "work", "m-1", client, purse, tmp_path / "store", lambda _p, _n, _name: B64)
+    entry = {"sha256": "ab" * 32, "name": "Scan.pdf", "_path": str(home / "inputs" / "matter" / "f1 Scan.pdf")}
+    got, waiting = reader.pages([(entry, 1), (dict(entry), 1)], 60.0, batched=True)
+    assert len(_vision(client)) == 1 and list(got) == [("ab" * 32, 1)] and not waiting
+
+
+def test_the_page_picture_is_named_by_the_rows_own_id_never_the_file(tmp_path: Path) -> None:
+    names: list[str] = []
+    home = _row(tmp_path, {"f1 Robin Example Records.pdf": fake_pdf("")})
+    row = {"id": home.name, "matter_id": "m-1", "envelope": {"lane": "drafting"}}
+    PM.prepare(home, home / "inputs" / "matter", Seat(RECORD, PRIVILEGE), row, 10.0, client=FakeClient(),
+               tools=FakeTools(), render=lambda _p, _n, name: (names.append(name), B64)[1])  # fmt: skip
+    assert names and all(n.startswith("p") and "Robin" not in n for n in names)
+
+
+def test_a_second_row_on_the_matter_resumes_the_first_rows_batch_unpaid(tmp_path: Path, monkeypatch: Any) -> None:
+    import time
+
+    monkeypatch.setattr(PM, "MIN_WINDOW_S", 0.0)
+    monkeypatch.setattr(PR.Reader, "poll_s", 0.05)
+    client = FakeClient()
+    batches = type(client.messages.batches)
+    status = {"now": "in_progress"}
+    batches.retrieve = lambda self, bid: SimpleNamespace(id=bid, processing_status=status["now"])
+    first = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, lane="medchron")
+    assert _go(first, client, lane="medchron", deadline=time.monotonic() + 0.3)["state"] == "continue"
+    status["now"] = "ended"
+    second = _row(tmp_path, {"f1 Records.pdf": fake_pdf("", "")}, "row2", lane="medchron")
+    assert _go(second, client, lane="medchron")["state"] == "ready"
+    assert len(client.messages.batches.held) == 1 and _file(second, "Records.pdf")["no_text"] == []
+
+
+def test_a_cite_whose_file_name_holds_parentheses_is_kept(tmp_path: Path) -> None:
+    entry = {"name": "Records (copy 2).pdf", "_pages": {1: "Seen 03/04/2025."}}
+    assert PL.checked("Visit on 03/04/2025. (Records (copy 2).pdf, page 1)", entry).strip()
+    assert not PL.checked("Visit on 03/04/2025. (Other.pdf, page 1)", entry).strip()
+
+
+def test_a_kept_summary_placed_for_a_renamed_copy_cites_the_new_name(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setattr(PL, "SUMMARY_MIN_CHARS", 300)
+    data = fake_pdf(" ".join([PAGE] * 3))
+    _go(_row(tmp_path, {"f1 Notes.pdf": data}), FakeClient())
+    home = _row(tmp_path, {"f9 Renamed Notes.pdf": data}, "row2")
+    client = FakeClient()
+    _go(home, client)
+    text = (home / "prepared" / _file(home, "Renamed Notes.pdf")["summary"]).read_text()
+    assert "(Renamed Notes.pdf, page 1)" in text and "(Notes.pdf" not in text and client.calls == []
+
+
+def test_a_word_file_with_no_id_is_still_copied(tmp_path: Path) -> None:
+    home = _row(tmp_path, {"Letter.docx": fake_docx("Invented letter words.")})
+    _go(home, FakeClient())
+    got = _file(home, "Letter.docx")
+    assert got.get("word") and (home / "prepared" / got["word"]).is_file()
+
+
+def test_a_killed_prepare_is_counted_at_its_whole_ceiling(tmp_path: Path, monkeypatch: Any) -> None:
+    home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("")})
+    monkeypatch.setattr(PM, "settle", lambda _path, _spent: None)  # killed before it settled
+    _go(home, FakeClient())
+    assert sorted(p.name for p in (home / "worker-runs").iterdir()) == ["prepare-1.given"]
+    assert PR.prepare_ceiling(home, 10.0) == 0.0 and PR.row_spent(home) == pytest.approx(5.0)
