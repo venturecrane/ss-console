@@ -1,8 +1,8 @@
 """A delivered document as the firm has it now, when our file of it is gone (2026-12-14).
 
 A revision reads each delivered document by its file id (seat_revise.py: A DOCUMENT IS ITS FILE ID). A firm
-may delete the file we delivered and save its own edited copy as a NEW file beside it ("<our name> - <their
-words>"). Read by id alone, that revision ends ``revise_delivered_file_missing``.
+may delete the file we delivered and save its own edited copy as a NEW file, beside it or in a folder of its
+own ("<our name> - <their words>"). Read by id alone, that revision ends ``revise_delivered_file_missing``.
 
 A DOCUMENT IS ITS CONTENT, NOT ITS NAME. Many different documents carry our name inside theirs: the same
 responses for a second defendant, a signed copy, a cover letter about it, another party's brief. So a name
@@ -11,15 +11,19 @@ only narrows where to look, and the copy is the one whose WORDS are ours. In ord
 - only a delivered file that is GONE (deleted, or no longer listed) is looked for. A file still there is
   revised as it is, whatever sits beside it: switching to another file while ours exists is where a wrong
   document would be revised;
-- the name pre-filter (``candidates``): the same folder, the same kind of file, our file name inside its
+- the name pre-filter (``candidates``), anywhere on the matter (the firm files its finals in a folder of its
+  own, never ours, on the case that found this): the same kind of file, our file name inside its
   name as whole words after case and punctuation are evened out, CREATED after our delivery job (its own
   ULID time; never our file's modified time, which the firm's own edits move), not deleted, and never a
   file any delivery of the revision names;
 - not made by us: never a file an Operator delivery proved it filed, nor one any write to the firm's
   Smokeball from the seat returned (``SMOKEBALL_WRITE`` result rows, whoever wrote it). When a delivery of
-  the revision has a failed proof, what it filed is not fully known: the job is held, never guessed;
+  the revision's filing proof failed and was not proven after, what it filed is not fully known: the job is
+  held, never guessed;
 - the content (``same_document``): at least ``SHARE`` of our delivered document's paragraphs appear, word
-  for word after spacing and case are evened out, in the copy.
+  for word after case, spacing, tabs, breaks, curly quotes and dashes are evened out, in the copy; and the
+  copy brings in no party of the matter (its party records) ours did not name: none ours never named, and
+  no paragraph of ours back with another party's name in it (``swapped``).
 
 Exactly one copy left is the document the revision revises: it is read, and the new version is filed onto
 THAT file's id. None ends ``delivered_file_missing`` as before, several ``firm_copy_ambiguous``, and our own
@@ -52,6 +56,13 @@ MIN_CHARS = 25
 
 _PARA = re.compile(r"<w:p[\s>].*?</w:p>|<w:p/>", re.S)
 _RUN = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
+#: A tab or a line break inside a paragraph is a space between its words.
+_GAP = re.compile(r"<w:(?:tab|br|cr)(?:\s[^>]*)?/>")
+#: What Word's typing turns plain marks into: curly quotes, dashes and a hard space, back to the plain ones.
+_PLAIN = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'", "\u2032": "'",
+                        "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"', "\u2033": '"',
+                        "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-",
+                        "\u2015": "-", "\u2212": "-", "\u00a0": " ", "\u202f": " "})  # fmt: skip
 
 
 def normal(name: str) -> str:
@@ -65,26 +76,73 @@ def descends(ours: str, theirs: str) -> bool:
     return bool(o) and f" {o} " in f" {t} "
 
 
-def paragraphs(docx: bytes) -> set[str]:
-    """A Word file's paragraphs long enough to tell documents apart, spacing and case evened out; empty for a
-    file that is not a Word file."""
+def _texts(docx: bytes) -> list[str]:
+    """A Word file's paragraphs as plain text, evened out: case, spacing, tabs and breaks, and the curly quotes
+    and dashes Word's typing makes (a firm's edit turns our straight quotes curly); [] for any other file."""
     try:
         with zipfile.ZipFile(io.BytesIO(docx)) as z:
             xml = z.read("word/document.xml").decode("utf-8", "replace")
     except (zipfile.BadZipFile, KeyError, OSError):
-        return set()
-    out = set()
+        return []
+    out = []
     for p in _PARA.findall(xml):
-        text = " ".join(unescape("".join(_RUN.findall(p))).casefold().split())
-        if len(text) >= MIN_CHARS:
-            out.add(text)
+        words = unescape("".join(_RUN.findall(_GAP.sub("<w:t> </w:t>", p)))).translate(_PLAIN)
+        out.append(" ".join(words.casefold().split()))
     return out
 
 
-def same_document(ours: bytes, theirs: bytes) -> bool:
-    """Whether ``theirs`` holds at least ``SHARE`` of our document's paragraphs (none: never the same)."""
-    mine = paragraphs(ours)
-    return bool(mine) and len(mine & paragraphs(theirs)) >= SHARE * len(mine)
+def paragraphs(docx: bytes) -> set[str]:
+    """A Word file's paragraphs long enough to tell documents apart (``_texts``)."""
+    return {t for t in _texts(docx) if len(t) >= MIN_CHARS}
+
+
+def _words(text: str) -> str:
+    return " " + " ".join(re.sub(r"[\W_]+", " ", text.casefold()).split()) + " "
+
+
+def _named(texts: list[str] | set[str], names: list[str]) -> set[str]:
+    """Which of the matter's party ``names`` the paragraphs ``texts`` name, each as whole words in one paragraph."""
+    said = [_words(t) for t in texts]
+    return {n for n in names if _words(n).strip() and any(_words(n) in t for t in said)}
+
+
+def names_in(docx: bytes, names: list[str]) -> set[str]:
+    """Which of the matter's party ``names`` a Word file names, each as whole words."""
+    return _named(_texts(docx), names)
+
+
+def _blanked(text: str, names: list[str]) -> str:
+    """A paragraph with every party name in it put out, longest first: what it says about whoever it names."""
+    out = _words(text)
+    for n in sorted((_words(n) for n in names if _words(n).strip()), key=len, reverse=True):
+        out = out.replace(n, " \x00 ")
+    return out
+
+
+def swapped(ours: list[str], theirs: list[str], names: list[str]) -> bool:
+    """Whether a paragraph of ours comes back in ``theirs`` word for word but naming a party it did not: the
+    same responses served for another defendant ("Responding party: <A>" made "<B>"). Our caption names every
+    party, so the document as a whole names no one new; the paragraph does."""
+    added, dropped = set(theirs) - set(ours), set(ours) - set(theirs)
+    was: dict[str, set[str]] = {}
+    for d in dropped:
+        was.setdefault(_blanked(d, names), set()).update(_named([d], names))
+    return any(_named([t], names) - was[key] for t in added if (key := _blanked(t, names)) in was and "\x00" in key)
+
+
+def same_document(ours: bytes, theirs: bytes, parties: list[str] | None = None) -> bool:
+    """Whether ``theirs`` holds at least ``SHARE`` of our document's paragraphs (none: never the same), and
+    brings in no party of the matter (``parties``: its party records) that ours did not name where it names
+    one: the copy names no party ours never named, and no paragraph of ours comes back naming another party
+    (``swapped``). A firm's edit of ours does not put another party in our words; the same responses for
+    another defendant do."""
+    mine, texts = paragraphs(ours), _texts(theirs)
+    if not mine or len(mine & {t for t in texts if len(t) >= MIN_CHARS}) < SHARE * len(mine):
+        return False
+    names, ours_texts = list(parties or []), _texts(ours)
+    if _named(texts, names) - _named(ours_texts, names):
+        return False
+    return not swapped(ours_texts, texts, names)
 
 
 def stamp(value: Any) -> float | None:
@@ -112,19 +170,19 @@ def full_name(row: dict[str, Any]) -> str:
 
 
 def candidates(fid: str, ours: dict[str, Any], listing: list[dict[str, Any]], named: set[str]) -> list[dict[str, Any]]:
-    """The listed files that may be the firm's copy of gone file ``fid``, by where, when and name only."""
+    """The listed files anywhere on the matter that may be the firm's copy of gone file ``fid``, by when and name
+    only: a firm files its finals in a folder of its own (2026-12-14: every one outside our delivery's folder)."""
     row = next((r for r in listing if str(r.get("id")) == fid), None)
-    folder = str((row or {}).get("folderId") or ours.get("folder_id") or "")
     since = ulid_s(str(ours.get("delivery") or "")) if ours.get("delivery") else None
     if since is None and row is not None:
         since = stamp(row.get("created"))  # no delivery job named: our file's own creation, never its edits
-    if not folder or since is None:
-        return []  # where or when our file was is not known: no copy is ever guessed
+    if since is None:
+        return []  # when our file was filed is not known: no copy is ever guessed
     name = str(ours.get("name") or "")
     out = []
     for r in listing:
         rid, theirs, made = str(r.get("id")), full_name(r), stamp(r.get("created"))
-        if r.get("deleted") or rid == fid or rid in named or str(r.get("folderId") or "") != folder:
+        if r.get("deleted") or rid == fid or rid in named:
             continue
         if made is None or made <= since or Path(name).suffix.casefold() != Path(theirs).suffix.casefold():
             continue
@@ -175,16 +233,18 @@ def resolve(
 #: The seat's audit rows that say we wrote a file, read by id only (read only): of the ids handed in, those an
 #: Operator delivery proved it filed (workspace_broker/delivery_proof.py ``PROVEN_TYPE``) or any write to the
 #: firm's Smokeball returned (write_record.py ``SMOKEBALL_WRITE`` result rows, whoever wrote). A delivery of the
-#: jobs handed in with a failed proof (``DELIVERY_PROOF_FAILED``) answers ``unproven``: what it filed is not known.
+#: jobs handed in whose filing proof failed (``DELIVERY_PROOF_FAILED`` with a filing code) and was not proven
+#: after answers ``unproven``: what it filed is not known. A failed review or reply proof says nothing of files.
 OURS_SCRIPT = r"""
 import json, sqlite3, sys
 paths, ids, jobs = json.loads(sys.argv[1]), set(json.loads(sys.argv[2])), set(json.loads(sys.argv[3]))
-hit, read, unproven = set(), False, False
+filing = {"readback_unproven", "readback_mismatch", "proof_missing", "upload_held"}
+hit, read, held = set(), False, {}
 for path in paths:
     try:
         conn = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
         rows = conn.execute("SELECT action_type, metadata FROM audit_log WHERE action_type IN "
-                            "('DELIVERY_PROVEN', 'SMOKEBALL_WRITE', 'DELIVERY_PROOF_FAILED')").fetchall()
+                            "('DELIVERY_PROVEN', 'SMOKEBALL_WRITE', 'DELIVERY_PROOF_FAILED') ORDER BY rowid").fetchall()
     except sqlite3.Error:
         continue
     read = True
@@ -193,16 +253,19 @@ for path in paths:
             m = json.loads(meta or "{}") or {}
         except ValueError:
             continue
+        job = str(m.get("job_id") or "")
         if kind == "DELIVERY_PROVEN":
             hit |= {str(f.get("file_id")) for f in m.get("files") or [] if isinstance(f, dict)} & ids
+            held[job] = False
         elif kind == "SMOKEBALL_WRITE":
             if str(m.get("returned_id") or "") in ids:
                 hit.add(str(m["returned_id"]))
-        elif str(m.get("job_id") or "") in jobs:
-            unproven = True
+        elif job in jobs and str(m.get("code") or "") in filing:
+            held[job] = True
+unproven = any(held.get(j) for j in jobs)
 out = {"ok": True, "ids": sorted(hit), "unproven": unproven} if read else {"ok": False, "error": "no_ledger"}
 print("@@SEAT@@" + json.dumps(out))
 """
 
 __all__ = ["AMBIGUOUS", "MISSING", "OURS_SCRIPT", "REPLACED", "SHARE", "UNREAD", "candidates", "descends", "normal",
-           "paragraphs", "resolve", "same_document"]  # fmt: skip
+           "names_in", "paragraphs", "resolve", "same_document", "swapped"]  # fmt: skip

@@ -1,8 +1,8 @@
 """The note says which document a revision was made on when it was the firm's own copy (2026-12-14).
 
-A firm may delete the file we delivered and save its edited copy beside it. The seat then revises that copy
-(workrunner_adapters/revise_lineage.py) and the Doorway's ``deliveries`` read names it for each laid-out
-document (``firm_copy``, and ``why``: ``replaced``). The firm's
+A firm may delete the file we delivered and save its edited copy on the matter, beside ours or in a folder of
+its own. The seat then revises that copy (workrunner_adapters/revise_lineage.py) and the Doorway's
+``deliveries`` read names it for each laid-out document (``firm_copy``, and ``why``: ``replaced``). The firm's
 "Check before serving" note gets one line per such document, so whoever opens it knows the revision went onto
 their copy, under its own name, and not onto ours.
 """
@@ -16,7 +16,7 @@ from packs.law_ca.wordxml import read_xml, with_xml
 
 #: The note's line for each reason, from the two file names only.
 SAID = {
-    "replaced": "This revision was made on {copy}, the copy saved in this folder in place of {ours}.",
+    "replaced": "This revision was made on {copy}, the copy saved on this matter in place of {ours}.",
 }
 
 

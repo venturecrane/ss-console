@@ -25,10 +25,11 @@ gone from the matter ends it ``revise_delivered_file_missing``: both before
 any paid work and before anything is written.
 
 THE FIRM'S COPY IS THE DOCUMENT WHEN IT REPLACED OURS (2026-12-14). A firm that
-deletes our file and saves its edited copy beside it has moved the document to
-another file id. The seat finds that copy (revise_lineage.py: a name holding
-ours narrows where to look, and only a copy holding most of our document's
-paragraphs is ours; never one we wrote), reads it, and the entry is kept under
+deletes our file and saves its edited copy anywhere on the matter (beside it,
+or in a folder of its own) has moved the document to another file id. The seat
+finds that copy (revise_lineage.py: a name holding ours narrows where to look,
+and only a copy holding most of our document's paragraphs, and naming no other
+party in them, is ours; never one we wrote), reads it, and the entry is kept under
 THE COPY'S file id, so the new version is filed onto it (``based_on`` names our
 delivered file). A delivered file still there is revised as it is, whatever
 sits beside it. None, or several, such copies of a gone file hold the run.
