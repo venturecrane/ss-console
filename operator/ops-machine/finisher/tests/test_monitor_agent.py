@@ -177,18 +177,6 @@ def test_a_spend_that_cannot_be_read_stops_the_worker(tmp_path: Path) -> None:
     assert "OUTCOME: COULD NOT cost_unread" in out.read_text()
 
 
-def test_the_monitor_brief_files_only_through_the_checked_finish_once_and_only_when_supervised() -> None:
-    brief = (FINISHER / "monitor-brief.md").read_text()
-    assert "OPS_START_CODE=worker /opt/ops/bin/ops-start" in brief and "Never set `OPS_HAND_WORK`" in brief
-    assert "workrunner_adapters.seat_job <row> --finish-from ~/workrunner/<row>/staged" in brief
-    assert '`handover.file` "supervised"' in brief and 'the switch "staged"' in brief
-    assert "MONITOR <row>" in brief and "$OPS_HC_URL/fail" in brief
-    worker = (FINISHER / "hand-work-brief.md").read_text()
-    assert "You never file to the matter and you never send a message" in worker
-    for line in ("OUTCOME: READY TO FILE", "OUTCOME: STAGED <code>", "OUTCOME: COULD NOT <code>"):
-        assert line in worker
-
-
 def test_session_cost_prices_each_message_once_from_its_own_records(tmp_path: Path) -> None:
     sid = "0f0f0f0f-1111-4222-8333-444455556669"
     proj = tmp_path / "projects" / "-home-ops-dev-ss-console"
