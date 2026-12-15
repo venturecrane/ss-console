@@ -45,17 +45,24 @@ class FakeSeat:
         email: str = EMAIL,
         reply: str = "sent",
         earlier: str = "The first ask in the thread.",
+        own: str | None = None,
     ) -> None:
         self.ops: list[str] = []
         self.limits = limits
         self.original = original
         self.mail, self.words, self.email, self.reply, self.earlier = mail, words, email, reply, earlier
+        #: The request's own words (Graph ``uniqueBody``): the whole email unless a test quotes an earlier one.
+        self.own = email if own is None else own
         self.row_error, self.matter, self.document_class = row_error, matter, document_class
         self.files = dict(files) if files is not None else {"fi-0": ("Responses.docx", docs.responses())}
         self.before = (
             before
             if before is not None
-            else ([{"file_id": "fi-0", "name": "Responses.docx", "role": "draft"}] if delivered else [])
+            else (
+                [{"file_id": "fi-0", "name": "Responses.docx", "role": "draft", "sha256": _sha(docs.responses())}]
+                if delivered
+                else []
+            )
         )
         self.record: dict[str, Any] | None = None
         self.ended: str = ""
@@ -92,8 +99,8 @@ class FakeSeat:
             if not self.mail:
                 return {"ok": False, "error": "request_not_found"}
             request = {"graph_message_id": "AAMkR", "sender": "a@firm.example", "received_at": "2031-03-04T10:00:00Z",
-                       "subject": "Re: notice", "text": self.email}  # fmt: skip
-            earlier = {**request, "graph_message_id": "AAMkE", "text": self.earlier}
+                       "subject": "Re: notice", "text": self.email, "own_text": self.own}  # fmt: skip
+            earlier = {**request, "graph_message_id": "AAMkE", "text": self.earlier, "own_text": self.earlier}
             return {"ok": True, "request": request, "thread": [earlier, request]}
         if op == "pull_matter":
             (Path(args["dest"]) / "fi-9 Notice.txt").write_text(NOTICE)
@@ -320,6 +327,18 @@ def _own_filings(tmp: Path, receipts: dict[str, Any]) -> None:
     (home / "filed.json").write_text(json.dumps(receipts))
 
 
+PRIOR = "01HPRIORDELIVERY0000000000"
+
+
+def _earlier(tmp: Path, fid: str, name: str, data: bytes) -> dict[str, Any]:
+    """A document the thread delivered before the request (as thread_deliveries states it), its delivered bytes
+    kept in the earlier delivery's own job home on this workspace, where the BEFORE is looked for by its sha."""
+    home = tmp / "workrunner" / PRIOR / "inputs" / "delivered"
+    home.mkdir(parents=True, exist_ok=True)
+    (home / name).write_bytes(data)
+    return {"file_id": fid, "name": name, "role": "draft", "sha256": _sha(data), "delivery": PRIOR}
+
+
 def _receipt(fid: str, name: str, data: bytes, role: str = "draft") -> dict[str, Any]:
     return {"file_id": fid, "name": name, "document": name, "folder_id": "fo-7", "bytes": len(data),
             "sha256": _sha(data), "role": role}  # fmt: skip
@@ -464,10 +483,12 @@ def test_a_revisions_own_version_is_seen_by_its_id_and_sha(tmp_path) -> None:
     before, revised = _variant("Spruce Hill"), _variant("Willow Bend")
     _own_filings(tmp_path, {"k1": _receipt("fi-0", "Brief.docx", revised)})
     seat = FakeSeat(original=_stopped(), files={"fi-0": ("Brief.docx", revised)},
-                    before=[{"file_id": "fi-0", "name": "Brief.docx", "role": "draft", "sha256": _sha(before)}],
+                    before=[_earlier(tmp_path, "fi-0", "Brief.docx", before)],
                     document_class="legal_memo", email="Please tighten the brief.")  # fmt: skip
     result = _manifest({"need": "tighten the brief", "is": "already_filed", "id": "fi-0"})
     assert _sitting(tmp_path, seat, result) == "delivered"
+    # Its BEFORE, the bytes the firm was given, is laid out for the reader, found by its sha.
+    assert (tmp_path / "workrunner" / OWED / "inputs" / "before" / "Brief.docx").read_bytes() == before
     facts = json.loads((tmp_path / "workrunner" / OWED / "inputs" / "request" / "on_matter.json").read_text())
     assert facts == [{"id": "fi-0", "name": "Brief.docx", "role": "draft", "bytes": len(revised),
                       "sha256_now": _sha(revised), "from": "this_request", "delivered_before": True,
@@ -475,6 +496,7 @@ def test_a_revisions_own_version_is_seen_by_its_id_and_sha(tmp_path) -> None:
     assert seat.filed == [] and [f["file_id"] for f in seat.record["files"]] == ["fi-0"]
     # The same job, had it replied, answered the request: nothing is redone or sent.
     _own_filings(tmp_path / "b", {"k1": _receipt("fi-0", "Brief.docx", revised)})
+    _earlier(tmp_path / "b", "fi-0", "Brief.docx", before)
     again = FakeSeat(original=_stopped(replied=True), files={"fi-0": ("Brief.docx", revised)},
                      before=seat.before, document_class="legal_memo")  # fmt: skip
     assert _sitting(tmp_path / "b", again, result) == "could_not:already_answered"
@@ -528,7 +550,7 @@ def test_a_new_version_cut_short_is_read_back_by_its_file_id(tmp_path) -> None:
     _own_filings(tmp_path, {"k1": {"in_flight": True, "document": "Brief.docx", "version_of": "fi-0",
                                    "sha256": _sha(revised), "bytes": len(revised)}})  # fmt: skip
     seat = FakeSeat(original=_stopped(), files={"fi-0": ("Brief.docx", revised)},
-                    before=[{"file_id": "fi-0", "name": "Brief.docx", "role": "draft", "sha256": "e" * 64}])  # fmt: skip
+                    before=[_earlier(tmp_path, "fi-0", "Brief.docx", _variant("Hazel Root"))])  # fmt: skip
     handover_job.run_job(OWED, home_root=tmp_path / "workrunner", seat=seat, make_worker=lambda: StandinWorker(
         _agent(ANSWER)), pack="law_ca", cap_usd=20.0)  # fmt: skip
     facts = json.loads((tmp_path / "workrunner" / OWED / "inputs" / "request" / "on_matter.json").read_text())
@@ -612,7 +634,7 @@ def test_whole_new_bytes_over_a_delivered_document_versioned_for_this_request_ar
     before, revised = _variant("Aspen Hill"), _variant("Poplar Bend")
     _own_filings(tmp_path, {"k1": _receipt("fi-0", "Brief.docx", revised)})
     seat = FakeSeat(original=_stopped(), files={"fi-0": ("Brief.docx", revised)},
-                    before=[{"file_id": "fi-0", "name": "Brief.docx", "role": "draft", "sha256": _sha(before)}],
+                    before=[_earlier(tmp_path, "fi-0", "Brief.docx", before)],
                     document_class="legal_memo", email="Please tighten the brief.")  # fmt: skip
     result = _manifest({"need": "tighten the brief", "is": "new_version", "id": "fi-0", "path": "Brief.docx",
                         "library_class": "legal_memo"}, files={"Brief.docx": _variant("Quite Rewritten")})  # fmt: skip
@@ -708,5 +730,47 @@ def test_a_whole_rewrite_of_an_earlier_document_called_new_is_blocked_by_the_rea
     assert not {"file", "file_version", "handover_deliver"} & set(seat.ops)
     assert seat.files["fi-0"] == ("Brief.docx", before)
     brief = READ_BRIEFS[0]
-    assert "Please tighten the brief." in brief and "delivered/ is the BEFORE" in brief
+    assert "Please tighten the brief." in brief and "that is its BEFORE" in brief
     assert '"document": "Brief.docx", "delivered_before_this_request": true' in brief
+
+
+def test_the_request_is_its_own_words_never_the_earlier_ask_it_quotes(tmp_path) -> None:
+    """pG of the round 3 review: email 2 quotes email 1 under it, as mail does. Its request is its own words (Graph
+    uniqueBody); a need quoting email 1 is not email 2's, so it is refused. FALSIFIER: read the whole body as the
+    request and email 1's brief is drafted and filed again by email 2's hand-over."""
+    body = "Also please draft the notice of motion.\n\nOn Mon, an attorney wrote:\n> Please draft the brief."
+    seat = FakeSeat(files={}, document_class="legal_memo", email=body, own="Also please draft the notice of motion.")
+    result = _manifest(
+        {"need": "draft the notice of motion", "is": "new", "path": "Notice.docx", "library_class": "legal_memo"},
+        {"need": "Please draft the brief", "is": "new", "path": "Brief.docx", "library_class": "legal_memo"},
+        files={"Notice.docx": _variant("Oak Lane"), "Brief.docx": _variant("Willow Bend")},
+    )
+    assert _sitting(tmp_path, seat, result) == "could_not:manifest_refused"
+    request = tmp_path / "workrunner" / OWED / "inputs" / "request"
+    assert "Please draft the brief" not in (request / "request.txt").read_text()
+    assert "Please draft the brief" in (request / "thread.txt").read_text()  # the reader's context only
+
+
+def test_a_request_with_no_words_of_its_own_is_unreadable_never_its_quoted_history(tmp_path) -> None:
+    seat = FakeSeat(email="> Please draft the brief.", own="")
+    assert _run(tmp_path, seat, ANSWER) == "could_not:inputs_unreadable"
+    assert "handover_deliver" not in seat.ops
+
+
+@pytest.mark.parametrize("record", ["unproven receipt", "lane record with no sha"])
+def test_a_delivered_document_changed_since_with_no_before_at_hand_ends_before_any_spend(tmp_path, record) -> None:
+    """pF of the round 3 review: an earlier delivery changed since (the stopped job rewrote it), whatever the job's
+    own record says, is this request's; its BEFORE is looked for by sha in the earlier delivery's home, and not
+    found there the row ends could-not, paged, before anything is laid out or spent."""
+    before, rewritten = _variant("Spruce Hill"), _variant("Wholly Rewritten")
+    if record == "unproven receipt":
+        _own_filings(tmp_path, {"k1": {**_receipt("fi-0", "Brief.docx", rewritten), "sha256": "unproven"}})
+        original = _stopped()
+    else:
+        original = {**_stopped(), "files": [{"file_id": "fi-0", "name": "Brief.docx", "role": "draft"}]}
+    earlier = {"file_id": "fi-0", "name": "Brief.docx", "role": "draft", "sha256": _sha(before), "delivery": PRIOR}
+    seat = FakeSeat(original=original, files={"fi-0": ("Brief.docx", rewritten)}, before=[earlier],
+                    document_class="legal_memo", email="Please tighten the brief.")  # fmt: skip
+    result = _manifest({"need": "tighten the brief", "is": "already_filed", "id": "fi-0"})
+    assert _sitting(tmp_path, seat, result) == "could_not:inputs_unreadable"
+    assert seat.ops == ["handover_row", "pull_files", "handover_end"]

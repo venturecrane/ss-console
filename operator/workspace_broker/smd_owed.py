@@ -193,7 +193,7 @@ def alert_row(kind: str, owed_id: str, request_ref: str, detail: str) -> dict[st
     """The audit row that pages SMD (an internal task's, :data:`INTERNAL_KINDS`,
     is not sent up by the heartbeat, so it pages nobody)."""
     meta = {
-        "lane": _LANE[kind],
+        "lane": _LANE.get(kind, "operator"),  # a kind no lane names still pages
         "job_id": owed_id,
         "attempt": 1,
         "code": CODE,

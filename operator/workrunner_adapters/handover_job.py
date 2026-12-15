@@ -95,6 +95,8 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, delivered: dict[s
     }
     if delivered is not None:
         folders["delivered"] = inputs / "delivered"
+    if (inputs / on_matter.BEFORE_DIR).is_dir():
+        folders["before"] = inputs / on_matter.BEFORE_DIR  # earlier bytes of documents changed since delivery
     if (inputs / ".ready").exists():
         return {"folders": folders, "ok": True, "delivered": delivered}
     for key in ("request", "matter_files", "firm_base", "examples"):
@@ -116,19 +118,25 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, delivered: dict[s
     return {"folders": folders, "ok": ok, "delivered": delivered, **({} if ok else {"error": "inputs_unreadable"})}
 
 
-def _message(m: dict[str, Any]) -> str:
+def _message(m: dict[str, Any], key: str = "text") -> str:
     head = f"From: {m.get('sender')}\nReceived: {m.get('received_at')}\nSubject: {m.get('subject')}"
-    return f"{head}\n\n{str(m.get('text') or '').strip()}"
+    return f"{head}\n\n{str(m.get(key) or '').strip()}"
 
 
 def read_request(seat: SeatCall, row: dict[str, Any]) -> tuple[str, str]:
     """(the request email, its thread up to the claim), read by id from the Operator's mailbox on the seat
-    (seat_handover ``handover_mail``); text kept in this job's home only. When the mailbox cannot give it,
-    the words the seat recorded with the row (a refused drafting request's envelope), and no thread."""
+    (seat_handover ``handover_mail``); text kept in this job's home only. The request is the message's OWN
+    words (Graph ``uniqueBody``, ``own_text``), never the history it quotes: an earlier email's ask quoted under
+    this one is that email's, done by its own hand-over. The thread keeps every message whole, for the reader's
+    context only. A request with no own words reads as none (unreadable, never the quoted history). When the
+    mailbox cannot give it, the words the seat recorded with the row (a refused drafting request's envelope),
+    and no thread."""
     got = seat("handover_mail", {"owed_id": str(row["id"])})
     if got.get("ok") and isinstance(got.get("request"), dict):
         thread = [m for m in got.get("thread") or [] if isinstance(m, dict)]
-        return _message(got["request"]), "\n\n---\n\n".join(_message(m) for m in thread)
+        own = str(got["request"].get("own_text") or "").strip()
+        request = _message(got["request"], "own_text") if own else ""
+        return request, "\n\n---\n\n".join(_message(m) for m in thread)
     env = row.get("envelope") or {}
     return str(env.get("request_text") or "").strip(), ""
 
@@ -295,8 +303,12 @@ def run_job(
         return could_not(seat, home, owed_id, "matter_not_settled", "the row names no matter")
     try:
         mine = on_matter.this_request(home_root, original)
+        if original.get("replied") and mine:
+            # The job it took over filed for this request AND answered it: nothing is redone, nothing is sent,
+            # and nothing is read back or looked for; the row goes back to SMD, paged, to record it.
+            return could_not(seat, home, owed_id, "already_answered", "the job it took over filed and replied")
         rows, delivered = on_matter.lay_out(
-            seat, str(row["matter_id"]), list(row.get("delivered") or []), mine, home / "inputs"
+            seat, str(row["matter_id"]), list(row.get("delivered") or []), mine, home / "inputs", home_root
         )
     except on_matter.Unknown as exc:
         # A document for this request that cannot be read back: nothing is spent, nothing filed beside it.

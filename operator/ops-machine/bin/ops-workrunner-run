@@ -357,6 +357,10 @@ case "$code" in
   delivered|delivered:not_marked|already_delivered) end "done" "$code" ;;
   # A hand-over the seat ended could-not: the row is SMD's now and paged there; this claim is over.
   # It leaves its hand-work task first. The colon matters: could_not_end:* and could_not_release:* are held below.
+  # A reply whose outcome is unknown (a send that timed out may yet have gone): ONE prompt, the seat's page,
+  # whose first words are "check the mailbox first". No hand-work task beside it, which would prompt a second
+  # answer to an email that may already have one.
+  could_not:reply_outcome_unknown) end "done" "$code" ;;
   could_not:*)
     if [ "$kind" = as_asked ] || [ -e "$HOME/workrunner/$job/hand-work.order.json" ]; then hand_work_task "$code"; fi
     end "done" "$code" ;;
