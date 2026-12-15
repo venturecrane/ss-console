@@ -1,8 +1,14 @@
-"""A worker's finished files, laid out as a staged hand-over for the one finish (handover_staged.py, its
-``StagedSeat`` and ``stage``; nothing else, no checks of its own). The monitor agent's brief calls it.
+"""A worker's finished files, checked by code and laid out as a staged hand-over for the one finish
+(handover_staged.py, its ``StagedSeat`` and ``stage``). The monitor agent's brief calls it.
 
     python -m workrunner_adapters.handover_from_worker <row id> <result.json> --seat-app hermes-<slug>
-        --repo <checkout> [--home ~/workrunner]
+        --repo <checkout> [--home ~/workrunner] [--pack law_ca]
+
+CHECK FIRST (result_check.py): before anything is held, code's checks run on the result and write
+``<home>/check.json``. A result that fails holds nothing, leaves no ``staged/``, prints
+``STAGED <row> check_failed`` and exits nonzero; the monitor sends the worker back with check.json's path.
+What is held is the check's own bytes (the filing scrub's), never the worker's raw files. ``stage_result`` is
+the only way ``staged/`` is made, so a staged result proves the check passed.
 
 ``result.json``: ``{"form": "new_document" | "revision" | "answer", "files": [...], "answer": [...]}``, each file
 ``{"path", "name", "folder_name"}`` for a new document, or ``{"path", "file_id", "base_sha256"}`` for a new
@@ -19,21 +25,30 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import handover_staged
+from workrunner_adapters import handover_staged, result_check
 from workrunner_adapters.seat_calls import SeatCall
 
 
-def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any]) -> str:
-    """Hold each file through a staged seat, then ``stage`` it: the record and manifest the finish reads. A
-    result staged again (the worker sent back) replaces the last one, until the finish has begun."""
+CHECK_FAILED = "check_failed"
+
+
+def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str = "law_ca") -> str:
+    """Check the result (result_check), then hold each checked file through a staged seat and ``stage`` it: the
+    record and manifest the finish reads. A result staged again (the worker sent back) replaces the last one,
+    until the finish has begun. A result that fails the check holds nothing and ends ``check_failed``."""
     if (home / handover_staged.FINISH_HOME).exists():
         return "finish_begun"
     shutil.rmtree(home / handover_staged.OUT, ignore_errors=True)
+    shutil.rmtree(home / result_check.CHECKED, ignore_errors=True)
     (home / "hand-work.task").touch()  # the agent holds this row: stage() leaves no pending-* task for SMD
-    held = handover_staged.hold(seat, home)
-    row = held("handover_row", {"owed_id": owed_id})
+    row = seat("handover_row", {"owed_id": owed_id})  # a read: the staged seat passes it through as it is
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"
+    checked = result_check.run(home, row["row"], result, pack=pack)
+    if not checked.ok:
+        return CHECK_FAILED
+    result = {**result, "files": checked.files}  # the checked bytes, never the worker's raw files
+    held = handover_staged.hold(seat, home)
     matter = str(row["row"].get("matter_id") or "")
 
     def deliver(s: SeatCall, _home: Path, _owed: str) -> str:
@@ -48,6 +63,14 @@ def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any
             keys = ("file_id", "name", "bytes", "sha256")
             files.append({k: got[k] for k in keys} | ({"revises": f["file_id"]} if f.get("file_id") else {}))
         record = {"owed_id": owed_id, "form": result["form"], "files": files, "answer": result.get("answer") or []}
+        from workrunner_adapters import handover_job
+
+        chronology_record = getattr(handover_job, "chronology_record", None)  # the seat's page allowance
+        if chronology_record is not None:
+            chron = chronology_record(home, row["row"])
+            if isinstance(chron, str):
+                return f"not_staged:chronology:{chron}"
+            record |= chron
         got = s("handover_deliver", {"record": record})
         return f"deliver_{got.get('error')}"
 
@@ -66,10 +89,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True)
     ap.add_argument("--home", default=str(Path.home() / "workrunner"))
+    ap.add_argument("--pack", default="law_ca")
     a = ap.parse_args(argv)
     home = Path(a.home) / a.owed_id
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=home / "readback")
-    end = stage_result(seat, home, a.owed_id, json.loads(Path(a.result).read_text(encoding="utf-8")))
+    end = stage_result(seat, home, a.owed_id, json.loads(Path(a.result).read_text(encoding="utf-8")), a.pack)
     print(f"STAGED {a.owed_id} {end}")
     return 0 if end == handover_staged.ENDING else 1
 
