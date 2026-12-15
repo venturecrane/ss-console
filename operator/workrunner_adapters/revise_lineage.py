@@ -1,41 +1,57 @@
-"""A delivered document as the firm has it now, when its file id no longer is (2026-12-14).
+"""A delivered document as the firm has it now, when our file of it is gone (2026-12-14).
 
-A revision reads each delivered document by its file id (seat_revise.py: A DOCUMENT IS ITS FILE ID). The
-firm does not always keep that file: it may delete ours after it is filed and save its own edited copy as a
-NEW file beside it, under our name with something added ("<our name> - <their words>"), or keep ours and
-save its newer copy beside it. Read by id alone, the first ends ``revise_delivered_file_missing`` and the
-second revises a copy the firm has moved on from.
+A revision reads each delivered document by its file id (seat_revise.py: A DOCUMENT IS ITS FILE ID). A firm
+may delete the file we delivered and save its own edited copy as a NEW file beside it ("<our name> - <their
+words>"). Read by id alone, that revision ends ``revise_delivered_file_missing``.
 
-So each delivered file's FIRM COPY is found by lineage, with no list of words a firm might add:
+A DOCUMENT IS ITS CONTENT, NOT ITS NAME. Many different documents carry our name inside theirs: the same
+responses for a second defendant, a signed copy, a cover letter about it, another party's brief. So a name
+only narrows where to look, and the copy is the one whose WORDS are ours. In order:
 
-- in the same matter folder as our file;
-- of the same kind of file (its extension), so a new version of it can be filed;
-- whose name, cased and punctuated alike (``normal``), holds our file's name as whole words (it starts with
-  it, or contains it);
-- made after our file was last written (its delivery, or the delivery's job when our file is not listed);
-- and not made by the Operator: never a file any delivery of this revision names, and never one any
-  Operator delivery proved it filed (the seat's ``DELIVERY_PROVEN`` rows, read by id only).
+- only a delivered file that is GONE (deleted, or no longer listed) is looked for. A file still there is
+  revised as it is, whatever sits beside it: switching to another file while ours exists is where a wrong
+  document would be revised;
+- the name pre-filter (``candidates``): the same folder, the same kind of file, our file name inside its
+  name as whole words after case and punctuation are evened out, CREATED after our delivery job (its own
+  ULID time; never our file's modified time, which the firm's own edits move), not deleted, and never a
+  file any delivery of the revision names;
+- not made by us: never a file an Operator delivery proved it filed, nor one any write to the firm's
+  Smokeball from the seat returned (``SMOKEBALL_WRITE`` result rows, whoever wrote it). When a delivery of
+  the revision has a failed proof, what it filed is not fully known: the job is held, never guessed;
+- the content (``same_document``): at least ``SHARE`` of our delivered document's paragraphs appear, word
+  for word after spacing and case are evened out, in the copy.
 
-Exactly one such copy of a file that is gone is the document the revision revises: it is read, and the new
-version is filed onto THAT file's id. None ends ``delivered_file_missing`` as before, and several end
-``firm_copy_ambiguous``: both before any paid work, and the hand-over takes either. A delivered file still
-there is revised as it is, unless exactly one newer firm copy sits beside it: then that copy is, and the
-revision says so in its note (``current`` carries ``why``: ``replaced`` or ``newer_copy``).
+Exactly one copy left is the document the revision revises: it is read, and the new version is filed onto
+THAT file's id. None ends ``delivered_file_missing`` as before, several ``firm_copy_ambiguous``, and our own
+words unreadable ``firm_copy_unread``: each before any paid work, and the hand-over takes each.
 """
 
 from __future__ import annotations
 
+import io
 import re
+import zipfile
 from collections.abc import Callable
 from datetime import datetime
+from html import unescape
 from pathlib import Path
 from typing import Any
 
 MISSING = "delivered_file_missing"
 AMBIGUOUS = "firm_copy_ambiguous"
-#: Copies were found and who made them could not be read: never guessed to be the firm's.
-UNREAD = "firm_copy_author_unread"
-REPLACED, NEWER = "replaced", "newer_copy"
+#: Who made a copy, or what our delivered document said, could not be read: never guessed.
+UNREAD = "firm_copy_unread"
+REPLACED = "replaced"
+#: The share of our document's paragraphs a copy must hold to be our document. A firm's edit of a filed draft
+#: rewrites a minority of its paragraphs (the tests' edited copy changes 3 of 10 and adds 2, 0.7); a different
+#: document that shares our caption, definitions and boilerplate holds far fewer of our paragraphs word for
+#: word (the tests' other documents share 2 to 4 of 10). 0.7 sits between them, on the side that holds.
+SHARE = 0.7
+#: A paragraph shorter than this, evened out, is a heading, a number or a blank line: never evidence.
+MIN_CHARS = 25
+
+_PARA = re.compile(r"<w:p[\s>].*?</w:p>|<w:p/>", re.S)
+_RUN = re.compile(r"<w:t(?:\s[^>]*)?>([^<]*)</w:t>")
 
 
 def normal(name: str) -> str:
@@ -47,6 +63,28 @@ def descends(ours: str, theirs: str) -> bool:
     """Whether ``theirs`` carries ``ours`` as whole words: "<ours> - edited", "edited <ours>", "<ours>"."""
     o, t = normal(ours), normal(theirs)
     return bool(o) and f" {o} " in f" {t} "
+
+
+def paragraphs(docx: bytes) -> set[str]:
+    """A Word file's paragraphs long enough to tell documents apart, spacing and case evened out; empty for a
+    file that is not a Word file."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(docx)) as z:
+            xml = z.read("word/document.xml").decode("utf-8", "replace")
+    except (zipfile.BadZipFile, KeyError, OSError):
+        return set()
+    out = set()
+    for p in _PARA.findall(xml):
+        text = " ".join(unescape("".join(_RUN.findall(p))).casefold().split())
+        if len(text) >= MIN_CHARS:
+            out.add(text)
+    return out
+
+
+def same_document(ours: bytes, theirs: bytes) -> bool:
+    """Whether ``theirs`` holds at least ``SHARE`` of our document's paragraphs (none: never the same)."""
+    mine = paragraphs(ours)
+    return bool(mine) and len(mine & paragraphs(theirs)) >= SHARE * len(mine)
 
 
 def stamp(value: Any) -> float | None:
@@ -68,99 +106,103 @@ def ulid_s(job_id: str) -> float | None:
     return ms / 1000 if ms is not None else None
 
 
-def _full_name(row: dict[str, Any]) -> str:
+def full_name(row: dict[str, Any]) -> str:
     name, ext = str(row.get("name") or ""), str(row.get("ext") or "").lstrip(".")
     return f"{name}.{ext}" if ext and not name.casefold().endswith("." + ext.casefold()) else name
 
 
-def _ext(name: str) -> str:
-    return Path(name).suffix.casefold()
-
-
-def _since(row: dict[str, Any] | None, delivery: str) -> float | None:
-    """When our file was last written: its own times when it is listed, else its delivery job's time."""
-    times = [stamp(row.get(k)) for k in ("created", "modified")] if row else []
-    times.append(ulid_s(delivery) if delivery else None)
-    known = [t for t in times if t is not None]
-    return max(known) if known else None
-
-
-def copies_of(fid: str, ours: dict[str, Any], listing: list[dict[str, Any]], named: set[str]) -> list[dict[str, Any]]:
-    """The listed files that descend from delivered file ``fid`` (the module's rules but the Operator's)."""
-    by_id = {str(r.get("id")): r for r in listing}
-    row = by_id.get(fid)
+def candidates(fid: str, ours: dict[str, Any], listing: list[dict[str, Any]], named: set[str]) -> list[dict[str, Any]]:
+    """The listed files that may be the firm's copy of gone file ``fid``, by where, when and name only."""
+    row = next((r for r in listing if str(r.get("id")) == fid), None)
     folder = str((row or {}).get("folderId") or ours.get("folder_id") or "")
-    since = _since(row, str(ours.get("delivery") or ""))
+    since = ulid_s(str(ours.get("delivery") or "")) if ours.get("delivery") else None
+    if since is None and row is not None:
+        since = stamp(row.get("created"))  # no delivery job named: our file's own creation, never its edits
     if not folder or since is None:
         return []  # where or when our file was is not known: no copy is ever guessed
-    names = {str(ours.get("name") or "")} | ({_full_name(row)} if row else set())
+    name = str(ours.get("name") or "")
     out = []
     for r in listing:
-        rid, name, made = str(r.get("id")), _full_name(r), stamp(r.get("created"))
+        rid, theirs, made = str(r.get("id")), full_name(r), stamp(r.get("created"))
         if r.get("deleted") or rid == fid or rid in named or str(r.get("folderId") or "") != folder:
             continue
-        if made is None or made <= since or not any(_ext(n) == _ext(name) and descends(n, name) for n in names if n):
+        if made is None or made <= since or Path(name).suffix.casefold() != Path(theirs).suffix.casefold():
             continue
-        out.append({"file_id": rid, "name": name})
+        if descends(name, theirs):
+            out.append({"file_id": rid, "name": theirs})
     return out
 
 
 def resolve(
-    lineage: dict[str, Any], listing: list[dict[str, Any]], operator_made: Callable[[set[str]], set[str] | None]
+    lineage: dict[str, Any],
+    listing: list[dict[str, Any]],
+    ours_made: Callable[[set[str], set[str]], set[str] | None],
+    same: Callable[[str, list[str]], list[str] | None],
 ) -> dict[str, Any]:
-    """``{"current": {delivered id: {"file_id", "name", "why"}}}`` for each delivered file whose firm copy is
-    the document now, or ``{"error": code}``. ``lineage``: ``{"files": {id: {"name", "folder_id",
-    "delivery"}}, "named": [every id the revise block names]}``. ``operator_made``: of the given ids, those
-    an Operator delivery filed; None when that could not be read."""
+    """``{"current": {delivered id: {"file_id", "name", "why"}}}`` for each gone delivered file whose firm
+    copy is the document now, or ``{"error": code}``. ``lineage``: ``{"files": {id: {"name", "folder_id",
+    "delivery", "sha256", "size"}}, "named": [every id the revise block names]}``. ``ours_made(ids, jobs)``:
+    of ``ids``, those we wrote (None when that cannot be known, a delivery of ``jobs`` unproven).
+    ``same(id, ids)``: of ``ids``, the files whose content is delivered file ``id``'s (None: ours unread)."""
     files: dict[str, dict[str, Any]] = dict(lineage.get("files") or {})
     named = {str(i) for i in lineage.get("named") or []} | set(files)
     live = {str(r.get("id")) for r in listing if not r.get("deleted")}
-    found = {fid: copies_of(fid, ours, listing, named) for fid, ours in files.items()}
+    found = {fid: candidates(fid, ours, listing, named) for fid, ours in files.items() if fid not in live}
     asked = {c["file_id"] for cs in found.values() for c in cs}
-    ours_too: set[str] = set()
+    mine: set[str] = set()
     if asked:
-        got = operator_made(asked)
+        jobs = {str(o.get("delivery")) for o in files.values() if o.get("delivery")}
+        got = ours_made(asked, jobs)
         if got is None:
             return {"error": UNREAD}
-        ours_too = set(got)
+        mine = set(got)
     current: dict[str, dict[str, str]] = {}
     for fid, cs in found.items():
-        firm = [c for c in cs if c["file_id"] not in ours_too]
-        if fid in live:
-            if len(firm) == 1:
-                current[fid] = {**firm[0], "why": NEWER}
-            continue
-        if not firm:
+        names = {c["file_id"]: c["name"] for c in cs if c["file_id"] not in mine}
+        matched = same(fid, sorted(names)) if names else []
+        if matched is None:
+            return {"error": UNREAD}
+        if not matched:
             return {"error": MISSING}
-        if len(firm) > 1:
+        if len(matched) > 1:
             return {"error": AMBIGUOUS}
-        current[fid] = {**firm[0], "why": REPLACED}
+        current[fid] = {"file_id": matched[0], "name": names[matched[0]], "why": REPLACED}
     if len({c["file_id"] for c in current.values()}) != len(current):
         return {"error": AMBIGUOUS}  # one firm copy cannot stand for two delivered documents
     return {"current": current}
 
 
-#: The seat's audit rows that say the Operator filed a file (workspace_broker/delivery_proof.py
-#: ``PROVEN_TYPE``), read by id only: of the ids handed in, those any delivery proved. Read only.
-OPERATOR_FILED_SCRIPT = r"""
+#: The seat's audit rows that say we wrote a file, read by id only (read only): of the ids handed in, those an
+#: Operator delivery proved it filed (workspace_broker/delivery_proof.py ``PROVEN_TYPE``) or any write to the
+#: firm's Smokeball returned (write_record.py ``SMOKEBALL_WRITE`` result rows, whoever wrote). A delivery of the
+#: jobs handed in with a failed proof (``DELIVERY_PROOF_FAILED``) answers ``unproven``: what it filed is not known.
+OURS_SCRIPT = r"""
 import json, sqlite3, sys
-paths, ids = json.loads(sys.argv[1]), set(json.loads(sys.argv[2]))
-hit, read = set(), False
+paths, ids, jobs = json.loads(sys.argv[1]), set(json.loads(sys.argv[2])), set(json.loads(sys.argv[3]))
+hit, read, unproven = set(), False, False
 for path in paths:
     try:
         conn = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
-        rows = conn.execute("SELECT metadata FROM audit_log WHERE action_type = 'DELIVERY_PROVEN'").fetchall()
+        rows = conn.execute("SELECT action_type, metadata FROM audit_log WHERE action_type IN "
+                            "('DELIVERY_PROVEN', 'SMOKEBALL_WRITE', 'DELIVERY_PROOF_FAILED')").fetchall()
     except sqlite3.Error:
         continue
     read = True
-    for (meta,) in rows:
+    for kind, meta in rows:
         try:
-            files = (json.loads(meta or "{}") or {}).get("files") or []
+            m = json.loads(meta or "{}") or {}
         except ValueError:
             continue
-        hit |= {str(f.get("file_id")) for f in files if isinstance(f, dict)} & ids
-print("@@SEAT@@" + json.dumps({"ok": True, "ids": sorted(hit)} if read else {"ok": False, "error": "no_ledger"}))
+        if kind == "DELIVERY_PROVEN":
+            hit |= {str(f.get("file_id")) for f in m.get("files") or [] if isinstance(f, dict)} & ids
+        elif kind == "SMOKEBALL_WRITE":
+            if str(m.get("returned_id") or "") in ids:
+                hit.add(str(m["returned_id"]))
+        elif str(m.get("job_id") or "") in jobs:
+            unproven = True
+out = {"ok": True, "ids": sorted(hit), "unproven": unproven} if read else {"ok": False, "error": "no_ledger"}
+print("@@SEAT@@" + json.dumps(out))
 """
 
-__all__ = ["AMBIGUOUS", "MISSING", "NEWER", "OPERATOR_FILED_SCRIPT", "REPLACED", "UNREAD", "copies_of", "descends",
-           "normal", "resolve"]  # fmt: skip
+__all__ = ["AMBIGUOUS", "MISSING", "OURS_SCRIPT", "REPLACED", "SHARE", "UNREAD", "candidates", "descends", "normal",
+           "paragraphs", "resolve", "same_document"]  # fmt: skip
