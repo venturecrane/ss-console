@@ -18,7 +18,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import cites, common, exhibits, pages, values
+from packs.law_ca.chronology import compose_check as CC
+from packs.law_ca.chronology import cite_files, cites, common, direct, exhibits, pages, values
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -33,8 +34,9 @@ IMAGE_GROUP = 20
 class Pages:
     """The records' pages as cite reads them: text layers, and one batched image read of each page asked for."""
 
-    def __init__(self, ctx: Ctx, inventory: list[dict[str, Any]], version: str) -> None:
-        self.ctx, self.version = ctx, version
+    def __init__(self, ctx: Ctx, inventory: list[dict[str, Any]], version: str, calls: bool = False,
+                 batch: frozenset[str] = frozenset()) -> None:  # fmt: skip
+        self.ctx, self.version, self.direct, self.batch = ctx, version, calls, batch
         self.folder = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
         self.pages = {p.key: p for f in inventory for p in map(pages.from_json, f["pages"])}
         self.wanted: list[str] = []
@@ -65,9 +67,10 @@ class Pages:
             out.append((k, dict(self.ctx.keep(f"images/{len(out):05d}{shown[1]}", shown[0]))))
         return out
 
-    def read_images(self) -> None:
-        """One run per group of wanted pages, in page order; what each saw, by page."""
+    def _groups(self) -> list[tuple[str, list[str], list[Any]]]:
+        """(key, the group's pages, the run's inputs) of each image-read run, in page order."""
         order = sorted(self.wanted, key=lambda k: (self.pages[k].file, self.pages[k].page))
+        out = []
         for g in range(0, len(order), IMAGE_GROUP):
             kept = self._shown(order[g : g + IMAGE_GROUP])
             if not kept:
@@ -78,12 +81,28 @@ class Pages:
                 | {"numbers_too": not self.pages[k].has_text}
                 for k, r in zip(group, refs, strict=True)
             ]
-            reply = self.ctx.work(
-                f"images:{g // IMAGE_GROUP}",
-                common.brief("image", self.version),
-                reads=[common.ref(common.keep_json(self.ctx, "pages.json", listed), "pages.json"), *refs],
+            reads = [common.ref(common.keep_json(self.ctx, "pages.json", listed), "pages.json"), *refs]
+            out.append((f"images:{g // IMAGE_GROUP}", group, reads))
+        return out
+
+    def read_images(self) -> None:
+        """One run per group of wanted pages, in page order; what each saw, by page. Where the firm batches the
+        cite step (``cite``), every run is asked at once first, at half price, and each is then replayed."""
+        runs = self._groups()
+        brief = common.brief("image", self.version)
+        if self.direct and "cite" in self.batch:
+            direct.prefetch(self.ctx, [(key, direct.request(self.ctx, key, brief, reads, "seen.json"))
+                                       for key, _g, reads in runs], self.batch)  # fmt: skip
+        for key, group, reads in runs:
+            reply = direct.work(
+                self.ctx,
+                key,
+                brief,
+                reads=reads,
+                answer="seen.json",
                 timeout_s=common.IMAGE_TIMEOUT_S,
                 max_cost_micros=common.IMAGE_CEILING_MICROS,
+                direct=self.direct,
             )
             self.spent += common.usage(reply)
             self.runs += 1
@@ -134,7 +153,12 @@ def _row_checks(
     cells = row["cells"]
     written_date = values.date_of(cells[spec["date_column"]])
     texts = {pages.key(c["file"], c["page"]): src.text(pages.key(c["file"], c["page"])) for c in found}
-    out = [plan_value(src, "date", written_date, cites.date_page(found, written_date, texts))]
+    # An entry of undated pages states no date: there is none to confirm.
+    out = (
+        []
+        if row["date"] is None
+        else [plan_value(src, "date", written_date, cites.date_page(found, written_date, texts))]
+    )
     summary = cells[spec["summary_column"]]
     for fact in row["facts"]:
         pair = _fact_field(fact["value"], summary)
@@ -148,7 +172,10 @@ def _row_checks(
     return out
 
 
-def _mark(row: dict[str, Any], checks: list[dict[str, Any]], spec: dict[str, Any], words: dict[str, str]) -> list[str]:
+def _mark(row: dict[str, Any], checks: list[dict[str, Any]], spec: dict[str, Any], words: dict[str, str]) -> tuple[list[str], list[str]]:  # fmt: skip
+    """The row's cells with its Source cell and its marks written, and the marks themselves: a later step reads
+    them from the row, never from the end of the summary cell (a mark names its source, and a file name can hold
+    a bracket)."""
     cells = list(row["cells"])
     source = cites.source_text(row["cites"])
     cells[spec["source_column"]] = source
@@ -159,27 +186,52 @@ def _mark(row: dict[str, Any], checks: list[dict[str, Any]], spec: dict[str, Any
         marks.append(words["mark_unconfirmed"].format(source=source))
     summary = cells[spec["summary_column"]].rstrip()
     cells[spec["summary_column"]] = " ".join([summary, *marks]) if marks else summary
-    return cells
+    return cells, marks
 
 
 def _judged(src: Pages, planned: dict[str, Any]) -> dict[str, Any]:
     return planned if "outcome" in planned else check_value(src, planned)
 
 
+def written(ctx: Ctx) -> dict[str, Any]:
+    """The table's rows as measured: the ``measure`` result, the check step's table with any entry its repair
+    round changed (measure.py), carrying the bar's counts."""
+    return ctx.result_of("measure")
+
+
+def _entries(rows_from: dict[str, Any]) -> tuple[list[dict[str, Any]], list[Any]]:
+    """The entries the rows are written from, one per visit, written by code, and the groups (none)."""
+    return rows_from["entries"], rows_from["groups"]
+
+
+def _earliest(dates: list[str | None]) -> str | None:
+    known = [d for d in dates if d]
+    return min(known) if known else None
+
+
 def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
-    planned, held, written = ctx.result_of("pages"), ctx.result_of("whose"), ctx.result_of("write")
-    by_id = {e["id"]: e for e in held["entries"]}
+    planned, held, written_rows = ctx.result_of("pages"), ctx.result_of("whose"), written(ctx)
+    entries, groups = _entries(written_rows)
+    # Every file a row cites is a file of the records (cite_files.py): a duplicate or a copy's name is mapped to
+    # its listed file, and a row citing anything else is dropped with its reason, never composed (201146).
+    texts = written_rows.get("entry_texts") or {}
+    kept_rows, entries, alias, dropped = cite_files.hold_to_records(written_rows["rows"], entries, texts, planned)
+    by_id = {e["id"]: e for e in entries}
     client = {k for k, v in held["verdicts"].items() if v["verdict"] == "client"}
-    src = Pages(ctx, planned["inventory"], planned["briefs"])
+    calls = direct.on(ctx, planned)
+    batch = frozenset(direct.route(ctx)["batch"]) if calls else frozenset()
+    src = Pages(ctx, planned["inventory"], planned["briefs"], calls, batch)
     rows, checks, holds = [], [], []
-    for i, row in enumerate(written["rows"]):
-        found, code = cites.row_cites(row, by_id, held["groups"], client)
+    for i, row in enumerate(kept_rows):
+        found, code = cites.row_cites(row, by_id, groups, client)
         if code is not None:
             holds.append({"row": i + 1, "code": code, "entries": row["entries"]})
             continue
         kinds = [{"has_text": src.pages[pages.key(c["file"], c["page"])].has_text} for c in found]
-        rows.append({**row, "cites": found, "page_kinds": kinds, "date": min(by_id[e]["date"] for e in row["entries"])})
-        checks += [{**c, "row": len(rows)} for c in _row_checks(src, rows[-1], found, written)]
+        rows.append(
+            {**row, "cites": found, "page_kinds": kinds, "date": _earliest([by_id[e]["date"] for e in row["entries"]])}
+        )
+        checks += [{**c, "row": len(rows)} for c in _row_checks(src, rows[-1], found, written_rows)]
     if holds:
         ctx.save({"holds": holds})
         first = holds[0]
@@ -200,11 +252,14 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     for n, row in enumerate(rows, start=1):
         mine = [c for c in checks if c["row"] == n]
         from_image = any(not k["has_text"] for k in row["page_kinds"])
-        cells = _mark(row, mine, written, words)
-        finished.append({k: row[k] for k in ("entries", "cites", "date")} | {"cells": cells, "from_image": from_image})
+        cells, marks = _mark(row, mine, written_rows, words)
+        finished.append({k: row[k] for k in ("entries", "cites", "date")}
+                        | {"cells": cells, "marks": marks, "from_image": from_image})  # fmt: skip
     written_ids = {e for r in rows for e in r["entries"]}
-    missing = [{"date": e["date"], "provider": e["provider"]} for e in held["entries"] if e["id"] not in written_ids]
+    missing = [{"date": e["date"], "provider": e["provider"]} for e in entries if e["id"] not in written_ids]
+    missing += [{"date": n["date"], "provider": n["provider"]} for n in written_rows.get("no_row") or []]
     done = {"rows": finished, "checks": checks, "billing": billing, "not_written": missing}
+    done |= {"file_alias": alias, "dropped": dropped}
     return Done(
         {
             **done,
@@ -216,12 +271,31 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     )
 
 
-def exhibits_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
+def exhibits_step(ctx: Ctx) -> Outcome:
+    """One exhibit per provider, the firm's standard (exhibits.py): every page of each cited file."""
     rows = ctx.result_of("cite")["rows"]
     start = 1
     if ctx.inputs().get("revise") is True:
         folder = Path(str(ctx.read("delivered", {"matter": _matter(ctx)})["path"]))
         records = Path(str(ctx.read("records", {"matter": _matter(ctx)})["path"]))
         names = [p.name for p in folder.iterdir() if p.is_file()] + pages.own_delivery(records)
-        start = exhibits.first_number(names)
-    return Done(exhibits.make(ctx, _matter(ctx), rows, words, start))
+        # The delivered chronology's own exhibit list counts too: new exhibits never reuse a number it names,
+        # even when its exhibit files are not beside it (compose_check refuses a number listed twice).
+        listed = [
+            n for p in folder.iterdir() if p.suffix.lower() == ".docx" for n, _ in CC.listed_exhibits(p.read_bytes())
+        ]
+        start = max([exhibits.first_number(names), *(n + 1 for n in listed)])
+    whole = {f["file"]: [int(p["page"]) for p in f["pages"]] for f in ctx.result_of("pages")["inventory"]}
+    # Each file's provider as the group step settled it: code's first pass, the agent's checked groups.
+    grouped = ctx.result_of("group")
+    billing = ctx.result_of("cite")["billing"]
+    alias = ctx.result_of("cite").get("file_alias") or {}
+    listed = set(whole)
+    entries = [
+        {**e, "cites": [{**c, "file": alias.get(c["file"], c["file"])} for c in e.get("cites") or []
+                        if alias.get(c["file"], c["file"]) in listed]}
+        for e in written(ctx)["entries"]
+    ]  # fmt: skip
+    made = exhibits.make(ctx, _matter(ctx), rows, entries, whole, start, grouped["file_provider"], billing,
+                         grouped.get("file_first"))  # fmt: skip
+    return Done(made)

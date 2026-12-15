@@ -48,6 +48,7 @@ def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
     _git(root, "init", "-q", "--bare", "-b", "main", str(origin))
     _git(root, "clone", "-q", str(origin), str(seed))
     _commit(seed, "operator/workrunner_adapters/lane_python.py", "")
+    _commit(seed, "operator/workrunner_adapters/worker_cli.py", "no_subscription\n")
     _commit(seed, ".gitignore", "operator/runners/jobs/.venv/\noperator/runners/jobs/.venv.lock\n")
     _git(seed, "push", "-q", "origin", "main")
     _git(root, "clone", "-q", str(origin), str(repo))
@@ -63,7 +64,8 @@ def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
 def _ran(root: Path, **extra: str) -> list[str]:
     """One run of the script under test, as the claim starts it; the claim's ending as (state, reason)."""
     env = {**GIT_ENV, **extra, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "HOME": str(root / "home"),
-           "OPS_REPO": str(root / "repo"), "OPS_FINISHER_BIN": str(root / "bin")}  # fmt: skip
+           "OPS_REPO": str(root / "repo"), "OPS_FINISHER_BIN": str(root / "bin"),
+           "OPS_WORKRUNNER_AGENT": "true", **extra}  # fmt: skip
     subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=120)  # noqa: S603 - the script under test and a fixed job id
     return (root / "claim.log").read_text().splitlines()[-1].split()[3:]  # this run's ending
 
@@ -166,3 +168,163 @@ def test_the_good_fetch_mark_is_made_with_a_git_older_than_path_format(tmp_path:
     _break_origin(repo)
     assert _ran(root)[0] == "held"
     assert "fetch failed, running on" in _log(root)
+
+
+def _agent(root: Path, passes: bool) -> str:
+    """A stand-in for the walled agent's wrapper: its canary passes (and is marked) only when ``passes``."""
+    mark, calls = root / "canary-passed", root / "agent.log"
+    on_canary = f"touch {mark}; echo PASS" if passes else "echo FAIL workrunner-agent: canary"
+    _exe(
+        root / "bin" / "agent",
+        f'echo "$1" >> {calls}\ncase "$1" in --canary-passed) [ -f {mark} ] ;; --canary) {on_canary} ;; esac',
+    )
+    return str(root / "bin" / "agent")
+
+
+def test_a_client_workspace_that_lost_its_key_waits_on_smd_under_its_own_reason(tmp_path: Path) -> None:
+    root, _, _ = _workspace(tmp_path, "no-key")
+    agent = root / "bin" / "agent"
+    _exe(agent, 'case "$1" in --accounts) echo "NO_CLIENT_KEY no key"; exit 5 ;; --canary) echo FAIL ;; esac; exit 1')
+    assert _ran(root, OPS_WORKRUNNER_AGENT=str(agent)) == ["waiting", "needs_smd:workrunner_no_client_key"]
+
+
+def test_no_job_runs_until_the_walled_agents_canary_has_passed_on_this_image(tmp_path: Path) -> None:
+    root, _, _ = _workspace(tmp_path, "canary-fails")
+    failed = _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=False))
+    assert failed == ["waiting", "needs_smd:workrunner_canary_failed"]
+    assert (root / "agent.log").read_text().split() == ["--canary-passed", "--canary", "--canary-passed", "--accounts"]
+    assert "FAIL workrunner-agent" in _log(root)  # the canary's own lines are in the run's log
+    root, _, _ = _workspace(tmp_path, "canary-passes")
+    assert _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=True))[0] == "held"  # it ran the driver
+    assert _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=True))[0] == "held"
+    calls = (root / "agent.log").read_text().split()
+    assert calls == ["--canary-passed", "--canary", "--canary-passed", "--canary-passed"]  # run once, then kept
+
+
+def test_a_checkout_whose_worker_predates_the_subscription_wrapper_waits(tmp_path: Path) -> None:
+    root, _, seed = _workspace(tmp_path, "old-worker")
+    _commit(seed, "operator/workrunner_adapters/worker_cli.py", "def walled_command(task): ...\n")
+    _git(seed, "push", "-q", "origin", "main")
+    assert _ran(root) == STUCK
+    assert "older than this image's subscription wrapper" in _log(root)
+
+
+# The finisher tick on smd-ops (bin/ops-finisher-tick) brings its own checkout to origin's main with the same
+# helper (bin/ops-checkout-lib.sh) before it reads workspaces.json and runs candidates.py. Unlike the runner it
+# also moves a detached HEAD on main's history (bin/ops-triage keeps smd-ops's checkout detached at
+# origin/main), and a checkout it may not move, or a fetch that fails, never stops the tick: it runs on it.
+REG = "operator/ops-machine/workspaces.json"
+CANDIDATES = "operator/ops-machine/finisher/candidates.py"
+
+
+def _spaces(kinds: list[str]) -> str:
+    on = ", ".join(f'"{k}"' for k in kinds)
+    return f'{{"workspaces": {{"acme": {{"app": "ops-acme", "workrunner": {{"enabled_kinds": [{on}]}}}}}}}}\n'
+
+
+def _smd_ops(tmp: Path, case: str) -> tuple[Path, Path, Path]:
+    """smd-ops for one tick: a bare origin whose main holds workspaces.json with no kind on, smd-ops's clone at
+    <case>/repo, and a home whose ss-env records the workspaces.json candidates.py was given. Returns (case
+    folder, smd-ops's clone, the pushing clone)."""
+    root = tmp / case
+    origin, seed, repo, home = root / "origin.git", root / "seed", root / "repo", root / "home"
+    root.mkdir(parents=True)
+    _git(root, "init", "-q", "--bare", "-b", "main", str(origin))
+    _git(root, "clone", "-q", str(origin), str(seed))
+    _commit(seed, REG, _spaces([]))
+    _commit(seed, CANDIDATES, "")
+    _git(seed, "push", "-q", "origin", "main")
+    _git(root, "clone", "-q", str(origin), str(repo))
+    _exe(home / "bin" / "ss-env", f'case "$2" in */candidates.py) cp "$4" {root}/read.json ;; esac')
+    _exe(root / "path" / "fly", "echo '[]'")  # no workspace is running, so no claim is asked about
+    return root, repo, seed
+
+
+def _ticked(root: Path) -> str:
+    """One tick, as cron runs it; the workspaces.json it read (empty: candidates.py never ran)."""
+    read = root / "read.json"
+    read.unlink(missing_ok=True)
+    env = {**GIT_ENV, "PATH": f"{root / 'path'}:{os.environ['PATH']}", "HOME": str(root / "home"),
+           "OPS_REPO": str(root / "repo"), "OPS_FINISHER_SLEEP": "0"}  # fmt: skip
+    subprocess.run([str(BIN / "ops-finisher-tick")], env=env, check=True, timeout=120)  # noqa: S603 - the script under test
+    return read.read_text() if read.exists() else ""
+
+
+def _tick_log(root: Path) -> str:
+    return (root / "home" / "logs" / "finisher-tick.log").read_text()
+
+
+def _switch_on(seed: Path) -> str:
+    """A merged change that switches a kind on; returns its commit."""
+    newer = _commit(seed, REG, _spaces(["memo"]))
+    _git(seed, "push", "-q", "origin", "main")
+    return newer
+
+
+def test_the_tick_brings_a_main_behind_origin_forward_then_reads_the_newer_workspaces_json(tmp_path: Path) -> None:
+    root, repo, seed = _smd_ops(tmp_path, "tick-behind")
+    old = _git(repo, "rev-parse", "--short", "HEAD")
+    newer = _switch_on(seed)
+    assert _ticked(root) == _spaces(["memo"])
+    assert _git(repo, "rev-parse", "HEAD") == newer
+    assert f"checkout {old} -> {newer[:7]}" in _tick_log(root)
+
+
+def test_the_tick_moves_the_detached_head_triage_leaves_and_reads_the_newer_workspaces_json(tmp_path: Path) -> None:
+    root, repo, seed = _smd_ops(tmp_path, "tick-detached")
+    _git(repo, "checkout", "-q", "--detach", "origin/main")  # as bin/ops-triage leaves it, hourly
+    newer = _switch_on(seed)
+    assert _ticked(root) == _spaces(["memo"])
+    assert _git(repo, "rev-parse", "HEAD") == newer
+    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD"  # still detached, as triage keeps it
+
+
+def test_the_tick_never_moves_a_checkout_with_a_changed_tracked_file_and_still_runs_on_it(tmp_path: Path) -> None:
+    root, repo, seed = _smd_ops(tmp_path, "tick-dirty")
+    before = _git(repo, "rev-parse", "HEAD")
+    (repo / CANDIDATES).write_text("# a person's edit\n")
+    _switch_on(seed)
+    assert _ticked(root) == _spaces([])  # ran, on the checkout as it is
+    assert _git(repo, "rev-parse", "HEAD") == before
+    assert (repo / CANDIDATES).read_text() == "# a person's edit\n"
+    assert "checkout not moved (checkout has changes to tracked files), running on" in _tick_log(root)
+
+
+def _on_a_branch(repo: Path) -> None:
+    _git(repo, "checkout", "-q", "-b", "wip", "--track", "origin/main")  # its own pull would land
+
+
+def _main_ahead(repo: Path) -> None:
+    _commit(repo, "operator/local.py", "y = 2\n")
+
+
+def _detached_off_main(repo: Path) -> None:
+    _git(repo, "checkout", "-q", "--detach")
+    _commit(repo, "operator/x.py", "z = 3\n")
+
+
+def test_the_tick_never_moves_a_branch_a_commit_of_its_own_or_a_head_off_main_and_still_runs(tmp_path: Path) -> None:
+    for case, change, why in (("tick-branch", _on_a_branch, "checkout is on wip, not main"),
+                              ("tick-ahead", _main_ahead, "main has commits origin/main does not"),
+                              ("tick-off-main", _detached_off_main, "detached HEAD has commits origin/main does not")):  # fmt: skip
+        root, repo, seed = _smd_ops(tmp_path, case)
+        change(repo)
+        before = _git(repo, "rev-parse", "HEAD")
+        _switch_on(seed)
+        assert _ticked(root) == _spaces([]), case
+        assert _git(repo, "rev-parse", "HEAD") == before, case
+        assert f"checkout not moved ({why}), running on" in _tick_log(root), case
+
+
+def test_a_failed_fetch_never_stops_the_tick(tmp_path: Path) -> None:
+    """Within a day of a good fetch it runs on main's commit (the helper's note); past a day, or never fetched,
+    it says so and still runs: the tick never stops finishing jobs because GitHub cannot be reached."""
+    root, repo, _ = _smd_ops(tmp_path, "tick-offline")
+    assert _ticked(root) == _spaces([])  # online: fetched, and the good fetch recorded
+    _break_origin(repo)
+    assert _ticked(root) == _spaces([])
+    assert f"fetch failed, running on {_git(repo, 'rev-parse', '--short', 'HEAD')}" in _tick_log(root)
+    root, repo, _ = _smd_ops(tmp_path, "tick-never-fetched")
+    _break_origin(repo)
+    assert _ticked(root) == _spaces([])
+    assert "checkout not moved (fetch failed, and no fetch has worked for a day), running on" in _tick_log(root)

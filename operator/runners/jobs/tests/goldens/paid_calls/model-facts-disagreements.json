@@ -1,7 +1,7 @@
 [
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "litigation", "medchron"],
+      "accepted_everywhere_in": ["demand", "litigation", "medchron"],
       "refused_somewhere_in": {
         "drafting:models.audit": [
           "models.audit: 'claude-fable-5' has no known output maximum (jobs.demand.gapaudit.OUTPUT_MAX)"
@@ -20,7 +20,7 @@
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-fable-5",
     "kind": "firm validators disagree"
   },
@@ -32,14 +32,14 @@
   },
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "drafting", "litigation"],
+      "accepted_everywhere_in": ["demand", "drafting", "litigation"],
       "refused_somewhere_in": {
         "medchron:models.tiers.audit": [
           "models.tiers.audit: claude-fable-5-1 rejects a forced tool_choice, which the audit's verdict call requires; keep the audit tier on a model that accepts it"
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-fable-5-1",
     "kind": "firm validators disagree"
   },
@@ -51,14 +51,14 @@
   },
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "drafting", "litigation"],
+      "accepted_everywhere_in": ["demand", "drafting", "litigation"],
       "refused_somewhere_in": {
         "medchron:models.tiers.audit": [
           "models.tiers.audit: claude-fable-5-2 rejects a forced tool_choice, which the audit's verdict call requires; keep the audit tier on a model that accepts it"
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-fable-5-2",
     "kind": "firm validators disagree"
   },
@@ -79,7 +79,7 @@
   },
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "litigation", "medchron"],
+      "accepted_everywhere_in": ["demand", "litigation", "medchron"],
       "refused_somewhere_in": {
         "drafting:models.audit": [
           "models.audit: 'claude-haiku-4-5-20251001' has no known output maximum (jobs.demand.gapaudit.OUTPUT_MAX)"
@@ -98,7 +98,7 @@
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-haiku-4-5-20251001",
     "kind": "firm validators disagree"
   },
@@ -119,7 +119,7 @@
   },
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "litigation", "medchron"],
+      "accepted_everywhere_in": ["demand", "litigation", "medchron"],
       "refused_somewhere_in": {
         "drafting:models.audit": [
           "models.audit: 'claude-haiku-5-5' has no known output maximum (jobs.demand.gapaudit.OUTPUT_MAX)"
@@ -138,13 +138,13 @@
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-haiku-5-5",
     "kind": "firm validators disagree"
   },
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "litigation"],
+      "accepted_everywhere_in": ["demand", "litigation"],
       "refused_somewhere_in": {
         "drafting:models.audit": [
           "models.audit: 'claude-mythos-5-1' has no known output maximum (jobs.demand.gapaudit.OUTPUT_MAX)"
@@ -166,7 +166,7 @@
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-mythos-5-1",
     "kind": "firm validators disagree"
   },
@@ -187,7 +187,7 @@
   },
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "litigation", "medchron"],
+      "accepted_everywhere_in": ["demand", "litigation", "medchron"],
       "refused_somewhere_in": {
         "drafting:models.audit": [
           "models.audit: 'claude-opus-4-7' has no known output maximum (jobs.demand.gapaudit.OUTPUT_MAX)"
@@ -206,7 +206,7 @@
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-opus-4-7",
     "kind": "firm validators disagree"
   },
@@ -227,7 +227,7 @@
   },
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "litigation", "medchron"],
+      "accepted_everywhere_in": ["demand", "litigation", "medchron"],
       "refused_somewhere_in": {
         "drafting:models.audit": [
           "models.audit: 'claude-opus-4-8' has no known output maximum (jobs.demand.gapaudit.OUTPUT_MAX)"
@@ -246,7 +246,7 @@
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-opus-4-8",
     "kind": "firm validators disagree"
   },
@@ -294,14 +294,14 @@
   },
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "drafting", "litigation"],
+      "accepted_everywhere_in": ["demand", "drafting", "litigation"],
       "refused_somewhere_in": {
         "medchron:models.tiers.audit": [
           "models.tiers.audit: claude-opus-5-5 rejects a forced tool_choice, which the audit's verdict call requires; keep the audit tier on a model that accepts it"
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-opus-5-5",
     "kind": "firm validators disagree"
   },
@@ -322,7 +322,7 @@
   },
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "litigation", "medchron"],
+      "accepted_everywhere_in": ["demand", "litigation", "medchron"],
       "refused_somewhere_in": {
         "drafting:models.audit": [
           "models.audit: 'claude-sonnet-4-6' has no known output maximum (jobs.demand.gapaudit.OUTPUT_MAX)"
@@ -341,7 +341,7 @@
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-sonnet-4-6",
     "kind": "firm validators disagree"
   },
@@ -389,14 +389,14 @@
   },
   {
     "detail": {
-      "accepted_everywhere_in": ["casefile", "demand", "drafting", "litigation"],
+      "accepted_everywhere_in": ["demand", "drafting", "litigation"],
       "refused_somewhere_in": {
         "medchron:models.tiers.audit": [
           "models.tiers.audit: claude-sonnet-5-5 rejects a forced tool_choice, which the audit's verdict call requires; keep the audit tier on a model that accepts it"
         ]
       }
     },
-    "homes": ["casefile", "demand", "drafting", "litigation", "medchron"],
+    "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-sonnet-5-5",
     "kind": "firm validators disagree"
   },

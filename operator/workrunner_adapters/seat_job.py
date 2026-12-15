@@ -34,8 +34,12 @@ job of a kind whose lane proof is absent waits QUEUED on the seat, unrun
    before the matter: still no base and example, it ends ``asked_firm`` again
    and sends nothing; both there, it answers the open question through the
    runner's own signal (workrunner/core/signals.py ``answer``) and the job goes
-   on. The other questions are answered in the thread, which nothing carries
-   back yet, so they wait for SMD.
+   on. The other questions are answered in the thread: where the workspace
+   switches it on (workspaces.json ``workrunner.firm_answers``), each later run
+   reads the requester's reply from the thread, judges it by the answer the
+   kind declares for the question and answers the question through the same
+   signal, or ends ``needs_smd:<code>`` (firm_answer.py); a job asks the firm
+   once, and a second question is SMD's. Switched off, they wait for SMD.
 
 A REVISION (lane key ``document-drafter.revise_<class>``) is the same kind run
 again on the firm's change: the job's envelope carries ``revise`` (the broker's
@@ -49,7 +53,12 @@ new version of that file id, in place (seat_calls ``file_version``), so the next
 revision in the thread still finds one document per set; any other document is
 filed new in the delivered folder.
 
-A medical chronology (the chronology lane's own queue) is seat_chron_job.py's; ``--dry`` is dry_sitting.py.
+A job of a lane with its own queue (a medical chronology) is sitting_lanes.py's; ``--dry`` is dry_sitting.py.
+
+A class whose kind plans its request before drafting (a discovery set: packs/law_ca/documents/planned.py)
+also lays out the matter's listing and party records and reads scanned pages from the seat's page store
+(seat_order.py); a held plan ends ``needs_smd:<code>``, telling the firm nothing, and a delivered one
+carries the plan's fixed reply lines in its delivery record.
 
 A second run of the same job continues the same runner state (the job is
 submitted under the seat's job id), so nothing is filed or sent twice, and a
@@ -69,7 +78,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workrunner.core import intake, responses, signals, store, work
+from workrunner.core import intake, responses, spend, store, work
 from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
@@ -77,11 +86,19 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
+from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_answered, seat_order
 from workrunner_adapters.seat_calls import SeatCall
-from workrunner_adapters.sitting_end import deferred_ending, marker
+from workrunner_adapters.seat_errors import set_call_deadline
+from workrunner_adapters.sitting_end import deferred_ending, marker, unreached
 from workrunner_adapters.seat_doorway import SeatDoorway as SeatDoorway
-from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, write_whole
+from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, second_rounds, write_whole
 from workrunner_adapters.seat_revise import KEPT, lay_out_delivered
+from workrunner_adapters.sitting_end import read_ending
+
+#: The paid route (the real job a firm's request starts):
+#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
+#: (paid_guard.py, tests/test_paid_guard.py).
+PAID_ROUTE = True
 
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
 #: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
@@ -93,9 +110,23 @@ KIND_OF = {
     # The pack cannot call a kind "memo": that is one of the runner's own words (test_c_names_nothing.py).
     "memo": "legal_memo",
     "depo_outline": "depo_outline",
+    # Asked for by the firm on 2026-12-03; each value it states is checked on its cited page (documents/cited.py).
+    "pleadings_chart": "pleadings_chart",
+    "osc_response": "osc_response",
 }
 #: Not a drafting class: the chronology lane's own job (seat_chron_job.py), checked against the pack like the rest.
 CHRONOLOGY = "medical_chronology"
+#: Not a drafting class either: the demand lane's own job (demand_sitting.py), its kind the pack's of the same name.
+DEMAND = "demand_letter"
+#: Nor the records lane's (records_sitting.py): a colleague's request for documents from one matter's file.
+RECORDS = "matter_documents"
+#: Nor the negotiation watch's weekday slot (negotiation_sitting.py), its kind the pack's of the same name.
+NEGOTIATION = "negotiation_offers"
+#: Nor the litigation lane's (litigation_sitting.py), which runs the jobs runner's own litigation job unchanged
+#: and so has no kind in the pack: built when its driver is.
+LITIGATION = "litigation_status"
+#: Beside a job's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
+WHOSE = "whose.json"
 DEFAULT_CAP_USD = 30.0
 SHA256 = re.compile(r"[0-9a-f]{64}")
 #: The claim's wall clock (bin/ops-finisher-claim ``WR_WALL``, the same setting), at which
@@ -118,8 +149,16 @@ def unbuilt(enabled: list[str]) -> list[str]:
     registry = Registry([PACK_KINDS])
     out = []
     for name in enabled:
+        if name == LITIGATION:
+            from workrunner_adapters import litigation_sitting
+
+            if litigation_sitting.LANE.driver is not None:
+                continue
         bare = name.removeprefix("revise_")
-        kind = CHRONOLOGY if bare == CHRONOLOGY else KIND_OF.get(bare)
+        # A demand, a records request and a negotiation slot have no revision kind: only the bare name is built.
+        kind = (
+            CHRONOLOGY if bare == CHRONOLOGY else name if name in (DEMAND, RECORDS, NEGOTIATION) else KIND_OF.get(bare)
+        )
         if kind is None or registry.get(kind) is None:
             out.append(name)
     return out
@@ -138,7 +177,9 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     """The run's inputs, once: the matter's files, the accepted base and examples, the recorded rules,
     and for a revision the documents it revises."""
     folders = {"matter_files": inputs / "matter", "firm_base": inputs / "base", "examples": inputs / "examples"}
+    folders[form_sets.FOLDER] = inputs / form_sets.FOLDER  # the firm's served court forms (form_sets.py)
     folders["rules"] = inputs / "rules.txt"
+    folders[drafting_levers.TARGET] = inputs / drafting_levers.NAME  # the firm's switches, as planned
     delivered = None
     if job.get("revise"):
         folders["delivered"] = inputs / "delivered"
@@ -149,6 +190,16 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
         return {"folders": folders, "ok": True, "delivered": delivered}
     for key in ("matter_files", "firm_base", "examples"):
         folders[key].mkdir(parents=True, exist_ok=True)
+    # Whose files and rules: the matter's attorney, or one the request names (library_choice.py), decided
+    # before anything else is read; an attorney the roster does not list stops the job here, unspent.
+    asked = seat("matter_attorney", {"matter_id": job["matter_id"], "request": str(job.get("request_text") or "")})
+    if not asked.get("ok"):
+        why = unreached(asked) or "inputs_not_pulled"  # a seat out of reach waits (sitting_end ``unreached``)
+        return {"folders": folders, "ok": False, "delivered": delivered, "error": why}
+    whose = dict(asked["whose"])
+    if whose.get("hold"):
+        return {"folders": folders, "ok": False, "delivered": delivered, "error": str(whose["hold"])}
+    (inputs / WHOSE).write_text(json.dumps(whose, sort_keys=True), encoding="utf-8")
     pulled = seat("pull_matter", {"matter_id": job["matter_id"], "dest": str(folders["matter_files"])})
     library = seat(
         "library",
@@ -156,17 +207,28 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
             "kind": job["document_class"],
             "base_dir": str(folders["firm_base"]),
             "examples_dir": str(folders["examples"]),
+            "whose": whose,
+            "forms_dir": str(folders[form_sets.FOLDER]),
         },
     )
     if pulled.get("error") == "no_space":
         return {"folders": folders, "ok": False, "delivered": delivered, "error": "inputs_no_space"}
     if pulled.get("ok"):
         note_not_read(folders["matter_files"], inputs.parent, list(pulled.get("not_read") or []))
-    rules = seat("rules", {"kind": job["document_class"], "dest": str(folders["rules"])})
-    ok = all(x.get("ok") for x in (pulled, library, rules))
+    rules = seat("rules", {"kind": job["document_class"], "dest": str(folders["rules"]), "whose": whose})
+    voice = seat("voice", {"kind": job["document_class"], "whose": whose, "dest": str(folders["examples"])})
+    # A class whose kind plans its request first: the matter's listing and party records (seat_order.py).
+    planned = seat_order.lay_out(seat, job, inputs)
+    # The firm's switches (drafting_levers.py), read once here: a job keeps the values it was planned with.
+    levers = seat("drafting_levers", {})
+    levers = {"ok": True} if levers.get("error") == "no_such_op" else levers  # a seat with no such op: defaults
+    if levers.get("ok"):
+        drafting_levers.write(inputs, levers)
+    ok = all(x.get("ok") for x in (pulled, library, rules, voice, levers)) and planned  # voice: voice_inputs.py
     if ok:
         (inputs / ".ready").write_text("ready\n")
-    return {"folders": folders, "ok": ok, "delivered": delivered}
+    why = None if ok else unreached(pulled, library, rules, voice, levers)  # a seat out of reach waits, never held
+    return {"folders": folders, "ok": ok, "delivered": delivered, **({"error": why} if why else {})}
 
 
 def _drive(runner: Runner, st: store.Store, job_id: int, deadline: float) -> None:
@@ -192,7 +254,7 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
     ports.level = FixedLevel("handles")
     st = store.Store(state / "state.db")
     registry = Registry([PACK_KINDS])
-    inputs: dict[str, Any] = {"matter": doorway.matter, "ask": str(job["request_text"])}
+    inputs: dict[str, Any] = {"matter": doorway.matter, "ask": str(job["request_text"]), **seat_order.submitted(job)}
     if doorway.delivered is not None:
         inputs["revise"] = True
     job_id = intake.submit(
@@ -206,6 +268,7 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
         submit_key=str(job["job_id"]),
         cost_cap_micros=int(cap_usd * 1_000_000),
     )
+    spend.set_proceed(st, job_measures.lifted(job))  # the seat's limits.mode: proceed, as the queue file carries it
     runner = Runner(Runtime(st, registry, ports, state), slots=1)
     runner.start()
     try:
@@ -213,7 +276,23 @@ def run_runner(home: Path, kind: str, job: dict[str, Any], doorway: SeatDoorway,
         _drive(runner, st, job_id, STARTED + WALL_S - DELIVER_MARGIN_S)
     finally:
         runner.close()
-    return ending(st.conn, job_id, first)
+    job_measures.report(doorway.seat, "drafting", str(job["job_id"]), limits={"cap_cents": job_measures.cents(cap_usd)})
+    lines = seat_order.coverage(st.conn, job_id)
+    if lines:  # the order's fixed reply lines, for the delivery record (finish_delivery)
+        write_whole(home / COVERAGE, json.dumps(lines))
+    answered = seat_answered.codes_of(st.conn, job_id)
+    if answered:  # a revision code proved needs nothing: answered in fixed words, nothing filed (seat_answered.py)
+        seat_answered.keep(home, answered, job, kind)
+    end = ending(st.conn, job_id, first)
+    if end.startswith("could_not:"):  # SMD's hand work: the order, as codes, for the task the workspace leaves
+        seat_order.hand_work(st.conn, job_id, home, str(job.get("matter_number") or job.get("matter_id") or ""))
+    return end
+
+
+#: The worker's error code for a run whose output held a credential (worker_cli): the job is held for SMD.
+CREDENTIAL_IN_OUTPUT = "credential_in_output"
+#: Beside a job's runner state: its order's fixed reply lines, carried in its delivery record (seat_order.py).
+COVERAGE = "coverage.json"
 
 
 def ending(conn: Any, job_id: int, first_marker: str | None = None) -> str:
@@ -226,18 +305,25 @@ def ending(conn: Any, job_id: int, first_marker: str | None = None) -> str:
         return deferred
     wait = conn.execute("SELECT code FROM waits WHERE job_id = ? AND state = 'open'", (job_id,)).fetchone()
     helped = conn.execute(
-        "SELECT stop_code FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,)
+        "SELECT stop_code, tried FROM help_requests WHERE job_id = ? AND state = 'open'", (job_id,)
     ).fetchone()
     if wait is not None:
         return f"needs_firm:{wait[0]}"
+    if helped is not None and CREDENTIAL_IN_OUTPUT in str(helped[1] or ""):
+        # A run's output held a credential: nothing of it came back. Named, so the held claim's mail says so.
+        return f"help_{CREDENTIAL_IN_OUTPUT}"
     if helped is not None:
-        return f"help_{helped[0]}"
+        # A held plan waits on SMD and tells the firm nothing (seat_order.py); any other help holds as before.
+        return seat_order.ending(str(helped[0])) or f"help_{helped[0]}"
     return f"{state}_{row['reason_code'] or 'none'}"
 
 
-def open_wait(home: Path, job_id: str) -> tuple[int, int, str, float] | None:
-    """(runner job, wait, question code, deadline) of the seat job's open question to its client, or None."""
-    db = home / "state" / "state.db"
+def open_wait(
+    home: Path, job_id: str, *, state_dir: Path | None = None, submit_key: str | None = None
+) -> tuple[int, int, str, float] | None:
+    """(runner job, wait, question code, deadline) of the seat job's open question to its client, or None.
+    ``state_dir`` and ``submit_key``: a lane sitting's own runner state and job key (demand_ask.py)."""
+    db = (state_dir or home / "state") / "state.db"
     if not db.exists():
         return None
     st = store.Store(db)
@@ -245,24 +331,36 @@ def open_wait(home: Path, job_id: str) -> tuple[int, int, str, float] | None:
         row = st.conn.execute(
             "SELECT j.id, w.id, w.code, w.deadline FROM waits w JOIN jobs j ON j.id = w.job_id WHERE j.submit_key = ? "
             "AND w.state = 'open' AND w.wait_kind = 'client_answer' ORDER BY w.id DESC LIMIT 1",
-            (job_id,),
+            (submit_key or job_id,),
         ).fetchone()
     finally:
         st.conn.close()
     return None if row is None else (int(row[0]), int(row[1]), str(row[2]), float(row[3]))
 
 
-def ask_firm(seat: SeatCall, home: Path, job: dict[str, Any], kind: str) -> str:
-    """Ask the open question in the requester's thread, once. ``asked_firm:<code>``, else ``needs_firm:<code>``."""
-    waiting = open_wait(home, str(job["job_id"]))
+def ask_firm(
+    seat: SeatCall,
+    home: Path,
+    job: dict[str, Any],
+    kind: str,
+    *,
+    state_dir: Path | None = None,
+    submit_key: str | None = None,
+) -> str:
+    """Ask the open question in the requester's thread, once. ``asked_firm:<code>``, else ``needs_firm:<code>``.
+    The one copy every lane asks through: a lane sitting passes its own runner state and job key (demand_ask.py)."""
+    waiting = open_wait(home, str(job["job_id"]), state_dir=state_dir, submit_key=submit_key)
     if waiting is None:
         return "needs_firm:none"
     _, wait_id, code, _ = waiting
     marks = home / "asked.json"
     asked = json.loads(marks.read_text()) if marks.exists() else {}
-    if f"{code}:{wait_id}" in asked:
-        return f"asked_firm:{code}"
     kind_def = Registry([PACK_KINDS]).get(kind)
+    spec = kind_def.decl.answers.get(code) if kind_def is not None else None
+    if f"{code}:{wait_id}" in asked:
+        return firm_answer.waiting(code, spec.shape if spec else None)
+    if firm_answer.on() and asked:
+        return f"needs_smd:{code}"  # the firm was asked once in this job: a second question is SMD's
     ref = str(job.get("message_ref") or "")
     if kind_def is None or code not in kind_def.decl.questions or not ref:
         return f"needs_firm:{code}"  # not the kind's own question, or no thread to ask it in
@@ -285,7 +383,7 @@ def ask_firm(seat: SeatCall, home: Path, job: dict[str, Any], kind: str) -> str:
         return f"needs_firm:{code}"
     asked[f"{code}:{wait_id}"] = {"at": time.time(), "asked": live.get("asked")}
     marks.write_text(json.dumps(asked, indent=1))
-    return f"asked_firm:{code}"
+    return firm_answer.waiting(code, spec.shape if spec else None)
 
 
 def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
@@ -296,10 +394,16 @@ def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
     shutil.rmtree(fresh, ignore_errors=True)
     (fresh / "base").mkdir(parents=True)
     (fresh / "examples").mkdir()
-    got = seat(
-        "library",
-        {"kind": job["document_class"], "base_dir": str(fresh / "base"), "examples_dir": str(fresh / "examples")},
-    )
+    args: dict[str, Any] = {
+        "kind": job["document_class"],
+        "base_dir": str(fresh / "base"),
+        "examples_dir": str(fresh / "examples"),
+    }
+    try:  # the attorney the job was laid out for (lay_out), so the refreshed files are the same attorney's
+        args["whose"] = json.loads((inputs / WHOSE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    got = seat("library", args)
     if not got.get("ok") or not got.get("base") or not got.get("examples"):
         shutil.rmtree(fresh, ignore_errors=True)
         return False
@@ -311,52 +415,77 @@ def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
     return True
 
 
-def answer_wait(home: Path, job_id: str, runner_job: int, wait_id: int, state_dir: Path | None = None) -> None:
-    """The open example question answered through the runner's own signal; applied at its next tick."""
-    st = store.Store((state_dir or home / "state") / "state.db")
-    try:
-        signals.receive(
-            st,
-            job_id=runner_job,
-            idem_key=f"seat:{job_id}:library:{wait_id}",  # a repeat is recorded a duplicate by the runner
-            payload={"type": "answer", "code": LIBRARY_QUESTION, "value": "added to the library", "wait": wait_id},
-            now=SystemClock().now(),
-        )
-    finally:
-        st.conn.close()
+def answer_wait(
+    home: Path, job_id: str, runner_job: int, wait_id: int, state_dir: Path | None = None, code: str = LIBRARY_QUESTION
+) -> None:
+    """The open library question answered through the runner's own signal; applied at its next tick."""
+    opened = (runner_job, wait_id, code, 0.0)
+    firm_answer.signal(home, job_id, opened, "added to the library", source="library", state_dir=state_dir)
 
 
-def picked_up(seat: SeatCall, home: Path, job: dict[str, Any]) -> str | None:
-    """A job this driver already asked: ``asked_firm:<code>`` while it still waits on the firm, or None
-    to run it (not asked, or its example arrived and the question was answered)."""
-    waiting = open_wait(home, str(job["job_id"]))
+def picked_up(
+    seat: SeatCall,
+    home: Path,
+    job: dict[str, Any],
+    *,
+    state_dir: Path | None = None,
+    submit_key: str | None = None,
+    arrived: Callable[[], bool] | None = None,
+    kind: str | None = None,
+) -> str | None:
+    """A job this driver already asked: its waiting ending while it still waits on the firm, or None to run
+    it (not asked, its example arrived, or the firm's reply answered the question). ``arrived``: a lane's own
+    library re-read (demand_ask.py reads the variant's slot); the document job's by default. ``kind``: the
+    pack's kind, whose declaration says what each question's answer is (firm_answer.py, switched on)."""
+    job_id = str(job["job_id"])
+    waiting = open_wait(home, job_id, state_dir=state_dir, submit_key=submit_key)
     marks = home / "asked.json"
     if waiting is None or not marks.exists():
         return None
     runner_job, wait_id, code, deadline = waiting
     if f"{code}:{wait_id}" not in json.loads(marks.read_text()) or time.time() >= deadline:
         return None  # not asked yet; or past its deadline, which only the runner's own tick ends
-    if code != LIBRARY_QUESTION or not example_arrived(seat, job, home / "inputs"):
+    if code == LIBRARY_QUESTION and (arrived() if arrived is not None else example_arrived(seat, job, home / "inputs")):
+        answer_wait(home, job_id, runner_job, wait_id, state_dir=state_dir)
+        return None
+    if not firm_answer.on():
         return f"asked_firm:{code}"
-    answer_wait(home, str(job["job_id"]), runner_job, wait_id)
-    return None
+    found = Registry([PACK_KINDS]).get(kind) if kind else None
+    return firm_answer.from_thread(seat, home, job, found.decl if found else None, waiting, state_dir=state_dir)
 
 
-def record_problem(files: list[dict[str, Any]]) -> str | None:
+#: The roles a first delivery's document may be filed under: a Word draft, or a court form code filled.
+DOCUMENT_ROLES = ("draft", "form")
+
+
+def record_problem(files: list[dict[str, Any]], *, revision: bool = False) -> str | None:
     """Why the delivery record could not be recorded, before the seat job is stopped for it: every file
-    read back (a file id, its sha256), and a draft among them (deliver_by_smd ``parse_record``)."""
+    read back (a file id, its sha256), and a draft among them (deliver_by_smd ``parse_record``). A
+    revision that changed only exhibits files no draft: there every filing is a new version of a delivered
+    file (``revises``), and the recorder accepts that for a revision alone."""
     if any(not f.get("file_id") or not SHA256.fullmatch(str(f.get("sha256") or "")) for f in files):
         return "deliver_unproven_filing"
-    if not any(f["role"] == "draft" for f in files):
-        return "deliver_no_draft"
-    return None
+    # A filed court form (role ``form``, documents/forms_step.py) is the job's document where nothing else is: a
+    # request for form interrogatories alone files the form and its note, and no Word draft.
+    if any(f["role"] in DOCUMENT_ROLES for f in files) or (revision and all(f.get("revises") for f in files)):
+        return None
+    return "deliver_no_draft"
 
 
-def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: str = "") -> str:
+def _with_revises(receipt: dict[str, Any]) -> dict[str, Any]:
+    """A receipt with the delivered document it is a new version of, as its payload named it (``echo``)."""
+    named = receipt.get("revises") or (receipt.get("echo") or {}).get("revises")
+    return {**receipt, "revises": named} if named else receipt
+
+
+def deliver(
+    seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: str = "", coverage: list[str] | None = None
+) -> str:
     """End the seat's job and record the filed documents as its delivery, with the Operator's one reply.
 
     ``folder_id``: a revision's delivered folder, recorded as before so its next revision routes the same;
-    a fresh draft's is the folder its filings made.
+    a fresh draft's is the folder its filings made. ``coverage``: a planned job's fixed reply lines (who the
+    sets cover and who not, and why), which the seat checks and says in the reply.
     """
     files = [
         {
@@ -365,18 +494,21 @@ def deliver(seat: SeatCall, job_id: str, receipts: dict[str, Any], folder_id: st
             "bytes": r.get("bytes"),
             "sha256": r.get("sha256"),
             "role": r.get("role") or "draft",
+            **({"revises": r["revises"]} if r.get("revises") else {}),
         }
-        for r in receipts.values()
+        for r in (_with_revises(r) for r in receipts.values())
     ]
     if not files:
         return "nothing_filed"
-    unproven = record_problem(files)
+    unproven = record_problem(files, revision=bool(folder_id))
     if unproven:
         return unproven  # the seat job is left waiting, nothing stopped: a filing may be on the matter
     stopped = seat("stop", {"job": job_id})
     if not stopped.get("ok"):
         return f"stop_{stopped.get('error')}"
-    record = {"folder_id": folder_id or next(iter(receipts.values()))["folder_id"], "files": files}
+    record: dict[str, Any] = {"folder_id": folder_id or next(iter(receipts.values()))["folder_id"], "files": files}
+    if coverage:
+        record["coverage"] = coverage
     dry = seat("deliver", {"job": job_id, "record": record, "confirm": None})
     if dry.get("error") == "already_delivered":
         return "delivered"
@@ -393,19 +525,15 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     marker = home / "delivered.json"
     if marker.exists():
         return "already_delivered"
-    from workrunner_adapters import seat_chron_job  # a chronology's driver, which builds on this one
+    if (home / "finish-filed.json").exists():
+        return "finish_in_progress"  # a finish from a dry run is filing this job: a sitting never files beside it
+    from workrunner_adapters.sitting_lanes import run_lane  # a chronology's and a records request's drivers
 
-    if seat_chron_job.is_chronology(home):
-        return seat_chron_job.run_chron(job_id, home=home, seat=seat, make_worker=make_worker)
-    got = seat("envelope", {"job": job_id})
-    if not got.get("ok") and got.get("error") == "not_queued":
-        chron = seat("chron_envelope", {"job": job_id})
-        if chron.get("ok"):
-            return seat_chron_job.run_chron(
-                job_id, home=home, seat=seat, make_worker=make_worker, envelope=chron["job"]
-            )
+    lane_end, got = run_lane(job_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd)
+    if lane_end is not None:
+        return lane_end
     if not got.get("ok"):
-        return f"envelope_{got.get('error')}"
+        return read_ending("envelope", got.get("error"))
     job = got["job"]
     if job.get("job_id") != job_id:
         return "envelope_mismatch"
@@ -413,7 +541,7 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     if unbuilt([klass]):
         return f"kind_not_built:{klass}"  # switched on with no kind in the pack: held and mailed, never skipped
     kind = KIND_OF[klass]
-    waiting = picked_up(seat, home, job)
+    waiting = picked_up(seat, home, job, kind=kind)
     if waiting is not None:
         return waiting  # still waiting on the firm: the library was read, and nothing else
     laid = lay_out(seat, job, home / "inputs")
@@ -436,6 +564,8 @@ def run_job(job_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callab
     if end.startswith("needs_firm:"):
         return ask_firm(seat, home, job, kind)
     if end != "finished":
+        # A held ending goes to the workspace's hand-over by the one rule, in bin/ops-workrunner-run
+        # (handover_stops.py), for every lane's ending alike.
         return end
     return finish_delivery(seat, home, job_id)
 
@@ -444,9 +574,12 @@ def finish_delivery(seat: SeatCall, home: Path, job_id: str) -> str:
     """The filed documents recorded as the job's delivery, from what this job's home holds: its receipts
     (filed.json) and, for a revision, its delivered folder."""
     receipts = json.loads((home / "filed.json").read_text()) if (home / "filed.json").exists() else {}
+    if not receipts and (home / seat_answered.ANSWERED).exists():
+        return seat_answered.answer(seat, home, job_id)
     kept = home / "inputs" / KEPT
     folder = str(json.loads(kept.read_text()).get("folder_id") or "") if kept.exists() else ""
-    result = deliver(seat, job_id, receipts, folder)
+    covered = json.loads((home / COVERAGE).read_text()) if (home / COVERAGE).exists() else None
+    result = deliver(seat, job_id, receipts, folder, covered)
     if result != "delivered":
         return result
     try:
@@ -479,10 +612,19 @@ def main(argv: list[str] | None = None) -> int:
 
         return dry_sitting.main(argv)
     args = build_parser().parse_args(argv)
+    # One job past its share of the machine's memory ends held workrunner_memory_ceiling, named, never a
+    # kernel kill that takes the other jobs on the box with it (memory_ceiling.py, 2026-12-09).
+    from workrunner_adapters import memory_ceiling
+
+    memory_ceiling.guard(args.job_id)
+    # The firm's answer to a job's question is read from its thread only where this workspace switches it on.
+    os.environ[firm_answer.ENV] = "1" if firm_answer.switched_on(Path(args.repo), args.seat_app) else "0"
     scratch = Path(args.home) / args.job_id / "readback"
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
-    # No agent run outlives the wall: each is held to the time left before the runner's own deadline.
+    # No agent run outlives the wall: each is held to the time left before the runner's own deadline, and no
+    # seat call waits out a release past it (seat_errors.set_call_deadline).
     deadline = STARTED + WALL_S - DELIVER_MARGIN_S
+    set_call_deadline(deadline)
     end = run_job(
         args.job_id,
         home_root=Path(args.home),
@@ -492,7 +634,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     pulled = Path(args.home) / args.job_id / "pull.json"
     not_read = json.loads(pulled.read_text()).get("not_read", 0) if pulled.exists() else 0
-    print(f"WORKRUNNER_END {args.job_id} {end} not_read={not_read}")
+    second = second_rounds(Path(args.home) / args.job_id, args.job_id)
+    print(f"WORKRUNNER_END {args.job_id} {end} not_read={not_read} second={second}")
     return 0 if end in ("delivered", "delivered:not_marked", "already_delivered") else 1
 
 

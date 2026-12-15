@@ -17,7 +17,7 @@
  * These tests run the real scripts against a fake HOME, a fake `tmux` and a
  * fake Claude binary. Token values here are test strings, never real ones.
  */
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import {
   symlinkSync,
   chmodSync,
@@ -26,6 +26,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -269,6 +270,428 @@ exit 0
     }
     // The pane's registration is cleaned up when the session ends.
     expect(existsSync(join(home, 'state', 'claude-panes', 'pane-7'))).toBe(false)
+  })
+})
+
+describe('the claude shim on a client workspace: whatever code starts runs on the client key (2026-12-11)', () => {
+  // A made-up key, as the entrypoint writes it into ~/.ops-secrets from OPS_TOOL_ANTHROPIC_API_KEY. A
+  // Machine is a client workspace because that file holds a key, never because of its name.
+  const KEY = 'sk-ant-api03-test-client-key-0123456789'
+  const FP = KEY.slice(-20)
+  const ALL_TOKENS = {
+    CLAUDE_OAUTH_TOKEN_A: 'test-token-a',
+    CLAUDE_OAUTH_TOKEN_B: 'test-token-b',
+    CLAUDE_OAUTH_TOKEN_Q: 'test-token-q',
+    CLAUDE_CODE_OAUTH_TOKEN: 'test-token-env',
+    ANTHROPIC_AUTH_TOKEN: 'test-bearer',
+  }
+  function clientHome(): string {
+    const home = makeHome()
+    writeFileSync(
+      join(home, '.ops-secrets'),
+      `export OPS_SEAT_APP=seat-x\nexport ANTHROPIC_API_KEY=${KEY}\n`
+    )
+    // Variations it was not built from: the Machine still holds the subscription tokens, and a
+    // stored login's config file has the key marked rejected by a person earlier.
+    writeFileSync(join(home, '.claude-oauth'), "export CLAUDE_OAUTH_TOKEN_C='test-token-c'\n")
+    writeFileSync(
+      join(home, '.claude.json'),
+      JSON.stringify({
+        oauthAccount: { emailAddress: 'x' },
+        customApiKeyResponses: { approved: [], rejected: [FP] },
+      })
+    )
+    return home
+  }
+  function recorder(home: string): string {
+    const seen = join(home, 'seen')
+    writeFileSync(
+      join(home, 'fakebin', 'real-claude'),
+      `#!/bin/bash\n{ printf 'key=%s envfile=%s args=%s\\n' "$ANTHROPIC_API_KEY" "$CLAUDE_ENV_FILE" "$*"; env | cut -d= -f1 | grep -E 'OAUTH|AUTH_TOKEN' || true; } > "${seen}"\n`
+    )
+    chmodSync(join(home, 'fakebin', 'real-claude'), 0o755)
+    return seen
+  }
+
+  it('an interactive session runs on the key alone, approved, with every token gone and no failover', () => {
+    const home = clientHome()
+    const seen = recorder(home)
+    run(
+      'bash',
+      [SHIM, '--name', 'ops-x-1', '--remote-control', 'ops-x-1', 'do the task'],
+      baseEnv(home, {
+        ...ALL_TOKENS,
+        TMUX_PANE: '%7',
+        OPS_CLAUDE_BIN: join(home, 'fakebin', 'real-claude'),
+      })
+    )
+    const lines = readFileSync(seen, 'utf8').trim().split('\n')
+    expect(lines).toEqual([`key=${KEY} envfile=${TOOL_ENV} args=--name ops-x-1 do the task`])
+    // The approval Claude reads before it uses the key: added, taken out of rejected, the rest kept.
+    const conf = JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8'))
+    expect(conf.customApiKeyResponses).toEqual({ approved: [FP], rejected: [] })
+    expect(conf.oauthAccount).toEqual({ emailAddress: 'x' })
+    // No pane is registered: the watcher has nothing to move.
+    expect(existsSync(join(home, 'state', 'claude-panes', 'pane-7'))).toBe(false)
+  })
+
+  it('print mode runs on the key too, and the config dir Claude is given gets the approval', () => {
+    const home = clientHome()
+    const seen = recorder(home)
+    const cfg = join(home, 'cfg')
+    mkdirSync(cfg)
+    run(
+      'bash',
+      [SHIM, '-p', 'hi'],
+      baseEnv(home, {
+        ...ALL_TOKENS,
+        CLAUDE_CONFIG_DIR: cfg,
+        OPS_CLAUDE_BIN: join(home, 'fakebin', 'real-claude'),
+      })
+    )
+    expect(readFileSync(seen, 'utf8').trim()).toBe(`key=${KEY} envfile=${TOOL_ENV} args=-p hi`)
+    expect(
+      JSON.parse(readFileSync(join(cfg, '.claude.json'), 'utf8')).customApiKeyResponses.approved
+    ).toEqual([FP])
+  })
+
+  it('refuses to start a session it could not approve the key for, rather than fall to the login', () => {
+    const home = clientHome()
+    const seen = recorder(home)
+    writeFileSync(join(home, '.claude.json'), '{not json')
+    expect(() =>
+      run(
+        'bash',
+        [SHIM, '--name', 'ops-x-1'],
+        baseEnv(home, { OPS_CLAUDE_BIN: join(home, 'fakebin', 'real-claude') })
+      )
+    ).toThrow()
+    expect(existsSync(seen)).toBe(false)
+  })
+
+  it('says so in its dry launch, names only, and lists no account', () => {
+    const home = clientHome()
+    const out = run(
+      'bash',
+      [SHIM, '-p', 'hi'],
+      baseEnv(home, { OPS_CLAUDE_SHIM_DRY: '1', ...ALL_TOKENS })
+    ).trim()
+    expect(out).toBe(
+      `account=client-key mode=exec env_file=${TOOL_ENV} key_var=ANTHROPIC_API_KEY token_var=none print=1 args=-p hi`
+    )
+    expect(out).not.toContain('test-')
+    expect(
+      run('bash', [SHIM], baseEnv(home, { OPS_CLAUDE_LIST_ACCOUNTS: '1', ...ALL_TOKENS })).trim()
+    ).toBe('')
+  })
+
+  it('a client workspace that has lost its key is refused, whatever tokens it still holds', () => {
+    const home = makeHome()
+    writeFileSync(join(home, '.ops-secrets'), 'export OPS_SEAT_APP=seat-x\n') // the key is gone
+    writeFileSync(join(home, '.claude-oauth'), "export CLAUDE_OAUTH_TOKEN_C='test-token-c'\n")
+    const marker = join(home, 'smd-ops-workspace')
+    writeFileSync(marker, 'some-client\n')
+    const seen = recorder(home)
+    const env = baseEnv(home, {
+      ...ALL_TOKENS,
+      SMD_OPS_WORKSPACE_MARKER: marker,
+      OPS_CLAUDE_BIN: join(home, 'fakebin', 'real-claude'),
+    })
+    for (const args of [
+      ['-p', 'hi'],
+      ['--name', 'ops-x-1'],
+    ]) {
+      const r = spawnSync('bash', [SHIM, ...args], { env, encoding: 'utf8' })
+      expect(r.status).toBe(3)
+      expect(r.stderr).toContain('refused')
+      expect(r.stderr).not.toContain('test-')
+    }
+    expect(existsSync(seen)).toBe(false) // Claude never started, on no token
+    expect(
+      spawnSync('bash', [SHIM], { env: { ...env, OPS_CLAUDE_SHIM_DRY: '1' }, encoding: 'utf8' })
+        .status
+    ).toBe(3)
+    expect(run('bash', [SHIM], { ...env, OPS_CLAUDE_LIST_ACCOUNTS: '1' }).trim()).toBe('')
+  })
+
+  it('a tools secrets file with no key is not a client workspace: the accounts, as before', () => {
+    const home = makeHome()
+    writeFileSync(join(home, '.ops-secrets'), 'export OPS_SEAT_APP=seat-x\n')
+    const out = run(
+      'bash',
+      [SHIM, '-p', 'hi'],
+      baseEnv(home, { OPS_CLAUDE_SHIM_DRY: '1', CLAUDE_OAUTH_TOKEN_B: 'test-token-b' })
+    ).trim()
+    expect(out).toMatch(/^account=B /)
+  })
+})
+
+describe('hand work on a client workspace runs on the plan accounts (2026-12-13)', () => {
+  const KEY = 'sk-ant-api03-test-client-key-0123456789'
+  const PTY = 'import os,pty,sys; sys.exit(os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:])))'
+  const SELFTEST = join(BIN, 'ops-selftest')
+  const HAND = { OPS_HAND_WORK: '1', TMUX_PANE: '%7' }
+  const TOKENS_FILE =
+    "export CLAUDE_OAUTH_TOKEN_A='test-token-a'\nexport CLAUDE_OAUTH_TOKEN_B='test-token-b'\n"
+
+  function workspace(opts: { key?: boolean; tokens?: boolean } = {}): string {
+    const home = makeHome()
+    writeFileSync(
+      join(home, '.ops-secrets'),
+      opts.key === false ? 'export OPS_SEAT_APP=seat-x\n' : `export ANTHROPIC_API_KEY=${KEY}\n`
+    )
+    writeFileSync(join(home, 'marker'), 'some-client\n')
+    if (opts.tokens !== false) {
+      writeFileSync(join(home, '.claude-oauth'), TOKENS_FILE, { mode: 0o600 })
+    }
+    return home
+  }
+  function env(home: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+    return baseEnv(home, { SMD_OPS_WORKSPACE_MARKER: join(home, 'marker'), ...extra })
+  }
+  /** Run a command in a terminal of its own, as a tmux pane gives it. */
+  function inTerminal(cmd: string[], e: NodeJS.ProcessEnv) {
+    const r = spawnSync('python3', ['-c', PTY, ...cmd], { env: e, encoding: 'utf8', input: '' })
+    return { status: r.status, out: r.stdout.replace(/\r/g, '').trim() }
+  }
+  const dry = (home: string, args: string[], extra: Record<string, string>) =>
+    inTerminal(['bash', SHIM, ...args], env(home, { OPS_CLAUDE_SHIM_DRY: '1', ...extra })).out
+
+  it('a marked session in a tmux terminal gets an account; take any one condition away and it gets the key', () => {
+    const home = workspace()
+    const session = ['--name', 'ops-x-1', '--remote-control', 'ops-x-1', 'do the task']
+    expect(dry(home, session, HAND)).toMatch(/^account=B mode=run /)
+    expect(dry(home, session, HAND)).not.toContain('test-token')
+    // No marker; another value of it; no tmux; started from inside Claude.
+    expect(dry(home, session, { TMUX_PANE: '%7' })).toMatch(/^account=client-key /)
+    expect(dry(home, session, { ...HAND, OPS_HAND_WORK: '0' })).toMatch(/^account=client-key /)
+    expect(dry(home, session, { OPS_HAND_WORK: '1' })).toMatch(/^account=client-key /)
+    expect(dry(home, session, { ...HAND, CLAUDECODE: '1' })).toMatch(/^account=client-key /)
+    // No terminal.
+    expect(
+      run('bash', [SHIM, ...session], env(home, { OPS_CLAUDE_SHIM_DRY: '1', ...HAND }))
+    ).toMatch(/^account=client-key /)
+    // Not a plain session: print mode however it is spelled, a subcommand, a flag nobody listed.
+    for (const args of [
+      ['-p', 'hi'],
+      ['--name', 'x', '--print', 'hi'],
+      ['-cp', 'hi'],
+      ['--print=hi'],
+      ['mcp', 'list'],
+      ['--some-new-flag'],
+    ]) {
+      expect(dry(home, args, HAND), args.join(' ')).toMatch(/^account=client-key /)
+    }
+  })
+
+  it('moves to the next account at a limit, and nothing the session starts can stay on one', () => {
+    const home = workspace()
+    const log = join(home, 'launches')
+    // The fake Claude says what it got, then starts claude -p and a second marked-looking session
+    // the way its Bash tool would (after CLAUDE_ENV_FILE), and as a hook would (its own environment).
+    writeFileSync(
+      join(home, 'fakebin', 'real-claude'),
+      `#!/bin/bash
+echo "tok=\${CLAUDE_CODE_OAUTH_TOKEN:-unset} key=\${ANTHROPIC_API_KEY:-unset} bearer=\${ANTHROPIC_AUTH_TOKEN:-unset} marker=\${OPS_HAND_WORK:-unset} args=$*" >> "${log}"
+[ -n "$NESTED" ] && exit 0
+export NESTED=1
+if [ ! -f "$HOME/once" ]; then
+  touch "$HOME/once"
+  python3 "${ACCOUNTS}" mark B "You've hit your weekly limit · resets Mon 12:00am" >/dev/null
+  : > "$HOME/state/claude-panes/pane-7.restart"
+  exit 143
+fi
+bash "${SHIM}" --name hook
+( . "$CLAUDE_ENV_FILE"; bash "${SHIM}" -p tool; bash "${SHIM}" --name tool )
+`
+    )
+    chmodSync(join(home, 'fakebin', 'real-claude'), 0o755)
+    const r = inTerminal(
+      ['bash', SHIM, '--name', 'ops-x-1', 'do the task'],
+      env(home, {
+        ...HAND,
+        ANTHROPIC_API_KEY: KEY,
+        ANTHROPIC_AUTH_TOKEN: 'test-bearer',
+        OPS_CLAUDE_BIN: join(home, 'fakebin', 'real-claude'),
+      })
+    )
+    expect(r.status).toBe(0)
+    const [first, second, ...nested] = readFileSync(log, 'utf8').trim().split('\n')
+    expect(first).toMatch(/^tok=test-token-b key=unset bearer=unset marker=unset /)
+    expect(second).toMatch(/^tok=test-token-a key=unset bearer=unset marker=unset /)
+    expect(second).toContain(`--resume ${first.match(/--session-id ([0-9a-f-]{36})/)![1]}`)
+    expect(nested).toEqual(
+      ['--name hook', '-p tool', '--name tool'].map(
+        (args) => `tok=unset key=${KEY} bearer=unset marker=unset args=${args}`
+      )
+    )
+  })
+
+  it('with no token, or every account spent, runs on the key and says so once, on screen and in the log', () => {
+    for (const why of [
+      'no plan account token is on it',
+      'every plan account is at its usage limit',
+    ]) {
+      const spent = why.startsWith('every')
+      const home = workspace({ tokens: spent })
+      // A stored order that names the login must not bring it back on a client workspace.
+      writeFileSync(join(home, '.claude-account-order'), 'login B A\n')
+      if (spent) {
+        accounts(home, 'mark', 'A', "You've hit your weekly limit · resets Mon 12:00am")
+        accounts(home, 'mark', 'B', "You've hit your weekly limit · resets Wed 12:00am")
+      }
+      const seen = join(home, 'seen')
+      writeFileSync(
+        join(home, 'fakebin', 'real-claude'),
+        `#!/bin/bash\necho "tok=\${CLAUDE_CODE_OAUTH_TOKEN:-unset} key=$ANTHROPIC_API_KEY" > "${seen}"\n`
+      )
+      chmodSync(join(home, 'fakebin', 'real-claude'), 0o755)
+      const r = inTerminal(
+        ['bash', SHIM, '--name', 'ops-x-1'],
+        env(home, { ...HAND, OPS_CLAUDE_BIN: join(home, 'fakebin', 'real-claude') })
+      )
+      const line = `hand work on this workspace runs on the client's own API key: ${why}`
+      expect(r.out).toBe(`claude (ops shim): ${line}`)
+      expect(readFileSync(join(home, 'logs', 'claude-failover.log'), 'utf8')).toContain(line)
+      expect(readFileSync(seen, 'utf8').trim()).toBe(`tok=unset key=${KEY}`)
+      expect(existsSync(join(home, 'state', 'claude-panes', 'pane-7'))).toBe(false)
+    }
+  })
+
+  it('a workspace that has lost its key still opens hand work on an account, and nothing else', () => {
+    const home = workspace({ key: false })
+    expect(dry(home, ['--name', 'x'], HAND)).toMatch(/^account=B /)
+    const plain = inTerminal(['bash', SHIM, '--name', 'x'], env(home, { TMUX_PANE: '%7' }))
+    expect(plain.status).toBe(3)
+    const bare = workspace({ key: false, tokens: false })
+    const none = inTerminal(['bash', SHIM, '--name', 'x'], env(bare, HAND))
+    expect(none.status).toBe(3)
+    expect(none.out).toContain('cannot start')
+  })
+
+  it('lists its accounts to the limit watcher and none to the work runner', () => {
+    const home = workspace()
+    const list = (how: string) =>
+      run('bash', [SHIM], env(home, { OPS_CLAUDE_LIST_ACCOUNTS: how })).trim()
+    expect(list('hand-work')).toBe('B A')
+    expect(list('1')).toBe('')
+  })
+
+  it('ops-start marks its own session, and not the shell it leaves behind', () => {
+    const home = workspace()
+    for (const d of ['dev/ss-console', 'dev/engagements/.git', '.venvs/tools/bin', 'inbox']) {
+      mkdirSync(join(home, d), { recursive: true })
+    }
+    const log = join(home, 'launches')
+    const script = (path: string, body: string) => {
+      writeFileSync(path, `#!/bin/bash\n${body}\n`)
+      chmodSync(path, 0o755)
+    }
+    script(join(home, 'fakebin', 'gh'), 'exit 0')
+    script(join(home, 'fakebin', 'git'), 'exit 0')
+    script(join(home, '.venvs/tools/bin/python'), 'exit 0')
+    script(join(home, 'shim'), `echo "claude marker=\${OPS_HAND_WORK:-unset} $2" >> "${log}"`)
+    writeFileSync(
+      join(home, '.bash_profile'),
+      `echo "shell marker=\${OPS_HAND_WORK:-unset}" >> "${log}"\n`
+    )
+    const e = env(home, { OPS_CLAUDE_SHIM: join(home, 'shim') })
+    run('bash', [join(BIN, 'ops-start')], e) // a plain attach
+    writeFileSync(join(home, 'inbox', 'pending-20261213T000000-42.md'), 'a task\n')
+    run('bash', [join(BIN, 'ops-start')], e) // a task
+    expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
+      expect.stringMatching(/^claude marker=1 ops-/),
+      'shell marker=unset',
+      expect.stringMatching(/^claude marker=1 ops-.*-42$/),
+      'shell marker=unset',
+    ])
+  })
+
+  it('the selftest proves each kind of launch, and fails when hand work reaches no account', () => {
+    const selftest = (home: string) =>
+      spawnSync('bash', [SELFTEST, '--claude'], {
+        env: env(home, { OPS_SELFTEST_BIN: BIN }),
+        encoding: 'utf8',
+      })
+    const good = selftest(workspace())
+    expect(good.stdout.trim().split('\n')).toEqual([
+      "PASS claude runs on the client's own key (API billing), no account token",
+      "PASS claude -p runs on the client's key, hand-work marker or not",
+      "PASS a claude started from inside a hand-work session runs on the client's key",
+      'PASS a hand-work session runs on plan account B',
+      'PASS the plan account tokens are readable by ops alone',
+    ])
+    expect(good.status).toBe(0)
+    const none = selftest(workspace({ tokens: false }))
+    expect(none.status).toBe(1)
+    expect(none.stdout).toContain('FAIL a hand-work session does not reach a plan account')
+    const open = workspace()
+    chmodSync(join(open, '.claude-oauth'), 0o644)
+    expect(selftest(open).stdout).toContain('is readable beyond ops')
+  })
+
+  it('the entrypoint writes the tokens for the shim alone, and removes the file when there are none', () => {
+    const home = makeHome()
+    const entry = readFileSync(join(BIN, '..', 'entrypoint.sh'), 'utf8')
+    const block = entry.slice(
+      entry.indexOf('oauth_vars=$('),
+      entry.indexOf("# The ops user's crontab is kept on the volume")
+    )
+    const boot = (extra: Record<string, string>) =>
+      run('bash', ['-c', `set -euo pipefail; chown() { :; }; ${block}`], {
+        ...baseEnv(home, extra),
+        HOME_DIR: home,
+        OPS_WORKSPACE: 'some-client',
+        OPS_TOOL_ANTHROPIC_API_KEY: KEY,
+      })
+    const file = join(home, '.claude-oauth')
+    boot({ CLAUDE_OAUTH_TOKEN_A: 'test-tok\nen-a', CLAUDE_OAUTH_TOKEN_Q: 'test-token-q' })
+    expect(readFileSync(file, 'utf8')).toBe(
+      'export CLAUDE_OAUTH_TOKEN_A=test-token-a\nexport CLAUDE_OAUTH_TOKEN_Q=test-token-q\n'
+    )
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    boot({})
+    expect(existsSync(file)).toBe(false)
+  })
+
+  it('ops-workspace accounts stages the tokens and writes the live file, printing names only', () => {
+    const home = makeHome()
+    const got = join(home, 'got')
+    writeFileSync(
+      join(home, 'fakebin', 'fly'),
+      `#!/bin/bash
+case "$*" in
+  "secrets import"*) sed 's/^/import /' >> "${got}" ;;
+  *LIST_ACCOUNTS=hand-work*) echo "B A" ;;
+  "ssh console"*) sed 's/^/live /' >> "${got}" ;;
+esac
+echo "argv $*" >> "${got}"
+`
+    )
+    chmodSync(join(home, 'fakebin', 'fly'), 0o755)
+    const reg = join(home, 'workspaces.json')
+    writeFileSync(
+      reg,
+      JSON.stringify({ workspaces: { 'some-client': { app: 'ops-x', seat_app: 'seat-x' } } })
+    )
+    const out = run(
+      'bash',
+      [join(BIN, 'ops-workspace'), 'accounts', 'some-client'],
+      baseEnv(home, {
+        OPS_WORKSPACES_JSON: reg,
+        OPS_WS_IN_VAULT: '1',
+        ANTHROPIC_API_KEY__SOME_CLIENT: KEY,
+        CRANE_CONTEXT_KEY: 'test-crane',
+        CLAUDE_OAUTH_TOKEN_A: 'test-token-a',
+        CLAUDE_OAUTH_TOKEN_B: 'test-tok\nen-b',
+      })
+    )
+    expect(out).toContain('accounts in order: B A')
+    expect(out).not.toContain('test-')
+    const lines = readFileSync(got, 'utf8').trim().split('\n')
+    expect(lines).toContain('import CLAUDE_OAUTH_TOKEN_B=test-token-b')
+    expect(lines).toContain('live export CLAUDE_OAUTH_TOKEN_B=test-token-b')
+    expect(lines.filter((l) => l.startsWith('argv')).join('\n')).not.toContain('test-')
   })
 })
 

@@ -116,6 +116,17 @@ def diffs(a: Any, b: Any, path: str = "") -> list[str]:
     return [] if a == b else [path or "<root>"]
 
 
+def removed(family: str) -> set[str]:
+    """Names ``family``'s allowed list holds only to name a golden a change
+    removed: the entry is exactly ``<file>``. The integrity job regenerates the
+    removed golden from the merge-base tree, so the removal must be named; the
+    name has no cell or case any more, so a completeness test leaves it out
+    (and checks the golden is gone). Read from the file, every entry: a merged
+    removal's entry stays until a later change clears it."""
+    raw = json.loads((GOLDENS / family / "allowed-changes.json").read_text(encoding="utf-8"))
+    return {k for k, v in raw.items() if k != "_why" and v == ["<file>"]}
+
+
 def reviewed_allowed(family: str) -> dict[str, list[str]]:
     """``family``'s entries this change added, every key kept."""
     return reviewed(GOLDENS / family)

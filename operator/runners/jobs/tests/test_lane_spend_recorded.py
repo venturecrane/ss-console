@@ -76,14 +76,6 @@ def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int
     return lane, lambda: _tuple_cents(client)
 
 
-def _casefile(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
-    import test_casefile_lane as t
-
-    lane, client = t._lane(tmp_path)
-    t._submit(lane, client)
-    return lane, lambda: _tuple_cents(client)
-
-
 def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Callable[[], int | None]]:
     import test_negotiation_lane as t
 
@@ -112,22 +104,10 @@ LANES = {
     "demand": _demand,
     "drafting": _drafting,
     "litigation": _litigation,
-    "casefile": _casefile,
     "negotiation": _negotiation,
     "records": _records,
     "medchron": _medchron,
 }
-
-
-@pytest.mark.parametrize("lane_name", sorted(LANES))
-@pytest.mark.parametrize("ending", ["crashed", "killed"])
-def test_a_job_that_ends_without_a_verdict_records_its_priced_usage(tmp_path, monkeypatch, lane_name, ending):
-    """MUTATION: record the verdict's figure alone and every lane reads 0 here."""
-    lane, cents = LANES[lane_name](tmp_path, monkeypatch)
-    rel = LEDGER_REL.get(lane_name, "data/usage-ledger.jsonl")
-    _script(lane, WRITE_ROW % (rel, repr(ROW)) + (CRASHED if ending == "crashed" else KILLED))
-    lane.tick()
-    assert cents() == 500
 
 
 @pytest.mark.parametrize("lane_name", sorted(LANES))

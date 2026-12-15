@@ -29,7 +29,6 @@ def tables_of(name: str) -> tuple[str, ...]:
 
 def open_today(name: str, db: Path, queue: Path) -> Any:
     """Today's ledger class of the lane, opened on ``db`` (its ``ensure_schema`` runs)."""
-    from workspace_broker.casefile_store import CasefileLedger
     from workspace_broker.demand_ledger import DemandLedger
     from workspace_broker.drafting_ledger import DraftingLedger
     from workspace_broker.library_setup_ledger import SetupLedger
@@ -45,7 +44,6 @@ def open_today(name: str, db: Path, queue: Path) -> Any:
         "drafting": DraftingLedger,
         "library_setup": SetupLedger,
         "litigation": LitigationLedger,
-        "casefile": CasefileLedger,
         "negotiation": NegotiationLedger,
         "records": RecordsLedger,
     }
@@ -253,7 +251,6 @@ def month(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
 
 def _verb_names(name: str) -> list[str]:
     from workspace_broker import (
-        casefile_verbs,
         demand_verbs,
         drafting_verbs,
         library_setup_verbs,
@@ -270,7 +267,6 @@ def _verb_names(name: str) -> list[str]:
         "drafting": drafting_verbs.VERBS,
         "library_setup": library_setup_verbs.VERBS,
         "litigation": litigation_verbs.VERBS,
-        "casefile": casefile_verbs.VERBS,
         "negotiation": negotiation_verbs.VERBS,
         "records": records_verbs.VERBS,
         "note": note_verbs.VERBS,

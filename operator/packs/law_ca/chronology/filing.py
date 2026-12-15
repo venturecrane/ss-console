@@ -1,10 +1,15 @@
 """The ``file`` step: the chronology written, the review notes and billing worksheet made, each filed once.
 
-A new chronology's rows go into the writer's document (update.render_new). An update's go into the
-chronology as it stands on the matter now, read at this step, so the firm's own edits since the delivery
-are kept and a document changed while the job ran is inserted into, never overwritten; a row it had that
-would change refuses the filing (``chronology_rows_changed``). The chronology is filed as a new version
-of the firm's file on an update (``revises``); the review notes are filed as the attorney's notes.
+Before anything is filed, code holds a chronology whose exhibits are missing or do not agree with it
+(``exhibits_missing``, exhibits.missing): no exhibit made for its rows; a title without its date span (one date, or two); a
+citation not written ``(Exhibit N - p. X)``, or naming an exhibit or page no exhibit filed with it holds; an
+Exhibit List not exactly the filed exhibits' titles, or listing one never cited (2026-12-10: chronologies
+reached the firm with no exhibits at all).
+
+The chronology is the one the ``compose`` step wrote in the firm's short form and code checked (compose.py):
+on an update, into the chronology as it stood on the matter when that step read it, every row it had proven
+unchanged. It is filed as a new version of the firm's file on an update (``revises``); the review notes are
+filed as the attorney's notes.
 
 The result is what the seat's recorder reads: ``covered`` (the files read, each whose every page is in a
 settled batch), ``read`` (the pages read of each), ``pages_read`` (their total: the pages debited) and
@@ -14,11 +19,15 @@ that is billed).
 
 from __future__ import annotations
 
-from pathlib import Path
+import html
+import io
+import re
+import zipfile
 from typing import Any
 
-from packs.law_ca.chronology import pages, paper, update, values
-from packs.law_ca.chronology.table import TableError
+from packs.law_ca.chronology import compose_check as CC
+from packs.law_ca.chronology import compose, exhibits, finish, pages, paper, table, values, visit_steps
+from packs.law_ca.chronology import provider_groups as PG
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -42,9 +51,8 @@ def _label(cells: list[str], spec: dict[str, Any]) -> str:
 
 def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
     """Everything the review notes list, in code's values; paper.py puts the kind's sentences to them."""
-    held, written = ctx.result_of("whose"), ctx.result_of("write")
-    cited, checked, made = ctx.result_of("cite"), ctx.result_of("check"), ctx.result_of("exhibits")
-    by_id = {e["id"]: e for e in held["entries"]}
+    held, written = ctx.result_of("whose"), finish.written(ctx)
+    cited, made = ctx.result_of("cite"), ctx.result_of("exhibits")
     unconfirmed = [
         {**_where(c), "field": c["field"], "written": _shown(c["field"], c["written"])}
         | ({"matched": c["matched"]} if c.get("matched") else {})
@@ -57,18 +65,8 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         for b in cited["billing"]
         if b["unconfirmed"]
     ]
-    refused = []
-    for r in held["refused"]:
-        a, b = by_id.get(r["a"]), by_id.get(r["b"])
-        if a and b:
-            dates = {"date_a": values.us_date(a["date"]), "date_b": values.us_date(b["date"])}
-            refused.append({"code": r["code"], **dates, "provider_a": a["provider"], "provider_b": b["provider"]})
-    rows = written["rows"]
-    checker = [
-        {"code": f["code"], "row": _label(rows[f["row"] - 1]["cells"], written) if f["row"] else ""}
-        for f in checked["findings"]
-    ]
     return {
+        "bar": [written["bar"]],
         "unconfirmed": unconfirmed,
         "from_image": [
             {"row": _label(r["cells"], written), "source": r["cells"][written["source_column"]]}
@@ -76,22 +74,24 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
             if r["from_image"]
         ],
         "left_out": [{**_where(f), "code": f["code"]} for f in held["left_out"]]
-        + [{**_where(u), "code": "unrenderable"} for u in ctx.result_of("pages").get("unshown") or []],
+        + [{**_where(u), "code": "unrenderable"} for u in ctx.result_of("pages").get("unshown") or []]
+        + visit_steps.left_out(ctx),
         "unnamed_files": [{"file": f} for f in held["unnamed_files"]],
         "unreported_kept": held["unreported_kept"],
         "co_clients": [
             {"name": name, "pages": sum(len(f["pages"]) for f in files)}
             for name, files in held["co_client_pages"].items()
         ],
-        "refused_merges": refused,
-        "not_written": [{"date": values.us_date(m["date"]), "provider": m["provider"]} for m in cited["not_written"]],
-        "checker": checker,
+        "not_written": [_visit(m, words) for m in cited["not_written"]],
+        "empty_reads": [_visit(m, words) for m in visit_steps.empty_reads(ctx)],
         "unshown": _unshown(ctx),
         "exhibits_too_large": made["too_large"],
         "set_aside": ctx.result_of("pages")["set_aside"],
         "not_read": ctx.result_of("pages")["not_read"],
         "words": ctx.result_of("pages")["words"],
         "duplicates": _duplicates(ctx.result_of("pages")),
+        # The level the exhibits were grouped at, counted from the firm's own exhibit lists (provider_groups.py).
+        "grouping": [ctx.result_of("group")["level"]] if ctx.result_of("group").get("level") else [],
     }
 
 
@@ -106,6 +106,11 @@ def _unshown(ctx: Ctx) -> list[dict[str, Any]]:
     return out
 
 
+def _visit(m: dict[str, Any], words: dict[str, str]) -> dict[str, str]:
+    """A visit as a notes line names it: its date as written ('' when it has none) and its provider."""
+    return {"date": values.us_date(m["date"]) if m["date"] else "", "provider": m["provider"] or words["no_facility"]}
+
+
 def _duplicates(planned: dict[str, Any]) -> list[dict[str, Any]]:
     """The duplicates of a file this job read, each with the kept file's name."""
     names = {f["file_id"]: f["file"] for f in planned["files"] if f.get("file_id")}
@@ -113,15 +118,12 @@ def _duplicates(planned: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _chronology(ctx: Ctx, words: dict[str, str]) -> tuple[bytes, str, str | None]:
-    """The chronology's bytes, its name, and the delivered file it is a new version of (None when new)."""
-    written, rows = ctx.result_of("write"), ctx.result_of("cite")["rows"]
-    columns = written["columns"]
+    """The chronology's bytes as composed in the firm's short form and checked by code (compose.py), its name,
+    and the delivered file it is a new version of (None when new)."""
+    data = ctx.kept(ctx.result_of("compose")["document"])
     if ctx.inputs().get("revise") is not True:
-        name = words["chronology_file"].format(client=ctx.inputs()["client_name"])
-        return update.render_new(ctx.kept(written["document"]), columns, rows), name, None
-    folder = Path(str(ctx.read("delivered", {"matter": ctx.inputs()["matter"]})["path"]))
-    name = str(written["revises"])
-    data = update.insert((folder / name).read_bytes(), columns, written["date_column"], rows)
+        return data, words["chronology_file"].format(client=ctx.inputs()["client_name"]), None
+    name = str(finish.written(ctx)["revises"])
     return data, name, name
 
 
@@ -155,26 +157,76 @@ def _email(f: dict[str, Any]) -> dict[str, Any]:
 
 
 def _usage(ctx: Ctx) -> int:
-    return sum(int(ctx.result_of(s).get("usage_micros") or 0) for s in ("read", "write", "check", "cite"))
+    steps = ("read", "labels", "facts", "write", "revise", "check", "measure", "cite", "compose")
+    return sum(int(ctx.result_of(s).get("usage_micros") or 0) for s in steps)
+
+
+#: The stop of a chronology whose citations its exhibits do not hold (exhibits.missing).
+EXHIBITS_MISSING = "exhibits_missing"
+
+
+def _exhibits_held(ctx: Ctx, data: bytes, revising: bool) -> list[str]:
+    """What keeps the chronology from being filed with its exhibits (exhibits.missing): [] when its citations,
+    its Exhibit List and the exhibits filed with it agree. On an update, the numbers the delivered chronology's
+    own Exhibit List names were filed before and stand as the firm has them."""
+    made = ctx.result_of("exhibits")["exhibits"]
+    delivered: set[int] = set()
+    if revising:
+        delivered = {n for n, _ in CC.listed_exhibits(compose.delivered_now(ctx, finish.written(ctx)) or b"")}
+    text = table.text_of(table.read_xml(data))
+    listed = CC.listed_exhibits(data)
+    return exhibits.missing(text, listed, made, delivered, rows=len(ctx.result_of("cite")["rows"]))
+
+
+_TAG = re.compile(r"<[^>]+>")
+_BREAK = re.compile(r"</w:p>|</w:tc>|<w:tab/>|<w:br/>|</si>|</c>")
+
+
+def _doc_text(doc: bytes) -> str:
+    """Every word of a written Word or Excel file, from every part (body, headers, footers, notes, cells)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(doc)) as z:
+            parts = [z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith(".xml")]
+    except zipfile.BadZipFile:
+        return doc.decode("utf-8", "replace")
+    return " ".join(html.unescape(_TAG.sub("", _BREAK.sub(" ", x))) for x in parts)
+
+
+def unsafe_in(ctx: Ctx, docs: list[bytes], names: list[str]) -> int:
+    """How many of the job's flagged strings (each name the group step flagged: the client's name in a provider
+    name, a form's title) appear anywhere the firm reads: the chronology's every part (titles, exhibit list,
+    prose), the review notes, the worksheet, the exhibits' file names. The client's own name alone is expected in
+    a chronology (its title, its records); a flagged name is never (202924: a form title holding the client's
+    name was replaced as a title, and its text could still have reached the prose)."""
+    flagged = [" ".join(f.split()).casefold() for f in ctx.result_of("group").get("flagged") or [] if f.strip()]
+    if not flagged:
+        return 0
+    seen = " \n ".join(" ".join(t.split()).casefold() for t in [*map(_doc_text, docs), *names])
+    return sum(1 for f in flagged if f in seen)
 
 
 def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     revising = ctx.inputs().get("revise") is True
     matter = str(ctx.inputs()["matter"])
-    try:
-        data, name, revises = _chronology(ctx, words)
-    except update.Unchanged as exc:
-        return NeedHelp("chronology_rows_changed", tried=str(exc))
-    except (TableError, OSError) as exc:
-        return NeedHelp("chronology_unreadable", tried=str(exc)[:300])
+    data, name, revises = _chronology(ctx, words)
+    held = _exhibits_held(ctx, data, revising)
+    if held:
+        # Nothing is filed: a chronology whose exhibits are missing is not one the firm can use (2026-12-10).
+        return NeedHelp(EXHIBITS_MISSING, tried="; ".join(held)[:900])
     suffix = "_update" if revising else ""
-    documents = [{**dict(ctx.keep(name, data)), **({"revises": revises} if revises else {})}]
-    notes = dict(ctx.keep(words[f"notes_file{suffix}"], paper.review_notes(words, _found(ctx, words))))
-    documents.append({**notes, "role": "attorney_notes"})
+    notes_doc = paper.review_notes(words, _found(ctx, words))
     billing = ctx.result_of("cite")["billing"]
-    if billing or not revising:
-        documents.append(dict(ctx.keep(words[f"worksheet_file{suffix}"], paper.worksheet(words, billing))))
+    sheet = paper.worksheet(words, billing) if billing or not revising else None
     exhibit_list = ctx.result_of("exhibits")["exhibits"]
+    found = unsafe_in(ctx, [data, notes_doc, *([sheet] if sheet else [])], [x["name"] for x in exhibit_list])
+    if found:
+        # Nothing is filed: a flagged string (a form's title holding the client's name) is in what the firm reads.
+        return NeedHelp(PG.UNSAFE, tried=f"{found} flagged names appear in the chronology, its notes or exhibits")
+    documents = [{**dict(ctx.keep(name, data)), **({"revises": revises} if revises else {})}]
+    notes = dict(ctx.keep(words[f"notes_file{suffix}"], notes_doc))
+    documents.append({**notes, "role": "attorney_notes"})
+    if sheet is not None:
+        documents.append(dict(ctx.keep(words[f"worksheet_file{suffix}"], sheet)))
     documents += [{k: x[k] for k in ("name", "sha256", "size")} for x in exhibit_list]
     for i, doc in enumerate(documents):
         payload = {"name": doc["name"], "sha256": doc["sha256"], "size": doc["size"], "matter": matter}
@@ -197,6 +249,15 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
             "pages_read_by_verdict": ctx.result_of("whose")["by_verdict"],
             "co_client_pages": ctx.result_of("whose")["co_client_pages"],
             "usage_micros": _usage(ctx),
-            "exhibits": [{"name": x["name"], "file": x["file"], "pages": x["pages"]} for x in exhibit_list],
+            "exhibits": [
+                {"name": x["name"], "file": x["file"], "files": x.get("files") or [x["file"]], "pages": x["pages"]}
+                for x in exhibit_list
+            ],
+            # Provider names merged as one provider, each with its rule and evidence (provider_merge.py).
+            "provider_merges": ctx.result_of("group").get("code_merges") or [],
+            "provider_groups": ctx.result_of("group").get("groups") or [],
+            "provider_level": ctx.result_of("group").get("level"),
+            # The bar the chronology met before it was filed (measure.py): the delivery record carries it.
+            "bar": finish.written(ctx)["bar"],
         }
     )

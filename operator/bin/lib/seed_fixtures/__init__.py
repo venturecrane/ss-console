@@ -16,7 +16,7 @@ marker so nothing here can be mistaken for a real client record.
 THE MEDICAL RECORDS ARE NOT HERE. Each matter's records are a generated PDF
 set built from a committed case spec (``Fixture.spec``, under
 ``operator/customers/pilot-smokeball/seed/records/``) by
-``python -m jobs.medchron.sample``; the PDFs are build output, never committed.
+``python -m jobs.medchron.sample`` (removed 2026-12-12 with the old chronology run); the PDFs were build output, never committed.
 These modules keep the documents a firm writes or receives around the records
 (incident report, wage letter, claim correspondence, billing summary).
 ``record_names`` reads the spec, so the uploader can refuse a records folder

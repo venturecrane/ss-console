@@ -72,6 +72,24 @@ exhibits, the covered set, the pages read, the pages, the documents and the
 cost. A live run given `--confirm <digest>` refuses a record that differs from
 the dry run's. By hand it is optional; the work runner must give it.
 
+## Files added by hand to a chronology already delivered
+
+When a delivered chronology lacked files (on 2026-12-10, its exhibits) and SMD
+filed them by hand, record them as an addition to that delivery, not as a new
+one. The record is a JSON object: `files` (each file as read back from the
+matter: `file_id`, `name`, `bytes`, `sha256`), `exhibits` (the ids among them
+that are exhibits) and, optionally, `folder_id` (it must be the delivery's own):
+
+    python -m jobs.medchron.deliver_by_smd <job_id> addition.json --addition --by <you> --dry-run
+    python -m jobs.medchron.deliver_by_smd <job_id> addition.json --addition --by <you> --confirm <digest>
+
+Only a delivered job takes one. The delivery's original record stays whole; the
+files are added under its `additions`, with a `MEDCHRON_DELIVERY_ADDED` audit
+row and a delivery proof row for them. Nothing else moves: no state, pages,
+cost, coverage or wake, and no email. The confirm digest is required. The same
+addition recorded again changes nothing; one naming a file the delivery already
+holds is refused.
+
 ## The work runner's delivery (from the firm's workspace)
 
 A chronology the Operator finishes on the rebuilt job runner is recorded by the
@@ -124,6 +142,13 @@ NAME`: the approval file and the billable approval row the old route writes,
 approved by SMD: ...`), no daemon woken and no queue marker. `decline <job_id>
 --by NAME` ends it `failed` (run code `allowance_declined`), nothing to the
   firm. `approved` prints the pages approved, as an integer.
+- **Approve-standing** (`approve-standing <job_id> <need> <pages> <left>`), on a
+  seat whose customer.yaml sets `limits.mode: proceed` only (refused
+  elsewhere): the same approval file and billable row as
+  `approve`, for the job's pages past the allowance in all, attributed to
+  `standing setting limits.mode: proceed`, never a person.
+  The wait is recorded first and left at once (the broker admits an approval
+  only from it). Already so when the approvals on file cover the pages.
 - **Take at every sitting.** A take of a job in the allowance wait puts it back
   running (exit 0): a new cycle or a raised allowance may have freed it. The
   recorder still refuses a delivery whose pages exceed the cycle's pages left
@@ -175,14 +200,19 @@ What differs from SMD's hand delivery:
   The row's `pages` is the total of `read` (a `pages` given must agree), and
   `documents`, when absent, is the number of files read. The row's pages are
   what move the firm's cycle allowance: they count against the cycle the job
-  was created in once the row carries cents, and one piece of work counts once
+  was created in: every delivery this records carries `pages_debit`, so its pages count at any cents (a
+  row recorded before 2026-12-07 counts by its cents, as it always did), and one piece of work counts once
   (`medchron_ledger._DEBITS_SQL`). An update lists only the files it read; one
   an earlier delivery on the matter already covers is refused, because its
   pages would be debited twice.
-- **Cost.** `cents` is the run's own recorded cost, written once as the row's
+- **Cost.** `cents` is the run's own metered cost, written once as the row's
   cost (set, never added), and counted against the firm's month budget. A job
-  that already carries a cost from the seat's own run is refused, and so is a
-  record with pages read and no cost (its pages would never debit the cycle).
+  that already carries a cost from the seat's own run is refused. The
+  workspace's agent runs on SMD's Claude subscription, so its cost is 0 and the
+  month budget is untouched; its pages debit the cycle all the same. The record's
+  `metered` says how the agent ran (true, the default, on the firm's key; false
+  on the subscription) and is kept on the delivery; a metered record with pages
+  read at 0 cents is still refused, because its cost went unreported.
 - **Once.** `--confirm` is required, and the digest is of the record, not of the
   row's state. If the answer to the confirm is lost and the same confirm is
   sent again, a delivery cut short is finished (the proof row and the daemon

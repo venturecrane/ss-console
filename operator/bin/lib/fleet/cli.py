@@ -34,6 +34,10 @@
   fleet latest-image                                  print the newest completed release image
   fleet seat-image SLUG                               print the image SLUG's Machine runs now;
                                                       exit 1 = no Machine yet (a new seat)
+  fleet build-epoch SLUG                              may THIS checkout be built onto SLUG
+                                                      (provision-customer.sh --build)? exit 0 yes
+                                                      or no Machine yet, 4 its volume epoch is lower
+                                                      than the image SLUG runs, 3 could not tell
   fleet with-seat-lease SLUG -- CMD ...               run CMD holding SLUG's seat lease
                                                       (exit = CMD's; 4 if another holder deploys SLUG)
 
@@ -53,16 +57,15 @@ from __future__ import annotations
 
 import argparse
 import json
-import signal
 import subprocess
 import sys
-import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from . import align_switch, ids, owner, status
+from . import align_switch, ids, owner, signals, status
+from .signals import Terminated, install_signal_exits  # noqa: F401 - re-exported: callers and tests use cli.<name>
 from .artifact_tick import (  # noqa: F401 - re-exported: callers and tests use cli.<name>
     IN_FLIGHT_MAX,
     MAIN_REF,
@@ -101,6 +104,7 @@ from .selftest_plant import SelftestPlant
 from .skills import SkillsRollout
 from .smoke import FleetSideChecks, SmokeRunner
 from .tick import TICK_WAITING, Ticker
+from .volume_epoch import cmd_build_epoch
 from .waves import Lease, SeatLease, Waves, holder_id
 
 REPO = Path(__file__).resolve().parents[4]
@@ -117,7 +121,7 @@ class Ctx:
     store: FleetStore
     r2: R2
     fly: Fly
-    sleep: Callable[[float], None] = time.sleep
+    sleep: Callable[[float], None] = signals.pause
     clock: Callable[[], float] = time.time
     log: Callable[[str], None] = log
     ledger: VerifyLedger | None = None
@@ -219,17 +223,14 @@ def _add_seat_parsers(sub: Any) -> None:
     h.add_argument("slug")
     h.add_argument("--reason", required=True)
     h.add_argument("--until", required=True, help="the condition that ends the hold, in words (recorded with it)")
-    u = sub.add_parser("unhold")
-    u.add_argument("slug")
     bz = sub.add_parser("busy")
     bz.add_argument("slug")
     bz.add_argument("--wait", action="store_true")
     bz.add_argument("--max-wait", type=float, default=1800.0)
-    uq = sub.add_parser("unquiesce")
-    uq.add_argument("slug")
     sub.add_parser("latest-image")
-    si = sub.add_parser("seat-image", help="the image a seat's Machine runs now")
-    si.add_argument("slug")
+    for name, what in (("unhold", None), ("unquiesce", None), ("seat-image", "the image a seat's Machine runs now"),
+                       ("build-epoch", "refuse a --build of a lower volume epoch than the seat runs")):  # fmt: skip
+        sub.add_parser(name, help=what).add_argument("slug")
 
 
 def _add_ci_parsers(sub: Any) -> None:
@@ -647,6 +648,7 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
     "selftest": cmd_selftest,
     "unquiesce": cmd_unquiesce,
     "seat-image": cmd_seat_image,
+    "build-epoch": cmd_build_epoch,
     "with-seat-lease": cmd_with_seat_lease,
     "bundle-base": cmd_bundle_base,
     "bundle-record": cmd_bundle_record,
@@ -658,30 +660,6 @@ COMMANDS: dict[str, Callable[[Ctx, argparse.Namespace], int]] = {
 
 def dispatch(ctx: Ctx, a: argparse.Namespace) -> int:
     return COMMANDS[a.cmd](ctx, a)
-
-
-class Terminated(SystemExit):
-    """A termination signal, raised where the main thread is so leases unwind."""
-
-
-def _exit_on_signal(signum: int, _frame: object) -> None:
-    raise Terminated(128 + signum)
-
-
-def install_signal_exits() -> None:
-    """Turn SIGTERM/SIGHUP into an exception so every ``with`` lease is released.
-
-    Python's default SIGTERM kills the process where it stands: no ``__exit__``
-    runs, and a seat or fleet lease stays in D1 for its full 2 h TTL. On
-    2026-10-30 a cancelled release-tick run died that way holding A&P's seat
-    lease, and every tick for the next two hours recorded A&P waiting_idle and
-    shipped nothing to any seat behind it. SIGINT already raises
-    KeyboardInterrupt, which unwinds the same way.
-    """
-    if threading.current_thread() is not threading.main_thread():
-        return
-    for sig in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(sig, _exit_on_signal)
 
 
 def main(argv: list[str] | None = None, ctx: Ctx | None = None) -> int:

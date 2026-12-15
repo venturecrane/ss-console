@@ -211,3 +211,56 @@ def test_an_example_names_no_set_type_and_a_paper_the_operator_wrote_is_refused(
     buf = io.BytesIO()
     d.save(buf)
     assert ST.chronology_made(buf.getvalue(), IDENTITY)[1]["code"] == "operator_authored"
+
+
+def _short_form_chronology(*, numbered: bool, styled: bool) -> bytes:
+    """A delivered short-form chronology: the six section headings (bold or heading-styled,
+    numbered or not), each with the case's lines and tables under it."""
+    d = docx.Document()
+    d.add_paragraph("Medical Chronology - Rowan Examplar", style="Title")
+    widths = {"Treatment Timeline": 4, "Past Treatment History": 3, "Diagnostic Highlights": 3, "Medical Summary": 2}
+    for n, heading in enumerate(CM.SHORT_FORM_SECTIONS, 1):
+        text = f"{n}.  {heading}" if numbered else heading
+        if styled:
+            d.add_paragraph(text, style="Heading 1")
+        else:
+            d.add_paragraph().add_run(text).bold = True
+        d.add_paragraph("Rowan Examplar was seen at Northside on March 3, 2025 for lumbar strain.")
+        cols = widths.get(heading)
+        if cols:
+            t = d.add_table(rows=1, cols=cols)
+            t.style = "Table Grid"
+            for cell, label in zip(
+                t.rows[0].cells, ["Date of Service", "Provider / Facility", "Summary", "Bates Page"]
+            ):
+                cell.text = label
+            for cell, value in zip(t.add_row().cells, ["03/04/2025", "Widgetco Imaging", "MRI EXM-000123", "14"]):
+                cell.text = value
+    buf = io.BytesIO()
+    d.save(buf)
+    return buf.getvalue()
+
+
+def test_the_maker_copies_the_short_form_section_headings_the_pack_checks():
+    from packs.law_ca.chronology import short_form
+
+    assert CM.SHORT_FORM_SECTIONS == tuple(h for h, _ in short_form.SECTIONS)
+    assert all(CM.section_key(h) == short_form._key(h) for h in (*CM.SHORT_FORM_SECTIONS, "1.  Exhibit List"))
+
+
+@pytest.mark.parametrize("numbered", [False, True])
+@pytest.mark.parametrize("styled", [False, True])
+def test_a_short_form_chronology_becomes_a_base_the_short_form_check_passes(numbered, styled):
+    from packs.law_ca.chronology import short_form
+
+    made = CM.make_chronology_base(_short_form_chronology(numbered=numbered, styled=styled), IDENTITY)
+    assert short_form.problems(made.data) == []
+    text = _all_text(made.data)
+    for word in CASE_WORDS:
+        assert word not in text, word
+    # Each heading is kept as the firm printed it, its number included.
+    kept = [f"{n}.  {h}" if numbered else h for n, h in enumerate(CM.SHORT_FORM_SECTIONS, 1)]
+    keys = {CM.section_key(h) for h in kept}
+    assert [line for line in _body_lines(made.data) if CM.section_key(line) in keys] == kept
+    checked = _blank_form().check(made.data, made.fixed_strings)
+    assert checked.ok, checked.problems

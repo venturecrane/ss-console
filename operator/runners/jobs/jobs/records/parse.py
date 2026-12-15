@@ -31,7 +31,8 @@ from .. import seat_layout
 
 #: 2: one item per record the sender wrote, ``hints.dates``, the fragment merge.
 #: 3 (2026-11-24): ``every`` per record (a named file is decided in code, ``rank.names_whole``).
-PARSE_VERSION = 3
+#: 4 (2026-12-09): ``for_another_person`` never covers the matter's own litigation papers.
+PARSE_VERSION = 4
 MAX_ITEMS = 20
 MAX_TOKENS = 4000
 STATE_ENV = "JOBS_RECORDS_STATE_DIR"
@@ -49,8 +50,13 @@ INSTRUCTION = (
     "`hints` holds only what those words state: every date of service they give, in the order written "
     "(`dates`, a list, empty when none), a provider or facility (`provider`), a page range (`pages`), "
     "each empty when the words do not state it; "
-    "`for_another_person` is true only when the words ask for a record about someone other than the "
-    "matter's own client (a relative, a different patient, another party). "
+    "`for_another_person` is true only when the words ask for a record ABOUT a person other than the "
+    "matter's own client: that person's own medical, billing, employment or personal records (a "
+    "relative's, a different patient's, a defendant driver's medical records). It is false for the "
+    "matter's own litigation papers, even when they were served on, answered by, produced by or are "
+    "about another party in the case: discovery requests and responses, documents produced, pleadings, "
+    "correspondence, deposition transcripts, and subpoenaed records already in the file (unless those "
+    "are a person's own medical, billing, employment or personal records). "
     "`every` is true when the words ask for every document of a kind, not one "
     '("every parent statement", "all the emails from the adjuster"); never for the parts of one document '
     '("the declaration with all exhibits", "all pages of the police report"). '
@@ -143,12 +149,44 @@ def check(raw: Any, request_text: str) -> list[dict[str, Any]]:
                     "provider": _clip(hints.get("provider")),
                     "pages": _clip(hints.get("pages")),
                 },
-                "for_another_person": bool(item.get("for_another_person")),
+                "for_another_person": bool(item.get("for_another_person")) and not litigation_papers(asked),
                 # The model's flag, or the sender's own words (``_asks_every``).
                 "every": bool(item.get("every")) or _asks_every(asked),
             }
         )
     return merge_fragments(out, request_text)
+
+
+#: The matter's own litigation papers, in the sender's words: discovery served,
+#: answered or produced, pleadings, correspondence, depositions, subpoenas. Papers
+#: exchanged with or about another party in the client's own case are this
+#: matter's file, never another person's records (2026-12-09: a request for the
+#: discovery served on a defendant company, its responses and its production
+#: held ``for_another_person``).
+_LITIGATION = frozenset(
+    """rfp rfps rfpd rfpds rfa rfas rog rogs srog srogs frog frogs interrogatory interrogatories
+    discovery request requests response responses responsive objections produced production productions
+    deposition depositions depo depos transcript transcripts pleading pleadings complaint cross-complaint
+    motion motions subpoena subpoenas subpoenaed correspondence disclosure disclosures""".split()
+)
+#: A person's own records: the hold's whole purpose. A request naming one of
+#: these kinds stays with the model's answer, even when it also names a
+#: litigation paper ("the defendant driver's medical records produced by subpoena").
+_PERSONAL = frozenset(
+    """medical medicals health hospital chart charts treatment pharmacy prescription prescriptions
+    billing bills employment employer personnel payroll wage wages earnings tax taxes bank financial
+    school phone psychiatric psychological counseling""".split()
+)
+_TOKENS = re.compile(r"[a-z]+(?:-[a-z]+)*")
+
+
+def litigation_papers(asked: str) -> bool:
+    """The sender's words name the matter's own litigation papers and no person's own records.
+
+    Such a record is never ``for_another_person``, whatever party it was served on,
+    answered by or produced by."""
+    words = set(_TOKENS.findall(str(asked or "").casefold()))
+    return bool(words & _LITIGATION) and not words & _PERSONAL
 
 
 #: A record asked for as every document of a kind, in the sender's own words:
@@ -297,7 +335,8 @@ def merge_fragments(rows: list[dict[str, Any]], request_text: str) -> list[dict[
     The joined ``asked`` is the request's own text from the start of row ``i-1`` to the end of
     row ``i``, so words the model dropped between the pieces come back and it stays a run of the
     request's words. Dates are appended in order (``date`` stays the first); provider and pages
-    keep row ``i-1``'s unless it had none; ``for_another_person`` is true if either piece was.
+    keep row ``i-1``'s unless it had none; ``for_another_person`` is true if either piece was
+    and the joined words are not the matter's own litigation papers.
     A first row that reads as a piece has nothing before it to join, so it is kept and marked
     ``fragment: true``."""
     norm, src = _norm_map(request_text)
@@ -323,7 +362,9 @@ def merge_fragments(rows: list[dict[str, Any]], request_text: str) -> list[dict[
                 ph["date"] = ph["dates"][0] if ph["dates"] else ""
                 for k in ("provider", "pages"):
                     ph[k] = ph[k] or rh.get(k, "")
-                prev["for_another_person"] = bool(prev["for_another_person"] or row["for_another_person"])
+                prev["for_another_person"] = bool(
+                    (prev["for_another_person"] or row["for_another_person"]) and not litigation_papers(prev["asked"])
+                )
                 prev["every"] = bool(prev.get("every") or row.get("every"))
                 continue
         row = {**row, "hints": {**row["hints"], "dates": list(row["hints"].get("dates", []))}}
@@ -387,6 +428,7 @@ __all__ = [
     "answer_json",
     "cache_key",
     "check",
+    "litigation_papers",
     "merge_fragments",
     "parse",
 ]

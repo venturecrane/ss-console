@@ -43,7 +43,9 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 from typing import Any
 
-from . import delivery_proof, page_store_meta, review_findings_meta
+from . import job_measures
+from . import delivery_proof, handover, page_store_meta, review_findings_meta, run_meta
+from .demand_take import take_action
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .demand_ledger import (
@@ -200,7 +202,8 @@ class DemandVerbs:
             exclude=exclude,
         )
         month, cents = self._cents_this_month(exclude, now)
-        return {"ok": True, **state, "cents_used": cents, "cents_month": month}
+        # What happens past the allowance, read as the submit reads it (``job_measures.overage``).
+        return {"ok": True, **state, "cents_used": cents, "cents_month": month, "overage": job_measures.overage()}
 
     #: The clock the spend month is read on (a test fixes it on the instance).
     _now = staticmethod(lambda: datetime.now(timezone.utc))
@@ -293,7 +296,7 @@ class DemandVerbs:
                 "a demand is filed on the matter it reads, or on the firm's own authored "
                 "library matter for a rehearsal; that filing target is neither, so nothing was queued"
             )
-        if state["remaining"] <= 0:
+        if state["remaining"] <= 0 and not job_measures.lifted():  # the seat's limits.mode: proceed
             return refused(
                 f"this cycle's demand allowance is spent ({state['used']} of {state['allowance']} in "
                 f"{state['cycle']}); nothing was queued"
@@ -343,10 +346,12 @@ class DemandVerbs:
         fields = dict(fields)
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         findings = review_findings_meta.take(fields)  # audit-only: a review hold's every finding
+        run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take and end
         row = self._db.record(job_id, state, dict(fields))
-        if row.get("prev_state") == state:
-            # A note on an unchanged state (the runner's lost-wake note): the
-            # row is updated, but the audit log records transitions only.
+        # A same-state note writes no row (the runner's lost-wake note), except the lane gate's wait and the
+        # workspace's progress, which have rows of their own; the release edge has its own (demand_take.py).
+        action = take_action(row, state, fields, AUDIT_TYPES)
+        if action is None:
             return {"ok": True, "job": DemandLedger.project(row)}
         meta: dict[str, Any] = {
             "job_id": job_id,
@@ -355,6 +360,8 @@ class DemandVerbs:
             "reason": row["reason"],
             "folder_id": row["folder_id"],
         }
+        if isinstance(fields.get("stage"), str):
+            meta["stage"] = fields["stage"][:60]  # the workspace's stage note: the ledger keeps no stage column
         delivery = fields.get("delivery")
         if isinstance(delivery, dict):
             meta["files"] = [
@@ -363,8 +370,10 @@ class DemandVerbs:
                 if isinstance(f, dict)
             ][:20]
             meta["coverage_report"] = delivery.get("coverage_report") is True
-        meta = review_findings_meta.add(page_store_meta.add(meta, store), findings)
-        self._audit(AUDIT_TYPES[state], meta, row["matter_id"])
+        meta = run_meta.add(review_findings_meta.add(page_store_meta.add(meta, store), findings), run)
+        self._audit(action, meta, row["matter_id"])
+        if state in ("held", "failed") and row.get("prev_state") != state:
+            handover.on_job_ended(self._db._db_path, row, "demand")  # an admitted stop, its reason on
         return {"ok": True, "job": DemandLedger.project(row)}
 
     def _rerun(self, request: dict[str, Any]) -> dict[str, Any]:

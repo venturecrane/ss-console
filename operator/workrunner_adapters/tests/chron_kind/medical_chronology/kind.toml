@@ -35,6 +35,14 @@ type = "int"
 type = "int"
 required = false
 
+[inputs.treatment_gap_days]
+type = "int"
+required = false
+
+[inputs.incident_date]
+type = "str"
+required = false
+
 [inputs.revise]
 type = "bool"
 required = false
@@ -61,6 +69,7 @@ text = "a file your request names could not be opened."
 
 [stops.work_failed]
 text = "A run did not finish."
+owner = "smd"
 
 [effects.file_document]
 text = "file the medical chronology on the matter"
@@ -85,6 +94,7 @@ timeout_s = 60
 id = "read"
 mode = "agent"
 paid = true
+model = "standin-model"
 reads = ["matter"]
 after = ["pages"]
 check = true

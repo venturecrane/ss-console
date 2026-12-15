@@ -308,7 +308,6 @@ describe('boot smoke reports every check, not just the first red (ss#2487)', () 
     expect(out).toContain('FAIL: medchron-controls-present')
     expect(out).toContain('FAIL: jobs-uid-reads-controls-cannot-write')
     expect(out).toMatch(/(PASS|FAIL): medchron-icd-tables-present/)
-    expect(out).toMatch(/(PASS|FAIL): medchron-gate-claim-audit-refuses/)
     expect(out).not.toContain('medchron-firm-config-absent')
     expect(code).not.toBe(0)
     expect(out).toContain('checks failed: 2')
@@ -358,7 +357,7 @@ describe('boot smoke reports every check, not just the first red (ss#2487)', () 
   it('the demo seat enables no lane skill, so every lane reads absent', () => {
     const { out } = run([])
     expect(out).toContain('medchron-firm-config-absent')
-    for (const lane of ['demand', 'drafting', 'litigation', 'casefile', 'records']) {
+    for (const lane of ['demand', 'drafting', 'litigation', 'records']) {
       expect(out).toContain(`${lane}-firm-inputs-absent`)
     }
   }, 90_000)

@@ -13,7 +13,8 @@ it reads has existed on every seat since the runner lanes shipped:
   /opt/data/profiles/*/cron/jobs.json Hermes' per-profile cron store
   /opt/data/cron/jobs.json            the root cron store
   /run/smd-jobs/quiesce           the fleet's no-new-work marker
-  /proc/*/cmdline                 each `hermes ... gateway run` process and its age
+  /proc/*/cmdline                 each `hermes ... gateway run` process and its age,
+                                  and each client workspace's seat call in flight
 
 On a seat whose image predates the ADR 0103 volume move the run dir is
 /run/smd-medchron, and that is the one read when /run/smd-jobs is absent.
@@ -290,6 +291,45 @@ def gateway_processes(now):
     return out
 
 
+WORKSPACE_CALL_TAG = "smd-workspace-call:"
+
+
+def workspace_calls(now):
+    """Each client workspace's seat call in flight: the release guard's shell (jobs/seat_bound.py GUARD) keeps
+    ``smd-workspace-call:<mark>:<most seconds>`` as one argument for as long as its call runs. The pid, the mark,
+    the most the call can run and its age; never anything else of the command line (it carries the call's own
+    words), and never a process's environment. One call is one shell: a wrapper whose argv carries the same word
+    (runuser, before it execs) is left out by its parent."""
+    found = {}
+    for path in glob.glob(PROC + "/[0-9]*/cmdline"):
+        try:
+            with open(path, "rb") as fh:
+                argv = [a.decode("utf-8", "replace") for a in fh.read().split(b"\0") if a]
+            pid = int(path.split("/")[-2])
+            with open(PROC + "/%d/stat" % pid) as fh:
+                ppid = int(fh.read().rsplit(")", 1)[1].split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+        tag = next((a for a in argv if a.startswith(WORKSPACE_CALL_TAG)), None)
+        if tag is None:
+            continue
+        parts = tag[len(WORKSPACE_CALL_TAG) :].split(":")
+        try:
+            most = int(parts[1]) if len(parts) == 2 else None
+        except ValueError:
+            most = None
+        found[pid] = (ppid, parts[0][:40], most)
+    out = []
+    for pid in sorted(found):
+        ppid, mark, most = found[pid]
+        if ppid in found:
+            continue
+        began = started_at(pid)
+        out.append({"pid": pid, "mark": mark, "most_s": most,
+                    "age_s": round(now - began, 1) if began is not None else None})  # fmt: skip
+    return out
+
+
 #: Extra import paths for that interpreter (none on a seat; tests point it at a stand-in).
 HERMES_PATH = []
 LIVE_TIMEOUT_S = 10.0
@@ -445,6 +485,7 @@ def main():
         "turns": turns(now, errors),
         "gateways": gateways(errors),
         "gateway_processes": gateway_processes(now),
+        "workspace_calls": workspace_calls(now),
         "quiesce": quiesce(),
         "errors": errors,
     }

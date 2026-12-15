@@ -27,6 +27,7 @@ POINTS: tuple[str, ...] = (
     "effect_sent",
     "effect_confirmed",
     "request_staged",
+    "second_decided",
 )
 ENV = "WORKRUNNER_FAULT"
 LOG_ENV = "WORKRUNNER_FAULT_LOG"

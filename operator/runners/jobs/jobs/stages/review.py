@@ -132,12 +132,16 @@ _DOC_TYPES = re.compile(
 )
 
 
-def docx_text(path: Path) -> str:
+def docx_text(path: Path | bytes) -> str:
     """The text of a Word file as a reader meets it: body paragraphs and every
-    table cell once (a merged cell repeats in python-docx's rows)."""
+    table cell once (a merged cell repeats in python-docx's rows). Given the
+    file's bytes, those exact bytes are read (a caller that hashed them reads
+    the words of what it hashed, never a second read of the path)."""
+    import io
+
     from docx import Document
 
-    d = Document(str(path))
+    d = Document(io.BytesIO(path) if isinstance(path, bytes) else str(path))
     out = [p.text for p in d.paragraphs]
     # The elements themselves, held: lxml keeps one proxy per live element, so
     # identity is stable while referenced (an id() of a dropped proxy is reused

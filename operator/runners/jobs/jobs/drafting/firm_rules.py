@@ -4,7 +4,7 @@ WHY (2026-11-05). An attorney's layout rule ("two blank lines before the court
 name") was installed to the seat's spec store and nothing that renders the
 firm's documents read it: the layout came from ``drafting-firm.yaml`` alone,
 which only an SMD release changes. The seat's spec applier now compiles the
-clauses of a rule whose words map to ``revise/checklist.LAYOUT_KEYS`` into
+clauses of a rule whose words map to ``layout_keys.LAYOUT_KEYS`` into
 ``classes/work_product/layout.json`` (``shared/layout_rules.py`` in the
 overlay); this module reads that file through ``layout_store``, the reader the
 install letter uses, and puts each clause into effect:
@@ -54,7 +54,7 @@ from typing import Any
 from .. import seat_layout
 from ..firmbase.base import package
 from . import layout_store
-from .revise.checklist import LAYOUT_KEYS, _layout_problems
+from .layout_keys import LAYOUT_KEYS, layout_problems as _layout_problems
 
 logger = logging.getLogger(__name__)
 

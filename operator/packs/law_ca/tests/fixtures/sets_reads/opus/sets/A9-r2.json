@@ -1,0 +1,70 @@
+{
+  "refs": [{ "quote": "John Smith", "parties": ["JOHN SMITH"] }],
+  "cells": [
+    {
+      "party": "JOHN SMITH",
+      "set": "special_interrogatories",
+      "state": "made",
+      "basis": "usual",
+      "quotes": ["Send discovery to Smith."],
+      "ref": 0
+    },
+    {
+      "party": "JOHN SMITH",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "refused",
+      "quotes": ["skip the RFAs"],
+      "ref": 0
+    },
+    {
+      "party": "JOHN SMITH",
+      "set": "requests_for_production",
+      "state": "made",
+      "basis": "usual",
+      "quotes": ["Send discovery to Smith."],
+      "ref": 0
+    },
+    {
+      "party": "JOHN SMITH",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "special_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "requests_for_admission",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "requests_for_production",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    },
+    {
+      "party": "SMITH TRUCKING, INC.",
+      "set": "form_interrogatories",
+      "state": "not_made",
+      "basis": "not_asked",
+      "quotes": [],
+      "ref": null
+    }
+  ],
+  "passing": []
+}

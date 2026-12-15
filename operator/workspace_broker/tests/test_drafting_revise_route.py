@@ -158,30 +158,33 @@ def test_a_newly_served_set_to_answer_is_never_a_change_to_the_delivered_respons
     the email, and a fresh set to answer was taken as a change, which stopped,
     so the new set was never drafted. FALSIFIER: drop the new-paper check and
     the email (and the attached one) returns the delivery."""
-    from workspace_broker.drafting_route import sole_delivery
+    from workspace_broker.drafting_route import asked_delivery
 
     files = [{"name": "Responses to Defendant's Special Interrogatories, Set One.docx", "role": "draft"}]
     row = {"id": "job-1", "request_ref": FIRST, "delivery_json": json.dumps({"files": files})}
     one = {FIRST: "conv-1"}.get
     served = "Defendant served amended special interrogatories; please prepare responses."
-    assert sole_delivery([row], one, served) is None
+    assert asked_delivery([row], one, served) is None
     attached = "Attached are amended special interrogatories responses; please draft them."
-    assert sole_delivery([row], one, attached, attached=True) is None
-    assert sole_delivery([row], one, attached) is row  # the same words, nothing attached: a change
-    assert sole_delivery([row], one, "Please revise the special interrogatories responses.") is row
+    assert asked_delivery([row], one, attached, attached=True) is None
+    assert asked_delivery([row], one, attached) is row  # the same words, nothing attached: a change
+    assert asked_delivery([row], one, "Please revise the special interrogatories responses.") is row
 
 
-def test_a_change_asked_in_a_new_thread_with_two_requests_delivered_drafts_afresh(tmp_path) -> None:
-    """Which of two requests' documents he means is not known: never a guess."""
+def test_a_change_asked_in_a_new_thread_naming_neither_of_two_deliveries_goes_to_smd(tmp_path) -> None:
+    """Which of two requests' documents he means is not known: never a guess, and never a
+    fresh draft of a document already filed (2026-12-08); SMD makes the change."""
     threads = {**THREADS, "<third@mail.firm.example>": "conv-3", "<fourth@mail.firm.example>": "conv-4"}
     broker, _db, queue, writer = _seat(tmp_path, threads.__getitem__)
     _deliver(broker, writer)
     _deliver(broker, writer, ref="<third@mail.firm.example>")
     text = "Please revise the mediation brief: take out the cites."
+    before = sorted(queue.glob("*.json"))
     out = call(
         broker, "drafting_job_submit", envelope=_envelope(request_ref="<fourth@mail.firm.example>", request_text=text)
     )
-    assert out["accepted"] and out["mode"] == "draft" and "revise" not in _queued(queue, out["job_id"])
+    assert out["accepted"] is False and out["code"] == "prior_which_delivery" and out["smd_told"], out
+    assert sorted(queue.glob("*.json")) == before  # nothing queued, fresh or otherwise
 
 
 def test_a_thread_the_mailbox_cannot_read_queues_nothing(tmp_path) -> None:
@@ -398,3 +401,28 @@ def test_an_old_ledger_gains_the_revise_column(tmp_path) -> None:
     conn.close()
     assert "revise_of" in cols
     assert ADMIN and MATTER  # the shared fixtures this file builds on
+
+
+def test_after_an_answered_revision_the_next_reply_revises_the_same_files(tmp_path) -> None:
+    """2026-12-14 (workrunner_adapters/seat_answered.py): a formatting revision code proved needs nothing is
+    recorded as delivered with the delivered files themselves, by the same ids and sha256s. The next reply in the
+    thread revises those same files, never a delivery of nothing. FALSIFIER: record the answered job with no
+    files and the next reply has nothing to revise."""
+    later = "<later@mail.firm.example>"
+    broker, _db, queue, writer = _seat(tmp_path, {**THREADS, later: "conv-1"}.__getitem__)
+    _deliver(broker, writer)
+    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY, request_text="Double space it."))
+    answered = out["job_id"]
+    before = _queued(queue, answered)["revise"]["files"]
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=answered, state="running", fields={})
+    files = [{"name": f["name"], "size": f["size"], "role": f["role"]} for f in before]
+    fields = {"cents": 0, "folder_id": "folder-0001", "delivery": {"files": files, "cents": 0}}
+    call(broker, "drafting_job_record", pid=1, uid=0, job_id=answered, state="delivered", fields=fields)
+    proven = [{"file_id": f["file_id"], "size": f["size"], "sha256": f["sha256"]} for f in before]
+    meta = {"lane": "drafting", "job_id": answered, "files": proven}
+    writer.append({"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker",
+                   "metadata": json.dumps(meta)})  # fmt: skip
+    nxt = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=later, request_text="Take out the cites."))
+    assert nxt["accepted"] and nxt["mode"] == "revise" and nxt["revise_of"] == answered
+    again = _queued(queue, nxt["job_id"])["revise"]["files"]
+    assert [(f["file_id"], f["sha256"]) for f in again] == [(f["file_id"], f["sha256"]) for f in before]

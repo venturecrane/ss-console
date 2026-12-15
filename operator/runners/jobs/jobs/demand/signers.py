@@ -47,7 +47,9 @@ def signer_for(firm: Any, who: str | None, roster: roster_mod.Roster) -> dict[st
             )
         )
     person = roster.by_name(who)
-    sig = roster.signature(person, roster_mod.DEMAND) if person is not None and person.attorney else None
+    if person is None or not person.attorney:
+        return None
+    sig = roster.signature(person, roster_mod.DEMAND)
     if sig is None:
         return None
     out = {k: sig[k] for k in _KEYS}

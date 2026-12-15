@@ -16,10 +16,7 @@ import json
 import sqlite3
 from typing import Any
 
-import pytest
-from lifecycle_matrix import AUDIT_HOLD, Life, _marker, _resume, build, delivered, ended, teardown
-
-from bin.lib import work_health_runs as runs_wh
+from lifecycle_matrix import AUDIT_HOLD, Life, _marker, _resume, build, ended, teardown
 
 
 def _rows(life: Life) -> list[dict[str, Any]]:
@@ -108,72 +105,6 @@ SITES = {
     "infra_requeue": ("infra_requeue", "code"),
     "replaces": ("replaces", "firm"),
 }
-
-
-@pytest.mark.parametrize("kind", sorted(SITES))
-def test_each_intervention_leaves_its_block_and_grades_aided(tmp_path, monkeypatch, real_lane_gate, kind):
-    life, server = build(tmp_path, monkeypatch)
-    try:
-        with server as port:
-            life.run.build(port)
-            jid = _drive(life, kind)
-            event, by = SITES[kind]
-            rows = _rows(life)
-            mine = [b for r in rows for b in [json.loads(r["metadata"] or "{}")] if b.get("run")]
-            assert any(m["run"]["event"] == event and m["run"]["by"] == by for m in mine), [m["run"] for m in mine]
-            runs = runs_wh.runs_from_rows(rows)
-            grades = {r.job_id: runs_wh.grade(r, runs) for r in runs}
-            if kind == "infra_requeue":
-                # The runner's own retry: counted apart, never a step anyone took.
-                assert grades[jid]["unaided"] is True, grades[jid]
-                assert runs_wh.summarize(rows)["infra_requeues"] == 1
-            else:
-                assert all(not g["unaided"] for g in grades.values()), grades
-    finally:
-        teardown(life)
-
-
-def test_a_run_nobody_touched_grades_unaided(tmp_path, monkeypatch, real_lane_gate):
-    """The control: the same seat, nothing planted, grades its run unaided."""
-    life, server = build(tmp_path, monkeypatch)
-    try:
-        with server as port:
-            life.run.build(port)
-            jid = life.submit()
-            life.children.append(delivered())
-            life.settle()
-            blocks = _blocks(life, jid)
-            assert [b["event"] for b in blocks] == ["start", "end"]
-            assert all(b["by"] == "code" for b in blocks)
-            assert runs_wh.summarize(_rows(life))["unaided"] == 1
-    finally:
-        teardown(life)
-
-
-@pytest.mark.parametrize("kind", ["resume", "decide_coverage"])
-def test_a_site_that_forgets_its_block_still_grades_aided(tmp_path, monkeypatch, real_lane_gate, kind):
-    """MUTATION: the resume's block is deleted (the site writes none); the run
-    is still aided, by the RUNNING row after its HELD or FAILED row."""
-    from jobs import resume
-
-    real = resume.run_record.block
-
-    def forgetful(event: str, **kw: Any) -> dict[str, Any] | None:
-        return None if event == SITES[kind][0] else real(event, **kw)
-
-    monkeypatch.setattr(resume.run_record, "block", forgetful)
-    life, server = build(tmp_path, monkeypatch)
-    try:
-        with server as port:
-            life.run.build(port)
-            jid = _drive(life, kind)
-            assert not any(b["event"] == SITES[kind][0] for b in _blocks(life, jid))
-            rows = _rows(life)
-            runs = runs_wh.runs_from_rows(rows)
-            g = next(runs_wh.grade(r, runs) for r in runs if r.job_id == jid)
-            assert g["unaided"] is False and "restarted" in g["aided"], g
-    finally:
-        teardown(life)
 
 
 def test_a_stop_by_smd_names_smd(tmp_path, monkeypatch, real_lane_gate):

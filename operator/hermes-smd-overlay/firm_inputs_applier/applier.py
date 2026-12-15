@@ -130,7 +130,6 @@ LANES: tuple[Lane, ...] = (
     Lane("demand", "demand-firm.yaml"),
     Lane("drafting", "drafting-firm.yaml"),
     Lane("litigation", "litigation-firm.yaml", broker_copy="litigation-broker-firm.yaml"),
-    Lane("casefile", "casefile-firm.yaml", broker_copy="casefile-broker-firm.yaml"),
     Lane("records", "records-firm.yaml", broker_copy="records-broker-firm.yaml"),
     Lane("medchron", "medchron-firm.yaml", single_file=True),
     # The firm's attorney roster (design 2026-11-06, "who an attorney is"): not a

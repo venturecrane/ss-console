@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from shared.action_classes import ActionClass, classify_tool
 from shared.workspace_broker import GRANT_ARG
 from tests.conftest import load_plugin
@@ -164,6 +166,21 @@ def test_handler_requires_grant_and_strips_it_before_execute(monkeypatch) -> Non
         "payload": {"title": "Test"},
         "grant": "grant-1",
     }
+
+
+def test_handler_refuses_an_undeclared_key_without_calling_the_broker(monkeypatch) -> None:
+    """The schemas are open since v1.0.1 (Hermes refuses an undeclared key in a
+    closed plugin schema after pre_tool_call, which is where GRANT_ARG is added),
+    so the handler refuses undeclared keys itself. FALSIFIER: drop the check and
+    the stray key reaches execute."""
+    plugin = load_plugin("hermes-smd-workspace")
+    assert "additionalProperties" not in plugin.TOOLS["workspace_docs_create"][1]
+    called = []
+    monkeypatch.setattr(plugin, "execute", lambda *a: called.append(a))
+    handler = plugin._handler("workspace_docs_create")
+    with pytest.raises(ValueError, match="stray: not a parameter of workspace_docs_create"):
+        handler({"title": "Test", "stray": 1, GRANT_ARG: "grant-1"})
+    assert called == []
 
 
 def test_trust_hook_mints_grant_only_after_ceiling_allows(monkeypatch) -> None:

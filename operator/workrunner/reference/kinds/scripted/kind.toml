@@ -54,6 +54,7 @@ text = "one more detail about what you asked for."
 
 [stops.scripted_block]
 text = "the scripted step was told to block"
+owner = "workspace"
 
 [effects.send_message]
 text = "send one message to an outside receiver"
@@ -70,6 +71,7 @@ timeout_s = 30
 id = "work"
 mode = "agent"
 paid = true
+model = "standin-model"
 reads = ["label", "note", "block_times", "ask", "plant_wrong", "hang", "vary_calls", "retry_times", "hold"]
 after = ["prepare"]
 asks = ["detail_needed"]

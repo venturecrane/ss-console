@@ -130,16 +130,9 @@ def test_lane_keys_carry_the_drafting_class_and_an_unreadable_one_is_never_prove
     assert lane_proof.lane_key("somethingnew", {}).startswith("unknown-lane.")
 
 
-def test_each_case_file_mode_is_its_own_proven_kind_of_job():
-    # A full read, a recheck and an APPLY that writes approved changes are
-    # different jobs; each waits for its own proof run. No mode means full.
-    assert lane_proof.lane_key("casefile", {}) == "case-file-manager.full"
-    assert lane_proof.lane_key("casefile", {"mode": "full"}) == "case-file-manager.full"
-    assert lane_proof.lane_key("casefile", {"mode": "recheck"}) == "case-file-manager.recheck"
-    assert lane_proof.lane_key("casefile", {"mode": "apply"}) == "case-file-manager.apply"
-    assert lane_proof.lane_key("casefile", {"mode": "x; rm"}) == "case-file-manager.unknown"
-    for mode in ("full", "recheck", "apply"):
-        assert lane_proof.KEY_RE.match(lane_proof.lane_key("casefile", {"mode": mode}))
+def test_the_retired_case_file_lane_is_no_kind_of_job():
+    # Retired 2026-12-09: a stray case file envelope is an unknown lane, never proven.
+    assert lane_proof.lane_key("casefile", {"mode": "full"}).startswith("unknown-lane.")
 
 
 def test_runtime_and_authored_layers_and_revocation(tmp_path: Path):
@@ -387,7 +380,7 @@ def _staged(data: Path) -> None:
     (out / "upload_manifest.json").write_text(json.dumps([{"name": "Demand.docx", "bytes": 5, "role": "demand"}]))
 
 
-@pytest.mark.parametrize("module", ["demand", "drafting"])
+@pytest.mark.parametrize("module", ["drafting"])
 def test_demand_and_drafting_stop_before_filing(module, tmp_path, monkeypatch):
     import importlib
 
@@ -415,28 +408,6 @@ def test_demand_and_drafting_stop_before_filing(module, tmp_path, monkeypatch):
     monkeypatch.delenv(proof_mode.PROOF_ENV)
     with pytest.raises(AssertionError, match="filed during a proof run"):
         r._file()  # the falsifier: without the flag the same object files
-
-
-@pytest.mark.parametrize("proof", [True, False])
-def test_the_chronology_stops_at_upload_with_its_package_staged(
-    proof, tmp_path, data_root, firm_config_path, pricing_path, monkeypatch
-):
-    from jobs_testkit import job_yaml
-    from test_decisions_driver import _NoNetwork, _driver
-
-    monkeypatch.delenv("MEDCHRON_PIPELINE_DIR", raising=False)
-    if proof:
-        monkeypatch.setenv(proof_mode.PROOF_ENV, "1")
-    job_dir, install_root = tmp_path / "job", tmp_path / "install"
-    job_dir.mkdir()
-    (job_dir / "job.yaml").write_text(job_yaml(data_root, install_root=install_root), encoding="utf-8")
-    o = _driver(job_dir, firm_config_path, pricing_path, client=_NoNetwork()).run()[0]
-    if proof:
-        assert (o.outcome, o.stage) == ("dry_run", "upload"), o
-        assert (data_root / "example-matter" / "runs" / "alpha" / "final-chronology.md").is_file()
-        assert o.folder_id is None
-    else:  # the falsifier: the same run without the flag goes through upload
-        assert o.outcome == "delivered", o
 
 
 def test_the_litigation_status_stops_before_filing_and_commits_no_state(tmp_path, pricing_path, monkeypatch):
@@ -600,3 +571,16 @@ def test_keep_refuses_without_a_job_dir_and_kept_envelopes_age_out(lane):
     os.utime(young, (t - 13 * 86400, t - 13 * 86400))
     proof_run._wipe_old(d, t)
     assert not old.exists() and young.exists()
+
+
+def test_the_hand_over_switch_is_a_list_of_known_reasons(tmp_path: Path):
+    """``handover_reasons`` (workspace_broker/handover.py) is the one more key a seat's file may carry:
+    a typo in a reason would otherwise switch nothing on, silently."""
+    f = tmp_path / "lane-proofs.yaml"
+    base = {"schema": 1, "lanes": {}, "revoked": []}
+    f.write_text(yaml.safe_dump({**base, "handover_reasons": ["change_to_filed"]}))
+    assert lane_proof.validate(f) == []
+    f.write_text(yaml.safe_dump({**base, "handover_reasons": ["change_to_file"]}))
+    assert any("handover_reasons" in p for p in lane_proof.validate(f))
+    f.write_text(yaml.safe_dump({**base, "handover_reasons": "change_to_filed"}))
+    assert any("handover_reasons" in p for p in lane_proof.validate(f))

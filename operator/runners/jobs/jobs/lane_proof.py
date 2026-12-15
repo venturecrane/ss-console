@@ -132,12 +132,6 @@ def lane_key(lane: str, envelope: dict[str, Any]) -> str:
         # every case's discovery papers, so its first live request waits for
         # its own proof run, never riding the status list's.
         return f"{skill}.{DISCOVERY12_CLASS}"
-    if lane == "casefile":
-        # The case file manager's three modes are different jobs: a full read of
-        # the caseload, a recheck of what changed, and an APPLY that writes the
-        # changes the firm approved. Each waits for its own proof run.
-        mode = str(envelope.get("mode") or "full")
-        return f"{skill}.{mode if _CLASS_RE.match(mode) else 'unknown'}"
     if lane == "medchron" and isinstance(envelope.get("update"), dict):
         # 2026-10-13: an update INTO the delivered chronology is its own kind of
         # job (it reads the delivered document and deletes the one it replaces),
@@ -301,7 +295,9 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     proofs = load(Path(d.run_dir))
     marker = _hold_path(d, job_id)
     state = str(row.get("state") or "")
-    if proofs.is_proven(key):
+    # A lane with no run of its own on the seat (``RUNS_ON_SEAT`` false: the chronology since 2026-12-12)
+    # never admits: every job of it waits for the firm's workspace, whatever the proofs say.
+    if proofs.is_proven(key) and getattr(d, "RUNS_ON_SEAT", True):
         if marker.is_file():
             try:
                 d.broker.record(job_id, state, {"reason": ""})
@@ -347,6 +343,10 @@ def claim_move(src: Path, dst: Path) -> bool:
 
 #: Who may take a kind whose seat route is closed (a revocation's ``taken_by``).
 TAKERS = frozenset({"workrunner"})
+#: The hand-over switch (workspace_broker/handover.py ``SWITCH_KEY``, ``REASONS``; the broker reads it,
+#: this file only checks it, and workspace_broker/tests/test_handover.py keeps the two in step).
+HANDOVER_KEY = "handover_reasons"
+HANDOVER_REASONS = frozenset({"change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped", "no_reply"})
 
 
 def closed_head(closed: dict[str, str]) -> str:
@@ -378,9 +378,12 @@ def validate(path: Path) -> list[str]:
         return [f"unreadable: {type(exc).__name__}: {exc}"]
     if not isinstance(doc, dict):
         return ["the file is not a mapping"]
-    problems = [f"unknown top-level key {k!r}" for k in doc if k not in ("schema", "lanes", "revoked")]
+    problems = [f"unknown top-level key {k!r}" for k in doc if k not in ("schema", "lanes", "revoked", HANDOVER_KEY)]
     if doc.get("schema") != 1:
         problems.append("schema must be 1")
+    reasons = doc.get(HANDOVER_KEY, [])
+    if not isinstance(reasons, list) or not set(reasons) <= HANDOVER_REASONS:
+        problems.append(f"{HANDOVER_KEY} must be a list of {sorted(HANDOVER_REASONS)}")
     lanes, revoked = doc.get("lanes"), doc.get("revoked")
     if not isinstance(lanes, dict):
         return [*problems, "lanes must be a mapping (use {} for none)"]
@@ -401,6 +404,8 @@ def validate(path: Path) -> list[str]:
 
 __all__ = [
     "AUTHORED_NAME",
+    "HANDOVER_KEY",
+    "HANDOVER_REASONS",
     "HOLD_PREFIX",
     "WORKSPACE_STATE",
     "closed_head",

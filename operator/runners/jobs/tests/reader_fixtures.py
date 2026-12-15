@@ -103,7 +103,7 @@ def pdf(index: int, pages: list[Page]) -> bytes:
 #: AES-256 draws a fresh random salt and file key on every write, and about one
 #: write in fifty comes out 1 to 7 bytes shorter (measured: 1,960 of 2,000 at
 #: 1425, the rest 1418 to 1424). A short draw failed the reader goldens on
-#: main on 2026-11-21 (lanes/casefile, litigation and negotiation), so
+#: main on 2026-11-21 (the casefile lane, since removed, litigation and negotiation), so
 #: ``locked`` draws again until the file is this size.
 LOCKED_SIZE = 1425
 

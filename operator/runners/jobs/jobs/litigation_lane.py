@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import job_lanes, job_notes, spend, verdict as verdict_mod
+from . import job_lanes, job_measures, job_notes, spend, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
@@ -65,7 +65,7 @@ TEXTCACHE_ENV = "JOBS_LITIGATION_TEXTCACHE_DIR"
 MEMORY_ENV = "SMD_LITIGATION_MEMORY_MAX_BYTES"
 DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "litigation-status"
-#: The demand cgroup's other children (the case file job shares it too), declared
+#: The demand cgroup's other children, declared
 #: once as ``waits_for`` in operator/contracts/job-lanes.yaml (work-health reads it).
 BUSY_PIDS = tuple(job_lanes.LANE_CHILD_PID[lane] for lane in job_lanes.LANE_WAITS_FOR["litigation"])
 BUSY_RETRY_SECONDS = 30.0
@@ -133,13 +133,20 @@ class LitigationLane(DraftingLane):
     BUSY_RETRY_SECONDS = BUSY_RETRY_SECONDS
     BUSY_PIDS = BUSY_PIDS
 
-    def _write_job(self, job_id: str) -> Path:
+    def job_doc(self, job_id: str, envelope: dict[str, Any] | None = None) -> dict[str, Any]:
+        """The child's ``job.json``: the envelope stamped with the slug, the month's litigation spend and the
+        two caps from ``litigation-firm.yaml``. The firm's workspace reads the same document
+        (``litigation/workspace_job.py`` ``inputs``), so both routes run a job from one stamp. ``envelope``:
+        the job's envelope as given (a dry read of a job never taken, whose job dir holds none yet)."""
         from .litigation import firm as lit_firm
 
-        jd = self.job_dir(job_id)
-        env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
+        env = (
+            envelope
+            if envelope is not None
+            else json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        )
         firm = lit_firm.load(self.inputs_dir)
-        doc = {
+        return {
             **env,
             "job_id": job_id,
             "kind": "litigation",
@@ -148,6 +155,10 @@ class LitigationLane(DraftingLane):
             "per_job_cap_usd": float(firm.data["per_job_cap_usd"]),
             "monthly_budget_usd": float(firm.data["monthly_budget_usd"]),
         }
+
+    def _write_job(self, job_id: str) -> Path:
+        jd = self.job_dir(job_id)
+        doc = self.job_doc(job_id)
         (jd / "data").mkdir(exist_ok=True)
         (jd / "job.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
         self._chown_child(jd)
@@ -176,13 +187,18 @@ class LitigationLane(DraftingLane):
             out[TEXTCACHE_ENV] = str(self.textcache_dir)
         return out
 
-    def _allowance_reason(self, job_id: str) -> str | None:
+    def _allowance_reason(self, job_id: str, envelope: dict[str, Any] | None = None) -> str | None:
         """The ``list_allowance:`` hold reason when this status list may not
-        start, else None. Raises ``BrokerError`` when the broker cannot say."""
+        start, else None. Raises ``BrokerError`` when the broker cannot say.
+        ``envelope``: as given, in place of the job dir's (``job_doc``)."""
         if proof_watch.in_proof_run(self):
             return None  # a proof run's twin files nothing and is never delivered
         try:
-            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            env = (
+                envelope
+                if envelope is not None
+                else json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            )
         except (OSError, ValueError):
             env = {}
         if str(env.get("report") or "status") != "status":
@@ -200,8 +216,9 @@ class LitigationLane(DraftingLane):
                 "the list was not started"
             )
         used, allowance = int(state.get("used") or 0), int(state.get("allowance") or 0)
-        if used < allowance:
-            return None
+        job_measures.counted(self, job_id, allowance, used)  # the count as it stood, on the job's row
+        if used < allowance or job_measures.lifted(self.job_dir(job_id)):
+            return None  # within the count, or the seat's limits.mode: proceed
         return (
             f"list_allowance: {used} of the {allowance} status lists included in {state.get('cycle') or 'this cycle'} "
             "are delivered; the list was not started and is held for SMD to quote"

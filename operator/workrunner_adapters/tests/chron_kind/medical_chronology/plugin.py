@@ -86,8 +86,17 @@ def _file(ctx: Ctx) -> Outcome:
             "pages_read": sum(len(f["pages"]) for f in read),
             "usage_micros": 0,
             "exhibits": [],
+            # The bar the law pack's chronology met before filing (packs/law_ca/chronology/measure.py).
+            "bar": dict(BAR),
         }
     )
+
+
+#: What the law pack's measure step leaves on its file result when the chronology met the bar.
+BAR = {"basis": "whole", "met": True, "checked_by_smd": False, "repaired": {},
+       "readings": [{"visits": 3, "pages": 5, "rows": 40, "missing": 0, "sentences": 30, "wrong": 0}],
+       "judged": {"visits": 3, "partial": 0, "dropped": 0, "pages": 5, "rows": 40, "missing": 0, "sentences": 30,
+                  "wrong": 0, "control": "caught", "missing_rate": 0.0, "wrong_rate": 0.0}}  # fmt: skip
 
 
 def run_step(step_id: str, ctx: Ctx) -> Outcome:

@@ -29,8 +29,15 @@ import zipfile
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-#: Stamped into every workbook built here (``docProps/core.xml`` creator).
-OPERATOR_CREATOR = "SMD Operator"
+from records_contract import file_marks
+
+#: Stamped into every workbook built here (``docProps/core.xml`` creator). A neutral word that names no one:
+#: the workbook goes into the firm's system and out to others, so it carries no mark of ours
+#: (records_contract.file_marks, 2026-12-09). The stamp before then, still read as ours.
+OPERATOR_CREATOR = "Prepared Workbook"
+LEGACY_OPERATOR_CREATOR = "SMD Operator"
+#: Every creator stamp that marks a workbook as the Operator's own.
+OPERATOR_CREATORS = (OPERATOR_CREATOR, LEGACY_OPERATOR_CREATOR)
 
 #: OLE compound file: a legacy .xls/.doc, or an encrypted Office file.
 OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -284,7 +291,8 @@ def build_workbook(sheets: list[dict[str, Any]]) -> bytes:
             ws.column_dimensions[get_column_letter(c)].width = min(max(width + 2, 8), 60)
     buf = io.BytesIO()
     wb.save(buf)
-    return buf.getvalue()
+    # openpyxl names itself the application (docProps/app.xml): scrubbed, so no tool of ours rides in the file.
+    return file_marks.scrub(buf.getvalue())
 
 
 def verify_workbook(blob: bytes, sheets: list[dict[str, Any]]) -> list[str]:

@@ -90,10 +90,7 @@ def from_client(client: Any, matter_id: str, *, dob: bool = False) -> dict[str, 
     signer = _safe(errors, "signer", lambda: flf.signer_facts(client, matter, flf.load_signers()), {})
     dol = flf.date_of_loss(layout)
     name = _safe(errors, "client contact", lambda: flf.client_name(client, matter), None)
-    staff_id = matter.get("personResponsibleStaffId")
-    staff = _safe(errors, "responsible attorney", lambda: client.get(f"/staff/{staff_id}"), {}) if staff_id else {}
-    staff = staff if isinstance(staff, dict) else {}
-    attorney = " ".join(p for p in (staff.get("firstName"), staff.get("lastName")) if isinstance(p, str) and p) or None
+    attorney = _safe(errors, "responsible attorney", lambda: flf.responsible_attorney(client, matter), None)
     return {
         "responsible_attorney": attorney,
         "defense_counsel": defense_counsel(parties.roles if parties is not None else []),

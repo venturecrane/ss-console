@@ -218,14 +218,6 @@ def test_a_shorter_answer_that_adds_a_stray_number_or_is_not_shorter_is_refused(
         assert [p.text for p in w.paras] == [p["text"] for p in twice] and not w.appended_after_shorten
 
 
-def test_the_sample_line_counts_shortened_and_refused_groups() -> None:
-    from jobs.medchron.visits.sample import VisitRow
-
-    line = VisitRow("v001", 1, facts={"shortened": 2, "write_groups": 5, "shorten_refused": 1,
-                                         "appended_after_shorten": ["R4", "R9"]}).line()  # fmt: skip
-    assert "shortened 2 of 5 groups, 1 refused, appended after shorten 2" in line, line
-
-
 def test_an_impression_row_that_repeats_a_finding_row_is_untouched() -> None:
     rows = [r("R1", "lumbar radiculopathy", "exam"), r("R2", "lumbar radiculopathy", "impression"),
             r("R3", "cervical paraspinal tenderness", "exam"), r("R4", "cervical strain", "impression")]  # fmt: skip

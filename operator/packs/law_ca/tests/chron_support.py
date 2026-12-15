@@ -2,8 +2,10 @@
 
 Each step runs in declared order through the kind's own plugin, seeing only the inputs its ``reads``
 declare and the results of the steps in its ``after``, and every result goes through JSON as the runner
-sends it. The agents are stand-ins answering from the answer key (key.json) as a correct reader, writer,
-checker and image reader would; a test changes one answer to show what code does with it.
+sends it. The agents are stand-ins: the records run answers from the answer key (key.json), and the visit
+runs (transcribe, labels, facts, gap, form, write, revise, repair) read the page text they are given as a
+correct transcriber, labeller, fact reader and writer would; a test changes one answer to show what code does
+with it.
 """
 
 from __future__ import annotations
@@ -29,8 +31,27 @@ COLUMNS = KEY["update"]["row_cells"]
 CHRONOLOGY = "Medical Chronology - Dana Whitcombe.docx"
 
 
+#: A made-up base in the short form: portrait, its title and the six sections, its tables of the right shapes.
+#: The short form's structure as delivered (headings numbered, the visits in the Medical Summary).
+SUMMARY_HEADS = ["Medical Provider", "Treatment Period", "Visits", "Reference"]
+DIAGNOSTIC_HEADS = ["ICD Code", "Description", "First Diagnosed", "Reference"]
+EXHIBIT_HEADS = ["Exhibit No.", "Description"]
+SHORT_FORM_BASE = paper.docx([
+    ("title", "Medical Chronology"),
+    ("heading", "Records Reviewed and Limitations"), ("line", "The records listed below were reviewed."),
+    ("heading", "1. Treatment Timeline"), ("line", ""),
+    ("heading", "2. Past Treatment History"), ("table", [SUMMARY_HEADS, ["x", "x", "x", "x"]]),
+    ("heading", "3. Diagnostic Highlights"), ("table", [DIAGNOSTIC_HEADS, ["x", "x", "x", "x"]]),
+    ("heading", "4. Medical Summary"), ("table", [["x", "x"]]),
+    ("heading", "5. Exhibit List"), ("table", [EXHIBIT_HEADS, ["x", "x"]]),
+])  # fmt: skip
+
+
 def provider_code(name: str) -> str:
-    return next(code for code, full in PROVIDERS.items() if values.provider_key(full) == values.provider_key(name))
+    """The key's code for a provider: its full name, or the practice its letterhead names (the cut's facility)."""
+    key = values.provider_key(name)
+    return next(code for code, full in PROVIDERS.items() if values.provider_key(full) == key
+                or values.provider_key(full.split("(")[0]) == key)  # fmt: skip
 
 
 def table_docx(rows: list[list[str]]) -> bytes:
@@ -52,24 +73,9 @@ def _printed(case: str) -> dict[str, tuple[Any, Any]]:
 
 # -- the stand-in agents ---------------------------------------------------------------------------------
 
-LIONEL = {"id": "L1", "date": "2025-03-11", "provider": PROVIDERS["ortho"], "gist": "Right knee consult."}
-LIONEL["cites"] = [{"file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 4}]
-FACTS = {
-    "E3": [{"value": "115", "file": "Palo_Verde_PT_Records.pdf", "page": 1}],
-    "E4": [{"value": "150", "file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 3}],
-}
-
-
-def key_entries(case: str) -> list[dict[str, Any]]:
-    if case == "new":
-        return [
-            {**e, "provider": PROVIDERS[e["provider"]], "facts": FACTS.get(e["id"], [])} for e in KEY["new"]["entries"]
-        ]
-    return [{**e, "provider": PROVIDERS[e["provider"]], "facts": []} for e in KEY["update"]["new_rows"]]
-
 
 def reader(case: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    """A correct reader: every page's printed name and birth date, the key's entries, merges and billing."""
+    """A correct records run: every page's printed name and birth date, and the billed lines."""
     printed = _printed(case)
 
     def read(batch: dict[str, Any]) -> dict[str, Any]:
@@ -77,45 +83,200 @@ def reader(case: str) -> Callable[[dict[str, Any]], dict[str, Any]]:
         pages = [{"file": k.rsplit("#", 1)[0], "page": int(k.rsplit("#", 1)[1])} for k in sorted(given)]
         pages = [{**p, "patient": printed[f"{p['file']}#{p['page']}"][0]} for p in pages]
         pages = [{**p, "birth_date": printed[f"{p['file']}#{p['page']}"][1]} for p in pages]
-        within = [
-            e for e in [*key_entries(case), LIONEL] if all(f"{c['file']}#{c['page']}" in given for c in e["cites"])
-        ]
         billing = [
             {
                 **{k: b[k] for k in ("date", "code", "description", "file", "page")},
                 "amount": values.money(b["amount_cents"]),
             }
-            | {"entry": b["matches_entry"]}
             for b in (KEY["new"]["billing"]["lines"] if case == "new" else [])
             if f"{b['file']}#{b['page']}" in given
         ]
-        return {"pages": pages, "entries": within, "merges": [["E1", "E2"], ["E1", "E4"]], "billing": billing}
+        return {"pages": pages, "billing": billing}
 
     return read
 
 
-def writer(case: str, dates: dict[str, str] | None = None) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    """A correct writer: one row per visit (a group is one row), cells in the key's columns."""
+#: The firm's form for FX-0412: the key's columns, one heading, its word for the incident.
+FORM = {"columns": COLUMNS, "date_column": 0, "provider_column": 1, "summary_column": 2, "source_column": 3,
+        "headings": ["Findings"], "incident": "the incident"}  # fmt: skip
+_PAGE = re.compile(r"(?ms)^\[p\.(\d+)\]\n(.*?)(?=^\[p\.\d+\]|^=== FILE:|\Z)")
+_FILE = re.compile(r"(?ms)^=== FILE: (.+?) \(fileId [^)]*\) ===\n(.*?)(?=^=== FILE:|\Z)")
+_DATE = re.compile(r"(?im)^date(?: of service)?:\s*(\d{1,2}/\d{1,2}/\d{4})")
+#: Lines that are the page's furniture, never a fact: the letterhead, the patient, date and provider lines, a
+#: title in capitals, a signature, an account line; and a billed line (a bill's lines are billing, not facts).
+_FURNITURE = re.compile(r"(?i:.*\|.*|patient:.*|date.*|provider:.*|therapist:.*|guarantor:.*|insurance:.*|"
+                        r"statement date:.*|.*signed:.*|in-office radiographs.*|\[.*\]|.*\$\d.*)|[A-Z0-9 ,()&.-]+")  # fmt: skip
 
-    def write(entries: dict[str, Any]) -> dict[str, Any]:
-        grouped = {i for g in entries["groups"] for i in g}
-        units = [list(g) for g in entries["groups"]] + [[e["id"]] for e in entries["entries"] if e["id"] not in grouped]
-        by_id = {e["id"]: e for e in entries["entries"]}
-        rows = []
-        for ids in units:
-            first = by_id[ids[0]]
-            short = first["id"].split(".", 1)[1]
-            when = (dates or {}).get(short, first["date"])
-            gist = " ".join(by_id[i]["gist"] for i in ids)
-            facts = [f for i in ids for f in by_id[i]["facts"]]
-            rows.append({"entries": ids, "cells": [values.us_date(when), first["provider"], gist, ""], "facts": facts})
-        out: dict[str, Any] = {"columns": COLUMNS, "date_column": 0, "summary_column": 2, "source_column": 3}
-        out["rows"] = rows
-        if case == "update":
-            out["revises"] = CHRONOLOGY
-        return out
 
-    return write
+def label_answer(pages_txt: str) -> dict[str, Any]:
+    """A correct labeller: each page's date of service and the facility its letterhead names."""
+    rows = []
+    for m in _PAGE.finditer(pages_txt):
+        text = m.group(2)
+        head = text.strip().splitlines()[0] if text.strip() else ""
+        facility = head.split("|")[0].strip() if "|" in head else ""
+        dates = [{"d": d, "r": "service"} for d in _DATE.findall(text)]
+        rows.append({"page": int(m.group(1)), "dates": dates, "facility": facility,
+                     "starts": "continued" not in text and "(page" not in text})  # fmt: skip
+    return {"pages": rows}
+
+
+def facts_answer(pages_txt: str) -> dict[str, Any]:
+    """A correct fact reader: every line of the chunk's pages that is not furniture, one row each."""
+    rows: list[dict[str, Any]] = []
+    for fm in _FILE.finditer(pages_txt):
+        for pm in _PAGE.finditer(fm.group(2)):
+            for line in (x.strip() for x in pm.group(2).splitlines()):
+                if line and not _FURNITURE.fullmatch(line):
+                    rows.append({"cat": "exam", "fact": line.rstrip("."), "concept": "", "site": "", "side": "",
+                                 "status": "present", "value": "", "when": "", "neg": False,
+                                 "file": fm.group(1), "p": int(pm.group(1))})  # fmt: skip
+    return {"rows": rows, "codes": [], "billing": [], "conflicts": [], "left_out": []}
+
+
+def write_answer(request: dict[str, Any]) -> dict[str, Any]:
+    """A correct writer: every row's fact as its own sentence, under the form's one heading."""
+    text = " ".join(r["fact"][0].upper() + r["fact"][1:] + "." for r in request["rows"])
+    return {"paragraphs": [{"heading": "Findings", "text": text, "rows": [r["id"] for r in request["rows"]]}]}
+
+
+def visit_answer(call_key: str, kept: dict[str, bytes]) -> dict[str, Any] | None:
+    """The visit runs' answers, or None for a run that is not one of them."""
+    if call_key.startswith("transcribe:"):
+        listed = json.loads(kept["pages.json"])
+        return {"transcripts.json": {"pages": [{"file": p["file"], "page": p["page"], "handwriting": "no",
+                                                "text": kept[p["image"]].decode()} for p in listed]}}  # fmt: skip
+    if call_key.startswith("labels:"):
+        return {"labels.json": label_answer(kept["pages.txt"].decode())}
+    if call_key.startswith("gap:"):
+        return {"rows.json": {"rows": []}}
+    if call_key.startswith("facts:"):
+        return {"rows.json": facts_answer(kept["pages.txt"].decode())}
+    if call_key.startswith("form"):
+        return {"form.json": FORM, "chronology.docx": table_docx([["x"] * len(COLUMNS)])}
+    if call_key.startswith("write:"):
+        return {"write.json": write_answer(json.loads(kept["request.json"]))}
+    if call_key.startswith("revise:"):
+        return {"additions.json": {"additions": []}}
+    if call_key.startswith("repair:"):
+        return {"repair.json": {"replace": [], "add": [], "drop": []}}
+    if call_key.startswith("measure:"):
+        return {"measure.json": measure_answer(kept, facts_answer)}
+    if call_key.startswith("compose"):
+        if "write" in json.loads(kept["job.json"]):  # briefs v5 on: only the narrative
+            return {"narrative.json": narrative_answer(kept)}
+        return {"chronology.docx": compose_answer(kept)}
+    if call_key == "group":
+        return {"groups.json": group_answer(kept)}
+    return None
+
+
+def group_answer(kept: dict[str, bytes]) -> dict[str, Any]:
+    """The grouping run's answer: the providers as code's first pass had them, with no further evidence."""
+    by: dict[str, list[dict[str, Any]]] = {}
+    for f in json.loads(kept["groups_in.json"])["files"]:
+        by.setdefault(f["provider_now"], []).append({"file": f["file"], "printed_name": f["provider_now"]})
+    return {"groups": [{"name": n, "files": fs} for n, fs in by.items()]}
+
+
+def gap_paragraph(text: str) -> str:
+    """A treatment gap line set as a short form sets it: centered, bold 9 pt, spaced, ruled above and below."""
+    from xml.sax.saxutils import escape
+
+    rule = '<w:{} w:val="single" w:sz="4" w:space="1" w:color="auto"/>'
+    ppr = (f'<w:pPr><w:pBdr>{rule.format("top")}{rule.format("bottom")}</w:pBdr>'
+           '<w:spacing w:before="120" w:after="120"/><w:jc w:val="center"/></w:pPr>')  # fmt: skip
+    return f'<w:p>{ppr}<w:r><w:rPr><w:b/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">{escape(text)}</w:t></w:r></w:p>'
+
+
+def styled_gaps(data: bytes) -> bytes:
+    """``data`` with every plain "Treatment Gap" paragraph set as ``gap_paragraph`` sets it."""
+    import html
+
+    from packs.law_ca.chronology import table
+
+    def swap(m: re.Match[str]) -> str:
+        return gap_paragraph(html.unescape(m.group(1)))
+
+    plain = r'<w:p><w:r><w:t xml:space="preserve">(Treatment Gap[^<]*)</w:t></w:r></w:p>'
+    return table.with_xml(data, re.sub(plain, swap, table.read_xml(data)))
+
+
+def compose_answer(kept: dict[str, bytes]) -> bytes:
+    """A correct composer: code's content laid out in the short form (an update: the delivered visits kept, the
+    new placed by date), the connecting prose stating nothing code did not give."""
+    from packs.law_ca.chronology import compose_check as CC, update as UP
+
+    job = json.loads(kept["job.json"])
+    c = job["content"]
+    rows = [["\n".join(v["left"]), "\n".join([*(f"{h}: {t}" for h, t in v["paragraphs"]), *([v["marks"]] if v["marks"] else [])])]
+            for v in c["medical_summary"]]  # fmt: skip
+    if "delivered.docx" in kept:
+        old = CC.old_dated(CC.summary_rows(kept["delivered.docx"]))
+        new = [(tuple(r), v["date"] or "") for r, v in zip(rows, c["visits"], strict=True)]
+        rows = [list(x) for x, _ in UP._placed([(tuple(r), d) for r, d in old], new)]
+    read = c["records"]["read"]
+    diagnostic: list = [DIAGNOSTIC_HEADS, ["x", "x", "x", "x"]]
+    return styled_gaps(paper.docx([
+        ("title", f"Medical Chronology: {job['client']['name']}"),
+        ("heading", "Records Reviewed and Limitations"),
+        ("line", f"{len(read)} files were reviewed, {sum(f['pages'] for f in read)} pages in all."),
+        ("heading", "1. Treatment Timeline"), *(("line", g) for g in c["treatment_gaps"]),
+        ("heading", "2. Past Treatment History"), ("table", [SUMMARY_HEADS, *c["past_treatment_history"]]),
+        ("heading", "3. Diagnostic Highlights"), ("table", diagnostic), ("line", "The records state no ICD codes."),
+        ("heading", "4. Medical Summary"), ("table", rows),
+        ("heading", "5. Exhibit List"), ("table", [EXHIBIT_HEADS, *c["exhibit_list"]]),
+    ]))  # fmt: skip
+
+
+def narrative_answer(kept: dict[str, bytes]) -> dict[str, Any]:
+    """A correct narrative writer: only the parts job.json asks for, stating only what it gives."""
+    job = json.loads(kept["job.json"])
+    read = job["records"]["read"]
+    said: dict[str, Any] = {
+        "title": [f"Medical Chronology: {job['client']['name']}"],
+        "records": [f"{len(read)} files were reviewed, {sum(f['pages'] for f in read)} pages in all."],
+        "diagnostic_note": "The records state no ICD codes.",
+        "diagnostic": [[c, "Stated diagnosis", (job["icd_mentions"][c] or [{"date": ""}])[0]["date"], ""]
+                       for c in job["icd_codes"]],
+    }  # fmt: skip
+    return {k: v for k, v in said.items() if k in job["write"]}
+
+
+_LABEL = re.compile(r"^S(\d+): (.*)$")
+
+
+def measure_answer(kept: dict[str, bytes], facts_of: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
+    """A correct reader of the bar's measure: every fact the chunk's pages print (the fact reader's rows) that
+    no entry sentence holds, missing; every sentence a page of the chunk prints, supported by that page."""
+    pages_txt, entry = kept["pages.txt"].decode(), kept["entry.txt"].decode()
+    said = [(int(m.group(1)), m.group(2)) for m in map(_LABEL.match, entry.splitlines()) if m]
+    entry_low = " ".join(t.lower() for _, t in said)
+    units = _page_units(pages_txt)
+    page_of = {(f, p): t for f, p, t in units}
+    missing = [{"fact": r["fact"], "file": r["file"], "p": r["p"]} for r in facts_of(pages_txt)["rows"]
+               if _printed_on(r["fact"], page_of.get((r["file"], r["p"]), "")) and r["fact"].lower() not in entry_low]  # fmt: skip
+    held = []
+    for n, t in said:
+        page = next(((f, p) for f, p, text in units if _printed_on(t, text)), None)
+        if page is not None:
+            held.append({"s": n, "file": page[0], "p": page[1]})
+    return {"missing": missing, "supported": held}
+
+
+def _page_units(pages_txt: str) -> list[tuple[str, int, str]]:
+    """(file, page, text) of every page a chunk shows."""
+    return [(fm.group(1), int(pm.group(1)), pm.group(2)) for fm in _FILE.finditer(pages_txt)
+            for pm in _PAGE.finditer(fm.group(2))]  # fmt: skip
+
+
+def _printed_on(sentence: str, pages_txt: str) -> bool:
+    """A correct reader's support: every number the sentence states is printed on these pages, and most of its
+    words are."""
+    from packs.law_ca.chronology import measure_match as mm
+
+    nums, said = mm.numbers(sentence), mm.words(sentence)
+    return nums <= mm.numbers(pages_txt) and len(said & mm.words(pages_txt)) >= 0.6 * max(len(said), 1)
 
 
 #: Invented files that are not medical records, added to a copy of the manifest by a test (never the fixture).
@@ -264,17 +425,21 @@ class Ctx:
             "client_name": KEY["client"]["name"],
             "client_birth_date": KEY["client"]["birth_date"],
             "pages_left": 1000,
+            "treatment_gap_days": 45,
+            "incident_date": "2025-03-01",
             **({"revise": True} if case == "update" else {}),
         }
         self.inputs_all.update(over.pop("inputs", {}))
+        self.inputs_all = {k: v for k, v in self.inputs_all.items() if v is not None}
         self.read_answer = over.pop("reader", reader(case))
-        self.write_answer = over.pop("writer", writer(case))
-        self.check_answer: Any = over.pop("check", {"findings": []})
         self.image_answer: Callable[[dict[str, bytes]], Any] = over.pop("images", images_reader)
         self.sort_answer: Callable[[dict[str, Any]], Any] = over.pop("sorter", sorter())
         self.answers: dict[str, str] = over.pop("answers", {})
         self.pause_after: int | None = over.pop("pause_after", None)
         self.raises: dict[str, Exception] = over.pop("raises", {})
+        self.base: bytes = over.pop("base", SHORT_FORM_BASE)
+        #: What a person said clearing the step's hold (the frame's ``clearance``), or None.
+        self.cleared: str | None = over.pop("clearance", None)
         self.briefs: dict[str, str] = {}
         self.blobs: dict[str, bytes] = {}
         self.calls: list[tuple[str, int | None]] = []
@@ -285,6 +450,7 @@ class Ctx:
         self.step = ""
         self.allowed_inputs: tuple[str, ...] = ()
         self.allowed_after: tuple[str, ...] = ()
+        self.given: dict[str, dict[str, bytes]] = {}
         self.scratch_dir = tmp / "scratch"
         self.scratch_dir.mkdir()
         (tmp / "delivered").mkdir()
@@ -298,6 +464,15 @@ class Ctx:
         self.reads.append((target, query))
         if target == "library":
             return {"base": 1, "examples": 1}
+        if target == "examples":
+            folder = self.tmp / "examples"
+            folder.mkdir(exist_ok=True)
+            return {"path": str(folder)}
+        if target == "firm_base":
+            folder = self.tmp / "firm_base"
+            folder.mkdir(exist_ok=True)
+            (folder / "Chronology base.docx").write_bytes(self.base)
+            return {"path": str(folder)}
         if target == "records":
             return {"path": str(self.records)}
         if target == "covered":
@@ -312,7 +487,8 @@ class Ctx:
             return {"path": str(seen if seen.is_file() else folder / f"page-{query['page']:02d}.txt")}
         if target == "cut_pages":
             out = self.tmp / f"cut-{len(self.reads)}.pdf"
-            out.write_bytes(b"%PDF " + json.dumps(query, sort_keys=True).encode() + b"x" * 50 * len(query["pages"]))
+            count = sum(len(p["pages"]) for p in query.get("pieces") or [query])  # one file's pages, or several
+            out.write_bytes(b"%PDF " + json.dumps(query, sort_keys=True).encode() + b"x" * 50 * count)
             return {"path": str(out)}
         raise KeyError(target)
 
@@ -339,20 +515,16 @@ class Ctx:
         if call_key in self.raises:
             raise self.raises[call_key]
         kept = {r["name"]: self.blobs[r["sha256"]] for r in reads if "sha256" in r}
+        self.given[call_key] = kept
         made = self._made(call_key, kept)
         files = [self.keep(n, d if isinstance(d, bytes) else json.dumps(d).encode()) for n, d in made.items()]
         return {"ok": True, "files": files, "usage_micros": 1000}
 
     def _made(self, call_key: str, kept: dict[str, bytes]) -> dict[str, Any]:
-        if call_key.startswith("read:"):
+        if call_key.startswith("records:"):
             return {"read.json": self.read_answer(json.loads(kept["batch.json"]))}
-        if call_key == "write":
-            made: dict[str, Any] = {"rows.json": self.write_answer(json.loads(kept["entries.json"]))}
-            if self.case == "new":
-                made["chronology.docx"] = table_docx([["x", "x", "x", "x"]])
-            return made
-        if call_key.startswith("check"):
-            return {"check.json": self.check_answer} if self.check_answer is not None else {}
+        if (visit := visit_answer(call_key, kept)) is not None:
+            return visit
         if call_key.startswith("sort:"):
             return {"sort.json": self.sort_answer(json.loads(kept["files.json"]))}
         if call_key.startswith("images:"):
@@ -370,6 +542,9 @@ class Ctx:
     def save(self, value: Any) -> None:
         self.saved_value = json.loads(json.dumps(value))
 
+    def clearance(self) -> str | None:
+        return self.cleared
+
     def saved(self) -> Any:
         return self.saved_value
 
@@ -377,7 +552,7 @@ class Ctx:
         self.effects.append({"key": key, "target": target, **payload})
 
     def should_pause(self) -> bool:
-        reads = sum(1 for k, _ in self.calls if k.startswith("read:"))
+        reads = sum(1 for k, _ in self.calls if k.startswith("records:"))
         return self.pause_after is not None and self.step == "read" and reads >= self.pause_after
 
     def now(self) -> float:
@@ -406,10 +581,42 @@ def run(ctx: Ctx, until: str | None = None) -> tuple[str, Any]:
     return step_id, outcome
 
 
-def docx_rows(data: bytes) -> list[list[str]]:
-    from packs.law_ca.chronology import update
+def short_form_docx(rows: list[list[str]], exhibits: list[list[str]] | None = None) -> bytes:
+    """A delivered chronology in the short form whose Medical Summary holds ``rows`` (each [date, provider,
+    summary, source]): the left cell the date and provider, the right the summary then the source."""
+    summary = [[f"{r[0]}\n{r[1]}", f"{r[2]}\n{r[3]}"] for r in rows]
+    return paper.docx([
+        ("title", "Medical Chronology"),
+        ("heading", "Records Reviewed and Limitations"), ("line", "Earlier records."),
+        ("heading", "1. Treatment Timeline"),
+        ("heading", "2. Past Treatment History"), ("table", [SUMMARY_HEADS, ["x", "x", "x", "x"]]),
+        ("heading", "3. Diagnostic Highlights"), ("table", [DIAGNOSTIC_HEADS, ["x", "x", "x", "x"]]),
+        ("heading", "4. Medical Summary"), ("table", summary),
+        ("heading", "5. Exhibit List"), ("table", [EXHIBIT_HEADS, *(exhibits or [["3", "Palo_Verde_PT_Records"]])]),
+    ])  # fmt: skip
 
-    return update.existing_rows(data, COLUMNS)
+
+def exhibit_pages_of(text: str) -> str:
+    """Every exhibit page a cell cites, once each, as one citation per exhibit ("(Exhibit 1 - p. 1-2)")."""
+    from packs.law_ca.chronology.facts.numbers import EX_CITE, cite_text, expand
+
+    return cite_text({(int(m[1]), p) for m in EX_CITE.finditer(text) for p in expand(m[2] or "")})
+
+
+def docx_rows(data: bytes) -> list[list[str]]:
+    """A filed chronology's Medical Summary rows as [date, provider, summary, last line]: a delivered row made by
+    ``short_form_docx`` reads back exactly as it went in."""
+    from packs.law_ca.chronology import compose_check as CC
+
+    out = []
+    for left, right in CC.summary_rows(data):
+        date, _, provider = left.partition("\n")
+        lines = right.split("\n")
+        if "(Exhibit " in right:  # a visit this job composed: its whole right cell, and the exhibit pages it cites
+            out.append([date, provider, right, exhibit_pages_of(right)])
+        else:
+            out.append([date, provider, "\n".join(lines[:-1]) if len(lines) > 1 else right, lines[-1]])
+    return out
 
 
 def filed(ctx: Ctx, name: str) -> bytes:

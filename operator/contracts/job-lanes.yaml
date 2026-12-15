@@ -51,6 +51,11 @@
 #                    takes: the broker refuses a revision of more for SMD, the
 #                    job's own check refuses more (one value for both trees;
 #                    the job's cost cap stays the real limit)
+#   silent_stops     a held, failed or waiting job of the lane tells its
+#                    requester nothing; SMD is paged instead (Captain,
+#                    2026-11-06). The broker refuses the reply
+#                    (workspace_broker/stop_note.py SILENT_KINDS) and the runner
+#                    watches for none (jobs/proof/watch.py arm_reply_watch).
 #   waits_for        queued lanes whose running child keeps this lane's next job
 #                    from starting (the runner's BUSY_PIDS, from their child_pid);
 #                    work-health does not call a job queued behind one stuck
@@ -98,6 +103,7 @@ lanes:
     firm_inputs: dir
     firm_module: jobs.drafting.firm
     revise_max_units: 30
+    silent_stops: true
 
   litigation:
     skill: litigation-status
@@ -113,23 +119,8 @@ lanes:
     firm_inputs: dir
     firm_module: jobs.litigation.firm
     broker_firm_copy: true
-    waits_for: [demand, drafting, casefile, records]
-
-  casefile:
-    skill: case-file-manager
-    queued: true
-    queue_dir: casefile-queue
-    jobs_dir: casefile-jobs
-    child_pid: casefile-child.pid
-    wake_word: casefile
-    scheduled: true
-    request_card: true
-    email_label: case file
-    audit_prefix: CASEFILE
-    firm_inputs: dir
-    firm_module: jobs.casefile.firm
-    broker_firm_copy: true
-    waits_for: [demand, drafting, medchron, litigation, records]
+    silent_stops: true
+    waits_for: [demand, drafting, records]
 
   negotiation:
     skill: negotiation-watch
@@ -141,7 +132,7 @@ lanes:
     scheduled: true
     email_label: negotiation
     audit_prefix: NEGOTIATION
-    waits_for: [demand, drafting, casefile, records]
+    waits_for: [demand, drafting, records]
 
   note:
     skill: smd-note
@@ -159,7 +150,7 @@ lanes:
     firm_inputs: dir
     firm_module: jobs.records.firm
     broker_firm_copy: true
-    waits_for: [demand, drafting, medchron, litigation, casefile]
+    waits_for: [demand, drafting, medchron, litigation]
 
 firm_input_extras:
   - attorneys

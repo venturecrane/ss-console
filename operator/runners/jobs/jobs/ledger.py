@@ -33,13 +33,27 @@ from .budget import BudgetError, Pricing
 _APPEND = threading.Lock()
 
 
+def _written_1h(usage: Any) -> int:
+    """The cache-write tokens held for an hour (billed at the 1-hour premium),
+    from the API's ``cache_creation`` breakdown; 0 when it is absent."""
+    cc = getattr(usage, "cache_creation", None)
+    got = cc.get("ephemeral_1h_input_tokens") if isinstance(cc, dict) else getattr(cc, "ephemeral_1h_input_tokens", 0)
+    return int(got or 0)
+
+
 def usage_dict(usage: Any) -> dict[str, int]:
-    return {
+    out = {
         "in": int(getattr(usage, "input_tokens", 0) or 0),
         "out": int(getattr(usage, "output_tokens", 0) or 0),
         "cache_read": int(getattr(usage, "cache_read_input_tokens", 0) or 0),
         "cache_write": int(getattr(usage, "cache_creation_input_tokens", 0) or 0),
     }
+    # The part of cache_write held for an hour, only when there is one: every
+    # row a 5-minute cache wrote stays exactly as it was.
+    hour = _written_1h(usage)
+    if hour:
+        out["cache_write_1h"] = hour
+    return out
 
 
 def count_pages(messages: list[dict[str, Any]] | None) -> int:

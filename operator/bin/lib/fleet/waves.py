@@ -12,7 +12,9 @@
   waiting_idle (no halt) and moves on; an ``--only`` against a held seat is
   refused. A killed holder frees its leases: cli.install_signal_exits turns
   SIGTERM into an unwinding exit, and release-tick.yml's run_fleet forwards the
-  runner's cancel signal to fleet (2026-10-30). The holder names its Actions
+  runner's cancel signal to fleet (2026-10-30). A lease is held from the
+  moment its row is written: take_lease deletes that row if a signal or an
+  error lands before __enter__ returns. The holder names its Actions
   run (``run-<id>``) so a stale lease can be traced to a finished run.
 * RINGS. operator/fleet/rings.yaml order; a ring finishes before the next
   starts. ``--parallel N`` applies within a ring; the last ring is always 1.
@@ -46,15 +48,16 @@
 from __future__ import annotations
 
 import getpass
+import math
 import os
 import socket
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from . import ids, landed
-from .d1 import FleetStore, seat_lease_name
+from . import ids, landed, signals
+from .d1 import LEASE_NAME, FleetStore, seat_lease_name
 from .rings import Ring, parallel_for
 from .rollout import SeatOutcome
 from .runner import Refusal
@@ -79,21 +82,52 @@ class WaveResult:
     completed: bool = False
 
 
+def take_lease(
+    store: FleetStore, holder: str, release_id: str, name: str, refusal: Callable[[dict[str, Any]], Refusal]
+) -> None:
+    """Take a lease, raising ``refusal(row)`` when another holder has it.
+
+    The row is ours from the moment D1 writes it, not from the moment
+    ``__enter__`` returns, and ``__exit__`` runs only after that return. A
+    SIGTERM (raised as signals.Terminated) or a failed read-back landing inside the
+    take would otherwise leave the row held for its 2 h TTL, blocking every
+    release to that seat (CI run 49183272573 showed the window on the test
+    holder; the real leases had the same one). So any interruption between the
+    write and the return deletes our row before it propagates. The delete is by
+    holder, so it never frees a lease someone else holds, and a failure of the
+    delete itself is swallowed so the interruption is what gets reported. The
+    caller's ``__enter__`` must do nothing after this returns but return.
+    """
+    try:
+        row = store.acquire_lease(holder, release_id, name)
+        theirs = row or {}
+        if theirs.get("holder") == holder:
+            return
+    except BaseException:
+        try:
+            store.release_lease(holder, name)
+        except Exception:  # noqa: BLE001 - the interruption is the error to report; the TTL is the backstop
+            pass
+        raise
+    raise refusal(theirs)
+
+
 class Lease:
     """The fleet lease: one full rollout walking the rings at a time."""
 
     def __init__(self, store: FleetStore, holder: str, release_id: str) -> None:
         self.store, self.holder, self.release_id = store, holder, release_id
 
+    @staticmethod
+    def _refusal(row: dict[str, Any]) -> Refusal:
+        return Refusal(
+            f"another rollout holds the fleet lease: {row.get('holder', 'unknown')} (release {row.get('release_id')}, "
+            f"expires {row.get('expires_at')}). One full rollout at a time; "
+            "--only <seat> does not need it."
+        )
+
     def __enter__(self) -> "Lease":
-        row = self.store.acquire_lease(self.holder, self.release_id)
-        if not row or row.get("holder") != self.holder:
-            who = (row or {}).get("holder", "unknown")
-            raise Refusal(
-                f"another rollout holds the fleet lease: {who} (release {(row or {}).get('release_id')}, "
-                f"expires {(row or {}).get('expires_at')}). One full rollout at a time; "
-                "--only <seat> does not need it."
-            )
+        take_lease(self.store, self.holder, self.release_id, LEASE_NAME, self._refusal)
         return self
 
     def renew(self) -> None:
@@ -115,17 +149,41 @@ class SeatLease:
         self.store, self.holder, self.release_id = store, holder, release_id
         self.seat, self.name = seat, seat_lease_name(seat)
 
+    def _refusal(self, row: dict[str, Any]) -> Refusal:
+        return SeatHeld(
+            f"{self.seat} is being deployed by {row.get('holder', 'unknown')} "
+            f"(for {row.get('release_id')}, lease expires {row.get('expires_at')})"
+        )
+
     def __enter__(self) -> "SeatLease":
-        row = self.store.acquire_lease(self.holder, self.release_id, self.name)
-        if not row or row.get("holder") != self.holder:
-            raise SeatHeld(
-                f"{self.seat} is being deployed by {(row or {}).get('holder', 'unknown')} "
-                f"(for {(row or {}).get('release_id')}, lease expires {(row or {}).get('expires_at')})"
-            )
+        signals.take_cut()  # a cut belongs to the seat it happened on, never to the next one
+        take_lease(self.store, self.holder, self.release_id, self.name, self._refusal)
         return self
 
     def __exit__(self, *exc: object) -> None:
-        self.store.release_lease(self.holder, self.name)
+        # The lease means "this seat may be changing". A cancel or a timeout that cut short a
+        # deploy, restart or exec leaves the seat possibly still changing at Fly,
+        # so the row is kept until that bound, naming why, instead of deleted. A short
+        # settle (an exec's) is waited out first, so the row is then deleted as usual.
+        # In a finally: a Terminated during that wait must still delete or keep the row.
+        try:
+            signals.wait_out_cut()
+        finally:
+            cut = signals.take_cut()
+            if cut is None:
+                self.store.release_lease(self.holder, self.name)
+            else:
+                self.keep_for(*cut)
+
+    def keep_for(self, why: str, seconds: float) -> None:
+        """Keep the row for ``seconds`` at most, as ``<release>:<why>`` (cancelled-/timed-out-mid-<step>)."""
+        self.store.shorten_lease(self.holder, self.name, max(1, math.ceil(seconds)), f"{self.release_id}:{why}")
+
+
+# After a cancel, how long a parallel ring's workers get to stop at their next
+# wait or step before the main thread steps in. Well under the runner's ~10 s
+# between its cancel and its kill.
+CANCEL_GRACE_S = 3.0
 
 
 class Waves:
@@ -133,6 +191,11 @@ class Waves:
         self.store = store
         self.log = log
         self.only: str | None = None
+        # Seat leases a worker may hold, with the worker's thread, registered
+        # before the take: what the main thread acts on when a cancel outlasts
+        # the grace.
+        self._seat_leases: dict[str, tuple[SeatLease, int]] = {}
+        self._seat_leases_lock = threading.Lock()
 
     def run(
         self,
@@ -182,19 +245,27 @@ class Waves:
             return do_seat
 
         def run(seat: str, ring: int) -> SeatOutcome:
+            lease = SeatLease(self.store, holder, seat, release["release_id"])
+            with self._seat_leases_lock:
+                self._seat_leases[seat] = (lease, threading.get_ident())
             try:
-                with SeatLease(self.store, holder, seat, release["release_id"]):
+                with lease:
+                    signals.check()  # never start a seat's deploy after a cancel
                     return do_seat(seat, ring)
             except SeatHeld as exc:
                 if refuse_held:
                     raise
                 return self._record(release, seat, ring, "waiting_idle", str(exc), dry_run)
+            finally:
+                with self._seat_leases_lock:
+                    self._seat_leases.pop(seat, None)
 
         return run
 
     def _ring(self, ring: Ring, seats: list[str], done: set[str], do_seat: Callable[[str, int], SeatOutcome],
               release: dict[str, Any], parallel: int, dry_run: bool, lease: Lease | None, halt: threading.Event) -> list[SeatOutcome]:  # fmt: skip
         def one(seat: str) -> SeatOutcome:
+            signals.check()  # a seat not begun before a cancel is never begun
             if halt.is_set():
                 return self._mark_halted(release, seat, ring.number, dry_run)
             if seat in done:
@@ -219,8 +290,52 @@ class Waves:
         width = parallel_for(ring, parallel)
         if width == 1:
             return [one(s) for s in seats]
-        with ThreadPoolExecutor(max_workers=width) as pool:
-            return list(pool.map(one, seats))
+        pool = ThreadPoolExecutor(max_workers=width)
+        futures: list[Future[SeatOutcome]] = []
+        try:
+            # Inside the try: a worker starts with its submit, so a cancel that
+            # lands while later seats are still being submitted must stop it too.
+            for s in seats:
+                futures.append(pool.submit(one, s))
+            outcomes = [f.result() for f in futures]
+        except BaseException:
+            if signals.CANCELLED.is_set():
+                self._stop_workers(pool, futures)
+            else:
+                pool.shutdown(wait=True)
+            raise
+        pool.shutdown(wait=True)
+        return outcomes
+
+    def _stop_workers(self, pool: ThreadPoolExecutor, futures: list[Future[SeatOutcome]]) -> None:
+        """A cancel reached the main thread: stop the ring's workers; never free a seat still changing.
+
+        Signals are raised only in the main thread, so the workers learn of the
+        cancel from signals.CANCELLED: no queued seat starts, a worker in a wait
+        (pause) or at a step boundary (check) unwinds, and CommandRunner kills a
+        running command and waits for it. Each worker's SeatLease then deletes
+        its row, or, when the cancel cut short a call that changes the seat,
+        keeps it for Fly's bound. A worker still inside a step after
+        CANCEL_GRACE_S may still be changing its seat, so its row is never
+        deleted from here (two deploys on one seat are worse than a held seat):
+        it is shortened to what that step may still take, named
+        ``cancelled-mid-<step>``, or left for its TTL when the step is not one
+        fleet can name.
+        """
+        pool.shutdown(wait=False, cancel_futures=True)
+        wait(futures, timeout=CANCEL_GRACE_S)
+        with self._seat_leases_lock:
+            left = sorted(self._seat_leases.items())
+        for seat, (lease, ident) in left:
+            step = signals.step_of(ident)
+            if step is None:
+                self.log(f"cancelled: {seat}'s worker is still inside a step; its lease stays until its TTL")
+                continue
+            try:
+                lease.keep_for(*step)
+                self.log(f"{seat}: {step[0]}; its lease now expires within {step[1]:.0f}s")
+            except Exception as exc:  # noqa: BLE001 - one failed update must not stop the others
+                self.log(f"cancelled: could not shorten {seat}'s lease: {exc}; it expires with its TTL")
 
     def _twin_waiting(self, ring: Ring, seat: str, release: dict[str, Any]) -> SeatOutcome | None:
         """The twin gate: an outcome when ``seat``'s release twin is not done on ``release``, else None."""

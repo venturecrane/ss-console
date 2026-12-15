@@ -92,6 +92,11 @@ _MAX_ATTEMPTS = 4
 #: turn never hangs on a limit that will not clear.
 _RATE_LIMIT_ATTEMPTS = 6
 _RATE_LIMIT_MAX_SLEEP = 30.0
+#: Every 429 this process slept out, and the seconds it slept: a long seat read prints them in its progress
+#: lines (jobs/negotiation/plan_budget.py), so time spent waiting on the vendor's limit is seen; and ``cut``,
+#: the calls stopped because a rate limit would outlast the deadline (a step that met one is not kept, even
+#: where its caller swallowed the error). Counts only.
+RATE_LIMITED: dict[str, float] = {"sleeps": 0, "seconds": 0.0, "cut": 0}
 
 
 def _timeout(http: Any) -> Any:
@@ -413,7 +418,10 @@ class SmokeballClient:
                     # The stage's clock ran out, not the vendor's patience: a
                     # stopped stage (out_of_time), never an unreadable document.
                     record.finish(last.status_code, error="rate limit outlasts the render's deadline")
+                    RATE_LIMITED["cut"] = RATE_LIMITED.get("cut", 0) + 1
                     raise draft_budget.OutOfTime("rate limit", pause)
+                RATE_LIMITED["sleeps"] += 1
+                RATE_LIMITED["seconds"] += pause
                 time.sleep(pause)
                 continue
             if last.status_code == 401 and not refreshed:

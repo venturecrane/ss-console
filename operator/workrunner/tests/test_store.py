@@ -15,7 +15,7 @@ from workrunner.core.runtime import Runtime
 from workrunner.ports.errors import LeaseLost
 from workrunner.reference import scenarios
 from workrunner.reference.scenarios import schema as table
-from workrunner.reference.scenarios.schema_batch import BATCH_TABLE_EVENTS
+from workrunner.reference.scenarios.schema_second import SECOND_TABLE_EVENTS
 
 NOW = 1_800_000_000.0
 OPERATOR = Path(__file__).resolve().parents[2]
@@ -34,7 +34,7 @@ def _job(rt: Runtime) -> int:
 
 
 def test_vocabularies_match_the_scenario_table() -> None:
-    assert set(events.EVENT_TYPES) == set(BATCH_TABLE_EVENTS)
+    assert set(events.EVENT_TYPES) == set(SECOND_TABLE_EVENTS)
     assert states.STATES == table.STATES and states.TERMINAL == table.TERMINAL_STATES
     assert set(states.REASON_CODES) == set(table.REASON_CODES)
     # The runner's own stop codes are the table's, less the one a kind declares for itself, plus

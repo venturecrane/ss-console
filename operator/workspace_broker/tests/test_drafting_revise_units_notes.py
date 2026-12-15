@@ -60,3 +60,18 @@ def test_notes_come_only_from_the_threads_own_jobs() -> None:
     assert block is not None and block["notes"]["file_id"] == "n-0001"
     block, _bad = ru.collect(db, [_row(LATER), _row(PRIOR)], lambda r: True)
     assert block is not None and "notes" not in block
+
+
+def test_a_filed_court_form_is_named_to_the_runner_and_never_a_unit_it_revises() -> None:
+    """Form interrogatories code filled on the firm's own copy (role ``form``, 2026-12-13): the block names them
+    apart (``forms``), so the runner's revision stops when it would change one; a unit is a Word draft only.
+    FALSIFIER: take role form as a unit and the Word lane is handed a PDF court form to rewrite."""
+    db = _db({PRIOR: [_f("d-0001", "Special Interrogatories, Set One - SAM DRIVER.docx"),
+                      _f("f-0001", "Form Interrogatories, Set One - SAM DRIVER.pdf", "form")]})  # fmt: skip
+    block, _bad = ru.collect(db, [_row(PRIOR)], lambda r: True)
+    assert block is not None and [u["file_id"] for u in block["units"]] == ["d-0001"]
+    assert block["forms"] == [{"file_id": "f-0001", "name": "Form Interrogatories, Set One - SAM DRIVER.pdf",
+                               "size": 100, "sha256": "a" * 64, "role": "form", "prior_job_id": PRIOR}]  # fmt: skip
+    plain = _db({PRIOR: [_f("d-0001", "Special Interrogatories, Set One - SAM DRIVER.docx")]})
+    block, _bad = ru.collect(plain, [_row(PRIOR)], lambda r: True)
+    assert block is not None and "forms" not in block

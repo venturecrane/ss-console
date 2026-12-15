@@ -1,8 +1,7 @@
-"""The envelope, the firm config, the manifest diff and the seed converter."""
+"""The envelope, the firm config and the manifest diff."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -11,7 +10,7 @@ from litigation_testkit import LIBRARY, STAFF_A, STAFF_B, envelope, firm_data, m
 from jobs import arrivals
 from types import SimpleNamespace
 
-from jobs.litigation import baseline, firm as firm_mod, job as job_mod, manifest, people, vocab
+from jobs.litigation import firm as firm_mod, job as job_mod, manifest, people, vocab
 
 
 def _job(**over):
@@ -159,79 +158,3 @@ FILES = [
     {"id": "0a0a0a0a-0000-4000-8000-000000000002", "name": "Complaint Gamma.pdf"},
     {"id": "0b0b0b0b-0000-4000-8000-000000000003", "name": "Answer Delta.pdf"},
 ]
-
-
-def test_the_three_pass_shape_converts_and_cites_only_what_resolves():
-    row = {
-        "num": "100001",
-        "case": "Gamma v. Delta",
-        "court": "Exampletown",
-        "case_number": "CV-0001",
-        "complaint_filed": {"date": "2026-03-02", "source": "Complaint Gamma (filed 2026-03-02)"},
-        "next_cmc": {"date": None, "source": "none set in file"},
-        "defendants": [
-            {
-                "name": "Delta Example",
-                "status": "Answered",
-                "out_for_service": {"value": "no", "source": ""},
-                "served": {"date": "2026-04-10", "method": "personal", "source": "POS (4de824d4, file 2026-04-11)"},
-                "answered": {"date": "2026-04-30", "source": "Answer Delta, 2026-04-30"},
-                "flags": [],
-            },
-        ],
-        "matter_flags": [],
-        "settled": {"value": "no", "source": "Complaint Gamma"},
-        "case_status": "Active",
-        "notes": "",
-        "matter_id": "m1",
-        "case_status_detail": "",
-    }
-    m = baseline.from_firm(row, FILES)
-    assert m["defendants"][0]["served"]["source"]["file_id"].startswith("4de824d4")
-    assert m["defendants"][0]["answered"]["source"]["name"] == "Answer Delta.pdf"
-    assert m["case_status"]["value"] == vocab.ACTIVE
-    assert m["case_status"]["source"]["file_id"] == m["complaint_filed"]["source"]["file_id"]
-    assert m["fields_read"] == ["case", "defendants"] and not m["provenance"]["two_pass"]
-    row["defendants"][0]["answered"]["source"] = "an email somewhere"
-    assert baseline.from_firm(row, FILES)["fields_read"] == ["case"]  # an uncited date is read again
-    # The hand runs never read a sent-out date: the seed says "not read yet", never "not in file".
-    assert "sent_for_service" not in m["defendants"][0]
-    row["defendants"][0]["answered"]["source"] = "Answer Delta, 2026-04-30"
-    row["defendants"][0]["sent_for_service"] = {"date": "2026-03-20", "source": "POS (4de824d4)"}
-    sent = baseline.from_firm(row, FILES)["defendants"][0]["sent_for_service"]
-    assert sent["date"] == "2026-03-20" and sent["source"]["file_id"].startswith("4de824d4")
-    row["defendants"][0]["sent_for_service"] = {"date": "2026-03-20", "source": "an email somewhere"}
-    assert baseline.from_firm(row, FILES)["fields_read"] == ["case"]  # an uncited sent date is read again
-
-
-def test_the_two_pass_shape_converts_and_is_audited_first(tmp_path):
-    rows = [
-        {
-            "num": "100001",
-            "case": "Gamma v. Delta",
-            "court": "X",
-            "case_number": "CV-0001",
-            "filed": "2026-03-02",
-            "cmc": "11/20/2026 CMC",
-            "defendant": "Delta Example",
-            "status": "Served, appeared, no answer in file",
-            "served": "2026-04-10 substituted service",
-            "served_src": "POS Delta (file 2026-04-11)",
-            "answered": "",
-            "answered_src": "",
-            "flags": "answered, no POS in file",
-            "note": "",
-        }
-    ]
-    m = baseline.from_two_pass(rows, FILES)
-    d = m["defendants"][0]
-    assert d["status"] == vocab.APPEARED_NO_ANSWER and d["served"]["method"] == "substituted service"
-    assert m["next_court_date"]["date"] == "2026-11-20"
-    assert m["provenance"]["two_pass"] and "case" not in m["fields_read"]  # no case status in this shape
-    state = tmp_path / "state"
-    baseline.write_state(state, {"m1": m}, {"m1": FILES}, "two_pass")
-    assert manifest.load_manifest(state, "m1") == {f["id"]: "" for f in FILES}
-    assert json.loads((state / "baseline.json").read_text())["matters"] == 1
-    m["notes"] = "changed"
-    baseline.write_state(state, {"m1": m}, {"m1": FILES}, "two_pass")
-    assert manifest.load_prior(state, "m1")["notes"] == ""  # runner state is never overwritten

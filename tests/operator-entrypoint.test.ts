@@ -567,7 +567,7 @@ describe('Operator customer Machine entrypoint — gateway liveness supervisor (
  * ADR 0100 W3: the jobs bundle. A seat that authors a job lane installs the
  * published bundle (overlay bundle_installer) and bind-mounts it over
  * /opt/jobs and /opt/connectors/smokeball BEFORE anything runs either: the
- * lane fragments (casefile checks its inputs with /opt/jobs's python), the
+ * lane fragments (each checks its inputs with /opt/jobs's python), the
  * jobs daemon, and the gateway (which spawns the Smokeball MCP from
  * /opt/connectors/smokeball). The behavioural half drives the real fragment
  * with mount/setpriv stubbed, so it proves what is called in each case rather
@@ -593,7 +593,7 @@ describe('entrypoint: the jobs bundle mount (ADR 0100 W3)', () => {
     )
     const lanes = ENTRYPOINT_CODE.indexOf('. /app/entrypoint-lanes.sh')
     for (const later of [
-      'for _lane in fetch-inputs', // the lane fragments (casefile runs /opt/jobs python)
+      'for _lane in fetch-inputs', // the lane fragments (each runs /opt/jobs python)
       '-m jobs.daemon', // the runner launch
       'smd_supervisor_boot', // the gateway fork (it later spawns the Smokeball MCP)
     ]) {
@@ -774,13 +774,13 @@ describe('entrypoint-lanes: the jobs volume epoch (ADR 0103)', () => {
   const end = LANES_RAW.indexOf('# <<< jobs-volume')
   const BLOCK = LANES_RAW.slice(start, end)
 
-  it('ships at epoch 2 (R2), and operator/fleet/volume-epoch says the same', () => {
+  it('ships at epoch 3 (R2 moved the tree, the Hermes v1.0 state.db is one-way), and operator/fleet/volume-epoch says the same', () => {
     expect(start).toBeGreaterThan(0)
     expect(end).toBeGreaterThan(start)
-    expect(BLOCK.match(/^JOBS_VOLUME_EPOCH=\d+$/gm)).toEqual(['JOBS_VOLUME_EPOCH=2'])
+    expect(BLOCK.match(/^JOBS_VOLUME_EPOCH=\d+$/gm)).toEqual(['JOBS_VOLUME_EPOCH=3'])
     // deploy.yml builds the image not-volume-forward-compatible when this file
     // differs from the last built commit's: the file and the constant move together.
-    expect(readFileSync(resolve('operator/fleet/volume-epoch'), 'utf8')).toBe('2\n')
+    expect(readFileSync(resolve('operator/fleet/volume-epoch'), 'utf8')).toBe('3\n')
   })
 
   it('CI builds an epoch change not-volume-forward-compatible, judged against the last BUILT commit', () => {
@@ -1033,7 +1033,6 @@ describe('entrypoint lane fragments: versioned firm inputs, validated before the
     demand: 'JOBS_DEMAND_INPUTS',
     drafting: 'JOBS_DRAFTING_INPUTS',
     litigation: 'JOBS_LITIGATION_INPUTS',
-    casefile: 'JOBS_CASEFILE_INPUTS_DIR',
     records: 'JOBS_RECORDS_INPUTS_DIR',
   }
 

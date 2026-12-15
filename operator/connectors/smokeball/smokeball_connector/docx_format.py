@@ -26,8 +26,8 @@ looks like an item label gets the label style) and adds nothing. Content stays
 under the drafting gates; typography is code.
 
 Named style contract (a firm's template may define any subset):
-  SMD Body, SMD Item Label, SMD Item Text, SMD Heading 1/2/3, SMD Caption,
-  SMD Signature
+  Document Body, Item Label, Item Text, Document Heading 1/2/3, Case Caption,
+  Signature Block
 
 One exception, and it is the firm's own: a caller holding a firm-AUTHORED
 house style (``docx_classes.HouseStyle``, built by the drafting job from the
@@ -290,7 +290,7 @@ class _Writer:
         self.in_item = False
         self.report.blocks_styled["headings"] += 1
         level = block.level
-        role = f"SMD Heading {level}"
+        role = f"Document Heading {level}"
         para, styled = self._para(role)
         enforce = self.rules.enforce_layout
         if styled and not enforce:
@@ -352,7 +352,7 @@ class _Writer:
         if self._is_label(block.text):
             self.report.blocks_styled["labels"] += 1
             self.in_item = True
-            para, styled = self._para("SMD Item Label")
+            para, styled = self._para("Item Label")
             enforce = self.rules.enforce_layout
             if styled and not enforce:
                 self._runs(para, block.runs)
@@ -366,7 +366,7 @@ class _Writer:
                 self._runs(para, block.runs, caps=True, bold=True, underline=True)
             return
         if self.in_item and self.rules.item_text:
-            para, styled = self._para("SMD Item Text")
+            para, styled = self._para("Item Text")
             if not styled or self.rules.enforce_layout:
                 pf = para.paragraph_format
                 pf.first_line_indent = Inches(self.rules.first_line_indent_in)
@@ -376,7 +376,7 @@ class _Writer:
                     pf.space_before = Pt(0)
             self._runs(para, block.runs)
             return
-        para, styled = self._para("SMD Body")
+        para, styled = self._para("Document Body")
         if self.rules.enforce_layout:
             self._house_body(para, block)
         elif not styled and self.rules.body_line_spacing != 1.0:
@@ -433,7 +433,7 @@ class _Writer:
     def _numbered(self, block: g.Numbered) -> None:
         from docx.shared import Inches, Pt
 
-        para, _ = self._para("SMD Body")
+        para, _ = self._para("Document Body")
         para.paragraph_format.left_indent = Inches(0.5)
         para.paragraph_format.first_line_indent = Inches(-0.5)
         if self.rules.enforce_layout and self.rules.body_exact_pt:
@@ -462,12 +462,12 @@ class _Writer:
                 cell = table.cell(r_idx, c_idx)
                 runs = row[c_idx] if c_idx < len(row) else ()
                 para = cell.paragraphs[0]
-                if caption and usable_paragraph_style(self.doc, "SMD Caption"):
+                if caption and usable_paragraph_style(self.doc, "Case Caption"):
                     try:
-                        para.style = self.doc.styles["SMD Caption"]
-                        self.report.styles_honored.append("SMD Caption")
+                        para.style = self.doc.styles["Case Caption"]
+                        self.report.styles_honored.append("Case Caption")
                     except (KeyError, ValueError):
-                        self.report.fallbacks.append("SMD Caption")
+                        self.report.fallbacks.append("Case Caption")
                 if fill:
                     set_cell_fill(cell, fill)
                 self._runs(para, runs, bold=header)

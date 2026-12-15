@@ -5,7 +5,7 @@
 
 WHY (2026-12-02, cause 16). A note SMD sends in the thread of a drafting job it
 stopped is refused until the job's hand filing is recorded
-(``jobs/hand_filing_gate.py``). Some stopped jobs never get a filing: the
+(``workspace_broker/note_hand_filing.py``). Some stopped jobs never get a filing: the
 attorney withdrew the request, it was answered by email, or the Operator redid
 it as a new job. Without a record of that, the gate refused every note in that
 thread forever. This act writes one ``HAND_FILING_NONE`` audit row (job id and

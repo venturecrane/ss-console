@@ -109,6 +109,20 @@ def outcome(db_path: str, key: str) -> str | None:
         conn.close()
 
 
+def settled(db_path: str, key: str) -> tuple[str, bool | None] | None:
+    """The key's (outcome, located), or None when unclaimed. ``located`` is
+    None until a ``sent`` is settled with its Sent Items lookup, and on rows
+    written before the column."""
+    conn = _connect(db_path)
+    try:
+        row = conn.execute("SELECT outcome, located FROM bound_replies WHERE binding_key=?", (key,)).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return None
+    return str(row[0]), None if row[1] is None else bool(row[1])
+
+
 def settle(db_path: str, key: str, outcome: str, located: bool | None = None) -> None:
     if outcome not in ("sent", "unknown"):
         raise ValueError(f"unknown bound reply outcome {outcome!r}")
@@ -123,4 +137,4 @@ def settle(db_path: str, key: str, outcome: str, located: bool | None = None) ->
         conn.close()
 
 
-__all__ = ["claim", "claimed", "claimed_for_graph_id", "outcome", "release", "settle"]
+__all__ = ["claim", "claimed", "claimed_for_graph_id", "outcome", "release", "settle", "settled"]

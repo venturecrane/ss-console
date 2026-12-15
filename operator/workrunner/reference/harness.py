@@ -32,7 +32,7 @@ from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Hooks, Runtime, StepRun
 from workrunner.core.store import Store, job
-from workrunner.reference import actions_a, actions_b, actions_c, actions_e, actions_f, scenarios
+from workrunner.reference import actions_a, actions_b, actions_c, actions_e, actions_f, actions_g, scenarios
 from workrunner.reference.scenarios import schema, schema_agent, schema_batch
 from workrunner.standins.clock import START, ManualClock
 from workrunner.standins.doorway import StandinDoorway
@@ -142,7 +142,7 @@ class Driver:
             receiver_fault=world.receiver_fault,
             call_micros=schema.STANDIN_CALL_MICROS,
         )
-        self.ports.worker = actions_f.BatchWorker(self.dir / "standins.db", on_run=self._on_work_run)
+        self.ports.worker = actions_g.SecondWorker(self.dir / "standins.db", on_run=self._on_work_run)
         clock = self.ports.clock
         if not isinstance(clock, ManualClock):
             raise TypeError("the harness runs on the manual clock")

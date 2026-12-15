@@ -38,7 +38,7 @@ _MANIFEST = (
 # (src/lib/operator/customer-yaml/__contract__/validator-parity.test.ts); both
 # read the one manifest above since the 2026-10-22 fold. Update both pins
 # whenever the fixture data changes.
-_PINNED_CONTENT_SHA256 = "22a4d731cc7443d5025cf7b5062ce2792cf49d5393b994d716c5f0a1fafdaf6b"
+_PINNED_CONTENT_SHA256 = "54fbe2f83824f29840d7b70029f49bfef4ba20a68a30d18119f4eb96684dafc4"
 
 
 def _load() -> dict:

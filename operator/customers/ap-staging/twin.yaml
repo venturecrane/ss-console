@@ -41,8 +41,6 @@ differences:
     why: the Operator Library matter's id in the staging tenant (PENDING until read from it)
   - path: personas[slug=operator].skills[name=litigation-status].settings.file_to_matter_id
     why: the Operator Library matter's id in the staging tenant (PENDING until read from it)
-  - path: personas[slug=operator].skills[name=case-file-manager].settings.file_to_matter_id
-    why: the Operator Library matter's id in the staging tenant (PENDING until read from it)
   - path: self_initiation.document_library.operator_matter.client_contact_id
     why: the staging tenant's own SMD Operations contact (the one pilot-smokeball uses)
   - path: self_initiation.document_library.operator_matter.client_contact_name

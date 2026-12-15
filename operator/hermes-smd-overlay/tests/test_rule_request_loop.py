@@ -36,9 +36,9 @@ import time
 
 import pytest
 
+from shared import capabilities, reply_could_not, rule_dispatch, send_dispatch
 from shared import operations_request as ops_request
 from shared import rule_confirm as rc
-from shared import rule_dispatch, send_dispatch
 from shared.customer_config import CustomerConfig
 from shared.inbound import (
     SESSION_INBOUND_ORIGIN,
@@ -463,7 +463,7 @@ def test_smd_is_told_the_two_words_and_that_the_requester_hears_once():
     assert "done" in text
     assert "no, <why not>" in text
     assert "told your answer once" in text
-    assert "seven days" in text
+    assert "It never lapses" in text
 
 
 def test_a_missing_message_id_says_so_rather_than_going_quiet():
@@ -474,9 +474,10 @@ def test_a_missing_message_id_says_so_rather_than_going_quiet():
 
 
 def test_the_fixed_reply_promises_nothing_about_the_future():
-    assert "passed your request" in ops_request.FIXED_REPLY
-    assert "do NOT say when it will happen" in ops_request.FIXED_REPLY
-    assert "whether it will happen" in ops_request.FIXED_REPLY
+    # 2026-12-12: the person hears the owner's one sentence, never who decides.
+    assert reply_could_not.LOOK_INTO in ops_request.FIXED_REPLY
+    assert "passed your request" not in ops_request.FIXED_REPLY
+    assert "do not say when or whether it will happen" in ops_request.FIXED_REPLY
 
 
 def test_the_refused_reply_says_it_was_not_passed_on():
@@ -484,6 +485,7 @@ def test_the_refused_reply_says_it_was_not_passed_on():
     assert "COULD NOT pass the request on" in text
     assert "the turn was tainted" in text
     assert "Do not say it was passed on" in text
+    assert reply_could_not.LOOK_INTO in text and "themselves" not in text
 
 
 def test_a_summary_is_bounded_and_folded():
@@ -621,6 +623,8 @@ def plugin(monkeypatch, tmp_path):
         if action == "ops_propose":
             if state.get("ops_propose_error"):
                 return {"ok": False, "error": state["ops_propose_error"]}
+            if state.get("ops_refused"):
+                return {"ok": True, "recorded": False, **state["ops_refused"]}
             return {
                 "ok": True,
                 "duplicate_of": state.get("ops_duplicate_of"),
@@ -827,6 +831,44 @@ def test_an_operations_request_reaches_smd_and_returns_the_fixed_sentence(plugin
     assert "a digest every Monday" in state["sends"][0]["text"]
 
 
+@pytest.mark.parametrize(
+    "summary",
+    [
+        "Raise the monthly drafting cap for the firm",
+        "Approve a second pass on the deposition summary beyond its allowance",
+        "Turn off the Friday deadline list for the paralegals",
+        # A document already delivered: the tool reads no job, so nothing it hands
+        # the model may carry or invite a status ("has not been started").
+        "Go past the page allowance on the summary that was delivered last week",
+    ],
+)
+def test_whatever_the_ask_the_operator_is_told_only_the_owners_sentence(plugin, summary):
+    """2026-12-12: the live reply said the request was put to SMD again, that the
+    change was SMD's to make, and that the firm could write to an SMD address.
+    The first two came from what this tool told the model; the address from the
+    lapse letter the attorney was answering (removed by #4587). For any ask only
+    SMD decides (a different ask, a different kind of decision) the tool now
+    tells the model the owner's sentence and forbids naming who decides,
+    saying it was passed on, and giving an address."""
+    mod, _state = plugin
+    mod._ADMIN_STASH["sess-1"] = {"sender": PARALEGAL, "is_admin": False}
+    reply = mod._operations_request({"summary": summary}, session_id="sess-1")
+    assert reply == ops_request.FIXED_REPLY
+    assert f'"{reply_could_not.LOOK_INTO}"' in reply
+    for forbidden in ("Do not name SMD", "do not say it was passed on", "do not give an address"):
+        assert forbidden in reply
+    # No status: the old "do not say that you have started doing it" became "it
+    # has not been started" about a document delivered five days before.
+    assert "started doing" not in reply and "not been started" not in reply
+    assert "Say nothing about whether any document or job has started" in reply
+    for words in (
+        ops_request.REFUSED_REPLY,
+        ops_request.UNKNOWN_REPLY,
+        mod._OPS_UNLISTED_ANSWERER_NOTE,
+    ):
+        assert "started doing" not in words and "status" in words
+
+
 def test_an_operations_request_that_could_not_go_says_it_did_not(plugin):
     """The two sentences are the design: which one the model gets is decided by
     whether the message went, not by the model."""
@@ -837,7 +879,8 @@ def test_an_operations_request_that_could_not_go_says_it_did_not(plugin):
     reply = mod._operations_request({"summary": "a digest"}, session_id="sess-1")
     assert "COULD NOT pass the request on" in reply
     assert "tainted" in reply
-    assert "send it to SMD themselves" in reply
+    # A failure on our side is never the firm's to fix (2026-12-12).
+    assert reply_could_not.LOOK_INTO in reply and "themselves" not in reply
 
 
 def test_an_operations_request_whose_answer_was_lost_is_neither_withdrawn_nor_resent(plugin):
@@ -1852,9 +1895,8 @@ def test_answering_for_smd_is_not_being_an_admin_of_the_firm():
 @pytest.mark.parametrize(
     "kind,subject_needle,body_needle",
     [
-        ("done", "SMD set this up", "SMD has made the change"),
-        ("declined", "SMD declined this request", "is not making the change"),
-        ("lapsed", "lapsed unanswered", "Nobody at SMD answered"),
+        ("done", "This is set up", "The change you asked for is made"),
+        ("declined", "This change will not be made", "will not be made"),
     ],
 )
 def test_each_operations_outcome_says_which_thing_happened(kind, subject_needle, body_needle):
@@ -1895,7 +1937,7 @@ def test_smds_reason_is_quoted_rather_than_paraphrased():
         reason="not in this package",
         send=send,
     )
-    assert 'SMD wrote: "not in this package"' in send.calls[0]["text"]
+    assert 'The reason: "not in this package"' in send.calls[0]["text"]
 
 
 def test_a_done_note_is_smds_note_and_an_absent_one_renders_nothing():
@@ -1908,7 +1950,7 @@ def test_a_done_note_is_smds_note_and_an_absent_one_renders_nothing():
         reason="set for Tuesdays instead",
         send=send,
     )
-    assert 'SMD\'s note: "set for Tuesdays instead"' in send.calls[0]["text"]
+    assert 'A note on it: "set for Tuesdays instead"' in send.calls[0]["text"]
     bare = _Recorder()
     rule_dispatch.notify_ops_outcome(
         kind="done", proposal_id=OPS, text=OPS_TEXT, requester=PARALEGAL, send=bare
@@ -1916,13 +1958,17 @@ def test_a_done_note_is_smds_note_and_an_absent_one_renders_nothing():
     assert '"' not in bare.calls[0]["text"]
 
 
-def test_the_lapsed_letter_gives_the_person_somewhere_else_to_go():
+def test_an_operations_request_has_no_lapse_letter():
+    """2026-12-12: the broker never lapses an operations request, and an older
+    lapsed row gets no letter. The letter it replaced told a firm nobody at SMD
+    had answered, about work delivered five days earlier, and pointed it at an
+    SMD address."""
     send = _Recorder()
-    rule_dispatch.notify_ops_outcome(
+    note = rule_dispatch.notify_ops_outcome(
         kind="lapsed", proposal_id=OPS, text=OPS_TEXT, requester=PARALEGAL, send=send
     )
-    assert "Ask for it again" in send.calls[0]["text"]
-    assert rule_dispatch.OPS_DESK in send.calls[0]["text"]
+    assert note.sent is False
+    assert send.calls == []
 
 
 def test_who_at_smd_answered_is_not_put_in_front_of_the_firm():
@@ -2218,7 +2264,7 @@ def test_a_firm_administrator_quoting_the_tag_changes_nothing(plugin):
     assert state["sends"] == []
     assert note is not None
     assert f"[ops {OPS}]" in note
-    assert "answered ONLY by SMD" in note
+    assert "is not from SMD" in note
     assert "NOTHING was recorded" in note
 
 
@@ -2308,7 +2354,7 @@ def test_the_pass_on_turn_may_not_describe_a_routine_nobody_has_built(plugin, bo
     mod._note_operations_sent("sess-1")
     block = mod._operations_gate("sess-1", "smd_send_message", {"text": body})
     assert block is not None
-    assert "SMD makes" in block["message"]
+    assert reply_could_not.LOOK_INTO in block["message"]
 
 
 @pytest.mark.parametrize(
@@ -2357,7 +2403,7 @@ def test_the_pass_on_turn_may_not_promise_a_routine_by_pronoun(plugin, body):
     mod._note_operations_sent("sess-1")
     block = mod._operations_gate("sess-1", "smd_send_message", {"text": body})
     assert block is not None
-    assert "SMD makes" in block["message"]
+    assert reply_could_not.LOOK_INTO in block["message"]
 
 
 @pytest.mark.parametrize(
@@ -2426,7 +2472,7 @@ def test_the_seat_sends_the_operations_letter_not_the_rule_one(plugin):
     there and neither of them can send the wrong letter on its own."""
     mod, state = plugin
     assert mod._notify_requester(kind="done", row=_ops_row(state="committed")) is True
-    assert "SMD set this up" in state["sends"][0]["subject"]
+    assert "This is set up" in state["sends"][0]["subject"]
     assert state["sends"][0]["to"] == [PARALEGAL]
     assert "[rule" not in state["sends"][0]["subject"]
 
@@ -2605,7 +2651,7 @@ def test_the_note_and_the_gate_are_two_layers_not_one(plugin):
     mod, state = plugin
     note, resolved = _smd_reply(mod, state, "Done.", sender=ADMIN)
     assert resolved is False
-    assert "Do NOT say the request is closed" in note
+    assert "do NOT say the request is closed" in note
 
     block = mod.on_pre_tool_call(
         tool_name="smd_send_message",
@@ -3033,3 +3079,64 @@ def test_a_letter_with_no_proposal_id_still_asks_no_broker(plugin):
     assert mod._notify_requester(kind="done", row=row) is True
     assert state["claims"] == {}
     assert len(_ops_notes(state)) == 1
+
+
+@pytest.mark.parametrize(
+    ("lane", "refused"),
+    [
+        ("medchron", "limit_proceeds"),
+        # Unseen variations: another lane, and a document already delivered.
+        ("drafting", "limit_proceeds"),
+        ("demand", "already_delivered"),
+    ],
+)
+def test_an_ask_smd_has_nothing_to_decide_is_never_emailed(plugin, lane, refused):
+    """2026-12-13: a chronology ask became an operations request about the page
+    allowance on a seat whose limits proceed. The tool now names the job the ask
+    is about; when the broker says SMD has nothing to decide, nothing is sent and
+    the model gets the broker's instruction, never the passed-on sentence."""
+    mod, state = plugin
+    state["ops_refused"] = {
+        "refused": refused,
+        "message": "Nothing was passed to SMD. Submit the job.",
+    }
+    mod._ADMIN_STASH["sess-1"] = {"sender": PARALEGAL, "is_admin": False}
+    reply = mod._operations_request(
+        {
+            "summary": "Allow going past the allowance",
+            "lane": lane,
+            "matter_number": "7731-TEST",
+            "limit": True,
+        },
+        session_id="sess-1",
+    )
+    assert reply == "Nothing was passed to SMD. Submit the job."
+    assert state["sends"] == []
+    sent_req = [r for r in state["requests"] if r.get("action") == "ops_propose"][-1]
+    assert (sent_req["lane"], sent_req["matter_number"], sent_req["limit"]) == (
+        lane,
+        "7731-TEST",
+        True,
+    )
+
+
+def test_an_ask_naming_no_job_carries_no_concern(plugin):
+    mod, state = plugin
+    mod._ADMIN_STASH["sess-1"] = {"sender": PARALEGAL, "is_admin": False}
+    assert (
+        mod._operations_request({"summary": "a digest"}, session_id="sess-1")
+        == ops_request.FIXED_REPLY
+    )
+    sent_req = [r for r in state["requests"] if r.get("action") == "ops_propose"][-1]
+    assert not {"lane", "matter_number", "limit"} & set(sent_req)
+
+
+def test_the_operations_tool_offers_the_job_lanes_and_steers_allowances_to_the_job(plugin):
+    mod, _state = plugin
+    props = mod._OPERATIONS_TOOL_SCHEMA["properties"]
+    assert set(props["lane"]["enum"]) == set(capabilities.JOB_LANES)
+    assert (
+        "allowance" in mod._OPERATIONS_TOOL_DESCRIPTION
+        and "submit the job" in mod._OPERATIONS_TOOL_DESCRIPTION
+    )
+    assert "not started" in mod._OPERATIONS_TOOL_DESCRIPTION

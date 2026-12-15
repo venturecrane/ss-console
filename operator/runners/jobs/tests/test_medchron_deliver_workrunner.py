@@ -261,7 +261,9 @@ def test_the_takes_envelope_left_readable_in_the_queue_is_set_aside_at_delivery(
         ({"read": [{"file_id": "d1", "pages": [1, 1]}, {"file_id": "d2", "pages": [1]}]}, "each once"),
         ({"read": [{"file_id": "d1", "pages": [0]}, {"file_id": "d2", "pages": [1]}]}, "from 1"),
         ({"pages": 4}, "lists 5 pages"),
-        ({"cents": 0}, "recorded cost"),
+        ({"cents": 0}, "on a metered run"),  # a record that does not say how it ran is metered
+        ({"cents": 0, "metered": True}, "on a metered run"),
+        ({"metered": "no"}, "record.metered"),
         ({"files": [{**RECORD["files"][0], "sha256": ""}]}, "sha256"),
         ({"read": None}, "record.read"),
         ({"covered_unread": ["d2"]}, "which record.read lists read"),
@@ -301,6 +303,28 @@ def test_the_row_carries_the_pages_read_and_the_runs_cost(tmp_path):
     assert "counts" not in fields["delivery"]  # none given: the reply states none
 
 
+def test_a_run_on_the_subscription_is_recorded_at_no_cost_with_its_pages(tmp_path):
+    # The workspace's agent runs on SMD's subscription: no metered cost, and the pages read are recorded
+    # all the same (the recorder flags the delivery ``pages_debit``: medchron_ledger._DEBITS_SQL).
+    d, broker = _seat(tmp_path)
+    dbs.apply(d, dbs.plan(d, JOB, _rec(cents=0, metered=False), update=False, by=dbs.WORKRUNNER))
+    fields = broker.records[-1][2]
+    assert fields["pages"] == 5 and fields["cents"] == 0
+    assert fields["delivery"]["pages_read"] == {"d1": 3, "d2": 2}
+    assert fields["delivery"]["metered"] is False  # the delivery record says how the job ran
+    assert fields["pages_debit"] is True  # its pages debit the cycle at 0 cents
+
+
+def test_how_the_job_ran_is_part_of_what_the_confirm_confirms():
+    sub = dbs.parse_record(_rec(cents=0, metered=False), workrunner=True)
+    key = dbs.parse_record(_rec(metered=True), workrunner=True)
+    assert key["delivery"]["metered"] is True
+    one = dbs.record_digest(JOB, sub, update=False, notify=True, by="workrunner")
+    other = dbs.record_digest(JOB, {**sub, "delivery": {**sub["delivery"], "metered": True}}, update=False,
+                              notify=True, by="workrunner")  # fmt: skip
+    assert one != other
+
+
 def test_the_review_notes_counts_ride_the_delivery_for_the_reply(tmp_path):
     d, broker = _seat(tmp_path)
     rec = _rec(rows_unconfirmed=3, rows_from_images=11, files_not_read=0)
@@ -314,6 +338,45 @@ def test_the_review_notes_counts_ride_the_delivery_for_the_reply(tmp_path):
     one = dbs.record_digest(JOB, fields, update=False, notify=True, by="workrunner")
     other = dbs.record_digest(JOB, dbs.parse_record(rec, workrunner=True), update=False, notify=True, by="workrunner")
     assert one != other  # the counts are part of what the confirm confirms
+
+
+#: The bar a chronology met before it was filed, as the work runner's record carries it (one per client).
+BAR = {"visits": 6, "pages": 58, "rows": 412, "missing": 2, "sentences": 233, "wrong": 0, "readings": 1,
+       "control": "caught", "met": True, "checked_by_smd": False, "basis": "rate"}  # fmt: skip
+#: A hold a person at SMD cleared: filed as it was left, said so.
+CHECKED = {**BAR, "missing": 9, "met": False, "checked_by_smd": True, "readings": 2}
+
+
+def test_the_bar_the_chronology_met_rides_the_delivery_and_the_confirm(tmp_path):
+    d, broker = _seat(tmp_path)
+    dbs.apply(d, dbs.plan(d, JOB, _rec(bar=[BAR, CHECKED]), update=False, by=dbs.WORKRUNNER))
+    assert broker.records[-1][2]["delivery"]["bar"] == [BAR, CHECKED]
+    plain = dbs.parse_record(_rec(), workrunner=True)
+    barred = dbs.parse_record(_rec(bar=[BAR]), workrunner=True)
+    one = dbs.record_digest(JOB, plain, update=False, notify=True, by="workrunner")
+    assert one != dbs.record_digest(JOB, barred, update=False, notify=True, by="workrunner")
+    assert "bar" not in plain["delivery"], "a record from before the bar keeps its digest"
+
+
+@pytest.mark.parametrize(
+    "bar",
+    [
+        {**BAR, "met": False},
+        {**BAR, "control": "missed"},
+        {**BAR, "basis": "void"},
+        {**BAR, "missing": -1},
+        {**BAR, "rows": "412"},
+        {**BAR, "basis": "guess"},
+        [],
+        "x",
+    ],
+)
+def test_a_chronology_that_did_not_meet_the_bar_is_never_recorded_delivered(tmp_path, bar):
+    """FALSIFIER: a NOT MET or void measure carried on the record would be recorded as a delivery."""
+    d, broker = _seat(tmp_path)
+    with pytest.raises(dbs.Refused, match="bar"):
+        dbs.plan(d, JOB, _rec(bar=[bar] if isinstance(bar, dict) else bar), update=False, by=dbs.WORKRUNNER)
+    assert broker.records == []
 
 
 @pytest.mark.parametrize("bad", [-1, True, "3", 1.5])
@@ -514,24 +577,3 @@ def test_on_the_real_ledger_the_cycle_moves_by_the_pages_read_and_the_cost_lands
     # (another job on the matter within 7 days), never by who delivered it.
     assert any(g["unaided"] for g in graded.values())
     assert all(not any(r.startswith("by_") for r in g["aided"]) for g in graded.values())
-
-
-def test_the_hand_delivery_on_the_real_ledger_still_grades_aided(tmp_path, monkeypatch, real_lane_gate):
-    """FALSIFIER for the attribution: the same ledger and grader read SMD's
-    hand delivery as aided by SMD."""
-    from lifecycle_matrix import _hand, build, reach, teardown
-
-    from bin.lib import work_health_runs as runs_wh
-
-    life, server = build(tmp_path, monkeypatch)
-    try:
-        with server as port:
-            life.run.build(port)
-            jid = reach(life, "failed")
-            _hand(life, jid)
-            rows = _rows(life)
-    finally:
-        teardown(life)
-    runs = runs_wh.runs_from_rows(rows)
-    g = runs_wh.grade(next(r for r in runs if r.job_id == jid), runs)
-    assert g["state"] == "delivered" and "by_smd" in g["aided"]

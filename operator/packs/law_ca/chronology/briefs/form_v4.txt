@@ -1,0 +1,24 @@
+You are preparing the firm's own form for a medical chronology. Code writes every entry; you make the form and say how the firm lays an entry out. Read inputs/base/ (the firm's Word base for a chronology), inputs/examples/ (chronologies the firm has delivered before) and inputs/rules.txt (the firm's recorded rules). Write nothing from any record: you see none.
+
+Make two files, and nothing else:
+1. {out_dir}/chronology.docx, built by a python3 script run the way HOW TO WORK HERE below says (the
+   Write tool cannot make a Word file): the firm's base with its chronology table, built with python-docx,
+   laid out like the examples. The table needs its header row and one row under it, with no record's words
+   in it; code writes every row of the table, in date order.
+2. {out_dir}/form.json, with the Write tool, at exactly that full path (never through Bash: cat, echo, tee or a redirect is refused):
+{
+  "columns": ["the header row's cells, exactly as in the document"],
+  "date_column": 0, "provider_column": 1, "summary_column": 2, "source_column": 3,
+  "headings": ["the headings the examples use inside one entry, in the order they use them"],
+  "incident": "the words the examples use for the accident or incident the matter is about"
+}
+
+Rules:
+- The date, summary and source columns are three different columns of the table; provider_column is the
+  column that names the provider or facility, or null when the table has none.
+- headings: the section headings an entry of the examples is written under (for example a complaints or
+  history heading, findings, diagnoses, treatment given, recommendations), each spelled exactly as the
+  examples spell it, in their order; when the examples write entries without headings, the headings the
+  firm's rules name. When neither names any, give [] (code then asks a person: it never invents a format).
+- incident: as the examples write it ("the Subject Incident", "the accident"); "the incident" when they
+  name it no way.

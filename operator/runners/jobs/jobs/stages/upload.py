@@ -23,7 +23,7 @@ from types import SimpleNamespace
 from typing import Callable
 
 from .. import filing
-from ..filing import EXIT_PRE_FLAG, EXIT_REFUSED, EXIT_SEND_UNKNOWN, EXIT_SHORT, FOLDER_SUFFIX_LIMIT
+from ..filing import EXIT_MARKED, EXIT_PRE_FLAG, EXIT_REFUSED, EXIT_SEND_UNKNOWN, EXIT_SHORT, FOLDER_SUFFIX_LIMIT
 from ..proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
 from ..medchron import redo_hold as _redo_hold
 from .base import StageRun
@@ -46,6 +46,11 @@ EXITS = {
     ),
     EXIT_SEND_UNKNOWN: ("held", "upload: a send failed and its outcome is unknown; a person reads the folder"),
     EXIT_PRE_FLAG: ("held", "upload: delivery.json predates the sent flag; a person reads the folder"),
+    EXIT_MARKED: (
+        "held",
+        "internal_mark_in_file: upload: a Word file carries a mark of ours (our name, domain, tools or an "
+        "internal id) that code cannot scrub; nothing was filed",
+    ),
 }
 #: A redo, when the firm has had a newer chronology since the one redone (read
 #: live just before filing, ``medchron/redo_live``). Not a filing exit.

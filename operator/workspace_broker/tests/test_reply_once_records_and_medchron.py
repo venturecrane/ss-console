@@ -157,6 +157,40 @@ def test_a_records_reply_is_marked_and_goes_out_once_across_a_restart(tmp_path: 
     assert RecordsLedger(_db(tmp_path)).mark_replied(job, REPLY_KEY) is False
 
 
+COLLEAGUE = "colleague@firm.example"
+
+
+def test_a_records_reply_goes_to_the_asker_alone_on_every_part(tmp_path: Path) -> None:
+    """Review item 3 (2026-12-09): a records release copied the request's other firm participants. The
+    broker sends a records job's reply to the asker alone (whatever the caller asks), and a later part
+    asking for that (``asker_only``) copies nobody either. A reply that asks nothing still copies as
+    before. FALSIFIER: copy the request's participants on a records release."""
+    job = _records_job(tmp_path)
+    box = FakeMailbox(ccRecipients=[{"emailAddress": {"address": COLLEAGUE}}])
+    assert _release(_broker(tmp_path, box), job)["recipients"] == [ADMIN]
+    assert "ccRecipients" not in box.bodies[-1].get("message", {})
+    part2 = _broker(tmp_path, box).handle(
+        {
+            "action": "msgraph_reply",
+            "payload": {"message_id": GRAPH_ID, "comment": WORDS, "asker_only": True},
+            "anchor": {"kind": "graph_message", "graph_message_id": GRAPH_ID},
+        },
+        peer_pid=GATEWAY_PID,
+        peer_uid=AGENT_UID,
+    )
+    assert part2["recipients"] == [ADMIN] and "ccRecipients" not in box.bodies[-1].get("message", {})
+    plain = _broker(tmp_path, box).handle(
+        {
+            "action": "msgraph_reply",
+            "payload": {"message_id": GRAPH_ID, "comment": WORDS},
+            "anchor": {"kind": "graph_message", "graph_message_id": GRAPH_ID},
+        },
+        peer_pid=GATEWAY_PID,
+        peer_uid=AGENT_UID,
+    )
+    assert plain["recipients"] == [ADMIN, COLLEAGUE]
+
+
 def test_a_records_reply_the_ledger_shows_sent_is_refused_at_the_post(tmp_path: Path, monkeypatch) -> None:
     """The compare-and-set itself refuses at the POST, not only the read
     before it: two releases racing past the read still send once."""

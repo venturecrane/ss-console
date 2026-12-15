@@ -46,7 +46,7 @@ MANIFEST = "manifest.json"
 #: The manifest's section naming this file and its digest.
 MANIFEST_KEY = "wordings"
 
-#: Every kind of document a wording rule may cover. The drafting lane's five
+#: Every kind of document a wording rule may cover. The drafting lane's seven
 #: (``plugins/hermes-smd-lanes/drafting.py`` ``DOCUMENT_CLASSES``), the demand
 #: lane's one, and the two a chat turn makes: the plain letter, and the client's
 #: settlement statement (the settlement-statement-feeder skill, 2026-11-25).
@@ -56,6 +56,8 @@ KINDS: tuple[str, ...] = (
     "discovery_response",
     "memo",
     "depo_outline",
+    "pleadings_chart",
+    "osc_response",
     "demand_letter",
     "letter",
     "settlement_statement",
@@ -78,6 +80,8 @@ KIND_WORDS: dict[str, tuple[str, str]] = {
     "discovery_response": ("discovery response", "discovery responses"),
     "memo": ("memo", "memos"),
     "depo_outline": ("deposition outline", "deposition outlines"),
+    "pleadings_chart": ("pleadings chart", "pleadings charts"),
+    "osc_response": ("response to an Order to Show Cause", "responses to an Order to Show Cause"),
     "demand_letter": ("demand letter", "demand letters"),
     "letter": ("letter", "letters"),
     "settlement_statement": ("settlement statement", "settlement statements"),

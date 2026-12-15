@@ -187,8 +187,9 @@ library location (`self_initiation.document_library.{matter_number, folder_name,
 templates}`, read off the live customer.yaml by the connector; the model never picks a
 template), opens it as the base document (page setup, headers and footers, styles
 survive; body cleared), writes the content in using a small contract of named
-paragraph styles (`SMD Body`, `SMD Item Label`, `SMD Item Text`, `SMD Heading 1-3`,
-`SMD Caption`, `SMD Signature`), and reports what it applied (`formatApplied`). A
+paragraph styles (`Document Body`, `Item Label`, `Item Text`, `Document Heading 1-3`,
+`Case Caption`, `Signature Block`; named `SMD Body` and so on until 2026-12-09, when
+no mark of ours may ride inside a filed Word file, `records_contract.file_marks`), and reports what it applied (`formatApplied`). A
 template that lacks a named style gets the class's product default applied inline, and
 the fallback is named in the delivery note. No firm template authored: the starter, a
 Times New Roman 12 base with the named styles defined, self-described in its document

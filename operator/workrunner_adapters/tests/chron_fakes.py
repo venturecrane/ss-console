@@ -133,6 +133,8 @@ class ChronSeat:
         self.units: list[dict[str, Any]] | None = None
         #: The pages left every read after the first (a cycle that turns mid-job); None: unchanged.
         self.pages_left_later: int | None = None
+        #: The seat's ``chronology.treatment_gap_days`` (customer.yaml medchron); None: unset.
+        self.gap_days: int | None = 45
         self.facts_read = 0
         #: The recorder refuses pages past what the seat now allows (``over_allowance_unapproved``).
         self.deliver_refuses = False
@@ -141,6 +143,8 @@ class ChronSeat:
         self.request_text = "Please prepare a medical chronology for this matter."
         self.extra: dict[str, tuple[str, bytes]] = {}
         self.unpulled: list[dict[str, str]] = [{"name": "Old Bill.pdf", "why": "refused"}]
+        #: The seat's limits setting as the chronology reads it (``limit_crossings``): "" or "proceed".
+        self.overage = ""
 
     def envelope(self) -> dict[str, Any]:
         env: dict[str, Any] = {
@@ -173,7 +177,7 @@ class ChronSeat:
         limits = {"cap_usd": self.cap_usd, "monthly_budget_usd": self.budget_usd, "month_cents_used": self.cents_used}
         self.facts_read += 1
         left = self.pages_left if self.facts_read == 1 or self.pages_left_later is None else self.pages_left_later
-        limits |= {"pages_left": left, "authored": True}
+        limits |= {"pages_left": left, "authored": True, "overage": self.overage, "treatment_gap_days": self.gap_days}
         names = {
             "folder": "MEDICAL CHRONOLOGY - {CLIENT} {MM-DD-YY}",
             "chronology": "{CLIENT} - Medical Chronology {MM-DD-YY}.docx",
@@ -219,6 +223,20 @@ class ChronSeat:
     def op_chron_hold_allowance(self, job: str, pages: int, left: int, over: int) -> dict[str, Any]:
         return {"ok": True}
 
+    def op_chron_approve_standing(self, job: str, need: int, pages: int, left: int) -> dict[str, Any]:
+        """As the seat: refused without the setting; else the approvals cover ``need`` (already so when they did)."""
+        if self.overage != "proceed":
+            return {"ok": False, "error": "approve_standing_refused"}
+        already = self.approved >= need
+        self.approved = max(self.approved, need)
+        return {"ok": True, **({"already": True} if already else {"approved_pages": self.approved})}
+
+    def op_measures(
+        self, lane: str, job: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """A job's limits and measurements on its seat row (seat_calls ``op_measures``), as recorded."""
+        return {"ok": True, "written": True}
+
     def op_pull_matter(self, matter_id: str, dest: str) -> dict[str, Any]:
         if self.pull_error:
             return {"ok": False, "error": self.pull_error}
@@ -227,7 +245,10 @@ class ChronSeat:
         return {"ok": True, "files": len(self.matter()), "not_read": list(self.unpulled)}
 
     def op_library(self, kind: str, base_dir: str, examples_dir: str) -> dict[str, Any]:
-        (Path(base_dir) / "base - firm - 1.docx").write_bytes(b"PK base")
+        # A made-up base in the short form: the law pack's chronology reads it before anything else.
+        from packs.law_ca.tests.chron_support import SHORT_FORM_BASE
+
+        (Path(base_dir) / "base - firm - 1.docx").write_bytes(SHORT_FORM_BASE)
         for n in range(self.examples):
             (Path(examples_dir) / f"example - any set - firm - {n + 1}.docx").write_bytes(b"PK example")
         return {"ok": True, "base": 1, "examples": self.examples}

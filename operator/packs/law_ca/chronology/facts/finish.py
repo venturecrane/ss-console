@@ -297,6 +297,12 @@ def write_group(ask: Ask, rows: list[Row], hd: Headings, key: str, per_row: floa
 _LISTS = ("absent", "replaced", "appended", "conflicts", "restated", "attached", "loose", "stray")
 
 
+def first_writes(rows: list[Row], key: str, per_row: float) -> list[tuple[str, str]]:
+    """(the ask's key, its request text) of each group's first write, as ``write_rows`` asks them: what a batch
+    asks ahead of the writer (its repair and shorten depend on these answers, so they are asked as reached)."""
+    return [(f"{key}.g{n}.write", write_request(g, ceiling(g, per_row))) for n, g in enumerate(W.groups(rows), 1)]
+
+
 def write_rows(ask: Ask, rows: list[Row], hd: Headings, key: str, per_row: float, ignore: list[str]) -> Written:
     """The visit's paragraphs: one request, or one per heading group over ``write.SPLIT_AT`` rows (``write.groups``),
     joined in menu order."""

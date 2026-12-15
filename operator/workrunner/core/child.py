@@ -98,6 +98,9 @@ class PipeCtx:
     def clearance(self) -> str | None:
         return self._pipe.call("clearance")
 
+    def second_note(self) -> dict[str, Any] | None:
+        return self._pipe.call("second_note")
+
     def saved(self) -> Any:
         return self._pipe.call("saved")
 
@@ -107,12 +110,25 @@ class PipeCtx:
     def model(self, call_key: str, request: dict[str, Any]) -> ModelReply:
         return ModelReply.from_wire(self._pipe.call("model", call_key=call_key, request=request))
 
+    def model_batch(self, calls: list[tuple[str, dict[str, Any]]]) -> list[ModelReply]:
+        wire = [{"call_key": key, "request": request} for key, request in calls]
+        return [ModelReply.from_wire(r) for r in self._pipe.call("model_batch", calls=wire)]
+
     def work(
-        self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, max_cost_micros: int | None = None
+        self,
+        call_key: str,
+        brief: str,
+        *,
+        reads: list[Any],
+        timeout_s: int,
+        max_cost_micros: int | None = None,
+        model: str | None = None,
     ) -> dict[str, Any]:
         args: dict[str, Any] = {"call_key": call_key, "brief": brief, "reads": reads, "timeout_s": timeout_s}
         if max_cost_micros is not None:
             args["max_cost_micros"] = max_cost_micros
+        if model is not None:
+            args["model"] = model
         reply = self._pipe.call("work", **args)
         return dict(ModelReply.from_wire(reply).content)
 

@@ -14,11 +14,16 @@ logger = logging.getLogger(__name__)
 
 
 def _schema(properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
+    # No `additionalProperties: false` (Hermes v1.0.1 promotion). From v1.0
+    # Hermes refuses, AFTER pre_tool_call, any key a plugin's closed schema does
+    # not declare (tools/arg_validation.py _closed_schema_refusal), and the
+    # trust plugin's pre_tool_call adds GRANT_ARG to every workspace call, so a
+    # closed schema refused every one. The handler refuses undeclared keys
+    # itself instead (_handler), after taking the grant off.
     return {
         "type": "object",
         "properties": properties,
         "required": required or [],
-        "additionalProperties": False,
     }
 
 
@@ -194,11 +199,19 @@ TOOLS: dict[str, tuple[str, dict[str, Any]]] = {
 
 
 def _handler(operation: str):
+    declared = frozenset({**TOOLS, **TRASH_TOOLS}[operation][1]["properties"])
+
     def handle(args: dict[str, Any], **_: Any) -> str:
         grant = args.get(GRANT_ARG)
         if not isinstance(grant, str) or not grant:
             raise PermissionError("Workspace broker grant missing")
         payload = {key: value for key, value in args.items() if key != GRANT_ARG}
+        unknown = sorted(set(payload) - declared)
+        if unknown:
+            raise ValueError(
+                f"{', '.join(unknown)}: not a parameter of {operation}. The tool was NOT "
+                f"invoked. Valid parameters: {', '.join(sorted(declared))}."
+            )
         response = execute(operation, payload, grant)
         receipt = response.get("receipt")
         if not isinstance(receipt, dict):

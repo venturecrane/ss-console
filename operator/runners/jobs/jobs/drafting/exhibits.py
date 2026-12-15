@@ -677,11 +677,26 @@ def run(data: Path, firm_data: dict[str, Any] | None, facts: dict[str, Any]) -> 
     return rec
 
 
+def compress(nums: list[int]) -> str:
+    """Page numbers as ranges: [1, 2, 3, 7] reads "1-3, 7"."""
+    if not nums:
+        return ""
+    nums = sorted(set(nums))
+    out: list[str] = []
+    s = p = nums[0]
+    for n in nums[1:]:
+        if n == p + 1:
+            p = n
+            continue
+        out.append(f"{s}-{p}" if s != p else f"{s}")
+        s = p = n
+    out.append(f"{s}-{p}" if s != p else f"{s}")
+    return ", ".join(out)
+
+
 def summary(data: Path, rows: list[dict[str, Any]], built: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Per exhibit, with no page text and no names: documents, kept page
     ranges, left-out pages by class, pages needing a read, ID-count pages."""
-    from ..stages.strip import compress
-
     plan = xp.load(data) or {"exhibits": []}
     made = {b["letter"] for b in built}
     per: dict[str, list[dict[str, Any]]] = {}

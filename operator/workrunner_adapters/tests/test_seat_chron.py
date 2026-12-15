@@ -52,9 +52,24 @@ def test_a_new_chronology_is_taken_laid_out_filed_once_and_recorded_with_its_fig
     assert _run(tmp_path, seat) == "delivered"
     sends = [o for o in seat.ops if o not in ("chron_progress",)]
     assert sends == [
-        "envelope", "chron_envelope", "chron_facts", "chron_approved", "client_names", "matter_listing", "chron_take", "pull_matter", "library",
-        "rules", "chron_facts", "chron_approved", "file", "chron_deliver:dry", "chron_deliver:confirm",
-    ]  # fmt: skip
+        "envelope",
+        "chron_envelope",
+        "chron_facts",
+        "chron_approved",
+        "client_names",
+        "matter_listing",
+        "chron_take",
+        "pull_matter",
+        "library",
+        "rules",
+        "matter_listing",  # every run: a file named like an exhibit, and its folder, is never a record
+        "chron_facts",
+        "chron_approved",
+        "file",
+        "chron_deliver:dry",
+        "chron_deliver:confirm",
+        "measures",
+    ]  # fmt: skip (``measures``: its limits and pages on its row, workrunner_adapters/job_measures.py)
     progress = [a["marker"] for op, a in seat.calls if op == "chron_progress"]
     assert "batches_2_of_2_pages_5" in progress  # the seat's stage note, written as the batches settled
     assert all(re.fullmatch(r"[a-z][a-z0-9_]{0,59}", m) for m in progress)  # every one the seat accepts
@@ -65,6 +80,10 @@ def test_a_new_chronology_is_taken_laid_out_filed_once_and_recorded_with_its_fig
         "files_not_read": 1,
     }  # fmt: skip (Old Bill.pdf, which the pull could not fetch)
     assert "replaced" not in record
+    # The bar the chronology met rides the record, its counts only (never the rounds or rates).
+    assert record["bar"] == [{"met": True, "checked_by_smd": False, "basis": "whole", "readings": 1, "visits": 3,
+                              "pages": 5, "rows": 40, "missing": 0, "sentences": 30, "wrong": 0,
+                              "control": "caught"}]  # fmt: skip
     record = seat.delivered["record"]
     assert record["covered"]["covered"] == ["f1", "f2"] and record["covered"]["uncovered"] == []
     assert record["read"] == [{"file_id": "f1", "pages": [1, 2, 3]}, {"file_id": "f2", "pages": [1, 2]}]
@@ -82,6 +101,19 @@ def test_the_kind_is_given_the_client_the_pages_left_and_the_approved_pages_apar
     assert inputs["client_name"] == "Dana Whitcombe" and inputs["client_birth_date"] == "1984-03-17"
     assert inputs["pages_left"] == 3 and inputs["allowance_approved_pages"] == 10  # each as the seat has it
     assert inputs["ask"] == "Please prepare a medical chronology for this matter."
+
+
+def test_the_seats_gap_days_and_the_incident_date_reach_the_kind_and_unset_none_does(tmp_path: Path) -> None:
+    assert _run(tmp_path, ChronSeat()) == "delivered"
+    got = _inputs(tmp_path)
+    assert (got["treatment_gap_days"], got["incident_date"]) == (45, "2025-02-20")
+
+
+def test_a_seat_with_no_gap_days_set_gives_the_kind_none(tmp_path: Path) -> None:
+    seat = ChronSeat()
+    seat.gap_days = None
+    assert _run(tmp_path, seat) == "delivered"
+    assert "treatment_gap_days" not in _inputs(tmp_path)
 
 
 def _inputs(tmp: Path) -> dict:
@@ -107,7 +139,7 @@ def test_an_unread_client_record_ends_the_sitting_before_anything_is_taken(tmp_p
             return {"ok": False, "error": "seat_unreachable"}
 
     seat = Unread()
-    assert _run(tmp_path, seat) == "client_names_seat_unreachable"
+    assert _run(tmp_path, seat) == "continue:client_names_seat_unreachable"  # a seat out of reach: a wait
     assert "chron_take" not in seat.ops
 
 
@@ -404,7 +436,7 @@ def test_a_could_not_carries_the_jobs_final_cost() -> None:
 def test_a_take_never_runnable_is_given_back_and_one_with_paid_work_or_an_approval_is_kept(tmp_path: Path) -> None:
     never = ChronSeat()
     never.pull_error = "seat_unreachable"
-    assert _run(tmp_path / "a", never) == "pull_seat_unreachable"
+    assert _run(tmp_path / "a", never) == "continue:pull_seat_unreachable"  # a seat out of reach: a wait
     assert "chron_release" in never.ops  # nothing paid, nothing approved: it waits on the seat again
     approved = ChronSeat(approved=3)
     approved.pull_error = "no_space"
@@ -417,6 +449,20 @@ def test_a_take_never_runnable_is_given_back_and_one_with_paid_work_or_an_approv
     paid.pull_error = "seat_unreachable"
     assert _run(tmp_path / "c", paid, worker, pause_at=time.monotonic() + 3600) == "continue:pull_seat_unreachable"
     assert "chron_release" not in paid.ops  # paid work kept: never given back
+
+
+def test_work_done_on_the_subscription_is_kept_though_it_cost_nothing_metered(tmp_path: Path) -> None:
+    worker = FakeWorker(limit_on=(2,))
+    worker.metered = False  # type: ignore[attr-defined]  # the walled agent: settled at 0 metered micros
+    first = ChronSeat()
+    assert _run(tmp_path, first, worker, pause_at=time.monotonic() + 3600).startswith("continue:")
+    progress = [a for op, a in first.calls if op == "chron_progress"]
+    assert progress and all(a["cents"] == 0 for a in progress)  # the seat is told metered cost only
+    (tmp_path / "workrunner" / JOB / "inputs" / ".ready").unlink()
+    again = ChronSeat()
+    again.pull_error = "seat_unreachable"
+    assert _run(tmp_path, again, worker, pause_at=time.monotonic() + 3600) == "continue:pull_seat_unreachable"
+    assert "chron_release" not in again.ops  # its work kept: never given back for want of cents
 
 
 def test_an_update_counts_only_true_files_not_read_and_a_request_naming_the_chronology_is_no_question(

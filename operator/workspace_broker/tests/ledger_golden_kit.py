@@ -41,7 +41,7 @@ from bin.lib.golden_broker import build_broker  # noqa: E402 - needs the tree ro
 from bin.lib.golden_diff import diffs, load_allowed, reviewed, unexplained  # noqa: E402 - needs the tree root on sys.path, set just above
 
 GOLDENS = Path(__file__).resolve().parent / "goldens" / "ledgers"
-QUEUED = ("medchron", "demand", "drafting", "litigation", "casefile", "negotiation", "records")
+QUEUED = ("medchron", "demand", "drafting", "litigation", "negotiation", "records")
 GATEWAY_PID = 999_999_999
 START = datetime(2026, 10, 20, 17, 0, tzinfo=timezone.utc)
 MATTER = "0f0f0f0f-0000-4000-8000-000000000001"
@@ -173,22 +173,6 @@ def _sub_litigation(b: Any, n: int) -> str:
     )
 
 
-def _sub_casefile(b: Any, n: int) -> str:
-    return b.casefile._db.submit(
-        {
-            "trigger": "request",
-            "mode": "full",
-            "requester": "admin@firm.example",
-            "message_ref": f"<req-{n}@firm.example>",
-            "request_text": "Please review Pat Example's files.",
-            "scope": {"assisting": {"names": [f"Pat Example{n}"]}},
-            "file_to_matter_id": LIBRARY,
-            "file_to_matter_number": "OPS-LIBRARY",
-            "folder_name": "Case File Manager",
-        }
-    )
-
-
 def _sub_negotiation(b: Any, n: int) -> str:
     return b.negotiation._db.submit(
         {
@@ -238,11 +222,6 @@ LANES: dict[str, Lane] = {
     "litigation": Lane("litigation", "litigation", "litigation_ledger", ("litigation_jobs", "litigation_spend"), _sub_litigation,
                        {"cents": 500, "files": [FILE], "flags_new": 0, "folder_id": "folder-7", "matters_reread": 0,
                         "matters_total": 9, "stage": "report"}, ("litigation_job_status", {})),
-    "casefile": Lane("casefile", "casefile", "casefile_ledger", ("casefile_jobs", "casefile_lines", "casefile_spend"), _sub_casefile,
-                     {"cents": 500, "files": [FILE], "folder_id": "folder-7", "lines_proposed": 1, "matters_current": 0,
-                      "matters_held": 0, "matters_read": 1, "matters_total": 9, "stage": "report",
-                      "lines": [{"n": 1, "kind": "task", "matter_id": MATTER, "source_id": "src1", "sha256": "e" * 64}]},
-                     ("casefile_job_status", {})),
     "negotiation": Lane("negotiation", "negotiation", "negotiation_ledger",
                         ("negotiation_jobs", "negotiation_notices", "negotiation_spend"), _sub_negotiation,
                         {"cents": 500, "docs_failed": 0, "docs_read": 2, "matters_seeded": 0, "matters_total": 9, "stage": "report",
@@ -260,7 +239,6 @@ OWNED = frozenset(t for lane in LANES.values() for t in lane.tables) | {"note_jo
 def module(lane: Lane) -> Any:
     """The lane's ledger module, from a fixed table."""
     from workspace_broker import (
-        casefile_ledger,
         demand_ledger,
         drafting_ledger,
         library_setup_ledger,
@@ -277,7 +255,6 @@ def module(lane: Lane) -> Any:
         "drafting_ledger": drafting_ledger,
         "library_setup_ledger": library_setup_ledger,
         "litigation_ledger": litigation_ledger,
-        "casefile_ledger": casefile_ledger,
         "negotiation_ledger": negotiation_ledger,
         "records_ledger": records_ledger,
         "note_ledger": note_ledger,

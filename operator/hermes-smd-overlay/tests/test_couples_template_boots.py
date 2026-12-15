@@ -46,7 +46,7 @@ FILL = {
     "[SLUG]": "couple-test",
     "[COUPLE NAME]": "Test Couple",
     "[CURRENT BLESSED FLEET PIN, e.g., v2026.5.7@<40-hex-sha>]": (
-        "v0.22.5@bf0203a794a07aac3ff764972ab9087baa4e4f4e"
+        "v1.0.1@1432f26bd6df5474ce36fb3c77acf4555de283c7"
     ),
     "[PARTNER 1 NAME]": "Alex Example",
     "[PARTNER 2 NAME]": "Sam Example",

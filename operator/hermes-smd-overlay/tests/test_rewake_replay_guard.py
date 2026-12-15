@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 
 import pytest
 
@@ -75,12 +76,21 @@ def _header_less(body: bytes) -> dict:
     return {"payload": json.loads(body)}
 
 
+def _v2(body: bytes, secret: str) -> dict:
+    """Hermes' generic HMAC V2 headers, the only scheme the router accepts."""
+    timestamp = str(int(time.time()))
+    return {
+        "X-Webhook-Signature-V2": _sign(body, secret, timestamp),
+        "X-Webhook-Timestamp": timestamp,
+    }
+
+
 def _signed(body: bytes, *, secret: str = _SECRET) -> dict:
     """The router's own header path: it re-verifies the signature itself."""
     return {
         "payload": json.loads(body),
         "raw_body": body,
-        "headers": {"X-Webhook-Signature": _sign(body, secret)},
+        "headers": _v2(body, secret),
     }
 
 
@@ -133,7 +143,7 @@ def test_a_forged_rewake_is_still_refused(router):
     kwargs = {
         "payload": tampered,
         "raw_body": json.dumps(tampered, separators=(",", ":")).encode(),
-        "headers": {"X-Webhook-Signature": _sign(plain, _SECRET)},
+        "headers": _v2(plain, _SECRET),
     }
     assert router.on_pre_gateway_dispatch(**kwargs) == _SKIP
 

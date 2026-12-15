@@ -52,6 +52,10 @@ def _checkout(tmp: Path, site: Path) -> Path:
         for package in packages:
             (root / package).mkdir(exist_ok=True)
             (root / package / "__init__.py").write_text("")
+        for needed in {n for lane in lane_python.NEEDED.values() for n in lane}:  # a module a lane needs in one
+            top, _, rest = needed.partition(".")
+            if top in packages and rest:
+                (root / top / f"{rest.replace('.', '/')}.py").write_text("")
         if folder != ".":
             roots.append(str(root))
     shutil.copy2(lane_python.__file__, op / "workrunner_adapters" / "lane_python.py")

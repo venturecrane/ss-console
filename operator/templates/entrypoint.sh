@@ -250,7 +250,7 @@ mountpoint -q "${AUDIT_BIND_DIR}" \
 
 . /app/entrypoint-lanes.sh  # ADR 0100: authored lanes, firm config, controls, lane tree
 # The demand lane's (2026-10-06), the drafting lane's and the litigation status
-# lane's (2026-10-07), the negotiation watch's (2026-10-09) and the case file manager's (2026-10-26) queues, job dirs
+# lane's (2026-10-07) and the negotiation watch's (2026-10-09) queues, job dirs
 # and inputs: sourced, same shell, so their exports reach the broker launch and
 # the daemon below. One loop line: the ratchet holds this file. image-manifest
 # is not a lane: it publishes what this image can run (2026-10-13 A&P outage).
@@ -259,8 +259,8 @@ mountpoint -q "${AUDIT_BIND_DIR}" \
 # litigation lane with no inputs for a whole release), so it is sourced first.
 # marketing is a marketing seat's advertising-gate registers (ADR 0098), root:hermes.
 # sender-enrollment is the broker-owned invite-code store (ADR 0106), on every seat; mailbox-keeper is the keeper's broker-owned state.
-# shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,casefile,records,negotiation,marketing,sender-enrollment,mailbox-keeper,lane-proofs,image-manifest}.sh
-for _lane in fetch-inputs demand drafting litigation casefile records negotiation marketing sender-enrollment mailbox-keeper lane-proofs image-manifest; do case "${_lane}" in demand|drafting|litigation|casefile|negotiation) lane_on "${_lane}" || continue ;; esac; . "/app/entrypoint-${_lane}.sh"; done
+# shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,records,negotiation,marketing,sender-enrollment,mailbox-keeper,lane-proofs,image-manifest}.sh
+for _lane in fetch-inputs demand drafting litigation records negotiation marketing sender-enrollment mailbox-keeper lane-proofs image-manifest; do case "${_lane}" in demand|drafting|litigation|negotiation) lane_on "${_lane}" || continue ;; esac; . "/app/entrypoint-${_lane}.sh"; done
 
 SMOKEBALL_TOKEN_DIR="/opt/data/.smokeball-mcp"
 SMOKEBALL_TOKEN_RUN_DIR="/run/smd-smokeball-token"
@@ -472,7 +472,7 @@ launch_broker() {
     SMD_AUDIT_DB_PATH="${AUDIT_BIND_DB}" \
     SMD_ESTABLISH_SPOOL_DIR="${SMD_ESTABLISH_SPOOL_DIR}" \
     SMD_MEDCHRON_QUEUE_DIR="${SMD_MEDCHRON_QUEUE_DIR}" SMD_JOBS_RUN_DIR="${JOBS_RUN_DIR}" SMD_SENDER_ENROLLMENT_DIR="${SMD_SENDER_ENROLLMENT_DIR}" SMD_MAILBOX_KEEPER_DIR="${SMD_MAILBOX_KEEPER_DIR}" \
-    SMD_DEMAND_QUEUE_DIR="${SMD_DEMAND_QUEUE_DIR}" SMD_DRAFTING_QUEUE_DIR="${SMD_DRAFTING_QUEUE_DIR}" SMD_LITIGATION_QUEUE_DIR="${SMD_LITIGATION_QUEUE_DIR}" SMD_LITIGATION_FIRM_CONFIG="${SMD_LITIGATION_FIRM_CONFIG}" SMD_CASEFILE_QUEUE_DIR="${SMD_CASEFILE_QUEUE_DIR}" SMD_CASEFILE_FIRM_CONFIG="${SMD_CASEFILE_FIRM_CONFIG}" SMD_RECORDS_QUEUE_DIR="${SMD_RECORDS_QUEUE_DIR}" SMD_RECORDS_FIRM_CONFIG="${SMD_RECORDS_FIRM_CONFIG}" SMD_NEGOTIATION_QUEUE_DIR="${SMD_NEGOTIATION_QUEUE_DIR}" \
+    SMD_DEMAND_QUEUE_DIR="${SMD_DEMAND_QUEUE_DIR}" SMD_DRAFTING_QUEUE_DIR="${SMD_DRAFTING_QUEUE_DIR}" SMD_LITIGATION_QUEUE_DIR="${SMD_LITIGATION_QUEUE_DIR}" SMD_LITIGATION_FIRM_CONFIG="${SMD_LITIGATION_FIRM_CONFIG}" SMD_RECORDS_QUEUE_DIR="${SMD_RECORDS_QUEUE_DIR}" SMD_RECORDS_FIRM_CONFIG="${SMD_RECORDS_FIRM_CONFIG}" SMD_NEGOTIATION_QUEUE_DIR="${SMD_NEGOTIATION_QUEUE_DIR}" \
     SMD_AGENTMAIL_CREDENTIAL_PATH="${SMD_AGENTMAIL_CREDENTIAL_PATH}" \
     SMD_MSGRAPH_CREDENTIAL_PATH="${SMD_MSGRAPH_CREDENTIAL_PATH}" \
     SMD_MSGRAPH_READ_CREDENTIAL_PATH="${SMD_MSGRAPH_READ_CREDENTIAL_PATH}" SMD_MODEL_CREDENTIAL_PATH="${SMD_MODEL_CREDENTIAL_PATH}" FLY_MACHINE_ID="${FLY_MACHINE_ID:-}" \
@@ -739,7 +739,7 @@ fi
 # with code 75 so the service supervisor can restart it" — and then did not
 # exit. At the pin we ran then (v2026.8.18@e624e9fd) that path was already a
 # hard os._exit(75) (gateway/shutdown_watchdog.py:196), and at the pins since
-# (v2026.9.14@345cd2b0, and v0.22.5@bf0203a7) it still is: start_loop_liveness_watchdog stamps the
+# (v2026.9.14@345cd2b0, v0.22.5@bf0203a7, and rc.2-v1.0.1@3c5ed6d1) it still is: start_loop_liveness_watchdog stamps the
 # lifecycle ledger, then os._exit(exit_code). So there was no graceful
 # shutdown to blame: the thread reached its logger.critical (the line is in
 # gateway.log) and never reached the os._exit two statements later. That
@@ -753,7 +753,9 @@ fi
 #
 # Two facts make the fix cheap. Hermes already rewrites a loop heartbeat every
 # 30s from an asyncio task ON the loop that wedges, so the file goes stale the
-# instant the loop freezes; and this entrypoint already forks root children that
+# instant the loop freezes (v1.0 moved only the file write to a worker thread,
+# `await asyncio.to_thread(write_loop_heartbeat, ...)` in loop_heartbeat_forever;
+# the task that schedules it still runs on the loop, at the same path); and this entrypoint already forks root children that
 # survive the exec-drop. We were simply not reading the heartbeat.
 #
 # The path is PROBED, not read off the source. shutdown_watchdog's

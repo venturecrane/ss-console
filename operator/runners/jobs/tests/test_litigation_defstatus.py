@@ -13,7 +13,7 @@ import datetime as dt
 
 import pytest
 
-from jobs.litigation import baseline, defstatus, gates, parity, vocab
+from jobs.litigation import defstatus, gates, parity, vocab
 
 TODAY = dt.date(2026, 11, 2)
 
@@ -44,38 +44,6 @@ def matter(*ds: dict) -> dict:
         "defendants": list(ds),
         "matter_flags": [],
     }
-
-
-# ---- the seed converter: by rule, not by prefix ------------------------------------------
-@pytest.mark.parametrize(
-    "raw,want",
-    [
-        ("served 3/1/2017; default entered 1/5/2018", vocab.DEFAULT),  # the defect, verbatim shape
-        ("Served; default entered 2018-01-05", vocab.DEFAULT),
-        ("served, default judgment 2019-02-01", vocab.DEFAULT),
-        ("Served 2017-03-01, later dismissed 2019-04-02", vocab.D_DISMISSED),
-        ("served; answered 2017-04-01", vocab.ANSWERED),
-        ("not served; dismissed without prejudice", vocab.D_DISMISSED),
-        ("served, default entered, then dismissed", vocab.D_DISMISSED),
-        ("Served, settled with plaintiff", vocab.D_SETTLED),
-        # Exact vocabulary and the prefix table still decide everything else.
-        (vocab.SERVED_NO_ANSWER, vocab.SERVED_NO_ANSWER),
-        (vocab.ANSWERED_ORIGINAL, vocab.ANSWERED_ORIGINAL),
-        (vocab.SERVICE_REJECTED, vocab.SERVICE_REJECTED),
-        ("served 3/1/2017", vocab.SERVED_NO_ANSWER),
-        ("served; no answer filed", vocab.SERVED_NO_ANSWER),
-        ("served; request for entry of default filed", vocab.SERVED_NO_ANSWER),
-        ("served; default not entered", vocab.SERVED_NO_ANSWER),
-        ("served; default entered then set aside", vocab.SERVED_NO_ANSWER),
-        ("served; motion to dismiss pending", vocab.SERVED_NO_ANSWER),
-        ("served; answered the interrogatories", vocab.SERVED_NO_ANSWER),
-        ("default", vocab.DEFAULT),
-        ("not served", vocab.NOT_SERVED),
-        ("", vocab.D_UNCLEAR),
-    ],
-)
-def test_def_status_by_rule(raw: str, want: str) -> None:
-    assert baseline.def_status(raw) == want
 
 
 def test_default_and_answer_both_stated_is_unclear_not_a_guess() -> None:

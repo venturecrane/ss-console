@@ -19,8 +19,7 @@ replies) and what was filed for it were invisible to it.
   :data:`PREVIEW_CHARS`) and the names of its attachments;
 * ``filed``: the jobs delivered for a request email in that conversation
   within the window, in every lane whose job ends in a deliverable (a draft,
-  a demand, a chronology, the litigation status list, a case file status, a
-  matter's records), each its time, what it is, its matter number, whose
+  a demand, a chronology, the litigation status list, a matter's records), each its time, what it is, its matter number, whose
   cases or which matters when the lane is a list, and its file names
   (:func:`delivered_for_refs`, read from the lane tables in the audit db).
 
@@ -195,14 +194,6 @@ _DELIVERING: tuple[tuple[str, str, str], ...] = (
         "litigation status list",
         "SELECT updated_at, delivery_json, NULL AS klass, report, NULL AS matter, scope_json AS scope, requester "
         "FROM litigation_jobs "
-        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
-        "ORDER BY updated_at DESC LIMIT 20",
-    ),
-    (
-        "casefile_jobs",
-        "case file status",
-        "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, NULL AS matter, scope_json AS scope, requester "
-        "FROM casefile_jobs "
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
         "ORDER BY updated_at DESC LIMIT 20",
     ),

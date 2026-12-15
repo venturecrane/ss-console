@@ -156,19 +156,16 @@ def full_replace_body(
     due_date: str | None = None,
     is_completed: bool | None = None,
     assignee_ids: list[str] | None = None,
-    completed_by: str | None = None,
     stamp: Callable[[str | None], str | None] | None = None,
 ) -> dict[str, Any]:
     """The whole body for a ``PUT /tasks/{id}``: ``merge_task_update``'s merged
-    fields plus the task's ``categories``, re-sent when it has any, because the
+    fields plus the task's ``categories`` and ``duration``, re-sent when it has them, because the
     full replace clears what it omits. The one home of that rule: the agent's
     ``update_task`` tool and the job lanes all send this body.
 
     ``stamp`` marks a changed subject (``update_task`` passes the connector's
     provenance stamp); with none, the text is written as given (a job marks its
-    own notes). ``completed_by`` names who completed the task when that is not
-    its owner (the case file apply completes as the approver); it applies only
-    to a body that completes the task."""
+    own notes)."""
     body, _ = merge_task_update(
         current,
         subject=subject,
@@ -179,9 +176,13 @@ def full_replace_body(
         staff_id=staff_id,
         stamp=stamp or _unstamped,
     )
-    if completed_by and body.get("isCompleted"):
-        body["completedByStaffId"] = completed_by
     categories = current.get("categories") if isinstance(current, dict) else None
     if categories:
         body["categories"] = categories
+    # The time logged against the task (an ISO 8601 span, "PT1H30M"), re-sent as
+    # read for the same reason: proven live on A&P 2026-12-14, a reassignment PUT
+    # without it read back with the duration gone, one that re-sent it kept it.
+    duration = current.get("duration") if isinstance(current, dict) else None
+    if duration:
+        body["duration"] = duration
     return body

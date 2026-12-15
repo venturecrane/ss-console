@@ -116,6 +116,17 @@ def test_update_task_keeps_the_tasks_categories(rec: _Recorder) -> None:
     assert put["json"]["categories"] == ["Liens"]
 
 
+def test_update_task_keeps_the_tasks_duration(rec: _Recorder) -> None:
+    """The full replace also clears a task's logged duration when the PUT omits
+    it (proven live on A&P 2026-12-14); a reassignment re-sends it as read."""
+    rec.responses["/tasks/t-8"] = {"id": "t-8", "matter": {"id": "m-3"}, "duration": "PT2H15M",
+                                   "assignees": [{"id": "s-5"}, {"id": "s-6"}]}  # fmt: skip
+    server.update_task(task_id="t-8", assignee_ids=["s-6", "s-9"], staff_id="s-1")
+    put = next(c for c in rec.calls if c["method"] == "PUT")
+    assert put["json"]["duration"] == "PT2H15M"
+    assert put["json"]["assigneeIds"] == ["s-6", "s-9"]
+
+
 def test_update_task_without_staff_id_refuses_before_the_wire(rec: _Recorder) -> None:
     """The task read never echoes staffId (proven live 2026-08-31), so a
     completion with no staff_id cannot form a valid PUT; refuse loudly instead
@@ -163,25 +174,25 @@ def test_update_task_put_bodies_are_pinned_on_the_wire(rec: _Recorder) -> None:
     assert got == json.loads(_UPDATE_TASK_GOLDEN.read_text(encoding="utf-8"))
 
 
-def test_full_replace_body_keeps_categories_and_names_the_completer() -> None:
+def test_full_replace_body_keeps_categories() -> None:
     """The job lanes' task PUT body: the merged fields, the task's categories
-    re-sent (the full replace clears what it omits), the text unstamped, and
-    ``completed_by`` only on a body that completes the task."""
+    re-sent (the full replace clears what it omits), the text unstamped, and a
+    completing body names its owner as the completer (Smokeball requires it)."""
     from smokeball_connector.task_update import full_replace_body
 
     cur = {"subject": "Draft responses", "matter": {"id": "m-9"}, "assignees": [{"id": "s-2"}], "categories": ["D"]}
-    body = full_replace_body(cur, note="done", is_completed=True, staff_id="s-2", completed_by="s-3")
+    body = full_replace_body(cur, note="done", is_completed=True, staff_id="s-2")
     assert body == {
         "staffId": "s-2",
         "subject": "Draft responses",
         "note": "done",
         "matterId": "m-9",
         "isCompleted": True,
-        "completedByStaffId": "s-3",
+        "completedByStaffId": "s-2",
         "assigneeIds": ["s-2"],
         "categories": ["D"],
     }
-    moved = full_replace_body({**cur, "categories": []}, assignee_ids=["s-4"], staff_id="s-1", completed_by="s-3")
+    moved = full_replace_body({**cur, "categories": []}, assignee_ids=["s-4"], staff_id="s-1")
     assert moved == {"staffId": "s-1", "subject": "Draft responses", "matterId": "m-9", "assigneeIds": ["s-4"]}
     with pytest.raises(ValueError, match="staff_id"):
         full_replace_body(cur, staff_id=None)

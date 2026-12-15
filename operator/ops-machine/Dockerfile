@@ -14,7 +14,7 @@ FROM ghcr.io/astral-sh/uv:0.9.30 AS uv
 
 FROM docker.io/library/debian:13.4
 
-ARG FLYCTL_VERSION=0.4.115
+ARG FLYCTL_VERSION=0.5.27
 ARG INFISICAL_VERSION=0.43.141
 ARG GH_VERSION=2.102.0
 ARG CLAUDE_CODE_VERSION=2.1.301
@@ -60,30 +60,29 @@ COPY crontab-workspace /opt/ops/crontab-workspace
 COPY workspace-automode.json /opt/ops/workspace-automode.json
 RUN chmod 0755 /opt/ops/bin/*
 
-# The finisher (docs/runbooks/operator/finisher.md): a headless Claude session
-# that proposes edits to a stopped drafting job, run as its own unix user with
-# no way into /home/ops (0700, the entrypoint), no fly or gh (both 0750
-# root:ops below, so ops and root still run them), and sudo for exactly two
-# subcommands of a root-owned wrapper. Its job dir is a bind mount of
-# /home/ops/finisher-jobs (the entrypoint), so client text stays on the
-# encrypted volume. The flyctl tarball unpacks owned by uid 1001, the
-# finisher's uid, so the binaries are chowned to root explicitly and the build
-# fails if anything else outside the finisher's home carries that uid
-# (2026-12-01: the self-test caught the finisher able to run fly).
+# The walled user the work runner's agent runs as (bin/workrunner-agent,
+# docs/runbooks/operator/finisher.md; named for the drafting finisher, removed
+# 2026-12-12): no way into /home/ops (0700, the entrypoint), no fly or gh (both
+# 0750 root:ops below, so ops and root still run them), and no sudo. Its job dir
+# is a bind mount of /home/ops/finisher-jobs (the entrypoint), so client text
+# stays on the encrypted volume. /var/lib/smd-finisher holds root's record of
+# the agent's canary (workrunner-canary.json). The flyctl tarball unpacks owned
+# by uid 1001, this user's uid, so the binaries are chowned to root explicitly
+# and the build fails if anything else outside its home carries that uid
+# (2026-12-01: the self-test caught the user able to run fly).
 RUN useradd --uid 1001 --create-home --shell /bin/bash finisher \
  && install -d -o finisher -g finisher -m 0700 /home/finisher/jobs \
  && install -d -o root -g root -m 0755 /var/lib/smd-finisher \
- && install -d -o root -g root -m 0700 /etc/smd-finisher \
  && chown root:ops /usr/local/bin/flyctl /usr/bin/gh \
  && chmod 0750 /usr/local/bin/flyctl /usr/bin/gh \
  && if find / -xdev -uid 1001 -not -path '/home/finisher*' | grep -q .; then \
       echo 'a file outside /home/finisher is owned by uid 1001 (finisher); a tarball kept its uid' >&2; exit 1; fi
-COPY finisher/BRIEF.md finisher/settings.json /opt/ops/finisher/
+COPY finisher/settings.json /opt/ops/finisher/
 COPY finisher/sudoers /etc/sudoers.d/smd-finisher
 # The work runner's no-network runner (finisher/offline): root-owned and 0755, so the finisher user runs
 # it and cannot change it; bin/workrunner-agent allows python3 and four others only through it.
 COPY finisher/offline /opt/ops/finisher/offline
-RUN chmod 0644 /opt/ops/finisher/BRIEF.md /opt/ops/finisher/settings.json \
+RUN chmod 0644 /opt/ops/finisher/settings.json \
  && chown root:root /opt/ops/finisher/offline \
  && chmod 0755 /opt/ops/finisher/offline \
  && chmod 0440 /etc/sudoers.d/smd-finisher \

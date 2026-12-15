@@ -23,10 +23,8 @@ them with the matter's client (the job's inputs; the comparisons are person.py's
   ``co_client``: left out of this chronology (it is in that client's own) and counted in one line of the
   notes, never counted as another patient's.
 
-An entry citing any page that is left out never reaches the writer: a visit that mixes two patients' pages
-is not split by guess. A proposed merge stands only between kept entries of the same date and the same
-provider; any other is refused with ``different_dates`` or ``different_providers``. Billing lines are kept
-only from the client's pages.
+Only the client's pages are cut into visits (visit_steps.client_pages); billing lines are kept only from
+the client's pages.
 """
 
 from __future__ import annotations
@@ -213,58 +211,14 @@ def mostly_others(verdicts: dict[str, dict[str, Any]]) -> bool:
     return others * 2 > mine
 
 
-def _groups(
-    entries: dict[str, dict[str, Any]], merges: list[list[str]]
-) -> tuple[list[list[str]], list[dict[str, Any]]]:
-    """The merges that stand, as groups of entry ids, and the ones refused with their code."""
-    parent = {e: e for e in entries}
-
-    def root(x: str) -> str:
-        while parent[x] != x:
-            x = parent[x]
-        return x
-
-    refused = []
-    for a, b in merges:
-        if a not in entries or b not in entries or a == b:
-            continue
-        ea, eb = entries[a], entries[b]
-        if ea["date"] != eb["date"]:
-            refused.append({"a": a, "b": b, "code": "different_dates"})
-        elif values.provider_key(ea["provider"]) != values.provider_key(eb["provider"]):
-            refused.append({"a": a, "b": b, "code": "different_providers"})
-        else:
-            parent[root(b)] = root(a)
-    grouped: dict[str, list[str]] = {}
-    for e in entries:
-        grouped.setdefault(root(e), []).append(e)
-    return [g for g in grouped.values() if len(g) > 1], refused
-
-
 def keep(batches: list[dict[str, Any]], verdicts: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """What reaches the writer: entries and billing lines on the client's pages only, and the merges that stand."""
-    kept: dict[str, dict[str, Any]] = {}
-    dropped: list[dict[str, Any]] = [d for b in batches for d in b["dropped"]]
-    for entry in (e for b in batches for e in b["entries"]):
-        off = [c for c in entry["cites"] if verdicts.get(key(c["file"], c["page"]), {}).get("verdict") != CLIENT]
-        if off:
-            dropped.append({"entry": entry["id"], "code": "cites_left_out_page", "pages": off})
-            continue
-        facts = [f for f in entry["facts"] if {"file": f["file"], "page": f["page"]} in entry["cites"]]
-        kept[entry["id"]] = {**entry, "facts": facts}
-    groups, refused = _groups(kept, [m for b in batches for m in b["merges"]])
+    """The billing lines on the client's pages only."""
     billing = [
-        {**line, "entry": line["entry"] if line["entry"] in kept else None}
+        line
         for line in (x for b in batches for x in b["billing"])
         if verdicts.get(key(line["file"], line["page"]), {}).get("verdict") == CLIENT
     ]
-    return {
-        "entries": list(kept.values()),
-        "groups": groups,
-        "refused": refused,
-        "billing": billing,
-        "dropped": dropped,
-    }
+    return {"billing": billing}
 
 
 def left_out(verdicts: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:

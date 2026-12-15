@@ -140,3 +140,25 @@ kinds:
     variants: []
     produced_by: [chronology_job]
     reader: internal
+
+  # A pleadings and parties chart: every pleading in the matter's file with its
+  # filed date, who filed it and whom it names, and each party's counsel now.
+  # Made by the drafting job's law-pack kind (packs/law_ca/kinds/pleadings_chart),
+  # which checks every value it states on the page it cites; never in a chat
+  # turn, which has no such check, so it is not one of the renderer's classes.
+  # The firm asked for it on 2026-12-03.
+  - key: pleadings_chart
+    library_title: Pleadings and Parties Chart
+    variants: []
+    produced_by: [drafting_job]
+    reader: internal
+
+  # A response to an Order to Show Cause: the court's values (case number,
+  # hearing date, time and department, each deadline) from the order, each found
+  # on the page it cites (packs/law_ca/kinds/osc_response); the drafting job's
+  # only, as the chart above. The firm asked for it on 2026-12-03.
+  - key: osc_response
+    library_title: Response to OSC
+    variants: []
+    produced_by: [drafting_job]
+    reader: court

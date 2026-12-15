@@ -153,6 +153,14 @@ class Ctx(Protocol):
         """What the helper said when it cleared this step's obstacle, if it did."""
         ...
 
+    def second_note(self) -> dict[str, Any] | None:
+        """The second agent's note for this step, while its newest clearance is the second agent's.
+
+        ``{"note": <words for the step's next run>, "held": [<kept files the runs it set aside left>]}``,
+        or None (no clearance, or a person's: a person's words never reach a brief this way).
+        """
+        ...
+
     def saved(self) -> Any:
         """What this step saved on an earlier attempt in this generation, or None."""
         ...
@@ -164,14 +172,31 @@ class Ctx(Protocol):
     def model(self, call_key: str, request: dict[str, Any]) -> ModelReply:
         """The only path to the model. Reserves first; raises CostLimitReached at a limit.
 
-        A call whose key and request match a settled call replays it at no cost.
+        A call whose key and request match a settled call replays it at no cost. A request that names no
+        ``model`` is given the step's declared one (kind.toml ``model``) before it is hashed.
         """
         ...
 
+    def model_batch(self, calls: list[tuple[str, dict[str, Any]]]) -> list[ModelReply]:
+        """Many ``model`` calls at once, ``(call_key, request)`` each, answered in order: each is reserved,
+        settled and replayed as its own ``model`` call, and the port may answer the new ones together (a
+        provider's half-price batch). Raises CostLimitReached, reserving none, when their price does not fit."""
+        ...
+
     def work(
-        self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int, max_cost_micros: int | None = None
+        self,
+        call_key: str,
+        brief: str,
+        *,
+        reads: list[Any],
+        timeout_s: int,
+        max_cost_micros: int | None = None,
+        model: str | None = None,
     ) -> dict[str, Any]:
         """One whole agent run on a task, through the same cost choke point as ``model``.
+
+        ``model``: the model the run is named to run on, passed to the agent program; None runs it on the
+        step's declared one (kind.toml ``model``, which every paid step names), hashed with the request.
 
         ``reads`` are kept-file references, or ``{"source", "query", "as"}`` naming a Doorway read that
         gives a path, laid out in the run's inputs folder. With ``max_cost_micros`` (one batch of a

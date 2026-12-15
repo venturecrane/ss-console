@@ -1,6 +1,6 @@
 """Every lane's ordinary endings are KNOWN causes to the miss collector
 (``bin/lib/miss_signature``), recomputed from the lane's own sources: the
-chronology DAG's stages and exit maps, each lane's outcome REASON_CODES and
+chronology's delivery proof, each lane's outcome REASON_CODES and
 proof/holds.py's tables, so a new ending added without a registry line fails.
 Here, not in bin/tests: those sources import python-docx and the connector
 SDK, which only the runner's venv installs.
@@ -14,7 +14,7 @@ import pytest
 from bin.lib import miss_signature as ms
 from bin.lib import miss_subs as mx
 
-LANES = ("medchron", "demand", "negotiation", "litigation", "casefile", "records")
+LANES = ("medchron", "demand", "negotiation", "litigation", "records")
 
 
 @pytest.fixture(scope="module")
@@ -23,22 +23,18 @@ def reg() -> ms.Registry:
 
 
 def _medchron_codes() -> set[str]:
+    """The chronology's endings the seat still records: its delivery proof's paged prefixes. Its own run's
+    stage and exit codes went with that run on 2026-12-12 (the firm's workspace makes every chronology)."""
     from jobs import run_record as rr
-    from jobs.medchron import dag, unit_proof
+    from jobs import verdict
 
-    seq = [*dag.stages(), *dag.stages(update=True), dag.AUDIT_LOOP]
-    out = {s.name for s in seq}  # a stage that raises ends "<stage>: the stage stopped ..."
-    out |= {rr.code_of(r) for s in seq for outcome, r in s.exit_map.values() if outcome != "current"}
-    out |= {rr.code_of(p) for p in unit_proof.PAGED_PREFIXES} | {"identity", "upload", "list_matter"}
-    return out - {"uncoded"}
+    return {rr.code_of(p) for p in verdict.PAGED_PREFIXES} - {"uncoded"}
 
 
 def _lane_codes() -> dict[str, set[str]]:
     from jobs import limits, retention
     from jobs import run_record as rr
-    from jobs.casefile import outcome as casefile_out
     from jobs.demand import outcome as demand_out
-    from jobs.demand import run as demand_run
     from jobs.litigation import outcome as litigation_out
     from jobs.proof import holds, watch
     from jobs.records import outcome as records_out
@@ -49,10 +45,9 @@ def _lane_codes() -> dict[str, set[str]]:
     return {
         ms.ANY_LANE: shared,
         "medchron": _medchron_codes(),
-        "demand": set(demand_out.REASON_CODES) | {demand_run.FINAL_PASS_UNSETTLED},
+        "demand": set(demand_out.REASON_CODES),
         "negotiation": {"inventory_unreadable"},
         "litigation": set(litigation_out.REASON_CODES) | set(holds._LITIGATION),
-        "casefile": set(casefile_out.REASON_CODES) | set(holds._CASEFILE),
         "records": set(records_out.REASON_CODES) | set(holds._RECORDS),
     }
 
@@ -66,9 +61,7 @@ def test_no_lanes_ordinary_ending_is_a_new_cause(reg):
 
 def test_the_reason_code_rule_is_the_lanes_own():
     from jobs import run_record as rr
-    from jobs.medchron import dag
 
-    reasons = [r for s in [*dag.stages(), *dag.stages(update=True)] for _, r in s.exit_map.values()]
-    reasons += ["refused: list_matter: x", "proof run: review_held: y", "the runner exited 4 without a verdict",
+    reasons = ["update_held: x", "merge_lost_citation: a citation", "refused: list_matter: x", "proof run: review_held: y", "the runner exited 4 without a verdict",
                 "A truncated chunk", "seat paused (sticky stop HARD_STOP)", "", "date-of-service mismatch: z"]  # fmt: skip
     assert [mx.reason_code(r) for r in reasons] == [rr.code_of(r) for r in reasons]

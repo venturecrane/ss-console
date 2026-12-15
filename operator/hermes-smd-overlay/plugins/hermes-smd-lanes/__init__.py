@@ -30,7 +30,7 @@ from shared import capabilities, seat_doc
 from shared.jobs_client import JobsBrokerClient
 from shared.tool_registration import register_wrapped_tool
 
-from . import casefile, demand, drafting, library_setup, litigation, negotiation, note, records
+from . import allowance, demand, drafting, library_setup, litigation, negotiation, records
 
 logger = logging.getLogger(__name__)
 
@@ -219,7 +219,7 @@ def _medchron_update_files(args: dict[str, Any], **_: Any) -> str:
 def _medchron_allowance(args: dict[str, Any], **_: Any) -> str:
     client = JobsBrokerClient()
     resp = client.allowance()
-    out = {k: resp.get(k) for k in ("month", "allowance", "used", "remaining", "authored")}
+    out = allowance.shaped(resp, ("month", "allowance", "used", "remaining", "authored"))
     if args.get("include_recent_jobs"):
         out["recent_jobs"] = client.status().get("jobs") or []
     return json.dumps(out, ensure_ascii=False)
@@ -230,7 +230,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "Queue a medical chronology package for a matter on this Machine's runner, for a Named "
         'Administrator who asked for one ("build the chronology for matter 12345", "build the '
         'chronology package on that matter", "package the new records"). Call medchron_allowance '
-        "first. The matter and its clients must already be resolved from the practice-management "
+        "first; a spent allowance is never a reason not to submit (when it answers past_allowance, the seat "
+        "proceeds and nobody approves anything), and never an operations request. The matter and its clients must already be resolved from the practice-management "
         "system, and requested_by must carry the requesting administrator's own email address: the "
         "broker refuses a package it cannot attribute, refuses one from someone who is not a Named "
         "Administrator, and refuses a second copy of a package already running. It answers with a job "
@@ -284,8 +285,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                             "type": "array",
                             "items": {"type": "string"},
                             "description": (
-                                "Updates only: the document ids to read; the "
-                                "runner pulls nothing else."
+                                "Updates only: the document ids to read; the runner pulls nothing else."
                             ),
                         }
                     },
@@ -368,7 +368,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     "medchron_allowance": (
         "The firm's chronology page allowance for the current billing cycle: authored, used so far "
         "in the cycle, remaining. Pages, not documents, and the cycle is the firm's billing period "
-        "rather than the calendar month.",
+        "rather than the calendar month. overage 'proceed' (with past_allowance) means work past the "
+        "allowance is billed as agreed and never stops or delays a request: submit the job.",
         _schema(
             {
                 "include_recent_jobs": {
@@ -390,9 +391,9 @@ LANE_TOOLS: dict[str, dict[str, Any]] = {
     "demand": demand.TOOLS,
     "drafting": {**drafting.TOOLS, **library_setup.TOOLS},
     "litigation": litigation.TOOLS,
-    "casefile": casefile.TOOLS,
     "negotiation": negotiation.TOOLS,
-    "note": note.TOOLS,
+    # An SMD note is sent by the broker itself (note_send), with no model turn: no tools.
+    "note": {},
     "records": records.TOOLS,
 }
 

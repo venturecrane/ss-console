@@ -104,6 +104,10 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # logs every run; `hold` also refuses to ship when a billed visit has a
         # record page and no chronology entry. Absent means report.
         "dos_check": ("str", False),
+        # The firm's workspace chronology route (workrunner_adapters/direct_model.py ``route``): `direct`, one
+        # model call per single-file step, or `sessions`, an agent session each, as before 2026-12-11. Read when
+        # a job is planned; a planned job keeps its route. Absent means direct.
+        "chron_route": ("str", False),
         # Seconds the doorway keeps retrying a model call through connection
         # errors, 429s and 5xx (llm.Doorway.retry_budget_s). Absent means
         # deadline.NETWORK_RETRY_S; never less than that floor.
@@ -176,7 +180,7 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # retired recompose's value) is read as `visit_first`. Absent means
         # `each_writeup`. Recorded per unit at ``visit_cut`` (``medchron/form``).
         "visits": ("str", False),
-        # The visit-first shortening rules turned off (``visits/switches``):
+        # The visit-first shortening rules turned off (``VISITS_OFF_SWITCHES``):
         # each one off restores the safe form (a visit written as treatment,
         # a page kept in its window). Absent means every rule on.
         "visits_off": ("list[str]", False),
@@ -214,11 +218,15 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
     },
 }
 
-BATCHABLE_STAGES = {"vision", "billing", "compose"}
+# ``facts`` and ``write``: the firm's workspace chronology's fact reading and entry writing (its transcription is
+# ``vision`` here too), batched at half price there when named (workrunner_adapters/direct_model.py). ``labels``,
+# ``revise``, ``measure``, ``sort`` and ``cite``: the workspace chronology's other single-file steps, by step id.
+BATCHABLE_STAGES = {"vision", "billing", "compose", "facts", "write", "labels", "revise", "measure", "sort", "cite"}
 AUDIT_MODES = {"image", "text"}
 DEFAULT_AUDIT_WORKERS = 4
 MAX_AUDIT_WORKERS = 12
 DOS_CHECK_MODES = {"report", "hold"}
+CHRON_ROUTES = {"direct", "sessions"}
 # Models that return HTTP 400 on tool_choice {"type": "any"|"tool"} (Anthropic
 # migration notes: Claude Fable 5.1 and 5.2, the Mythos counterparts, Claude
 # Opus 5.5 and Claude Sonnet 5.5). Prefix-matched. Fable and Mythos match by
@@ -244,6 +252,21 @@ VISITS_FIRST, VISITS_EACH, VISITS_ONCE = "visit_first", "each_writeup", "once"
 VISITS_FORMS = {VISITS_FIRST, VISITS_EACH}
 #: What a firm file may say: the two forms, and the retired value.
 VISITS_SETTINGS = VISITS_FORMS | {VISITS_ONCE}
+#: The visit-first shortening rules a firm may list in ``chronology.visits_off``.
+VISITS_OFF_SWITCHES: tuple[str, ...] = (
+    "history_split",
+    "r5_unrelated",
+    "r5p_primary",
+    "listing_titled_kinds",
+    "listing_signature_kinds",
+    "listing_no_care",
+    "listing_blank",
+    "listing_run_continuation",
+    "window_copies",
+    "nonvisit_demote",
+    "dated_care_attach",
+    "billing_left_out",
+)
 #: `chronology.visit_writer`: the visit-first writer (``stages/compose_facts``).
 WRITER_FACTS, WRITER_PROSE = "fact_list", "prose"
 VISIT_WRITERS = {WRITER_FACTS, WRITER_PROSE}
@@ -440,11 +463,10 @@ def _chronology_checks(chron: dict[str, Any]) -> list[str]:
     ):
         if chron.get(key) not in (None, *allowed):
             out.append(f"chronology.{key}: expected one of {sorted(allowed)}")
-    from .visits.switches import NAMES
-
-    bad = sorted(set(chron.get("visits_off") or []) - set(NAMES)) if isinstance(chron.get("visits_off"), list) else []
+    names = VISITS_OFF_SWITCHES
+    bad = sorted(set(chron.get("visits_off") or []) - set(names)) if isinstance(chron.get("visits_off"), list) else []
     if bad:
-        out.append(f"chronology.visits_off: unknown switch(es) {bad}; expected among {list(NAMES)}")
+        out.append(f"chronology.visits_off: unknown switch(es) {bad}; expected among {list(names)}")
     return out
 
 
@@ -457,6 +479,8 @@ def _semantic_checks(data: dict[str, Any]) -> list[str]:
             out.append("levers.batch_stages: `audit` is never batchable (its cache design needs live calls)")
         elif stage not in BATCHABLE_STAGES:
             out.append(f"levers.batch_stages: `{stage}` is not a batchable stage {sorted(BATCHABLE_STAGES)}")
+    if levers.get("chron_route") not in (None, *CHRON_ROUTES):
+        out.append(f"levers.chron_route: expected one of {sorted(CHRON_ROUTES)}")
     if levers.get("dos_check") not in (None, *DOS_CHECK_MODES):
         out.append(f"levers.dos_check: expected one of {sorted(DOS_CHECK_MODES)}")
     retry = levers.get("network_retry_s")

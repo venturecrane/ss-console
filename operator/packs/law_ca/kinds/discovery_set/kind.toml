@@ -1,8 +1,33 @@
 # A set of written discovery our client propounds: the law pack's document job (packs/law_ca/documents/job.py). One agent drafts the
 # whole document from the matter's file on the firm's base, after the firm's finished example of the same
 # kind; a second, separate agent checks it; code files it once with a note of what the check left.
+# Version 2: a revision takes its own path (changes as values, code writes and proves them, only the
+# changed parts are checked); a version 1 job goes on here, and a revision drafted on version 1
+# is made again on the new path at its check step.
+# Version 3: a failed run may get a second look, and code's own hold one more revision; the steps and
+# their results are unchanged, so a job of an earlier version goes on here.
+# Version 4 (planner design v2, PR 2): the request planner reads who the sets go to before the draft
+# (order_index, order: documents/planned.py), and the draft makes one set per line of its order. A job of an
+# earlier version that has not drafted yet plans first; one already past the draft is refused by the runner's
+# own rule (a step added before its cursor), held for SMD, never drafted again unplanned.
+# Version 5 (2026-12-13): form interrogatories, the court's own form (DISC-001), filled by code on the firm's own
+# served copy (documents/forms_step.py): a code step ``forms`` after ``order``, before ``draft``, files one per
+# form line; a request for the form alone skips the draft and the check. A job of version 4 has no form line and
+# its ``forms`` step does nothing; a version 4 answer to set_unclear reads as before.
+# Version 6 (design of #4611): which sets each party gets is decided once, on ``order``
+# (documents/sets_decided.py), and the order's lines, each with its source, are the only home of it. The index
+# asks nothing; ``order`` asks set_unclear at most once, its answer taken as the firm's own words, and an answer
+# that still does not settle it is the hold set_still_unclear. A job of version 5 goes on: its order lines carry
+# no source and are read as before.
+# Version 7 (two reads, design of #4611 with its addendum): which sets each party gets comes from
+# two independent reads that must agree (the papers read's cell table and a separate text read; a third settles a
+# disagreement: work_order/set_reads.py), every eligible defendant planned and the cells deciding; the firm's answer
+# to set_unclear is read by two text reads of request and answer, round one's agreed cells frozen. A job of version 6
+# past ``order`` goes on unchanged; one waiting on set_unclear resumes with every cell open; one indexed on brief v4
+# is decided by the text reads.
 kind = "discovery_set"
-version = 1
+version = 7
+resumes_from = [1, 2, 3, 4, 5, 6]
 plugin = "plugin.py"
 max_attempts = 2
 retry_backoff_s = 0
@@ -19,6 +44,15 @@ type = "str"
 type = "bool"
 required = false
 
+# The request email's subject and its reference in the seat's request index, read by the planner (work_order).
+[inputs.subject]
+type = "str"
+required = false
+
+[inputs.request_ref]
+type = "str"
+required = false
+
 # A ceiling on what one job may spend. The firm's own limit is decided with measured costs; a rehearsal
 # passes its own cap at submit.
 [cost]
@@ -31,18 +65,183 @@ step_in_limit_s = 172800
 
 [questions.example_needed]
 text = "a finished example of this kind of document: a set of discovery requests your firm has served before on another matter, as a Word file, and the Word file you build it on if it is not already there. Please add them to your Document Library; we follow your own format and voice, and we start once they are there."
+answer = "library"
 
 [questions.set_unclear]
-text = "which discovery to prepare: your request does not say which kind of set (special interrogatories, requests for production, requests for admission or form interrogatories) or which party it is for. Please name the set and the party."
+text = "which discovery to prepare: your request names more than one party without saying which one the set is for, or does not make clear whether you want form interrogatories, or for which party. Please name the party, and the form interrogatories, special interrogatories, requests for admission or requests for production you want."
+# The firm's reply in its own words ("Jane Doe", "the driver", "both", "yes, the form rogs too"): read by two text
+# reads of request and answer (work_order/set_reads.py ``decide``), round one's agreed cells frozen.
+answer = "text"
 
+# Each stop's owner (workspace_broker/stop_owners.py): "workspace" only when the hand-over's own checks cover
+# what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
+# hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
 [stops.work_failed]
 text = "The drafting or checking run did not finish: it ran out of time or budget, failed, or left no result."
+second = true
+owner = "smd"
+
+[stops.placeholder_in_paper]
+text = "After its revisions a set to be served still carries a placeholder where a fact belongs, so it was not filed."
+owner = "workspace"
+
+[stops.shorter_than_held]
+text = "After a second look sent the run back with a note, the new run named fewer documents, requests or exhibits than the run it replaced, so it was not filed."
+owner = "smd"
 
 [stops.markup_in_text]
-text = "After one revision a document still shows Word markup as visible text, so it was not filed."
+text = "After its revisions a document still shows Word markup as visible text, so it was not filed."
+owner = "workspace"
+
+[stops.internal_mark_in_file]
+text = "After its revisions a Word file still carries a mark of ours (our name, our domain, our tools or an internal id) in its text, a header, a field or the name of a style, shape or bookmark, so it was not filed."
+owner = "smd"
+
+[stops.format_role_ambiguous]
+text = "The firm's finished examples split evenly on how one kind of paragraph is spaced or whether its headings are underlined, so nothing was drafted or spent: the hold names the kind of paragraph."
+owner = "smd"
+
+[stops.format_differs]
+text = "After its revisions a document still spaces its paragraphs or underlines its headings unlike the firm's finished examples, so it was not filed."
+owner = "workspace"
+
+[stops.internal_id_in_text]
+text = "After its revisions a document still shows one of our own internal ids (a file id, a checksum or a job id) in its text, so it was not filed."
+owner = "smd"
+
+# The revision path (documents/revise/flow.py): each a hold for SMD, nothing filed, no question to the firm.
+[stops.revise_not_pinned]
+text = "The revision request does not name, in words code can read, which part of the delivered document to change (an item number, a section heading, quoted words, the caption or an item added at the end), so nothing was changed or filed."
+owner = "workspace"
+
+[stops.revise_format_no_change]
+text = "The revision request asks for formatting, and every delivered document already is as it asks, so nothing was filed."
+owner = "workspace"
+
+[stops.revise_format_no_example]
+text = "The revision request asks for formatting, and there is no finished example of the firm's to take it from, so nothing was changed or filed."
+owner = "smd"
+
+[stops.revise_which_document]
+text = "The revision request could mean more than one of the delivered documents, so nothing was changed or filed: say which document or set it is about."
+owner = "smd"
+
+[stops.revise_no_such_number]
+text = "The revision request names an item number the delivered document does not have, so none of the changes was made or filed."
+owner = "workspace"
+
+[stops.revise_renumbers]
+text = "The revision request asks for an item placed among the others, which renumbers them; only an item added at the end is made by code, so nothing was filed."
+owner = "workspace"
+
+[stops.revise_not_a_revision]
+text = "The request asks for the document again rather than a change to it, so the delivered document was left as it is and nothing was filed."
+owner = "workspace"
+
+[stops.revise_change_refused]
+text = "The proposed changes touched something the revision request did not name, or left a part it named unchanged, so nothing was filed."
+owner = "workspace"
+
+[stops.revise_check_failed]
+text = "A change did not pass the check, and did not pass it when asked for again, so none of the changes was filed."
+owner = "workspace"
+
+[stops.revise_unproven]
+text = "Code could not write the changes into the firm's document, or could not prove that nothing else in it moved, so nothing was filed."
+owner = "workspace"
+
+[stops.revise_exhibit_too_large]
+text = "The exhibit the revision asks for would be larger than can be filed in one piece, so nothing was cut or filed."
+owner = "smd"
+
+[stops.revise_exhibit_no_source]
+text = "The exhibit change names no matter file and pages to cut it from, or an exhibit the firm does not have, so nothing was filed."
+owner = "workspace"
+
+[stops.revise_exhibit_label_taken]
+text = "The new exhibit's next letter or number in its own document's set of exhibits is already an exhibit's elsewhere on the matter, so nothing was cut or filed; say which label it takes."
+owner = "smd"
+
+[stops.revise_delivered_changed]
+text = "A delivered document the revision replaces was changed by the firm after the revision read it, so nothing was filed: the revision must be made again on the document as it is now."
+owner = "workspace"
+
+# The request planner (documents/planned.py, work_order): each a hold for SMD, nothing drafted, no question to
+# the firm (who the parties are is never asked of the firm).
+[stops.order_check_failed]
+text = "Code's checks of the read of the request and the matter's papers did not hold (a quote not on its page, a party left out without a reason, our own client covered, a stated number of parties that is not the count, an unknown kind of set, or a party's role not on the list). Nothing was drafted."
+second = true
+owner = "workspace"
+
+[stops.agent_unsure]
+text = "The read of the request and the matter's papers was not sure of something that changes who the sets go to. Nothing was drafted on a guess."
+owner = "smd"
+
+[stops.too_many_lines]
+text = "The request would make more sets than one job may carry. Nothing was drafted."
+owner = "smd"
+
+[stops.set_still_unclear]
+text = "The firm's answer to the question of which discovery to prepare still did not make clear which sets it wants, or for which party. Nothing was drafted on a guess."
+owner = "smd"
+
+[stops.brief_version_unknown]
+text = "The job was planned on instructions from a later release than the one now running. Nothing was run."
+owner = "smd"
+
+[stops.parts_out_of_order]
+text = "After its revisions a set still puts its parts (the declaration for additional discovery, the verification, the proof of service) in another order than the firm's example it was made from, so it was not filed."
+owner = "workspace"
+
+[stops.plan_not_followed]
+text = "After its revisions the draft still left a planned party's set unmade, or made a set for no party of the plan, so nothing was filed."
+owner = "workspace"
+
+# Form interrogatories (documents/forms_step.py, jobs/drafting/forms): each a hold for SMD before anything is
+# drafted, nothing filed, no question to the firm. Code names the boxes or the caption lines in doubt, never a
+# value from the matter.
+[stops.form_current_copy_missing]
+text = "The firm's Document Library holds its served form interrogatories only on an earlier revision of the court's form, so no new set was filled on it. Nothing was drafted."
+owner = "smd"
+
+[stops.form_pattern_unsettled]
+text = "The firm's own served form interrogatory sets do not settle which boxes a new set checks for this kind of case and party (fewer than three sets, or a tie): the hold names the boxes. Nothing was drafted."
+owner = "smd"
+
+[stops.form_definition_custom]
+text = "Most of the firm's own served form interrogatory sets give their own definition of INCIDENT, which is the firm's to write. Nothing was drafted."
+owner = "smd"
+
+[stops.form_attorney_block_missing]
+text = "None of the firm's served form interrogatory sets in its Document Library prints the matter attorney's own name and block, or they disagree, so no caption was filled. Nothing was drafted."
+owner = "smd"
+
+[stops.form_caption_unverified]
+text = "The county, the case number or a party on the caption could not be checked on the matter's own papers, so no form was filled with a guess: the hold names the line. Nothing was drafted."
+owner = "smd"
+
+[stops.form_set_number_unsure]
+text = "The matter's files hold an earlier set of form interrogatories code could not read, or numbers with a gap, so the new set's number is not sure. Nothing was drafted."
+owner = "smd"
+
+[stops.form_fill_mismatch]
+text = "The filled form, read back in two ways, did not show exactly the boxes and lines that were planned, so it was not filed. Nothing was drafted."
+owner = "smd"
+
+[stops.form_sets_unusable]
+text = "The filled form interrogatories came back incomplete or not as described, so none was filed. Nothing was drafted."
+owner = "smd"
+
+[stops.form_not_stocked]
+text = "The request was for form interrogatories alone, and the firm's Document Library holds none of its own served sets that fit this matter's attorney, so none was filled and the firm was asked nothing. SMD fills and files it by hand from the hand-work task the workspace left. Nothing was drafted."
+owner = "smd"
+
+[stops.revise_form_by_hand]
+text = "The revision would change filed form interrogatories (it names them, or names none of the Word sets in a delivery that filed one); a filed court form is changed by SMD by hand, so nothing was changed or filed."
+owner = "smd"
 
 [effects.file_document]
-text = "file the draft discovery on the matter"
+text = "file the draft discovery and the filled form interrogatories on the matter"
 
 # Code, unpaid, before any paid work: no accepted base or no accepted finished example of this kind in
 # the firm's Document Library asks the firm for one (the firm's own format and voice come from them).
@@ -50,29 +249,71 @@ text = "file the draft discovery on the matter"
 id = "library"
 mode = "code"
 fresh = true
-reads = ["matter"]
+reads = ["matter", "ask"]
 asks = ["example_needed"]
 timeout_s = 60
+
+# The request planner (documents/planned.py): code's index of the listing, the party records and the request,
+# then one read of the papers (a pick run and a read run, each with one more), checked by code. A revision skips both.
+[[step]]
+id = "order_index"
+mode = "code"
+reads = ["matter", "ask", "subject", "revise"]
+after = ["library"]
+# Decides nothing about sets and asks nothing (version 6).
+timeout_s = 600
+
+[[step]]
+id = "order"
+mode = "agent"
+paid = true
+# The tier it ran on by default on a client's key (measured 2026-12-13: Haiku 5.5 and Sonnet 5
+# rejected for page reading).
+model = "claude-opus-5-5"
+reads = ["matter", "ask", "request_ref", "revise"]
+after = ["order_index"]
+# A request the two reads of which sets each party gets cannot settle asks the kind's question, once, before any
+# draft is paid for (documents/sets_decided.py, work_order/set_reads.py).
+asks = ["set_unclear"]
+check = true
+timeout_s = 7200
+
+# Code, unpaid: form interrogatories, one per form line of the order, filled on the firm's own served copy of the
+# court's form through the Doorway's form_sets read (documents/forms_step.py). Nothing for an order with no form line.
+[[step]]
+id = "forms"
+mode = "code"
+reads = ["matter", "ask", "revise"]
+after = ["library", "order_index", "order"]
+# The plan wants Word sets the library step left unchecked: asked here, unpaid, before the draft. The form
+# alone with no copy that fits asks nothing: it stops form_not_stocked, SMD's hand work.
+asks = ["example_needed"]
+# Added in version 5: a version 4 job past `order` goes on without it (it has no form line to fill).
+since = 5
+timeout_s = 900
 
 [[step]]
 id = "draft"
 mode = "agent"
 paid = true
+model = "claude-opus-5-5"
 reads = ["matter", "ask", "revise"]
-after = ["library"]
+after = ["order", "forms"]
 check = true
 asks = ["example_needed", "set_unclear"]
-timeout_s = 7200
+timeout_s = 9000
 
+# The check reads the plan too (its own run is told it, and code's line check holds a set made for no line).
 [[step]]
 id = "check"
 mode = "agent"
 paid = true
+model = "claude-opus-5-5"
 reads = ["matter", "ask", "revise"]
-after = ["draft"]
+after = ["draft", "order", "forms"]
 check = true
 asks = ["example_needed", "set_unclear"]
-timeout_s = 14400
+timeout_s = 23400
 
 [[step]]
 id = "file"

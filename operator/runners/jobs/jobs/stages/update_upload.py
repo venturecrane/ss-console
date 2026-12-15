@@ -49,6 +49,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from records_contract import file_marks
+
 from .. import filing
 from ..filing import SendRecord, full_name
 from ..proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
@@ -221,6 +223,12 @@ def _retire(
 
 def _filed_exit(sr: StageRun, filed: filing.Filed, tries: int) -> int | None:
     """The stage's exit for a filing that did not end proven, else None."""
+    if filed.status == "marked":
+        # A Word file still carries a mark of ours (filing.marked logged where): nothing was sent.
+        sr.log(
+            f"update_held: {file_marks.CODE}: a new file carries a mark of ours; the delivered chronology is untouched"
+        )
+        return EXIT_HELD
     if filed.status in ("held", "refused"):
         return EXIT_SEND_UNKNOWN if filed.status == "held" else EXIT_REFUSED
     if filed.status == "short":
@@ -326,14 +334,12 @@ def _retire_companions(
         sr.log(f"retired the delivered {x['kind']} {x['name']}; read back gone")
     for x in left:
         sr.log(f"left the delivered {x['kind']} {x['name']} beside the new one: {x['why']}")
-    out = {"retired": retired, "left": [_left_row(x, where[1], sr.job.path.parent) for x in left]}
+    out = {"retired": retired, "left": [_left_row(x, where[1]) for x in left]}
     (sr.slug_dir / "runs" / sr.unit.unit / "update" / "superseded.json").write_text(json.dumps(out, indent=1), "utf-8")
 
 
-def _left_row(x: dict[str, Any], folder_id: str, job_dir: Any) -> dict[str, Any]:
-    """A companion left beside the new one, with what SMD needs to remove it
-    in one recorded act (``jobs.medchron.update_retire``): its id, its folder,
-    its size and hash as they were read, and the command."""
+def _left_row(x: dict[str, Any], folder_id: str) -> dict[str, Any]:
+    """A companion left beside the new one: its id, its folder, and its size
+    and hash as they were read."""
     keep = {k: x.get(k) for k in ("name", "kind", "why", "id", "size", "sha256")}
-    cmd = f"python -m jobs.medchron.update_retire {job_dir} --file-id {x.get('id')} --by <who> --reason <text>"
-    return {**keep, "folder_id": folder_id, "remove_with": cmd}
+    return {**keep, "folder_id": folder_id}

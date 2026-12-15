@@ -7,7 +7,7 @@ The envelope (the broker's ``negotiation_job_submit`` writes exactly this)::
     {"kind": "negotiation", "job_id": ULID, "trigger": "scheduled",
      "requester": email, "message_ref": "scheduled:<YYYY-MM-DDTHH>",
      "matter_statuses": [str], "negotiation_design": guid | "",
-     "firm_words": [str], "seed_saved_before": "YYYY-MM-DDTHH:MM:SSZ" | "",
+     "firm_words": [str], "firm_domains": [str], "seed_saved_before": "YYYY-MM-DDTHH:MM:SSZ" | "",
      "per_job_cap_usd": n, "monthly_budget_usd": n}
 
 Re-validated here: the runner refuses an envelope it cannot read the same way

@@ -26,7 +26,7 @@ import datetime as dt
 import json
 from typing import Any
 
-from . import vocab
+from . import papers as papers_mod, vocab
 from .answers import merge, to_state  # noqa: F401 - ``read.merge``, ``read.to_state``: callers read them here
 from .tools import MatterContext, run_loop
 from .verdicts import apply_verdicts  # noqa: F401 - ``read.apply_verdicts``: callers read it here
@@ -223,7 +223,7 @@ One Legal, a registered process server and the like), cited to that email or doc
 defendant was served. Record it whatever the defendant's status; if the papers went out more than once, record
 the most recent request. If you searched and found no such request, record sent_for_service with a null date.
 
-Today is {today}. A next court date must be the next one AFTER today; if none is set in the file, leave its date
+A next court date must be the next one AFTER today (the last line names today); if none is set in the file, leave its date
 null. Discovery: list each set the firm propounded (what, on whom, the date served) and each set served on the
 firm's client (what, by whom, the date served, and whether responses were served, with their date).
 
@@ -268,7 +268,7 @@ One Legal, a registered process server and the like), each cited to that email o
 defendant was served. Record it whatever else has happened. If you searched and found no such request, record an
 empty list.
 
-Today is {today}. court_dates: every court date the file sets, each with its event and document; leave out one that
+court_dates (today is named on the last line): every court date the file sets, each with its event and document; leave out one that
 was continued, vacated or taken off calendar. Discovery: list each set the firm propounded (what, on whom, the date
 served) and each set served on the firm's client (what, by whom, the date served, and whether responses were served,
 with their date).
@@ -312,10 +312,12 @@ def _base_prompt(firm: Any, today: dt.date, enforcing: bool) -> str:
     )
 
 
-def system_for(role: str, firm: Any, today: dt.date, enforcing: bool = False) -> str:
+def system_for(role: str, firm: Any, today: dt.date, enforcing: bool = False, tail: str = "") -> str:
+    """A pass's instructions, today's date on the last line: the date sits after
+    the papers block (``papers.system``), so it never breaks the cached prefix."""
     base = _base_prompt(firm, today, enforcing)
     paths = PATHS if enforcing else PATHS_OBSERVE
-    tail = {
+    role_tail = {
         "read": "\n\nYOUR PASS: determine the field groups you are asked for, then call record_result.",
         "verify": (
             "\n\nYOUR PASS: an independent check of another reader's result. Check EVERY negative and EVERY positive date "
@@ -334,7 +336,7 @@ def system_for(role: str, firm: Any, today: dt.date, enforcing: bool = False) ->
             "Paths you may correct: " + paths + ". Then call record_verdicts."
         ),
     }[role]
-    return base + tail
+    return base + role_tail + tail + f"\n\nToday is {today.isoformat()}."
 
 
 def file_list(
@@ -361,7 +363,7 @@ def file_list(
         shown += 1
     if texts:
         out += (
-            f"\n\nDOCUMENT TEXTS ({shown} of {len(order)} files above, in that order, each cut at {doc_chars} "
+            f"{papers_mod.MARK}{shown} of the {len(order)} files in the FILES list, in that order, each cut at {doc_chars} "
             "characters; fetch_doc reads the rest and the others):\n\n" + "\n\n".join(texts)
         )
     return out
@@ -377,7 +379,8 @@ def ask(header: str, groups: list[str], listing: str, extra: str = "", enforcing
     )
     return (
         f"MATTER: {header}\nFIELD GROUPS TO DETERMINE: {want}{must}\n\n"
-        "Read the document texts below first; use the tools only for what they do not settle.\n\n"
+        "Read THE MATTER'S PAPERS (given before the instructions) first; use the tools only for what they do not "
+        "settle.\n\n"
         f"FILES (court papers, recent emails, service records, discovery):\n{listing}\n{extra}"
     )
 
@@ -396,16 +399,24 @@ def read_raw(
     enforcing: bool = False,
 ) -> dict[str, Any]:
     """The read pass, its answer as the model recorded it."""
+    files, papers = papers_mod.split(listing)
     return run_loop(
         doorway,
         "litigation_read",
         model=firm.model("read"),
-        system=system_for("read", firm, today, enforcing) + tail,
-        user=ask(header, groups, listing, extra, enforcing),
+        system=papers_mod.system(
+            papers, system_for("read", firm, today, enforcing, tail), papers_mod.mark_for("read", firm)
+        ),
+        user=ask(header, groups, files, extra, enforcing),
         ctx=ctx,
-        final_tool=RECORD_RESULT if enforcing else RECORD_RESULT_OBSERVE,
+        final_tool=result_tool(enforcing),
+        tools=papers_mod.tools_for(result_tool(enforcing), RECORD_VERDICTS),
         max_iterations=int(firm.get("tool_iterations")),
     )
+
+
+def result_tool(enforcing: bool) -> dict[str, Any]:
+    return RECORD_RESULT if enforcing else RECORD_RESULT_OBSERVE
 
 
 def pass1(
@@ -470,15 +481,17 @@ def check_pass(
     scope = (
         f"\nCHECK ONLY the values in these field groups: {', '.join(want)}." if set(want) != set(vocab.GROUPS) else ""
     )
-    user = ask(header, want, listing, f"\nTHE RESULT TO CHECK:\n{for_model(result, ctx)}\n{scope}{extra}", enforcing)
+    files, papers = papers_mod.split(listing)
+    user = ask(header, want, files, f"\nTHE RESULT TO CHECK:\n{for_model(result, ctx)}\n{scope}{extra}", enforcing)
     got = run_loop(
         doorway,
         stage,
         model=model,
-        system=system_for(role, firm, today, enforcing),
+        system=papers_mod.system(papers, system_for(role, firm, today, enforcing), papers_mod.mark_for(role, firm)),
         user=user,
         ctx=ctx,
         final_tool=RECORD_VERDICTS,
+        tools=papers_mod.tools_for(result_tool(enforcing), RECORD_VERDICTS),
         max_iterations=max(4, int(firm.get("tool_iterations")) // 2),
     )
     return {"verdicts": got.get("verdicts") or [], "settlement_reviewed": got.get("settlement_reviewed") or []}

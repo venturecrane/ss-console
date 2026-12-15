@@ -36,7 +36,7 @@ extension and drops it ("Dr. Okonkwo" materialized as "Dr"). Materialization is
 also asynchronous: a short count on the first read-back is not a failed upload.
 
 THE MEDICAL RECORDS ARE PDFs, GENERATED, NOT COMMITTED. ``--records DIR``
-uploads a matter's record set: the PDFs ``python -m jobs.medchron.sample``
+uploads a matter's record set: the PDFs ``python -m jobs.medchron.sample`` (removed 2026-12-12)
 writes to ``<out>/<slug>/records/`` from the committed case spec
 (``Fixture.spec``). The folder must hold exactly the spec's documents, by
 name: a missing or extra file refuses before anything is sent, so a stale or

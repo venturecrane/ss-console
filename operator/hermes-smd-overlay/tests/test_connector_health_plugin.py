@@ -1,8 +1,9 @@
 """Tests for the agent-side connector-health plugin (post_tool_call handler).
 
-The tool→server mapping lives in Hermes (``tools.mcp_tool``), which is not
-installed in the overlay test env — a fake module is injected into
-``sys.modules``. This doubles as the pin-bump tripwire's complement: the
+The tool→server mapping lives in Hermes (``tools.mcp.models``'s runtime
+store since v1.0), which is not installed in the overlay test env — fake
+modules are injected into ``sys.modules`` (and one test reads the real store
+from the pinned Hermes when HERMES_AGENT_SRC is set). This doubles as the pin-bump tripwire's complement: the
 IMPORT-FAILED path must flag the ledger so the console pages the dark
 window rather than the alert class dying silently.
 """
@@ -36,19 +37,55 @@ def _ledger_in_tmp(tmp_path, monkeypatch):
     return tmp_path / "ledger.json"
 
 
+def _install_store(monkeypatch, mapping: dict[str, str]) -> types.SimpleNamespace:
+    """Install fake ``tools.mcp.models`` whose runtime store carries ``mapping``."""
+    store = types.SimpleNamespace(tool_server_names=mapping)
+    tools_pkg = types.ModuleType("tools")
+    mcp_pkg = types.ModuleType("tools.mcp")
+    models = types.ModuleType("tools.mcp.models")
+    models.get_runtime_store = lambda: store
+    tools_pkg.mcp = mcp_pkg
+    mcp_pkg.models = models
+    monkeypatch.setitem(sys.modules, "tools", tools_pkg)
+    monkeypatch.setitem(sys.modules, "tools.mcp", mcp_pkg)
+    monkeypatch.setitem(sys.modules, "tools.mcp.models", models)
+    return store
+
+
 @pytest.fixture
 def fake_mapping(monkeypatch):
-    """Install a fake tools.mcp_tool with a server-name mapping."""
-    tools_pkg = types.ModuleType("tools")
-    mcp_tool = types.ModuleType("tools.mcp_tool")
-    mcp_tool._mcp_tool_server_names = {
-        "mcp_smokeball_get_matter": "smokeball",
-        "mcp_msgraph_mail_list_messages": "msgraph_mail",
-    }
-    tools_pkg.mcp_tool = mcp_tool
-    monkeypatch.setitem(sys.modules, "tools", tools_pkg)
-    monkeypatch.setitem(sys.modules, "tools.mcp_tool", mcp_tool)
-    return mcp_tool
+    """Install a fake Hermes MCP runtime store with a server-name mapping."""
+    return _install_store(
+        monkeypatch,
+        {
+            "mcp_smokeball_get_matter": "smokeball",
+            "mcp_msgraph_mail_list_messages": "msgraph_mail",
+        },
+    )
+
+
+def test_the_pinned_hermes_exposes_the_mapping_where_the_plugin_reads_it() -> None:
+    """FALSIFIER for a pin bump that moves the mapping again: v1.0 removed
+    ``tools.mcp_tool._mcp_tool_server_names`` and every fake here would still
+    pass. Read the real store from the pinned source, in a fresh interpreter."""
+    import os
+    import subprocess
+
+    src = os.environ.get("HERMES_AGENT_SRC", "")
+    if not src:
+        if os.environ.get("CI"):
+            pytest.fail("CI must check out the pinned Hermes and set HERMES_AGENT_SRC")
+        pytest.skip("HERMES_AGENT_SRC not set")
+    code = (
+        "import sys; sys.path.insert(0, sys.argv[1]);"
+        "from tools.mcp.models import get_runtime_store;"
+        "m = get_runtime_store().tool_server_names;"
+        "assert isinstance(m, dict), type(m); print('ok')"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code, src], capture_output=True, text=True, check=False, cwd=src
+    )
+    assert out.returncode == 0 and out.stdout.strip() == "ok", out.stderr
 
 
 def _servers(path):
@@ -127,8 +164,9 @@ def test_mapping_import_failure_flags_ledger_for_paging(_ledger_in_tmp, monkeypa
     # No fake module installed and hermes absent → import fails → the ledger
     # is flagged mapping_ok=False so connector_check reports check-not-ok and
     # the console PAGES the dark window.
-    monkeypatch.delitem(sys.modules, "tools.mcp_tool", raising=False)
-    monkeypatch.delitem(sys.modules, "tools", raising=False)
+    # A None entry makes the import raise even when another test put the real
+    # pinned Hermes on sys.path (the path-fence and pin tests do).
+    monkeypatch.setitem(sys.modules, "tools.mcp.models", None)
     plugin.on_post_tool_call(
         tool_name="mcp_smokeball_get_matter",
         status="error",
@@ -168,12 +206,7 @@ def test_handler_never_raises(fake_mapping, _ledger_in_tmp, monkeypatch):
 
 def _sweep_with(monkeypatch, mapping):
     """Run one sweep against ``mapping`` through the real code path."""
-    tools_pkg = types.ModuleType("tools")
-    mcp_tool = types.ModuleType("tools.mcp_tool")
-    mcp_tool._mcp_tool_server_names = mapping
-    tools_pkg.mcp_tool = mcp_tool
-    monkeypatch.setitem(sys.modules, "tools", tools_pkg)
-    monkeypatch.setitem(sys.modules, "tools.mcp_tool", mcp_tool)
+    _install_store(monkeypatch, mapping)
     plugin._resolve_server(next(iter(mapping), "mcp_nothing_at_all"))
 
 

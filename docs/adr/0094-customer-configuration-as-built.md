@@ -79,7 +79,7 @@ Every `file:line` below is against `origin/main` at `8cb62e6d` for this repo and
 3. **Adoption.** The seat's root live applier (W8a) adopts a changed lane prefix within about a minute, without a reprovision; until it runs on a seat, that seat adopts at its next boot, because the entrypoint pulls each lane's prefix on every boot. Provisioning still stages the inputs before the first boot.
 4. **The spec pins the schema, not the bytes.** The signed seat spec no longer carries a sha256 of any lane's firm-input manifest: `lanes` names each staged lane's manifest key only, and `requires.lane_schema_digests` (the schema module path and digest the image must carry) is unchanged, which is the pin that guards the seat. `scripts/lib/seat-spec-inputs.sh` tells a staged lane by a head request and reads none of its bytes; `scripts/compile-seat-spec.ts` takes `--lane <lane>` in place of `--lane-pin <lane>=<file>`. A live publish therefore changes no spec input and needs no ss-console push. `overlay:config_applier/spec_verifier.py` never read the `lanes` map, so a spec signed before this change, which still carries those digests, verifies as before and the digests are ignored (`overlay:tests/test_spec_verifier.py`).
 
-**Not changed.** The chronology controls (`medchron/controls/`, PDFs and the vendored ICD tables) and the marketing and lane-proofs inputs stay provisioning-only. The preflight lane-input check (`operator/bin/lib/fleet/preflight.py`) compares schema-module digests between images and is untouched.
+**Not changed.** The chronology controls (`medchron/controls/`, PDFs and the vendored ICD tables) and the marketing inputs stay provisioning-only (the lane-proofs input did too, until the 2026-12-09 amendment below). The preflight lane-input check (`operator/bin/lib/fleet/preflight.py`) compares schema-module digests between images and is untouched.
 
 ## Amendment (2026-11-07): who an attorney is, one roster per firm, as a firm input
 
@@ -95,6 +95,17 @@ Every `file:line` below is against `origin/main` at `8cb62e6d` for this repo and
 4. **An attorney not on the roster is never signed for.** With a roster installed, a drafting or demand job whose matter's responsible attorney the roster does not list as an attorney holds before anything is paid (`attorney_not_rostered`), and the chat document tool refuses the attorney's own library file.
 
 **Not changed.** Which format an attorney's demands are written in stays in the demand inputs (`attorneys.<name>.format`). The litigation lane's attorney scope map (`litigation-firm.yaml` `attorneys`, display name to staff id) is a scope selector for the broker, not a signature, and is not read from the roster.
+
+## Amendment (2026-12-09): a seat's lane proofs publish on merge and apply live
+
+**Accepted 2026-12-09** (the architect's call, after PR #4475 merged six revocations that reached no seat).
+
+**Why.** `operator/customers/<slug>/lane-proofs.yaml` says which kinds of job a seat's own route runs and which the firm's workspace takes. Only the provisioner wrote `vaults/<slug>/lane-proofs.yaml`, and only a boot fetched it, so a merged revocation sat in git while the seat kept running those kinds on the old route, and a repo-only test passed.
+
+**What changed.**
+
+1. **The one config publisher writes it.** `scripts/ci-publish-customer-configs.sh` publishes each seat's `lane-proofs.yaml` on every push to main through `scripts/lib/lane-proofs-publish.sh`, the helper the provisioner now uses too: `python -m jobs.lane_proof` first, then the upload with a read-back, before the signed spec that already names its sha256. A refused file publishes nothing for that seat and fails the job; a seat that authors none has the vault copy removed.
+2. **The root config applier adopts it.** `config_applier/lane_proofs.py` runs on every tick of the applier's poll loop: a changed object is installed at `<JOBS_DATA_DIR>/lane-proofs.yaml`, root-owned 0644 by an atomic rename, where the gate reads it on every claim. A missing object, an R2 fault or a body the gate could not read keeps the installed copy (fail-static); `lane-proofs.runtime.json` is never touched. The boot fetch (`entrypoint-lane-proofs.sh`) is the same adopter.
 
 ## Decision
 

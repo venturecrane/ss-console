@@ -31,7 +31,7 @@
             [
               "table",
               "demand_jobs",
-              "CREATE TABLE demand_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, supersedes TEXT)"
+              "CREATE TABLE demand_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, supersedes TEXT, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -52,7 +52,9 @@
             [14, "reply_sent_at", "TEXT", 0, null, 0],
             [15, "attempt", "INTEGER", 1, "1", 0],
             [16, "reply_key", "TEXT", 0, null, 0],
-            [17, "supersedes", "TEXT", 0, null, 0]
+            [17, "supersedes", "TEXT", 0, null, 0],
+            [18, "measures_json", "TEXT", 0, null, 0],
+            [19, "limits_json", "TEXT", 0, null, 0]
           ]
         },
         "demand_spend": {
@@ -109,7 +111,7 @@
             [
               "table",
               "demand_jobs",
-              "CREATE TABLE demand_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, supersedes TEXT)"
+              "CREATE TABLE demand_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, supersedes TEXT, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -130,7 +132,9 @@
             [14, "reply_sent_at", "TEXT", 0, null, 0],
             [15, "attempt", "INTEGER", 1, "1", 0],
             [16, "reply_key", "TEXT", 0, null, 0],
-            [17, "supersedes", "TEXT", 0, null, 0]
+            [17, "supersedes", "TEXT", 0, null, 0],
+            [18, "measures_json", "TEXT", 0, null, 0],
+            [19, "limits_json", "TEXT", 0, null, 0]
           ]
         },
         "demand_spend": {
@@ -187,7 +191,7 @@
             [
               "table",
               "demand_jobs",
-              "CREATE TABLE demand_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, supersedes TEXT)"
+              "CREATE TABLE demand_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, supersedes TEXT, measures_json TEXT, limits_json TEXT)"
             ]
           ],
           "table_info": [
@@ -208,7 +212,9 @@
             [14, "reply_sent_at", "TEXT", 0, null, 0],
             [15, "attempt", "INTEGER", 1, "1", 0],
             [16, "reply_key", "TEXT", 0, null, 0],
-            [17, "supersedes", "TEXT", 0, null, 0]
+            [17, "supersedes", "TEXT", 0, null, 0],
+            [18, "measures_json", "TEXT", 0, null, 0],
+            [19, "limits_json", "TEXT", 0, null, 0]
           ]
         },
         "demand_spend": {
@@ -265,7 +271,7 @@
         [
           "table",
           "demand_jobs",
-          "CREATE TABLE demand_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, supersedes TEXT)"
+          "CREATE TABLE demand_jobs (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, file_to_matter_id TEXT NOT NULL, requester TEXT NOT NULL, request_ref TEXT NOT NULL, envelope_digest TEXT NOT NULL, cents INTEGER NOT NULL DEFAULT 0, reason TEXT, folder_id TEXT, delivery_json TEXT, reply_sent_at TEXT, attempt INTEGER NOT NULL DEFAULT 1, reply_key TEXT, supersedes TEXT, measures_json TEXT, limits_json TEXT)"
         ]
       ],
       "table_info": [
@@ -286,7 +292,9 @@
         [14, "reply_sent_at", "TEXT", 0, null, 0],
         [15, "attempt", "INTEGER", 1, "1", 0],
         [16, "reply_key", "TEXT", 0, null, 0],
-        [17, "supersedes", "TEXT", 0, null, 0]
+        [17, "supersedes", "TEXT", 0, null, 0],
+        [18, "measures_json", "TEXT", 0, null, 0],
+        [19, "limits_json", "TEXT", 0, null, 0]
       ]
     },
     "demand_spend": {

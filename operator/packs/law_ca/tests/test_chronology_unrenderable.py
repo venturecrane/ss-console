@@ -4,7 +4,7 @@ The seat refuses the ``page_image`` read of a page it cannot render (``page_unre
 failure reached the runner as its own defect and set the whole job aside. Each case runs the fictional
 matter end to end with one page's picture refused, at each place a picture is asked for: the sorter's
 first pages and the read (one page, two places), the image reads that check values (``cite``), and the
-independent check. The job delivers and the notes name the page to be read by hand. A page the seat cannot
+transcriber of a scanned page (``labels``). The job delivers and the notes name the page to be read by hand. A page the seat cannot
 render fails every time, so it counts as settled for its file's coverage: the file is covered, a later
 update reads none of it again (its visits would go in twice), and only the pages actually read are debited
 (second review, 2026-12-08). A page that was read (by its text layer, or before the picture failed) stays
@@ -55,8 +55,9 @@ class Unrenderable(kind.Ctx):
             if self.steps is None or self.step in self.steps:
                 raise RuntimeError("ReadRefused: page_unrenderable: the page could not be rendered (pdftoppm exit 1)")
             # rendered: the fixture's text stands in for the picture, as the stand-in reader expects
-            stem = Path(query["file"]).stem
-            return {"path": str(kind.FIXTURE / "records" / stem / f"page-{query['page']:02d}.txt")}
+            folder = kind.FIXTURE / "records" / Path(query["file"]).stem
+            seen = folder / f"page-{query['page']:02d}.image.txt"
+            return {"path": str(seen if seen.is_file() else folder / f"page-{query['page']:02d}.txt")}
         return super().read(target, query)
 
 
@@ -147,13 +148,15 @@ def test_a_page_read_by_its_text_whose_picture_cannot_be_made_for_a_value_check_
     assert filed["pages_read"] == ALL_PAGES
 
 
-def test_a_read_page_whose_picture_cannot_be_made_for_the_independent_check_is_named_and_stays_read(
+def test_a_scanned_page_whose_picture_cannot_be_made_for_the_transcriber_reads_as_failed_and_is_named(
     tmp_path: Path,
 ) -> None:
-    ctx = Unrenderable(tmp_path, PALO, 1, steps={"check"})  # rendered for the sorter and the read; not later
+    ctx = Unrenderable(tmp_path, PALO, 4, steps={"labels"})  # rendered for the read; not for the transcriber
     notes, filed = _delivered(ctx)
-    assert "check" in ctx.asked
-    assert f"{PALO} p. 1 could not be opened as a picture, so its entries were not checked against" in notes
+    assert "labels" in ctx.asked
+    assert ctx.results["labels"]["failed_pages"] == [f"{PALO}#4"]
+    assert not [k for k, _ in ctx.calls if k.startswith("transcribe:")], "no run for a group with no picture"
+    assert f"{PALO} p. 4 has no text layer and could not be read from its image" in notes
     assert _covered(filed) == EVERY_FILE
     assert filed["pages_read"] == ALL_PAGES
 

@@ -29,6 +29,7 @@ from typing import Any
 
 from .agentmail_auth import materialize_credential as materialize_agentmail_credential
 from .agentmail_ops import AgentMailOps
+from .broker_context import CUSTOMER_YAML_ENV
 from .audit_ledger import LedgerWriter
 from .canon import canonical as _canonical
 from .establishment import EstablishmentStore
@@ -36,7 +37,6 @@ from .google_auth import materialize_credential
 from .job_ledger import JobLedgerWriter
 from .demand_verbs import DemandVerbs
 from .drafting_verbs import DraftingVerbs
-from .casefile_verbs import CasefileVerbs
 from .records_store import queue_dir_from_env as records_queue_dir
 from .records_verbs import RecordsVerbs
 from .litigation_verbs import LitigationVerbs
@@ -152,15 +152,13 @@ class Broker:
     litigation: LitigationVerbs | None = None
     # The negotiation watch's request edge (negotiation_verbs.py), same posture.
     negotiation: NegotiationVerbs | None = None
-    # The Case File Manager's request edge (casefile_verbs.py), same posture.
-    casefile: CasefileVerbs | None = None
     # The matter records lane's request edge (records_verbs.py), same posture.
     records: RecordsVerbs | None = None
     msgraph: MsGraphOps | None = None
 
     def __init__(self) -> None:
         self.socket_path = Path(os.environ["SMD_WORKSPACE_BROKER_SOCKET"])
-        self.customer_path = Path(os.environ["SMD_CUSTOMER_YAML"])
+        self.customer_path = Path(os.environ[CUSTOMER_YAML_ENV])
         self.credential_path = Path(os.environ["SMD_WORKSPACE_CREDENTIAL_PATH"])
         self.customer_slug = seat_config.slug(on_missing="raise")
         self.gateway_pid = int(os.environ["SMD_GATEWAY_PID"])
@@ -257,13 +255,6 @@ class Broker:
         # each): its own tables on the same DB file, its own queue dir.
         self.negotiation = NegotiationVerbs.build(
             self, audit_db_path=audit_db_path, queue_dir=os.environ.get("SMD_NEGOTIATION_QUEUE_DIR")
-        )
-        # The Case File Manager (a caseload's File Status and ranked list, and
-        # the apply of approved lines): its own tables on the same DB file, its
-        # own queue dir (SMD_CASEFILE_QUEUE_DIR), the firm's monthly budget read
-        # from SMD_CASEFILE_FIRM_CONFIG.
-        self.casefile = CasefileVerbs.build(
-            self, audit_db_path=audit_db_path, queue_dir=os.environ.get("SMD_CASEFILE_QUEUE_DIR")
         )
         # Matter records by email (a staff member's named records, found, cut and
         # held for SMD review): its own tables on the same DB file, its own queue

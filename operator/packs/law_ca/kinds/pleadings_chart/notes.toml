@@ -1,0 +1,35 @@
+# What the note filed beside a first draft of pleadings charts says for each thing the check left, one
+# sentence a code (packs/law_ca/discovery/companion.py writes the note). Plain words a lawyer reads;
+# never a code name. A broken rule's line adds the rule's number and its text.
+
+[notes.not_on_firm_base]
+text = "The document may not follow the firm's base document; compare its layout with the firm's form."
+
+[notes.not_like_examples]
+text = "The document may not read like the firm's finished examples of this kind; compare its format and wording with them."
+
+[notes.rule_broken]
+text = "The document may not follow one of the firm's recorded rules."
+
+[notes.states_something_not_in_file]
+text = "The document may state something the matter's file does not support; confirm it before it goes out."
+
+[notes.left_for_attorney]
+text = "The document may leave for the attorney something the matter's file answers; look for highlighted text the file could fill."
+
+[notes.missing_part]
+text = "The document may leave out a part a document of this kind has; compare it with the firm's examples."
+
+[notes.could_not_read]
+text = "The independent check did not cover this; review it by hand before it goes out."
+
+[notes.unclassified]
+text = "The check raised a concern about this document that it did not name; read it against the matter's file and the firm's examples."
+
+# Code's own check (documents/cited.py): each holds the draft after its one revision, so a filed note never
+# carries it; the sentence is here for every code the kind's check may give.
+[notes.value_not_on_page]
+text = "A value the document states could not be found as quoted on the page of the matter's file it cites; confirm it before it goes out."
+
+[notes.date_not_cited]
+text = "The document shows a date the matter's file was not shown to support; confirm it before it goes out."

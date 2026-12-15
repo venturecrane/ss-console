@@ -96,7 +96,7 @@ State all facts supporting your contention.
 
 def _hostile_base(*, footer: str = "", page_field: bool = False) -> bytes:
     """A firm base that tries every way to move the standard: A4 paper, line
-    numbering (pleading paper), an underlined Arial Heading 1 and SMD Heading 1,
+    numbering (pleading paper), an underlined Arial Heading 1 and Document Heading 1,
     an Arial 14 body with space after."""
     doc = Document()
     sec = doc.sections[0]
@@ -104,11 +104,11 @@ def _hostile_base(*, footer: str = "", page_field: bool = False) -> bytes:
     ln = OxmlElement("w:lnNumType")
     ln.set(qn("w:countBy"), "1")
     sec._sectPr.append(ln)
-    for name in ("Heading 1", "SMD Heading 1"):
+    for name in ("Heading 1", "Document Heading 1"):
         st = doc.styles[name] if name == "Heading 1" else doc.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
         st.font.underline = True
         st.font.name = "Arial"
-    body = doc.styles.add_style("SMD Body", WD_STYLE_TYPE.PARAGRAPH)
+    body = doc.styles.add_style("Document Body", WD_STYLE_TYPE.PARAGRAPH)
     body.font.name, body.font.size = "Arial", Pt(14)
     body.paragraph_format.space_after = Pt(18)
     if footer:

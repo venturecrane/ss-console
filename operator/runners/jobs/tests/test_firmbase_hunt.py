@@ -98,7 +98,7 @@ def test_an_operator_file_is_out_whoever_the_listing_names():
 
 def test_a_firm_save_of_our_file_stays_out_by_its_styles():
     d = docx.Document(io.BytesIO(_docx()))
-    d.styles.add_style("SMD Body", 1)
+    d.styles.add_style("Document Body", 1)
     buf = io.BytesIO()
     d.save(buf)
     out = _rank([_row("a", "A memo.docx")], {"a": buf.getvalue()})

@@ -7,6 +7,15 @@
     <state>/held.json     the rows a document's last try still held, for SMD
                           (``offer_check.remember``)
     <state>/handled.json  {matter id: {file id: [offers already handled]}}
+    <state>/retrying.json {matter id: {number, title, files: {file id: [notice keys sent]}}}
+                          the firm's workspace route: documents kept new for a retry, and the
+                          notices each already sent, so a matter that leaves Open is still
+                          planned and a retry never emails the firm twice
+    <state>/not-read.json {matter id: [file ids]} new files the workspace's run did not read
+                          (their names are not offer-related and it did not add them)
+    <state>/read-kept.json {matter id: {file id: {sha, events}}} a document's read, kept while
+                          the document stays new for a retry: an unchanged document is not
+                          read again (``kept_read``); the entry goes when its cursor moves on
 
 HANDLED OFFERS (2026-12-04). A document one of whose rows the pre-write check
 held stays NEW and is read again next run, up to three times. Every other offer
@@ -40,6 +49,9 @@ ATTEMPTS = "attempts.json"
 QUIET = "seed-quiet.json"
 HELD = "held.json"
 HANDLED = "handled.json"
+RETRYING = "retrying.json"
+NOT_READ = "not-read.json"
+READ_KEPT = "read-kept.json"
 #: The prefix of a document's held-retry counter in ``attempts.json``.
 HELD_KEY = "held:"
 
@@ -122,6 +134,35 @@ def unhandled(events: list[dict[str, Any]], seen: list[dict[str, Any]], tokens: 
     return out
 
 
+# ---- a held document's read, kept ------------------------------------------------
+def text_sha(text: str) -> str:
+    import hashlib
+
+    return hashlib.sha256(text.encode("utf-8", errors="replace")).hexdigest()
+
+
+def kept_read(state: Path, mid: str, fid: str, text: str) -> list[dict[str, Any]] | None:
+    """The events an earlier run read from this document, while its text is
+    unchanged (2026-12-11: a held document was read again on every retry, up to
+    three paid reads of the same letter); None when it must be read."""
+    got = ((load(state / READ_KEPT, {}).get(mid) or {}).get(fid)) or {}
+    events = got.get("events")
+    return [dict(e) for e in events] if got.get("sha") == text_sha(text) and isinstance(events, list) else None
+
+
+def keep_reads(state: Path, mid: str, reads: dict[str, dict[str, Any]], retrying: set[str]) -> None:
+    """Keep this run's reads of the documents that stay new; drop every other."""
+    got = load(state / READ_KEPT, {})
+    got = got if isinstance(got, dict) else {}
+    mine = {fid: r for fid, r in {**(got.get(mid) or {}), **reads}.items() if fid in retrying}
+    if mine:
+        got[mid] = mine
+    else:
+        got.pop(mid, None)
+    if got or (state / READ_KEPT).is_file():
+        dump(state / READ_KEPT, got)
+
+
 # ---- one matter out ---------------------------------------------------------------
 
 
@@ -133,7 +174,9 @@ def _matter_files(state: Path, matter_id: str) -> set[str]:
         cur = {}
     handled = load(state / HANDLED, {})
     own = handled.get(matter_id) if isinstance(handled, dict) else None
-    return set(cur) | set(own or {})
+    retry = load(state / RETRYING, {})
+    kept = (retry.get(matter_id) or {}).get("files") if isinstance(retry, dict) else None
+    return set(cur) | set(own or {}) | set(kept or {})
 
 
 def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str, int]:
@@ -142,13 +185,16 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
     and the holds kept for SMD. Counts what was (or, with ``dry_run``, would
     be) removed; all zero means nothing names the matter."""
     fids = _matter_files(state, matter_id)
-    out = {"cursor": 0, "quiet": 0, "handled": 0, "attempts": 0, "held": 0}
+    out = {
+        "cursor": 0, "quiet": 0, "handled": 0, "retrying": 0, "not_read": 0, "read_kept": 0, "attempts": 0, "held": 0
+    }  # fmt: skip
     cur = arrivals.lane_dir(LANE, state) / "manifest" / f"{matter_id}.json"
     if cur.is_file():
         out["cursor"] = 1
         if not dry_run:
             cur.unlink()
-    for name, key in ((QUIET, "quiet"), (HANDLED, "handled")):
+    for name, key in ((QUIET, "quiet"), (HANDLED, "handled"), (RETRYING, "retrying"), (NOT_READ, "not_read"),
+                      (READ_KEPT, "read_kept")):  # fmt: skip
         got = load(state / name, {})
         if isinstance(got, dict) and matter_id in got:
             out[key] = 1
@@ -197,8 +243,14 @@ if __name__ == "__main__":
 
 __all__ = [
     "HANDLED",
+    "NOT_READ",
+    "QUIET",
+    "READ_KEPT",
+    "RETRYING",
     "STATE_ENV",
     "handled_entry",
+    "keep_reads",
+    "kept_read",
     "main",
     "purge_matter",
     "same_offer",

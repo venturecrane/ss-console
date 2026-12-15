@@ -177,12 +177,25 @@ class PendingRuleStore:
                     (now,),
                 ).fetchall()
             ]
+            # AN OPERATIONS REQUEST NEVER LAPSES (2026-12-12, ``ops_owed.py``).
+            # It is SMD's decision, so the clock does not end it: it stays open
+            # until SMD answers or closes it, or a delivered record answers it,
+            # and the hourly triage lists it until then. Its lapse letter told a
+            # firm "nobody at SMD answered" about work delivered five days
+            # earlier. A row an older sweep already lapsed, with no letter yet,
+            # ends here with nobody owed one.
             conn.execute(
                 "UPDATE pending_rules SET lapsed_at=?, lapse_notified_at=CASE "
                 "WHEN kind='rule' AND for_admin=0 THEN ? ELSE lapse_notified_at END WHERE "
                 "consumed_at IS NULL AND declined_at IS NULL AND lapsed_at IS NULL "
-                "AND expires_at < ?",
+                "AND kind != 'ops_request' AND expires_at < ?",
                 (now, now, now),
+            )
+            conn.execute(
+                "UPDATE pending_rules SET lapse_notified_at=? WHERE kind='ops_request' "
+                "AND lapsed_at IS NOT NULL AND lapse_notified_at IS NULL AND consumed_at IS NULL "
+                "AND declined_at IS NULL AND notify_claimed_at IS NULL",
+                (now,),
             )
             cursor = conn.execute(
                 "DELETE FROM pending_rules WHERE "
@@ -197,6 +210,13 @@ class PendingRuleStore:
             conn.close()
         if silent:
             rule_lapse_record.record(ledger, silent)
+        # An operations request answered by SMD's note to its own email is
+        # closed, and one still open is on SMD's owed list (``ops_owed.py``; the
+        # thread half runs on the lane tick, which can read the mailbox). Never
+        # raises. Read at call time: ops_owed reaches this store through smd_owed.
+        from . import ops_owed
+
+        ops_owed.reconcile(self._db_path, getattr(ledger, "append", None), self.close_ops_by_smd)
         return deleted
 
     def create(
@@ -483,7 +503,8 @@ class PendingRuleStore:
             rows = conn.execute(
                 "SELECT * FROM pending_rules WHERE instructed_by = ? AND scope = ? "
                 "AND text_sha256 = ? AND consumed_at IS NULL AND declined_at IS NULL "
-                "AND lapsed_at IS NULL AND expires_at >= ? ORDER BY created_at ASC",
+                # An operations request never expires (``sweep``), so its age never hides it.
+                "AND lapsed_at IS NULL AND (kind = 'ops_request' OR expires_at >= ?) ORDER BY created_at ASC",
                 (instructed_by, scope, _hash_text(text), now),
             ).fetchall()
         finally:

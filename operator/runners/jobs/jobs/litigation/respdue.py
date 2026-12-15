@@ -4,10 +4,12 @@ The rows themselves are built in ``discsets.py``.
 
 From the date a set was served: 30 days (CCP 2030.260(a), 2031.260(a),
 2033.250(a)), plus the days the method of service adds, the method read from
-the set's own proof of service: mail +5 calendar days (CCP 1013(a)); electronic
-service +2 court days (CCP 1010.6(a)(3)(B)); overnight delivery +2 court days
-(CCP 1013(c)); fax +2 court days (CCP 1013(e)); personal service none. The last
-day moves to the next court day when it is not one (CCP 12a, ``courtdays.py``).
+the set's own proof of service: mail +5 calendar days within California, +10
+when an address on the proof is in another state, +20 when one is outside the
+United States (CCP 1013(a)); electronic service +2 court
+days (CCP 1010.6(a)(3)(B)); overnight delivery +2 court days (CCP 1013(c));
+fax +2 court days (CCP 1013(e)); personal service none. The last day moves to
+the next court day when it is not one (CCP 2016.060, ``courtdays.py``).
 A proof that names no method, or more than one (a printed check-box form), is
 30 days from service, labelled "computed".
 """
@@ -64,6 +66,38 @@ METHODS: dict[str, tuple[re.Pattern[str], int, int, str]] = {
     ),
 }
 _POS = re.compile(r"(?i)proof\s+of\s+(electronic\s+)?service")
+#: Where a mailed paper went (CCP 1013(a)): +5 calendar days when the place of
+#: address and of mailing are in California, +10 when either is elsewhere in
+#: the United States, +20 when either is outside it.
+#: https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=CCP&sectionNum=1013
+PLACE_CA, PLACE_US, PLACE_ABROAD = "within California", "outside California", "outside the United States"
+MAIL_DAYS = {PLACE_CA: 5, PLACE_US: 10, PLACE_ABROAD: 20}
+_STATE_NAMES = {
+    "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA", "colorado": "CO",
+    "connecticut": "CT", "delaware": "DE", "florida": "FL", "georgia": "GA", "hawaii": "HI", "idaho": "ID",
+    "illinois": "IL", "indiana": "IN", "iowa": "IA", "kansas": "KS", "kentucky": "KY", "louisiana": "LA",
+    "maine": "ME", "maryland": "MD", "massachusetts": "MA", "michigan": "MI", "minnesota": "MN",
+    "mississippi": "MS", "missouri": "MO", "montana": "MT", "nebraska": "NE", "nevada": "NV",
+    "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY", "north carolina": "NC",
+    "north dakota": "ND", "ohio": "OH", "oklahoma": "OK", "oregon": "OR", "pennsylvania": "PA",
+    "rhode island": "RI", "south carolina": "SC", "south dakota": "SD", "tennessee": "TN", "texas": "TX",
+    "utah": "UT", "vermont": "VT", "virginia": "VA", "washington": "WA", "west virginia": "WV",
+    "wisconsin": "WI", "wyoming": "WY", "district of columbia": "DC",
+}  # fmt: skip
+_STATE_CODES = set(_STATE_NAMES.values())
+#: An address's state as its last line writes it: "Reno, NV 89501", "Reno, Nevada 89501".
+_ZIP_STATE = re.compile(r"\b([A-Z]{2})\.?,?\s+\d{5}(?:-\d{4})?\b")
+_NAMED_STATE = re.compile(
+    r"(?i)\b(" + "|".join(sorted(_STATE_NAMES, key=len, reverse=True)).replace(" ", r"\s+") + r")\.?,?\s+\d{5}\b"
+)
+#: A foreign address: its line ends with the country ("Tijuana, Baja California,
+#: Mexico"), or the proof says the place is outside the United States. A country
+#: word inside a line ("9 India St", "La Canada Flintridge") is not one.
+_ABROAD = re.compile(
+    r"(?i)\boutside\s+(of\s+)?the\s+united\s+states\b|"
+    r"(?<!new\s)\b(mexico|canada|united\s+kingdom|australia|philippines|japan|china|germany|france|india|korea)"
+    r"\W*$"
+)
 TextOf = Callable[[str, str], "str | None"]
 _ORDINALS = {
     "one": 1, "first": 1, "two": 2, "second": 2, "three": 3, "third": 3, "four": 4, "fourth": 4,
@@ -89,16 +123,45 @@ def method_in(text: str | None) -> str | None:
     return hits[0] if len(hits) == 1 else None
 
 
-def due_from_service(served: dt.date, method: str | None) -> tuple[dt.date, str]:
-    """(the due date, the rule it was worked out by) for a set served on ``served``."""
+def mail_place(text: str | None) -> str:
+    """Where a mailed set went, from its proof of service's addresses (CCP
+    1013(a)): ``PLACE_ABROAD`` when one is outside the United States,
+    ``PLACE_US`` when one is in another state, else ``PLACE_CA``. Read line
+    by line: a line with a US state and ZIP is a US address, whatever else it
+    says ("La Canada Flintridge, CA 91011", "9 India St, San Diego, CA 92101");
+    a country counts only on a line with none. Unsure is California, the
+    earlier due date."""
+    heads = list(_POS.finditer(text or ""))
+    pos = (text or "")[heads[-1].start() :] if heads else ""
+    states: set[str] = set()
+    abroad = False
+    for line in pos.splitlines():
+        here = {m.group(1) for m in _ZIP_STATE.finditer(line) if m.group(1) in _STATE_CODES}
+        here |= {_STATE_NAMES[" ".join(m.group(1).lower().split())] for m in _NAMED_STATE.finditer(line)}
+        states |= here
+        abroad = abroad or (not here and bool(_ABROAD.search(line)))
+    if abroad:
+        return PLACE_ABROAD
+    return PLACE_US if states - {"CA"} else PLACE_CA
+
+
+def due_from_service(served: dt.date, method: str | None, place: str = PLACE_CA) -> tuple[dt.date, str]:
+    """(the due date, the rule it was worked out by) for a set served on
+    ``served``; ``place``: where a mailed set went (``mail_place``)."""
     if method is None:
         due = courtdays.roll_forward(served + dt.timedelta(days=RESPONSE_DAYS))
-        return (due, f"{RESPONSE_DAYS} days from service; the papers do not show how it was served")
+        return (
+            due,
+            f"{RESPONSE_DAYS} days from service ({courtdays.ROLL_RULE}); the papers do not show how it was served",
+        )
     _rx, cal, court, rule = METHODS[method]
+    if method == "mail":
+        cal = MAIL_DAYS[place]
     due = served + dt.timedelta(days=RESPONSE_DAYS + cal)
     due = courtdays.add_court_days(due, court) if court else courtdays.roll_forward(due)
     extra = f" + {cal} days" if cal else (f" + {court} court days" if court else "")
-    return due, f"served by {method}: {RESPONSE_DAYS} days{extra} ({rule})"
+    where = f" {place}" if method == "mail" and place != PLACE_CA else ""
+    return due, f"served by {method}{where}: {RESPONSE_DAYS} days{extra} ({rule}; {courtdays.ROLL_RULE})"
 
 
 def kind_of(set_name: str) -> str | None:

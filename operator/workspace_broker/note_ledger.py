@@ -7,9 +7,9 @@ could not tell the person who asked: a turn opened by an inbound email may
 answer only its sender, and the only SMD-initiated way for the Operator to
 speak to the firm was a job's completion wake (``jobs/medchron/deliver_by_smd.py``).
 A note is that wake with no job behind it: SMD records the exact words against
-the colleague's request email (``note_verbs.note_record``, root only), and the
-smd-note skill's DELIVER mode sends them through the verified reply binding,
-which is job-generic (``reply_binding.py``, kind ``note_job``).
+the colleague's request email and the broker sends them itself through the
+verified reply binding (``note_send.py``, root only), which is job-generic
+(``reply_binding.py``, kind ``note_job``).
 
 ONE ROW PER (request email, words), or for a new-message note per (recipient,
 subject and words): its ``request_ref`` is ``new:<key>`` and its digest covers
@@ -17,10 +17,10 @@ the subject. There is no queue and no runner: a note is
 born ``delivered`` (its content is final the moment SMD approved it), attempt 1,
 so its reply key is ``note_job:<id>:1:delivered`` and it is answered once.
 Recording the same words on the same email again is refused by the UNIQUE
-index, so a re-run of the root command can never become a second send.
+index, so a repeated call can never become a second send.
 
-The text is kept here (the DELIVER turn reads it word for word through
-``note_job_status``) and NEVER in an audit row: ``NOTE_JOB_RECORDED`` carries
+The text is kept here (``note_send`` sends it word for word from this row) and
+NEVER in an audit row: ``NOTE_JOB_RECORDED`` carries
 the id, the text's digest, the requester's key, who approved it, the mode and
 (a new message) the matter numbers, never a matter's name or the subject.
 
@@ -63,7 +63,17 @@ CREATE_SQL = (
 CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_note_jobs_created ON note_jobs(created_at)"
 #: Added 2026-10-16 (the new-message note). A v1 table on a live seat gains
 #: them in place; its rows are reply notes, which the defaults describe.
-ADDED_COLUMNS = (("trigger", "TEXT NOT NULL DEFAULT 'request'"), ("subject", "TEXT"))
+#: ``origin`` and ``preview_digest`` (2026-12-09, ``note_send``): who asked for
+#: the note (``workrunner:<seat job>:<wait id>:<code>`` for the work runner's
+#: question; NULL for a hand note and for every row written before) and the
+#: preview digest the caller confirmed when the row was recorded. Nullable, so
+#: the old record path writes neither and its rows are what they were.
+ADDED_COLUMNS = (
+    ("trigger", "TEXT NOT NULL DEFAULT 'request'"),
+    ("subject", "TEXT"),
+    ("origin", "TEXT"),
+    ("preview_digest", "TEXT"),
+)
 #: A note with no request email takes ``trigger='scheduled'``, the reply
 #: binding's word for "no email asked for this": one new email to an authored
 #: admin (``reply_binding._verify_scheduled``).
@@ -124,11 +134,14 @@ class NoteLedger(ReplyOnce):
         approved_by: str,
         recorded_by: str,
         subject: str | None = None,
+        origin: str | None = None,
+        preview_digest: str | None = None,
     ) -> str:
         """One note row, born ``delivered``. ``NoteExists`` when these exact
         words were already recorded on this email (or, for a new-message note,
         sent to this person under this subject). A ``subject`` makes it a
-        new-message note (``trigger='scheduled'``)."""
+        new-message note (``trigger='scheduled'``). ``origin`` and
+        ``preview_digest`` are ``note_send``'s; the old record path passes neither."""
         job_id = _ulid()
         digest = text_digest(text, subject)
         trigger = TRIGGER_REQUEST if subject is None else TRIGGER_NEW_MESSAGE
@@ -143,13 +156,27 @@ class NoteLedger(ReplyOnce):
                 raise NoteExists(dup["id"])
             conn.execute(
                 "INSERT INTO note_jobs (id, created_at, requester, request_ref, text, text_digest, approved_by, "
-                "recorded_by, trigger, subject) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (job_id, _iso_utc(), requester, request_ref, text, digest, approved_by, recorded_by, trigger, subject),
+                "recorded_by, trigger, subject, origin, preview_digest) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (job_id, _iso_utc(), requester, request_ref, text, digest, approved_by, recorded_by, trigger, subject)
+                + (origin, preview_digest),
             )
             conn.commit()
         finally:
             conn.close()
         return job_id
+
+    def find_row(self, request_ref: str, text: str, subject: str | None = None) -> dict | None:
+        """The whole row these words were recorded as on this request (or, a
+        new-message note, for this person under this subject), or None."""
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT * FROM note_jobs WHERE request_ref=? AND text_digest=?",
+                (request_ref, text_digest(text, subject)),
+            ).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
 
     def find(self, request_ref: str, text: str, subject: str | None = None) -> str | None:
         conn = self._connect()

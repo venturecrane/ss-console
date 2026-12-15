@@ -264,9 +264,10 @@ def test_a_rule_is_refused(tmp_path):
     assert broker.establishment.pending.get(rule_id)["lapse_notified_at"] is None
 
 
-def test_an_expired_request_the_sweep_has_lapsed_closes_quietly(tmp_path):
-    """The verb's own sweep marks it lapsed first; nobody has claimed or sent
-    the lapse letter, so it is still SMD's to close -- and then never mailed."""
+def test_an_old_request_the_sweep_leaves_open_closes_quietly(tmp_path):
+    """An operations request never lapses (2026-12-12, ops_owed.py): past its
+    old week the verb's own sweep leaves it open, and SMD's close ends it with no
+    letter."""
     broker = _broker(tmp_path)
     proposal_id = _ops_propose(broker)
     _age_out(broker, proposal_id)
@@ -274,7 +275,7 @@ def test_an_expired_request_the_sweep_has_lapsed_closes_quietly(tmp_path):
     closed = _close(broker, proposal_id)
 
     assert closed["state"] == "closed_by_smd"
-    assert closed["state_before"] == "lapsed"
+    assert closed["state_before"] == "open"
     assert _sweeper_fetch(broker) == []
     assert broker.establishment.pending.claim_notify(proposal_id, "gateway") is False
 
@@ -295,9 +296,17 @@ def test_an_expired_request_nobody_has_swept_closes_quietly(tmp_path):
 def test_a_request_whose_lapse_letter_is_claimed_is_refused(tmp_path):
     broker = _broker(tmp_path)
     proposal_id = _ops_propose(broker)
-    _age_out(broker, proposal_id)
-    broker.establishment.sweep()
-    assert broker.establishment.pending.claim_notify(proposal_id, "webhook-gate") is True
+    # An operations request no longer lapses (2026-12-12), so no sweep makes a
+    # letter to claim; the store's guard is pinned on a claim written directly.
+    conn = sqlite3.connect(broker.db_path)  # type: ignore[attr-defined]
+    try:
+        conn.execute(
+            "UPDATE pending_rules SET notify_claimed_at=?, notify_claimed_by='webhook-gate' WHERE proposal_id=?",
+            (time.time(), proposal_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
     with pytest.raises(EstablishmentValidationError, match="letter claimed by webhook-gate"):
         _close(broker, proposal_id)

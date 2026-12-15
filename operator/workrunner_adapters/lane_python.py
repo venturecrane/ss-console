@@ -57,11 +57,74 @@ FRAME = ("workrunner", "workrunner_adapters")
 PROJECTS = ("pyproject.toml", "runners/*/pyproject.toml", "connectors/*/pyproject.toml")
 COMMON = ("jobs", "smokeball_connector")
 NEEDED: dict[str, tuple[str, ...]] = {
-    "drafting": (*COMMON, "docx"),
-    "chron": (*COMMON, "docx", "olefile", "extract_msg"),
+    # The document kinds: a revision's new exhibit is checked against the request's words by the contract's
+    # own rule (packs/law_ca/documents/revise/pairing.py); every made Word file is checked and scrubbed for
+    # marks of ours before it is filed (documents/code_checks.py, job.py: records_contract.file_marks). The demand
+    # is one of them: it drafts on the shared document job, its lay-out is the jobs runner's own code
+    # (jobs/demand/workspace_layout.py), and it walls a transcribed page by the contract's rule
+    # (packs/law_ca/demand/steps.py).
+    # The request planner (packs/law_ca/kinds/work_order) runs ahead of a document kind, in its lane: the
+    # contract's matter reader and the work order's checks.
+    # A discovery set's form interrogatories are filled and gated on the firm's own fillable copy of the
+    # court's form, read and rendered with pymupdf, its boxes read off the page images with numpy
+    # (jobs/drafting/forms/propound.py).
+    "drafting": (
+        *COMMON,
+        "docx",
+        "pymupdf",
+        "numpy",
+        "records_contract",
+        "records_contract.file_marks",
+        "records_contract.file_names",
+        "records_contract.relate",
+        "records_contract.matters",
+        "records_contract.order",
+        "records_contract.order_rules",
+        "records_contract.set_names",
+        "records_contract.wall",
+    ),
+    # The chronology's exhibits are named and numbered by the contract's one copy of the firm's standard,
+    # shared with the old route (packs/law_ca/chronology/exhibits.py).
+    "chron": (
+        *COMMON,
+        "docx",
+        "olefile",
+        "extract_msg",
+        "records_contract",
+        "records_contract.exhibits",
+        "records_contract.providers",
+    ),
+    # The negotiation watch: its kind is stdlib only; its sitting splits messages and decides with the
+    # jobs runner's own code (negotiation_sitting.py).
+    "negotiation": COMMON,
+    # Documents from one matter's file: the kind is the records contract's rules and nothing else
+    # (packs/law_ca/matter_documents/job.py); its sitting fetches the files the runs open through the seat's
+    # own pull, the jobs runner's code (records_sitting.py, seat_calls ``pull_files``).
+    "records": (
+        *COMMON,
+        "records_contract",
+        "records_contract.internal",
+        "records_contract.matters",
+        "records_contract.picks",
+        "records_contract.relate",
+    ),
+    # The litigation status list and its reports: the jobs runner's own litigation job, run unchanged in a child
+    # (litigation_sitting.py): its workbook, its PDF reads and its model doorway.
+    "litigation_list": (*COMMON, "openpyxl", "pymupdf", "yaml", "anthropic", "httpx"),
+    # The hand-over's general kind (packs/general): the firm's pack's revision engine (docx-free, but the
+    # jobs runner's matter pulls), the one shared check before filing.
+    "handover": (*COMMON, "records_contract", "records_contract.filing_check"),
 }
 #: The work runner's kinds that are not a document class (seat_job KIND_OF): their lanes.
-LANE_OF_KIND = {"medical_chronology": "chron", "revise_medical_chronology": "chron"}
+LANE_OF_KIND = {
+    "medical_chronology": "chron",
+    "revise_medical_chronology": "chron",
+    "negotiation_offers": "negotiation",
+    "matter_documents": "records",
+    "litigation_status": "litigation_list",
+    "as_asked": "handover",
+    "work_order": "drafting",
+}
 
 
 def lane_of_kind(kind: str) -> str:

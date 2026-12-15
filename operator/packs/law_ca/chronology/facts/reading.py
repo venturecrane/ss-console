@@ -4,6 +4,11 @@ Ported from the old route (``runners/jobs/jobs/medchron/visits/fact_chunks.py`` 
 ``fact_rows.py``), unchanged in what it does; the parity test runs both on the same made-up packets until
 the old route is removed.
 
+THE OLD READER (2026-12-10). The kind no longer keeps a packet as a text: the cut builds it as a structure and
+every step reads that (``facts.packet``). These text functions stay as the reader of a packet a job kept as a
+text before then (``facts.packet.Legacy``), of the old route's packets (``chron_keymatch``) and of the parity
+tests, and the carrier's text is held byte for byte to what they read on ordinary data.
+
 THE PACKET. One visit's pages as one text: a ``[visit ...]`` line (the visit's date of service and
 facility as code holds them), then each print under ``=== FILE: <file name> (fileId <id>) ===`` with
 ``[p.N]`` page marks. A block may carry ``[context ...]`` or ``[addendum: ...]`` lines under its header.
@@ -34,7 +39,9 @@ from packs.law_ca.chronology.facts.rows import CATS, Row
 
 #: Pages a chunk holds at most; 0 reads a packet whole.
 PAGES = 12
-_FILE = re.compile(r"^=== FILE: (.+?) \(fileId ([^)]*)\) ===$")
+#: A FILE header. The fileId runs to the header's last ") ===": the kind renders a file's name as its fileId
+#: (``visit_steps.render``), and a firm's file name often holds a bracket ("Report (1).pdf").
+_FILE = re.compile(r"^=== FILE: (.+?) \(fileId (.*)\) ===$")
 _PAGE = re.compile(r"^\[p\.(\d+)\]")
 _LISTED = "[rows already listed from these pages; return only facts none of them states]"
 
@@ -84,8 +91,13 @@ def chunks(packet: str, most: int = PAGES) -> list[str]:
 
 def gap_request(chunk: str, rows: list[Row]) -> str:
     """The chunk's pages, then the rows found so far on them."""
+    return f"{chunk.rstrip()}\n\n{listed_rows(rows)}"
+
+
+def listed_rows(rows: list[Row]) -> str:
+    """The rows found so far, under the line that says what they are (the gap request's second half)."""
     listed = [{"id": r.id, "cat": r.cat, "fact": r.fact} for r in rows]
-    return f"{chunk.rstrip()}\n\n{_LISTED}\n{json.dumps(listed, indent=1, ensure_ascii=False)}\n"
+    return f"{_LISTED}\n{json.dumps(listed, indent=1, ensure_ascii=False)}\n"
 
 
 #: Names a reply may use for a category.
@@ -105,6 +117,19 @@ def headers(packet: str) -> list[tuple[str, str, str]]:
         m = _FILE.match(line.strip())
         if m and all(h[1] != m.group(1) for h in out):
             out.append((line.strip(), m.group(1), m.group(2)))
+    return out
+
+
+def page_texts(packet: str) -> dict[tuple[str, int], str]:
+    """{(file name, page): the lines the packet gives that page}, each page as its ``[p.N]`` mark opens it: a
+    page another visit shares holds only this packet's lines of it."""
+    out: dict[tuple[str, int], str] = {}
+    for head, _key, text in _units(packet)[1]:
+        f, (mark, *rest) = _FILE.match(head.splitlines()[0].strip()), text.split("\n")
+        p = _PAGE.match(mark.strip())
+        if f and p:
+            at, body = (f.group(1), int(p.group(1))), "\n".join([mark.strip()[p.end() :].strip(), *rest]).strip()
+            out[at] = f"{out[at]}\n{body}" if at in out else body
     return out
 
 

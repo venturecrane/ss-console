@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from jobs import ledger as ledger_mod, llm, request_size as RS
-from jobs.casefile.outcome import REASON as CASEFILE_REASON
 from jobs.drafting.outcome import REASON as DRAFTING_REASON
 from jobs.limits import LimitHold
 from jobs.litigation.outcome import REASON as LITIGATION_REASON
@@ -378,32 +377,9 @@ def test_the_reason_carries_a_code_every_coded_lane_accepts() -> None:
     exc = RS.RequestTooLarge(
         stage="digest", model=BIG, custom_id="d", measured=1_050_000, limit=1_000_000, max_tokens=64_000
     )
-    for reason in (DRAFTING_REASON, LITIGATION_REASON, CASEFILE_REASON):
+    for reason in (DRAFTING_REASON, LITIGATION_REASON):
         assert reason.match(str(exc)), reason.pattern[:60]
     assert "1,050,000" in str(exc) and "1,000,000" in str(exc) and "digest" in str(exc)
-
-
-def test_the_chronology_driver_holds_a_stage_whose_request_is_too_large(
-    tmp_path: Path, data_root: Path, pricing_path: Path, fake_pipeline: Path
-) -> None:
-    import test_decisions_driver as dd
-
-    class Client(dd._Meter):
-        def count_tokens(self, **kw):
-            return _Count(1_187_421)
-
-    def stage(sr) -> int:
-        sr.doorway.call("vision", model=BIG, messages=_pages(200), max_tokens=16)
-        return 0
-
-    jd = dd._job(tmp_path, data_root, "job-size-hold")
-    dd._seed_extracted(data_root, pages=4)
-    client = Client()
-    d = dd._driver(jd, dd._firm(tmp_path), pricing_path, start="vision", client=client)
-    d._runner_override = {"vision": stage}
-    o = d.run()[0]
-    assert o.outcome == "held" and o.stage == "vision" and o.reason == RS.CHRONOLOGY_HOLD
-    assert client.calls == [] and o.dollars == 0
 
 
 # ---- the ratchet: no paid call outside the doorway ---------------------------------
@@ -413,7 +389,6 @@ ALLOWED = {
     ("jobs/deadline.py", "messages.stream"): "the one streamed send, behind Doorway.call",
     ("jobs/llm.py", "batches.create"): "the batch round's submit, after its per-item size stop",
     ("jobs/llm.py", "Anthropic("): "the doorway's default client",
-    ("jobs/medchron/driver.py", "Anthropic("): "the chronology's client factory; the client is handed to the doorway",
 }
 _PAID = {("messages", "create"), ("messages", "stream"), ("batches", "create")}
 

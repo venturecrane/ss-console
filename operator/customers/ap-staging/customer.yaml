@@ -49,6 +49,20 @@ firm_identity:
 seat:
   kind: preprod
   product: operator
+# The twin carries its client's limits setting (2026-12-08), so the release that
+# turns it on is rehearsed here first.
+# The Captain's standing order for the firm this seat twins (2026-12-08, "we are lifting all of
+# the limits for now. track them so we can price/charge for them"): no cost or
+# volume limit stops, holds or refuses a job. The chronology page allowance,
+# each lane's monthly budget, the per-job cost cap and the per-cycle document
+# counts are all passed. Every job's row keeps its measurements and the limits
+# it ran under, so what it went past is read and charged
+# (python3 -m workspace_broker.job_measures --month YYYY-MM). Wall-clock limits,
+# attempt counts, the disk floor, the seat's daily cost stop and every
+# correctness check still hold. Absent, every limit binds. Read by the broker
+# (workspace_broker/job_measures.py).
+limits:
+  mode: proceed
 output_classes:
   staff:
     voice_spec: expected
@@ -461,7 +475,7 @@ personas:
         enabled: true
         settings:
           drafting_allowance_per_cycle: 25
-          enabled_classes: mediation_brief, discovery_set, discovery_response, memo, depo_outline
+          enabled_classes: mediation_brief, discovery_set, discovery_response, memo, depo_outline, pleadings_chart, osc_response
           rehearsal_matter_id: '84693f0c-ddc7-4d9d-8921-26dce238f96c' # OPS-OPERATOR-LIBRARY in SMD's staging tenant (read 2026-11-10)
       - name: litigation-status
         version: pending
@@ -477,16 +491,6 @@ personas:
           discovery_breakdown: 'on'
           file_to_matter_id: '84693f0c-ddc7-4d9d-8921-26dce238f96c' # OPS-OPERATOR-LIBRARY in SMD's staging tenant (read 2026-11-10)
           scheduled_recipients: ScottDurgan@smdopslab.onmicrosoft.com
-      - name: case-file-manager
-        version: pending
-        initiation:
-          manual: true
-          scheduled: false
-          webhook: false
-        enabled: true
-        settings:
-          folder_name: Case File Manager
-          file_to_matter_id: '84693f0c-ddc7-4d9d-8921-26dce238f96c' # OPS-OPERATOR-LIBRARY in SMD's staging tenant (read 2026-11-10)
       - name: matter-records
         version: pending
         initiation:
@@ -855,7 +859,7 @@ vendor_invoice_intake:
 matter_file_delivery:
   recipients:
     - '@smdopslab.onmicrosoft.com'
-  review_first: 10
+  review_first: 0 # as ashton-price: no files reply waits for SMD (Captain, 2026-12-11)
 logic_in_code:
   library_setup: enforce
   # Mirrors ashton-price (2026-11-21): the lanes read confirmed wording rules.

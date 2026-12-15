@@ -1,5 +1,5 @@
 """The ``records_*`` broker verbs: the request edge of the matter records lane
-(``matter-records``), registered the way the case file lane's are:
+(``matter-records``), registered the way the litigation lane's are:
 ``verbs.py`` declares each verb's peer classes and checks them first, and
 asserts at import that its records rows and ``VERBS`` below agree.
 
@@ -40,14 +40,17 @@ from pathlib import Path
 from typing import Any, Callable
 
 
-from . import hold_class, msgraph_lookup, seat_layout
+from . import job_measures
+from . import hold_class, msgraph_lookup, run_meta, seat_layout
 from .broker_context import BrokerContext
 from .litigation_intake import initiation_allows
 from .litigation_verbs import month_window
+from .lane_take import LANE_HELD, PROGRESS, note_kind
 from .records_ledger import (
     CLOSE_REF,
     CLOSED_REASON,
     MAX_REQUEST_TEXT,
+    RELEASE_EDGE,
     SKILL_NAME,
     _UUID,
     EnvelopeError,
@@ -69,6 +72,15 @@ AUDIT_TYPES = {
     "failed": "RECORDS_JOB_FAILED",
 }
 RESUME_AUDIT_TYPE = "RECORDS_JOB_RESUME_REQUESTED"
+#: The release edge's own row (``RELEASE_EDGE``, 2026-12-09): the firm's workspace handed a records job it
+#: took back to the lane gate's wait. Never RECORDS_JOB_SUBMITTED: that is the email's one submission.
+RELEASED_AUDIT_TYPE = "RECORDS_JOB_RELEASED"
+#: Same-state notes with rows of their own (``lane_take.note_kind``), so the ops machine's pickup and the
+#: hourly work-health read a records job's wait and progress from the audit ledger as they read the
+#: chronology's and the negotiation watch's. Any other same-state record writes no row.
+LANE_HELD_AUDIT_TYPE = "RECORDS_JOB_LANE_HELD"
+PROGRESS_AUDIT_TYPE = "RECORDS_JOB_PROGRESS"
+NOTE_AUDIT_TYPES = {LANE_HELD: LANE_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}
 FIRM_CONFIG_ENV = "SMD_RECORDS_FIRM_CONFIG"
 DEFAULT_FIRM_CONFIG = seat_layout.RECORDS_BROKER_FIRM_YAML
 #: Where root writes review decisions (records_contract.review_row; same env and default).
@@ -364,7 +376,7 @@ class RecordsVerbs:
         if budget is None:
             raise Refused("the firm's records budget is not authored on this seat; nothing was queued")
         month, cents = self.month_cents()
-        if cents >= budget:
+        if cents >= budget and not job_measures.lifted():  # the seat's limits.mode: proceed
             raise Refused(BUDGET_SPENT)
         return month, cents
 
@@ -374,15 +386,18 @@ class RecordsVerbs:
         if not job_id:
             raise ValueError("records_job_record requires job_id")
         report = {k: v for k, v in request.items() if k not in ("action", "job_id")}
+        run = run_meta.take(report)  # audit-only: the run record (run_meta.py): the workspace's take and end
         row = self._db.record(job_id, report)
         projected = RecordsLedger.project(row)
-        if row.get("prev_state") == row["state"]:
+        same = row.get("prev_state") == row["state"]
+        note = NOTE_AUDIT_TYPES.get(note_kind("queued", row["state"], report, row) or "") if same else None
+        if same and note is None:
             return {"ok": True, "job": projected}
-        self._audit(
-            AUDIT_TYPES[row["state"]],
-            {"job_id": job_id, "state": row["state"], "prev_state": row["prev_state"], "cents": row["cents"],
-             "stage": row["stage"], "reason": row["reason"], "review_id": row["review_id"]},
-        )  # fmt: skip
+        released = (row.get("prev_state"), row["state"]) == RELEASE_EDGE
+        action = note or (RELEASED_AUDIT_TYPE if released else AUDIT_TYPES[row["state"]])
+        meta = {"job_id": job_id, "state": row["state"], "prev_state": row["prev_state"], "cents": row["cents"],
+                "stage": row["stage"], "reason": row["reason"], "review_id": row["review_id"]}  # fmt: skip
+        self._audit(action, run_meta.add(meta, run))
         return {"ok": True, "job": projected}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -511,4 +526,15 @@ def records_dispatch(
     return verbs.handle(action, request, peer_uid, from_gateway=pid == broker.gateway_pid)
 
 
-__all__ = ["AUDIT_TYPES", "NO_FILES", "VERBS", "RecordsVerbs", "acknowledgement", "records_dispatch", "staff_list"]
+__all__ = [
+    "AUDIT_TYPES",
+    "LANE_HELD_AUDIT_TYPE",
+    "NO_FILES",
+    "PROGRESS_AUDIT_TYPE",
+    "RELEASED_AUDIT_TYPE",
+    "VERBS",
+    "RecordsVerbs",
+    "acknowledgement",
+    "records_dispatch",
+    "staff_list",
+]

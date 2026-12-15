@@ -74,7 +74,6 @@ def check_job(
     requester_keys: tuple[str, str],
     reply_kind: str,
     finishable: Callable[[dict[str, Any]], bool] | None = None,
-    owner: str | None = None,
     queued_ok: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     """(ledger row, daemon state, envelope) of a job this tool may record. Raises Refused.
@@ -89,14 +88,6 @@ def check_job(
     row = d.broker.status(job_id)
     if row is None:
         raise Refused(f"there is no {noun} job {job_id}")
-    fl = in_flight(d, job_id)
-    if fl is not None and fl.get("owner") != owner:
-        # The finisher holds the ledger at `running` while it files, with the daemon's
-        # state still ended: read below, that looks like this tool's own half-finished
-        # write. It is not; recording now would file beside it.
-        raise Refused(
-            f"job {job_id} has a finisher filing in flight; run drafting_job_finish_resume. Nothing was written."
-        )
     st = d._daemon_state(job_id)
     # `running` is accepted only as this tool's own half-finished write (the
     # ledger moved, the delivered record did not land): the daemon's state for
@@ -132,16 +123,6 @@ def check_job(
     if any(str(r.get("key") or "").endswith(":delivered") for r in replies.get("replies") or []):
         raise Refused(f"job {job_id} already has its delivered reply; a second would be a second send")
     return row, st, env
-
-
-def in_flight(d: Any, job_id: str) -> dict[str, Any] | None:
-    """The job's filing in flight, read through the lane's hook (a lane with no
-    finisher has none): the one reader, ``drafting/finisher/flight.read``."""
-    guard = getattr(d, "flight_guard", None)
-    if guard is None:
-        return None
-    with guard(job_id) as fl:
-        return fl
 
 
 def proof_request(d: Any, job_id: str, files: list[dict[str, Any]], *, review: str, attempt: int) -> dict[str, Any]:
@@ -262,4 +243,4 @@ def run_cli(
     return 0
 
 
-__all__ = ["Refused", "apply", "check_job", "checked_file", "client", "digest", "in_flight", "proof_request", "run_cli"]
+__all__ = ["Refused", "apply", "check_job", "checked_file", "client", "digest", "proof_request", "run_cli"]

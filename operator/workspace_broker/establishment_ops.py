@@ -7,7 +7,6 @@ Split out of ``establishment_store.py`` (2026-09-11); see
 from __future__ import annotations
 
 import json
-import time
 from typing import Any
 
 from .establishment_constants import (
@@ -30,6 +29,11 @@ from .establishment_validation import (
     readback_for,
     require_address,
 )
+
+
+#: How long the ask's own step waits for a running reconcile pass (a lane tick
+#: reading the mailbox) so its owed row is written before the reply is audited.
+OWED_WAIT_S = 15.0
 
 
 class OpsRequests(ProposalLifecycle):
@@ -63,6 +67,15 @@ class OpsRequests(ProposalLifecycle):
         instructed_by = require_address(request.get("instructed_by"), "instructed_by")
         source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
         text = normalize_rule_text(request.get("text"))
+        # What the request is about when it is about a job's document
+        # (``ops_concern``): a limit ask on a seat that proceeds, and a document
+        # already delivered on the matter, are not SMD's to decide and record nothing.
+        from . import ops_concern  # job_measures reads the seat config at call time
+
+        concern = ops_concern.parse(request)
+        refused = ops_concern.refusal(pending._db_path, concern)
+        if refused is not None:
+            return refused
 
         # The same person, the same request, already waiting. Hand back the row
         # they have and write nothing: no second row, no second
@@ -93,6 +106,7 @@ class OpsRequests(ProposalLifecycle):
             # ``done`` reach the requester through the path that already exists.
             for_admin=True,
             kind=OPS_REQUEST_KIND,
+            payload=concern or None,
             origin=request.get("origin"),
         )
         self.ledger.append(
@@ -113,6 +127,14 @@ class OpsRequests(ProposalLifecycle):
                     separators=(",", ":"),
                 ),
             }
+        )
+        # SMD's owed row in the same step, before the Operator's reply is
+        # audited (``ops_owed.py``): the reply's "Let me look into that" then
+        # finds the email already owed and is not handed anywhere else.
+        from . import ops_owed  # ops_owed reaches the store through smd_owed: read at call time
+
+        ops_owed.reconcile(
+            pending._db_path, getattr(self.ledger, "append", None), pending.close_ops_by_smd, wait=OWED_WAIT_S
         )
         return {
             "ok": True,
@@ -226,8 +248,12 @@ class OpsRequests(ProposalLifecycle):
             raise EstablishmentValidationError(
                 f"operations request {proposal_id} was already declined; nothing was changed"
             )
-        if row["lapsed_at"] is not None or row["expires_at"] < time.time():
-            raise EstablishmentValidationError(f"operations request {proposal_id} lapsed unanswered; ask for it again")
+        # No expiry check: an operations request never lapses on the clock
+        # (``pending_rule_store.sweep``, 2026-12-12), so SMD's answer lands
+        # however late it comes. ``lapsed_at`` is set only on a row an older
+        # sweep lapsed or one that ended without a letter.
+        if row["lapsed_at"] is not None:
+            raise EstablishmentValidationError(f"operations request {proposal_id} already ended; ask for it again")
 
     def ops_close_by_smd(self, request: dict[str, Any]) -> dict[str, Any]:
         """End one operations request with NO letter, on root's word, exactly once.

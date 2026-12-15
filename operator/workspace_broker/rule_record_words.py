@@ -30,6 +30,12 @@ class RecordRefused(ValueError):
     """The rule cannot be recorded. The message is the sentence for SMD."""
 
 
+class NotTheirRule(RecordRefused):
+    """Refused because of what the person wrote or who they are, not because anything failed: the words
+    are not in their own email, say nothing of their own, or the email is not theirs to state a rule in
+    (``rule_record_stated`` tells this from a failure that SMD must hear of)."""
+
+
 def fold(text: str) -> str:
     """Whitespace, case and curly quotes folded: how a rule is found in the
     email, and how two rules' words are compared."""
@@ -62,10 +68,10 @@ def said(own: str, part: str, refers_to: str, set_types: list[str] | None) -> No
     if refers_to:
         _refers_to_before(words, mine, refers_to)
     elif mine not in words:
-        raise RecordRefused(NOT_IN_EMAIL)
+        raise NotTheirRule(NOT_IN_EMAIL)
     missing = [SET_TYPE_SAID[t] for t in set_types or () if t not in set_types_named(own)]
     if missing:
-        raise RecordRefused(
+        raise NotTheirRule(
             f"the sender's own words do not name {' or '.join(missing)}, so the rule cannot be limited to "
             "them (set_types); leave set_types out or record it from the email that names them. "
             "Nothing was recorded"
@@ -99,6 +105,7 @@ def may_not_stand_alone(text: str) -> bool:
 
 
 __all__ = [
+    "NotTheirRule",
     "CONNECTIVES",
     "NOT_IN_EMAIL",
     "POINTING_WORDS",

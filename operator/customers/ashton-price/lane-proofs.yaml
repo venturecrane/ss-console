@@ -167,20 +167,6 @@ lanes:
       challenged item; the first-draft rule stage changed no response away
       from the key (vfy_01M87142HGPTD39444JMZX4MN2). Opened on the Captain's
       go, 2026-11-23 MST.
-  case-file-manager.full:
-    proven_at: '2026-10-27'
-    evidence: >-
-      Accepted on the seat 2026-10-27 after a proof run, job
-      01M5XD4FGEXG38JNB03YEYYZW9 (vfy_01M5Y0GKPY4VPH72DQ0F1YJEVS); held only in
-      the seat's runtime proof record until this seed (lane-proof runbook step
-      7). A $0 rehearsal on 3 real open matters on 2026-12-03 ran every stage
-      before the model read clean.
-  case-file-manager.recheck:
-    proven_at: '2026-10-30'
-    evidence: >-
-      Accepted on the seat 2026-10-30 after a proof run, job
-      01M67A8SHR0HB9HVP3C70P9A36 (vfy_01M67D1901WDQQNQSMA5PKJNFM); held only in
-      the seat's runtime proof record until this seed.
   matter-records:
     proven_at: '2026-11-04'
     evidence: >-
@@ -224,6 +210,42 @@ revoked:
     why: >-
       Closed 2026-12-07 on the Captain's yes: this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
     taken_by: workrunner
+  - key: document-drafter.revise_discovery_response
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.amended_discovery_response
+    why: >-
+      Closed 2026-12-14: the seat's drafting child that ran this kind is gone (#4576), so a proven key would admit the job to a route that no longer exists and it would fail unseen. The workspace pack has no kind for it yet, so a request waits held and the hourly triage flags it for hand work (CLOSED_BEFORE_CLAIMED in operator/ops-machine/finisher/tests/test_workrunner_kinds_built.py).
+    taken_by: workrunner
+  - key: document-drafter.discovery_response_exhibits
+    why: >-
+      Closed 2026-12-14: the seat's drafting child that ran this kind is gone (#4576), so a proven key would admit the job to a route that no longer exists and it would fail unseen. The workspace pack has no kind for it yet, so a request waits held and the hourly triage flags it for hand work (CLOSED_BEFORE_CLAIMED in operator/ops-machine/finisher/tests/test_workrunner_kinds_built.py).
+    taken_by: workrunner
+  - key: document-drafter.revise_mediation_brief
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.revise_memo
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.discovery_set
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.revise_discovery_set
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.depo_outline
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.revise_depo_outline
+    why: >-
+      Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
+    taken_by: workrunner
   - key: medical-chronology-maintainer
     why: >-
       Closed 2026-12-07 on the Captain's order: chronologies run on the work runner in the firm's workspace; the seat's older chronology route must not also take them.
@@ -232,3 +254,56 @@ revoked:
     why: >-
       Closed 2026-12-07 on the Captain's order: chronologies run on the work runner in the firm's workspace; the seat's older chronology route must not also take them.
     taken_by: workrunner
+  - key: demand-letter-drafter
+    why: >-
+      Closed 2026-12-11 on the Captain's order: demand letters run on the work runner in the firm's workspace (#4538), checked before filing with a miss held for SMD; the seat's older demand route must not also take them.
+    taken_by: workrunner
+  - key: matter-records
+    why: >-
+      Closed 2026-12-11 on the Captain's order ("why would i be involved. the goal is for the operator to operate independantly."): a colleague's request for documents from a matter's file runs on the work runner in the firm's workspace (#4552) and is sent with no SMD read first (matter_file_delivery.review_first: 0); the seat's older records route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.pleadings_chart
+    why: >-
+      Opened 2026-12-11 on the Captain's order ("why would i be involved. the goal is for the operator to operate independantly."): the firm asked for this document on 2026-12-03; it is finished by the work runner in the firm's workspace (#4555, operator/ops-machine/workspaces.json), each value checked on the page it cites, a miss held for SMD; the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.revise_pleadings_chart
+    why: >-
+      Opened 2026-12-11 on the Captain's order ("why would i be involved. the goal is for the operator to operate independantly."): the firm asked for this document on 2026-12-03; it is finished by the work runner in the firm's workspace (#4555, operator/ops-machine/workspaces.json), each value checked on the page it cites, a miss held for SMD; the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.osc_response
+    why: >-
+      Opened 2026-12-11 on the Captain's order ("why would i be involved. the goal is for the operator to operate independantly."): the firm asked for this document on 2026-12-03; it is finished by the work runner in the firm's workspace (#4555, operator/ops-machine/workspaces.json), each value checked on the page it cites, a miss held for SMD; the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: document-drafter.revise_osc_response
+    why: >-
+      Opened 2026-12-11 on the Captain's order ("why would i be involved. the goal is for the operator to operate independantly."): the firm asked for this document on 2026-12-03; it is finished by the work runner in the firm's workspace (#4555, operator/ops-machine/workspaces.json), each value checked on the page it cites, a miss held for SMD; the seat's older drafting route must not also take it.
+    taken_by: workrunner
+  - key: negotiation-watch
+    why: >-
+      Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the negotiation watch's weekday slot runs on the work runner in the firm's workspace (#4470, operator/ops-machine/workspaces.json), the seat's own writer entering each new offer once and emailing the firm once per offer; the seat's older negotiation route must not also take it.
+    taken_by: workrunner
+  - key: litigation-status
+    why: >-
+      Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the litigation status list and its reports run on the work runner in the firm's workspace, the same job with every check kept (operator/workrunner_adapters/litigation_sitting.py, operator/ops-machine/workspaces.json), the weekday schedule queued on the seat as before; the seat's older litigation route must not also take them.
+    taken_by: workrunner
+  - key: litigation-status.deadlines
+    why: >-
+      Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the litigation status list and its reports run on the work runner in the firm's workspace, the same job with every check kept (operator/workrunner_adapters/litigation_sitting.py, operator/ops-machine/workspaces.json), the weekday schedule queued on the seat as before; the seat's older litigation route must not also take them.
+    taken_by: workrunner
+  - key: litigation-status.reassign
+    why: >-
+      Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the litigation status list and its reports run on the work runner in the firm's workspace, the same job with every check kept (operator/workrunner_adapters/litigation_sitting.py, operator/ops-machine/workspaces.json), the weekday schedule queued on the seat as before; the seat's older litigation route must not also take them.
+    taken_by: workrunner
+  - key: litigation-status.discovery12
+    why: >-
+      Closed 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): the litigation status list and its reports run on the work runner in the firm's workspace, the same job with every check kept (operator/workrunner_adapters/litigation_sitting.py, operator/ops-machine/workspaces.json), the weekday schedule queued on the seat as before; the seat's older litigation route must not also take them.
+    taken_by: workrunner
+
+# The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/workspace-handoff.md); switched on 2026-12-11.
+# no_reply added 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): a request nothing answered goes to the workspace, not to SMD.
+handover_reasons:
+  - change_to_filed
+  - could_not_reply
+  - unfamiliar_request
+  - job_stopped
+  - no_reply

@@ -318,6 +318,12 @@ from . import (  # noqa: F401 - tests reach these here
 )
 from . import sweeper as lapse_sweeper
 from .nudges import _CLASS_CHOICE_MAP, _ESTABLISH_NUDGE  # noqa: F401 - tests read the nudge here
+from .operations_tool import (  # noqa: F401 - tests read the tool text here
+    _OPERATIONS_TOOL_DESCRIPTION,
+    _OPERATIONS_TOOL_SCHEMA,
+)
+from .operations_tool import concern_fields as _concern_fields
+from .operations_tool import not_recorded as _ops_not_recorded
 
 logger = logging.getLogger(__name__)
 
@@ -1354,12 +1360,11 @@ _OPERATIONS_NUDGE = (
 )
 
 _OPERATIONS_FUTURE_MESSAGE = (
-    "Withheld: this reply DESCRIBES a routine that does not exist yet. You have "
-    "passed the request to SMD on this turn, and nothing has been decided or "
-    "built, so a sentence about what the person will get, or about what happens "
-    "once it is live, is a promise the firm has no reason to believe. Say only "
-    "that SMD makes changes of that kind and that their request has been passed "
-    "on. Do not describe the routine, when it starts, or what it will contain."
+    "Withheld: this reply DESCRIBES a routine that does not exist yet. Nothing "
+    "has been decided or built, so a sentence about what the person will get is a "
+    "promise the firm has no reason to believe. About the request, say only "
+    f'"{ops_request.LOOK_INTO}" as its own paragraph. Do not describe the '
+    "routine, when it starts, or what it will contain, or name who decides it."
 )
 
 #: What SMD is told when their reply named a request but said neither of the two
@@ -1380,8 +1385,8 @@ Reply keeping [ops {proposal_id}] in the subject, starting with one of:
   done, <what you did>     -- the same, with a line they will see
   no, <why not>            -- you are not making it, and your words are quoted
 
-You are asked once. If nobody answers within seven days the request lapses and
-{requester} is told that instead.
+You are asked once by email. The request stays open, and on the hourly triage,
+until it is answered.
 """
 
 _OPS_RECORDED_NOTE = (
@@ -1418,13 +1423,12 @@ _OPS_ASK_NOT_SENT_NOTE = (
 )
 
 _OPS_UNLISTED_ANSWERER_NOTE = (
-    "This message carries the tag [ops {proposal_id}]. An operations request is "
-    "answered ONLY by SMD -- the addresses the firm's configuration names -- and "
-    "this message is not from one of them, so NOTHING was recorded and the "
-    "person who asked has been told nothing. Say plainly, in one or two lines, "
-    "that an answer to this request has to come from SMD and that you have "
-    "passed nothing on. Do NOT say the request is closed, done, complete, "
-    "resolved, recorded, or in effect: none of those is true."
+    "This message carries the tag [ops {proposal_id}] and is not from SMD (the "
+    "addresses the firm's configuration names), so NOTHING was recorded. Reply "
+    f'with exactly "{ops_request.LOOK_INTO}" as its own paragraph and answer the '
+    "rest of their email as usual. Do NOT name SMD or anyone else as who answers "
+    "it, do not give an address, do NOT say the request is closed, done or in "
+    "effect, and say nothing about any document's or job's status: none was read."
 )
 
 _OPS_CLOSURE_UNPROVEN_MESSAGE = (
@@ -1434,8 +1438,8 @@ _OPS_CLOSURE_UNPROVEN_MESSAGE = (
     "not happen.\n\n"
     "An operations request ends only when SMD -- one of the addresses the firm's "
     "configuration names on scope.ops_reply_from -- answers it. Send the reply "
-    "again saying what IS true: the request stands, an answer has to come from "
-    "SMD, and you have passed nothing on."
+    f'again with "{ops_request.LOOK_INTO}" as its own paragraph about the '
+    "request, and do not name who answers it."
 )
 
 _OPS_ALREADY_ASKED_NOTE = (
@@ -1453,28 +1457,6 @@ _OPERATIONS_NO_SUMMARY = (
     "Refused: summary is required, and it is what SMD reads first. One "
     "sentence saying what the person asked for."
 )
-
-_OPERATIONS_TOOL_DESCRIPTION = (
-    "Pass an operations request to SMD: a change to WHEN something runs, WHICH "
-    "channel it arrives on, what this Operator remembers, how much it may do on "
-    "its own, or turning a routine on or off. Those are SMD changes, not yours. "
-    "The request is emailed to SMD with the person's own message attached, and "
-    "the tool returns the sentence to say back to them."
-)
-
-_OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "summary": {
-            "type": "string",
-            "description": (
-                "One sentence saying what the person asked for, in their terms. "
-                "SMD reads their original message too; this is the subject line."
-            ),
-        }
-    },
-    "required": ["summary"],
-}
 
 #: A first-person promise about future behaviour. Each is a completed or
 #: committed claim ("I will start", "I have scheduled") rather than a word about
@@ -2189,13 +2171,12 @@ def _propose(args: dict[str, Any], **kwargs: Any) -> str:
     records the readback against the session, so :func:`_containment_gate`
     can hold the reply to it (critique point 1).
 
-    On a ``rules_by_hand`` seat (stopgap, 2026-11-20) nothing is proposed: the
-    result is one fixed sentence and SMD is owed the rule (``shared.rules_by_hand``).
+    On a ``rules_by_hand`` seat a firm administrator's rule is recorded in the
+    person's own words and installed in this turn, with no read-back, before the
+    one fixed sentence is said (``shared.stated_rules``).
     """
     if rules_by_hand.on():
-        return json.dumps(
-            rules_by_hand.propose_answer(kwargs.get("session_id")), ensure_ascii=False
-        )
+        return rules_by_hand.propose_tool(args, kwargs, _ADMIN_STASH, _broker_request, _load_config)
     reach_on = wording_rules.switched_on()
     stash_key = provenance.resolve_session(kwargs.get("session_id"))
     subject = rule_reach.subject_for_broker(
@@ -3108,16 +3089,15 @@ def _operations_request(args: dict[str, Any], **kwargs: Any) -> str:
                 "instructed_by": sender,
                 "text": summary,
                 "source_ref": source_ref,
+                **_concern_fields(args),
                 **_origin_field(session_id),
             }
         )
     except Exception as exc:  # noqa: BLE001 -- an unreachable broker records nothing
         logger.warning("hermes-smd-establishment: ops_propose failed", exc_info=True)
         return ops_request.REFUSED_REPLY.format(reason=f"the request could not be recorded ({exc})")
-    if not isinstance(recorded, dict) or not recorded.get("ok"):
-        reason = str((recorded or {}).get("error") or "the request could not be recorded")
-        logger.info("hermes-smd-establishment: ops_propose refused (%s)", reason)
-        return ops_request.REFUSED_REPLY.format(reason=reason)
+    if not isinstance(recorded, dict) or not recorded.get("ok") or recorded.get("refused"):
+        return _ops_not_recorded(recorded)
     proposal_id = str(recorded.get("proposal_id") or "")
     if recorded.get("duplicate_of"):
         if proposal_id in _OPS_OUTCOME_UNKNOWN:

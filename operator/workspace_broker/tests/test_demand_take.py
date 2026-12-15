@@ -1,0 +1,65 @@
+"""A demand the firm's workspace takes, on the broker's demand ledger (workspace_broker/demand_take.py): the lane
+gate's wait note and the workspace's progress each get a row of their own, the release edge is admitted only off
+the workspace's own take, and every other same-state note still writes no row. Made-up values only."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+
+import pytest
+
+from workspace_broker.tests.test_demand_verbs import audit_types, call, seat, submit  # noqa: F401 - the fixture, used by name
+
+HOLD = "lane_unproven: demand-letter-drafter"
+TAKEN = "workrunner: taken by the firm's workspace (demand-letter-drafter)"
+
+
+def _record(broker, job: str, state: str, **fields):
+    return call(broker, "demand_job_record", uid=0, job_id=job, state=state, fields=fields)
+
+
+def _last_meta(db: str) -> dict:
+    conn = sqlite3.connect(db)
+    try:
+        return json.loads(conn.execute("SELECT metadata FROM audit_log ORDER BY rowid DESC LIMIT 1").fetchone()[0])
+    finally:
+        conn.close()
+
+
+def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(seat) -> None:
+    broker, db, *_ = seat
+    job = submit(broker)["job_id"]
+    _record(broker, job, "submitted", reason=HOLD)  # the lane gate's note (jobs/lane_proof.py admits)
+    _record(broker, job, "running", reason=TAKEN)  # the take
+    _record(broker, job, "running", stage="bills", cents=120)  # a progress note with the cost so far
+    assert _last_meta(db)["stage"] == "bills" and _last_meta(db)["cents"] == 120
+    out = _record(broker, job, "submitted", reason=HOLD)  # the release: back to the lane gate's wait
+    assert out["job"]["state"] == "submitted"
+    assert audit_types(db) == [
+        "DEMAND_JOB_SUBMITTED",
+        "DEMAND_JOB_LANE_HELD",
+        "DEMAND_JOB_RUNNING",
+        "DEMAND_JOB_PROGRESS",
+        "DEMAND_JOB_RELEASED",
+    ]
+
+
+def test_the_release_edge_is_refused_for_a_demand_the_old_lane_runs(seat) -> None:
+    broker, db, *_ = seat
+    job = submit(broker)["job_id"]
+    _record(broker, job, "running")  # the seat's own route claimed it: no workrunner reason
+    with pytest.raises(ValueError, match="illegal transition running -> submitted"):
+        _record(broker, job, "submitted", reason=HOLD)
+    # Its own same-state notes still write no row: only the workspace's progress does.
+    before = audit_types(db)
+    _record(broker, job, "running", cents=40)
+    assert audit_types(db) == before
+
+
+def test_a_release_must_return_the_demand_to_its_wait_note(seat) -> None:
+    broker, *_ = seat
+    job = submit(broker)["job_id"]
+    _record(broker, job, "running", reason=TAKEN)
+    with pytest.raises(ValueError, match="lane_unproven"):
+        _record(broker, job, "submitted", reason="workspace gave it back")

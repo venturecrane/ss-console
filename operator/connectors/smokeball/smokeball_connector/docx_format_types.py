@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from records_contract.file_marks import RENAMED_STYLES
+
 # Product default typography (the starter look). One place, by design.
 DEFAULT_FONT = "Times New Roman"
 DEFAULT_SIZE_PT = 12
@@ -13,19 +15,28 @@ DEFAULT_SIZE_PT = 12
 # it can be recognized later (letterhead.is_starter_derived). The keyword is the
 # explicit marker; the comment prefix is what every starter has always written,
 # which is how templates filed before the keyword existed are recognized.
-STARTER_MARKER = "smd-starter-template"
-STARTER_COMMENT_PREFIX = "SMD starter template."
+# Neither names us: no mark of ours rides inside a Word file the firm keeps
+# (records_contract.file_marks, 2026-12-09). The LEGACY_ pair is what starters
+# wrote before, still read so a template filed then is recognized.
+STARTER_MARKER = "starter-template"
+STARTER_COMMENT_PREFIX = "Starter template."
+LEGACY_STARTER_MARKER = "smd-starter-template"
+LEGACY_STARTER_COMMENT_PREFIX = "SMD starter template."
 
 NAMED_STYLES = (
-    "SMD Body",
-    "SMD Item Label",
-    "SMD Item Text",
-    "SMD Heading 1",
-    "SMD Heading 2",
-    "SMD Heading 3",
-    "SMD Caption",
-    "SMD Signature",
+    "Document Body",
+    "Item Label",
+    "Item Text",
+    "Document Heading 1",
+    "Document Heading 2",
+    "Document Heading 3",
+    "Case Caption",
+    "Signature Block",
 )
+#: The names the contract carried before 2026-12-09, each with its name now: one
+#: home, the shared check that renames them in any file a lane files
+#: (records_contract.file_marks.RENAMED_STYLES).
+LEGACY_STYLE_NAMES: dict[str, str] = RENAMED_STYLES
 
 # When a firm's own template does not define one of our named styles, fall back
 # to the CONVENTIONAL Word style that means the same thing, so a style the firm
@@ -33,22 +44,22 @@ NAMED_STYLES = (
 #
 # Everything else is NOT here, each for cause:
 #
-#   SMD Body, SMD Item Text -> Normal
+#   Document Body, Item Text -> Normal
 #       Pointless at best, destructive at worst. A plain paragraph already
 #       resolves to Normal, so font and size follow the firm's template today;
 #       what the inline branch adds is the class's LAYOUT (first-line indent,
 #       the double-spacing between discovery items, space-after). Delegating
 #       would suppress that and serve a single-spaced discovery set.
-#   SMD Caption -> Caption
+#   Case Caption -> Caption
 #       Different meanings that share a word. Ours is the pleading CASE-caption
 #       table; Word's is a figure/table caption, typically 9pt italic and
 #       theme-coloured. Delegating puts a pleading caption in 9pt italic blue.
-#   SMD Item Label, SMD Signature
+#   Item Label, Signature Block
 #       No conventional Word equivalent exists. Inline is the honest answer.
 ROLE_FALLBACK: dict[str, str] = {
-    "SMD Heading 1": "Heading 1",
-    "SMD Heading 2": "Heading 2",
-    "SMD Heading 3": "Heading 3",
+    "Document Heading 1": "Heading 1",
+    "Document Heading 2": "Heading 2",
+    "Document Heading 3": "Heading 3",
 }
 
 

@@ -8,6 +8,7 @@
     "cycle_start": "2026-11-01T00:00:00.000Z",
     "enabled_classes": [],
     "ok": true,
+    "overage": null,
     "remaining": 0,
     "unit": "drafts",
     "used": 0
@@ -21,6 +22,7 @@
     "cycle_start": "2026-11-01T00:00:00.000Z",
     "enabled_classes": [],
     "ok": true,
+    "overage": null,
     "remaining": 0,
     "unit": "drafts",
     "used": 0
@@ -34,6 +36,7 @@
     "cycle_start": "2026-11-01T00:00:00.000Z",
     "enabled_classes": [],
     "ok": true,
+    "overage": null,
     "remaining": 0,
     "unit": "drafts",
     "used": 0
@@ -47,6 +50,7 @@
     "cycle_start": "2026-11-01T00:00:00.000Z",
     "enabled_classes": [],
     "ok": true,
+    "overage": null,
     "remaining": 0,
     "unit": "drafts",
     "used": 0
@@ -72,66 +76,6 @@
     "matter_number": "100001",
     "ok": true,
     "result": "not_requester"
-  },
-  "drafting_job_finish | gateway | empty": {
-    "error": "PermissionError",
-    "message": "drafting_job_finish is not permitted for this caller",
-    "ok": false
-  },
-  "drafting_job_finish | gateway | known job": {
-    "error": "PermissionError",
-    "message": "drafting_job_finish is not permitted for this caller",
-    "ok": false
-  },
-  "drafting_job_finish | root | empty": {
-    "error": "bad_request",
-    "message": "job_id is required",
-    "ok": false
-  },
-  "drafting_job_finish | root | known job": {
-    "error": "not_eligible",
-    "message": "job 01KTJ0BX000000000000000001 is submitted; only a held or failed job is finished",
-    "ok": false
-  },
-  "drafting_job_finish_inputs | gateway | empty": {
-    "error": "PermissionError",
-    "message": "drafting_job_finish_inputs is not permitted for this caller",
-    "ok": false
-  },
-  "drafting_job_finish_inputs | gateway | known job": {
-    "error": "PermissionError",
-    "message": "drafting_job_finish_inputs is not permitted for this caller",
-    "ok": false
-  },
-  "drafting_job_finish_inputs | root | empty": {
-    "error": "bad_request",
-    "message": "job_id is required",
-    "ok": false
-  },
-  "drafting_job_finish_inputs | root | known job": {
-    "error": "not_eligible",
-    "message": "job 01KTJ0BX000000000000000001 is submitted; only a held or failed job is finished",
-    "ok": false
-  },
-  "drafting_job_finish_resume | gateway | empty": {
-    "error": "PermissionError",
-    "message": "drafting_job_finish_resume is not permitted for this caller",
-    "ok": false
-  },
-  "drafting_job_finish_resume | gateway | known job": {
-    "error": "PermissionError",
-    "message": "drafting_job_finish_resume is not permitted for this caller",
-    "ok": false
-  },
-  "drafting_job_finish_resume | root | empty": {
-    "error": "bad_request",
-    "message": "job_id is required",
-    "ok": false
-  },
-  "drafting_job_finish_resume | root | known job": {
-    "error": "not_eligible",
-    "message": "job 01KTJ0BX000000000000000001 is submitted; only a held or failed job is finished",
-    "ok": false
   },
   "drafting_job_record | gateway | empty": {
     "error": "PermissionError",
@@ -246,8 +190,10 @@
       "file_to_matter_id": "0f0f0f0f-0000-4000-8000-000000000001",
       "folder_id": null,
       "id": "01KTJ0BX000000000000000001",
+      "limits_json": null,
       "matter_id": "0f0f0f0f-0000-4000-8000-000000000001",
       "matter_number": "100001",
+      "measures_json": null,
       "progress": null,
       "reason": null,
       "reply_key": null,

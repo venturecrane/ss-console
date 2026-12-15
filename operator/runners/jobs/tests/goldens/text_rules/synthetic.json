@@ -223,53 +223,6 @@
       }
     ]
   },
-  "jobs.stages.extract._ocr_tells(garbled)": {
-    "out": false
-  },
-  "jobs.stages.extract._ocr_tells(letter)": {
-    "out": true
-  },
-  "jobs.stages.extract.docx_text(docx)": {
-    "out": "# Demand for Settlement\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\nDear Example Adjuster,\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\nSincerely,\nExample Counsel\n03/14/2024\nExample Clinic | Emergency visit after the collision. Neck pain 6 of 10. (Exhibit 1 - p. 2)\n04/02/2024 (as written)\nExample Imaging | MRI of the cervical spine; a 3 mm protrusion. (Exhibit 2 - p. 1)"
-  },
-  "jobs.stages.extract.garbled(garbled)": {
-    "out": true
-  },
-  "jobs.stages.extract.garbled(letter)": {
-    "out": true
-  },
-  "jobs.stages.extract.glyph_junk(garbled)": {
-    "out": true
-  },
-  "jobs.stages.extract.glyph_junk(letter)": {
-    "out": false
-  },
-  "jobs.stages.extract.not_english(garbled)": {
-    "out": false
-  },
-  "jobs.stages.extract.not_english(letter)": {
-    "out": false
-  },
-  "jobs.stages.extract.pdf_text(pdf)": {
-    "out": [
-      [
-        1,
-        "# Demand for Settlement\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\nDear Example Adjuster,\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not ide"
-      ],
-      [2, ""],
-      [3, "/12 /34 /56 /78 /90 qxzv bcdfg hjklm npqrst 0O/lI/2O24"],
-      [
-        4,
-        "ntified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\nSincerely,\nExample Counsel"
-      ]
-    ]
-  },
-  "jobs.stages.extract.thin(garbled)": {
-    "out": true
-  },
-  "jobs.stages.extract.thin(letter)": {
-    "out": false
-  },
   "jobs.stages.review._as_date": {
     "out": [
       {

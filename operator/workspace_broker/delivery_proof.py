@@ -76,11 +76,11 @@ REPLY_KINDS = frozenset(
     {
         "demand_job",
         "drafting_job",
+        "handover_job",
         "litigation_job",
         "medchron_job",
         "negotiation_job",
         "note_job",
-        "casefile_job",
         "records_job",
     }
 )

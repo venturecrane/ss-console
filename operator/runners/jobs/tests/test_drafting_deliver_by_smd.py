@@ -439,7 +439,7 @@ def test_a_delivered_reply_already_claimed_is_refused(seat):
         (lambda r: r["files"][0].pop("bytes"), "size in bytes"),
         (lambda r: r["files"][1].pop("file_id"), "file_id"),
         (lambda r: r["files"][0].pop("name"), "name"),
-        (lambda r: r["files"][0].update(role="exhibit"), "role"),
+        (lambda r: r["files"][0].update(role="summary"), "role"),
         (lambda r: [f.update(role="attorney_notes") for f in r["files"]], "at least one filed draft"),
         (lambda r: r["files"][1].update(file_id="file-set-one"), "twice"),
     ],
@@ -452,6 +452,49 @@ def test_an_incomplete_file_triple_is_refused(seat, change, match):
     with pytest.raises(dbs.Refused, match=match):
         dbs.plan(lane, jid, rec, quiet=False)
     assert _row(broker, jid)["state"] == "failed"
+
+
+def test_exhibits_are_recorded_as_exhibits_and_a_change_to_them_is_smds_not_too_many_sets(seat):
+    """The second review, 2026-12-07: the work runner files code-cut exhibit PDFs beside
+    the responses, and the recorder took only draft and attorney_notes, so they were
+    recorded as drafts. A change request then counted every exhibit part as a set to
+    revise: 26 parts and two responses are 28 units, about the most a revision takes
+    (30), so the reply was refused as too many sets, and the broker's own exhibit rule
+    (``drafting_route._exhibits_by_smd``, role "exhibit") never saw them.
+    FALSIFIER: drop "exhibit" from ``ROLES`` and this record is refused."""
+    broker, _client, lane, _db, _queue = seat
+    jid = _ended(seat, "stopped")
+    rec = _rec()
+    rec["files"] += [
+        {"file_id": f"file-ex-{i:02d}", "name": f"Exhibit {i}.pdf", "bytes": 9000 + i, "sha256": "c" * 64,
+         "role": "exhibit"}
+        for i in range(1, 27)
+    ]  # fmt: skip
+    dbs.apply(lane, dbs.plan(lane, jid, rec, quiet=True))
+    stored = json.loads(_row(broker, jid)["delivery_json"])["files"]
+    assert [f["role"] for f in stored] == ["draft", "draft"] + ["exhibit"] * 26
+    change = validate_envelope(_envelope(REPLY, "Please apply the new rules to the responses."))
+    assert broker.drafting._route(change, "", GATEWAY_PID).code == "prior_exhibits_by_smd"
+
+
+def test_an_exhibit_index_filed_as_its_own_document_is_accepted(seat):
+    """The old lane's name for a filed exhibit index (``exhibit_change``): accepted, never a set."""
+    broker, _client, lane, _db, _queue = seat
+    jid = _ended(seat, "stopped")
+    rec = _rec()
+    rec["files"].append(
+        {
+            "file_id": "file-index",
+            "name": "Exhibit Index.docx",
+            "bytes": 700,
+            "sha256": "d" * 64,
+            "role": "exhibit_index",
+        }
+    )
+    dbs.apply(lane, dbs.plan(lane, jid, rec, quiet=True))
+    change = validate_envelope(_envelope(REPLY, "Please apply the new rules to the responses."))
+    rev = broker.drafting._route(change, "", GATEWAY_PID)
+    assert [u["file_id"] for u in rev["units"]] == ["file-set-one", "file-set-two"]
 
 
 def test_after_it_a_two_draft_hand_delivery_is_revised_in_every_document(seat):
@@ -518,6 +561,27 @@ def test_the_default_records_the_delivery_with_no_wake(seat):
     assert _row(broker, jid)["state"] == "delivered" and _wakes(lane) == []
     wake = lane._daemon_state(jid)["wake"]
     assert wake["pending"] is False and wake["quiet"] == dbs.QUIET
+
+
+def test_a_planned_jobs_reply_lines_are_recorded_only_in_the_planners_fixed_words(seat):
+    """The work runner's planned discovery set carries who its sets cover in the record (records_contract.order
+    ``reply_lines``); the reply says them from the row. FALSIFIER: record any line, and free words reach the firm."""
+    broker, _client, lane, _db, _q = seat
+    jid = _ended(seat, "stopped")
+    lines = ["This covers: 1. ALPHA EXAMPLE CORP; 2. GAMMA EXAMPLE DISTRICT.",
+             "Not covered: BETA EXAMPLE LLC, because the court file shows a dismissal for them."]  # fmt: skip
+    with pytest.raises(dbs.Refused, match="coverage"):
+        dbs.plan(lane, jid, {**_rec(), "coverage": [lines[0], "Call us about Beta."]})
+    p = dbs.plan(lane, jid, {**_rec(), "coverage": lines})
+    dbs.apply(lane, p)
+    assert json.loads(_row(broker, jid)["delivery_json"])["coverage"] == lines
+
+
+def test_a_record_with_no_reply_lines_records_none(seat):
+    broker, _client, lane, _db, _q = seat
+    jid = _ended(seat, "stopped")
+    dbs.apply(lane, dbs.plan(lane, jid, _rec()))
+    assert "coverage" not in json.loads(_row(broker, jid)["delivery_json"])
 
 
 def test_quiet_is_still_accepted_and_still_no_wake(seat, monkeypatch, capsys, tmp_path):
@@ -675,3 +739,25 @@ def test_a_lane_delivery_wake_carries_no_hand_lines(seat):
     jid = _ended(seat, "stopped")
     task = lane._compose_wake(jid, "delivered", {"cents": 1, "folder_id": "f", "files": []})
     assert "Delivered by" not in task and "Firm rules check" not in task
+
+
+def test_a_court_form_alone_is_recorded_as_the_jobs_document_under_its_own_role(seat):
+    """Form interrogatories only (2026-12-13): the work runner files the filled court form (role ``form``) and its
+    note, and no Word draft. The record takes the form as the job's document, under its own role, so a change
+    request never hands it to the Word lane as a set. FALSIFIER: drop "form" from ROLES or DOCUMENT_ROLES and
+    this record is refused."""
+    broker, _client, lane, _db, _queue = seat
+    jid = _ended(seat, "stopped")
+    rec = _rec()
+    rec["files"] = [
+        {"file_id": "file-form", "name": "Form Interrogatories, Set One - SAM DRIVER.pdf", "bytes": 9000,
+         "sha256": "e" * 64, "role": "form"},
+        {"file_id": "file-notes", "name": "Check before serving.docx", "bytes": 700, "sha256": "f" * 64,
+         "role": "attorney_notes"},
+    ]  # fmt: skip
+    notes_only = {**rec, "files": [rec["files"][1]]}
+    with pytest.raises(dbs.Refused, match="at least one filed draft"):
+        dbs.plan(lane, jid, notes_only, quiet=False)
+    dbs.apply(lane, dbs.plan(lane, jid, rec, quiet=True))
+    stored = json.loads(_row(broker, jid)["delivery_json"])["files"]
+    assert [f["role"] for f in stored] == ["form", "attorney_notes"]

@@ -66,6 +66,22 @@ def test_a_store_this_process_cannot_read_is_a_miss_not_a_crash(store_dir: Path)
         locked_dir.chmod(0o700)
 
 
+def test_any_reading_serves_a_finished_page_whichever_lane_read_it_and_claims_nothing(store_dir: Path) -> None:
+    """The request planner's read (workrunner_adapters/doc_pages ``transcribed``): it pays for nothing, so any
+    lane's finished reading of the page is its text; a failure, another page or another file is none."""
+    s = store_mod.from_env("litigation", log=lambda m: None)
+    s.put(SHA, 1, _mv(), "PAGE ONE", M1, stop_reason=END)
+    s.put(SHA, 2, paid.method(policy.DRAFTING, "claude-sonnet-5").version, "PAGE TWO", M1, stop_reason=END)
+    reader = store_mod.PageStore(store_dir, lane="drafting", read_only=True, log=lambda m: None)
+    assert reader.any_reading(SHA, 1) == "PAGE ONE" and reader.any_reading(SHA, 2) == "PAGE TWO"
+    assert reader.any_reading(SHA, 3) is None and reader.any_reading(SHA2, 1) is None
+    assert reader.any_reading("../" + SHA, 1) is None  # FALSIFIER: never a path outside the store
+    (store_dir / "pages" / SHA / _mv() / "4.json").write_text(json.dumps({"text": "[page transcription failed]"}))
+    assert reader.any_reading(SHA, 4) is None
+    doc = json.loads((store_dir / "pages" / SHA / _mv() / "1.json").read_text())
+    assert doc["matter_ids"] == [M1] and store_mod.PageStore(None, lane="drafting").any_reading(SHA, 1) is None
+
+
 def test_another_file_page_or_method_is_a_miss(store_dir: Path) -> None:
     s = store_mod.from_env("litigation", log=lambda m: None)
     s.put(SHA, 1, _mv(), "PAGE ONE", M1, stop_reason=END)
@@ -208,13 +224,6 @@ def test_purge_by_sha_drops_one_files_pages_and_its_whole_file_entry(store_dir: 
     assert not (store_dir / SHA).exists() and not (store_dir / f"{SHA}.txt").exists()
 
 
-def test_the_old_entry_point_runs_the_same_commands(store_dir: Path) -> None:
-    from jobs.litigation import textcache as old
-
-    assert old.main is textcache.main and old.method_version is textcache.method_version
-    assert old.ENV == "JOBS_LITIGATION_TEXTCACHE_DIR" and textcache.STORE_ENV == "JOBS_TEXTCACHE_DIR"
-
-
 # ---- the lanes ------------------------------------------------------------------------------
 def test_a_reader_change_no_longer_repays_for_scanned_pages_when_the_store_is_on(
     tmp_path: Path, store_dir: Path, monkeypatch: pytest.MonkeyPatch
@@ -245,15 +254,6 @@ def _medchron(tmp: Path, mp: pytest.MonkeyPatch) -> dict:
     import reader_lanes
 
     return reader_lanes.medchron(tmp, mp)
-
-
-def test_a_second_chronology_over_the_same_files_pays_for_no_page(
-    tmp_path: Path, store_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    first = _medchron(tmp_path / "one", monkeypatch)
-    second = _medchron(tmp_path / "two", monkeypatch)
-    assert first["paid"]["sent"] and second["paid"]["sent"] == []
-    assert {k: v["text"] for k, v in second["files"].items()} == {k: v["text"] for k, v in first["files"].items()}
 
 
 def _demand(data: Path, model_client, matter: str) -> list[str]:

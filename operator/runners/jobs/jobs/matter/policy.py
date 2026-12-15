@@ -12,18 +12,17 @@ litigation lane's 25-character floor and garble test, the chronology's pypdf
 text layer and its glyph, cipher, thin and drawn-text tests, demand's control
 character share, the 3 first + 2 last scanned pages a long court paper or
 offer letter has transcribed at extract, each lane's page marker and prompt,
-negotiation's fixed transcription model, and the case file manager's rule that
-it transcribes nothing. Folding two rows into one changes what a lane finds,
-and each such change is its own reviewed step.
+and negotiation's fixed transcription model. Folding two rows into one changes
+what a lane finds, and each such change is its own reviewed step.
 
 Nothing here imports the rest of the bundle: every module may read its row.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
-#: The court lanes' page marker (litigation, case file, negotiation).
+#: The court lanes' page marker (litigation, negotiation).
 COURT_MARK = "===== page {n} ====="
 #: The chronology's and demand's page marker.
 RECORD_MARK = "[p.{n}]"
@@ -78,8 +77,6 @@ class Policy:
     tail: int | None
     #: What a scanned page left unread says (None: the lane marks none).
     deferred: str | None
-    #: Whether the lane pays to transcribe a page at all (the case file manager does not).
-    transcribes: bool
     #: The paid read: its system prompt, its user text, its model (None: the
     #: firm's ``transcription`` tier), its max tokens and how the page is rendered.
     system: str | None
@@ -99,7 +96,6 @@ LITIGATION = Policy(
     head=3,
     tail=2,
     deferred="[scanned page {n}: not transcribed; call view_page with this doc and page {n} to see it]",
-    transcribes=True,
     system=None,
     prompt=COURT_PROMPT,
     model=None,
@@ -107,9 +103,6 @@ LITIGATION = Policy(
     render=COURT_RENDER,
     word="paragraphs-then-rows",
 )
-#: The case file manager reads through the litigation lane's extract with a page
-#: reader that marks a scan and never pays (``casefile/run.no_ocr``).
-CASEFILE = replace(LITIGATION, transcribes=False)
 NEGOTIATION = Policy(
     library="pymupdf",
     marker=COURT_MARK,
@@ -118,7 +111,6 @@ NEGOTIATION = Policy(
     head=3,
     tail=2,
     deferred="[scanned page {n}: not transcribed]",
-    transcribes=True,
     system=None,
     prompt=COURT_PROMPT,
     model="claude-sonnet-5",
@@ -134,7 +126,6 @@ CHRONOLOGY = Policy(
     head=None,
     tail=None,
     deferred=None,
-    transcribes=True,
     system=RECORD_SYSTEM,
     prompt=RECORD_USER_TEXT,
     model=None,
@@ -150,7 +141,6 @@ DEMAND = Policy(
     head=None,
     tail=None,
     deferred=None,
-    transcribes=True,
     system=RECORD_SYSTEM,
     prompt=RECORD_USER_TEXT,
     model=None,
@@ -162,7 +152,6 @@ DEMAND = Policy(
 DRAFTING = DEMAND
 
 __all__ = [
-    "CASEFILE",
     "CHRONOLOGY",
     "COURT_LONG_SIDE",
     "COURT_MARK",

@@ -3,7 +3,7 @@
 Before this module the filing was written four times: a new dated folder
 (``stages/upload.py``, driven by demand and drafting through a stand-in and by
 the chronology update), a standing folder (``litigation/deliver.py``, used by
-litigation, casefile, deadlines and discovery12), a new version of a filed file
+litigation, deadlines and discovery12), a new version of a filed file
 (``drafting/revise/versions.py``) and a library file
 (``library_setup/file.py``). Each re-coded the send record, the read-back
 retries and the full-filename rule, and two disagreed on what a send that
@@ -46,6 +46,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import file_marks
+
 from .proof import readback
 
 Log = Callable[[str], None]
@@ -53,6 +55,9 @@ Log = Callable[[str], None]
 #: The new-folder filing's exits (``stages/upload.EXITS`` reads them). Only
 #: EXIT_SHORT is a wait the daemon re-runs (``requeue.UPLOAD_SHORT``).
 EXIT_REFUSED, EXIT_SHORT, EXIT_SEND_UNKNOWN, EXIT_PRE_FLAG = 1, 2, 3, 4
+#: A Word file still carries a mark of ours code cannot scrub (``marked``):
+#: nothing was made or sent. 9, past ``stages/upload``'s own 5 to 8.
+EXIT_MARKED = 9
 #: The highest " (n)" a delivery folder name is numbered to before the filing
 #: stops: past this, something is creating same-name folders in a loop.
 FOLDER_SUFFIX_LIMIT = 20
@@ -100,6 +105,45 @@ def shown(name: str) -> str:
     the composer's citations all match on it), and only what is displayed goes
     through here. ``full_name`` is the same rule applied to a row."""
     return _DOUBLED.sub(r"\1", name)
+
+
+# ---- no mark of ours in a filed Word file or workbook (records_contract.file_marks) ---------
+def ready_bytes(data: bytes) -> bytes:
+    """A Word file as it is filed: every mark of ours code can fix scrubbed
+    (``file_marks.scrub``: the properties, a drawing's name, the role styles'
+    old names). The same bytes when there is nothing to fix."""
+    return file_marks.scrub(data)
+
+
+def ready_file(path: Path) -> bytes:
+    """``path``'s bytes, a Word file or workbook made ready in place first (``ready_bytes``).
+    Every manifest row and every new version is hashed from these, so the bytes
+    proven on the matter are the scrubbed ones. Idempotent."""
+    data = Path(path).read_bytes()
+    if not file_marks.is_office(Path(path).name):
+        return data
+    fixed = ready_bytes(data)
+    if fixed != data:
+        part = Path(path).with_name(f".{Path(path).name}.ready.tmp")
+        part.write_bytes(fixed)
+        part.replace(path)
+    return fixed
+
+
+def marked(rows: list[dict[str, Any]], log: Log) -> list[str]:
+    """The Word files and workbooks in ``rows`` (each with ``name`` and ``local_path``) that
+    still carry a mark of ours code cannot scrub, each logged as one
+    ``internal_mark_in_file:`` line naming where the mark sits. Read before
+    anything is made or sent: such a file is a defect in the code that made it."""
+    out = []
+    for m in rows:
+        if not file_marks.is_office(str(m["name"])):
+            continue
+        left = file_marks.left_after_scrub(Path(m["local_path"]).read_bytes())
+        if left:
+            log(f"{file_marks.CODE}: {m['name']}: {file_marks.say(left)}; nothing was filed")
+            out.append(str(m["name"]))
+    return out
 
 
 def files_in(seat: Any, matter_id: str, folder_id: str) -> dict[str, int]:
@@ -497,6 +541,8 @@ def file_into_new_folder(
     if not manifest:
         log("empty upload manifest")
         return EXIT_REFUSED
+    if marked(manifest, log):
+        return EXIT_MARKED
     runs = slug_dir / "runs" / unit
     rec = SendRecord.load(runs / "delivery.json")
     seat = seat_of()
@@ -532,7 +578,8 @@ def file_into_new_folder(
 @dataclass
 class Filed:
     """How filing into an existing folder ended: ``ok``, ``refused``, ``held``
-    (a raised send not proven), ``short`` (``short`` names it) or ``unproven``
+    (a raised send not proven), ``marked`` (a Word file carries a mark of ours,
+    nothing sent), ``short`` (``short`` names it) or ``unproven``
     (``rc`` is ``prove``'s exit). ``raised`` counts sends that raised and were
     then proven by hash."""
 
@@ -556,6 +603,8 @@ def file_into_folder(
 ) -> Filed:
     """The manifest into a folder this run did not create (the delivered
     chronology's own): sent once, read back at size, proven by hash."""
+    if marked(manifest, log):
+        return Filed("marked")
     present = files_in(seat, matter_id, folder_id)
     done, why = send_missing(
         seat, matter_id, folder_id, manifest, present, rec, log, scratch=scratch, tries=tries, pause=pause
@@ -626,9 +675,13 @@ def file_into_standing_folder(
     size, sha256}``. ``record`` names this file's own send record, so a job
     that files several keeps one each and a resume never resends either.
     Raises ``FilingHeld`` or ``FilingFailed``."""
-    blob = local.read_bytes()
-    sha, name = hashlib.sha256(blob).hexdigest(), local.name
     rec = SendRecord.load(data / record)
+    raw = local.read_bytes()
+    # A send recorded before this release keeps its bytes (never "changed after a send"); else made ready.
+    blob = raw if rec.doc.get("sha256") == hashlib.sha256(raw).hexdigest() else ready_file(local)
+    sha, name = hashlib.sha256(blob).hexdigest(), local.name
+    if marked([{"name": name, "local_path": str(local)}], log):
+        raise FilingFailed(f"{file_marks.CODE}: file: {name} carries a mark of ours; nothing was filed")
     if rec.doc.get("sha256") and rec.doc["sha256"] != sha:
         raise FilingFailed("stage_unfinished: file: the built workbook changed after a send was recorded; not resent")
     folder_id = _standing_folder(seat, matter_id, folder_name, rec, log)
@@ -652,6 +705,7 @@ def file_into_standing_folder(
 
 
 __all__ = [
+    "EXIT_MARKED",
     "EXIT_PRE_FLAG",
     "EXIT_REFUSED",
     "EXIT_SEND_UNKNOWN",
@@ -669,9 +723,12 @@ __all__ = [
     "files_in",
     "folded_ext",
     "full_name",
+    "marked",
     "prove",
     "prove_one",
     "read_back",
+    "ready_bytes",
+    "ready_file",
     "send_missing",
     "top_folder",
 ]

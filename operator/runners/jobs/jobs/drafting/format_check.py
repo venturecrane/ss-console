@@ -269,7 +269,7 @@ def check_body(
             p.alignment == WD_ALIGN_PARAGRAPH.CENTER and all(_bold(r, p) for r in _prose_runs(p)) for p in court
         ):
             res.fails.append("caption: the court lines are not centered and bold")
-    body = [p for p in paras if p.style is not None and p.style.name == "SMD Body"]
+    body = [p for p in paras if p.style is not None and p.style.name == "Document Body"]
     providers: list[Any] = []
     if rules.bold_italic_heading_indent_in is not None:
         at = Inches(rules.bold_italic_heading_indent_in)
@@ -379,8 +379,8 @@ def check_discovery(
     from docx.shared import Inches, Pt
 
     paras = _paras(doc)
-    labels = [p for p in paras if p.style is not None and p.style.name == "SMD Item Label"]
-    items = [p for p in paras if p.style is not None and p.style.name == "SMD Item Text"]
+    labels = [p for p in paras if p.style is not None and p.style.name == "Item Label"]
+    items = [p for p in paras if p.style is not None and p.style.name == "Item Text"]
     if not labels:
         res.model("discovery: no item labels (each request led by its own label line)")
     for p in labels:

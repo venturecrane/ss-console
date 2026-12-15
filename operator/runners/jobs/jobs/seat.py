@@ -36,6 +36,8 @@ from typing import Any, Protocol
 
 import httpx
 
+from . import seat_bound
+
 SEAT_ENV = "JOBS_SEAT"
 SEAT_PROBE_ENV = "JOBS_SEAT_PROBE"
 PAGE = 500
@@ -298,17 +300,24 @@ class SshSeat:
         if not self.probe or not Path(self.probe).is_file():
             raise SeatError(f"{SEAT_PROBE_ENV} must name operator/bin/seat-probe.sh for the ssh seat backend")
         self.timeout = timeout
+        #: A client workspace's mark (seat_bound ``call_mark``; None: the parent's, through its environment).
+        self.mark: str | None = None
 
     def _call(self, *argv: str) -> dict[str, Any]:
         b64 = base64.b64encode(_SEAT_SCRIPT.encode()).decode()
         argv_json = ",".join(json.dumps(a) for a in argv)
         code = f'import base64,sys;sys.argv=["seat",{argv_json}];exec(base64.b64decode("{b64}").decode())'
-        proc = subprocess.run(  # noqa: S603 - argv is the seat-probe script, the slug, and a base64-wrapped module snippet; no shell
+        # The seat stops it before we stop waiting; a workspace's call carries its mark, and one the release
+        # drain refused is waited out and run again here (seat_bound.run_call).
+        proc = seat_bound.run_call(
             [self.probe, self.customer_slug, SEAT_PYTHON, "-c", code],
+            self.timeout,
+            run=subprocess.run,
+            sleep=time.sleep,
+            clock=time.monotonic,
             capture_output=True,
             text=True,
-            timeout=self.timeout,
-            check=False,
+            env={**os.environ, **seat_bound.probe_env(self.timeout, self.mark)},
         )
         if SENTINEL not in proc.stdout:
             raise SeatError(f"seat call {argv[0]} returned no payload: {proc.stderr.strip()[-300:]}")
@@ -344,10 +353,20 @@ class SshSeat:
 
 
 def open_seat(customer_slug: str) -> Seat:
-    """The backend `JOBS_SEAT` names: `client` (default) or `ssh`."""
+    """The backend `JOBS_SEAT` names: `client` (default), `ssh`, `workspace` (the firm's workspace:
+    `ssh` plus the connector's client and its writes, run on the seat, `workspace_seat.py`), or `dry` (a $0
+    dry sitting's child: `workspace` for reads, every write logged and never sent, `dry_seat.py`)."""
     kind = (os.environ.get(SEAT_ENV) or "client").strip().lower()
     if kind == "client":
         return ClientSeat()
     if kind == "ssh":
         return SshSeat(customer_slug)
-    raise SeatError(f"{SEAT_ENV}={kind!r} is not a seat backend (client | ssh)")
+    if kind == "workspace":
+        from .workspace_seat import WorkspaceSeat
+
+        return WorkspaceSeat(customer_slug)
+    if kind == "dry":
+        from .dry_seat import open_dry
+
+        return open_dry(customer_slug)
+    raise SeatError(f"{SEAT_ENV}={kind!r} is not a seat backend (client | ssh | workspace | dry)")

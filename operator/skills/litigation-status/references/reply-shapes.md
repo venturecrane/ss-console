@@ -15,8 +15,8 @@ not move (never a name or a date with them).
   statute report are being prepared; I'll reply in this thread when they're
   filed." Only the reports the email named.
 - **Accepted, a staff reassignment.** "Received. I'm moving the cases from Pat
-  Doe and Sam to Dana Roe, tasks included; I'll reply in this thread when it's
-  done." The names as the email gives them.
+  Doe and Sam to Dana Roe, tasks and upcoming calendar events included; I'll
+  reply in this thread when it's done." The names as the email gives them.
 - **Refused by the broker.** The broker's sentence in plain words, then
   "Nothing was queued." Example: "A list for the same cases is already being
   prepared, so nothing new was queued."
@@ -51,7 +51,9 @@ not move (never a name or a date with them).
   each left out at zero.
 - **delivered, a staff reassignment.** A reply in the requester's thread:
   "Done. 41 cases moved from Pat Doe and Sam Roe to Dana Roe (Lee Example's
-  litigation cases, Open and Pending), with 109 of their open tasks. One task
+  litigation cases, Open and Pending), with 109 of their open tasks and 212
+  upcoming calendar events. 9 upcoming calendar events not on these cases were
+  left as they were. One task
   on 100123 still names the earlier person; SMD has been told and is finishing
   it. 12 cases outside this request were left as they were (Chris Example 8,
   Lee Example 4, not in litigation), in case you want those moved too. Nothing
@@ -65,7 +67,7 @@ not move (never a name or a date with them).
   already has the reason, paged with it):
   - `smd_finishing` (our side, the default for any class not listed): "The
     litigation status list is not filed yet, and nothing new has been put in
-    the firm's Operator Library. Nothing is needed from you; SMD is finishing
+    the firm's Operator Library. Nothing is needed from you; I'm finishing
     it, and the next message you get about this list will be the filed list."
   - `nothing_in_scope`: "No list was filed: none of the firm's open litigation
     matters fit this request. Nothing is needed from you."
@@ -81,11 +83,11 @@ not move (never a name or a date with them).
     name as Smokeball shows it; that is all that is needed." The other hold whose
     answer is the firm's.
   - `smd_finishing` on a staff reassignment: "The cases have not all been moved
-    yet. Nothing is needed from you; SMD is finishing it, and the next message
+    yet. Nothing is needed from you; I'm finishing it, and the next message
     you get about this will say what was moved."
   - `smd_finishing` on the deadlines report: "The deadlines report is not filed
     yet, and nothing new has been put in the firm's Operator Library. Nothing is
-    needed from you; SMD is finishing it, and the next message you get about this
+    needed from you; I'm finishing it, and the next message you get about this
     report will be the filed report."
   - `nothing_in_scope` on the deadlines report: "No report was filed: none of
     the firm's Open or Pending matters fit this request. Nothing is needed from

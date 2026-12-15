@@ -7,23 +7,58 @@ rc=0
 ok() { printf 'PASS %s\n' "$1"; }
 bad() { printf 'FAIL %s\n' "$1"; rc=1; }
 
-# A medical chronology runs over several ticks; a Machine restart mid-way resumes it only when the claim
+# A job runs over several ticks; a Machine restart mid-way resumes it only when the claim
 # can tell this boot from the one it started under (bin/ops-finisher-claim, BOOT). The boot id is READ: a
 # /proc file reports size 0 however much it holds, so `-s` failed this check on every workspace
 # (2026-12-07). OPS_BOOT_ID_FILE names another file, and `ops-selftest --boot-id` runs this check alone
 # (tests).
 BOOT_ID_FILE="${OPS_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}"
 boot_id() {
-  [ -n "$(cat "$BOOT_ID_FILE" 2>/dev/null)" ] && ok "boot id readable (a restart mid-chronology resumes it)" \
-    || bad "no boot id at $BOOT_ID_FILE (a restart mid-chronology would wait out its wall)"
+  [ -n "$(cat "$BOOT_ID_FILE" 2>/dev/null)" ] && ok "boot id readable (a restart mid-job resumes it)" \
+    || bad "no boot id at $BOOT_ID_FILE (a restart mid-job would wait out its wall)"
 }
 if [ "${1:-}" = --boot-id ]; then
   boot_id
   exit "$rc"
 fi
 
-claude --version >/dev/null 2>&1 && ok "claude installed" || bad "claude"
-{ [ -f "$HOME/.claude/.credentials.json" ] || [ -f "$HOME/.claude.json" ]; } && ok "claude login present" || bad "claude login missing (claude, then /login)"
+[ "${1:-}" = --claude ] || { claude --version >/dev/null 2>&1 && ok "claude installed" || bad "claude"; }
+# What the claude shim would run on now (names only; the dry launch prints no value). A client workspace
+# (its ~/.ops-secrets holds the client's own key) runs everything code starts on that key, and only a marked
+# hand-work session on the Captain's plan accounts (2026-12-13); smd-ops runs on his accounts or the stored
+# /login. Nothing here reaches a model.
+BIN="${OPS_SELFTEST_BIN:-/opt/ops/bin}"   # tests
+launch=$(TMUX_PANE='' OPS_CLAUDE_SHIM_DRY=1 "$BIN/claude" 2>&1)
+acct=$(printf '%s' "$launch" | sed -n 's/^account=\([A-Za-z-]*\).*/\1/p')
+letters=$( { compgen -v CLAUDE_OAUTH_TOKEN_ | sed -n 's/^CLAUDE_OAUTH_TOKEN_\([A-Z]\)$/\1/p'
+  [ -f "$HOME/.claude-oauth" ] && sed -n 's/^export CLAUDE_OAUTH_TOKEN_\([A-Z]\)=.*/\1/p' "$HOME/.claude-oauth"; } | sort -u | tr '\n' ' ')
+if [ "$acct" = client-key ]; then
+  printf '%s' "$launch" | grep -q 'key_var=ANTHROPIC_API_KEY token_var=none' && ok "claude runs on the client's own key (API billing), no account token" \
+    || bad "the claude shim's client launch is not on the key alone: $launch"
+  # The same dry launch in a terminal of its own (python's pty) with the hand-work marker and a tmux pane.
+  marked() {
+    OPS_HAND_WORK=1 TMUX_PANE=%selftest OPS_CLAUDE_SHIM_DRY=1 \
+      python3 -c 'import pty, sys; pty.spawn(sys.argv[1:])' "$@" </dev/null 2>&1 | tr -d '\r' | sed -n 's/^account=\([A-Za-z-]*\).*/\1/p'
+  }
+  [ "$(marked "$BIN/claude" -p probe)" = client-key ] && ok "claude -p runs on the client's key, hand-work marker or not" \
+    || bad "a marked claude -p does not run on the client's key"
+  # shellcheck disable=SC2016 # $1 is the inner bash's own argument, expanded there
+  [ "$(marked bash -c '. "$1/ops-tool-env"; "$1/claude"' _ "$BIN")" = client-key ] && ok "a claude started from inside a hand-work session runs on the client's key" \
+    || bad "a claude started by a tool inside a hand-work session does not run on the client's key"
+  hand=$(marked "$BIN/claude" --name probe)
+  # shellcheck disable=SC2086 # the letters are separate arguments
+  if [[ "$hand" =~ ^[A-Z]$ ]]; then ok "a hand-work session runs on plan account $hand"
+  elif [ -n "$letters" ] && ! "$BIN/ops-claude-accounts" pick $letters >/dev/null; then ok "every plan account is at its limit: a hand-work session runs on the client's key now"
+  else bad "a hand-work session does not reach a plan account (tokens: ${letters:-none}; bin/ops-workspace accounts <slug> from a laptop)"; fi
+  [ ! -e "$HOME/.claude-oauth" ] || [ "$(stat -c %a "$HOME/.claude-oauth" 2>/dev/null || stat -f %Lp "$HOME/.claude-oauth")" = 600 ] && ok "the plan account tokens are readable by ops alone" \
+    || bad "$HOME/.claude-oauth is readable beyond ops"
+elif [ -f /etc/smd-ops-workspace ]; then
+  # A client workspace that has lost its key: everything but hand work is refused.
+  bad "this client workspace has no client key in ~/.ops-secrets: Claude is refused (set the Fly secret OPS_TOOL_ANTHROPIC_API_KEY and restart)"
+else
+  { [ -f "$HOME/.claude/.credentials.json" ] || [ -f "$HOME/.claude.json" ]; } && ok "claude login present" || bad "claude login missing (claude, then /login)"
+fi
+[ "${1:-}" = --claude ] && exit "$rc"   # which credential each kind of launch gets, alone (tests)
 gh auth status >/dev/null 2>&1 && ok "github login" || bad "github login missing (gh auth login)"
 
 # No ~/bin copy of an image script may shadow the image's own (2026-11-09:
@@ -40,16 +75,12 @@ done
 # watcher which moves a limit-stuck session to the other one is scheduled, and
 # that no account token can reach a tool. Names only; the dry launch prints the
 # variable name it would set, never a value.
-launch=$(TMUX_PANE='' OPS_CLAUDE_SHIM_DRY=1 /opt/ops/bin/claude 2>&1)
-acct=$(printf '%s' "$launch" | sed -n 's/^account=\([A-Za-z]*\).*/\1/p')
-letters=$( { compgen -v CLAUDE_OAUTH_TOKEN_ | sed -n 's/^CLAUDE_OAUTH_TOKEN_\([A-Z]\)$/\1/p'
-  [ -f "$HOME/.claude-oauth" ] && sed -n 's/^export CLAUDE_OAUTH_TOKEN_\([A-Z]\)=.*/\1/p' "$HOME/.claude-oauth"; } | sort -u | tr '\n' ' ')
 # shellcheck disable=SC2086
-[ -n "$acct" ] && ok "claude account resolves: $acct ($(/opt/ops/bin/ops-claude-accounts status $letters | tr '\n' ' '))" \
-  || bad "the claude shim resolves no account: $launch"
+[ "$acct" = client-key ] || [ -f /etc/smd-ops-workspace ] || { [ -n "$acct" ] && ok "claude account resolves: $acct ($(/opt/ops/bin/ops-claude-accounts status $letters | tr '\n' ' '))" \
+  || bad "the claude shim resolves no account: $launch"; }
 crontab -l 2>/dev/null | grep -q '/opt/ops/bin/ops-claude-failover' && ok "limit watcher scheduled (cron, every minute)" \
   || bad "limit watcher not in the ops crontab (the entrypoint adds it at boot)"
-if [ "$acct" != login ]; then
+if [ "$acct" != login ] && ! { [ -z "$acct" ] && [ -f /etc/smd-ops-workspace ]; }; then   # a token session, or the client's key: tools get ops-tool-env
   printf '%s' "$launch" | grep -q 'env_file=/opt/ops/bin/ops-tool-env' && ok "tools get ops-tool-env (tokens unset)" \
     || bad "token session would not hand tools ops-tool-env"
 fi
@@ -75,24 +106,24 @@ if [ -f /etc/smd-ops-workspace ]; then
     # Claude must run through the shim, or it runs on the client's own key
     # (2026-10-19: an auto-updated copy in ~/.npm-global shadowed it).
     first=$(bash -lc 'command -v claude' 2>/dev/null)   # login shell: .bash_profile -> .bashrc
-    [ "$first" = /opt/ops/bin/claude ] && ok "claude resolves to the key-stripping shim" \
-      || bad "claude resolves to ${first:-nothing}, not /opt/ops/bin/claude (sessions would bill the client's key)"
+    [ "$first" = /opt/ops/bin/claude ] && ok "claude resolves to the shim" \
+      || bad "claude resolves to ${first:-nothing}, not /opt/ops/bin/claude (sessions would skip the shim's credential rules)"
     # The auto-mode rules that let sessions do hand answers on the seat
     # (2026-11-24: without them every seat write was refused).
     jq -e --arg s "$OPS_SEAT_APP" '.autoMode.allow | map(select(contains($s))) | length > 0' \
       "$HOME/.claude/settings.json" >/dev/null 2>&1 && ok "claude auto-mode rules name $OPS_SEAT_APP" \
       || bad "no autoMode rules for $OPS_SEAT_APP in ~/.claude/settings.json (the entrypoint installs them at boot; check its log)"
   fi
-  # The finisher's walls (docs/runbooks/operator/finisher.md), proven as the
-  # finisher user through the same sudo rule its sessions run under: it cannot
-  # read /home/ops or the Max login, holds no seat, mail or login credential,
-  # cannot run fly, gh or the mail tools, and sudo gives it the wrapper's pull
-  # and submit only. Each wall prints its own PASS or FAIL line.
+  # The walls of the user the work runner's agent runs as (bin/finisher-walls,
+  # docs/runbooks/operator/finisher.md), proven as that user: it cannot read
+  # /home/ops or the Max login, holds no seat, mail, model or login credential,
+  # cannot run fly, gh or the mail tools, sudo gives it nothing, and its job
+  # dir is the encrypted volume. Each wall prints its own PASS or FAIL line.
   if id finisher >/dev/null 2>&1; then
-    canary=$(ANTHROPIC_API_KEY="${ANTHROPIC_API_KEY:-}" sudo -n -u finisher /opt/ops/bin/finisher-session --canary 2>&1)
+    canary=$(sudo -n -u finisher /opt/ops/bin/finisher-walls 2>&1)
     crc=$?
     printf '%s\n' "$canary" | grep -E '^(PASS|FAIL) '
-    printf '%s\n' "$canary" | grep -q '^PASS finisher: runs as finisher' || bad "finisher canary did not run (sudo -u finisher: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
+    printf '%s\n' "$canary" | grep -q '^PASS finisher: runs as finisher' || bad "finisher walls did not run (sudo -u finisher: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
     [ "$crc" -eq 0 ] || rc=1
     # The work runner's walled agent (bin/workrunner-agent): python has no network, python-docx imports as
     # the finisher user, any other program is refused. Not run here until 2026-12-07, when the first image

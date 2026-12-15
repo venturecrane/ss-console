@@ -51,9 +51,12 @@ class Caps:
     allowance_month: str | None = None
     allowance_cycle_label: str | None = None
     cap_label: str = "the job's cost cap"
+    #: None: as the daemon started this child (``limits.env_lifted``).
+    lifted: bool | None = None
 
     def limits(self) -> limits_mod.Limits:
-        return limits_mod.Limits(
+        """The job's limits; a lifted job's are kept as they stood (``limits.keep``)."""
+        made = limits_mod.Limits(
             cap_usd=self.cap_usd,
             monthly_budget_usd=self.monthly_budget_usd,
             usd_per_scanned_page=self.usd_per_scanned_page,
@@ -63,7 +66,10 @@ class Caps:
             allowance_month=self.allowance_month,
             allowance_cycle_label=self.allowance_cycle_label,
             cap_label=self.cap_label,
+            lifted=limits_mod.env_lifted() if self.lifted is None else self.lifted,
         )
+        limits_mod.keep(made)
+        return made
 
 
 @dataclass
@@ -77,6 +83,30 @@ class PaidSession:
     budget: budget_mod.Budget
     limits: limits_mod.Limits
     doorway: Doorway
+
+
+#: The child's variable naming where its model calls go: unset, the doorway's own client (the key in its
+#: environment, on the seat); ``wrapper``, the firm's workspace's root wrapper, which holds the key so the job
+#: never does (workrunner_adapters/wrapper_api.py; the litigation job on the workspace, 2026-12-12); ``stub``, a
+#: $0 dry sitting's client, which calls nothing and shuts every other paid path in the process (stub_client.py).
+CLIENT_ENV = "JOBS_MODEL_CLIENT"
+
+
+def env_client() -> Any:
+    """The client ``CLIENT_ENV`` names, or None for the doorway's own. An unknown value is refused."""
+    name = (os.environ.get(CLIENT_ENV) or "").strip()
+    if not name:
+        return None
+    if name == "wrapper":
+        from workrunner_adapters.wrapper_api import WrapperClient  # pyright: ignore[reportMissingImports]
+
+        return WrapperClient()
+    if name == "stub":
+        from .stub_client import StubClient, shut_paid_paths
+
+        shut_paid_paths()
+        return StubClient()
+    raise ValueError(f"{CLIENT_ENV}={name!r} is not a model client (unset | wrapper | stub)")
 
 
 def open_session(
@@ -98,6 +128,7 @@ def open_session(
     doorway calls the first before every interactive call and the second
     before a batch is submitted, before any money moves."""
     card = load_pricing(pricing)
+    client = client if client is not None else env_client()
     ledger = Ledger(data / LEDGER_NAME)
     spend = budget(card, caps.cap_usd, [ledger.path], usd_per_million_chars)
     limits = caps.limits()
@@ -105,4 +136,14 @@ def open_session(
     return PaidSession(pricing=card, ledger=ledger, budget=spend, limits=limits, doorway=doorway)
 
 
-__all__ = ["LEDGER_NAME", "Caps", "PaidSession", "budget", "load_pricing", "open_session", "pricing_path"]
+__all__ = [
+    "CLIENT_ENV",
+    "LEDGER_NAME",
+    "Caps",
+    "PaidSession",
+    "budget",
+    "env_client",
+    "load_pricing",
+    "open_session",
+    "pricing_path",
+]

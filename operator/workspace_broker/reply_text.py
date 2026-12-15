@@ -23,7 +23,7 @@ reading rule is ``logic_in_code``'s, and it is read fresh on every call).
   the bind carries any text (the model reads tool results, so a key there could
   change what it writes), and the send renders on the broker side only, sends the
   model's words and records whether they differed. The one exception is what refused before this
-  switch existed: a held litigation or case file reply has been refused other
+  switch existed: a held litigation reply has been refused other
   words since the 2026-10-24 incident, and observing must not reopen that.
 
 A DRAFTING JOB'S REPLY IS SENT IN CODE ON EVERY SEAT (2026-11-05, A&P,
@@ -54,7 +54,7 @@ Handler = Callable[[BrokerContext, str, dict[str, Any], int, "int | None"], dict
 
 #: The job kinds whose reply the seat sends in the broker's words whatever the
 #: seat's switch says (the module docstring, 2026-11-05).
-CODE_SENT_KINDS = frozenset({"drafting_job"})
+CODE_SENT_KINDS = frozenset({"drafting_job", "handover_job"})
 
 
 def code_sent(kind: str, row: dict[str, Any] | None) -> bool:

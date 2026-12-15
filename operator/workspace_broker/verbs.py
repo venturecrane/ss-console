@@ -60,15 +60,20 @@ from . import (
 from . import library_edit_verbs, library_setup_verbs
 from . import (
     attachment_intake,
-    casefile_verbs,
     delivery_proof,
+    firm_answer,
+    handover,
+    handover_return,
     help_signals,
     job_notes,
+    job_measures,
     mailbox_keeper_verbs,
     msgraph_drafts,
+    note_send,
     note_verbs,
     records_order_acts,
     records_verbs,
+    rule_record_stated,
     rule_record_verbs,
     rule_retire_verbs,
     smd_owed,
@@ -128,8 +133,6 @@ _demand_status = with_reply_text("demand_job", demand_verbs.demand_dispatch)
 _drafting_status = with_reply_text("drafting_job", drafting_verbs.drafting_dispatch)
 _litigation_status = with_reply_text("litigation_job", litigation_verbs.litigation_dispatch)
 _negotiation_status = with_reply_text("negotiation_job", negotiation_verbs.negotiation_dispatch)
-_casefile_status = with_reply_text("casefile_job", casefile_verbs.casefile_dispatch)
-_note_status = with_reply_text("note_job", note_verbs.status_verb)
 
 
 def _escalation(
@@ -179,6 +182,8 @@ VERBS: tuple[Verb, ...] = (
     Verb("config_write_append", _only(ROOT), audit_verbs.config_write_append),
     # SMD records that a stopped drafting job gets no hand filing, and why (2026-12-02).
     Verb("hand_filing_none_append", _only(ROOT), audit_verbs.hand_filing_none_append),
+    # Every job's measurements and the limits it ran under (job_measures.py).
+    Verb("job_measures_record", _only(ROOT), job_measures.record_verb),
     Verb("escalation_event_append", _only(AGENT), _escalation),
     # Case-manager casework ledger (proposals, verdicts, task writes).
     Verb("casework_event_append", _only(AGENT), casework_verbs.append_casework_event),
@@ -207,6 +212,9 @@ VERBS: tuple[Verb, ...] = (
     # confirmed yes takes; and reads where it stands. Root only.
     Verb("rule_record_by_smd", _only(ROOT), rule_record_verbs.record_verb),
     Verb("rule_record_probe", _only(ROOT), rule_record_verbs.probe_verb),
+    # A rule an attorney stated in an email, recorded as stated by the seat itself, on the
+    # same checks and path; only where logic_in_code.rules_by_hand is enforce. Agent only.
+    Verb("rule_record_stated", _only(AGENT), rule_record_stated.record_verb),
     # SMD retires an installed rule as a duplicate of a surviving one, through
     # the same install path; and reads whether the store converged. Root only.
     Verb("rule_retire_by_smd", _only(ROOT), rule_retire_verbs.retire_verb),
@@ -225,6 +233,18 @@ VERBS: tuple[Verb, ...] = (
     Verb("smd_owed_record", _only(AGENT), smd_owed.record_verb),
     # The open owed items, no lookback: the seat's smd_owed runtime read (triage).
     Verb("smd_owed_open", ROOT_OR_AGENT, smd_owed.open_verb),
+    # The hand-over's clock on the seat: each lane daemon's tick ends rows past their deadline (handover.py).
+    Verb("handover_sweep", _only(ROOT), handover.sweep_verb),
+    # The hand-over's return from the firm's workspace (handover_return.py): root's jobs.handover_seat.
+    Verb("handover_row", _only(ROOT), handover_return.verb),
+    Verb("handover_mail", _only(ROOT), handover_return.verb),
+    Verb("handover_deliver", _only(ROOT), handover_return.verb),
+    Verb("handover_end", _only(ROOT), handover_return.verb),
+    Verb("handover_stage", _only(ROOT), handover_return.verb),
+    Verb("handover_stop_open", _only(ROOT), handover_return.verb),
+    # The firm's reply to a job's one fixed question, read for the firm's workspace (firm_answer.py).
+    Verb("firm_answer_thread", _only(ROOT), firm_answer.verb),
+    Verb("firm_answer_file", _only(ROOT), firm_answer.verb),
     # ss#2614 routine 11; compound gates per medchron_verbs.py.
     Verb("medchron_job_submit", GATEWAY_OR_ROOT, _medchron),
     Verb("medchron_job_status", GATEWAY_ROOT_OR_AGENT, _medchron_status),
@@ -267,10 +287,6 @@ VERBS: tuple[Verb, ...] = (
     Verb("drafting_job_record", _only(ROOT), drafting_verbs.drafting_dispatch),
     Verb("drafting_job_resume", _only(ROOT), drafting_verbs.drafting_dispatch),
     Verb("drafting_job_add_to_request", GATEWAY_OR_ROOT, drafting_verbs.drafting_dispatch),
-    # The finisher (drafting_finish.py): the ops workspace's wrapper, as uid 0.
-    Verb("drafting_job_finish_inputs", _only(ROOT), drafting_verbs.drafting_dispatch),
-    Verb("drafting_job_finish", _only(ROOT), drafting_verbs.drafting_dispatch),
-    Verb("drafting_job_finish_resume", _only(ROOT), drafting_verbs.drafting_dispatch),
     # "Set up our ..." (library_setup_verbs.py): the drafting lane's second kind
     # of job. Its status and record ride the drafting verbs above.
     Verb("library_setup_submit", GATEWAY_OR_ROOT, library_setup_verbs.dispatch),
@@ -303,17 +319,6 @@ VERBS: tuple[Verb, ...] = (
     Verb("negotiation_job_status", GATEWAY_ROOT_OR_AGENT, _negotiation_status),
     Verb("negotiation_job_record", _only(ROOT), negotiation_verbs.negotiation_dispatch),
     Verb("negotiation_job_resume", _only(ROOT), negotiation_verbs.negotiation_dispatch),
-    # The Case File Manager (casefile_verbs.py): a caseload read on request,
-    # and the apply of lines a Named Administrator approved, submitted by the
-    # casework reply path from the verified reply (never the model). Submit's
-    # table gate admits the agent uid for the scheduled run the lane will add;
-    # the handler pins today's request form to the gateway or root.
-    Verb("casefile_job_submit", GATEWAY_ROOT_OR_AGENT, casefile_verbs.casefile_dispatch),
-    Verb("casefile_job_status", GATEWAY_ROOT_OR_AGENT, _casefile_status),
-    Verb("casefile_job_record", _only(ROOT), casefile_verbs.casefile_dispatch),
-    Verb("casefile_job_resume", _only(ROOT), casefile_verbs.casefile_dispatch),
-    Verb("casefile_job_close", _only(ROOT), casefile_verbs.casefile_dispatch),
-    Verb("casefile_apply_submit", GATEWAY_OR_ROOT, casefile_verbs.casefile_dispatch),
     # Matter records by email (records_verbs.py, ADR 0102 amendment 4): a staff
     # member's request queued from the turn (gateway) or by SMD on the seat
     # (root, which alone may queue with no acknowledgement). No agent uid: no
@@ -325,12 +330,11 @@ VERBS: tuple[Verb, ...] = (
     Verb("records_job_resume", _only(ROOT), records_verbs.records_dispatch),
     Verb("records_job_close", _only(ROOT), records_verbs.records_dispatch),
     # SMD notes (note_verbs.py, 2026-10-15): SMD has the Operator tell a firm
-    # colleague something in her own thread. Preview and record are root only
-    # (a person on the seat, jobs/note_by_smd.py); the DELIVER turn reads
-    # the recorded words through the status verb, gateway or root.
+    # colleague something in her own thread. The dry run, root only.
     Verb("note_preview", _only(ROOT), note_verbs.preview_verb),
-    Verb("note_record", _only(ROOT), note_verbs.record_verb),
-    Verb("note_job_status", GATEWAY_OR_ROOT, _note_status),
+    # The note recorded and sent by the broker itself, in its recorded words,
+    # once, with no model and no wake (note_send.py, 2026-12-09).
+    Verb("note_send", _only(ROOT), note_send.send_verb),
     # Proven delivery (2026-10-13): the runner daemon's alert row and its read
     # of a job's bound replies. Root only: no turn raises or reads them.
     Verb("delivery_proof_alert", _only(ROOT), delivery_proof.alert_verb),
@@ -442,8 +446,6 @@ if set(negotiation_verbs.VERBS) != {
     v.name for v in VERBS if _base(v.handler) is negotiation_verbs.negotiation_dispatch
 }:
     raise RuntimeError("the negotiation rows above and negotiation_verbs.VERBS disagree")
-if set(casefile_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is casefile_verbs.casefile_dispatch}:
-    raise RuntimeError("the casefile rows above and casefile_verbs.VERBS disagree")
 if set(records_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is records_verbs.records_dispatch}:
     raise RuntimeError("the records rows above and records_verbs.VERBS disagree")
 if set(note_verbs.VERBS) != {v.name for v in VERBS if v.name.startswith("note_")}:

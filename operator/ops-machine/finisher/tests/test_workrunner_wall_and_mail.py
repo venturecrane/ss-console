@@ -10,6 +10,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import pytest
+
 BIN = Path(__file__).resolve().parents[2] / "bin"
 JOB = "01HWWWWWWWWWWWWWWWWWWWWWWW"
 
@@ -36,9 +38,11 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )  # a checkout the run brings to main
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
         "HOME": str(home),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
         "OPS_WORKRUNNER_WALL_SECONDS": "1",
@@ -57,14 +61,49 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
     assert not alive  # the driver's own children were stopped with it
 
 
-def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_by_hand(tmp_path: Path) -> None:
+def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_crash(tmp_path: Path) -> None:
+    """2026-12-09: a driver the kernel killed at 11 GB left no ending and was held ``crash_rc137``. A driver
+    stopped at its own ceiling (workrunner_adapters/memory_ceiling.py) prints its ending and then is killed:
+    the claim ends held ``workrunner_memory_ceiling``."""
+    home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
+    home.mkdir()
+    (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
+    _exe(
+        repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
+        '#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\n'
+        f'echo "WORKRUNNER_END {JOB} memory_ceiling not_read=0 second=0"\nkill -KILL $$\n',
+    )
+    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(
+        fake / "git",
+        '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
+    )
+    _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
+    env = {
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "HOME": str(home),
+        "OPS_WORKRUNNER_AGENT": "true",
+        "OPS_REPO": str(repo),
+        "OPS_FINISHER_BIN": str(fake),
+    }
+    subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
+    assert (tmp_path / "claim.log").read_text().split() == ["end", JOB, "1", "held", "workrunner_memory_ceiling"]
+
+
+@pytest.mark.parametrize("reason", ["workrunner_help_readback_mismatch", "workrunner_memory_ceiling"])
+def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_by_hand(
+    tmp_path: Path, reason: str
+) -> None:
     """Fix 4. A read-back that never matched (and the other codes where a filing is or may be on the
-    matter) is mailed with the warning a partial filing gets, never as SMD's to finish by hand."""
+    matter, a run stopped at its memory ceiling among them, 2026-12-09) is mailed with the warning a partial
+    filing gets, never as SMD's to finish by hand."""
     tick = tmp_path / "bin" / "ops-finisher-tick"
     tick.parent.mkdir()
     shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
     _exe(tmp_path / "bin" / "ops-triage", f'#!/bin/sh\ncp "$3" {tmp_path}/mail.txt\n')
-    report = f"HELD {JOB} discovery_response 1 workrunner_help_readback_mismatch"
+    report = f"HELD {JOB} discovery_response 1 {reason}"
     _exe(
         tmp_path / "path" / "fly",
         "#!/bin/sh\n"
@@ -87,6 +126,7 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
         "PATH": f"{tmp_path / 'path'}:{os.environ['PATH']}",
         "HOME": str(home),
         "OPS_WORKSPACES_JSON": str(tmp_path / "ws.json"),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(tmp_path / "repo"),
         "OPS_FINISHER_SLEEP": "0",
     }
@@ -116,3 +156,140 @@ def test_a_work_runner_claim_that_died_without_an_ending_is_held_and_reported_on
     assert run("report", now=late).split() == ["HELD", JOB, "discovery_response", "1", "workrunner_claim_stale"]
     run("ack", JOB, now=late)
     assert run("report", now=late + 600) == ""  # mailed once
+
+
+def _claim_env(tmp_path: Path, now: int) -> dict[str, str]:
+    return {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path),
+        "OPS_FINISHER_NOW": str(now),
+        "OPS_FINISHER_FREE_MB": "99999",
+        "OPS_FINISHER_LAUNCH": f"{tmp_path}/launch",
+        "OPS_WORKRUNNER_HOME": str(tmp_path / "workrunner"),
+    }
+
+
+def _running_claim(tmp_path: Path, attempt: int = 1, kind: str = "discovery_response") -> None:
+    claims = tmp_path / "finisher" / "claims"
+    claims.mkdir(parents=True, exist_ok=True)
+    (claims / f"{JOB}.attempt{attempt}").write_text("1000000\n")
+    record = {"job": JOB, "kind": kind, "mode": "workrunner", "attempt": attempt, "started_at": 1_000_000,
+              "state": "running", "reason": None, "ended_at": None, "reported": False}  # fmt: skip
+    (claims / f"{JOB}.json").write_text(json.dumps(record))
+    _exe(tmp_path / "launch", f'#!/bin/sh\necho "$@" >> {tmp_path}/launched\n')
+
+
+def _claim_run(tmp_path: Path, *args: str, now: int = 1_000_100) -> str:
+    argv = [str(BIN / "ops-finisher-claim"), *args]
+    return subprocess.run(argv, env=_claim_env(tmp_path, now), capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
+
+
+@pytest.mark.parametrize("reason", ["crash_rc137", "crash_rc139", "workrunner_memory_ceiling"])
+@pytest.mark.parametrize("kind", ["discovery_response", "medical_chronology"])
+def test_a_run_the_machine_killed_before_any_filing_runs_again_as_the_same_job_unmailed(
+    tmp_path: Path, reason: str, kind: str
+) -> None:
+    """2026-12-12: two of six real workspace jobs died on 12-09 (one killed for memory, rc 137) and were held
+    and mailed at their first attempt, though nothing was filed; SMD finished both by hand. A machine kill with
+    nothing filed and an attempt left ends ``retry``: never listed by report, and the next start runs attempt 2
+    of the same job (its runner state carries it on). crash_rc139 and a chronology are variations the fix was
+    not built from."""
+    _running_claim(tmp_path, kind=kind)
+    assert _claim_run(tmp_path, "end", JOB, "1", "held", reason).split() == ["ENDED", JOB, "retry", reason]
+    assert _claim_run(tmp_path, "report") == ""  # nothing mailed
+    assert _claim_run(tmp_path, "start", JOB, kind, "workrunner").split()[:4] == ["STARTED", JOB, "attempt", "2"]
+    assert (tmp_path / "launched").read_text().split() == [JOB, "2", "workrunner"]
+
+
+def test_a_machine_kill_after_a_filing_began_or_on_the_last_attempt_is_held_and_mailed(tmp_path: Path) -> None:
+    """The rerun never risks a second filing (filed.json is written before the first) and never a third run."""
+    _running_claim(tmp_path)
+    (tmp_path / "workrunner" / JOB).mkdir(parents=True)
+    (tmp_path / "workrunner" / JOB / "filed.json").write_text("{}")
+    assert _claim_run(tmp_path, "end", JOB, "1", "held", "crash_rc137").split()[2] == "held"
+    assert _claim_run(tmp_path, "report").split() == ["HELD", JOB, "discovery_response", "1", "crash_rc137"]
+
+    other = tmp_path / "second"
+    _running_claim(other, attempt=2)
+    assert _claim_run(other, "end", JOB, "2", "held", "workrunner_memory_ceiling").split()[2] == "held"
+
+
+@pytest.mark.parametrize("reason", ["workrunner_wall_clock", "workrunner_help_readback_mismatch", "no_seat_token"])
+def test_a_hold_that_is_not_a_machine_kill_is_held_as_before(tmp_path: Path, reason: str) -> None:
+    _running_claim(tmp_path)
+    assert _claim_run(tmp_path, "end", JOB, "1", "held", reason).split()[2] == "held"
+
+
+UNREACHED = "seat_unreachable:plan_seat_unreachable_no_negotiation_plan_from_the"
+
+
+@pytest.mark.parametrize(
+    ("driver", "reason"),
+    [("kill -KILL $$", "crash_rc137"), (f'echo "WORKRUNNER_END {JOB} {UNREACHED}"', UNREACHED)],
+)
+def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_two(
+    tmp_path: Path, driver: str, reason: str
+) -> None:
+    """The whole path at $0: ops-workrunner-run with the real ops-finisher-claim, a driver killed with no
+    ending (rc 137, as on 12-09), or one whose seat stayed out of reach through its restart wait (12-14), then
+    the next tick's start: attempt 2 of the same job is launched."""
+    home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
+    home.mkdir()
+    (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
+    _exe(
+        repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
+        f'#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\n{driver}\n',
+    )
+    fake.mkdir(exist_ok=True)
+    shutil.copy(BIN / "ops-finisher-claim", fake / "ops-finisher-claim")
+    _exe(
+        fake / "git",
+        '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
+    )
+    _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
+    _running_claim(home)
+    env = {
+        **_claim_env(home, 1_000_100),
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "OPS_WORKRUNNER_AGENT": "true",
+        "OPS_REPO": str(repo),
+        "OPS_FINISHER_BIN": str(fake),
+    }
+    subprocess.run([str(BIN / "ops-workrunner-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
+    record = json.loads((home / "finisher" / "claims" / f"{JOB}.json").read_text())
+    assert (record["state"], record["reason"]) == ("retry", reason)
+    assert _claim_run(home, "start", JOB, "discovery_response", "workrunner").split()[:4] == [
+        "STARTED",
+        JOB,
+        "attempt",
+        "2",
+    ]
+
+
+@pytest.mark.parametrize("kind", ["negotiation_offers", "discovery_response"])
+def test_a_run_whose_seat_stayed_out_of_reach_runs_again_as_attempt_two_unmailed(tmp_path: Path, kind: str) -> None:
+    """2026-12-14: a slot claimed as a release restarted the seat could not read its plan or end its row and was
+    held for a person, nothing filed. A seat out of reach (``seat_unreachable:``) is RERUN's like a machine
+    kill: attempt 2 of the same job, not mailed. A drafting kind is the variation."""
+    _running_claim(tmp_path, kind=kind)
+    assert _claim_run(tmp_path, "end", JOB, "1", "held", UNREACHED).split() == ["ENDED", JOB, "retry", UNREACHED]
+    assert _claim_run(tmp_path, "report") == ""
+    assert _claim_run(tmp_path, "start", JOB, kind, "workrunner").split()[:4] == ["STARTED", JOB, "attempt", "2"]
+
+
+def test_a_seat_out_of_reach_after_a_filing_or_on_the_last_attempt_is_held_and_mailed(tmp_path: Path) -> None:
+    _running_claim(tmp_path)
+    (tmp_path / "workrunner" / JOB).mkdir(parents=True)
+    (tmp_path / "workrunner" / JOB / "filed.json").write_text("{}")
+    assert _claim_run(tmp_path, "end", JOB, "1", "held", UNREACHED).split()[2] == "held"
+    assert _claim_run(tmp_path, "report").split() == ["HELD", JOB, "discovery_response", "1", UNREACHED]
+    other = tmp_path / "second"
+    _running_claim(other, attempt=2)
+    assert _claim_run(other, "end", JOB, "2", "held", UNREACHED).split()[2] == "held"
+
+
+@pytest.mark.parametrize("reason", ["workrunner_could_not_end:plan_refused_no_envelope", "workrunner_end_refused"])
+def test_a_seat_that_answered_no_is_held_as_before(tmp_path: Path, reason: str) -> None:
+    _running_claim(tmp_path)
+    assert _claim_run(tmp_path, "end", JOB, "1", "held", reason).split()[2] == "held"

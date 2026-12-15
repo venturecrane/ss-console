@@ -20,7 +20,7 @@ def test_what_is_attached_names_each_file_and_its_pages() -> None:
 def test_each_outcome_has_its_sentence_in_the_requests_own_words() -> None:
     lines = replies.reply_lines(
         [
-            {"asked": "the police report", "outcome": "attached", "files": [POLICE], "to_requester_only": True},
+            {"asked": "the police report", "outcome": "attached", "files": [POLICE]},
             {"asked": "The MRI report", "outcome": "ambiguous", "candidates": MRI},
             {"asked": "The dashcam video", "outcome": "not_found"},
             {"asked": "the report on 24-200", "outcome": "other_matter"},
@@ -36,8 +36,7 @@ def test_each_outcome_has_its_sentence_in_the_requests_own_words() -> None:
         "Not found in the matter's file: The dashcam video.",
         "I send from one matter per request; ask again for the report on 24-200.",
         "Only internal papers in the matter's file match the MRI notes, so nothing was sent for it.",
-        "ER Records - Mercy.pdf (Medical/Mercy) is too large to email whole; tell me which pages.",
-        replies.OTHER_RECIPIENT,
+        "ER Records - Mercy.pdf (Medical/Mercy) has 41 pages and is too large to email whole; tell me which pages.",
     ]
 
 
@@ -99,3 +98,85 @@ def test_a_combined_file_whose_pages_could_not_be_found_is_named() -> None:
     assert lines == [
         "ER Records - Mercy.pdf (Medical/Mercy) could not be read to find the pages asked for; tell me which pages."
     ]
+
+
+def test_an_unclear_item_names_the_files_that_relate_never_not_found() -> None:
+    related = [{"name": "Vale Statement.pdf", "folder": "Witnesses"}]
+    (line,) = replies.item_lines({"asked": "the Vale interview", "outcome": "unclear", "related": related})
+    assert line == (
+        "I could not tell which document is the Vale interview. Files that may be it: "
+        "Vale Statement.pdf (Witnesses). Reply with the one you want."
+    )
+
+
+def test_a_named_file_sent_whole_says_the_other_files_that_carry_its_words_unattached() -> None:
+    item = {"asked": "the police report", "outcome": "attached", "files": [POLICE], "also": [CUT]}
+    assert replies.item_lines(item) == ["Also in the file, not attached: Discovery Responses.pdf (Discovery)."]
+
+
+def test_pages_the_file_does_not_have_are_said_with_its_page_count() -> None:
+    f = {**POLICE, "pages": "3-9", "why": "pages_outside"}
+    (line,) = replies.item_lines({"asked": "x", "outcome": "not_attached", "refused": [f]})
+    assert line == "Police Report.pdf (Investigation) has 6 pages, so pages 3-9 are not in it; tell me which pages."
+
+
+def test_a_file_too_large_whole_says_its_page_count_so_pages_can_be_named() -> None:
+    assert replies.too_large_line(ER).startswith("ER Records - Mercy.pdf (Medical/Mercy) has 41 pages and is too")
+    assert replies.too_large_line({**ER, "page_count": None}) == (
+        "ER Records - Mercy.pdf (Medical/Mercy) is too large to email whole; tell me which pages."
+    )
+
+
+def test_no_reply_line_speaks_of_another_recipient_files_go_only_to_the_asker() -> None:
+    """The to_requester_only line is gone (critique 10): the key is ignored, never a sentence."""
+    item = {"asked": "the police report", "files": [POLICE], "to_requester_only": True}
+    assert replies.reply_lines([item], [POLICE]) == ["Attached: Police Report.pdf (6 pages)."]
+    assert not hasattr(replies, "OTHER_RECIPIENT")
+
+
+def test_every_reply_on_a_matter_is_headed_by_its_number_and_client() -> None:
+    assert replies.got_it_text("24-0417", "Jordan Example") == (
+        "Matter 24-0417, client Jordan Example.\nReceived. Your request for records on matter 24-0417 is queued; "
+        "the files and an answer for each item will come back in this thread."
+    )
+    text = replies.reply_text([{"asked": "the police report", "files": [POLICE]}], [POLICE], matter="24-0417")
+    assert text.splitlines() == ["Matter 24-0417.", "Attached: Police Report.pdf (6 pages)."]
+
+
+def test_the_whole_request_answers_are_the_captains_sentences() -> None:
+    assert replies.whole_request_text("no_matter") == replies.NO_MATTER
+    assert replies.whole_request_text("not_open", matter="99-0001") == (
+        "Matter 99-0001 is not among the firm's open matters, so nothing was sent; check the number."
+    )
+    assert replies.whole_request_text("one_matter") == replies.ONE_MATTER
+    assert replies.whole_request_text("not_told", matter="24-0417", client="Jordan Example").splitlines() == [
+        "Matter 24-0417, client Jordan Example.",
+        replies.NOT_TOLD,
+    ]
+
+
+def test_past_the_limits_a_file_two_items_name_is_counted_and_named_once() -> None:
+    """Bug review 6. FALSIFIER: list every item's files without deduplicating and this says 3 files."""
+    police = {**POLICE, "sha256": "s-police"}
+    items = [
+        {"asked": "the police report", "outcome": "over_limit", "over": "count", "files": [police]},
+        {"asked": "the police report pdf", "outcome": "over_limit", "over": "count", "files": [police, ER]},
+    ]
+    (line,) = replies.reply_lines(items, [])
+    assert line.startswith("The documents asked for come to 2 files") and line.count("Police Report.pdf") == 1
+
+
+def test_page_words_not_read_whole_ask_which_pages() -> None:
+    (line,) = replies.item_lines(
+        {"asked": "x", "outcome": "not_attached", "refused": [{**CUT, "why": "pages_unclear"}]}
+    )
+    assert line == (
+        "Discovery Responses.pdf (Discovery): I could not read which pages you asked for, so nothing was attached; "
+        "tell me which pages."
+    )
+
+
+def test_too_many_names_the_files_it_counted() -> None:
+    item = {"asked": "the bills", "outcome": "too_many", "count": 7, "candidates": [POLICE, ER]}
+    (line,) = replies.item_lines(item)
+    assert line.startswith("7 documents could be the bills: Police Report.pdf (Investigation); ER Records")

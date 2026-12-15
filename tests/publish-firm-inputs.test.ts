@@ -326,10 +326,10 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
   })
 
   it('a runner with no validator for the lane exits 4 and writes nothing', () => {
-    const s = scene('casefile', { 'casefile-firm.yaml': 'inputs: {}\n' }, ['demand'])
-    const r = publish(s, 'casefile')
+    const s = scene('records', { 'records-firm.yaml': 'inputs: {}\n' }, ['demand'])
+    const r = publish(s, 'records')
     expect(r.code).toBe(4)
-    expect(r.out).toContain('has no casefile validator')
+    expect(r.out).toContain('has no records validator')
     expect(writes(r.aws)).toEqual([])
   })
 

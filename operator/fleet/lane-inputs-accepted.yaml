@@ -22,7 +22,7 @@
 #
 # since: the full commit the schema modules changed at
 # date: quoted, so YAML keeps it a string
-# lanes: "*" or a list of lane keys (medchron, demand, drafting, litigation, casefile, records)
+# lanes: "*" or a list of lane keys (medchron, demand, drafting, litigation, records)
 - since: a137f20f46cbcf0b557dff879de73e7004a69beb
   lanes: '*'
   date: '2026-11-04'

@@ -299,6 +299,20 @@ def take_unclaimed(d: Any, *, running: str | None = None) -> list[str]:
 
 
 def _record_unclaimed(d: Any, job_id: str, st: dict[str, Any]) -> bool:
+    """The record and the state written as one step under the job's lock. A seat-writer confirm holding it
+    (review of #4493, 2026-12-09) is not waited for: the sweep tries again next second, and the confirm
+    itself refuses a job SMD stopped (``workspace_write``)."""
+    from . import job_lock
+
+    try:
+        with job_lock.held(d.job_dir(job_id), wait=False):
+            return _record_stopped(d, job_id, st)
+    except job_lock.Busy:
+        logger.warning("%s job %s: a confirm holds it; SMD's stop is recorded once it ends", d.LANE, job_id)
+        return False
+
+
+def _record_stopped(d: Any, job_id: str, st: dict[str, Any]) -> bool:
     from . import lane_proof
     from .broker_client import BrokerError
 
@@ -340,20 +354,40 @@ def stale_envelope(d: Any, job_id: str, row: dict[str, Any]) -> str | None:
     """Why ``claim_next`` must not claim this queued envelope, or None.
 
     An envelope runs only for a ledger row that has not ended, in a job dir
-    that carries no stop. The one exception is SMD's own resume: it re-queues
-    a failed job while the row still says ``failed``, after clearing the stop
-    and ``finished_at`` (``resume.take_requests``)."""
+    that carries no stop, whose own attempt has not ended either. The one
+    exception is SMD's own resume: it re-queues a failed (or held) job after
+    clearing the stop and ``finished_at`` (``resume.take_requests``).
+
+    The daemon state is read whatever the row says (2026-12-13): a job the
+    firm's workspace took and then held keeps a ``held`` row, which a
+    lane-proof hold also writes, so the row cannot tell an ended job from a
+    waiting one. The job dir can: an attempt that ended stamped
+    ``finished_at`` beside its final state. Without this the take's leftover
+    queue copy was claimed: its held reason overwritten, and on a proven lane
+    the held job run again."""
     jd = d.job_dir(job_id)
     if read(jd) is not None:
         return "SMD stopped it"
+    st = d._daemon_state(job_id) if jd.is_dir() else {}
+    if st.get("state") in _ended_states() | {"held"} and st.get("finished_at") is not None:
+        return f"it already ended {st.get('state')} on this seat"
     state = str(row.get("state") or "")
     if state not in LEDGER_ENDED:
         return None
-    st = d._daemon_state(job_id) if jd.is_dir() else {}
     resumed = state == "failed" and int(st.get("resumes") or 0) > 0 and st.get("finished_at") is None
     if resumed and st.get("state") != STATE:
         return None
     return f"its ledger row is {state}"
+
+
+def set_aside_queue_copy(d: Any, job_id: str, why: str) -> bool:
+    """An ended job leaves nothing in the queue: the copy the firm's workspace's take keeps there
+    (``workspace_take.take``) is set aside. Every way a taken job ends calls this. True when one was."""
+    queued = Path(d.queue) / f"{job_id}.json"
+    if not queued.is_file():
+        return False
+    set_aside(d, queued, job_id, why)
+    return True
 
 
 def set_aside(d: Any, env_path: Path, job_id: str, why: str) -> None:
@@ -389,6 +423,7 @@ __all__ = [
     "reason_of",
     "request",
     "set_aside",
+    "set_aside_queue_copy",
     "stale_envelope",
     "stop_queued",
     "take_unclaimed",

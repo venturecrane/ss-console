@@ -42,6 +42,8 @@ import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import ModuleType
+
+from . import job_measures
 from typing import Any, ClassVar
 
 _IDENT = re.compile(r"^[a-z_]+$")
@@ -130,6 +132,7 @@ class LaneLedger:
         conn = self._connect()
         try:
             self._create(conn)
+            job_measures.ensure(conn, self.JOBS)  # every job's measurements and limits (job_measures.py)
             conn.commit()
         finally:
             conn.close()
@@ -152,7 +155,11 @@ class LaneLedger:
 
     # -- the queue file ----------------------------------------------------
     def _write_queue(self, job_id: str, record: dict[str, Any]) -> None:
-        """The runner's job file, written whole or not at all (tmp, then rename)."""
+        """The runner's job file, written whole or not at all (tmp, then rename).
+        Under the seat's ``limits.mode: proceed`` the file says so, and the runner on
+        either route reads that, not the setting again (job_measures.py)."""
+        if job_measures.lifted():
+            record = {**record, **job_measures.STAMP}
         self.queue_dir.mkdir(parents=True, exist_ok=True)
         tmp = self.queue_dir / f".{job_id}.json.tmp"
         tmp.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")

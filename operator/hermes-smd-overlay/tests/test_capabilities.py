@@ -60,9 +60,7 @@ def test_the_registry_agrees_with_the_runner_lane_skills() -> None:
         "demand": "demand_lane.py",
         "drafting": "drafting_lane.py",
         "litigation": "litigation_lane.py",
-        "casefile": "casefile_lane.py",
         "negotiation": "negotiation_lane.py",
-        "note": "note_lane.py",
         "records": "records_lane.py",
     }
     for lane, name in modules.items():
@@ -75,7 +73,9 @@ def test_the_registry_agrees_with_the_runner_lane_skills() -> None:
             and isinstance(node.value, ast.Constant)
         )
         assert cap.JOB_LANES[lane] == skill, lane
-    assert set(cap.JOB_LANES) == {"medchron", *modules}
+    # The note keeps its skill entry (who a new-message note may reach) and its job kind (note_send binds
+    # note_job); its daemon lane is removed (2026-12-12), so no runner module carries its SKILL.
+    assert set(cap.JOB_LANES) == {"medchron", "note", *modules}
 
 
 def test_every_lane_skill_is_a_shipped_skill() -> None:

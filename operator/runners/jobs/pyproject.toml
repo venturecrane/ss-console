@@ -54,3 +54,5 @@ packages = ["jobs"]
 # helpers module resolves from tests/.
 pythonpath = ["tests"]
 testpaths = ["tests"]
+markers = [
+]

@@ -137,9 +137,9 @@ def test_a_queue_file_is_gone_only_when_the_seat_says_so(tmp_path: Path, monkeyp
     transient code, not ``not_queued``."""
     absent, _ = _real(monkeypatch, tmp_path, [(0, b"@@SEAT@@NONE\n")])
     assert absent("envelope", {"job": JOB}) == {"ok": False, "error": "not_queued"}
-    dropped, ran = _real(monkeypatch, tmp_path, [(255, b""), (255, b""), (255, b"")])
+    dropped, ran = _real(monkeypatch, tmp_path, [(255, b"")] * (1 + len(seat_calls.RESTART_PAUSES)))
     got = dropped("envelope", {"job": JOB})
-    assert got["error"].startswith("seat_unreachable") and len(ran) == 3
+    assert got["error"].startswith("seat_unreachable") and len(ran) == 1 + len(seat_calls.RESTART_PAUSES)  # a restart
 
 
 class _AskLost(FakeSeat):
@@ -157,7 +157,7 @@ class _AskLost(FakeSeat):
 
 def test_a_question_whose_answer_was_lost_is_confirmed_again_not_left_to_smd(tmp_path: Path) -> None:
     """Fix 3."""
-    seat = _AskLost(examples=0, ref=REF)
+    seat = _AskLost(examples=0, base=0, ref=REF)
     assert _run(tmp_path, seat, "ok") == "asked_firm:example_needed"
     assert seat.ops[-3:] == ["ask:dry", "ask:confirm", "ask:confirm"]
 

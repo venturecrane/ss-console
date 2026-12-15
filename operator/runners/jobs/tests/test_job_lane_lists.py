@@ -37,4 +37,6 @@ def test_the_daemon_starts_a_module_for_every_declared_lane() -> None:
         for cls in vars(lanes._module(name)).values()
         if isinstance(cls, type) and cls.__module__ == lanes._module(name).__name__ and "LANE" in cls.__dict__
     }
-    assert named == set(jl.JOB_LANES)
+    # An SMD note keeps its job kind (the broker's note_send binds note_job) but has no daemon lane since
+    # 2026-12-12: the broker records and sends it itself.
+    assert named == set(jl.JOB_LANES) - {"note"}

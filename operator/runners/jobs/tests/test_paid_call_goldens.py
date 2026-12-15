@@ -334,20 +334,6 @@ def _drafting(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     t.test_a_mediation_brief_runs_pull_to_read_back(tmp, inspect.unwrap(t.pricing)(tmp))
 
 
-def _demand(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_demand as t
-
-    inspect.unwrap(t._checker)(mp)
-    t.test_a_demand_runs_pull_to_read_back_and_files_both_deliverables(tmp, inspect.unwrap(t.pricing)(tmp))
-
-
-def _demand_estimate_hold(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_demand as t
-
-    inspect.unwrap(t._checker)(mp)
-    t.test_the_estimate_holds_before_anything_is_paid(tmp, inspect.unwrap(t.pricing)(tmp))
-
-
 def _litigation(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     import test_litigation_run as t
 
@@ -362,97 +348,39 @@ def _litigation_cap(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     t.test_the_cap_stops_the_run_inside_a_read(tmp)
 
 
-def _casefile(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_casefile_run as t
-
-    t.test_full_job_delivers_and_proposes_only_what_passes(
-        inspect.unwrap(t.env)(tmp, mp, rq.getfixturevalue("pricing_path"))
-    )
-
-
 def _negotiation(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     import test_negotiation_proof as t
 
     t.test_a_clean_offer_is_written_reviewed_and_proven(tmp, mp)
 
 
-def _records_with(test: str) -> Callable[[Path, pytest.MonkeyPatch, Any], list[Any]]:
-    def case(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> list[Any]:
-        import test_records_run as t
-
-        model = t.FakeFinderModel()
-        env = inspect.unwrap(t.env)(tmp, mp, model)
-        getattr(t, test)(tmp, env, model)
-        return list(model.bodies)
-
-    return case
-
-
-def _medchron(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_decisions_driver as t
-
-    t.test_the_whole_dag_runs_in_process_without_the_frozen_pipeline(
-        tmp,
-        rq.getfixturevalue("data_root"),
-        rq.getfixturevalue("firm_config_path"),
-        rq.getfixturevalue("pricing_path"),
-        mp,
-    )
-
-
-def _medchron_update(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_update_e2e as t
-
-    data_root = rq.getfixturevalue("data_root")
-    scene = inspect.unwrap(t.scene)(tmp, data_root)
-    t.test_an_update_files_one_complete_document_into_the_delivered_folder(
-        scene, data_root, rq.getfixturevalue("firm_config_path"), rq.getfixturevalue("pricing_path"), mp, tmp
-    )
-
-
 def _run_classes() -> dict[str, list[type]]:
-    from jobs.casefile.run import CasefileRun
-    from jobs.demand.run import DemandRun
     from jobs.drafting.run import DraftingRun
     from jobs.litigation.run import LitigationRun
-    from jobs.medchron.driver import Driver
     from jobs.negotiation.run import NegotiationRun
-    from jobs.records.run import RecordsRun
 
     return {
-        "casefile": [CasefileRun],
-        "demand": [DemandRun],
         "drafting": [DraftingRun],
         "litigation": [LitigationRun],
-        "medchron": [Driver],
         "negotiation": [NegotiationRun],
-        "records": [RecordsRun],
     }
 
 
 #: case -> (lane, the case, whether its events are compared in order)
 CASES: dict[str, tuple[str, Callable[..., Any], bool]] = {
-    "casefile": ("casefile", _casefile, False),
-    "demand": ("demand", _demand, False),
-    "demand_estimate_hold": ("demand", _demand_estimate_hold, True),
     "drafting": ("drafting", _drafting, False),
     "litigation": ("litigation", _litigation, False),
     "litigation_cap": ("litigation", _litigation_cap, False),
-    "medchron": ("medchron", _medchron, False),
-    "medchron_update": ("medchron", _medchron_update, False),
     "negotiation": ("negotiation", _negotiation, True),
-    "records": ("records", _records_with("test_a_whole_request_delivers_both_records_with_code_written_facts"), False),
-    "records_cap": ("records", _records_with("test_a_cap_reached_mid_read_holds_with_a_words_only_reply"), False),
 }
 
 
 def record_case(case: str, tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> list[dict[str, Any]]:
     lane, fn, ordered = CASES[case]
-    from jobs.demand.run import DemandRun
     from jobs.drafting.run import DraftingRun
 
     tape = Tape(tmp)
-    for run_class in (DemandRun, DraftingRun):
+    for run_class in (DraftingRun,):
         mp.setitem(run_class.__init__.__kwdefaults__, "today", lambda: FIXED_TODAY)
     install(mp, tape, _run_classes()[lane])
     finder = fn(tmp, mp, rq)
@@ -593,15 +521,17 @@ def test_the_fixture_pdfs_are_the_same_size_on_every_call() -> None:
 
 
 # ---- the instrument can fail ------------------------------------------------------
-def test_a_planted_effort_change_fails_the_chronology_case(
+def test_a_planted_effort_change_fails_the_drafting_case(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: Any
 ) -> None:
-    """FALSIFIER: the audit loop's default effort removed (``llm.EFFORT_DEFAULTS``),
-    and the update's recorded requests no longer match their golden (the full
-    chronology no longer runs that loop; the update lane does)."""
-    monkeypatch.setattr(llm, "EFFORT_DEFAULTS", {})
-    got = record_case("medchron_update", tmp_path, monkeypatch, request)
-    bad = gk.compare_jsonl(DIR / "medchron_update.jsonl", got)
+    """FALSIFIER: the drafting audit's effort changed (``drafting/compose.AUDIT_EFFORT``), and the
+    recorded requests no longer match their golden. (The chronology update case was the vehicle until
+    the seat's chronology run was removed, 2026-12-12.)"""
+    from jobs.drafting import compose
+
+    monkeypatch.setattr(compose, "AUDIT_EFFORT", "low")
+    got = record_case("drafting", tmp_path, monkeypatch, request)
+    bad = gk.compare_jsonl(DIR / "drafting.jsonl", got)
     assert bad and any(p.endswith(".effort") for p in bad), bad
 
 

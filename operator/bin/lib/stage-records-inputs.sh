@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # stage-records-inputs.sh: the matter records lane's firm-inputs staging block
 # (ADR 0102 amendment 4), sourced by provision-customer.sh in the same shell
-# right after the case file block (it reads SLUG, REPO_ROOT, the R2_* operator
+# right after the litigation block (it reads SLUG, REPO_ROOT, the R2_* operator
 # env, SS_ENGAGEMENTS_DIR, and calls die / log / assert_lane_not_on_main from
-# there). Its own file for the reason the case file one is: the provisioner
+# there). Its own file for the reason the litigation one is: the provisioner
 # sits at its shell size ratchet.
 # shellcheck shell=bash
 

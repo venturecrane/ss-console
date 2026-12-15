@@ -27,6 +27,8 @@ TRANSITIONS: frozenset[tuple[str, str, str]] = frozenset(
         ("running", "queued", "paused_for_release"),
         # A work run that did no work (usage limit, no time left): back to the queue, not an attempt.
         ("running", "queued", "step_deferred"),
+        # The second agent sent a step that asked for help back to run again with its note (core/second.py).
+        ("running", "queued", "second_cleared"),
         ("running", "waiting_client", "question_asked"),
         ("running", "waiting_approval", "approval_requested"),
         # A helper's handed-back act that still needs a person's check is held like any other.

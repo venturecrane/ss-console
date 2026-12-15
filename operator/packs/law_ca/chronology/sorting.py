@@ -21,7 +21,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import common, pages
+from packs.law_ca.chronology import common, direct, pages
 from workrunner.api import Ask, Ctx, Done, NeedHelp, Outcome, Retry
 
 READ = ("medical_record", "medical_bill")
@@ -99,8 +99,12 @@ def inventory_step(ctx: Ctx) -> Outcome:
         unread = pages.not_read(folder)
         todo = pages.to_read(files, covered)
         words = _words(folder, covered)
+        left = pages.unaccounted(folder, files, pages.words(folder))
     except (ValueError, OSError) as exc:  # RecordsError is a ValueError, as is a covered record not JSON
         return NeedHelp("records_unreadable", tried=str(exc)[:300])
+    if left:  # a pulled file in no list: held before anything is paid or filed, never left out unseen
+        ctx.save({"unaccounted": left})  # which files, for whoever helps the held job
+        return NeedHelp(pages.UNACCOUNTED, tried=f"{len(left)} files laid out are in no list code reads")
     named = [u["file"] for u in unread if pages.named_in(str(ctx.inputs()["ask"]), u["file"])]
     if named:
         held = _named_unread(ctx, named)
@@ -111,7 +115,8 @@ def inventory_step(ctx: Ctx) -> Outcome:
     shown = todo + words
     groups = [_keep_group(ctx, folder, n, shown[i : i + GROUP]) for n, i in enumerate(range(0, len(shown), GROUP))]
     groups = [g for g in groups if g["files"]]  # a group with no file shown asks the sorter nothing
-    done = {"briefs": common.BRIEFS, "inventory": listed(files), "todo": listed(todo), "groups": groups}
+    done = {"briefs": common.BRIEFS, "method": common.VISIT_FACTS, "inventory": listed(files), "todo": listed(todo)}
+    done["groups"] = groups
     plain = [{k: w[k] for k in ("file", "file_id")} for w in words]
     return Done({**done, "not_read": unread, "words": plain, "duplicates": pages.duplicates(folder)})
 
@@ -152,13 +157,21 @@ def sort_step(ctx: Ctx) -> Outcome:
     brief = common.brief("sort", listed_files["briefs"])
     sorted_files: dict[str, dict[str, str]] = {}
     spent = 0
+    route = direct.route(ctx)
+    calls = route["plan"]  # before planning: the route a new job is planned on
+    groups = [[common.ref(g["input"], "files.json"), *(common.ref(i) for i in g["images"])]
+              for g in listed_files["groups"]]  # fmt: skip
+    # The firm's half-price batch, when it batches the sort: every group at once, each replayed below.
+    if calls and "sort" in route["batch"]:
+        direct.prefetch(ctx, [(f"sort:{n}", direct.request(ctx, f"sort:{n}", brief, reads, "sort.json"))
+                              for n, reads in enumerate(groups)], set(route["batch"]))  # fmt: skip
     for n, group in enumerate(listed_files["groups"]):
         if ctx.should_pause():
             return Retry()
-        reads = [common.ref(group["input"], "files.json"), *(common.ref(i) for i in group["images"])]
-        reply = ctx.work(
-            f"sort:{n}", brief, reads=reads, timeout_s=common.SORT_TIMEOUT_S, max_cost_micros=common.SORT_CEILING_MICROS
-        )
+        reads = groups[n]
+        # Before planning, so on the route the workspace offers now (direct.py): one call, or a session.
+        reply = direct.work(ctx, f"sort:{n}", brief, reads=reads, answer="sort.json", direct=calls,
+                            timeout_s=common.SORT_TIMEOUT_S, max_cost_micros=common.SORT_CEILING_MICROS)  # fmt: skip
         spent += common.usage(reply)
         sorted_files.update(_judged(common.json_out(ctx, reply, "sort.json"), group["files"]))
     return Done({"sorted": sorted_files, "usage_micros": spent})
@@ -172,6 +185,12 @@ def word_notes(words: list[dict[str, Any]], sorted_files: dict[str, dict[str, st
         reason = "medical" if said["kind"] in READ else said["reason"]
         out.append({"file": w["file"], "file_id": w["file_id"], "reason": reason})
     return out
+
+
+def bills(read: list[dict[str, Any]], sorted_files: dict[str, dict[str, str]]) -> list[str]:
+    """The files read that the sorter called a medical bill: read only for their billed lines (the records run),
+    never cut into visits, so no account or insurance line of a bill reaches the chronology or its notes."""
+    return [f["file"] for f in read if sorted_files.get(f["file"], {}).get("kind") == "medical_bill"]
 
 
 def split(todo: list[dict[str, Any]], sorted_files: dict[str, dict[str, str]]) -> tuple[list[Any], list[Any]]:

@@ -1,0 +1,1481 @@
+{
+  "your-calls-in-plain-words": [
+    {
+      "date": "2026-03-30",
+      "memory": "feedback_eos_no_confirm",
+      "said_again": true
+    },
+    {
+      "date": "2026-04-24",
+      "memory": "feedback_incomplete_work",
+      "said_again": false
+    },
+    {
+      "date": "2026-04-24",
+      "memory": "feedback_clickable_paths_and_discoverability",
+      "said_again": false
+    },
+    {
+      "date": "2026-04-25",
+      "memory": "feedback_no_ape_time_estimates",
+      "said_again": false
+    },
+    {
+      "date": "2026-06-01",
+      "memory": "feedback_comprehensive_means_everything",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-06",
+      "memory": "feedback_10_dollar_reload_is_a_safeguard",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-13",
+      "memory": "feedback_address_as_captain",
+      "said_again": false
+    },
+    {
+      "date": "2026-07-15",
+      "memory": "feedback_fix_means_execute_now",
+      "said_again": false
+    },
+    {
+      "date": "2026-07-24",
+      "memory": "feedback_never_suggest_ending_session",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-25",
+      "memory": "feedback_stop_when_mission_done",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-01",
+      "memory": "feedback_risk_posture_is_the_captains_call",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-02",
+      "memory": "feedback_no_false_guardrails_on_captain_actions",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-10",
+      "memory": "feedback_contract_and_exposure_are_captains_lane_stop_asking",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-12",
+      "memory": "feedback_dont_default_defer_authorable_copy",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-21",
+      "memory": "feedback_worth_fixing_or_kill_it_dont_file",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-21",
+      "memory": "feedback_discuss_means_discuss_not_gate_on_prerequisites",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-21",
+      "memory": "feedback_scope_drift_checkpoint",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-21",
+      "memory": "feedback_no_personal_remarks_to_captain",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-21",
+      "memory": "feedback_plain_language_to_captain",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-26",
+      "memory": "feedback_the_checker_can_outgrow_the_thing_it_checks",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-27",
+      "memory": "feedback_a_peer_cannot_open_a_spend_gate",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-31",
+      "memory": "feedback_do_the_work_dont_file_an_issue",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-10",
+      "memory": "feedback_report_facts_never_assign_work_to_the_captain",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-14",
+      "memory": "feedback_answer_the_question_dont_build_a_substitute",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-17",
+      "memory": "feedback_determine_it_dont_send_him_to_look",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-17",
+      "memory": "feedback_waiting_on_a_third_party_is_not_an_open_item",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-17",
+      "memory": "feedback_map_means_map_answer_the_alignment_question",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-18",
+      "memory": "feedback_captain_reads_in_the_terminal_not_the_admin_console",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-21",
+      "memory": "feedback_one_line_answer_first",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-22",
+      "memory": "feedback_draft_means_create_the_draft_not_prose_in_chat",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-24",
+      "memory": "feedback_reprovision_needs_engagements_main_dont_hand_captain_commands",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-25",
+      "memory": "feedback_no_phases_build_the_whole_thing",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-26",
+      "memory": "feedback_this_is_the_next_reprovision",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-28",
+      "memory": "feedback_stop_proving_a_fail_safe_safeguard",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-06",
+      "memory": "feedback_say_what_it_takes_not_what_cant_happen",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-08",
+      "memory": "feedback_client_data_decisions_are_ours_not_the_captains",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-08",
+      "memory": "feedback_never_call_a_cost_small_against_the_fee",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-09",
+      "memory": "feedback_build_architecture_is_the_agents_call",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-13",
+      "memory": "feedback_a_draft_is_handed_over_only_when_sendable",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-14",
+      "memory": "feedback_merge_your_own_prs",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-14",
+      "memory": "feedback_latest_message_means_gmail",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-23",
+      "memory": "feedback_named_priority_gates_every_action",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-23",
+      "memory": "feedback_times_to_captain_in_mst",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-24",
+      "memory": "feedback_check_deliverable_against_the_request_line_by_line",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-29",
+      "memory": "feedback_a_plan_question_is_not_a_go",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-29",
+      "memory": "feedback_fixing_a_defective_deliverable_is_never_a_question",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-30",
+      "memory": "feedback_seat_holds_are_the_captains_not_relayed_hearsay",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-30",
+      "memory": "feedback_what_the_client_is_told_is_the_captains_call",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-30",
+      "memory": "feedback_build_scope_must_match_the_quote_basis",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-02",
+      "memory": "feedback_do_it_all_in_session_no_week_framing",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-02",
+      "memory": "feedback_never_raise_a_spend_cap_without_asking",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-02",
+      "memory": "feedback_work_through_until_finished",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-02",
+      "memory": "feedback_captain_cannot_see_artifacts_gates_must_be_prose",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-03",
+      "memory": "feedback_never_offer_a_degraded_product_as_an_option",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-04",
+      "memory": "feedback_captain_does_not_review_client_drafts",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-05",
+      "memory": "feedback_no_new_keys_reuse_what_infisical_holds",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-06",
+      "memory": "feedback_do_the_homework_before_asking_what_the_product_means",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-06",
+      "memory": "feedback_never_hand_the_captain_a_workspace_command",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-09",
+      "memory": "feedback_sessions_end_at_ready_not_at_a_real_request",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-10",
+      "memory": "feedback_the_captain_judges_nothing_technical_bring_a_verdict",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-11",
+      "memory": "feedback_a_client_format_request_scopes_to_whose_request",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-17",
+      "memory": "feedback_decide_the_right_thing_dont_hand_him_quality_calls",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-17",
+      "memory": "feedback_release_mechanics_are_the_agents_call",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-17",
+      "memory": "feedback_review_a_client_request_means_say_what_to_do",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-18",
+      "memory": "feedback_say_at_approval_when_the_plan_is_narrower_than_the_mission",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-19",
+      "memory": "feedback_no_if_it_passes_hedging_report_the_work_to_get_it_passed",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-20",
+      "memory": "feedback_close_finished_workspace_sessions_without_asking",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-20",
+      "memory": "feedback_seat_bookkeeping_writes_are_the_agents_call",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-20",
+      "memory": "feedback_a_plan_must_satisfy_the_clients_actual_requests_first",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-20",
+      "memory": "feedback_no_time_or_cost_answer_without_the_jobs_own_numbers",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-21",
+      "memory": "feedback_ready_client_deliverables_ship_without_asking",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-21",
+      "memory": "feedback_product_claims_are_capability_not_build_state",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-21",
+      "memory": "feedback_say_the_ap_operator_never_her_operator",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-22",
+      "memory": "feedback_the_only_correct_path_is_not_a_question",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-22",
+      "memory": "feedback_answer_the_question_asked_first_time_with_a_clock_time",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-24",
+      "memory": "feedback_never_ask_the_captain_to_approve_text_he_cannot_judge",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-24",
+      "memory": "feedback_a_feature_is_the_operator_can_produce_x",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-25",
+      "memory": "feedback_usage_limit_is_a_hard_stop",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-26",
+      "memory": "feedback_captain_on_phone_remote_control",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-01",
+      "memory": "feedback_plan_approvals_are_rubber_stamps",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-02",
+      "memory": "feedback_agree_the_build_with_the_captain_before_building",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-02",
+      "memory": "feedback_ask_before_any_model_spend_even_inside_a_plan",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-02",
+      "memory": "feedback_never_estimate_effort",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-02",
+      "memory": "feedback_speak_in_product_features_17_deliverables_and_components",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_firm_mailbox_reads_need_no_ask",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_mission_runs_to_completion_no_handoff_while_work_remains",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_say_component_never_part",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-05",
+      "memory": "feedback_small_test_spend_inside_an_approved_budget_needs_no_ask",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-05",
+      "memory": "feedback_whose_call_it_is",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-05",
+      "memory": "feedback_report_only_what_went_live",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-08",
+      "memory": "feedback_i_am_the_somebody",
+      "said_again": true
+    }
+  ],
+  "know-before-you-speak-or-act": [
+    {
+      "date": "2026-04-24",
+      "memory": "feedback_self_review_bias",
+      "said_again": false
+    },
+    {
+      "date": "2026-04-27",
+      "memory": "feedback_check_provider_docs_first",
+      "said_again": false
+    },
+    {
+      "date": "2026-05-31",
+      "memory": "feedback_interview_customer_before_onboarding",
+      "said_again": false
+    },
+    {
+      "date": "2026-05-31",
+      "memory": "feedback_run_code_not_linecounts_for_review_claims",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-07",
+      "memory": "feedback_verify_mcp_runtime_tool_names_on_seat",
+      "said_again": false
+    },
+    {
+      "date": "2026-07-08",
+      "memory": "feedback_stale_projection_removed_but_persists",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-15",
+      "memory": "feedback_pull_before_branching_off_stale_main",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-21",
+      "memory": "feedback_inspect_artifact_before_asserting_vendor_behavior",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-25",
+      "memory": "feedback_inventory_secrets_never_probe_names",
+      "said_again": false
+    },
+    {
+      "date": "2026-07-30",
+      "memory": "feedback_name_which_implementation",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-31",
+      "memory": "feedback_read_the_named_source_before_asserting_absence",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-31",
+      "memory": "feedback_primary_checkout_stale_index_silent_wrong_image",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-01",
+      "memory": "feedback_probe_before_proposing_a_task",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-02",
+      "memory": "feedback_check_must_be_able_to_fail",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-10",
+      "memory": "feedback_manufactured_open_questions",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-10",
+      "memory": "feedback_root_reachable_is_not_reachable",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-11",
+      "memory": "feedback_exemption_can_make_a_control_unable_to_fire",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-11",
+      "memory": "feedback_snapshot_stated_as_live_status",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-12",
+      "memory": "feedback_build_the_falsifier_into_the_instrument",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-12",
+      "memory": "feedback_instrument_cannot_observe_its_layer",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-13",
+      "memory": "feedback_assert_which_gate_fired",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-13",
+      "memory": "feedback_never_head_a_completeness_search",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-13",
+      "memory": "feedback_outcome_sent_means_accepted_not_delivered",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-14",
+      "memory": "feedback_check_what_superseded_a_document",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-18",
+      "memory": "feedback_config_gates_must_parse_not_grep",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-19",
+      "memory": "feedback_fill_rate_counts_zero_as_filled",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-19",
+      "memory": "feedback_probe_the_right_layer_before_calling_a_blocker",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-19",
+      "memory": "feedback_sibling_repo_checkout_is_a_stale_branch",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-20",
+      "memory": "feedback_sampled_absence_is_not_evidence",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-20",
+      "memory": "feedback_vendor_shapes_are_probed_never_assumed",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-20",
+      "memory": "feedback_verify_a_critics_premise_before_adopting_its_requirement",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-21",
+      "memory": "feedback_a_sentinel_the_agent_can_read_is_not_a_sentinel",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-21",
+      "memory": "feedback_an_instruction_to_the_model_is_not_a_control",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-21",
+      "memory": "feedback_parser_tests_must_use_the_runtime_prompt_shape",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-23",
+      "memory": "feedback_a_check_that_can_fail_can_still_answer_the_wrong_question",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-25",
+      "memory": "feedback_a_billing_label_is_not_a_provider",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-25",
+      "memory": "feedback_a_citation_is_not_coverage",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-25",
+      "memory": "feedback_the_session_board_does_not_expire_rows",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-26",
+      "memory": "feedback_receipts_total_ledgers_attribute",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-27",
+      "memory": "feedback_an_empty_comparison_set_makes_every_row_look_new",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-27",
+      "memory": "feedback_weigh_options_by_reading_the_content_not_counting_it",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-28",
+      "memory": "feedback_a_peers_working_file_is_not_its_decision",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-28",
+      "memory": "feedback_a_finished_run_and_a_dead_one_look_identical",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-28",
+      "memory": "feedback_a_missing_section_is_invisible_to_every_gate",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-28",
+      "memory": "feedback_a_probe_answers_the_question_its_key_encodes",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-28",
+      "memory": "feedback_a_twin_that_will_not_open_is_not_a_twin",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-28",
+      "memory": "feedback_file_size_cannot_tell_encoding_from_content",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-28",
+      "memory": "feedback_probe_the_row_schema_not_just_the_container",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-28",
+      "memory": "feedback_verify_the_artifact_not_the_stage_that_produced_it",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-31",
+      "memory": "feedback_an_inherited_finding_about_code_is_a_claim_not_evidence",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-01",
+      "memory": "feedback_client_status_is_built_from_systems_not_from_our_own_sent_mail",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-01",
+      "memory": "feedback_a_parity_gate_built_on_a_fixed_sample_cannot_see_its_field_change",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-01",
+      "memory": "feedback_an_alert_label_can_assert_a_cause_the_condition_never_measured",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-02",
+      "memory": "feedback_law12_family_index",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-08",
+      "memory": "feedback_a_completeness_check_that_counts_what_exists_cannot_see_what_is_missing",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-16",
+      "memory": "feedback_define_the_product_before_the_clause",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-18",
+      "memory": "feedback_a_guard_scoped_to_one_directory_reports_green",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-22",
+      "memory": "feedback_a_self_consistent_fixture_cannot_disagree_with_itself",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-23",
+      "memory": "feedback_check_documents_before_reporting_a_date_or_status",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-24",
+      "memory": "feedback_the_correspondence_archive_is_not_the_mailbox",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-25",
+      "memory": "feedback_absence_in_one_place_is_not_absence",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-28",
+      "memory": "feedback_reread_the_ask_before_building_a_problem_from_recon",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-28",
+      "memory": "feedback_a_file_name_is_not_proof_a_task_is_done",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-29",
+      "memory": "feedback_a_failed_read_must_never_look_like_an_empty_result",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-08",
+      "memory": "feedback_check_the_register_quote_before_advising_scope",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-24",
+      "memory": "feedback_verify_claimed_fixes_on_main_and_soak_new_tests",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-04",
+      "memory": "feedback_my_misread_is_not_a_tool_defect",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-07",
+      "memory": "feedback_tests_stub_the_real_objects_shape",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-09",
+      "memory": "feedback_a_client_feature_starts_from_what_the_client_was_told",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-20",
+      "memory": "feedback_missing_data_is_in_the_session_notes_gather_before_saying_missing",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_the_document_library_is_the_product",
+      "said_again": false
+    }
+  ],
+  "general-solution-in-code": [
+    {
+      "date": "2026-07-14",
+      "memory": "feedback_no_premature_features_rip_unused",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-04",
+      "memory": "feedback_enumerate_the_causes_before_designing_a_remedy",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-08",
+      "memory": "feedback_a_new_stage_inherits_the_pipelines_old_defects_unless_it_copies_the_fix",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-14",
+      "memory": "feedback_real_file_run_before_fixing_from_a_review_list",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-28",
+      "memory": "feedback_fix_the_stop_class_not_the_phrase",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-03",
+      "memory": "feedback_a_paid_or_multistep_request_is_a_queued_job",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-04",
+      "memory": "feedback_logic_in_code_prove_on_staging_never_first_on_the_client_seat",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-06",
+      "memory": "feedback_every_manual_fix_becomes_code",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-18",
+      "memory": "feedback_ship_only_what_a_real_job_exercises",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-18",
+      "memory": "feedback_process_changes_rest_on_30_days_and_a_blind_test",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-19",
+      "memory": "feedback_after_a_real_run_trace_every_defect_to_its_birth_before_any_patch",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-22",
+      "memory": "feedback_solve_for_the_job_from_all_history_not_the_last_two",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-23",
+      "memory": "feedback_clients_speak_naturally_operator_interprets",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-24",
+      "memory": "feedback_design_fixes_by_failure_class_not_per_incident",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-25",
+      "memory": "feedback_build_the_firms_document_catalog_from_its_own_finals",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_a_redo_is_the_same_document_not_a_new_job",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_fix_duplicates_where_they_are_made",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-09",
+      "memory": "feedback_live_feedback_becomes_components_not_patches",
+      "said_again": true
+    }
+  ],
+  "proven-then-done": [
+    {
+      "date": "2026-05-31",
+      "memory": "feedback_no_walls_on_client_delivery",
+      "said_again": true
+    },
+    {
+      "date": "2026-07-07",
+      "memory": "feedback_merged_overlay_fix_is_not_deployed",
+      "said_again": false
+    },
+    {
+      "date": "2026-07-14",
+      "memory": "feedback_stop_on_missing_wiring_dont_build_inert_chrome",
+      "said_again": false
+    },
+    {
+      "date": "2026-07-25",
+      "memory": "feedback_built_not_wired_into_behavior",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-02",
+      "memory": "feedback_client_ready_means_rehearsal_proven",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-13",
+      "memory": "feedback_authored_is_not_delivered_per_channel",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-13",
+      "memory": "feedback_no_synthetic_driver_can_prove_a_send",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-18",
+      "memory": "feedback_wired_critique_before_building",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-25",
+      "memory": "feedback_a_path_derived_from_repo_layout_breaks_on_the_seat",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-25",
+      "memory": "feedback_a_skill_template_with_no_conformance_gate_is_a_suggestion",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-26",
+      "memory": "feedback_a_one_shot_cron_job_cannot_prove_a_send",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-03",
+      "memory": "feedback_npm_run_verify_does_not_run_substrate_or_control_probes",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-28",
+      "memory": "feedback_premise_scan_before_paid_drafting",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-29",
+      "memory": "feedback_prove_it_now_dont_wait_for_the_schedule",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-06",
+      "memory": "feedback_spend_caps_are_runaway_guards_not_delivery_stops",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-13",
+      "memory": "feedback_diff_coverage_before_rerunning_a_chronology",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-13",
+      "memory": "feedback_independent_review_before_any_drafting_delivery",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-24",
+      "memory": "feedback_no_moving_forward_until_we_know",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-26",
+      "memory": "feedback_reuse_paid_work_quality_economically",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-27",
+      "memory": "feedback_replay_the_model_before_the_captain_tests",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-30",
+      "memory": "feedback_delivered_means_the_ops_workspace_stops",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-02",
+      "memory": "feedback_a_seat_change_ships_in_three_artifacts",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-02",
+      "memory": "feedback_dry_run_on_the_real_inputs_before_release",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-04",
+      "memory": "feedback_dont_block_the_client_notice_on_a_proof_only_the_client_can_run",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-05",
+      "memory": "feedback_answer_key_from_real_inputs_before_any_build",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-05",
+      "memory": "feedback_no_shadow_or_paid_runs_without_his_yes_first",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-06",
+      "memory": "feedback_build_briefs_require_cis_own_jobs_run_locally",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-07",
+      "memory": "feedback_reprove_whole_path_after_a_midrun_defect",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-09",
+      "memory": "feedback_no_separate_proof_runs_first_real_request_is_the_proof",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-10",
+      "memory": "feedback_a_paid_redo_must_prove_every_number_keyed_cache",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-13",
+      "memory": "feedback_run_the_whole_suite_locally_before_ci",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-19",
+      "memory": "feedback_job_designs_are_timed_at_real_sizes_before_approval",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-26",
+      "memory": "feedback_spend_on_requests_not_testing",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-02",
+      "memory": "feedback_done_is_built_to_best_knowledge_no_untested_hedge",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-02",
+      "memory": "feedback_done_means_wired_index",
+      "said_again": false
+    }
+  ],
+  "client-sees-only-what-is-sourced": [
+    {
+      "date": "2026-04-14",
+      "memory": "feedback_no_fabricated_client_content",
+      "said_again": false
+    },
+    {
+      "date": "2026-06-30",
+      "memory": "feedback_captain_sends_agent_drafts",
+      "said_again": false
+    },
+    {
+      "date": "2026-07-07",
+      "memory": "feedback_draft_only_is_not_the_ceiling",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-26",
+      "memory": "feedback_scott_voice_no_throat_clearing",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-08",
+      "memory": "feedback_clients_get_what_they_ask_for_an_attorney_reviews",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-09",
+      "memory": "feedback_never_ask_the_firm_to_send_us_records",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-23",
+      "memory": "feedback_email_signoff_thanks_scott",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-23",
+      "memory": "feedback_the_clients_latest_ask_supersedes_their_earlier_posture",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-25",
+      "memory": "feedback_operator_alerts_act_like_a_great_paralegal",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-29",
+      "memory": "feedback_nothing_turns_on_for_ap_without_an_explicit_ask",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-06",
+      "memory": "feedback_the_captain_has_no_access_but_me",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-06",
+      "memory": "feedback_the_client_gets_it_done_through_the_operator",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-08",
+      "memory": "feedback_scott_email_voice_concise",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-23",
+      "memory": "feedback_help_the_client_dont_audit_the_ask",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-25",
+      "memory": "feedback_operator_finishes_the_chronology_end_to_end",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-26",
+      "memory": "feedback_client_emails_say_we_never_scott_did_the_work",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-26",
+      "memory": "feedback_answer_the_clients_question_first",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-29",
+      "memory": "feedback_help_the_client_think_not_audit_the_product",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-30",
+      "memory": "feedback_get_it_done_never_overrides_the_clients_yes",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-02",
+      "memory": "feedback_present_our_best_work_dont_survey_the_client",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-02",
+      "memory": "feedback_prove_the_operator_does_it_not_a_hand_workaround",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-05",
+      "memory": "feedback_operator_tells_the_client_not_the_captain",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-06",
+      "memory": "feedback_firm_not_told_when_a_job_stops",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-13",
+      "memory": "feedback_attorneys_judge_the_next_output_not_a_notice",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-20",
+      "memory": "feedback_operator_never_says_it_passed_something_to_smd",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-21",
+      "memory": "feedback_chris_reads_silence_as_working_no_extra_confirmations",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-21",
+      "memory": "feedback_deliver_each_request_in_its_own_thread_when_ready",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-21",
+      "memory": "feedback_never_send_a_client_to_another_vendor",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-23",
+      "memory": "feedback_no_client_loops_one_message_no_questions",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-23",
+      "memory": "feedback_the_operator_delivers_start_to_finish_workspace_is_a_stopgap",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-24",
+      "memory": "feedback_chronologies_must_finish_without_the_captain",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-24",
+      "memory": "feedback_corrections_fast_one_message",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-24",
+      "memory": "feedback_smd_help_to_the_firm_comes_from_the_operator",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_every_document_in_the_firms_own_format_and_voice",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_new_document_kinds_get_built_by_default",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_rule_acks_one_plain_got_it",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-04",
+      "memory": "feedback_finish_components_before_new_deliverables",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-04",
+      "memory": "feedback_the_objective_is_no_person_in_the_loop",
+      "said_again": false
+    }
+  ],
+  "safe-tool-one-owner": [
+    {
+      "date": "2026-04-27",
+      "memory": "feedback_pbpaste_for_secrets",
+      "said_again": false
+    },
+    {
+      "date": "2026-05-26",
+      "memory": "feedback_infisical_secrets_set_leaks",
+      "said_again": true
+    },
+    {
+      "date": "2026-05-29",
+      "memory": "feedback_no_batching_destructive_or_gated_actions",
+      "said_again": false
+    },
+    {
+      "date": "2026-07-14",
+      "memory": "feedback_never_kill_claude_sessions_unconfirmed",
+      "said_again": false
+    },
+    {
+      "date": "2026-07-24",
+      "memory": "feedback_no_root_ops_in_customer_container",
+      "said_again": true
+    },
+    {
+      "date": "2026-08-01",
+      "memory": "feedback_config_files_carry_inline_secrets",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-10",
+      "memory": "feedback_seat_probe_pgrep_af_leaks_env",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-12",
+      "memory": "feedback_never_checkout_ref_dot_discards_work",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-25",
+      "memory": "feedback_a_shared_output_dir_is_a_matter_mixing_hazard",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-27",
+      "memory": "feedback_delete_first_replace_can_empty_a_client_file",
+      "said_again": false
+    },
+    {
+      "date": "2026-08-28",
+      "memory": "feedback_do_not_relay_peer_session_updates_to_the_captain",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-09",
+      "memory": "feedback_seat_is_1vcpu_1gb_probes_must_be_serialized",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-14",
+      "memory": "feedback_subagents_must_not_open_browsers",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-17",
+      "memory": "feedback_one_activity_per_session",
+      "said_again": false
+    },
+    {
+      "date": "2026-09-23",
+      "memory": "feedback_the_engagements_repo_is_a_shared_checkout_not_a_worktree",
+      "said_again": true
+    },
+    {
+      "date": "2026-09-24",
+      "memory": "feedback_a_commit_message_in_a_public_repo_is_client_data_surface",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-16",
+      "memory": "feedback_seat_rehearsal_can_reach_the_real_client",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-19",
+      "memory": "feedback_never_delete_another_sessions_scratch",
+      "said_again": false
+    },
+    {
+      "date": "2026-10-25",
+      "memory": "feedback_decline_offmission_peer_requests",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-17",
+      "memory": "feedback_workspace_outbox_values_never_enter_repo_fixtures",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-23",
+      "memory": "feedback_coordinate_with_the_peer_before_touching_its_job",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_builder_session_ignores_incoming_requests",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_inspect_before_deleting_workspace_folders",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_watch_session_coordinates_all_seat_changes",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_fix_session_builds_fixes_watch_session_owns_requests",
+      "said_again": true
+    }
+  ],
+  "speed-to-the-client": [
+    {
+      "date": "2026-05-26",
+      "memory": "feedback_no_ceremony_in_issue_closure",
+      "said_again": false
+    },
+    {
+      "date": "2026-05-31",
+      "memory": "feedback_tracer_bullet_before_architecture",
+      "said_again": false
+    },
+    {
+      "date": "2026-07-08",
+      "memory": "feedback_ship_visible_increments_not_silence",
+      "said_again": true
+    },
+    {
+      "date": "2026-10-07",
+      "memory": "feedback_never_debug_a_pipeline_one_deploy_per_defect",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-03",
+      "memory": "feedback_measure_the_real_request_before_the_build_and_hand_builder_risks_to_the_critic",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-21",
+      "memory": "feedback_process_work_ships_the_improvement_not_a_gauge",
+      "said_again": false
+    },
+    {
+      "date": "2026-11-21",
+      "memory": "feedback_run_the_test_that_can_kill_the_idea_first",
+      "said_again": true
+    },
+    {
+      "date": "2026-11-23",
+      "memory": "feedback_a_plan_item_whose_cause_is_unknown_is_research_not_a_build",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-02",
+      "memory": "feedback_a_waiter_that_cannot_finish_must_say_so",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_time_to_client_value_is_the_clock",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-03",
+      "memory": "feedback_build_and_ship_together_never_freeze_to_ship",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-05",
+      "memory": "feedback_where_78_hours_went_job_runner",
+      "said_again": true
+    },
+    {
+      "date": "2026-12-05",
+      "memory": "feedback_no_test_of_the_test_loop",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-08",
+      "memory": "feedback_score_a_sample_before_running_a_new_writer",
+      "said_again": false
+    },
+    {
+      "date": "2026-12-08",
+      "memory": "feedback_watch_a_pr_for_stuck_not_for_merged",
+      "said_again": false
+    }
+  ]
+}

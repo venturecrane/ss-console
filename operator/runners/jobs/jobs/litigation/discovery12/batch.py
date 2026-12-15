@@ -39,23 +39,30 @@ MAX_TOKENS = 16000
 CUT = "\n[... this paper continues beyond what one request carries; the rest was not read ...]"
 
 
-def chunk(docs: list[tuple[int, str]], limit: int = CHUNK_CHARS) -> list[list[tuple[int, str]]]:
-    """``[(doc number, text)]`` cut into chunks of at most ``limit`` characters,
-    in order; a single over-long paper is cut and marked."""
-    out: list[list[tuple[int, str]]] = []
-    cur: list[tuple[int, str]] = []
+def chunk(docs: list[tuple[int, str]], limit: int | None = None) -> list[list[tuple[int, str]]]:
+    """``[(doc number, text)]`` cut into chunks of at most ``limit`` characters;
+    a single over-long paper is cut and marked.
+
+    Papers are PACKED oldest first (the highest doc number is the oldest file),
+    so a new paper lands in the newest chunk and every older chunk keeps its
+    papers, and with them its reuse key (``reuse.py``, 2026-12-11: before this
+    one new paper shifted every boundary and the whole case was read again).
+    Each chunk lists its papers in the order given, and the chunks run newest
+    first, so a case that fits one chunk is sent exactly as before."""
+    limit = limit or CHUNK_CHARS
+    cut = [(n, text if len(text) <= limit else text[: limit - len(CUT)] + CUT) for n, text in docs]
+    groups: list[list[int]] = []
+    cur: list[int] = []
     size = 0
-    for n, text in docs:
-        if len(text) > limit:
-            text = text[: limit - len(CUT)] + CUT
-        if cur and size + len(text) > limit:
-            out.append(cur)
+    for i in sorted(range(len(cut)), key=lambda i: -cut[i][0]):
+        if cur and size + len(cut[i][1]) > limit:
+            groups.append(cur)
             cur, size = [], 0
-        cur.append((n, text))
-        size += len(text)
+        cur.append(i)
+        size += len(cut[i][1])
     if cur:
-        out.append(cur)
-    return out
+        groups.append(cur)
+    return [[cut[i] for i in sorted(g)] for g in reversed(groups)]
 
 
 ATTACHMENT = "\n\n[ATTACHMENT] "

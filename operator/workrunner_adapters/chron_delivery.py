@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from workrunner_adapters import chron_records, seat_job
+from workrunner_adapters.sitting import results_of
 from workrunner_adapters.chron_doorway import receipts_of
 from workrunner_adapters.seat_home import keep_as_delivered, write_whole
 
@@ -26,24 +27,10 @@ if TYPE_CHECKING:
     from workrunner_adapters.seat_chron_job import Sitting
 
 
-def results_of(s: Sitting, unit: str) -> dict[str, Any]:
-    """The settled step results of one client's runner job, by step (the newest generation's)."""
-    st = s.store_of(unit)
-    try:
-        rows = st.conn.execute(
-            "SELECT r.step, r.result_json FROM step_results r JOIN jobs j ON j.id = r.job_id "
-            "WHERE j.submit_key = ? ORDER BY r.generation",
-            (s.submit_key(unit),),
-        ).fetchall()
-    finally:
-        st.conn.close()
-    return {str(step): json.loads(value) for step, value in rows}
-
-
 def record_of(s: Sitting) -> dict[str, Any] | str:
     """The delivery record from every client's file step and filing receipts; a code when it cannot be made."""
     receipts = receipts_of(s.home)
-    files, folder, covered, read, exhibits = [], "", set(), {}, []
+    files, folder, covered, read, exhibits, bars = [], "", set(), {}, [], []
     counts = {"rows_unconfirmed": 0, "rows_from_images": 0, "files_not_read": 0}
     for unit in (str(u["unit"]) for u in s.units):
         results = results_of(s, unit)
@@ -71,6 +58,8 @@ def record_of(s: Sitting) -> dict[str, Any] | str:
         exhibits += [str(r["file_id"]) for r in held.values() if str(r.get("document") or r.get("name")) in names]
         for key, value in note_counts(results).items():
             counts[key] += value
+        if isinstance(got.get("bar"), dict):  # the bar this client's chronology met before it was filed
+            bars.append(bar_record(got["bar"]))
     records = s.home / "inputs" / "records"
     cov = matter_rows(records, s.facts.get("covered") if s.update else [], covered, read)
     cents = math.ceil(sum(s.spent(str(u["unit"])) for u in s.units) / 10_000)
@@ -80,6 +69,9 @@ def record_of(s: Sitting) -> dict[str, Any] | str:
         "covered": {"covered": cov["covered"], "uncovered": cov["uncovered"], "pulled": cov["pulled"]},
         "read": cov["read"],
         "cents": cents,
+        # Whether any of the job's agent runs billed the firm's key (the wrapper of an image from before the
+        # subscription path): the seat then requires its cost, as it always did.
+        "metered": s.ran_metered(),
     }
     if cov["covered_unread"]:
         # Covered with no page read (every page the seat could not render): named, so the seat can tell them
@@ -87,12 +79,31 @@ def record_of(s: Sitting) -> dict[str, Any] | str:
         record["covered_unread"] = cov["covered_unread"]
     if exhibits:
         record["exhibits"] = exhibits
+    if bars:
+        record["bar"] = bars
     record |= counts  # the reply states each, pointing to the review notes (deliver_by_smd ``NOTE_COUNTS``)
     if s.update and s.facts.get("chronology_id"):
         # The chronology the update replaced (filed as its new version, in place): the reply says "updated".
         name = next((f["name"] for f in files if f["file_id"] == s.facts["chronology_id"]), "")
         record["replaced"] = {"file_id": s.facts["chronology_id"], "name": name, "deleted": False}
     return record
+
+
+#: The bar's judged counts the delivery record carries, one set per client's chronology
+#: (packs/law_ca/chronology/measure.py): code's rows as the base, never a reader's count.
+BAR_COUNTS = ("visits", "pages", "rows", "missing", "sentences", "wrong")
+
+
+def bar_record(bar: dict[str, Any]) -> dict[str, Any]:
+    """What the delivery record says of the bar: MET or a person's check, the basis, how many readings, the
+    judged counts and the control."""
+    got = bar.get("judged")
+    judged: dict[str, Any] = got if isinstance(got, dict) else {}
+    out = {"met": bar.get("met") is True, "checked_by_smd": bar.get("checked_by_smd") is True,
+           "basis": str(bar.get("basis") or ""), "readings": len(bar.get("readings") or [])}  # fmt: skip
+    out |= {k: judged.get(k, 0) for k in BAR_COUNTS}
+    out["control"] = str(judged.get("control") or "none")
+    return out
 
 
 def note_counts(results: dict[str, Any]) -> dict[str, int]:
@@ -156,6 +167,7 @@ def deliver(s: Sitting) -> str:
     record = record_of(s)
     if isinstance(record, str):
         return record
+    s.pages_read = sum(len(r["pages"]) for r in record["read"])
     ask = {"job": s.job_id, "record": record, "update": s.update}
     dry = s.seat("chron_deliver", {**ask, "confirm": None})
     if dry.get("error") == "over_allowance_unapproved":

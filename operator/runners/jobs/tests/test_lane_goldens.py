@@ -71,15 +71,6 @@ def _litigation(tmp_path: Path, mp: Any, held: bool = False) -> tuple[Any, Any]:
     return client.records, lane._daemon_state(jid)
 
 
-def _casefile(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
-    import test_casefile_lane as t
-
-    lane, client = t._lane(tmp_path)
-    jid = t._submit(lane, client)
-    tick = lane.tick()
-    return {"tick": tick, "records": client.records}, lane._daemon_state(jid)
-
-
 def _negotiation(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     import test_negotiation_lane as t
 
@@ -99,35 +90,11 @@ def _records(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     return client.records, lane._daemon_state(t.JOB)
 
 
-def _medchron(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
-    import test_upload_daemon as t
-
-    d, broker = t._daemon(tmp_path)
-    t._submit(d, broker, "01A")
-    assert d.tick() == "delivered"
-    return broker.records, d._daemon_state("01A")
-
-
-def _medchron_rehearsed(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
-    """A chronology that spent $5.00, was rehearsed (the real ``rehearsal.prepare``
-    copies its usage ledger under the job dir), then resumed and spent $5.00
-    more: its delivered row records $10.00, never the rehearsal's copy too."""
-    import test_spend_rehearsal_once as r
-
-    d, broker, _ = r._rehearsed_after_one_run(tmp_path)
-    (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "rehearsed", "redo": []}))
-    assert d.tick() == "delivered"
-    return broker.records, d._daemon_state("01A")
-
-
 CASES: dict[str, Callable[[Path, Any], tuple[Any, Any]]] = {
-    "casefile": _casefile,
     "demand": _demand,
     "drafting": _drafting,
     "litigation": _litigation,
     "litigation_held": lambda p, mp: _litigation(p, mp, held=True),
-    "medchron": _medchron,
-    "medchron_rehearsed": _medchron_rehearsed,
     "negotiation": _negotiation,
     "records": _records,
 }
@@ -135,7 +102,9 @@ CASES: dict[str, Callable[[Path, Any], tuple[Any, Any]]] = {
 
 def test_every_golden_has_a_case_and_an_allowed_list():
     files = {p.stem for p in GOLDENS.glob("*.json")} - {"allowed-changes"}
-    assert files == set(CASES) == set(ALLOWED) - {"_why"}
+    gone = gk.removed("lane_endings")
+    assert files == set(CASES) == set(ALLOWED) - {"_why"} - gone
+    assert not gone & files, "a golden named removed is still on disk"
 
 
 @pytest.mark.parametrize("case", sorted(CASES))

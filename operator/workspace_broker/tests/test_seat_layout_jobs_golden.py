@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from workspace_broker import casefile_casework, records_store, reply_binding
+from workspace_broker import records_store, reply_binding
 
 
 class _Broker:
@@ -59,13 +59,6 @@ QUEUES: dict[str, tuple[str, Any, str, str, str]] = {
         "/run/smd-jobs/negotiation-queue",
     ),
     "medchron": ("SMD_MEDCHRON_QUEUE_DIR", reply_binding, "MedchronLedger", "_medchron_ledger", "/run/smd-jobs/queue"),
-    "casefile": (
-        "SMD_CASEFILE_QUEUE_DIR",
-        casefile_casework,
-        "CasefileLedger",
-        "casefile_ledger_of",
-        "/run/smd-jobs/casefile-queue",
-    ),
 }
 
 

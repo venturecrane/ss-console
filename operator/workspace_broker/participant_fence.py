@@ -62,7 +62,7 @@ from .recipient_policy import (
     split_authored,
     split_device_replies,
 )
-from . import seat_config
+from . import note_recipients, seat_config
 
 #: SMD's own domains. Mirrors the overlay's ``customer_config.OPS_REPLY_DOMAINS``.
 SMD_DOMAINS = frozenset({"smd.services", "smdurgan.com"})
@@ -89,7 +89,6 @@ JOB_KINDS = (
     "litigation_job",
     "negotiation_job",
     "note_job",
-    "casefile_job",
 )
 RULE_KIND = "rule"
 ANCHOR_KINDS = (*MESSAGE_KINDS, *JOB_KINDS, RULE_KIND)
@@ -103,8 +102,6 @@ _ANCHOR_FIELD = {
     "negotiation_job": "job_id",
     # An SMD note (note_verbs.py): its request email is the colleague's own.
     "note_job": "job_id",
-    # A Case File Manager job (casefile_verbs.py): its request email is the admin's own.
-    "casefile_job": "job_id",
     RULE_KIND: "proposal_id",
 }
 _ANCHOR_ID = re.compile(r"^[A-Za-z0-9=_.@<>+:-]{1,512}$")
@@ -278,6 +275,13 @@ def seat_facts(customer_path: Path) -> SeatFacts:
         # every seat that authors no ``people:``, so the lane reaches nobody there.
         LANE_SPACE: frozenset(people_emails(data)),
     }
+    # A new-message SMD note's lane reads either home of its list, the
+    # seat-level ``scope.note_recipients`` first (note_recipients.py): the
+    # fence never disagrees with the note's own preview and send about who
+    # is authored.
+    note_seat = note_recipients.seat_level(data)
+    if note_seat is not None:
+        lanes[LANE_SKILL_PREFIX + note_recipients.SKILL_NAME] = frozenset(note_seat)
     return SeatFacts(
         typed=typed,
         internal_exact=frozenset(inbound_exact | admins | routing | staff | {t for _, t in devices}),

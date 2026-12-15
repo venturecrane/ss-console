@@ -301,9 +301,10 @@ def test_own_text_that_matches_the_source_must_move_to_skills(tmp_path: Path, mo
 def test_the_real_writing_rules_block_covers_every_law_seat_skill() -> None:
     blocks = blocks_gen.load(ROOT / blocks_gen.CONTRACT_REL)
     (rules,) = [b for b in blocks if b.id == "law_seat_writing_rules"]
-    # Not vacuous: 31 skills carry the shared text, 11 keep their own until reconciled.
+    # Not vacuous: 31 skills carry the shared text, 10 keep their own until reconciled (the case file
+    # manager kept its own until it was retired, 2026-12-09).
     assert len(rules.skills) == 31
-    assert len(rules.own_text) == 11
+    assert len(rules.own_text) == 10
     assert blocks_gen.problems(ROOT, blocks) == []
 
 

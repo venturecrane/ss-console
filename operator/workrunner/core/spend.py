@@ -22,12 +22,24 @@ from typing import Any
 from workrunner.core import crashpoint, events, hashing, help, store, waits
 from workrunner.core.runtime import Next, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached
-from workrunner.ports.model import ModelReply
+from workrunner.ports.model import ModelReply, is_window_elapsed
 
 
 def set_allowance(st: store.Store, limit_micros: int | None) -> None:
     with st.tx() as conn:
         conn.execute("UPDATE allowance SET limit_micros = ? WHERE id = 1", (limit_micros,))
+
+
+def set_proceed(st: store.Store, on: bool) -> None:
+    """The seat's ``limits.mode: proceed`` for this store's jobs: on, no reservation is refused for the job's
+    cap or the month's allowance (``_limit_hit``), and a work run given no ceiling is given one cap's worth
+    however much is spent (``room``). What the job went past is read on the seat (workspace_broker/job_measures.py)."""
+    with st.tx() as conn:
+        conn.execute("UPDATE allowance SET proceed = ? WHERE id = 1", (1 if on else 0,))
+
+
+def proceeds(conn: sqlite3.Connection) -> bool:
+    return bool(conn.execute("SELECT proceed FROM allowance WHERE id = 1").fetchone()[0])
 
 
 def spend_of(conn: sqlite3.Connection, job_id: int) -> int:
@@ -46,8 +58,17 @@ def parse_call_idem_key(key: str) -> tuple[int, int, str]:
     return int(job), int(generation), step
 
 
+def with_model(run: StepRun, request: dict[str, Any]) -> dict[str, Any]:
+    """The request with the step's declared model (kind.toml ``model``) when it names none: a request is hashed
+    as sent, model included, so changing a step's model never replays an answer another model gave."""
+    if "model" in request or run.step.model is None:
+        return request
+    return {**request, "model": run.step.model}
+
+
 def ctx_model(rt: Runtime, run: StepRun, call_key: str, request: dict[str, Any]) -> dict[str, Any]:
     """Ctx.model on the runner's side. Returns the reply in wire form."""
+    request = with_model(run, request)
     return paid_call(
         rt,
         run,
@@ -56,6 +77,79 @@ def ctx_model(rt: Runtime, run: StepRun, call_key: str, request: dict[str, Any])
         price=lambda: int(rt.ports.model.price(request)),
         call=lambda idem_key, price: rt.ports.model.call(idem_key, request),
     )
+
+
+def ctx_model_batch(rt: Runtime, run: StepRun, calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ctx.model_batch on the runner's side: many model calls at once, each reserved, settled and replayed exactly
+    as one ``Ctx.model`` call with its key and request. A settled call replays; the others are reserved together
+    (the whole batch's price checked against the limits first, so a limit reserves none of them), then the port
+    answers them together when it can (``call_many``: a provider's half-price batch) or one by one, and each is
+    settled as it is kept. A call the batch did not answer inside its window (``window_elapsed``) is not settled:
+    its reservation is released and the step's own later call with that key is made directly. Returns each call's reply in wire form, in
+    the order given. Two calls with the same key in one batch are refused."""
+    asked = [(str(c["call_key"]), with_model(run, dict(c["request"]))) for c in calls]
+    if len({key for key, _ in asked}) != len(asked):
+        raise ValueError("a batch names one key twice")
+    out: list[dict[str, Any] | None] = [None] * len(asked)
+    todo: list[tuple[int, str, str, dict[str, Any], int]] = []
+    for i, (key, request) in enumerate(asked):
+        rhash = hashing.request_hash(request)
+        held = run.unsettled.pop(f"{key}:{rhash}", None)
+        if held is not None:  # a store fault left this reply unsettled: settle it, never call again
+            _settle(rt, run, int(held["call_id"]), int(held["price"]), ModelReply.from_wire(held["reply"]))
+            out[i] = held["reply"]
+            continue
+        row = _call_row(rt.store.conn, run, key, rhash)
+        if row is not None and row["settled"] is not None:
+            out[i] = json.loads(row["reply_json"])
+            continue
+        todo.append((i, key, rhash, request, int(rt.ports.model.price(request))))
+    if todo:
+        _batch_fits(rt, run, sum(t[4] for t in todo))
+        reserved = []
+        for i, key, rhash, request, price in todo:
+            call_id = _reserve(rt, run, key, rhash, price, _call_row(rt.store.conn, run, key, rhash), request)
+            reserved.append((i, key, rhash, call_id, price, call_idem_key(run, key, rhash), request))
+        crashpoint.hit("call_reserved", run.job_id)
+        pairs = [(r[5], r[6]) for r in reserved]
+        many = getattr(rt.ports.model, "call_many", None)
+        replies = list(many(pairs)) if many is not None else [rt.ports.model.call(k, q) for k, q in pairs]
+        crashpoint.hit("call_returned", run.job_id)
+        for (i, key, rhash, call_id, price, _idem, _q), reply in zip(reserved, replies, strict=True):
+            if not is_window_elapsed(reply):
+                run.unsettled[f"{key}:{rhash}"] = {"call_id": call_id, "price": price, "reply": reply.to_wire()}
+        for (i, key, rhash, call_id, price, _idem, _q), reply in zip(reserved, replies, strict=True):
+            if is_window_elapsed(reply):  # not answered in the window: nothing kept, asked directly by the step
+                _release(rt, run, call_id, price)
+                out[i] = reply.to_wire()
+                continue
+            _settle(rt, run, call_id, price, reply)
+            del run.unsettled[f"{key}:{rhash}"]
+            out[i] = reply.to_wire()
+        crashpoint.hit("call_settled", run.job_id)
+    return [o if o is not None else {} for o in out]
+
+
+def _release(rt: Runtime, run: StepRun, call_id: int, price: int) -> None:
+    """A batch call the port did not answer inside its window (``window_elapsed``): its reservation given back
+    and its row gone, so the step's own later call with the same key and request is a new direct call."""
+    with rt.store.tx() as conn:
+        store.fence(conn, run.job_id, run.claim.epoch)
+        conn.execute("DELETE FROM calls WHERE id = ? AND settled IS NULL", (call_id,))
+        conn.execute(
+            "UPDATE runs SET reserved = reserved - ? WHERE job_id = ? AND generation = ?",
+            (price, run.job_id, run.claim.generation),
+        )
+        conn.execute("UPDATE allowance SET reserved = reserved - ? WHERE id = 1", (price,))
+
+
+def _batch_fits(rt: Runtime, run: StepRun, total: int) -> None:
+    """Raise CostLimitReached when the whole batch's price does not fit, before any of it is reserved."""
+    with rt.store.tx() as conn:
+        limit = _limit_hit(conn, run.job_id, run.claim.generation, total)
+    if limit is not None:
+        run.limit_hit = limit
+        raise CostLimitReached(limit)
 
 
 def paid_call(
@@ -94,7 +188,7 @@ def paid_call(
             return reply_wire
         # A refused run that cost nothing (_try_hash): reserved and run again on its own row.
     reserved = price()
-    call_id = _reserve(rt, run, call_key, rhash, reserved, row)
+    call_id = _reserve(rt, run, call_key, rhash, reserved, row, request)
     crashpoint.hit("call_reserved", run.job_id)
     reply = call(call_idem_key(run, call_key, rhash), reserved)
     crashpoint.hit("call_returned", run.job_id)
@@ -136,6 +230,10 @@ def _try_hash(
         tries += 1
 
 
+#: On a settled reply's usage: its cost is presumed, not known (a work run that came back with no cost report
+#: settles at its budget, core/work.py RunCost). Counted as presumed spend, as a killed call's reservation is.
+PRESUMED = "presumed"
+
 # A settled row set aside (its request hash carries this suffix) is no longer its key's answer, and
 # still holds its try, so the next call makes a new try with its own idem key (work.set_aside_last_run).
 ASIDE = "~aside"
@@ -147,7 +245,10 @@ def room(rt: Runtime, run: StepRun) -> int:
         "SELECT * FROM runs WHERE job_id = ? AND generation = ?", (run.job_id, run.claim.generation)
     ).fetchone()
     used = int(row["spent"]) + int(row["reserved"]) + int(row["presumed"])
-    return max(0, int(row["cost_cap"]) + int(row["cost_granted"]) - used)
+    left = max(0, int(row["cost_cap"]) + int(row["cost_granted"]) - used)
+    if proceeds(rt.store.conn):
+        return max(left, int(row["cost_cap"]) + int(row["cost_granted"]))  # one cap's worth, past the cap
+    return left
 
 
 def _call_row(conn: sqlite3.Connection, run: StepRun, call_key: str, rhash: str) -> sqlite3.Row | None:
@@ -158,7 +259,15 @@ def _call_row(conn: sqlite3.Connection, run: StepRun, call_key: str, rhash: str)
     ).fetchone()
 
 
-def _reserve(rt: Runtime, run: StepRun, call_key: str, rhash: str, price: int, row: sqlite3.Row | None) -> int:
+def _reserve(
+    rt: Runtime,
+    run: StepRun,
+    call_key: str,
+    rhash: str,
+    price: int,
+    row: sqlite3.Row | None,
+    request: dict[str, Any] | None = None,
+) -> int:
     now = rt.now()
     gen = run.claim.generation
     if row is not None and int(row["reserved"]) > 0:
@@ -170,10 +279,22 @@ def _reserve(rt: Runtime, run: StepRun, call_key: str, rhash: str, price: int, r
             run.limit_hit = limit
             raise CostLimitReached(limit)
         if row is None:
+            # The request rides beside the call: what the second agent is shown a run was asked.
             cur = conn.execute(
                 "INSERT INTO calls (job_id, generation, step, step_input_hash, call_key, request_hash, price, "
-                "reserved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (run.job_id, gen, run.step.id, run.input_hash, call_key, rhash, price, price, now),
+                "reserved, created_at, request_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    run.job_id,
+                    gen,
+                    run.step.id,
+                    run.input_hash,
+                    call_key,
+                    rhash,
+                    price,
+                    price,
+                    now,
+                    None if request is None else hashing.canonical(request),
+                ),
             )
             call_id = int(cur.lastrowid or 0)
         else:
@@ -207,6 +328,8 @@ def _presume(rt: Runtime, run: StepRun, row: sqlite3.Row) -> None:
 
 
 def _limit_hit(conn: sqlite3.Connection, job_id: int, generation: int, price: int) -> str | None:
+    if proceeds(conn):
+        return None  # the seat's limits.mode: proceed; what the job passes is read on the seat
     run = conn.execute("SELECT * FROM runs WHERE job_id = ? AND generation = ?", (job_id, generation)).fetchone()
     used = int(run["spent"]) + int(run["reserved"]) + int(run["presumed"])
     if used + price > int(run["cost_cap"]) + int(run["cost_granted"]):
@@ -222,15 +345,20 @@ def _limit_hit(conn: sqlite3.Connection, job_id: int, generation: int, price: in
 def _settle(rt: Runtime, run: StepRun, call_id: int, price: int, reply: ModelReply) -> None:
     now = rt.now()
     cost = int(reply.cost_micros)
+    # A reply that says its cost is presumed (it came back with no cost report) is counted as a killed call's
+    # reservation is (store.presume_reserved): presumed, not spent, so at the cap a person is asked.
+    presumed = cost if reply.usage.get(PRESUMED) else 0
     with rt.store.tx() as conn:
         store.fence(conn, run.job_id, run.claim.epoch)
         conn.execute(
-            "UPDATE calls SET reserved = 0, settled = ?, reply_json = ?, settled_at = ? WHERE id = ?",
-            (cost, hashing.canonical(reply.to_wire()), now, call_id),
+            "UPDATE calls SET reserved = 0, settled = ?, presumed = presumed + ?, reply_json = ?, settled_at = ? "
+            "WHERE id = ?",
+            (cost, presumed, hashing.canonical(reply.to_wire()), now, call_id),
         )
         conn.execute(
-            "UPDATE runs SET reserved = reserved - ?, spent = spent + ? WHERE job_id = ? AND generation = ?",
-            (price, cost, run.job_id, run.claim.generation),
+            "UPDATE runs SET reserved = reserved - ?, spent = spent + ?, presumed = presumed + ? "
+            "WHERE job_id = ? AND generation = ?",
+            (price, cost - presumed, presumed, run.job_id, run.claim.generation),
         )
         conn.execute("UPDATE allowance SET reserved = reserved - ?, spent = spent + ? WHERE id = 1", (price, cost))
 

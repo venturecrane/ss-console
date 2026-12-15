@@ -24,7 +24,7 @@ never called in effect.
 
 CODE DECIDES, NO MODEL. The patterns below are the whole grammar, and
 :func:`compile_rule` either returns keys whose values passed :func:`problems`
-(the same ranges as the lane's ``revise/checklist.LAYOUT_KEYS``, pinned by a
+(the same ranges as the lane's ``drafting/layout_keys.LAYOUT_KEYS``, pinned by a
 parity test on the lane's side) or a reason it did not. A guess here would be a
 rule the firm never gave, applied to a filed document.
 
@@ -74,7 +74,7 @@ LAYOUT_NAME = "layout.json"
 #: The drafting lane's document classes (``jobs.drafting.firm.CLASSES``).
 DOC_CLASSES = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
 
-#: A copy of the lane's ``revise/checklist.LAYOUT_KEYS``: key -> (type, lo, hi).
+#: A copy of the lane's ``drafting/layout_keys.LAYOUT_KEYS``: key -> (type, lo, hi).
 #: A copy rather than an import because the seat runs the two in different
 #: venvs; ``tests/test_drafting_firm_rules.py`` fails if they ever differ.
 LAYOUT_KEYS: dict[str, tuple[Any, Any, Any]] = {

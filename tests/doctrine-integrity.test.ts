@@ -15,7 +15,7 @@
  *      coverage that does not exist is the C2 failure class in a registry row)
  *   3. every law cites at least one dated incident (rules trace to harm; that
  *      is what keeps them from being deleted as noise)
- *   4. every primer_line appears VERBATIM in reflex-primer.sh (the doctrine
+ *   4. every rule's primer_line appears VERBATIM in reflex-primer.sh (the doctrine
  *      file is the single source of truth; the primer is a rendered copy, and
  *      unpinned copies drift -- the exact failure the crane Directives block
  *      has, ported here with a test so it cannot happen to the laws)
@@ -24,6 +24,10 @@
  *      dossier.md (Law 2 has nothing to gate on otherwise)
  *   7. mechanisms under review carry a falsifiable success criterion and a
  *      review date (a mechanism that cannot be demoted is ceremony)
+ *
+ *   8. the rules (2026-12-10): a short set of exactly seven, each naming its
+ *      check and its repeat count; every law belongs to one rule; each repeat
+ *      count equals its source list in docs/doctrine/rule-repeat-sources.json
  *
  * @see docs/doctrine/agent-operating-doctrine.md
  */
@@ -41,12 +45,32 @@ const COSTS = ['high', 'medium', 'low'] as const
 
 interface Law {
   id: string
-  primer_line: string
+  /** The rule this law is the record of. */
+  rule: string
+  statement: string
   cost: string
   tier: string
   enforcement: string[]
   incidents: Array<{ date: string; ref: string }>
   escalation: string
+}
+
+/**
+ * A rule: one of the short set injected every turn (2026-12-10 consolidation).
+ * The laws are its record; `repeats` and `said_again` are counted from the
+ * saved corrections listed in docs/doctrine/rule-repeat-sources.json.
+ */
+interface Rule {
+  id: string
+  kind: 'rule'
+  primer_line: string
+  tier: string
+  laws: number[]
+  check: string
+  enforcement: string[]
+  first_written: string | Date
+  repeats: number
+  said_again: number
 }
 
 interface Mechanism {
@@ -62,9 +86,13 @@ const doctrineRaw = readFileSync(DOCTRINE_PATH, 'utf8')
 const primerRaw = readFileSync(PRIMER_PATH, 'utf8')
 
 const yamlFences = [...doctrineRaw.matchAll(/```yaml\n([\s\S]*?)```/g)].map((m) => m[1])
-const laws: Law[] = yamlFences
+const entries = yamlFences
   .map((f) => parseYaml(f) as Record<string, unknown>)
-  .filter((doc): doc is Law & Record<string, unknown> => typeof doc?.id === 'string')
+  .filter((doc) => typeof doc?.id === 'string')
+const rules = entries.filter((doc) => doc.kind === 'rule') as unknown as Rule[]
+const laws = entries.filter((doc) => doc.kind !== 'rule') as unknown as Law[]
+/** Laws and rules both carry enforcement pointers; both must resolve. */
+const pointed: Array<{ id: string; enforcement: string[] }> = [...laws, ...rules]
 const mechanisms: Mechanism[] = yamlFences
   .map((f) => parseYaml(f) as Record<string, unknown>)
   .filter((doc) => Array.isArray(doc?.mechanisms))
@@ -82,11 +110,11 @@ describe('doctrine registry: schema', () => {
     expect(bad).toEqual([])
   })
 
-  it('every law has a non-empty primer_line, valid cost, and valid tier', () => {
+  it('every law has a non-empty statement, valid cost, and valid tier', () => {
     const violations: string[] = []
     for (const law of laws) {
-      if (typeof law.primer_line !== 'string' || law.primer_line.trim().length === 0)
-        violations.push(`${law.id}: empty primer_line`)
+      if (typeof law.statement !== 'string' || law.statement.trim().length === 0)
+        violations.push(`${law.id}: empty statement`)
       if (!COSTS.includes(law.cost as (typeof COSTS)[number]))
         violations.push(`${law.id}: cost "${law.cost}" not in ${COSTS.join('/')}`)
       if (!TIERS.includes(law.tier as (typeof TIERS)[number]))
@@ -116,7 +144,7 @@ describe('doctrine registry: enforcement pointers resolve', () => {
 
   it('every enforcement pointer names a file that exists', (ctx) => {
     const violations: string[] = []
-    for (const law of laws) {
+    for (const law of pointed) {
       if (!Array.isArray(law.enforcement) || law.enforcement.length === 0) {
         violations.push(`${law.id}: no enforcement pointers`)
         continue
@@ -174,7 +202,7 @@ describe('doctrine registry: enforcement pointers resolve', () => {
   it('every hook cited as enforcement is actually wired into settings.json', () => {
     const settings = readFileSync(resolve('.claude/settings.json'), 'utf8')
     const violations: string[] = []
-    for (const law of laws) {
+    for (const law of pointed) {
       for (const pointer of law.enforcement ?? []) {
         if (typeof pointer !== 'string') continue
         if (!/^\.claude\/hooks\/[^/]+\.(mjs|sh)$/.test(pointer)) continue
@@ -211,26 +239,85 @@ describe('doctrine registry: incident provenance', () => {
   })
 })
 
-describe('doctrine <-> primer parity (the anti-drift pin)', () => {
-  // 2026-08-01 consolidation: only judgment-tier laws (primer/radar) are
-  // injected in full -- gate-tier laws have real mechanisms enforcing them
-  // and are compressed to a pointer line carrying their id, so the injected
-  // block stays short enough to be read rather than skimmed. The pin holds
-  // in both directions: judgment lines verbatim, gate-tier ids present.
-  it('every injected-tier primer_line appears verbatim in reflex-primer.sh', () => {
-    const missing = laws
-      .filter((law) => law.tier === 'primer' || law.tier === 'radar')
-      .filter((law) => !primerRaw.includes(law.primer_line))
-      .map((law) => `${law.id}: primer_line not found verbatim in ${PRIMER_PATH}`)
-    expect(missing).toEqual([])
+describe('the rules: the short set every turn receives', () => {
+  const SOURCES_PATH = resolve('docs/doctrine/rule-repeat-sources.json')
+  const sources = JSON.parse(readFileSync(SOURCES_PATH, 'utf8')) as Record<
+    string,
+    Array<{ date: string; memory: string; said_again: boolean }>
+  >
+
+  // The point of the 2026-12-10 consolidation is that the set is short enough
+  // to be read. The Captain set it at seven. An eighth rule is a merge into an existing one, or a
+  // deliberate change to this number.
+  it('there are exactly seven rules', () => {
+    expect(rules.length).toBe(7)
   })
 
-  it('every gate-tier law id appears in the primer pointer line', () => {
-    const missing = laws
-      .filter((law) => law.tier === 'gate' || law.tier === 'prose')
-      .filter((law) => !primerRaw.includes(law.id))
-      .map((law) => `${law.id}: id not found in ${PRIMER_PATH} pointer line`)
-    expect(missing).toEqual([])
+  it('rule ids are unique kebab-case and no rule shares an id with a law', () => {
+    const ids = rules.map((r) => r.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids.filter((id) => !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id))).toEqual([])
+    expect(ids.filter((id) => laws.some((l) => l.id === id))).toEqual([])
+  })
+
+  it('every rule states its line, the check that fires, and when it was first written', () => {
+    const violations: string[] = []
+    for (const r of rules) {
+      if (typeof r.primer_line !== 'string' || r.primer_line.trim().length === 0)
+        violations.push(`${r.id}: empty primer_line`)
+      if (typeof r.check !== 'string' || r.check.trim().length === 0)
+        violations.push(
+          `${r.id}: no check (say what fires at the moment of action, or that nothing does)`
+        )
+      const first =
+        r.first_written instanceof Date
+          ? r.first_written.toISOString().slice(0, 10)
+          : String(r.first_written ?? '')
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(first)) violations.push(`${r.id}: first_written "${first}"`)
+      if (!Number.isInteger(r.repeats) || !Number.isInteger(r.said_again))
+        violations.push(`${r.id}: repeats and said_again must be whole numbers`)
+    }
+    expect(violations).toEqual([])
+  })
+
+  it('every law belongs to exactly one rule, and each rule lists the laws that name it', () => {
+    const ruleIds = rules.map((r) => r.id)
+    const orphans = laws.filter((l) => !ruleIds.includes(l.rule)).map((l) => `${l.id} -> ${l.rule}`)
+    expect(orphans).toEqual([])
+    for (const r of rules) {
+      const naming = laws.map((l, i) => (l.rule === r.id ? i + 1 : 0)).filter((n) => n > 0)
+      expect(
+        [...(r.laws ?? [])].sort((a, b) => a - b),
+        `${r.id}: laws`
+      ).toEqual(naming)
+    }
+  })
+
+  it('every repeat count is the length of its source list', () => {
+    expect(Object.keys(sources).sort()).toEqual(rules.map((r) => r.id).sort())
+    for (const r of rules) {
+      const list = sources[r.id]
+      expect(list.length, `${r.id}: repeats`).toBe(r.repeats + 1)
+      expect(list.filter((x) => x.said_again).length, `${r.id}: said_again`).toBe(r.said_again)
+      expect(list.filter((x) => !/^feedback_[a-z0-9_]+$/.test(x.memory))).toEqual([])
+    }
+    const all = Object.values(sources).flatMap((list) => list.map((x) => x.memory))
+    expect(new Set(all).size, 'a saved correction is counted under one rule only').toBe(all.length)
+  })
+})
+
+describe('doctrine <-> primer parity (the anti-drift pin)', () => {
+  // 2026-12-10 consolidation: the seven rules are what every turn receives; the
+  // laws are their record and are no longer injected. The pin holds in both
+  // directions: every rule line verbatim in the primer, and the primer's
+  // fallback block carries exactly as many numbered lines as there are rules,
+  // so a retired law line cannot linger there.
+  it('the primer fallback block holds every rule primer_line verbatim, in order, and nothing else', () => {
+    const block = primerRaw.slice(primerRaw.indexOf("<<'PRIMER'"), primerRaw.indexOf('\nPRIMER\n'))
+    const numbered = block.split('\n').filter((line) => /^\d+\. /.test(line))
+    expect(numbered.map((line) => line.replace(/^\d+\. /, ''))).toEqual(
+      rules.map((r) => r.primer_line)
+    )
   })
 
   it('the primer names the doctrine file so readers can find the source', () => {

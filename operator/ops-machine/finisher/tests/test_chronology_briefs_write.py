@@ -56,7 +56,7 @@ def _agent():
 
 def _walls() -> dict[str, tuple[list[str], list[str]]]:
     """Each wall's (allowed, refused) rules for a run whose out folder is OUT."""
-    argv = _agent()._argv(JOB, 5.0)
+    argv = _agent()._argv(JOB)
     i, j = argv.index("--allowedTools"), argv.index("--disallowedTools")
     walled = (argv[i + 1 : j], [a for a in argv[j + 1 :] if "(" in a])
     task = {
@@ -121,4 +121,4 @@ def test_each_brief_names_a_write_the_wall_allows_at_its_exact_path(name: str, m
 
 def test_a_brief_from_before_the_paths_is_left_as_it_was() -> None:
     """A job planned with an earlier brief version reads it unchanged, so its settled runs still replay."""
-    assert worker_cli.OUT_DIR not in common.brief("read", "v2")
+    assert worker_cli.OUT_DIR not in common.brief("sort", "v2")

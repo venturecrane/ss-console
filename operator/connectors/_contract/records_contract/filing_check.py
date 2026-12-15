@@ -1,0 +1,161 @@
+"""The one check before any document the firm will read is filed (docs/plans/job-runner/workspace-handoff.md,
+section 4). Trade-neutral: it names no trade, no document kind and no vendor. Stdlib only.
+
+Every route that files a firm document calls :func:`check`: the recipe kinds, the hand-over, and SMD's
+recorder. Its four parts, each a callable the caller passes in, so the check itself holds no pattern of any
+trade:
+
+* ``format``: the firm's formatting kept, measured against its own library examples (the pack's
+  format check, ``documents/reference.py`` ``findings``);
+* ``marks``: no mark of ours in any part of the file (``records_contract/file_marks.py``);
+* ``cut``: every cut PDF page compared with its source page (``workrunner_adapters/cut_audit.py``);
+* the row's own, in code here: the document is on the handed-over matter, and a new version names only
+  a file the hand-over was given.
+
+A PART THE CALLER COULD NOT SUPPLY BLOCKS. ``None`` for a part is ``check_unavailable:<part>``, a blocking
+finding: a caller whose pack supplies no such part files nothing that needs it.
+A part that raises is ``check_failed:<part>``, blocking too. Never a pass by default.
+
+THE SCRUB COMES FIRST, as filing does it. Filing makes a Word file ready before anything reads it
+(``jobs/filing.py`` ``ready_bytes``: every mark of ours code can fix is scrubbed), and files those bytes. A
+pack's ``ready`` is that same function: :func:`ready` runs it, and every part reads the ready bytes. A part
+read before the scrub refuses a document the scrub would clean, which is what the workspace's $0 proof found
+on the firm's own finished documents (2026-12-10). The caller files :func:`ready`'s bytes, never the raw ones.
+
+Findings are ``{"code", "file", "part"}``: codes and file names only, never document text.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any
+
+PARTS = ("format", "marks", "cut")
+#: Every code a finding may carry. Each blocks: the check has no advisory findings.
+CODES = (
+    "format_differs",
+    "internal_mark_in_file",
+    "cut_page_differs",
+    "wrong_matter",
+    "file_not_handed_over",
+    "check_unavailable",
+    "check_failed",
+)
+
+#: (file name, bytes, the firm's example files) -> the codes found (each a format finding).
+FormatCheck = Callable[[str, bytes, Sequence[bytes]], Sequence[str]]
+#: (bytes) -> the marks found (any non-empty answer is one finding).
+MarksCheck = Callable[[bytes], Sequence[Any]]
+#: (file name, bytes) -> the pages that differ from their source (any non-empty answer is one finding).
+CutCheck = Callable[[str, bytes], Sequence[Any]]
+#: (bytes) -> the bytes as filed: the filing scrub of an office file.
+Ready = Callable[[bytes], bytes]
+
+
+@dataclass(frozen=True)
+class Document:
+    """One file about to be filed: its name as filed, its bytes, the matter it goes on, and for a new
+    version the file id it replaces."""
+
+    name: str
+    data: bytes
+    matter: str
+    revises: str = ""
+    cut: bool = False  # a PDF code cut from source pages: the cut part checks it
+
+
+@dataclass(frozen=True)
+class Checks:
+    """The three parts a pack supplies. ``None`` means not available here: it blocks."""
+
+    format: FormatCheck | None = None
+    marks: MarksCheck | None = None
+    cut: CutCheck | None = None
+    examples: Sequence[bytes] = field(default_factory=tuple)
+    #: The filing scrub, run before every part (None: the bytes are filed as they are).
+    ready: Ready | None = None
+
+
+def _word(name: str) -> bool:
+    return name.lower().endswith(".docx")
+
+
+def _office(name: str) -> bool:
+    return name.lower().endswith((".docx", ".xlsx"))
+
+
+def ready(doc: Document, checks: Checks) -> Document:
+    """``doc`` as it is filed: an office file through the pack's filing scrub, any other file as it is. A
+    scrub that raises leaves the bytes as they were (and :func:`check` blocks on it)."""
+    if checks.ready is None or not _office(doc.name):
+        return doc
+    try:
+        data = checks.ready(doc.data)
+    except Exception:  # noqa: BLE001 - check() reports it; the bytes stay as they were
+        return doc
+    return doc if data == doc.data else replace(doc, data=data)
+
+
+def _run(part: str, name: str, fn: Callable[[], Sequence[Any]]) -> list[dict[str, str]] | None:
+    try:
+        return [] if not fn() else None
+    except Exception:  # noqa: BLE001 - a part that cannot run blocks, never passes
+        return [{"code": "check_failed", "file": name, "part": part}]
+
+
+def check(
+    documents: Iterable[Document], *, matter: str, handed_files: frozenset[str] | None, checks: Checks
+) -> list[dict[str, str]]:
+    """Every blocking finding on the documents; [] only when every part ran and found nothing.
+
+    ``matter``: the matter the work was handed over on. ``handed_files``: the file ids a new version may
+    name (None: no new version may be filed)."""
+    out: list[dict[str, str]] = []
+    docs = list(documents)
+    for part in PARTS:
+        if getattr(checks, part) is None and _needed(part, docs):
+            out.append({"code": "check_unavailable", "file": "", "part": part})
+    for doc in docs:
+        if checks.ready is not None and _office(doc.name):
+            try:
+                doc = replace(doc, data=checks.ready(doc.data))
+            except Exception:  # noqa: BLE001 - a scrub that cannot run blocks, never passes
+                out.append({"code": "check_failed", "file": doc.name, "part": "ready"})
+        if doc.matter != matter:
+            out.append({"code": "wrong_matter", "file": doc.name, "part": "row"})
+        if doc.revises and (handed_files is None or doc.revises not in handed_files):
+            out.append({"code": "file_not_handed_over", "file": doc.name, "part": "row"})
+        out += _parts(doc, checks)
+    return out
+
+
+def _needed(part: str, docs: list[Document]) -> bool:
+    if part == "cut":
+        return any(d.cut for d in docs)
+    if part == "format":
+        return any(_word(d.name) for d in docs)
+    return bool(docs)
+
+
+def _parts(doc: Document, checks: Checks) -> list[dict[str, str]]:
+    out: list[dict[str, str]] = []
+    if checks.format is not None and _word(doc.name):
+        fmt = checks.format
+        try:
+            codes = list(fmt(doc.name, doc.data, checks.examples))
+        except Exception:  # noqa: BLE001 - a part that cannot run blocks, never passes
+            codes = ["check_failed"]
+        out += [{"code": c if c in CODES else "format_differs", "file": doc.name, "part": "format"} for c in codes]
+    if checks.marks is not None:
+        marks = checks.marks
+        found = _run("marks", doc.name, lambda: marks(doc.data))
+        out += found if found is not None else [{"code": "internal_mark_in_file", "file": doc.name, "part": "marks"}]
+    if checks.cut is not None and doc.cut:
+        cut = checks.cut
+        found = _run("cut", doc.name, lambda: cut(doc.name, doc.data))
+        out += found if found is not None else [{"code": "cut_page_differs", "file": doc.name, "part": "cut"}]
+    return out
+
+
+__all__ = ["CODES", "PARTS", "Checks", "CutCheck", "Document", "FormatCheck", "MarksCheck", "Ready", "check", "ready"]

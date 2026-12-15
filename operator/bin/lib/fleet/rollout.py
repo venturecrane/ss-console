@@ -402,6 +402,9 @@ class ImageRollout:
         if out.seat in plan.unaligned:
             # First, so no truncation can drop it: fleet status and the pager show the detail.
             out = SeatOutcome(out.seat, out.state, f"{off_note(plan.unaligned_why)}; {out.detail}")
+        lead = self.gate.take_pause_note(out.seat)  # a workspace call the gate went ahead without, past its bound
+        if lead:
+            out = SeatOutcome(out.seat, out.state, f"{lead}; {out.detail}")
         self.log(f"{out.seat}: {out.state.upper()} {out.detail}")
         if not plan.dry_run:
             detail = out.detail[:1800]

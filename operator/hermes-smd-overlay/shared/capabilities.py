@@ -46,7 +46,6 @@ JOB_LANES: dict[str, str] = {
     "demand": "demand-letter-drafter",
     "drafting": "document-drafter",
     "litigation": "litigation-status",
-    "casefile": "case-file-manager",
     "negotiation": "negotiation-watch",
     "note": "smd-note",
     "records": "matter-records",

@@ -5,8 +5,8 @@ imported the chronology's firm config, coverage, allowance and update modules,
 and every lane inherited them. The core is generic now: each module below is
 imported in a FRESH interpreter (nothing the test process already loaded can
 hide an import), and afterwards no lane package (``jobs.medchron``,
-``jobs.demand``, ``jobs.drafting``, ``jobs.litigation``, ``jobs.casefile``,
-``jobs.negotiation``, ``jobs.records``) and no lane module (``jobs.*_lane``)
+``jobs.demand``, ``jobs.drafting``, ``jobs.litigation``, ``jobs.negotiation``,
+``jobs.records``) and no lane module (``jobs.*_lane``)
 may be in ``sys.modules``.
 
 ``jobs.lanes`` is in the list on purpose: it names every lane, but imports each
@@ -43,7 +43,7 @@ CORE = (
     "jobs.proof_mode",
     "jobs.lane_proof",
 )
-LANE_PACKAGES = frozenset({"medchron", "demand", "drafting", "litigation", "casefile", "negotiation", "records"})
+LANE_PACKAGES = frozenset({"medchron", "demand", "drafting", "litigation", "negotiation", "records"})
 
 _PROBE = r"""
 import importlib, json, sys

@@ -34,13 +34,13 @@ STEPS: dict[str, str] = {
         "Held: code could not tell what to draft from the request. Read the request and the reason on the seat, "
         "then queue it again with what it needs, or draft it by hand; the firm hears only the delivery."
     ),
-    # The finisher (runners/jobs/jobs/drafting/finisher/flight.py): its accepted rows were not filed and
-    # nothing was sent; the requester was told nothing.
-    "finisher_unfiled": "Nothing was filed. Run the finisher again or finish by hand.",
+    # The finisher (removed 2026-12-12; a past row may still carry these): its accepted rows were not
+    # filed and nothing was sent; the requester was told nothing.
+    "finisher_unfiled": "Nothing was filed. Finish it by hand.",
     # A new version is on the matter and the delivery is not recorded: running anything again files twice.
     "finisher_partial": (
-        "A new version IS on the matter; the delivery is not recorded. Do not run the finisher or the lane "
-        "again. Run drafting_job_finish_resume; if it refuses, read the matter and record by hand."
+        "A new version IS on the matter; the delivery is not recorded. Do not run the lane again. "
+        "Read the matter and record the delivery by hand."
     ),
     # A firm rule the Operator could not confirm, named in the attorney notes (rule keeper R1): nothing for
     # SMD, so ``noted`` returns None for it and it never pages.
@@ -62,6 +62,11 @@ CODE_STEPS: dict[str, str] = {
     "filing_send_unknown": (
         "A file's send failed and whether it reached the matter is unknown; running the job again sends nothing. "
         "Read the job's folder on the matter, then finish the filing by hand and record it."
+    ),
+    "internal_mark_in_file": (
+        "A Word file the job made carries a mark of ours (our name, domain, tools or an internal id) in a part "
+        "code cannot clean, and nothing was filed. The job's log names the file and where the mark sits: fix the "
+        "code that wrote it, then run the job again."
     ),
     "filing_record_predates": (
         "The job's filing record is older than the sent flag, so what was sent cannot be told from it; running the "
@@ -177,6 +182,7 @@ TRIAGE: dict[str, str] = {
     "rule_store_unusable": "smd_request",
     "filing_send_unknown": "smd_fix",
     "filing_record_predates": "smd_fix",
+    "internal_mark_in_file": "smd_fix",
 }
 
 

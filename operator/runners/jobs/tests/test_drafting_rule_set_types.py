@@ -25,12 +25,11 @@ from jobs.drafting import finish, outcome, rules_uncoded, served
 from jobs.drafting.forms import lane_hook
 from jobs.drafting.rulebook import reading, stage
 from jobs.drafting.rulebook.types import Clause
-from test_drafting_revise_set import world
 from test_drafting_rulebook_stage import MD, Model, _doc, _job
 from test_drafting_served import _set
 from test_drafting_uncoded_rule_stop import REASON, _checker, _run, _stopped, pricing
 
-__all__ = ["_checker", "pricing", "world"]  # the fixtures, used by name
+__all__ = ["_checker", "pricing"]  # the fixtures, used by name
 
 RESPONSE = "discovery_response"
 FORM, PROD, SPECIAL = "form_interrogatories", "requests_for_production", "special_interrogatories"
@@ -340,42 +339,6 @@ def test_the_estimate_with_unscoped_rules_is_todays(tmp_path):
     assert stage.plan_chars(job, [_doc()]) == today
 
 
-def test_a_revision_marker_counts_only_its_set_types_standing_rules(tmp_path):
-    """``book_run._standing_grounds``: a rule scoped to special interrogatories
-    never allows a marker's objection in a production response. FALSIFIER: read
-    every rule in force."""
-    from jobs.drafting.revise import book_run
-
-    rule = _rule("a5a5a5a5", "Object to every request as overbroad.", set_types=[SPECIAL])
-    clause = Clause("a5a5a5a5", 1, "object as overbroad", True, ("rfp_response", "srog_response"), "add_objection",
-                    ("overbroad",))  # fmt: skip
-    data = tmp_path
-    (data / reading.FILE).write_text(
-        json.dumps({reading.sha(rule): {"rule": "a5a5a5a5", "clauses": [clause.to_dict()], "entries": []}}),
-        encoding="utf-8",
-    )
-    run = SimpleNamespace(data=data, cls=RESPONSE, _rules_in_force=lambda: [rule])
-    bk = stage.Book()
-    assert book_run._standing_grounds(run, bk, PROD) == set()
-    assert book_run._standing_grounds(run, bk, SPECIAL) == {"overbroad"}
-
-
-def test_a_set_revision_asks_values_only_for_documents_a_rule_covers(world):
-    """The revision lane (``revise/set_run.py``): every rule scoped to production
-    responses. Only the production document is asked for values and revised;
-    the special and form documents ask nothing. FALSIFIER: every document asked
-    with every rule in force (or asked with none)."""
-    from test_drafting_revise_set import ANSWERS, NAMES, RULES as SET_RULES, _run as revise_run, _three
-    from test_firm_wording import _store
-
-    _store(world / "spec", [{**r, "set_types": [PROD]} for r in SET_RULES])
-    seat = _three()
-    v, client, _jd = revise_run(world, seat, ANSWERS)
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    assert client.calls == ["rfp"]
-    assert [f["name"] for f in v.files] == [NAMES["rfp"]]
-
-
 # ---- every reader of the frozen file goes through a helper -----------------------------------------
 
 JOBS = Path(firm_wording.__file__).parent
@@ -394,9 +357,7 @@ UNFILTERED = {
     "drafting/rules_uncoded.py": "ids and aliases for the hand list; set types checked by firm_wording.covers",
     "drafting/audit_accept.py": "the firm's own phrases accepted as its words in any set; applies nothing",
     "drafting/meetconfer/memo.py": "names rules by the ids the stage applied to each response; applies nothing",
-    "drafting/revise/set_run.py": "rules in force for the job; each document filters (_unit_rules, book_run)",
     "drafting/rulebook/stage.py": "skips a job with no rule at all, and sizes the read; documents filter",
-    "drafting/finisher/lane.py": "whether the job froze rules at all (held rules_unread); rules applied are rules_for",
 }
 
 
@@ -443,21 +404,6 @@ def test_the_reader_check_can_fail():
 
 
 # ---- item 4: the date the firm reads ----------------------------------------------------------------
-
-
-def test_the_firm_reads_stated_on_when_recorded_and_todays_date_bytes_otherwise():
-    """FALSIFIER: print ``at``'s UTC date, "2026-12-01", for a rule a Pacific
-    firm stated on November 30."""
-    from jobs.drafting.revise import notes_book
-
-    with_date = _rule(NARROW, "Never restate.", stated_on="November 30, 2026")
-    without = _rule(WIDE, "Never restate.")
-    rules = {NARROW: with_date, WIDE: without}
-    assert notes_book.source_label(f"rule:{NARROW}", rules) == f"the firm's rule {NARROW} of November 30, 2026"
-    assert notes_book.source_label(f"rule:{WIDE}", rules) == f"the firm's rule {WIDE} of 2026-12-01"
-    assert firm_wording.stated(with_date) == "November 30, 2026"
-    assert firm_wording.stated(without) == "2026-12-01"
-    assert firm_wording.stated({"rule_id": "x"}) == ""
 
 
 def test_the_meet_and_confer_memo_names_the_firms_date(tmp_path):

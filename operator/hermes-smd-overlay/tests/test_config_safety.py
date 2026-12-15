@@ -197,6 +197,9 @@ def test_floor_preserving_garbled_ceiling_fails_closed(synthetic_floor):
         "webhook_triggers.0",
         "scope.inbound_allow_from",
         "scope.inbound_allow_from.0",
+        # Who a new-message SMD note may reach: the broker reads it live on every note.
+        "scope.note_recipients",
+        "scope.note_recipients.0",
         "personas.0.skills.2.enabled",
         "personas.1.skills.0.initiation",
         "personas.1.skills.0.initiation.scheduled",

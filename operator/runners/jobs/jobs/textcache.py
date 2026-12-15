@@ -4,8 +4,7 @@ WHY (2026-10-24). Text lived only in each job's dir, so every list re-fetched
 every file and re-sent every scanned page to vision. Three lists over the same
 230 matters bought the same pages three times. Wave 5 (2026-11-16) moved this
 module here from ``jobs/litigation/`` and added the page store every lane
-reads through (``matter/store``): ``jobs.litigation.textcache`` names this
-module for one release, so a command written against it still runs.
+reads through (``matter/store``).
 
 On the volume (``$JOBS_DATA_DIR/litigation/textcache/``, the runner's own;
 ``STORE_ENV`` names it, ``JOBS_LITIGATION_TEXTCACHE_DIR`` is the
@@ -54,8 +53,8 @@ from .litigation import extract as extract_mod
 from .matter import store as page_store
 from .stages.pleading_margin import strip_document
 
-#: The older name of the store's dir, which the litigation and case file
-#: lanes hand their child (``litigation_lane.TEXTCACHE_ENV``).
+#: The older name of the store's dir, which the litigation lane hands its
+#: child (``litigation_lane.TEXTCACHE_ENV``).
 ENV = "JOBS_LITIGATION_TEXTCACHE_DIR"
 #: The store's dir on every lane seat; set, it also switches the page store on.
 STORE_ENV = page_store.ENV

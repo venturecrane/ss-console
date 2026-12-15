@@ -156,6 +156,23 @@ def test_a_staff_reassignment_names_the_requests_people_and_its_scope() -> None:
     assert fixed_wording.render("litigation_job", nothing)[0].startswith("No case was changed. Scope:")
 
 
+def test_a_staff_reassignment_counts_the_calendar_events_it_moved_and_left() -> None:
+    row = {
+        "state": "delivered",
+        "report": "reassign",
+        "reassign_json": json.dumps({"from_names": ["Pat Doe"], "to_name": "Dana Roe", "attorney_names": [],
+                                     "litigation_only": False, "statuses": ["Open"], "all_events": False}),
+        "counts_json": json.dumps({"cases_moved": 3, "tasks_moved": 5, "events_moved": 27,
+                                   "events_outside_scope": 4, "events_naming_from": 31}),
+    }  # fmt: skip
+    (text,) = fixed_wording.render("litigation_job", row)
+    assert "Open tasks moved with them: 5. Upcoming calendar events moved: 27." in text
+    assert "Upcoming calendar events left as they were because they are not on the cases in this request: 4." in text
+    assert "31" not in text
+    quiet = {**row, "counts_json": json.dumps({"cases_moved": 3, "tasks_moved": 5})}
+    assert "calendar" not in fixed_wording.render("litigation_job", quiet)[0]
+
+
 def test_the_discovery_breakdown_names_its_two_files_and_the_declined_count() -> None:
     row = {
         "state": "delivered",
@@ -168,39 +185,6 @@ def test_the_discovery_breakdown_names_its_two_files_and_the_declined_count() ->
     assert 'breakdown is filed in the firm\'s Operator Library, folder "Litigation Status", as "Discovery.xlsx"' in text
     assert 'Its print-out is filed beside it as "Discovery.pdf".' in text
     assert "because the reading service declined them: 2." in text and "30" not in text
-
-
-def test_a_case_file_review_leads_with_the_count_and_offers_the_numbered_changes() -> None:
-    row = {
-        "state": "delivered",
-        "mode": "full",
-        "matters_total": 40,
-        "matters_read": 9,
-        "matters_current": 31,
-        "matters_held": 0,
-        "lines_proposed": 4,
-        "metrics_json": json.dumps({"billing_count": {"Open": 38, "Pending": 2}}),
-        "delivery_json": _files(("workbook", "Case files 11-04-26.xlsx"), ("file_status", "File Status.docx")),
-    }
-    (text,) = fixed_wording.render("casefile_job", row)
-    assert text.startswith("Count on the 1st: 38 Open, 2 Pending.\n\nThe ranked list is filed")
-    assert "Files covered: 40. Read this time: 9. Already current, with nothing new: 31." in text
-    assert "could not be reviewed" not in text
-    assert 'Changes proposed, numbered on the list\'s "Proposed changes" sheet: 4. To make them' in text
-
-
-def test_a_case_file_apply_states_the_numbers_made_and_left() -> None:
-    row = {
-        "state": "delivered",
-        "mode": "apply",
-        "outcomes_json": json.dumps(
-            [{"n": 1, "outcome": "completed"}, {"n": 3, "outcome": "already_present"}, {"n": 4, "outcome": "changed"}]
-        ),
-    }
-    assert fixed_wording.render("casefile_job", row) == [
-        "Changes made and checked in Smokeball: 1 and 3. Changes left as they are, because the file changed since "
-        "they were proposed or the change did not check out, so nothing was guessed: 4."
-    ]
 
 
 ALLOWANCE = {"authored": True, "unit": "pages", "remaining": 4210, "month": "the cycle ending Dec 14"}
@@ -328,6 +312,27 @@ def test_several_drafted_files_are_named_in_the_plural() -> None:
     (text,) = fixed_wording.render("drafting_job", row)
     assert text.startswith("The documents for matter 900201 are filed in the client matter")
     assert 'review: "A.docx" and "B.docx". The attorney notes are filed beside them as "Notes.docx".' in text
+
+
+def test_a_planned_set_says_who_it_covers_in_the_planners_words_and_nothing_else() -> None:
+    """A planned discovery set's record carries the request planner's fixed lines (checked on the seat by
+    jobs/drafting/deliver_by_smd.py); the reply says them after the filed sets. A line that does not begin as
+    one of them is never said."""
+    covered = ["This covers: 1. ALPHA EXAMPLE CORP; 2. GAMMA EXAMPLE DISTRICT.",
+               "Not covered: BETA EXAMPLE LLC, because the court file shows a dismissal for them."]  # fmt: skip
+    files = [
+        {"role": "draft", "name": n} for n in ("Set 1 - ALPHA EXAMPLE CORP.docx", "Set 2 - GAMMA EXAMPLE DISTRICT.docx")
+    ]
+    row = {
+        "state": "delivered",
+        "matter_number": "900202",
+        "matter_id": MATTER,
+        "file_to_matter_id": MATTER,
+        "delivery_json": json.dumps({"files": files, "coverage": [*covered, "Call us about the rest."]}),
+    }
+    (text,) = fixed_wording.render("drafting_job", row)
+    assert "\n\n" + "\n".join(covered) + "\n\n" in text
+    assert "Call us" not in text and text.index("Set 2 - GAMMA") < text.index("This covers")
 
 
 def test_a_response_job_lists_every_served_set_as_filed_or_being_prepared_by_us() -> None:
@@ -715,3 +720,40 @@ def test_a_number_that_is_not_a_list_marker_still_counts() -> None:
     fixed_wording.check("note_job", {"text": note}, note + "\n\nThanks,", "")
     with pytest.raises(fixed_wording.FixedWordingRefused):
         fixed_wording.check("note_job", {"text": note}, "Hi,\n\nrecords are filed.\n\nThanks,", "")
+
+
+def _forms_row(files: list[dict[str, str]]) -> dict[str, object]:
+    return {"state": "delivered", "matter_number": "900201", "matter_id": MATTER, "file_to_matter_id": MATTER,
+            "delivery_json": json.dumps({"files": files})}  # fmt: skip
+
+
+def test_a_filed_court_form_is_named_in_its_own_sentence_never_as_house_style() -> None:
+    """Bug review of #4611: the reply named role-draft files only, so a filed form went unmentioned, and a
+    form-only delivery read as a bare "The document ... is filed". A court form is the court's, never "in the
+    firm's house style"; it counts with the drafts for "it" or "them"."""
+    form = {"role": "form", "name": "Form Interrogatories, Set One - SAM DRIVER.pdf"}
+    notes = {"role": "attorney_notes", "name": "Check before serving.docx"}
+    (alone,) = fixed_wording.render("drafting_job", _forms_row([form, notes]))
+    assert alone.startswith("The form interrogatories for matter 900201 are filed in the client matter, on the firm")
+    assert '"Form Interrogatories, Set One - SAM DRIVER.pdf"' in alone and "house style" not in alone
+    assert 'The attorney notes are filed beside it as "Check before serving.docx".' in alone
+    (both,) = fixed_wording.render("drafting_job", _forms_row([{"role": "draft", "name": "Set 1.docx"}, form, notes]))
+    assert (
+        'house style and ready for attorney review: "Set 1.docx". The form interrogatories are filed beside it' in both
+    )
+    assert "beside them as" in both  # one draft and one form: the notes are beside them
+    two = [form, {"role": "form", "name": "Form Interrogatories, Set One - ACME.pdf"}, notes]
+    (pair,) = fixed_wording.render("drafting_job", _forms_row(two))
+    assert "beside them as" in pair and pair.count("Form Interrogatories, Set One") == 2
+
+
+def test_a_reply_naming_the_form_names_the_delivery_that_filed_it() -> None:
+    from workspace_broker import drafting_ask_words
+
+    row = {
+        "delivery_json": json.dumps(
+            {"files": [{"role": "form", "name": "Form Interrogatories, Set One - SAM DRIVER.pdf"}]}
+        )
+    }
+    assert drafting_ask_words.draft_names(row) == ["Form Interrogatories, Set One - SAM DRIVER.pdf"]
+    assert drafting_ask_words.names_delivery("About the form interrogatories you sent", [row])

@@ -93,11 +93,11 @@ class FreeStages:
             )
 
     def _estimate(self) -> None:
-        if self.job.allowance_remaining is not None and self.job.allowance_remaining <= 0 and not self.budget.refresh():
-            raise limits_mod.LimitHold(
-                "drafting_allowance_per_cycle",
-                "drafting_allowance_per_cycle: this cycle's drafting jobs are used; nothing was spent",
-            )
+        if not self.budget.refresh():  # a job that has spent is already counted in its cycle
+            limits_mod.check_count(
+                self.limits, self.job.allowance_remaining, "drafting_allowance_per_cycle",
+                "this cycle's drafting jobs are used",
+            )  # fmt: skip
         # PR3: a response job is priced over its scoped corpus (response_cost.py).
         est = self._json(response_cost.FILE) if self.cls == RESPONSE else self._json("preflight.json")["estimate"]
         spent = self.budget.refresh()

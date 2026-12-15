@@ -26,8 +26,6 @@ LANES = (
     "drafting_lane",
     "litigation_lane",
     "negotiation_lane",
-    "note_lane",
-    "casefile_lane",
     "records_lane",
     "medchron",
 )
@@ -62,14 +60,6 @@ def _module(name: str) -> Any:
         from . import negotiation_lane
 
         return negotiation_lane
-    if name == "note_lane":
-        from . import note_lane
-
-        return note_lane
-    if name == "casefile_lane":
-        from . import casefile_lane
-
-        return casefile_lane
     if name == "records_lane":
         from . import records_lane
 
@@ -83,7 +73,7 @@ AUTHORED_ENV = "SMD_AUTHORED_LANES"
 
 
 def authored(lane: str) -> bool:
-    """True when the seat authors ``lane`` (``note_lane`` -> ``note``)."""
+    """True when the seat authors ``lane`` (``records_lane`` -> ``records``)."""
     words = os.environ.get(AUTHORED_ENV)
     return words is None or lane.removesuffix("_lane") in words.replace(",", " ").split()
 

@@ -12,7 +12,6 @@ from typing import Any
 import docx
 import pytest
 from test_drafting_revise import VersionSeat, _plan
-from test_drafting_revise_set import world  # noqa: F401 - the pytest fixture the change-job tests use
 
 from jobs.drafting.outcome import DraftingFailed, DraftingHold
 from jobs.drafting.revise import fetch_filed, versions
@@ -147,18 +146,6 @@ def test_other_bytes_end_coded(tmp_path, blob: bytes) -> None:
         fetch_filed.word_only(tmp_path / "b.docx", "Responses.docx")
 
 
-def test_a_change_to_a_file_saved_as_doc_stops_at_revise_base_before_spend(world) -> None:
-    from test_drafting_revise_set import _three
-
-    seat = _three()
-    fid = next(iter(seat.files))
-    seat.files[fid] = [OLD_WORD]
-    v, client, _jd = _change(world, seat, "Please apply all new rules to the already prepared responses.", None)
-    assert v.outcome == "failed" and v.stage == "revise-base", (v.stage, v.reason)
-    assert v.reason.startswith("revise_base_unproven:") and "a Word 97-2003 file" in v.reason
-    assert client.calls == [] and seat.sent == []
-
-
 @pytest.mark.parametrize(
     "name, what",
     [
@@ -182,167 +169,13 @@ def test_a_docx_or_an_unnamed_extension_goes_on_to_the_download(name) -> None:
     fetch_filed.registered_word(name, "the filed draft")  # the bytes decide (word_only)
 
 
-def test_a_change_to_a_unit_registered_as_a_pdf_downloads_nothing_and_stops_at_revise_base(world) -> None:
-    from test_drafting_revise_set import _three
-
-    seat = _three()
-    fid = next(iter(seat.files))
-    seat.names[fid] = seat.names[fid][: -len(".docx")] + ".pdf"
-    seat.files[fid] = [b"%PDF-1.7 an invented filed set"]
-    fetched: list[str] = []
-    seat.on_fetch = fetched.append
-    v, client, jd = _change(world, seat, "Please apply all new rules to the already prepared responses.", None)
-    assert v.outcome == "failed" and v.stage == "revise-base", (v.stage, v.reason)
-    assert v.reason.startswith("revise_base_unproven:") and "a PDF, not a .docx" in v.reason
-    assert fid not in fetched and client.calls == [] and seat.sent == []
-    assert not any(p.read_bytes().startswith(b"%PDF") for p in jd.rglob("*.docx"))
-
-
 # ---- a firm rule no code applies yet stops a change as it stops a first draft --------------------
-def _change(world: Path, seat: Any, request: str, listed: dict | None):
-    import json
-
-    from drafting_testkit import envelope, make_inputs
-    from jobs_testkit import PRICING
-    from test_drafting_revise_set import ANSWERS, ValuesClient, _units
-
-    from jobs.drafting.revise.set_run import ReviseSetRun
-
-    jd = world / "jobs" / "01JBBBBBBBBBBBBBBBBBBBBBBB"
-    jd.mkdir(parents=True, exist_ok=True)
-    units = _units(seat)
-    env = {**envelope(job_id=jd.name, cls="discovery_response"), "request_text": request, "slug": "example",
-           "month_cents_used": 0, "allowance_remaining": 0,
-           "revise": {"prior_job_id": units[0]["prior_job_id"], "folder_id": "folder-0001", "units": units}}  # fmt: skip
-    (jd / "job.json").write_text(json.dumps(env))
-    (world / "pricing.json").write_text(json.dumps(PRICING))
-    client = ValuesClient(ANSWERS)
-    run = ReviseSetRun(jd, inputs_dir=str(make_inputs(world / "inputs", **(listed or {}))),
-                       pricing=str(world / "pricing.json"), seat_factory=lambda: seat, client=client,
-                       log=lambda m: None)  # fmt: skip
-    return run.run(), client, jd
 
 
 NO_CODE = {"rules_without_code": [{"rule_id": "wr-nodocs", "set_types": ["requests_for_production"]}]}
-
-
-def test_a_change_to_a_set_carrying_a_rule_with_no_code_stops_before_spend(world) -> None:
-    """FALSIFIER (cause 9, the change side): without the stop the production
-    responses go back changed WITHOUT the firm's rule, in silence."""
-    from test_drafting_revise_set import _three
-
-    seat = _three()
-    v, client, jd = _change(world, seat, "Please apply all new rules to the already prepared responses.", NO_CODE)
-    assert v.outcome == "failed" and v.reason.startswith("rule_uncoded:"), v.reason
-    assert "wr-nodocs on requests_for_production" in v.reason
-    assert client.calls == [] and seat.sent == []
-    assert (jd / "smd-needs.json").is_file()
-
-
-def test_a_change_to_other_sets_only_is_not_stopped_by_that_rule(world) -> None:
-    from test_drafting_revise_set import _three
-
-    seat = _three()
-    v, _client, _jd = _change(world, seat, "For the special interrogatory responses, apply the new rules.", NO_CODE)
-    assert v.outcome == "delivered", v.reason
 
 
 # ---- his plain word edits, made by code ---------------------------------------------------------
 EMAIL = 'In No. 2 of the special responses, change "item 2" to "item 2 and its parts".'
 EDIT = {"kind": "replace_words", "unit": "00", "number": "2", "old": "item 2", "new": "item 2 and its parts",
         "quote": 'change "item 2" to "item 2 and its parts"'}  # fmt: skip
-
-
-def _special(tmp_path: Path, answers: dict[str, str] | None = None):
-    from test_drafting_revise_set import response_doc
-
-    from jobs.drafting.paper import target as rs
-    from jobs.drafting.revise import prior
-
-    p = tmp_path / "filed.docx"
-    p.write_bytes(response_doc("special", answers))
-    return rs.read(prior.docx_to_md(p), "special_interrogatories")
-
-
-def test_his_old_words_become_his_new_words_in_the_response_he_names(tmp_path) -> None:
-    """FALSIFIER (REPLAY-4292): the closed action list has no word edit, so
-    the change is refused and nothing delivered."""
-    from jobs.drafting.revise import plain_edits
-
-    doc = _special(tmp_path)
-    bodies: dict[str, list[str]] = {}
-    why: dict[str, list[str]] = {}
-    done = plain_edits.in_responses(doc, plain_edits.load({"edits": [EDIT]}, EMAIL), "00", bodies, why)
-    assert done == [{"number": "2", "old": "item 2", "new": "item 2 and its parts"}]
-    assert list(bodies) == ["2"] and "item 2 and its parts" in " ".join(bodies["2"])
-    assert why == {"2": ["email"]}
-
-
-@pytest.mark.parametrize("over", [{"new": "item 9"}, {"old": "item 8"}, {"quote": "change everything"},
-                                  {"kind": "rewrite"}, {"number": ""}])  # fmt: skip
-def test_an_edit_whose_words_are_not_his_is_refused(over: dict[str, str]) -> None:
-    from jobs.drafting.revise import plain_edits
-
-    with pytest.raises(plain_edits.EditRefused):
-        plain_edits.load({"edits": [{**EDIT, **over}]}, EMAIL + " item 7")
-
-
-def test_an_edit_not_once_in_the_named_response_is_refused(tmp_path) -> None:
-    from jobs.drafting.revise import plain_edits
-
-    elsewhere = plain_edits.load({"edits": [{**EDIT, "number": "9"}]}, EMAIL)
-    with pytest.raises(plain_edits.EditRefused, match="not in this document"):
-        plain_edits.in_responses(_special(tmp_path), elsewhere, "00", {}, {})
-    twice = _special(tmp_path, {"2": "As to item 2, see item 2 again."})
-    with pytest.raises(plain_edits.EditRefused, match="exactly once"):
-        plain_edits.in_responses(twice, plain_edits.load({"edits": [EDIT]}, EMAIL), "00", {}, {})
-
-
-def test_old_inside_a_longer_number_is_not_an_occurrence(tmp_path) -> None:
-    """Whole words only. FALSIFIER: a substring match counts "item 2" inside
-    "item 23" and edits the wrong words, or refuses as twice."""
-    from jobs.drafting.revise import plain_edits
-
-    doc = _special(tmp_path, {"2": "As to item 2, see also item 23."})
-    bodies: dict[str, list[str]] = {}
-    plain_edits.in_responses(doc, plain_edits.load({"edits": [EDIT]}, EMAIL), "00", bodies, {})
-    text = " ".join(bodies["2"])
-    assert "item 2 and its parts, see also item 23." in text
-
-
-def test_old_and_new_must_sit_in_his_quote_old_first() -> None:
-    """FALSIFIER: checking each against the whole email lets a model swap the
-    order, or take "new" from another sentence of his."""
-    from jobs.drafting.revise import plain_edits
-
-    swapped = {**EDIT, "old": "item 2 and its parts", "new": "item 2"}
-    with pytest.raises(plain_edits.EditRefused, match="old first"):
-        plain_edits.load({"edits": [swapped]}, EMAIL)
-    outside = {**EDIT, "new": "item 7"}
-    with pytest.raises(plain_edits.EditRefused, match="old first"):
-        plain_edits.load({"edits": [outside]}, EMAIL + ' Also "item 7".')
-
-
-def test_new_words_must_be_his_character_for_character() -> None:
-    """FALSIFIER (review): a words-only compare lets "Item 2, And Its Parts"
-    (the model's capitals and comma) be filed as his."""
-    from jobs.drafting.revise import plain_edits
-
-    email = 'In No. 2, change "item 2" to "item 2 and its parts".'
-    edit = {**EDIT, "new": "Item 2, And Its Parts", "quote": 'change "item 2" to "Item 2, And Its Parts"'}
-    with pytest.raises(plain_edits.EditRefused):
-        plain_edits.load({"edits": [edit]}, email)
-
-
-def test_an_edit_no_unit_made_is_named_never_skipped() -> None:
-    from jobs.drafting.revise import plain_edits
-
-    edits = plain_edits.load({"edits": [EDIT, {**EDIT, "unit": "01"}]}, EMAIL)
-    made = {"00": [{"number": "2", "old": "item 2", "new": "item 2 and its parts"}]}
-    assert [e.unit for e in plain_edits.unmade(edits, made)] == ["01"]
-
-
-def test_no_edits_key_changes_nothing() -> None:
-    from jobs.drafting.revise import plain_edits
-
-    assert plain_edits.load({"instructions": {}, "facts": []}, EMAIL) == ()

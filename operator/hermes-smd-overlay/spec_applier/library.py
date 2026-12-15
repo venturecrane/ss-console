@@ -34,6 +34,16 @@ digest) and ``library_source_digest`` (the change key, which the intake's
 converge-wait polls). The spec install rewrites ``manifest.json`` and carries
 these keys forward (:func:`carried_keys`).
 
+A COURT FORM'S COPY IS A PDF UNDER THE SAME NAME (2026-12-13). A ``court_form``
+entry (``establish_intake/library_form.py``) names a firm's served court form,
+a PDF. Its copy is laid down exactly like every other, as ``<sha256>.docx``: the
+name is the copy's digest and nothing more, this module hashes a copy and never
+opens it, and one suffix keeps one prune (``_prune``) and one key space, so no
+second glob can leave a PDF behind when its entry goes. A reader opens a copy
+by digest (``operator_connector_sdk.library.copies.read_copy``) and reads its
+BYTES as the contract says (``fitz.open(stream=data, filetype="pdf")``), never
+by the file's suffix.
+
 FAIL-STATIC. A copy the vault does not hold, or whose bytes do not hash to its
 name, refuses the whole cycle: nothing is installed and the previous library
 stands. A manifest that is present and cannot be read refuses too: rewriting it

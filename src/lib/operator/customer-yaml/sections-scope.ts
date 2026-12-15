@@ -8,6 +8,7 @@ import {
 import { canonRosterAddress, isPlainObject, optionalStringList, requireStringList } from './helpers'
 import { checkStaffSendAs } from './sections-staff-send-as'
 import { checkDeviceSenders } from './sections-device-senders'
+import { checkNoteRecipients } from './sections-note-recipients'
 
 /**
  * Public-mail providers where a whole-@domain grant is meaningless (the domain is
@@ -47,6 +48,7 @@ export function checkScope(root: Record<string, unknown>, errors: ValidationErro
   )
   const admins = checkAdmins(raw['admins'], errors)
   const outboundRoster = checkOutboundRoster(raw['outbound_roster'], errors)
+  const noteRecipients = checkNoteRecipients(raw['note_recipients'], admins, errors)
   return {
     email_folders_visible: requireStringList(
       raw,
@@ -83,6 +85,7 @@ export function checkScope(root: Record<string, unknown>, errors: ValidationErro
       { inbound_allow_from: inboundAllowFrom, admins },
       errors
     ),
+    ...(noteRecipients === undefined ? {} : { note_recipients: noteRecipients }),
   }
 }
 

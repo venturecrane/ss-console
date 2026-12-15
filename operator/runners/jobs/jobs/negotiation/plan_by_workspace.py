@@ -1,0 +1,191 @@
+"""The seat tells the firm's workspace what a negotiation watch run reads: read only, one JSON line.
+
+    python -m jobs.negotiation.plan_by_workspace <job_id> --by workrunner
+    python -m jobs.negotiation.plan_by_workspace --files <id,id,...> --by workrunner
+    python -m jobs.negotiation.plan_by_workspace --held --by workrunner
+    python -m jobs.negotiation.plan_by_workspace --held --ids-only --by workrunner
+
+The first is a run (waiting, or taken by the work runner: ``jobs.workspace_plan``): the slot's new
+offer-named files by each matter's cursor, oldest saved first, at most 20 (``view.job_view``). The other two
+are for a hold-and-check run ONLY, with no job: exactly the files named, or every file the lane's state
+holds for SMD or is still retrying (``held.json`` and each ``held:<file>`` counter), each with its matter,
+oldest first, no cap (``view.given_view``); the seat's settings come from the broker's root view.
+``--held --ids-only`` is the held set from the lane's state alone, nothing fetched from Smokeball
+(``view.held_index``): ``{"ok", "held": [{file_id, matter_id, held, attempts, held_attempts}], "max_docs"}``.
+A hold-and-check reads it first and then plans ``--files`` a slot of at most ``max_docs`` at a time: the
+whole held set fetched and read in one call ran past the workspace's seat-call timeout (2026-12-13).
+
+It writes nothing of the firm's or the lane's: no ledger row, no daemon state, no cursor, no tab. A run's read
+of a taken job keeps what it read under the job's own dir (``plan_budget``: the listings, tabs, documents and
+other sides, read back by the job's next try, removed when the job ends), prints progress lines on stderr
+(counts and seconds only), and with ``SMD_PLAN_BUDGET_S`` set stops cleanly once that budget is spent: exit 3
+with ``"resume": true`` and the count of reads kept, so the next try goes on from there. Printed
+(``view.to_json``):
+
+* ``documents``: each file to read, oldest first: ``file_id``, ``matter_id``, ``name``, ``ext``, ``saved``,
+  ``sha256``, ``text`` (the seat's own reader, no model), ``scan`` and, for a scan, ``transcriptions`` (each
+  kept transcription, the first being ``text``), with ``quiet``, ``attempts`` and ``held_attempts``; or
+  ``unreadable`` with its code (send it back as failed);
+* ``matters``: each matter's ``number``, ``title``, ``seed``, ``tabs`` (every plaintiff's Negotiation
+  Details), ``may_add`` (its other new files, which a run may add: read them with ``--files``) and
+  ``other_side`` (the names and mail domains of its known other side);
+* ``seen`` (repeat it in the record: the seat writes nothing when it no longer matches), ``planned``,
+  ``max_docs``, ``left``, ``firm`` (its own mail domains), ``not_found``, and for a run the caps
+  (``per_job_cap_usd``, ``monthly_budget_usd``, ``month_cents_used``).
+
+EXIT: 0 and the plan; 2 refused; 3 a read of the seat failed for now (the same command again goes on).
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import json
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from .. import workspace_plan, workspace_take, workspace_write
+from ..broker_client import BrokerError
+from ..hand_delivery import Refused
+from ..workspace_write import Transient
+from . import plan_budget, view as view_mod
+from .workspace_job import BINDING, build
+
+
+def open_seat(lane: Any) -> Any:
+    """The seat's client for this run (the Smokeball connector's own, as the old route's child opens it,
+    with the daemon's Smokeball settings: ``workspace_job.BINDING.env``). One that cannot be opened now
+    is ``Transient``: the same command again goes on, and SMD sees it waiting."""
+    from ..seat import open_seat as open_
+
+    try:
+        return open_(lane.customer_slug)
+    except Exception as exc:
+        raise Transient(f"the seat's Smokeball client could not be opened ({type(exc).__name__})") from exc
+
+
+def firm_of(env: dict[str, Any], seat: Any) -> Any:
+    from .enter_plan import firm_of as firm
+
+    return firm(env, seat)
+
+
+def read(
+    lane: Any, job_id: str, env: dict[str, Any], *, budget_s: float | None = None, keep: bool = True
+) -> dict[str, Any]:
+    """A run's plan (``workspace_plan.Reader``). ``keep``: the job's reads kept on the seat under its own dir and
+    read back on its next try (``plan_budget.Checkpoint``; a dry read keeps nothing). ``budget_s``: the try
+    stops cleanly once it is spent (``plan_budget.BudgetSpent``, exit 3 with ``resume``), so every try advances
+    and none is killed mid-call. Progress lines on stderr either way."""
+    ck = plan_budget.Checkpoint(plan_budget.root_of(lane, job_id) if keep else None)
+    pace = plan_budget.Pace(budget_s, kept=ck.count)
+    pace.line("start", budget_s=budget_s or 0, kept_before=ck.count())
+    try:
+        with pace.bounding():
+            seat = open_seat(lane)
+            firm = pace.step("open", lambda: firm_of(env, seat))
+            with tempfile.TemporaryDirectory(prefix=f"ws-plan-{job_id}-", dir=lane.run_dir) as tmp:
+                v = view_mod.job_view(lane, env, seat, Path(tmp), firm, ck, pace)
+    except Exception as exc:
+        if plan_budget.spent(exc) and not isinstance(exc, plan_budget.BudgetSpent):
+            raise plan_budget.BudgetSpent("reading", ck.count()) from None
+        raise
+    pace.line("done", planned=len(v.planned), matters=len(v.matters), skipped=len(v.skipped))
+    return {
+        **view_mod.to_json(v, lane, firm),
+        "per_job_cap_usd": env.get("per_job_cap_usd"),
+        "monthly_budget_usd": env.get("monthly_budget_usd"),
+        "month_cents_used": lane.broker.month_cents(job_id),
+    }
+
+
+READER = workspace_plan.Reader(binding=BINDING, read=read)
+
+
+def reader_for(budget_s: float | None, dry: bool) -> workspace_plan.Reader:
+    """The run's read with its budget (the workspace's ``plan_budget.BUDGET_ENV``); a dry read keeps nothing."""
+    return workspace_plan.Reader(binding=BINDING, read=functools.partial(read, budget_s=budget_s, keep=not dry))
+
+
+def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
+    """A hold-and-check run's plan: given documents, no job."""
+    env = view_mod.env_of_seat(lane)
+    seat = open_seat(lane)
+    firm = firm_of(env, seat)
+    with tempfile.TemporaryDirectory(prefix="ws-plan-given-", dir=lane.run_dir) as tmp:
+        v = view_mod.given_view(lane, env, seat, Path(tmp), firm, ids)
+    return view_mod.to_json(v, lane, firm)
+
+
+def _gate(lane: Any, by: str) -> None:
+    """A read with no job: by the work runner, on a seat that runs the lane (``workspace_plan.SHARED``)."""
+    if by != workspace_write.WORKRUNNER:
+        raise workspace_plan.PlanRefused(
+            "bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})"
+        )
+    if lane is None:
+        raise workspace_plan.PlanRefused("no_lane", f"this seat runs no {BINDING.noun} lane")
+
+
+def _refused(exc: BaseException) -> int:
+    print(workspace_plan.refusal_line(exc))
+    return workspace_plan.REFUSED
+
+
+def run_ids(lane: Any, by: str) -> int:
+    """The held set's ids, matters and counters from the lane's state, one line; no seat is opened."""
+    try:
+        _gate(lane, by)
+        held = view_mod.held_index(view_mod.state_mod.state_dir(getattr(lane, "state_dir", None)))
+    except (Refused, OSError, ValueError) as exc:
+        return _refused(exc)
+    print(json.dumps({"ok": True, "held": held, "max_docs": view_mod.scan_mod.MAX_DOCS}, sort_keys=True))
+    return workspace_plan.DONE
+
+
+def run_given(lane: Any, ids: list[str] | None, by: str) -> int:
+    """One read for a hold-and-check run, one line (the exits of ``workspace_plan.run``)."""
+    try:
+        _gate(lane, by)
+        out = given(lane, ids)
+    except Transient as exc:
+        print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
+        return workspace_plan.RETRY
+    except (Refused, OSError, ValueError, BrokerError) as exc:
+        return _refused(exc)
+    print(json.dumps({"ok": True, **out}, sort_keys=True, default=str))
+    return workspace_plan.DONE
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        prog="jobs.negotiation.plan_by_workspace", description=(__doc__ or "").split("\n\n")[0]
+    )
+    ap.add_argument("job_id", nargs="?", default=None)
+    ap.add_argument("--by", required=True, help=f"'{workspace_write.WORKRUNNER}': the work runner")
+    ap.add_argument("--files", default=None, help="a hold-and-check run only: these file ids, comma-joined")
+    ap.add_argument("--held", action="store_true", help="a hold-and-check run only: the files the lane holds")
+    ap.add_argument("--ids-only", action="store_true", help="with --held: ids, matters and counters, nothing fetched")
+    ap.add_argument("--dry", action="store_true", help="with a job id: a dry sitting's read, any job, never taken")
+    a = ap.parse_args(argv)
+    if sum(x is not None and x is not False for x in (a.job_id, a.files, a.held or None)) != 1:
+        ap.error("give exactly one of: a job id, --files, --held")
+    if a.ids_only and not a.held:
+        ap.error("--ids-only goes with --held")
+    workspace_take.daemon_env(BINDING)
+    if a.ids_only:
+        return run_ids(build(), a.by.strip())
+    if a.job_id:
+        reader = reader_for(plan_budget.budget_from_env(), a.dry)
+        return workspace_plan.run(build(), a.job_id, reader, by=a.by.strip(), dry=a.dry)
+    ids = None if a.held else [x.strip() for x in str(a.files).split(",") if x.strip()]
+    return run_given(build(), ids, a.by.strip())
+
+
+__all__ = ["READER", "given", "main", "open_seat", "read", "reader_for", "run_given", "run_ids"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

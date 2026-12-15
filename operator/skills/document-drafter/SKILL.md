@@ -92,6 +92,8 @@ The request names one of these, in the firm's own words. Each maps to one class:
 | our responses to their discovery: objections and answers to interrogatories, RFAs or RFPs served on our client                                     | `discovery_response` |
 | a drafted memo document (a case or legal memo to the file or the attorney); never a note in the record                                             | `memo`               |
 | a deposition outline, depo outline, questions for a deposition                                                                                     | `depo_outline`       |
+| a pleadings chart, a pleadings and parties chart: one matter's pleadings with its parties and their counsel                                        | `pleadings_chart`    |
+| a response to an Order to Show Cause (an OSC response) on one matter                                                                               | `osc_response`       |
 
 One email may ask for two documents (a memo and a depo outline): submit one job per
 class, each on its own call. An ask that fits none of these (a demand is never this
@@ -169,6 +171,9 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
    leaves it out, and quotes the sentence back for the retry. You never write the
    acknowledgment or a refusal yourself, and you never add timing, an estimate or
    "shortly". When `say` is `none`, say nothing about that request; answer the rest of the email.
+   A spent allowance is never passed to `operations_request`: on a seat whose
+   `drafting_allowance` answers `overage: proceed` the broker queues past it. Before
+   saying a draft is not started or missing, read `drafting_job_status`'s recent list for a job on that matter.
 5. **Stop.** Do not read the matter's documents, summarize the records, outline the
    document, or start drafting anything in this turn. The job does that, under gates
    this turn does not have.

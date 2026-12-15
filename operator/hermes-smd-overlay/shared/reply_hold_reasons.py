@@ -4,6 +4,13 @@ module so the list grows without growing the heartbeat (2026-11-19)."""
 
 from __future__ import annotations
 
+#: The REPLY_HELD reason the reply plugin writes when SMD rejects a records
+#: reply in review (``hermes-smd-reply._review_one``).
+MATTER_FILES_REVIEW_REJECTED = "matter_files_review_rejected"
+#: A held records reply whose review ran out after its request had already been
+#: answered another way (``shared.review_answered``, 2026-12-10).
+MATTER_FILES_REVIEW_ANSWERED = "matter_files_review_answered"
+
 #: The reply relay's own reasons for holding a reply (``hermes-smd-reply``:
 #: ``_held`` call sites, ``relay.gate_body``, ``relay.RateLimiter``,
 #: ``spec_gate.REASON_OUTPUT_CHECKLIST``). A CLOSED vocabulary: a reason not
@@ -37,6 +44,7 @@ REPLY_HOLD_REASONS = frozenset(
         "matter_files_review",
         "matter_files_review_expired",
         "matter_files_review_unsupported",
+        MATTER_FILES_REVIEW_ANSWERED,
         # A reply in words other than the fixed sentence its job or a tool's
         # whole-reply say wrote (the broker's fixed_wording refusal and the
         # relay's say check, 2026-11-19): held for the redraft that sends it.
@@ -52,4 +60,24 @@ REPLY_HOLD_REASONS = frozenset(
     }
 )
 
-__all__ = ["REPLY_HOLD_REASONS"]
+#: Holds that are NOT a person going unanswered (the heartbeat's shortfall
+#: rule). ``duplicate_reply``: a reply to that message already went out, and
+#: this second draft was the extra one. ``matter_files_review_rejected``: SMD
+#: itself rejected the reply in review (only ``python -m
+#: shared.matter_file_review reject``, run as root, writes it). Paging SMD about
+#: its own decision told the Captain "a check held it, reason other, no request
+#: linked" (A&P 2026-11-03 21:11 MST): the second and third pages for one
+#: deliberate act, after the limit page that asked for it.
+#: ``matter_files_review_answered``: the review ran out after the request was
+#: already answered by a later reply in its thread or by SMD's stop with a hand
+#: answer (2026-12-10: paged 23 hours after SMD's note answered the person).
+QUIET_HOLDS = frozenset(
+    {"duplicate_reply", MATTER_FILES_REVIEW_REJECTED, MATTER_FILES_REVIEW_ANSWERED}
+)
+
+__all__ = [
+    "MATTER_FILES_REVIEW_ANSWERED",
+    "MATTER_FILES_REVIEW_REJECTED",
+    "QUIET_HOLDS",
+    "REPLY_HOLD_REASONS",
+]

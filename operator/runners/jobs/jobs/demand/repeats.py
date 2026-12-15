@@ -33,6 +33,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -124,30 +125,54 @@ def save(data: Path, key: str, record: dict[str, Any], add: bool = False) -> Non
     tmp.replace(path)
 
 
-def same_images(jobs: list[tuple[dict[str, Any], int, str]]) -> tuple[list[tuple[dict[str, Any], int, str]], dict]:
-    """``jobs`` are ``(document row, page, base64 image)``. Returns the pages
-    to read (the first of each image) and, for each of those, the other
-    ``(row, page)`` locations that carry the same image byte for byte."""
-    first: dict[str, tuple[str, int]] = {}
-    keep: list[tuple[dict[str, Any], int, str]] = []
-    twins: dict[tuple[str, int], list[tuple[dict[str, Any], int]]] = {}
-    for row, page, b64 in jobs:
+class ImageTwins:
+    """Scanned pages whose rendered image is byte for byte the same, found as
+    the pages are rendered one at a time (``transcribe``): the first page with
+    an image is read, every later one is written from its reading. Only a hash
+    of each image is kept, never the image."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        #: image hash -> the first page with it, ``(document id, page)``.
+        self._first: dict[str, tuple[str, int]] = {}
+        self._names: dict[tuple[str, int], str] = {}
+        #: first page -> the later pages with its image, not yet written.
+        self._waiting: dict[tuple[str, int], list[tuple[dict[str, Any], int]]] = {}
+        #: first page -> its reading, once it landed.
+        self._read: dict[tuple[str, int], tuple[str, str | None]] = {}
+        self._rows: list[dict[str, Any]] = []
+
+    @property
+    def count(self) -> int:
+        return len(self._rows)
+
+    def see(self, row: dict[str, Any], page: int, b64: str) -> tuple[bool, tuple[str, str | None] | None]:
+        """``(True, None)`` for the first page with this image (read it);
+        ``(False, reading)`` for a later one whose first page's reading has
+        landed (write it now); ``(False, None)`` for a later one written when
+        that reading lands (:meth:`landed`)."""
         key = hashlib.sha256(b64.encode("ascii")).hexdigest()
-        if key in first:
-            twins.setdefault(first[key], []).append((row, page))
-            continue
-        first[key] = (str(row["id"]), page)
-        keep.append((row, page, b64))
-    return keep, twins
+        at = (str(row["id"]), page)
+        with self._lock:
+            first = self._first.setdefault(key, at)
+            if first == at:
+                self._names[at] = str(row.get("name"))
+                return True, None
+            self._rows.append(
+                {"file": str(row.get("name")), "page": page, "first_file": self._names[first], "first_page": first[1]}
+            )
+            if first in self._read:
+                return False, self._read[first]
+            self._waiting.setdefault(first, []).append((row, page))
+            return False, None
 
+    def landed(self, row: dict[str, Any], page: int, text: str, stop: str | None) -> list[tuple[dict[str, Any], int]]:
+        """The pages a reading of ``(row, page)`` is written to: that page and
+        every later page with its image seen so far."""
+        at = (str(row["id"]), page)
+        with self._lock:
+            self._read[at] = (text, stop)
+            return [(row, page), *self._waiting.pop(at, [])]
 
-def scanned_record(
-    keep: list[tuple[dict[str, Any], int, str]], twins: dict[tuple[str, int], list[tuple[dict[str, Any], int]]]
-) -> dict[str, Any]:
-    names = {(str(r["id"]), n): str(r.get("name")) for r, n, _ in keep}
-    rows = [
-        {"file": str(r.get("name")), "page": n, "first_file": names[at], "first_page": at[1]}
-        for at, others in twins.items()
-        for r, n in others
-    ]
-    return {"pages": len(rows), "repeats": rows}
+    def record(self) -> dict[str, Any]:
+        return {"pages": len(self._rows), "repeats": list(self._rows)}

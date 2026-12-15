@@ -172,13 +172,8 @@ def test_the_three_tools_register_function_shaped_and_require_the_socket():
         # The litigation status job's two (litigation.py).
         "litigation_job_submit",
         "litigation_job_status",
-        # The Case File Manager's two (casefile.py); its apply has no tool.
-        "casefile_job_submit",
-        "casefile_job_status",
         # The negotiation watch's one (negotiation.py): scheduled only, no submit.
         "negotiation_job_status",
-        # An SMD note's one (note.py): root records the note, no submit.
-        "note_job_status",
         # A matter-records request's one (records.py): it queues; the review sweeper sends.
         "records_job_submit",
     }
@@ -359,6 +354,9 @@ def test_medchron_jobs_runtime_read_projects_rows(broker):
     assert "work_digest" in runtime_read._MEDCHRON_JOBS_COLUMNS
     # A redo's pages are left out of the firm's use by this column.
     assert "redo_of" in runtime_read._MEDCHRON_JOBS_COLUMNS
+    # A delivery recorded to debit its pages at any cents: without it the console would leave a
+    # subscription chronology's pages out of the firm's use.
+    assert "pages_debit" in runtime_read._MEDCHRON_JOBS_COLUMNS
     sent(broker.requests, "medchron_job_list")
 
 
@@ -553,8 +551,6 @@ def test_every_tool_has_exactly_one_lane_owner_and_every_lane_is_a_job_lane():
         **plugin.library_setup.TOOLS,
         **plugin.litigation.TOOLS,
         **plugin.negotiation.TOOLS,
-        **plugin.note.TOOLS,
-        **plugin.casefile.TOOLS,
         **plugin.records.TOOLS,
     }
     assert set(owners) == set(every), "a tool with no lane owner"
@@ -564,8 +560,12 @@ def test_every_tool_has_exactly_one_lane_owner_and_every_lane_is_a_job_lane():
 
 
 def test_a_seat_registers_only_its_authored_lanes_tools(monkeypatch, tmp_path):
-    tools = _tools_for_seat(monkeypatch, tmp_path, lanes=["note", "litigation"])
-    assert set(tools) == {"note_job_status", "litigation_job_submit", "litigation_job_status"}
+    tools = _tools_for_seat(monkeypatch, tmp_path, lanes=["negotiation", "litigation"])
+    assert set(tools) == {
+        "negotiation_job_status",
+        "litigation_job_submit",
+        "litigation_job_status",
+    }
 
 
 def test_a_seat_with_no_lane_registers_no_lane_tool(monkeypatch, tmp_path):
@@ -575,3 +575,43 @@ def test_a_seat_with_no_lane_registers_no_lane_tool(monkeypatch, tmp_path):
 def test_an_unreadable_config_registers_no_lane_tool(monkeypatch, tmp_path):
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(tmp_path / "absent.yaml"))
     assert _tools() == {}
+
+
+@pytest.mark.parametrize(
+    ("tool", "action"),
+    [
+        ("medchron_allowance", "medchron_allowance"),
+        # Unseen variations: the demand and drafting reads share the one helper.
+        ("demand_allowance", "demand_allowance"),
+        ("drafting_allowance", "drafting_allowance"),
+    ],
+)
+@pytest.mark.parametrize("overage", ["proceed", None])
+def test_every_allowance_read_says_when_the_seat_proceeds_past_it(broker, tool, action, overage):
+    """2026-12-13: medchron_allowance dropped the broker's ``overage``, so a
+    remainder of 0 on a seat that proceeds read as a stop only SMD could lift,
+    and an attorney's chronology ask became an operations request. Every
+    allowance read now carries it, and says plainly to submit the job."""
+    broker.answers[action] = {
+        "ok": True,
+        "allowance": 5,
+        "used": 5,
+        "remaining": 0,
+        "authored": True,
+        "overage": overage,
+    }
+    out = json.loads(_tools()[tool]["handler"]({}))
+    assert out["remaining"] == 0
+    assert out["overage"] == overage
+    if overage:
+        assert (
+            "submit the job" in out["past_allowance"]
+            and "never an operations request" in out["past_allowance"]
+        )
+    else:
+        assert "past_allowance" not in out
+
+
+def test_the_submit_text_says_a_spent_allowance_is_never_a_reason_not_to_submit():
+    low = _descriptions()["medchron_job_submit"].lower()
+    assert "never a reason not to submit" in low and "never an operations request" in low

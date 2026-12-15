@@ -144,6 +144,44 @@ def received_by_graph_id(ops: MsGraphOps, graph_message_id: str) -> dict[str, st
     return _vetted(ops, m, inbox)
 
 
+def conversation_ids(ops: MsGraphOps, ref: str) -> frozenset[str]:
+    """The conversation id of each copy this mailbox holds of the email ``ref``
+    names (its RFC id ``<...>``, else its Graph id), and nothing else.
+
+    No reply-target vetting (``_vetted``): this answers only "which thread is
+    that email in", for a check that holds a note back (note_hand_filing.py), so
+    a sender, replyTo or folder that would refuse a reply to the email says
+    nothing here. Empty when the mailbox does not hold it (a 404, or an answer
+    for some other message). Raises ``MsGraphTransportError`` when it cannot
+    look, and ``MsGraphRefused`` for an id no Graph path can carry."""
+    wanted = str(ref or "").strip()
+    if not wanted:
+        return frozenset()
+    if wanted.startswith("<"):
+        rfc = _bracketed(wanted)
+        path = (
+            ops._mail_path("messages")
+            + "?$select=conversationId,internetMessageId&$top=10&$filter="
+            + urllib.parse.quote(f"internetMessageId eq '{_quoted(rfc)}'", safe="")
+        )
+        got = _read(ops, path)
+        value = got.get("value") if isinstance(got, dict) else None
+        found = [
+            m
+            for m in (value if isinstance(value, list) else [])
+            if isinstance(m, dict) and _bracketed(str(m.get("internetMessageId") or "")) == rfc
+        ]
+    else:
+        try:
+            m = _read(ops, ops._mail_path("messages", wanted) + "?$select=id,conversationId")
+        except MsGraphTransportError as exc:
+            if getattr(exc, "status", None) == 404:
+                return frozenset()
+            raise
+        found = [m] if isinstance(m, dict) and str(m.get("id") or "") == wanted else []
+    return frozenset(str(m.get("conversationId") or "") for m in found) - {""}
+
+
 def _address_list(value: object) -> list[str]:
     items = value if isinstance(value, list) else []
     return [a for a in (normalize_address(v) for v in items) if a]

@@ -304,8 +304,16 @@ class Rehearsal:
         """The router's own intake, header-bearing so the signature is checked,
         with the EMPTY dispatch session the live email path carries."""
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        signature = hmac.new(SIGNING_SECRET.encode(), raw, hashlib.sha256).hexdigest()
-        headers = {"X-Webhook-Signature": signature, "X-Webhook-Id": event_id}
+        timestamp = str(int(time.time()))
+        signature = hmac.new(
+            SIGNING_SECRET.encode(), timestamp.encode() + b"." + raw, hashlib.sha256
+        ).hexdigest()
+        # V2 only: the router refuses body-only V1, as Hermes' adapter does from v1.0.
+        headers = {
+            "X-Webhook-Signature-V2": signature,
+            "X-Webhook-Timestamp": timestamp,
+            "X-Webhook-Id": event_id,
+        }
         return self.router.on_pre_gateway_dispatch(
             payload=payload, raw_body=raw, headers=headers, session_id=""
         )

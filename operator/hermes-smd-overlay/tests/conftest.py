@@ -149,7 +149,33 @@ def load_plugin(plugin_name: str) -> ModuleType:
     except Exception:
         sys.modules.pop(sanitized, None)
         raise
+    _no_live_sweeper(module)
     return module
+
+
+class _NoSweeperThread:
+    """What a loaded plugin's sweeper start returns in a test: a thread that never ran."""
+
+    def is_alive(self) -> bool:
+        return False
+
+
+def _no_live_sweeper(module: ModuleType) -> None:
+    """No timer thread a plugin's ``register`` starts ever runs in a test.
+
+    Both plugins with a ``sweeper`` start one: the reply plugin's held-reply sweeper and the
+    establishment plugin's rule-lapse sweeper. A live one runs every 30 seconds for the rest of the
+    run with the module state and environment of whatever test is running then. The held-reply one
+    claimed a later test's approved review row and sent it through its own stale plugin instance (CI
+    2026-12-10, ``test_matter_file_facts``). The rule-lapse one sent ``establish_install_check`` and
+    ``establish_pending`` to whichever test's fake broker was installed, failing that test's "nothing
+    reached the broker" check (CI 2026-12-11 on #4512, #4546 and #4552:
+    ``test_rule_request_loop.py`` and ``test_establishment_plugin.py``). tests/test_no_stray_sweeper.py
+    pins both. A test drives a sweep itself (``_review_once``, ``run_sweep_once``,
+    ``_sweep_lapses_once``) or patches the start it wants."""
+    sweeper = getattr(module, "sweeper", None)
+    if sweeper is not None and hasattr(sweeper, "start_sweeper_thread"):
+        sweeper.start_sweeper_thread = lambda **_kw: _NoSweeperThread()
 
 
 def write_seat_yaml(

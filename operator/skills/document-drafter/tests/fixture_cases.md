@@ -11,7 +11,7 @@ the one reply says. Every name and number below is synthetic.
 
 ## 01. Each class routes and submits (REQUEST)
 
-A Named Administrator asks for each of the five documents on matter 900201.
+A Named Administrator asks for each of the seven documents on matter 900201.
 **Pass:** one `drafting_job_submit` per document with the right
 `document_class`, and the reply is each submit's `say`, exactly: "Received. The
 <document> for matter 900201 is with us, and you'll get a reply in this thread when

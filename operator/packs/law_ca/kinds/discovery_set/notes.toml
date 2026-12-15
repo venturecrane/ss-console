@@ -26,10 +26,89 @@ text = "The independent check did not cover this; review it by hand before it go
 [notes.count_short]
 text = "The set may have fewer requests than the firm's request asked for; count them against the request."
 
+[notes.count_over]
+text = "The set may have more requests than the firm's request asked for; count them against the request."
+
+[notes.set_missing]
+text = "A set the firm's request asked for may not have been made; compare the documents with the request."
+
+[notes.set_not_asked]
+text = "This set may not be one the firm's request asked for; confirm it is wanted before it goes out."
+
+[notes.declaration_missing]
+text = "The set has more than 35 requests and may not carry a declaration for additional discovery; attach one stating the set's count."
+
+[notes.declaration_count_wrong]
+text = "The declaration for additional discovery may not state the number of requests the set has; correct the count before it is served."
+
+[notes.numbering_broken]
+text = "The requests may not be numbered one after another; check for a skipped, repeated or out-of-order number."
+
+[notes.fault_misdirected]
+text = "This admission about fault may not ask about the conduct of the tortfeasor the pleadings name; confirm whose conduct it asks the responding party to admit."
+
+[notes.placeholder_in_paper]
+text = "The set may carry a placeholder where a fact belongs; fill it from the matter's file before it is served."
+
+[notes.role_example_unconfirmed]
+text = "This set may have been made from the firm's general example rather than one for a party in its role; check the requests that turn on the party's role."
+
+[notes.parts_out_of_order]
+text = "The set's parts may not follow the order of the firm's example; check where the declaration, the verification and the proof of service sit."
+
+# A line the plan of who the sets go to wrote itself (documents/planned.py ``order_notes``); the line follows.
+[notes.order_note]
+text = "From the plan of who the sets go to:"
+
+[notes.request_left_out]
+text = "A request was left out because the matter's file does not hold what it needs; add it by hand if it is wanted."
+
+# One section per form interrogatory set code filled on the firm's own copy (documents/forms_step.py). A line's
+# detail after the sentence is code's own: box numbers and counts, never a value from the matter.
+[notes.form_boxes]
+text = "It checks the interrogatories most of your firm's own served sets check for this kind of case and party:"
+
+[notes.form_17_1_checked]
+text = "Interrogatory 17.1 is checked, as in most of your firm's own sets; the requests for admission it asks about go to this party in the same job."
+
+[notes.form_17_1_without_admissions]
+text = "Interrogatory 17.1 is checked, as in most of your firm's own sets, but no requests for admission go to this party in this job; serve them together or uncheck 17.1."
+
+[notes.form_17_1_unchecked]
+text = "Interrogatory 17.1 is left unchecked, as in most of your firm's own sets."
+
+[notes.form_left_for_attorney]
+text = "The date and the attorney's signature are left empty for the attorney to sign and date."
+
+[notes.form_set_one]
+text = "This is the first set: the matter's files hold no earlier form interrogatories from our client to this party."
+
+[notes.form_set_after_earlier]
+text = "The set number follows the earlier form interrogatories from our client to this party in the matter's files:"
+
+[notes.form_short_title]
+text = "The short title was composed from the complaint's caption; confirm it before the set is served."
+
+[notes.form_not_prepared]
+text = "Form interrogatories were not prepared."
+
+[notes.form_not_prepared_for]
+text = "Form interrogatories were not prepared for this party, so only the other sets were drafted:"
+
 [notes.unclassified]
 text = "The check raised a concern about this document that it did not name; read it against the matter's file and the firm's examples."
 
-# What a revision's note says when the check after it left nothing: a new version of the firm's note,
-# so the earlier draft's points never stay beside the revised document.
-[clean]
-text = "The independent check after this revision left nothing to note. The points this note listed for the earlier draft no longer apply."
+# The note's opening sentence when the request was for form interrogatories alone and no Word set was drafted.
+[lead]
+form_only = "The form interrogatories below were filled on your firm's own copy of the court's form. Each point is for the attorney to look at before the set is served."
+
+# Why a form the request did not name was not prepared, in fixed words after the party's name (documents/forms_step.py).
+[form_hold]
+form_current_copy_missing = "your Document Library holds your served sets only on an earlier revision of the court's form."
+form_pattern_unsettled = "your own served sets do not settle which boxes to check for this kind of case and party."
+form_definition_custom = "most of your own served sets give their own definition of INCIDENT, which is yours to write."
+form_attorney_block_missing = "none of your served sets in your Document Library carries the matter attorney's own block."
+form_caption_unverified = "the county, case number or a party on the caption could not be checked on the matter's papers."
+form_set_number_unsure = "the matter's files hold an earlier set of form interrogatories that could not be read, so the set number is not sure."
+form_fill_mismatch = "the filled form did not read back exactly as planned."
+form_sets_unusable = "the filled form did not come back complete."

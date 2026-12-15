@@ -21,7 +21,13 @@ import pytest
 
 PACK = Path(__file__).resolve().parents[1]
 ALLOWED_PREFIXES = ("packs.law_ca",)
+# The records contract: stdlib only by its own rule; a revision pairs a new exhibit with the request's own
+# words by its rule (records_contract.relate, documents/revise/pairing.py).
+ALLOWED_PREFIXES += ("records_contract",)
 ALLOWED_EXACT = ("workrunner.api",)
+# The falling order for which of a firm's examples a document is held to: stdlib only by its own rule, the one
+# copy the seat's drafting lane and the workspace route both take (documents/subkinds.py).
+ALLOWED_EXACT += ("operator_connector_sdk.library.pick",)
 
 
 def _allowed(module: str) -> bool:

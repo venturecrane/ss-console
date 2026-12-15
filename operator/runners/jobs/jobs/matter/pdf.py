@@ -4,8 +4,7 @@ Each lane keeps the open it always used (``policy``'s ``library``), because a
 corrupt or locked file fails differently under each and that failure is what
 the lane records:
 
-* :func:`court_layers`: the litigation lane, the case file manager and the
-  negotiation watch. pymupdf, from bytes or a path, under the MuPDF lock; the
+* :func:`court_layers`: the litigation lane and the negotiation watch. pymupdf, from bytes or a path, under the MuPDF lock; the
   page images vision needs are rendered and the document closed BEFORE the
   first vision call.
 * :func:`record_layers`: demand's preflight. pymupdf with each page's image
@@ -347,7 +346,7 @@ def page_texts(path: bytes | Path | str, *, fields: bool = False) -> list[str]:
     ``fields``: each page's text is followed by the value of every form field
     on it, one per line. A fillable court form's typed answers live in its
     fields, not its text layer, so a reader of what the filed form says needs
-    both (the SMD note's filed documents, ``note_by_smd.filed_documents``).
+    both (the SMD note's filed documents).
     Only a field a reader of the form would see counts: not one flagged Hidden
     or NoView, and only one that has an appearance or that the form asks every
     viewer to draw (NeedAppearances)."""
@@ -402,6 +401,18 @@ def word_boxes(page: Any) -> list[tuple[float, float, float, float]]:
     where the page's own text sits, for a reader that measures what is drawn
     beside it (``drafting/exhibits._ink_of``)."""
     return [(float(w[0]), float(w[1]), float(w[2]), float(w[3])) for w in page.get_text("words")]
+
+
+def text_lines(page: Any) -> list[tuple[str, tuple[float, float, float, float]]]:
+    """An open page's text-layer lines: each line's text (its spans joined) and
+    its box (x0, y0, x1, y1, in points), for a reader that maps a form's printed
+    labels to its fields (``drafting/forms/blank_layout.label_rects``)."""
+    out: list[tuple[str, tuple[float, float, float, float]]] = []
+    for block in page.get_text("dict")["blocks"]:
+        for ln in block.get("lines", []):
+            x0, y0, x1, y1 = (float(v) for v in ln["bbox"])
+            out.append(("".join(s["text"] for s in ln["spans"]), (x0, y0, x1, y1)))
+    return out
 
 
 def page_text(path: Path | str, page: int) -> str | None:

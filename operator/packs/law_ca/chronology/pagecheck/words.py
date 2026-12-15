@@ -14,12 +14,14 @@ from __future__ import annotations
 import re
 from typing import Any, Mapping
 
+from packs.law_ca.chronology.facts.numbers import CITES
+
 PER_PAGE = 60
 FLOOR = 500
 OWN, STUDY, SESSION, DISCHARGE = "own", "study", "session", "discharge"
 CAPS = {OWN: 2600, DISCHARGE: 3200, STUDY: 1200, SESSION: 600}
 OVER = 1.5
-_CITE = re.compile(r"\((?:Exhibit \d+[^()]*|FILE:[^()]*)\)")
+_CITE = CITES  # the one citation pattern (facts/numbers.py)
 _WORD = re.compile(r"[A-Za-z0-9][\w'/.%:-]*")
 
 

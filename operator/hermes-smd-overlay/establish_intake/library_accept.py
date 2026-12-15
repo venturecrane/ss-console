@@ -78,6 +78,7 @@ from spec_applier.applier import SpecApplyError
 
 SCOPE = "library_accept"
 EXAMPLES_HELD = "this seat does not accept examples yet (logic_in_code.library_examples is off); nothing written"
+COURT_FORM_ELSEWHERE = "a served court form is kept by establish_intake.library_form, not as a Word file; nothing written"
 SUBMISSION = "submission.json"
 COPY_NAME = "file.docx"
 
@@ -97,6 +98,8 @@ DOCUMENT_CLASSES = (
     "trial_binder",
     "production_list",
     "medical_chronology",
+    "pleadings_chart",
+    "osc_response",
 )
 
 #: The registry's variants, for the kinds that have them (the rest have none).
@@ -122,8 +125,9 @@ EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
         "requests_for_admission",
     ),
 }
-#: The kinds a job reads examples for, the drafting lane's and the chronology
-#: job's (``jobs/library_setup/stock.EXAMPLE_KINDS``, pinned by the same test):
+#: The kinds a job reads examples for: every kind the registry says a job makes
+#: (``contracts/document-kinds.yaml``; ``jobs/library_setup/stock.EXAMPLE_KINDS``,
+#: both pinned to it by ``tests/document-kinds-registry.test.ts``):
 #: an example of any other kind, a demand's say, would sit in the library and
 #: never be read.
 EXAMPLE_KINDS = (
@@ -132,7 +136,12 @@ EXAMPLE_KINDS = (
     "discovery_response",
     "memo",
     "depo_outline",
+    "pleadings_chart",
+    "osc_response",
     "medical_chronology",
+    # a demand's example is its variant's own (``jobs/demand/library_pick.pick_example``)
+    "demand_letter.pre_suit",
+    "demand_letter.litigation",
 )
 #: A demand prototype's tag, the only words its body may hold (``demand/house.py``).
 PROTO_TAG = re.compile(r"\APROTO:\w+\Z")
@@ -307,7 +316,11 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
     the fixed strings the no-client-text check found in use."""
     out: list[str] = []
     out += L.slot_problems(acc.kind, REGISTRY)
-    if acc.contract not in L.CONTRACTS:
+    if acc.contract == L.COURT_FORM:
+        # A served court form is a PDF with its own description; its writer is
+        # ``establish_intake.library_form``, never this Word-file acceptance.
+        out.append(COURT_FORM_ELSEWHERE)
+    elif acc.contract not in L.CONTRACTS:
         out.append(f"contract {acc.contract!r} is not one of {list(L.CONTRACTS)}")
     if len(acc.fixed_strings) > MAX_FIXED_STRINGS or any(
         len(s) > MAX_FIXED_CHARS for s in acc.fixed_strings

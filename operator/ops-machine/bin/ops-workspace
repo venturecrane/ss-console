@@ -11,17 +11,22 @@
 #   * its own encrypted volume (/home/ops), the only place its documents live;
 #   * FLY_API_TOKEN: a deploy token for that client's seat app ONLY (1 year);
 #   * ANTHROPIC_API_KEY (as OPS_TOOL_ANTHROPIC_API_KEY): that client's own key,
-#     for the chronology and drafting tools; Claude itself runs on the Captain's
-#     Max login (bin/claude);
+#     metered. Everything code starts runs on it, Claude and the chronology and
+#     drafting tools alike (bin/claude; the Captain, 2026-12-11: "yes, move the
+#     workspace to API billing");
+#   * CLAUDE_OAUTH_TOKEN_<letter>: the Captain's plan accounts, used only by a
+#     hand-work session ops-start opens (bin/claude; the Captain, 2026-12-13),
+#     never by a script, the work runner or a tool;
 #   * CRANE_CONTEXT_KEY, so sessions record verifications and handoffs;
 #   * no Infisical identity: nothing else in the vault is reachable from it.
-# The Captain's Claude and GitHub logins are done on it once, by hand, on the
-# first `ops <alias>`; they reach what his logins reach (the honest limit).
+# The Captain's GitHub login is done on it once, by hand, on the first
+# `ops <alias>`; it reaches what his login reaches (the honest limit). No Claude
+# login is put on it.
 #
 # create   app, volume, secrets, image, healthchecks check, sweep token. Idempotent.
 # update   rebuild the image and re-mint both tokens (the seat token is checked
 #          by the daily sweep and pages 30 days before it expires).
-# accounts put the Claude account tokens on the RUNNING workspace, no restart:
+# accounts put the plan account tokens on the RUNNING workspace, no restart:
 #          staged for the next restart and written to the live ~/.claude-oauth.
 # resize   put the Machine at the size authored in workspaces.json, no rebuild
 #          (a restart, only when the size differs). update ends with this too.
@@ -34,7 +39,7 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 reg="${OPS_WORKSPACES_JSON:-$here/workspaces.json}"
 repo="venturecrane/ss-console"
 cmd="${1:-}"; slug="${2:-}"
-[ -n "$cmd" ] && [ -n "$slug" ] || { sed -n 2,32p "$0"; exit 2; }
+[ -n "$cmd" ] && [ -n "$slug" ] || { sed -n 2,36p "$0"; exit 2; }
 
 app=$(jq -r --arg s "$slug" '.workspaces[$s].app // empty' "$reg")
 seat=$(jq -r --arg s "$slug" '.workspaces[$s].seat_app // empty' "$reg")
@@ -91,8 +96,8 @@ claude_token_lines() {
 # (2026-11-21: a third account arrived while chronologies ran on A&P for hours).
 # Staged as Fly secrets, so the next restart keeps them, and written to the live
 # ~/.claude-oauth over ssh stdin (never a command line), which the shim reads
-# before every session start and restart, so open sessions move onto a new
-# account when theirs runs out. Read back by name.
+# before every hand-work session start and restart, so open sessions move onto a
+# new account when theirs runs out. Read back by name.
 push_accounts() {
   local lines n
   lines=$(claude_token_lines)
@@ -103,8 +108,8 @@ push_accounts() {
   printf '%s\n' "$lines" | while IFS='=' read -r k v; do printf 'export %s=%q\n' "$k" "$v"; done \
     | fly ssh console -a "$app" -u ops -C "bash -c 'umask 077; cat > \$HOME/.claude-oauth.new && mv -f \$HOME/.claude-oauth.new \$HOME/.claude-oauth'" >/dev/null
   local back
-  back=$(fly ssh console -a "$app" -u ops -C "bash -c 'OPS_CLAUDE_LIST_ACCOUNTS=1 /opt/ops/bin/claude'" 2>/dev/null | tail -1 | tr -d '\r')
-  log "live on $app now: accounts in order: ${back:-NONE}"
+  back=$(fly ssh console -a "$app" -u ops -C "bash -c 'OPS_CLAUDE_LIST_ACCOUNTS=hand-work /opt/ops/bin/claude'" 2>/dev/null | tail -1 | tr -d '\r')
+  log "live on $app now, for hand work: accounts in order: ${back:-NONE}"
   case " $back " in *" "[A-Z]" "*) ;; *) echo "FAIL the workspace shim lists no account after the write"; exit 1 ;; esac
 }
 
@@ -113,10 +118,10 @@ mint_and_stage() {
   expires=$(date -u -v+365d +%F 2>/dev/null || date -u -d '+365 days' +%F)
   seat_tok=$(fly tokens create deploy -a "$seat" --expiry 8760h --name "workspace $app" 2>/dev/null | tail -1)
   [ "${seat_tok:0:6}" = "FlyV1 " ] || { echo "could not mint a deploy token for $seat"; exit 1; }
-  # The Captain's Claude account tokens (`claude setup-token`, one per
-  # account, kept in /ss prod as CLAUDE_OAUTH_TOKEN_<letter>): Claude runs on the
-  # first one not at its usage limit (bin/claude, bin/ops-claude-failover).
-  # Missing ones are skipped and the workspace stays on the stored /login.
+  # The Captain's plan account tokens (`claude setup-token`, one per account,
+  # kept in /ss prod as CLAUDE_OAUTH_TOKEN_<letter>), for hand-work sessions
+  # only (bin/claude, 2026-12-13). Missing ones are skipped; with none, hand work
+  # runs on the client's key.
   local extra=() hc line
   while IFS= read -r line; do extra+=("$line"); done < <(claude_token_lines)
   # The workspace's own healthchecks.io ping url, so the limit watcher can page
@@ -127,7 +132,7 @@ mint_and_stage() {
     "FLY_API_TOKEN=$seat_tok" "OPS_TOOL_ANTHROPIC_API_KEY=${!k}" "CRANE_CONTEXT_KEY=$CRANE_CONTEXT_KEY" \
     ${extra[@]+"${extra[@]}"} \
     | fly secrets import --stage -a "$app" >/dev/null
-  log "staged secrets (seat token for $seat until $expires; Claude account tokens: $(printf '%s\n' ${extra[@]+"${extra[@]}"} | grep -c '^CLAUDE_OAUTH_TOKEN_'))"
+  log "staged secrets (seat token for $seat until $expires; plan account tokens for hand work: $(printf '%s\n' ${extra[@]+"${extra[@]}"} | grep -c '^CLAUDE_OAUTH_TOKEN_'))"
   # The daily sweep's own token reaches this workspace only.
   sweep_tok=$(fly tokens create deploy -a "$app" --expiry 8760h --name "ops-workspace-sweep" 2>/dev/null | tail -1)
   [ "${sweep_tok:0:6}" = "FlyV1 " ] || { echo "could not mint the sweep token for $app"; exit 1; }
@@ -181,7 +186,7 @@ case "$cmd" in
     mint_and_stage
     healthcheck
     deploy
-    log "next: ops ${slug} on a laptop (first time: claude /login, gh auth login, then ops-bootstrap)"
+    log "next: ops ${slug} on a laptop (first time: gh auth login, then ops-bootstrap)"
     ;;
   update)
     authored_size

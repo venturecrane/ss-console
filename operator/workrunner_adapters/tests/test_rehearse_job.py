@@ -12,6 +12,9 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
+from packs.law_ca.tests import revise_support
 from workrunner_adapters import rehearse_job
 from workrunner_adapters.worker_cli import OFFLINE, CliWorker, default_command
 
@@ -21,14 +24,27 @@ from pathlib import Path
 task = sys.stdin.read()
 out = Path(re.search(r"Your out folder \\(write only here\\): (.+)", task).group(1).strip())
 mode = os.environ.get("FAKE_MODE", "ok")
-if "a first draft of a" in task:  # a kind with no numbered requests (packs/law_ca/documents/briefs.py)
+if "You are making a change a law firm asked for" in task:  # a revision: changes as values
+    ask = re.search(r"The firm's request, in the requester's own words: (.+)", task).group(1).strip().rstrip(".")
+    changes = []
+    for block in re.split(r"\\n(?=- file )", task.split("and only these.", 1)[1].split("Your inputs folder")[0]):
+        m = re.match(r"\\s*- file (.+?), target (\\S+), part (\\w+) \\(", block)
+        if m:
+            words = " ".join(ln.strip()[2:] for ln in block.splitlines() if ln.strip().startswith("| ")).split()
+            changes.append({"quote": ask, "file": m.group(1), "target": m.group(2), "part": m.group(3),
+                            "kind": "shorten", "text": " ".join(words[:-1]) or words[0]})
+    (out / "changes.json").write_text(json.dumps({"changes": changes}))
+elif "You are checking changes made to documents" in task:  # a revision's check: only the changed parts
+    ids = [int(i) for i in re.findall(r"- id (\\d+):", task)]
+    (out / "check.json").write_text(json.dumps({"changes": [{"id": i, "verdict": "met"} for i in ids]}))
+elif "a first draft of a" in task:  # a kind with no numbered requests (packs/law_ca/documents/briefs.py)
     if "You are checking" in task:
         found = [{"code": "states_something_not_in_file", "say": "The file gives the date."}] if mode == "notes" else []
         doc = {"file": "Draft.docx", "requests": [], "document_findings": found}
         (out / "check.json").write_text(json.dumps({"documents": [doc]}))
     else:
         (out / "Draft.docx").write_bytes(b"PK fake word file")
-        doc = {"file": "Draft.docx", **({"revises": "Draft.docx"} if "This is a revision" in task else {})}
+        doc = {"file": "Draft.docx"}
         (out / "result.json").write_text(json.dumps({"documents": [doc], "need": None}))
 elif "You are checking" in task:
     state = Path(sys.argv[1]) / "checks"
@@ -46,6 +62,10 @@ else:
     if "A colleague read your earlier draft" in task:
         (Path(sys.argv[1]) / "said").write_text(str("The reviewer says: The intake sheet gives the date." in task))
     need = "served_missing" if mode == "missing" else None
+    # which, served: the kind's question, until the task carries the firm's answer to it (firm_answer.py)
+    asks = {"which": "which_set", "served": "served_missing"}.get(mode)
+    if asks and f"The firm answered your earlier question ({asks})" not in task:
+        need = asks
     exhibits = ["Exhibit 1.pdf"] if mode == "noexhibit" else []
     docs = [] if need else [{"file": "Responses SI 1.docx", "set_type": "special_interrogatories", "set_number": 1,
                              "requests": [] if mode == "norequests" else ["1", "2", "3"], "request_count": 3, "highlighted": 4, "exhibits": exhibits}]
@@ -62,7 +82,16 @@ print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "to
 """
 
 
-def _job(tmp: Path, mode: str, *, examples: bool = True, kind: str | None = None, delivered: bool = False) -> dict:
+def _job(
+    tmp: Path,
+    mode: str,
+    *,
+    examples: bool = True,
+    base: bool = True,
+    kind: str | None = None,
+    delivered: bool = False,
+    ask: str = "responses to the discovery",
+) -> dict:
     (tmp / "src").mkdir()
     (tmp / "src" / "Special Interrogatories.pdf").write_bytes(b"%PDF fake")
     (tmp / "base.docx").write_bytes(b"PK base")
@@ -73,13 +102,14 @@ def _job(tmp: Path, mode: str, *, examples: bool = True, kind: str | None = None
     (tmp / "fake.py").write_text(FAKE)
     if delivered:
         (tmp / "delivered").mkdir()
-        (tmp / "delivered" / "Draft.docx").write_bytes(b"PK the firm's copy")
+        (tmp / "delivered" / "Draft.docx").write_bytes(revise_support.brief())  # a Word file as the firm has it
     os.environ["FAKE_MODE"] = mode
     args = rehearse_job.build_parser().parse_args(
         [
-            "--src", str(tmp / "src"), "--base", str(tmp / "base.docx"), "--rules", str(tmp / "rules.txt"),
+            "--src", str(tmp / "src"), *(["--base", str(tmp / "base.docx")] if base else []),
+            "--rules", str(tmp / "rules.txt"),
             "--examples", str(tmp / "examples"),
-            "--ask", "responses to the discovery", "--matter", "M-1", "--out", str(tmp / "out"),
+            "--ask", ask, "--matter", "M-1", "--out", str(tmp / "out"),
             "--state", str(tmp / "state"), "--worker-cmd", f"{sys.executable} {tmp / 'fake.py'} {tmp}",
             "--timeout-s", "60", *(["--kind", kind] if kind else []),
             *(["--delivered", str(tmp / "delivered")] if delivered else []),
@@ -160,16 +190,29 @@ def test_the_notes_words_are_the_kinds_own_sentences_in_a_word_file_built_withou
 
 
 #: The law pack's drafting kinds, as the seat's drafting lane names its document classes.
-KINDS = ("depo_outline", "discovery_responses", "discovery_set", "legal_memo", "mediation_brief")
+KINDS = (
+    "depo_outline",
+    "discovery_responses",
+    "discovery_set",
+    "legal_memo",
+    "mediation_brief",
+    "osc_response",
+    "pleadings_chart",
+)
 
 
 def test_every_kind_loads_and_its_note_has_a_sentence_for_every_code_its_check_can_leave() -> None:
     from workrunner.core.registry import Registry, load_plugin
 
     registry = Registry([rehearse_job.PACK_KINDS])
-    # The pack's kinds are the drafting lane's and the medical chronology (packs/law_ca/kinds/medical_chronology).
-    assert registry.names() == tuple(sorted((*KINDS, "medical_chronology"))) and not registry.refused
-    for name in KINDS:
+    # The pack's kinds are the drafting lane's, the medical chronology (packs/law_ca/kinds/medical_chronology)
+    # the negotiation watch's slot (packs/law_ca/kinds/negotiation_offers), the request planner
+    # (packs/law_ca/kinds/work_order), and the demand, a drafting kind with its own steps
+    # (packs/law_ca/kinds/demand_letter).
+    extra = ("demand_letter", "matter_documents", "medical_chronology", "negotiation_offers", "work_order")
+    assert registry.names() == tuple(sorted((*KINDS, *extra)))
+    assert not registry.refused
+    for name in (*KINDS, "demand_letter"):
         kind = registry.get(name)
         assert kind is not None
         plugin = load_plugin(kind.plugin_path, f"_notes_{name}")
@@ -228,8 +271,8 @@ def test_findings_fixed_by_the_one_revision_are_filed(tmp_path: Path) -> None:
     assert line["findings_first_check"] == {"text_not_as_served": 1}
 
 
-def test_no_finished_example_asks_the_firm_before_any_paid_run(tmp_path: Path) -> None:
-    line = _job(tmp_path, "ok", examples=False)
+def test_no_base_and_no_finished_example_asks_the_firm_before_any_paid_run(tmp_path: Path) -> None:
+    line = _job(tmp_path, "ok", examples=False, base=False)
     assert line["ending"]["question"] == "example_needed"
     assert line["usage_micros"] == 0 and not (tmp_path / "checks").exists()  # no draft or check run at all
 
@@ -321,13 +364,25 @@ def test_an_account_out_of_usage_is_told_apart_from_a_failed_run() -> None:
     assert _error(1, {"is_error": True, "result": "something else broke"}, []) == "bad_exit"
 
 
-def test_a_revision_files_each_document_over_the_delivered_one_it_replaces_and_the_note_as_notes(
-    tmp_path: Path,
-) -> None:
+def test_a_revision_files_the_changed_document_over_the_delivered_one_and_nothing_else(tmp_path: Path) -> None:
+    """The revision path (documents/revise/flow.py): the agent proposes the change as a value, code writes it
+    into the firm's file and files it as a new version of it; with no note of the firm's to carry, none."""
     import json
 
-    line = _job(tmp_path, "notes", kind="legal_memo", delivered=True)
-    assert line["ending"]["state"] == "finished" and line["filed"] == 2
-    receipts = sorted(json.loads((tmp_path / "out" / "filed" / "receipts.json").read_text()).values(), key=str)
-    assert {"name": "Draft.docx", "revises": "Draft.docx"} in receipts
-    assert {"name": "Check before serving.docx", "role": "attorney_notes"} in receipts
+    from packs.law_ca.documents.revise import units
+
+    line = _job(tmp_path, "ok", kind="legal_memo", delivered=True, ask="Please shorten the Damages section.")
+    assert line["ending"]["state"] == "finished" and line["filed"] == 1, line
+    receipts = list(json.loads((tmp_path / "out" / "filed" / "receipts.json").read_text()).values())
+    assert receipts == [{"name": "Draft.docx", "revises": "Draft.docx"}]
+    after = units.read((tmp_path / "out" / "filed" / "Draft.docx").read_bytes())
+    assert after.unit("section:3").parts["whole"] == "Plaintiff's medical bills total"
+    assert after.unit("section:2").parts == units.read(revise_support.brief()).unit("section:2").parts
+
+
+def test_a_demand_rehearsal_names_what_it_needs_before_it_lays_anything_out(capsys: pytest.CaptureFixture[str]) -> None:
+    """--kind demand_letter needs the matter folder, the demand inputs, the matter record, the request and the
+    matter's number; without them it stops at the arguments (demand_rehearsal.py), before the jobs runner."""
+    with pytest.raises(SystemExit):
+        rehearse_job.main(["--kind", "demand_letter", "--src", "x", "--out", "o", "--state", "s"])
+    assert "--firm, --facts, --ask, --matter" in capsys.readouterr().err

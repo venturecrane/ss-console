@@ -61,7 +61,7 @@ if mode == 'deaf':
 @pytest.fixture(autouse=True)
 def _fingerprints(tmp_path, monkeypatch):
     p = tmp_path / "lane-fingerprints.json"
-    p.write_text(json.dumps({"medchron": FP, "drafting": FP, "demand": FP, "records": FP, "casefile": FP}))
+    p.write_text(json.dumps({"medchron": FP, "drafting": FP, "demand": FP, "records": FP}))
     monkeypatch.setenv(lane_fingerprint.ENV, str(p))
     return p
 
@@ -102,23 +102,23 @@ def _hb(lane: Any) -> dict[str, Any]:
     ],
 )
 def test_the_marker_read(tmp_path, _fingerprints, case, want):
-    d, _b, _s, _k = _chronology(tmp_path)
-    drain: Any = {"medchron": FP}
+    d, _b, _s, _k = _drafting(tmp_path)
+    drain: Any = {"drafting": FP}
     until = None
     if case == "no_key":
         drain = None
     elif case == "expired":
         until = d.clock() - 1
     elif case == "other_lane":
-        drain = {"drafting": FP}
+        drain = {"medchron": FP}
     elif case == "mismatch":
-        drain = {"medchron": "ffff"}
+        drain = {"drafting": "ffff"}
     elif case == "own_none":
-        _fingerprints.write_text(json.dumps({"drafting": FP}))
+        _fingerprints.write_text(json.dumps({"medchron": FP}))
     elif case == "own_file_missing":
         _fingerprints.unlink()
     elif case == "not_a_string":
-        drain = {"medchron": 7}
+        drain = {"drafting": 7}
     _marker(d, drain, until)
     assert release_drain.wanted(d) == want
 
@@ -132,13 +132,14 @@ def test_a_lane_that_cannot_pause_never_drains(tmp_path):
 
 def test_which_lanes_pause():
     """The lanes whose checkpoints were read for this (the report names each)."""
-    from jobs import casefile_lane, drafting_lane, litigation_lane, negotiation_lane, records_lane
+    from jobs import drafting_lane, litigation_lane, negotiation_lane, records_lane
     from jobs.demand_lane import DemandLane
     from jobs.medchron.lane import MedchronLane
 
-    assert MedchronLane.DRAINS_FOR_RELEASE and drafting_lane.DraftingLane.DRAINS_FOR_RELEASE
+    assert drafting_lane.DraftingLane.DRAINS_FOR_RELEASE
+    # The chronology lane runs no child since 2026-12-12 (``MedchronLane.RUNS_ON_SEAT``), so nothing of it pauses.
     for cls in (DemandLane, negotiation_lane.NegotiationLane, litigation_lane.LitigationLane,
-                records_lane.RecordsLane, casefile_lane.CasefileLane):  # fmt: skip
+                records_lane.RecordsLane, MedchronLane):  # fmt: skip
         assert cls.DRAINS_FOR_RELEASE is False, cls
 
 
@@ -180,7 +181,7 @@ def _moves(client: Any) -> list[str]:
     return [s for _j, s, f in client.records if not (s == "running" and f == {"stage": release_drain.PAUSED_STAGE})]
 
 
-@pytest.mark.parametrize("make", [_chronology, _drafting], ids=["chronology", "drafting"])
+@pytest.mark.parametrize("make", [_drafting], ids=["drafting"])
 def test_the_paused_job_waits_under_the_marker_then_resumes(tmp_path, make):
     lane, client, jid, own = _start_paused(tmp_path, make)
     st = lane._daemon_state(jid)
@@ -214,7 +215,7 @@ def test_the_paused_job_waits_under_the_marker_then_resumes(tmp_path, make):
 
 def test_a_paused_job_resumes_at_boot_once_the_marker_is_gone(tmp_path):
     """The release restarted the seat and cleared its marker: the new daemon resumes it."""
-    lane, client, jid, own = _start_paused(tmp_path, _chronology)
+    lane, client, jid, own = _start_paused(tmp_path, _drafting)
     (lane.run_dir / quiesce.NAME).unlink()
     lane.runner_cmd = own
     lane.release_drains.clear()  # a fresh process remembers nothing in memory
@@ -396,7 +397,7 @@ def test_a_pause_is_recorded_only_while_its_request_stands(tmp_path, request_sta
 
 def test_a_paused_job_whose_next_turn_defers_is_no_longer_paused(tmp_path):
     """FALSIFIER: only ``start_run`` cleared it, so a deferral kept the seat busy for the release."""
-    lane, _client, jid, _own = _start_paused(tmp_path, _chronology)
+    lane, _client, jid, _own = _start_paused(tmp_path, _drafting)
     (lane.run_dir / quiesce.NAME).unlink()
     lane.run_job = lambda job_id: "deferred"
     assert lane.tick() == "deferred"

@@ -63,9 +63,11 @@ import re
 import sqlite3
 from typing import Any
 
+from . import job_measures
 from .audit_ledger import _iso_utc, _ulid
 from .cycle_window import cycle_window
 from .lane_ledger import ReplyOnce, SpendMeter, StateRecord, require_cents
+from .lane_take import guard_release, release_table
 
 STATES = ("submitted", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -83,6 +85,11 @@ _ALLOWED_NEXT = {
     # A resume: a person asked for it through the root-only verb, with a reason.
     "failed": {"running"},
 }
+#: The release edge (``lane_take.release_table``, 2026-12-11): the firm's workspace gives a demand it took
+#: back to the lane gate's wait, ``submitted`` with its ``lane_unproven: <key>`` note
+#: (``jobs.demand.workspace_job``). Off the table above, and illegal, word for word, for any row the
+#: workspace did not take: the old route's running row carries no ``workrunner`` reason.
+RELEASE_EDGE = ("running", "submitted")
 DELIVERABLES = ("gap_audit", "demand")
 ALLOWANCE_KEY = "demand_allowance_per_cycle"
 SKILL_NAME = "demand-letter-drafter"
@@ -315,10 +322,14 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
             if twin is not None:
                 conn.rollback()
                 raise SubmitRefused(f"a demand on this matter is already underway as job {twin['id']}", twin["id"])
+            counted: dict[str, int] | None = None
             if allowance is not None:
                 window = cycle_window(now, anchor_day, effective_from)
                 used = self._used(conn, window.start, window.end)
-                if used >= allowance:
+                # The count as it stood goes on the job's row (job_measures.py); under the
+                # seat's ``limits.mode: proceed`` a demand past it is queued all the same.
+                counted = {"count_allowance": allowance, "count_used": used}
+                if used >= allowance and not job_measures.lifted():
                     conn.rollback()
                     raise SubmitRefused(
                         f"this cycle's demand allowance is spent ({used} of {allowance} in {window.label})"
@@ -341,6 +352,8 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                     supersedes,
                 ),
             )
+            if counted is not None:
+                job_measures.write(conn, "demand", job_id, None, counted)
             conn.commit()
         finally:
             conn.close()
@@ -367,8 +380,13 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
         return out
 
     # -- the runner's report -----------------------------------------------
+    def _next(self) -> dict[str, Any]:
+        """The lane's table of moves plus the release edge (``lane_take``)."""
+        return release_table(_ALLOWED_NEXT, RELEASE_EDGE)
+
     def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         require_cents(fields)
+        guard_release(job_id, cur, state, fields, RELEASE_EDGE)
 
     def _apply(
         self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
@@ -408,6 +426,7 @@ __all__ = [
     "AUDIT_TYPE",
     "DELIVERABLES",
     "PROJECTION",
+    "RELEASE_EDGE",
     "SKILL_NAME",
     "STATES",
     "TERMINAL",

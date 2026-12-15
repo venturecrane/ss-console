@@ -146,6 +146,16 @@ source "${BIN_DIR}/lib/build-source-guard.sh"
 
 assert_build_source_is_current
 
+# ---------- Step 0-b: --build never moves a seat to an older volume layout ----------
+# The decision and its reasons live in lib/build-epoch-guard.sh (`fleet
+# build-epoch`). It runs before anything is staged, so a refusal touches nothing.
+if [ "${BUILD_FROM_SOURCE}" = 1 ]; then
+  # shellcheck source=lib/build-epoch-guard.sh
+  source "${BIN_DIR}/lib/build-epoch-guard.sh"
+  assert_build_epoch_not_lower "${BIN_DIR}" "${SLUG}" \
+    || die "--build refused: this checkout's volume epoch (operator/fleet/volume-epoch) is lower than, or cannot be checked against, the image hermes-${SLUG} runs (reason above)"
+fi
+
 # ---------- Step 0: verify operator R2 credentials ----------
 # These live in the operator's local shell (e.g., direnv / .envrc); they are
 # used by `aws s3 cp` for the customer.yaml upload below. The same logical
@@ -333,10 +343,10 @@ else
 fi
 # <<< medchron-controls-stage
 
-# ---------- Steps 2d/2e/2f/2g: the demand, drafting, litigation and case file jobs' firm inputs ----------
+# ---------- Steps 2d/2e/2f/2g: the demand, drafting, litigation and records jobs' firm inputs ----------
 # lib/stage-demand-inputs.sh, lib/stage-drafting-inputs.sh, lib/stage-litigation-inputs.sh,
-# then lib/stage-casefile-inputs.sh (2026-10-26; each of the four after demand skipped
-# quietly for a seat with no such inputs; lib/stage-records-inputs.sh, 2026-11-03, the same), then lib/stage-marketing-inputs.sh (a marketing seat's
+# then lib/stage-records-inputs.sh (2026-11-03; each after demand skipped
+# quietly for a seat with no such inputs), then lib/stage-marketing-inputs.sh (a marketing seat's
 # advertising-gate registers, ADR 0098; skipped quietly elsewhere), then
 # lib/stage-lane-proofs-inputs.sh (the kinds of job proven on the seat,
 # 2026-10-13). One loop line: the ratchet holds this file. The lane stages are the

@@ -2,40 +2,36 @@
 # entrypoint-lane-proofs.sh: the lane-proof gate's boot-time files, SOURCED by
 # entrypoint.sh after the lane entrypoints (same shell, as root, before the
 # broker and the jobs daemon launch). It reads JOBS_DATA_DIR,
-# CUSTOMER_SLUG, the R2_* env and _seed_endpoint from the entrypoint.
+# CUSTOMER_SLUG, the R2_* env and SMD_LAYOUT_HERMES_PYTHON from the
+# entrypoint; the adopter reads the R2 env the way the root config applier does
+# (config_applier.__main__), so the boot fetch and the live poll use one client.
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # _seed_endpoint, CUSTOMER_SLUG and the R2_* names are set by entrypoint.sh, which sources this file
+# shellcheck disable=SC2154 # CUSTOMER_SLUG and JOBS_DATA_DIR are set by entrypoint.sh, which sources this file
+# The seat's folder layout (operator/templates/_seat-layout.generated.sh, COPY'd
+# beside this file): SMD_LAYOUT_HERMES_PYTHON below. Sourced here as well as by
+# entrypoint.sh, so this file reads it on every path that reaches it.
+# shellcheck source=/dev/null
+. "$(dirname "${BASH_SOURCE[0]}")/_seat-layout.generated.sh"
 
 # The kinds of job proven on this seat (runners/jobs/jobs/lane_proof.py):
-# the AUTHORED seed from vaults/<slug>/lane-proofs.yaml (staged by the
-# provisioner from operator/customers/<slug>/lane-proofs.yaml), refreshed every
-# boot, the existing copy kept on a failed fetch (fail-static, like the firm
-# inputs). A seat with no seed proves nothing, so its jobs wait and SMD is
-# paged. Beside it the RUNTIME events
-# (lane-proofs.runtime.json), written only by `jobs lane-proof` as root and
-# never touched here: they survive a reprovision on the volume by design.
-# Root-owned 0644 in the root 0755 tree: the daemon and the gate read them, and
-# no other uid can write them (an agent that could would prove its own lanes).
+# the AUTHORED seed from vaults/<slug>/lane-proofs.yaml, which the merge-time
+# publisher (scripts/ci-publish-customer-configs.sh) and the provisioner write
+# from operator/customers/<slug>/lane-proofs.yaml through one helper
+# (scripts/lib/lane-proofs-publish.sh), each after `python -m jobs.lane_proof`.
+# This boot fetch and the root config applier's live poll are ONE adopter,
+# config_applier.lane_proofs: root-owned 0644 by an atomic rename, the existing
+# copy kept on a missing object, an R2 fault or bytes the gate could not read
+# (fail-static). A seat with no seed proves nothing, so its jobs wait and SMD
+# is paged. Beside it the RUNTIME events (lane-proofs.runtime.json), written
+# only by `jobs lane-proof` as root and never touched by the adopter: they
+# survive a reprovision on the volume by design. Root-owned 0644 in the root
+# 0755 tree: the daemon and the gate read them, and no other uid can write them
+# (an agent that could would prove its own lanes).
 LANE_PROOFS="${JOBS_DATA_DIR}/lane-proofs.yaml"
-rm -f "${LANE_PROOFS}.r2.tmp"
-if AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" \
-     AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY:?}" \
-       aws s3 cp \
-         --endpoint-url "${_seed_endpoint}" \
-         --only-show-errors \
-         "s3://${R2_BUCKET_CONFIG}/vaults/${CUSTOMER_SLUG}/lane-proofs.yaml" \
-         "${LANE_PROOFS}.r2.tmp" 2>/dev/null; then
-  mv "${LANE_PROOFS}.r2.tmp" "${LANE_PROOFS}"
-  log "lane-proofs.yaml refreshed from R2"
-elif [ -f "${LANE_PROOFS}" ]; then
-  # Absent from the vault and an R2 outage look alike from here; keeping the
-  # last copy is the fail-static choice. A lane is un-proven by a revocation
-  # (authored or `jobs lane-proof revoke`), never by deleting the seed.
-  log "WARN: no lane-proofs.yaml fetched from R2; keeping the existing copy"
-else
-  log "No lane-proofs.yaml for ${CUSTOMER_SLUG}: every job waits for a proof run"
+if ${SMD_LAYOUT_HERMES_PYTHON} -m config_applier.lane_proofs --once; then
+  log "lane-proofs.yaml boot fetch done (config_applier.lane_proofs)"
 fi
-rm -f "${LANE_PROOFS}.r2.tmp"
+[ -f "${LANE_PROOFS}" ] || log "No lane-proofs.yaml for ${CUSTOMER_SLUG}: every job waits for a proof run"
 for _f in "${LANE_PROOFS}" "${JOBS_DATA_DIR}/lane-proofs.runtime.json"; do
   if [ -f "${_f}" ]; then chown root:root "${_f}"; chmod 0644 "${_f}"; fi
 done

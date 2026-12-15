@@ -46,7 +46,7 @@ cuts = [{"n": 1, "k": 1, "file_id": "00000001-aaaa-bbbb-cccc-dddddddddddd", "pag
 held = verdict == "held"
 (data / "facts.json").write_text(json.dumps({
     "text": "Attached:\n- a", "html": "<p>Attached:</p>", "items": [], "hold_reason": "per_job_cap_usd: x" if held else None,
-    "reply_text": ("Attached:\n- a\n\nSMD is finishing this request." if held else "Here is what we found.\n\nAttached:\n- a"),
+    "reply_text": ("Attached:\n- a\n\nI'm finishing this request." if held else "Here is what we found.\n\nAttached:\n- a"),
     "reply_html": "<p>x</p>"}))
 v = {"verdict": verdict, "stage": "verdict", "cents": 42, "items": [{"n": 1, "outcome": "attached", "files": 1}],
      "cuts": [{k: cuts[0][k] for k in ("n", "k", "file_id", "pages", "page_count", "sha256", "size")}]}
@@ -234,7 +234,7 @@ def test_a_held_job_writes_a_words_only_row_and_pages(
     assert lane.tick() == "review"
     (row,) = _rows(seat)
     assert row["batches"] == [] and row["reason"].startswith("per_job_cap_usd:")
-    assert row["text"].endswith("SMD is finishing this request.")
+    assert row["text"].endswith("I'm finishing this request.")
     assert client.spool == {} and not seat["decisions"].exists()
     assert client.records[-1]["reason"].startswith("per_job_cap_usd:") and client.alerts == ["limit_held"]
 
@@ -424,7 +424,7 @@ def test_a_resumed_failed_job_runs_its_child_again(tmp_path: Path, seat: dict[st
     assert lane.jobs_run == 2 and len(_rows(seat)) == 1
 
 
-@pytest.mark.parametrize("pid", ["casefile-child.pid", "child.pid", "litigation-child.pid", "demand-child.pid"])
+@pytest.mark.parametrize("pid", ["child.pid", "litigation-child.pid", "demand-child.pid"])
 def test_a_records_job_waits_while_a_sharing_child_runs(tmp_path: Path, seat: dict[str, Path], pid: str) -> None:
     import os
 
@@ -443,24 +443,6 @@ def test_a_demand_cgroup_lane_waits_while_a_records_child_runs(tmp_path: Path, w
 
     cls = {"litigation": LitigationLane, "negotiation": NegotiationLane}[which]
     lane = cls(
-        run_dir=tmp_path,
-        broker=None,
-        runner_cmd=[],
-        customer_slug="example",
-        sticky_db=str(tmp_path / "sticky.db"),
-        cgroup_root=tmp_path / "cg",
-    )
-    assert lane._busy() is False
-    (tmp_path / "records-child.pid").write_text(str(os.getpid()))
-    assert lane._busy() is True
-
-
-def test_a_casefile_job_waits_while_a_records_child_runs(tmp_path: Path) -> None:
-    import os
-
-    from jobs import casefile_lane
-
-    lane = casefile_lane.CasefileLane(
         run_dir=tmp_path,
         broker=None,
         runner_cmd=[],

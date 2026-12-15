@@ -1,6 +1,6 @@
 """A medical chronology taken by the firm's workspace (2026-12-07): which seat rows make one the work runner's,
 one chronology claim per workspace, a run that stops at a safe point goes on without counting an attempt, and
-a Machine restart before any filing resumes it rather than ending it stale."""
+a Machine restart before any filing resumes it (any kind) rather than ending it stale."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 FINISHER = Path(__file__).resolve().parents[1]
 BIN = FINISHER.parent / "bin"
@@ -303,12 +305,76 @@ def test_a_restart_after_a_filing_began_is_not_resumed(tmp_path: Path) -> None:
     assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "workrunner_claim_stale"
 
 
-def test_a_document_job_is_not_resumed_on_a_restart(tmp_path: Path) -> None:
+def test_a_document_job_a_restart_cut_short_resumes_at_once_and_is_never_stale(tmp_path: Path) -> None:
+    """The 12-09 miss: a discovery response whose run a restart killed sat "running" to its wall, was ended
+    workrunner_claim_stale and finished by hand. Every kind resumes now, as a chronology does."""
     t = 1_000_000
     _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-a")
+    # Past the wall and grace on the new boot, report leaves it for start.
+    late = t + 25200 + 2190 + 1
+    assert _claim(tmp_path, "report", now=late, boot="boot-b") == ""
+    out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=late + 1, boot="boot-b")
+    assert out.split() == ["STARTED", DRAFT, "attempt", "1", "(resume)"]
+    assert _record(tmp_path, DRAFT)["resumes"] == 1
+
+
+def test_a_document_job_resumes_on_the_first_tick_after_a_restart_not_at_its_wall(tmp_path: Path) -> None:
+    t = 1_000_000
+    _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-a")
+    out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t + 60, boot="boot-b")
+    assert out.split() == ["STARTED", DRAFT, "attempt", "1", "(resume)"]
+
+
+def test_a_document_job_with_a_filing_begun_is_not_resumed(tmp_path: Path) -> None:
+    t = 1_000_000
+    _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-a")
+    filed = tmp_path / "workrunner" / DRAFT / "finish-filed.json"
+    filed.parent.mkdir(parents=True)
+    filed.write_text("{}")
     assert (
         _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t + 60, boot="boot-b").split()[0]
         == "BUSY"
+    )
+    late = t + 25200 + 2190 + 1
+    assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "workrunner_claim_stale"
+
+
+@pytest.mark.parametrize("kind", ["revise_mediation_brief", "records", "litigation_status", "as_asked"])
+def test_kinds_the_fix_was_not_built_from_resume_the_same_way(tmp_path: Path, kind: str) -> None:
+    t = 1_000_000
+    _claim(tmp_path, "start", DRAFT, kind, "workrunner", now=t, boot="boot-a")
+    out = _claim(tmp_path, "start", DRAFT, kind, "workrunner", now=t + 60, boot="boot-b")
+    assert out.split() == ["STARTED", DRAFT, "attempt", "1", "(resume)"]
+
+
+def test_resumes_are_capped_then_the_attempt_cap_ends_it(tmp_path: Path) -> None:
+    """A run that keeps taking the Machine down cannot resume forever: three resumes per attempt, then it is a
+    lost run (the next attempt at its wall), and after the last attempt it is held."""
+    wall = 25200 + 2190
+    t = 1_000_000
+    _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-0")
+    for n in (1, 2, 3):
+        t += 60
+        out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot=f"boot-{n}")
+        assert out.split() == ["STARTED", DRAFT, "attempt", "1", "(resume)"]
+    # The fourth restart: no resume left. Inside the wall it is busy, and report does not spare it.
+    t += 60
+    assert (
+        _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-4").split()[0] == "BUSY"
+    )
+    out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t + wall + 1, boot="boot-4")
+    assert out.split() == ["STARTED", DRAFT, "attempt", "2"]
+    assert _record(tmp_path, DRAFT).get("resumes") is None  # a new attempt starts its own count
+    t += wall + 1
+    for n in (5, 6, 7):
+        t += 60
+        out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot=f"boot-{n}")
+        assert out.split() == ["STARTED", DRAFT, "attempt", "2", "(resume)"]
+    late = t + wall + 1
+    assert _claim(tmp_path, "report", now=late, boot="boot-8").split()[-1] == "workrunner_claim_stale"
+    assert (
+        _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=late + 1, boot="boot-8").split()[0]
+        == "HELD"
     )
 
 
@@ -328,6 +394,7 @@ def _checkout_on_main(repo: Path, fake: Path) -> None:
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )
     _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
 
 
 def test_the_run_reads_continue_from_the_drivers_last_line(tmp_path: Path) -> None:
@@ -343,6 +410,7 @@ def test_the_run_reads_continue_from_the_drivers_last_line(tmp_path: Path) -> No
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
         "HOME": str(home),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
     }
@@ -354,6 +422,7 @@ def test_a_chronology_held_for_no_progress_is_mailed_as_a_chronology(tmp_path: P
     tick = tmp_path / "bin" / "ops-finisher-tick"
     tick.parent.mkdir()
     shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
     _exe(
         tmp_path / "bin" / "ops-triage", f'#!/bin/sh\necho "$2" > {tmp_path}/subject.txt\ncp "$3" {tmp_path}/mail.txt\n'
     )
@@ -373,6 +442,7 @@ def test_a_chronology_held_for_no_progress_is_mailed_as_a_chronology(tmp_path: P
         "PATH": f"{tmp_path / 'path'}:{os.environ['PATH']}",
         "HOME": str(home),
         "OPS_WORKSPACES_JSON": str(tmp_path / "ws.json"),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(tmp_path / "repo"),
         "OPS_FINISHER_SLEEP": "0",
     }
@@ -462,6 +532,7 @@ def _run_with_line(tmp_path: Path, line: str) -> list[str]:
     env = {
         "PATH": f"{fake}:{os.environ['PATH']}",
         "HOME": str(home),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
     }
@@ -481,6 +552,7 @@ def _tick(tmp_path: Path, report: str) -> tuple[str, str, str]:
     tick = tmp_path / "bin" / "ops-finisher-tick"
     tick.parent.mkdir(parents=True)
     shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
     triage = f'#!/bin/sh\necho "$2" > {tmp_path}/subject.txt\ncp "$3" {tmp_path}/mail.txt\n'
     _exe(tmp_path / "bin" / "ops-triage", triage)
     _exe(
@@ -499,6 +571,7 @@ def _tick(tmp_path: Path, report: str) -> tuple[str, str, str]:
         "PATH": f"{tmp_path / 'path'}:{os.environ['PATH']}",
         "HOME": str(home),
         "OPS_WORKSPACES_JSON": str(tmp_path / "ws.json"),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(tmp_path / "repo"),
         "OPS_FINISHER_SLEEP": "0",
     }
@@ -630,10 +703,9 @@ def test_open_takes_and_the_read_window() -> None:
     assert candidates.open_takes(entries) == sorted([NEW, UPD])
     now = candidates._ts(NOW)
     # No open take: the window is what it always was.
-    assert candidates.read_since(now, 48, True, []) == now - timedelta(hours=candidates.QUEUED_WINDOW_HOURS)
-    assert candidates.read_since(now, 48, False, []) == now - timedelta(hours=72)
+    assert candidates.read_since(now, []) == now - timedelta(hours=candidates.QUEUED_WINDOW_HOURS)
     old = _ulid_at("2030-12-01T00:00:00Z", "A" * 16)
-    assert candidates.read_since(now, 48, True, [old]) < candidates.ulid_time(old)
+    assert candidates.read_since(now, [old]) < candidates.ulid_time(old)
 
 
 # -- an abandoned claim, and the usage limit ---------------------------------------------------------------------
@@ -696,6 +768,7 @@ def _tick_calls(tmp_path: Path, candidates_out: str) -> str:
     tick = tmp_path / "bin" / "ops-finisher-tick"
     tick.parent.mkdir(parents=True)
     shutil.copy(BIN / "ops-finisher-tick", tick)
+    shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
     _exe(tmp_path / "bin" / "ops-triage", "#!/bin/sh\nexit 0\n")
     _exe(
         tmp_path / "path" / "fly",
@@ -713,6 +786,7 @@ def _tick_calls(tmp_path: Path, candidates_out: str) -> str:
         "PATH": f"{tmp_path / 'path'}:{os.environ['PATH']}",
         "HOME": str(home),
         "OPS_WORKSPACES_JSON": str(tmp_path / "ws.json"),
+        "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(tmp_path / "repo"),
         "OPS_FINISHER_SLEEP": "0",
     }

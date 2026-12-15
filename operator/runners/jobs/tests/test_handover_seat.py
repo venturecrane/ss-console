@@ -1,0 +1,160 @@
+"""Root's half of a hand-over on the seat (``jobs/handover_seat.py``): each subcommand is one broker verb,
+and a delivery always asks the broker to send its one reply in code. Every value is invented."""
+
+from __future__ import annotations
+
+import json
+
+from jobs import handover_seat
+
+OWED = "01JHANDOVER000000000000000"
+
+
+def _broker(answers: dict[str, dict]):
+    calls: list[dict] = []
+
+    def request(payload: dict) -> dict:
+        calls.append(payload)
+        return answers.get(payload["action"], {"ok": True})
+
+    return request, calls
+
+
+def test_a_delivery_is_recorded_then_its_reply_sent_by_the_broker(tmp_path) -> None:
+    """FALSIFIER: drop the job_note_send call and the firm is never told."""
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
+    request, calls = _broker(
+        {"handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"ok": True, "outcome": "sent"}}
+    )
+    out = handover_seat.run(["deliver", str(path)], request)
+    assert out == {"ok": True, "delivered": True, "already": False, "reply": "sent"}
+    assert [c["action"] for c in calls] == ["handover_deliver", "job_note_send"]
+    assert calls[1] == {"action": "job_note_send", "kind": "handover_job", "job_id": OWED}
+
+
+def test_a_refused_delivery_sends_nothing(tmp_path) -> None:
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "revision", "files": []}))
+    request, calls = _broker({"handover_deliver": {"ok": False, "error": "nothing_filed"}})
+    assert handover_seat.run(["deliver", str(path)], request) == {"ok": False, "error": "nothing_filed"}
+    assert [c["action"] for c in calls] == ["handover_deliver"]
+
+
+def test_a_delivery_of_a_row_already_delivered_asks_for_its_reply_again(tmp_path) -> None:
+    """A staged hand-over's finish run again after its reply did not go (workrunner_adapters/handover_finish.py):
+    the row is closed, and the same delivery still asks the broker for the row's one reply, sent once per row."""
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
+    request, calls = _broker(
+        {
+            "handover_deliver": {"ok": True, "delivered": False, "code": "already_delivered"},
+            "job_note_send": {"ok": True, "outcome": "sent"},
+        }
+    )
+    out = handover_seat.run(["deliver", str(path)], request)
+    assert out == {"ok": True, "delivered": False, "already": True, "reply": "sent"}
+    assert [c["action"] for c in calls] == ["handover_deliver", "job_note_send"]
+
+
+FILE = {"file_id": "fi-1", "name": "Brief.docx", "bytes": 9, "sha256": "b" * 64}
+ROW = {"ok": True, "row": {"id": OWED, "matter_id": "m-1"}}
+
+
+def _record(tmp_path, files: list[dict]) -> str:
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "new_document", "files": files, "answer": []}))
+    return str(path)
+
+
+def test_a_named_file_not_on_the_matter_at_its_sha_is_never_delivered_or_replied_and_pages(tmp_path) -> None:
+    """THE CORE RULE on the seat (review of #4663): a record naming a file never filed (a held filing delivered
+    after a switch flip) reads back as not there. FALSIFIER: trust the record's file ids, and it is delivered."""
+    request, calls = _broker({"handover_row": ROW, "handover_end": {"ok": True, "ended": True}})
+    read: list[tuple[str, str]] = []
+    out = handover_seat.run(
+        ["deliver", _record(tmp_path, [FILE])], request, lambda: lambda m, f: read.append((m, f)) or "c" * 64
+    )
+    assert out == {"ok": False, "error": "unproven_on_matter"} and read == [("m-1", "fi-1")]
+    assert [c["action"] for c in calls] == ["handover_row", "handover_end"]
+    assert calls[1]["code"] == "work_not_finished"
+
+
+def test_a_named_file_on_the_matter_at_its_sha_is_delivered_then_replied(tmp_path) -> None:
+    request, calls = _broker(
+        {"handover_row": ROW, "handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"outcome": "sent"}}
+    )
+    out = handover_seat.run(["deliver", _record(tmp_path, [FILE])], request, lambda: lambda m, f: "b" * 64)
+    assert out["ok"] is True and out["reply"] == "sent"
+    assert [c["action"] for c in calls] == ["handover_row", "handover_deliver", "job_note_send"]
+
+
+def test_a_matter_that_cannot_be_read_refuses_and_ends_nothing(tmp_path) -> None:
+    def no_reader():
+        raise RuntimeError("no connector")
+
+    request, calls = _broker({"handover_row": ROW})
+    out = handover_seat.run(["deliver", _record(tmp_path, [FILE])], request, no_reader)
+    assert out == {"ok": False, "error": "no_matter_read"} and [c["action"] for c in calls] == ["handover_row"]
+
+
+def test_a_row_already_delivered_skips_the_read_and_asks_only_for_its_reply(tmp_path) -> None:
+    request, calls = _broker(
+        {
+            "handover_row": {"ok": False, "error": "already_delivered"},
+            "handover_deliver": {"ok": True, "delivered": False, "code": "already_delivered"},
+            "job_note_send": {"outcome": "sent"},
+        }
+    )
+
+    def never():
+        raise AssertionError("no read of a row already delivered")
+
+    out = handover_seat.run(["deliver", _record(tmp_path, [FILE])], request, never)
+    assert out["already"] is True and out["reply"] == "sent"
+
+
+def test_staging_a_row_is_one_verb(tmp_path) -> None:
+    request, calls = _broker({})
+    handover_seat.run(["stage", OWED], request)
+    assert calls == [{"action": "handover_stage", "owed_id": OWED}]
+
+
+def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
+    request, calls = _broker({})
+    handover_seat.run(["row", OWED], request)
+    handover_seat.run(["mail", OWED], request)
+    handover_seat.run(["end", OWED, "needs_firm_input"], request)
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps({"job_id": OWED, "kind": "legal_memo", "stop_code": "x", "handover": True}))
+    handover_seat.run(["stop-open", str(path)], request)
+    assert [c["action"] for c in calls] == ["handover_row", "handover_mail", "handover_end", "handover_stop_open"]
+    assert handover_seat.run(["delete", OWED], request) == {"ok": False, "error": "usage"}
+
+
+def test_only_root_runs_it(capsys) -> None:
+    assert handover_seat.main(["row", OWED], euid=lambda: 1000) == 2
+    assert '"not_root"' in capsys.readouterr().out
+
+
+def test_the_firms_answer_is_read_by_two_verbs() -> None:
+    """The workspace reads the thread after a job's question, and one attached file (workspace_broker/firm_answer.py)."""
+    request, calls = _broker({})
+    handover_seat.run(["answers", "<req-1@firm.example>", "2026-01-01T00:00:00Z"], request)
+    handover_seat.run(["answer-file", "AAMkREPLY1=", "ATT-1"], request)
+    assert calls == [
+        {"action": "firm_answer_thread", "request_ref": "<req-1@firm.example>", "since": "2026-01-01T00:00:00Z"},
+        {"action": "firm_answer_file", "graph_message_id": "AAMkREPLY1=", "attachment_id": "ATT-1"},
+    ]
+
+
+def test_request_reads_the_request_emails_own_words_through_the_thread_verb() -> None:
+    sent: list[dict] = []
+
+    def request(payload: dict) -> dict:
+        sent.append(payload)
+        return {"ok": True}
+
+    handover_seat.run(["request", "<req@firm.example>"], request)
+    assert sent == [{"action": "firm_answer_thread", "request_ref": "<req@firm.example>",
+                     "since": handover_seat.NEVER, "with_request": True}]  # fmt: skip

@@ -113,9 +113,7 @@ ALL_LANE_SKILLS = [
     "demand-letter-drafter",
     "document-drafter",
     "litigation-status",
-    "case-file-manager",
     "negotiation-watch",
-    "smd-note",
 ]
 
 
@@ -242,9 +240,7 @@ LANE_RUNTIME_CHECKS = {
     "demand-lane-ticking",
     "drafting-lane-ticking",
     "litigation-lane-ticking",
-    "casefile-lane-ticking",
     "negotiation-lane-ticking",
-    "note-lane-ticking",
 }
 
 
@@ -260,9 +256,24 @@ def test_a_seat_that_authors_no_lane_runs_no_lane_runtime_check(seat: dict[str, 
 
 
 def test_a_seat_runs_the_runtime_checks_of_exactly_the_lanes_it_authors(seat: dict[str, Path]) -> None:
-    _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter", "smd-note"]))
+    _write(
+        seat["root"] / "var/lib/smd-config/customer.yaml",
+        _customer_yaml(["demand-letter-drafter", "negotiation-watch"]),
+    )
     ran = LANE_RUNTIME_CHECKS & _ran(_once(seat, "hourly"))
-    assert ran == {"jobs-daemon-ticking", "demand-lane-ticking", "note-lane-ticking"}
+    assert ran == {"jobs-daemon-ticking", "demand-lane-ticking", "negotiation-lane-ticking"}
+
+
+# The note lane is removed (2026-12-12): a note its daemon never sent would sit in note-jobs/ with a
+# pending wake nothing reads any more. The self-test fails while one is left, so it is sent by hand.
+def test_a_note_the_removed_lane_never_sent_fails_until_it_is_gone(seat: dict[str, Path]) -> None:
+    assert _check(_once(seat, "hourly"), "no-unsent-note-left")["ok"] is True  # no note-jobs/ at all
+    sent = {"state": "delivered", "wake": {"pending": False, "attempts": 1, "task": "x"}}
+    _write(seat["root"] / "run/smd-jobs/note-jobs/01KTJ0BX0000000000000000N1/daemon.json", json.dumps(sent, indent=1))
+    assert _check(_once(seat, "hourly"), "no-unsent-note-left")["ok"] is True  # a sent note passes
+    unsent = {"state": "delivered", "wake": {"pending": True, "attempts": 0, "task": "x"}}
+    _write(seat["root"] / "run/smd-jobs/note-jobs/01KTJ0BX0000000000000000N2/daemon.json", json.dumps(unsent, indent=1))
+    assert _check(_once(seat, "hourly"), "no-unsent-note-left")["ok"] is False
 
 
 # ADR 0100 W5 (2026-11-03): the image carries no runner, so a seat with no lane has

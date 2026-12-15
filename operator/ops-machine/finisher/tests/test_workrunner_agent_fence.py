@@ -30,7 +30,7 @@ def test_the_walled_list_is_the_runners_list_and_python_is_never_allowed_bare() 
     from workrunner_adapters import worker_cli
 
     agent = _module()
-    argv = agent._argv("/home/finisher/jobs/wr-x", 5.0)
+    argv = agent._argv("/home/finisher/jobs/wr-x")
     bash = [a for a in argv if a.startswith("Bash(")]
     # The wrapper and the adapters allow the same programs; the wall's runner is the image's root-owned copy,
     # and it is the path the walled agent's task names.

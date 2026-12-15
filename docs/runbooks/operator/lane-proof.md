@@ -28,9 +28,6 @@ class for drafting, whose classes are different jobs.
 | `document-drafter.library_setup_accept` | the library write (`library_setup_rehearse.py --accept-dry` is the same checks at $0) |
 | `litigation-status`                     | filing the workbook; runs on a copy of the real state cursor                          |
 | `negotiation-watch`                     | any Negotiation Details write or notice (its dry run, ss#3119)                        |
-| `case-file-manager.full`                | filing (File Statuses rendered, nothing filed or emailed)                             |
-| `case-file-manager.recheck`             | filing, as `.full`; reads only what changed since the last run                        |
-| `case-file-manager.apply`               | the first write (approvals and fresh reads checked, nothing made)                     |
 
 An in-turn skill (`file-work-requests`, the router) is never held: the turn is
 the act. Its first live use pages once, so SMD reads that first answer.
@@ -39,6 +36,22 @@ The proven set per seat is `operator/customers/<slug>/lane-proofs.yaml` (seed,
 reviewed in git) plus the runtime events `jobs lane-proof accept|revoke`
 writes on the seat's volume. Both are root-owned on the seat: the agent cannot
 prove its own lanes.
+
+**How a merged change reaches the seat (2026-12-09).** No person, no root shell
+and no release. On every push to main the deploy job's publisher
+(`scripts/ci-publish-customer-configs.sh`) runs `python -m jobs.lane_proof` on
+each seat's `lane-proofs.yaml` and, only if it passes, writes it to
+`vaults/<slug>/lane-proofs.yaml` (`scripts/lib/lane-proofs-publish.sh`, the
+same helper the provisioner stages a new seat with), before the signed seat
+spec that names its sha256. A file the validator refuses publishes nothing for
+that seat and turns the deploy red. On the seat, the root config applier's
+poll loop (`config_applier/lane_proofs.py`, every 15 seconds) adopts a changed
+object into `/opt/data/jobs/lane-proofs.yaml`, root-owned 0644, and the gate
+reads it on its next claim. A missing object, an R2 fault or a body the gate
+could not read keeps the copy the seat has, and `lane-proofs.runtime.json` is
+never touched. The boot fetch is the same adopter. Before this, only the
+provisioner wrote the vault copy, so PR #4475's six revocations sat in git
+while the seat kept running those kinds on its own route.
 
 ## The path from page to release
 
@@ -71,6 +84,7 @@ prove its own lanes.
    The deliver turn replies to the requester as for any job.
 7. **Write it down.** Add the lane to the seat's `lane-proofs.yaml` with the
    job id, the date and the verify id, in a PR, so a recreated volume keeps it.
+   The merge reaches the seat by itself (above).
 
 ## Proving a lane before the firm asks
 
@@ -93,7 +107,8 @@ envelope: `operator/bin/lane-proof.sh <slug> keep <job_id>` copies the request
 
 `operator/bin/lane-proof.sh <slug> revoke <key> --why "..." --by <you>`: new
 jobs of that kind wait again. A revocation in `lane-proofs.yaml` (the
-`revoked:` list) wins over every runtime proof until the file changes.
+`revoked:` list) wins over every runtime proof until the file changes, and
+takes effect on the seat within a poll interval of the merge's deploy.
 
 ## Withdraw a held job
 
@@ -108,8 +123,7 @@ It runs the runner's own stop as root on the seat
 (`operator/runners/jobs/jobs/stop.py`); the same thing by hand is
 `fly ssh console -a hermes-<slug> --pty=false -C "env -i PATH=/usr/bin:/bin /opt/jobs/.venv/bin/python -m jobs.stop <lane> <job_id> --by <you> --why '<reason>'"`.
 `<lane>` is the queue, not the lane key: `medchron`, `demand`, `drafting`
-(every `document-drafter.<class>`), `litigation`, `negotiation`, `casefile`
-(every `case-file-manager.*`) or `records`.
+(every `document-drafter.<class>`), `litigation`, `negotiation` or `records`.
 
 The envelope leaves the queue at once, so nothing can claim it, and the lane
 records the job `failed` with reason `stopped_by_smd: by <you>: <reason>` and

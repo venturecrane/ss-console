@@ -76,6 +76,18 @@ seat:
 #     installs the staff spec. work_product carries no such window (its class
 #     is external_send: forbidden — no send exists for a missing spec to
 #     downgrade).
+# The Captain's standing order for this firm (2026-12-08, "we are lifting all of
+# the limits for now. track them so we can price/charge for them"): no cost or
+# volume limit stops, holds or refuses a job. The chronology page allowance,
+# each lane's monthly budget, the per-job cost cap and the per-cycle document
+# counts are all passed. Every job's row keeps its measurements and the limits
+# it ran under, so what it went past is read and charged
+# (python3 -m workspace_broker.job_measures --month YYYY-MM). Wall-clock limits,
+# attempt counts, the disk floor, the seat's daily cost stop and every
+# correctness check still hold. Absent, every limit binds. Read by the broker
+# (workspace_broker/job_measures.py).
+limits:
+  mode: proceed
 output_classes:
   staff:
     voice_spec: expected
@@ -789,8 +801,12 @@ personas:
       # "These are Chris's specific instructions in claude. Can you have the
       # Operator mimic?" The instructions name propounded discovery, discovery
       # responses, memos, mediation briefs and deposition outlines; those five
-      # are the enabled_classes below and nothing else. The Captain approved
-      # the activation 2026-10-07.
+      # were the enabled_classes below and nothing else. The Captain approved
+      # the activation 2026-10-07. Two more were added 2026-12-11: the firm
+      # asked for a pleadings chart and a response to an Order to Show Cause on
+      # 2026-12-03 (each made by hand that day); both are built as law-pack
+      # kinds on the workspace route (#4555) and switched on here, in the
+      # workspace's workrunner.enabled_kinds and in lane-proofs.yaml together.
       # The skill NEVER drafts in a turn. REQUEST mode submits a drafting job
       # (operator/workspace_broker/drafting_verbs.py); the drafting job on the
       # Machine drafts in the firm's authored house style and DELIVER mode
@@ -811,7 +827,7 @@ personas:
           drafting_allowance_per_cycle: 25
           # A comma-separated string: skill settings are scalars (ADR 0075; the
           # validator rejects a list, the overlay would drop it).
-          enabled_classes: 'mediation_brief, discovery_set, discovery_response, memo, depo_outline'
+          enabled_classes: 'mediation_brief, discovery_set, discovery_response, memo, depo_outline, pleadings_chart, osc_response'
           # The firm's Operator Library matter, the same rehearsal target the
           # demand lane authors; the broker checks this id and that number.
           rehearsal_matter_id: '1dad2f6b-7c5b-4cee-a06d-aab9e1e91a23'
@@ -870,38 +886,13 @@ personas:
           # A comma-separated string (settings are scalars, ADR 0075). The
           # first entry receives the scheduled run; it must be in scope.admins.
           scheduled_recipients: 'christa@ashtonandprice.com'
-      # ---- the Case File Manager: BOUND ON REQUEST ONLY 2026-10-26 (case-file-manager) ----
-      # Increment 1 of the Case File Manager plan: a Named Administrator asks
-      # for a caseload (the files a person assists on) or named matters; the
-      # job reads each file, files a current File Status in it, files the
-      # ranked list in the Operator Library, and numbers the changes it
-      # proposes (a task the file proves done, a Medicals row from a bill whose
-      # text was read). A reply approving numbers is applied by the job after a
-      # fresh read; nothing changes without it. ON REQUEST only: there is NO
-      # cron row and scheduled is false (a standing schedule is the firm's yes,
-      # then the Captain's grid change). The lane holds every kind of job until
-      # its lane proof is accepted (case-file-manager.full / .apply). The
-      # per-job and monthly caps live in the firm's casefile-firm.yaml
-      # (engagements). Reserved to scope.admins.
-      - name: case-file-manager # admin-requested caseload review, queued as a job; never read in a turn
-        version: pending
-        initiation:
-          manual: true
-          scheduled: false
-          webhook: false
-        enabled: true
-        settings:
-          folder_name: 'Case File Manager'
-          # The Operator Library matter's id, the same matter the litigation
-          # lane files to; the broker pairs it with the library number.
-          file_to_matter_id: '1dad2f6b-7c5b-4cee-a06d-aab9e1e91a23'
       # ---- matter records by email: QUEUED LANE 2026-11-03 (matter-records) ----
       # ADR 0102 amendment 4 (ss-console#3717). A staff member's email asking
       # for named records on a matter queues a job; the turn only submits it
       # and relays the acknowledgement. The job finds the pages in the
-      # matter's files, cuts them, and the reply with its attachments waits
-      # for SMD review (matter_file_delivery.review_first below) before it is
-      # sent in the requester's own thread. Who may ask: anyone on
+      # matter's files, cuts them, and the reply with its attachments is
+      # sent in the requester's own thread with no SMD read first
+      # (matter_file_delivery.review_first: 0 below, 2026-12-11). Who may ask: anyone on
       # matter_file_delivery.recipients, not admin-reserved. The per-job and
       # monthly dollar caps live in the firm's records-firm.yaml (engagements,
       # vaults/ashton-price/records/). The lane holds its first job until its
@@ -966,15 +957,15 @@ personas:
           scheduled: true
           webhook: false
         enabled: true
-      # SMD note (operator/skills/smd-note, medchron/note_by_smd.py): SMD has the
+      # SMD note (operator/skills/smd-note; since 2026-12-12 sent by the broker
+      # itself, workspace_broker/note_send.py, with no model turn): SMD has the
       # Operator tell a firm colleague something in her own thread, in words the
       # Captain approved. Activated on the Captain's word, 2026-10-15 ("yes, we
       # need to add that capability"), after the Tursic 203795 correction had to
       # go from his own mailbox because the Operator could not send it. Proven on
       # smd-staging first (vfy_01M5137PJ2AHY35BXQ2SGBW6R9). Every initiation flag
-      # is false: no firm person, schedule or webhook starts it; the only start
-      # is the note's handoff wake, sent by the note lane after root recorded a
-      # Captain-approved note.
+      # is false: no firm person, schedule or webhook starts it. The entry stays
+      # as the home of settings.scheduled_recipients, which the broker reads.
       # settings.scheduled_recipients (2026-10-16, the new-message note): who a
       # note with NO thread of hers in this mailbox may reach, as one new email
       # (she asked Scott directly, or nobody asked: letters 387-392 all went from
@@ -1896,11 +1887,12 @@ vendor_invoice_intake:
 matter_file_delivery:
   recipients:
     - '@ashtonandprice.com'
-  # The first ten files replies wait for SMD's review (python -m shared.matter_file_review
-  # list / approve / reject, as root), then later ones send normally. Raised from 1 on
-  # 2026-11-02: the Operator's files-reply wording was not yet reliable (two held
-  # replies rejected for false or missing statements).
-  review_first: 10
+  # No files reply waits for SMD's review: each is checked by code and sent to the
+  # person who asked. Set to 0 on 2026-12-11 on the Captain's order ("why would i be
+  # involved. the goal is for the operator to operate independantly."); it was 10 from
+  # 2026-11-02 (raised from 1 while the files-reply wording was not yet reliable).
+  # A positive N holds replies until SMD has released N (python -m shared.matter_file_review).
+  review_first: 0
 
 # ---- LOGIC IN CODE (ADR 0104) ----
 # library_setup: "set up the document library" (the welcome letter's promise of

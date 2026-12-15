@@ -44,7 +44,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-#: ss-console ``drafting_route.FILED_BY_SMD`` / ``SEVERAL_DRAFTS`` / ``EXHIBITS_BY_SMD`` and
+#: ss-console ``drafting_route.FILED_BY_SMD`` / ``SEVERAL_DRAFTS`` / ``EXHIBITS_BY_SMD`` / ``WHICH_DELIVERY`` and
 #: ``drafting_verbs.REVISION_UNDERWAY`` / ``PARTLY_FILED``: SMD makes the change
 #: to the filed documents (after a revision still running, or by resuming one).
 HAND_CODES = frozenset(
@@ -52,6 +52,7 @@ HAND_CODES = frozenset(
         "prior_filed_by_smd",
         "prior_several_drafts",
         "prior_exhibits_by_smd",
+        "prior_which_delivery",
         "revision_underway",
         "revision_partly_filed",
     }

@@ -1,0 +1,19 @@
+From: Ann Adjuster <ann.adjuster@samplemutual.example>
+To: Pat Lawyer <pat@firmlaw.example>
+Date: Thu, 22 Oct 2026 10:02:00 -0700
+Subject: RE: Policy limits demand, claim EX-0001
+
+Pat,
+
+Sample Mutual accepts your demand of $100,000 and will tender the policy limits.
+A release will follow.
+
+Ann Adjuster
+
+-----Original Message-----
+From: Pat Lawyer <pat@firmlaw.example>
+Sent: Thursday, October 1, 2026 9:00 AM
+To: Ann Adjuster <ann.adjuster@samplemutual.example>
+Subject: Policy limits demand, claim EX-0001
+
+Ann, our client demands the policy limits of $100,000 to settle this claim.

@@ -54,6 +54,8 @@ ALLOWLIST = REPO / ".github" / "pip-audit-allowlist.json"
 DOCKERFILE = REPO / "operator" / "templates" / "Dockerfile"
 HERMES_OVERRIDES = REQUIREMENTS / "hermes-security.txt"
 HERMES_RAW = "https://raw.githubusercontent.com/NousResearch/hermes-agent/{sha}/{path}"
+HERMES_GIT = "https://github.com/NousResearch/hermes-agent.git"
+HERMES_FILES = ("pyproject.toml", "uv.lock")
 HERMES_LABEL = "hermes-venv"
 
 #: The fewest Hermes-venv packages an audit may cover and still count (Hermes
@@ -146,6 +148,38 @@ def live_pin_count(text: str, environment: dict[str, str] | None = None) -> int:
     return count
 
 
+def _over_git(sha: str, work: Path) -> bool:
+    """Read Hermes' two files from its git repository at ``sha``.
+
+    raw.githubusercontent.com answers CI's shared runners with 429s that outlast
+    curl's retries (2026-12-15, twice on PRs that change no dependency), and this
+    gate is required to merge. The ``overlay`` CI job takes Hermes over git for the
+    same reason. ``git show <sha>:`` reads the pinned commit itself. False when git
+    cannot supply it; the caller then downloads the two files."""
+    git = shutil.which("git")
+    if git is None:
+        return False
+    repo = work / "hermes.git"
+    for argv in (
+        [git, "init", "-q", "--bare", str(repo)],
+        [git, "-C", str(repo), "fetch", "-q", "--depth", "1", HERMES_GIT, sha],
+    ):
+        got = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 - list argv from shutil.which, no shell; a fixed host and a 40-hex sha
+        if got.returncode != 0:
+            print(f"Hermes over git at {sha[:12]} failed, downloading instead: {got.stderr.strip()}", file=sys.stderr)
+            return False
+    texts: dict[str, str] = {}
+    for path in HERMES_FILES:
+        show = [git, "-C", str(repo), "show", f"{sha}:{path}"]
+        got = subprocess.run(show, capture_output=True, text=True, check=False)  # noqa: S603 - fixed git argv on a local repo
+        if got.returncode != 0 or not got.stdout:
+            return False
+        texts[path] = got.stdout
+    for path, text in texts.items():
+        (work / path).write_text(text, encoding="utf-8")
+    return True
+
+
 def fetch_hermes_export(sha: str, extras: list[str], work: Path) -> str:
     """``uv export`` of Hermes' lock at ``sha`` with ``extras``, exactly as compile.sh exports it."""
     uv, curl = shutil.which("uv"), shutil.which("curl")
@@ -154,7 +188,7 @@ def fetch_hermes_export(sha: str, extras: list[str], work: Path) -> str:
         raise SystemExit(2)
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError(f"not a 40-hex sha: {sha!r}")
-    for path in ("pyproject.toml", "uv.lock"):
+    for path in () if _over_git(sha, work) else HERMES_FILES:
         # The same fetch compile.sh makes, with the same tool.
         url = HERMES_RAW.format(sha=sha, path=path)
         got = subprocess.run(  # noqa: S603 - list argv from shutil.which, no shell; the URL is a fixed host plus a 40-hex sha

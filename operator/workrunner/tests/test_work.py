@@ -28,6 +28,7 @@ cap_micros = 1000000
 id = "work"
 mode = "agent"
 paid = true
+model = "standin-model"
 check = true
 timeout_s = 60
 """
@@ -159,6 +160,7 @@ text = "the run did not do it"
 id = "work"
 mode = "agent"
 paid = true
+model = "standin-model"
 check = true
 timeout_s = 60
 """

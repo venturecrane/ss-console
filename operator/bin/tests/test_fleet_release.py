@@ -403,8 +403,8 @@ def test_lane_inputs_unchanged_passes() -> None:
 
 def test_a_lane_new_on_this_release_passes_without_acceptance() -> None:
     w = _lane_world()
-    w.r2.put_json("vaults/ap-staging/casefile/casefile-firm.yaml", {})
-    w.r2.put_json(image_key(DIGEST, "lane-inputs.json"), {"medchron": "new", "casefile": "c1"})
+    w.r2.put_json("vaults/ap-staging/records/records-firm.yaml", {})
+    w.r2.put_json(image_key(DIGEST, "lane-inputs.json"), {"medchron": "new", "records": "r1"})
     w.r2.put_json(image_key(OLD_DIGEST, "lane-inputs.json"), {"medchron": "new"})
     w.release_all(only="ap-staging")
     assert w.store.states()["ap-staging"] == "done"

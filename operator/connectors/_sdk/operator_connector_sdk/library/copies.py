@@ -16,6 +16,11 @@ root-computed ``manifest.json`` under ``library_files``. The spec applier
 firm's vault (``vaults/<slug>/library/files/<sha256>.docx``); nothing on the
 agent side writes it.
 
+THE NAME IS THE DIGEST, NOT THE FORMAT. A ``court_form`` entry's copy is a PDF
+(a firm's served court form) laid down under the same ``<sha256>.docx`` name, so
+one prune covers every copy; its reader opens the bytes as a PDF by contract,
+never by the suffix (``spec_applier/library.py`` in the overlay).
+
 THREE ANSWERS, NEVER A FOURTH. :func:`read_copy` returns ``PRESENT`` with the
 bytes, ``NOT_INSTALLED`` (no copy of that name is on the seat), ``CANNOT_LOOK``
 (the store could not be read: a permission fault, a path that is not a

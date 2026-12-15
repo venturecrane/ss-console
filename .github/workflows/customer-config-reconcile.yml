@@ -50,6 +50,7 @@ on:
       - 'scripts/ci-sync-customer-configs.sh'
       - 'scripts/ci-publish-customer-configs.sh'
       - 'scripts/lib/seat-spec-inputs.sh'
+      - 'scripts/lib/lane-proofs-publish.sh'
       - 'scripts/lib/seat-spec.ts'
       - 'scripts/lib/seat-spec-compile.ts'
       - 'scripts/compile-seat-spec.ts'

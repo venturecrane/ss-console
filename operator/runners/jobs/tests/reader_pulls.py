@@ -115,26 +115,6 @@ def _medchron_sr(tmp: Path, seat: rk.Seat) -> Any:
     return _stage_run(tmp / "mc", rk.Model(), seat)
 
 
-def medchron_download(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
-    from jobs.medchron import decisions
-    from jobs.stages import download
-    from jobs_testkit import seed_seat_files
-
-    sr = _medchron_sr(tmp, seat)
-    seed_seat_files(sr.slug_dir.parent, seat)  # type: ignore[arg-type]
-    decisions.selection(sr.job, sr.cfg, sr.slug_dir, dry_run=False)
-    return _twice(scenario, seat, lambda: download.run(sr)), sr.slug_dir
-
-
-def msg_containers(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
-    from jobs.stages import msg
-
-    sr = _medchron_sr(tmp, seat)
-    targets = [dict(d) for d in seat.docs]
-    fpath = {"fold-med": "/MEDICAL"}
-    return _twice(scenario, seat, lambda: msg.pull_containers(sr, targets, fpath)), sr.slug_dir
-
-
 def update_base(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
     from jobs.stages import update_base as ub
 
@@ -216,8 +196,6 @@ def readback(tmp: Path, seat: rk.Seat, scenario: str) -> tuple[list[Any], Path]:
 
 
 SITES: dict[str, Callable[[Path, rk.Seat, str], tuple[list[Any], Path]]] = {
-    "medchron_download": medchron_download,
-    "msg_containers": msg_containers,
     "update_base": update_base,
     "demand_pull": demand_pull,
     "litigation_fetch": litigation_fetch,

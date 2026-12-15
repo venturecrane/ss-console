@@ -440,7 +440,7 @@
     "HAND_FILING_NONE": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/audit_verbs.py",
-      "reason": "Hand filing (2026-12-02): SMD records that a drafting job it stopped gets no hand filing, and why (withdrawn, answered_by_email, redone_by_operator), through the root-only hand_filing_none_append verb (jobs.drafting.deliver_by_smd --no-hand-filing). The note gate (jobs/hand_filing_gate.py) then stops refusing notes in that job's thread."
+      "reason": "Hand filing (2026-12-02): SMD records that a drafting job it stopped gets no hand filing, and why (withdrawn, answered_by_email, redone_by_operator), through the root-only hand_filing_none_append verb (jobs.drafting.deliver_by_smd --no-hand-filing). The note gate (workspace_broker/note_hand_filing.py) then stops refusing notes in that job's thread."
     },
     "DEMAND_JOB_SUBMITTED": {
       "side": "ss-console",
@@ -471,6 +471,21 @@
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/demand_verbs.py",
       "reason": "A person asked the runner to resume a failed demand job (demand_job_resume, root only), with a reason."
+    },
+    "DEMAND_JOB_RELEASED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/demand_take.py",
+      "reason": "2026-12-11. The firm's workspace handed a demand it took back to the lane gate's wait (the release edge running -> submitted, demand_ledger.RELEASE_EDGE; reason 'lane_unproven: <key>'). Written by demand_verbs.py. Its own row so it is never read as a second submission. The job id, the state, the reason, the cents."
+    },
+    "DEMAND_JOB_LANE_HELD": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/demand_take.py",
+      "reason": "2026-12-11. The lane gate's same-state note on a waiting demand (submitted, reason 'lane_unproven: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. Written by demand_verbs.py. The job id, the state, the reason, the cents; never a matter fact."
+    },
+    "DEMAND_JOB_PROGRESS": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/demand_take.py",
+      "reason": "2026-12-11. A same-state note while the firm's workspace runs a demand (running, a 'workrunner' reason): its stage or its cost so far. Written by demand_verbs.py. Not a new start. The job id, the state, the stage, the cents; never a matter fact."
     },
     "DRAFTING_JOB_SUBMITTED": {
       "side": "ss-console",
@@ -547,45 +562,20 @@
       "producerFile": "operator/workspace_broker/litigation_verbs.py",
       "reason": "A person asked the runner to resume a failed litigation job (litigation_job_resume, root only), with a reason."
     },
-    "CASEFILE_JOB_SUBMITTED": {
+    "LITIGATION_JOB_RELEASED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/casefile_verbs.py",
-      "reason": "The case file job. The workspace broker appends one row when a request is queued through casefile_job_submit: job id, trigger, mode, requester, the request's message ref; never the request text."
+      "producerFile": "operator/workspace_broker/litigation_take.py",
+      "reason": "2026-12-12. The firm's workspace handed a litigation job it took back to the lane gate's wait (the release edge running -> queued, litigation_ledger.RELEASE_EDGE; reason 'lane_unproven: <key>'). Written by litigation_verbs.py. Its own row so it is never read as a second submission. The job id, the state, the reason, the cents."
     },
-    "CASEFILE_JOB_RUNNING": {
+    "LITIGATION_JOB_LANE_HELD": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/casefile_verbs.py",
-      "reason": "The runner daemon reported a case file job running (casefile_job_record)."
+      "producerFile": "operator/workspace_broker/litigation_take.py",
+      "reason": "2026-12-12. The lane gate's same-state note on a waiting litigation job (queued, reason 'lane_unproven: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. Written by litigation_verbs.py. The job id, the state, the reason, the cents; never a matter fact."
     },
-    "CASEFILE_JOB_HELD": {
+    "LITIGATION_JOB_PROGRESS": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/casefile_verbs.py",
-      "reason": "The runner held a case file job for a cause in the files or the request; the reason is a code-authored sentence, counts only."
-    },
-    "CASEFILE_JOB_DELIVERED": {
-      "side": "ss-console",
-      "producerFile": "operator/workspace_broker/casefile_verbs.py",
-      "reason": "The runner filed each File Status (or applied the approved changes) and read them back; the mode and the counts only."
-    },
-    "CASEFILE_JOB_FAILED": {
-      "side": "ss-console",
-      "producerFile": "operator/workspace_broker/casefile_verbs.py",
-      "reason": "A case file job failed on SMD's own machinery or stopped at a spend cap; resumable by a person, never reported to the client. Also SMD's root-only casefile_job_close of a held job it finished by hand (ids and tokens only; never resumed)."
-    },
-    "CASEFILE_JOB_RESUME_REQUESTED": {
-      "side": "ss-console",
-      "producerFile": "operator/workspace_broker/casefile_verbs.py",
-      "reason": "A person asked the runner to resume a failed case file job (casefile_job_resume, root only), with a reason."
-    },
-    "CASEFILE_LINES_PROPOSED": {
-      "side": "ss-console",
-      "producerFile": "operator/workspace_broker/casefile_casework.py",
-      "reason": "A case file job's bound reply was sent; the broker appended its numbered proposed changes to the casework ledger. Job id and line count only."
-    },
-    "CASEFILE_APPLY_SUBMITTED": {
-      "side": "ss-console",
-      "producerFile": "operator/workspace_broker/casefile_verbs.py",
-      "reason": "A verified person approved numbered case file lines in their reply and an APPLY job was queued (casefile_apply_submit). Job id, message ref and the approved line numbers only."
+      "producerFile": "operator/workspace_broker/litigation_take.py",
+      "reason": "2026-12-12. A same-state note while the firm's workspace runs a litigation job (running, a 'workrunner' reason): its stage or its cost so far. Written by litigation_verbs.py. Not a new start. The job id, the state, the stage, the cents; never a matter fact."
     },
     "NEGOTIATION_JOB_SUBMITTED": {
       "side": "ss-console",
@@ -612,10 +602,25 @@
       "producerFile": "operator/workspace_broker/negotiation_verbs.py",
       "reason": "A person asked the runner to resume a failed negotiation job (negotiation_job_resume, root only), with a reason."
     },
+    "NEGOTIATION_JOB_LANE_HELD": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/negotiation_verbs.py",
+      "reason": "2026-12-08. The lane gate's same-state note on a waiting negotiation run (queued, reason 'lane_unproven: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. The job id, the state, the reason, the counts; never a matter fact."
+    },
+    "NEGOTIATION_JOB_PROGRESS": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/negotiation_verbs.py",
+      "reason": "2026-12-08. A same-state note while the firm's workspace runs a negotiation run (running, a 'workrunner' reason): its stage or its cost so far. Not a new start. The job id, the state, the stage, the cents; never a matter fact."
+    },
+    "NEGOTIATION_JOB_RELEASED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/negotiation_verbs.py",
+      "reason": "2026-12-08. The firm's workspace handed a negotiation job it took back to the lane gate's wait (the release edge running -> queued, negotiation_ledger.RELEASE_EDGE; reason 'lane_unproven: <key>'). Its own row so it is never read as a second submission. The job id, the states, the reason, the counts."
+    },
     "NOTE_JOB_RECORDED": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/note_ledger.py",
-      "reason": "An SMD note (the type is note_ledger.AUDIT_TYPE; note_verbs.py appends the row). The workspace broker appends one row when root records approved words against a colleague's recent request email (note_record): note id, the text's digest, the requester's hashed key, who approved it and how many are copied; never the words."
+      "reason": "An SMD note (the type is note_ledger.AUDIT_TYPE; note_verbs.py appends the row). The workspace broker appends one row when root records approved words against a colleague's recent request email (note_send): note id, the text's digest, the requester's hashed key, who approved it and how many are copied; never the words."
     },
     "ACT_PROPOSED": {
       "side": "ss-console",
@@ -822,6 +827,21 @@
       "producerFile": "operator/workspace_broker/records_verbs.py",
       "reason": "SMD asked the runner to resume a failed records job (records_job_resume, root only), with a reason."
     },
+    "RECORDS_JOB_RELEASED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "2026-12-09. The firm's workspace handed a records job it took back to the lane gate's wait (the release edge running -> queued, records_ledger.RELEASE_EDGE; reason 'lane_unproven: <key>'). Its own row so it is never read as a second submission. The job id, the states, the reason, the cents."
+    },
+    "RECORDS_JOB_LANE_HELD": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "2026-12-09. The lane gate's same-state note on a waiting records job (queued, reason 'lane_unproven: <key>'), its own row so the ops machine's pickup and the hourly work-health read the wait. The job id, the state, the reason, the cents; never a matter fact."
+    },
+    "RECORDS_JOB_PROGRESS": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/records_verbs.py",
+      "reason": "2026-12-09. A same-state note while the firm's workspace runs a records job (running, a 'workrunner' reason): its stage or its cost so far. Not a new start. The job id, the state, the stage, the cents; never a matter fact."
+    },
     "MEDCHRON_JOB_PROGRESS": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_take.py",
@@ -831,6 +851,11 @@
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/medchron_take.py",
       "reason": "2026-12-07. The lane gate's same-state note on a waiting chronology (operator/runners/jobs/jobs/lane_proof.py): 'lane_unproven: <key>' when its kind is not proven on the seat, or the note cleared when it is proven again. Not a new submission, so never a second MEDCHRON_JOB_SUBMITTED row. The job id, its state, counts and the reason. The drafting lane's twin is DRAFTING_JOB_LANE_HELD."
+    },
+    "MEDCHRON_DELIVERY_ADDED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/medchron_addition.py",
+      "reason": "2026-12-10. Files SMD added by hand to a delivered chronology (its missing exhibits), recorded as an addition to that delivery by jobs.medchron.deliver_by_smd --addition (medchron_job_record with delivery_addition, root only). Never a second MEDCHRON_JOB_DELIVERED row. Ids, names, sizes, hashes and who added them."
     }
   }
 }

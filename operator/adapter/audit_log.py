@@ -337,6 +337,9 @@ ACCEPTED_ACTION_TYPES = frozenset(
         # The lane gate's same-state note on a waiting chronology, or its clearing
         # (operator/workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE).
         "MEDCHRON_JOB_LANE_HELD",
+        # Files SMD added by hand to a delivered chronology (its missing exhibits, 2026-12-10), kept as an
+        # addition to the delivery (operator/workspace_broker/medchron_addition.py ADDED_AUDIT_TYPE).
+        "MEDCHRON_DELIVERY_ADDED",
         # SMD's root-only bookkeeping of what a chronology covers: a pre-record
         # chronology's coverage or its units registered, and coverage recomputed
         # (operator/workspace_broker/medchron_verbs.py).
@@ -354,6 +357,12 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "RECORDS_JOB_DELIVERED",
         "RECORDS_JOB_FAILED",
         "RECORDS_JOB_RESUME_REQUESTED",
+        # 2026-12-09: the firm's workspace handed a records job back to its lane gate's wait
+        # (workspace_broker/records_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
+        # wait and of progress while the workspace runs it (records_verbs.NOTE_AUDIT_TYPES).
+        "RECORDS_JOB_RELEASED",
+        "RECORDS_JOB_LANE_HELD",
+        "RECORDS_JOB_PROGRESS",
         # The verified reply binding's verdicts (operator/workspace_broker/reply_binding.py).
         "REPLY_BINDING",
         # Proven delivery (operator/workspace_broker/delivery_proof.py): a job whose
@@ -371,6 +380,12 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "DEMAND_JOB_DELIVERED",
         "DEMAND_JOB_FAILED",
         "DEMAND_JOB_RESUME_REQUESTED",
+        # 2026-12-11: the firm's workspace handed a demand back to its lane gate's wait
+        # (workspace_broker/demand_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
+        # wait and of progress while the workspace runs it (workspace_broker/demand_take.py).
+        "DEMAND_JOB_RELEASED",
+        "DEMAND_JOB_LANE_HELD",
+        "DEMAND_JOB_PROGRESS",
         # The drafting job (litigation documents in house style), the demand job's
         # shape exactly (operator/workspace_broker/drafting_verbs.py).
         "DRAFTING_JOB_SUBMITTED",
@@ -402,24 +417,24 @@ ACCEPTED_ACTION_TYPES = frozenset(
         "LITIGATION_JOB_DELIVERED",
         "LITIGATION_JOB_FAILED",
         "LITIGATION_JOB_RESUME_REQUESTED",
-        # The case file job (a File Status filed into each matter of a caseload,
-        # then a ranked list with numbered changes the firm approves; an APPLY
-        # writes the approved ones). The litigation job's shape
-        # (operator/workspace_broker/casefile_verbs.py; the proposed lines are
-        # appended at the bound reply by operator/workspace_broker/reply_binding.py).
-        "CASEFILE_JOB_SUBMITTED",
-        "CASEFILE_JOB_RUNNING",
-        "CASEFILE_JOB_HELD",
-        "CASEFILE_JOB_DELIVERED",
-        "CASEFILE_JOB_FAILED",
-        "CASEFILE_JOB_RESUME_REQUESTED",
-        "CASEFILE_LINES_PROPOSED",
-        "CASEFILE_APPLY_SUBMITTED",
+        # 2026-12-12: the firm's workspace handed a litigation job back to its lane gate's wait
+        # (workspace_broker/litigation_ledger.RELEASE_EDGE), and the same-state notes of the lane gate's
+        # wait and of progress while the workspace runs it (workspace_broker/litigation_take.py).
+        "LITIGATION_JOB_RELEASED",
+        "LITIGATION_JOB_LANE_HELD",
+        "LITIGATION_JOB_PROGRESS",
         "NEGOTIATION_JOB_SUBMITTED",
         "NEGOTIATION_JOB_RUNNING",
         "NEGOTIATION_JOB_DELIVERED",
         "NEGOTIATION_JOB_FAILED",
         "NEGOTIATION_JOB_RESUME_REQUESTED",
+        # 2026-12-08: the firm's workspace handed a negotiation watch run back to its lane gate's wait
+        # (workspace_broker/negotiation_ledger.RELEASE_EDGE); its own row, never a second submission.
+        "NEGOTIATION_JOB_RELEASED",
+        # 2026-12-08: same-state notes of their own: the lane gate's wait, and progress while the
+        # firm's workspace runs it (workspace_broker/negotiation_verbs.note_audit_type).
+        "NEGOTIATION_JOB_LANE_HELD",
+        "NEGOTIATION_JOB_PROGRESS",
         # An SMD note: root recorded approved words for the Operator to send a
         # firm colleague in her own thread (operator/workspace_broker/note_verbs.py).
         "NOTE_JOB_RECORDED",

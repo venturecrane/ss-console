@@ -24,7 +24,15 @@ MATTER = {
     "matter_number": "900201",
     "document_class": "mediation_brief",
 }
-CLASSES = ["mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline"]
+CLASSES = [
+    "mediation_brief",
+    "discovery_set",
+    "discovery_response",
+    "memo",
+    "depo_outline",
+    "pleadings_chart",
+    "osc_response",
+]
 
 
 class _Client:
@@ -336,6 +344,7 @@ def test_the_allowance_projects_counts_and_classes_never_cents(drafting, monkeyp
         "remaining": 3,
         "authored": True,
         "enabled_classes": ["memo"],
+        "overage": None,
     }
 
 

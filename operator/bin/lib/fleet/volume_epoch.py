@@ -21,7 +21,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .runner import ToolingError
+from . import ids
+from .runner import Refusal, ToolingError
 
 EPOCH_FILE = "operator/fleet/volume-epoch"
 BASE_EPOCH = 1
@@ -47,3 +48,31 @@ def of(release: dict[str, Any] | None) -> int:
     except (TypeError, ValueError):
         return BASE_EPOCH
     return max(value, BASE_EPOCH)
+
+
+def cmd_build_epoch(ctx: Any, a: Any) -> int:
+    """Refuse a ``provision-customer.sh --build`` that would put a seat on an older volume layout.
+
+    ``--build`` deploys this checkout straight onto the seat, outside ``fleet
+    release`` and its epoch rule (rollout.py ``_epoch_refusal``). A checkout
+    made before an epoch bump, built onto a seat whose image already moved the
+    volume, boots an image that does not know the layout (ADR 0103; Hermes
+    v1.0's one-way state.db migration is epoch 3). The running image's epoch is
+    its release row's; an image no row names counts as epoch 1
+    (:func:`of`). No Machine yet is a first provision: nothing to protect.
+    """
+    seat = ids.slug(a.slug)
+    app = ids.app_name(seat)
+    built = read(Path(ctx.repo))
+    if not ctx.fly.app_exists(app) or not ctx.fly.machines(app):
+        ctx.log(f"{seat}: no Machine yet; this checkout (volume epoch {built}) may be built onto it")
+        return 0
+    image = ctx.fly.machine_image(app)
+    running = of(ctx.store.release_for_image(image))
+    if built < running:
+        raise Refusal(
+            f"{seat} runs {image}, volume epoch {running}; this checkout ({EPOCH_FILE}) is "
+            f"epoch {built}, an older volume layout. Update this checkout to origin/main and build again"
+        )
+    ctx.log(f"{seat}: this checkout is volume epoch {built}; the seat runs epoch {running}; build allowed")
+    return 0

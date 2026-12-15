@@ -14,8 +14,10 @@ and every file on each. $0, read-only.
 * A matter is a litigation matter when its Smokeball stage is one of the
   firm's ``litigation_stages`` (``stage.py``; 2026-12-03, replacing the guess
   from court-paper file names). A matter whose stage cannot be read is left off
-  this list and named (``stage_unreadable``); every stage read failing fails
-  the list. ``court_hits`` is still counted for the record.
+  this list and named (``stage_unreadable``); every stage read failing holds
+  the list (``stage.NoStageRead``). ``court_hits`` is still counted for the
+  record. A matter the last list carried that this one does not is named with
+  why (``left_scope``).
 * Every file on every kept matter is listed in full (pages of 500; a matter
   with more is read past the cap) and written to ``data/files/<id>.json``:
   the change detection and every later stage read that list, never a sample.
@@ -33,7 +35,7 @@ from . import people, stage as stage_mod
 from .firm import LitigationFirm
 from .progress import Progress
 
-from ..arrivals import ArrivalsError as InventoryError  # run.py catches inventory.InventoryError
+from ..arrivals import ArrivalsError as InventoryError  # noqa: F401 - re-exported: run.py catches inventory.InventoryError
 from ..arrivals import getter as _getter
 from ..arrivals import open_matters, paged
 
@@ -64,22 +66,49 @@ def court_hits(files: list[dict[str, Any]], firm: LitigationFirm) -> int:
 
 def by_stage(
     get: Callable[..., Any], listed: list[dict[str, Any]], stages: list[str], log: Callable[[str], None]
-) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, str]], dict[str, str]]:
     """(the matters in one of ``stages``, ``[{number, why}]`` for each whose
-    stage could not be read). Every read failing is the API failing: raises."""
+    stage could not be read, ``{matter id: stage name}`` for each read). Not one
+    read succeeding holds the job (``stage.NoStageRead``): never an empty list."""
     keep, bad = [], []
+    named: dict[str, str] = {}
     for m in listed:
         try:
             name = stage_mod.read(get, m["id"])
         except stage_mod.StageUnreadable as exc:
             bad.append({"number": str(m.get("number") or m["id"]), "why": str(exc)[:120]})
             continue
+        named[str(m["id"])] = name
         if stage_mod.counts(name, stages):
             keep.append({**m, "stage": name})
-    if listed and len(bad) == len(listed):
-        raise InventoryError(f"the Smokeball stage could not be read for any of {len(listed)} matters")
+    if listed and not named:
+        raise stage_mod.NoStageRead(len(listed))
     log(f"{len(keep)} of {len(listed)} matters in a litigation stage; {len(bad)} unreadable")
-    return keep, bad
+    return keep, bad, named
+
+
+def left_scope(
+    tracked: set[str],
+    kept: list[dict[str, Any]],
+    every: list[dict[str, Any]],
+    named: dict[str, str],
+    number_of: Callable[[str], str],
+    whole: bool,
+) -> list[dict[str, str]]:
+    """``[{number, why}]`` for each matter the last list carried that this one
+    does not: its stage moved off the firm's list, or (on a whole-firm list) it
+    is no longer open. A matter outside this job's people scope, or whose stage
+    could not be read (named under ``stage.UNREADABLE``), is not one."""
+    on = {str(m["id"]) for m in kept}
+    open_ids = {str(m["id"]): m for m in every}
+    out = []
+    for mid in sorted(tracked - on):
+        if mid in named:
+            why = f"its Smokeball stage is now {named[mid]}"
+            out.append({"number": str(open_ids[mid].get("number") or mid), "why": why})
+        elif whole and mid not in open_ids:
+            out.append({"number": number_of(mid), "why": "it is no longer an open matter"})
+    return out
 
 
 def build(
@@ -88,7 +117,11 @@ def build(
     job: Any,
     data: Path,
     log: Callable[[str], None],
+    tracked: set[str] | frozenset[str] = frozenset(),
+    number_of: Callable[[str], str] = str,
 ) -> dict[str, Any]:
+    """``tracked``: the matters the last list carried (``manifest.tracked``);
+    ``number_of``: a matter id's number as that list stored it."""
     rows = staff_rows(seat)
     roster = roster_of(rows)
     scope = getattr(job, "people", None)
@@ -104,7 +137,7 @@ def build(
     files_dir = data / "files"
     files_dir.mkdir(parents=True, exist_ok=True)
     kept: list[dict[str, Any]] = []
-    in_stage, unreadable = by_stage(_getter(seat), listed, list(firm.get("litigation_stages")), log)
+    in_stage, unreadable, named = by_stage(_getter(seat), listed, list(firm.get("litigation_stages")), log)
     prog = Progress(log, "inventory", len(in_stage), "matters in a litigation stage", every=25)
     for m in in_stage:
         files = seat.list_files(m["id"])
@@ -121,6 +154,7 @@ def build(
         "listed": len(listed),
         "people": [p.as_dict() for p in who],
         "stage_unreadable": unreadable,
+        "left_scope": left_scope(set(tracked), kept, every, named, number_of, scope is None and listed == every),
     }
     if scope is not None:
         out["people_scope"] = {

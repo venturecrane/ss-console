@@ -361,3 +361,34 @@ def test_switching_on_a_chronology_is_checked_against_the_pack_like_the_drafting
 
 def test_a_fake_pdf_reads_as_its_pages() -> None:
     assert json.loads(fake_pdf("a", "")) == {"pages": ["a", ""]}
+
+
+def test_a_file_named_like_an_exhibit_is_never_read_as_a_record_on_any_run(tmp_path: Path) -> None:
+    # 2026-12-10: seven exhibits SMD filed by hand sat in the delivered folder, and only an update skipped it.
+    folder = _matter(tmp_path)
+    (folder / "x7 Exhibit 3 - Clinic A - 03-04-2025 (Medical Records).pdf").write_bytes(fake_pdf("exhibit " + TEXT))
+    chron_records.lay_out(folder, tmp_path / "records", FakeTools())  # a new chronology: no own ids given
+    manifest = _manifest(tmp_path)
+    assert {"file": "Exhibit 3 - Clinic A - 03-04-2025 (Medical Records).pdf", "file_id": "x7"} in manifest[
+        "own_delivery"
+    ]
+    assert all(r["file_id"] != "x7" for r in manifest["not_read"] + manifest["files"])
+
+
+def test_every_file_in_a_folder_holding_an_exhibit_is_the_chronologys_own_on_a_new_run() -> None:
+    from types import SimpleNamespace
+
+    from workrunner_adapters import chron_layout
+
+    listing = [
+        {"id": "x7", "name": "Exhibit 3 - Clinic A - 03-04-2025 (Medical Records).pdf", "folderId": "F-chron"},
+        {"id": "c1", "name": "Dana Sample - Medical Chronology 12-01-26.docx", "folderId": "F-chron"},
+        {"id": "r1", "name": "Clinic A records.pdf", "folderId": "F-records"},
+        {"id": "r2", "name": "Clinic B records.pdf", "folderId": ""},
+    ]
+
+    def seat(op: str, args: object) -> dict[str, object]:
+        return {"ok": True, "files": listing} if op == "matter_listing" else {"ok": False}
+
+    s = SimpleNamespace(seat=seat, matter_id="m-1", update=False, facts={})
+    assert chron_layout.delivered_folder(s) == {"x7", "c1"}  # type: ignore[arg-type]

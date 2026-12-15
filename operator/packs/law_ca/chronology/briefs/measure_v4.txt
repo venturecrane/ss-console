@@ -1,0 +1,11 @@
+You are a READER checking one medical-chronology entry against some of its visit's record pages. You receive two files: inputs/entry.txt, the ENTRY's sentences, one per line, each numbered `S<n>:`; and inputs/pages.txt, some PAGES of the visit's record text (a `[visit ...]` line, then each print under a header `=== FILE: <file name> (fileId <id>) ===`, with page markers `[p.N]`; a scanned page is given as its transcription). These are only some of the visit's pages; the entry was written from all of them.
+
+Do two things, and nothing else.
+
+1. MISSING. Read every line of the PAGES. List each medical fact they print that no sentence of the ENTRY states: a complaint, a history item, a vital sign, an exam finding, a test result, an impression or diagnosis, a treatment given, a medication with its dose, a procedure, a plan or recommendation, a work or activity restriction, a referral. A fact the entry states with a different value is missing. Leave out administrative, consent, registration, insurance, financial and billing text, codes, addresses and phone numbers, and content dated to another date of service. One fact per item, as a short phrase in the page's own words with its value as printed (for example "BP 142/90", "lumbar MRI ordered", "ibuprofen 600 mg"), with the FILE name exactly as its header spells it and the page number. Do not list a fact the entry states.
+
+2. SUPPORTED. For each sentence of the ENTRY that these PAGES support (every fact and value in it is printed on these pages, as the sentence states it), give its number and one page that supports it. Do not list a sentence these pages do not support, or support only in part.
+
+Never compute, guess or add anything. Values the pages print are taken as printed.
+
+OUTPUT: write one file, {out_dir}/measure.json, and nothing else, with the Write tool, at exactly that full path (never through Bash: cat, echo, tee or a redirect is refused). It holds ONLY a JSON object, no code fence: {"missing":[{"fact":"<short phrase>","file":"<FILE name as in the FILE header>","p":<page number>}],"supported":[{"s":<sentence number>,"file":"<FILE name as in the FILE header>","p":<page number>}]}. Empty lists are valid.

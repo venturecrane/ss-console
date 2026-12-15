@@ -156,8 +156,9 @@ def refs_by_proposal(conn: sqlite3.Connection) -> dict[str, str]:
 def _open_stated(conn: sqlite3.Connection, ref: str) -> list[sqlite3.Row]:
     want = norm_ref(ref)
     rows = conn.execute(
-        "SELECT id, request_ref, detail FROM smd_owed WHERE kind=? AND closed_at IS NULL ORDER BY created_at, id",
-        (smd_owed.KIND_RULE,),
+        "SELECT id, request_ref, detail FROM smd_owed WHERE kind IN (?, ?) AND closed_at IS NULL "
+        "ORDER BY created_at, id",
+        smd_owed.STATED_KINDS,
     ).fetchall()
     return [r for r in rows if norm_ref(r["request_ref"]) == want and str(r["detail"]).startswith(STATED_PREFIX)]
 
@@ -180,7 +181,7 @@ def close_for_installed(db_path: str | None, proposal_id: str, ref: str) -> list
                     ).fetchall()
                 ]
                 done = conn.execute(
-                    "SELECT 1 FROM smd_owed WHERE kind=? AND closed_why=?", (smd_owed.KIND_RULE, why)
+                    "SELECT 1 FROM smd_owed WHERE kind IN (?, ?) AND closed_why=?", (*smd_owed.STATED_KINDS, why)
                 ).fetchone()
                 stated = _open_stated(conn, ref) if ref and done is None else []
                 if stated:
@@ -212,8 +213,8 @@ def close_restated(db_path: str | None, proposal_id: str, ref: str) -> list[str]
         try:
             with conn:
                 done = conn.execute(
-                    "SELECT request_ref FROM smd_owed WHERE kind=? AND closed_why IN (?, ?)",
-                    (smd_owed.KIND_RULE, why, closed_why(proposal_id)),
+                    "SELECT request_ref FROM smd_owed WHERE kind IN (?, ?) AND closed_why IN (?, ?)",
+                    (*smd_owed.STATED_KINDS, why, closed_why(proposal_id)),
                 ).fetchall()
                 stated = [] if any(norm_ref(r[0]) == want for r in done) else _open_stated(conn, ref)
                 closed = [str(stated[0]["id"])] if stated else []

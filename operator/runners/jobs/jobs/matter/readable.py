@@ -6,7 +6,7 @@ family, and :func:`plan` applies that family and nothing else. Calibration
 notes stay with each rule, because each threshold was measured on a lane's own
 delivered runs.
 
-* ``litigation`` (and the case file manager): a page under the 25-character
+* ``litigation``: a page under the 25-character
   floor, or a garbled layer (control bytes, or a long run with no common
   word); on a long paper only the first 3 and last 2 such pages are
   transcribed at extract, the rest marked for ``view_page``.
@@ -29,7 +29,7 @@ from typing import Any
 
 from .policy import DEMAND, LITIGATION, NEGOTIATION, Policy
 
-# ---- litigation (and the case file manager) -----------------------------------------------
+# ---- litigation ---------------------------------------------------------------------------
 LITIGATION_FLOOR = int(LITIGATION.floor or 0)  # characters: a page with less carries no text layer
 #: Common words a real text layer carries; a long page with none is garbled.
 _REAL_WORD = re.compile(r"(?i)\b(the|and|of|to|for|in|on|by|or|is|at|with|this|that|from|be|was|date|court|case)\b")

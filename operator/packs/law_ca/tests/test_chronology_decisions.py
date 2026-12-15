@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.chronology import cites, common, exhibits, filing, finish, pages, person, plan, update, whose
+from packs.law_ca.chronology import cites, common, exhibits, filing, finish, pages, person, plan, whose
 from packs.law_ca.tests import chron_support as s
 from workrunner.api import Ask, NeedHelp, Retry, WorkDeferred
 
@@ -39,7 +39,7 @@ def _reads(ctx: s.Ctx) -> list[str]:
 
 
 def _names_everyone(batch: dict[str, Any]) -> dict[str, Any]:
-    return {"pages": [{**p, "patient": NAME, "birth_date": "03/17/1984"} for p in batch["pages"]], "entries": []}
+    return {"pages": [{**p, "patient": NAME, "birth_date": "03/17/1984"} for p in batch["pages"]], "billing": []}
 
 
 # -- library and pages -------------------------------------------------------------------------------------
@@ -86,12 +86,15 @@ def test_an_allowance_already_past_asks_unless_smds_approval_covers_the_pages(
 
 
 def test_the_file_result_lists_each_exhibit_with_its_pages(tmp_path: Path) -> None:
+    # One exhibit per provider, every page of each of its cited files, in the firm's title (2026-12-10).
     ctx = s.Ctx(tmp_path)
     s.run(ctx)
+    ortho, imaging = "Saguaro_Valley_Ortho_Notes.pdf", "Saguaro_Valley_Imaging.pdf"
     assert ctx.results["file"]["exhibits"][0] == {
-        "name": "Exhibit 1 - Saguaro_Valley_Ortho_Notes.pdf",
-        "file": "Saguaro_Valley_Ortho_Notes.pdf",
-        "pages": [1, 2, 3],
+        "name": "Exhibit 1 - Saguaro Valley Orthopedics - 03-04-2025 - 04-16-2025 (Medical Records).pdf",
+        "file": ortho,
+        "files": [ortho, imaging],
+        "pages": [*([ortho, p] for p in (1, 2, 3, 4)), [imaging, 1], [imaging, 2]],
     }
 
 
@@ -111,16 +114,16 @@ def test_each_batch_is_its_own_run_with_its_own_ceiling_and_key(tmp_path: Path) 
     ctx = s.Ctx(tmp_path, reader=_names_everyone)
     _synthetic(ctx, 160, 2)
     s.run(ctx, until="read")
-    assert _reads(ctx) == ["read:0", "read:1"]
-    assert [c for k, c in ctx.calls if k.startswith("read:")] == [common.READ_CEILING_MICROS] * 2
+    assert _reads(ctx) == ["records:0", "records:1"]
+    assert [c for k, c in ctx.calls if k.startswith("records:")] == [common.READ_CEILING_MICROS] * 2
     assert ctx.results["pages"]["briefs"] == common.BRIEFS
 
 
 def test_a_job_keeps_the_brief_version_it_was_planned_with(tmp_path: Path, monkeypatch: Any) -> None:
     briefs = tmp_path / "briefs"
     briefs.mkdir()
-    (briefs / "read_v1.txt").write_text("read, version one")
-    (briefs / "read_v2.txt").write_text("read, version two")
+    (briefs / "records_v1.txt").write_text("records, version one")
+    (briefs / "records_v2.txt").write_text("records, version two")
     (briefs / "sort_v1.txt").write_text("sort, version one")
     monkeypatch.setattr(common, "BRIEF_DIR", briefs)
     monkeypatch.setattr(common, "BRIEFS", "v1")
@@ -128,18 +131,18 @@ def test_a_job_keeps_the_brief_version_it_was_planned_with(tmp_path: Path, monke
     s.run(ctx, until="pages")
     monkeypatch.setattr(common, "BRIEFS", "v2")  # a release that edits the brief mid-job
     s.run(ctx, until="read")
-    assert ctx.briefs["read:0"] == "read, version one"
+    assert ctx.briefs["records:0"] == "records, version one"
 
 
 def test_the_runner_is_asked_to_pause_between_batches(tmp_path: Path) -> None:
     ctx = s.Ctx(tmp_path, reader=_names_everyone, pause_after=1)
     _synthetic(ctx, 300)
     step, outcome = s.run(ctx)
-    assert (step, outcome) == ("read", Retry()) and _reads(ctx) == ["read:0"]
+    assert (step, outcome) == ("read", Retry()) and _reads(ctx) == ["records:0"]
 
 
 def test_a_usage_limit_is_left_to_the_runner_never_settled_as_a_failure(tmp_path: Path) -> None:
-    ctx = s.Ctx(tmp_path, reader=_names_everyone, raises={"read:1": WorkDeferred("usage_limit")})
+    ctx = s.Ctx(tmp_path, reader=_names_everyone, raises={"records:1": WorkDeferred("usage_limit")})
     _synthetic(ctx, 300)
     with pytest.raises(WorkDeferred):
         s.run(ctx)
@@ -288,17 +291,6 @@ def test_a_visit_date_matching_only_a_date_of_injury_is_not_confirmed() -> None:
     assert cites.judge_seen("date", "2025-03-20", True, text, {"dates": ["03/20/2025"]})["outcome"] == "unconfirmed"
 
 
-def test_a_row_dated_with_the_pages_birth_date_is_marked_and_the_notes_say_which_date_it_is(tmp_path: Path) -> None:
-    ctx = s.Ctx(tmp_path, writer=s.writer("new", dates={"E4": "1984-03-17"}))
-    assert s.run(ctx)[0] == "file"
-    check = next(c for c in ctx.results["cite"]["checks"] if c["field"] == "date" and c["written"] == "1984-03-17")
-    assert (check["outcome"], check["matched"]) == ("unconfirmed", "birth")
-    row = next(r for r in s.docx_rows(s.filed(ctx, s.CHRONOLOGY)) if r[0] == "03/17/1984")
-    assert "[Not confirmed against" in row[2]
-    notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
-    assert "the date as written (03/17/1984) is the page's date of birth" in notes
-
-
 def test_a_billing_amount_is_confirmed_only_against_a_charge_of_its_own_line() -> None:
     seen = {
         "charges": [{"amount": "$385.00", "date": "03/04/2025"}],
@@ -310,96 +302,40 @@ def test_a_billing_amount_is_confirmed_only_against_a_charge_of_its_own_line() -
     assert (paid["outcome"], paid["matched"]) == ("unconfirmed", "payment")
 
 
-def test_a_job_keeps_the_image_brief_of_the_version_it_started_with(tmp_path: Path, monkeypatch: Any) -> None:
-    monkeypatch.setattr(common, "BRIEFS", "v1")
-    (tmp_path / "a").mkdir()
-    (tmp_path / "b").mkdir()
-    old = s.Ctx(tmp_path / "a")
-    s.run(old)
-    assert old.briefs["images:0"] == (common.BRIEF_DIR / "image_v1.txt").read_text()
-    monkeypatch.setattr(common, "BRIEFS", "v2")
-    new = s.Ctx(tmp_path / "b")
-    s.run(new)
-    assert new.briefs["images:0"] == (common.BRIEF_DIR / "image_v2.txt").read_text()
-    assert new.briefs["read:0"] == (common.BRIEF_DIR / "read_v1.txt").read_text()  # unchanged at v2
-
-
-def test_an_entry_citing_a_left_out_page_never_reaches_the_writer(tmp_path: Path) -> None:
-    ctx = s.Ctx(tmp_path)
-    s.run(ctx)
-    entries = json.loads(next(b for b in ctx.blobs.values() if b.startswith(b'{"entries"')))
-    assert "b0.L1" not in {e["id"] for e in entries["entries"]}
-    assert {"entry": "b0.L1", "code": "cites_left_out_page"} == {
-        k: v for k, v in ctx.results["whose"]["dropped"][0].items() if k != "pages"
-    }
-
-
-def test_a_merge_across_providers_is_refused() -> None:
-    entries = {
-        "a": {"date": "2025-01-02", "provider": "Clinic One"},
-        "b": {"date": "2025-01-02", "provider": "clinic one."},
-        "c": {"date": "2025-01-02", "provider": "Clinic Two"},
-    }
-    groups, refused = whose._groups(entries, [["a", "b"], ["a", "c"]])
-    assert groups == [["a", "b"]] and refused == [{"a": "a", "b": "c", "code": "different_providers"}]
-
-
 # -- cite -------------------------------------------------------------------------------------------------
 
 
-def _writer_rows(change: Any) -> Any:
-    base = s.writer("new")
+def _rows_changed(tmp_path: Path, change: Any) -> s.Ctx:
+    """The job run to its check step, the rows the check step hands cite changed, then run on."""
+    ctx = s.Ctx(tmp_path)
+    s.run(ctx, until="check")
+    change(ctx.results["check"])
+    return ctx
 
-    def write(entries: dict[str, Any]) -> dict[str, Any]:
-        out = base(entries)
-        change(out)
-        return out
 
-    return write
+def _entry(written: dict[str, Any], vid: str) -> dict[str, Any]:
+    return next(e for e in written["entries"] if e["id"] == vid)
 
 
 @pytest.mark.parametrize(
     ("change", "stop"),
     [
-        (lambda out: out["rows"][0].update(entries=[]), "citation_missing"),
-        (lambda out: out["rows"][0].update(entries=["b0.E9"]), "citation_impossible"),
-        (lambda out: out["rows"][1].update(entries=["b0.E3", "b0.E4"]), "citation_impossible"),  # not one visit
-        (lambda out: out["rows"][1].update(entries=["b0.L1"]), "citation_impossible"),  # another patient's
+        (lambda w: w["rows"][0].update(entries=[]), "citation_missing"),
+        (lambda w: w["rows"][0].update(entries=["v009"]), "citation_impossible"),  # no such visit
+        (lambda w: _entry(w, "v002")["cites"].append({"file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 4}),
+         "citation_impossible"),  # another patient's page
     ],
-)
+)  # fmt: skip
 def test_a_missing_or_impossible_citation_holds_and_files_nothing(tmp_path: Path, change: Any, stop: str) -> None:
-    ctx = s.Ctx(tmp_path, writer=_writer_rows(change))
+    ctx = _rows_changed(tmp_path, change)
     step, outcome = s.run(ctx)
     assert step == "cite" and isinstance(outcome, NeedHelp) and outcome.stop_code == stop and ctx.effects == []
 
 
-def test_the_source_cell_is_codes_whatever_the_writer_put(tmp_path: Path) -> None:
-    ctx = s.Ctx(tmp_path, writer=_writer_rows(lambda out: out["rows"][1]["cells"].__setitem__(3, "Made_up.pdf p. 99")))
+def test_the_source_cell_is_codes_whatever_the_rows_put(tmp_path: Path) -> None:
+    ctx = _rows_changed(tmp_path, lambda w: w["rows"][1]["cells"].__setitem__(3, "Made_up.pdf p. 99"))
     s.run(ctx)
     assert "Made_up.pdf" not in json.dumps(s.docx_rows(s.filed(ctx, s.CHRONOLOGY)))
-
-
-def _copies_the_text_layer(case: str) -> Any:
-    """A reader that copies a page's text layer as it is, misprint and all (04/16 for the 04/15 visit)."""
-    base = s.reader(case)
-
-    def read(batch: dict[str, Any]) -> dict[str, Any]:
-        out = base(batch)
-        for e in out["entries"]:
-            if e["id"] == "E4":
-                e["date"] = "2025-04-16"
-        return out
-
-    return read
-
-
-def test_a_text_layer_misprint_the_reader_copied_is_caught_on_the_page_image_and_marked(tmp_path: Path) -> None:
-    ctx = s.Ctx(tmp_path, reader=_copies_the_text_layer("new"))
-    assert s.run(ctx)[0] == "file"
-    check = next(c for c in ctx.results["cite"]["checks"] if c["field"] == "date" and c["page"] == 3)
-    assert (check["outcome"], check["written"], check["image_reads"]) == ("unconfirmed", "2025-04-16", 1)
-    row = next(r for r in s.docx_rows(s.filed(ctx, s.CHRONOLOGY)) if r[0] == "04/16/2025")
-    assert "[Not confirmed against Saguaro_Valley_Ortho_Notes.pdf p. 3" in row[2]
 
 
 def test_a_visit_date_an_image_read_could_not_show_is_never_confirmed(tmp_path: Path) -> None:
@@ -424,15 +360,18 @@ def test_image_reads_go_in_groups_of_about_20_pages_each_under_its_own_ceiling(t
 
 
 def test_a_number_the_page_does_not_show_is_marked_in_the_chronology(tmp_path: Path) -> None:
-    def change(out: dict[str, Any]) -> None:
-        row = next(r for r in out["rows"] if r["entries"] == ["b0.E3"])
+    def change(written: dict[str, Any]) -> None:
+        row = next(r for r in written["rows"] if r["entries"] == ["v002"])
         row["cells"][2] = row["cells"][2].replace("115", "125")
         row["facts"] = [{"value": "125", "file": "Palo_Verde_PT_Records.pdf", "page": 1}]
 
-    ctx = s.Ctx(tmp_path, writer=_writer_rows(change))
+    ctx = _rows_changed(tmp_path, change)
     assert s.run(ctx)[0] == "file"
-    row = next(r for r in s.docx_rows(s.filed(ctx, s.CHRONOLOGY)) if "125" in r[2])
-    assert "[Not confirmed against Palo_Verde_PT_Records.pdf pp. 1-3" in row[2]
+    # The mark the cite step set rides the visit's Medical Summary row, after its paragraphs.
+    assert any(
+        "[Not confirmed against Palo_Verde_PT_Records.pdf pp. 1-3" in r[2]
+        for r in s.docx_rows(s.filed(ctx, s.CHRONOLOGY))
+    )
 
 
 def test_a_billing_amount_its_page_does_not_show_is_marked_and_totalled_by_code(tmp_path: Path) -> None:
@@ -454,36 +393,20 @@ def test_a_billing_amount_its_page_does_not_show_is_marked_and_totalled_by_code(
 # -- check ------------------------------------------------------------------------------------------------
 
 
-def test_a_check_that_leaves_no_file_is_run_once_more_then_noted_never_silent(tmp_path: Path) -> None:
-    ctx = s.Ctx(tmp_path, check=None)
-    assert s.run(ctx)[0] == "file"
-    assert [k for k, _ in ctx.calls if k.startswith("check")] == ["check", "check:again"]
-    assert ctx.results["check"]["findings"] == [{"row": None, "code": "could_not_read"}]
-
-
-def test_the_checkers_findings_go_into_the_notes_in_the_kinds_words(tmp_path: Path) -> None:
-    ctx = s.Ctx(
-        tmp_path, check={"findings": [{"row": 2, "code": "wrong_date", "say": "SECRET WORDS"}, {"code": "odd"}]}
-    )
-    s.run(ctx)
-    found = ctx.results["check"]["findings"]
-    assert found == [{"row": 2, "code": "wrong_date"}, {"row": None, "code": "unclassified"}]
-
-
-# -- exhibits, file, update -------------------------------------------------------------------------------
-
-
 def test_an_exhibit_over_the_keep_ceiling_is_split_and_a_single_page_over_it_is_named(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     ctx = s.Ctx(tmp_path)
     s.run(ctx, until="cite")
-    monkeypatch.setattr(exhibits, "MAX_KEPT_BYTES", 200)  # a cut of 3 pages is over; one of 1 or 2 is not
-    got = exhibits.make(ctx, "FX-0412", ctx.results["cite"]["rows"], s.load_words(), 1)
-    ortho = [x for x in got["exhibits"] if x["file"] == "Saguaro_Valley_Ortho_Notes.pdf"]
-    assert [x["pages"] for x in ortho] == [[1], [2, 3]] and ortho[0]["name"].endswith("(part 1).pdf")
+    monkeypatch.setattr(exhibits, "MAX_KEPT_BYTES", 250)  # a cut of 4 pages is over; one of 2 is not
+    rows, entries = ctx.results["cite"]["rows"], ctx.results["measure"]["entries"]
+    whole = {f["file"]: [p["page"] for p in f["pages"]] for f in ctx.results["pages"]["inventory"]}
+    got = exhibits.make(ctx, "FX-0412", rows, entries, whole, 1)
+    pt = [x for x in got["exhibits"] if x["number"] == 2]
+    assert [[p for _f, p in x["pages"]] for x in pt] == [[1, 2], [3, 4]]
+    assert [x["name"].endswith(f"(Medical Records) (part {k}).pdf") for k, x in enumerate(pt, start=1)] == [True] * 2
     monkeypatch.setattr(exhibits, "MAX_KEPT_BYTES", 10)
-    assert exhibits.make(ctx, "FX-0412", ctx.results["cite"]["rows"], s.load_words(), 1)["exhibits"] == []
+    assert exhibits.make(ctx, "FX-0412", rows, entries, whole, 1)["exhibits"] == []
 
 
 def test_a_file_is_covered_only_when_every_page_is_in_a_settled_batch() -> None:
@@ -501,14 +424,20 @@ def test_a_file_is_covered_only_when_every_page_is_in_a_settled_batch() -> None:
 def test_an_insertion_that_would_change_a_firms_row_is_refused_and_nothing_filed(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
+    """The composer loses the firm's first row, twice: code's check refuses it and nothing is filed. A job planned on
+    briefs before v5, whose composer still writes the whole document (from v5 code writes every row itself)."""
+    monkeypatch.setattr(common, "BRIEFS", "v4")
     rows = {r["id"]: r["cells"] for r in s.KEY["update"]["must_stay_byte_identical"]}
     ctx = s.Ctx(tmp_path, "update")
-    (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.table_docx([rows["R1"], rows["R3"]]))
-    real = update._placed
-    monkeypatch.setattr(update, "_placed", lambda old, new: real(old[1:], new))  # loses the firm's first row
+    (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.short_form_docx([rows["R1"], rows["R3"]]))
+    real = s.compose_answer
+    monkeypatch.setattr(
+        s, "compose_answer", lambda kept: real({**kept, "delivered.docx": s.short_form_docx([rows["R3"]])})
+    )
     step, outcome = s.run(ctx)
-    assert step == "file" and isinstance(outcome, NeedHelp) and outcome.stop_code == "chronology_rows_changed"
-    assert ctx.effects == []
+    assert step == "compose" and isinstance(outcome, NeedHelp) and outcome.stop_code == "layout_refused", outcome
+    assert "Medical Summary" in outcome.tried and ctx.effects == []
+    assert [k for k, _ in ctx.calls if k.startswith("compose")] == ["compose", "compose:repair"]
 
 
 def test_an_update_with_no_new_records_asks_for_them(tmp_path: Path) -> None:
@@ -581,7 +510,7 @@ def test_a_file_the_sorter_did_not_judge_is_read_as_a_record(tmp_path: Path, jud
 def test_an_update_sorts_only_the_files_the_covered_record_lacks(tmp_path: Path) -> None:
     ctx = s.Ctx(tmp_path, "update")
     (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(
-        s.table_docx([r["cells"] for r in s.KEY["update"]["must_stay_byte_identical"]])
+        s.short_form_docx([r["cells"] for r in s.KEY["update"]["must_stay_byte_identical"]])
     )
     s.run(ctx, until="sort")
     shown = json.loads(next(b for b in ctx.blobs.values() if b.startswith(b'{"files"')))["files"]
@@ -693,7 +622,7 @@ def test_an_email_attachment_is_cited_by_its_own_name_and_carries_its_place_in_t
         "parent_file_id": "e-7",
         "page_offset": 3,
     }
-    assert "Saguaro_Valley_Imaging.pdf pp. 1-2" in s.docx_rows(s.filed(ctx, s.CHRONOLOGY))[0][3]
+    assert "Saguaro_Valley_Imaging.pdf pp. 1-2" in ctx.results["cite"]["rows"][0]["cells"][3]  # code's source
 
 
 # -- named files and unnamed pages (review, 2026-12-07) -----------------------------------------------------
@@ -771,14 +700,14 @@ def _with_own_delivery(ctx: s.Ctx, *names: str) -> None:
 def test_an_update_naming_the_delivered_chronology_runs_without_asking_and_never_lists_it(tmp_path: Path) -> None:
     ctx = s.Ctx(tmp_path, "update", inputs={"ask": f"Please add the new PT records to {s.CHRONOLOGY}"})
     rows = [r["cells"] for r in s.KEY["update"]["must_stay_byte_identical"]]
-    (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.table_docx(rows))
+    (tmp_path / "delivered" / s.CHRONOLOGY).write_bytes(s.short_form_docx(rows))
     _with_own_delivery(ctx, s.CHRONOLOGY, "Medical Chronology - Review Notes.docx", "Exhibit 7 - Old.pdf")
     assert s.run(ctx)[0] == "file"
     assert ctx.results["pages"]["pages"] == 2 and ctx.results["pages"]["not_read"] == []
     notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes (added records).docx"))
     assert "earlier delivered chronology" not in notes and "Exhibit 7 - Old.pdf" not in notes
     assert [e["name"] for e in ctx.effects if e["name"].startswith("Exhibit")] == [
-        "Exhibit 8 - Palo_Verde_PT_Records_2.pdf"
+        "Exhibit 8 - Palo Verde Physical Therapy - 05-20-2025 - 06-10-2025 (Medical Records).pdf"
     ]
 
 
@@ -865,3 +794,37 @@ def test_every_reason_a_file_is_not_read_has_its_sentence_and_a_word_reader_miss
     assert ctx.results["pages"]["not_read"][0]["reason"] == "word_reader_missing"
     notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
     assert "Intake notes.docx is a Word file that could not be opened here; it was not read." in notes
+
+
+def test_a_billed_line_on_another_patients_page_never_reaches_the_worksheet(tmp_path: Path) -> None:
+    base = s.reader("new")
+
+    def read(batch: dict[str, Any]) -> dict[str, Any]:
+        out = base(batch)
+        if any((p["file"], p["page"]) == ("Saguaro_Valley_Ortho_Notes.pdf", 4) for p in batch["pages"]):
+            out["billing"].append({"date": "2025-03-11", "code": "99203", "description": "New patient visit",
+                                   "amount": "$210.00", "file": "Saguaro_Valley_Ortho_Notes.pdf", "page": 4})  # fmt: skip
+        return out
+
+    ctx = s.Ctx(tmp_path, reader=read)
+    assert s.run(ctx)[0] == "file"
+    assert "$210.00" not in s.text_of(s.filed(ctx, "Medical Chronology - Billing Worksheet.docx"))
+
+
+def test_a_file_the_sorter_calls_a_bill_is_read_for_its_billed_lines_and_never_cut_into_visits(tmp_path: Path) -> None:
+    ctx = s.Ctx(tmp_path)
+    assert s.run(ctx)[0] == "file"
+    bill = "Saguaro_Valley_Billing.pdf"
+    assert ctx.results["pages"]["bills"] == [bill]
+    assert all(f != bill for v in ctx.results["visits"]["visits"] for f, _ in v["pages"]), (
+        "no visit holds a bill's page"
+    )
+    assert not [k for k, _ in ctx.calls if k.startswith("labels:") and bill in ctx_text(ctx, k)]
+    notes = s.text_of(s.filed(ctx, "Medical Chronology - Review Notes.docx"))
+    assert "FMH-000-1234" not in notes and "Insurance:" not in notes, "no account line reaches the notes"
+    assert "$385.00" in s.text_of(s.filed(ctx, "Medical Chronology - Billing Worksheet.docx"))
+
+
+def ctx_text(ctx: s.Ctx, key: str) -> str:
+    """Everything one run was given, as text."""
+    return "".join(b.decode(errors="replace") for b in ctx.given.get(key, {}).values())

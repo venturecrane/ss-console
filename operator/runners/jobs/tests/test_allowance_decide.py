@@ -33,12 +33,18 @@ class _Broker(ud.FakeBroker):
         super().__init__()
         self.resumes: list[dict] = []
         self.refuse_resume = False
+        #: Set to the lane's queue to write the resume marker there, as the real broker does
+        #: (``workspace_broker/medchron_verbs.py``, ``.resume-<job>.json``).
+        self.queue_dir: Path | None = None
 
     def _request(self, req):
         if req["action"] == "medchron_job_resume":
             if self.refuse_resume:
                 raise ValueError("refused for the test")
             self.resumes.append(req)
+            if self.queue_dir is not None:
+                payload = {k: v for k, v in req.items() if k != "action"}
+                (self.queue_dir / f".resume-{req['job_id']}.json").write_text(json.dumps(payload, sort_keys=True))
             return {"ok": True, "queued": True}
         return super()._request(req)
 
@@ -229,6 +235,32 @@ def test_resume_limit_refuses_while_the_held_step_still_does_not_fit(tmp_path):
         allowance.plan_resume_limit(_spent(tmp_path / "other")[0], JOB, by="Scott")
 
 
+@pytest.mark.parametrize("decide", ["approve", "resume-limit"])
+def test_a_held_chronology_runs_again_once_smd_decides(tmp_path, decide):
+    """The live path past a hold (2026-12-13): the hold ended the attempt (``held`` with
+    ``finished_at``), which the claim refuses as an ended job. SMD's approve, or resume-limit
+    once the limit is raised, goes through the broker's resume marker, whose re-queue clears
+    ``finished_at``: the same job is claimed again, not set aside."""
+    from jobs import resume as resume_mod, smd_stop
+
+    if decide == "approve":
+        d, broker, state = _held(tmp_path)
+    else:
+        d, broker, state = _budget_held(tmp_path, 40_000)
+    assert state == "held"
+    st = d._daemon_state(JOB)
+    assert st["state"] == "held" and st.get("finished_at") is not None, "the hold ended the attempt"
+    broker.queue_dir = d.queue
+    if decide == "approve":
+        allowance.apply_approve(d, allowance.plan_approve(d, JOB, by="Scott", pages=None))
+    else:
+        allowance.apply_resume_limit(d, allowance.plan_resume_limit(d, JOB, by="Scott"))
+    assert resume_mod.take_requests(d) == [JOB]
+    assert d.claim_next() == JOB
+    assert not (d.queue / smd_stop.ENDED_DIR / f"{JOB}.json").exists()
+    assert d._daemon_state(JOB)["claimed"] is True
+
+
 def test_a_refusal_names_the_one_limit_that_binds(tmp_path):
     """A budget hold is lifted by the budget alone; a cap hold on a job whose own
     cap_usd (a redo's) is below the firm's is lifted only by that cap_usd, since
@@ -309,27 +341,6 @@ def test_a_joint_job_records_its_shared_file_once(tmp_path):
     assert (fields["pages"], fields["cents"]) == (2048, 7550)
 
 
-def test_a_joint_delivery_wake_names_every_clients_folder_and_the_shared_file_once(tmp_path):
-    """A joint matter, 2026-10-28: both clients' chronologies delivered, each
-    to its own folder, and the requester's reply named one client because the
-    wake carried one folder. The wake now names every delivered folder (ids
-    only: the deliver turn reads each folder's name) and the job's pages once.
-    FALSIFIER: on the old code the wake read "Delivered folder id: fold-a."
-    and nothing about the second client's folder."""
-    alpha = pd._unit(unit="alpha", outcome="delivered", pages=2048, folder_id="fold-a", proof=pd.PROOF)
-    beta = pd._unit(unit="beta", outcome="delivered", pages=2048, folder_id="fold-b", proof=pd.PROOF)
-    d, broker = ud._daemon(tmp_path, pd._runner(alpha, beta))
-    broker.rows[JOB] = {"state": "submitted"}
-    (d.queue / f"{JOB}.json").write_text(json.dumps(ud._envelope(JOB)))
-    assert d.tick() == "delivered"
-    fields = broker.records[-1][2]
-    assert fields["delivery"]["folders"] == ["fold-a", "fold-b"]
-    task = d._daemon_state(JOB)["wake"]["task"]
-    assert "Delivered folder ids (one chronology per client, 2 clients): fold-a, fold-b." in task
-    assert "Delivered folder id: " not in task
-    assert "pages: 2048;" in task and "4096" not in task
-
-
 def test_the_deliver_skill_reads_the_joint_folder_line_and_names_every_client():
     """The seat reads SKILL.md at turn time: DELIVER must know the joint line
     the daemon writes and must say to name every client's chronology."""
@@ -338,15 +349,6 @@ def test_the_deliver_skill_reads_the_joint_folder_line_and_names_every_client():
     assert "`Delivered folder ids (one chronology per client, <n> clients):`" in deliver
     assert "never name one client of a joint delivery alone" in deliver
     assert "never add, split or repeat a count per client" in deliver
-
-
-def test_a_single_client_delivery_wake_is_unchanged(tmp_path):
-    d, broker = ud._daemon(tmp_path, pd._runner(pd._unit(folder_id="fold-a", proof=pd.PROOF)))
-    broker.rows[JOB] = {"state": "submitted"}
-    (d.queue / f"{JOB}.json").write_text(json.dumps(ud._envelope(JOB)))
-    assert d.tick() == "delivered"
-    assert "folders" not in broker.records[-1][2]["delivery"]
-    assert "Delivered folder id: fold-a." in d._daemon_state(JOB)["wake"]["task"]
 
 
 # ---- credit (2026-10-29): SMD waives pages; a person's act, never the runner's --

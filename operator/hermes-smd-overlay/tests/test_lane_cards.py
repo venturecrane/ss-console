@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -45,7 +46,7 @@ def _proofs(
 @pytest.fixture
 def ledger(tmp_path) -> _Ledger:
     led = _Ledger(tmp_path / "audit.db")
-    for table in ("litigation_jobs", "negotiation_jobs", "casefile_jobs"):
+    for table in ("litigation_jobs", "negotiation_jobs"):
         led.conn.execute(
             f"CREATE TABLE {table} (id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT, state TEXT, "
             "request_ref TEXT, reason TEXT)"
@@ -121,24 +122,6 @@ def test_a_scheduled_hold_with_no_request_is_carded_on_its_own(ledger, tmp_path)
     assert cards[0]["lane"]["job_lane"] == "negotiation" and CONSOLE_KEY_RE.match(
         cards[0]["card_key"]
     )
-
-
-def test_a_held_case_file_apply_is_carded_under_its_request_with_its_mode_key(ledger, tmp_path):
-    """FALSIFIER: drop "casefile" from _HOLD_SQL and an APPLY waiting on its own
-    proof run is never carded, so nobody is told it waits."""
-    _hold(ledger, "casefile_jobs", "case-file-manager.apply", state="queued")
-    cards = _lane_cards(_decide(ledger, [_request(minutes_ago=2)], _proofs(tmp_path)))
-    assert len(cards) == 1
-    assert cards[0]["lane"] == {
-        "key": "case-file-manager.apply",
-        "job_lane": "casefile",
-        "held_job": HELD,
-        "why": "never_proven",
-    }
-    assert CONSOLE_KEY_RE.match(cards[0]["card_key"]) and cards[0]["matter"] is None
-    # The full read being proven does not prove the APPLY.
-    proven = _proofs(tmp_path, events=[{"event": "proven", "key": "case-file-manager.full"}])
-    assert len(_lane_cards(_decide(ledger, [_request(minutes_ago=2)], proven))) == 1
 
 
 def test_a_held_records_job_is_carded_under_its_request_with_its_matter(ledger, tmp_path):
@@ -367,3 +350,65 @@ def test_a_lane_proven_again_after_a_runtime_revocation_is_not_revoked(tmp_path)
     )
     assert p.is_proven("negotiation-watch") and p.revocation("negotiation-watch") == {}
     assert p.why("never-heard-of-it") == "never_proven" and p.revocation("never-heard-of-it") == {}
+
+
+# A revocation re-paged old requests as first uses (ashton-price, 2026-12-07 and
+# 2026-12-11): the in-turn card read today's proof state against every request in
+# the index, so a request whose job had long been delivered paged "NEW KIND OF ASK,
+# first use" the minute its skill was revoked. The skill and ids here are invented.
+SKILL = "letter-drafter"
+
+
+def _revoked_proofs(tmp_path: Path, *, at: str | None = None) -> lane_proofs.Proofs:
+    """``SKILL`` proven, then revoked for the work runner: the authored shape (no
+    time) when ``at`` is None, else a runtime revocation at ``at``."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    if at is None:
+        d = tmp_path / "proofs"
+        d.mkdir(exist_ok=True)
+        entry = {"key": SKILL, "why": CLOSED_WHY, "taken_by": "workrunner"}
+        lanes = {SKILL: {"evidence": "x"}}
+        (d / "lane-proofs.yaml").write_text(
+            yaml.safe_dump({"schema": 1, "lanes": lanes, "revoked": [entry]})
+        )
+        return lane_proofs.load(d)
+    revoke = {"event": "revoked", "key": SKILL, "why": CLOSED_WHY, "at": at}
+    return _proofs(tmp_path, lanes={SKILL: {"evidence": "x"}}, events=[revoke])
+
+
+@pytest.mark.parametrize("state", ["delivered", "held", "failed"])
+def test_a_revocation_never_pages_a_first_use_for_a_request_whose_job_ended(
+    ledger, tmp_path, state
+):
+    """FALSIFIER: drop the ended-job check in ``_ended_before`` and each of these
+    old requests pages a first use of the revoked skill."""
+    _in_turn(ledger, SKILL)
+    ledger.job("demand_jobs", state, 1)
+    cards = _lane_cards(_decide(ledger, [_request(minutes_ago=10)], _revoked_proofs(tmp_path)))
+    assert cards == []
+
+
+def test_a_new_request_of_a_revoked_skill_still_pages(ledger, tmp_path):
+    """A request whose job waits on the closed lane (the gate's hold note) is
+    still news; so is one with no job at all."""
+    _in_turn(ledger, SKILL)
+    ledger.job("demand_jobs", "submitted", 1, reason=f"lane_unproven: {SKILL}")
+    cards = _lane_cards(_decide(ledger, [_request(minutes_ago=10)], _revoked_proofs(tmp_path)))
+    in_turn = [c for c in cards if c["lane"]["held_job"] is None]
+    assert [c["lane"]["key"] for c in in_turn] == [SKILL]
+    assert in_turn[0]["lane"]["why"] == "revoked"
+    bare = _Ledger(tmp_path / "bare.db")
+    _in_turn(bare, SKILL)
+    proofs = _revoked_proofs(tmp_path / "bare")
+    assert len(_lane_cards(_decide(bare, [_request(minutes_ago=10)], proofs))) == 1
+
+
+def test_a_skill_with_no_job_pages_only_when_answered_after_its_revocation(ledger, tmp_path):
+    """A runtime revocation records its time: a reply sent before it was a use of a
+    proven skill, one sent after it is a first use of a closed one."""
+    _in_turn(ledger, SKILL)  # replied 3 minutes before NOW
+    after = (NOW - timedelta(minutes=30)).isoformat().replace("+00:00", "Z")
+    before = (NOW + timedelta(minutes=30)).isoformat().replace("+00:00", "Z")
+    reqs = [_request(minutes_ago=10)]
+    assert len(_lane_cards(_decide(ledger, reqs, _revoked_proofs(tmp_path, at=after)))) == 1
+    assert _lane_cards(_decide(ledger, reqs, _revoked_proofs(tmp_path / "b", at=before))) == []

@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sqlite3
 import time
 from pathlib import Path
 from typing import Any
@@ -56,3 +57,24 @@ def keep_as_delivered(home: Path) -> None:
     for copy in (home / "inputs", home / "state" / "work"):
         shutil.rmtree(copy, ignore_errors=True)  # first: on a full disk this is what makes room
     write_whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")
+
+
+def second_rounds(home: Path, job_id: str) -> int:
+    """How many times the second agent sent this seat job's step back to run with its note (workrunner
+    core/second.py): ``second=<n>`` on the run's ending line, so a lane leaning on it is seen. 0 when the job
+    has no runner state yet, or state from before the second agent."""
+    db = home / "state" / "state.db"
+    if not db.exists():
+        return 0
+    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM help_requests h JOIN jobs j ON j.id = h.job_id WHERE j.submit_key = ? "
+            "AND h.cleared_by = 'second'",
+            (job_id,),
+        ).fetchone()
+    except sqlite3.OperationalError:
+        return 0  # a state file from before the column
+    finally:
+        conn.close()
+    return int(row[0])

@@ -15,6 +15,7 @@ Pins the four load-bearing properties (ADR 0078 / email-channel-seam D1+D3):
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -38,7 +39,7 @@ def _baseline_before_fixture_mail(monkeypatch):
 
 
 def _rid(message_id: str) -> str:
-    """The poller's X-Request-ID for a message: sha256 hex (collision-safe, 64 chars)."""
+    """The poller's request id (webhook-id) for a message: sha256 hex (collision-safe, 64 chars)."""
     return hashlib.sha256(message_id.encode()).hexdigest()
 
 
@@ -171,14 +172,16 @@ def test_new_message_forwarded_as_stamped_signed_webhook(tmp_path):
     assert payload["event_id"] == "m1"
     dto = payload["inbound_message"]
     assert dto["provider"] == "msgraph" and dto["from_addr"] == "greg@wf.example"
-    # Signed with the route secret in the adapter's HMAC V2 form (timestamp bound)
-    # so the adapter re-verifies inside its replay window (the fence path).
+    # Signed with the route secret in Standard Webhooks form, over the request id
+    # and the timestamp, so the adapter re-verifies inside its replay window (the
+    # fence path) and keys the delivery on the signed id: a retry re-signed later
+    # is the same delivery.
     assert abs(int(post["timestamp"]) - int(time.time())) <= 5
-    signed_input = post["timestamp"].encode() + b"." + post["body"]
-    expected = hmac.new(_SECRET.encode(), signed_input, hashlib.sha256).hexdigest()
-    assert post["signature"] == expected
-    # And NOT the legacy body-only form the adapter warns about.
-    assert post["signature"] != hmac.new(_SECRET.encode(), post["body"], hashlib.sha256).hexdigest()
+    signed_input = (
+        post["request_id"].encode() + b"." + post["timestamp"].encode() + b"." + post["body"]
+    )
+    digest = hmac.new(_SECRET.encode(), signed_input, hashlib.sha256).digest()
+    assert post["signature"] == "v1," + base64.b64encode(digest).decode()
     # The idempotency key is a HASH of the message id, never a prefix truncation —
     # Graph ids vary at the END, so a [:64] prefix can collide across messages.
     assert post["request_id"] == _rid("m1")
@@ -386,7 +389,7 @@ def test_rejected_forward_status_is_a_failure_not_a_success(tmp_path):
     saved = json.loads((tmp_path / "state.json").read_text())
     assert saved["delta_link"] == "delta-2" and "m1" in saved["seen_ids"]
     # Two POSTs total (the rejected one + the accepted retry) with the SAME
-    # X-Request-ID — the adapter's idempotency key absorbs the duplicate.
+    # signed webhook-id — the adapter's idempotency key absorbs the duplicate.
     assert [p["request_id"] for p in fwd.posts] == [_rid("m1"), _rid("m1")]
 
 

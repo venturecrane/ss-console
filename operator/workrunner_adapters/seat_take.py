@@ -1,0 +1,207 @@
+"""The seat calls every lane the firm's workspace takes shares: the take and its notes, the envelope, the
+listing (mixed into seat_calls ``RealSeat`` through each lane's ops: seat_chron.py).
+
+A lane the workspace runs keeps its waiting jobs on the seat; the workspace takes one, notes its progress,
+gives it back, or ends it as a true could-not, through one root command in the jobs venv per lane
+(runners/jobs/jobs/workspace_take.py, bound per lane: ``jobs.medchron.workspace_job``):
+
+- ``take <job>``: the row RUNNING with a ``workrunner`` reason;
+- ``progress <job> <marker> [--cents N]``: its stage note, with the job's recorded cost so far;
+- ``release <job>``: given back to wait;
+- ``end <job> could-not <reason_code> [--cents N]``: ended failed with a reason code;
+
+each ``--by workrunner``, and each exits 0 done, 4 already so, 2 refused, or 3 failed partway (the same
+command again finishes it: sent once more here). Every line is built in one function (``take_argv``).
+
+A lane's own delivery (the chronology's record, a seat writer's record, runners/jobs/jobs/workspace_write.py) is a dry run, then ``--confirm``
+with the dry run's digest; ``confirmed_answer`` reads either answer.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from dataclasses import dataclass
+from typing import Any
+
+from records_contract import plan_refusals
+
+from workrunner_adapters.seat_errors import SeatUnreachable
+
+#: Who every line names (``--by``): the work runner, the same on every command.
+BY = "workrunner"
+#: Exit codes: 0 done, 4 already so (nothing written), 2 refused (nothing written), 3 failed partway (the same
+#: command again finishes it).
+DONE, REFUSED, PARTWAY, ALREADY = 0, 2, 3, 4
+#: The verbs every lane's take answers.
+TAKE_VERBS = ("take", "progress", "release", "end")
+#: A seat writer's exit when what it would write now is not what the workspace read (workspace_write.py).
+CHANGED = 5
+
+
+@dataclass(frozen=True)
+class Lane:
+    """One lane's binding: its seat command, the verbs it answers, the marker its stage note keeps, and where
+    its waiting envelope is read (a layout key, and the job dir's copy once a job has run)."""
+
+    module: str
+    verbs: tuple[str, ...]
+    marker: re.Pattern[str]
+    queue: str
+    job_dir: str
+
+
+def take_argv(layout: dict[str, str], lane: Lane, verb: str, job: str, *args: str) -> list[str]:
+    """THE ONE PLACE the seat's command lines for a job the workspace holds are written, root, in the jobs
+    venv, each ``--by workrunner``."""
+    if verb not in lane.verbs:
+        raise ValueError(f"not a verb of {lane.module}: {verb}")
+    return [layout["JOBS_PYTHON"], "-m", lane.module, verb, job, *args, "--by", BY]
+
+
+def cents_args(cents: int | None) -> list[str]:
+    """``--cents N``: the job's recorded cost so far, on a progress note or a could-not (optional)."""
+    return [] if cents is None else ["--cents", str(max(int(cents), 0))]
+
+
+#: A seat released before its refusals carried a ``code`` says why in these fixed words of the seat's own
+#: code (workspace_plan ``gate``/``run``, workspace_write ``waiting_or_taken``, workspace_take ``row_of``);
+#: they are matched only to name the code, and never reach an ending.
+_OLD_SEAT_WORDS = (
+    ("only the work runner reads this way", "bad_by"),
+    ("this seat runs no ", "no_lane"),
+    ("there is no ", "no_job"),
+    ("only a waiting job or one the workspace runs", "not_waiting"),
+    ("has no envelope on this seat", "no_envelope"),
+)
+
+
+def refusal_code(got: dict[str, Any]) -> str:
+    """A plan read's refusal as a fixed code from THE registry (records_contract/plan_refusals.py ``CODES``):
+    the seat's own ``code`` if the registry holds it; a code it does not hold is ``unlabelled``, never passed
+    through; a pre-code seat's refusal is named from its fixed words, else ``unlabelled``. The refusal's words
+    never leave this function."""
+    if "code" in got:
+        return plan_refusals.known(got.get("code"))
+    said = str(got.get("refused") or "")
+    return next((c for words, c in _OLD_SEAT_WORDS if words in said), plan_refusals.UNLABELLED)
+
+
+def answer_of(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
+    """The one JSON line a command printed, or {}."""
+    for line in reversed(done.stdout.decode("utf-8", "replace").splitlines()):
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return value
+    return {}
+
+
+def dry_unknown(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any] | None:
+    """A dry read the seat's release does not know yet (its reader's argparse refuses ``--dry`` on stderr, exit
+    2, no JSON): the fixed code ``dry_read_unknown``, never an unreachable seat."""
+    if done.returncode == REFUSED and (
+        b"unrecognized arguments: --dry" in done.stderr or b"unrecognized arguments: --envelope" in done.stderr
+    ):
+        return {"ok": False, "error": "dry_read_unknown"}
+    return None
+
+
+def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[str, ...]) -> dict[str, Any] | None:
+    """The dry-run-then-confirm half every lane's delivery shares: ``already_delivered`` when the seat says the
+    record is already the job's (exit 0 with "Nothing was written" and one of ``already``, or a refusal saying
+    so), the exit code on any other refusal; None when the answer is the lane's own to read (exit 0)."""
+    out = done.stdout.decode("utf-8", "replace")
+    if done.returncode != DONE:
+        said = done.stderr.decode("utf-8", "replace")
+        hit = any(a in said for a in already)
+        return {"ok": hit, "error": "already_delivered" if hit else f"deliver_exit_{done.returncode}"}
+    if "Nothing was written: job" in out and any(a in out for a in already):
+        return {"ok": True, "error": "already_delivered"}
+    return None
+
+
+def written_answer(
+    done: subprocess.CompletedProcess[bytes], already: tuple[str, ...], changed: str, extra: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    """A lane's seat writer's answer (runners/jobs/jobs/workspace_write.py, dry run then ``--confirm <digest>
+    --plan <plan>``): on a dry run its two digests (and the lane's own ``extra`` keys), ``ok`` on a confirm,
+    ``already_delivered`` when the record is already the job's, ``changed`` (the lane's code for it) when the
+    seat moved since the workspace read it (exit 5: nothing written)."""
+    if done.returncode == CHANGED:
+        return {"ok": False, "error": changed}
+    got = answer_of(done)
+    if done.returncode == DONE and got.get("already"):
+        return {"ok": True, "error": "already_delivered"}
+    shared = confirmed_answer(done, already)
+    if shared is not None:
+        return shared
+    return {"ok": True, "digest": got.get("digest"), "plan": got.get("plan"), **{k: got.get(k) for k in extra}}
+
+
+def never_answered(done: subprocess.CompletedProcess[bytes], got: dict[str, Any]) -> bool:
+    """A take command whose answer never came back: no JSON line, an exit the take never gives (0, 2, 3, 4),
+    and no Python traceback (the command crashing on the seat is the seat's own failure): the ssh connection
+    failing, as while a release restarts the Machine (2026-12-14)."""
+    seat_own = done.returncode in (DONE, REFUSED, PARTWAY, ALREADY)
+    return not got and not seat_own and b"Traceback (most recent call last)" not in done.stderr
+
+
+class TakeOps:
+    """The take's ops for any lane; mixed into RealSeat, which supplies ``_root``, ``_read_file``,
+    ``_ssh_seat`` and ``layout``."""
+
+    layout: dict[str, str]
+
+    def lane_call(self, lane: Lane, verb: str, job: str, *args: str) -> dict[str, Any]:
+        argv = take_argv(self.layout, lane, verb, job, *args)
+        done = self._root(argv)  # type: ignore[attr-defined]
+        if done.returncode == PARTWAY:
+            done = self._root(argv)  # type: ignore[attr-defined] - the same command finishes a write cut short
+        got = answer_of(done)
+        if never_answered(done, got):
+            raise SeatUnreachable(f"no {verb} answer from the seat")  # asked again through a restart (seat_calls)
+        if done.returncode in (DONE, ALREADY):
+            return {**got, "ok": True}
+        why = "refused" if done.returncode == REFUSED else f"exit_{done.returncode}"
+        return {"ok": False, "error": f"{verb.replace('-', '_')}_{why}"}
+
+    def lane_take(self, lane: Lane, job: str) -> dict[str, Any]:
+        return self.lane_call(lane, "take", job)
+
+    def lane_progress(self, lane: Lane, job: str, marker: str, cents: int | None = None) -> dict[str, Any]:
+        """The stage note, with the job's recorded cost so far (the month budget sees a running job)."""
+        if not lane.marker.match(marker):
+            return {"ok": False, "error": "progress_not_a_marker"}  # never sent: the seat would refuse it
+        return self.lane_call(lane, "progress", job, marker, *cents_args(cents))
+
+    def lane_release(self, lane: Lane, job: str) -> dict[str, Any]:
+        return self.lane_call(lane, "release", job)
+
+    def lane_end(self, lane: Lane, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
+        return self.lane_call(lane, "end", job, "could-not", code, *cents_args(cents))
+
+    def lane_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
+        """The job's waiting envelope, root: its queued copy alone. The copy its job dir keeps once the job was
+        claimed is never a real read's (``lane_kept_envelope``): a job the seat's daemon claimed is never run
+        again from it (review of #4608)."""
+        data = self._read_file(f"{self.layout[lane.queue]}/{job}.json")  # type: ignore[attr-defined]
+        if data is None:
+            return {"ok": False, "error": "not_queued"}
+        return {"ok": True, "job": json.loads(data)}
+
+    def lane_kept_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
+        """The copy a lane job's dir keeps once it was claimed. A dry sitting's read, or one a caller follows
+        with the seat's own claim check (the lane's take answers the workspace holds the job)."""
+        data = self._read_file(lane.job_dir.format(job=job, **self.layout))  # type: ignore[attr-defined]
+        if data is None:
+            return {"ok": False, "error": "not_queued"}
+        return {"ok": True, "job": json.loads(data)}
+
+    def op_matter_listing(self, matter_id: str) -> dict[str, Any]:
+        rows = [f for f in self._ssh_seat().list_files(matter_id) if not f.get("deleted")]  # type: ignore[attr-defined]
+        keep = ("id", "name", "ext", "size", "folderId", "updated")
+        return {"ok": True, "files": [{k: r.get(k) for k in keep} for r in rows]}

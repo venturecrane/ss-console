@@ -26,9 +26,15 @@ import pytest
 from jobs import __main__ as cli
 from jobs.firmbase.cli import add_parser as firmbase_parser
 from jobs.library_setup.cli import add_parser as setup_parser
+from jobs.library_setup.listing import add_parser as list_parser
 from jobs.library_setup.stock import add_parser as stock_parser
 
-REAL = {"firmbase": firmbase_parser, "library-setup": setup_parser, "library-stock": stock_parser}
+REAL = {
+    "firmbase": firmbase_parser,
+    "library-setup": setup_parser,
+    "library-stock": stock_parser,
+    "library-list": list_parser,
+}
 
 
 def _parse(parser: argparse.ArgumentParser, argv: list[str]) -> tuple[int, str, str]:
@@ -91,6 +97,8 @@ def test_each_stand_in_carries_its_real_parsers_help():
         ["library-stock", "-h"],
         ["library-stock"],
         ["library-stock", "--kind", "bad"],
+        ["library-list", "--help"],
+        ["library-list"],
     ],
 )
 def test_help_usage_and_errors_are_the_real_parsers(argv: list[str], monkeypatch):

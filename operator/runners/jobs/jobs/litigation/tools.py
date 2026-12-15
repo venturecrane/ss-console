@@ -306,17 +306,26 @@ def run_loop(
     final_tool: dict[str, Any],
     max_iterations: int,
     max_tokens: int = 16000,
+    tools: list[dict[str, Any]] | None = None,
+    effort: str | None = None,
 ) -> dict[str, Any]:
     """Drive one read to its ``final_tool`` call; its input is the result.
     After ``max_iterations - 1`` exploring calls, the answer-now turns
     (``_forced_final``) ask for the result with what was found, unclear where
-    nothing was established."""
+    nothing was established. ``tools``, when given, is the list every pass over
+    the matter shares (``papers.tools_for``); a call to another pass's
+    finishing tool is answered that this pass records with ``final_tool``."""
     handlers: dict[str, Callable[[dict[str, Any]], Any]] = {
         "list_files": ctx.list_files,
         "fetch_doc": ctx.fetch_doc,
         "search_text": ctx.search_text,
         "view_page": ctx.view_page,
     }
+    tools = list(tools) if tools else [*TOOLS, final_tool]
+    for t in tools:
+        if t["name"] not in handlers and t["name"] != final_tool["name"]:
+            handlers[t["name"]] = lambda _a, f=final_tool["name"]: f"Not in this pass: this pass records with {f}."
+    shape = {"tools": tools, "effort": effort}
     messages: list[dict[str, Any]] = [
         {"role": "user", "content": [{"type": "text", "text": user, "cache_control": dict(_CACHE)}]}
     ]
@@ -328,7 +337,7 @@ def run_loop(
             system=system,
             messages=messages,
             max_tokens=max_tokens,
-            tools=[*TOOLS, final_tool],
+            **shape,
             thinking={"type": "adaptive"},
             stream=True,
             custom_id=f"{stage}-{ctx.matter_id}",
@@ -346,7 +355,7 @@ def run_loop(
             messages.append({"role": "user", "content": [{"type": "text", "text": nudge}]})
             continue
         messages.append({"role": "user", "content": _tool_results(uses, handlers)})
-    return _forced_final(doorway, stage, model, system, messages, final_tool, max_tokens, ctx, handlers)
+    return _forced_final(doorway, stage, model, system, messages, final_tool, max_tokens, ctx, handlers, shape)
 
 
 def _forced_final(
@@ -359,6 +368,7 @@ def _forced_final(
     max_tokens: int,
     ctx: MatterContext,
     handlers: dict[str, Callable[[dict[str, Any]], Any]] | None = None,
+    shape: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The answer-now turn. The tool list and thinking stay exactly as in the
     loop: the read model refuses a forced ``tool_choice`` (live 2026-10-08:
@@ -380,7 +390,7 @@ def _forced_final(
             system=system,
             messages=messages,
             max_tokens=max_tokens,
-            tools=[*TOOLS, final_tool],
+            **(shape or {"tools": [*TOOLS, final_tool]}),
             thinking={"type": "adaptive"},
             stream=True,
             custom_id=f"{stage}-{ctx.matter_id}-final",

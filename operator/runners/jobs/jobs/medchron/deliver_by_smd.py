@@ -3,6 +3,10 @@
     python -m jobs.medchron.deliver_by_smd <job_id> <record.json> [--update] [--notify] --dry-run
     python -m jobs.medchron.deliver_by_smd <job_id> <record.json> [--update] [--notify] [--confirm <digest>]
 
+    # files SMD filed by hand on a chronology already delivered (its missing exhibits):
+    python -m jobs.medchron.deliver_by_smd <job_id> <addition.json> --addition --by <you> --dry-run
+    python -m jobs.medchron.deliver_by_smd <job_id> <addition.json> --addition --by <you> --confirm <digest>
+
     # the work runner, from the firm's workspace (workrunner_adapters/seat_calls.py):
     python -m jobs.medchron.deliver_by_smd <job_id> <record.json> --by workrunner --notify [--update] --dry-run
     python -m jobs.medchron.deliver_by_smd <job_id> <record.json> --by workrunner --notify [--update] --confirm <digest>
@@ -22,11 +26,16 @@ writes as SMD's hand delivery, with four differences, each a gate of the move:
 * PAGES: ``read`` lists each covered file's pages; one with none is refused
   unless ``covered_unread`` names it (no page of it could be rendered). The
   row's ``pages`` is their total, and THAT debits the cycle allowance
-  (``medchron_ledger._DEBITS_SQL``: a row's pages, once it carries cents, in its
+  (``medchron_ledger._DEBITS_SQL``: a delivery recorded with ``pages_debit``, at any cents, in its
   job's cycle, once per piece of work). An update lists only what it read; a
   file an earlier delivery on the matter covers is refused (paid twice).
-* COST: ``cents``, the run's own cost, is SET on the row once and counts in the
-  month budget; a job already carrying a cost, or pages read at no cost, is refused.
+* COST: ``cents``, the run's own METERED cost, is SET on the row once and counts
+  in the month budget; a job already carrying a cost is refused. ``metered`` says
+  whether the agent ran on the firm's key (true, the default) or on SMD's Claude
+  subscription (false), and is kept on the delivery. A metered record with pages
+  read at 0 cents is refused (its cost went unreported); a run on the
+  subscription costs the firm nothing metered: its ``cents`` is 0, and its pages
+  debit all the same.
 Detail: docs/runbooks/operator/medchron-deliver-by-smd.md.
 
 RECORDING SENDS NO EMAIL (2026-11-24). By default this records the delivery
@@ -63,7 +72,8 @@ verdict, with the delivery's facts supplied by the person who filed it:
      reply never reaches Sent Items. Without it, the wake is written consumed.
 
 What it refuses, each because the alternative is a second send or a paid run:
-  * a row already `delivered` (one delivery per job; a re-run of this is a no-op
+  * a row already `delivered` (one delivery per job; files added to it later
+    are ``--addition``'s; a re-run of this is a no-op
     refusal, never a second wake; the work runner's re-run of the same digest
     is found already recorded and writes nothing);
   * a job dir that already carries a wake (a runner wake was sent or is
@@ -72,6 +82,19 @@ What it refuses, each because the alternative is a second send or a paid run:
   * a queue file for the job (the daemon would claim and RUN it);
   * any bound reply already claimed for the job;
   * a record without a folder, files, or a covered set.
+
+AN ADDITION TO A DELIVERED JOB (``--addition``, 2026-12-10). A chronology the
+firm's workspace delivered reached the firm with no exhibits; SMD filed them by
+hand, and this tool refused the job as already delivered, so the hand fix had no
+delivery record. With ``--addition`` the record is ``{files, exhibits?,
+folder_id?}`` (each file as read back: id, name, size, sha256; ``exhibits`` the
+ids among them that are exhibits) and only a ``delivered`` job takes it. The
+broker keeps the delivery's original record whole and adds the files under its
+``additions`` (``workspace_broker/medchron_addition.py``), with a
+``MEDCHRON_DELIVERY_ADDED`` audit row and a ``DELIVERY_PROVEN`` row for the files,
+never a second delivered row. It moves nothing else: no state, pages, cost,
+coverage or wake, and it sends no email. ``--confirm`` with the dry run's digest
+is required; the same addition recorded again changes nothing.
 
 The state written is terminal, so the daemon never runs the job: `_in_progress`
 skips terminal states and `claim_next` reads only the queue.
@@ -188,6 +211,11 @@ def _read_pages(rec: dict[str, Any], covered: list[Any]) -> dict[str, int]:
     return dict(sorted(out.items()))
 
 
+#: Set on every delivery this records (2026-12-07): its pages debit the firm's cycle whatever its cents
+#: (``medchron_ledger.PAGES_DEBIT``, the ledger's ``_DEBITS_SQL``). A row recorded before carries none.
+PAGES_DEBIT = "pages_debit"
+
+
 def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
     """The delivery's facts, checked: what `_report` would have been handed.
 
@@ -220,30 +248,81 @@ def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
         delivery["exhibits"] = [x.strip() for x in exhibits]
     out = {"folder_id": folder_id, "covered": covered, "delivery": delivery}
     if not workrunner:
-        return {"documents": _int(rec, "documents"), "pages": _int(rec, "pages"), "cents": _int(rec, "cents"), **out}
+        return {
+            "documents": _int(rec, "documents"),
+            "pages": _int(rec, "pages"),
+            "cents": _int(rec, "cents"),
+            PAGES_DEBIT: True,
+            **out,
+        }
     read = _read_pages(rec, covered["covered"])
     pages = sum(read.values())
     if "pages" in rec and _int(rec, "pages") != pages:
         raise Refused(f"record.pages is {rec['pages']} but record.read lists {pages} pages read")
     cents = _int(rec, "cents")
-    if pages and not cents:
-        raise Refused("record.cents is 0 with pages read: the run's recorded cost is required, or no page debits")
+    delivery["metered"] = _metered(rec, pages, cents)
     delivery["pages_read"] = read
     unread = _covered_unread(rec)
     if unread:
         delivery["covered_unread"] = sorted(unread)
-    # The review notes' counts the reply states (``delivered_matter.medchron``), each
-    # optional: counts only, never a row or a file name.
+    counts = _note_counts(rec)
+    if counts:
+        delivery["counts"] = counts
+    if "bar" in rec:
+        delivery["bar"] = _bar(rec["bar"])
+    documents = _int(rec, "documents") if "documents" in rec else len(read)
+    return {"documents": documents, "pages": pages, "cents": cents, PAGES_DEBIT: True, **out}
+
+
+def _metered(rec: dict[str, Any], pages: int, cents: int) -> bool:
+    """Whether the job's agent ran metered (on the firm's key) or on SMD's subscription, as the workspace
+    recorded it. A record that does not say is taken as metered. A metered run that read pages at no cost
+    reported none: refused, as before 2026-12-07. A run on the subscription costs the firm nothing."""
+    metered = rec.get("metered", True)
+    if not isinstance(metered, bool):
+        raise Refused("record.metered is true (the agent ran on the firm's key) or false (on SMD's subscription)")
+    if pages and not cents and metered:
+        raise Refused("record.cents is 0 with pages read on a metered run: the run's recorded cost is required")
+    return metered
+
+
+#: The integer counts of the bar a work-runner chronology met before it was filed, one set per client's chronology.
+BAR_COUNTS = ("visits", "pages", "rows", "missing", "sentences", "wrong", "readings")
+BAR_BASES = ("rate", "whole", "void")
+
+
+def _bar(bars: Any) -> list[dict[str, Any]]:
+    """The bar each client's chronology met (packs/law_ca/chronology/measure.py): each set MET with its control
+    caught, or checked by a person at SMD (a hold cleared); its counts whole numbers. A chronology filed without
+    either is refused, never recorded."""
+    if not isinstance(bars, list) or not bars:
+        raise Refused("record.bar lists the bar each chronology met before it was filed")
+    out = []
+    for bar in bars:
+        if not isinstance(bar, dict) or bar.get("basis") not in BAR_BASES:
+            raise Refused("record.bar's every entry is the bar one chronology was judged on")
+        met = bar.get("met") is True and bar.get("control") == "caught" and bar.get("basis") != "void"
+        checked = bar.get("checked_by_smd") is True
+        if not (met or checked):
+            raise Refused("record.bar holds a chronology that did not meet the bar and no person at SMD checked")
+        got = {k: bar.get(k) for k in BAR_COUNTS}
+        if not all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in got.values()):
+            raise Refused(f"record.bar's counts are whole numbers: {', '.join(BAR_COUNTS)}")
+        out.append({**got, "met": met, "checked_by_smd": checked, "basis": bar["basis"],
+                    "control": str(bar.get("control") or "none")})  # fmt: skip
+    return out
+
+
+def _note_counts(rec: dict[str, Any]) -> dict[str, int]:
+    """The review notes' counts the reply states (``delivered_matter.medchron``), each optional: counts
+    only, never a row or a file name."""
     counts = {k: _int(rec, k) for k in NOTE_COUNTS if k in rec}
     notes = rec.get("notes")  # the same counts as ``notes: {unconfirmed, from_image}``
     if notes is not None:
         if not isinstance(notes, dict) or set(notes) - set(NOTES_ALIAS):
             raise Refused(f"record.notes may carry only {sorted(NOTES_ALIAS)}, each a count")
         counts.update({NOTES_ALIAS[k]: _int(notes, k) for k in notes})
-    if counts:
-        delivery["counts"] = counts
-    documents = _int(rec, "documents") if "documents" in rec else len(read)
-    return {"documents": documents, "pages": pages, "cents": cents, **out}
+    return counts
 
 
 def _page_numbers(rec: dict[str, Any]) -> dict[str, list[int]] | None:
@@ -279,6 +358,7 @@ def record_digest(
         "uncovered": sorted(str(x) for x in cov.get("uncovered") or []),
         "pulled": cov.get("pulled"),
         "counts": dlv.get("counts"),
+        "metered": dlv.get("metered"),
         "read": read if read is not None else dlv.get("pages_read"),
         "pages": fields["pages"],
         "documents": fields["documents"],
@@ -287,6 +367,8 @@ def record_digest(
         "notify": notify,
         "by": by,
     }
+    if dlv.get("bar"):
+        what["bar"] = dlv["bar"]  # only when carried: a record from before the bar keeps its digest
     return hand_delivery.digest(what)
 
 
@@ -395,14 +477,65 @@ def plan(
     }
 
 
+#: The record field of an addition (``workspace_broker/medchron_addition.py`` ``FIELD``).
+ADDITION_FIELD = "delivery_addition"
+
+
+def plan_addition(d: Any, job_id: str, rec: Any, *, by: str) -> dict[str, Any]:
+    """Files SMD filed by hand on a chronology already delivered, as an addition to that delivery. Raises
+    Refused. Writes nothing here; ``apply`` writes the record and the proof, and nothing else."""
+    who = by.strip()
+    if not who or who == WORKRUNNER:
+        raise Refused("--by names who at SMD filed the files; an addition is SMD's, never the work runner's")
+    if not isinstance(rec, dict):
+        raise Refused("the addition must be a JSON object: {files, exhibits, folder_id}")
+    row = d.broker.status(job_id)
+    if row is None:
+        raise Refused(f"there is no chronology job {job_id}")
+    if row.get("state") != "delivered":
+        raise Refused(
+            f"job {job_id} is {row.get('state')}; an addition is recorded only to a delivered job "
+            "(record the delivery itself without --addition). Nothing was written"
+        )
+    raw = rec.get("files")
+    if not isinstance(raw, list) or not raw:
+        raise Refused("record.files must list the files added, as read back from the matter")
+    files = [hand_delivery.checked_file(f, need_sha=True, need_name=True) for f in raw]
+    ids = [f["file_id"] for f in files]
+    if len(set(ids)) != len(ids):
+        raise Refused("record.files names one file twice")
+    folder = str(rec.get("folder_id") or "").strip()
+    if folder and row.get("folder_id") and folder != row["folder_id"]:
+        raise Refused(f"the files are in folder {folder}, not the delivery's {row['folder_id']}; nothing was written")
+    exhibits = rec.get("exhibits") or []
+    if not isinstance(exhibits, list) or not all(isinstance(x, str) and x in ids for x in exhibits):
+        raise Refused("record.exhibits must name added files by their file ids")
+    addition = {"files": files, "exhibits": list(exhibits), "by": f"smd:{who[:120]}"}
+    # SMD stepped in: the run block says so, as a hand delivery's does (run_record.py).
+    run_block = run_record.block("hand_delivery", by="smd", with_release=True)
+    return {
+        "job_id": job_id,
+        "addition": True,
+        "digest": hand_delivery.digest({"job": job_id, "addition": addition}),
+        "email": hand_notify.NO_EMAIL,
+        "records": [("delivered", {ADDITION_FIELD: addition, "run": run_block})],
+        "proof": hand_delivery.proof_request(d, job_id, files, review="passed", attempt=1),
+    }
+
+
 def apply(d: Any, p: dict[str, Any]) -> None:
-    """The plan's writes (``hand_delivery.apply``); none for a delivery already recorded.
-    The work runner's delivery then sets the take's queued envelope aside: the job has ended."""
+    """The plan's writes (``hand_delivery.apply``); none for a delivery already recorded. An addition writes
+    its record and its proof only. The work runner's delivery then sets the take's queued envelope aside:
+    the job has ended."""
+    if p.get("addition"):
+        for state, fields in p["records"]:
+            d.broker.record(p["job_id"], state, fields)
+        hand_delivery.client(d)._request(p["proof"])
+        return
     if not p.get("already_recorded"):
         hand_delivery.apply(d, p)
-    queued = d.queue / f"{p['job_id']}.json"
-    if p.get("state", {}).get("delivered_by") == WORKRUNNER and queued.is_file():
-        smd_stop.set_aside(d, queued, p["job_id"], "delivered by the firm's workspace")
+    if p.get("state", {}).get("delivered_by") == WORKRUNNER:
+        smd_stop.set_aside_queue_copy(d, p["job_id"], "delivered by the firm's workspace")
 
 
 def run(d: Any, make_plan: Any, *, dry_run: bool, confirm: str | None, need_confirm: bool, done: str) -> int:
@@ -458,7 +591,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="print what would be written and its digest; write nothing")
     ap.add_argument("--confirm", default=None, help="the digest the dry run printed (required with --by workrunner)")
     ap.add_argument("--by", default="", help=f"'{WORKRUNNER}' for the work runner's own delivery; else SMD by hand")
+    ap.add_argument(
+        "--addition",
+        action="store_true",
+        help="record files SMD filed by hand on a job already delivered, as an addition to its delivery",
+    )
     a = ap.parse_args(argv)
+    if a.addition and (a.notify or a.update):
+        ap.error("--addition records files only: no --notify, no --update")
     if a.notify and a.quiet:
         ap.error("--notify and --quiet contradict each other")
     names = (*ENV, *hand_notify.ENV_NAMES) if a.notify else ENV
@@ -472,6 +612,15 @@ def main(argv: list[str] | None = None) -> int:
         if a.notify
         else "no wake and no email (tell the requester by hand, or record with --notify)"
     )
+    if a.addition:
+        return run(
+            d,
+            lambda lane: plan_addition(lane, a.job_id, hand_delivery.read_record(a.record), by=a.by),
+            dry_run=a.dry_run,
+            confirm=a.confirm,
+            need_confirm=True,
+            done=f"recorded the files added to {a.job_id}'s delivery; no wake and no email",
+        )
     return run(
         d,
         lambda lane: plan(
@@ -495,6 +644,7 @@ __all__ = [
     "main",
     "parse_record",
     "plan",
+    "plan_addition",
     "record_digest",
     "run",
 ]

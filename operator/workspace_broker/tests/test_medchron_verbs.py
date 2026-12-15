@@ -282,6 +282,76 @@ def test_a_job_debits_the_month_whenever_it_recorded_cents(verbs):
     a = call(v, "medchron_allowance")
     assert a["used"] == 150 and a["cents_used"] == 440  # a ZERO-CENT hold does NOT debit
 
+    # A hold never carries the page-debit flag: the recorder sets it on a delivery only.
+    with pytest.raises(ValueError, match="only on a delivered row"):
+        call(v, "medchron_job_record", peer_uid=ROOT, job_id=free, state="held",
+             fields={"pages": 9_000, "cents": 0, "pages_debit": True})  # fmt: skip
+    assert call(v, "medchron_allowance")["used"] == 150
+
+    # A delivery recorded before 2026-12-07 at zero cents carries no flag: it counts exactly as it did.
+    _deliver(v, free, pages=400, cents=0, documents=12, folder_id="f-old")
+    a = call(v, "medchron_allowance")
+    assert a["used"] == 150 and a["cents_used"] == 440
+
+    # A chronology read on SMD's subscription is delivered at zero cents by the recorder, which flags it:
+    # its pages are the firm's all the same, debited once, and the month's money (cents_used, the firm's
+    # month budget) is untouched.
+    sub = call(v, "medchron_job_submit", envelope=other(204))["job_id"]
+    _deliver(v, sub, pages=400, cents=0, documents=12, folder_id="f-sub", pages_debit=True)
+    a = call(v, "medchron_allowance")
+    assert a["used"] == 550 and a["cents_used"] == 440
+    assert call(v, "medchron_allowance")["used"] == 550  # read again: still once
+
+
+def test_the_page_debit_column_is_added_to_an_existing_ledger_and_its_rows_count_as_before(tmp_path):
+    """The migration: a seat's ledger from before 2026-12-07 gains ``pages_debit`` when the broker opens
+    it (``medchron_update.ADDED_COLUMNS``), every existing row reads 0, and an existing delivered row at
+    zero cents with pages stays out of the debit. Read back from the file."""
+    import sqlite3
+
+    from workspace_broker.medchron_ledger import CREATE_SQL, MedchronLedger
+    from workspace_broker.medchron_update import ADDED_COLUMNS
+
+    db = str(tmp_path / "audit.db")
+    conn = sqlite3.connect(db)
+    conn.execute(CREATE_SQL)
+    have = {r[1] for r in conn.execute("PRAGMA table_info(medchron_jobs)")}
+    for column, alter in ADDED_COLUMNS:
+        if column not in have and column != "pages_debit":
+            conn.execute(alter)
+    now = call_now()
+    conn.execute(
+        "INSERT INTO medchron_jobs (id, created_at, updated_at, state, matter_id, matter_number, envelope_digest, "
+        "pages, cents) VALUES ('OLDHAND', ?, ?, 'delivered', 'm-9', '2026-PI-9', 'd', 2474, 0)",
+        (now, now),
+    )
+    conn.commit()
+    conn.close()
+    (tmp_path / "customer.yaml").write_text(CUSTOMER_YAML)
+    v = MedchronVerbs(
+        MedchronLedger(db, tmp_path / "queue"),
+        customer_yaml=str(tmp_path / "customer.yaml"),
+        customer_slug="example",
+        audit_append=LedgerWriter(db).append,
+        gateway_pid=GATEWAY_PID,
+        resolve_agent_uid=lambda: AGENT_UID,
+    )
+    assert call(v, "medchron_allowance")["used"] == 0  # the old hand delivery: not counted, as before
+    conn = sqlite3.connect(db)
+    try:
+        columns = {r[1]: r for r in conn.execute("PRAGMA table_info(medchron_jobs)")}
+        assert "pages_debit" in columns and columns["pages_debit"][3] == 1  # NOT NULL, default 0
+        assert conn.execute("SELECT pages_debit FROM medchron_jobs WHERE id='OLDHAND'").fetchone() == (0,)
+    finally:
+        conn.close()
+
+
+def call_now() -> str:
+    from datetime import UTC, datetime
+
+    t = datetime.now(UTC)
+    return t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}Z"
+
 
 def test_exclude_job_id_leaves_out_exactly_that_row(verbs):
     """What a resume needs: the run must not be metered against the cents it
@@ -717,31 +787,13 @@ def test_every_other_hold_still_refuses_a_resume(verbs, reason):
     assert not (queue / f".resume-{j}.json").exists()
 
 
-def test_audit_gate_hold_reason_is_the_one_the_broker_resumes():
-    """The broker recognises the audit-gate hold by the reason the runner
-    records for it (the audit stage's exit-1 text in dag.py, passed through
-    by the daemon). The two live in different packages, so this reads the
-    runner's source rather than trusting the two strings to stay in step."""
-    from workspace_broker.medchron_verbs import AUDIT_GATE_HOLD_PREFIX
-
-    dag = Path(__file__).resolve().parents[2] / "runners" / "jobs" / "jobs" / "medchron" / "dag.py"
-    src = dag.read_text(encoding="utf-8")
-    audit = src[src.index('        "audit",\n') :]
-    audit = audit[: audit.index("    Stage(")]
-    assert f'1: (HELD, "{AUDIT_GATE_HOLD_PREFIX}' in audit
-
-
 def test_update_review_hold_reason_is_the_one_the_broker_resumes():
-    """The update review's hold text lives in the runner (dag_update.py's
-    exit 2 and update_review_settle.hold_line); read the source so the
-    broker's prefix cannot drift from it."""
+    """The update review's hold text lives in the runner (update_review_settle.hold_line); read
+    the source so the broker's prefix cannot drift from it. (The seat's chronology DAG that also
+    wrote it, and the audit-gate hold, went with the seat's chronology run, 2026-12-12.)"""
     from workspace_broker.medchron_verbs import UPDATE_REVIEW_HOLD_PREFIX
 
     pkg = Path(__file__).resolve().parents[2] / "runners" / "jobs" / "jobs"
-    dag = (pkg / "medchron" / "dag_update.py").read_text(encoding="utf-8")
-    stage = dag[dag.index('        "update_review",\n') :]
-    stage = stage[: stage.index("    Stage(")]
-    assert f'"{UPDATE_REVIEW_HOLD_PREFIX} ' in stage
     settle = (pkg / "stages" / "update_review_settle.py").read_text(encoding="utf-8")
     assert f'f"{UPDATE_REVIEW_HOLD_PREFIX} ' in settle
 

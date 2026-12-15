@@ -41,7 +41,10 @@ def test_a_finish_files_and_records_exactly_what_the_dry_run_produced_once(tmp_p
     for key in ("read", "covered", "cents", "files_not_read", "rows_unconfirmed", "rows_from_images"):
         assert recorded[key] == produced[key], key
     assert all(f["file_id"].startswith("new-") for f in recorded["files"])  # the real ids, never the dry run's
-    assert (tmp_path / "workrunner" / JOB / "filed.json").is_file()  # every filing written down before it was sent
+    assert (
+        tmp_path / "workrunner" / JOB / "finish-filed.json"
+    ).is_file()  # every filing written down before it was sent
+    assert not (tmp_path / "workrunner" / JOB / "filed.json").exists()  # never in a sitting's receipts
 
 
 def test_a_second_finish_does_nothing(tmp_path: Path, dry: Path) -> None:
@@ -113,6 +116,29 @@ def test_pages_past_what_the_seat_now_allows_wait_and_nothing_is_filed(tmp_path:
     seat = ChronSeat(pages_left=2)
     assert _finish(tmp_path, seat, dry) == "waiting_allowance:5_pages,2_left,0_approved"
     assert "file" not in seat.ops and seat.delivered is None
+    # A seat whose customer.yaml sets ``limits.mode: proceed``: the setting approves, the finish files.
+    standing = ChronSeat(pages_left=2)
+    standing.overage = "proceed"
+    assert _finish(tmp_path, standing, dry) == "delivered"
+    assert [a for op, a in standing.calls if op == "chron_approve_standing"] == [
+        {"job": JOB, "need": 3, "pages": 5, "left": 2}
+    ]
+    assert "chron_hold_allowance" not in standing.ops
+
+
+def test_a_finish_past_the_cost_limits_files_under_the_setting_and_records_what_it_passed(
+    tmp_path: Path, dry: Path
+) -> None:
+    """Without the seat's ``limits.mode: proceed`` a finish over the job's cap is held (``cost_limit:``); with it the
+    finish files, and its limits as they stood go on its row (the Captain, 2026-12-08)."""
+    held = ChronSeat(cap_usd=0.0)
+    assert _finish(tmp_path, held, dry) == "cost_limit:per_job_cap"
+    lifted = ChronSeat(cap_usd=0.0, budget_usd=0.0)
+    lifted.overage = "proceed"
+    assert _finish(tmp_path, lifted, dry) == "delivered"
+    (got,) = [a for op, a in lifted.calls if op == "measures"]
+    assert (got["lane"], got["job"], got["measures"]) == ("medchron", JOB, {"pages": 5})
+    assert got["limits"]["cap_cents"] == 0 and got["limits"]["budget_cents"] == 0
 
 
 def test_the_command_line_hands_a_finish_to_finish_from(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -134,3 +160,34 @@ def test_an_update_is_filed_as_a_new_version_of_the_chronology_as_it_stands(
     assert _finish(tmp_path, seat, out) == "delivered"
     assert "file_version" in seat.ops and seat.delivered["update"] is True
     assert seat.delivered["record"]["replaced"]["file_id"] == seat.delivered["record"]["files"][0]["file_id"]
+
+
+class _HeldChronSeat(ChronSeat):
+    """The job the workspace itself took and paused (a ``continue:`` sitting): its queue file moved into its dir
+    at the take; the take now answers that the workspace already holds it, unless ``ours`` is False (the seat's
+    daemon claimed it)."""
+
+    def __init__(self, ours: bool) -> None:
+        super().__init__()
+        self.ours = ours
+
+    def op_chron_envelope(self, job: str) -> dict[str, Any]:
+        return {"ok": False, "error": "not_queued"}
+
+    def op_kept_envelope(self, job: str, envelope_op: str = "envelope") -> dict[str, Any]:
+        return {"ok": True, "job": self.envelope()}
+
+    def op_chron_take(self, job: str) -> dict[str, Any]:
+        return {"ok": True, "already": True} if self.ours else {"ok": False, "error": "take_refused"}
+
+
+def test_a_waiting_jobs_dry_run_still_finishes_once_the_workspace_itself_holds_the_job(
+    tmp_path: Path, dry: Path
+) -> None:
+    """Review of #4608: the queue no longer holds a job the workspace took; its finish goes on only on the take's
+    own answer that the workspace holds it (never the dir copy's existence), and is refused for one the seat's
+    daemon claimed, with nothing filed."""
+    assert _finish(tmp_path, _HeldChronSeat(ours=True), dry) == "delivered"
+    claimed = _HeldChronSeat(ours=False)
+    assert _finish(tmp_path / "other", claimed, dry) == "take_take_refused"
+    assert not {"file", "file_version", "chron_deliver:confirm"} & set(claimed.ops)

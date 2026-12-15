@@ -33,6 +33,8 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "wait_expired",
         "wait_cancelled",
         "help_requested",
+        "second_cleared",
+        "second_declined",
         "help_cleared",
         "step_in_started",
         "step_in_result",

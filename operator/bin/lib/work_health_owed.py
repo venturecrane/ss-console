@@ -6,7 +6,9 @@ THE NO-LOOKBACK READ (shared with ``work_health_proof``'s owed served sets):
         {"owed": [row, ...], "owed_jobs": [job, ...]}, or None when the seat
         could not be read (the caller then falls back to the windowed rows).
         row: {"id", "created_at", "kind", "request_ref", "document_class",
-              "matter_number", "refusal_code", "detail"}  (broker smd_owed table)
+              "matter_number", "refusal_code", "detail", "taker", "reason",
+              "deadline_at"}  (broker smd_owed table; the last three a
+              hand-over's, workspace_broker/handover.py)
         job: {"id", "state", "matter_number", "message_ref", "delivery_json"}
              one DELIVERED drafting_jobs row whose delivery_json.served_sets
              has a set with status != "filed" or told != true.
@@ -43,7 +45,7 @@ the ledger window stand in for it.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import inspect
 import re
 from typing import Any, Callable, Optional
@@ -108,6 +110,11 @@ _WHAT = {
     "rule_install_failed": (
         "A rule a firm person was told is recorded did not install at {at} ({detail}). Request email {ref}."
     ),
+    "rule_stated_unrecorded": (
+        "A drafting rule a firm person stated at {at} could not be recorded as stated ({detail}). They were told "
+        "the rule is noted and are waiting on nothing, but no document uses it until we record it. Request "
+        "email {ref}."
+    ),
     "reply_not_fulfilled": (
         "A firm person's request was answered at {at} without what they asked ({detail}): the reply told them "
         "the Operator could not do it, or that it would look into it and reply in the thread, so the answer is "
@@ -117,7 +124,72 @@ _WHAT = {
         "Ours to record: a rule a firm person stated was read back twice with no plain yes at {at} ({detail}). They "
         "were told we'll do it that way from now on and are waiting on nothing. Request email {ref}."
     ),
+    "ops_request": (
+        "Yours to decide, asked at {at}: {detail}. Only SMD decides this (a change the Operator cannot make, "
+        "or spend past an allowance), and it stays open until decided. Request email {ref}."
+    ),
+    "request_no_reply": (
+        "A firm person's request had no reply and no job at {at}, 30 minutes or more after it arrived. "
+        "Request email {ref}."
+    ),
+    "drafting_job_stopped": (
+        "A drafting job stopped on a step outside what the Operator drafts at {at} ({detail}); the requester was "
+        "told it is in hand, so the document is owed. Request email {ref}."
+    ),
+    "medchron_job_stopped": (
+        "A medical chronology job stopped at {at} ({detail}); the requester was told it is in hand, so the "
+        "chronology is owed. Request email {ref}."
+    ),
+    "demand_job_stopped": (
+        "A demand job stopped at {at} ({detail}); the requester was told it is in hand, so the demand is owed. "
+        "Request email {ref}."
+    ),
+    "workspace_job_stopped": (
+        "A job the firm's workspace ran stopped at {at} ({detail}) with nothing filed; the requester was told it "
+        "is in hand, so the work is owed. Request email {ref}."
+    ),
 }
+#: A hand-over row (``workspace_broker/handover.py``): its ``taker`` says who has it now.
+_WITH_WORKSPACE = "With the firm's workspace (hand-over {reason}) since {at}, due back by {due}: "
+_WORKSPACE_TODO = (
+    "Nothing to do while the workspace has it: if it is not delivered by {due} the seat ends it and pages SMD."
+)
+_COULD_NOT = "Handed to the firm's workspace ({reason}), which could not finish it; ours again: "
+#: A hand-over the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py):
+#: nothing filed and no reply sent. ONE RULE: listed while the row is open and the workspace's, whatever ends
+#: it (the finish, the row ended back to SMD, delivered another way), and a MISS once it has waited past
+#: STAGED_AFTER. The seat's deadline for it is the longer staged one (handover.STAGED_DEADLINE).
+STAGED_AFTER = timedelta(hours=1)
+KIND_STAGED = "handover_staged_waiting"
+_STAGED = (
+    "Done by the firm's workspace ({reason}) and staged for SMD's check at {staged}: nothing is filed and no "
+    "reply is sent until it is checked: "
+)
+_STAGED_MISS = (
+    "MISS: done by the firm's workspace ({reason}) and staged for SMD's check at {staged}, {late} minutes ago, "
+    "and not checked yet, so the firm has no answer: "
+)
+_STAGED_TODO = (
+    "Open a session on the firm's workspace (ops <client>): it takes the row's waiting task, which names "
+    "~/workrunner/{owed}/staged/staged.json and the one finish command. If the check fails, end the row back "
+    "to SMD with workrunner_adapters.hand_closed (--end-row) and do it by hand. The seat ends it at {due}."
+)
+#: How long a hand-over row may wait with the workspace before its first read (the claim, ``claimed_at``) and
+#: still be on its way: the tick offers it every 10 minutes, behind at most a live document job. Past this, a row
+#: never started is a MISS, flagged as its own new line so a stuck hand-over never sits under "nothing to do".
+NOT_STARTED_AFTER = timedelta(minutes=60)
+KIND_NOT_STARTED = "handover_not_started"
+RANK_NOT_STARTED = 21
+_NOT_STARTED = (
+    "MISS: handed to the firm's workspace ({reason}) at {at} and not started there {late} minutes later, so "
+    "nothing is working on it: "
+)
+_NOT_STARTED_TODO = (
+    "Read ~/logs/finisher-tick.log on smd-ops for this row's id: is the workspace's Machine up, is the hand-over "
+    "reason listed in its handover.reasons (ops-machine/workspaces.json), and has the seat filled the row's thread "
+    "(conversation_id)? Fix what stopped it; the tick takes the row on its next run. If it will not run before its "
+    "deadline ({due}), the seat ends it and pages."
+)
 _TODO = {
     "drafting_waiting": (
         "Make the change by hand on the draft that job filed (runbook drafting-deliver-by-smd), or resume the job "
@@ -148,6 +220,12 @@ _TODO = {
         "attorney only with --notify, once the files are on the matter). Close it in "
         "work-health-closed.yaml (job: {owed}) if it is answered another way."
     ),
+    "ops_request": (
+        "Decide it: reply to its card (subject carries the [ops] tag) with done or no, and the firm is told "
+        "your answer. It closes by itself when that answer is recorded, or when SMD's note in its thread "
+        "answers it. If work delivered for the firm already answered it, close it in work-health-closed.yaml "
+        "(job: {owed}) and send the firm nothing."
+    ),
     "reply_not_fulfilled": (
         "Do what they asked and answer in that thread through the SMD note lane, then close it in "
         "work-health-closed.yaml (job: {owed})."
@@ -155,6 +233,10 @@ _TODO = {
     "help_question": (
         "Answer in that thread through the SMD note lane (it sends from the Operator's mailbox), then close it in "
         "work-health-closed.yaml (job: {owed})."
+    ),
+    "rule_stated_unrecorded": (
+        "Read that email and record the rule now (runbook smd-records-client-rule); recording it closes this. "
+        "Send the firm nothing about it. Close it in work-health-closed.yaml (job: {owed}) if it is not a rule."
     ),
     "rule_stated": (
         "Read that email and record the rule with the administrator path. Send the firm nothing about it. Then "
@@ -188,7 +270,9 @@ def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
     return frozenset(
         str(r.get("request_ref"))
         for r in rows
-        if isinstance(r, dict) and r.get("request_ref") and str(r.get("kind") or "") not in INTERNAL_KINDS
+        if isinstance(r, dict)
+        and r.get("request_ref")
+        and str(r.get("kind") or "") not in INTERNAL_KINDS | {"ops_request"}
     )
 
 
@@ -202,13 +286,15 @@ def owed_jobs_kwargs(open_owed: Optional[dict], fn: Optional[Callable[..., Any]]
     return {"owed_jobs": open_owed["owed_jobs"]}
 
 
-def _line(seat: str, owed_id: str, ts: datetime, md: dict) -> Item:
+def _line(seat: str, owed_id: str, ts: datetime, md: dict, now: Optional[datetime] = None) -> Item:
     kind = str(md.get("kind") or "")
     what = _WHAT.get(kind, "SMD owes a firm person an answer, recorded at {at} ({detail}). Request email {ref}.")
     todo = _TODO.get(
         kind, "Answer it through the SMD note lane, then close it in work-health-closed.yaml (job: {owed})."
     )
     detail = str(md.get("detail") or "no detail").rstrip(".")
+    reason, taker = str(md.get("reason") or ""), str(md.get("taker") or "")
+    due = parse_ts(md.get("deadline_at"))
     promised = kind in INTERNAL_KINDS and kind in _PROMISED and NO_SEND not in detail
     if promised:  # opened before 2026-12-02: the person was promised a confirmation
         what, todo = _PROMISED[kind]
@@ -219,9 +305,53 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict) -> Item:
         "ref": str(md.get("request_ref") or "(none recorded)"),
         "owed": owed_id,
         "job": ended.group(1) if ended else "(the job named in the detail)",
+        "reason": reason,
+        "due": hhmm(due) if due is not None else "(no deadline recorded)",
     }
+    late = (now - ts) if now is not None else timedelta(0)
+    if (
+        reason
+        and taker == "workspace"
+        and not md.get("claimed_at")
+        and late >= NOT_STARTED_AFTER
+        and "claimed_at" in md
+    ):
+        fill["late"] = int(late.total_seconds() // 60)
+        miss = item(
+            seat,
+            KIND_NOT_STARTED,
+            f"owed:{owed_id}:not_started",
+            ts,
+            (_NOT_STARTED + what).format(**fill),
+            _NOT_STARTED_TODO.format(**fill),
+            job=owed_id,
+        )
+        miss.rank = RANK_NOT_STARTED  # beside a stuck job, ahead of the owed work it stands for
+        return miss
+    staged = parse_ts(md.get("staged_at")) if md.get("staged_at") else None
+    if reason and taker == "workspace" and staged is not None:
+        return _staged_line(seat, owed_id, ts, what, fill, staged, now)
+    if reason and taker == "workspace":
+        what, todo = _WITH_WORKSPACE + what, _WORKSPACE_TODO
+    elif reason:
+        what = _COULD_NOT + what
     kind_of_item = KIND_RULE_TASK if kind in INTERNAL_KINDS and not promised else KIND
     return item(seat, kind_of_item, f"owed:{owed_id}", ts, what.format(**fill), todo.format(**fill), job=owed_id)
+
+
+def _staged_line(
+    seat: str, owed_id: str, ts: datetime, what: str, fill: dict, staged: datetime, now: Optional[datetime]
+) -> Item:
+    """A staged hand-over row: waiting on SMD's check; a MISS past :data:`STAGED_AFTER`."""
+    waited = (now - staged) if now is not None else timedelta(0)
+    fill = {**fill, "staged": hhmm(staged), "late": int(waited.total_seconds() // 60)}
+    if waited >= STAGED_AFTER:
+        miss = item(seat, KIND_STAGED, f"owed:{owed_id}:staged", staged, (_STAGED_MISS + what).format(**fill),
+                    _STAGED_TODO.format(**fill), job=owed_id)  # fmt: skip
+        miss.rank = RANK_NOT_STARTED  # beside a stuck job: a finished answer nobody has let out
+        return miss
+    return item(seat, KIND, f"owed:{owed_id}", ts, (_STAGED + what).format(**fill), _STAGED_TODO.format(**fill),
+                job=owed_id)  # fmt: skip
 
 
 def smd_owed_items(
@@ -250,7 +380,7 @@ def smd_owed_items(
         if row.get("id") and ts is not None:
             owed.setdefault(str(row["id"]), (ts, row))
     return [
-        _line(seat, owed_id, ts, md)
+        _line(seat, owed_id, ts, md, now)
         for owed_id, (ts, md) in owed.items()
         if not (closed and (seat, owed_id) in closed) and not (owed_id in proven and proven[owed_id] >= ts)
     ]
@@ -260,7 +390,11 @@ __all__ = [
     "CODE",
     "INTERNAL_KINDS",
     "KIND",
+    "KIND_NOT_STARTED",
     "KIND_RULE_TASK",
+    "KIND_STAGED",
+    "NOT_STARTED_AFTER",
+    "STAGED_AFTER",
     "NO_SEND",
     "owed_jobs_kwargs",
     "owed_refs",

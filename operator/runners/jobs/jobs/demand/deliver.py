@@ -21,6 +21,8 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import file_marks
+
 from .. import filing
 from ..proof.readback import READBACK_PAUSE_SECONDS
 from . import format_check, house, house_crabtree, house_numbered, plain_docx
@@ -57,13 +59,25 @@ def front_keys(firm: Any) -> tuple[str, ...]:
 
 
 def render_demand(
-    firm: Any, draft_md: str, out_dir: Path, client_label: str, reference: Path | None = None
+    firm: Any,
+    draft_md: str,
+    out_dir: Path,
+    client_label: str,
+    reference: Path | None = None,
+    *,
+    example: Path | None = None,
 ) -> tuple[Path, str, list[str]]:
     """The house file, its attorney notes, and the format check's notes.
     Raises FormatRefused when the file is off-format: nothing is filed.
 
     ``reference`` is the file the job's resolver answer names
     (``library_pick.pick_reference``); None is the pinned reference, as before.
+
+    ``example`` is the firm's own finished demand (``library_pick.pick_example``):
+    the letter takes its format from it (tables, cell alignment, spacing, the
+    signature block, the initials, the exhibit heading), and a letter that
+    still differs from it is refused. There is no letter without one: our
+    house template is never the format on its own (2026-12-09).
 
     The layout is the responsible attorney's format (``firm.variant``). The
     title may name the client (``Attorney for {client}``): it is filled from
@@ -133,7 +147,27 @@ def render_demand(
     )
     if not res.ok:
         raise FormatRefused(res.fails)
+    follow_example(path, example)
     return path, notes, [*expiry_notes, *res.notes]
+
+
+def follow_example(path: Path, example: Path | None) -> None:
+    """The letter rewritten in the format of the firm's own finished demand, or
+    FormatRefused naming each place it still differs. Raises without one."""
+    from ..firmbase import example_apply
+    from ..firmbase.example_format import FormatUnreadable
+
+    if example is None:
+        raise FormatRefused(["no finished demand of the firm's was chosen to take the format from"])
+    try:
+        made, left = example_apply.follow(path.read_bytes(), example.read_bytes())
+    except FormatUnreadable as exc:
+        raise FormatRefused([f"the firm's finished demand cannot be read: {exc}"]) from None
+    if left:
+        raise FormatRefused([f"differs from the firm's own demand: {d}" for d in left])
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_bytes(made)
+    tmp.replace(path)
 
 
 def render_plain(md: str, out_dir: Path, name: str, author: str) -> Path:
@@ -146,7 +180,7 @@ def write_manifest(out_dir: Path, folder: str, files: list[tuple[str, Path]]) ->
     file name."""
     manifest = []
     for role, p in files:
-        data = p.read_bytes()
+        data = filing.ready_file(p)  # a Word file with no mark of ours (filing.ready_file)
         manifest.append(
             {
                 "name": p.name,
@@ -187,6 +221,15 @@ def file_to_matter(
     # stage numbers past it): one exit code covers all four, so the caller
     # must not guess which.
     return {"exit": code, "said": said[-1] if said else "", **delivery}
+
+
+def marked_reason(rec: dict[str, Any], coded: bool = True) -> str:
+    """The reason for a filing that stopped on a mark of ours (``filing.EXIT_MARKED``): the filing's own
+    ``internal_mark_in_file:`` line, naming the file and where the mark sits; without its code when the
+    caller writes it (``coded=False``)."""
+    said = str(rec.get("said") or "").removeprefix(f"{file_marks.CODE}: ")
+    said = said or "a Word file carries a mark of ours"
+    return f"{file_marks.CODE}: {said}" if coded else said
 
 
 #: The filing's exits a wait never resolves: a send whose outcome is unknown,

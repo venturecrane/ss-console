@@ -91,6 +91,20 @@ def remote_sha(seat: Any, matter_id: str, file_id: str, scratch: Path) -> str | 
         dest.unlink(missing_ok=True)
 
 
+def remote_sha_settled(
+    seat: Any, matter_id: str, file_id: str, scratch: Path, *, sleep: Callable[[float], None] = time.sleep
+) -> str | None:
+    """``remote_sha`` with the filing's own tries and pause: None only when no
+    download URL could be minted on any try."""
+    for attempt in range(READBACK_TRIES):
+        if attempt:
+            sleep(READBACK_PAUSE_SECONDS)
+        got = remote_sha(seat, matter_id, file_id, scratch)
+        if got is not None:
+            return got
+    return None
+
+
 def confirm_files(
     seat: Any,
     matter_id: str,
@@ -149,6 +163,7 @@ __all__ = [
     "ReadbackShort",
     "confirm_files",
     "remote_sha",
+    "remote_sha_settled",
     "rows_in",
     "vendor_name",
 ]

@@ -1,0 +1,102 @@
+"""THE FINISH of a staged hand-over (handover_staged.py): reached only through finish_from.py ``finish``, lane
+``handover``, after a person has checked the staged result.
+
+1. Refused, touching nothing, while the work runner's claim on the row is open, or when the staged outputs are
+   not the bytes the run left (finish_from ``check_outputs``), or the row is no longer open and the workspace's,
+   or names another matter.
+2. THE REPLY NAMES ONLY WHAT IS PROVEN. Before anything is filed, every document the record names must be either
+   a filing the manifest holds (filed now, below) or already on the matter at that sha256 (read back by id, now).
+   A held filing the record does not name, or a named document that is neither, is refused and the row ends
+   could-not (``work_not_finished``), paged: nothing is filed and nothing is sent.
+3. Each held document filed once, its intent written before it is sent and read back by sha256 (finish_from
+   ``file_all``, receipts in ``<home>/finish/``), and the record's held ids replaced by the real ones.
+4. The record the finish sends is kept (``<home>/finish/record-sent.json``) before the seat's delivery is asked,
+   once, which records it, closes the row and sends the Operator's one reply. A reply that did not go leaves the
+   row closed and the record kept: run the finish again and it asks the seat once more with that same record.
+   The seat's delivery of a row already delivered asks for the reply again (jobs/handover_seat.py ``_deliver``),
+   and the reply is sent once per row (``handover_deliveries.reply_sent_at``), so it can never go twice.
+5. Delivered: the row's home is marked delivered and its waiting task set aside.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any
+
+from workrunner_adapters import finish_from, hand_closed
+from workrunner_adapters.handover_staged import FINISH_HOME, inbox_dir, named_filings
+from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_home import keep_as_delivered, write_whole
+
+#: The seat's reply outcomes that mean the firm was told (seat ``job_note_send``).
+REPLY_WENT = ("sent", "already_sent")
+SENT = "record-sent.json"
+_KEYS = ("file_id", "name", "bytes", "sha256")
+
+
+def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, claims: Path | None = None) -> str:
+    """A checked staged hand-over filed and replied to for real, once; the ending code."""
+    if claim_state := finish_from.claim_open(owed_id, claims):
+        return f"finish_claim_open:{claim_state}"
+    sent = home / FINISH_HOME / SENT
+    if sent.exists():  # filed and asked before: only the reply is left to ask for, with the same record
+        return _deliver(seat, home, owed_id, out, json.loads(sent.read_text(encoding="utf-8")))
+    m = finish_from.check_outputs(owed_id, out)
+    if isinstance(m, str):
+        return m
+    row = seat("handover_row", {"owed_id": owed_id})
+    if not row.get("ok"):
+        return f"handover_row_{row.get('error') or 'unread'}"  # delivered another way, or no longer ours
+    if str(row["row"].get("matter_id") or "") != str(m["matter_id"]):
+        return "finish_other_matter"
+    record = json.loads((out / "record.json").read_text(encoding="utf-8"))
+    unproven = _unproven(seat, record, m)
+    if unproven:
+        got = seat("handover_end", {"owed_id": owed_id, "code": "work_not_finished"})
+        return f"finish_refused:{unproven}" + ("" if got.get("ok") else ":not_paged")
+    first = next((str(f["folder_id"]) for f in m["filings"] if f.get("folder_id")), "")
+    (home / FINISH_HOME).mkdir(parents=True, exist_ok=True)
+    receipts = finish_from.file_all(
+        seat, home / FINISH_HOME, out, m, lambda f: str(f.get("folder_name") or ""), first_folder=first
+    )
+    if isinstance(receipts, str):
+        return receipts
+    by_held = {str(r["dry_file_id"]): r for r in receipts}
+    record["files"] = [
+        {**f, **{k: by_held[str(f["file_id"])][k] for k in _KEYS}} if str(f.get("file_id")) in by_held else f
+        for f in record.get("files") or []
+    ]
+    write_whole(sent, json.dumps(record, indent=1, sort_keys=True))
+    return _deliver(seat, home, owed_id, out, record)
+
+
+def _unproven(seat: SeatCall, record: dict[str, Any], m: dict[str, Any]) -> str:
+    """Why the reply could name a document this finish does not file and cannot prove on the matter; "" if none."""
+    held, unheld = named_filings(record, m["filings"])
+    if unheld or len(held) != len(m["filings"]):
+        return "record_and_held_differ"
+    ids = {str(f["dry_file_id"]) for f in m["filings"]}
+    for f in record.get("files") or []:
+        if str(f.get("file_id")) in ids:
+            continue
+        back = seat("read_sha", {"matter_id": m["matter_id"], "file_id": str(f.get("file_id"))})
+        if not back.get("ok") or back.get("sha256") != f.get("sha256"):
+            return "named_not_on_matter"
+    return ""
+
+
+def _deliver(seat: SeatCall, home: Path, owed_id: str, out: Path, record: dict[str, Any]) -> str:
+    got = seat("handover_deliver", {"record": record})
+    if not got.get("ok"):
+        return f"deliver_{got.get('error') or 'refused'}"
+    if got.get("reply") not in REPLY_WENT:
+        return f"reply_{got.get('reply') or 'unknown'}"  # delivered and kept: run again to ask for the reply once more
+    keep_as_delivered(home)
+    write_whole(home / "delivered.json", json.dumps({"owed_id": owed_id, "at": time.time(), "from": str(out)}))
+    hand_closed.set_aside_tasks(inbox_dir(), owed_id)
+    return "delivered" if got.get("reply") == "sent" else "already_delivered"
+
+
+__all__ = ["REPLY_WENT", "finish_handover"]

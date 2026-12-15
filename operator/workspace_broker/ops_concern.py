@@ -1,0 +1,133 @@
+"""What an operations request is about, when it is about a job's document (2026-12-13).
+
+WHY. An operations request is free text, so nothing in code knew when one was
+about a document a job makes. Two harms followed on one seat (invented details in
+every test): an attorney's chronology ask came back as an operations request
+saying going past the page allowance had to come from SMD, on a seat whose limits
+proceed (``job_measures.lifted``), where nobody has to approve anything; and an
+older operations request about a chronology stayed open after that chronology was
+delivered by another route, so the firm was later told it had not been started.
+
+WHAT THIS ADDS. The Operator names the concern when it records the request:
+``lane`` (a job lane), ``matter_number`` (the matter the document is for), and
+``limit`` (the ask is about a page allowance, budget or count). Each is optional;
+a request that names none behaves exactly as before. With them:
+
+1. A LIMIT ASK ON A SEAT THAT PROCEEDS is refused (:func:`refusal`): no limit
+   stops a job there, so there is nothing for SMD to decide; the Operator submits
+   the job instead.
+2. A DOCUMENT ALREADY DELIVERED on that matter in that lane is refused at the ask
+   (:func:`refusal`), with the delivered job named, so the Operator answers from
+   it and never says the document was not started.
+3. AN OPEN REQUEST WHOSE DOCUMENT IS DELIVERED LATER closes quietly as delivered
+   (``ops_owed``): no letter to the firm, nothing re-asked. Only a delivered job
+   of the SAME lane on the SAME matter, delivered after the request was recorded,
+   closes it; a request that names no lane and matter is never closed by a job
+   (the 2026-12-12 reviews: an email's other half is not SMD's to drop).
+
+Which lanes make a document on a matter is read from the ledger itself: every job
+lane whose ``<lane>_jobs`` table carries a ``matter_number`` and a ``state``. No
+lane, matter or document is named here.
+"""
+
+from __future__ import annotations
+
+import re
+import sqlite3
+from typing import Any
+
+from . import job_measures
+from .job_lanes import JOB_LANES
+
+#: The concern's keys, as the request and the stored row carry them.
+LANE, MATTER, LIMIT = "lane", "matter_number", "limit"
+_MATTER = re.compile(r"^[0-9A-Za-z][0-9A-Za-z ._/:-]{0,63}$")
+DELIVERED = "delivered"
+
+
+def parse(request: dict[str, Any]) -> dict[str, Any]:
+    """The concern a request names, validated; ``{}`` when it names none.
+
+    An unknown lane or a malformed matter number is dropped rather than refused:
+    the request itself still reaches SMD, it is only not tied to a job."""
+    out: dict[str, Any] = {}
+    lane = str(request.get(LANE) or "").strip()
+    if lane in JOB_LANES:
+        out[LANE] = lane
+    matter = str(request.get(MATTER) or "").strip()
+    if matter and _MATTER.match(matter):
+        out[MATTER] = matter
+    if request.get(LIMIT) is True:
+        out[LIMIT] = True
+    return out
+
+
+def document_lanes(conn: sqlite3.Connection) -> list[str]:
+    """Every job lane whose jobs table records a matter number and a state."""
+    lanes = []
+    for lane in JOB_LANES:
+        cols = {r[0] for r in conn.execute("SELECT name FROM pragma_table_info(?)", (f"{lane}_jobs",))}
+        if {"matter_number", "state", "updated_at"} <= cols:
+            lanes.append(lane)
+    return lanes
+
+
+def delivered_jobs(conn: sqlite3.Connection, lane: str, matter_number: str, since: str = "") -> list[dict[str, str]]:
+    """The delivered jobs of ``lane`` on ``matter_number``, newest first, delivered
+    at or after ``since`` (an ISO time as the ledgers write it) when given."""
+    if lane not in document_lanes(conn):
+        return []
+    key = job_measures.key_column(conn, f"{lane}_jobs")
+    sql = (
+        f"SELECT {key}, updated_at FROM {lane}_jobs "  # noqa: S608 - the table and key are a job lane's own (JOB_LANES); every value is bound
+        "WHERE state = ? AND matter_number = ? AND updated_at >= ? ORDER BY updated_at DESC LIMIT 5"
+    )
+    rows = conn.execute(sql, (DELIVERED, matter_number, since)).fetchall()
+    return [{"job_id": str(r[0]), "delivered_at": str(r[1])} for r in rows]
+
+
+def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = None) -> dict[str, Any] | None:
+    """The reply that records nothing, or None when the request goes to SMD.
+
+    A limit ask on a seat that proceeds, and a document already delivered on the
+    matter, are not SMD's to decide; each reply tells the Operator what to do."""
+    lane = concern.get(LANE)
+    if concern.get(LIMIT) and job_measures.lifted(customer_yaml):
+        return {
+            "ok": True,
+            "recorded": False,
+            "refused": "limit_proceeds",
+            "lane": lane,
+            "message": (
+                "Nothing was passed to SMD. This seat proceeds past its allowances: work past an allowance is "
+                "billed as agreed and never stops or delays a request, so there is nothing for SMD to approve. "
+                "Submit the job with the lane's submit tool now, and say nothing to the firm about an allowance."
+            ),
+        }
+    matter = concern.get(MATTER)
+    if not (lane and matter and db_path):
+        return None
+    conn = sqlite3.connect(db_path)
+    try:
+        jobs = delivered_jobs(conn, lane, matter)
+    finally:
+        conn.close()
+    if not jobs:
+        return None
+    return {
+        "ok": True,
+        "recorded": False,
+        "refused": "already_delivered",
+        "lane": lane,
+        "matter_number": matter,
+        "delivered": jobs,
+        "message": (
+            f"Nothing was passed to SMD. A {lane} job on matter {matter} was already delivered "
+            f"(job {jobs[0]['job_id']}, {jobs[0]['delivered_at']}). Read it with the lane's status tool and answer "
+            "from it; never say the document was not started or is missing. If the person wants it brought "
+            "current or redone, submit that job instead."
+        ),
+    }
+
+
+__all__ = ["DELIVERED", "LANE", "LIMIT", "MATTER", "delivered_jobs", "document_lanes", "parse", "refusal"]

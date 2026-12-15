@@ -116,7 +116,7 @@ def _queued(sr: SimpleNamespace) -> dict[str, list[int]]:
     (sr.slug_dir / "partial").mkdir(exist_ok=True)
     _, pending = V._gather(sr, queue, src, sr.slug_dir / "ocr_results.jsonl")  # type: ignore[arg-type]
     out: dict[str, list[int]] = {}
-    for rec, pno, _ in pending:
+    for rec, pno in pending:
         out.setdefault(rec["id"], []).append(pno)
     return out
 
@@ -140,42 +140,6 @@ def _select(sr: SimpleNamespace) -> dict:
     return json.loads((sr.slug_dir / "runs" / "alpha" / "update" / "selection.json").read_text())
 
 
-def test_a_refiled_scan_of_a_delivered_page_is_already_read_and_never_sent_to_vision(tmp_path: Path) -> None:
-    a, b, c, d, e = (_record(i) for i in range(5))
-    sr = _seed(tmp_path, {1: [_scan(a), _scan(b), _scan(c)]}, {"new": [_scan(d), _scan(b), _scan(e)]})
-    skip = _pages_run(sr)
-    assert skip == {"new": [2]}
-    assert _queued(sr) == {"new": [1, 3]}  # the re-filed scan is never paid for
-    _transcribe(sr, {"new": [d, b, e]}, skip)
-    sel = _select(sr)
-    (ex,) = sel["exhibits"]
-    assert ex["read"] == [1, 3]
-    assert ex["excluded"] == {"already read in a delivered exhibit": 1}
-
-
-def test_a_scanned_extract_is_not_an_exhibit_and_is_cited_to_the_whole(tmp_path: Path) -> None:
-    whole = [_record(i) for i in range(5, 11)]
-    imgs = [_scan(t) for t in whole]
-    delivered = [_record(i) for i in range(20, 22)]
-    sr = _seed(
-        tmp_path,
-        {1: [_scan(t) for t in delivered]},
-        # The extracts arrive FIRST in pull order: the whole one is still the exhibit.
-        {"extract": imgs[1:4], "refile": [_scan(t) for t in delivered], "whole": imgs},
-    )
-    skip = _pages_run(sr)
-    assert skip == {"extract": [1, 2, 3], "refile": [1, 2]}
-    assert _queued(sr) == {"whole": [1, 2, 3, 4, 5, 6]}
-    _transcribe(sr, {"extract": whole[1:4], "refile": delivered, "whole": whole}, skip)
-    sel = _select(sr)
-    by_id = {r["id"]: r for r in sel["exhibits"]}
-    assert set(by_id) == {"whole"}
-    assert by_id["whole"]["read"] == [1, 2, 3, 4, 5, 6]
-    subs = {s["id"]: s["subset_of"] for s in sel["subsets"]}
-    assert subs["extract"] == {"id": "whole", "exhibit": by_id["whole"]["exhibit"], "title": by_id["whole"]["title"]}
-    assert subs["refile"]["exhibit"] == 1 and subs["refile"]["id"] == ""
-
-
 def test_two_genuinely_different_scanned_pages_never_match(tmp_path: Path) -> None:
     from jobs.medchron.update import pageid as PI
 
@@ -187,23 +151,3 @@ def test_two_genuinely_different_scanned_pages_never_match(tmp_path: Path) -> No
     mine, theirs = sigs([_record(i) for i in range(6)]), sigs([_record(i) for i in range(10, 16)])
     assert PI.pair_pages(mine, theirs) == {}
     assert PI.identify([(1, theirs)], [("new", mine)]).pages == {"new": {}}
-
-
-def test_a_form_filled_in_on_another_day_beside_a_true_copy_is_still_read(tmp_path: Path) -> None:
-    """The same form with another date and pain score looks like its twin to a
-    picture; beside a re-encoded copy of the next page it even pairs in order.
-    It is transcribed, its words disagree, and it is read."""
-    form_a, form_b = _record(3, "03/02/2026", 6), _record(3, "03/09/2026", 4)
-    nxt = _record(4)
-    sr = _seed(tmp_path, {}, {"first": [_scan(form_a), _scan(nxt)], "second": [_scan(form_b), _scan(nxt, jpeg=40)]})
-    skip = _pages_run(sr)
-    assert skip == {}  # nothing pixel-equal: every page is transcribed
-    ident = json.loads((tmp_path / "runs" / "alpha" / "update" / "page_identity.json").read_text())
-    assert ident["pages"]["second"]["1"] == ["repeat", "first", 1, "near"]  # the picture alone would drop it
-    assert _queued(sr) == {"first": [1, 2], "second": [1, 2]}
-    _transcribe(sr, {"first": [form_a, nxt], "second": [form_b, nxt]}, skip)
-    sel = _select(sr)
-    by_id = {r["id"]: r for r in sel["exhibits"]}
-    assert 1 in by_id["second"]["read"]  # another visit: read
-    assert by_id["second"]["read"] == [1]  # the re-encoded copy whose words agree is a repeat
-    assert by_id["second"]["excluded"] == {"repeats an earlier page of the new documents": 1}

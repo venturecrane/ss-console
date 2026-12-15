@@ -24,7 +24,33 @@ def _raw(kind: str) -> dict[str, Any]:
 def test_every_reference_kind_loads() -> None:
     reg = Registry([KINDS])
     assert reg.refused == []
-    assert reg.names() == ("batches", "lookup", "paper", "posting", "quick_answer", "scripted")
+    assert reg.names() == ("advised", "batches", "lookup", "paper", "posting", "quick_answer", "scripted")
+
+
+def test_a_stop_marked_second_is_one_the_second_agent_attends() -> None:
+    raw = copy.deepcopy(_raw("scripted"))
+    assert declaration.parse(copy.deepcopy(raw)).second_stops == ()
+    raw["stops"]["scripted_block"]["second"] = True
+    raw["help"]["second_rounds"] = 3
+    decl = declaration.parse(raw)
+    assert decl.second_stops == ("scripted_block",) and decl.second_rounds == 3
+
+
+@pytest.mark.parametrize(
+    ("where", "code"),
+    [("value", "invalid_value"), ("question", "unknown_key"), ("effect", "unknown_key")],
+)
+def test_second_is_true_or_false_and_only_on_a_stop(where: str, code: str) -> None:
+    raw = copy.deepcopy(_raw("scripted"))
+    target = {
+        "value": raw["stops"]["scripted_block"],
+        "question": raw["questions"]["detail_needed"],
+        "effect": next(iter(raw["effects"].values())),
+    }[where]
+    target["second"] = 1 if where == "value" else True
+    with pytest.raises(DeclarationError) as err:
+        declaration.parse(raw)
+    assert err.value.code == code
 
 
 @pytest.mark.parametrize(
@@ -90,3 +116,30 @@ def test_retry_backoff_defaults_to_thirty_seconds() -> None:
     raw = _raw("quick_answer")
     del raw["retry_backoff_s"]
     assert declaration.parse(raw).retry_backoff_s == 30
+
+
+def test_a_kind_may_declare_its_own_wall_and_no_stop_declares_a_hand_over() -> None:
+    """The hand-over design: a wall per kind ([limits] wall_s). A stop marked handover is refused: every held
+    ending hands over by one rule (workrunner_adapters/handover_stops.py), never one declared stop at a time."""
+    raw = copy.deepcopy(_raw("scripted"))
+    assert declaration.parse(copy.deepcopy(raw)).wall_s == 0
+    raw["limits"] = {"wall_s": 3600}
+    assert declaration.parse(copy.deepcopy(raw)).wall_s == 3600
+    raw["stops"]["scripted_block"]["handover"] = True
+    with pytest.raises(declaration.DeclarationError):
+        declaration.parse(raw)
+
+
+@pytest.mark.parametrize("limits", [{"wall_s": -1}, {"wall_s": "3600"}, {"wall_s": True}, {"cap": 1}])
+def test_a_wall_that_is_not_a_whole_number_or_an_unknown_limit_refuses_the_kind(limits) -> None:
+    raw = copy.deepcopy(_raw("scripted"))
+    raw["limits"] = limits
+    with pytest.raises(declaration.DeclarationError):
+        declaration.parse(raw)
+
+
+def test_a_handover_flag_that_is_not_true_or_false_refuses_the_kind() -> None:
+    raw = copy.deepcopy(_raw("scripted"))
+    raw["stops"]["scripted_block"]["handover"] = "yes"
+    with pytest.raises(declaration.DeclarationError):
+        declaration.parse(raw)

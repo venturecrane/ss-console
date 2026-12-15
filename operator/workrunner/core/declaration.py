@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -32,19 +32,52 @@ TOP_KEYS = frozenset(
         "stops",
         "effects",
         "step",
+        "limits",
     }
 )
+#: ``[limits] wall_s``: this kind's wall clock on the workspace, read by bin/ops-workrunner-run in place of
+#: its one global figure (the hand-over design, section 3). Absent: the global figure.
+LIMIT_KEYS = frozenset({"wall_s"})
 COST_KEYS = frozenset({"cap_micros"})
-HELP_KEYS = frozenset({"max_round_trips", "time_limit_s", "step_in_limit_s"})
+HELP_KEYS = frozenset(
+    {"max_round_trips", "time_limit_s", "step_in_limit_s", "second_rounds", "second_cost_micros", "second_timeout_s"}
+)
 TEXT_KEYS = frozenset({"text"})
+# A kind's stop may say ``second = true``: before it goes to help, the runner consults the second agent
+# (core/second.py), which may send the step back to run again with a note.
+STOP_KEYS = TEXT_KEYS | {"second", "owner"}
+# Who finishes a job that ends on the stop (``owner``): ``workspace`` ONLY when the hand-over's own checks cover
+# what the stop checks, so the firm's workspace may redo it through its general kind; ``smd`` for a stop the
+# hand-over cannot re-check (an accuracy check of the kind's own, a safeguard, an ask only SMD decides, a question
+# for the firm, machinery). Read by the hand-over's one rule (workspace_broker/stop_owners.py); every
+# kind of a pack declares it on every stop (workrunner_adapters/tests/test_stop_owners.py). Absent: ``smd``.
+STOP_OWNERS = ("workspace", "smd")
+# A question may say what its answer is: ``answer`` is one of ANSWER_SHAPES, and a ``choice`` names its
+# ``choices`` and whether one or ``some`` may be picked (``pick``). The firm's workspace reads the firm's
+# reply against it (workrunner_adapters/firm_answer.py); a question that declares none waits for SMD.
+QUESTION_KEYS = TEXT_KEYS | {"answer", "choices", "pick"}
+#: library: the firm's Document Library holding it; text: the reply's own words; choice: one (or some) of
+#: ``choices`` named in the reply; attachment_or_text: a file attached to the reply, or words saying where.
+ANSWER_SHAPES = ("library", "text", "choice", "attachment_or_text")
+PICKS = ("one", "some")
 INPUT_KEYS = frozenset({"type", "required"})
 # "list": a JSON array; inputs travel as JSON, so a kind that takes several values says so here.
 INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
-STEP_KEYS = frozenset({"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks"})
+# "model": the model a paid step runs on: Ctx.model fills it into a request that names none, and Ctx.work hands it
+# to a run that names none. One setting per step, so a comparison of tiers changes one line of a kind's
+# declaration; a paid step without one is refused (check_paid_steps_name_a_model).
+# "since": the kind version a step was added in (default 1). A job saved on an earlier version, resuming at a
+# cursor past it, never ran it and never will: its steps read no result of it (versions._unrun_before_cursor).
+STEP_KEYS = frozenset(
+    {"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks", "model",
+     "since"}
+)  # fmt: skip
 TABLES_OF_TEXT = ("questions", "reasons", "stops", "effects")
 
 DEFAULT_RETRY_BACKOFF_S = 30
 DEFAULT_HELP = {"max_round_trips": 2, "time_limit_s": 86_400, "step_in_limit_s": 172_800}
+# The second agent's defaults: rounds per step and generation, one consult's ceiling and its time limit.
+DEFAULT_SECOND = {"second_rounds": 2, "second_cost_micros": 1_500_000, "second_timeout_s": 900}
 
 
 class DeclarationError(ValueError):
@@ -73,6 +106,17 @@ class StepDecl:
     check: bool
     effects: tuple[str, ...]
     asks: tuple[str, ...]
+    model: str | None = None
+    since: int = 1
+
+
+@dataclass(frozen=True)
+class AnswerSpec:
+    """What a question's answer is (``shape``, one of ANSWER_SHAPES), and for a choice what may be picked."""
+
+    shape: str
+    choices: tuple[str, ...] = ()
+    pick: str = "one"
 
 
 @dataclass(frozen=True)
@@ -94,6 +138,16 @@ class KindDecl:
     effects: dict[str, str]
     steps: tuple[StepDecl, ...]
     order: tuple[str, ...]
+    second_stops: tuple[str, ...] = ()
+    second_rounds: int = DEFAULT_SECOND["second_rounds"]
+    second_cost_micros: int = DEFAULT_SECOND["second_cost_micros"]
+    second_timeout_s: int = DEFAULT_SECOND["second_timeout_s"]
+    #: This kind's wall clock in seconds on the workspace; 0: the runner's global figure.
+    wall_s: int = 0
+    #: Who finishes a job that ends on each stop (STOP_OWNERS); a stop that declares none is ``smd``.
+    stop_owners: dict[str, str] = field(default_factory=dict)
+    #: Each question that declares its answer: what the firm's reply must be to be used.
+    answers: dict[str, AnswerSpec] = field(default_factory=dict)
 
     def step(self, step_id: str) -> StepDecl:
         for s in self.steps:
@@ -135,9 +189,11 @@ def check_closed_keys(raw: dict[str, Any]) -> None:
     _unknown("top level", raw, TOP_KEYS)
     _unknown("[cost]", _table(raw, "cost"), COST_KEYS)
     _unknown("[help]", _table(raw, "help"), HELP_KEYS)
+    _unknown("[limits]", _table(raw, "limits"), LIMIT_KEYS)
     for table in TABLES_OF_TEXT:
         for code, entry in _table(raw, table).items():
-            _unknown(f"[{table}.{code}]", _require_table(entry, f"[{table}.{code}]"), TEXT_KEYS)
+            allowed = {"stops": STOP_KEYS, "questions": QUESTION_KEYS}.get(table, TEXT_KEYS)
+            _unknown(f"[{table}.{code}]", _require_table(entry, f"[{table}.{code}]"), allowed)
     for name, entry in _table(raw, "inputs").items():
         _unknown(f"[inputs.{name}]", _require_table(entry, f"[inputs.{name}]"), INPUT_KEYS)
     for i, step in enumerate(_steps(raw)):
@@ -167,8 +223,28 @@ def check_agent_steps(raw: dict[str, Any]) -> None:
             raise DeclarationError("agent_step_without_check", f"step {step.get('id')!r} is an agent step")
 
 
+def check_paid_steps_name_a_model(raw: dict[str, Any]) -> None:
+    """Every paid step names the model it runs on (``model``). A paid step that named none ran on the agent
+    program's own choice for whatever credential it had, never a tier anyone chose (2026-12-13: six kinds had
+    such steps). A run that names its own model (``Ctx.work(model=...)``, ``Ctx.model`` with one in the
+    request) still wins."""
+    for step in _steps(raw):
+        model = step.get("model")
+        if step.get("paid", False) and (not isinstance(model, str) or not model.strip()):
+            raise DeclarationError("paid_step_without_model", f"step {step.get('id')!r} is paid and names no model")
+
+
 def check_steps_order(raw: dict[str, Any]) -> None:
     _topo_order(_steps(raw))
+
+
+def check_steps_since(raw: dict[str, Any]) -> None:
+    """A step's ``since`` is a version of this kind: at least 1 and no later than the kind's own version."""
+    version = raw.get("version")
+    for step in _steps(raw):
+        since = step.get("since", 1)
+        if type(since) is not int or since < 1 or (type(version) is int and since > version):
+            raise DeclarationError("step_since_invalid", f"step {step.get('id')!r} since {since!r}")
 
 
 def check_versions(raw: dict[str, Any]) -> None:
@@ -183,7 +259,15 @@ def check_versions(raw: dict[str, Any]) -> None:
         raise DeclarationError("invalid_version", f"version {version} cannot resume from {later}")
 
 
-CHECKS: tuple[Check, ...] = (check_closed_keys, check_codes, check_agent_steps, check_steps_order, check_versions)
+CHECKS: tuple[Check, ...] = (
+    check_closed_keys,
+    check_codes,
+    check_agent_steps,
+    check_paid_steps_name_a_model,
+    check_steps_order,
+    check_steps_since,
+    check_versions,
+)
 
 
 def load(path: Path) -> KindDecl:
@@ -210,7 +294,17 @@ def _build(raw: dict[str, Any]) -> KindDecl:
     steps = tuple(_step(s) for s in _steps(raw))
     if not steps:
         raise DeclarationError("invalid_value", "a kind needs at least one [[step]]")
-    help_ = {**DEFAULT_HELP, **_table(raw, "help")}
+    help_ = {**DEFAULT_HELP, **DEFAULT_SECOND, **_table(raw, "help")}
+    stops = _table(raw, "stops")
+    for code, entry in stops.items():
+        for flag in ("second",):
+            if not isinstance(entry.get(flag, False), bool):
+                raise DeclarationError("invalid_value", f"[stops.{code}] {flag} must be true or false")
+        if entry.get("owner", "smd") not in STOP_OWNERS:
+            raise DeclarationError("invalid_value", f"[stops.{code}] owner must be one of {STOP_OWNERS}")
+    wall = _table(raw, "limits").get("wall_s", 0)
+    if not isinstance(wall, int) or isinstance(wall, bool) or wall < 0:
+        raise DeclarationError("invalid_value", "[limits] wall_s must be a whole number of seconds")
     inputs = {n: InputSpec(str(e["type"]), bool(e.get("required", True))) for n, e in _table(raw, "inputs").items()}
     for name, spec in inputs.items():
         if spec.type not in INPUT_TYPES:
@@ -236,7 +330,34 @@ def _build(raw: dict[str, Any]) -> KindDecl:
         effects={c: _str(e["text"]) for c, e in _table(raw, "effects").items()},
         steps=steps,
         order=_topo_order(_steps(raw)),
+        second_stops=tuple(c for c, e in stops.items() if e.get("second") is True),
+        stop_owners={c: str(e.get("owner", "smd")) for c, e in stops.items()},
+        second_rounds=_int(help_["second_rounds"]),
+        second_cost_micros=_int(help_["second_cost_micros"]),
+        second_timeout_s=_int(help_["second_timeout_s"]),
+        wall_s=wall,
+        answers=_answers(_table(raw, "questions")),
     )
+
+
+def _answers(questions: dict[str, Any]) -> dict[str, AnswerSpec]:
+    """Each question's declared answer, checked: a known shape, and choices only for a choice."""
+    out: dict[str, AnswerSpec] = {}
+    for code, entry in questions.items():
+        shape, choices, pick = entry.get("answer"), entry.get("choices"), entry.get("pick", "one")
+        if shape not in (None, *ANSWER_SHAPES):
+            raise DeclarationError("invalid_value", f"[questions.{code}] answer {shape!r}")
+        if shape != "choice" and ("choices" in entry or "pick" in entry):
+            raise DeclarationError("invalid_value", f'[questions.{code}] choices belong to answer = "choice"')
+        if shape == "choice" and (
+            not isinstance(choices, list) or not choices or any(not isinstance(c, str) or not c for c in choices)
+        ):
+            raise DeclarationError("invalid_value", f"[questions.{code}] a choice names its choices")
+        if pick not in PICKS:
+            raise DeclarationError("invalid_value", f"[questions.{code}] pick {pick!r}")
+        if shape is not None:
+            out[code] = AnswerSpec(str(shape), tuple(choices or ()), str(pick))
+    return out
 
 
 def _step(raw: dict[str, Any]) -> StepDecl:
@@ -252,6 +373,8 @@ def _step(raw: dict[str, Any]) -> StepDecl:
         check=bool(raw.get("check", False)),
         effects=tuple(_str(v) for v in raw.get("effects", [])),
         asks=tuple(_str(v) for v in raw.get("asks", [])),
+        model=None if raw.get("model") is None else _str(raw["model"]),
+        since=_int(raw.get("since", 1)),
     )
 
 

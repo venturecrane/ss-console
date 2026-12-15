@@ -50,7 +50,7 @@ _WORD = re.compile(r"\A[a-z]+\Z")
 _LABEL = re.compile(r"\A[a-z][a-z ]*[a-z]\Z")
 _PREFIX = re.compile(r"\A[A-Z][A-Z0-9_]*\Z")
 _MODULE = re.compile(r"\Ajobs(\.[a-z_][a-z0-9_]*)+\Z")
-_FLAGS = ("queued", "scheduled", "request_card", "broker_firm_copy")
+_FLAGS = ("queued", "scheduled", "request_card", "broker_firm_copy", "silent_stops")
 _FIELDS = {
     "skill",
     "queued",
@@ -67,6 +67,7 @@ _FIELDS = {
     "broker_firm_copy",
     "waits_for",
     "revise_max_units",
+    "silent_stops",
 }
 _QUEUE_DIRS = ("queue_dir", "jobs_dir", "child_pid")
 _TS_KEY = re.compile(r"\A[A-Za-z_$][A-Za-z0-9_$]*\Z")
@@ -90,6 +91,7 @@ class Lane:
     broker_firm_copy: bool = False
     waits_for: tuple[str, ...] = ()
     revise_max_units: int | None = None
+    silent_stops: bool = False
 
 
 @dataclass(frozen=True)
@@ -168,6 +170,7 @@ def _lane(name: object, spec: object) -> Lane:
         broker_firm_copy=spec.get("broker_firm_copy") is True,
         waits_for=tuple(waits_for),
         revise_max_units=revise_max_units,
+        silent_stops=spec.get("silent_stops") is True,
     )
 
 
@@ -253,6 +256,11 @@ def _run_constants(lanes: tuple[Lane, ...]) -> list[tuple[str, str, object]]:
             "LANE_REVISE_MAX_UNITS",
             "Lane -> the most filed documents one revision of its job takes (the broker refuses more; the job checks).",
             {lane.name: lane.revise_max_units for lane in lanes if lane.revise_max_units is not None},
+        ),
+        (
+            "SILENT_STOP_JOB_KINDS",
+            "Job kinds whose held, failed or waiting job tells the requester nothing (SMD is paged; the broker refuses the reply).",
+            tuple(f"{lane.name}_job" for lane in lanes if lane.silent_stops),
         ),
         (
             "SCHEDULED_JOB_KINDS",

@@ -49,15 +49,12 @@ At every sitting:
 from __future__ import annotations
 
 import json
-import math
-import re
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workrunner.core import drain, intake, spend, store, work
-from workrunner.core.registry import Registry
+from workrunner.core import drain, intake, kept, spend, store, work
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
 from workrunner.ports.model import ModelReply
@@ -65,13 +62,16 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import chron_delivery, chron_records, seat_job, sitting_end
+from workrunner_adapters import chron_delivery, chron_records, chron_waits, direct_model, job_measures, seat_job
+from workrunner_adapters import chron_page_store, sitting
 from workrunner_adapters.chron_waits import (
     GATE_STEPS,
     allowance_gate,
     job_pages,
     ALLOWANCE_QUESTION,
     hold_allowance,
+    approve_standing,
+    overage_proceeds,
     refresh_if_new_files,
     resume_waiting,
 )
@@ -80,23 +80,19 @@ from workrunner_adapters.chron_layout import disk_short, lay_out, s_folders
 from workrunner_adapters.chron_inputs import ask_words, unit_inputs
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.sitting import as_marker
+from workrunner_adapters.sitting import end_code as end_code
+from workrunner_adapters.sitting_end import read_ending
+
+#: The paid route (the real chronology job a firm's request starts):
+#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
+#: (paid_guard.py, tests/test_paid_guard.py).
+PAID_ROUTE = True
 
 KIND = "medical_chronology"
 #: The library ledger's kind for a chronology's base and examples, and the rules' reach.
 LIBRARY_KIND = "medical_chronology"
 ENVELOPE = "envelope.json"
-#: The drain is asked this long before the claim's wall (seat_job WALL_S, counted from this process's start).
-PAUSE_BEFORE_S = 2400
-COST_QUESTION = "cost_limit"
-COST_SETTING = {"cap": "per_job_cap", "allowance": "monthly_budget"}
-MARKER_CHARS = re.compile(r"[^a-z0-9_]+")
-
-
-def as_marker(text: str) -> str:
-    """A marker both the seat's stage note (a letter, then a-z 0-9 _, 60 at most) and the pickup's
-    ``continue:`` line accept."""
-    out = MARKER_CHARS.sub("_", text.lower()).strip("_")
-    return (out if out[:1].isalpha() else f"m_{out}")[:60]
 
 
 def is_chronology(home: Path) -> bool:
@@ -152,46 +148,35 @@ def marker_of(st: store.Store, job_id: int) -> str:
     return as_marker(text)
 
 
-class Sitting:
-    """One sitting of one chronology job: what the seat said at its start, and its runner states."""
+class Sitting(sitting.Sitting):
+    """One sitting of one chronology job: what the seat said at its start, and each client's runner state."""
+
+    lane = "chron"
 
     def __init__(self, job_id: str, home: Path, seat: SeatCall, env: dict[str, Any], facts: dict[str, Any]) -> None:
-        self.job_id, self.home, self.seat, self.env, self.facts = job_id, home, seat, env, facts
-        self.units: list[dict[str, Any]] = list(env["units"])
+        super().__init__(job_id, home, seat, env, facts)
+        self.units = list(env["units"])
         self.update = bool(env.get("update"))
         self.matter = str(env["matter"]["number"])
         self.matter_id = str(env["matter"]["id"])
-        self.registry = Registry([seat_job.PACK_KINDS])
-        self.last_marker = ""
-        self.first_marker = ""
         #: This sitting's allowance check before filing: None until run, "passed", "allowance" or a read's code.
         self.gate: str | None = None
-        #: The current client's doorway (its ``no_space`` flag ends the sitting).
-        self.doorway: Any = None
         #: The new files' digest when this sitting laid the matter out again for a waiting job; "" otherwise.
         self.refreshed = ""
+        #: The workspace's store of transcribed pages (chron_page_store.py); None without the jobs runner.
+        self.page_store = chron_page_store.open_store()
 
-    def state_dir(self, unit: str) -> Path:
-        path = self.home / "state" / unit
-        path.mkdir(parents=True, exist_ok=True)
-        return path
+    def marker(self, st: store.Store, job_id: int) -> str:
+        return marker_of(st, job_id)
 
-    def submit_key(self, unit: str) -> str:
-        return f"{self.job_id}:{unit}"
-
-    def store_of(self, unit: str) -> store.Store:
-        return store.Store(self.state_dir(unit) / "state.db")
-
-    def cents(self) -> int:
-        """The job's recorded cost so far, in cents, every client's runner job together."""
-        return math.ceil(sum(self.spent(str(u["unit"])) for u in self.units) / 10_000)
-
-    def spent(self, unit: str) -> int:
-        st = self.store_of(unit)
-        try:
-            return sum(spend.spend_of(st.conn, int(r[0])) for r in st.conn.execute("SELECT id FROM jobs"))
-        finally:
-            st.conn.close()
+    def stopped(self, st: store.Store, job_id: int) -> bool:
+        """The volume full (a page picture or a cut could not be made), or, before anything is filed, the
+        job's pages past what the seat now allows. Nothing is filed after this answers True."""
+        if super().stopped(st, job_id):
+            return True
+        if self.gate is None and store.job(st.conn, job_id)["cursor_step"] in GATE_STEPS:
+            self.gate = allowance_gate(self) or "passed"
+        return self.gate not in (None, "passed")
 
 
 # -- the runner -----------------------------------------------------------------------------------
@@ -223,16 +208,28 @@ def folder_for(s: Sitting, unit: dict[str, Any]) -> str:
 
 
 def runner_for(
-    s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str
-) -> tuple[Runner, store.Store, int]:
-    """Each client's runner, its store and its runner job (submitted once, under the seat job and the client)."""
+    s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str,
+    pause: float | None = None,
+) -> tuple[Runner, store.Store, int]:  # fmt: skip
+    """Each client's runner, its store and its runner job (submitted once, under the seat job and the client).
+    ``pause``: the sitting's pause point; no batch round is waited on past it (direct_model ``deadline``)."""
     name = str(unit["unit"])
     state = s.state_dir(name)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
     folders = s_folders(s.home / "inputs")
+    # One direct model call per single-file run where the wrapper can make one; the firm's batch lever as the
+    # seat's chronology reads it (seat_chron ``chron_facts``' ``levers``).
+    levers = s.facts.get("levers") or {}
+    direct, route = direct_model.for_workspace(
+        state, list(levers.get("batch_stages") or []), chron_route=str(levers.get("chron_route") or "direct"),
+        deadline=pause, on_wait=s.waiting,
+    )  # fmt: skip
+    if direct is not None:
+        ports.model = direct
     ports.doorway = ChronDoorway(
         seat=s.seat, matter=s.matter, matter_id=s.matter_id, folders=folders, home=s.home, unit=name,
         state_dir=state, folder=folder_for(s, unit), chronology_id=s.facts.get("chronology_id", ""), tools=tools,
+        route=route, page_store=s.page_store,
     )  # fmt: skip
     ports.worker = worker
     ports.level = FixedLevel("handles")
@@ -242,6 +239,7 @@ def runner_for(
         int(s.facts["limits"]["monthly_budget_usd"] * 1_000_000) - int(s.facts["limits"]["month_cents_used"]) * 10_000
     )
     spend.set_allowance(st, max(month_left - others, 0))
+    spend.set_proceed(st, chron_waits.overage_proceeds(s))  # the seat's limits.mode: proceed (its facts' overage)
     drain.clear(st)  # a sitting that paused for its wall left the flag; this one runs
     cap = int(float(s.facts["limits"]["cap_usd"]) * 1_000_000) // max(len(s.units), 1)
     job_id = intake.submit(
@@ -251,61 +249,6 @@ def runner_for(
     resume_waiting(s, st, job_id, unit, unit_inputs(s, unit, ask))
     s.doorway = ports.doorway
     return Runner(Runtime(st, s.registry, ports, state), slots=1), st, job_id
-
-
-def drive(s: Sitting, runner: Runner, st: store.Store, job_id: int, pause_at: float) -> None:
-    """The runner to the job's ending, a pause asked at ``pause_at`` (once every step has stopped), or a
-    usage limit's wait; the seat's progress line written at each new batch boundary."""
-    draining = False
-    s.first_marker = marker_of(st, job_id)
-    while True:
-        if stopped(s, st, job_id):
-            return
-        runner.tick()
-        marker = marker_of(st, job_id)
-        if marker != s.last_marker:
-            s.last_marker = marker  # the seat's stage note, the continue line's text: never blocks
-            s.seat("chron_progress", {"job": s.job_id, "marker": marker, "cents": s.cents()})
-        row = store.job(st.conn, job_id)
-        if str(row["state"]) not in ("queued", "running"):
-            return
-        if not draining and time.monotonic() >= pause_at:
-            drain.request(st, now=SystemClock().now())
-            draining = True
-        if draining and not runner.sessions and not runner.to_advance:
-            return
-        if work.deferral(st.conn, job_id) is not None:
-            return  # a run with no time left, or every account at its limit: this sitting gains nothing
-        if runner.sessions:
-            runner.wait_io(1.0)
-        elif runner.idle():
-            time.sleep(0.2)
-
-
-def stopped(s: Sitting, st: store.Store, job_id: int) -> bool:
-    """Whether the sitting stops before its next tick: the volume full (a page picture or a cut could not be
-    made), or, before anything is filed, the job's pages past what the seat now allows. The caller closes the
-    runner, which stops a step already started; nothing is filed after this answers True."""
-    if s.doorway is not None and s.doorway.no_space:
-        return True
-    if s.gate is None and store.job(st.conn, job_id)["cursor_step"] in GATE_STEPS:
-        s.gate = allowance_gate(s) or "passed"
-    return s.gate not in (None, "passed")
-
-
-def ending(s: Sitting, st: store.Store, job_id: int) -> str:
-    row = store.job(st.conn, job_id)
-    deferred = sitting_end.deferred_ending(st.conn, job_id, s.last_marker or "start", s.first_marker)
-    if deferred is not None:
-        return deferred  # no time left: continue; every account at its limit with nothing moved: waiting_usage
-    if str(row["state"]) == "queued":
-        return f"continue:{s.last_marker or 'start'}"  # paused before the wall
-    cost = st.conn.execute(
-        "SELECT limit_hit FROM waits WHERE job_id = ? AND state = 'open' AND wait_kind = 'cost_consent'", (job_id,)
-    ).fetchone()
-    if cost is not None:
-        return f"cost_limit:{COST_SETTING.get(str(cost[0]), 'per_job_cap')}"
-    return seat_job.ending(st.conn, job_id)
 
 
 # -- the sitting ----------------------------------------------------------------------------------
@@ -334,16 +277,16 @@ def run_chron(
          "cap_usd": env.get("cap_usd")},
     )  # fmt: skip
     if not facts.get("ok"):
-        return f"facts_{facts.get('error')}"
+        return read_ending("facts", facts.get("error"))
     if not facts["limits"].get("authored", True):
         return "allowance_not_authored"
     approved = seat("chron_approved", {"job": job_id})
     if not approved.get("ok"):
-        return f"approved_{approved.get('error')}"
+        return read_ending("approved", approved.get("error"))
     facts["approved_pages"] = int(approved["approved_pages"])
     names = seat("client_names", {"matter_id": str(env["matter"]["id"])})
     if not names.get("ok"):
-        return f"client_names_{names.get('error')}"  # whose a page is is decided against them: never guessed
+        return read_ending("client_names", names.get("error"))  # whose a page is is decided against them: never guessed
     facts["clients"] = list(names.get("clients") or [])
     s = Sitting(job_id, home, seat, env, facts)
     if not (home / "inputs" / ".ready").exists():
@@ -361,39 +304,29 @@ def run_chron(
     tools = tools or chron_records.Poppler()
     why = lay_out(s, tools)
     if why:
-        return not_laid_out(s, why)
+        return sitting.not_laid_out(s, why)
     end = sit(s, make_worker, tools, pause_at)
-    if not end.startswith(("delivered", "could_not_")):
+    report_measures(s)
+    if not end.startswith(("delivered", "could_not_")) or end.startswith(sitting.END_NOT_WRITTEN):
         # Held, waiting or continued: the seat row carries the job's cost as it stands (the month budget).
-        s.seat("chron_progress", {"job": job_id, "marker": s.last_marker or "start", "cents": s.cents()})
+        s.note(s.last_marker or "start")
     return end
 
 
-def not_laid_out(s: Sitting, why: str) -> str:
-    """The inputs could not be laid out (a pull or a full volume). Given back to wait on the seat only when
-    nothing was paid and nothing approved (a take that was never runnable); otherwise the take is kept, so
-    an approval and paid work are never lost: held ``no_space``, or continued at the next tick."""
-    paid = s.cents() > 0
-    if not paid and not int(s.facts.get("approved_pages") or 0):
-        s.seat("chron_release", {"job": s.job_id})
-        return why
-    return why if why == "no_space" else f"continue:{as_marker(why)}"
+def report_measures(s: Sitting) -> dict[str, Any]:
+    """The chronology's limits as they stood and the pages it reads, on its seat row (job_measures.py), at
+    every sitting's end; its cost reaches the row with each note and its delivery."""
+    pages = s.pages_read if s.pages_read is not None else chron_waits.read_pages(s)
+    limits = job_measures.chronology_limits(s.facts["limits"])
+    return job_measures.report(s.seat, "medchron", s.job_id, limits=limits, measures={"pages": pages})
 
 
 def sit(s: Sitting, make_worker: Callable[[], Worker], tools: chron_records.PdfTools, pause_at: float | None) -> str:
     ask = ask_words(s.env, str(s.facts.get("request_text") or ""))
-    pause = pause_at if pause_at is not None else seat_job.STARTED + seat_job.WALL_S - PAUSE_BEFORE_S
+    pause = sitting.pause_time(pause_at)
     worker = make_worker()
     for unit in s.units:
-        s.gate = None  # each client's job is checked against the seat before it files, with every page so far
-        runner, st, job_id = runner_for(s, unit, worker, tools, ask)
-        runner.start()
-        try:
-            drive(s, runner, st, job_id, pause)
-        finally:
-            runner.close()
-        end = ending(s, st, job_id)
-        st.conn.close()
+        end = drive_unit(s, unit, worker, tools, ask, pause)
         if s.doorway is not None and s.doorway.no_space:
             return "no_space"  # held: SMD frees the volume; the next sitting goes on from the same place
         if s.gate == "allowance":
@@ -405,26 +338,55 @@ def sit(s: Sitting, make_worker: Callable[[], Worker], tools: chron_records.PdfT
     return chron_delivery.deliver(s)
 
 
-def after(s: Sitting, unit: dict[str, Any], end: str) -> str:
-    """A client's job that did not finish this sitting: the ending the pickup reads, and what the seat is told."""
-    if end.startswith(("continue:", "waiting_usage:")):
-        return end
-    if end == "help_usage_limit":
-        # The frame's own stop after usage limits in a row: held for SMD like the other waits, one email.
-        return "needs_smd:usage_limit"
-    if end == f"needs_firm:{ALLOWANCE_QUESTION}":
-        return hold_allowance(s)
-    if end.startswith("needs_firm:"):
-        # Never asked of the firm: held for SMD, one email, the same ending every sitting until the cause is
-        # gone. The seat keeps its last progress line; the code is in this ending only.
-        return f"needs_smd:{end.split(':', 1)[1]}"
-    if end.startswith("could_not_"):
-        # A true could-not (allowance declined, no records, a stop): the seat row ends failed with its code.
-        s.seat("chron_end", {"job": s.job_id, "code": end_code(end), "cents": s.cents()})
+def drive_unit(
+    s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str, pause: float
+) -> str:
+    """One client's job driven as far as it goes this sitting; its ending. Past the page allowance on a seat
+    whose firm set ``proceed`` (chron_waits ``overage_proceeds``), the setting's approval is recorded once and
+    the job driven again at once: it never waits for SMD (2026-12-08, the Captain's standing rule)."""
+    for turn in (1, 2):
+        s.gate = None  # each client's job is checked against the seat before it files, with every page so far
+        runner, st, job_id = runner_for(s, unit, worker, tools, ask, pause)
+        runner.start()
+        try:
+            sitting.drive(s, runner, st, job_id, pause)
+        finally:
+            runner.close()
+        keep_pages(s, st, unit, job_id)
+        end = sitting.ending(s, st, job_id)
+        st.conn.close()
+        over = s.gate == "allowance" or end == f"needs_firm:{ALLOWANCE_QUESTION}"
+        if not (turn == 1 and over and overage_proceeds(s)):
+            return end
+        if not approve_standing(s, job_pages(s) if s.gate == "allowance" else None):
+            return end  # the seat refused or could not be read: the wait, as without the setting
     return end
 
 
-def end_code(end: str) -> str:
-    """The reason code the seat records a could-not under (workspace.py: a letter, then a-z0-9_, 48 at most)."""
-    code = re.sub(r"[^a-z0-9_]+", "_", end.removeprefix("could_not_").lower()).strip("_")
-    return (code if code[:1].isalpha() else f"code_{code}")[:48] or "could_not"
+def keep_pages(s: Sitting, st: store.Store, unit: dict[str, Any], job_id: int) -> int:
+    """Every page the client's job transcribed so far, into the workspace's page store (chron_page_store.py), so
+    no later job pays to transcribe it again. At every sitting's end, whatever it ended in; an economy, never a
+    gate: a store that cannot be written is passed by."""
+    row = st.conn.execute(
+        "SELECT result_json FROM step_results WHERE job_id = ? AND step = 'labels' ORDER BY generation DESC LIMIT 1",
+        (job_id,),
+    ).fetchone()
+    labelled = json.loads(row[0]) if row else None
+    state = s.state_dir(str(unit["unit"]))
+
+    def texts_of(result: dict[str, Any]) -> dict[str, str]:
+        return dict(json.loads(kept.read_kept(state, job_id, result["texts"])))
+
+    try:
+        records = s_folders(s.home / "inputs")["records"]
+        return chron_page_store.keep(labelled, texts_of, records, s.matter_id, s.page_store)
+    except (OSError, ValueError, KeyError, kept.KeptFileRefused):
+        return 0
+
+
+def after(s: Sitting, unit: dict[str, Any], end: str) -> str:
+    """A client's job that did not finish this sitting: the allowance question held on the seat's own
+    allowance wait, anything else as every lane's (sitting.py ``after``)."""
+    if end == f"needs_firm:{ALLOWANCE_QUESTION}":
+        return hold_allowance(s)
+    return sitting.after(s, end)

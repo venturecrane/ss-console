@@ -108,8 +108,12 @@ def accepted(tmp_path_factory) -> bytes:
         for i in src.infolist():
             data = src.read(i.filename)
             if i.filename == "docProps/core.xml":
-                data = re.sub(rb"(<dc:creator>)[^<]*", rb"\1A Firm Person", data)
-                data = re.sub(rb"(<cp:lastModifiedBy>)[^<]*", rb"\1A Firm Person", data)
+                # The renderer names no author (an empty element, records_contract.file_marks): the person's save.
+                data = re.sub(
+                    rb"<dc:creator/>|<dc:creator>[^<]*</dc:creator>", b"<dc:creator>A Firm Person</dc:creator>", data
+                )
+                person = b"<cp:lastModifiedBy>A Firm Person</cp:lastModifiedBy>"
+                data = re.sub(rb"<cp:lastModifiedBy/>|<cp:lastModifiedBy>[^<]*</cp:lastModifiedBy>", person, data)
             out.writestr(i, data)
     return buf.getvalue()
 

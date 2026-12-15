@@ -15,15 +15,16 @@ describe('withoutPausedSeats', () => {
     })
   })
 
-  it('reads the generated registry: the seats stopped 2026-12-02 are paused, the client seats are not', () => {
+  it('reads the generated registry: the stopped seats are paused, the running client seat is not', () => {
     const { kept, paused } = withoutPausedSeats(
       ['ashton-price', 'brokery', 'captain-mark', 'pilot-smokeball', 'smd-guide', 'smd-office'].map(
         (customer_slug) => ({ customer_slug })
       )
     )
-    expect(kept.map((r) => r.customer_slug)).toEqual(['ashton-price', 'captain-mark'])
+    expect(kept.map((r) => r.customer_slug)).toEqual(['ashton-price'])
     expect(paused.map((p) => p.slug)).toEqual([
       'brokery',
+      'captain-mark',
       'pilot-smokeball',
       'smd-guide',
       'smd-office',

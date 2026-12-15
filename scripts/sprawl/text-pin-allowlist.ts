@@ -135,10 +135,8 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Privacy: no seat enables a clio-mcp version that logs client data.',
   'operator/bin/tests/test_fleet_tick.py':
     'Security: fleet tools make no ssh or org-wide fly calls.',
-  'operator/runners/jobs/tests/test_note_by_smd.py':
-    'Secret: the command never names the MCP webhook secret.',
-  'operator/runners/jobs/tests/test_casefile_no_firm_tokens.py':
-    'Privacy: no firm names in public code.',
+  'operator/workrunner_adapters/tests/test_paid_guard.py':
+    'Money: every module that builds a real model worker calls the paid-run guard or declares itself the paid route.',
   'operator/hermes-smd-overlay/tests/test_no_real_addresses_in_source.py':
     'Privacy: no real addresses in overlay source.',
   'operator/hermes-smd-overlay/tests/test_lanes_plugin.py':
@@ -280,17 +278,12 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Contract: the runtime-read set equals the TypeScript policy.',
   'operator/runners/jobs/tests/test_lane_registries.py':
     'Contract: lane registries agree with holds.classify.',
-  'operator/runners/jobs/tests/test_uncovered_why.py':
-    'Contract: one uncovered-why token vocabulary.',
   'operator/runners/jobs/tests/test_drafting_firm_rules.py':
     'Contract: firm-rule refusal codes agree.',
   'operator/runners/jobs/tests/test_drafting_run.py':
     'Contract: every reason literal leads with a known code; no direct writes in the runner.',
-  'operator/runners/jobs/tests/test_update_decide.py': 'Contract: update hold prefixes agree.',
   'operator/runners/jobs/tests/test_update_illegible.py':
     'Model-read rule: the house note reaches the prompt through its WORDING token.',
-  'operator/runners/jobs/tests/test_update_already_current.py':
-    'Contract: every update outcome code is restated in the skill.',
   'operator/runners/jobs/tests/test_skill_load.py':
     'Policy: every wake builder writes the skill load line.',
   'operator/workspace_broker/tests/test_delivery_proof.py':
@@ -392,14 +385,10 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Model-read rule: no path from a captured correction to a spec file; promoted text is authored.',
   'operator/runners/jobs/tests/test_allowance_decide.py':
     'Model-read rule: never name one client of a joint delivery alone.',
-  'operator/runners/jobs/tests/test_update_page_context.py':
-    'Model-read rule: never cite a context block; never a home street address (privacy).',
   'operator/runners/jobs/tests/test_update_parity_f.py':
     "Model-read rule: a legend's meaning, never the bare code.",
   'operator/runners/jobs/tests/test_update_note_heading.py':
     'Model-read rule: never the date or physician of a page banner.',
-  'operator/runners/jobs/tests/test_update_parity_p.py':
-    'Model-read rule: as-of dates, never year-less.',
   'operator/runners/jobs/tests/test_update_select_template.py':
     'Model-read rule: never invent or infer a provider name.',
   'operator/runners/jobs/tests/test_deliver_by_smd.py':

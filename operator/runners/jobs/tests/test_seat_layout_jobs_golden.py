@@ -15,11 +15,10 @@ from typing import Any
 import pytest
 
 from jobs import arrivals, daemon, lane_proof_cli
-from jobs.casefile import state as casefile_state
-from jobs.casefile_lane import CasefileLane
 from jobs.demand_lane import DemandLane
 from jobs.drafting_lane import DraftingLane
-from jobs.litigation import manifest as litigation_manifest, textcache
+from jobs import textcache
+from jobs.litigation import manifest as litigation_manifest
 from jobs.litigation_lane import LitigationLane
 from jobs.negotiation_lane import NegotiationLane
 from jobs.records import parse as records_parse
@@ -28,9 +27,8 @@ from jobs.records_lane import RecordsLane
 # (resolved value, the literal it replaced), captured before the migration.
 CONSTANTS = {
     "arrivals.DEFAULT_DATA_DIR": (arrivals.DEFAULT_DATA_DIR, "/opt/data/jobs"),
-    "casefile.state.DEFAULT_DATA_DIR": (casefile_state.DEFAULT_DATA_DIR, "/opt/data/jobs"),
     "litigation.manifest.DEFAULT_DATA_DIR": (litigation_manifest.DEFAULT_DATA_DIR, "/opt/data/jobs"),
-    "litigation.textcache.DEFAULT_DATA_DIR": (textcache.DEFAULT_DATA_DIR, "/opt/data/jobs"),
+    "textcache.DEFAULT_DATA_DIR": (textcache.DEFAULT_DATA_DIR, "/opt/data/jobs"),
     "daemon.DEFAULT_RUN_DIR": (daemon.DEFAULT_RUN_DIR, "/run/smd-jobs"),
     "daemon.RUNNER_BIN": (daemon.RUNNER_BIN, "/opt/jobs/.venv/bin/jobs"),
     "lane_proof_cli.DEFAULT_RUN_DIR": (lane_proof_cli.DEFAULT_RUN_DIR, "/run/smd-jobs"),
@@ -43,7 +41,6 @@ QUEUES: dict[str, tuple[Any, str]] = {
     "DraftingLane": (DraftingLane, "/run/smd-jobs/drafting-queue"),
     "LitigationLane": (LitigationLane, "/run/smd-jobs/litigation-queue"),
     "NegotiationLane": (NegotiationLane, "/run/smd-jobs/negotiation-queue"),
-    "CasefileLane": (CasefileLane, "/run/smd-jobs/casefile-queue"),
     "RecordsLane": (RecordsLane, "/run/smd-jobs/records-queue"),
 }
 
