@@ -13,12 +13,15 @@
 # stage_model_key <slug> <customer_id>
 stage_model_key() {
   local slug="$1" customer_id="$2" key_name purpose
+  # The laptop's own python3 has no PyYAML; the provisioner reads YAML through uv.
+  local -a py=(uv run --quiet --with pyyaml python3)
+  [ -z "${MODEL_KEY_PYTHON:-}" ] || py=("${MODEL_KEY_PYTHON}")
   key_name="ANTHROPIC_API_KEY__$(printf '%s' "${customer_id}" | tr '[:lower:]-' '[:upper:]_' | tr -cd 'A-Z0-9_')"
   if [ -n "${!key_name:-}" ]; then
     stage_secret_from_env ANTHROPIC_API_KEY "${!key_name}" "per-seat Anthropic workspace key (${key_name})"
     return 0
   fi
-  purpose="$("${MODEL_KEY_PYTHON:-python3}" "$(dirname "${BASH_SOURCE[0]}")/seat_purpose.py" purpose "${slug}" 2>/dev/null)" || purpose="unknown"
+  purpose="$("${py[@]}" "$(dirname "${BASH_SOURCE[0]}")/seat_purpose.py" purpose "${slug}" 2>/dev/null)" || purpose="unknown"
   case "${purpose}" in
     internal | demo | release-twin)
       prompt_and_set ANTHROPIC_API_KEY "Anthropic API key for hermes-${slug}"

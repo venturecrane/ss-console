@@ -7,6 +7,7 @@ recorders, for every authored seat, so a seat added later is covered unnamed.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,6 +31,7 @@ def _run(slug: str, **extra: str) -> str:
     child = {
         "PATH": os.environ["PATH"],
         "ANTHROPIC_API_KEY": "smd-own",
+        "HOME": os.environ.get("HOME", "/tmp"),
         "MODEL_KEY_PYTHON": sys.executable,
         **extra,
     }
@@ -58,3 +60,11 @@ def test_a_seat_nobody_declared_is_treated_as_a_clients() -> None:
     out = _run("not-a-seat-yet")
     assert "GENERAL" not in out
     assert "purpose: unknown" in out
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="the provisioner's own reader is uv; not on this machine")
+def test_the_reader_the_provisioner_really_uses_can_read_the_seats() -> None:
+    # FALSIFIER: read with the bare python3 and, where it has no PyYAML, every
+    # seat SMD owns is refused the key it may use.
+    own = next(s for s, e in sorted(seat_purpose.load().items()) if e["purpose"] != "client")
+    assert "GENERAL" in _run(own, MODEL_KEY_PYTHON="")
