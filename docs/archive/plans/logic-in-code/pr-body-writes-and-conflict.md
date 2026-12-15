@@ -1,4 +1,5 @@
-Stacked on #3741 (W0 `token-sdk`); base is `logic-in-code/token-sdk` until that merges, then this rebases onto main (`git rebase --onto origin/main origin/logic-in-code/token-sdk`). Rebase after A (`connector-values`) merges as well: the register lines sit in A's modules.
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+> Stacked on #3741 (W0 `token-sdk`); base is `logic-in-code/token-sdk` until that merges, then this rebases onto main (`git rebase --onto origin/main origin/logic-in-code/token-sdk`). Rebase after A (`connector-values`) merges as well: the register lines sit in A's modules.
 
 ## Why
 

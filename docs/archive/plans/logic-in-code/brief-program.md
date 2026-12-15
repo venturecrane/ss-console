@@ -1,5 +1,7 @@
 # Program brief: logic in code (read this first, then your workstream brief)
 
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 Repo: /Users/scottdurgan/dev/ss-console (venturecrane/ss-console). You work in YOUR OWN git worktree (the harness created it; confirm with `pwd && git rev-parse --show-toplevel`; never cd into the primary checkout, never edit files outside your worktree). Branch from `origin/main` (fetch first; Law 10: your snapshot decays, re-probe before trusting it).
 
 ## Winning line

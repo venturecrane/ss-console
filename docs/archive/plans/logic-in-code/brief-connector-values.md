@@ -1,5 +1,7 @@
 # Workstream A `connector-values` (wave 1b; starts after W0 `token-sdk` merges)
 
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 Mechanisms 1 and 3. You own the connector tool-module BODIES. B edits only `register()` lines in these modules and lands after you; C never touches the connector.
 
 ## Mechanism 1: outcome ledger; the post record is derived, never typed

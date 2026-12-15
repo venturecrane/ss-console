@@ -1,5 +1,7 @@
 # Workstream B `writes-and-conflict` (wave 1b; starts after W0 `token-sdk` merges; rebase your register() lines after A merges)
 
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 Mechanisms 2 (declare the token on the writes; update the skills) and 5 (the conflict check as a tool whose result the trust gate enforces).
 
 ## Mechanism 2

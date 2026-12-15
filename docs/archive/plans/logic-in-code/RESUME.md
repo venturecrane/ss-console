@@ -1,5 +1,7 @@
 # Logic in code: how to resume (paused 2026-11-04, ~11:10 MST, by the Captain)
 
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 Paused so another agent can rework the development process first. Everything below is where the work stands; nothing is lost if this file, the plan beside it and the git branches survive.
 
 ## What this is

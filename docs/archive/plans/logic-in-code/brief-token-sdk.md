@@ -1,5 +1,7 @@
 # Workstream W0 `token-sdk` (wave 1a; everything else in wave 1 waits for your PR)
 
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 Mechanism 2: a resolution token on every connector write that targets a matter the model chose, declared ONCE in the SDK, shipped observe-first, code callers unchanged. Your PR touches no skill and no tool-module body; A and B build on it.
 
 ## Facts you build on (all verified 2026-11-04, cite them in your PR)

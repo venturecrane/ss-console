@@ -1,3 +1,5 @@
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 ## Devil's Advocate Critique
 
 Plan: `/Users/scottdurgan/.claude/plans/nifty-napping-planet.md`. Audit: `docs/reviews/model-as-logic-audit-2026-11-04.md`. Every file:line below was read in the worktree `/Users/scottdurgan/dev/ss-console/.claude/worktrees/audit-model-as-logic` (HEAD 32c8a3c3) unless the path says otherwise.

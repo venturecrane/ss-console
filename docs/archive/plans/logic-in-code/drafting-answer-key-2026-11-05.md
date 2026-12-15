@@ -1,5 +1,7 @@
 # Drafting answer key: A&P drafting lane, 2026-11-03 to 2026-11-05
 
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 Built 2026-11-06 in the A&P ops workspace (session ops-ashton-price-97192) for the evidence-first-drafting-lane session. $0: no model call was made. The seat was only read, apart from the two Part 1 writes the Captain approved. De-identified for this repository: it holds job ids, stage names and defect classes, and no client, party or place names, record text, medical detail or client-file amounts. Matters are "matter A" (the mediation brief, the memo and the hand-written section) and "matter B" (the two discovery sets). The full-detail copy stays in the workspace (`~/work/ashton-price/draft-key-1106/`).
 
 Jobs covered: 01M6J4XY (matter A mediation brief, delivered), 01M6M1FV, 01M6M7FQ, 01M6MGAA (matter A revisions; each was submitted as a fresh full job and none delivered), 01M6PACR (matter B, first defendant, delivered on attempt 5), 01M6PTS0 (matter B, second defendant, delivered on attempt 6), 01M6PNY4 (matter A memo, held `lane_unproven`, never ran), plus the matter A section that was written and filed by hand on 2026-11-05 at 21:00Z.

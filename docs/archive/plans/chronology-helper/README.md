@@ -1,5 +1,7 @@
 # Chronology helper (filed 2026-11-23, not started)
 
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 **Goal.** An Operator chronology that holds, fails or stalls is finished by a helper session on the client's ops workspace. That session is started automatically by smd-ops and ships code fixes through the normal gates. No Captain and no laptop terminal are involved. The Captain approved the concept and unattended code shipping on 2026-11-23, then asked for this plan to be filed for a future session.
 
 **Files.**

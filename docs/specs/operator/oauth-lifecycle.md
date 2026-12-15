@@ -2,7 +2,7 @@
 
 **Status:** current, checked against the code 2026-12-15.
 
-**Spec for issue #789.** How a seat gets the credential a connector signs in with, where it rests, and what happens when it stops working. The first version of this spec planned a shared token library (`operator/adapter/oauth_lifecycle.py`), a `bin/reauth-connector.sh` that emailed a re-consent link, per-connector `oauth_scopes.json` and `refresh_policy.json` files, a daily probe Worker and a scope table for fifteen vendors. None of that was built. This page describes the three paths that exist.
+**Spec for issue #789.** How a seat gets the credential a connector signs in with, where it rests, and what happens when it stops working. The first version of this spec planned a shared token library, a re-consent email script, per-connector scope files, a daily probe Worker and a scope table for fifteen vendors. None of that was built. This page describes the three paths that exist.
 
 ## The rule that holds
 

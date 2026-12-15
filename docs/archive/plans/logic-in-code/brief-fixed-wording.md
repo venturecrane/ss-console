@@ -1,5 +1,7 @@
 # Workstream C `fixed-wording` (wave 1b; disjoint from every connector file; runs now)
 
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 Mechanism 4: a job's reply words, held or delivered, are rendered by CODE in the broker at bind time from the ledger row and the broker's own reads, with zero slots; the model relays them; the broker refuses other words at send. Today the model composes every delivered reply from counts under exact-label rules in skill prose, and the broker checks wording only on held litigation and casefile rows. The 2026-10-24 incident (job 01M5MWGB) is why the held check exists; this generalises it.
 
 ## Facts you build on (verified 2026-11-04; file:line)

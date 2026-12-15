@@ -1,3 +1,5 @@
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 ## What the business gets
 
 A ranked, file:line map of every place in Operator job processing where the model still carries logic that code should own (counts, page ranges, matter numbers, money and date parsing, arithmetic, status derivation, reply composition), and the design that closes each class rather than the last observed symptom: ADR 0104, the six mechanisms, approved 2026-11-04 and being built by four Opus agents (wave 1: #3741 `token-sdk`, then `fixed-wording`, `connector-values`, `writes-and-conflict`).

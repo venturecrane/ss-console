@@ -1,5 +1,7 @@
 # Logic in code across the Operator's job processing
 
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 ## Context
 
 The 2026-11-04 audit (`docs/reviews/model-as-logic-audit-2026-11-04.md`, committed on `worktree-audit-model-as-logic` at 32c8a3c3, not yet pushed) found eight places on the live A&P path where the model restates, computes or decides a fact code already holds, and nothing in code catches a wrong value: the post-intake record's `issue`/`placed_on`, matter writes on a model-picked matter, money and dates parsed by the model at the connector boundary, the demand's specials total and expiry, the demand digest as sole record, a defendant's status asserted without events, delivered-job replies composed by the model, and the conflict halt. Ten more on lanes that run on request, seven cost-only. The Captain's call: design all of it now (Fable), build with Opus agents, research nothing further except what the design needed. That research is done (three read-only maps and one Devil's Advocate critique, 2026-11-04 15:55-16:15; every fact below carries its file:line).

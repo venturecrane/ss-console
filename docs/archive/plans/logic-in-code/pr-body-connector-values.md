@@ -1,3 +1,5 @@
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 ## Why
 
 The 2026-11-04 model-as-logic audit found two places on the firm's post-intake and keying path where the model restated a fact a tool already held, and nothing in code caught a wrong value:

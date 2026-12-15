@@ -1,3 +1,5 @@
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 ## Simplifier Critique
 
 **Strengths**

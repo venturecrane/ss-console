@@ -1,5 +1,7 @@
 # Workstream W6 `litigation-events` (wave 2; runner; the `jobs` rename #3734 is on main, so paths are `operator/runners/jobs/jobs/...`)
 
+> **Archived 2026-12-15.** A finished plan, kept as the record of its date. Not an instruction.
+
 Mechanism 6: events in, status out. Today the model picks each litigation defendant's STATUS from a 14-value enum with no source field, while dismissal, settlement and default have no dated field at all; code then reads the free-text notes with regex to correct a no-answer status (#3684 was that patch). The firm's status list is the deliverable; a wrong status there is what the firm sees.
 
 ## Facts (verified 2026-11-04 on the pre-rename tree at `operator/runners/medchron/medchron/`; the same files now live under `operator/runners/jobs/jobs/` after #3734, re-probe the line numbers)

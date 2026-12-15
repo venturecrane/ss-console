@@ -60,7 +60,7 @@ at once.
 
 ## Existing runbooks
 
-The written runbooks live in `docs/runbooks/` in two subtrees: `operator/` (33 files plus
+The written runbooks live in `docs/runbooks/` in two subtrees: `operator/` (30 files plus
 an `incidents/` folder of incident notes) and `hosted-agent/` (2 files). They are written for
 the agent doing the work; you need to know they exist and which one applies. Each runbook's
 first heading states its job; grouped by when an agent would reach for it:

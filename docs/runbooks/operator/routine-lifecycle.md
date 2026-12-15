@@ -25,7 +25,7 @@ lifecycle, not the diligence, was the defect.
 Two rules that follow from the table:
 
 1. **The agreement is the source; the grid copies it.** A grid that declares `source_agreement`
-   is pinned to its agreement row by `tests/routine-grid-parity.test.ts` in the engagements repo,
+   is pinned to its agreement row by the grid parity test in the engagements repo,
    which reads this public repo at a SHA recorded there. This repo's CI cannot read the private
    one, which is why the gate lives on that side.
 2. **A definition change reaches the portal on merge; the seat gets it live or on a rebuild.**
