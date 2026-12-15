@@ -40,6 +40,7 @@ from datetime import date
 from typing import Any
 
 from .library import CUSTOMER_YAML_ENV, DEFAULT_CUSTOMER_YAML
+from .listing import live_files
 from .records_vendor import MAX_UPLOAD_BYTES, RecordsVendorApiError, scrub
 from .records_patient import LANGUAGES, OrderRefused, read_matter_and_patient, require_matter_id
 from . import seat_config
@@ -210,7 +211,7 @@ def _matter_files(client: Any, matter_id: str) -> list[dict[str, Any]]:
         resp = client.get(f"/matters/{matter_id}/documents/files", Limit=_PAGE, Offset=page * _PAGE)
         batch = resp.get("value") if isinstance(resp, dict) else resp
         batch = [r for r in batch if isinstance(r, dict)] if isinstance(batch, list) else []
-        rows.extend(batch)
+        rows.extend(live_files(batch))
         if len(batch) < _PAGE:
             return rows
     raise OrderRefused("the matter holds too many files to search for the authorization in full. Nothing was ordered.")

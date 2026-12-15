@@ -37,6 +37,30 @@ def with_listing_completeness(resp: Any, *, offset: int, limit: int) -> Any:
     return resp
 
 
+def live_files(rows: list[Any]) -> list[Any]:
+    """The file rows less the ones the firm deleted. Smokeball's deletion is
+    soft: ``/documents/files`` still lists the file, with ``isDeleted: true``
+    (ss#2155). Every reader of that listing goes through here.
+
+    Only an explicit ``isDeleted: true`` drops a row. A row that does not say is
+    kept: a wrong extra file is seen, a wrongly missing one is not. Judge whether
+    a page was full on the rows the vendor sent, before calling this.
+    """
+    return [row for row in rows if not (isinstance(row, dict) and row.get("isDeleted") is True)]
+
+
+def without_deleted_files(resp: Any) -> Any:
+    """``live_files`` over a listing envelope, with the dropped rows counted."""
+    if not isinstance(resp, dict) or not isinstance(resp.get("value"), list):
+        return resp
+    kept = live_files(resp["value"])
+    dropped = len(resp["value"]) - len(kept)
+    if dropped:
+        resp["value"] = kept
+        resp["deletedFilesExcluded"] = dropped
+    return resp
+
+
 def contact_listing_is_complete(resp: dict, *, offset: int, limit: int, narrowed: bool) -> bool:
     """Is a contact-filtered ``list_matters`` response provably the WHOLE set of
     matters this contact is a party to? (ss#2264, the contact axis.)

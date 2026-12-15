@@ -42,7 +42,7 @@ from .webhook_target import subscription_body
 from .local_time import _next_day  # noqa: F401 - re-exported; tests import it from the server
 from .local_time import enrich_events, enrich_task, enrich_tasks, event_span, refuse_shifted_clocks
 from .listing import contact_listing_is_complete as _contact_listing_is_complete
-from .listing import with_listing_completeness
+from .listing import with_listing_completeness, without_deleted_files
 from .parties import (
     _contact_email,
     _contact_roles,
@@ -1063,6 +1063,9 @@ def get_files_on_matter(matter_id: str, limit: int = 500, offset: int = 0) -> An
     the whole listing). Cite those fields; a listing without them has no number
     to cite. See the matter-ref enrichment block.
 
+    A file the firm deleted is left out, and ``deletedFilesExcluded`` counts
+    them: Smokeball's deletion is soft, so the vendor still lists it (#2155).
+
     ``listingComplete`` says whether this response is provably the WHOLE file set
     for the matter. Read it before treating an absence as meaningful. The rule is
     the one ``_contact_listing_is_complete`` is built on, applied to this shape: a
@@ -1080,7 +1083,8 @@ def get_files_on_matter(matter_id: str, limit: int = 500, offset: int = 0) -> An
     client = _get_client()
     resp = client.get(f"/matters/{matter_id}/documents/files", Limit=limit, Offset=offset)
     _attach_matter_refs_to_list(client, resp, matter_id=matter_id)
-    return with_listing_completeness(resp, offset=offset, limit=limit)
+    # Completeness is judged on the page the vendor sent, before rows are dropped.
+    return without_deleted_files(with_listing_completeness(resp, offset=offset, limit=limit))
 
 
 @server.tool()
