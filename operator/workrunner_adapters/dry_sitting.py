@@ -85,6 +85,7 @@ from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
 from workrunner_adapters.seat_demand import DEMAND_READS, deliver_argv, demand_argv
 from workrunner_adapters.seat_kept import KEPT_READS, RECORD_READS
+from workrunner_adapters.seat_matter_record import MATTER_RECORD_READS
 from workrunner_adapters.seat_litigation import LITIGATION_DRY_READS, LITIGATION_OPS, LITIGATION_READS, litigation_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
 from workrunner_adapters.seat_order import ORDER_READS

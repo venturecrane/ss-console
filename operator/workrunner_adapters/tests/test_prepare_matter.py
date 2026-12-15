@@ -17,7 +17,9 @@ import pytest
 
 pytest.importorskip("jobs.stages.vision", reason="the jobs runner's page read")
 
+from workrunner_adapters import prepare_layout as PL
 from workrunner_adapters import prepare_matter as PM
+from workrunner_adapters import prepare_reads as PR
 from workrunner_adapters.tests.chron_fakes import FakeTools, fake_docx, fake_pdf
 
 PAGE = "Invented Clinic. Patient Robin Example. Visit 03/04/2025, invented knee complaint, follow up advised."
@@ -157,6 +159,10 @@ def _go(home: Path, client: FakeClient, seat: Any = None, lane: str = "drafting"
                       row, cap, client=client, tools=FakeTools(), render=lambda _p, _n, _name: B64)  # fmt: skip
 
 
+def _allow(home: Path, usd: float, before: float = 0.0) -> None:
+    (home / PR.ALLOWANCE).write_text(json.dumps({"allowance_usd": usd, "reads_before_usd": before}))
+
+
 def _index(home: Path) -> dict[str, Any]:
     return json.loads((home / "prepared" / "index.json").read_text())
 
@@ -240,7 +246,7 @@ def test_a_locked_pdf_is_listed_not_read(tmp_path: Path) -> None:
     home = _row(tmp_path, {"f1 Locked.pdf": locked})
     _go(home, FakeClient())
     got = _file(home, "Locked.pdf")
-    assert got["not_read"] == PM.LOCKED and got["text"] is None
+    assert got["not_read"] == PL.LOCKED and got["text"] is None
 
 
 def test_an_email_attachment_and_duplicate_bytes(tmp_path: Path) -> None:
@@ -267,7 +273,7 @@ def test_a_walled_email_has_no_text_and_a_read_of_it_is_refused(tmp_path: Path) 
     for name in ("Client Note.eml", "Client Note - Note.pdf"):
         assert names[name]["walled"] is True and names[name]["text"] is None and names[name]["summary"] is None
     assert client.calls == [] and not list((home / "prepared" / "text").iterdir())
-    (home / PM.ALLOWANCE).write_text("5.00\n")
+    _allow(home, 5.0)
     assert PM.read_pages(home, "Client Note - Note.pdf", [1], client=FakeClient()) == {"ok": False, "error": "walled"}
 
 
@@ -299,7 +305,7 @@ def test_a_renamed_word_file_in_a_subfolder_is_copied_byte_for_byte(tmp_path: Pa
 
 
 def test_a_summary_keeps_only_lines_whose_figures_are_on_their_page(tmp_path: Path, monkeypatch: Any) -> None:
-    monkeypatch.setattr(PM, "SUMMARY_MIN_CHARS", 300)
+    monkeypatch.setattr(PL, "SUMMARY_MIN_CHARS", 300)
     home = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(" ".join([PAGE] * 3)), "f2 Short.pdf": fake_pdf(PAGE)})
     _go(home, FakeClient())
     got = _file(home, "Notes.pdf")
@@ -311,28 +317,33 @@ def test_a_summary_keeps_only_lines_whose_figures_are_on_their_page(tmp_path: Pa
 def test_the_read_cli_reads_just_the_named_pages_directly_within_the_allowance(tmp_path: Path) -> None:
     home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf(*[""] * 40)})
     _go(home, FakeClient(), cap=0.02)  # nothing read: every page no_text
-    (home / PM.ALLOWANCE).write_text("5.00\n")
+    _allow(home, 5.0)
     client = FakeClient()
     got = PM.read_pages(home, "Scan.pdf", [3, 4, 9], client=client, render=lambda _p, _n, _name: B64)
     assert got["ok"] and got["read"] == [3, 4, 9] and client.calls == ["direct"] * 3
     entry = _file(home, "Scan.pdf")
     assert entry["read"] == [3, 4, 9] and 3 not in entry["no_text"]
     assert len(list((home / "worker-runs").glob("read-*.json"))) == 1
-    (home / PM.ALLOWANCE).write_text("0\n")
+    _allow(home, 0.0)
     assert PM.read_pages(home, "Scan.pdf", [5], client=client)["error"] == "read_allowance_spent"
+    # A second worker after a send-back: its own fresh allowance, the first worker's reads already counted.
+    _allow(home, 5.0, PR.spent_on(home, "read-"))
+    assert PM.read_pages(home, "Scan.pdf", [5], client=client, render=lambda _p, _n, _name: B64)["read"] == [5]
+    (home / PR.ALLOWANCE).unlink()
+    assert PM.read_pages(home, "Scan.pdf", [6], client=client)["error"] == "no_read_allowance"
 
 
 def test_spend_files_are_created_exclusively(tmp_path: Path) -> None:
-    paths = {PM.record_spend(tmp_path, 0.5, "read") for _ in range(3)}
+    paths = {PR.record_spend(tmp_path, 0.5, "read") for _ in range(3)}
     assert sorted(p.name for p in paths) == ["read-1.json", "read-2.json", "read-3.json"]
-    assert PM.spent_on(tmp_path, "read-") == pytest.approx(1.5)
+    assert PR.spent_on(tmp_path, "read-") == pytest.approx(1.5)
 
 
 def test_parse_pages_and_purge_and_probe(tmp_path: Path) -> None:
-    assert PM.parse_pages("3-5,9") == [3, 4, 5, 9]
+    assert PR.parse_pages("3-5,9") == [3, 4, 5, 9]
     with pytest.raises(ValueError):
-        PM.parse_pages("5-3")
-    kept = tmp_path / PM.CACHE / "m-1" / "summary" / "x.md"
+        PR.parse_pages("5-3")
+    kept = tmp_path / PR.CACHE / "m-1" / "summary" / "x.md"
     kept.parent.mkdir(parents=True)
     kept.write_text("invented")
     assert PM.probe(tmp_path, "m-1") and PM.purge(tmp_path, "m-1") == 1 and PM.probe(tmp_path, "m-1") == []
@@ -385,3 +396,17 @@ def test_the_seat_op_reads_the_record_and_the_privilege_settings_in_the_jobs_ven
     ops = Ops()
     assert ops.op_matter_record("m-1") == {"ok": True, "record": {}, "privilege": None}
     assert ops.argv[0] == "/invented/python" and ops.argv[4] == "m-1" and "claim_number" in ops.argv[5]
+
+
+def test_the_ceiling_counts_every_spend_on_the_row_and_a_worker_that_left_no_result(tmp_path: Path) -> None:
+    runs = tmp_path / "worker-runs"
+    runs.mkdir()
+    (runs / "prepare-1.json").write_text('{"total_cost_usd": 1.0}\n')
+    assert PR.prepare_ceiling(tmp_path, 10.0) == pytest.approx(4.0)  # half the cap, less prepare's own
+    (runs / "worker-1.json").write_text('{"total_cost_usd": 2.0}\n')
+    (runs / "worker-1.given").write_text("3.00\n")  # its run reported: counted as reported
+    (runs / "worker-2.given").write_text("5.00\n")  # killed before it wrote anything: counted whole
+    assert PR.row_spent(tmp_path) == pytest.approx(8.0)
+    assert PR.prepare_ceiling(tmp_path, 10.0) == pytest.approx(2.0)
+    (runs / "worker-3.given").write_text("4.00\n")
+    assert PR.prepare_ceiling(tmp_path, 10.0) == 0.0
