@@ -25,7 +25,7 @@ from typing import Any, Callable
 
 from ...arrivals import assisting_ids, getter, paged
 from ..deadlines.book import Rules
-from ..deadlines.pull import _layout_values
+from ..deadlines.pull import _layout_values, file_names
 from ..outcome import LitigationFailed
 from ..tools import dump
 
@@ -99,8 +99,7 @@ def read_candidate(get: Callable[..., Any], stub: dict[str, Any], need_lit: bool
     if need_lit:
         vals = _layout_values(get, mid)
         rec["caseNumber"], rec["filed"] = vals.get(CASE_NUMBER), vals.get(FILED)
-        files = paged(get, "/matters/" + mid + "/documents/files")
-        rec["fileNames"] = [str(f.get("name") or f.get("fileName") or "") for f in files if isinstance(f, dict)]
+        rec["fileNames"] = file_names(get, mid)
     rec["baseline"] = [t["id"] for t in open_tasks(get, mid) if set(task_ids(t)) & from_ids]
     return rec
 

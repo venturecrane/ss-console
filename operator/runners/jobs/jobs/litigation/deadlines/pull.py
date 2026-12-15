@@ -120,6 +120,15 @@ def _layout_values(get: Callable[..., Any], mid: str) -> dict[str, Any]:
     return vals
 
 
+def file_names(get: Callable[..., Any], mid: str) -> list[str]:
+    """The names of the files on the matter now. Smokeball still lists a deleted file, marked ``isDeleted``, and a
+    pleading someone deleted must not make the matter count as in litigation (``book.Rules.is_lit``)."""
+    files = paged(get, "/matters/" + mid + "/documents/files")
+    return [
+        str(f.get("name") or f.get("fileName") or "") for f in files if isinstance(f, dict) and not f.get("isDeleted")
+    ]
+
+
 def read_matter(get: Callable[..., Any], stub: dict[str, Any]) -> dict[str, Any]:
     """One matter's record, the kit's shape. Raises on any failed read."""
     rec = dict(stub)
@@ -132,8 +141,7 @@ def read_matter(get: Callable[..., Any], stub: dict[str, Any]) -> dict[str, Any]
         for t in paged(get, "/tasks", MatterId=mid, IsCompleted=False)
         if isinstance(t, dict) and not t.get("isCompleted") and not t.get("isDeleted")
     ]
-    files = paged(get, "/matters/" + mid + "/documents/files")
-    rec["fileNames"] = [str(f.get("name") or f.get("fileName") or "") for f in files if isinstance(f, dict)]
+    rec["fileNames"] = file_names(get, mid)
     return rec
 
 
