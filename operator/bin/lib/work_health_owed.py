@@ -155,6 +155,25 @@ _WORKSPACE_TODO = (
     "Nothing to do while the workspace has it: if it is not delivered by {due} the seat ends it and pages SMD."
 )
 _COULD_NOT = "Handed to the firm's workspace ({reason}), which could not finish it; ours again: "
+#: A hand-over the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py):
+#: nothing filed and no reply sent. ONE RULE: listed while the row is open and the workspace's, whatever ends
+#: it (the finish, the row ended back to SMD, delivered another way), and a MISS once it has waited past
+#: STAGED_AFTER. The seat's deadline for it is the longer staged one (handover.STAGED_DEADLINE).
+STAGED_AFTER = timedelta(hours=1)
+KIND_STAGED = "handover_staged_waiting"
+_STAGED = (
+    "Done by the firm's workspace ({reason}) and staged for SMD's check at {staged}: nothing is filed and no "
+    "reply is sent until it is checked: "
+)
+_STAGED_MISS = (
+    "MISS: done by the firm's workspace ({reason}) and staged for SMD's check at {staged}, {late} minutes ago, "
+    "and not checked yet, so the firm has no answer: "
+)
+_STAGED_TODO = (
+    "Open a session on the firm's workspace (ops <client>): it takes the row's waiting task, which names "
+    "~/workrunner/{owed}/staged/staged.json and the one finish command. If the check fails, end the row back "
+    "to SMD with workrunner_adapters.hand_closed (--end-row) and do it by hand. The seat ends it at {due}."
+)
 #: How long a hand-over row may wait with the workspace before its first read (the claim, ``claimed_at``) and
 #: still be on its way: the tick offers it every 10 minutes, behind at most a live document job. Past this, a row
 #: never started is a MISS, flagged as its own new line so a stuck hand-over never sits under "nothing to do".
@@ -309,12 +328,30 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict, now: Optional[datetim
         )
         miss.rank = RANK_NOT_STARTED  # beside a stuck job, ahead of the owed work it stands for
         return miss
+    staged = parse_ts(md.get("staged_at")) if md.get("staged_at") else None
+    if reason and taker == "workspace" and staged is not None:
+        return _staged_line(seat, owed_id, ts, what, fill, staged, now)
     if reason and taker == "workspace":
         what, todo = _WITH_WORKSPACE + what, _WORKSPACE_TODO
     elif reason:
         what = _COULD_NOT + what
     kind_of_item = KIND_RULE_TASK if kind in INTERNAL_KINDS and not promised else KIND
     return item(seat, kind_of_item, f"owed:{owed_id}", ts, what.format(**fill), todo.format(**fill), job=owed_id)
+
+
+def _staged_line(
+    seat: str, owed_id: str, ts: datetime, what: str, fill: dict, staged: datetime, now: Optional[datetime]
+) -> Item:
+    """A staged hand-over row: waiting on SMD's check; a MISS past :data:`STAGED_AFTER`."""
+    waited = (now - staged) if now is not None else timedelta(0)
+    fill = {**fill, "staged": hhmm(staged), "late": int(waited.total_seconds() // 60)}
+    if waited >= STAGED_AFTER:
+        miss = item(seat, KIND_STAGED, f"owed:{owed_id}:staged", staged, (_STAGED_MISS + what).format(**fill),
+                    _STAGED_TODO.format(**fill), job=owed_id)  # fmt: skip
+        miss.rank = RANK_NOT_STARTED  # beside a stuck job: a finished answer nobody has let out
+        return miss
+    return item(seat, KIND, f"owed:{owed_id}", ts, (_STAGED + what).format(**fill), _STAGED_TODO.format(**fill),
+                job=owed_id)  # fmt: skip
 
 
 def smd_owed_items(
@@ -355,7 +392,9 @@ __all__ = [
     "KIND",
     "KIND_NOT_STARTED",
     "KIND_RULE_TASK",
+    "KIND_STAGED",
     "NOT_STARTED_AFTER",
+    "STAGED_AFTER",
     "NO_SEND",
     "owed_jobs_kwargs",
     "owed_refs",

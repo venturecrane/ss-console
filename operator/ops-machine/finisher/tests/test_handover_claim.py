@@ -161,6 +161,13 @@ def test_a_hand_over_with_no_settled_matter_still_leaves_its_task(tmp_path: Path
     assert "Matter: not settled" in task.read_text()
 
 
+def test_a_staged_hand_over_ends_done_and_is_never_offered_to_the_hand_over_again(tmp_path: Path) -> None:
+    """FALSIFIER: without its own line, staged_for_check falls to the catch-all, which asks the seat to open a
+    second hand-over row for it. Its task is the driver's (handover_staged.py), so none is written here."""
+    _, ended = _run(tmp_path, "as_asked", "staged_for_check", OPS_WORKRUNNER_HANDOVER=str(tmp_path / "no-such"))
+    assert ended == f"end {ROW} 1 done staged_for_check" and _tasks(tmp_path) == []
+
+
 @pytest.mark.parametrize(
     ("kind", "end", "claim"),
     [

@@ -240,6 +240,7 @@ VERBS: tuple[Verb, ...] = (
     Verb("handover_mail", _only(ROOT), handover_return.verb),
     Verb("handover_deliver", _only(ROOT), handover_return.verb),
     Verb("handover_end", _only(ROOT), handover_return.verb),
+    Verb("handover_stage", _only(ROOT), handover_return.verb),
     Verb("handover_stop_open", _only(ROOT), handover_return.verb),
     # The firm's reply to a job's one fixed question, read for the firm's workspace (firm_answer.py).
     Verb("firm_answer_thread", _only(ROOT), firm_answer.verb),

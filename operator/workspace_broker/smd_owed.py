@@ -174,6 +174,8 @@ OWED_COLUMNS = (
     "conversation_id",
     # When the workspace first read a hand-over row (its claim): the triage flags one never started.
     "claimed_at",
+    # When the workspace staged its finished result for SMD's check: the triage lists it waiting on the check.
+    "staged_at",
 )
 
 _OPEN_SQL_NO_JOBS = (

@@ -142,6 +142,8 @@ const EXPECTED_VERBS = [
   'handover_mail',
   'handover_deliver',
   'handover_end',
+  // A finished hand-over staged for SMD's check: its longer deadline (handover_return.py stage).
+  'handover_stage',
   'handover_stop_open',
   'health',
   // ss-console#3423 increment 3: the help review's job outcomes, read-only and
