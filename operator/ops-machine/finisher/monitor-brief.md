@@ -54,7 +54,8 @@ what needs judgment:
   refused for the cap (`cap_used`).
 
 `~/state/monitor/stagecode-<row>` holds the last staging's code, and `~/state/monitor/finishcode-<row>` the
-last finish's code when code handed it back to you. You never run the staging or the finish yourself.
+last finish's code when code handed it back to you. You never run the staging, the finish, a filing, a send or
+`fly` yourself: your settings (`finisher/monitor-settings.json`) refuse them.
 
 ## For each worker that has ended
 
@@ -63,7 +64,8 @@ judge it. When you find a problem, have it fixed and carry on, as the monitoring
 back. That is: start the worker again (`ops-monitor-worker`, same task), with what is wrong appended to the task
 file under a `Sent back:` heading, and exit. All the workers on one request, and your own runs, share its one
 spend cap: `WORKER <row> cap_spent` means no more can be started, and it is a person's (below). `WORKER <row>
-already_running` means a worker is still on it: leave it. Any other `WORKER` refusal starts nothing: note it and
+already_running` means a worker is still on it: leave it. `WORKER <row> seat_unreachable` means the
+seat could not be reached to bring the row's files up to date: leave it, and start it again next run. Any other `WORKER` refusal starts nothing: note it and
 exit; it is a fault of our setup, and code pages SMD.
 
 `OUTCOME: COULD NOT needs_firm_input` is a firm question, and a person's (below). Any other `COULD NOT`, or a

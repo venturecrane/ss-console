@@ -17,12 +17,38 @@
 # sending work back never adds to the limit. A worker's limit is kept as it starts (worker-<n>.given): a run that
 # left no JSON line (killed, or the Machine stopped under it) counts as having spent all it was given, since no
 # live worker is on the row by now (the pid check). Of what is left, a read allowance is set aside first for the
-# pages the worker asks for on demand (~/workrunner/<row>/read_allowance_usd: a fifth, at least $1; the read
+# pages the worker asks for on demand (~/workrunner/<row>/read_allowance_usd, JSON: a fifth, at least $1; the read
 # command refuses past it), and the worker gets the rest. Every spend file is made exclusively, at the next free
-# number, so two writers never share one.
+# number, so two writers never share one. A running monitor agent's share is counted the same way, from its
+# monitor-<n>.given.
+#
+# A row prepare has not readied (no ~/workrunner/<row>/prepared/READY) starts nothing (WORKER <row> not_prepared),
+# so no cap is spent on a matter the worker cannot read.
+#
+# ops-monitor-worker --left <row>: prints what is left of the row's cap, and starts nothing (bin/ops-monitor sets
+# the agent's own limit from it).
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 ST="$HOME/state/monitor"
+left_of() {  # left_of <row>: what is left of the row's one cap, or a refusal code (exit 1)
+  local row="$HOME/workrunner/$1" cap runs spent g given
+  cap=$(tr -cd '0-9.' < "$row/cap_usd" 2>/dev/null)
+  [ -n "$cap" ] || { echo no_cap; return 1; }
+  runs="$row/worker-runs"; mkdir -p "$runs"
+  spent=$({ cat "$runs"/*.json 2>/dev/null | grep '^{' || true; } | jq -s 'map(.total_cost_usd // 0) | add // 0') \
+    || { echo spend_unread; return 1; }
+  for g in "$runs"/*.given; do
+    [ -e "$g" ] || continue
+    grep -q '^{' "${g%.given}.json" 2>/dev/null && continue
+    given=$(tr -cd '0-9.' < "$g")
+    spent=$(awk -v s="$spent" -v g="${given:-0}" 'BEGIN { printf "%.4f", s + g }')
+  done
+  awk -v c="$cap" -v s="$spent" 'BEGIN { printf "%.2f\n", c - s }'
+}
+if [ "${1:-}" = --left ]; then
+  echo "${2:-}" | grep -qE '^[0-9A-HJKMNP-TV-Z]{26}$' || { echo "usage: ops-monitor-worker --left <row>" >&2; exit 2; }
+  left_of "$2"; exit
+fi
 task="${1:-}"
 id=$(basename "$task" .md | grep -oE '^task-monitor-[0-9T]+-[0-9A-HJKMNP-TV-Z]{26}$' | grep -oE '[0-9A-Z]{26}$')
 [ -f "$task" ] && [ -n "$id" ] || { echo "usage: ops-monitor-worker ~/inbox/task-monitor-<stamp>-<row>.md" >&2; exit 2; }
@@ -32,30 +58,43 @@ mkdir -p "$ST" "$HOME/outbox" "$HOME/logs"
 model=$(jq -r --arg s "${OPS_SEAT_APP:-}" '[.workspaces[] | select(.seat_app == $s) | .monitor.worker_model // empty] | first // empty' \
   "$REPO/operator/ops-machine/workspaces.json" 2>/dev/null)
 [ -n "$model" ] || { echo "WORKER $id no_model"; exit 1; }
-if kill -0 "$(cat "$ST/worker-$id.pid" 2>/dev/null)" 2>/dev/null; then echo "WORKER $id already_running"; exit 1; fi
+live() {  # live <row>: a worker on that row is running: its pid's own command line names the row's task
+  local pid; pid=$(cat "$ST/worker-$1.pid" 2>/dev/null) || return 1
+  ps -o args= -p "$pid" 2>/dev/null | grep -q "task-monitor-[0-9T]*-$1\.md"
+}
+if live "$id"; then echo "WORKER $id already_running"; exit 1; fi
 row="$HOME/workrunner/$id"
-cap=$(tr -cd '0-9.' < "$row/cap_usd" 2>/dev/null)
-[ -n "$cap" ] || { echo "WORKER $id no_cap"; exit 1; }
-runs="$row/worker-runs"; mkdir -p "$runs"
-spent=$({ cat "$runs"/*.json 2>/dev/null | grep '^{' || true; } | jq -s 'map(.total_cost_usd // 0) | add // 0') || { echo "WORKER $id spend_unread"; exit 1; }
-for g in "$runs"/*.given; do
-  [ -e "$g" ] || continue
-  grep -q '^{' "${g%.given}.json" 2>/dev/null && continue
-  given=$(tr -cd '0-9.' < "$g")
-  spent=$(awk -v s="$spent" -v g="${given:-0}" 'BEGIN { printf "%.4f", s + g }')
-done
-left=$(awk -v c="$cap" -v s="$spent" 'BEGIN { printf "%.2f", c - s }')
+runs="$row/worker-runs"
+[ -e "$row/prepared/READY" ] || { echo "WORKER $id not_prepared"; exit 1; }
+left=$(left_of "$id") || { echo "WORKER $id $left"; exit 1; }
 allowance=$(awk -v l="$left" 'BEGIN { a = l / 5; if (a < 1) a = 1; printf "%.2f", a }')
 budget=$(awk -v l="$left" -v a="$allowance" 'BEGIN { printf "%.2f", l - a }')
 awk -v b="$budget" 'BEGIN { exit !(b >= 0.5) }' || { echo "WORKER $id cap_spent"; exit 1; }
+# The row's delivered documents are brought up to date first (a firm's edit since the last pull), exactly as the
+# work runner calls adapters: the client's key never in this environment. Any answer but REFRESHED is a seat out
+# of reach: nothing starts, and code tries again next tick.
+PY="${OPS_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
+fresh=$(cd "$REPO/operator" && env -u ANTHROPIC_API_KEY FLY_API_TOKEN="${FLY_API_TOKEN:-}" \
+  PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -m workrunner_adapters.handover_job refresh "$id" \
+  --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" --home "$HOME/workrunner" 2>> "$HOME/logs/monitor-worker-$id.log" | tail -n 1)
+case "$fresh" in "REFRESHED $id "*) ;; *) echo "WORKER $id seat_unreachable"; exit 1 ;; esac
 n=1
 until (set -o noclobber; echo "$budget" > "$runs/worker-$n.given") 2>/dev/null; do n=$((n + 1)); done
-echo "$allowance" > "$row/read_allowance_usd"
+# The read command keeps to it as: allowance_usd - (its read-<n>.json spend now - reads_before_usd).
+reads=$({ cat "$runs"/read-*.json 2>/dev/null | grep '^{' || true; } | jq -s 'map(.total_cost_usd // 0) | add // 0')
+jq -cn --argjson a "$allowance" --argjson r "${reads:-0}" '{allowance_usd: $a, reads_before_usd: $r}' \
+  > "$row/read_allowance_usd.tmp" && mv "$row/read_allowance_usd.tmp" "$row/read_allowance_usd"
 out="$HOME/outbox/worker-$id.md"
-nohup env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
-  "You are a worker on one firm request. Read $REPO/operator/ops-machine/finisher/hand-work-brief.md, then your task, $task. Write your outcome to $out." \
-  --model "$model" --settings "$REPO/operator/ops-machine/finisher/worker-settings.json" \
-  --max-budget-usd "$budget" --permission-mode auto --output-format json \
-  > "$runs/worker-$n.json" 2>> "$HOME/logs/monitor-worker-$id.log" < /dev/null &
+# The worker runs in a subshell of this script (its command line names the task, so live() knows it), which
+# removes the pid file when the worker ends.
+(
+  trap '' HUP
+  nohup env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
+    "You are a worker on one firm request. Read $REPO/operator/ops-machine/finisher/hand-work-brief.md, then your task, $task. Write your outcome to $out." \
+    --model "$model" --settings "$REPO/operator/ops-machine/finisher/worker-settings.json" \
+    --max-budget-usd "$budget" --permission-mode auto --output-format json \
+    > "$runs/worker-$n.json" 2>> "$HOME/logs/monitor-worker-$id.log" < /dev/null
+  rm -f "$ST/worker-$id.pid"
+) > /dev/null 2>&1 &
 echo $! > "$ST/worker-$id.pid"
 echo "WORKER $id $! $out"
