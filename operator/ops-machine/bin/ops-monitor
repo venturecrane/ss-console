@@ -13,6 +13,10 @@
 #
 # When the agent cannot start, or ends with the same work still waiting, the workspace's healthchecks.io check
 # is failed ONCE (ids and a code only), and the agent is not started again until the waiting work changes.
+#
+# Both models are named, never defaulted: the agent runs on workspaces.json monitor.model (--model), and the
+# workers it starts on monitor.worker_model (ops-monitor-worker). With either absent nothing is started and the
+# check is failed ONCE (monitor_no_model) until both are named again.
 # Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP.
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
@@ -20,9 +24,12 @@ ST="$HOME/state/monitor"
 mkdir -p "$ST" "$HOME/logs" "$HOME/inbox" "$HOME/outbox"
 # shellcheck disable=SC1091
 [ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
-on=$(jq -r --arg s "${OPS_SEAT_APP:-}" '[.workspaces[] | select(.seat_app == $s) | .monitor.enabled // false] | first // false' \
-  "$REPO/operator/ops-machine/workspaces.json" 2>/dev/null)
-[ "$on" = true ] || exit 0
+conf() {  # conf <monitor key>: this seat's workspaces.json monitor.<key>, or empty
+  jq -r --arg s "${OPS_SEAT_APP:-}" --arg k "$1" \
+    '[.workspaces[] | select(.seat_app == $s) | .monitor[$k] // empty] | first // empty' \
+    "$REPO/operator/ops-machine/workspaces.json" 2>/dev/null
+}
+[ "$(conf enabled)" = true ] || exit 0
 exec 9>"$ST/lock"
 flock -n 9 || exit 0
 
@@ -48,12 +55,18 @@ page() {
 work=$(waiting)
 [ -n "$work" ] || { rm -f "$ST/stuck"; exit 0; }
 [ "$work" != "$(cat "$ST/stuck" 2>/dev/null)" ] || exit 0  # paged for exactly this already: wait for a person
+model=$(conf model)
+if [ -z "$model" ] || [ -z "$(conf worker_model)" ]; then
+  [ -e "$ST/no-model" ] || { : > "$ST/no-model"; page "monitor ${work}monitor_no_model"; }
+  exit 0
+fi
+rm -f "$ST/no-model"
 cap="${OPS_MONITOR_CAP_USD:-10}"
 brief="$REPO/operator/ops-machine/finisher/monitor-brief.md"
 echo "$(date -u +%FT%TZ) monitor: starting for $work"
 env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
   "You are this workspace's monitor agent. Read $brief and do what it says for the work waiting now: $work" \
-  --max-budget-usd "$cap" --permission-mode auto >> "$HOME/logs/monitor-agent.log" 2>&1 9>&-
+  --model "$model" --max-budget-usd "$cap" --permission-mode auto >> "$HOME/logs/monitor-agent.log" 2>&1 9>&-
 rc=$?
 after=$(waiting)
 if [ -n "$after" ] && [ "$after" = "$work" ]; then
