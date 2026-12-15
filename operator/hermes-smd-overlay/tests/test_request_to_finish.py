@@ -50,7 +50,7 @@ class Seat:
         if op == "handover_deliver":
             r = args["record"]
             got = handover_return.deliver(
-                self.db, None, r["owed_id"], r["form"], r["files"], r["answer"]
+                self.db, None, r["owed_id"], r["form"], r["files"], r["answer"], r.get("chronology")
             )
             self.replies += 1 if got.get("delivered") else 0
             return {"ok": True, "reply": "sent" if got.get("delivered") else "already_sent"}
@@ -68,6 +68,32 @@ class Seat:
         if op == "handover_mail":
             return {"ok": False, "error": "not_resolved"}
         return {"ok": True}  # pull_matter, library, rules: the inputs laid out
+
+
+@pytest.fixture(autouse=True)
+def prepared(monkeypatch):
+    """A stand-in prepare (workrunner_adapters/prepare_matter.py, its fixed interface): the matter prepared at
+    once, one invented file with its one page read, READY written last. The real one is test_four_steps.py's."""
+    import json
+    import types
+
+    def prepare(row_home, _matter_dir, _seat, _row, _cap_usd):
+        out = row_home / "prepared"
+        records = handover_job.matter_records(row_home)
+        records.mkdir(parents=True, exist_ok=True)
+        files = [{"name": "f-1 Report.pdf", "file_id": "f-1", "sha256": "d" * 64, "pages": 1, "read": [1],
+                  "no_text": [], "not_read": None}]  # fmt: skip
+        (out / "index.json").write_text(
+            json.dumps({"matter": MATTER_ID, "files": files, "pages_read": {}})
+        )
+        manifest = {"files": [{"file": "f-1 Report.pdf", "file_id": "f-1", "page_count": 1}]}
+        (records / "manifest.json").write_text(json.dumps(manifest))
+        (out / "READY").write_text("")
+        return {"state": "ready", "marker": "", "spent_usd": 0.0, "code": None}
+
+    module = types.ModuleType("workrunner_adapters.prepare_matter")
+    module.prepare = prepare
+    monkeypatch.setitem(sys.modules, "workrunner_adapters.prepare_matter", module)
 
 
 @pytest.fixture

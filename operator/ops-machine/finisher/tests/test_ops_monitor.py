@@ -168,3 +168,81 @@ def test_the_runner_leaves_a_request_one_monitor_task_and_runs_no_model(tmp_path
     assert len(tasks) == 1 and tasks[0].startswith("monitor-") and tasks[0].endswith(f"-{ROW}.md")
     assert "20.00" in (home / "inbox" / tasks[0]).read_text()
     assert _lines(tmp_path / "claim.log") == [f"end {ROW} 1 done to_monitor"] * 2
+
+
+def _runner(tmp_path: Path, line: str) -> tuple[Path, dict]:
+    """bin/ops-workrunner-run with a fake checkout whose driver prints ``line``."""
+    home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
+    home.mkdir(exist_ok=True)
+    (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
+    (home / "workrunner" / ROW).mkdir(parents=True, exist_ok=True)
+    (home / "workrunner" / ROW / "cap_usd").write_text("20.00\n")
+    _exe(
+        repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
+        f'#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\necho "{line}"\n',
+    )
+    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(
+        fake / "git",
+        '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
+    )
+    _exe(repo / "operator" / "workrunner_adapters" / "lane_python.py", "")
+    (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
+    run_env = {
+        "PATH": f"{fake}:{os.environ['PATH']}",
+        "HOME": str(home),
+        "OPS_WORKRUNNER_AGENT": "true",
+        "OPS_REPO": str(repo),
+        "OPS_FINISHER_BIN": str(fake),
+    }
+    return home, run_env
+
+
+def test_the_monitors_task_names_the_prepared_matter_and_never_the_raw_files(tmp_path: Path) -> None:
+    """FALSIFIER: put inputs/matter back in the task's work line and the worker is told to read the raw files."""
+    home, run_env = _runner(tmp_path, f"WORKRUNNER_END {ROW} to_monitor")
+    (home / "workrunner" / ROW / "prepared").mkdir()
+    (home / "workrunner" / ROW / "prepared" / "READY").write_text("")
+    subprocess.run([str(BIN / "ops-workrunner-run"), ROW, "1"], env=run_env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed row id
+    (task,) = (home / "inbox").iterdir()
+    text = task.read_text()
+    assert f"{home}/workrunner/{ROW}/prepared/" in text and "index.json" in text
+    assert "inputs/matter" not in text and f"prepare_matter read {ROW}" in text
+
+
+def test_a_prepare_not_done_in_its_sitting_continues_and_leaves_no_task_yet(tmp_path: Path) -> None:
+    home, run_env = _runner(tmp_path, f"WORKRUNNER_END {ROW} continue:prepare.40.2")
+    subprocess.run([str(BIN / "ops-workrunner-run"), ROW, "1"], env=run_env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed row id
+    assert _lines(tmp_path / "claim.log") == [f"end {ROW} 1 continue continue:prepare.40.2"]
+    assert not (home / "inbox").exists() or list((home / "inbox").iterdir()) == []
+
+
+def _claim(home: Path, *args: str, now: int) -> str:
+    claim_env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "OPS_FINISHER_NOW": str(now),
+        "OPS_FINISHER_FREE_MB": "99999",
+        "OPS_FINISHER_BOOT_ID": "boot-a",
+        "OPS_FINISHER_LAUNCH": "true",
+    }
+    argv = [str(BIN / "ops-finisher-claim"), *args]
+    return subprocess.run(argv, env=claim_env, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
+
+
+def test_a_request_whose_prepare_continues_is_offered_again_and_held_only_when_it_stops_moving(tmp_path: Path) -> None:
+    """The marker carries the prepare's progress (pages and summaries done): a prepare that moves is offered
+    again every tick, never held; the same marker three times running is held workrunner_no_progress."""
+    t = 1_000_000
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t).split()[0] == "STARTED"
+    for i in range(5):
+        mark = f"continue:prepare.{40 * (i + 1)}.{i}"
+        assert _claim(tmp_path, "end", ROW, "1", "continue", mark, now=t + 10 + i * 10).split()[2] == "continue"
+        assert "(continue)" in _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 15 + i * 10)
+    at = t + 100
+    for _ in range(2):
+        _claim(tmp_path, "end", ROW, "1", "continue", "continue:prepare.300.9", now=at)
+        _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=at + 5)
+        at += 10
+    out = _claim(tmp_path, "end", ROW, "1", "continue", "continue:prepare.300.9", now=at)
+    assert out.split() == ["ENDED", ROW, "held", "workrunner_no_progress"]

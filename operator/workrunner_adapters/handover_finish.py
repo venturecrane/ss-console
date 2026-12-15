@@ -2,8 +2,10 @@
 ``handover``, after a person has checked the staged result.
 
 1. Refused, touching nothing, while the work runner's claim on the row is open, or when the staged outputs are
-   not the bytes the run left (finish_from ``check_outputs``), or the row is no longer open and the workspace's,
-   or names another matter.
+   not the bytes the run left (finish_from ``check_outputs``), or code's check (``check.json``) did not pass
+   exactly those files, or the row is no longer open and the workspace's, or names another matter, or a
+   delivered file a new version replaces changed since (``before_filing``: no finish is begun, so the worker
+   can be sent back).
 2. THE REPLY NAMES ONLY WHAT IS PROVEN. Before anything is filed, every document the record names must be either
    a filing the manifest holds (filed now, below) or already on the matter at that sha256 (read back by id, now).
    A held filing the record does not name, or a named document that is neither, is refused and the row ends
@@ -46,6 +48,8 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     m = finish_from.check_outputs(owed_id, out)
     if isinstance(m, str):
         return m
+    if not checked(home, m):
+        return "finish_not_checked"  # code's check did not pass these very files: nothing is filed
     row = seat("handover_row", {"owed_id": owed_id})
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"  # delivered another way, or no longer ours
@@ -57,6 +61,11 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
         got = seat("handover_end", {"owed_id": owed_id, "code": "work_not_finished"})
         return f"finish_refused:{unproven}" + ("" if got.get("ok") else ":not_paged")
     first = next((str(f["folder_id"]) for f in m["filings"] if f.get("folder_id")), "")
+    # The finish's folder is made only once nothing stops the first filing: a refusal here (a delivered file the
+    # firm changed since) leaves no finish begun, so the worker can be sent back and its result staged again.
+    before = finish_from.before_filing(seat, home / FINISH_HOME, m)
+    if before:
+        return before
     (home / FINISH_HOME).mkdir(parents=True, exist_ok=True)
     receipts = finish_from.file_all(
         seat, home / FINISH_HOME, out, m, lambda f: str(f.get("folder_name") or ""), first_folder=first
@@ -70,6 +79,21 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     ]
     write_whole(sent, json.dumps(record, indent=1, sort_keys=True))
     return _deliver(seat, home, owed_id, out, record)
+
+
+#: What code's check of the staged result wrote (workrunner_adapters/result_check.py): ``ok`` and the sorted
+#: sha256s of the files it checked.
+CHECK_JSON = "check.json"
+
+
+def checked(home: Path, m: dict[str, Any]) -> bool:
+    """Whether code's check passed and names exactly the files staged for filing (their sha256s)."""
+    try:
+        got = json.loads((home / CHECK_JSON).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    staged = sorted(str(f["sha256"]) for f in m["filings"])
+    return isinstance(got, dict) and got.get("ok") is True and sorted(map(str, got.get("sha256") or [])) == staged
 
 
 def _unproven(seat: SeatCall, record: dict[str, Any], m: dict[str, Any]) -> str:
@@ -99,4 +123,4 @@ def _deliver(seat: SeatCall, home: Path, owed_id: str, out: Path, record: dict[s
     return "delivered" if got.get("reply") == "sent" else "already_delivered"
 
 
-__all__ = ["REPLY_WENT", "finish_handover"]
+__all__ = ["CHECK_JSON", "REPLY_WENT", "checked", "finish_handover"]
