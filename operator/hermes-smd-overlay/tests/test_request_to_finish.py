@@ -79,6 +79,7 @@ def prepared(monkeypatch):
 
     def prepare(row_home, _matter_dir, _seat, _row, _cap_usd):
         out = row_home / "prepared"
+        out.mkdir(parents=True, exist_ok=True)
         records = handover_job.matter_records(row_home)
         records.mkdir(parents=True, exist_ok=True)
         files = [{"name": "f-1 Report.pdf", "file_id": "f-1", "sha256": "d" * 64, "pages": 1, "read": [1],

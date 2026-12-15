@@ -145,12 +145,6 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     return out | ({} if ok else {"error": "inputs_unreadable"})
 
 
-#: A demand's library slots, one per variant (workrunner_adapters/demand_sitting.py ``SLOT``; the variants of
-#: runners/jobs/jobs/demand/firm.py ``VARIANTS``): which one a letter takes is the work's, so each is laid out
-#: under its own folder.
-DEMAND_VARIANTS = ("pre_suit", "litigation")
-
-
 def library_slots(row: dict[str, Any]) -> list[tuple[str, str]]:
     """The firm's library slots a row lays out, each with the folder under base/ and examples/ it goes in ("" the
     folder itself): the row's document class; with none, its lane's own, as that lane's recipe finds them (a
@@ -159,15 +153,16 @@ def library_slots(row: dict[str, Any]) -> list[tuple[str, str]]:
     klass = str(row.get("document_class") or "")
     if klass:
         return [(klass, "")]
-    lane = str((row.get("envelope") or {}).get("lane") or "")
-    if lane == "medchron":
-        from workrunner_adapters.chron_layout import LIBRARY_KIND
+    from workrunner_adapters.chron_layout import LIBRARY_KIND
+    from workrunner_adapters.demand_sitting import SLOT
 
+    kind = LANE_KINDS.get(str((row.get("envelope") or {}).get("lane") or ""), "")
+    if kind == LIBRARY_KIND:
         return [(LIBRARY_KIND, "")]
-    if lane == "demand":
-        from workrunner_adapters.demand_sitting import SLOT
+    if kind and SLOT.startswith(f"{kind}."):
+        from packs.law_ca.demand.steps import VARIANTS  # which variant a letter takes is the work's: each laid out
 
-        return [(SLOT.format(variant=v), v) for v in DEMAND_VARIANTS]
+        return [(SLOT.format(variant=v), v) for v in VARIANTS]
     return []
 
 
@@ -447,8 +442,13 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
 
 def matter_records(home: Path) -> Path:
     """Where prepare keeps chron_records' lay-out of the row's matter (its manifest.json): outside the row's home,
-    so the worker's task names prepared/ only."""
-    return home.parent / ".matter" / home.name / "records"
+    so the worker's task names prepared/ only. prepare_matter's own ``records_dir`` when it gives one."""
+    try:
+        from workrunner_adapters import prepare_matter
+
+        return Path(prepare_matter.records_dir(home))
+    except (ImportError, AttributeError):
+        return home.parent / ".matter" / home.name / "records"
 
 
 def chronology_record(home: Path, row: dict[str, Any]) -> dict[str, Any] | str:
