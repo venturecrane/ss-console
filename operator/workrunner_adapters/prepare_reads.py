@@ -404,9 +404,8 @@ class Reader:
         """Each wanted (entry, page) read by the seat chronology's own page read; ({(sha, page): text}, whether
         a batch is still processing). Batched: every group is submitted first, then the batches are waited on
         once, to ``window``. An answer is kept in the page store; a failed or refused page stays unread."""
-        from jobs.limits import LimitHold  # pyright: ignore[reportMissingImports] - the jobs runner
         from jobs.llm import Item  # pyright: ignore[reportMissingImports] - the jobs runner
-        from jobs.stages import page_images, vision  # pyright: ignore[reportMissingImports] - the jobs runner
+        from jobs.stages import vision  # pyright: ignore[reportMissingImports] - the jobs runner
 
         wanted = list({(e["sha256"], n): (e, n) for e, n in wanted}.values())  # one request per page of bytes
         by_id = {_rid(e): e for e, _ in wanted}
@@ -439,15 +438,7 @@ class Reader:
 
         waiting = False
         try:
-            try:
-                door = self.door(0.0, batched)  # batched: each group submitted and polled once, never waited on
-                for group in page_images.byte_groups(items(), vision._image_bytes, self.group_bytes):
-                    door.batch_call(VISION, group, on_result, **ask)
-            except LimitHold:
-                _log("  prepare: the ceiling holds; the rest of the pages are left unread")
-            finally:
-                if isinstance(self.render, _Renderer):
-                    self.render.close()
+            self._submit(items(), batched, on_result, ask)
             still = [Item(_cid(e, n), [], {"id": _rid(e), "page": n}) for e, n in wanted if _cid(e, n) not in self.answered]  # fmt: skip
             if batched and still and self._claims(VISION):  # one wait for every batch, to the window
                 waiting = bool(
@@ -459,6 +450,22 @@ class Reader:
             if self.store is not None:
                 self.store.flush()
         return got, waiting
+
+    def _submit(self, items: Iterator[Any], batched: bool, on_result: Any, ask: dict[str, Any]) -> None:
+        """Every page item sent in byte groups (batched: each group submitted and polled once, never waited on);
+        the ceiling holding leaves the rest unread. The renderer is closed either way."""
+        from jobs.limits import LimitHold  # pyright: ignore[reportMissingImports] - the jobs runner
+        from jobs.stages import page_images, vision  # pyright: ignore[reportMissingImports] - the jobs runner
+
+        try:
+            door = self.door(0.0, batched)
+            for group in page_images.byte_groups(items, vision._image_bytes, self.group_bytes):
+                door.batch_call(VISION, group, on_result, **ask)
+        except LimitHold:
+            _log("  prepare: the ceiling holds; the rest of the pages are left unread")
+        finally:
+            if isinstance(self.render, _Renderer):
+                self.render.close()
 
     def _claims(self, stage: str) -> dict[str, dict[str, Any]]:
         from jobs.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the jobs runner
