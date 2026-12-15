@@ -8,7 +8,7 @@ paths:
 
 Moved here from the root `CLAUDE.md` on 2026-12-01 so it loads when a session works on a skill, instead of on every turn. The rules a typical session needs (where forks live, prose decision points, never raising a ratchet baseline) stay in `CLAUDE.md` under "Skills Authored Here".
 
-Venture-local slash commands (currently `/medchron`), authored under `docs/skills/<name>/SKILL.md` and installed with `bash scripts/install-captain-skills.sh`, which symlinks them into the gitignored `.agents/skills/` and `.claude/commands/`. Edit the tracked file only; run the installer on a fresh checkout. These are not enterprise skills; nothing here syncs with crane-console.
+Venture-local slash commands (currently `/backlog-review`; `/medchron`, which drove the retired laptop pipeline, was removed 2026-12-15: chronologies run on the firm's workspace), authored under `docs/skills/<name>/SKILL.md` and installed with `bash scripts/install-captain-skills.sh`, which symlinks them into the gitignored `.agents/skills/` and `.claude/commands/`. Edit the tracked file only; run the installer on a fresh checkout. These are not enterprise skills; nothing here syncs with crane-console.
 
 The governing constraint: the Captain cannot see any artifact a run produces, so every decision point arrives as prose carrying the counts, the exclusions and their reasons, the money, a recommendation, and a specific question. See `feedback_captain_cannot_see_artifacts_gates_must_be_prose.md`.
 
