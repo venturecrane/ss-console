@@ -145,11 +145,13 @@ AGENT_COULD_NOT: tuple[str, ...] = (
 #: answer whose quote was not found, the cost limit reached, the run itself failed (``work_not_finished``), and
 #: the job it took over already filed and answered the request (``already_answered``: nothing to redo or send), and
 #: a manifest that does not hold to the documents on the matter after its one re-ask (``manifest_refused``), and
-#: work filed and recorded whose one reply did not go (``reply_not_sent``: the firm was never told).
+#: work filed and recorded whose one reply did not go (``reply_not_sent``: refused, nothing sent) or may not have
+#: (``reply_outcome_unknown``: a send that failed or timed out may yet have gone out).
 CODE_COULD_NOT: tuple[str, ...] = (
     "change_not_proven",
     "manifest_refused",
     "reply_not_sent",
+    "reply_outcome_unknown",
     "check_blocked",
     "answer_not_found",
     "cost_limit",
@@ -332,7 +334,7 @@ def end_could_not(db_path: str, append: Callable[[dict[str, Any]], Any] | None, 
     conn = smd_owed._connect(db_path)
     try:
         with conn:
-            if code == REPLY_NOT_SENT:
+            if code in REPLY_UNSENT:
                 _reopen_unsent(conn, owed_id)
             found = conn.execute(
                 "SELECT kind, request_ref, detail FROM smd_owed WHERE id=? AND taker=? AND closed_at IS NULL",
@@ -350,6 +352,9 @@ def end_could_not(db_path: str, append: Callable[[dict[str, Any]], Any] | None, 
     if not moved:
         return False
     detail = f"handed to the firm's workspace and not finished: could_not:{code}; {found['detail']}"
+    if code == REPLY_OUTCOME_UNKNOWN:
+        # The send may have gone out after it was read as failed (a timeout): never a prompt to answer again.
+        detail = f"outcome unknown, check the mailbox before answering; {detail}"
     try:
         landed = bool(append and append(smd_owed.alert_row(found["kind"], owed_id, found["request_ref"], detail)))
     except Exception:  # an unlanded page is retried, never lost
@@ -360,28 +365,25 @@ def end_could_not(db_path: str, append: Callable[[dict[str, Any]], Any] | None, 
     return landed
 
 
-#: Work filed and recorded on the seat whose one reply did not go: the row (closed by its delivery) and the rows
-#: that delivery closed as covered are opened again, so the could-not pages and nothing reads as answered.
-REPLY_NOT_SENT = "reply_not_sent"
+#: Work filed and recorded on the seat whose one reply did not go, or may not have: that one row (closed by its
+#: delivery) is opened again, so the could-not pages and nothing reads as answered. No other row is touched.
+REPLY_NOT_SENT, REPLY_OUTCOME_UNKNOWN = "reply_not_sent", "reply_outcome_unknown"
+REPLY_UNSENT = (REPLY_NOT_SENT, REPLY_OUTCOME_UNKNOWN)
 
 
 def _reopen_unsent(conn: sqlite3.Connection, owed_id: str) -> None:
-    """Reopen a delivered row whose reply is not marked sent, and the rows its delivery covered; nothing else."""
+    """Reopen the delivered row ``owed_id`` whose reply is not marked sent; nothing else."""
     try:
         unsent = conn.execute(
             "SELECT 1 FROM handover_deliveries WHERE owed_id = ? AND reply_sent_at IS NULL", (owed_id,)
         ).fetchone()
     except sqlite3.OperationalError:
         return  # no delivery was ever recorded on this seat
-    if unsent is None:
-        return
-    conn.execute(
-        "UPDATE smd_owed SET closed_at = NULL, closed_why = '' WHERE id = ? AND taker = ? AND closed_why = ?",
-        (owed_id, TAKER_WORKSPACE, "handover_delivered"),
-    )
-    conn.execute(
-        "UPDATE smd_owed SET closed_at = NULL, closed_why = '' WHERE closed_why = ?", (f"handover_covered:{owed_id}",)
-    )
+    if unsent is not None:
+        conn.execute(
+            "UPDATE smd_owed SET closed_at = NULL, closed_why = '' WHERE id = ? AND taker = ? AND closed_why = ?",
+            (owed_id, TAKER_WORKSPACE, "handover_delivered"),
+        )
 
 
 def _put_back(db_path: str, owed_id: str) -> None:

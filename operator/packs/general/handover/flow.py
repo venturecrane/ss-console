@@ -45,8 +45,7 @@ Write {out_dir}/result.json with exactly these keys and nothing else:
   outcome: "done" or "could_not"
   form: "revision", "new_document" or "answer"
   documents: one entry for everything the request needs, [{need, is, id, path, library_class}]: need is the
-    email's own words for it (or, for something an earlier email of the thread asked that this also does, that
-    email's own words); is is "new" (a Word file you left in {out_dir}, built on the firm's base: give
+    email's own words for it; is is "new" (a Word file you left in {out_dir}, built on the firm's base: give
     path and library_class), "already_filed" (give the id from on_matter.json) or "new_version" (whole new
     bytes for a document on_matter.json lists as "this_request": give its id, path and library_class). With
     form new_document every entry is listed here; with form revision the new and already_filed ones, beside
@@ -71,6 +70,12 @@ from the file, for the right party and matter, by the firm's rules.
 
 What the work made is the document as it would be filed: judge its content against the request. Filing it,
 sending it, saving it and replying are done by code after your read: never judge them left undone.
+
+delivered/ is the BEFORE: every document already on the matter for this thread, as the firm has it now (the
+list below says which was delivered before this request). A request to change an earlier document must change
+only what was asked. A made document that redoes an earlier one beyond what was asked (rewritten, reordered,
+dropped or added text the request did not ask for), whatever it is called, is not_what_was_asked, naming the
+earlier document in say.
 
 Write {out_dir}/check.json: {"findings": [{"code", "file", "say"}]}, each code one of not_what_was_asked,
 left_undone, fact_not_in_file, wrong_party_or_matter, firm_rule_broken, or advisory for a point the attorney
@@ -215,18 +220,7 @@ def _changed(ctx: Ctx, result: Result, reply: dict[str, Any], ids: dict[str, str
 
 def _refused(ctx: Ctx, docs: list[dict[str, Any]]) -> str:
     """The manifest's gate against the facts (manifest.refusals), as one stop's ``tried``; "" when it passes."""
-    return ",".join(manifest.refusals(docs, _rows(ctx), _asked(ctx)))
-
-
-def _asked(ctx: Ctx) -> str:
-    """The words a need may quote: the request and its thread up to the claim (a later email in the thread that
-    this delivery also answers is shown by a need quoting it; ``handover_job.covers``)."""
-    folder = _path(ctx, "request")
-    try:
-        thread = (folder / "thread.txt").read_text(encoding="utf-8") if folder is not None else ""
-    except (OSError, UnicodeDecodeError):
-        thread = ""
-    return _request(ctx) + "\n" + thread
+    return ",".join(manifest.refusals(docs, _rows(ctx), _request(ctx)))
 
 
 def _pack_checks(ctx: Ctx) -> filing_check.Checks:
@@ -296,6 +290,12 @@ def _verdict(ctx: Ctx, call_key: str, done: dict[str, Any]) -> second_read.Verdi
     brief += "\nEverything the work says it does for the request, each with the document that does it (made/ or "
     brief += "delivered/); any part of the request not on this list, or not done by its document, is left_undone:\n"
     brief += json.dumps(shown) + "\n"
+    before = [{"document": r.get("name"), "delivered_before_this_request": bool(r.get("delivered_before"))
+               or r.get("from") == manifest.BEFORE, "changed_for_this_request_since": "sha256_before" in r}
+              for r in _rows(ctx)]  # fmt: skip
+    if before:
+        brief += "\nThe BEFORE, in delivered/ (one changed for this request since its delivery is laid out as it is "
+        brief += "now; its earlier bytes are not):\n" + json.dumps(before) + "\n"
     if done["answer"]:
         brief += "\nThe work answers a question too; its sentences, each with its quote, file and page:\n"
         brief += json.dumps(done["answer"]) + "\n"

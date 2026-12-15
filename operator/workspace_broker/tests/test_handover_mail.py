@@ -81,13 +81,10 @@ def _set(path: str, owed: str, **cols: str) -> None:
         conn.close()
 
 
-@pytest.mark.parametrize("quoted", [True, False])
-def test_a_delivery_covers_only_an_earlier_row_its_manifest_quotes_and_leaves_a_later_one_queued(
-    tmp_path, quoted
-) -> None:
-    """Before the claim a later email is covered by the delivery only when a need of its manifest quotes that
-    email's own words (``covers``, by Graph id; #4658 review S2); any other stays open and runs next, as does one
-    after the claim. FALSIFIER: close every earlier row of the thread and a second request is never done."""
+def test_a_delivery_closes_only_its_own_row_and_every_other_row_of_the_thread_runs_next(tmp_path) -> None:
+    """One email, one row, one hand-over (#4658 re-plan): a delivery never closes another row of its thread, before
+    its claim or after. That email's own hand-over runs next and finds on the matter what this one filed.
+    FALSIFIER: close an earlier unclaimed row as covered and a second request is never done, or never told."""
     path = str(tmp_path / "audit.db")
     now = datetime.now(timezone.utc)
     first, before, after = (_open(path, f"AAMkTHREADMESSAGE{n}0000=") for n in (1, 2, 3))
@@ -96,13 +93,9 @@ def test_a_delivery_covers_only_an_earlier_row_its_manifest_quotes_and_leaves_a_
     _set(path, first, created_at=_stamp(now - timedelta(minutes=30)), claimed_at=_stamp(now - timedelta(minutes=10)))
     _set(path, before, created_at=_stamp(now - timedelta(minutes=20)))
     _set(path, after, created_at=_stamp(now - timedelta(minutes=5)))
-    covers = ["AAMkGRAPH1=", "AAMkGRAPH2="] if quoted else []
-    assert handover_return.deliver(path, None, first, "new_document", FILED, [], covers)["delivered"] is True
-    if quoted:
-        assert _row(path, before)["closed_why"] == f"handover_covered:{first}"
-    else:
-        assert _row(path, before)["closed_at"] is None
-    assert _row(path, after)["closed_at"] is None  # after the claim: its own turn, whatever the delivery says
+    assert handover_return.deliver(path, None, first, "new_document", FILED, [])["delivered"] is True
+    assert _row(path, first)["closed_why"] == "handover_delivered"
+    assert _row(path, before)["closed_at"] is None and _row(path, after)["closed_at"] is None
 
 
 def _thread_box(late: str) -> FakeMailbox:

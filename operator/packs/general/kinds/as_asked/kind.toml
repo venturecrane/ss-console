@@ -70,7 +70,10 @@ text = "A change could not be written and proven in the firm's file, asked twice
 text = "The list of what the request needs did not hold to the documents on the matter, asked twice, so nothing was filed."
 
 [stops.reply_not_sent]
-text = "The work was filed, but the one reply to the firm did not go, so the request is back with SMD."
+text = "The work was filed, but the one reply to the firm was refused and did not go, so the request is back with SMD."
+
+[stops.reply_outcome_unknown]
+text = "The work was filed, but whether the one reply to the firm went is not known: check the mailbox before answering."
 
 [stops.check_blocked]
 text = "The second read or the shared check still blocked the work after one re-ask, so nothing was filed or sent."

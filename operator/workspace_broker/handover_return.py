@@ -218,11 +218,9 @@ def deliver(
     form: str,
     files: Any,
     answer: Any,
-    covers: Any = None,
 ) -> dict[str, Any]:
-    """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer.
-    ``covers``: the Graph ids of the thread's other emails this delivery answers too (a need of its manifest
-    quotes each one's own words); only their rows are closed as covered."""
+    """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer. Only
+    this row: one email, one row, one hand-over, and no delivery closes another row."""
     owed_id = _owed_id(owed_id)
     proven = _files(files)
     if form != "answer" and not proven:
@@ -252,35 +250,10 @@ def deliver(
         conn.execute(
             "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, "handover_delivered", owed_id)
         )
-        _cover(conn, owed_id, now, [str(c) for c in covers if c] if isinstance(covers, list) else [])
         conn.commit()
     finally:
         conn.close()
     return {"ok": True, "delivered": True}
-
-
-def _cover(conn: sqlite3.Connection, owed_id: str, now: str, covers: list[str]) -> None:
-    """A later email in the same thread that arrived before the claim, whose own words a need of this delivery's
-    manifest quotes (``covers``, by Graph id), was answered by this delivery: its own row, still waiting, is
-    closed as covered (the design's section 2). Any other row of the thread, one the delivery does not quote or
-    one that opened after the claim, stays open: it is a request of its own and runs next."""
-    row = conn.execute("SELECT conversation_id, claimed_at FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
-    if row is None or not row["conversation_id"] or not row["claimed_at"] or not covers:
-        return
-    conn.execute(
-        "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE conversation_id = ? AND id != ? AND reason != '' "
-        "AND taker = ? AND closed_at IS NULL AND claimed_at = '' AND created_at <= ? "
-        "AND request_graph_id != '' AND request_graph_id IN (SELECT value FROM json_each(?))",
-        (
-            now,
-            f"handover_covered:{owed_id}",
-            row["conversation_id"],
-            owed_id,
-            handover.TAKER_WORKSPACE,
-            row["claimed_at"],
-            json.dumps(covers),
-        ),
-    )
 
 
 #: The lane ledgers a workspace job's request is found in by the job's id, each one literal statement: the
@@ -508,7 +481,6 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 str(request.get("form") or ""),
                 request.get("files"),
                 request.get("answer"),
-                request.get("covers"),
             )
         )
     if action == "handover_end":

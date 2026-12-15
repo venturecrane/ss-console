@@ -199,7 +199,6 @@ def test_a_checked_answer_is_recorded_on_the_seat_and_nothing_is_filed(tmp_path)
             {"sentence": "The deposition is set for March 4, 2025 at 10:00 a.m.", "page": 2, "file_name": "Notice.txt"}
         ],
         "cents": 0,  # its spend, recorded on the seat against the lane of the job it took over
-        "covers": [],  # no other email of the thread is answered by it
     }
     assert _run(tmp_path, seat, ANSWER) == "already_delivered"  # the home's mark: never twice
 
@@ -655,33 +654,59 @@ def test_a_request_that_revises_and_asks_a_question_is_delivered_whole_in_one_re
     assert seat.record["answer"] and seat.record["answer"][0]["page"] == 2
 
 
-@pytest.mark.parametrize("reply", ["refused", "failed", "not_owed", "unknown"])
-def test_filed_work_whose_reply_did_not_go_is_never_delivered(tmp_path, reply) -> None:
-    """#4658 review S1: the seat recorded the delivery but its one reply did not go (a reply the thread guard
-    refused, a failed send). It ends could-not, so the seat reopens the row to SMD and pages; never "delivered".
-    FALSIFIER: read any reply outcome as delivered and the firm is never told, with no alarm."""
+@pytest.mark.parametrize(
+    ("reply", "code"),
+    [
+        ("refused", "reply_not_sent"),
+        ("not_owed", "reply_not_sent"),
+        ("failed", "reply_outcome_unknown"),  # a send that failed or timed out may yet have gone out
+        ("unknown", "reply_outcome_unknown"),
+    ],
+)
+def test_filed_work_whose_reply_did_not_go_is_never_delivered(tmp_path, reply, code) -> None:
+    """#4658 review S1: the seat recorded the delivery but its one reply did not go, or may not have. It ends
+    could-not, so the seat reopens that one row to SMD and pages; never "delivered". FALSIFIER: read any reply
+    outcome as delivered and the firm is never told, with no alarm."""
     seat = FakeSeat(reply=reply)
-    assert _run(tmp_path, seat, ANSWER) == "could_not:reply_not_sent"
-    assert seat.ended == "reply_not_sent"
+    assert _run(tmp_path, seat, ANSWER) == f"could_not:{code}"
+    assert seat.ended == code
     assert not (tmp_path / "workrunner" / OWED / "delivered.json").exists()
 
 
-def test_only_another_email_a_need_quotes_is_named_covered(tmp_path) -> None:
-    """#4658 review S2: a later email of the thread is answered by this delivery only when a need of its manifest
-    quotes that email's own words (not the request's). FALSIFIER: name every earlier email covered and a second
-    request in the thread is closed and never done."""
+def test_a_need_may_quote_only_its_own_rows_email(tmp_path) -> None:
+    """#4658 re-plan: one email, one row, one hand-over. A need quoting another email of the thread is refused;
+    that email's own hand-over does its work and sends its own reply. FALSIFIER: let a need quote the thread and
+    one delivery speaks for another email that no reader checked."""
     seat = FakeSeat(files={}, document_class="legal_memo", email="Please draft the demand.",
-                    earlier="Also send the cover letter.")  # fmt: skip
+                    earlier="Separately, please send me the records index.")  # fmt: skip
     result = _manifest(
         {"need": "draft the demand", "is": "new", "path": "Demand.docx", "library_class": "legal_memo"},
+        {"need": "the records index", "is": "new", "path": "Demand.docx", "library_class": "legal_memo"},
         files={"Demand.docx": _variant("Cherry Way")},
     )
-    assert _sitting(tmp_path / "a", seat, result) == "delivered"
-    assert seat.record is not None and seat.record["covers"] == []
-    both = FakeSeat(files={}, document_class="legal_memo", email="Please draft the demand.",
-                    earlier="Also send the cover letter.")  # fmt: skip
-    result["documents"].append({"need": "send the cover letter", "is": "new", "path": "Cover.docx",
-                                "library_class": "legal_memo"})  # fmt: skip
-    result["_files"]["Cover.docx"] = _variant("Plum Way")
-    assert _sitting(tmp_path / "b", both, result) == "delivered"
-    assert both.record is not None and both.record["covers"] == ["AAMkE"]
+    assert _sitting(tmp_path, seat, result) == "could_not:manifest_refused"
+    assert not {"file", "handover_deliver"} & set(seat.ops)
+
+
+def test_a_whole_rewrite_of_an_earlier_document_called_new_is_blocked_by_the_reader_shown_the_before(
+    tmp_path,
+) -> None:
+    """#4658 re-plan, N2: code cannot tell from a label whether new bytes rewrite an earlier document; the second
+    reader can, shown the BEFORE (the thread's earlier deliveries), the request and every entry. Its
+    not_what_was_asked gets one re-ask, then nothing is filed and nothing sent. The firm's earlier document is
+    never overwritten either way: a new file is filed beside it."""
+    before = _variant("Spruce Hill")
+    seat = FakeSeat(files={"fi-0": ("Brief.docx", before)},
+                    before=[{"file_id": "fi-0", "name": "Brief.docx", "role": "draft", "sha256": _sha(before)}],
+                    document_class="legal_memo", email="Please tighten the brief.")  # fmt: skip
+    result = _manifest({"need": "tighten the brief", "is": "new", "path": "Brief Tightened.docx",
+                        "library_class": "legal_memo"}, files={"Brief Tightened.docx": _variant("Rewritten")})  # fmt: skip
+    rewrite = {"findings": [{"code": "not_what_was_asked", "file": "made/Brief Tightened.docx",
+                             "say": "rewrites Brief.docx beyond tightening"}]}  # fmt: skip
+    READ_BRIEFS.clear()
+    assert _sitting(tmp_path, seat, result, rewrite) == "could_not:check_blocked"
+    assert not {"file", "file_version", "handover_deliver"} & set(seat.ops)
+    assert seat.files["fi-0"] == ("Brief.docx", before)
+    brief = READ_BRIEFS[0]
+    assert "Please tighten the brief." in brief and "delivered/ is the BEFORE" in brief
+    assert '"document": "Brief.docx", "delivered_before_this_request": true' in brief
