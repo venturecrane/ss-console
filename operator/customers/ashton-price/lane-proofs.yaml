@@ -214,6 +214,14 @@ revoked:
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
     taken_by: workrunner
+  - key: document-drafter.amended_discovery_response
+    why: >-
+      Closed 2026-12-14: the seat's drafting child that ran this kind is gone (#4576), so a proven key would admit the job to a route that no longer exists and it would fail unseen. The workspace pack has no kind for it yet, so a request waits held and the hourly triage flags it for hand work (CLOSED_BEFORE_CLAIMED in operator/ops-machine/finisher/tests/test_workrunner_kinds_built.py).
+    taken_by: workrunner
+  - key: document-drafter.discovery_response_exhibits
+    why: >-
+      Closed 2026-12-14: the seat's drafting child that ran this kind is gone (#4576), so a proven key would admit the job to a route that no longer exists and it would fail unseen. The workspace pack has no kind for it yet, so a request waits held and the hourly triage flags it for hand work (CLOSED_BEFORE_CLAIMED in operator/ops-machine/finisher/tests/test_workrunner_kinds_built.py).
+    taken_by: workrunner
   - key: document-drafter.revise_mediation_brief
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
