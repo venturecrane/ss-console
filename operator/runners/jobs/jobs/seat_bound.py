@@ -77,6 +77,7 @@ def actor() -> str:
     raw = f"workspace:workrunner@{socket.gethostname().split('.')[0] or 'unknown'}"
     return re.sub(r"[^A-Za-z0-9@._:+-]", "", raw)[:120]
 
+
 #: The environment variable that carries a workspace call's mark into a child process (one the caller starts,
 #: such as the litigation lane's jobs runner), and the mark a client workspace's calls carry.
 CALL_ENV = "SMD_SEAT_CALL_MARK"
