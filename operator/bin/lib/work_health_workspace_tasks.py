@@ -17,13 +17,6 @@ for days unseen. Now every task is an item here once it has waited too long:
 Each is a stable key per task, so it is NEW once and "still open" after, until
 the task is taken or answered.
 
-A STAGED HAND-OVER (``workspaces.json`` ``handover.file`` staged,
-``workrunner_adapters/handover_staged.py``): the whole request done, nothing
-filed and no reply sent, waiting on the hand process to check and file it. One
-not finished within :data:`STAGED_AFTER` of being staged is an item of its own
-(``~/workrunner/<row id>/staged/staged.json`` and no ``delivered.json``), so a
-staged result never sits; it stands in for the row's own pending task.
-
 READING. One listing over ``fly ssh``, only on a Machine that is already
 running (never woken), as the disk check reads (``work_health_workspace_disk``):
 file names and times only, never a task's words. A stopped Machine's last
@@ -51,27 +44,13 @@ KIND = "hand_work_waiting"
 RANK = 23
 PENDING_AFTER = timedelta(hours=2)
 TAKEN_AFTER = timedelta(hours=8)
-KIND_STAGED = "handover_staged_waiting"
-STAGED_AFTER = timedelta(hours=1)
 #: One line per task file: ``TASK <mtime epoch> <out|-> <file name>``. Names and times only.
 LIST = (
     'cd "$HOME" && for f in inbox/pending-*.md inbox/task-*.md; do [ -e "$f" ] || continue; '
-    'b=$(basename "$f"); o=-; [ -e "outbox/$b" ] && o=out; echo "TASK $(stat -c %Y "$f") $o $b"; done; '
-    'for s in workrunner/*/staged/staged.json; do [ -e "$s" ] || continue; d=${s%/staged/staged.json}; '
-    '[ -e "$d/delivered.json" ] || echo "STAGED $(stat -c %Y "$s") $(basename "$d")"; done; echo LISTED'
+    'b=$(basename "$f"); o=-; [ -e "outbox/$b" ] && o=out; echo "TASK $(stat -c %Y "$f") $o $b"; done; echo LISTED'
 )
 _LINE = re.compile(r"^TASK ([0-9]{1,12}) (out|-) ((?:pending|task)-[0-9A-Za-z_.-]{1,120}\.md)$")
 _TAKEN = re.compile(r"^task-([0-9]{8}T[0-9]{6})-")
-_STAGED = re.compile(r"^STAGED ([0-9]{1,12}) ([0-9A-HJKMNP-TV-Z]{26})$")
-
-
-def parse_staged(text: str) -> list[dict[str, Any]]:
-    """[{row, mtime}]: each staged hand-over not delivered, from a finished listing (else [])."""
-    lines = text.strip().splitlines()
-    if not lines or lines[-1].strip() != "LISTED":
-        return []
-    found = (_STAGED.match(line.strip()) for line in lines[:-1])
-    return [{"row": m.group(2), "mtime": int(m.group(1))} for m in found if m]
 
 
 def parse(text: str) -> Optional[list[dict[str, Any]]]:
@@ -104,7 +83,7 @@ def read_one(ws: dict[str, str], now: datetime, run: disk.Runner = disk._run) ->
     tasks = parse(out) if rc == 0 else None
     if tasks is None:
         return None, f"the hand-work tasks on {ws['app']} could not be listed"
-    return {"tasks": tasks, "staged": parse_staged(out), "read_at": now.isoformat()}, ""
+    return {"tasks": tasks, "read_at": now.isoformat()}, ""
 
 
 def _taken_at(name: str, mtime: int) -> datetime:
@@ -118,12 +97,11 @@ def _taken_at(name: str, mtime: int) -> datetime:
 
 
 def task_items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh.Item]:
-    """The items for one listing: each task waiting past its bound, and each staged hand-over past its own."""
-    out = staged_items(ws, reading, now)
-    staged = {str(s.get("row")) for s in reading.get("staged") or []}
+    """The items for one listing: each task waiting past its bound."""
+    out = []
     for task in reading.get("tasks") or []:
         name = str(task.get("name") or "")
-        if task.get("answered") or any(name.endswith(f"-{row}.md") for row in staged):
+        if task.get("answered"):
             continue
         pending = name.startswith("pending-")
         since = _taken_at(name, int(task.get("mtime") or 0))
@@ -151,30 +129,6 @@ def task_items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> li
             )
         waiting = wh.item(ws["seat"], KIND, f"{ws['app']}:{name}", since, what, todo)
         waiting.rank = RANK  # beside a held job: work nobody is doing
-        out.append(waiting)
-    return out
-
-
-def staged_items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh.Item]:
-    """A staged hand-over not filed within :data:`STAGED_AFTER`: the hand process has not checked it."""
-    out = []
-    for staged in reading.get("staged") or []:
-        row = str(staged.get("row") or "")
-        since = datetime.fromtimestamp(int(staged.get("mtime") or 0), tz=timezone.utc)
-        waited = now - since
-        if not row or waited < STAGED_AFTER:
-            continue
-        minutes = int(waited.total_seconds() // 60)
-        what = (
-            f"MISS: a hand-over on the ops workspace {ws['app']} was done in full and staged {minutes} minutes ago "
-            f"(row {row}), and nothing is filed and no reply is sent until the hand process checks it."
-        )
-        todo = (
-            f"Open a session on that workspace (ops {ws['slug']}); it takes the row's waiting task, which names "
-            f"~/workrunner/{row}/staged/staged.json and the one finish command to run once the check passes."
-        )
-        waiting = wh.item(ws["seat"], KIND_STAGED, f"{ws['app']}:staged:{row}", since, what, todo)
-        waiting.rank = RANK
         out.append(waiting)
     return out
 
@@ -218,17 +172,4 @@ def default_cache() -> Path:
     return Path(os.environ.get("OPS_WORKSPACE_TASKS_CACHE") or Path.home() / "state" / "workspace-tasks.json")
 
 
-__all__ = [
-    "KIND",
-    "KIND_STAGED",
-    "PENDING_AFTER",
-    "STAGED_AFTER",
-    "TAKEN_AFTER",
-    "check",
-    "items",
-    "parse",
-    "parse_staged",
-    "read_one",
-    "staged_items",
-    "task_items",
-]
+__all__ = ["KIND", "PENDING_AFTER", "TAKEN_AFTER", "check", "items", "parse", "read_one", "task_items"]

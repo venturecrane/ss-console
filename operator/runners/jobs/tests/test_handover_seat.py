@@ -41,6 +41,28 @@ def test_a_refused_delivery_sends_nothing(tmp_path) -> None:
     assert [c["action"] for c in calls] == ["handover_deliver"]
 
 
+def test_a_delivery_of_a_row_already_delivered_asks_for_its_reply_again(tmp_path) -> None:
+    """A staged hand-over's finish run again after its reply did not go (workrunner_adapters/handover_finish.py):
+    the row is closed, and the same delivery still asks the broker for the row's one reply, sent once per row."""
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
+    request, calls = _broker(
+        {
+            "handover_deliver": {"ok": True, "delivered": False, "code": "already_delivered"},
+            "job_note_send": {"ok": True, "outcome": "sent"},
+        }
+    )
+    out = handover_seat.run(["deliver", str(path)], request)
+    assert out == {"ok": True, "delivered": False, "already": True, "reply": "sent"}
+    assert [c["action"] for c in calls] == ["handover_deliver", "job_note_send"]
+
+
+def test_staging_a_row_is_one_verb(tmp_path) -> None:
+    request, calls = _broker({})
+    handover_seat.run(["stage", OWED], request)
+    assert calls == [{"action": "handover_stage", "owed_id": OWED}]
+
+
 def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
     request, calls = _broker({})
     handover_seat.run(["row", OWED], request)

@@ -240,7 +240,7 @@ def run_job(
     make_worker: Callable[[], Worker],
     pack: str,
     cap_usd: float,
-    file_mode: str = "live",
+    file_mode: str = "staged",
 ) -> str:
     home = home_root / owed_id
     home.mkdir(parents=True, exist_ok=True)
@@ -281,7 +281,7 @@ def run_job(
     end = run_runner(home, row, doorway, make_worker(), pack, cap_usd)
     if end == "finished":
         if isinstance(seat, handover_staged.StagedSeat):
-            return handover_staged.stage(seat, home, owed_id, str(row["matter_id"]), deliver)
+            return handover_staged.stage(seat, home, owed_id, str(row["matter_id"]), deliver, could_not)
         return deliver(seat, home, owed_id)
     # The runner's own cost question (core/spend.py on_limit) is never asked of the firm here: the cap ends it.
     code = "cost_limit" if end == "needs_firm:cost_limit" else end.removeprefix("help_")

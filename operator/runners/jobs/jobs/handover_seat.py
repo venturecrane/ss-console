@@ -4,6 +4,7 @@
     python -m jobs.handover_seat mail <owed id>
     python -m jobs.handover_seat deliver <request.json>
     python -m jobs.handover_seat end <owed id> <could-not code>
+    python -m jobs.handover_seat stage <owed id>
     python -m jobs.handover_seat stop-open <request.json>
     python -m jobs.handover_seat answers <request email's Message-ID> <ISO time asked>
     python -m jobs.handover_seat answer-file <Graph message id> <attachment id>
@@ -21,6 +22,7 @@ layout). Each subcommand is one broker verb of
   (``job_note_send``, kind ``handover_job``): no model, no gateway turn, once per hand-over. A row
   already delivered still asks for its reply, which answers ``already_sent`` when it went;
 * ``end``: the row ended could-not with one code of the closed list, back to SMD, paged (``handover_end``);
+* ``stage``: the row staged for SMD's check, its deadline moved to the staged one (``handover_stage``);
 * ``stop-open``: row g, ``{"job_id", "kind", "stop_code", "request_ref", "matter_number", "handover"}``
   (``handover_stop_open``).
 * ``answers``: every message received in a job's request thread after its one fixed question was asked,
@@ -68,6 +70,8 @@ def run(argv: list[str], request: Callable[[dict[str, Any]], dict[str, Any]]) ->
     """One subcommand against the broker's ``request``; the answer printed."""
     if len(argv) == 2 and argv[0] == "row":
         return request({"action": "handover_row", "owed_id": argv[1]})
+    if len(argv) == 2 and argv[0] == "stage":
+        return request({"action": "handover_stage", "owed_id": argv[1]})
     if len(argv) == 2 and argv[0] == "mail":
         return request({"action": "handover_mail", "owed_id": argv[1]})
     if len(argv) == 3 and argv[0] == "answers":
