@@ -31,8 +31,8 @@ from packs.law_ca.documents.revise import changes
 #: The Word parts read, in this order, and the name each finding gives its part.
 PARTS = (("word/document.xml", "body"), ("word/header", "header"), ("word/footer", "footer"),
          ("word/footnotes.xml", "footnote"), ("word/endnotes.xml", "endnote"))  # fmt: skip
-#: Where the firm's clock is read: its IANA timezone (the seat's HERMES_TIMEZONE, customer.yaml business_hours).
-TIMEZONE_ENV = ("OPS_FIRM_TIMEZONE", "HERMES_TIMEZONE")
+#: The firm's IANA timezone when prepared/index.json gives none (customer.yaml business_hours.timezone).
+TIMEZONE_ENV = ("OPS_FIRM_TIMEZONE",)
 _MONTHS = [
     str(m) for m in "January February March April May June July August September October November December".split()
 ]
