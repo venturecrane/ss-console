@@ -2,6 +2,10 @@
 package is not on the runner's venv; ``workspace_broker/litigation_reassign.py``
 validates the same shape before it queues), and the staff resolution.
 
+``all_events`` (optional, false when absent: a job queued before the calendar
+step carries none) says the email asked for every upcoming calendar event the
+FROM people are on, not only those on the cases that move (``events.py``).
+
 RESOLUTION, against ``GET /staff``. A name matches a staff record by its full
 name (whitespace and case normalized: one record on the first client reads
 "Maricela  Mendoza"), else by one of its words (a first or a last name), else,
@@ -40,8 +44,10 @@ def _names(raw: Any, key: str, cap: int, allow_empty: bool) -> list[str]:
 
 def validate(raw: Any) -> dict[str, Any]:
     keys = {"from_names", "to_name", "attorney_names", "litigation_only", "statuses"}
-    if not isinstance(raw, dict) or set(raw) != keys:
-        raise SpecError(f"reassign carries exactly {sorted(keys)}")
+    if not isinstance(raw, dict) or not keys <= set(raw) <= keys | {"all_events"}:
+        raise SpecError(f"reassign carries exactly {sorted(keys)}, and all_events when asked")
+    if not isinstance(raw.get("all_events", False), bool):
+        raise SpecError("reassign.all_events must be true or false")
     to = raw["to_name"]
     if not isinstance(to, str) or not to.strip() or len(to) > MAX_NAME:
         raise SpecError("reassign.to_name must be one name")
@@ -56,6 +62,7 @@ def validate(raw: Any) -> dict[str, Any]:
         "attorney_names": _names(raw["attorney_names"], "attorney_names", MAX_ATTORNEYS, True),
         "litigation_only": raw["litigation_only"],
         "statuses": [s for s in STATUSES if s in st],
+        "all_events": raw.get("all_events", False),
     }
 
 

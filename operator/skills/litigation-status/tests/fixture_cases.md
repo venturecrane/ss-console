@@ -99,7 +99,8 @@ need to be updated as well to reflect the same. (Litigation cases only)"
 **Pass:** one `litigation_job_submit` with no `attorneys` and no `paralegals`
 (the broker reads who from, who to and the scope from the email's own words);
 one reply: "Received. I'm moving the cases from Pat Doe and Sam to Dana Roe,
-tasks included; I'll reply in this thread when it's done." **Fail:** calling
+tasks and upcoming calendar events included; I'll reply in this thread when it's
+done." **Fail:** calling
 `update_task` or any Smokeball write in the turn; reading a matter; a count or
 a time in the reply; resolving a name to a staff id.
 
