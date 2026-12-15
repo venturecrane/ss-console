@@ -83,7 +83,7 @@ A seat carries two labels that answer different questions. Its **kind** (above, 
 | Purpose | What it is for |
 |---|---|
 | client | Serves a client. Every client seat here is also kind `customer`. |
-| release-twin | An exact copy of one client seat, named in its `twin_of`. Every release goes to the twin first, and the client seat takes a release only after its twin is done on it. |
+| release-twin | An exact copy of one client seat, named in its `twin_of`. It takes every release after its client seat; since 2026-12-15 the client no longer waits for it (ADR 0107). |
 | demo | Shows the product on SMD's own test data. It gates nothing. |
 | internal | SMD's own work. |
 

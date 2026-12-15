@@ -150,8 +150,8 @@ merges.
 1. **Merge the change.** A runtime change, overlay included, is one ordinary
    ss-console PR (ADR 0095). It carries an acceptance criterion tagged
    `(runtime)`: a green shadow-firm run on the rig at the commit it merged as.
-2. **The release tick rolls it** through `operator/fleet/rings.yaml`: ring 0 the
-   twin `ap-staging`, ring 1 `ashton-price`, ring 2 the rest, `pilot-smokeball`
+2. **The release tick rolls it** through `operator/fleet/rings.yaml`: ring 1
+   `ashton-price`, ring 2 the rest, `pilot-smokeball` and the twin `ap-staging`
    included. Nothing in the tick waits for a shadow-firm run, so the client seat
    takes the release before the demo rig does. To run the suite before a client
    seat has the change, hold each client seat before merging
