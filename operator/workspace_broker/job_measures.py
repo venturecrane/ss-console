@@ -230,14 +230,14 @@ def _lane_jobs(conn: sqlite3.Connection, lane: str, which: str) -> list[dict[str
 HANDOVER_LANE = "handover"
 _HANDOVER_ROWS = "SELECT owed_id, lane, cents, at FROM handover_spend WHERE substr(at, 1, 7) = ? ORDER BY at"
 _HANDOVER_BETWEEN = "SELECT COALESCE(SUM(cents), 0) FROM handover_spend WHERE lane = ? AND at >= ? AND at < ?"
-#: Each metered lane's dated spend, one literal statement per lane (its ledger's ``SPEND`` table, held to it by
+#: Each metered lane's dated spend, one literal statement per spend table (its ledger's ``SPEND`` table, held to it by
 #: ``tests/test_handover_return.py``): the cents written in ``[start, end)``, without one job's.
 LANE_SPEND_SQL: dict[str, str] = {
-    "drafting": "SELECT COALESCE(SUM(cents), 0) FROM drafting_spend WHERE at >= ? AND at < ? AND job_id != ?",
-    "demand": "SELECT COALESCE(SUM(cents), 0) FROM demand_spend WHERE at >= ? AND at < ? AND job_id != ?",
-    "litigation": "SELECT COALESCE(SUM(cents), 0) FROM litigation_spend WHERE at >= ? AND at < ? AND job_id != ?",
-    "negotiation": "SELECT COALESCE(SUM(cents), 0) FROM negotiation_spend WHERE at >= ? AND at < ? AND job_id != ?",
-    "records": "SELECT COALESCE(SUM(cents), 0) FROM records_spend WHERE at >= ? AND at < ? AND job_id != ?",
+    "drafting_spend": "SELECT COALESCE(SUM(cents), 0) FROM drafting_spend WHERE at >= ? AND at < ? AND job_id != ?",
+    "demand_spend": "SELECT COALESCE(SUM(cents), 0) FROM demand_spend WHERE at >= ? AND at < ? AND job_id != ?",
+    "litigation_spend": "SELECT COALESCE(SUM(cents), 0) FROM litigation_spend WHERE at >= ? AND at < ? AND job_id != ?",
+    "negotiation_spend": "SELECT COALESCE(SUM(cents), 0) FROM negotiation_spend WHERE at >= ? AND at < ? AND job_id != ?",
+    "records_spend": "SELECT COALESCE(SUM(cents), 0) FROM records_spend WHERE at >= ? AND at < ? AND job_id != ?",
 }
 
 
@@ -275,7 +275,7 @@ def month_spend(conn: sqlite3.Connection, lane: str, start: str, end: str, exclu
     (without ``exclude``'s) and what the hand-overs of its jobs spent in the same window. Every lane's monthly
     budget check reads it (``lane_ledger.SpendMeter.spend_between``), and so does the hand-over's own budget
     (``handover_facts.limits``). A lane with no dated spend table counts its hand-overs alone."""
-    statement = LANE_SPEND_SQL.get(lane)
+    statement = LANE_SPEND_SQL.get(f"{lane}_spend")  # a key into the fixed mapping, never into SQL
     own = 0
     if statement is not None:
         try:

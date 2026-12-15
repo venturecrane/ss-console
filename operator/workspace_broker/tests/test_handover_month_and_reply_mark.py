@@ -77,9 +77,11 @@ def test_every_lanes_monthly_budget_counts_its_hand_overs_spend(tmp_path, ledger
 
 
 def test_the_one_readers_spend_tables_are_the_ledgers_own() -> None:
-    assert {c.JOBS.removesuffix("_jobs") for c in METERED} == set(job_measures.LANE_SPEND_SQL)
+    assert {c.SPEND for c in METERED} == set(job_measures.LANE_SPEND_SQL)
     for c in METERED:
-        assert f" FROM {c.SPEND} " in job_measures.LANE_SPEND_SQL[c.JOBS.removesuffix("_jobs")]
+        # The reader finds a lane's statement by its jobs table's lane: ``<lane>_spend``.
+        assert c.SPEND == f"{c.JOBS.removesuffix('_jobs')}_spend"
+        assert f" FROM {c.SPEND} " in job_measures.LANE_SPEND_SQL[c.SPEND]
         assert c.SPEND in SPEND_ROW
     assert all(issubclass(c, SpendMeter) for c in METERED)
 
