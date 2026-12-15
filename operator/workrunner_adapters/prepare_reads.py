@@ -22,6 +22,10 @@ from packs.law_ca.documents.prepared import page_block, split_pages
 from workrunner_adapters import chron_records as CR
 from workrunner_adapters import order_pages, seat_order
 
+#: The paid route (the job runner's prepare and the worker's page read, on the row's own cap):
+#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
+#: (paid_guard.py, tests/test_paid_guard.py).
+PAID_ROUTE = True
 PREPARED, INDEX, RECORD, TEXT, SUMMARY, WORD, READY = "prepared", "index.json", "record.json", "text", "summary", "word", "READY"  # fmt: skip
 MATTERS, RECORDS, OWN, WORK = ".matter", "records", "own", "work"
 RUNS, CACHE, PAGE_STORE, ALLOWANCE = "worker-runs", "prepared-cache", "page-store", "read_allowance_usd"
