@@ -443,6 +443,26 @@ def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[t
     ]
 
 
+#: The seat's taker for an owed row given the hand-work path (``workspace_broker/owed_owner.py``): a person runs the
+#: hand process on the workspace from one inbox task, never the automatic hand-over.
+HAND_WORK_TAKER = "hand_work"
+_CODE = re.compile(r"[^a-z0-9_]")
+
+
+def hand_work(owed: Iterable[dict[str, Any]]) -> list[tuple[str, str]]:
+    """(row id, code) for each open owed row the seat gave the hand-work path, oldest first: the tick leaves one
+    inbox task for each (``ops-workrunner-run --hand-work``). The code is the row's kind and stop, as codes."""
+    rows = sorted(
+        (r for r in owed if isinstance(r, dict) and r.get("taker") == HAND_WORK_TAKER),
+        key=lambda r: (str(r.get("created_at") or ""), str(r.get("id"))),
+    )
+    return [
+        (str(r["id"]), "owed_no_owner:" + _CODE.sub("_", str(r.get("refusal_code") or r.get("kind") or "x"))[:80])
+        for r in rows
+        if ULID.match(str(r.get("id") or ""))
+    ]
+
+
 def _seam_owed(slug: str) -> list[dict[str, Any]]:
     page = _seam_client(slug).read_page("smd_owed")
     if not isinstance(page, dict) or page.get("unavailable"):
@@ -530,7 +550,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         found = queued(rows, waiting, now)
         found += [c for lane in WAITING_LANES for c in lane_waiting(rows, waiting, now, lane)]
         reasons = handover_reasons((workspaces.get("workspaces") or {}).get(name) or {})
-        if reasons:
+        owed: list[dict[str, Any]] = []
+        if reasons:  # a workspace that takes hand-overs takes the owed rows' hand work too
             try:
                 if a.rows_dir:
                     owed = json.loads((Path(a.rows_dir) / f"{slug}.owed.json").read_text(encoding="utf-8"))
@@ -538,10 +559,11 @@ def main(argv: Optional[list[str]] = None) -> int:
                     owed = _seam_owed(slug)
             except Exception as exc:  # noqa: BLE001 - an unread seat is a line, never "nothing to do"
                 print(f"UNREAD\t{name}\t{type(exc).__name__}")
-                owed = []
             found += handovers(owed, reasons)
         for job_id, kind, reason in found:
             print(f"CAND\t{name}\t{app}\t{job_id}\t{kind}\t{reason}")
+        for row_id, code in hand_work(owed):
+            print(f"HANDWORK\t{name}\t{app}\t{row_id}\t{code}")
     return 0
 
 
