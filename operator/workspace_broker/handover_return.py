@@ -44,7 +44,7 @@ from .handover_facts import envelope as _envelope
 from .handover_facts import limits, original, record_spend, settled
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
-from .thread_deliveries import ThreadUnreadable, thread_deliveries
+from .thread_deliveries import thread_deliveries
 
 logger = logging.getLogger(__name__)
 
@@ -164,7 +164,7 @@ def read_row(
     facts = original(db_path, env)
     matter_id = _matter_id(db_path, env)
     try:
-        delivered = thread_deliveries(
+        history = thread_deliveries(
             db_path,
             owed_id=str(row["id"]),
             env=env,
@@ -172,8 +172,8 @@ def read_row(
             matter_id=matter_id,
             thread_of=thread_of,
         )
-    except (ThreadUnreadable, sqlite3.Error, ValueError) as exc:
-        raise Refused("thread_unreadable", "the thread's deliveries could not be read") from exc
+    except (sqlite3.Error, ValueError):  # advisory: what could not be read is said so, never a stop
+        history = {"files": [], "complete": False}
     return {
         "id": row["id"],
         "kind": row["kind"],
@@ -192,7 +192,8 @@ def read_row(
         # Everything this thread delivered before this request, from every delivery record, lane and hand-over
         # alike (thread_deliveries.py); what the job it took over filed for it is in ``original``. The workspace
         # reads both back by id (workrunner_adapters/on_matter.py).
-        "delivered": delivered,
+        "delivered": history["files"],
+        "thread_history_complete": history["complete"],
         "original": facts,
         "limits": limits(db_path, env, facts, customer_path=customer_path),
     }

@@ -403,12 +403,11 @@ def sweep(db_path: str, append: Callable[[dict[str, Any]], Any] | None, now: dat
     from . import owed_owner, smd_owed
 
     try:
-        # Nothing sits and nothing is dropped: a row answered since it opened is closed, and every row with no
-        # owner past the unclaimed clock gets one (owed_owner.py). Never stops the clock.
-        owed_owner.close_answered(db_path, now)
-        owed_owner.adopt(db_path, append, now)
+        # Nothing sits unseen: a row with no owner past the unclaimed clock pages SMD once (owed_owner.py). Notice
+        # only: code changes nothing about the row. Never stops the clock.
+        owed_owner.notice(db_path, append, now)
     except sqlite3.Error:
-        logger.exception("handover: the owed rows' owners could not be settled")
+        logger.exception("handover: the owed rows with no owner could not be noticed")
     due = _stamp(now or datetime.now(timezone.utc))
     rows = smd_owed.open_items(db_path)["owed"]
     late = [

@@ -95,8 +95,6 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, delivered: dict[s
     }
     if delivered is not None:
         folders["delivered"] = inputs / "delivered"
-    if (inputs / on_matter.BEFORE_DIR).is_dir():
-        folders["before"] = inputs / on_matter.BEFORE_DIR  # earlier bytes of documents changed since delivery
     if (inputs / ".ready").exists():
         return {"folders": folders, "ok": True, "delivered": delivered}
     for key in ("request", "matter_files", "firm_base", "examples"):
@@ -308,7 +306,7 @@ def run_job(
             # and nothing is read back or looked for; the row goes back to SMD, paged, to record it.
             return could_not(seat, home, owed_id, "already_answered", "the job it took over filed and replied")
         rows, delivered = on_matter.lay_out(
-            seat, str(row["matter_id"]), list(row.get("delivered") or []), mine, home / "inputs", home_root
+            seat, str(row["matter_id"]), list(row.get("delivered") or []), mine, home / "inputs"
         )
     except on_matter.Unknown as exc:
         # A document for this request that cannot be read back: nothing is spent, nothing filed beside it.

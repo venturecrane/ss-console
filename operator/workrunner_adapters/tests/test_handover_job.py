@@ -331,12 +331,9 @@ PRIOR = "01HPRIORDELIVERY0000000000"
 
 
 def _earlier(tmp: Path, fid: str, name: str, data: bytes) -> dict[str, Any]:
-    """A document the thread delivered before the request (as thread_deliveries states it), its delivered bytes
-    kept in the earlier delivery's own job home on this workspace, where the BEFORE is looked for by its sha."""
-    home = tmp / "workrunner" / PRIOR / "inputs" / "delivered"
-    home.mkdir(parents=True, exist_ok=True)
-    (home / name).write_bytes(data)
-    return {"file_id": fid, "name": name, "role": "draft", "sha256": _sha(data), "delivery": PRIOR}
+    """A document the thread delivered before the request, as thread_deliveries states it (invented values)."""
+    return {"file_id": fid, "name": name, "role": "draft", "sha256": _sha(data), "delivery": PRIOR,
+            "at": "2031-03-04T10:00:00.000Z"}  # fmt: skip
 
 
 def _receipt(fid: str, name: str, data: bytes, role: str = "draft") -> dict[str, Any]:
@@ -478,8 +475,9 @@ def test_a_new_document_with_the_bytes_of_one_on_the_matter_is_not_filed_and_is_
 
 def test_a_revisions_own_version_is_seen_by_its_id_and_sha(tmp_path) -> None:
     """Finding 3 (the variation the reproduction was not built from): the stopped revision filed a new version
-    of a document delivered before the request. The hand-over sees that document as filed for THIS request at
-    its new bytes, so a manifest naming it already filed files nothing and the one reply names it."""
+    of a document delivered before the request. The hand-over sees that document at its new bytes, shown as
+    changed since its delivery (never judged), so a manifest naming it already filed files nothing and the one
+    reply names it."""
     before, revised = _variant("Spruce Hill"), _variant("Willow Bend")
     _own_filings(tmp_path, {"k1": _receipt("fi-0", "Brief.docx", revised)})
     seat = FakeSeat(original=_stopped(), files={"fi-0": ("Brief.docx", revised)},
@@ -487,16 +485,13 @@ def test_a_revisions_own_version_is_seen_by_its_id_and_sha(tmp_path) -> None:
                     document_class="legal_memo", email="Please tighten the brief.")  # fmt: skip
     result = _manifest({"need": "tighten the brief", "is": "already_filed", "id": "fi-0"})
     assert _sitting(tmp_path, seat, result) == "delivered"
-    # Its BEFORE, the bytes the firm was given, is laid out for the reader, found by its sha.
-    assert (tmp_path / "workrunner" / OWED / "inputs" / "before" / "Brief.docx").read_bytes() == before
     facts = json.loads((tmp_path / "workrunner" / OWED / "inputs" / "request" / "on_matter.json").read_text())
     assert facts == [{"id": "fi-0", "name": "Brief.docx", "role": "draft", "bytes": len(revised),
-                      "sha256_now": _sha(revised), "from": "this_request", "delivered_before": True,
-                      "sha256_before": _sha(before)}]  # fmt: skip
+                      "sha256_now": _sha(revised), "from": "before_request", "delivered_before": True,
+                      "changed_since_delivered": True, "sha256_delivered": _sha(before)}]  # fmt: skip
     assert seat.filed == [] and [f["file_id"] for f in seat.record["files"]] == ["fi-0"]
     # The same job, had it replied, answered the request: nothing is redone or sent.
     _own_filings(tmp_path / "b", {"k1": _receipt("fi-0", "Brief.docx", revised)})
-    _earlier(tmp_path / "b", "fi-0", "Brief.docx", before)
     again = FakeSeat(original=_stopped(replied=True), files={"fi-0": ("Brief.docx", revised)},
                      before=seat.before, document_class="legal_memo")  # fmt: skip
     assert _sitting(tmp_path / "b", again, result) == "could_not:already_answered"
@@ -554,7 +549,7 @@ def test_a_new_version_cut_short_is_read_back_by_its_file_id(tmp_path) -> None:
     handover_job.run_job(OWED, home_root=tmp_path / "workrunner", seat=seat, make_worker=lambda: StandinWorker(
         _agent(ANSWER)), pack="law_ca", cap_usd=20.0)  # fmt: skip
     facts = json.loads((tmp_path / "workrunner" / OWED / "inputs" / "request" / "on_matter.json").read_text())
-    assert [(r["id"], r["from"]) for r in facts] == [("fi-0", "this_request")]
+    assert [(r["id"], r["from"], r.get("changed_since_delivered")) for r in facts] == [("fi-0", "before_request", True)]
 
 
 def _two_new(tmp: Path) -> FakeSeat:
@@ -730,7 +725,7 @@ def test_a_whole_rewrite_of_an_earlier_document_called_new_is_blocked_by_the_rea
     assert not {"file", "file_version", "handover_deliver"} & set(seat.ops)
     assert seat.files["fi-0"] == ("Brief.docx", before)
     brief = READ_BRIEFS[0]
-    assert "Please tighten the brief." in brief and "that is its BEFORE" in brief
+    assert "Please tighten the brief." in brief and "delivered/ is the BEFORE" in brief
     assert '"document": "Brief.docx", "delivered_before_this_request": true' in brief
 
 
@@ -758,19 +753,27 @@ def test_a_request_with_no_words_of_its_own_is_unreadable_never_its_quoted_histo
 
 
 @pytest.mark.parametrize("record", ["unproven receipt", "lane record with no sha"])
-def test_a_delivered_document_changed_since_with_no_before_at_hand_ends_before_any_spend(tmp_path, record) -> None:
-    """pF of the round 3 review: an earlier delivery changed since (the stopped job rewrote it), whatever the job's
-    own record says, is this request's; its BEFORE is looked for by sha in the earlier delivery's home, and not
-    found there the row ends could-not, paged, before anything is laid out or spent."""
+def test_a_delivered_document_changed_since_is_shown_to_the_reader_never_a_stop(tmp_path, record) -> None:
+    """pF and S5 of the review: a document delivered earlier whose bytes changed since (a stopped job's rewrite or
+    the firm's own edit), whatever any record says, stays a document delivered before this request and is SHOWN as
+    changed since delivered, to the reader and on the list: never this request's, never a stop or a refusal.
+    FALSIFIER: judge it this request's and an honest list that leaves it out is refused."""
     before, rewritten = _variant("Spruce Hill"), _variant("Wholly Rewritten")
     if record == "unproven receipt":
         _own_filings(tmp_path, {"k1": {**_receipt("fi-0", "Brief.docx", rewritten), "sha256": "unproven"}})
         original = _stopped()
     else:
         original = {**_stopped(), "files": [{"file_id": "fi-0", "name": "Brief.docx", "role": "draft"}]}
-    earlier = {"file_id": "fi-0", "name": "Brief.docx", "role": "draft", "sha256": _sha(before), "delivery": PRIOR}
-    seat = FakeSeat(original=original, files={"fi-0": ("Brief.docx", rewritten)}, before=[earlier],
-                    document_class="legal_memo", email="Please tighten the brief.")  # fmt: skip
-    result = _manifest({"need": "tighten the brief", "is": "already_filed", "id": "fi-0"})
-    assert _sitting(tmp_path, seat, result) == "could_not:inputs_unreadable"
-    assert seat.ops == ["handover_row", "pull_files", "handover_end"]
+    seat = FakeSeat(original=original, files={"fi-0": ("Brief.docx", rewritten)},
+                    before=[_earlier(tmp_path, "fi-0", "Brief.docx", before)], document_class="legal_memo",
+                    email="Also please draft the notice of motion.")  # fmt: skip
+    result = _manifest({"need": "draft the notice of motion", "is": "new", "path": "Notice.docx",
+                        "library_class": "legal_memo"}, files={"Notice.docx": _variant("Oak Lane")})  # fmt: skip
+    READ_BRIEFS.clear()
+    assert _sitting(tmp_path, seat, result) == "delivered"
+    facts = json.loads((tmp_path / "workrunner" / OWED / "inputs" / "request" / "on_matter.json").read_text())
+    assert [(r["from"], r.get("changed_since_delivered")) for r in facts] == [("before_request", True)]
+    assert (
+        '"document": "Brief.docx", "delivered_before_this_request": true, "changed_since_delivered": true'
+        in (READ_BRIEFS[0])
+    )

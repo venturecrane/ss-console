@@ -4,7 +4,8 @@ The facts are ``request/on_matter.json``: one row per document tied to this requ
 just before the run (``workrunner_adapters/on_matter.py``): ``{id, name, role, bytes, sha256_now, from}``, ``from``
 ``before_request`` (the thread's proven deliveries) or ``this_request`` (filed for this very request by the job
 the hand-over took over), ``delivered_before`` on every document the thread delivered before this request, and
-``sha256_before`` where such a document was versioned for this request. Identity is (id, sha), never a name.
+``changed_since_delivered`` (shown, never judged) where its bytes now are not the ones delivered. Identity is (id,
+sha), never a name.
 
 The agent's manifest (``result.json`` ``documents``, result.py) is one entry for everything the request needs;
 the work step keeps each as a document (``{is, needs, id?, name?, sha256?, size?, revises?, proven?}``, ``proven``
@@ -64,8 +65,8 @@ def merged(docs: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _earlier(row: dict[str, Any]) -> bool:
-    """A document the thread delivered before this request (versioned for it or not)."""
-    return row.get("from") != THIS or bool(row.get("delivered_before")) or "sha256_before" in row
+    """A document the thread delivered before this request (changed since or not)."""
+    return row.get("from") != THIS or bool(row.get("delivered_before"))
 
 
 def refusals(docs: Sequence[dict[str, Any]], rows: Sequence[dict[str, Any]], request: str) -> list[str]:

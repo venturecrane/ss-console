@@ -28,7 +28,7 @@ from workrunner.api import CostLimitReached, Ctx, Done, NeedHelp, Outcome
 
 #: One agent run's time limit: a step holds the work, at most one re-ask and its check.
 RUN_TIMEOUT_S = 900
-READS = ("request", "matter_files", "delivered", "before", "firm_base", "examples", "rules")
+READS = ("request", "matter_files", "delivered", "firm_base", "examples", "rules")
 
 WORK_BRIEF = """You are doing a request a law firm's colleague emailed. Do everything it asks.
 
@@ -71,10 +71,9 @@ from the file, for the right party and matter, by the firm's rules.
 What the work made is the document as it would be filed: judge its content against the request. Filing it,
 sending it, saving it and replying are done by code after your read: never judge them left undone.
 
-delivered/ is every document already on the matter for this thread, as the firm has it now (the list below says
-which was delivered before this request); before/ holds, under the same name, the bytes the firm was given of
-each one that has changed since its delivery: that is its BEFORE. A request to change an earlier document must
-change only what was asked, compared with its BEFORE. A made document that redoes an earlier one beyond what was asked (rewritten, reordered,
+delivered/ is the BEFORE: every document already on the matter for this thread, as the firm has it now (the list
+below says which was delivered before this request, and which has changed since it was delivered, by the firm or
+a job that stopped). A request to change an earlier document must change only what was asked. A made document that redoes an earlier one beyond what was asked (rewritten, reordered,
 dropped or added text the request did not ask for), whatever it is called, is not_what_was_asked, naming the
 earlier document in say.
 
@@ -88,8 +87,8 @@ not read. No findings: {"findings": []}.
 
 
 #: The name each read is laid out under in the run's inputs folder (the briefs name them).
-AS = {"request": "request", "matter_files": "matter", "delivered": "delivered", "before": "before",
-      "firm_base": "base", "examples": "examples", "rules": "rules.txt"}  # fmt: skip
+AS = {"request": "request", "matter_files": "matter", "delivered": "delivered", "firm_base": "base",
+      "examples": "examples", "rules": "rules.txt"}  # fmt: skip
 
 
 def _reads(ctx: Ctx) -> list[dict[str, Any]]:
@@ -292,11 +291,11 @@ def _verdict(ctx: Ctx, call_key: str, done: dict[str, Any]) -> second_read.Verdi
     brief += "delivered/); any part of the request not on this list, or not done by its document, is left_undone:\n"
     brief += json.dumps(shown) + "\n"
     before = [{"document": r.get("name"), "delivered_before_this_request": bool(r.get("delivered_before"))
-               or r.get("from") == manifest.BEFORE, "changed_for_this_request_since": "sha256_before" in r}
+               or r.get("from") == manifest.BEFORE, "changed_since_delivered": bool(r.get("changed_since_delivered"))}
               for r in _rows(ctx)]  # fmt: skip
     if before:
-        brief += "\nThe documents on the matter for this thread (in delivered/ as they are now; one changed since its "
-        brief += "delivery has its delivered bytes in before/):\n" + json.dumps(before) + "\n"
+        brief += "\nThe documents on the matter for this thread, in delivered/ as they are now:\n"
+        brief += json.dumps(before) + "\n"
     if done["answer"]:
         brief += "\nThe work answers a question too; its sentences, each with its quote, file and page:\n"
         brief += json.dumps(done["answer"]) + "\n"

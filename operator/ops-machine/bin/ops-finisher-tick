@@ -213,25 +213,6 @@ while IFS=$'\t' read -r tag ws app job kind reason; do
   echo "$(stamp) $ws $job $kind ($reason): ${out:-no answer from ops-finisher-claim}"
 done <<<"$cands"
 
-# An owed row the seat gave the hand-work path (an owed row with no owner, workspace_broker/owed_owner.py): one
-# inbox task on its workspace for the hand process, left once (ops-workrunner-run --hand-work keeps its own mark;
-# this tick keeps one too, so a row it already left is not woken for again).
-while IFS=$'\t' read -r tag ws app row code; do
-  [ "$tag" = HANDWORK ] || continue
-  if ! [[ "$row" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ && "$code" =~ ^[a-z0-9_.:,-]{1,200}$ && "$app" =~ ^ops-[a-z0-9-]+$ ]]; then
-    echo "$(stamp) $ws: refused a malformed hand-work line"; continue
-  fi
-  left="$HOME/state/handwork-$row"
-  [ ! -e "$left" ] || continue
-  if [ -z "$(woke_of "$ws")" ]; then
-    if wake "$ws" "$app"; then woke="$woke$ws=up "; else woke="$woke$ws=down "; fi
-  fi
-  [ "$(woke_of "$ws")" = up ] || continue
-  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-workrunner-run --hand-work $row $code" | grep '^HANDWORK ' | tail -1)
-  case "$out" in HANDWORK\ *\ left|HANDWORK\ *\ kept) : > "$left" ;; esac
-  echo "$(stamp) $ws $row hand work ($code): ${out:-no answer from ops-workrunner-run}"
-done <<<"$cands"
-
 # waiting_mail <ws> <app> <job> <kind> <what> <reason> <body file> <age in days>: the email for a job
 # waiting on SMD (ops-finisher-claim end ... waiting): ids, codes and counts only, and what clears it.
 # Sent when the wait begins and every 3 days while it lasts (ops-finisher-claim report), the subject then

@@ -175,9 +175,8 @@ _NOT_STARTED_TODO = (
 KIND_NO_OWNER = "owed_no_owner"
 _NO_OWNER = "MISS: owed with no owner {late} minutes after it was recorded, so nothing is working on it: "
 _NO_OWNER_TODO = (
-    "The seat's clock (handover_sweep) gives every owed row an owner; read the seat's broker log for this row's "
-    "id to see why it did not, then take it: answer it through the SMD note lane, or hand it to the workspace, "
-    "and close it in work-health-closed.yaml (job: {owed}) once answered."
+    "Nobody has this row (code names no owner for it; the seat paged SMD once). Take it: answer it through the SMD "
+    "note lane, or open it as a job, and close it in work-health-closed.yaml (job: {owed}) once answered."
 )
 _TODO = {
     "drafting_waiting": (
@@ -318,8 +317,8 @@ def _line(seat: str, owed_id: str, ts: datetime, md: dict, now: Optional[datetim
         miss.rank = RANK_NOT_STARTED  # beside a stuck job, ahead of the owed work it stands for
         return miss
     if not taker and "taker" in md and kind not in INTERNAL_KINDS | {"ops_request"} and late >= NOT_STARTED_AFTER:
-        # Owed with no owner past the unclaimed clock, whatever its kind or code (#4658 review): the seat's clock
-        # gives every such row one, so one still here is a MISS of its own, never a quiet owed line.
+        # Owed with no owner past the unclaimed clock, whatever its kind or code (#4658 review): a MISS of its own,
+        # never a quiet owed line (the seat pages SMD once for it, owed_owner.py).
         fill["late"] = int(late.total_seconds() // 60)
         miss = item(
             seat,
