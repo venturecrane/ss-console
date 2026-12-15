@@ -16,7 +16,9 @@
 #   DRIFT    the object's bytes are not the blob's bytes.
 #   REFUSED  HEAD's customer.yaml names what the seat's running image lacks
 #            (the image guard, scripts/lib/seat-spec.ts). It will not converge
-#            until the seat runs an image that carries it.
+#            until the seat runs an image that carries it. A seat stopped on
+#            purpose is named PAUSED instead: it runs no image, and bringing it
+#            back is a reprovision, which builds one that carries the config.
 #   SPEC     the signed seat spec is missing, does not verify against the
 #            committed key, or differs from what HEAD compiles (stale), or HEAD's
 #            spec is refused for a lane schema the seat's image does not run.
@@ -100,6 +102,14 @@ if [[ ${#paths[@]} -eq 0 ]]; then
   exit 1
 fi
 
+# One reader of `paused:`, the same one every other monitor uses.
+if ! paused_slugs=$(PYTHONPATH="${SCRIPT_DIR}/../operator" python3 -c '
+from bin.lib.seat_dirs import paused_slugs
+print("\n".join(paused_slugs("operator/customers")))'); then
+  echo "::error::could not read which seats are stopped on purpose"
+  exit 1
+fi
+
 hard_fail=0
 checked=0
 n_drift=0
@@ -120,6 +130,10 @@ check_spec() {
   seat_spec_compile "$slug" "$cfg" "$inputs" "${work_dir}/${slug}.out" >"${work_dir}/${slug}.compile" 2>&1 || rc=$?
   case "$rc" in
     1)
+      if grep -qx "$slug" <<<"$paused_slugs"; then
+        echo "${slug}: PAUSED (stopped on purpose); its stopped image lacks what HEAD's customer.yaml names. Reprovision it when it comes back."
+        return 0
+      fi
       n_refused=$((n_refused + 1))
       add_finding "  REFUSED  ${slug}: HEAD's customer.yaml names what the seat's running image lacks; the image guard refused:
 $(sed 's/^/             /' "${work_dir}/${slug}.compile")"

@@ -191,6 +191,18 @@ jobs:
               --body-file body.md
           fi
 
+      - name: Close the missing-slots issue once no slot is missing
+        if: github.event_name != 'pull_request' && steps.reconcile.outputs.status == '0' && !github.event.inputs.days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if grep -q '^HOLD' wakes.txt; then
+            echo "a seat could not be read, so nothing is closed"
+            exit 0
+          fi
+          bash scripts/close-cleared-alerts.sh "Cron slots with neither wake row (rolling)"
+
       - name: A held seat is always said out loud
         # Runs on EVERY outcome, including the clean one -- a per-seat hold does
         # not fail the run (one seat's network blip must not mute the control),

@@ -453,6 +453,32 @@ describe('ci-reconcile-r2-customer-configs: the image guard is reported, not act
     expect(writes(res.awsCalls)).toEqual([])
     expect(readObject(fx, 'vaults/seat-alpha/customer.yaml')).toBe(configBody('seat-alpha'))
   })
+
+  it('names a seat stopped on purpose as PAUSED, and still refuses a running one', () => {
+    const fx = makeFixture()
+    for (const slug of ['seat-alpha', 'seat-beta']) {
+      writeConfig(fx.root, slug, withCron.replace(/seat-alpha/g, slug))
+      seedConfig(fx, slug, configBody(slug))
+      seedObject(
+        fx,
+        `vaults/${slug}/image-manifest.json`,
+        JSON.stringify({ schema_version: 1, built_from: '7c75042c', skills: {} })
+      )
+    }
+    writeFileSync(
+      join(fx.root, 'operator', 'customers', 'seat-alpha', 'seat.yaml'),
+      "purpose: internal\npaused: 'Stopped to cut cost.'\n"
+    )
+    git(fx.root, ['add', '-A'])
+    git(fx.root, ['commit', '-qm', 'stop one seat, enable a cron on both'])
+
+    const res = run(fx)
+
+    expect(res.out).toContain('seat-alpha: PAUSED')
+    expect(res.out).not.toContain('REFUSED  seat-alpha')
+    expect(res.out).toContain('REFUSED  seat-beta')
+    expect(res.out).toMatch(/^refused \(image\): 1$/m)
+  })
 })
 
 describe('the R2 reconciler is actually scheduled', () => {
