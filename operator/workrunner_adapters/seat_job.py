@@ -95,6 +95,11 @@ from workrunner_adapters.seat_home import keep_as_delivered, note_not_read, seco
 from workrunner_adapters.seat_revise import KEPT, lay_out_delivered
 from workrunner_adapters.sitting_end import read_ending
 
+#: The paid route (the real job a firm's request starts):
+#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
+#: (paid_guard.py, tests/test_paid_guard.py).
+PAID_ROUTE = True
+
 PACK_KINDS = Path(__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
 #: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
 #: hold ends the job ``kind_not_built:<class>``, which the claim holds and the tick mails: never a skip.
