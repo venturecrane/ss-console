@@ -73,6 +73,11 @@ not read. No findings: {"findings": []}.
 #: The name each read is laid out under in the run's inputs folder (the briefs name them).
 AS = {"request": "request", "matter_files": "matter", "delivered": "delivered", "firm_base": "base",
       "examples": "examples", "rules": "rules.txt"}  # fmt: skip
+#: Where the second read finds what the work made, beside the reads above.
+MADE = "made"
+#: The reads CHECK_BRIEF judges the work against: a second read given less cannot find a fact not in the
+#: file or a firm rule broken, so a replay of it (workrunner_adapters/handover_score.py) is not run without them.
+CHECK_JUDGES = ("request", "matter_files", "rules")
 
 
 def _reads(ctx: Ctx) -> list[dict[str, Any]]:
@@ -230,7 +235,7 @@ def work(ctx: Ctx) -> Outcome:
 
 
 def _verdict(ctx: Ctx, call_key: str, done: dict[str, Any]) -> second_read.Verdict:
-    made = [{"name": f"made/{d['name']}", "sha256": d["sha256"], "size": d["size"]} for d in done["documents"]]
+    made = [{"name": f"{MADE}/{d['name']}", "sha256": d["sha256"], "size": d["size"]} for d in done["documents"]]
     brief = CHECK_BRIEF
     if done["answer"]:
         brief += "\nThe work is an answer; its sentences, each with its quote, file and page:\n"
@@ -318,4 +323,4 @@ def file(ctx: Ctx) -> Outcome:
 
 STEPS = {"gather": gather, "work": work, "check": check, "code_check": code_check, "file": file}
 
-__all__ = ["CHECK_BRIEF", "STEPS", "WORK_BRIEF"]
+__all__ = ["AS", "CHECK_BRIEF", "CHECK_JUDGES", "MADE", "READS", "STEPS", "WORK_BRIEF"]

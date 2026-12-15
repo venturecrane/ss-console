@@ -391,9 +391,17 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 
 Piece 0, the $0 test that can kill it, runs on the workspace over the kept cases:
 `cd ~/dev/ss-console/operator && PYTHONPATH=.:runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.handover_score ~/cases --read`.
-It reads `~/cases` as ops-case-save keeps it (`<lane>/<job>/miss.json`, the document kind from `miss.json`);
+It reads `~/cases` as ops-case-save keeps it (`<lane>/<job>/miss.json`, the document kind from `miss.json`,
+the seat's class read as the pack's kind by `seat_job.KIND_OF`);
 each case scores from `request.txt`, `prior.docx`, `final.docx`, `wrong*.docx` and `label-<wrong>.json`
-(read first) kept beside its `miss.json`. A case kept with its codes alone is counted `no_documents`. The
+(read first) kept beside its `miss.json`, with the matter's files in `matter/`, the firm's rules in
+`rules.txt` and its base and examples in `base/` and `examples/`: the second read is given exactly what the
+live one gets (the hand-over flow's `READS` under its `AS` names). A case whose kind does not read
+(no `miss.json`, or the lane's name in place of a class) is `unreplayable:no_kind`; one without its matter
+files or rules, or a revision without its delivered document, is `unreplayable` for the reader, and a
+`HANDOVER_CASE <lane>/<job> unreplayable:<reasons>` line names each. Code's verdict and the reader's are
+counted apart, and a wrong result is caught when either refuses it. A case kept with its codes alone is
+counted `no_documents`. The
 second read runs in folders under `~/workrunner/score` (`--work-dir`), the only root the walled wrapper
 takes. A read that could not read an input is counted `cannot_read`, never a refusal. It must print
 `HANDOVER_SCORE PASS`. The shared check is filing's own (the scrub, the marks and the law pack's format
