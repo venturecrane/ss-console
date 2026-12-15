@@ -33,6 +33,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import sqlite3
 import sys
 import time
 from collections.abc import Callable
@@ -268,6 +270,9 @@ def run_job(
     write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
     if row.get("reason") == REQUEST:
         return to_monitor(seat, home, row)
+    recipe = recipe_home(home_root, row)
+    if recipe is not None:
+        return after_recipe(seat, home, row, recipe)
     if not row.get("matter_id"):
         return could_not(seat, home, owed_id, "matter_not_settled", "the row names no matter")
     laid = lay_out(seat, row, home / "inputs")
@@ -285,6 +290,9 @@ def run_job(
     end = run_runner(home, row, doorway, make_worker(), pack, cap_usd)
     if end == "finished":
         if isinstance(seat, handover_staged.StagedSeat):
+            # The staged result goes to the monitor agent's check with what is left of this row's cap, so a
+            # worker it sends back to fix the result is given only that (bin/ops-monitor-worker).
+            keep_spend(home, cap_usd, home)
             return handover_staged.stage(seat, home, owed_id, str(row["matter_id"]), deliver, could_not)
         return deliver(seat, home, owed_id)
     # The runner's own cost question (core/spend.py on_limit) is never asked of the firm here: the cap ends it.
@@ -305,19 +313,11 @@ LANE_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
 
 def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
     """The row's kind's own per-job cap (kind.toml ``[cost] cap_micros``), else :data:`DEFAULT_CAP_USD`."""
-    import tomllib
-
     from workrunner_adapters.seat_job import KIND_OF
 
     lane = str((row.get("envelope") or {}).get("lane") or "")
     kind = LANE_KINDS.get(lane) or KIND_OF.get(str(row.get("document_class") or ""), "")
-    if not kind:
-        return DEFAULT_CAP_USD
-    try:
-        cost = tomllib.loads((pack / "kinds" / kind / "kind.toml").read_text(encoding="utf-8")).get("cost") or {}
-        return int(cost["cap_micros"]) / 1_000_000
-    except (OSError, ValueError, KeyError, TypeError):
-        return DEFAULT_CAP_USD
+    return cap_of(kind, pack) if kind else DEFAULT_CAP_USD
 
 
 def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
@@ -325,6 +325,107 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         lay_out(seat, row, home / "inputs")  # the request, its thread, the matter, the firm's examples
     pack = Path(__file__).resolve().parent.parent / "packs" / "law_ca"
     write_whole(home / "cap_usd", f"{kind_cap_usd(row, pack):.2f}\n")
+    return "to_monitor"
+
+
+#: A kind's recipe that ran on the seat job and stopped (bin/ops-workrunner-run's one rule, handover_stops.py):
+#: the seat opened a ``job_stopped`` row whose envelope names that job, and the recipe's own home is beside this
+#: one on the workspace (``<home root>/<seat job>``). The general kind does not start again from scratch: the row
+#: goes to the monitor agent, which continues from what the recipe made (finisher/monitor-brief.md).
+JOB_STOPPED = "job_stopped"
+_JOB_ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+#: Beside the row's home, for its monitor task (bin/ops-workrunner-run): the recipe's stop code and its home.
+RECIPE_STOP = "recipe.stop"
+#: What earlier runs spent, which ops-monitor-worker takes off the cap: one JSON object per file.
+WORKER_RUNS = "worker-runs"
+#: Written when the recipe's spend could not be read: no worker is started on a fresh cap (ops-monitor-worker).
+SPEND_UNREAD = "spend-unread"
+#: Recipe receipts a filing writes before it is sent (seat_doorway.py, chron_doorway.py).
+FILED = "filed.json"
+LAW_CA = Path(__file__).resolve().parent.parent / "packs" / "law_ca"
+
+
+def recipe_home(home_root: Path, row: dict[str, Any]) -> Path | None:
+    """The home of the recipe a ``job_stopped`` row came from, when that recipe ran on this workspace; else None
+    (the row is taken by the general kind, as before)."""
+    if row.get("reason") != JOB_STOPPED:
+        return None
+    job = str((row.get("envelope") or {}).get("job_id") or "")
+    if not _JOB_ID.match(job):
+        return None
+    found = home_root / job
+    return found if any(found.rglob("state.db")) else None
+
+
+def _ledgers(home: Path) -> list[Path]:
+    """Every runner ledger a run keeps under its home (a chronology keeps one per client, under state/<unit>/)."""
+    return sorted(p for p in home.rglob("state.db") if "readback" not in p.parts)
+
+
+def spent_usd(home: Path) -> float | None:
+    """What every runner job under ``home`` spent, from the runner's own ledger (``runs.spent + presumed``, as
+    workrunner/core/spend.py ``spend_of`` sums it), in dollars; None when any ledger cannot be read."""
+    total = 0
+    try:
+        for db in _ledgers(home):
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                total += int(conn.execute("SELECT COALESCE(SUM(spent + presumed), 0) FROM runs").fetchone()[0])
+            finally:
+                conn.close()
+    except (sqlite3.Error, OSError, TypeError, ValueError):
+        return None
+    return total / 1_000_000
+
+
+def recipe_kind(home: Path) -> str:
+    """The pack kind the recipe ran (the runner's own ``jobs.kind``), or "" when its ledger does not say."""
+    for db in _ledgers(home):
+        try:
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                got = conn.execute("SELECT kind FROM jobs ORDER BY id LIMIT 1").fetchone()
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            continue
+        if got and got[0]:
+            return str(got[0])
+    return ""
+
+
+def cap_of(kind: str, pack: Path = LAW_CA) -> float:
+    """A kind's own per-job cap (kind.toml ``[cost] cap_micros``), else :data:`DEFAULT_CAP_USD`."""
+    import tomllib
+
+    try:
+        cost = tomllib.loads((pack / "kinds" / kind / "kind.toml").read_text(encoding="utf-8")).get("cost") or {}
+        return int(cost["cap_micros"]) / 1_000_000
+    except (OSError, ValueError, KeyError, TypeError):
+        return DEFAULT_CAP_USD
+
+
+def keep_spend(home: Path, cap_usd: float, spent_from: Path) -> None:
+    """The row's cap, and what the work so far spent as the first entry of its shared spend (``recipe.json``):
+    ops-monitor-worker gives a worker only what is left. Spend that cannot be read is marked, never guessed."""
+    write_whole(home / "cap_usd", f"{cap_usd:.2f}\n")
+    spent = spent_usd(spent_from)
+    if spent is None:
+        write_whole(home / SPEND_UNREAD, "the recipe's ledger could not be read\n")
+        return
+    (home / WORKER_RUNS).mkdir(parents=True, exist_ok=True)
+    write_whole(home / WORKER_RUNS / "recipe.json", json.dumps({"total_cost_usd": round(spent, 6)}) + "\n")
+
+
+def after_recipe(seat: SeatCall, home: Path, row: dict[str, Any], recipe: Path) -> str:
+    """A recipe's stop handed to the monitor agent: the row's inputs, the recipe's stop and home, the kind's cap
+    and the recipe's spend. A recipe that holds a filing receipt is never fresh work: its row ends could-not."""
+    if (recipe / FILED).exists() and json.loads((recipe / FILED).read_text(encoding="utf-8") or "{}"):
+        return could_not(seat, home, str(row["id"]), "work_not_finished", "the recipe holds a filing receipt")
+    if row.get("matter_id"):
+        lay_out(seat, row, home / "inputs")  # the request, its thread, the matter, the firm's examples
+    keep_spend(home, cap_of(recipe_kind(recipe)), recipe)
+    write_whole(home / RECIPE_STOP, f"{row.get('refusal_code') or 'unknown'}\n{recipe}\n")
     return "to_monitor"
 
 

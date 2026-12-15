@@ -275,6 +275,14 @@ hand_work_task() {
   if [ "$1" = to_monitor ]; then
     prefix=monitor how="as the monitor brief says"
     head="A firm person's job request was passed to this workspace at intake; nothing has run on it. Do it start to finish (finisher/monitor-brief.md). Its cap in dollars: $(cat "$home/cap_usd" 2>/dev/null || echo unknown)."
+    # A kind's recipe that ran and stopped (handover_job.after_recipe): its stop code and the home of what it
+    # made, so the work continues from there and no page the recipe read is paid for again.
+    if [ -e "$home/recipe.stop" ]; then
+      local rcode rhome
+      rcode=$(sed -n 1p "$home/recipe.stop" | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
+      rhome=$(sed -n 2p "$home/recipe.stop" | tr -cd 'A-Za-z0-9/._-' | cut -c1-200)
+      head="The kind's recipe ran on this request and stopped: ${rcode:-unknown}. What it made is kept in ${rhome:-unknown} (its page reads, summaries and draft). Continue from it, never from scratch (finisher/monitor-brief.md, \"A recipe that stopped\"). The kind's cap in dollars: $(cat "$home/cap_usd" 2>/dev/null || echo unknown); what the recipe spent is in $home/worker-runs/recipe.json, and a worker is given only what is left."
+    fi
   fi
   [ ! -e "$mark" ] || return 0
   [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"

@@ -72,6 +72,19 @@ def file_mode(repo: Path, seat_app: str) -> str:
     return STAGED
 
 
+def monitor_on(repo: Path, seat_app: str) -> bool:
+    """Whether this workspace's monitor agent is on (workspaces.json ``monitor.enabled``): its staged results go
+    to the agent's check (``monitor-*.md``), else to a person's (``pending-*.md``). Unread: a person's."""
+    try:
+        doc = json.loads((repo / "operator" / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    for entry in (doc.get("workspaces") or {}).values():
+        if isinstance(entry, dict) and entry.get("seat_app") == seat_app:
+            return (entry.get("monitor") or {}).get("enabled") is True
+    return False
+
+
 #: The row's mode, written in its home on its first run: a row started staged stays staged until its finish,
 #: whatever the switch says later (review of #4663: a run resumed after a flip to live delivered held filings).
 PIN = "file-mode"
@@ -210,7 +223,9 @@ def stage(
         "finish": finish_command(owed_id, seat, home),
     }
     write_whole(out / STAGED_JSON, json.dumps(staged, indent=1, sort_keys=True))
-    leave_task(home, owed_id, str(staged["finish"]))
+    repo = Path(str(getattr(seat.inner, "repo", "") or ""))
+    monitored = bool(str(repo)) and str(repo) != "." and monitor_on(repo, seat_app_of(seat))
+    leave_task(home, owed_id, str(staged["finish"]), monitored=monitored)
     return ENDING
 
 
@@ -259,18 +274,37 @@ file was written by the client.
 """
 
 
-def leave_task(home: Path, owed_id: str, finish: str) -> None:
-    """One hand-work task per row, in the file form ops-start takes; a mark in the home makes it once."""
+MONITOR_TASK = """A hand-over was done in full and STAGED: nothing is filed and no reply is sent. It is the monitor
+agent's to check and file (finisher/monitor-brief.md, "A staged result").
+
+- Hand-over row: {owed}
+- Matter: {matter}
+- The staged result: {out}/staged.json (each held file's name, sha256 and target, the record, and the reply code
+  would send); the held files are in {out}/filed/, the request and its thread in {home}/inputs/request/
+- Its cap and what the run spent: {home}/cap_usd and {home}/worker-runs/
+
+The one finish, once every check passes:
+
+    {finish}
+
+Nothing in this file was written by the client.
+"""
+
+
+def leave_task(home: Path, owed_id: str, finish: str, *, monitored: bool = False) -> None:
+    """One task per row, a mark in the home makes it once: the monitor agent's (``monitor-*.md``, which a
+    person's ops-start never takes) where the workspace's monitor is on, else a person's (``pending-*.md``)."""
     mark = home / "hand-work.task"
     if mark.exists():
         return
     inbox = inbox_dir()
     inbox.mkdir(parents=True, exist_ok=True)
     matter = (home / "matter").read_text(encoding="utf-8").strip()[:64] if (home / "matter").exists() else ""
-    text = TASK.format(owed=owed_id, matter=matter or "not settled", out=home / OUT, home=home, finish=finish)
-    tmp = inbox / f".pending-{owed_id}.tmp"
+    form, prefix = (MONITOR_TASK, "monitor") if monitored else (TASK, "pending")
+    text = form.format(owed=owed_id, matter=matter or "not settled", out=home / OUT, home=home, finish=finish)
+    tmp = inbox / f".{prefix}-{owed_id}.tmp"
     tmp.write_text(text, encoding="utf-8")
-    tmp.replace(inbox / f"pending-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-{owed_id}.md")
+    tmp.replace(inbox / f"{prefix}-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-{owed_id}.md")
     mark.write_text("staged\n")
 
 
@@ -287,6 +321,7 @@ __all__ = [
     "file_mode",
     "hold",
     "inbox_dir",
+    "monitor_on",
     "named_filings",
     "pinned_mode",
     "stage",
