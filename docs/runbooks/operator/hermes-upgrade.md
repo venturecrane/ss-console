@@ -78,8 +78,8 @@ migration does not rewrite a translated file.
 ## 4. Merge and roll out
 
 A merge is a release: the release tick rolls the new image through
-`operator/fleet/rings.yaml` within the hour (ring 0 the release twin `ap-staging`,
-ring 1 `ashton-price`, ring 2 the rest; read the file for today's rings and bake).
+`operator/fleet/rings.yaml` within the hour (ring 1 `ashton-price`,
+ring 2 the rest, the release twin `ap-staging` included; read the file for today's rings and bake).
 Each seat's rollout snapshots its volume, deploys, runs the self-test (which
 checks the running Hermes commit against the pin) and rolls back on a failure.
 So before merging:

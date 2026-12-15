@@ -313,22 +313,22 @@ reachable: `infisical run --env=prod --path=/ss --silent -- operator/bin/fleet <
    epoch of the tree it built, the integer in `operator/fleet/volume-epoch`
    (no file is epoch 1), on the release (`fleet_releases.volume_epoch`,
    migration 0150).
-3. **Release, twin first:** `fleet release <release-id>` walks the rings, and
-   ring 0 is each client's **release twin**: the seat whose `seat.yaml` says
-   `purpose: release-twin` and names its client in `twin_of` (ADR 0107). A
-   client seat with a twin takes a release only after its twin is done on that
-   same release, on a laptop run as in the controller: `--only <client>` is
-   refused until `--only <twin>` is done, and a full run whose twin was held or
-   failed records the client `waiting_twin` and leaves it alone. The demo seat
+3. **Release, client first:** `fleet release <release-id>` walks the rings,
+   and the first ring is the client seat. Since 2026-12-15 (Captain: "have
+   releases go straight to the firm's Operator"; ADR 0107 amendment) a client
+   seat does not wait for its **release twin** (the seat whose `seat.yaml` says
+   `purpose: release-twin` and names its client in `twin_of`): the twin takes
+   each release in a later ring, after the client, and a twin that fails or is
+   held never holds the client back. The demo seat
    (`pilot-smokeball`, `purpose: demo`, [The Demo Seat](/admin/playbook/demo-seat))
-   gates nothing and is not a step before the client. Rings live in `operator/fleet/rings.yaml`: 0
-   `ap-staging` (the twin of `ashton-price`), 1 `ashton-price`, 2
-   `pilot-smokeball` `brokery` `captain-mark` `smd-guide` `smd-office` (the last ring
-   always one at a time), with a `twins:` block naming each client's twin. The
-   client seat has been ring 1 since 2026-10-30; the reason is under "The
+   gates nothing and is not a step before the client. Rings live in `operator/fleet/rings.yaml`: 1
+   `ashton-price`, 2 `pilot-smokeball` `brokery` `captain-mark` `smd-guide`
+   `ap-staging` (the twin of `ashton-price`) `smd-office` (the last ring
+   always one at a time). The reason the client is first is under "The
    release controller" below. That file is generated from each seat's
    `purpose:`, `twin_of:` and `ring:` in `operator/customers/<slug>/seat.yaml`
-   (`npm run gen:seat-registries`); a twin is ring 0 by derivation, and a seat
+   (`npm run gen:seat-registries`); a twin authors a ring after its client's
+   (the generator refuses one that does not), and a seat
    in no ring would join the last. The twin of `ashton-price` is `ap-staging`,
    an exact copy of the client seat on SMD's Smokeball staging tenant
    (`twin.yaml` declares every difference). A
@@ -582,7 +582,7 @@ Two workflows run the release (ADR 0096).
   every other seat of the ring rolls at once, up to `max_parallel` (twenty, set
   in `scripts/lib/seat-registries.ts` and written into
   `operator/fleet/rings.yaml`). Twenty client seats cost about two seat
-  restarts after staging, not four waves or a two-hour line, and a defect only
+  restarts, not four waves or a two-hour line, and a defect only
   a client seat shows stops at the canary. A canary that does not finish (still
   busy with a client job after the wait, or no verdict on whether the release
   works) proves nothing, so the rest of the ring waits; the next run tries the
@@ -594,10 +594,10 @@ Two workflows run the release (ADR 0096).
   earlier rings keeps moving, so a run of merges never starves the later rings.
   An older release gives way, for at most one bake, to a newer one already done
   on the ring before, so a ring is not restarted twice in a few minutes. One
-  tick moves every ring that has a release ready, so staging taking each new
-  merge never keeps the client ring waiting. Every step of a run (image,
+  tick moves every ring that has a release ready, so a ring taking each new
+  merge never keeps a later ring waiting. Every step of a run (image,
   skills, jobs bundle) ends early when a newer image is published mid-step,
-  so the run it starts can take that image from staging (2026-11-05).
+  so the run it starts can take that image from the first ring (2026-11-05).
   Within a run, paying clients' seats come first for everything: the image,
   the skills and the jobs bundle each step the rings before the last ring,
   and only then does SMD's own last ring take them (2026-11-05, after a
@@ -632,13 +632,10 @@ Two workflows run the release (ADR 0096).
     2026-10-29 one Fly deploy that failed without a reason, first on
     smd-staging and then on brokery, kept every later seat, the client's
     included, off merged fixes for hours.
-  - a client seat whose **release twin** is not done on this release, by the
-    twin's own rollout row, is not pending: the tick names it as waiting on its
-    twin (`twin_deferrals`, ADR 0107). A twin done only on a newer release does
-    not count, and a twin with no row, held, stalled or failed keeps its client
-    waiting. On 2026-10-30 releases `9bd7caa3` and `f835d1d9` reached
-    `ashton-price` with no `smd-staging` rollout row; this is the gate that was
-    missing.
+  - a client seat does not wait on its **release twin** (since 2026-12-15,
+    ADR 0107 amendment; from 2026-11-10 it did). The twin is in a later ring
+    and takes the release after the client. A twin that halts a release halts
+    only the seats after it; a newer release still goes to the client first.
   - otherwise the remaining seats of the first unfinished ring deploy, after
     **the bake**: every unheld seat of the ring before it done on the release
     for that ring's `bake_minutes` (10 by default; a seat may author
@@ -679,27 +676,32 @@ Two workflows run the release (ADR 0096).
   progress.
 
 There is no approval step before the client ring. Since 2026-10-30 the client
-seat is ring 1, straight after its release twin (`ap-staging`) with no bake on
-either, and SMD's other seats follow it. Since 2026-11-10 the client seat also
-waits for its twin to be done on each release (ADR 0107), so a release that
-skipped the twin never reaches the client: with one client, a fix waited about an hour behind four
-rings of bakes, and the bakes protected nothing a seat's own self-test and
-automatic rollback did not. So a merged fix reaches ashton-price in the same
-run that takes staging, straight after staging's self-test is green, about 20
-minutes after the image is built on a normal day (staging 8, the busy gate up to
-10). When a newer image lands while a run is still rolling an older one, the run
-ends after the seat it is on and the run it starts takes the newer image from
-staging; an older image is never carried through SMD's own seats while the
-client waits. Staging's
-self-test, the busy gate and holds protect it; a required approval would put a
-person back on every release. When a second client signs, revisit the order.
+seat has had no bake and no ring of SMD's own seats before it: with one client,
+a fix waited about an hour behind four rings of bakes, and the bakes protected
+nothing a seat's own self-test and automatic rollback did not. From 2026-11-10
+to 2026-12-15 it also waited for its release twin (`ap-staging`) to be done on
+each release (ADR 0107). The Captain removed that wait on 2026-12-15 ("have
+releases go straight to the firm's Operator"): measured from D1
+`fleet_rollouts`, since 2026-11-13 the twin stopped one faulty release (a jobs
+bundle, 2026-11-24) and refused seven for its own setup; since 2026-11-17 eight
+releases were done on the twin and then rolled back on `ashton-price` by its
+own self-test; and the twin added about 4.6 minutes to each image release. So
+a merged fix now reaches ashton-price first, in the first ring of the run,
+after the busy gate (up to 10 minutes). The accepted risk: a release that will
+not start reaches the client's Operator first, and it may be down about 10
+minutes while it rolls itself back. When a newer image lands while a run is
+still rolling an older one, the run ends after the seat it is on and the run it
+starts takes the newer image from the first ring; an older image is never
+carried through SMD's own seats while the client waits. The seat's own
+self-test and automatic rollback, the busy gate, holds and the seat lease
+protect it; a required approval would put a person back on every release. When
+a second client signs, revisit the order.
 
 **An urgent fix for one seat skips the queue.** Merge the fix, let Deploy build
 the image (about 6 minutes), then run `release-tick` by hand (Actions, Run
 workflow; it works from a phone) and pick the seat. That release goes to the one
-seat now, with no ring order and no bake. For a client seat with a release twin,
-pick the twin first and then the client: the client is refused, naming the
-twin, until the twin is done on that release (ADR 0107). The seat's self-test still judges it,
+seat now, with no ring order and no bake, and a client seat does not wait for
+its release twin. The seat's self-test still judges it,
 a failure still rolls it back, a hold is still honored, and a running client job
 is still waited for, up to 30 minutes. It runs in its own lane per seat, so it
 never queues behind a tick, and the tick later skips the seat as done.
@@ -984,9 +986,9 @@ and rolls nothing, while CI still publishes candidates. To send one bundle to
 one seat, run release-tick by hand with the seat and `artifact: bundle`
 (`fleet release --bundle latest --only <seat>`): the same lease, busy gate,
 read-back and rollback, with no ring order and no bake, whatever the switch
-says, and only to a seat that authors a job lane. A client seat with a twin
-takes a bundle only after its twin is done on that bundle, here as in the tick
-(ADR 0107), so a bundle goes to ap-staging first, then ashton-price. `fleet status` shows
+says, and only to a seat that authors a job lane. In the tick a bundle goes to
+ashton-price first and to ap-staging after it, as an image does (ADR 0107,
+2026-12-15 amendment). `fleet status` shows
 what each seat runs in its bundles column: a version, `image` when the image's
 own copy runs, `-` when the seat reports none.
 
@@ -1179,8 +1181,10 @@ suite never touches a client seat or a client-visible address
 
 ### Provisioning ap-staging, the exact twin of ashton-price
 
-The winning line: every change is rehearsed on an exact twin of the A&P seat
-before A&P sees it. This is done: `ap-staging` has been ashton-price's release
+The winning line was: every change is rehearsed on an exact twin of the A&P
+seat before A&P sees it. Since 2026-12-15 the twin takes each release after
+A&P instead (Captain: "have releases go straight to the firm's Operator"; ADR
+0107 amendment); it is still the exact copy. `ap-staging` has been ashton-price's release
 twin since the flip (#3972), and `smd-staging`, the twin before it (not an
 exact copy: no Smokeball connector, a different persona), was decommissioned
 on 2026-11-11. The steps below are the record of how the twin was stood up,
@@ -1309,9 +1313,9 @@ the new name and deletes.
     `npm run gen:seat-registries`; the release-tick bundle order note
     updated. After it, `reprovision-staging.sh ap-staging` (no flag) is the
     reprovision path.
-    Probe: `operator/fleet/rings.yaml` reads ring 0 `[ap-staging]` and
-    `twins: ashton-price: ap-staging`; the next release's rollout rows show
-    `ap-staging` done before `ashton-price` takes it.
+    Probe (at the flip; since 2026-12-15 the twin authors a ring after its
+    client's and there is no `twins:` block): `operator/fleet/rings.yaml` read
+    ring 0 `[ap-staging]` and `twins: ashton-price: ap-staging`.
 12. **Decommission smd-staging** (done 2026-11-11). `infisical run --env=prod --path=/ss --
     operator/bin/decommission-customer.sh smd-staging` (a dry run: the survey
     of every layer `operator/bin/lib/decommission_inventory.py` names), then

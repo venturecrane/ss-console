@@ -3,11 +3,11 @@
 # seat at boot. After editing run `npm run gen:seat-registries`;
 # tests/seat-inventory.test.ts fails while a generated registry is stale.
 #
-# The production pilot firm (Smokeball Operator, ADR 0053). Ring 1, straight
-# after its release twin (Captain, 2026-10-30): with one client, a fix must not
-# wait an hour behind our own seats. Its twin (the seat whose twin_of names this
-# one, ap-staging today) must be done on a release before this seat takes it
-# (ADR 0107, the twin gate in operator/bin/lib/fleet/tick.py).
+# The production pilot firm (Smokeball Operator, ADR 0053). Ring 1, the first
+# ring: with one client, a fix must not wait an hour behind our own seats
+# (Captain, 2026-10-30), nor behind its release twin (Captain, 2026-12-15:
+# "have releases go straight to the firm's Operator"; ADR 0107 amendment). Its
+# twin, ap-staging, takes each release after this seat.
 
 # What this seat is for (ADR 0107): client | release-twin | demo | internal.
 purpose: client

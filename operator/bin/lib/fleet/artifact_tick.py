@@ -189,7 +189,7 @@ def _bundles_defer(ctx: Any, seats: list[str]) -> Callable[[dict[str, Any]], dic
 def newer_image_since(ctx: Any) -> Callable[[], bool]:
     """The hand-off signal for the skills and bundle steps of a `latest` tick: True once an image
     release newer than the newest recorded when this was made exists, so the step ends with
-    progress and the run it starts takes that image from ring 0 (tick.run_promoting ``yield_when``).
+    progress and the run it starts takes that image from the first ring (tick.run_promoting ``yield_when``).
     2026-11-05: the bundle step carried bnd-1991f54c through every ring, busy-gate waits included,
     while 6db0f014's image waited 18 minutes for the lane."""
 
@@ -224,7 +224,7 @@ def latest_tick(ctx: Any, a: argparse.Namespace, image_tick: Callable[[int | Non
     written at that commit in the same run (2026-10-28). A refusal or tooling error in one step
     does not starve the others: the rest still step, then the first error is raised. Pass 2 is
     skipped when the image step raised (it would raise again) and when a newer image was published
-    during pass 1: the run that takes that image starts from staging, and rolling our own seats
+    during pass 1: the run that takes that image starts from the first ring, and rolling our own seats
     on the old one first would put the client behind them again.
     """
     rings = [r for r in ctx.rings() if r.seats]
@@ -301,9 +301,9 @@ def _bundles_in_flight(ctx: Any, name: str = bundles.JOBS) -> list[dict[str, Any
 # The off switch for the tick's bundle step (repo variable, passed into the Tick
 # step's env by release-tick.yml). Absent or anything but 'true': the tick rolls
 # no bundle. CI still publishes candidates, and the urgent one-seat path
-# (`fleet release --bundle ... --only SEAT`) still runs: that is how the first
-# bundle goes staging -> pilot (a real job) -> ashton-price while the rings run
-# staging -> ashton-price -> pilot.
+# (`fleet release --bundle ... --only SEAT`) still runs: that is how one seat
+# takes a bundle out of ring order (a real job on the pilot, say) while the
+# rings run ashton-price, then SMD's own seats and ap-staging.
 BUNDLE_SWITCH = "BUNDLE_RELEASE_ENABLED"
 
 

@@ -465,11 +465,11 @@ def test_a_rollback_that_leaves_the_seat_down_says_seat_down_first() -> None:
     assert out.detail.startswith("SEAT DOWN: timeout: "), out.detail
 
 
-def test_a_rollback_with_no_restart_halts_so_the_twin_gate_stays_shut() -> None:
+def test_a_rollback_with_no_restart_halts_so_no_later_seat_takes_the_bundle() -> None:
     """Review C. The read-back gives no verdict and the rollback cannot restart (the Machine is
     unreadable), so the seat still runs the rejected V2. FALSIFIER: record that tooling_error and
-    the next tick finds the seat reporting V2, records done with no self-test, and opens the twin
-    gate for the client seat."""
+    the next tick finds the seat reporting V2, records done with no self-test, and the seat after
+    it in the ring takes a bundle nothing proved."""
     w = RestartWorld(Restart(5, Result(0, "", ""), [(0.0, "stopping", None), (3.0, "started", "start")],
                              unreadable_after=5))  # fmt: skip
     w.store.fail_after_restart = 1
@@ -481,7 +481,7 @@ def test_a_rollback_with_no_restart_halts_so_the_twin_gate_stays_shut() -> None:
         client_runs.append(seat)
         return SeatOutcome(seat, "done", "client")
 
-    rings = [Ring(0, [SEAT, "client-b"], None, 0, {"client-b": SEAT})]
+    rings = [Ring(0, [SEAT, "client-b"], None, 0)]
     ticker = Ticker(w.store, w.logs.append, w.clock)  # type: ignore[arg-type]
     rel = w.store.releases[f"bnd-{V2}"]
     for _ in range(2):
@@ -489,7 +489,7 @@ def test_a_rollback_with_no_restart_halts_so_the_twin_gate_stays_shut() -> None:
         w.clock.sleep(300)
     states = [r["state"] for r in w.store.rollouts.values() if r["customer_slug"] == SEAT]
     assert "done" not in states and states[0] == "rolled_back", states
-    assert client_runs == [], "the client seat never takes a bundle its twin did not prove"
+    assert client_runs == [], "the halt stops the release before the next seat takes the bundle"
 
 
 def test_the_rollout_row_says_deploying_then_smoking_while_the_seat_restarts() -> None:

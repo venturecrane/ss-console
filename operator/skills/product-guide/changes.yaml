@@ -55,3 +55,7 @@ entries:
     lines:
       - Reviewing a case file is no longer one of the kinds of queued job. It never ran for a client, and it will be built again on the new way the Operator runs jobs only if a client asks for it. There are now six kinds of queued job.
     library_sha256: 8ec3c10be452e8d351c1768c0d8c3cf81cfee916df248c5b74fce5207c211fd4
+  - id: 9
+    lines:
+      - A release now reaches the client's seat first. The client's release twin, an exact copy of that seat, takes each release after it instead of before it, and the client no longer waits for it.
+    library_sha256: 1829f0862f6b39960856aa9a17e8da2242350d5bee15d99549f5b8c764e0d767

@@ -9,7 +9,7 @@
 
 import { format, resolveConfig } from 'prettier'
 import { resolve } from 'node:path'
-import { twinsByClient, type Seat } from './seat-inventory'
+import type { Seat } from './seat-inventory'
 
 export interface GeneratedFile {
   /** Repo-relative path. */
@@ -30,22 +30,15 @@ const RINGS_HEADER = `# GENERATED from operator/customers/<slug>/seat.yaml (\`ri
 # next starts; any seat that FAILS (smoke red, so it is rolled back) halts the
 # whole rollout, so a defect stops at the smallest ring that shows it. A seat
 # that ends in a TOOLING ERROR (nothing decided) stalls only itself and is
-# retried; it never holds the rings after it back. Ring 0 is the release twins
-# (seat.yaml \`purpose: release-twin\`, ring derived, ADR 0107). The client's seat
-# follows at once, with no bake (2026-10-30: with one client, a fix must not
-# wait an hour behind SMD's own seats); SMD's other seats come after. The last
-# ring always deploys one seat at a time; a ring between rolls a canary first
-# (its first seat, alone), then every other seat at once (max_parallel,
-# CLIENT_RING_PARALLEL in scripts/lib/seat-registries.ts), since twenty seats
-# one at a time is a two-hour release.
-#
-# twins (ADR 0107): client seat -> its release twin. A client seat with a twin
-# takes a release only after its twin's OWN rollout of that release is done
-# (operator/bin/lib/fleet/tick.py twin_deferrals, waves.py for a laptop run);
-# a seat done on a newer release does not count, and a twin in no ring keeps
-# its client from every release. This is the gate the 2026-10-30 releases
-# 9bd7caa3 and f835d1d9 lacked: both reached ashton-price with no smd-staging
-# rollout row.
+# retried; it never holds the rings after it back. The client's seat is the
+# first ring, with no bake (2026-10-30: with one client, a fix must not wait an
+# hour behind SMD's own seats; 2026-12-15, ADR 0107 amendment: nor behind its
+# release twin). SMD's own seats and the release twin (seat.yaml
+# \`purpose: release-twin\`, which authors a ring after its client's) come after.
+# The last ring always deploys one seat at a time; a ring before it rolls a
+# canary first (its first seat, alone), then every other seat at once
+# (max_parallel, CLIENT_RING_PARALLEL in scripts/lib/seat-registries.ts), since
+# twenty seats one at a time is a two-hour release.
 #
 # Holds are NOT authored here. \`fleet hold <slug> --reason "..." --until "..."\` writes D1
 # fleet_holds and takes effect at once, without a PR (a held seat is skipped
@@ -68,16 +61,15 @@ const RINGS_HEADER = `# GENERATED from operator/customers/<slug>/seat.yaml (\`ri
 export const DEFAULT_BAKE_MINUTES = 10
 
 /**
- * How many seats of a CLIENT ring deploy at once. Ring 0 is the release twins and
- * the last ring is SMD's own seats, one at a time; every ring between them is a
- * client ring. A client ring rolls a canary first (its first seat, alone); once
+ * How many seats of a CLIENT ring deploy at once. The last ring is SMD's own
+ * seats (and the release twin), one at a time; every ring before it is a client
+ * ring. A client ring rolls a canary first (its first seat, alone); once
  * that seat is done, every other seat rolls at once, up to this many
  * (operator/bin/lib/fleet/tick.py). Designed for 10 to 20 paying seats: serial,
  * twenty seats at four to ten minutes each is a two-hour release; canary then
- * the rest is about two seat restarts after the twin, whatever the count.
- * The twin's self-test has already passed the image, each seat still judges
+ * the rest is about two seat restarts, whatever the count. Each seat judges
  * itself and rolls itself back, and a failure halts the release, so a defect
- * that only a client seat shows reaches the canary alone.
+ * reaches the canary alone.
  */
 export const CLIENT_RING_PARALLEL = 20
 
@@ -107,22 +99,12 @@ export function renderRingsYaml(seats: Seat[]): string {
   rings.forEach((r, i) => {
     lines.push(`  - ring: ${r.ring}`, `    seats: [${r.seats.join(', ')}]`)
     // rings.py forces the last ring to one at a time regardless; stated here so
-    // the file says what the tool does. Rings between the twins and the last one
-    // are client rings and roll in waves (CLIENT_RING_PARALLEL).
+    // the file says what the tool does. Every ring before the last, the first
+    // included, is a client ring and rolls in waves (CLIENT_RING_PARALLEL).
     if (i === rings.length - 1) lines.push('    max_parallel: 1')
-    else {
-      lines.push(`    bake_minutes: ${r.bake}`)
-      if (i > 0) lines.push(`    max_parallel: ${CLIENT_RING_PARALLEL}`)
-    }
+    else lines.push(`    bake_minutes: ${r.bake}`, `    max_parallel: ${CLIENT_RING_PARALLEL}`)
   })
-  lines.push(...renderTwins(seats))
   return RINGS_HEADER + lines.join('\n') + '\n'
-}
-
-export function renderTwins(seats: Seat[]): string[] {
-  const twins = [...twinsByClient(seats)].sort((a, b) => a[0].localeCompare(b[0]))
-  if (!twins.length) return []
-  return ['twins:', ...twins.map(([client, twin]) => `  ${client}: ${twin}`)]
 }
 
 const IDENT_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/
