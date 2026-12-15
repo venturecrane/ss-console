@@ -126,7 +126,7 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
     return owed_id
 
 
-def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap):
+def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
     owed_id = _intake(lane, seat, monkeypatch, extra)
     homes = tmp_path / "workrunner"
     never = lambda: pytest.fail("a model was started")  # noqa: E731
@@ -136,7 +136,7 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap):
     assert end == "to_monitor"
     home = homes / owed_id
     assert (home / "cap_usd").read_text().strip() == cap
-    _prepared(home)
+    _prepared(home, hashlib.sha256(live).hexdigest())
     saved = tmp_path / "worker" / "result.docx"
     saved.parent.mkdir(exist_ok=True)
     saved.write_bytes(DRAFT)
@@ -153,20 +153,21 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap):
     return owed_id, homes, claims, end
 
 
-def _prepared(home: Path) -> None:
-    """What PREPARE leaves for the worker (result_check reads it), and the firm's example and the row's
-    delivered file as to_monitor lays them out, when this test's seat laid out nothing."""
+def _prepared(home: Path, live_sha: str) -> None:
+    """What PREPARE leaves for the worker (result_check reads it): one page of the matter and the firm's live Word
+    file at ``live_sha`` (code takes a revision's base from it), and the firm's example as to_monitor lays it out,
+    when this test's seat laid out nothing."""
     p = home / "prepared"
-    if not (p / "READY").exists():
-        (p / "text").mkdir(parents=True, exist_ok=True)
-        (p / "text" / "records.txt").write_text(f"=== {RECORDS} | page 1 ===\n{PAGE}\n")
-        entry = {"name": RECORDS, "pages": 1, "read": [1], "text": "text/records.txt"}
-        (p / "index.json").write_text(json.dumps({"matter": MATTER_ID, "files": [entry]}))
-        (p / "READY").touch()
+    (p / "text").mkdir(parents=True, exist_ok=True)
+    (p / "text" / "records.txt").write_text(f"=== {RECORDS} | page 1 ===\n{PAGE}\n")
+    files = [
+        {"name": RECORDS, "pages": 1, "read": [1], "text": "text/records.txt"},
+        {"name": f"{LIVE_ID} Draft.docx", "sha256": live_sha, "kind": "docx"},
+    ]
+    (p / "index.json").write_text(json.dumps({"matter": MATTER_ID, "files": files}))
+    (p / "READY").touch()
     (home / "inputs" / "examples").mkdir(parents=True, exist_ok=True)
     (home / "inputs" / "examples" / "Example.docx").write_bytes(EXAMPLE)
-    laid = {"files": {LIVE_ID: {"name": "Draft.docx"}}}
-    (home / "inputs" / "delivered-by-id.json").write_text(json.dumps(laid))
 
 
 def NEW(p: Path) -> dict:
@@ -194,19 +195,16 @@ def test_a_request_is_filed_once_and_answered_once(
     assert again == "already_delivered" and seat.filed == ["file-new-1"] and seat.replies == 1
 
 
-def _revision(base: bytes):
-    sha = hashlib.sha256(base).hexdigest()
-    return lambda p: {
+def REVISION(p: Path) -> dict:
+    return {
         "form": "revision",
-        "files": [{"path": str(p), "file_id": LIVE_ID, "base_sha256": sha}],
+        "files": [{"path": str(p), "revises": "Draft.docx"}],
         "claims": CLAIMS,
     }
 
 
 def test_a_revision_is_filed_as_a_new_version_of_the_live_file(seat, monkeypatch, tmp_path) -> None:
-    _id, _homes, _claims, end = _run(
-        "drafting", seat, monkeypatch, tmp_path, {}, _revision(LIVE), "20.00"
-    )
+    _id, _homes, _claims, end = _run("drafting", seat, monkeypatch, tmp_path, {}, REVISION, "20.00")
     assert end == "delivered" and seat.filed == [LIVE_ID] and seat.replies == 1
     assert seat.files[LIVE_ID] == DRAFT  # the checked bytes: nothing of ours to scrub in it
 
@@ -215,6 +213,6 @@ def test_a_revision_of_a_file_the_firm_changed_since_is_refused(
     seat, monkeypatch, tmp_path
 ) -> None:
     _id, _homes, _claims, end = _run(
-        "drafting", seat, monkeypatch, tmp_path, {}, _revision(b"older"), "20.00"
+        "drafting", seat, monkeypatch, tmp_path, {}, REVISION, "20.00", live=b"older"
     )
     assert end == "revise_delivered_changed" and seat.filed == [] and seat.replies == 0
