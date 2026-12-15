@@ -36,7 +36,10 @@ from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.standins.clock import SystemClock
 from workrunner_adapters import seat_job, sitting_end
+from workrunner_adapters.sitting_end import NEXT_SLOT as NEXT_SLOT
+from workrunner_adapters.sitting_end import read_ending as read_ending
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_errors import unreachable
 
 #: The drain is asked this long before the claim's wall (seat_job WALL_S, counted from this process's start).
 PAUSE_BEFORE_S = 2400
@@ -141,6 +144,13 @@ class Sitting:
         """The seat's stage note with the job's cost so far: never blocks (an answer refused is logged)."""
         self.seat(f"{self.lane}_progress", {"job": self.job_id, "marker": marker, "cents": self.cents()})
 
+    def waiting(self, waited_s: float) -> None:
+        """A batch round being waited on, declared as the job's progress (direct_model ``on_wait``): the last
+        marker and the minutes waited, so each note is new to the seat and the watchers that read progress see
+        a job waiting, never a silent one. The marker the sitting ends on is untouched."""
+        base = (self.last_marker or "start")[:44]
+        self.note(as_marker(f"{base}_batch_wait_{int(waited_s // 60)}m"))
+
 
 def results_of(s: Sitting, unit: str) -> dict[str, Any]:
     """The settled step results of one runner job of the sitting, by step (the newest generation's)."""
@@ -200,15 +210,35 @@ def ending(s: Sitting, st: store.Store, job_id: int) -> str:
     return seat_job.ending(st.conn, job_id)
 
 
+#: The ending of a could-not whose seat write did not land (``after``): held for SMD, never a quiet ending.
+END_NOT_WRITTEN = "could_not_end:"
+#: The ending of a sitting whose give-back write (the release, or the could-not's end) could not reach the seat,
+#: through the restart the call waited out (seat_calls ``RESTART_PAUSES``): the row is still the workspace's.
+#: bin/ops-finisher-claim ends it ``retry`` (the next tick runs attempt 2, whose take finds the row already its
+#: own) when nothing was filed and an attempt is left, else held: the ONE place that is decided is its RERUN.
+UNREACHABLE = "seat_unreachable:"
+
+
+def not_written(prefix: str, write: dict[str, Any], code: str) -> str:
+    """The ending of a give-back write the seat did not take: ``seat_unreachable:<code>`` when it could not
+    reach the seat (seat_errors ``unreachable``), else ``prefix`` and the code, held and mailed as before."""
+    return f"{UNREACHABLE if unreachable(write.get('error')) else prefix}{code}"
+
+
 def not_laid_out(s: Sitting, why: str) -> str:
     """The inputs could not be laid out (a pull or a full volume). Given back to wait on the seat only when
     no work was done and nothing approved (a take that was never runnable); otherwise the take is kept, so
     an approval and work done are never lost: held ``no_space``, or continued at the next tick. Work done,
     not cents: a run on SMD's subscription costs nothing metered and is work all the same."""
     if not s.worked() and not int(s.facts.get("approved_pages") or 0):
-        s.seat(f"{s.lane}_release", {"job": s.job_id})
+        released = s.seat(f"{s.lane}_release", {"job": s.job_id})
+        if why.startswith("continue:") and not released.get("ok"):
+            # A quiet ending only when the seat took the release (the rule in sitting_end.py, above ``read_ending``).
+            return not_written("could_not_release:", released, why.removeprefix("continue:"))
         return why
-    return why if why == "no_space" else f"continue:{as_marker(why)}"
+    if why == "no_space" or why.startswith("continue:"):  # a timed-out read is already a continue (read_ending)
+        return why
+    return f"continue:{as_marker(why)}"
 
 
 def after(s: Sitting, end: str) -> str:
@@ -223,6 +253,10 @@ def after(s: Sitting, end: str) -> str:
         # gone. The seat keeps its last progress note; the code is in this ending only.
         return f"needs_smd:{end.split(':', 1)[1]}"
     if end.startswith("could_not_"):
-        # A true could-not (a stop the kind declares, nothing to work from): the seat row ends failed.
-        s.seat(f"{s.lane}_end", {"job": s.job_id, "code": end_code(end), "cents": s.cents()})
+        # A true could-not (a stop the kind declares, nothing to work from): the seat row ends failed. When the
+        # seat did not take that write the row is still the workspace's, running, and nothing will end it: the
+        # ending says so (held and mailed, ``could_not_end:<code>``), so no caller turns it into a quiet one.
+        ended = s.seat(f"{s.lane}_end", {"job": s.job_id, "code": end_code(end), "cents": s.cents()})
+        if not ended.get("ok"):
+            return not_written(END_NOT_WRITTEN, ended, end_code(end))
     return end

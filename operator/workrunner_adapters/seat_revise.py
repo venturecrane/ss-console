@@ -91,8 +91,23 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict
               **came.get(fid, {})}
         for fid, name in laid.items()
     }  # fmt: skip
-    out = {"folder_id": str(revise.get("folder_id") or ""), "files": files}
+    out: dict[str, Any] = {"folder_id": str(revise.get("folder_id") or ""), "files": files}
+    forms = forms_of(revise)
+    if forms:
+        out["forms"] = forms  # named, never laid out: a revision never changes a filed court form
     kept.write_text(json.dumps(out, indent=1))
+    return out
+
+
+def forms_of(revise: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """The court forms the revised deliveries filed (the broker's ``forms``), by name: the delivery that filed
+    each. Never laid out or revised; the kind stops a revision that would change one (forms_step.py)."""
+    out: dict[str, dict[str, str]] = {}
+    for r in revise.get("forms") or []:
+        if isinstance(r, dict) and r.get("name"):
+            out[Path(str(r["name"])).name] = {
+                "delivery": str(r.get("prior_job_id") or revise.get("prior_job_id") or "")
+            }
     return out
 
 
@@ -118,13 +133,33 @@ def came_from(delivered: dict[str, Any]) -> dict[str, dict[str, str]]:
     file's laid-out name -> the delivery that filed it and its role. A new exhibit is labelled on from its
     own document's delivery, and a separate index file is found in it. A file laid out before deliveries were
     kept (an older ``delivered-by-id.json``) says none: one delivery, as before."""
-    return {
+    out = {
         str(e["name"]): {"delivery": str(e.get("delivery") or ""), "role": str(e.get("role") or "")}
         for e in delivered.get("files", {}).values()
     }
+    # The court forms the deliveries filed, never laid out: named with their role, so a revision about them stops.
+    out |= {
+        name: {"delivery": str(e.get("delivery") or ""), "role": "form"}
+        for name, e in (delivered.get("forms") or {}).items()
+    }
+    return out
 
 
 def roles_of(revise: dict[str, Any]) -> dict[str, str]:
-    """Each delivered file id's role as the delivery recorded it (draft, attorney_notes, exhibit)."""
-    rows = [*(revise.get("units") or []), *(revise.get("files") or [])]
-    return {str(r["file_id"]): str(r.get("role") or "draft") for r in rows if r.get("file_id")}
+    """Each delivered file id's role as the delivery recorded it, every file of the block (notes included):
+
+    - a set's ``units`` are drafts: the broker takes only a delivery's drafts as units
+      (workspace_broker/drafting_revise_units.py ``collect``);
+    - ``files`` carry the role their delivery recorded (draft, attorney_notes, exhibit, exhibit_index, form);
+    - ``notes`` is the attorney notes a set delivery filed.
+
+    A file whose role the block does not say is left out, never given one: what keeps it records it as unknown
+    (a formatting revision formats a draft only: format_pass.py; review of #4626, a notes file read as a draft)."""
+    out = {str(r["file_id"]): "draft" for r in revise.get("units") or [] if r.get("file_id")}
+    out.update(
+        {str(r["file_id"]): str(r["role"]) for r in revise.get("files") or [] if r.get("file_id") and r.get("role")}
+    )
+    notes = revise.get("notes")
+    if isinstance(notes, dict) and notes.get("file_id"):
+        out[str(notes["file_id"])] = "attorney_notes"
+    return out

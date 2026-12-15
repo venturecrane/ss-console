@@ -10,7 +10,8 @@
 # deleting, the sweep writes ~/ledger/<dir>-<date>.sha256: the hash and path of
 # every file, so coverage and "did we already have this page" checks still work
 # with the content gone. Directories with no .DELIVERED are never touched.
-# ~/inbox handoff notes older than RETENTION_DAYS are deleted too.
+# ~/inbox handoff notes older than RETENTION_DAYS are deleted too, except a task
+# nobody has opened yet (pending*.md), which is work still owed.
 #
 # THE VOLUME. Under OPS_SWEEP_DISK_FLOOR_MB free (8192), the check fails. That is twice the claim's own
 # floor (ops-finisher-claim, OPS_FINISHER_DISK_FLOOR_MB, 4096), under which a work-runner job is skipped, so
@@ -46,7 +47,7 @@ while IFS= read -r -d '' marker; do
     kept=$((kept + 1))
   fi
 done < <(find "$HOME" -maxdepth 5 \( -path "$HOME/dev" -o -path "$HOME/.claude" -o -path "$HOME/ledger" \) -prune -o -name .DELIVERED -type f -print0)
-inbox=$(find "$HOME/inbox" -type f -mtime +"$RETENTION_DAYS" -print -delete 2>/dev/null | wc -l)
+inbox=$(find "$HOME/inbox" -type f ! -name 'pending*.md' -mtime +"$RETENTION_DAYS" -print -delete 2>/dev/null | wc -l)
 echo "retention: removed $removed, delivered-but-kept $kept, old inbox notes $inbox"
 
 if [ -n "${OPS_SEAT_TOKEN_EXPIRES:-}" ]; then

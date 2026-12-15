@@ -22,7 +22,7 @@ from typing import Any
 from workrunner.core import crashpoint, events, hashing, help, store, waits
 from workrunner.core.runtime import Next, Runtime, StepRun
 from workrunner.ports.errors import CostLimitReached
-from workrunner.ports.model import ModelReply
+from workrunner.ports.model import ModelReply, is_window_elapsed
 
 
 def set_allowance(st: store.Store, limit_micros: int | None) -> None:
@@ -83,8 +83,9 @@ def ctx_model_batch(rt: Runtime, run: StepRun, calls: list[dict[str, Any]]) -> l
     """Ctx.model_batch on the runner's side: many model calls at once, each reserved, settled and replayed exactly
     as one ``Ctx.model`` call with its key and request. A settled call replays; the others are reserved together
     (the whole batch's price checked against the limits first, so a limit reserves none of them), then the port
-    answers them together when it can (``call_many``: a provider's half-price batch, which falls back to direct
-    calls itself) or one by one, and each is settled as it is kept. Returns each call's reply in wire form, in
+    answers them together when it can (``call_many``: a provider's half-price batch) or one by one, and each is
+    settled as it is kept. A call the batch did not answer inside its window (``window_elapsed``) is not settled:
+    its reservation is released and the step's own later call with that key is made directly. Returns each call's reply in wire form, in
     the order given. Two calls with the same key in one batch are refused."""
     asked = [(str(c["call_key"]), with_model(run, dict(c["request"]))) for c in calls]
     if len({key for key, _ in asked}) != len(asked):
@@ -115,14 +116,31 @@ def ctx_model_batch(rt: Runtime, run: StepRun, calls: list[dict[str, Any]]) -> l
         replies = list(many(pairs)) if many is not None else [rt.ports.model.call(k, q) for k, q in pairs]
         crashpoint.hit("call_returned", run.job_id)
         for (i, key, rhash, call_id, price, _idem, _q), reply in zip(reserved, replies, strict=True):
-            memo = f"{key}:{rhash}"
-            run.unsettled[memo] = {"call_id": call_id, "price": price, "reply": reply.to_wire()}
+            if not is_window_elapsed(reply):
+                run.unsettled[f"{key}:{rhash}"] = {"call_id": call_id, "price": price, "reply": reply.to_wire()}
         for (i, key, rhash, call_id, price, _idem, _q), reply in zip(reserved, replies, strict=True):
+            if is_window_elapsed(reply):  # not answered in the window: nothing kept, asked directly by the step
+                _release(rt, run, call_id, price)
+                out[i] = reply.to_wire()
+                continue
             _settle(rt, run, call_id, price, reply)
             del run.unsettled[f"{key}:{rhash}"]
             out[i] = reply.to_wire()
         crashpoint.hit("call_settled", run.job_id)
     return [o if o is not None else {} for o in out]
+
+
+def _release(rt: Runtime, run: StepRun, call_id: int, price: int) -> None:
+    """A batch call the port did not answer inside its window (``window_elapsed``): its reservation given back
+    and its row gone, so the step's own later call with the same key and request is a new direct call."""
+    with rt.store.tx() as conn:
+        store.fence(conn, run.job_id, run.claim.epoch)
+        conn.execute("DELETE FROM calls WHERE id = ? AND settled IS NULL", (call_id,))
+        conn.execute(
+            "UPDATE runs SET reserved = reserved - ? WHERE job_id = ? AND generation = ?",
+            (price, run.job_id, run.claim.generation),
+        )
+        conn.execute("UPDATE allowance SET reserved = reserved - ? WHERE id = 1", (price,))
 
 
 def _batch_fits(rt: Runtime, run: StepRun, total: int) -> None:

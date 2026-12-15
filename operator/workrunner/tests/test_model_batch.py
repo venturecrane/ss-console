@@ -38,7 +38,7 @@ from workrunner.api import CheckVerdict, Done
 
 def run_step(step_id, ctx):
     calls = [(f"q{n}", {"say": f"question {n}"}) for n in range(3)]
-    got = [r.content["said"] for r in ctx.model_batch(calls)]
+    got = [r.content.get("said", "window_elapsed") for r in ctx.model_batch(calls)]
     again = ctx.model("q1", {"say": "question 1"}).content["said"]
     named = ctx.model("q9", {"say": "own model", "model": "another-model"}).content["said"]
     return Done({"batch": got, "again": again, "named": named})
@@ -54,7 +54,7 @@ from workrunner.core import intake, spend, store
 from workrunner.core.registry import Registry
 from workrunner.core.runner import Runner
 from workrunner.core.runtime import Runtime
-from workrunner.ports.model import ModelReply
+from workrunner.ports.model import ModelReply, window_elapsed
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 
@@ -80,7 +80,8 @@ class Port:
 class ManyPort(Port):
     def call_many(self, pairs):
         note("many", pairs)
-        return [answer(q) for _k, q in pairs]
+        out = plan.get("window_out") or []
+        return [window_elapsed() if n in out else answer(q) for n, (_k, q) in enumerate(pairs)]
 
 ports = standin_ports(tmp / "standins.db", clock=SystemClock())
 ports.model = ManyPort() if plan.get("many") else Port()
@@ -107,12 +108,12 @@ print(json.dumps({
 """
 
 
-def _run(tmp: Path, *, cap: int = 1_000_000, many: bool = True) -> dict[str, Any]:
+def _run(tmp: Path, *, cap: int = 1_000_000, many: bool = True, window_out: list[int] | None = None) -> dict[str, Any]:
     (tmp / "kinds" / "asked").mkdir(parents=True)
     (tmp / "kinds" / "asked" / "kind.toml").write_text(KIND.format(cap=cap))
     (tmp / "kinds" / "asked" / "plugin.py").write_text(PLUGIN)
     done = subprocess.run(  # noqa: S603 - argv is the interpreter and a literal script; no shell
-        [sys.executable, "-c", RUN, str(tmp), json.dumps({"many": many})],
+        [sys.executable, "-c", RUN, str(tmp), json.dumps({"many": many, "window_out": window_out or []})],
         cwd=OPERATOR,
         env={"PYTHONPATH": str(OPERATOR)},
         capture_output=True,
@@ -152,3 +153,19 @@ def test_a_batch_whose_price_does_not_fit_reserves_and_calls_none_of_it(tmp_path
     assert "cost_limit_reached" in out["events"], out
     assert _calls(tmp_path) == [], "no call of the batch was made"
     assert out["reserved"] == 0 and out["spent"] == 0, out
+
+
+def test_a_call_the_batch_did_not_answer_in_its_window_is_kept_nowhere_and_asked_directly_by_the_step(
+    tmp_path: Path,
+) -> None:
+    """The port answers ``window_elapsed`` for q1 (a stand-in can, for a $0 rehearsal of the fallback): nothing is
+    settled for it, its reservation is given back, and the step's own later call with that key is a direct call."""
+    out = _run(tmp_path, window_out=[1])
+    assert out["state"] == "finished", out
+    said = [f"question {n} @ model-of-the-step" for n in range(3)]
+    assert out["result"] == {"batch": [said[0], "window_elapsed", said[2]], "again": said[1],
+                             "named": "own model @ another-model"}  # fmt: skip
+    calls = _calls(tmp_path)
+    assert [c["kind"] for c in calls] == ["many", "one", "one"], "q1 asked directly, not replayed"
+    assert calls[1]["requests"][0]["say"] == "question 1"
+    assert out["spent"] == 4 * 300 and out["reserved"] == 0, "the elapsed call cost nothing and holds nothing"

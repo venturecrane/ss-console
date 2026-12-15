@@ -67,8 +67,12 @@ def finals(folder: Path) -> list[Final]:
 def tier_of(files: list[Final], set_type: str | None, attorney: str | None) -> tuple[str | None, list[bytes]]:
     from operator_connector_sdk.library import pick  # pyright: ignore[reportMissingImports] - the jobs venv's
 
+    from packs.law_ca.documents.format_tie import Example
+
     tier, found = pick.chosen(files, set_type, attorney, lambda f: (f.set_type, f.attorney))
-    return tier, [f.data for f in found]
+    # Each marked the attorney's own as the workspace marks it (format_check.references, chosen.py's tier), so a
+    # tie is settled here as the job settles it (format_tie.py).
+    return tier, [Example(f.data, own=bool(attorney) and f.attorney == attorney) for f in found]
 
 
 def scores(data: bytes, ref: reference.Reference) -> tuple[int, int]:

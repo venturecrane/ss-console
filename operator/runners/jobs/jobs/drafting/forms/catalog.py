@@ -26,9 +26,21 @@ from .form_spec import Layout, SpecError, parse_layout
 
 DISC_001 = "DISC-001"
 #: form id -> revision -> the catalogue file in this package.
-_FILES: Mapping[str, Mapping[str, str]] = {DISC_001: {"Rev. January 1, 2024": "disc001-rev-2024-01-01.json"}}
+_FILES: Mapping[str, Mapping[str, str]] = {
+    DISC_001: {
+        "Rev. January 1, 2024": "disc001-rev-2024-01-01.json",
+        "Rev. January 1, 2008": "disc001-rev-2008-01-01.json",
+    }
+}
 #: The revision a served DISC-001 prints today.
 CURRENT = "Rev. January 1, 2024"
+#: The revision before it, which the firm served for years: read for its boxes
+#: and printed text only, never filled (its caption is free lines, not labelled
+#: fields), so its layouts are box-only. A set on it counts for box choice
+#: through ``revision_map``.
+REV_2008 = "Rev. January 1, 2008"
+#: The revisions the filler fills: their layouts carry every role.
+FILLABLE: frozenset[str] = frozenset({CURRENT})
 REPEATS = frozenset({"provider", "employer", "person", "item", "vehicle", "none", "unknown"})
 #: Every text field a propounding party fills, by role (the build tool finds
 #: each one from the label printed beside it; its FIELD_LABELS keys are these).
@@ -37,6 +49,9 @@ ROLES = (
     "email", "attorney_for", "county", "short_title", "case_number", "asking_party", "answering_party",
     "set_number", "date", "definition_text", "signature_name",
 )  # fmt: skip
+#: The roles a read-only revision's layout carries: the caption lines a set
+#: count reads (``blank_layout.READ_ROLES``).
+READ_ROLES = ("asking_party", "answering_party", "set_number")
 #: Roles a blank may lack: the court's blank has no signature-name field.
 OPTIONAL_ROLES: frozenset[str] = frozenset({"signature_name"})
 
@@ -93,6 +108,20 @@ class Catalogue:
     page_size: tuple[float, float]
     blanks: Mapping[str, Layout]  # blank sha256 -> its layout
     page_text_sha256: tuple[str, ...]  # each page's text layer, whitespace normalised
+    #: Each page's printed lines that reach into its top or bottom band: a mark
+    #: there that touches none of them may be removed (``firm_blank.remove_margin_marks``).
+    page_band_lines: tuple[tuple[tuple[float, ...], ...], ...] = ()
+    #: Each page's lines the court's blank draws through its widgets (its
+    #: buttons' captions): (text, rectangle). A copy that prints one flattened, in
+    #: its place, has it removed (``firm_blank.remove_margin_marks``).
+    page_widget_lines: tuple[tuple[tuple[str, tuple[float, ...]], ...], ...] = ()
+    #: Each page's push buttons on the court's blank: (rectangle, clear), clear
+    #: when the court's page draws nothing inside it. A copy must render blank in
+    #: every clear one; a flattened caption there is removed with its whole button.
+    page_push_buttons: tuple[tuple[tuple[tuple[float, ...], bool], ...], ...] = ()
+    #: Each page's pictures as the court's own blank draws them (rectangles): a
+    #: firm copy that draws any other is refused (``firm_blank.layout_of``).
+    page_images: tuple[tuple[tuple[float, ...], ...], ...] = ()
 
     @property
     def pages(self) -> int:
@@ -152,10 +181,24 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
     pages = tuple(str(h) for h in data["source"]["page_text_sha256"])
     if len(pages) != int(data["source"]["pages"]):
         raise CatalogueError("the catalogue holds a page text hash for some pages only")
+    buttons = data["source"].get("page_push_buttons")
+    if buttons is not None and len(buttons) != len(pages):
+        raise CatalogueError("the catalogue holds push buttons for some pages only")
+    captions = data["source"].get("page_widget_lines")
+    if captions is not None and len(captions) != len(pages):
+        raise CatalogueError("the catalogue holds widget lines for some pages only")
+    band = data["source"].get("page_band_lines")
+    if band is not None and len(band) != len(pages):
+        raise CatalogueError("the catalogue holds band lines for some pages only")
+    images = data["source"].get("page_images")
+    if images is not None and len(images) != len(pages):
+        raise CatalogueError("the catalogue holds a picture record for some pages only")
     keys = (*(i.number for i in items), *(str(k) for k in data["definition_boxes"]))
+    fills = str(data["revision"]) in FILLABLE
+    roles = ROLES if fills else READ_ROLES
     try:
         blanks = {
-            str(sha): parse_layout(str(sha), raw, roles=ROLES, optional=OPTIONAL_ROLES, keys=keys)
+            str(sha): parse_layout(str(sha), raw, roles=roles, optional=OPTIONAL_ROLES, keys=keys, read_only=not fills)
             for sha, raw in data["blanks"].items()
         }
     except SpecError as exc:
@@ -175,16 +218,49 @@ def from_data(data: Mapping[str, Any]) -> Catalogue:
         page_size=(float(data["page_size"][0]), float(data["page_size"][1])),
         blanks=blanks,
         page_text_sha256=pages,
+        page_images=tuple(
+            tuple(tuple(float(v) for v in r) for r in page) for page in data["source"].get("page_images") or ()
+        ),
+        page_push_buttons=tuple(
+            tuple((tuple(float(v) for v in r), bool(c)) for r, c in page)
+            for page in data["source"].get("page_push_buttons") or ()
+        ),
+        page_widget_lines=tuple(
+            tuple((str(t), tuple(float(v) for v in r)) for t, r in page)
+            for page in data["source"].get("page_widget_lines") or ()
+        ),
+        page_band_lines=tuple(
+            tuple(tuple(float(v) for v in r) for r in page) for page in data["source"].get("page_band_lines") or ()
+        ),
     )
 
 
-def raw_data(form: str = DISC_001, revision: str = CURRENT) -> dict[str, Any]:
+def revisions(form: str = DISC_001) -> tuple[str, ...]:
+    """Every catalogued revision of ``form``, newest first as listed, read-only ones included."""
+    return tuple(_FILES.get(form, {}))
+
+
+def fillable(cat: Catalogue) -> bool:
+    return cat.revision in FILLABLE
+
+
+def raw_data(form: str = DISC_001, revision: str = CURRENT, *, read_only: bool = False) -> dict[str, Any]:
+    """A revision's catalogue data. Only a fillable revision unless ``read_only``:
+    the answering lane and the filler never take a revision read for its boxes only."""
     name = _FILES.get(form, {}).get(revision)
-    if name is None:
+    if name is None or not (read_only or revision in FILLABLE):
         raise CatalogueError(f"no catalogue for {form} [{revision}]")
     return json.loads((Path(__file__).resolve().parent / name).read_text(encoding="utf-8"))
 
 
 @lru_cache(maxsize=4)
 def load(form: str = DISC_001, revision: str = CURRENT) -> Catalogue:
+    """A fillable revision's catalogue (the answering lane and the filler)."""
     return from_data(raw_data(form, revision))
+
+
+@lru_cache(maxsize=4)
+def load_any(form: str = DISC_001, revision: str = CURRENT) -> Catalogue:
+    """Any catalogued revision, a read-only one included (the firm's own past
+    sets, read for their boxes, ``pattern`` and ``set_count``)."""
+    return from_data(raw_data(form, revision, read_only=True))

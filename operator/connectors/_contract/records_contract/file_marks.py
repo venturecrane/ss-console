@@ -30,7 +30,8 @@ defined names (for our handles only: a sheet named for a person is the firm's); 
 data and are not read.
 
 Used by the seat's filing (``jobs/filing.py``, every lane that files a new file or a new version) and by
-the workspace route's own code check (``packs/law_ca/documents/code_checks.py``). Stdlib only, as the
+the workspace route's own code check (``packs/law_ca/documents/code_checks.py``); a filled court form's
+document properties are held to :func:`property_marks` too (``jobs/drafting/forms/form_fill.py``). Stdlib only, as the
 whole package is; every part is read with ``safe_xml``, which expands and fetches nothing.
 """
 
@@ -206,7 +207,7 @@ def _ours_as_name(value: str) -> list[str]:
     return ([old.group(0)] if old else []) + _hits(HANDLES, value)
 
 
-def _ours_as_property(value: str) -> list[str]:
+def property_marks(value: str) -> list[str]:
     """A property value that is ours: wholly a maker value our writers put there, or one naming us."""
     text = (value or "").strip()
     return ([text] if text and MAKER_VALUES.fullmatch(text) else []) + _hits(HANDLES, text)
@@ -248,14 +249,14 @@ def _part_marks(part: str, xml: bytes, layout: Layout | None = None) -> list[Mar
     for el in root.iter():
         tag, vml = _local(el.tag), el.tag.startswith(_VML)
         if el.text and el.text.strip():
-            found = _ours_as_property(el.text) if props else _hits(HANDLES, el.text)
+            found = property_marks(el.text) if props else _hits(HANDLES, el.text)
             out += [Mark(part, f"property {tag}" if props else f"<{tag}> text", f) for f in found]
         for key, value in el.attrib.items():
             attr = _local(key)
             shape = (tag in ("docPr", "cNvPr") and attr in _SHAPE_ATTRS) or (vml and attr in _VML_ATTRS)
             style = styles and ((tag == "style" and attr == "styleId") or (tag == "name" and attr == "val"))
             if props and attr == "name":
-                found = _ours_as_property(value)
+                found = property_marks(value)
             elif shape or style:
                 found = _ours_as_name(value)
             else:
@@ -312,7 +313,7 @@ _ID_ATTR = re.compile(rb'\sid="(\d+)"')
 
 def _blank_marked(xml: bytes, fields: re.Pattern[bytes]) -> bytes:
     def fix(m: re.Match[bytes]) -> bytes:
-        if not _ours_as_property(m.group(3).decode("utf-8", "replace")):
+        if not property_marks(m.group(3).decode("utf-8", "replace")):
             return m.group(0)
         return b"<" + m.group(1) + (m.group(2) or b"") + b"></" + m.group(1) + b">"
 
@@ -324,7 +325,7 @@ def _drop_marked_properties(xml: bytes) -> bytes:
         values = [v.decode("utf-8", "replace") for v in re.findall(rb">([^<]+)<", m.group(0))]
         name = re.search(rb'\sname="([^"]*)"', m.group(0))
         said = values + ([name.group(1).decode("utf-8", "replace")] if name else [])
-        return b"" if any(_ours_as_property(v) for v in said) else m.group(0)
+        return b"" if any(property_marks(v) for v in said) else m.group(0)
 
     return _CUSTOM_PROPERTY.sub(fix, xml)
 
@@ -450,6 +451,7 @@ __all__ = [
     "is_word",
     "laid_name",
     "our_ids",
+    "property_marks",
     "layout_record",
     "read_layout",
     "write_layout",

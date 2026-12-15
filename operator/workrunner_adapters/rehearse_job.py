@@ -52,7 +52,7 @@ from workrunner.core.runtime import Runtime
 from workrunner.ports.errors import NotSupported
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
-from workrunner_adapters import doc_pages
+from workrunner_adapters import doc_pages, form_sets
 from workrunner_adapters.accounts import MachineAccounts
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.worker_cli import CliWorker
@@ -136,24 +136,36 @@ def base_from_examples(base: Path, examples: Path) -> None:
         shutil.copy2(newest, base / newest.name)
 
 
-def library_counts(folders: dict[str, Path]) -> dict[str, int]:
-    """How many accepted bases and finished examples the run was given: the kind's ``library`` step reads it."""
+def library_counts(folders: dict[str, Path], attorney: str | None = None) -> dict[str, Any]:
+    """How many accepted bases and finished examples the run was given, and how many of the firm's served court
+    forms and whether one is on the revision the filler fills (form_sets.py): the kind's ``library`` step reads it."""
 
     def count(key: str) -> int:
         folder = folders.get(key)
         return sum(1 for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder and folder.is_dir() else 0
 
-    return {"base": count("firm_base"), "examples": count("examples")}
+    return {
+        "base": count("firm_base"),
+        "examples": count("examples"),
+        **form_sets.counts(folders.get(form_sets.FOLDER), attorney),  # ``attorney``: the job's, by printed name
+    }
 
 
 class FolderDoorway:
-    def __init__(self, *, matter: str, folders: dict[str, Path], filed: Path, state_dir: Path) -> None:
+    def __init__(
+        self, *, matter: str, folders: dict[str, Path], filed: Path, state_dir: Path, attorney: str | None = None
+    ) -> None:
         self.matter, self.folders, self.filed, self.state_dir = matter, folders, filed, state_dir
         self.receipts = filed / "receipts.json"
+        #: The job's responsible attorney by name, for the court form's attorney block (form_sets.py).
+        self.attorney = attorney
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
-            return library_counts(self.folders)
+            return library_counts(self.folders, self.attorney)
+        if target == form_sets.TARGET and query.get("matter") == self.matter:
+            # The court's form interrogatories, filled on the firm's own served copy as the seat's doorway fills them.
+            return form_sets.serve(query, self.folders, self.filed.parent / "forms", self.attorney)
         if target in doc_pages.TARGETS and query.get("matter") == self.matter:
             # A revision's exhibit pages, cut as the seat's doorway cuts them (doc_pages.py).
             tools = getattr(self, "tools", None) or doc_pages.default_tools()
@@ -179,7 +191,7 @@ class FolderDoorway:
         held = self._held()
         # What a revision's filing carries beside the document (the file it replaces, a note's role) is kept
         # with the receipt and read back with it, as a receiver that files in place would.
-        extra = {k: payload[k] for k in ("revises", "role", "beside") if k in payload}
+        extra = {k: payload[k] for k in ("revises", "role", "beside", form_sets.FINGERPRINT) if k in payload}
         held[idem_key] = {"name": Path(str(payload["name"])).name, **extra}
         self.receipts.write_text(json.dumps(held, indent=1))
         return held[idem_key]
@@ -191,7 +203,7 @@ class FolderDoorway:
         """What is filed now, in the payload's own terms, so the runner compares it with what it sent."""
         data = (self.filed / str(receipt["name"])).read_bytes()
         sha = hashlib.sha256(data).hexdigest()
-        extra = {k: receipt[k] for k in ("revises", "role", "beside") if k in receipt}
+        extra = {k: receipt[k] for k in ("revises", "role", "beside", form_sets.FINGERPRINT) if k in receipt}
         return {"name": receipt["name"], "sha256": sha, "size": len(data), "matter": self.matter, **extra}
 
 
@@ -291,7 +303,11 @@ def run_job(args: argparse.Namespace) -> dict[str, Any]:
         folders["delivered"] = Path(args.delivered)
     state.mkdir(parents=True, exist_ok=True)
     ports = standin_ports(state / "standins.db", clock=SystemClock())
-    ports.doorway = FolderDoorway(matter=args.matter, folders=folders, filed=out / "filed", state_dir=state)
+    if args.forms:  # the firm's served court forms as the seat lays them out (form_sets.py ``write_stocked``)
+        folders[form_sets.FOLDER] = Path(args.forms)
+    ports.doorway = FolderDoorway(
+        matter=args.matter, folders=folders, filed=out / "filed", state_dir=state, attorney=args.attorney
+    )
     # The default agent runs through the ops machine's claude shim: when the Machine has accounts to
     # move between, a run that meets one's limit goes on the next (accounts.py). A given command is
     # run as written, on nothing but itself.
@@ -334,6 +350,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--delivered", default=None, help="a revision: the documents the firm already has")
     ap.add_argument("--examples", default=None, help="a folder of the firm's finished documents of the kind")
     ap.add_argument("--rules", default=None, help="the firm's recorded rules, as a text file")
+    ap.add_argument(
+        "--forms", default=None, help="discovery_set: the firm's served court forms, laid out (form_sets.py)"
+    )
+    ap.add_argument("--attorney", default=None, help="discovery_set: the matter's responsible attorney, by name")
     ap.add_argument("--ask", default=None)
     ap.add_argument("--index", default=None, help="matter_documents: the matter's listing (records_rehearsal.py)")
     ap.add_argument("--ask-file", default=None, help="matter_documents: the request email's text, as a file")

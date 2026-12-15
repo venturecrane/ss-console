@@ -23,7 +23,17 @@ import re
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, take_argv
+from workrunner_adapters.seat_take import (
+    DONE,
+    TAKE_VERBS,
+    Lane,
+    TakeOps,
+    REFUSED,
+    answer_of,
+    dry_unknown,
+    refusal_code,
+    take_argv,
+)
 
 #: The longest stage note a demand's progress row carries (jobs/demand/workspace_job.py ``MARKER_MAX``).
 MARKER_MOST = 60
@@ -88,9 +98,15 @@ class DemandOps(TakeOps):
     def op_demand_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
         return self.lane_end(DEMAND, job, code, cents)
 
-    def op_demand_inputs(self, job: str) -> dict[str, Any]:
-        done = self._root(demand_argv(self.layout, "inputs", job))  # type: ignore[attr-defined]
+    def op_demand_inputs(self, job: str, dry: bool = False) -> dict[str, Any]:
+        """The demand's inputs (``dry``: any job the ledger holds, for a dry sitting: read only)."""
+        done = self._root(demand_argv(self.layout, "inputs", job, *(["--dry"] if dry else [])))  # type: ignore[attr-defined]
         got = answer_of(done)
+        if dry and (unknown := dry_unknown(done)) is not None:
+            return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
+        if done.returncode == REFUSED or got.get("error") == "refused":
+            # The reader's refusal as its fixed code (seat_take ``refusal_code``: no_job, not_waiting, ...).
+            return {"ok": False, "error": f"inputs_refused:{refusal_code(got)}"}
         if done.returncode != DONE or not got.get("ok"):
             return {"ok": False, "error": f"inputs_{got.get('error') or done.returncode}"}
         return got

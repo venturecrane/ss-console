@@ -8,6 +8,10 @@ Read only. Two ways to choose the documents:
   (``--files``), or every file the lane's state holds for SMD or is still retrying (``--held``:
   ``held.json`` and each ``held:<file>`` counter), each with its matter, oldest first, no cap. Nothing
   about the slot's cursor is read or moved.
+* THE HELD INDEX (``held_index``, ``--held --ids-only``): the same held set from the lane's state alone,
+  each file's id, its matter and its counters, with nothing fetched from Smokeball. A hold-and-check pages
+  the held set from it, ``--files`` a slot at a time: every held document fetched and read in one call ran
+  past the seat call's timeout on a held set of unknown size (2026-12-13).
 
 ``seen`` is a digest of what the workspace's reads rest on (the documents, their bytes' hashes, the tabs
 of their matters): the seat writer works the run out again and writes nothing when it differs.
@@ -23,8 +27,9 @@ from pathlib import Path
 from typing import Any
 
 from .. import arrivals, hand_delivery
+from ..workspace_plan import PlanRefused
 from ..workspace_write import Transient
-from . import decide, doc_text, scan as scan_mod, seat_view, state as state_mod
+from . import decide, doc_text, plan_budget, scan as scan_mod, seat_view, state as state_mod
 from .job import NegotiationJobError, _seed
 
 
@@ -67,15 +72,21 @@ def statuses_of(env: dict[str, Any]) -> tuple[str, ...]:
 
 
 def reader(
-    seat: Any, env: dict[str, Any]
+    seat: Any,
+    env: dict[str, Any],
+    ck: plan_budget.Checkpoint | None = None,
+    pace: plan_budget.Pace | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], Callable[[str], list[dict[str, Any]]]]:
-    """The tabs read so far, and the reader that fills them (each matter's tabs read once)."""
+    """The tabs read so far, and the reader that fills them (each matter's tabs read once; with ``ck``, read
+    back from the job's kept reads first, and kept)."""
     layout = seat_view.bind_layout(seat, str(env.get("negotiation_design") or "") or None)
     tabs: dict[str, list[dict[str, Any]]] = {}
+    ck = ck or plan_budget.Checkpoint(None)
+    pace = pace or plan_budget.Pace(None, emit=lambda _line: None)
 
     def read_tabs(mid: str) -> list[dict[str, Any]]:
         if mid not in tabs:
-            tabs[mid] = seat_view.tabs(layout, seat, mid, _log)
+            tabs[mid] = ck.memo("tabs", mid, lambda: pace.step("tabs", lambda: seat_view.tabs(layout, seat, mid, _log)))
         return tabs[mid]
 
     return tabs, read_tabs
@@ -89,28 +100,76 @@ def read_doc(seat: Any, m: scan_mod.Matter, fid: str, scratch: Path) -> dict[str
         return {**scan_mod.doc_of(f), "matter_id": m.id, "unreadable": str(exc) or "unreadable"}
 
 
-def _fill(v: View, seat: Any, scratch: Path, firm: decide.Firm) -> View:
-    for mid, fid in v.planned:
-        v.docs[fid] = read_doc(seat, v.matters[mid], fid, scratch)
+def _other_out(o: decide.Other) -> dict[str, Any]:
+    return {"names": list(o.names), "domains": sorted(o.domains)}
+
+
+def _fill(
+    v: View,
+    seat: Any,
+    scratch: Path,
+    firm: decide.Firm,
+    ck: plan_budget.Checkpoint | None = None,
+    pace: plan_budget.Pace | None = None,
+) -> View:
+    """Each planned document read and each planned matter's other side, read back from ``ck`` first and kept
+    there (a document read as unreadable is kept as such: the same file gives the same answer)."""
+    ck = ck or plan_budget.Checkpoint(None)
+    pace = pace or plan_budget.Pace(None, emit=lambda _line: None)
+    for k, (mid, fid) in enumerate(v.planned, 1):
+        v.docs[fid] = ck.memo(
+            "docs",
+            fid,
+            lambda mid=mid, fid=fid: pace.step("docs", lambda: read_doc(seat, v.matters[mid], fid, scratch)),
+        )
+        pace.line("docs", k=k, of=len(v.planned))
     for mid in sorted({mid for mid, _ in v.planned}):
-        v.other[mid] = seat_view.other_side(seat, mid, firm, _log)
+        got = ck.memo(
+            "other",
+            mid,
+            lambda mid=mid: _other_out(pace.step("other", lambda: seat_view.other_side(seat, mid, firm, _log))),
+        )
+        v.other[mid] = decide.Other(names=tuple(got.get("names") or ()), domains=frozenset(got.get("domains") or ()))
     return v
 
 
-def job_view(lane: Any, env: dict[str, Any], seat: Any, scratch: Path, firm: decide.Firm) -> View:
-    """A run: the slot's new files by each matter's cursor."""
+def job_view(
+    lane: Any,
+    env: dict[str, Any],
+    seat: Any,
+    scratch: Path,
+    firm: decide.Firm,
+    ck: plan_budget.Checkpoint | None = None,
+    pace: plan_budget.Pace | None = None,
+) -> View:
+    """A run: the slot's new files by each matter's cursor. ``ck``: the job's kept reads (``plan_budget``).
+    Written (the plan read), every read is kept and read back. Read only (the seat writer, ``write`` False),
+    the open matters, the listings and the tabs of matters it does not plan are read back, and what its
+    "same run" check rests on is read FRESH: each planned document and its matter's tabs and other side."""
     try:
         cutoff = _seed(env.get("seed_saved_before"))
-    except NegotiationJobError as exc:
-        raise ValueError(str(exc)) from None
-    tabs, read_tabs = reader(seat, env)
+    except NegotiationJobError as exc:  # the slot's seed date cannot be read: a fixed code, never a guess
+        raise PlanRefused("seed_unusable", str(exc)) from None
+    tabs, read_tabs = reader(seat, env, ck, pace)
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
     try:
-        got = scan_mod.scan(seat, state, statuses_of(env), cutoff, read_tabs, _log)
+        got = scan_mod.scan(seat, state, statuses_of(env), cutoff, read_tabs, _log, ck, pace)
     except Exception as exc:
+        if plan_budget.spent(exc):
+            raise
         raise Transient(f"the firm's open matters could not be listed now ({type(exc).__name__})") from exc
     v = View({m.id: m for m in got.matters}, tabs, got.planned, left=got.left, skipped=got.skipped)
-    return _fill(v, seat, scratch, firm)
+    if ck is not None and ck.root is not None and not ck.write:
+        refresh_tabs(v, seat, env, {mid for mid, _ in v.planned})
+        return _fill(v, seat, scratch, firm)
+    return _fill(v, seat, scratch, firm, ck, pace)
+
+
+def refresh_tabs(v: View, seat: Any, env: dict[str, Any], mids: set[str]) -> None:
+    """The tabs of ``mids`` read fresh into ``v`` (the seat writer, over a view read back from a checkpoint)."""
+    _, fresh = reader(seat, env)
+    for mid in sorted(mids):
+        v.tabs[mid] = fresh(mid)
 
 
 def held_ids(state: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
@@ -128,6 +187,34 @@ def held_ids(state: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
         if str(k).startswith(state_mod.HELD_KEY) and k[len(state_mod.HELD_KEY) :] not in ids:
             ids.append(k[len(state_mod.HELD_KEY) :])
     return ids, rows
+
+
+def held_index(state: Path) -> list[dict[str, Any]]:
+    """The held set (``held_ids``) from the lane's state alone, nothing fetched: each file's id, its matter
+    (``held.json``'s, else the matter ``retrying.json`` keeps it under, else "" when the state names none)
+    and its counters, in the state's order."""
+    ids, rows = held_ids(state)
+    attempts = state_mod.load(state / state_mod.ATTEMPTS, {})
+    attempts = attempts if isinstance(attempts, dict) else {}
+    kept_on = {
+        str(fid): str(mid)
+        for mid, kept in scan_mod.retrying(state).items()
+        if isinstance(kept, dict)
+        for fid in (kept.get("files") or {})
+    }
+    out = []
+    for fid in ids:
+        h = rows.get(fid) or {}
+        out.append(
+            {
+                "file_id": fid,
+                "matter_id": str(h.get("matter_id") or kept_on.get(fid) or ""),
+                "held": fid in rows,
+                "attempts": int(attempts.get(fid) or 0),
+                "held_attempts": int(attempts.get(f"{state_mod.HELD_KEY}{fid}") or 0),
+            }
+        )
+    return out
 
 
 def given_view(
@@ -230,8 +317,10 @@ __all__ = [
     "env_of_seat",
     "given_view",
     "held_ids",
+    "held_index",
     "job_view",
     "read_doc",
+    "refresh_tabs",
     "statuses_of",
     "to_json",
     "today",

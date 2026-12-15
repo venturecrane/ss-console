@@ -165,16 +165,36 @@ def run_lane_job(
     if not taken.get("ok"):
         return f"take_{taken.get('error')}"
     why = lane.lay_out(s)  # type: ignore[misc]
+    if why and lane.stops_end_failed and not s.worked():
+        return slot_not_laid_out(s, why)
     if why:
         return sitting.not_laid_out(s, why)
     end = sit(s, kind, make_worker(), pause_at)
     end = lane.deliver(s) if end == FINISHED else after(s, end)  # type: ignore[misc]
-    if end.startswith(("delivered", "could_not_")):
+    if end.startswith(("delivered", "could_not_")) and not end.startswith(sitting.END_NOT_WRITTEN):
         if lane.done is not None:
             lane.done(s)
     else:
         s.note(s.last_marker or "start")  # held, waiting or continued: the seat row carries the cost so far
     return end
+
+
+def slot_not_laid_out(s: LaneSitting, why: str) -> str:
+    """A scheduled lane's slot (``stops_end_failed``) whose inputs could not be laid out, with nothing done:
+    its seat row is ended failed with the code, never given back to wait, because a slot left waiting refuses
+    every later slot of the lane (workspace_broker/negotiation_ledger.py ``submit``: "already underway"). A
+    read that only timed out ends ``next_slot:<code>``: the claim ends done and the next slot reads the same
+    documents again, held for SMD only on the third slot in a row (bin/ops-finisher-claim). Any other cause
+    ends ``could_not_<code>``, held for SMD as before, the lane free for its next slot. Either way a quiet
+    ending is given only when the seat took the end write: one it did not take ends
+    ``could_not_end:<code>``, held and mailed, because the row it left running refuses every later slot, or
+    ``seat_unreachable:<code>`` when that write could not reach the seat: attempt 2 runs the same slot again
+    (bin/ops-finisher-claim RERUN), its take finding the row its own."""
+    code = why.removeprefix("continue:")
+    end = sitting.after(s, f"could_not_{code}")
+    if end.startswith((sitting.END_NOT_WRITTEN, sitting.UNREACHABLE)):
+        return end  # the row is still running: a quiet next_slot would leave the lane stopped with no one told
+    return f"{sitting.NEXT_SLOT}{code}" if why.startswith("continue:") else end
 
 
 def sit(s: LaneSitting, kind: str, worker: Worker, pause_at: float | None) -> str:
@@ -226,4 +246,4 @@ def after(s: LaneSitting, end: str) -> str:
     return sitting.after(s, end)
 
 
-__all__ = ["FINISHED", "Driver", "LaneJob", "LaneSitting", "after", "run_lane_job", "sit"]
+__all__ = ["FINISHED", "Driver", "LaneJob", "LaneSitting", "after", "run_lane_job", "sit", "slot_not_laid_out"]

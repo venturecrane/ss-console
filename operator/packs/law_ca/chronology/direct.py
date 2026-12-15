@@ -19,7 +19,14 @@ of the same pages: the first reply and the new task are added after them, so the
 billed at the cache rate, not read again at full price. The model is the step's own (kind.toml ``model``).
 
 THE BATCH. The route names the stages the firm batches (its ``levers.batch_stages``); for those, a step asks every
-call of a round at once (``Ctx.model_batch``), at half price, and its own loop then replays each answer free.
+call of a round at once (``Ctx.model_batch``), at half price, and its own loop then replays each answer free
+(``prefetch``). A stage is named as the step is (``labels``, ``revise``, ``measure``, ``sort``, ``cite``), or by the
+seat's own name for the same work where it has one (transcription is ``vision``: workrunner_adapters/direct_model.py
+maps the two). A stage the firm's setting does not name is asked call by call, as before. A call whose batch window
+ran out (``window_elapsed``) is kept nowhere, so the step's loop asks it directly where it reaches it, between its
+own pause checks; an item the batch answered with an error replays as a failed call, and the loop treats it as it
+treats one (``:again``, or the step's own no-answer path). A batch never changes what a step does with an answer,
+only what it pays.
 """
 
 from __future__ import annotations
@@ -77,13 +84,23 @@ def stage(key: str) -> str:
     return key.split(":", 1)[0]
 
 
-#: The stage whose batch setting a run follows, where it is another's: the gap turn is part of the fact reading.
-LEVER = {"gap": "facts"}
+#: The stage whose batch setting a run follows, where it is not its key's own: the gap turn is part of the fact
+#: reading, and the image reads (``images:<n>``) are the ``cite`` step's.
+LEVER = {"gap": "facts", "images": "cite"}
 
 
 def lever(key: str) -> str:
     """The stage name the firm's batch setting (the route's ``batch``) uses for a run's key."""
     return LEVER.get(stage(key), stage(key))
+
+
+def prefetch(ctx: Any, asks: list[tuple[str, dict[str, Any] | None]], batch: frozenset[str] | set[str]) -> None:
+    """Ask a round's direct calls at once where the firm batches their stage (``batch``, the route's): each later
+    call with the same key and request replays its answer free. A run that cannot be one call (``None``), or of a
+    stage the firm does not batch, is asked as the step reaches it; a round of one is not batched."""
+    todo = [(k, q) for k, q in asks if q is not None and lever(k) in batch]
+    if len(todo) > 1:
+        ctx.model_batch(todo)
 
 
 def request(ctx: Any, key: str, brief: str, reads: list[Any], answer: str, texts: dict[str, str] | None = None,

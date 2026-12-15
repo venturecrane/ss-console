@@ -22,6 +22,7 @@ SPEC = job.Spec(
     numbered=True,
     exhibits=True,
     code_codes=draft_exhibits.CODES,  # what code notes about the exhibits it cut (discovery/exhibits.py)
+    answers_served=True,  # a request naming no kind of set is held to the format of the kinds served
 )
 JOB = job.Job(SPEC, Path(__file__).parent)
 run_step = JOB.run_step

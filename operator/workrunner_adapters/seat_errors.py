@@ -6,8 +6,85 @@ from __future__ import annotations
 
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+
+from records_contract import progress_lines as progress_vocab
+
+# The one rule for a command the workspace sends under a local wait (the Machine stops it first) is the jobs
+# runner's ``seat_bound``. It is imported inside each function, never when this module loads: no module of
+# this package imports ``jobs`` at load, because the walled worker loads this package with the operator tree
+# alone on its path (tests/test_walled_subscription.py; tests/test_seat_command_bound.py holds the rule). The
+# functions run only on a seat call, where the jobs runner is on the path (bin/ops-workrunner-run).
+
+
+def _rule() -> Any:
+    from jobs import seat_bound  # the jobs runner: on the path of every seat call, never at load
+
+    return seat_bound
+
+
+def seat_command(argv: list[str], wait_s: float, mark: str | None = None) -> str:
+    """One root command line for ``fly ssh console -C``, bounded on the Machine, and with ``mark`` (a client
+    workspace's call) under the release guard (``seat_bound``)."""
+    return str(_rule().seat_command(argv, wait_s, mark))
+
+
+def probe_env(wait_s: float, mark: str | None = None) -> dict[str, str]:
+    """What a caller of seat-probe.sh adds to the probe's environment (``seat_bound``)."""
+    return {str(k): str(v) for k, v in _rule().probe_env(wait_s, mark).items()}
+
+
+def run_call(argv: list[str], wait_s: float, **kw: Any) -> subprocess.CompletedProcess[Any]:
+    """One bounded seat call, a call the release drain refused waited out and run again, itself only
+    (``seat_bound.run_call``)."""
+    return _rule().run_call(argv, wait_s, **kw)  # type: ignore[no-any-return]
+
+
+def set_call_deadline(monotonic_deadline: float) -> None:
+    """A job driver's deadline, which a refused seat call never waits past (``seat_bound.set_call_deadline``)."""
+    _rule().set_call_deadline(monotonic_deadline)
+
+
+def workspace_mark() -> str:
+    """The mark a client workspace's seat calls carry (``seat_bound.WORKSPACE_MARK``)."""
+    return str(_rule().WORKSPACE_MARK)
+
+
+def raise_if_timed_out(done: subprocess.CompletedProcess[Any], wait_s: float) -> None:
+    """A command the Machine stopped or killed at its bound raises ``TimeoutExpired`` (``seat_bound``)."""
+    _rule().raise_if_timed_out(done, wait_s)
+
+
+def progress_lines(stderr: bytes | str | None) -> list[str]:
+    """The last lines of ``stderr`` that are exactly progress lines of the listed phases and fields
+    (records_contract/progress_lines.py, the vocabulary the seat prints them in): the only words of a seat
+    command's stderr the workspace logs, so no name, title or word of a document ever is."""
+    return progress_vocab.kept(stderr)
+
+
+def log_progress(log: Callable[[str], None], stderr: bytes | str | None) -> None:
+    """A seat command's progress lines (``progress_lines``) logged, on an answer and on a timeout alike
+    (seat_calls ``_root``): a slow read shows where its time went."""
+    for line in progress_lines(stderr):
+        log(f"seat progress: {line}")
+
+
+def logged_run(log: Callable[[str], None]) -> Callable[..., subprocess.CompletedProcess[Any]]:
+    """``subprocess.run`` that logs each try's progress lines (``log_progress``), on an answer, a bound stop
+    and a local wait alike: passed as ``run_call``'s ``run`` so every retried try is seen (#4645)."""
+
+    def run(*args: Any, **kw: Any) -> subprocess.CompletedProcess[Any]:
+        try:
+            done = subprocess.run(*args, **kw)  # noqa: S603 - argv is fly and a fixed, quoted command line
+        except subprocess.TimeoutExpired as exc:
+            log_progress(log, exc.stderr)
+            raise
+        log_progress(log, done.stderr)
+        return done
+
+    return run
 
 
 class SeatUnreachable(RuntimeError):
@@ -22,6 +99,28 @@ def transient(exc: BaseException) -> bool:
     if isinstance(exc, SeatUnreachable | subprocess.TimeoutExpired | ConnectionError | TimeoutError):
         return True
     return any(c.__name__ == "SeatError" and c.__module__ == "jobs.seat" for c in type(exc).__mro__)
+
+
+def reached_nothing(exc: BaseException) -> bool:
+    """A call that never reached the seat: no answer came back at all (``SeatUnreachable``; the jobs runner's
+    ssh seat finding no payload, ``SeatError``) or the connection was refused or dropped (``ConnectionError``),
+    as while a release restarts the Machine. Never a timeout (the command may be running there), a refusal or
+    bad data."""
+    return transient(exc) and not isinstance(exc, subprocess.TimeoutExpired | TimeoutError)
+
+
+#: The codes ``error_code`` gives a call ``reached_nothing`` names, and only those: what a sitting reads as the
+#: seat out of reach (sitting_end ``read_ending``, sitting ``not_written``), never as the seat or the data saying
+#: no, and never a timeout, which may have run there.
+UNREACHABLE = frozenset(
+    {"seat_unreachable", "seat_error", "seat_draining", "connection_error", "broken_pipe_error"}
+    | {f"connection_{how}_error" for how in ("refused", "reset", "aborted")}
+)
+
+
+def unreachable(code: object) -> bool:
+    """Whether an op's error code says the call never reached the seat (``UNREACHABLE``, its cause dropped)."""
+    return str(code or "").split(":", 1)[0] in UNREACHABLE
 
 
 def error_code(exc: BaseException) -> str:

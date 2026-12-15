@@ -15,6 +15,8 @@ index of exhibits names none, and is compared with the examples that name none.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
 
 from packs.law_ca.documents import code_checks, propounded
 from packs.law_ca.documents.revise import named
@@ -69,14 +71,47 @@ def same_kind(data: bytes, examples: list[bytes]) -> list[bytes]:
     return groups[at[1]] if at is not None else examples
 
 
-def asked(ask: str, examples: list[bytes]) -> list[list[bytes]]:
+def asked(ask: str, examples: list[bytes], served: set[str] | None = None) -> list[list[bytes]]:
     """The groups of examples a job's documents will be compared with, from the kinds of set its request
     names (revise/named.named_set_types, the words a request uses for each): each named kind's examples, and
-    every example together where a named kind has none. A request that names no kind of set (a memo, or
-    "respond to the discovery served") may make any: every group."""
+    every example together where a named kind has none. A request that names no kind of set takes the kinds
+    ``served`` on the matter where those are known (a response answers what was served, ``served_kinds``);
+    knowing neither (a memo, or the served papers unread), it may make any: every group."""
     groups = grouped(examples)
-    kinds = named.named_set_types(ask)
+    kinds = named.named_set_types(ask) or set(served or ())
     if not kinds:
         return list(groups.values())
     out = [groups[k] for k in sorted(kinds) if k in groups]
     return out + [examples] if any(k not in groups for k in kinds) else out
+
+
+def firms(ctx: Any, ask: str, examples: list[bytes], answers_served: bool) -> list[Any]:
+    """The firm's values per group the request is compared with (format_check.firm_uses over ``asked``). Where a
+    group settled a tie, a kind that answers served papers and a request that names no kind of set is voted
+    again on the kinds its matter served (``served_kinds``), never on every kind the firm keeps an example of."""
+    from packs.law_ca.documents import format_check
+
+    found = [format_check.firm_uses(group) for group in asked(ask, examples)]
+    if answers_served and any(f.decided for f in found) and not named.named_set_types(ask):
+        found = [format_check.firm_uses(g) for g in asked(ask, examples, served_kinds(ctx))]
+    return found
+
+
+def served_kinds(ctx: Any) -> set[str] | None:
+    """The kinds of set the matter's served papers hold: each numbered request printed in its files' text
+    (prepared.requests_in, the same reading served.txt is made from), named by its label's kind of set
+    (revise/named.set_type_in). None when the matter's files cannot be read or hold no numbered request."""
+    from packs.law_ca.documents import prepared
+
+    try:
+        folder = Path(str(ctx.read("matter_files", {"matter": ctx.inputs()["matter"]})["path"]))
+        files = sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file() and not p.is_symlink())
+    except Exception:  # noqa: BLE001 - an unreadable matter: the served kinds are unknown, every group is voted
+        return None
+    found: set[str] = set()
+    for file in files:
+        for label, _words in prepared.requests_in("\n".join(prepared.page_texts(ctx, file) or [])):
+            kind = named.set_type_in(label)
+            if kind is not None:
+                found.add(kind)
+    return found or None

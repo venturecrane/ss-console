@@ -102,6 +102,39 @@ if [ -z "${CMD//[[:space:]]/}" ]; then
 fi
 CMD_B64="$(printf '%s' "${CMD}" | base64 | tr -d '\n')"
 
+# A caller that waits stops its fly client when its wait ends, and the command
+# it started would go on running on the seat (2026-12-13: a negotiation plan
+# read past the work runner's 900 s wait, three tries, up to three processes
+# left on the seat). Such a caller names the seat's own bound in
+# SMD_SEAT_TIMEOUT, worked out by the one rule (runners/jobs/jobs/seat_bound.py
+# probe_env: "--kill-after=<s> <s>", 30 s before its wait ends), and the seat
+# runs the command under `timeout` with it. This script applies the words; it
+# never works them out. A probe run by hand, with no wait, is unbounded.
+BOUND=""
+if [ -n "${SMD_SEAT_TIMEOUT:-}" ]; then
+  if [[ ! "${SMD_SEAT_TIMEOUT}" =~ ^--kill-after=[0-9]+\ [0-9]+$ ]]; then
+    echo "seat-probe: SMD_SEAT_TIMEOUT must be '--kill-after=<seconds> <seconds>'" >&2
+    exit 2
+  fi
+  BOUND="timeout ${SMD_SEAT_TIMEOUT} "
+fi
+# A client workspace's call also names its release guard (runners/jobs/jobs/seat_bound.py, "A CLIENT
+# WORKSPACE'S CALLS ARE MARKED AND DRAINED"): SMD_SEAT_CALL, the guard's argument, which the release's busy
+# probe reads as a call in flight, and SMD_SEAT_GUARD_B64, the guard, which refuses the call before it runs
+# while a release is about to restart the seat. Applied in front of the bound, only to a bounded call; like the
+# bound, never worked out here.
+GUARD_B64=""
+if [ -n "${BOUND}" ] && [ -n "${SMD_SEAT_CALL:-}" ]; then
+  if [[ ! "${SMD_SEAT_CALL}" =~ ^smd-workspace-call:[a-z][a-z0-9-]{0,39}:[0-9]+$ ]] \
+    || [[ ! "${SMD_SEAT_GUARD_B64:-}" =~ ^[A-Za-z0-9+/]+=*$ ]]; then
+    echo "seat-probe: SMD_SEAT_CALL and SMD_SEAT_GUARD_B64 must name a workspace call and its guard" >&2
+    exit 2
+  fi
+  GUARD_B64="${SMD_SEAT_GUARD_B64}"
+  # shellcheck disable=SC2016 # ${GUARD} is expanded on the seat, where the remote script decodes it
+  BOUND='/bin/sh -c "${GUARD}" '"${SMD_SEAT_CALL} ${BOUND}"
+fi
+
 # Resolve the gateway pid INLINE on the seat (never pre-resolved — stale pid =
 # empty env = refused turn), export its env, drop to hermes, run the command.
 #
@@ -168,7 +201,8 @@ case \"\${CMD}\" in
   *[![:space:]]*) ;;
   *) echo \"seat-probe: refusing an empty command on ${APP_NAME}\" >&2; exit 2 ;;
 esac
-exec runuser -u hermes -- env -i \${ENVV} PATH=/opt/hermes/.venv/bin:/usr/local/bin:/usr/bin:/bin SMD_DIRECT_WRITE_ACTOR=${DIRECT_WRITE_ACTOR} /bin/sh -c \"\${CMD}\"
+GUARD=\$(printf %s \"${GUARD_B64}\" | base64 -d)
+exec runuser -u hermes -- env -i \${ENVV} PATH=/opt/hermes/.venv/bin:/usr/local/bin:/usr/bin:/bin SMD_DIRECT_WRITE_ACTOR=${DIRECT_WRITE_ACTOR} ${BOUND}/bin/sh -c \"\${CMD}\"
 '"
 
 # How the remote script reaches the seat (2026-11-16). The ssh tunnel is the

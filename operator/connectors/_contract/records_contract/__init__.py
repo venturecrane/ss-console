@@ -17,6 +17,7 @@
 * :mod:`records_contract.providers`: which provider a chronology's records file is, by the firm's rules.
 * :mod:`records_contract.file_marks`: no mark of ours inside a Word file a lane files.
 * :mod:`records_contract.safe_xml`: an Office part read as XML that expands and fetches nothing.
+* :mod:`records_contract.plan_refusals`: the one closed registry of why a seat's plan read refuses.
 
 Stdlib only, by rule (see README.md).
 """

@@ -65,14 +65,22 @@ NEEDED: dict[str, tuple[str, ...]] = {
     # (packs/law_ca/demand/steps.py).
     # The request planner (packs/law_ca/kinds/work_order) runs ahead of a document kind, in its lane: the
     # contract's matter reader and the work order's checks.
+    # A discovery set's form interrogatories are filled and gated on the firm's own fillable copy of the
+    # court's form, read and rendered with pymupdf, its boxes read off the page images with numpy
+    # (jobs/drafting/forms/propound.py).
     "drafting": (
         *COMMON,
         "docx",
+        "pymupdf",
+        "numpy",
         "records_contract",
         "records_contract.file_marks",
+        "records_contract.file_names",
         "records_contract.relate",
         "records_contract.matters",
         "records_contract.order",
+        "records_contract.order_rules",
+        "records_contract.set_names",
         "records_contract.wall",
     ),
     # The chronology's exhibits are named and numbered by the contract's one copy of the firm's standard,

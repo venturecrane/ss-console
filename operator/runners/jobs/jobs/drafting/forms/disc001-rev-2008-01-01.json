@@ -1,0 +1,2855 @@
+{
+  "form": "DISC-001",
+  "revision": "Rev. January 1, 2008",
+  "title": "DISC-001 Form Interrogatories\u2014General",
+  "source": {
+    "file": "tools/forms/disc001-rev-2008-01-01.pdf",
+    "sha256": "f152276795f354cb30f83f6c8ee61ce22b979fab95becf2fab62e8c42da4461d",
+    "bytes": 319850,
+    "pages": 8,
+    "page_text_sha256": [
+      "7e66f06b010e9d8694dfbe6d7eff6296101b2ed9181ed0b8311c6841d88b3bba",
+      "f8948cd078be669ff465a68e7c2e050110b02375665e452e860dc547d0af9e4a",
+      "3bc89bcd20f2632037c7d22ab0c1901608a2ca20ef978c65d7d7baafc8f4cfa2",
+      "ec3f139bd515fc2ef0abba6649befdff6cd8bfdcc30d233085b4c1f2a4e911e7",
+      "0eb9737450776148c906437beedbd81ff8fb149b05313903038dafc79f2ed8da",
+      "d7331da6338f16556cff1cd0c88173b939f3fc33b1ee2e7aa21b950d80481600",
+      "25d1e19ec51fd32630c2c13597f5964f3acd3a6411b388c4587b324c697e1957",
+      "2356c3b0c03606c5eed6af0c963bfde91a08102407e5fd5a1aadca7fa9535ffc"
+    ],
+    "page_band_lines": [
+      [
+        [533.0, 35.2, 576.9, 46.4],
+        [42.7, 48.0, 281.1, 54.7],
+        [37.2, 716.7, 259.7, 726.8],
+        [543.0, 724.5, 574.6, 731.2],
+        [510.8, 736.9, 577.3, 743.6],
+        [487.1, 743.8, 575.7, 750.5],
+        [39.7, 734.8, 127.6, 741.5],
+        [45.2, 741.7, 122.1, 748.4],
+        [38.7, 748.6, 126.8, 755.3],
+        [224.6, 737.0, 412.5, 748.2],
+        [518.8, 750.2, 575.6, 756.8]
+      ],
+      [
+        [318.0, 50.2, 556.4, 60.3],
+        [55.9, 52.6, 265.4, 62.7],
+        [55.9, 63.0, 257.1, 73.0],
+        [335.5, 66.6, 575.0, 76.6],
+        [71.0, 720.9, 228.7, 730.9],
+        [37.1, 742.7, 125.2, 749.4],
+        [215.5, 745.2, 403.4, 756.4],
+        [542.0, 744.3, 573.7, 751.0],
+        [528.2, 37.8, 572.0, 49.0]
+      ],
+      [
+        [335.3, 49.7, 493.9, 59.7],
+        [54.7, 50.2, 297.2, 60.2],
+        [335.3, 60.3, 472.9, 70.3],
+        [54.7, 60.7, 251.3, 70.8],
+        [335.3, 71.1, 572.8, 81.1],
+        [335.3, 712.3, 457.0, 722.4],
+        [37.2, 742.5, 125.3, 749.2],
+        [215.4, 744.2, 403.3, 755.4],
+        [541.3, 745.1, 572.9, 751.8],
+        [530.1, 36.7, 573.9, 47.9]
+      ],
+      [
+        [332.6, 48.3, 575.1, 58.4],
+        [54.7, 48.8, 298.7, 58.8],
+        [54.7, 59.1, 239.8, 69.2],
+        [348.2, 59.1, 575.7, 69.2],
+        [332.6, 70.4, 574.2, 80.4],
+        [54.7, 70.4, 124.1, 80.4],
+        [36.2, 744.1, 126.0, 750.8],
+        [543.6, 746.0, 575.2, 752.6],
+        [207.8, 744.6, 395.7, 755.8],
+        [527.9, 37.4, 571.6, 48.6]
+      ],
+      [
+        [36.5, 51.4, 120.3, 61.5],
+        [334.1, 52.2, 577.2, 62.2],
+        [349.5, 62.5, 394.9, 72.5],
+        [36.5, 742.8, 124.6, 749.5],
+        [544.3, 745.2, 575.9, 751.9],
+        [217.0, 743.0, 404.9, 754.2],
+        [54.4, 69.0, 297.4, 79.0],
+        [528.8, 36.2, 572.6, 47.4]
+      ],
+      [
+        [333.8, 46.9, 520.4, 57.0],
+        [333.8, 57.5, 524.9, 67.5],
+        [333.8, 67.8, 381.2, 77.9],
+        [53.5, 46.9, 301.5, 57.0],
+        [53.5, 57.3, 301.4, 67.3],
+        [53.5, 67.6, 301.5, 77.6],
+        [349.5, 719.8, 577.0, 729.9],
+        [349.5, 730.2, 436.3, 740.2],
+        [36.5, 745.2, 124.6, 751.9],
+        [543.8, 747.0, 575.5, 753.7],
+        [215.0, 745.1, 402.9, 756.3],
+        [530.3, 38.5, 574.0, 49.6]
+      ],
+      [
+        [334.3, 49.5, 580.2, 59.6],
+        [334.3, 59.8, 369.7, 69.9],
+        [377.9, 59.8, 412.9, 69.9],
+        [421.1, 59.8, 454.6, 69.9],
+        [462.7, 59.8, 474.7, 69.9],
+        [483.0, 59.8, 513.8, 69.9],
+        [522.0, 59.8, 531.5, 69.9],
+        [539.7, 59.8, 580.1, 69.9],
+        [334.3, 70.2, 568.8, 80.2],
+        [68.1, 714.8, 154.9, 724.8],
+        [334.3, 718.1, 374.2, 728.1],
+        [35.8, 747.0, 123.8, 753.7],
+        [543.6, 747.9, 575.2, 754.6],
+        [221.8, 747.7, 409.7, 758.9],
+        [52.6, 50.4, 298.6, 60.5],
+        [52.6, 60.7, 298.6, 70.8],
+        [52.6, 71.1, 298.6, 81.1],
+        [529.6, 37.4, 573.4, 48.6]
+      ],
+      [
+        [333.1, 52.1, 577.1, 62.1],
+        [333.1, 62.4, 570.6, 72.5],
+        [55.7, 48.9, 296.7, 59.0],
+        [68.6, 59.5, 190.4, 69.5],
+        [55.7, 70.5, 304.7, 80.6],
+        [66.4, 720.0, 216.6, 730.0],
+        [317.5, 719.0, 383.3, 729.0],
+        [36.1, 745.1, 124.2, 751.8],
+        [543.4, 747.2, 575.0, 753.9],
+        [214.8, 746.8, 402.7, 757.9],
+        [529.4, 38.5, 573.3, 49.7]
+      ]
+    ],
+    "page_widget_lines": [
+      [
+        [
+          "To keep other people from seeing what you entered on your form, please press the Clear This Form button at the end of the form when",
+          [40.5, 7.8, 570.1, 19.2]
+        ],
+        ["finished.", [287.2, 17.6, 321.1, 29.0]]
+      ],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [
+        [
+          "For your protection and privacy, please press the Clear This Form",
+          [45.2, 769.8, 264.0, 779.4]
+        ],
+        ["button after you have printed the form.", [90.0, 778.1, 217.2, 787.6]],
+        ["Save This Form", [309.8, 775.9, 384.2, 789.7]],
+        ["Print This Form", [404.3, 775.9, 478.1, 789.7]],
+        ["Clear This Form", [495.1, 775.9, 571.1, 789.7]]
+      ]
+    ],
+    "page_push_buttons": [
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [
+        [[304.3, 774.6, 389.7, 791.7], true],
+        [[398.5, 774.6, 483.9, 791.7], true],
+        [[490.4, 774.6, 575.8, 791.7], true]
+      ]
+    ],
+    "page_images": [[], [], [], [], [], [], [], []]
+  },
+  "page_size": [612.0, 792.0],
+  "generated_by": "python tools/forms/build_catalog.py",
+  "defined_terms": [
+    "YOU OR ANYONE ACTING ON YOUR BEHALF",
+    "HEALTH CARE PROVIDER",
+    "INCIDENT",
+    "PERSON",
+    "DOCUMENT",
+    "ADDRESS"
+  ],
+  "instructions_answering": [
+    [
+      "a",
+      "An answer or other appropriate response must be given to each interrogatory checked by the asking party."
+    ],
+    [
+      "b",
+      "As a general rule, within 30 days after you are served with these interrogatories, you must serve your responses on the asking party and serve copies of your responses on all other parties to the action who have appeared. See Code of Civil Procedure sections 2030.260\u20132030.270 for details."
+    ],
+    [
+      "c",
+      "Each answer must be as complete and straightforward as the information reasonably available to you, including the information possessed by your attorneys or agents, permits. If an interrogatory cannot be answered completely, answer it to the extent possible."
+    ],
+    [
+      "d",
+      "If you do not have enough personal knowledge to fully answer an interrogatory, say so, but make a reasonable and good faith effort to get the information by asking other persons or organizations, unless the information is equally available to the asking party."
+    ],
+    [
+      "e",
+      "Whenever an interrogatory may be answered by referring to a document, the document may be attached as an exhibit to the response and referred to in the response. If the document has more than one page, refer to the page and section where the answer to the interrogatory can be found."
+    ],
+    [
+      "f",
+      "Whenever an address and telephone number for the same person are requested in more than one interrogatory, you are required to furnish them in answering only the first interrogatory asking for that information."
+    ],
+    [
+      "g",
+      "If you are asserting a privilege or making an objection to an interrogatory, you must specifically assert the privilege or state the objection in your written response."
+    ],
+    [
+      "h",
+      "Your answers to these interrogatories must be verified, dated, and signed. You may wish to use the following form at the end of your answers: I declare under penalty of perjury under the laws of the State of California that the foregoing answers are true and correct. (DATE) (SIGNATURE)"
+    ]
+  ],
+  "definitions": [
+    ["intro", "Words in BOLDFACE CAPITALS in these interrogatories are defined as follows:"],
+    ["a", "(Check one of the following):"],
+    [
+      "a(1)",
+      "INCIDENT includes the circumstances and events surrounding the alleged accident, injury, or other occurrence or breach of contract giving rise to this action or proceeding. Page 1 of 8"
+    ],
+    [
+      "a(2)",
+      "INCIDENT means (insert your definition here or on a separate, attached sheet labeled \u201cSec. 4(a)(2)\u201d):"
+    ],
+    [
+      "b",
+      "YOU OR ANYONE ACTING ON YOUR BEHALF includes you, your agents, your employees, your insurance companies, their agents, their employees, your attorneys, your accountants, your investigators, and anyone else acting on your behalf."
+    ],
+    [
+      "c",
+      "PERSON includes a natural person, firm, association, organization, partnership, business, trust, limited liability company, corporation, or public entity."
+    ],
+    [
+      "d",
+      "DOCUMENT means a writing, as defined in Evidence Code section 250, and includes the original or a copy of handwriting, typewriting, printing, photostats, photographs, electronically stored information, and every other means of recording upon any tangible thing and form of communicating or representation, including letters, words, pictures, sounds, or symbols, or combinations of them."
+    ],
+    [
+      "e",
+      "HEALTH CARE PROVIDER includes any PERSON referred to in Code of Civil Procedure section 667.7(e)(3)."
+    ],
+    ["f", "ADDRESS means the street address, including the city, state, and zip code."]
+  ],
+  "contents": [
+    ["1.0", "Identity of Persons Answering These Interrogatories"],
+    ["2.0", "General Background Information\u2014Individual"],
+    ["3.0", "General Background Information\u2014Business Entity"],
+    ["4.0", "Insurance"],
+    ["5.0", "[Reserved]"],
+    ["6.0", "Physical, Mental, or Emotional Injuries"],
+    ["7.0", "Property Damage"],
+    ["8.0", "Loss of Income or Earning Capacity"],
+    ["9.0", "Other Damages"],
+    ["10.0", "Medical History"],
+    ["11.0", "Other Claims and Previous Claims"],
+    ["12.0", "Investigation\u2014General"],
+    ["13.0", "Investigation\u2014Surveillance"],
+    ["14.0", "Statutory or Regulatory Violations"],
+    ["15.0", "Denials and Special or Affirmative Defenses"],
+    ["16.0", "Defendant\u2019s Contentions Personal Injury"],
+    ["17.0", "Responses to Request for Admissions"],
+    ["18.0", "[Reserved]"],
+    ["19.0", "[Reserved]"],
+    ["20.0", "How the Incident Occurred\u2014Motor Vehicle"],
+    ["25.0", "[Reserved]"],
+    ["30.0", "[Reserved]"],
+    ["40.0", "[Reserved]"],
+    ["50.0", "Contract"],
+    ["60.0", "[Reserved]"],
+    ["70.0", "Unlawful Detainer [See separate form DISC-003]"],
+    ["101.0", "Economic Litigation [See separate form DISC-004]"],
+    ["200.0", "Employment Law [See separate form DISC-002] Family Law [See separate form FL-145]"]
+  ],
+  "sections": [
+    {
+      "number": "1.0",
+      "heading": "Identity of Persons Answering These Interrogatories",
+      "title": "Identity of Persons Answering These Interrogatories"
+    },
+    {
+      "number": "2.0",
+      "heading": "General Background Information\u2014individual",
+      "title": "General Background Information\u2014Individual"
+    },
+    {
+      "number": "3.0",
+      "heading": "General Background Information\u2014Business Entity",
+      "title": "General Background Information\u2014Business Entity"
+    },
+    {
+      "number": "4.0",
+      "heading": "Insurance",
+      "title": "Insurance"
+    },
+    {
+      "number": "6.0",
+      "heading": "Physical, Mental, or Emotional Injuries",
+      "title": "Physical, Mental, or Emotional Injuries"
+    },
+    {
+      "number": "7.0",
+      "heading": "Property Damage",
+      "title": "Property Damage"
+    },
+    {
+      "number": "8.0",
+      "heading": "Loss of Income or Earning Capacity",
+      "title": "Loss of Income or Earning Capacity"
+    },
+    {
+      "number": "9.0",
+      "heading": "Other Damages",
+      "title": "Other Damages"
+    },
+    {
+      "number": "10.0",
+      "heading": "Medical History",
+      "title": "Medical History"
+    },
+    {
+      "number": "11.0",
+      "heading": "Other Claims and Previous Claims",
+      "title": "Other Claims and Previous Claims"
+    },
+    {
+      "number": "12.0",
+      "heading": "Investigation\u2014General",
+      "title": "Investigation\u2014General"
+    },
+    {
+      "number": "13.0",
+      "heading": "Investigation\u2014Surveillance",
+      "title": "Investigation\u2014Surveillance"
+    },
+    {
+      "number": "14.0",
+      "heading": "Statutory or Regulatory Violations",
+      "title": "Statutory or Regulatory Violations"
+    },
+    {
+      "number": "15.0",
+      "heading": "Denials and Special or Affirmative Defenses",
+      "title": "Denials and Special or Affirmative Defenses"
+    },
+    {
+      "number": "16.0",
+      "heading": "Defendant\u2019s Contentions\u2014Personal Injury",
+      "title": "Defendant\u2019s Contentions Personal Injury"
+    },
+    {
+      "number": "17.0",
+      "heading": "Responses to Request for Admissions",
+      "title": "Responses to Request for Admissions"
+    },
+    {
+      "number": "20.0",
+      "heading": "How the Incident Occurred\u2014Motor Vehicle",
+      "title": "How the Incident Occurred\u2014Motor Vehicle"
+    },
+    {
+      "number": "50.0",
+      "heading": "Contract",
+      "title": "Contract"
+    }
+  ],
+  "reserved_sections": ["5.0", "18.0", "19.0", "25.0", "30.0", "40.0", "60.0"],
+  "interrogatories": [
+    {
+      "number": "1.1",
+      "section": "1.0",
+      "stem": "State the name, ADDRESS, telephone number, and relationship to you of each PERSON who prepared or assisted in the preparation of the responses to these interrogatories. (Do not identify anyone who simply typed or reproduced the responses.)",
+      "subparts": [],
+      "text": "State the name, ADDRESS, telephone number, and relationship to you of each PERSON who prepared or assisted in the preparation of the responses to these interrogatories. (Do not identify anyone who simply typed or reproduced the responses.)",
+      "defined_terms": ["PERSON", "ADDRESS"],
+      "repeats_over": "person",
+      "repeats_over_phrase": "of each PERSON who prepared",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 64.6, 330.3, 75.8],
+        "widget": [316.5, 64.5, 330.6, 76.0]
+      }
+    },
+    {
+      "number": "2.1",
+      "section": "2.0",
+      "stem": "State:",
+      "subparts": [
+        ["a", "your name;"],
+        ["b", "every name you have used in the past; and"],
+        ["c", "the dates you used each name."]
+      ],
+      "text": "State: (a) your name; (b) every name you have used in the past; and (c) the dates you used each name.",
+      "defined_terms": [],
+      "repeats_over": "none",
+      "repeats_over_phrase": "State:",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 142.3, 330.3, 153.5],
+        "widget": [316.5, 142.1, 330.6, 153.7]
+      }
+    },
+    {
+      "number": "2.2",
+      "section": "2.0",
+      "stem": "State the date and place of your birth.",
+      "subparts": [],
+      "text": "State the date and place of your birth.",
+      "defined_terms": [],
+      "repeats_over": "none",
+      "repeats_over_phrase": "State the date and place of your birth",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 195.5, 330.3, 206.8],
+        "widget": [316.5, 195.0, 330.6, 207.4]
+      }
+    },
+    {
+      "number": "2.3",
+      "section": "2.0",
+      "stem": "At the time of the INCIDENT, did you have a driver's license? If so state:",
+      "subparts": [
+        ["a", "the state or other issuing entity;"],
+        ["b", "the license number and type;"],
+        ["c", "the date of issuance; and"],
+        ["d", "all restrictions."]
+      ],
+      "text": "At the time of the INCIDENT, did you have a driver's license? If so state: (a) the state or other issuing entity; (b) the license number and type; (c) the date of issuance; and (d) all restrictions.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "did you have a driver's",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 212.0, 330.3, 223.3],
+        "widget": [316.5, 211.6, 330.6, 224.0]
+      }
+    },
+    {
+      "number": "2.4",
+      "section": "2.0",
+      "stem": "At the time of the INCIDENT, did you have any other permit or license for the operation of a motor vehicle? If so, state:",
+      "subparts": [
+        ["a", "the state or other issuing entity;"],
+        ["b", "the license number and type;"],
+        ["c", "the date of issuance; and"],
+        ["d", "all restrictions."]
+      ],
+      "text": "At the time of the INCIDENT, did you have any other permit or license for the operation of a motor vehicle? If so, state: (a) the state or other issuing entity; (b) the license number and type; (c) the date of issuance; and (d) all restrictions.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "did you have any other",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 282.8, 330.3, 294.0],
+        "widget": [316.5, 282.6, 330.6, 294.2]
+      }
+    },
+    {
+      "number": "2.5",
+      "section": "2.0",
+      "stem": "State:",
+      "subparts": [
+        ["a", "your present residence ADDRESS;"],
+        ["b", "your residence ADDRESSES for the past five years; and"],
+        ["c", "the dates you lived at each ADDRESS."]
+      ],
+      "text": "State: (a) your present residence ADDRESS; (b) your residence ADDRESSES for the past five years; and (c) the dates you lived at each ADDRESS.",
+      "defined_terms": ["ADDRESS"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "your present residence",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 366.8, 330.3, 378.1],
+        "widget": [316.5, 366.1, 330.6, 378.5]
+      }
+    },
+    {
+      "number": "2.6",
+      "section": "2.0",
+      "stem": "State:",
+      "subparts": [
+        [
+          "a",
+          "the name, ADDRESS, and telephone number of your present employer or place of self-employment; and"
+        ],
+        [
+          "b",
+          "the name, ADDRESS, dates of employment, job title, and nature of work for each employer or self-employment you have had from five years before the INCIDENT until today."
+        ]
+      ],
+      "text": "State: (a) the name, ADDRESS, and telephone number of your present employer or place of self-employment; and (b) the name, ADDRESS, dates of employment, job title, and nature of work for each employer or self-employment you have had from five years before the INCIDENT until today.",
+      "defined_terms": ["INCIDENT", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 420.8, 330.3, 432.0],
+        "widget": [316.5, 420.7, 330.6, 432.2]
+      }
+    },
+    {
+      "number": "2.7",
+      "section": "2.0",
+      "stem": "State:",
+      "subparts": [
+        [
+          "a",
+          "the name and ADDRESS of each school or other academic or vocational institution you have attended, beginning with high school;"
+        ],
+        ["b", "the dates you attended;"],
+        ["c", "the highest grade level you have completed; and"],
+        ["d", "the degrees received."]
+      ],
+      "text": "State: (a) the name and ADDRESS of each school or other academic or vocational institution you have attended, beginning with high school; (b) the dates you attended; (c) the highest grade level you have completed; and (d) the degrees received.",
+      "defined_terms": ["ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 501.8, 330.3, 513.0],
+        "widget": [316.5, 501.7, 330.6, 513.2]
+      }
+    },
+    {
+      "number": "2.8",
+      "section": "2.0",
+      "stem": "Have you ever been convicted of a felony? If so, for each conviction state:",
+      "subparts": [
+        ["a", "the city and state where you were convicted;"],
+        ["b", "the date of conviction;"],
+        ["c", "the offense; and"],
+        ["d", "the court and case number."]
+      ],
+      "text": "Have you ever been convicted of a felony? If so, for each conviction state: (a) the city and state where you were convicted; (b) the date of conviction; (c) the offense; and (d) the court and case number.",
+      "defined_terms": [],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each conviction",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 584.2, 330.3, 595.4],
+        "widget": [316.5, 584.3, 330.6, 595.9]
+      }
+    },
+    {
+      "number": "2.9",
+      "section": "2.0",
+      "stem": "Can you speak English with ease? If not, what language and dialect do you normally use?",
+      "subparts": [],
+      "text": "Can you speak English with ease? If not, what language and dialect do you normally use?",
+      "defined_terms": [],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Can you speak English",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 658.9, 330.3, 670.1],
+        "widget": [316.5, 658.7, 329.8, 670.2]
+      }
+    },
+    {
+      "number": "2.10",
+      "section": "2.0",
+      "stem": "Can you read and write English with ease? If not, what language and dialect do you normally use?",
+      "subparts": [],
+      "text": "Can you read and write English with ease? If not, what language and dialect do you normally use?",
+      "defined_terms": [],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Can you read and write",
+      "box": {
+        "page": 1,
+        "rect": [316.8, 690.3, 330.3, 701.5],
+        "widget": [316.5, 690.1, 330.6, 701.7]
+      }
+    },
+    {
+      "number": "2.11",
+      "section": "2.0",
+      "stem": "At the time of the INCIDENT were you acting as an agent or employee for any PERSON? If so, state:",
+      "subparts": [
+        ["a", "the name, ADDRESS, and telephone number of that PERSON: and"],
+        ["b", "a description of your duties."]
+      ],
+      "text": "At the time of the INCIDENT were you acting as an agent or employee for any PERSON? If so, state: (a) the name, ADDRESS, and telephone number of that PERSON: and (b) a description of your duties.",
+      "defined_terms": ["INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "were you acting as an agent",
+      "box": {
+        "page": 2,
+        "rect": [35.0, 48.0, 48.5, 59.2],
+        "widget": [34.7, 47.9, 48.8, 59.5]
+      }
+    },
+    {
+      "number": "2.12",
+      "section": "2.0",
+      "stem": "At the time of the INCIDENT did you or any other person have any physical, emotional, or mental disability or condition that may have contributed to the occurrence of the INCIDENT? If so, for each person state:",
+      "subparts": [
+        ["a", "the name, ADDRESS, and telephone number;"],
+        ["b", "the nature of the disability or condition; and"],
+        [
+          "c",
+          "the manner in which the disability or condition contributed to the occurrence of the INCIDENT."
+        ]
+      ],
+      "text": "At the time of the INCIDENT did you or any other person have any physical, emotional, or mental disability or condition that may have contributed to the occurrence of the INCIDENT? If so, for each person state: (a) the name, ADDRESS, and telephone number; (b) the nature of the disability or condition; and (c) the manner in which the disability or condition contributed to the occurrence of the INCIDENT.",
+      "defined_terms": ["INCIDENT", "ADDRESS"],
+      "repeats_over": "person",
+      "repeats_over_phrase": "for each person state",
+      "box": {
+        "page": 2,
+        "rect": [35.0, 112.3, 48.5, 123.5],
+        "widget": [34.7, 111.6, 48.8, 124.0]
+      }
+    },
+    {
+      "number": "2.13",
+      "section": "2.0",
+      "stem": "Within 24 hours before the INCIDENT did you or any person involved in the INCIDENT use or take any of the following substances: alcoholic beverage, marijuana, or other drug or medication of any kind (prescription or not)? If so, for each person state:",
+      "subparts": [
+        ["a", "the name, ADDRESS, and telephone number;"],
+        ["b", "the nature or description of each substance;"],
+        ["c", "the quantity of each substance used or taken;"],
+        ["d", "the date and time of day when each substance was used or taken;"],
+        ["e", "the ADDRESS where each substance was used or taken;"],
+        [
+          "f",
+          "the name, ADDRESS, and telephone number of each person who was present when each substance was used or taken; and"
+        ],
+        [
+          "g",
+          "the name, ADDRESS, and telephone number of any HEALTH CARE PROVIDER who prescribed or furnished the substance and the condition for which it was prescribed or furnished."
+        ]
+      ],
+      "text": "Within 24 hours before the INCIDENT did you or any person involved in the INCIDENT use or take any of the following substances: alcoholic beverage, marijuana, or other drug or medication of any kind (prescription or not)? If so, for each person state: (a) the name, ADDRESS, and telephone number; (b) the nature or description of each substance; (c) the quantity of each substance used or taken; (d) the date and time of day when each substance was used or taken; (e) the ADDRESS where each substance was used or taken; (f) the name, ADDRESS, and telephone number of each person who was present when each substance was used or taken; and (g) the name, ADDRESS, and telephone number of any HEALTH CARE PROVIDER who prescribed or furnished the substance and the condition for which it was prescribed or furnished.",
+      "defined_terms": ["HEALTH CARE PROVIDER", "INCIDENT", "ADDRESS"],
+      "repeats_over": "person",
+      "repeats_over_phrase": "for each person state",
+      "box": {
+        "page": 2,
+        "rect": [35.0, 205.1, 48.5, 216.4],
+        "widget": [34.7, 205.0, 48.8, 216.5]
+      }
+    },
+    {
+      "number": "3.1",
+      "section": "3.0",
+      "stem": "Are you a corporation? If so, state:",
+      "subparts": [
+        ["a", "the name stated in the current articles of incorporation;"],
+        [
+          "b",
+          "all other names used by the corporation during the past 10 years and the dates each was used;"
+        ],
+        ["c", "the date and place of incorporation;"],
+        ["d", "the ADDRESS of the principal place of business; and"],
+        ["e", "whether you are qualified to do business in California."]
+      ],
+      "text": "Are you a corporation? If so, state: (a) the name stated in the current articles of incorporation; (b) all other names used by the corporation during the past 10 years and the dates each was used; (c) the date and place of incorporation; (d) the ADDRESS of the principal place of business; and (e) whether you are qualified to do business in California.",
+      "defined_terms": ["ADDRESS"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Are you a corporation",
+      "box": {
+        "page": 2,
+        "rect": [35.0, 432.2, 48.5, 443.4],
+        "widget": [34.7, 431.4, 48.8, 443.8]
+      }
+    },
+    {
+      "number": "3.2",
+      "section": "3.0",
+      "stem": "Are you a partnership? If so, state:",
+      "subparts": [
+        ["a", "the current partnership name;"],
+        [
+          "b",
+          "all other names used by the partnership during the past 10 years and the dates each was used;"
+        ],
+        [
+          "c",
+          "whether you are a limited partnership and, if so, under the laws of what jurisdiction;"
+        ],
+        ["d", "the name and ADDRESS of each general partner; and"],
+        ["e", "the ADDRESS of the principal place of business."]
+      ],
+      "text": "Are you a partnership? If so, state: (a) the current partnership name; (b) all other names used by the partnership during the past 10 years and the dates each was used; (c) whether you are a limited partnership and, if so, under the laws of what jurisdiction; (d) the name and ADDRESS of each general partner; and (e) the ADDRESS of the principal place of business.",
+      "defined_terms": ["ADDRESS"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Are you a partnership",
+      "box": {
+        "page": 2,
+        "rect": [35.0, 518.1, 48.5, 529.3],
+        "widget": [34.7, 517.4, 48.8, 529.8]
+      }
+    },
+    {
+      "number": "3.3",
+      "section": "3.0",
+      "stem": "Are you a limited liability company? If so, state:",
+      "subparts": [
+        ["a", "the name stated in the current articles of organization;"],
+        [
+          "b",
+          "all other names used by the company during the past 10 years and the date each was used;"
+        ],
+        ["c", "the date and place of filing of the articles of organization;"],
+        ["d", "the ADDRESS of the principal place of business; and"],
+        ["e", "whether you are qualified to do business in California."]
+      ],
+      "text": "Are you a limited liability company? If so, state: (a) the name stated in the current articles of organization; (b) all other names used by the company during the past 10 years and the date each was used; (c) the date and place of filing of the articles of organization; (d) the ADDRESS of the principal place of business; and (e) whether you are qualified to do business in California.",
+      "defined_terms": ["ADDRESS"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Are you a limited liability company",
+      "box": {
+        "page": 2,
+        "rect": [35.0, 615.0, 48.5, 626.2],
+        "widget": [34.7, 614.9, 48.8, 626.4]
+      }
+    },
+    {
+      "number": "3.4",
+      "section": "3.0",
+      "stem": "Are you a joint venture? If so, state:",
+      "subparts": [
+        ["a", "the current joint venture name;"],
+        [
+          "b",
+          "all other names used by the joint venture during the past 10 years and the dates each was used;"
+        ],
+        ["c", "the name and ADDRESS of each joint venturer; and"],
+        ["d", "the ADDRESS of the principal place of business."]
+      ],
+      "text": "Are you a joint venture? If so, state: (a) the current joint venture name; (b) all other names used by the joint venture during the past 10 years and the dates each was used; (c) the name and ADDRESS of each joint venturer; and (d) the ADDRESS of the principal place of business.",
+      "defined_terms": ["ADDRESS"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Are you a joint venture",
+      "box": {
+        "page": 2,
+        "rect": [315.4, 48.0, 328.9, 59.2],
+        "widget": [314.9, 47.9, 328.9, 59.5]
+      }
+    },
+    {
+      "number": "3.5",
+      "section": "3.0",
+      "stem": "Are you an unincorporated association? If so, state:",
+      "subparts": [
+        ["a", "the current unincorporated association name;"],
+        [
+          "b",
+          "all other names used by the unincorporated association during the past 10 years and the dates each was used; and"
+        ],
+        ["c", "the ADDRESS of the principal place of business."]
+      ],
+      "text": "Are you an unincorporated association? If so, state: (a) the current unincorporated association name; (b) all other names used by the unincorporated association during the past 10 years and the dates each was used; and (c) the ADDRESS of the principal place of business.",
+      "defined_terms": ["ADDRESS"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Are you an unincorporated association",
+      "box": {
+        "page": 2,
+        "rect": [315.4, 119.3, 328.9, 130.6],
+        "widget": [314.9, 119.0, 328.9, 130.6]
+      }
+    },
+    {
+      "number": "3.6",
+      "section": "3.0",
+      "stem": "Have you done business under a fictitious name during the past 10 years? If so, for each fictitious name state:",
+      "subparts": [
+        ["a", "the name;"],
+        ["b", "the dates each was used;"],
+        ["c", "the state and county of each fictitious name filing; and"],
+        ["d", "the ADDRESS of the principal place of business."]
+      ],
+      "text": "Have you done business under a fictitious name during the past 10 years? If so, for each fictitious name state: (a) the name; (b) the dates each was used; (c) the state and county of each fictitious name filing; and (d) the ADDRESS of the principal place of business.",
+      "defined_terms": ["ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each fictitious name",
+      "box": {
+        "page": 2,
+        "rect": [315.4, 205.3, 328.9, 216.5],
+        "widget": [314.9, 205.0, 328.9, 216.5]
+      }
+    },
+    {
+      "number": "3.7",
+      "section": "3.0",
+      "stem": "Within the past five years has any public entity registered or licensed your business? If so, for each license or registration:",
+      "subparts": [
+        ["a", "identify the license or registration;"],
+        ["b", "state the name of the public entity; and"],
+        ["c", "state the dates of issuance and expiration."]
+      ],
+      "text": "Within the past five years has any public entity registered or licensed your business? If so, for each license or registration: (a) identify the license or registration; (b) state the name of the public entity; and (c) state the dates of issuance and expiration.",
+      "defined_terms": [],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each license or registration",
+      "box": {
+        "page": 2,
+        "rect": [315.4, 282.6, 328.9, 293.8],
+        "widget": [314.9, 281.8, 328.9, 294.2]
+      }
+    },
+    {
+      "number": "4.1",
+      "section": "4.0",
+      "stem": "At the time of the INCIDENT, was there in effect any policy of insurance through which you were or might be insured in any manner (for example, primary, pro-rata, or excess liability coverage or medical expense coverage) for the damages, claims, or actions that have arisen out of the INCIDENT? If so, for each policy state:",
+      "subparts": [
+        ["a", "the kind of coverage;"],
+        ["b", "the name and ADDRESS of the insurance company;"],
+        ["c", "the name, ADDRESS, and telephone number of each named insured;"],
+        ["d", "the policy number;"],
+        ["e", "the limits of coverage for each type of coverage contained in the policy;"],
+        [
+          "f",
+          "whether any reservation of rights or controversy or coverage dispute exists between you and the insurance company; and"
+        ],
+        ["g", "the name, ADDRESS, and telephone number of the custodian of the policy."]
+      ],
+      "text": "At the time of the INCIDENT, was there in effect any policy of insurance through which you were or might be insured in any manner (for example, primary, pro-rata, or excess liability coverage or medical expense coverage) for the damages, claims, or actions that have arisen out of the INCIDENT? If so, for each policy state: (a) the kind of coverage; (b) the name and ADDRESS of the insurance company; (c) the name, ADDRESS, and telephone number of each named insured; (d) the policy number; (e) the limits of coverage for each type of coverage contained in the policy; (f) whether any reservation of rights or controversy or coverage dispute exists between you and the insurance company; and (g) the name, ADDRESS, and telephone number of the custodian of the policy.",
+      "defined_terms": ["INCIDENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each policy",
+      "box": {
+        "page": 2,
+        "rect": [315.4, 377.6, 328.9, 388.8],
+        "widget": [314.9, 376.9, 328.9, 389.3]
+      }
+    },
+    {
+      "number": "4.2",
+      "section": "4.0",
+      "stem": "Are you self-insured under any statute for the damages, claims, or actions that have arisen out of the INCIDENT? If so, specify the statute.",
+      "subparts": [],
+      "text": "Are you self-insured under any statute for the damages, claims, or actions that have arisen out of the INCIDENT? If so, specify the statute.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Are you self-insured",
+      "box": {
+        "page": 2,
+        "rect": [315.4, 581.7, 328.9, 592.9],
+        "widget": [314.9, 581.0, 328.9, 593.4]
+      }
+    },
+    {
+      "number": "6.1",
+      "section": "6.0",
+      "stem": "Do you attribute any physical, mental, or emotional injuries to the INCIDENT? (If your answer is \u201cno,\u201d do not answer interrogatories 6.2 through 6.7).",
+      "subparts": [],
+      "text": "Do you attribute any physical, mental, or emotional injuries to the INCIDENT? (If your answer is \u201cno,\u201d do not answer interrogatories 6.2 through 6.7).",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Do you attribute any physical",
+      "box": {
+        "page": 2,
+        "rect": [315.4, 660.5, 328.9, 671.8],
+        "widget": [314.9, 660.3, 328.9, 671.9]
+      }
+    },
+    {
+      "number": "6.2",
+      "section": "6.0",
+      "stem": "Identify each injury you attribute to the INCIDENT and the area of your body affected.",
+      "subparts": [],
+      "text": "Identify each injury you attribute to the INCIDENT and the area of your body affected.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 2,
+        "rect": [315.4, 700.5, 328.9, 711.7],
+        "widget": [314.9, 700.0, 328.9, 712.4]
+      }
+    },
+    {
+      "number": "6.3",
+      "section": "6.0",
+      "stem": "Do you still have any complaints that you attribute to the INCIDENT? If so, for each complaint state:",
+      "subparts": [
+        ["a", "a description;"],
+        ["b", "whether the complaint is subsiding, remaining the same, or becoming worse; and"],
+        ["c", "the frequency and duration."]
+      ],
+      "text": "Do you still have any complaints that you attribute to the INCIDENT? If so, for each complaint state: (a) a description; (b) whether the complaint is subsiding, remaining the same, or becoming worse; and (c) the frequency and duration.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each complaint",
+      "box": {
+        "page": 3,
+        "rect": [36.3, 47.2, 49.8, 58.4],
+        "widget": [35.5, 47.1, 50.4, 58.7]
+      }
+    },
+    {
+      "number": "6.4",
+      "section": "6.0",
+      "stem": "Did you receive any consultation or examination (except from expert witnesses covered by Code of Civil Procedure sections 2034.210\u20132034.310) or treatment from a HEALTH CARE PROVIDER for any injury you attribute to the INCIDENT? If so, for each HEALTH CARE PROVIDER state:",
+      "subparts": [
+        ["a", "the name, ADDRESS, and telephone number;"],
+        ["b", "the type of consultation, examination, or treatment provided;"],
+        ["c", "the dates you received consultation, examination, or treatment; and"],
+        ["d", "the charges to date."]
+      ],
+      "text": "Did you receive any consultation or examination (except from expert witnesses covered by Code of Civil Procedure sections 2034.210\u20132034.310) or treatment from a HEALTH CARE PROVIDER for any injury you attribute to the INCIDENT? If so, for each HEALTH CARE PROVIDER state: (a) the name, ADDRESS, and telephone number; (b) the type of consultation, examination, or treatment provided; (c) the dates you received consultation, examination, or treatment; and (d) the charges to date.",
+      "defined_terms": ["HEALTH CARE PROVIDER", "INCIDENT", "ADDRESS"],
+      "repeats_over": "provider",
+      "repeats_over_phrase": "for each HEALTH CARE PROVIDER",
+      "box": {
+        "page": 3,
+        "rect": [36.3, 114.9, 49.8, 126.1],
+        "widget": [36.4, 114.9, 50.4, 125.6]
+      }
+    },
+    {
+      "number": "6.5",
+      "section": "6.0",
+      "stem": "Have you taken any medication, prescribed or not, as a result of injuries that you attribute to the INCIDENT? If so, for each medication state:",
+      "subparts": [
+        ["a", "the name;"],
+        ["b", "the PERSON who prescribed or furnished it;"],
+        ["c", "the date it was prescribed or furnished;"],
+        ["d", "the dates you began and stopped taking it; and"],
+        ["e", "the cost to date."]
+      ],
+      "text": "Have you taken any medication, prescribed or not, as a result of injuries that you attribute to the INCIDENT? If so, for each medication state: (a) the name; (b) the PERSON who prescribed or furnished it; (c) the date it was prescribed or furnished; (d) the dates you began and stopped taking it; and (e) the cost to date.",
+      "defined_terms": ["INCIDENT", "PERSON"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each medication",
+      "box": {
+        "page": 3,
+        "rect": [36.3, 256.9, 49.8, 268.1],
+        "widget": [35.5, 257.0, 50.4, 268.6]
+      }
+    },
+    {
+      "number": "6.6",
+      "section": "6.0",
+      "stem": "Are there any other medical services necessitated by the injuries that you attribute to the INCIDENT that were not previously listed (for example, ambulance, nursing, prosthetics)? If so, for each service state:",
+      "subparts": [
+        ["a", "the nature;"],
+        ["b", "the date;"],
+        ["c", "the cost; and"],
+        ["d", "the name, ADDRESS, and telephone number of each provider."]
+      ],
+      "text": "Are there any other medical services necessitated by the injuries that you attribute to the INCIDENT that were not previously listed (for example, ambulance, nursing, prosthetics)? If so, for each service state: (a) the nature; (b) the date; (c) the cost; and (d) the name, ADDRESS, and telephone number of each provider.",
+      "defined_terms": ["INCIDENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each service",
+      "box": {
+        "page": 3,
+        "rect": [36.3, 355.6, 49.8, 366.8],
+        "widget": [35.5, 355.4, 50.4, 366.9]
+      }
+    },
+    {
+      "number": "6.7",
+      "section": "6.0",
+      "stem": "Has any HEALTH CARE PROVIDER advised that you may require future or additional treatment for any injuries that you attribute to the INCIDENT? If so, for each injury state:",
+      "subparts": [
+        ["a", "the name and ADDRESS of each HEALTH CARE PROVIDER;"],
+        ["b", "the complaints for which the treatment was advised; and"],
+        ["c", "the nature, duration, and estimated cost of the treatment."]
+      ],
+      "text": "Has any HEALTH CARE PROVIDER advised that you may require future or additional treatment for any injuries that you attribute to the INCIDENT? If so, for each injury state: (a) the name and ADDRESS of each HEALTH CARE PROVIDER; (b) the complaints for which the treatment was advised; and (c) the nature, duration, and estimated cost of the treatment.",
+      "defined_terms": ["HEALTH CARE PROVIDER", "INCIDENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each injury",
+      "box": {
+        "page": 3,
+        "rect": [36.3, 458.6, 49.8, 469.9],
+        "widget": [35.5, 457.9, 50.4, 470.2]
+      }
+    },
+    {
+      "number": "7.1",
+      "section": "7.0",
+      "stem": "Do you attribute any loss of or damage to a vehicle or other property to the INCIDENT? If so, for each item of property:",
+      "subparts": [
+        ["a", "describe the property;"],
+        ["b", "describe the nature and location of the damage to the property;"],
+        [
+          "c",
+          "state the amount of damage you are claiming for each item of property and how the amount was calculated; and"
+        ],
+        [
+          "d",
+          "if the property was sold, state the name, ADDRESS, and telephone number of the seller, the date of sale, and the sale price."
+        ]
+      ],
+      "text": "Do you attribute any loss of or damage to a vehicle or other property to the INCIDENT? If so, for each item of property: (a) describe the property; (b) describe the nature and location of the damage to the property; (c) state the amount of damage you are claiming for each item of property and how the amount was calculated; and (d) if the property was sold, state the name, ADDRESS, and telephone number of the seller, the date of sale, and the sale price.",
+      "defined_terms": ["INCIDENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each item of property",
+      "box": {
+        "page": 3,
+        "rect": [36.3, 580.3, 49.8, 591.5],
+        "widget": [35.5, 580.2, 50.4, 590.9]
+      }
+    },
+    {
+      "number": "7.2",
+      "section": "7.0",
+      "stem": "Has a written estimate or evaluation been made for any item of property referred to in your answer to the preceding interrogatory? If so, for each estimate or evaluation state:",
+      "subparts": [
+        [
+          "a",
+          "the name, ADDRESS, and telephone number of the PERSON who prepared it and the date prepared;"
+        ],
+        ["b", "the name, ADDRESS, and telephone number of each PERSON who has a copy of it; and"],
+        ["c", "the amount of damage stated."]
+      ],
+      "text": "Has a written estimate or evaluation been made for any item of property referred to in your answer to the preceding interrogatory? If so, for each estimate or evaluation state: (a) the name, ADDRESS, and telephone number of the PERSON who prepared it and the date prepared; (b) the name, ADDRESS, and telephone number of each PERSON who has a copy of it; and (c) the amount of damage stated.",
+      "defined_terms": ["PERSON", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each estimate or evaluation",
+      "box": {
+        "page": 3,
+        "rect": [312.7, 119.1, 326.2, 130.3],
+        "widget": [312.4, 119.0, 326.4, 130.6]
+      }
+    },
+    {
+      "number": "7.3",
+      "section": "7.0",
+      "stem": "Has any item of property referred to in your answer to interrogatory 7.1 been repaired? If so, for each item state:",
+      "subparts": [
+        ["a", "the date repaired;"],
+        ["b", "a description of the repair;"],
+        ["c", "the repair cost;"],
+        ["d", "the name, ADDRESS, and telephone number of the PERSON who repaired it;"],
+        ["e", "the name, ADDRESS, and telephone number of the PERSON who paid for the repair."]
+      ],
+      "text": "Has any item of property referred to in your answer to interrogatory 7.1 been repaired? If so, for each item state: (a) the date repaired; (b) a description of the repair; (c) the repair cost; (d) the name, ADDRESS, and telephone number of the PERSON who repaired it; (e) the name, ADDRESS, and telephone number of the PERSON who paid for the repair.",
+      "defined_terms": ["PERSON", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each item",
+      "box": {
+        "page": 3,
+        "rect": [312.7, 220.2, 326.2, 231.4],
+        "widget": [312.4, 219.8, 326.4, 232.2]
+      }
+    },
+    {
+      "number": "8.1",
+      "section": "8.0",
+      "stem": "Do you attribute any loss of income or earning capacity to the INCIDENT? (If your answer is \u201cno,\u201d do not answer interrogatories 8.2 through 8.8).",
+      "subparts": [],
+      "text": "Do you attribute any loss of income or earning capacity to the INCIDENT? (If your answer is \u201cno,\u201d do not answer interrogatories 8.2 through 8.8).",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Do you attribute any loss of income",
+      "box": {
+        "page": 3,
+        "rect": [312.7, 344.3, 326.2, 355.6],
+        "widget": [312.4, 343.8, 326.4, 356.2]
+      }
+    },
+    {
+      "number": "8.2",
+      "section": "8.0",
+      "stem": "State:",
+      "subparts": [
+        ["a", "the nature of your work;"],
+        ["b", "your job title at the time of the INCIDENT; and"],
+        ["c", "the date your employment began."]
+      ],
+      "text": "State: (a) the nature of your work; (b) your job title at the time of the INCIDENT; and (c) the date your employment began.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "the nature of your work",
+      "box": {
+        "page": 3,
+        "rect": [312.7, 390.4, 326.2, 401.6],
+        "widget": [312.4, 390.1, 326.4, 401.7]
+      }
+    },
+    {
+      "number": "8.3",
+      "section": "8.0",
+      "stem": "State the last date before the INCIDENT that you worked for compensation.",
+      "subparts": [],
+      "text": "State the last date before the INCIDENT that you worked for compensation.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "State the last date",
+      "box": {
+        "page": 3,
+        "rect": [312.7, 439.4, 326.2, 450.6],
+        "widget": [312.4, 438.8, 327.3, 450.4]
+      }
+    },
+    {
+      "number": "8.4",
+      "section": "8.0",
+      "stem": "State your monthly income at the time of the INCIDENT and how the amount was calculated.",
+      "subparts": [],
+      "text": "State your monthly income at the time of the INCIDENT and how the amount was calculated.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "State your monthly income",
+      "box": {
+        "page": 3,
+        "rect": [312.7, 470.6, 326.2, 481.8],
+        "widget": [312.4, 470.2, 327.3, 481.8]
+      }
+    },
+    {
+      "number": "8.5",
+      "section": "8.0",
+      "stem": "State the date you returned to work at each place of employment following the INCIDENT.",
+      "subparts": [],
+      "text": "State the date you returned to work at each place of employment following the INCIDENT.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "employer",
+      "repeats_over_phrase": "at each place of employment",
+      "box": {
+        "page": 3,
+        "rect": [312.7, 504.2, 326.2, 515.4],
+        "widget": [312.4, 504.1, 326.4, 515.7]
+      }
+    },
+    {
+      "number": "8.6",
+      "section": "8.0",
+      "stem": "State the dates you did not work and for which you lost income as a result of the INCIDENT.",
+      "subparts": [],
+      "text": "State the dates you did not work and for which you lost income as a result of the INCIDENT.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "State the dates you did not work",
+      "box": {
+        "page": 3,
+        "rect": [312.7, 537.2, 326.2, 548.4],
+        "widget": [312.4, 536.4, 326.4, 548.8]
+      }
+    },
+    {
+      "number": "8.7",
+      "section": "8.0",
+      "stem": "State the total income you have lost to date as a result of the INCIDENT and how the amount was calculated.",
+      "subparts": [],
+      "text": "State the total income you have lost to date as a result of the INCIDENT and how the amount was calculated.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "State the total income",
+      "box": {
+        "page": 3,
+        "rect": [312.7, 569.9, 326.2, 581.2],
+        "widget": [312.4, 569.4, 326.4, 581.8]
+      }
+    },
+    {
+      "number": "8.8",
+      "section": "8.0",
+      "stem": "Will you lose income in the future as a result of the INCIDENT? If so, state:",
+      "subparts": [
+        ["a", "the facts upon which you base this contention;"],
+        ["b", "an estimate of the amount;"],
+        ["c", "an estimate of how long you will be unable to work; and"],
+        ["d", "how the claim for future income is calculated."]
+      ],
+      "text": "Will you lose income in the future as a result of the INCIDENT? If so, state: (a) the facts upon which you base this contention; (b) an estimate of the amount; (c) an estimate of how long you will be unable to work; and (d) how the claim for future income is calculated.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Will you lose income",
+      "box": {
+        "page": 3,
+        "rect": [312.7, 602.6, 326.2, 613.8],
+        "widget": [312.4, 602.5, 326.4, 613.2]
+      }
+    },
+    {
+      "number": "9.1",
+      "section": "9.0",
+      "stem": "Are there any other damages that you attribute to the INCIDENT? If so, for each item of damage state:",
+      "subparts": [
+        ["a", "the nature;"],
+        ["b", "the date it occurred;"],
+        ["c", "the amount; and"],
+        [
+          "d",
+          "the name, ADDRESS, and telephone number of each PERSON to whom an obligation was incurred."
+        ]
+      ],
+      "text": "Are there any other damages that you attribute to the INCIDENT? If so, for each item of damage state: (a) the nature; (b) the date it occurred; (c) the amount; and (d) the name, ADDRESS, and telephone number of each PERSON to whom an obligation was incurred.",
+      "defined_terms": ["INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each item of damage",
+      "box": {
+        "page": 4,
+        "rect": [35.3, 67.3, 48.8, 78.5],
+        "widget": [34.7, 66.9, 49.6, 79.3]
+      }
+    },
+    {
+      "number": "9.2",
+      "section": "9.0",
+      "stem": "Do any DOCUMENTS support the existence or amount of any item of damages claimed in interrogatory 9.1? If so, describe each document and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT.",
+      "subparts": [],
+      "text": "Do any DOCUMENTS support the existence or amount of any item of damages claimed in interrogatory 9.1? If so, describe each document and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT.",
+      "defined_terms": ["PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 4,
+        "rect": [35.3, 159.5, 48.8, 170.8],
+        "widget": [34.7, 159.5, 49.6, 171.1]
+      }
+    },
+    {
+      "number": "10.1",
+      "section": "10.0",
+      "stem": "At any time before the INCIDENT did you have complaints or injuries that involved the same part of your body claimed to have been injured in the INCIDENT? If so, for each state:",
+      "subparts": [
+        ["a", "a description of the complaint or injury;"],
+        ["b", "the dates it began and ended; and"],
+        [
+          "c",
+          "the name, ADDRESS, and telephone number of each HEALTH CARE PROVIDER whom you consulted or who examined or treated you."
+        ]
+      ],
+      "text": "At any time before the INCIDENT did you have complaints or injuries that involved the same part of your body claimed to have been injured in the INCIDENT? If so, for each state: (a) a description of the complaint or injury; (b) the dates it began and ended; and (c) the name, ADDRESS, and telephone number of each HEALTH CARE PROVIDER whom you consulted or who examined or treated you.",
+      "defined_terms": ["HEALTH CARE PROVIDER", "INCIDENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "If so, for each state",
+      "box": {
+        "page": 4,
+        "rect": [35.3, 246.7, 48.8, 257.9],
+        "widget": [34.7, 246.3, 49.6, 258.7]
+      }
+    },
+    {
+      "number": "10.2",
+      "section": "10.0",
+      "stem": "List all physical, mental, and emotional disabilities you had immediately before the INCIDENT. (You may omit mental or emotional disabilities unless you attribute any mental or emotional injury to the INCIDENT.)",
+      "subparts": [],
+      "text": "List all physical, mental, and emotional disabilities you had immediately before the INCIDENT. (You may omit mental or emotional disabilities unless you attribute any mental or emotional injury to the INCIDENT.)",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 4,
+        "rect": [35.3, 358.0, 48.8, 369.2],
+        "widget": [34.7, 357.9, 49.6, 369.4]
+      }
+    },
+    {
+      "number": "10.3",
+      "section": "10.0",
+      "stem": "At any time after the INCIDENT, did you sustain injuries of the kind for which you are now claiming damages? If so, for each incident giving rise to an injury state:",
+      "subparts": [
+        ["a", "the date and the place it occurred;"],
+        ["b", "the name, ADDRESS, and telephone number of any other PERSON involved;"],
+        ["c", "the nature of any injuries you sustained;"],
+        [
+          "d",
+          "the name, ADDRESS, and telephone number of each HEALTH CARE PROVIDER who you consulted or who examined or treated you; and"
+        ],
+        ["e", "the nature of the treatment and its duration."]
+      ],
+      "text": "At any time after the INCIDENT, did you sustain injuries of the kind for which you are now claiming damages? If so, for each incident giving rise to an injury state: (a) the date and the place it occurred; (b) the name, ADDRESS, and telephone number of any other PERSON involved; (c) the nature of any injuries you sustained; (d) the name, ADDRESS, and telephone number of each HEALTH CARE PROVIDER who you consulted or who examined or treated you; and (e) the nature of the treatment and its duration.",
+      "defined_terms": ["HEALTH CARE PROVIDER", "INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each incident giving rise",
+      "box": {
+        "page": 4,
+        "rect": [35.3, 412.1, 48.8, 423.3],
+        "widget": [34.7, 411.6, 49.6, 424.0]
+      }
+    },
+    {
+      "number": "11.1",
+      "section": "11.0",
+      "stem": "Except for this action, in the past 10 years have you filed an action or made a written claim or demand for compensation for your personal injuries? If so, for each action, claim, or demand state:",
+      "subparts": [
+        [
+          "a",
+          "the date, time, and place and location (closest street ADDRESS or intersection) of the INCIDENT giving rise to the action, claim, or demand;"
+        ],
+        [
+          "b",
+          "the name, ADDRESS, and telephone number of each PERSON against whom the claim or demand was made or the action filed;"
+        ],
+        ["c", "the court, names of the parties, and case number of any action filed;"],
+        ["d", "the name, ADDRESS, and telephone number of any attorney representing you;"],
+        ["e", "whether the claim or action has been resolved or is pending; and"],
+        ["f", "a description of the injury."]
+      ],
+      "text": "Except for this action, in the past 10 years have you filed an action or made a written claim or demand for compensation for your personal injuries? If so, for each action, claim, or demand state: (a) the date, time, and place and location (closest street ADDRESS or intersection) of the INCIDENT giving rise to the action, claim, or demand; (b) the name, ADDRESS, and telephone number of each PERSON against whom the claim or demand was made or the action filed; (c) the court, names of the parties, and case number of any action filed; (d) the name, ADDRESS, and telephone number of any attorney representing you; (e) whether the claim or action has been resolved or is pending; and (f) a description of the injury.",
+      "defined_terms": ["INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each action, claim, or demand",
+      "box": {
+        "page": 4,
+        "rect": [35.3, 573.4, 48.8, 584.6],
+        "widget": [34.7, 572.7, 49.6, 585.1]
+      }
+    },
+    {
+      "number": "11.2",
+      "section": "11.0",
+      "stem": "In the past 10 years have you made a written claim or demand for workers' compensation benefits? If so, for each claim or demand state:",
+      "subparts": [
+        ["a", "the date, time, and place of the INCIDENT giving rise to the claim;"],
+        [
+          "b",
+          "the name, ADDRESS, and telephone number of your employer at the time of the injury;"
+        ],
+        [
+          "c",
+          "the name, ADDRESS, and telephone number of the workers\u2019 compensation insurer and the claim number;"
+        ],
+        ["d", "the period of time during which you received workers\u2019 compensation benefits;"],
+        ["e", "a description of the injury;"],
+        [
+          "f",
+          "the name, ADDRESS, and telephone number of any HEALTH CARE PROVIDER who provided services; and"
+        ],
+        ["g", "the case number at the Workers\u2019 Compensation Appeals Board."]
+      ],
+      "text": "In the past 10 years have you made a written claim or demand for workers' compensation benefits? If so, for each claim or demand state: (a) the date, time, and place of the INCIDENT giving rise to the claim; (b) the name, ADDRESS, and telephone number of your employer at the time of the injury; (c) the name, ADDRESS, and telephone number of the workers\u2019 compensation insurer and the claim number; (d) the period of time during which you received workers\u2019 compensation benefits; (e) a description of the injury; (f) the name, ADDRESS, and telephone number of any HEALTH CARE PROVIDER who provided services; and (g) the case number at the Workers\u2019 Compensation Appeals Board.",
+      "defined_terms": ["HEALTH CARE PROVIDER", "INCIDENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each claim or demand",
+      "box": {
+        "page": 4,
+        "rect": [314.4, 139.4, 327.9, 150.6],
+        "widget": [314.0, 138.8, 328.1, 151.2]
+      }
+    },
+    {
+      "number": "12.1",
+      "section": "12.0",
+      "stem": "State the name, ADDRESS, and telephone number of each individual:",
+      "subparts": [
+        [
+          "a",
+          "who witnessed the INCIDENT or the events occurring immediately before or after the INCIDENT;"
+        ],
+        ["b", "who made any statement at the scene of the INCIDENT;"],
+        [
+          "c",
+          "who heard any statements made about the INCIDENT by any individual at the scene; and"
+        ],
+        [
+          "d",
+          "who YOU OR ANYONE ACTING ON YOUR BEHALF claim has knowledge of the INCIDENT (except for expert witnesses covered by Code of Civil Procedure section 2034)."
+        ]
+      ],
+      "text": "State the name, ADDRESS, and telephone number of each individual: (a) who witnessed the INCIDENT or the events occurring immediately before or after the INCIDENT; (b) who made any statement at the scene of the INCIDENT; (c) who heard any statements made about the INCIDENT by any individual at the scene; and (d) who YOU OR ANYONE ACTING ON YOUR BEHALF claim has knowledge of the INCIDENT (except for expert witnesses covered by Code of Civil Procedure section 2034).",
+      "defined_terms": ["YOU OR ANYONE ACTING ON YOUR BEHALF", "INCIDENT", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 4,
+        "rect": [314.4, 339.3, 327.9, 350.5],
+        "widget": [314.0, 338.8, 327.3, 351.2]
+      }
+    },
+    {
+      "number": "12.2",
+      "section": "12.0",
+      "stem": "Have YOU OR ANYONE ACTING ON YOUR BEHALF interviewed any individual concerning the INCIDENT? If so, for each individual state:",
+      "subparts": [
+        ["a", "the name, ADDRESS, and telephone number of the individual interviewed;"],
+        ["b", "the date of the interview; and"],
+        ["c", "the name, ADDRESS, and telephone number of the PERSON who conducted the interview."]
+      ],
+      "text": "Have YOU OR ANYONE ACTING ON YOUR BEHALF interviewed any individual concerning the INCIDENT? If so, for each individual state: (a) the name, ADDRESS, and telephone number of the individual interviewed; (b) the date of the interview; and (c) the name, ADDRESS, and telephone number of the PERSON who conducted the interview.",
+      "defined_terms": ["YOU OR ANYONE ACTING ON YOUR BEHALF", "INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "person",
+      "repeats_over_phrase": "for each individual state",
+      "box": {
+        "page": 4,
+        "rect": [314.4, 475.1, 327.9, 486.4],
+        "widget": [314.0, 474.4, 328.1, 486.8]
+      }
+    },
+    {
+      "number": "12.3",
+      "section": "12.0",
+      "stem": "Have YOU OR ANYONE ACTING ON YOUR BEHALF obtained a written or recorded statement from any individual concerning the INCIDENT? If so, for each statement state:",
+      "subparts": [
+        [
+          "a",
+          "the name, ADDRESS, and telephone number of the individual from whom the statement was obtained;"
+        ],
+        [
+          "b",
+          "the name, ADDRESS, and telephone number of the individual who obtained the statement;"
+        ],
+        ["c", "the date the statement was obtained; and"],
+        [
+          "d",
+          "the name, ADDRESS, and telephone number of each PERSON who has the original statement or a copy."
+        ]
+      ],
+      "text": "Have YOU OR ANYONE ACTING ON YOUR BEHALF obtained a written or recorded statement from any individual concerning the INCIDENT? If so, for each statement state: (a) the name, ADDRESS, and telephone number of the individual from whom the statement was obtained; (b) the name, ADDRESS, and telephone number of the individual who obtained the statement; (c) the date the statement was obtained; and (d) the name, ADDRESS, and telephone number of each PERSON who has the original statement or a copy.",
+      "defined_terms": ["YOU OR ANYONE ACTING ON YOUR BEHALF", "INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each statement",
+      "box": {
+        "page": 4,
+        "rect": [314.4, 576.2, 327.9, 587.5],
+        "widget": [314.0, 576.0, 328.1, 587.6]
+      }
+    },
+    {
+      "number": "12.4",
+      "section": "12.0",
+      "stem": "Do YOU OR ANYONE ACTING ON YOUR BEHALF know of any photographs, films, or videotapes depicting any place, object, or individual concerning the INCIDENT or plaintiff's injuries? If so, state:",
+      "subparts": [
+        ["a", "the number of photographs or feet of film or videotape;"],
+        ["b", "the places, objects, or persons photographed, filmed, or videotaped;"],
+        ["c", "the date the photographs, films, or videotapes were taken;"],
+        [
+          "d",
+          "the name, ADDRESS, and telephone number of the individual taking the photographs, films, or videotapes; and"
+        ],
+        [
+          "e",
+          "the name, ADDRESS, and telephone number of each PERSON who has the original or a copy of the photographs, films, or videotapes."
+        ]
+      ],
+      "text": "Do YOU OR ANYONE ACTING ON YOUR BEHALF know of any photographs, films, or videotapes depicting any place, object, or individual concerning the INCIDENT or plaintiff's injuries? If so, state: (a) the number of photographs or feet of film or videotape; (b) the places, objects, or persons photographed, filmed, or videotaped; (c) the date the photographs, films, or videotapes were taken; (d) the name, ADDRESS, and telephone number of the individual taking the photographs, films, or videotapes; and (e) the name, ADDRESS, and telephone number of each PERSON who has the original or a copy of the photographs, films, or videotapes.",
+      "defined_terms": ["YOU OR ANYONE ACTING ON YOUR BEHALF", "INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 5,
+        "rect": [35.3, 45.4, 48.8, 56.6],
+        "widget": [34.7, 44.6, 49.6, 57.0]
+      }
+    },
+    {
+      "number": "12.5",
+      "section": "12.0",
+      "stem": "Do YOU OR ANYONE ACTING ON YOUR BEHALF know of any diagram, reproduction, or model of any place or thing (except for items developed by expert witnesses covered by Code of Civil Procedure sections 2034.210\u20132034.310) concerning the INCIDENT? If so, for each item state:",
+      "subparts": [
+        ["a", "the type (i.e., diagram, reproduction, or model);"],
+        ["b", "the subject matter; and"],
+        ["c", "the name, ADDRESS, and telephone number of each PERSON who has it."]
+      ],
+      "text": "Do YOU OR ANYONE ACTING ON YOUR BEHALF know of any diagram, reproduction, or model of any place or thing (except for items developed by expert witnesses covered by Code of Civil Procedure sections 2034.210\u20132034.310) concerning the INCIDENT? If so, for each item state: (a) the type (i.e., diagram, reproduction, or model); (b) the subject matter; and (c) the name, ADDRESS, and telephone number of each PERSON who has it.",
+      "defined_terms": ["YOU OR ANYONE ACTING ON YOUR BEHALF", "INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each item",
+      "box": {
+        "page": 5,
+        "rect": [35.3, 218.9, 48.8, 230.1],
+        "widget": [34.7, 218.2, 49.6, 230.6]
+      }
+    },
+    {
+      "number": "12.6",
+      "section": "12.0",
+      "stem": "Was a report made by any PERSON concerning the INCIDENT? If so, state:",
+      "subparts": [
+        [
+          "a",
+          "the name, title, identification number, and employer of the PERSON who made the report;"
+        ],
+        ["b", "the date and type of report made;"],
+        [
+          "c",
+          "the name, ADDRESS, and telephone number of the PERSON for whom the report was made; and"
+        ],
+        [
+          "d",
+          "the name, ADDRESS, and telephone number of each PERSON who has the original or a copy of the report."
+        ]
+      ],
+      "text": "Was a report made by any PERSON concerning the INCIDENT? If so, state: (a) the name, title, identification number, and employer of the PERSON who made the report; (b) the date and type of report made; (c) the name, ADDRESS, and telephone number of the PERSON for whom the report was made; and (d) the name, ADDRESS, and telephone number of each PERSON who has the original or a copy of the report.",
+      "defined_terms": ["INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 5,
+        "rect": [35.3, 328.8, 48.8, 340.0],
+        "widget": [34.7, 328.1, 49.6, 340.5]
+      }
+    },
+    {
+      "number": "12.7",
+      "section": "12.0",
+      "stem": "Have YOU OR ANYONE ACTING ON YOUR BEHALF inspected the scene of the INCIDENT? If so, for each inspection state:",
+      "subparts": [
+        [
+          "a",
+          "the name, ADDRESS, and telephone number of the individual making the inspection (except for expert witnesses covered by Code of Civil Procedure sections 2034.210\u20132034.310); and"
+        ],
+        ["b", "the date of the inspection."]
+      ],
+      "text": "Have YOU OR ANYONE ACTING ON YOUR BEHALF inspected the scene of the INCIDENT? If so, for each inspection state: (a) the name, ADDRESS, and telephone number of the individual making the inspection (except for expert witnesses covered by Code of Civil Procedure sections 2034.210\u20132034.310); and (b) the date of the inspection.",
+      "defined_terms": ["YOU OR ANYONE ACTING ON YOUR BEHALF", "INCIDENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each inspection",
+      "box": {
+        "page": 5,
+        "rect": [35.3, 436.3, 48.8, 447.5],
+        "widget": [34.7, 435.5, 49.6, 447.9]
+      }
+    },
+    {
+      "number": "13.1",
+      "section": "13.0",
+      "stem": "Have YOU OR ANYONE ACTING ON YOUR BEHALF conducted surveillance of any individual involved in the INCIDENT or any party to this action? If so, for each surveillance state:",
+      "subparts": [
+        ["a", "the name, ADDRESS, and telephone number of the individual or party;"],
+        ["b", "the time, date, and place of the surveillance;"],
+        [
+          "c",
+          "the name, ADDRESS, and telephone number of the individual who conducted the surveillance; and"
+        ],
+        [
+          "d",
+          "the name, ADDRESS, and telephone number of each PERSON who has the original or a copy of any surveillance photograph, film, or videotape."
+        ]
+      ],
+      "text": "Have YOU OR ANYONE ACTING ON YOUR BEHALF conducted surveillance of any individual involved in the INCIDENT or any party to this action? If so, for each surveillance state: (a) the name, ADDRESS, and telephone number of the individual or party; (b) the time, date, and place of the surveillance; (c) the name, ADDRESS, and telephone number of the individual who conducted the surveillance; and (d) the name, ADDRESS, and telephone number of each PERSON who has the original or a copy of any surveillance photograph, film, or videotape.",
+      "defined_terms": ["YOU OR ANYONE ACTING ON YOUR BEHALF", "INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each surveillance",
+      "box": {
+        "page": 5,
+        "rect": [35.3, 548.9, 48.8, 560.1],
+        "widget": [34.7, 548.8, 49.6, 560.3]
+      }
+    },
+    {
+      "number": "13.2",
+      "section": "13.0",
+      "stem": "Has a written report been prepared on the surveillance? If so, for each written report state:",
+      "subparts": [
+        ["a", "the title;"],
+        ["b", "the date;"],
+        [
+          "c",
+          "the name, ADDRESS, and telephone number of the individual who prepared the report; and"
+        ],
+        [
+          "d",
+          "the name, ADDRESS, and telephone number of each PERSON who has the original or a copy."
+        ]
+      ],
+      "text": "Has a written report been prepared on the surveillance? If so, for each written report state: (a) the title; (b) the date; (c) the name, ADDRESS, and telephone number of the individual who prepared the report; and (d) the name, ADDRESS, and telephone number of each PERSON who has the original or a copy.",
+      "defined_terms": ["PERSON", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each written report",
+      "box": {
+        "page": 5,
+        "rect": [316.3, 45.4, 329.8, 56.6],
+        "widget": [315.7, 44.6, 330.6, 57.0]
+      }
+    },
+    {
+      "number": "14.1",
+      "section": "14.0",
+      "stem": "Do YOU OR ANYONE ACTING ON YOUR BEHALF contend that any PERSON involved in the INCIDENT violated any statute, ordinance, or regulation and that the violation was a legal (proximate) cause of the INCIDENT? If so, identify the name, ADDRESS, and telephone number of each PERSON and the statute, ordinance, or regulation that was violated.",
+      "subparts": [],
+      "text": "Do YOU OR ANYONE ACTING ON YOUR BEHALF contend that any PERSON involved in the INCIDENT violated any statute, ordinance, or regulation and that the violation was a legal (proximate) cause of the INCIDENT? If so, identify the name, ADDRESS, and telephone number of each PERSON and the statute, ordinance, or regulation that was violated.",
+      "defined_terms": ["YOU OR ANYONE ACTING ON YOUR BEHALF", "INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 5,
+        "rect": [316.3, 151.0, 329.8, 162.2],
+        "widget": [315.7, 151.2, 330.6, 162.8]
+      }
+    },
+    {
+      "number": "14.2",
+      "section": "14.0",
+      "stem": "Was any PERSON cited or charged with a violation of any statute, ordinance, or regulation as a result of this INCIDENT? If so, for each PERSON state:",
+      "subparts": [
+        ["a", "the name, ADDRESS, and telephone number of the PERSON;"],
+        ["b", "the statute, ordinance, or regulation allegedly violated;"],
+        [
+          "c",
+          "whether the PERSON entered a plea in response to the citation or charge and, if so, the plea entered; and"
+        ],
+        [
+          "d",
+          "the name and ADDRESS of the court or administrative agency, names of the parties, and case number."
+        ]
+      ],
+      "text": "Was any PERSON cited or charged with a violation of any statute, ordinance, or regulation as a result of this INCIDENT? If so, for each PERSON state: (a) the name, ADDRESS, and telephone number of the PERSON; (b) the statute, ordinance, or regulation allegedly violated; (c) whether the PERSON entered a plea in response to the citation or charge and, if so, the plea entered; and (d) the name and ADDRESS of the court or administrative agency, names of the parties, and case number.",
+      "defined_terms": ["INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "person",
+      "repeats_over_phrase": "for each PERSON state",
+      "box": {
+        "page": 5,
+        "rect": [316.3, 229.1, 329.8, 240.4],
+        "widget": [315.7, 228.9, 330.6, 240.5]
+      }
+    },
+    {
+      "number": "15.1",
+      "section": "15.0",
+      "stem": "Identify each denial of a material allegation and each special or affirmative defense in your pleadings and for each:",
+      "subparts": [
+        ["a", "state all facts upon which you base the denial or special or affirmative defense;"],
+        [
+          "b",
+          "state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of those facts; and"
+        ],
+        [
+          "c",
+          "identify all DOCUMENTS and other tangible things that support your denial or special or affirmative defense, and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT."
+        ]
+      ],
+      "text": "Identify each denial of a material allegation and each special or affirmative defense in your pleadings and for each: (a) state all facts upon which you base the denial or special or affirmative defense; (b) state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of those facts; and (c) identify all DOCUMENTS and other tangible things that support your denial or special or affirmative defense, and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT.",
+      "defined_terms": ["PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "and for each:",
+      "box": {
+        "page": 5,
+        "rect": [316.3, 359.0, 329.8, 370.3],
+        "widget": [315.7, 358.7, 330.6, 370.2]
+      }
+    },
+    {
+      "number": "16.1",
+      "section": "16.0",
+      "stem": "Do you contend that any PERSON, other than you or plaintiff, contributed to the occurrence of the INCIDENT or the injuries or damages claimed by plaintiff? If so, for each PERSON:",
+      "subparts": [
+        ["a", "state the name, ADDRESS, and telephone number of the PERSON;"],
+        ["b", "state all facts upon which you base your contention;"],
+        [
+          "c",
+          "state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and"
+        ],
+        [
+          "d",
+          "identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing."
+        ]
+      ],
+      "text": "Do you contend that any PERSON, other than you or plaintiff, contributed to the occurrence of the INCIDENT or the injuries or damages claimed by plaintiff? If so, for each PERSON: (a) state the name, ADDRESS, and telephone number of the PERSON; (b) state all facts upon which you base your contention; (c) state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and (d) identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing.",
+      "defined_terms": ["INCIDENT", "PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "person",
+      "repeats_over_phrase": "for each PERSON:",
+      "box": {
+        "page": 5,
+        "rect": [316.3, 500.4, 329.8, 511.6],
+        "widget": [315.7, 500.0, 329.8, 511.6]
+      }
+    },
+    {
+      "number": "16.2",
+      "section": "16.0",
+      "stem": "Do you contend that plaintiff was not injured in the INCIDENT? If so:",
+      "subparts": [
+        ["a", "state all facts upon which you base your contention;"],
+        [
+          "b",
+          "state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and"
+        ],
+        [
+          "c",
+          "identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each"
+        ]
+      ],
+      "text": "Do you contend that plaintiff was not injured in the INCIDENT? If so: (a) state all facts upon which you base your contention; (b) state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and (c) identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each",
+      "defined_terms": ["INCIDENT", "PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "plaintiff was not injured",
+      "box": {
+        "page": 5,
+        "rect": [316.3, 644.8, 329.8, 656.0],
+        "widget": [315.7, 644.6, 330.6, 657.0]
+      }
+    },
+    {
+      "number": "16.3",
+      "section": "16.0",
+      "stem": "Do you contend that the injuries or the extent of the injuries claimed by plaintiff as disclosed in discovery proceedings thus far in this case were not caused by the INCIDENT? If so, for each injury:",
+      "subparts": [
+        ["a", "identify it;"],
+        ["b", "state all facts upon which you base your contention;"],
+        [
+          "c",
+          "state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and"
+        ],
+        [
+          "d",
+          "identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing."
+        ]
+      ],
+      "text": "Do you contend that the injuries or the extent of the injuries claimed by plaintiff as disclosed in discovery proceedings thus far in this case were not caused by the INCIDENT? If so, for each injury: (a) identify it; (b) state all facts upon which you base your contention; (c) state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and (d) identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing.",
+      "defined_terms": ["INCIDENT", "PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each injury:",
+      "box": {
+        "page": 6,
+        "rect": [36.3, 47.5, 49.8, 58.7],
+        "widget": [35.5, 47.1, 50.4, 59.5]
+      }
+    },
+    {
+      "number": "16.4",
+      "section": "16.0",
+      "stem": "Do you contend that any of the services furnished by any HEALTH CARE PROVIDER claimed by plaintiff in discovery proceedings thus far in this case were not due to the INCIDENT? If so:",
+      "subparts": [
+        ["a", "identify each service;"],
+        ["b", "state all facts upon which you base your contention;"],
+        [
+          "c",
+          "state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and"
+        ],
+        [
+          "d",
+          "identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing."
+        ]
+      ],
+      "text": "Do you contend that any of the services furnished by any HEALTH CARE PROVIDER claimed by plaintiff in discovery proceedings thus far in this case were not due to the INCIDENT? If so: (a) identify each service; (b) state all facts upon which you base your contention; (c) state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and (d) identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing.",
+      "defined_terms": ["HEALTH CARE PROVIDER", "INCIDENT", "PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 6,
+        "rect": [36.3, 187.1, 49.8, 198.3],
+        "widget": [35.5, 186.8, 50.4, 198.3]
+      }
+    },
+    {
+      "number": "16.5",
+      "section": "16.0",
+      "stem": "Do you contend that any of the costs of services furnished by any HEALTH CARE PROVIDER claimed as damages by plaintiff in discovery proceedings thus far in this case were not necessary or unreasonable? If so:",
+      "subparts": [
+        ["a", "identify each cost;"],
+        ["b", "state all facts upon which you base your contention;"],
+        [
+          "c",
+          "state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and"
+        ],
+        [
+          "d",
+          "identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing."
+        ]
+      ],
+      "text": "Do you contend that any of the costs of services furnished by any HEALTH CARE PROVIDER claimed as damages by plaintiff in discovery proceedings thus far in this case were not necessary or unreasonable? If so: (a) identify each cost; (b) state all facts upon which you base your contention; (c) state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and (d) identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing.",
+      "defined_terms": ["HEALTH CARE PROVIDER", "PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 6,
+        "rect": [36.3, 327.5, 49.8, 338.7],
+        "widget": [35.5, 327.3, 50.4, 338.8]
+      }
+    },
+    {
+      "number": "16.6",
+      "section": "16.0",
+      "stem": "Do you contend that any part of the loss of earnings or income claimed by plaintiff in discovery proceedings thus far in this case was unreasonable or was not caused by the INCIDENT? If so:",
+      "subparts": [
+        ["a", "identify each part of the loss;"],
+        ["b", "state all facts upon which you base your contention;"],
+        [
+          "c",
+          "state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and"
+        ],
+        [
+          "d",
+          "identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing."
+        ]
+      ],
+      "text": "Do you contend that any part of the loss of earnings or income claimed by plaintiff in discovery proceedings thus far in this case was unreasonable or was not caused by the INCIDENT? If so: (a) identify each part of the loss; (b) state all facts upon which you base your contention; (c) state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and (d) identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing.",
+      "defined_terms": ["INCIDENT", "PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 6,
+        "rect": [36.3, 468.3, 49.8, 479.5],
+        "widget": [35.5, 467.8, 50.4, 480.2]
+      }
+    },
+    {
+      "number": "16.7",
+      "section": "16.0",
+      "stem": "Do you contend that any of the property damage claimed by plaintiff in discovery Proceedings thus far in this case was not caused by the INCIDENT? If so:",
+      "subparts": [
+        ["a", "identify each item of property damage;"],
+        ["b", "state all facts upon which you base your contention;"],
+        [
+          "c",
+          "state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and"
+        ],
+        [
+          "d",
+          "identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing."
+        ]
+      ],
+      "text": "Do you contend that any of the property damage claimed by plaintiff in discovery Proceedings thus far in this case was not caused by the INCIDENT? If so: (a) identify each item of property damage; (b) state all facts upon which you base your contention; (c) state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and (d) identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing.",
+      "defined_terms": ["INCIDENT", "PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 6,
+        "rect": [36.3, 606.0, 49.8, 617.2],
+        "widget": [35.5, 605.8, 50.4, 618.2]
+      }
+    },
+    {
+      "number": "16.8",
+      "section": "16.0",
+      "stem": "Do you contend that any of the costs of repairing the property damage claimed by plaintiff in discovery proceedings thus far in this case were unreasonable? If so:",
+      "subparts": [
+        ["a", "identify each cost item;"],
+        ["b", "state all facts upon which you base your contention;"],
+        [
+          "c",
+          "state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and"
+        ],
+        [
+          "d",
+          "identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing."
+        ]
+      ],
+      "text": "Do you contend that any of the costs of repairing the property damage claimed by plaintiff in discovery proceedings thus far in this case were unreasonable? If so: (a) identify each cost item; (b) state all facts upon which you base your contention; (c) state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of the facts; and (d) identify all DOCUMENTS and other tangible things that support your contention and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing.",
+      "defined_terms": ["PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 6,
+        "rect": [316.5, 49.0, 330.0, 60.2],
+        "widget": [315.7, 48.8, 331.4, 60.3]
+      }
+    },
+    {
+      "number": "16.9",
+      "section": "16.0",
+      "stem": "Do YOU OR ANYONE ACTING ON YOUR BEHALF have any DOCUMENT (for example, insurance bureau index reports) concerning claims for personal injuries made before or after the INCIDENT by a plaintiff in this case? If so, for each plaintiff state:",
+      "subparts": [
+        ["a", "the source of each DOCUMENT;"],
+        ["b", "the date each claim arose;"],
+        ["c", "the nature of each claim; and"],
+        ["d", "the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT."]
+      ],
+      "text": "Do YOU OR ANYONE ACTING ON YOUR BEHALF have any DOCUMENT (for example, insurance bureau index reports) concerning claims for personal injuries made before or after the INCIDENT by a plaintiff in this case? If so, for each plaintiff state: (a) the source of each DOCUMENT; (b) the date each claim arose; (c) the nature of each claim; and (d) the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT.",
+      "defined_terms": [
+        "YOU OR ANYONE ACTING ON YOUR BEHALF",
+        "INCIDENT",
+        "PERSON",
+        "DOCUMENT",
+        "ADDRESS"
+      ],
+      "repeats_over": "person",
+      "repeats_over_phrase": "for each plaintiff state",
+      "box": {
+        "page": 6,
+        "rect": [316.5, 182.3, 330.0, 193.5],
+        "widget": [315.7, 181.8, 330.6, 194.2]
+      }
+    },
+    {
+      "number": "16.10",
+      "section": "16.0",
+      "stem": "Do YOU OR ANYONE ACTING ON YOUR BEHALF have any DOCUMENT concerning the past or present physical, mental, or emotional condition of any plaintiff in this case from a HEALTH CARE PROVIDER not previously identified (except for expert witnesses covered by Code of Civil Procedure sections 2034.210\u20132034.310)? If so, for each plaintiff state:",
+      "subparts": [
+        ["a", "the name, ADDRESS, and telephone number of each HEALTH CARE PROVIDER;"],
+        ["b", "a description of each DOCUMENT; and"],
+        ["c", "the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT."]
+      ],
+      "text": "Do YOU OR ANYONE ACTING ON YOUR BEHALF have any DOCUMENT concerning the past or present physical, mental, or emotional condition of any plaintiff in this case from a HEALTH CARE PROVIDER not previously identified (except for expert witnesses covered by Code of Civil Procedure sections 2034.210\u20132034.310)? If so, for each plaintiff state: (a) the name, ADDRESS, and telephone number of each HEALTH CARE PROVIDER; (b) a description of each DOCUMENT; and (c) the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT.",
+      "defined_terms": [
+        "YOU OR ANYONE ACTING ON YOUR BEHALF",
+        "HEALTH CARE PROVIDER",
+        "PERSON",
+        "DOCUMENT",
+        "ADDRESS"
+      ],
+      "repeats_over": "person",
+      "repeats_over_phrase": "for each plaintiff state",
+      "box": {
+        "page": 6,
+        "rect": [316.5, 304.7, 330.0, 315.9],
+        "widget": [315.7, 305.0, 330.6, 316.5]
+      }
+    },
+    {
+      "number": "17.1",
+      "section": "17.0",
+      "stem": "Is your response to each request for admission served with these interrogatories an unqualified admission? If not, for each response that is not an unqualified admission:",
+      "subparts": [
+        ["a", "state the number of the request;"],
+        ["b", "state all facts upon which you base your response;"],
+        [
+          "c",
+          "state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of those facts; and"
+        ],
+        [
+          "d",
+          "identify all DOCUMENTS and other tangible things that support your response and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing."
+        ]
+      ],
+      "text": "Is your response to each request for admission served with these interrogatories an unqualified admission? If not, for each response that is not an unqualified admission: (a) state the number of the request; (b) state all facts upon which you base your response; (c) state the names, ADDRESSES, and telephone numbers of all PERSONS who have knowledge of those facts; and (d) identify all DOCUMENTS and other tangible things that support your response and state the name, ADDRESS, and telephone number of the PERSON who has each DOCUMENT or thing.",
+      "defined_terms": ["PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each response that is not",
+      "box": {
+        "page": 6,
+        "rect": [316.5, 461.1, 330.0, 472.3],
+        "widget": [315.7, 460.3, 330.6, 472.7]
+      }
+    },
+    {
+      "number": "20.1",
+      "section": "20.0",
+      "stem": "State the date, time, and place of the INCIDENT (closest street ADDRESS or intersection).",
+      "subparts": [],
+      "text": "State the date, time, and place of the INCIDENT (closest street ADDRESS or intersection).",
+      "defined_terms": ["INCIDENT", "ADDRESS"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "State the date, time, and place",
+      "box": {
+        "page": 6,
+        "rect": [316.5, 649.2, 330.0, 660.4],
+        "widget": [315.7, 648.8, 330.6, 661.2]
+      }
+    },
+    {
+      "number": "20.2",
+      "section": "20.0",
+      "stem": "For each vehicle involved in the INCIDENT, state:",
+      "subparts": [
+        ["a", "the year, make, model, and license number;"],
+        ["b", "the name, ADDRESS, and telephone number of the driver;"],
+        ["c", "the name, ADDRESS, and telephone number of each occupant other than the driver;"],
+        ["d", "the name, ADDRESS, and telephone number of each registered owner;"],
+        ["e", "the name, ADDRESS, and telephone number of each lessee;"],
+        [
+          "f",
+          "the name, ADDRESS, and telephone number of each owner other than the registered owner or lien holder; and"
+        ],
+        [
+          "g",
+          "the name of each owner who gave permission or consent to the driver to operate the vehicle."
+        ]
+      ],
+      "text": "For each vehicle involved in the INCIDENT, state: (a) the year, make, model, and license number; (b) the name, ADDRESS, and telephone number of the driver; (c) the name, ADDRESS, and telephone number of each occupant other than the driver; (d) the name, ADDRESS, and telephone number of each registered owner; (e) the name, ADDRESS, and telephone number of each lessee; (f) the name, ADDRESS, and telephone number of each owner other than the registered owner or lien holder; and (g) the name of each owner who gave permission or consent to the driver to operate the vehicle.",
+      "defined_terms": ["INCIDENT", "ADDRESS"],
+      "repeats_over": "vehicle",
+      "repeats_over_phrase": "For each vehicle involved",
+      "box": {
+        "page": 6,
+        "rect": [316.5, 683.2, 330.0, 694.4],
+        "widget": [315.7, 682.6, 330.6, 695.0]
+      }
+    },
+    {
+      "number": "20.3",
+      "section": "20.0",
+      "stem": "State the ADDRESS and location where your trip began and the ADDRESS and location of your destination.",
+      "subparts": [],
+      "text": "State the ADDRESS and location where your trip began and the ADDRESS and location of your destination.",
+      "defined_terms": ["ADDRESS"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "where your trip",
+      "box": {
+        "page": 7,
+        "rect": [35.8, 172.1, 49.3, 183.3],
+        "widget": [35.5, 171.9, 49.6, 183.5]
+      }
+    },
+    {
+      "number": "20.4",
+      "section": "20.0",
+      "stem": "Describe the route that you followed from the beginning of your trip to the location of the INCIDENT, and state the location of each stop, other than routine traffic stops, during the trip leading up to the INCIDENT.",
+      "subparts": [],
+      "text": "Describe the route that you followed from the beginning of your trip to the location of the INCIDENT, and state the location of each stop, other than routine traffic stops, during the trip leading up to the INCIDENT.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "Describe the route",
+      "box": {
+        "page": 7,
+        "rect": [35.8, 206.9, 49.3, 218.1],
+        "widget": [35.5, 206.6, 49.6, 219.0]
+      }
+    },
+    {
+      "number": "20.5",
+      "section": "20.0",
+      "stem": "State the name of the street or roadway, the lane of travel, and the direction of travel of each vehicle involved in the INCIDENT for the 500 feet of travel before the INCIDENT.",
+      "subparts": [],
+      "text": "State the name of the street or roadway, the lane of travel, and the direction of travel of each vehicle involved in the INCIDENT for the 500 feet of travel before the INCIDENT.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "vehicle",
+      "repeats_over_phrase": "of each vehicle involved",
+      "box": {
+        "page": 7,
+        "rect": [35.8, 260.2, 49.3, 271.4],
+        "widget": [35.5, 259.5, 49.6, 271.9]
+      }
+    },
+    {
+      "number": "20.6",
+      "section": "20.0",
+      "stem": "Did the INCIDENT occur at an intersection? If so, describe all traffic control devices, signals, or signs at the intersection.",
+      "subparts": [],
+      "text": "Did the INCIDENT occur at an intersection? If so, describe all traffic control devices, signals, or signs at the intersection.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "occur at an intersection",
+      "box": {
+        "page": 7,
+        "rect": [36.0, 306.7, 49.5, 317.9],
+        "widget": [35.5, 306.6, 49.6, 318.2]
+      }
+    },
+    {
+      "number": "20.7",
+      "section": "20.0",
+      "stem": "Was there a traffic signal facing you at the time of the INCIDENT? If so, state:",
+      "subparts": [
+        ["a", "your location when you first saw it;"],
+        ["b", "the color;"],
+        ["c", "the number of seconds it had been that color; and"],
+        ["d", "whether the color changed between the time you first saw it and the INCIDENT."]
+      ],
+      "text": "Was there a traffic signal facing you at the time of the INCIDENT? If so, state: (a) your location when you first saw it; (b) the color; (c) the number of seconds it had been that color; and (d) whether the color changed between the time you first saw it and the INCIDENT.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "none",
+      "repeats_over_phrase": "a traffic signal facing you",
+      "box": {
+        "page": 7,
+        "rect": [36.0, 352.1, 49.5, 363.4],
+        "widget": [35.5, 352.1, 49.6, 363.6]
+      }
+    },
+    {
+      "number": "20.8",
+      "section": "20.0",
+      "stem": "State how the INCIDENT occurred, giving the speed, direction, and location of each vehicle involved:",
+      "subparts": [
+        ["a", "just before the INCIDENT;"],
+        ["b", "at the time of the INCIDENT; and (c) just after the INCIDENT."]
+      ],
+      "text": "State how the INCIDENT occurred, giving the speed, direction, and location of each vehicle involved: (a) just before the INCIDENT; (b) at the time of the INCIDENT; and (c) just after the INCIDENT.",
+      "defined_terms": ["INCIDENT"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 7,
+        "rect": [36.0, 444.4, 49.5, 455.6],
+        "widget": [35.5, 443.8, 49.6, 456.2]
+      }
+    },
+    {
+      "number": "20.9",
+      "section": "20.0",
+      "stem": "Do you have information that a malfunction or defect in a vehicle caused the INCIDENT? If so:",
+      "subparts": [
+        ["a", "identify the vehicle;"],
+        ["b", "identify each malfunction or defect;"],
+        [
+          "c",
+          "state the name, ADDRESS, and telephone number of each PERSON who is a witness to or has information about each malfunction or defect; and"
+        ],
+        [
+          "d",
+          "state the name, ADDRESS, and telephone number of each PERSON who has custody of each defective part."
+        ]
+      ],
+      "text": "Do you have information that a malfunction or defect in a vehicle caused the INCIDENT? If so: (a) identify the vehicle; (b) identify each malfunction or defect; (c) state the name, ADDRESS, and telephone number of each PERSON who is a witness to or has information about each malfunction or defect; and (d) state the name, ADDRESS, and telephone number of each PERSON who has custody of each defective part.",
+      "defined_terms": ["INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 7,
+        "rect": [36.0, 516.7, 49.5, 527.9],
+        "widget": [35.5, 517.4, 49.6, 528.1]
+      }
+    },
+    {
+      "number": "20.10",
+      "section": "20.0",
+      "stem": "Do you have information that any malfunction or defect in a vehicle contributed to the injuries sustained in the INCIDENT? If so:",
+      "subparts": [
+        ["a", "identify the vehicle;"],
+        ["b", "identify each malfunction or defect;"],
+        [
+          "c",
+          "state the name, ADDRESS, and telephone number of each PERSON who is a witness to or has information about each malfunction or defect; and"
+        ],
+        [
+          "d",
+          "state the name, ADDRESS, and telephone number of each PERSON who has custody of each defective part."
+        ]
+      ],
+      "text": "Do you have information that any malfunction or defect in a vehicle contributed to the injuries sustained in the INCIDENT? If so: (a) identify the vehicle; (b) identify each malfunction or defect; (c) state the name, ADDRESS, and telephone number of each PERSON who is a witness to or has information about each malfunction or defect; and (d) state the name, ADDRESS, and telephone number of each PERSON who has custody of each defective part.",
+      "defined_terms": ["INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 7,
+        "rect": [36.0, 639.5, 49.5, 650.8],
+        "widget": [35.5, 638.8, 49.6, 651.2]
+      }
+    },
+    {
+      "number": "20.11",
+      "section": "20.0",
+      "stem": "State the name, ADDRESS, and telephone number of each owner and each PERSON who has had possession since the INCIDENT of each vehicle involved in the INCIDENT.",
+      "subparts": [],
+      "text": "State the name, ADDRESS, and telephone number of each owner and each PERSON who has had possession since the INCIDENT of each vehicle involved in the INCIDENT.",
+      "defined_terms": ["INCIDENT", "PERSON", "ADDRESS"],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 7,
+        "rect": [313.5, 82.3, 327.1, 93.5],
+        "widget": [313.2, 81.8, 327.3, 94.2]
+      }
+    },
+    {
+      "number": "50.1",
+      "section": "50.0",
+      "stem": "For each agreement alleged in the pleadings:",
+      "subparts": [
+        [
+          "a",
+          "identify each DOCUMENT that is part of the agreement and for each state the name, ADDRESS, and telephone number of each PERSON who has the DOCUMENT;"
+        ],
+        [
+          "b",
+          "state each part of the agreement not in writing, the name, ADDRESS, and telephone number of each PERSON agreeing to that provision, and the date that part of the agreement was made;"
+        ],
+        [
+          "c",
+          "identify all DOCUMENTS that evidence any part of the agreement not in writing and for each state the name, ADDRESS, and telephone number of each PERSON who has the DOCUMENT;"
+        ],
+        [
+          "d",
+          "identify all DOCUMENTS that are part of any modification to the agreement, and for each state the name, ADDRESS, and telephone number of each PERSON who has the DOCUMENT;"
+        ],
+        [
+          "e",
+          "state each modification not in writing, the date, and the name, ADDRESS, and telephone number of each PERSON agreeing to the modification, and the date the modification was made;"
+        ],
+        [
+          "f",
+          "identify all DOCUMENTS that evidence any modification of the agreement not in writing and for each state the name, ADDRESS, and telephone number of each PERSON who has the DOCUMENT."
+        ]
+      ],
+      "text": "For each agreement alleged in the pleadings: (a) identify each DOCUMENT that is part of the agreement and for each state the name, ADDRESS, and telephone number of each PERSON who has the DOCUMENT; (b) state each part of the agreement not in writing, the name, ADDRESS, and telephone number of each PERSON agreeing to that provision, and the date that part of the agreement was made; (c) identify all DOCUMENTS that evidence any part of the agreement not in writing and for each state the name, ADDRESS, and telephone number of each PERSON who has the DOCUMENT; (d) identify all DOCUMENTS that are part of any modification to the agreement, and for each state the name, ADDRESS, and telephone number of each PERSON who has the DOCUMENT; (e) state each modification not in writing, the date, and the name, ADDRESS, and telephone number of each PERSON agreeing to the modification, and the date the modification was made; (f) identify all DOCUMENTS that evidence any modification of the agreement not in writing and for each state the name, ADDRESS, and telephone number of each PERSON who has the DOCUMENT.",
+      "defined_terms": ["PERSON", "DOCUMENT", "ADDRESS"],
+      "repeats_over": "item",
+      "repeats_over_phrase": "For each agreement alleged",
+      "box": {
+        "page": 7,
+        "rect": [313.5, 206.9, 327.1, 218.2],
+        "widget": [313.2, 206.6, 328.1, 218.2]
+      }
+    },
+    {
+      "number": "50.2",
+      "section": "50.0",
+      "stem": "Was there a breach of any agreement alleged in the pleadings? If so, for each breach describe and give the date of every act or omission that you claim is the breach of the agreement.",
+      "subparts": [],
+      "text": "Was there a breach of any agreement alleged in the pleadings? If so, for each breach describe and give the date of every act or omission that you claim is the breach of the agreement.",
+      "defined_terms": [],
+      "repeats_over": "item",
+      "repeats_over_phrase": "for each breach",
+      "box": {
+        "page": 7,
+        "rect": [313.5, 471.4, 327.1, 482.6],
+        "widget": [313.2, 471.1, 327.3, 482.6]
+      }
+    },
+    {
+      "number": "50.3",
+      "section": "50.0",
+      "stem": "Was performance of any agreement alleged in the pleadings excused? If so, identify each agreement excused and state why performance was excused.",
+      "subparts": [],
+      "text": "Was performance of any agreement alleged in the pleadings excused? If so, identify each agreement excused and state why performance was excused.",
+      "defined_terms": [],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 7,
+        "rect": [313.5, 524.6, 327.1, 535.8],
+        "widget": [313.2, 524.0, 327.3, 536.4]
+      }
+    },
+    {
+      "number": "50.4",
+      "section": "50.0",
+      "stem": "Was any agreement alleged in the pleadings terminated by mutual agreement, release, accord and satisfaction, or novation? If so, identify each agreement terminated, the date of termination, and the basis of the termination.",
+      "subparts": [],
+      "text": "Was any agreement alleged in the pleadings terminated by mutual agreement, release, accord and satisfaction, or novation? If so, identify each agreement terminated, the date of termination, and the basis of the termination.",
+      "defined_terms": [],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 7,
+        "rect": [313.5, 567.8, 327.1, 579.1],
+        "widget": [313.2, 567.8, 327.3, 580.2]
+      }
+    },
+    {
+      "number": "50.5",
+      "section": "50.0",
+      "stem": "Is any agreement alleged in the pleadings unenforceable? If so, identify each unenforceable agreement and state why it is unenforceable.",
+      "subparts": [],
+      "text": "Is any agreement alleged in the pleadings unenforceable? If so, identify each unenforceable agreement and state why it is unenforceable.",
+      "defined_terms": [],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 7,
+        "rect": [313.5, 628.9, 327.1, 640.1],
+        "widget": [313.2, 628.1, 327.3, 640.5]
+      }
+    },
+    {
+      "number": "50.6",
+      "section": "50.0",
+      "stem": "Is any agreement alleged in the pleadings ambiguous? If so, identify each ambiguous agreement and state why it is ambiguous.",
+      "subparts": [],
+      "text": "Is any agreement alleged in the pleadings ambiguous? If so, identify each ambiguous agreement and state why it is ambiguous.",
+      "defined_terms": [],
+      "repeats_over": "unknown",
+      "repeats_over_phrase": "",
+      "box": {
+        "page": 7,
+        "rect": [313.5, 674.4, 327.1, 685.6],
+        "widget": [313.2, 674.4, 326.4, 686.0]
+      }
+    }
+  ],
+  "definition_boxes": {
+    "4(a)(1)": {
+      "page": 0,
+      "rect": [337.4, 675.2, 355.9, 684.7],
+      "widget": [337.2, 675.2, 356.2, 685.1]
+    },
+    "4(a)(2)": {
+      "page": 1,
+      "rect": [35.6, 51.0, 49.2, 62.2],
+      "widget": [35.5, 50.4, 49.6, 62.8]
+    }
+  },
+  "blanks": {
+    "f152276795f354cb30f83f6c8ee61ce22b979fab95becf2fab62e8c42da4461d": {
+      "kind": "court",
+      "fields": {
+        "asking_party": {
+          "name": "FillText22",
+          "page": 0,
+          "rect": [129.7, 225.6, 394.9, 241.4],
+          "label": "Asking Party:"
+        },
+        "answering_party": {
+          "name": "FillText21",
+          "page": 0,
+          "rect": [129.7, 251.2, 394.9, 267.1],
+          "label": "Answering Party:"
+        },
+        "set_number": {
+          "name": "FillText20",
+          "page": 0,
+          "rect": [129.7, 263.3, 394.9, 279.1],
+          "label": "Set No.:"
+        }
+      },
+      "boxes": {
+        "1.1": {
+          "name": "CheckBox13",
+          "page": 1,
+          "rect": [316.5, 64.5, 330.6, 76.0]
+        },
+        "2.1": {
+          "name": "CheckBox12",
+          "page": 1,
+          "rect": [316.5, 142.1, 330.6, 153.7]
+        },
+        "2.2": {
+          "name": "CheckBox11",
+          "page": 1,
+          "rect": [316.5, 195.0, 330.6, 207.4]
+        },
+        "2.3": {
+          "name": "CheckBox10",
+          "page": 1,
+          "rect": [316.5, 211.6, 330.6, 224.0]
+        },
+        "2.4": {
+          "name": "CheckBox9",
+          "page": 1,
+          "rect": [316.5, 282.6, 330.6, 294.2]
+        },
+        "2.5": {
+          "name": "CheckBox8",
+          "page": 1,
+          "rect": [316.5, 366.1, 330.6, 378.5]
+        },
+        "2.6": {
+          "name": "CheckBox7",
+          "page": 1,
+          "rect": [316.5, 420.7, 330.6, 432.2]
+        },
+        "2.7": {
+          "name": "CheckBox6",
+          "page": 1,
+          "rect": [316.5, 501.7, 330.6, 513.2]
+        },
+        "2.8": {
+          "name": "CheckBox5",
+          "page": 1,
+          "rect": [316.5, 584.3, 330.6, 595.9]
+        },
+        "2.9": {
+          "name": "CheckBox4",
+          "page": 1,
+          "rect": [316.5, 658.7, 329.8, 670.2]
+        },
+        "2.10": {
+          "name": "CheckBox3",
+          "page": 1,
+          "rect": [316.5, 690.1, 330.6, 701.7]
+        },
+        "2.11": {
+          "name": "CheckBox28",
+          "page": 2,
+          "rect": [34.7, 47.9, 48.8, 59.5]
+        },
+        "2.12": {
+          "name": "CheckBox26",
+          "page": 2,
+          "rect": [34.7, 111.6, 48.8, 124.0]
+        },
+        "2.13": {
+          "name": "CheckBox24",
+          "page": 2,
+          "rect": [34.7, 205.0, 48.8, 216.5]
+        },
+        "3.1": {
+          "name": "CheckBox20",
+          "page": 2,
+          "rect": [34.7, 431.4, 48.8, 443.8]
+        },
+        "3.2": {
+          "name": "CheckBox19",
+          "page": 2,
+          "rect": [34.7, 517.4, 48.8, 529.8]
+        },
+        "3.3": {
+          "name": "CheckBox17",
+          "page": 2,
+          "rect": [34.7, 614.9, 48.8, 626.4]
+        },
+        "3.4": {
+          "name": "CheckBox27",
+          "page": 2,
+          "rect": [314.9, 47.9, 328.9, 59.5]
+        },
+        "3.5": {
+          "name": "CheckBox25",
+          "page": 2,
+          "rect": [314.9, 119.0, 328.9, 130.6]
+        },
+        "3.6": {
+          "name": "CheckBox23",
+          "page": 2,
+          "rect": [314.9, 205.0, 328.9, 216.5]
+        },
+        "3.7": {
+          "name": "CheckBox22",
+          "page": 2,
+          "rect": [314.9, 281.8, 328.9, 294.2]
+        },
+        "4.1": {
+          "name": "CheckBox21",
+          "page": 2,
+          "rect": [314.9, 376.9, 328.9, 389.3]
+        },
+        "4.2": {
+          "name": "CheckBox18",
+          "page": 2,
+          "rect": [314.9, 581.0, 328.9, 593.4]
+        },
+        "6.1": {
+          "name": "CheckBox16",
+          "page": 2,
+          "rect": [314.9, 660.3, 328.9, 671.9]
+        },
+        "6.2": {
+          "name": "CheckBox15",
+          "page": 2,
+          "rect": [314.9, 700.0, 328.9, 712.4]
+        },
+        "6.3": {
+          "name": "CheckBox44",
+          "page": 3,
+          "rect": [35.5, 47.1, 50.4, 58.7]
+        },
+        "6.4": {
+          "name": "CheckBox43",
+          "page": 3,
+          "rect": [36.4, 114.9, 50.4, 125.6]
+        },
+        "6.5": {
+          "name": "CheckBox40",
+          "page": 3,
+          "rect": [35.5, 257.0, 50.4, 268.6]
+        },
+        "6.6": {
+          "name": "CheckBox38",
+          "page": 3,
+          "rect": [35.5, 355.4, 50.4, 366.9]
+        },
+        "6.7": {
+          "name": "CheckBox35",
+          "page": 3,
+          "rect": [35.5, 457.9, 50.4, 470.2]
+        },
+        "7.1": {
+          "name": "CheckBox30",
+          "page": 3,
+          "rect": [35.5, 580.2, 50.4, 590.9]
+        },
+        "7.2": {
+          "name": "CheckBox42",
+          "page": 3,
+          "rect": [312.4, 119.0, 326.4, 130.6]
+        },
+        "7.3": {
+          "name": "CheckBox41",
+          "page": 3,
+          "rect": [312.4, 219.8, 326.4, 232.2]
+        },
+        "8.1": {
+          "name": "CheckBox39",
+          "page": 3,
+          "rect": [312.4, 343.8, 326.4, 356.2]
+        },
+        "8.2": {
+          "name": "CheckBox37",
+          "page": 3,
+          "rect": [312.4, 390.1, 326.4, 401.7]
+        },
+        "8.3": {
+          "name": "CheckBox36",
+          "page": 3,
+          "rect": [312.4, 438.8, 327.3, 450.4]
+        },
+        "8.4": {
+          "name": "CheckBox34",
+          "page": 3,
+          "rect": [312.4, 470.2, 327.3, 481.8]
+        },
+        "8.5": {
+          "name": "CheckBox33",
+          "page": 3,
+          "rect": [312.4, 504.1, 326.4, 515.7]
+        },
+        "8.6": {
+          "name": "CheckBox32",
+          "page": 3,
+          "rect": [312.4, 536.4, 326.4, 548.8]
+        },
+        "8.7": {
+          "name": "CheckBox31",
+          "page": 3,
+          "rect": [312.4, 569.4, 326.4, 581.8]
+        },
+        "8.8": {
+          "name": "CheckBox29",
+          "page": 3,
+          "rect": [312.4, 602.5, 326.4, 613.2]
+        },
+        "9.1": {
+          "name": "CheckBox54",
+          "page": 4,
+          "rect": [34.7, 66.9, 49.6, 79.3]
+        },
+        "9.2": {
+          "name": "CheckBox52",
+          "page": 4,
+          "rect": [34.7, 159.5, 49.6, 171.1]
+        },
+        "10.1": {
+          "name": "CheckBox51",
+          "page": 4,
+          "rect": [34.7, 246.3, 49.6, 258.7]
+        },
+        "10.2": {
+          "name": "CheckBox49",
+          "page": 4,
+          "rect": [34.7, 357.9, 49.6, 369.4]
+        },
+        "10.3": {
+          "name": "CheckBox48",
+          "page": 4,
+          "rect": [34.7, 411.6, 49.6, 424.0]
+        },
+        "11.1": {
+          "name": "CheckBox46",
+          "page": 4,
+          "rect": [34.7, 572.7, 49.6, 585.1]
+        },
+        "11.2": {
+          "name": "CheckBox53",
+          "page": 4,
+          "rect": [314.0, 138.8, 328.1, 151.2]
+        },
+        "12.1": {
+          "name": "CheckBox50",
+          "page": 4,
+          "rect": [314.0, 338.8, 327.3, 351.2]
+        },
+        "12.2": {
+          "name": "CheckBox47",
+          "page": 4,
+          "rect": [314.0, 474.4, 328.1, 486.8]
+        },
+        "12.3": {
+          "name": "CheckBox45",
+          "page": 4,
+          "rect": [314.0, 576.0, 328.1, 587.6]
+        },
+        "12.4": {
+          "name": "CheckBox65",
+          "page": 5,
+          "rect": [34.7, 44.6, 49.6, 57.0]
+        },
+        "12.5": {
+          "name": "CheckBox62",
+          "page": 5,
+          "rect": [34.7, 218.2, 49.6, 230.6]
+        },
+        "12.6": {
+          "name": "CheckBox60",
+          "page": 5,
+          "rect": [34.7, 328.1, 49.6, 340.5]
+        },
+        "12.7": {
+          "name": "CheckBox58",
+          "page": 5,
+          "rect": [34.7, 435.5, 49.6, 447.9]
+        },
+        "13.1": {
+          "name": "CheckBox56",
+          "page": 5,
+          "rect": [34.7, 548.8, 49.6, 560.3]
+        },
+        "13.2": {
+          "name": "CheckBox64",
+          "page": 5,
+          "rect": [315.7, 44.6, 330.6, 57.0]
+        },
+        "14.1": {
+          "name": "CheckBox63",
+          "page": 5,
+          "rect": [315.7, 151.2, 330.6, 162.8]
+        },
+        "14.2": {
+          "name": "CheckBox61",
+          "page": 5,
+          "rect": [315.7, 228.9, 330.6, 240.5]
+        },
+        "15.1": {
+          "name": "CheckBox59",
+          "page": 5,
+          "rect": [315.7, 358.7, 330.6, 370.2]
+        },
+        "16.1": {
+          "name": "CheckBox57",
+          "page": 5,
+          "rect": [315.7, 500.0, 329.8, 511.6]
+        },
+        "16.2": {
+          "name": "CheckBox55",
+          "page": 5,
+          "rect": [315.7, 644.6, 330.6, 657.0]
+        },
+        "16.3": {
+          "name": "CheckBox76",
+          "page": 6,
+          "rect": [35.5, 47.1, 50.4, 59.5]
+        },
+        "16.4": {
+          "name": "CheckBox73",
+          "page": 6,
+          "rect": [35.5, 186.8, 50.4, 198.3]
+        },
+        "16.5": {
+          "name": "CheckBox71",
+          "page": 6,
+          "rect": [35.5, 327.3, 50.4, 338.8]
+        },
+        "16.6": {
+          "name": "CheckBox69",
+          "page": 6,
+          "rect": [35.5, 467.8, 50.4, 480.2]
+        },
+        "16.7": {
+          "name": "CheckBox68",
+          "page": 6,
+          "rect": [35.5, 605.8, 50.4, 618.2]
+        },
+        "16.8": {
+          "name": "CheckBox75",
+          "page": 6,
+          "rect": [315.7, 48.8, 331.4, 60.3]
+        },
+        "16.9": {
+          "name": "CheckBox74",
+          "page": 6,
+          "rect": [315.7, 181.8, 330.6, 194.2]
+        },
+        "16.10": {
+          "name": "CheckBox72",
+          "page": 6,
+          "rect": [315.7, 305.0, 330.6, 316.5]
+        },
+        "17.1": {
+          "name": "CheckBox70",
+          "page": 6,
+          "rect": [315.7, 460.3, 330.6, 472.7]
+        },
+        "20.1": {
+          "name": "CheckBox67",
+          "page": 6,
+          "rect": [315.7, 648.8, 330.6, 661.2]
+        },
+        "20.2": {
+          "name": "CheckBox66",
+          "page": 6,
+          "rect": [315.7, 682.6, 330.6, 695.0]
+        },
+        "20.3": {
+          "name": "CheckBox90",
+          "page": 7,
+          "rect": [35.5, 171.9, 49.6, 183.5]
+        },
+        "20.4": {
+          "name": "CheckBox89",
+          "page": 7,
+          "rect": [35.5, 206.6, 49.6, 219.0]
+        },
+        "20.5": {
+          "name": "CheckBox87",
+          "page": 7,
+          "rect": [35.5, 259.5, 49.6, 271.9]
+        },
+        "20.6": {
+          "name": "CheckBox86",
+          "page": 7,
+          "rect": [35.5, 306.6, 49.6, 318.2]
+        },
+        "20.7": {
+          "name": "CheckBox85",
+          "page": 7,
+          "rect": [35.5, 352.1, 49.6, 363.6]
+        },
+        "20.8": {
+          "name": "CheckBox84",
+          "page": 7,
+          "rect": [35.5, 443.8, 49.6, 456.2]
+        },
+        "20.9": {
+          "name": "CheckBox82",
+          "page": 7,
+          "rect": [35.5, 517.4, 49.6, 528.1]
+        },
+        "20.10": {
+          "name": "CheckBox78",
+          "page": 7,
+          "rect": [35.5, 638.8, 49.6, 651.2]
+        },
+        "20.11": {
+          "name": "CheckBox91",
+          "page": 7,
+          "rect": [313.2, 81.8, 327.3, 94.2]
+        },
+        "50.1": {
+          "name": "CheckBox88",
+          "page": 7,
+          "rect": [313.2, 206.6, 328.1, 218.2]
+        },
+        "50.2": {
+          "name": "CheckBox83",
+          "page": 7,
+          "rect": [313.2, 471.1, 327.3, 482.6]
+        },
+        "50.3": {
+          "name": "CheckBox81",
+          "page": 7,
+          "rect": [313.2, 524.0, 327.3, 536.4]
+        },
+        "50.4": {
+          "name": "CheckBox80",
+          "page": 7,
+          "rect": [313.2, 567.8, 327.3, 580.2]
+        },
+        "50.5": {
+          "name": "CheckBox79",
+          "page": 7,
+          "rect": [313.2, 628.1, 327.3, 640.5]
+        },
+        "50.6": {
+          "name": "CheckBox77",
+          "page": 7,
+          "rect": [313.2, 674.4, 326.4, 686.0]
+        },
+        "4(a)(1)": {
+          "name": "CheckBox2",
+          "page": 0,
+          "rect": [337.2, 675.2, 356.2, 685.1]
+        },
+        "4(a)(2)": {
+          "name": "CheckBox14",
+          "page": 1,
+          "rect": [35.5, 50.4, 49.6, 62.8]
+        }
+      },
+      "extras": [
+        "FillT29",
+        "FillText19",
+        "FillText2102",
+        "FillText23",
+        "FillText24",
+        "FillText25",
+        "FillText26",
+        "FillText27",
+        "FillText28",
+        "FillText29",
+        "FillText30",
+        "FillText32",
+        "FillText34",
+        "FillText36",
+        "NoticeFooter1",
+        "NoticeHeader1",
+        "WhiteOut"
+      ]
+    }
+  },
+  "repairs": [
+    {
+      "where": "3.7",
+      "printed": "regis- / tered",
+      "joined": "registered"
+    },
+    {
+      "where": "4.1(e)",
+      "printed": "con- / tained",
+      "joined": "contained"
+    },
+    {
+      "where": "10.1",
+      "printed": "com- / plaints",
+      "joined": "complaints"
+    },
+    {
+      "where": "12.5",
+      "printed": "2034.210\u2013 / 2034.310)",
+      "joined": "2034.210\u20132034.310)"
+    },
+    {
+      "where": "13.1",
+      "printed": "sur- / veillance",
+      "joined": "surveillance"
+    },
+    {
+      "where": "50.5",
+      "printed": "unenforce- / able?",
+      "joined": "unenforceable?"
+    }
+  ],
+  "field_name_notes": [
+    "1.1: the widget beside it is named 'CheckBox13'",
+    "2.1: the widget beside it is named 'CheckBox12'",
+    "2.2: the widget beside it is named 'CheckBox11'",
+    "2.3: the widget beside it is named 'CheckBox10'",
+    "2.4: the widget beside it is named 'CheckBox9'",
+    "2.5: the widget beside it is named 'CheckBox8'",
+    "2.6: the widget beside it is named 'CheckBox7'",
+    "2.7: the widget beside it is named 'CheckBox6'",
+    "2.8: the widget beside it is named 'CheckBox5'",
+    "2.9: the widget beside it is named 'CheckBox4'",
+    "2.10: the widget beside it is named 'CheckBox3'",
+    "2.11: the widget beside it is named 'CheckBox28'",
+    "2.12: the widget beside it is named 'CheckBox26'",
+    "2.13: the widget beside it is named 'CheckBox24'",
+    "3.1: the widget beside it is named 'CheckBox20'",
+    "3.2: the widget beside it is named 'CheckBox19'",
+    "3.3: the widget beside it is named 'CheckBox17'",
+    "3.4: the widget beside it is named 'CheckBox27'",
+    "3.5: the widget beside it is named 'CheckBox25'",
+    "3.6: the widget beside it is named 'CheckBox23'",
+    "3.7: the widget beside it is named 'CheckBox22'",
+    "4.1: the widget beside it is named 'CheckBox21'",
+    "4.2: the widget beside it is named 'CheckBox18'",
+    "6.1: the widget beside it is named 'CheckBox16'",
+    "6.2: the widget beside it is named 'CheckBox15'",
+    "6.3: the widget beside it is named 'CheckBox44'",
+    "6.4: the widget beside it is named 'CheckBox43'",
+    "6.5: the widget beside it is named 'CheckBox40'",
+    "6.6: the widget beside it is named 'CheckBox38'",
+    "6.7: the widget beside it is named 'CheckBox35'",
+    "7.1: the widget beside it is named 'CheckBox30'",
+    "7.2: the widget beside it is named 'CheckBox42'",
+    "7.3: the widget beside it is named 'CheckBox41'",
+    "8.1: the widget beside it is named 'CheckBox39'",
+    "8.2: the widget beside it is named 'CheckBox37'",
+    "8.3: the widget beside it is named 'CheckBox36'",
+    "8.4: the widget beside it is named 'CheckBox34'",
+    "8.5: the widget beside it is named 'CheckBox33'",
+    "8.6: the widget beside it is named 'CheckBox32'",
+    "8.7: the widget beside it is named 'CheckBox31'",
+    "8.8: the widget beside it is named 'CheckBox29'",
+    "9.1: the widget beside it is named 'CheckBox54'",
+    "9.2: the widget beside it is named 'CheckBox52'",
+    "10.1: the widget beside it is named 'CheckBox51'",
+    "10.2: the widget beside it is named 'CheckBox49'",
+    "10.3: the widget beside it is named 'CheckBox48'",
+    "11.1: the widget beside it is named 'CheckBox46'",
+    "11.2: the widget beside it is named 'CheckBox53'",
+    "12.1: the widget beside it is named 'CheckBox50'",
+    "12.2: the widget beside it is named 'CheckBox47'",
+    "12.3: the widget beside it is named 'CheckBox45'",
+    "12.4: the widget beside it is named 'CheckBox65'",
+    "12.5: the widget beside it is named 'CheckBox62'",
+    "12.6: the widget beside it is named 'CheckBox60'",
+    "12.7: the widget beside it is named 'CheckBox58'",
+    "13.1: the widget beside it is named 'CheckBox56'",
+    "13.2: the widget beside it is named 'CheckBox64'",
+    "14.1: the widget beside it is named 'CheckBox63'",
+    "14.2: the widget beside it is named 'CheckBox61'",
+    "15.1: the widget beside it is named 'CheckBox59'",
+    "16.1: the widget beside it is named 'CheckBox57'",
+    "16.2: the widget beside it is named 'CheckBox55'",
+    "16.3: the widget beside it is named 'CheckBox76'",
+    "16.4: the widget beside it is named 'CheckBox73'",
+    "16.5: the widget beside it is named 'CheckBox71'",
+    "16.6: the widget beside it is named 'CheckBox69'",
+    "16.7: the widget beside it is named 'CheckBox68'",
+    "16.8: the widget beside it is named 'CheckBox75'",
+    "16.9: the widget beside it is named 'CheckBox74'",
+    "16.10: the widget beside it is named 'CheckBox72'",
+    "17.1: the widget beside it is named 'CheckBox70'",
+    "20.1: the widget beside it is named 'CheckBox67'",
+    "20.2: the widget beside it is named 'CheckBox66'",
+    "20.3: the widget beside it is named 'CheckBox90'",
+    "20.4: the widget beside it is named 'CheckBox89'",
+    "20.5: the widget beside it is named 'CheckBox87'",
+    "20.6: the widget beside it is named 'CheckBox86'",
+    "20.7: the widget beside it is named 'CheckBox85'",
+    "20.8: the widget beside it is named 'CheckBox84'",
+    "20.9: the widget beside it is named 'CheckBox82'",
+    "20.10: the widget beside it is named 'CheckBox78'",
+    "20.11: the widget beside it is named 'CheckBox91'",
+    "50.1: the widget beside it is named 'CheckBox88'",
+    "50.2: the widget beside it is named 'CheckBox83'",
+    "50.3: the widget beside it is named 'CheckBox81'",
+    "50.4: the widget beside it is named 'CheckBox80'",
+    "50.5: the widget beside it is named 'CheckBox79'",
+    "50.6: the widget beside it is named 'CheckBox77'"
+  ]
+}

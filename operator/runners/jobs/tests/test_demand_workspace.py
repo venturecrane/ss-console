@@ -18,6 +18,7 @@ from test_demand_deliver_by_smd import ADMIN, FOLDER, GATEWAY_PID, AGENT_UID, _M
 from jobs.demand import cost_approval, deliver_by_smd as dbs, workspace_job as wj
 from jobs.hand_delivery import Refused
 from jobs.lane_proof import HOLD_PREFIX
+from jobs.workspace_plan import PlanRefused
 
 KEY = "demand-letter-drafter"
 WORKRUNNER_FILED = ["file-demand:demand", "file-audit:gap_audit"]
@@ -131,3 +132,37 @@ class _FactsSeat:
 
     def matter_facts(self, matter_id: str) -> dict:
         return {"client_name": "Alpha Example", "client_emails": [ADMIN], "errors": []}
+
+
+def test_a_dry_read_of_an_ended_demand_reads_its_inputs_and_a_plain_read_refuses(seat, tmp_path) -> None:
+    """A past demand replayed at $0 (the readiness sweep's dry sitting) is no waiting one: ``dry`` reads its
+    inputs whatever its state, read only; a plain read refuses it, as the take's own reads do."""
+    broker, _client, lane, _db, _queue = seat
+    jid = _waiting(seat)
+    lane.inputs_dir = str(make_inputs(tmp_path / "firm-inputs"))
+    _record(seat, jid, "failed", {"cents": 0, "reason": "stage_unfinished: compose"})
+    with pytest.raises(Refused, match="only a waiting demand"):
+        wj.inputs(lane, jid, seat_factory=lambda: _FactsSeat())
+    got = wj.inputs(lane, jid, seat_factory=lambda: _FactsSeat(), dry=True)
+    assert got["ok"] and got["facts"]["client_name"] == "Alpha Example"
+    assert broker.demand.ledger.read(jid)["state"] == "failed"  # read only
+
+
+def test_a_dry_read_of_a_demand_whose_envelope_was_wiped_takes_the_matter_from_its_ledger_row(seat, tmp_path) -> None:
+    """A delivered demand's envelope goes with its job dir; the readiness sweep's dry read takes the matter from
+    the ledger row instead. A plain read still refuses with no envelope: only the dry sitting reads the row."""
+    broker, _client, lane, _db, _queue = seat
+    jid = _waiting(seat)
+    lane.inputs_dir = str(make_inputs(tmp_path / "firm-inputs"))
+    (lane.queue / f"{jid}.json").unlink()  # wiped, as the seat wipes a finished job's files
+    asked: list[str] = []
+
+    class _Seat(_FactsSeat):
+        def matter_facts(self, matter_id: str) -> dict:
+            asked.append(matter_id)
+            return super().matter_facts(matter_id)
+
+    with pytest.raises(PlanRefused, match="no envelope"):
+        wj.inputs(lane, jid, seat_factory=lambda: _Seat())
+    got = wj.inputs(lane, jid, seat_factory=lambda: _Seat(), dry=True)
+    assert got["ok"] and asked == [broker.demand.ledger.read(jid)["matter_id"]]

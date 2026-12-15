@@ -35,7 +35,9 @@
 #    through ops-triage's sender, then acknowledged, so it mails once. A failed
 #    send is not acknowledged and is tried again next tick. A hold where a
 #    filing may be on the matter (finisher_partial, filing_in_flight,
-#    sent_unanswered) is mailed "do not finish by hand".
+#    sent_unanswered) is mailed "do not finish by hand". A held ending of the
+#    work that filed nothing never reaches this mail when the seat could hand it
+#    over: the run ended its claim done handed_over:<code> (ops-workrunner-run).
 # 4. A work-runner claim that answers ASKED (the runner asked the firm for a
 #    library example; ops-finisher-claim says when it is next due) is not woken
 #    for again until then: ~/state/workrunner-due-<job> holds that epoch. One

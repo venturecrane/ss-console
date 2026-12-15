@@ -21,12 +21,19 @@ so a request already open when this shipped is covered at its next check:
    mailbox can be read, a note in the same conversation. A note is SMD's own
    answer, written by a person at SMD; nothing else closes a request.
 
-   A DELIVERED JOB NEVER CLOSES ONE (both reviews of the first build, 12-12): an
-   operations request is by definition something no job could do, and a job
-   delivered in its thread, or from its email, is as often the other half of a
-   two-part email as the answer. Closing then would end an ask nobody decided,
-   and block SMD's later "done" or "no". Such an ask stays on SMD's list, where
-   one look decides it.
+   A JOB DELIVERED IN ITS THREAD NEVER CLOSES ONE (both reviews of the first
+   build, 12-12): a job delivered in its thread, or from its email, is as often
+   the other half of a two-part email as the answer. Closing then would end an
+   ask nobody decided, and block SMD's later "done" or "no". Such an ask stays on
+   SMD's list, where one look decides it.
+
+   THE DOCUMENT IT NAMES, DELIVERED, CLOSES IT (2026-12-13, ``ops_concern``). A
+   request recorded with a lane and a matter number is about that document. When
+   a job of that lane on that matter is delivered after the request was
+   recorded, by any route, the request is closed quietly as delivered: no letter,
+   nothing re-asked (one seat's open ask about a chronology outlived the
+   chronology's delivery, and the firm was later told it had not been started).
+   A request that names no lane and matter is never closed by a job.
 2. UNDECIDED IS OWED. Every request still open has one ``smd_owed`` row of kind
    ``ops_request``, the path SMD's other owed decisions take: the audit row
    pages SMD once (the heartbeat's ``proof:smd_owed``), the two-hour reminder
@@ -58,7 +65,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from . import smd_owed
+from . import ops_concern, smd_owed
 from .audit_ledger import _iso_utc
 
 logger = logging.getLogger(__name__)
@@ -78,7 +85,8 @@ _NOTES_SINCE = (
 Threads = Callable[[str], frozenset[str]]
 
 _OPEN_OPS = (
-    "SELECT proposal_id, origin_json, created_at, instructed_by, text FROM pending_rules WHERE kind='ops_request' "
+    "SELECT proposal_id, origin_json, created_at, instructed_by, text, payload_json FROM pending_rules "
+    "WHERE kind='ops_request' "
     "AND consumed_at IS NULL AND declined_at IS NULL AND lapse_notified_at IS NULL "
     "AND smd_closed_at IS NULL ORDER BY created_at"
 )
@@ -132,6 +140,21 @@ def notes_since(conn: sqlite3.Connection, since_epoch: float) -> list[tuple[str,
     except sqlite3.OperationalError:  # no note lane on this seat: no note answered anything
         return []
     return [(str(r[0]), _norm(r[1])) for r in rows if r[1]]
+
+
+def delivered_since(conn: sqlite3.Connection, payload_json: Any, since_epoch: float) -> str:
+    """``"<lane> job <id>"`` when the request names a lane and a matter and a job of
+    that lane on that matter was delivered at or after the ask, else ""."""
+    try:
+        payload = json.loads(payload_json) if isinstance(payload_json, str) and payload_json else {}
+    except ValueError:
+        return ""
+    concern = ops_concern.parse(payload) if isinstance(payload, dict) else {}
+    lane, matter = concern.get(ops_concern.LANE), concern.get(ops_concern.MATTER)
+    if not (lane and matter):
+        return ""
+    jobs = ops_concern.delivered_jobs(conn, lane, matter, since=_iso(since_epoch))
+    return f"{lane} job {jobs[-1]['job_id']}" if jobs else ""
 
 
 def answered_by(
@@ -215,7 +238,7 @@ def reconcile(
     conversation lookup, or None; ``wait`` how long to wait for a running pass
     (the ask's own step waits, so its owed row exists before the reply is
     audited). Returns the counts it changed. Never raises."""
-    counts = {"answered": 0, "owed": 0, "owed_closed": 0}
+    counts = {"answered": 0, "delivered": 0, "owed": 0, "owed_closed": 0}
     if not db_path:
         return counts
     # A pass already running (a lane tick reading the mailbox) does this pass's
@@ -247,6 +270,7 @@ def _pass(
         open_rows = [(str(r[0]), ask_refs(r[1]), float(r[2])) for r in found]
         asks = {str(r[0]): (str(r[3] or ""), str(r[4] or "")) for r in found}
         notes = {pid: notes_since(conn, at) for pid, _refs, at in open_rows}
+        delivered = {str(r[0]): delivered_since(conn, r[5], float(r[2])) for r in found}
         withdrawn = {
             str(r[0])
             for r in conn.execute(
@@ -267,6 +291,9 @@ def _pass(
         why = answered_by(refs, notes[pid], threads)
         if why and close(pid, CLOSED_BY, f"answered by SMD's {why}"):
             counts["answered"] += 1
+            continue
+        if delivered[pid] and close(pid, CLOSED_BY, f"delivered by {delivered[pid]}"):
+            counts["delivered"] += 1
             continue
         still_open[pid] = refs
     for pid, refs in still_open.items():
@@ -317,6 +344,7 @@ __all__ = [
     "alert_detail",
     "answered_by",
     "ask_refs",
+    "delivered_since",
     "detail",
     "lookup_ref",
     "notes_since",

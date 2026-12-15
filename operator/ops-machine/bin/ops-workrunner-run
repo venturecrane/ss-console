@@ -20,7 +20,16 @@
 # The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
 #   delivered, already_delivered -> the claim ends done
 #   could_not:<code>            -> done: a hand-over (kind as_asked, workrunner_adapters/handover_job.py)
-#                                  the seat ended could-not and paged SMD; never taken again
+#                                  the seat ended could-not and paged SMD; never taken again.
+#                                  It also leaves one hand-work task in ~/inbox (hand_work_task).
+#                                  A recipe job whose stop is SMD's hand work (seat_order.py ending,
+#                                  e.g. the form alone with no served copy stocked) ends the same way,
+#                                  its order kept as codes beside it (hand-work.order.json), and
+#                                  leaves the same task; the firm is asked and told nothing
+#   next_slot:<code>           -> done: a scheduled slot whose seat read timed out with nothing
+#                                  done, its seat row ended failed; the next slot reads again.
+#                                  Held (mailed) only on the third slot running
+#                                  (ops-finisher-claim SLOT_HOLD)
 #   asked_firm:example_needed  -> asked: the runner asked the firm for an example
 #                                  in the requester's thread; not mailed, and the
 #                                  claim is offered again on a slow beat
@@ -51,10 +60,18 @@
 #   waiting_usage:<marker>      -> waiting: the Claude accounts' usage limit stopped
 #                                  the sitting; offered again after 30 minutes,
 #                                  mailed once only if the same marker waits 3 hours.
-#   anything else (a question for the firm, help, could not, a seat refusal)
-#                               -> the claim ends held with that code; the tick
-#                                  mails it to team@ once, and the seat job is
-#                                  left waiting, nothing more filed or sent
+#   anything else (help, a cost, approval or person's stop, a seat refusal)
+#                               -> one rule (workrunner_adapters/handover_stops.py, 12-14), fail closed:
+#                                  only a stop its kind declares owner = "workspace" (a content failure),
+#                                  with nothing filed or sent, hands over: the seat opens the request's hand-over row and the
+#                                  claim ends done handed_over:<code>, not mailed; the workspace's
+#                                  general kind takes the row next. Otherwise, or when the row
+#                                  cannot open, the claim ends held workrunner_<code>; the tick
+#                                  mails it to team@ once, and the seat job is left waiting
+#   seat_unreachable:<code>     -> held with that code, which ops-finisher-claim's RERUN
+#                                  makes `retry` (attempt 2, not mailed) when nothing was
+#                                  filed and an attempt is left: the seat out of reach
+#                                  through a whole restart wait, the job not given back
 #   no line at all              -> held "crash_rc<N>"
 # Codes only in its log (~/logs/workrunner-<job>-a<attempt>.log).
 set -uo pipefail
@@ -239,13 +256,65 @@ if [ -e "$walled" ]; then
   end held workrunner_wall_clock
   exit 0
 fi
+# hand_work_task <code>: a hand-over nobody here could finish becomes one waiting task, in the file form
+# ops-start claims (~/inbox/pending-<stamp>-<row id>.md), for a person's next `ops <client>` (the Captain,
+# 2026-12-13). Nothing opens it from here. Ids and the code only, never the request's words. Once per row: a
+# mark in the row's home outlasts the task file, which ops-start renames when it takes it. A failure is
+# logged and changes nothing else: SMD was paged on the seat already.
+hand_work_task() {
+  local home="$HOME/workrunner/$job" inbox="$HOME/inbox" matter
+  local mark="$home/hand-work.task" tmp="$inbox/.pending-$job.tmp" order="not kept"
+  [ ! -e "$mark" ] || return 0
+  [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
+  matter=$(head -1 "$home/matter" 2>/dev/null | tr -cd 'A-Za-z0-9 ._-' | cut -c1-64)
+  mkdir -p "$inbox" "$home"
+  if compgen -G "$inbox/pending-*-$job.md" >/dev/null || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/pending-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
+The job runner could not finish a request that was handed over to this workspace. Finish it by hand.
+
+- Hand-over row: $job
+- Matter: ${matter:-not settled}
+- Why it stopped: $1
+- The job's order: $order
+- The run's work, kept here: $home (inputs/request/ is the request and its thread, could_not.seen what stopped it), its log: $log
+
+First check whether the request is already answered in its thread or the row is already closed on the seat. If it is, change and send nothing: write that to your outbox file and stop.
+
+Otherwise do the work and deliver it as docs/runbooks/operator/finisher.md says (the hand-over section, "Could not"). Nothing in this file was written by the client; read the request itself before you start.
+TASK
+    : > "$mark"
+    echo "$(stamp) left a hand-work task in ~/inbox ($1)" >> "$log"
+  else
+    echo "$(stamp) could not leave the hand-work task in ~/inbox ($1)" >> "$log"
+  fi
+}
+
+# handover_try <code>: ask the seat, by the one rule, to open the request's hand-over row for this held ending
+# (workrunner_adapters/handover_stops.py); prints its one HANDOVER line. The seat calls inside are bounded as
+# every seat call is (seat_calls). OPS_WORKRUNNER_HANDOVER is a test seam standing in for the python.
+handover_try() {
+  if [ -n "${OPS_WORKRUNNER_HANDOVER:-}" ]; then
+    $OPS_WORKRUNNER_HANDOVER "$job" "${kind:-unknown}" "$1" 2>>"$log" | grep '^HANDOVER ' | tail -1
+    return
+  fi
+  (cd "$REPO/operator" && PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "$PY" -m workrunner_adapters.handover_stops \
+    "$job" "${kind:-unknown}" "$1" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner") 2>>"$log" \
+    | grep '^HANDOVER ' | tail -1
+}
+
 line=$(printf '%s\n' "$out" | grep '^WORKRUNNER_END ' | tail -1)
 printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "$log"
 code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
 case "$code" in
   delivered|delivered:not_marked|already_delivered) end "done" "$code" ;;
   # A hand-over the seat ended could-not: the row is SMD's now and paged there; this claim is over.
-  could_not:*) end "done" "$code" ;;
+  # It leaves its hand-work task first. The colon matters: could_not_end:* and could_not_release:* are held below.
+  could_not:*)
+    if [ "$kind" = as_asked ] || [ -e "$HOME/workrunner/$job/hand-work.order.json" ]; then hand_work_task "$code"; fi
+    end "done" "$code" ;;
+  # A scheduled slot whose seat read timed out with nothing done: its seat row is ended failed and the next
+  # slot reads again (workrunner_adapters/lane_sitting.py slot_not_laid_out). Done, not mailed; the claim
+  # holds it only on the third slot running (ops-finisher-claim SLOT_HOLD).
+  next_slot:*) end "done" "$code" ;;
   # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
   # again; any other question waits for SMD.
   asked_firm:example_needed) end asked "$code" ;;
@@ -253,14 +322,31 @@ case "$code" in
   # read): it waits on the firm the same way, and each offer reads the thread for the reply.
   awaiting_firm:*) end asked "$code" ;;
   asked_firm:*|needs_firm:*) end held "$code" ;;
-  # A chronology that stopped at a safe point before the wall or on a usage limit: not an attempt, not
+  # A chronology that stopped at a safe point before the wall or on a usage limit, or any job whose read of
+  # the seat timed out with nothing changed (workrunner_adapters/sitting.py read_ending): not an attempt, not
   # mailed; the claim offers it again next tick, and holds it once the same marker repeats three times.
   continue|continue:*) end continue "$code" ;;
   # Waiting on SMD (an approval past the page allowance, or an answer only SMD gives); nothing was sent to
   # the firm. Not an attempt; mailed once per job and code; offered again at most once an hour.
   # A usage limit's wait: the same ending, offered again after 30 minutes and mailed only after 3 hours.
   waiting_allowance:*|needs_smd:*|waiting_usage:*) end waiting "$code" ;;
+  # The seat out of reach through a whole restart wait, the job not given back (workrunner_adapters/sitting.py
+  # UNREACHABLE): held by its own code, which ops-finisher-claim's RERUN turns into attempt 2 with nothing filed.
+  seat_unreachable:*) end held "$code" ;;
   "") end held "crash_rc$rc" ;;
-  *) end held "workrunner_$code" ;;
+  # Any other ending holds the work (a step's help, a cost, approval or person's stop, a seat refusal). ONE
+  # RULE (12-14, workrunner_adapters/handover_stops.py), fail closed: the ending is parsed and read against the
+  # runner's own code tables, and only a stop its kind declares owner = "workspace" (a content failure), with nothing
+  # filed or sent, hands over: the seat opens the request's hand-over row and the claim ends done
+  # handed_over:<code>, never mailed: the workspace's general kind takes the row on the next tick. Otherwise,
+  # and whenever the row cannot be opened, it ends held and the tick mails SMD as before.
+  *)
+    handed=$(handover_try "$code")
+    if [[ "$handed" =~ ^HANDOVER\ $job\ opened\ ([a-z][a-z0-9_]{1,60})$ ]]; then
+      end "done" "handed_over:${BASH_REMATCH[1]}"
+    else
+      echo "$(stamp) hand-over not opened: ${handed:-no answer}" >> "$log"
+      end held "workrunner_$code"
+    fi ;;
 esac
 exit 0

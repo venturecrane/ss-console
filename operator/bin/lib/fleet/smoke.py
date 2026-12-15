@@ -35,7 +35,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import ids
+from . import ids, signals
 from .d1 import FleetStore
 from .runner import Runner, ToolingError
 from .. import seat_config
@@ -253,7 +253,7 @@ class FleetSideChecks:
         self,
         fly: Any,
         repo_root: str,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] = signals.pause,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.fly, self.repo_root, self.sleep, self.clock = fly, repo_root, sleep, clock
@@ -295,7 +295,7 @@ def read_back(
     seat: str,
     judge: Callable[[dict[str, Any] | None], Check | None],
     window: float,
-    sleep: Callable[[float], None] = time.sleep,
+    sleep: Callable[[float], None] = signals.pause,
     clock: Callable[[], float] = time.time,
 ) -> Check:
     deadline = clock() + window

@@ -312,7 +312,10 @@ def run(d: Any, act: Callable[[Any], Any], b: Binding) -> int:
         print(json.dumps({"ok": True, "already": True, "why": str(exc)}))
         return ALREADY
     except (Refused, ValueError) as exc:
-        print(json.dumps({"ok": False, "error": "refused", "why": str(exc)}))
+        # A refusal with a fixed code (workspace_plan ``PlanRefused``) carries it: the workspace reads the code.
+        fixed = getattr(exc, "code", None)
+        code = {"code": fixed} if isinstance(fixed, str) else {}
+        print(json.dumps({"ok": False, "error": "refused", "why": str(exc), **code}))
         return REFUSED
     except (BrokerError, OSError) as exc:
         print(json.dumps({"ok": False, "error": "partway", "why": str(exc)}))

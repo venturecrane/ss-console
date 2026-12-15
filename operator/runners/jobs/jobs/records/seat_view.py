@@ -15,12 +15,21 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..hand_delivery import Refused
+from ..workspace_plan import PlanRefused
 from ..workspace_write import Transient
 from . import matter as matter_mod, thread as thread_mod
 
 #: The listing's word for a file at the top of the matter (``matter_files._row_view``).
 ROOT_FOLDER = "(matter root)"
+#: Why this read refuses, each a fixed code given where it is raised (``PlanRefused``, which the workspace's
+#: ending names ``plan_refused:<code>``): the firm's records inputs cannot be read; the matter's listing did
+#: not end; a file's folder is not in the matter's folder list; and which matter is meant cannot be told
+#: (``matter.Unclear``: one number names two open matters, or the thread is bound to two or more).
+INPUTS_UNUSABLE, LISTING_INCOMPLETE, FOLDER_NOT_LISTED = (
+    "records_inputs_unusable",
+    "listing_incomplete",
+    "folder_not_listed",
+)
 
 
 @dataclass
@@ -61,7 +70,7 @@ def marks_of(lane: Any) -> tuple[tuple[str, ...], tuple[str, ...]]:
     try:
         m = firm_mod.load(getattr(lane, "inputs_dir", None)).internal_marks()
     except firm_mod.RecordsConfigError as exc:
-        raise Refused(f"the records inputs are not usable on this seat ({exc})") from exc
+        raise PlanRefused(INPUTS_UNUSABLE, f"the records inputs are not usable on this seat ({exc})") from exc
     return tuple(m.words), tuple(m.folders)
 
 
@@ -81,7 +90,7 @@ def listing(client: Any, matter_id: str, folders_marked: bool) -> dict[str, dict
     except Exception as exc:  # a listing that cannot be read now is a retry, never "no files"
         raise Transient(f"the matter's files could not be listed now ({type(exc).__name__})") from exc
     if not complete:
-        raise Refused("the matter's listing did not end; no part of it is read as the whole")
+        raise PlanRefused(LISTING_INCOMPLETE, "the matter's listing did not end; no part of it is read as the whole")
     out: dict[str, dict[str, Any]] = {}
     for raw in rows:
         if not isinstance(raw, dict) or not raw.get("id") or raw.get("deleted"):
@@ -89,7 +98,10 @@ def listing(client: Any, matter_id: str, folders_marked: bool) -> dict[str, dict
         view = mf._row_view(raw, paths)
         folder = "" if view["folder"] == ROOT_FOLDER else str(view["folder"] or "")
         if folders_marked and view["folderId"] and view["folderId"] not in paths:
-            raise Refused("a file's folder is not in the matter's folder list, so whether it is internal is unknown")
+            raise PlanRefused(
+                FOLDER_NOT_LISTED,
+                "a file's folder is not in the matter's folder list, so whether it is internal is unknown",
+            )
         size = raw.get("sizeBytes")
         out[str(raw["id"])] = {
             "id": str(raw["id"]), "name": str(raw.get("name") or ""), "folder": folder,
@@ -107,8 +119,8 @@ def _from_thread(env: dict[str, Any], rows: list[dict[str, Any]]) -> matter_mod.
         raise Transient(f"the request's thread could not be read now ({type(exc).__name__})") from exc
     try:
         return matter_mod.from_thread(bound, rows)
-    except ValueError as exc:  # two matters in one thread: held for SMD, never a guess
-        raise Refused(str(exc)) from exc
+    except matter_mod.Unclear as exc:  # two matters in one thread: held for SMD, never a guess
+        raise PlanRefused(exc.code, str(exc)) from exc
 
 
 def read(lane: Any, env: dict[str, Any], client: Any) -> View:
@@ -120,8 +132,8 @@ def read(lane: Any, env: dict[str, Any], client: Any) -> View:
         raise Transient(f"the firm's open matters could not be read now ({type(exc).__name__})") from exc
     try:
         named = matter_mod.from_email(str(env.get("subject") or ""), str(env.get("request_text") or ""), rows)
-    except ValueError as exc:
-        raise Refused(str(exc)) from exc
+    except matter_mod.Unclear as exc:  # one number names two open matters: held for SMD, never a guess
+        raise PlanRefused(exc.code, str(exc)) from exc
     if named.code == matter_mod.NO_MATTER:
         named = _from_thread(env, rows)
     if not named.id:
@@ -147,4 +159,16 @@ def to_json(v: View) -> dict[str, Any]:
     return {**out, "internal_words": list(v.words), "internal_folders": list(v.folders)}
 
 
-__all__ = ["ROOT_FOLDER", "View", "listing", "marks_of", "open_seat", "read", "request_of", "to_json"]
+__all__ = [
+    "FOLDER_NOT_LISTED",
+    "INPUTS_UNUSABLE",
+    "LISTING_INCOMPLETE",
+    "ROOT_FOLDER",
+    "View",
+    "listing",
+    "marks_of",
+    "open_seat",
+    "read",
+    "request_of",
+    "to_json",
+]

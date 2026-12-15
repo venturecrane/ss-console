@@ -35,7 +35,18 @@ OFFSET_PT = 6.0  # largest uniform shift searched, in points
 SCALES = (0.985, 0.99, 0.995, 1.0, 1.005, 1.01, 1.015)
 ASPECT_TOLERANCE = 0.02
 INSET_PT = 1.5  # the inside of a box excludes its outline by this much
-FILLED_MIN = 0.05  # share of ink inside a box that reads as checked
+FILLED_MIN = 0.05  # share of ink inside a box that reads as checked (a served paper, no baseline)
+#: Share of ink inside a box (its outline excluded, ``INSET_PT``) that reads as a
+#: mark on a DISC-001 the Operator stocks or fills. Measured 2026-12-14 on all 90
+#: boxes of both revisions at 150 dpi: an empty box reads 0.0 on every box (its
+#: printed outline sits outside the region); the court's own check at least
+#: 0.084; a small, thin ZapfDingbats check (3 pt, fainter than Acrobat's /True
+#: mark on the firm's copies) at least 0.0128. Set under half the faintest mark
+#: measured, far above an empty box. No baseline is subtracted: a mark drawn in
+#: a firm copy's page would be subtracted with its blank and read as empty, so a
+#: blank whose box shows any ink is refused at derive instead
+#: (``firm_blank.marked_boxes``).
+MARK_MIN = 0.006
 _PAGE_OF = re.compile(r"Page\s+(\d+)\s+of\s+(\d+)")
 
 

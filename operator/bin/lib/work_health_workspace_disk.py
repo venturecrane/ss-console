@@ -32,11 +32,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from bin.lib import seat_bound
 from bin.lib import work_health as wh
 
 FLAG_PCT = 85
 KIND = "workspace_disk"
 HOME = "/home/ops"
+#: How long a fly call here waits; a command it starts on the Machine is stopped there first (seat_bound).
+RUN_WAIT_S = 90
 
 #: run(argv, env) -> (returncode, stdout). Replaced in tests.
 Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
@@ -44,7 +47,9 @@ Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
 
 def _run(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
     try:
-        res = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL)  # noqa: S603 - list argv, no shell; every caller is a fly command this module builds
+        res = subprocess.run(  # noqa: S603 - list argv, no shell; every caller is a fly command this module builds
+            argv, env=env, capture_output=True, text=True, timeout=RUN_WAIT_S, stdin=subprocess.DEVNULL
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return 1, type(exc).__name__
     return res.returncode, res.stdout
@@ -97,7 +102,8 @@ def read_one(ws: dict[str, str], now: datetime, run: Runner = _run) -> tuple[Opt
         return None, f"fly machine list -a {ws['app']} did not print a Machine list"
     if not started:
         return None, "stopped"
-    rc, out = run(["fly", "ssh", "console", "-a", ws["app"], "-u", "ops", "--pty=false", "-C", f"df -Pk {HOME}"], env)
+    df = seat_bound.bounded(f"df -Pk {HOME}", RUN_WAIT_S)  # stopped on the Machine before _run stops waiting
+    rc, out = run(["fly", "ssh", "console", "-a", ws["app"], "-u", "ops", "--pty=false", "-C", df], env)
     reading = parse_df(out) if rc == 0 else None
     if reading is None:
         return None, f"df on {ws['app']} gave no reading"

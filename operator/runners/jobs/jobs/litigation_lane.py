@@ -133,13 +133,18 @@ class LitigationLane(DraftingLane):
     BUSY_RETRY_SECONDS = BUSY_RETRY_SECONDS
     BUSY_PIDS = BUSY_PIDS
 
-    def job_doc(self, job_id: str) -> dict[str, Any]:
+    def job_doc(self, job_id: str, envelope: dict[str, Any] | None = None) -> dict[str, Any]:
         """The child's ``job.json``: the envelope stamped with the slug, the month's litigation spend and the
         two caps from ``litigation-firm.yaml``. The firm's workspace reads the same document
-        (``litigation/workspace_job.py`` ``inputs``), so both routes run a job from one stamp."""
+        (``litigation/workspace_job.py`` ``inputs``), so both routes run a job from one stamp. ``envelope``:
+        the job's envelope as given (a dry read of a job never taken, whose job dir holds none yet)."""
         from .litigation import firm as lit_firm
 
-        env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = (
+            envelope
+            if envelope is not None
+            else json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        )
         firm = lit_firm.load(self.inputs_dir)
         return {
             **env,
@@ -182,13 +187,18 @@ class LitigationLane(DraftingLane):
             out[TEXTCACHE_ENV] = str(self.textcache_dir)
         return out
 
-    def _allowance_reason(self, job_id: str) -> str | None:
+    def _allowance_reason(self, job_id: str, envelope: dict[str, Any] | None = None) -> str | None:
         """The ``list_allowance:`` hold reason when this status list may not
-        start, else None. Raises ``BrokerError`` when the broker cannot say."""
+        start, else None. Raises ``BrokerError`` when the broker cannot say.
+        ``envelope``: as given, in place of the job dir's (``job_doc``)."""
         if proof_watch.in_proof_run(self):
             return None  # a proof run's twin files nothing and is never delivered
         try:
-            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            env = (
+                envelope
+                if envelope is not None
+                else json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            )
         except (OSError, ValueError):
             env = {}
         if str(env.get("report") or "status") != "status":

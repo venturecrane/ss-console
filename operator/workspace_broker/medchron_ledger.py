@@ -394,7 +394,7 @@ def cycle_from_customer_yaml(path: str | Path) -> tuple[int | None, str | None]:
 
 def overage_from_customer_yaml(path: str | Path) -> str | None:
     """``proceed`` when the seat's customer.yaml lifts its limits (``limits.mode: proceed``), else None."""
-    return OVERAGE_PROCEED if job_measures.lifted(path) else None
+    return job_measures.overage(path)
 
 
 def allowance_from_customer_yaml(path: str | Path) -> int | None:

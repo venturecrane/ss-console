@@ -99,9 +99,12 @@ def converge(
     polls: int = POLLS,
     pause: float = POLL_SECONDS,
     sleep: Callable[[float], None] = time.sleep,
+    check_first: bool = True,
 ) -> tuple[list[str], int]:
     """(the keys that never showed the change, reads made). ``check`` reads
-    the far end; a read that raises counts as not yet."""
+    the far end; a read that raises counts as not yet. ``check_first=False``
+    skips the read before the first write, for a ``write`` that reads the item
+    itself and sends nothing when it already shows the change."""
     pending, reads = list(dict.fromkeys(keys)), 0
 
     def shows(k: str) -> bool:
@@ -112,7 +115,8 @@ def converge(
         except Exception:  # noqa: BLE001 - a failed read is "not yet", never "done"
             return False
 
-    pending = [k for k in pending if not shows(k)]
+    if check_first:
+        pending = [k for k in pending if not shows(k)]
     for _ in range(attempts):
         if not pending:
             break

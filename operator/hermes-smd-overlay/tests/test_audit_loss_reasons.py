@@ -268,3 +268,90 @@ def test_a_non_root_writer_keeps_using_the_agent_dir(machine_home):
     assert counter.record_audit_write_failure("x", reason="gap_exit") is True
     assert (machine_home / ".smd" / "audit_write_failures.tally").read_bytes() == b"\x01"
     assert not (machine_home / ".smd-root").exists()
+
+
+# ---------------------------------------------------------------------------
+# N counted losses give N reason lines (2026-12-14). A seat showed a 3-byte
+# tally beside ONE reason line. Two of those bytes are older than this file:
+# one row lost on 2026-10-01, before the reasons file existed (overlay #527,
+# 2026-10-20) and counted twice by the wrapper #527 also removed. These pin
+# that from now on every counted loss writes its own line, whatever the burst,
+# reason or process, and that a line that cannot be written pages.
+# ---------------------------------------------------------------------------
+
+
+def _reason_lines(home: Path) -> list[str]:
+    path = home / ".smd" / "audit_write_failures.reasons"
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def _tally_bytes(home: Path) -> int:
+    path = home / ".smd" / "audit_write_failures.tally"
+    return path.stat().st_size if path.exists() else 0
+
+
+def test_n_losses_give_n_reason_lines_with_no_dedupe(machine_home):
+    """The same key over and over, then mixed keys: one line per byte, in order."""
+    keys = [("broker_io", "LLM_TURN_COMPLETED")] * 3 + [
+        ("gap_deadline", "TOOL_CALL_COMPLETED"),
+        (None, None),
+        ("not-a-class", "x y"),
+    ]
+    for reason, action_type in keys:
+        assert counter.record_audit_write_failure("c", reason=reason, action_type=action_type)
+    assert _tally_bytes(machine_home) == 6
+    assert _reason_lines(machine_home) == [
+        "broker_io:LLM_TURN_COMPLETED",
+        "broker_io:LLM_TURN_COMPLETED",
+        "broker_io:LLM_TURN_COMPLETED",
+        "gap_deadline:TOOL_CALL_COMPLETED",
+        "unclassified",
+        "unclassified",
+    ]
+
+
+def test_a_concurrent_burst_gives_one_line_per_byte(machine_home):
+    """Variation the reader's histogram was not built from: many threads at
+    once, as in a broker outage. Lines and bytes must still match exactly."""
+    n_threads, per_thread = 8, 50
+
+    def burst() -> None:
+        for _ in range(per_thread):
+            counter.record_audit_write_failure("c", reason="gap_exit", action_type="LLM_CALL")
+
+    threads = [threading.Thread(target=burst) for _ in range(n_threads)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    total = n_threads * per_thread
+    assert _tally_bytes(machine_home) == total
+    assert _reason_lines(machine_home) == ["gap_exit:LLM_CALL"] * total
+    assert counter.read_audit_write_failure_reasons() == {"gap_exit:LLM_CALL": total}
+
+
+def test_every_raise_site_and_every_abandoned_row_gets_a_line(machine_home):
+    """Through the real loss paths: AuditWriteError raises and a gap buffer
+    abandoning several rows at once."""
+    from shared.audit_client import _GapBuffer
+
+    for _ in range(2):
+        AuditWriteError("x", reason="broker_io", action_type="TOOL_CALL_COMPLETED")
+    gap = _GapBuffer(hermes_home=str(machine_home))
+    for n in range(3):
+        gap._pending.append({"action": "audit_append", "row": {"action_type": "LLM_CALL", "n": n}})
+    gap.drain_at_exit()
+    assert _tally_bytes(machine_home) == 5
+    assert sorted(_reason_lines(machine_home)) == sorted(
+        ["broker_io:TOOL_CALL_COMPLETED"] * 2 + ["gap_exit:LLM_CALL"] * 3
+    )
+
+
+def test_a_reason_line_that_cannot_be_written_pages(machine_home, caplog):
+    """The count still lands (it is the record), and the missing line is an
+    ERROR, never a quiet warning."""
+    (machine_home / ".smd" / "audit_write_failures.reasons").mkdir()  # not openable as a file
+    assert counter.record_audit_write_failure("c", reason="broker_io") is True
+    assert _tally_bytes(machine_home) == 1
+    errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert any("a counted loss has no reason line [broker_io]" in m for m in errors)

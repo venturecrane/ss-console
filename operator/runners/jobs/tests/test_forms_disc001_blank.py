@@ -81,7 +81,9 @@ def test_the_court_layout_names_every_widget_of_the_court_pdf() -> None:
     assert {(f.page, f.name) for f in lay.fields.values()} == set(text)
     assert all(pf.same_rect(f.rect, text[(f.page, f.name)]) for f in lay.fields.values())
     assert sorted(lay.fields) == sorted(set(catalog.ROLES) - {"signature_name"})  # the court's has no such line
-    assert lay.kind == "court" and len(lay.extras) == 5  # Print, Save, Reset, Warning, the court link
+    # Print, Save, Reset, Warning and the court link are push buttons: never in a layout, not even as extras
+    assert lay.kind == "court" and lay.extras == ()
+    assert sum(1 for p in doc for w in p.widgets() if blank_layout.is_push_button(w)) == 5
     geo = checkbox.geometry(cat)
     assert tuple(lay.boxes) == cat.box_keys and all(pf.same_rect(w.rect, geo[k].widget) for k, w in lay.boxes.items())
 
@@ -160,16 +162,27 @@ def test_a_firm_copy_passes_the_blank_check_only_once_recorded(firm: bytes) -> N
     assert pf.check_blank(firm, _with_firm(firm)) == ()
 
 
-def test_a_firm_copy_with_a_button_is_refused(firm: bytes) -> None:
-    def add_button(doc: pymupdf.Document) -> None:
+def _add(kind: int, name: str) -> Callable[[pymupdf.Document], None]:
+    def add(doc: pymupdf.Document) -> None:
         w = pymupdf.Widget()
-        w.field_type = pymupdf.PDF_WIDGET_TYPE_BUTTON
-        w.field_name = "Print"
+        w.field_type = kind
+        w.field_name = name
         w.rect = pymupdf.Rect(260, 760, 340, 780)
+        if kind == pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON:
+            w.field_value = False
         doc[7].add_widget(w)
 
+    return add
+
+
+def test_a_firm_copy_with_a_push_button_maps_and_the_button_is_no_extra(firm: bytes) -> None:
+    raw = build_catalog.firm_layout(_edit(firm, _add(pymupdf.PDF_WIDGET_TYPE_BUTTON, "Print")), catalog.raw_data())
+    assert raw["extras"] == []
+
+
+def test_a_firm_copy_with_a_radio_button_is_refused(firm: bytes) -> None:
     with pytest.raises(ValueError, match="not form fields"):
-        build_catalog.firm_layout(_edit(firm, add_button), catalog.raw_data())
+        build_catalog.firm_layout(_edit(firm, _add(pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON, "Choice")), catalog.raw_data())
 
 
 def test_a_firm_copy_of_another_printing_is_refused(firm: bytes) -> None:
@@ -318,7 +331,7 @@ def test_the_tool_writes_nothing_when_the_copy_fails_the_check(tmp_path: Path, f
     src.write_bytes(_edit(firm, lambda d: d.delete_page(0)))
     assert _tool().main([str(src), str(out)]) == 1
     assert not out.exists()
-    src.write_bytes(COURT)  # the court's blank carries buttons: not a firm copy
+    src.write_bytes(_edit(firm, _add(pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON, "Choice")))  # a widget not of the form
     assert _tool().main([str(src), str(out)]) == 1
     assert not out.exists()
     src.write_bytes(_served(firm))

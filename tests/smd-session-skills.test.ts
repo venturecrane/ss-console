@@ -98,6 +98,24 @@ describe('the forked session skills live where crane cannot reach them', () => {
   })
 })
 
+/**
+ * /drift-watch is born here (2026-12-14), not forked, so it has no fork point.
+ * The guard is placement only: present and tracked under .claude/skills/, where
+ * no crane sync can overwrite or prune it.
+ */
+const DRIFT_WATCH = resolve(ROOT, '.claude/skills/drift-watch/SKILL.md')
+
+describe('/drift-watch lives where crane cannot reach it', () => {
+  it('exists and is tracked by git', () => {
+    expect(existsSync(DRIFT_WATCH)).toBe(true)
+    const tracked = execFileSync('git', ['ls-files', '.claude/skills/drift-watch/SKILL.md'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    }).trim()
+    expect(tracked).not.toBe('')
+  })
+})
+
 describe('client-confidentiality fences in the session skills', () => {
   // Session transcripts persist under ~/.claude and go to model providers, and
   // this repo is public: client text must never be printed into one or pasted here.

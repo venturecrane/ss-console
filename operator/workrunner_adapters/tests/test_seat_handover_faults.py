@@ -137,9 +137,9 @@ def test_a_queue_file_is_gone_only_when_the_seat_says_so(tmp_path: Path, monkeyp
     transient code, not ``not_queued``."""
     absent, _ = _real(monkeypatch, tmp_path, [(0, b"@@SEAT@@NONE\n")])
     assert absent("envelope", {"job": JOB}) == {"ok": False, "error": "not_queued"}
-    dropped, ran = _real(monkeypatch, tmp_path, [(255, b""), (255, b""), (255, b"")])
+    dropped, ran = _real(monkeypatch, tmp_path, [(255, b"")] * (1 + len(seat_calls.RESTART_PAUSES)))
     got = dropped("envelope", {"job": JOB})
-    assert got["error"].startswith("seat_unreachable") and len(ran) == 3
+    assert got["error"].startswith("seat_unreachable") and len(ran) == 1 + len(seat_calls.RESTART_PAUSES)  # a restart
 
 
 class _AskLost(FakeSeat):

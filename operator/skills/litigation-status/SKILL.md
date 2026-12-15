@@ -10,9 +10,10 @@ description: >-
   report and/or the statute report (no model call; the broker tells the two apart
   from the email's own words), filed as up to two workbooks in the library's
   Deadlines folder. Or it may ask to move cases from one or more staff members to one
-  other, tasks included (a staff reassignment, no model call; the broker reads who from
-  and who to from the email's own words, and the job writes the matters' paralegal and
-  their open tasks in Smokeball and reads every change back). REQUEST mode passes any
+  other, tasks and upcoming calendar events included (a staff reassignment, no model
+  call; the broker reads who from and who to from the email's own words, and the job
+  writes the matters' paralegal, their open tasks and the upcoming calendar events in
+  Smokeball and reads every change back). REQUEST mode passes any
   attorney or paralegal the email names,
   submits the job and acknowledges, and NEVER reads a matter in the turn. DELIVER mode
   runs on the job's completion wake and sends one message, counts only, through the
@@ -174,7 +175,14 @@ new paralegal. All of the tasks need to be updated as well (litigation cases
 only)", "please move Pat's cases to Dana", "reassign the files from Pat to Dana for
 Lee's cases". The job moves each matching matter's paralegal (the person assisting
 in Smokeball, and anyone listed as additional assisting staff), lets Smokeball move that person's open tasks on those matters, moves
-the ones it did not, and reads every change back. Open and Pending matters unless
+the ones it did not, then moves the upcoming calendar events (today on; past events
+are the record and stay as they are) by putting the new person in the outgoing
+person's place among each event's attendees, everyone else kept, and reads every
+change back. Which events: those on the cases that move; and when the email asks
+for every calendar event ("all of her calendar events", "her whole calendar"),
+every upcoming event the outgoing person is on, on any case or on none. Without
+those words an event on another case, or on no case (a staff meeting), is left as
+it is and counted. Open and Pending matters unless
 the email says otherwise ("including closed", "open cases only"); litigation cases
 only when the email says litigation; only one attorney's cases when the email names
 the attorney ("Lee's cases", "Lee's new paralegal").
@@ -220,8 +228,8 @@ runs only when the firm has switched it on for this seat; one runs at a time.
      timing, nothing else promised.
    - accepted, a staff reassignment (the tool's answer carries `report: reassign`):
      "Received. I'm moving the cases from <the names as the email gives them> to <the
-     name as the email gives it>, tasks included; I'll reply in this thread when it's
-     done." No timing, no count, nothing else promised.
+     name as the email gives it>, tasks and upcoming calendar events included; I'll
+     reply in this thread when it's done." No timing, no count, nothing else promised.
    - refused: relay the broker's sentence in plain words (the lane is not enabled on
      this seat, a list for the same cases is already underway, an attorney or paralegal
      name it could not place, the requester is not a Named Administrator, moving cases is
@@ -251,8 +259,11 @@ A staff reassignment's wake says `Kind: litigation. Report: reassign.` and carri
 `Counts:` (named integers), `Moved from:` and `Moved to:` (staff names from the
 firm's staff list), `Attorneys:` (`all` when none was named), `Scope:`, `Cases not
 moved:` and `Tasks not moved:` (matter numbers, `none` when every change took),
-`Left outside the scope:` (a count per responsible attorney), `Nothing to move for:`
-and `Unresolved:`. Everything below holds for it, with the message worded as in
+`Left outside the scope:` (a count per responsible attorney), `Calendar events:`
+(which events the request covered), `Events not moved:` and `Events left outside
+the scope:` (counts by a fixed reason: `another case`, `no case`, `repeating`, `no
+change on read-back`; `none` when there are none), `Nothing to move for:` and
+`Unresolved:`. Everything below holds for it, with the message worded as in
 **delivered, a staff reassignment**.
 
 **First, the outcome decides who hears.** **A failed, held or waiting litigation job:
@@ -318,10 +329,14 @@ on `delivered`; the broker refuses a binding for a failed (`job_failed`), held
    - **delivered, a staff reassignment** (`Report: reassign.`): say how many cases
      moved (`cases_moved`) from the `Moved from:` names to the `Moved to:` name, which
      cases they were in words (the `Scope:` line, and the `Attorneys:` names when not
-     `all`), and how many of their open tasks moved with them (`tasks_moved`). A
+     `all`), how many of their open tasks moved with them (`tasks_moved`), and how
+     many upcoming calendar events moved (`events_moved`). A
      reassignment is delivered only when Smokeball's read-back shows every change
      took; one that did not take holds as `smd_finishing`, so `Cases not moved:` and
-     `Tasks not moved:` read `none` here. Then, each only when it applies: the cases left as they were because they are outside
+     `Tasks not moved:` and `Events not moved:` read `none` here. Then, each only when
+     it applies: the upcoming calendar events left as they were because they are not on
+     the cases in this request (`events_outside_scope`), so the firm can ask for every
+     calendar event; the cases left as they were because they are outside
      this request (`cases_outside_scope`, with the count per attorney from `Left
 outside the scope:`), so the firm can ask for those too; a person on `Nothing
 to move for:` had no cases that fit; and `cases_skipped` cases already had

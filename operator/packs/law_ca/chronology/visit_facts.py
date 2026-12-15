@@ -87,11 +87,13 @@ def _prefetch(runs: Runs, packets: dict[str, list[PK.AnyPacket]], visits: list[d
     runs.prefetch([a for key, _k, chunk in chunks for a in runs.asked(
         f"facts:{key}", brief, [runs.text_input("pages.txt", chunk.text)], "rows.json", cache_inputs=True)])  # fmt: skip
     asks = []
+    counted = runs.spent  # the step's own loop reads each facts call again and counts it there, once
     for key, k, chunk in chunks:
         facts, read = _facts(runs, key, chunk, version)
         if read in runs.said:
             task = FV.gap_turn(common.brief("gap", version), chunk, facts, k)
             asks.append((f"gap:{key}", DR.follow_up(runs.requests[read], runs.said[read], task)))
+    runs.spent = counted
     runs.prefetch(asks)
 
 

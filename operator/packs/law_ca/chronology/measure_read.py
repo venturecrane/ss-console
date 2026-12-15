@@ -160,20 +160,37 @@ def valid(data: Any, _attempt: int) -> dict[str, Any] | None:
             "supported": [{k: s[k] for k in ("s", "file", "p")} for s in held]}  # fmt: skip
 
 
+def visit_runs(runs: Runs, reading: str, v: Visit) -> list[tuple[str, list[Any], PK.AnyChunk, str]]:
+    """(key, inputs, chunk, reader) of every run reading ``v`` makes, in order: each chunk by each reader."""
+    out = []
+    for c, chunk in enumerate(v.chunks):
+        for r in READERS:
+            reads = [runs.text_input("entry.txt", entry_input(v, r)), runs.text_input("pages.txt", chunk.text)]
+            out.append((f"measure:{reading}:{v.vid}:{c}:{r}", reads, chunk, r))
+    return out
+
+
+def prefetch(runs: Runs, reading: str, visits: list[Visit], version: str) -> None:
+    """The firm's half-price batch, when it batches the measure (``measure``): every run of the reading's taken
+    visits asked at once, once the control is planted (each reader's entry is then fixed); ``read`` replays each."""
+    if not runs.batches("measure"):
+        return
+    brief = common.brief("measure", version)
+    runs.prefetch([a for v in visits for key, reads, _c, _r in visit_runs(runs, reading, v)
+                   for a in runs.asked(key, brief, reads, ANSWER)])  # fmt: skip
+
+
 def read(runs: Runs, reading: str, v: Visit, version: str) -> dict[str, list[dict[str, Any]]]:
     """Both readers' answers for every chunk of the visit, a page the chunk did not show dropped from each.
     ``Failed`` when a run left no usable answer twice (the caller drops the visit)."""
     brief = common.brief("measure", version)
     out: dict[str, list[dict[str, Any]]] = {r: [] for r in READERS}
-    for c, chunk in enumerate(v.chunks):
+    for key, reads, chunk, r in visit_runs(runs, reading, v):
         seen = set(chunk.page_texts())
-        for r in READERS:
-            reads = [runs.text_input("entry.txt", entry_input(v, r)), runs.text_input("pages.txt", chunk.text)]
-            got = runs.run(f"measure:{reading}:{v.vid}:{c}:{r}", brief, reads, ANSWER,
-                           common.MEASURE_CEILING_MICROS, valid=valid)  # fmt: skip
-            miss = [f for f in (_named(chunk, x) for x in got["missing"]) if (f["file"], f["p"]) in seen]
-            held = [s for s in (_named(chunk, x) for x in got["supported"]) if (s["file"], s["p"]) in seen]
-            out[r].append({"missing": miss, "supported": held})
+        got = runs.run(key, brief, reads, ANSWER, common.MEASURE_CEILING_MICROS, valid=valid)
+        miss = [f for f in (_named(chunk, x) for x in got["missing"]) if (f["file"], f["p"]) in seen]
+        held = [s for s in (_named(chunk, x) for x in got["supported"]) if (s["file"], s["p"]) in seen]
+        out[r].append({"missing": miss, "supported": held})
     return out
 
 

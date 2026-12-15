@@ -24,8 +24,10 @@ from typing import Any
 
 from .. import arrivals
 from ..hand_delivery import Refused
+from ..workspace_plan import PlanRefused
 from ..workspace_write import Changed, Transient
-from . import decide, enter_outcomes, plan_by_workspace, scan as scan_mod, state as state_mod, view as view_mod
+from . import decide, enter_outcomes, plan_budget, plan_by_workspace, scan as scan_mod, state as state_mod
+from . import view as view_mod
 
 #: Public mailbox domains: a message from one is a person's, never the paying side's (``decide.side_of``).
 CONSUMER_DOMAINS = frozenset(
@@ -60,9 +62,10 @@ def firm_of(env: dict[str, Any], seat: Any = None) -> decide.Firm:
     firm word matched inside a sender ("smith") would make another side's person the firm."""
     domains = frozenset(str(d).strip().lower() for d in env.get("firm_domains") or [] if str(d).strip())
     if not domains:
-        raise Refused(
+        raise PlanRefused(
+            "no_firm_domain",
             "the run names no firm mail domain (the seat's organization roster grants no @domain, or the run "
-            "was queued before the broker carried it), so whose a message is cannot be decided"
+            "was queued before the broker carried it), so whose a message is cannot be decided",
         )
     names = [str(n) for n in env.get("firm_names") or [] if len(str(n).split()) >= 2]
     names += [n for n in (staff_names(seat) if seat is not None else []) if n not in names]
@@ -134,12 +137,17 @@ def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], sc
     """Every check, then every write the seat would make (JSON, no bytes)."""
     seat = plan_by_workspace.open_seat(lane)
     firm = firm_of(env, seat)
-    v = view_mod.job_view(lane, env, seat, scratch, firm)
+    # The plan read's kept reads, read only: the listings come back from them, and what the check below rests
+    # on (the planned documents, their matters' tabs) is read fresh (``view.job_view``, ``plan_budget``).
+    ck = plan_budget.Checkpoint(plan_budget.root_of(lane, job_id), write=False)
+    v = view_mod.job_view(lane, env, seat, scratch, firm, ck)
     if v.seen != fields["seen"]:
         raise Changed(
             "what this run reads changed since the workspace read it (its files or tabs); read the plan again"
         )
     where = _floor(v, fields["documents"])
+    if ck.root is not None:  # a matter of a document the workspace added is decided against its tabs as they are
+        view_mod.refresh_tabs(v, seat, env, set(where.values()) - {mid for mid, _ in v.planned})
     docs = _docs(v, fields["documents"], where, seat, scratch)
     return {
         "matters": decided(lane, v, fields["documents"], where, docs, firm, seat),

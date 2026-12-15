@@ -157,11 +157,18 @@ def sort_step(ctx: Ctx) -> Outcome:
     brief = common.brief("sort", listed_files["briefs"])
     sorted_files: dict[str, dict[str, str]] = {}
     spent = 0
-    calls = direct.route(ctx)["plan"]  # before planning: the route a new job is planned on
+    route = direct.route(ctx)
+    calls = route["plan"]  # before planning: the route a new job is planned on
+    groups = [[common.ref(g["input"], "files.json"), *(common.ref(i) for i in g["images"])]
+              for g in listed_files["groups"]]  # fmt: skip
+    # The firm's half-price batch, when it batches the sort: every group at once, each replayed below.
+    if calls and "sort" in route["batch"]:
+        direct.prefetch(ctx, [(f"sort:{n}", direct.request(ctx, f"sort:{n}", brief, reads, "sort.json"))
+                              for n, reads in enumerate(groups)], set(route["batch"]))  # fmt: skip
     for n, group in enumerate(listed_files["groups"]):
         if ctx.should_pause():
             return Retry()
-        reads = [common.ref(group["input"], "files.json"), *(common.ref(i) for i in group["images"])]
+        reads = groups[n]
         # Before planning, so on the route the workspace offers now (direct.py): one call, or a session.
         reply = direct.work(ctx, f"sort:{n}", brief, reads=reads, answer="sort.json", direct=calls,
                             timeout_s=common.SORT_TIMEOUT_S, max_cost_micros=common.SORT_CEILING_MICROS)  # fmt: skip

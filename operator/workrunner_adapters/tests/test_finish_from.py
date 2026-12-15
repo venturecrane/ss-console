@@ -160,3 +160,34 @@ def test_an_update_is_filed_as_a_new_version_of_the_chronology_as_it_stands(
     assert _finish(tmp_path, seat, out) == "delivered"
     assert "file_version" in seat.ops and seat.delivered["update"] is True
     assert seat.delivered["record"]["replaced"]["file_id"] == seat.delivered["record"]["files"][0]["file_id"]
+
+
+class _HeldChronSeat(ChronSeat):
+    """The job the workspace itself took and paused (a ``continue:`` sitting): its queue file moved into its dir
+    at the take; the take now answers that the workspace already holds it, unless ``ours`` is False (the seat's
+    daemon claimed it)."""
+
+    def __init__(self, ours: bool) -> None:
+        super().__init__()
+        self.ours = ours
+
+    def op_chron_envelope(self, job: str) -> dict[str, Any]:
+        return {"ok": False, "error": "not_queued"}
+
+    def op_kept_envelope(self, job: str, envelope_op: str = "envelope") -> dict[str, Any]:
+        return {"ok": True, "job": self.envelope()}
+
+    def op_chron_take(self, job: str) -> dict[str, Any]:
+        return {"ok": True, "already": True} if self.ours else {"ok": False, "error": "take_refused"}
+
+
+def test_a_waiting_jobs_dry_run_still_finishes_once_the_workspace_itself_holds_the_job(
+    tmp_path: Path, dry: Path
+) -> None:
+    """Review of #4608: the queue no longer holds a job the workspace took; its finish goes on only on the take's
+    own answer that the workspace holds it (never the dir copy's existence), and is refused for one the seat's
+    daemon claimed, with nothing filed."""
+    assert _finish(tmp_path, _HeldChronSeat(ours=True), dry) == "delivered"
+    claimed = _HeldChronSeat(ours=False)
+    assert _finish(tmp_path / "other", claimed, dry) == "take_take_refused"
+    assert not {"file", "file_version", "chron_deliver:confirm"} & set(claimed.ops)

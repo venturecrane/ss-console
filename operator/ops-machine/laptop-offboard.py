@@ -36,6 +36,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 
 def areas(home: Path) -> dict[str, Path]:
@@ -96,6 +97,24 @@ def check_fetch(stdout: str, area: str) -> str:
     return "\n".join(lines[:-1]) + "\n"
 
 
+#: How long one fetch waits; the Machine stops the fetch's command itself before then.
+FETCH_WAIT_S = 600
+
+
+def _bound() -> Any:
+    """The one rule for a command under a local wait (runners/jobs/jobs/seat_bound.py), loaded from its file:
+    this script runs on its own, with neither the jobs runner nor bin/ on its import path."""
+    import importlib.util
+
+    src = Path(__file__).resolve().parents[1] / "runners" / "jobs" / "jobs" / "seat_bound.py"
+    spec = importlib.util.spec_from_file_location("smd_seat_bound", src)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"the seat bound rule is missing ({src})")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def fetch_from_app(app: str, host: str, area: str) -> str:
     root = f"/home/ops/archive/{host}/{area}"
     remote = (
@@ -104,12 +123,13 @@ def fetch_from_app(app: str, host: str, area: str) -> str:
     )
     try:
         out = subprocess.run(  # noqa: S603 - literal fly argv, no local shell; app and host come from this script's own flags
-            ["fly", "ssh", "console", "-a", app, "-u", "ops", "-C", remote],
+            ["fly", "ssh", "console", "-a", app, "-u", "ops", "-C", _bound().bounded(remote, FETCH_WAIT_S)],
             capture_output=True,
             text=True,
-            timeout=600,
+            timeout=FETCH_WAIT_S,
             stdin=subprocess.DEVNULL,
         )
+        _bound().raise_if_timed_out(out, FETCH_WAIT_S)
     except subprocess.TimeoutExpired as e:
         raise FetchFailed(f"{area}: fly ssh timed out") from e
     return check_fetch(out.stdout, area)

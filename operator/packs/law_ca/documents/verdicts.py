@@ -65,3 +65,23 @@ def document_findings(
     raws += [(None, f) for f in as_list(got.get("document_findings"))]
     found = [finding(codes, file, n, f) for n, f in raws]
     return None if any(f is None for f in found) else [f for f in found if f is not None]
+
+
+def listed(result: dict[str, Any]) -> list[dict[str, Any]]:
+    """result.json's documents, each with a file name that is a string; any other entry names nothing."""
+    documents = result.get("documents")
+    found = documents if isinstance(documents, list) else []
+    return [d for d in found if isinstance(d, dict) and isinstance(d.get("file"), str) and d["file"]]
+
+
+def exhibits(result: dict[str, Any]) -> list[str]:
+    """Every exhibit the documents name (its letter or number), in result.json's own order."""
+    named = [x for d in listed(result) for x in names(d.get("exhibits")) or []]
+    return list(dict.fromkeys(named))
+
+
+def unchecked(drafted: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the note says when the check gave no usable verdict: each document was not checked."""
+    return [
+        {"file": d["file"], "request": None, "code": "could_not_read", "rule": None} for d in listed(drafted["result"])
+    ]

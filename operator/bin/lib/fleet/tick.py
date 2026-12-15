@@ -410,12 +410,15 @@ class Ticker:
             self.log(f"tick {rid} (dry run, nothing deployed or recorded): {plan.reason}")
             return plan.code
         lease = Lease(self.store, holder, rid)
+        # The take sits inside the try: a signal between __enter__ returning and
+        # the try would skip the finally and leave the lease for its TTL. On a
+        # refusal the release deletes nothing (it deletes only our holder's row).
         try:
-            lease.__enter__()
-        except Refusal as exc:
-            self.log(f"tick {rid}: waiting: {exc}")
-            return TICK_WAITING
-        try:
+            try:
+                lease.__enter__()
+            except Refusal as exc:
+                self.log(f"tick {rid}: waiting: {exc}")
+                return TICK_WAITING
             return self._step(rings, release, do_seat, holder, lease)
         finally:
             lease.__exit__(None, None, None)
@@ -497,12 +500,12 @@ class Ticker:
                 taken.add(plan.ring.number)
                 code = TICK_PROGRESS
         lease = Lease(self.store, holder, newest)
-        try:
-            lease.__enter__()
-        except Refusal as exc:
-            self.log(f"tick {newest}: waiting: {exc}")
-            return TICK_WAITING
-        try:
+        try:  # the take inside the try, as in run(): no gap before the finally
+            try:
+                lease.__enter__()
+            except Refusal as exc:
+                self.log(f"tick {newest}: waiting: {exc}")
+                return TICK_WAITING
             taken = set()
             # A ring whose canary did not prove the release is taken (no second try this
             # run) but did not move: a run where nothing moved waits (exit 5), so it does

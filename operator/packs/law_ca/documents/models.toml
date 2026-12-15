@@ -21,3 +21,18 @@ propose = "claude-opus-5-5"
 propose_again = "claude-opus-5-5"
 check_again = "claude-opus-5-5"
 repropose = "claude-opus-5-5"
+# The request planner's independent reads (work_order/set_reads.py, design of #4611): read B and the answer's second
+# read on a cheaper model, blind to the papers read (Sonnet 5.5 to start: the recorded-reads test decides whether a
+# cheaper one passes the key); the tiebreak, the stand-in for a v4 job's read A and the answer's first read on Opus;
+# a claimed dismissal's second read on B's model.
+"sets:a" = "claude-opus-5-5"
+"sets:b" = "claude-sonnet-5-5"
+"sets:c" = "claude-opus-5-5"
+"sets:answer:a" = "claude-opus-5-5"
+"sets:answer:b" = "claude-sonnet-5-5"
+"sets:answer:c" = "claude-opus-5-5"
+"dismissal:b" = "claude-sonnet-5-5"
+# A revision request about formatting, read twice before anything else is paid for (revise/format_reads.py): the
+# tier of the planner's second set read (#4611), text only.
+"format:a" = "claude-sonnet-5-5"
+"format:b" = "claude-sonnet-5-5"

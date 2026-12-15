@@ -7,6 +7,7 @@
     python -m jobs.handover_seat stop-open <request.json>
     python -m jobs.handover_seat answers <request email's Message-ID> <ISO time asked>
     python -m jobs.handover_seat answer-file <Graph message id> <attachment id>
+    python -m jobs.handover_seat request <request email's Message-ID or Graph id>
 
 Root only, with the broker's socket in the daemon's own variable (``daemon.SOCKET_ENV``; the workspace's ``seat_calls`` names it from the seat's
 layout). Each subcommand is one broker verb of
@@ -59,6 +60,10 @@ def _deliver(request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str
     }
 
 
+#: A ``since`` no message is received after: the thread read gives the request email's words and no message.
+NEVER = "9999-12-31T23:59:59Z"
+
+
 def run(argv: list[str], request: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
     """One subcommand against the broker's ``request``; the answer printed."""
     if len(argv) == 2 and argv[0] == "row":
@@ -67,6 +72,9 @@ def run(argv: list[str], request: Callable[[dict[str, Any]], dict[str, Any]]) ->
         return request({"action": "handover_mail", "owed_id": argv[1]})
     if len(argv) == 3 and argv[0] == "answers":
         return request({"action": "firm_answer_thread", "request_ref": argv[1], "since": argv[2]})
+    if len(argv) == 2 and argv[0] == "request":
+        # The request email's own words (a replay's envelope rebuild): no thread message is after this time.
+        return request({"action": "firm_answer_thread", "request_ref": argv[1], "since": NEVER, "with_request": True})
     if len(argv) == 3 and argv[0] == "answer-file":
         return request({"action": "firm_answer_file", "graph_message_id": argv[1], "attachment_id": argv[2]})
     if len(argv) == 3 and argv[0] == "end":

@@ -6,8 +6,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
+
+import pytest
 
 BIN = Path(__file__).resolve().parents[2] / "bin"
 RECIPE = "01HRRRRRRRRRRRRRRRRRRRRRRR"
@@ -64,10 +67,10 @@ def _exe(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
-def _run(tmp: Path, kind: str, end: str) -> tuple[str, str]:
+def _run(tmp: Path, kind: str, end: str, **extra: str) -> tuple[str, str]:
     """ops-workrunner-run on one claim of ``kind`` whose driver prints ``end``: (the driver's argv, the claim's end)."""
     home, repo, fake = tmp / "home", tmp / "repo", tmp / "bin"
-    (home / "finisher" / "claims").mkdir(parents=True)
+    (home / "finisher" / "claims").mkdir(parents=True, exist_ok=True)
     (home / "finisher" / "claims" / f"{ROW}.json").write_text(json.dumps({"job": ROW, "kind": kind}))
     (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
     _exe(
@@ -89,6 +92,7 @@ def _run(tmp: Path, kind: str, end: str) -> tuple[str, str]:
         "OPS_WORKRUNNER_AGENT": "true",
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
+        **extra,
     }
     subprocess.run([str(BIN / "ops-workrunner-run"), ROW, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test
     return (tmp / "driver").read_text(), (tmp / "claim.log").read_text().strip()
@@ -98,6 +102,81 @@ def test_a_hand_over_runs_its_own_driver_and_a_could_not_ending_is_over(tmp_path
     driver, ended = _run(tmp_path, "as_asked", "could_not:check_blocked")
     assert driver.startswith("-m workrunner_adapters.handover_job " + ROW)
     assert ended == f"end {ROW} 1 done could_not:check_blocked"
+
+
+def _tasks(tmp: Path) -> list[Path]:
+    return sorted((tmp / "home" / "inbox").glob("*")) if (tmp / "home" / "inbox").exists() else []
+
+
+def test_a_could_not_hand_over_leaves_one_hand_work_task_however_often_it_ends(tmp_path: Path) -> None:
+    """The task is in the form ops-start claims, names ids and the code, and is left once: not again on a
+    repeat, nor after a session took it (ops-start renames the file)."""
+    run_home = tmp_path / "home" / "workrunner" / ROW
+    (run_home / "inputs" / "request").mkdir(parents=True)
+    (run_home / "inputs" / "request" / "request.txt").write_text("Please send the invented sentence.\n")
+    (run_home / "matter").write_text("M-7; $(touch /tmp/x)\nsecond line")
+    _run(tmp_path, "as_asked", "could_not:work_not_finished")
+    (task,) = _tasks(tmp_path)
+    assert re.fullmatch(rf"pending-[0-9]{{8}}T[0-9]{{6}}-{ROW}\.md", task.name)
+    text = task.read_text()
+    for said in (
+        f"Hand-over row: {ROW}",
+        "Matter: M-7 touch tmpx",
+        "could_not:work_not_finished",
+        str(run_home),
+        "First check whether the request is already answered",
+    ):
+        assert said in text, said
+    assert "invented sentence" not in text and "second line" not in text
+    _, ended = _run(tmp_path, "as_asked", "could_not:work_not_finished")
+    assert _tasks(tmp_path) == [task]
+    assert ended.splitlines() == [f"end {ROW} 1 done could_not:work_not_finished"] * 2
+    taken = task.rename(task.with_name("task-20310304T100000-42.md"))
+    _run(tmp_path, "as_asked", "could_not:check_blocked")
+    assert _tasks(tmp_path) == [taken]
+
+
+def test_a_recipe_job_ended_as_hand_work_leaves_the_same_task_naming_its_order(tmp_path: Path) -> None:
+    """A discovery set whose form alone could not be filled (no served copy stocked) ends could_not with its order
+    kept as codes beside it (seat_order.hand_work): the same one task, naming the matter and the order file. A
+    recipe job's could_not with no order kept (litigation's list allowance) leaves none (below). FALSIFIER: the
+    old guard, as_asked alone, leaves no task and the job waits on nobody."""
+    run_home = tmp_path / "home" / "workrunner" / ROW
+    run_home.mkdir(parents=True)
+    (run_home / "matter").write_text("M-9")
+    (run_home / "hand-work.order.json").write_text(json.dumps({"matter": "M-9", "parties": [], "lines": []}))
+    _, ended = _run(tmp_path, "discovery_set", "could_not:form_not_stocked")
+    assert ended == f"end {ROW} 1 done could_not:form_not_stocked"
+    (task,) = _tasks(tmp_path)
+    text = task.read_text()
+    for said in ("Matter: M-9", "could_not:form_not_stocked", f"{run_home}/hand-work.order.json"):
+        assert said in text, said
+    _run(tmp_path, "discovery_set", "could_not:form_not_stocked")
+    assert _tasks(tmp_path) == [task]
+
+
+def test_a_hand_over_with_no_settled_matter_still_leaves_its_task(tmp_path: Path) -> None:
+    _run(tmp_path, "as_asked", "could_not:matter_not_settled")
+    (task,) = _tasks(tmp_path)
+    assert "Matter: not settled" in task.read_text()
+
+
+@pytest.mark.parametrize(
+    ("kind", "end", "claim"),
+    [
+        ("as_asked", "could_not_end:read_timed_out", "held workrunner_could_not_end:read_timed_out"),
+        ("as_asked", "could_not_release:read_timed_out", "held workrunner_could_not_release:read_timed_out"),
+        ("as_asked", "handover_end_refused", "held workrunner_handover_end_refused"),
+        ("as_asked", "delivered", "done delivered"),
+        ("as_asked", "continue:read", "continue continue:read"),
+        ("litigation_status", "could_not:list_allowance", "done could_not:list_allowance"),
+    ],
+)
+def test_no_other_ending_leaves_a_task(tmp_path: Path, kind: str, end: str, claim: str) -> None:
+    """FALSIFIER: match could_not without its colon and the two held endings leave a task for a row the seat
+    still shows as running."""
+    _, ended = _run(tmp_path, kind, end)
+    assert ended == f"end {ROW} 1 {claim}" and _tasks(tmp_path) == []
 
 
 def test_a_recipe_kind_still_runs_the_seat_job_driver(tmp_path: Path) -> None:
@@ -194,3 +273,78 @@ def test_every_drafting_kind_and_its_revision_holds_a_hand_over(tmp_path: Path) 
         assert _claim(home, "start", RECIPE, kind, "workrunner", now=t).split()[0] == "STARTED", kind
         got = _claim(home, "start", ROW, "as_asked", "workrunner", now=t + 1).split()
         assert got == ["WAIT", ROW, "documents", RECIPE], kind
+
+
+def _seat_answers(tmp: Path, line: str) -> str:
+    """A stand-in for workrunner_adapters.handover_stops: records what it was asked and prints ``line``."""
+    _exe(tmp / "handover", f'#!/bin/sh\necho "$*" >> {tmp}/handover.log\necho "{line}"\n')
+    return str(tmp / "handover")
+
+
+def test_a_held_revision_goes_to_the_hand_over_and_is_never_mailed(tmp_path: Path) -> None:
+    """Today's miss, invented ids: a revision held on a stop no code was listed for goes to the workspace's
+    hand-over, carrying its code and job, and the claim ends done (the tick mails only held claims). FALSIFIER:
+    take the catch-all's hand-over out and this ends held, mailed to SMD."""
+    seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened revise_no_such_number")
+    _, ended = _run(tmp_path, "revise_mediation_brief", "help_revise_no_such_number", OPS_WORKRUNNER_HANDOVER=seam)
+    assert ended == f"end {ROW} 1 done handed_over:revise_no_such_number"
+    assert (tmp_path / "handover.log").read_text().split() == [
+        ROW,
+        "revise_mediation_brief",
+        "help_revise_no_such_number",
+    ]
+    assert _tasks(tmp_path) == []
+
+
+def test_a_demand_failure_goes_to_the_hand_over_the_same_way(tmp_path: Path) -> None:
+    """The variation: another lane, another ending shape (a demand content failure the kind declares), the same one rule."""
+    seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened placeholder_in_paper")
+    _, ended = _run(tmp_path, "demand_letter", "help_placeholder_in_paper", OPS_WORKRUNNER_HANDOVER=seam)
+    assert ended == f"end {ROW} 1 done handed_over:placeholder_in_paper"
+
+
+@pytest.mark.parametrize(
+    "line", [f"HANDOVER {ROW} kept not_admitted", f"HANDOVER {ROW} kept seat_broker_unreachable", ""]
+)
+def test_a_hand_over_that_does_not_open_ends_held_and_is_mailed(tmp_path: Path, line: str) -> None:
+    """An ask only SMD decides, a seat out of reach or no answer at all: held as before, so the tick mails SMD."""
+    seam = _seat_answers(tmp_path, line)
+    _, ended = _run(tmp_path, "revise_memo", "help_allowance_spent", OPS_WORKRUNNER_HANDOVER=seam)
+    assert ended == f"end {ROW} 1 held workrunner_help_allowance_spent"
+
+
+@pytest.mark.parametrize("end", ["needs_firm:which_set", "asked_firm:which_set", "seat_unreachable:restart", ""])
+def test_an_ending_that_is_not_a_hold_of_the_work_is_never_offered_to_the_hand_over(tmp_path: Path, end: str) -> None:
+    seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened x_code")
+    _run(tmp_path, "memo", end, OPS_WORKRUNNER_HANDOVER=seam)
+    assert not (tmp_path / "handover.log").exists()
+
+
+@pytest.mark.parametrize(
+    ("kind", "end", "seat_says", "claim", "task"),
+    [
+        # (1) the hand-over takes it: done, never mailed, no task.
+        ("revise_memo", "help_rule_unmet", "opened rule_unmet", "done handed_over:rule_unmet", False),
+        # (2) work nobody could finish: done, one hand-work task the workspace's next session takes.
+        ("as_asked", "could_not:work_not_finished", "", "done could_not:work_not_finished", True),
+        ("discovery_set", "could_not:form_not_stocked", "", "done could_not:form_not_stocked", True),
+        # (3) an SMD page: an ask only SMD decides, or a hand-over that could not open.
+        ("revise_memo", "help_allowance_spent", "kept not_admitted", "held workrunner_help_allowance_spent", False),
+        ("memo", "help_rule_unmet", "kept seat_broker_unreachable", "held workrunner_help_rule_unmet", False),
+        ("memo", "needs_firm:which_set", "", "held needs_firm:which_set", False),
+    ],
+)
+def test_every_held_job_that_filed_nothing_reaches_exactly_one_of_the_three_endings(
+    tmp_path: Path, kind: str, end: str, seat_says: str, claim: str, task: bool
+) -> None:
+    """Nothing dropped (the Captain, 12-14): finished by the hand-over, a hand-work task, or SMD paged (a held claim
+    is what the tick mails). Never a done claim with neither a hand-over nor a task behind it."""
+    run_home = tmp_path / "home" / "workrunner" / ROW
+    run_home.mkdir(parents=True)
+    if kind == "discovery_set":
+        (run_home / "hand-work.order.json").write_text("{}")
+    seam = _seat_answers(tmp_path, f"HANDOVER {ROW} {seat_says}" if seat_says else "")
+    _, ended = _run(tmp_path, kind, end, OPS_WORKRUNNER_HANDOVER=seam)
+    assert ended == f"end {ROW} 1 {claim}"
+    assert bool(_tasks(tmp_path)) is task
+    assert claim.startswith("held") or "handed_over:" in claim or task
