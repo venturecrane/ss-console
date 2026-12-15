@@ -256,14 +256,14 @@ def test_the_hermes_lock_fetch_retries_a_rate_limited_response(tmp_path: Path, m
 def _hermes_repo(root: Path) -> str:
     """A git repo whose FIRST commit holds the two files; HEAD has moved on since."""
     git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
-    subprocess.run(["git", "init", "-q", str(root)], check=True)  # noqa: S603 - fixed git argv in a temp dir
-    subprocess.run([*git, "config", "uploadpack.allowAnySHA1InWant", "true"], check=True)  # noqa: S603 - as above
+    subprocess.run(["git", "init", "-q", str(root)], check=True)  # noqa: S603 - fixed git argv on a local repo
+    subprocess.run([*git, "config", "uploadpack.allowAnySHA1InWant", "true"], check=True)  # noqa: S603 - fixed git argv on a local repo
     for body in ("pinned", "moved"):
         (root / "pyproject.toml").write_text(body, encoding="utf-8")
         (root / "uv.lock").write_text(body, encoding="utf-8")
-        subprocess.run([*git, "add", "."], check=True)  # noqa: S603 - as above
-        subprocess.run([*git, "commit", "-q", "--no-verify", "-m", body], check=True)  # noqa: S603 - as above
-    head = subprocess.run([*git, "rev-parse", "HEAD~1"], check=True, capture_output=True, text=True)  # noqa: S603 - as above
+        subprocess.run([*git, "add", "."], check=True)  # noqa: S603 - fixed git argv on a local repo
+        subprocess.run([*git, "commit", "-q", "--no-verify", "-m", body], check=True)  # noqa: S603 - fixed git argv on a local repo
+    head = subprocess.run([*git, "rev-parse", "HEAD~1"], check=True, capture_output=True, text=True)  # noqa: S603 - fixed git argv on a local repo
     return head.stdout.strip()
 
 

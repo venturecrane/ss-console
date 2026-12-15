@@ -171,7 +171,7 @@ def _over_git(sha: str, work: Path) -> bool:
     texts: dict[str, str] = {}
     for path in HERMES_FILES:
         show = [git, "-C", str(repo), "show", f"{sha}:{path}"]
-        got = subprocess.run(show, capture_output=True, text=True, check=False)  # noqa: S603 - as above
+        got = subprocess.run(show, capture_output=True, text=True, check=False)  # noqa: S603 - fixed git argv on a local repo
         if got.returncode != 0 or not got.stdout:
             return False
         texts[path] = got.stdout
