@@ -32,7 +32,9 @@ from __future__ import annotations
 import contextvars
 import functools
 import logging
+import re
 import sqlite3
+from dataclasses import dataclass
 from typing import Any, Callable
 
 from . import handover, job_lanes, smd_owed
@@ -69,13 +71,57 @@ def at_create(conn: sqlite3.Connection | None = None) -> None:
     raise Handed()
 
 
+#: Where each lane's tool writes the request email's RFC id, who asked, and the matter, in the order read. The
+#: tools write the same facts under two spellings: the records tool (hermes-smd-lanes/records.py) as
+#: ``internet_message_id``, ``requester`` and ``matter_id`` (a number as written, or an id), every other lane's
+#: as ``request_ref``, ``requested_by`` and ``matter`` ``{id, number}``. Read here, once, for every lane (the
+#: 12-15 miss: a records request was read as having no email id, so it took the seat's own route).
+REF_KEYS = ("request_ref", "internet_message_id")
+SENDER_KEYS = ("requested_by", "requester")
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class Asked:
+    """A lane envelope's request, whatever lane wrote it: the email's RFC id, who asked, the request's own
+    words, the matter (its id and number, each "" when the envelope does not say) and the document class."""
+
+    ref: str
+    sender: str
+    words: str
+    matter_id: str
+    matter_number: str
+    document_class: str
+
+
+def _first(envelope: dict[str, Any], keys: tuple[str, ...]) -> str:
+    return next((str(envelope[k]).strip() for k in keys if str(envelope.get(k) or "").strip()), "")
+
+
+def asked(envelope: dict[str, Any]) -> Asked:
+    """The one reader of a lane's submit envelope (see :data:`REF_KEYS`)."""
+    matter = envelope.get("matter")
+    if isinstance(matter, dict):
+        mid, number = str(matter.get("id") or "").strip(), " ".join(str(matter.get("number") or "").split())
+    else:
+        raw = " ".join(str(envelope.get("matter_id") or "").split())
+        mid, number = (raw.lower(), "") if _UUID.match(raw) else ("", raw)
+    return Asked(
+        ref=_first(envelope, REF_KEYS),
+        sender=_first(envelope, SENDER_KEYS),
+        words=str(envelope.get("request_text") or ""),
+        matter_id=mid,
+        matter_number=number[:64],
+        document_class=str(envelope.get("document_class") or ""),
+    )
+
+
 def _passes(broker: BrokerContext, action: str, request: dict[str, Any], peer_pid: int) -> bool:
     """Whether this submit is a gateway's job request that may be passed on (the switch on, a message id)."""
     envelope = request.get("envelope")
     if action not in LANES or peer_pid != broker.gateway_pid or not isinstance(envelope, dict):
         return False
-    ref = str(envelope.get("request_ref") or "")
-    return bool(smd_owed._MESSAGE_ID.match(ref)) and handover.REQUEST in handover.switched_on()
+    return bool(smd_owed._MESSAGE_ID.match(asked(envelope).ref)) and handover.REQUEST in handover.switched_on()
 
 
 def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[str, Any] | None:
@@ -84,20 +130,19 @@ def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[st
     envelope = request.get("envelope")
     if lane is None or not isinstance(envelope, dict) or handover.REQUEST not in handover.switched_on():
         return None
-    ref = str(envelope.get("request_ref") or "")
+    got = asked(envelope)
+    ref = got.ref
     if not smd_owed._MESSAGE_ID.match(ref):
         return None
-    matter = envelope.get("matter")
-    number = str(matter.get("number") or "") if isinstance(matter, dict) else str(envelope.get("matter_id") or "")
-    klass = str(envelope.get("document_class") or "")
     detail = f"a firm person's {lane} request, passed to the workspace at intake"
     # What the workspace reads back with the row (handover_return.row): the lane (its kind and cap there), the
-    # matter the turn named when it carries an id, and the request's words should the mailbox not give them.
+    # matter the turn named (its id and number, or only its number, as the records tool gives it), and
+    # the request's words should the mailbox not give them.
     kept: dict[str, Any] = {"lane": lane}
-    if isinstance(matter, dict) and str(matter.get("id") or "").strip():
-        kept["matter"] = {"id": str(matter["id"]), "number": number[:64]}
-    if str(envelope.get("request_text") or "").strip():
-        kept["request_text"] = str(envelope["request_text"])
+    if got.matter_id or got.matter_number:
+        kept["matter"] = {"id": got.matter_id, "number": got.matter_number}
+    if got.words.strip():
+        kept["request_text"] = got.words
     twin: list[str] = []
     opened = smd_owed.record(
         broker.audit_db_path,
@@ -106,17 +151,13 @@ def hand(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[st
         ref,
         detail,
         page=False,
-        document_class=klass,
-        matter_number=number[:64],
+        document_class=got.document_class,
+        matter_number=got.matter_number,
         envelope=kept,
         underway=twin,
         # Should a held request already have this lane, matter and class, this email is its follow-up: its
         # words go onto the held row, so its worker takes them in before its result can be staged.
-        follow_up={
-            "message_id": ref,
-            "sender": str(envelope.get("requested_by") or ""),
-            "text": str(envelope.get("request_text") or ""),
-        },  # fmt: skip
+        follow_up={"message_id": ref, "sender": got.sender, "text": got.words},
     )
     if twin:
         # A follow-up on a request the workspace already holds (no seat job for the lane to collide with): the
@@ -157,4 +198,4 @@ def straight_to_workspace(handler: Handler) -> Handler:
     return wrapped
 
 
-__all__ = ["CODE", "LANES", "Handed", "at_create", "hand", "straight_to_workspace"]
+__all__ = ["CODE", "LANES", "Asked", "Handed", "asked", "at_create", "hand", "straight_to_workspace"]
