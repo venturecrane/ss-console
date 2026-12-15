@@ -2,8 +2,9 @@
 
 Called first thing in handover_from_worker ``stage_result``, the only way a ``staged/`` folder is made, so a
 staged result proves this check passed. It writes ``<home>/check.json`` every time:
-``{"ok", "findings": [{"code", "fixable", "file"?, "claim"?, "bill"?, "row"?, "page"?}], "sha256": [the sorted
-sha256 of every file checked, the bytes that are held], "repeat"?: true, "skipped"?: [...]}``. Codes, names and
+``{"ok", "repeat", "sha256": [the sorted sha256 of every file checked, the bytes that are held], "findings":
+[{"code", "fixable", "file"?, "claim"?, "bill"?, "row"?, "page"?}], "skipped"?: [...]}``, every key but
+``skipped`` always written. Codes, names and
 indexes only, never matter text. ``fixable: false`` marks what the worker cannot fix and is never sent back
 (``not_prepared`` reruns prepare; ``check_unavailable`` and ``no_library_example`` are SMD's setup). ``repeat``:
 the same findings as the last check on this row, so the agent ends the row rather than send it back again.
@@ -624,8 +625,8 @@ def _written(home: Path, findings: list[dict[str, Any]], files: list[File], skip
         last = {}
     repeat = bool(cleaned) and isinstance(last, dict) and last.get("ok") is False and last.get("findings") == cleaned
     done = Checked(ok=not cleaned, findings=cleaned, skipped=skipped, repeat=repeat)
-    doc: dict[str, Any] = {"ok": done.ok, "findings": cleaned, "sha256": shas}
-    doc |= ({"repeat": True} if repeat else {}) | ({"skipped": skipped} if skipped else {})
+    doc: dict[str, Any] = {"ok": done.ok, "repeat": repeat, "sha256": shas, "findings": cleaned}
+    doc |= {"skipped": skipped} if skipped else {}
     write_whole(home / CHECK_JSON, json.dumps(doc, indent=1))
     if done.ok:
         done.files = _held(home, files)
