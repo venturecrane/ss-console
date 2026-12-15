@@ -1,9 +1,9 @@
 """The worker's transcripts, for result_check: whether a page was handed to the model as a picture, and whether
 the run that made the result can be read at all.
 
-Each worker run is ``<row>/worker-runs/<stamp>.json`` (``claude -p --output-format json``, its ``session_id``); a
-run cut off leaves only ``<stamp>.given``. Its transcript is the copy ops-monitor-worker keeps beside it
-(``transcript-<stamp>.jsonl``), else Claude Code's own under ``~/.claude/projects`` (``OPS_CLAUDE_PROJECTS``).
+Each worker run is ``<row>/worker-runs/worker-<n>.json`` (``claude -p --output-format json``, its ``session_id``); a
+run cut off leaves only ``worker-<n>.given``. Its transcript is the copy ops-monitor-worker keeps beside it
+(``transcript-<n>.jsonl``), else Claude Code's own under ``~/.claude/projects`` (``OPS_CLAUDE_PROJECTS``).
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ from typing import Any
 
 #: Where the worker's session transcripts are (Claude Code's own folder); a test seam.
 PROJECTS_ENV = "OPS_CLAUDE_PROJECTS"
+#: A worker run's name (``worker-<n>.json``, ``worker-<n>.given``); read-* and monitor-* runs are not the worker's.
+WORKER = "worker-"
 
 
 def _blocks(node: Any) -> Iterator[dict[str, Any]]:
@@ -31,7 +33,7 @@ def _blocks(node: Any) -> Iterator[dict[str, Any]]:
 
 def _transcripts(run: Path) -> list[Path]:
     """A worker run's transcript: the copy ops-monitor-worker keeps beside the run, else Claude Code's own."""
-    kept = run.parent / f"transcript-{run.stem}.jsonl"
+    kept = run.parent / f"transcript-{run.stem.removeprefix(WORKER)}.jsonl"
     if kept.is_file():
         return [kept]
     sid = ""
@@ -71,8 +73,8 @@ def image_findings(home: Path, required: bool = False) -> tuple[list[dict[str, A
     run. ``transcript_unread`` (when ``required``, a request row): the run that made this result, the latest, has
     no run record, session or transcript. An earlier run cut off with none is the note ``earlier_run_unread``."""
     folder = home / "worker-runs"
-    stems = sorted({p.stem for p in [*folder.glob("*.json"), *folder.glob("*.given")]
-                    if not p.name.startswith(("prepare-", "transcript-"))})  # fmt: skip
+    found = {p.stem for p in [*folder.glob(f"{WORKER}*.json"), *folder.glob(f"{WORKER}*.given")]}
+    stems = sorted(found, key=lambda n: (int(n[len(WORKER) :]) if n[len(WORKER) :].isdigit() else -1, n))
     findings, notes, read_all = [], [], bool(stems)
     for stem in stems:
         run = folder / f"{stem}.json"

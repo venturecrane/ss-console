@@ -7,6 +7,7 @@ demand and chronology. Every value is invented."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import sqlite3
@@ -21,7 +22,12 @@ OPERATOR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(OPERATOR))
 
 from packs.law_ca.tests import revise_support as docs  # noqa: E402
-from workrunner_adapters import finish_from, handover_from_worker, handover_job  # noqa: E402
+from workrunner_adapters import (  # noqa: E402
+    finish_from,
+    handover_from_worker,
+    handover_job,
+    result_check,
+)
 from workspace_broker import handover, handover_return, job_intake  # noqa: E402
 
 MATTER_ID = "0b0b0b0b-1111-4222-8333-444444444444"
@@ -127,6 +133,14 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
 
 
 def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
+    # This test is the request's path to its finish; the pack's format check (its own tests, under operator/) needs
+    # libraries the overlay's environment does not install, so here it is one that passes.
+    real = result_check.flow.checks_for
+    monkeypatch.setattr(
+        result_check.flow,
+        "checks_for",
+        lambda *a: dataclasses.replace(real(*a), format=lambda _n, _d, _e: []),
+    )
     owed_id = _intake(lane, seat, monkeypatch, extra)
     homes = tmp_path / "workrunner"
     never = lambda: pytest.fail("a model was started")  # noqa: E731
@@ -176,8 +190,8 @@ def _prepared(home: Path, live_sha: str) -> None:
         home / "worker-runs"
     )  # the worker's run and its transcript, as ops-monitor-worker keeps them
     runs.mkdir(exist_ok=True)
-    (runs / "20261215T120000.json").write_text(json.dumps({"session_id": "sess-1"}))
-    (runs / "transcript-20261215T120000.jsonl").write_text(json.dumps({"type": "assistant"}) + "\n")
+    (runs / "worker-1.json").write_text(json.dumps({"session_id": "sess-1"}))
+    (runs / "transcript-1.jsonl").write_text(json.dumps({"type": "assistant"}) + "\n")
 
 
 def NEW(p: Path) -> dict:
