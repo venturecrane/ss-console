@@ -176,7 +176,8 @@ def every_filed(
     if wide is None:
         return (None, bad) if bad else (block, "")
     have = {u["file_id"] for u in block["units"]}
-    more = [u for u in wide["units"] if u["file_id"] not in have and (kinds is None or u["set_type"] in kinds)]
+    more = [{**u, "elsewhere": True} for u in wide["units"]
+            if u["file_id"] not in have and (kinds is None or u["set_type"] in kinds)]  # fmt: skip
     return {**block, "units": [*block["units"], *more]}, ""
 
 

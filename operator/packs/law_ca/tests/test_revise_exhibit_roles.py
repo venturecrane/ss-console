@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.documents.revise import coverage, exhibits, units
+from packs.law_ca.documents.revise import coverage, exhibits, named, units
 from packs.law_ca.tests import revise_support as rs
 from packs.law_ca.tests.test_revise_exhibit_review import Matter
 from packs.law_ca.tests.test_revise_flow import _BOLD, SPEC, Ctx, _all_met, _change, _filed, _set_doc, _through
@@ -306,6 +306,56 @@ def test_an_index_of_exhibits_beside_the_sets_is_never_a_set_to_decide(tmp_path:
     assert isinstance(got, Done), got
 
 
-def test_one_delivered_set_is_told_nothing_more() -> None:
+def test_one_condition_briefs_and_decides_a_single_set_and_marks_another_requests_sets() -> None:
+    """Review of #4655: with one set in scope the brief said nothing while the rule still demanded an entry.
+    The brief and the rule now share one condition, any set in scope."""
     docs = {SROG: units.read(_sets()[SROG])}
-    assert coverage.brief(docs) == "" and coverage.scope(docs) == [SROG]
+    assert coverage.KEY in coverage.brief(docs) and coverage.scope(docs) == [SROG]
+    both = {n: units.read(d) for n, d in _sets().items()}
+    told = coverage.brief(both, {RFA: {"delivery": "job-other", "role": "draft", "elsewhere": "1"}})
+    assert f"- {RFA} (filed for another request" in told and f"- {SROG}\n" in told
+
+
+_INDEX_ASK = 'In the index of exhibits, please change "EXHIBIT B: CLINIC RECORDS 2" to read MEDICAL BILLS.'
+_INDEX_QUOTE = 'change "EXHIBIT B: CLINIC RECORDS 2" to read MEDICAL BILLS'
+
+
+def _index_change(tmp: Path, left: list[dict[str, str]] | None) -> tuple[Any, Matter]:
+    """The reviewer's probe: one set delivered, the change to its index of exhibits alone."""
+    delivered = {RFP: _rfp(), INDEX: _index("A", "B", "C", "D"), **{n: b"%PDF x" for n in PDFS}}
+    docs = {n: units.read(d) for n, d in delivered.items() if n.endswith(".docx")}
+    (t,) = named.pin(_INDEX_ASK, docs)
+    new = docs[t.file].unit(t.unit).parts[t.part].replace("EXHIBIT B: CLINIC RECORDS 2", "EXHIBIT B: MEDICAL BILLS")
+    reply: dict[str, Any] = {"changes": [_change(_INDEX_QUOTE, t.unit, t.part, "replace", new, file=t.file)]}
+    if left is not None:
+        reply[coverage.KEY] = left
+    ctx = Matter(tmp, _INDEX_ASK, {"propose": reply, "propose_again": reply, "check": _all_met}, delivered)
+    ctx.came, ctx.cut_queries = _came("exhibit", "exhibit_index", pdfs=True), []
+    return _through(ctx), ctx
+
+
+def test_a_one_set_delivery_whose_change_is_to_its_index_is_briefed_and_filed_with_the_set_left(
+    tmp_path: Path,
+) -> None:
+    left = [{"file": RFP, "quote": "In the index of exhibits", "why": "The change is to the index alone."}]
+    got, ctx = _index_change(tmp_path, left)
+    assert isinstance(got, Done), got
+    assert coverage.KEY in ctx.briefs["propose"] and RFP in ctx.briefs["propose"]
+    assert ctx.calls[:1] == ["propose"] and "propose_again" not in ctx.calls
+    assert {p["name"] for p in ctx.effects} == {INDEX}
+
+
+def test_a_one_set_delivery_whose_reply_ignores_the_brief_is_asked_once_more_then_held(tmp_path: Path) -> None:
+    held, ctx = _index_change(tmp_path, None)
+    assert isinstance(held, NeedHelp) and held.stop_code == coverage.SET_UNCHANGED, held
+    assert coverage.KEY in ctx.briefs["propose_again"] and ctx.effects == []
+
+
+def test_a_one_set_delivery_with_a_change_to_the_set_itself_needs_no_entry(tmp_path: Path) -> None:
+    ask = "Please correct the special interrogatories to reflect who was actually driving."
+    quote = "correct the special interrogatories to reflect who was actually driving"
+    ctx = Ctx(tmp_path, ask, {"propose": _reply(quote, (SROG,)), "check": _all_met}, {SROG: _sets()[SROG]})
+    (tmp_path / "matter" / REPORT).write_text("Driver of vehicle 1: Lee Moss. Passenger: Ana Ruiz.\n")
+    got = _through(ctx, SPEC, "discovery_set")
+    assert isinstance(got, Done), got
+    assert {p["name"] for p in ctx.effects} == {SROG} and ctx.calls[:1] == ["propose"]
