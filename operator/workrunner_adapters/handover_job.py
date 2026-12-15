@@ -250,7 +250,9 @@ def run_job(
     # delivery that sends the reply is never called; the hand process checks the result and files it.
     from workrunner_adapters import handover_staged
 
-    staging = file_mode != handover_staged.LIVE
+    staging = (
+        handover_staged.pinned_mode(home, file_mode) != handover_staged.LIVE
+    )  # the row's mode, never the switch's now
     if staging and (home / handover_staged.OUT / handover_staged.STAGED_JSON).exists():
         return handover_staged.ENDING
     if staging:

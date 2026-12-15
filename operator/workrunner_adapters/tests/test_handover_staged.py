@@ -148,6 +148,29 @@ def test_a_run_resumed_after_a_crash_keeps_its_held_filing_and_the_finish_files_
     assert seat.ops.count("file_version") == 1 and seat.ops.count("handover_deliver") == 1 and seat.sends == 1
 
 
+def test_a_row_started_staged_stays_staged_when_the_switch_flips_to_live(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review of #4663, round 2: a run cut short while staged and resumed after handover.file became live
+    delivered a record naming held filings that were never filed. The mode is the row's, pinned on its first run."""
+
+    def killed(*_a: Any, **_k: Any) -> str:
+        raise RuntimeError("killed")
+
+    real = handover_staged.stage
+    monkeypatch.setattr(handover_staged, "stage", killed)
+    with pytest.raises(RuntimeError):
+        _run(tmp_path, RowSeat(), REVISION, handover_staged.STAGED)
+    monkeypatch.setattr(handover_staged, "stage", real)
+    seat = RowSeat()
+    assert _run(tmp_path, seat, REVISION, handover_staged.LIVE) == handover_staged.ENDING
+    assert not {"file", "file_version", "handover_deliver"} & set(seat.ops)
+    # A row that started live stays live, whatever the switch says later.
+    other = tmp_path / "other"
+    assert _run(other, FakeSeat(delivered=True), REVISION, handover_staged.LIVE) == "delivered"
+    assert (other / "workrunner" / OWED / handover_staged.PIN).read_text().strip() == "live"
+
+
 def test_held_ids_are_stable_across_a_resume_and_never_a_restarted_counter(tmp_path: Path) -> None:
     """The partial-crash variant: two seats over one home (a run and its resume) hold two new documents. Each
     keeps its own id, and holding the first again answers the same id."""

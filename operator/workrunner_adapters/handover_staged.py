@@ -72,6 +72,21 @@ def file_mode(repo: Path, seat_app: str) -> str:
     return STAGED
 
 
+#: The row's mode, written in its home on its first run: a row started staged stays staged until its finish,
+#: whatever the switch says later (review of #4663: a run resumed after a flip to live delivered held filings).
+PIN = "file-mode"
+
+
+def pinned_mode(home: Path, mode: str) -> str:
+    """The mode this row runs in: the one pinned on its first run, else ``mode`` pinned now. Only ``live`` is live."""
+    pin = home / PIN
+    if pin.exists():
+        return LIVE if pin.read_text(encoding="utf-8").strip() == LIVE else STAGED
+    pinned = LIVE if mode == LIVE else STAGED
+    write_whole(pin, pinned + "\n")
+    return pinned
+
+
 def _digest(*parts: str) -> str:
     return hashlib.sha256("\x00".join(parts).encode()).hexdigest()[:24]
 
@@ -273,5 +288,6 @@ __all__ = [
     "hold",
     "inbox_dir",
     "named_filings",
+    "pinned_mode",
     "stage",
 ]
