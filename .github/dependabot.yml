@@ -51,6 +51,11 @@ updates:
       # backticks in an Operator fixture, so `format:check` fails on correct
       # text. Lift this once a release leaves that file alone.
       - dependency-name: prettier
+      # Held below 1.0 (2026-12-15): 1.x lays out 188 page files differently and
+      # changes nothing a visitor sees. Take it with the next change that already
+      # touches most pages.
+      - dependency-name: prettier-plugin-astro
+        update-types: ['version-update:semver-major']
     commit-message:
       prefix: chore(deps)
 
