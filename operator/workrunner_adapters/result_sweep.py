@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import datetime as dt
 import itertools
-import os
 import re
 import zipfile
 from collections.abc import Iterable
@@ -31,8 +30,6 @@ from packs.law_ca.documents.revise import changes
 #: The Word parts read, in this order, and the name each finding gives its part.
 PARTS = (("word/document.xml", "body"), ("word/header", "header"), ("word/footer", "footer"),
          ("word/footnotes.xml", "footnote"), ("word/endnotes.xml", "endnote"))  # fmt: skip
-#: The firm's IANA timezone when prepared/index.json gives none (customer.yaml business_hours.timezone).
-TIMEZONE_ENV = ("OPS_FIRM_TIMEZONE",)
 _MONTHS = [
     str(m) for m in "January February March April May June July August September October November December".split()
 ]
@@ -76,7 +73,7 @@ class Sources:
     firm: list[str] = field(default_factory=list)
     examples: list[str] = field(default_factory=list)
     cited_cents: list[int] = field(default_factory=list)
-    today: dt.date = field(default_factory=dt.date.today)
+    today: dt.date | None = None  # the firm's date; None when prepare gave no timezone
 
 
 @dataclass
@@ -86,15 +83,15 @@ class Paragraph:
     text: str
 
 
-def firm_today(zone: str = "") -> dt.date:
-    """The date by the firm's clock: its timezone, else this machine's."""
+def firm_today(zone: str) -> dt.date | None:
+    """The date by the firm's clock (its IANA timezone, prepared/index.json ``timezone``); None without one,
+    never this machine's clock."""
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-    zone = zone or next((os.environ[k] for k in TIMEZONE_ENV if os.environ.get(k)), "")
     try:
-        return dt.datetime.now(ZoneInfo(zone)).date() if zone else dt.date.today()
+        return dt.datetime.now(ZoneInfo(zone)).date() if zone else None
     except (ZoneInfoNotFoundError, ValueError):
-        return dt.date.today()
+        return None
 
 
 def _placeholder(text: str) -> bool:
@@ -230,7 +227,8 @@ def sweep(where: dict[str, Any], paras: list[Paragraph], src: Sources, *, amount
     """(findings, notes) on ``paras``: dates and amounts no source gives refuse; names and numbers are notes."""
     strict_dates = set().union(*(dates(s) for s in src.strict)) if src.strict else set()
     shifts = _offsets(src.examples)
-    written = {(src.today + dt.timedelta(days=k)).isoformat() for k in shifts}
+    today = src.today
+    written = {(today + dt.timedelta(days=k)).isoformat() for k in shifts} if today is not None else set()
     allowed_md = set().union(*(month_days(s) for s in src.strict)) if src.strict else set()
     allowed_md |= {(int(d[5:7]), int(d[8:10])) for d in written}
     allowed_cents = set().union(*(cents(s) for s in src.strict)) if src.strict else set()
