@@ -46,7 +46,10 @@ def _claim(
         (repo / "operator" / "workrunner_adapters" / "worker_cli.py").write_text("no_subscription\n")
     if python is not None:
         _exe(repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python", python)
-    _exe(fake / "ops-finisher-claim", f'echo "$@" >> {root}/claim.log')
+    _exe(
+        fake / "ops-finisher-claim",
+        f'[ "$1" = retries ] && {{ echo "FINAL $2"; exit 0; }}\necho "$@" >> {root}/claim.log',
+    )
     _exe(fake / "ops-jobs-venv", f"echo ran >> {root}/venv.log; {venv_fix}")
     _exe(fake / "git", GIT_ON_MAIN)
     return root

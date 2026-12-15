@@ -82,8 +82,11 @@ APPROVAL_FILE = "allowance-approval.json"
 #: The two commands, as the alert prints them for one job.
 APPROVE_CMD = "python -m jobs.medchron.allowance approve {job} --by NAME"
 DECLINE_CMD = "python -m jobs.medchron.allowance decline {job} --by NAME"
+#: The decline's structured code leads the reason (``cost_declined``, the client's declined spend): the
+#: hand-over's one rule reads it by its parser (``workspace_broker/handover.py`` ``code_of``), never by words.
+DECLINED_CODE = "cost_declined"
 DECLINED_REASON = (
-    f"{ALLOWANCE_SETTING}: declined by SMD; the package exceeds the cycle's allowance and was not "
+    f"{DECLINED_CODE}: {ALLOWANCE_SETTING} declined by SMD; the package exceeds the cycle's allowance and was not "
     "finished; the requester has not been told"
 )
 

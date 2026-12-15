@@ -56,7 +56,10 @@ def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
     (home / "finisher" / "claims").mkdir(parents=True)
     (home / "finisher" / "claims" / f"{JOB}.json").write_text(f'{{"job": "{JOB}", "kind": "records", "attempt": 1}}')
     (home / ".ops-secrets").write_text("ANTHROPIC_API_KEY=k\nFLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
-    _exe(fake / "ops-finisher-claim", f'echo "$@" >> {root}/claim.log')
+    _exe(
+        fake / "ops-finisher-claim",
+        f'[ "$1" = retries ] && {{ echo "FINAL $2"; exit 0; }}\necho "$@" >> {root}/claim.log',
+    )
     _exe(fake / "ops-jobs-venv", "exit 1")
     return root, repo, seed
 

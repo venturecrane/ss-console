@@ -71,6 +71,7 @@ COULD_NOT = frozenset(
         "answer_not_found",
         "cost_limit",
         "work_not_finished",
+        "already_answered",
     }
 )
 #: The runner's endings that are over for this sitting and will not become a result by waiting: a step's help
@@ -241,7 +242,11 @@ def deliver(seat: SeatCall, home: Path, owed_id: str) -> str:
         }
         for r in receipts.values()
     ]
-    got = seat("handover_deliver", {"record": {"owed_id": owed_id, "form": form, "files": files, "answer": answer}})
+    record = {"owed_id": owed_id, "form": form, "files": files, "answer": answer}
+    spent = spent_cents(home)
+    if spent is not None:
+        record["cents"] = spent
+    got = seat("handover_deliver", {"record": record})
     if not got.get("ok"):
         return f"deliver_{got.get('error') or 'refused'}"
     write_whole(home / "delivered.json", json.dumps({"owed_id": owed_id, "at": time.time(), "reply": got.get("reply")}))
@@ -264,6 +269,14 @@ def run_job(
     row = got["row"]
     # The matter's number, for the hand-work task bin/ops-workrunner-run leaves when this ends could-not.
     write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
+    original = row.get("original") if isinstance(row.get("original"), dict) else {}
+    before = list(row.get("delivered") or [])
+    row["delivered"], unknown = with_own_filings(home_root, original, before)
+    filed_by_it = bool(original.get("files")) or len(row["delivered"]) > len(before) or bool(unknown)
+    if original.get("unreadable") or (filed_by_it and original.get("replied")):
+        # The job it took over already filed and answered this request (or what it did cannot be read): nothing
+        # is redone, nothing is sent; the row goes back to SMD, paged, to record it (review of #4649).
+        return could_not(seat, home, owed_id, "already_answered", "the job it took over filed and replied")
     cap_usd = within_caps(cap_usd, row.get("limits"))
     if cap_usd <= 0:
         # The firm's month is spent: nothing is run or spent, and the row goes back to SMD, paged (an escalation).
@@ -280,8 +293,9 @@ def run_job(
         folders=laid["folders"],
         home=home,
         folder=f"Requested {time.strftime('%Y-%m-%d', time.localtime())} {owed_id[-6:]}",
-        delivered=laid["delivered"],
+        delivered=_versions_by_name(laid["delivered"]),
     )
+    doorway.unknown_names = unknown
     end = run_runner(home, row, doorway, make_worker(), pack, cap_usd)
     if end == "finished":
         return deliver(seat, home, owed_id)
@@ -294,10 +308,64 @@ def run_job(
     return end
 
 
+def with_own_filings(
+    home_root: Path, original: dict[str, Any], delivered: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """The delivered base with every file the job it took over filed on THIS workspace (its ``filed.json``
+    receipts, read by id, whatever state the job ended in), and the names of its filings whose outcome is
+    unknown (an intent with no receipt: a run killed mid-upload). Each known file is laid out and revised as a
+    new version; an unknown name is never filed again (SeatDoorway ``unknown_names``)."""
+    job = str(original.get("job_id") or "")
+    receipts_path = home_root / job / "filed.json" if job else None
+    if receipts_path is None or not receipts_path.exists():
+        return delivered, []
+    try:
+        receipts = json.loads(receipts_path.read_text() or "{}")
+    except (OSError, ValueError):
+        return delivered, ["*"]  # unreadable: no new file of any name (fails closed)
+    seen = {str(f.get("file_id")) for f in delivered}
+    unknown: list[str] = []
+    out = list(delivered)
+    for r in receipts.values() if isinstance(receipts, dict) else []:
+        name = str(r.get("name") or r.get("document") or "")
+        if r.get("in_flight") or not r.get("file_id") or r.get("sha256") == "unproven":
+            unknown.append(Path(name).name)
+            continue
+        if str(r["file_id"]) not in seen:
+            seen.add(str(r["file_id"]))
+            out.append({"file_id": str(r["file_id"]), "name": name, "role": r.get("role") or "draft",
+                        "folder_id": str(r.get("folder_id") or "")})  # fmt: skip
+    return out, unknown
+
+
+def _versions_by_name(delivered: Any) -> Any:
+    """The delivered base a hand-over files on: a document named as an already-filed one is its new version
+    (``versions_by_name``), never a second copy in a new folder."""
+    return {**delivered, "versions_by_name": True} if isinstance(delivered, dict) else delivered
+
+
+def spent_cents(home: Path) -> int | None:
+    """What this hand-over's runner spent, in cents (metered spend only), or None when no run was recorded."""
+    db = home / "state" / "state.db"
+    if not db.exists():
+        return 0
+    from workrunner.core import spend
+
+    st = store.Store(db)
+    try:
+        micros = sum(spend.spend_of(st.conn, int(r[0])) for r in st.conn.execute("SELECT id FROM jobs"))
+    except Exception:  # noqa: BLE001 - an unread record is "not measured", never a crash of the ending
+        return None
+    finally:
+        st.conn.close()
+    return -(-micros // 10_000)
+
+
 def could_not(seat: SeatCall, home: Path, owed_id: str, code: str, tried: str) -> str:
-    """The row ended could-not on the seat; what was seen stays here."""
+    """The row ended could-not on the seat, with what it spent; what was seen stays here."""
     _seen(home, code, tried)
-    got = seat("handover_end", {"owed_id": owed_id, "code": code})
+    spent = spent_cents(home)
+    got = seat("handover_end", {"owed_id": owed_id, "code": code, **({"cents": spent} if spent is not None else {})})
     return f"could_not:{code}" if got.get("ok") else f"handover_end_{got.get('error') or 'refused'}"
 
 

@@ -366,6 +366,10 @@ def reply_key(kind: str, ident: str, row: dict[str, Any]) -> str:
     The per-reason key a held chronology carried (2026-10-23) is gone with its
     reply (2026-10-24): a held chronology is never replied on, so it is never
     keyed."""
+    if kind == "handover_job" and row.get("request_ref"):
+        # Once per REQUEST (review of #4649): a hand-over answers the request email, so its one reply is keyed on
+        # that email, never on the row: no second hand-over of the same request can answer it again.
+        return f"{kind}:request:{row['request_ref']}"
     return f"{kind}:{ident}:{row.get('attempt') or 1}:{row['state']}"
 
 
@@ -390,6 +394,11 @@ def _verify_job(broker: BrokerContext, kind: str, ident: str, db_path: str) -> t
     key = reply_key(kind, ident, row)
     if bound_replies.claimed(db_path, key):
         raise _job_refused(f"{noun} job {ident} has already had its reply for this outcome", "already_replied")
+    if kind == "handover_job" and row.get("original_replied"):
+        # The job it took over already answered the request: never a second email (review of #4649).
+        raise _job_refused(
+            f"{noun} {ident}: the job it took over already replied to this request; nothing was sent", "already_replied"
+        )
     return row, key
 
 

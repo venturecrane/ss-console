@@ -32,7 +32,10 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
         repo / "operator" / "runners" / "jobs" / ".venv" / "bin" / "python",
         f'#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\nsleep 60 &\necho $! > {tmp_path}/child\nwait\n',
     )
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(
+        fake / "ops-finisher-claim",
+        f'#!/bin/sh\n[ "$1" = retries ] && {{ echo "FINAL $2"; exit 0; }}\necho "$@" >> {tmp_path}/claim.log\n',
+    )
     _exe(
         fake / "git",
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
@@ -74,7 +77,10 @@ def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_c
         '#!/bin/sh\ncase "$*" in *--check-kind*) exit 0 ;; esac\n'
         f'echo "WORKRUNNER_END {JOB} memory_ceiling not_read=0 second=0"\nkill -KILL $$\n',
     )
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(
+        fake / "ops-finisher-claim",
+        f'#!/bin/sh\n[ "$1" = retries ] && {{ echo "FINAL $2"; exit 0; }}\necho "$@" >> {tmp_path}/claim.log\n',
+    )
     _exe(
         fake / "git",
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',

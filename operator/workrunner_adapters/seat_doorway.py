@@ -68,6 +68,9 @@ class SeatDoorway:
         self.folder = folder
         #: A revision's delivered documents: {"folder_id", "files": {file id: {"name", "base_sha256"}}}.
         self.delivered = delivered
+        #: A hand-over's: names the job it took over may already have filed (its intents with no receipt): never
+        #: filed again (handover_job.with_own_filings).
+        self.unknown_names: list[str] = []
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "library" and query.get("matter") == self.matter:
@@ -149,6 +152,10 @@ class SeatDoorway:
     def perform(self, idem_key: str, verb: str, target: str, payload: dict[str, Any]) -> dict[str, Any]:
         if verb != "file_document" or target != self.matter or payload.get("matter") != self.matter:
             raise ReceiverError("refused: a filing for another matter, or not a filing")
+        if self._unknown(Path(str(payload.get("name") or "")).name):
+            # A hand-over of a job whose own filing of this name may already be on the matter (its intent has no
+            # receipt): never filed again on a guess. The act is unknown at once, and a person looks.
+            raise NotSupported("a filing of this name by the job taken over may already be on the matter")
         data = read_kept(self.state_dir, parse_call_idem_key(idem_key)[0], payload)
         held = self._held()
         if self._folder_lost(held, idem_key):
@@ -197,9 +204,19 @@ class SeatDoorway:
         printed = {form_sets.FINGERPRINT: payload[form_sets.FINGERPRINT]} if form_sets.FINGERPRINT in payload else {}
         return {"role": role, "echo": echo, **printed}
 
+    def _unknown(self, name: str) -> bool:
+        """Whether ``name`` may already be on the matter by the job a hand-over took over (``unknown_names``; "*":
+        any name)."""
+        names = self.unknown_names
+        return "*" in names or name.casefold() in {str(n).casefold() for n in names}
+
     def _revises(self, payload: dict[str, Any]) -> str | None:
-        """The file id of the delivered document this payload's document is a new version of, if any."""
+        """The file id of the delivered document this payload's document is a new version of, if any. On a
+        hand-over's delivered base (``versions_by_name``) a document named as an already-filed one is a new
+        version of it, never a second copy in a new folder (review of #4649)."""
         revises = payload.get("revises")
+        if self.delivered is not None and not revises and self.delivered.get("versions_by_name"):
+            revises = Path(str(payload.get("name") or "")).name
         if self.delivered is None or not revises:
             return None
         ids = [fid for fid, e in self.delivered["files"].items() if e["name"] == str(revises)]
@@ -214,7 +231,7 @@ class SeatDoorway:
 
     def _file(self, held: dict[str, Any], payload: dict[str, Any], path: Path) -> dict[str, Any]:
         """One document onto the matter: a new version of the delivered file it revises, else a new file."""
-        if self.delivered is not None and payload.get("revises"):
+        if self.delivered is not None and (payload.get("revises") or self._revises(payload)):
             # The drafter names the laid-out file; each name stands for one file id (seat_revise.py).
             file_id = self._revises(payload)
             if file_id is None:

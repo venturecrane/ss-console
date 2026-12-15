@@ -67,7 +67,7 @@ def _exe(path: Path, text: str) -> None:
     path.chmod(0o755)
 
 
-def _run(tmp: Path, kind: str, end: str, **extra: str) -> tuple[str, str]:
+def _run(tmp: Path, kind: str, end: str, retries: str = "FINAL", **extra: str) -> tuple[str, str]:
     """ops-workrunner-run on one claim of ``kind`` whose driver prints ``end``: (the driver's argv, the claim's end)."""
     home, repo, fake = tmp / "home", tmp / "repo", tmp / "bin"
     (home / "finisher" / "claims").mkdir(parents=True, exist_ok=True)
@@ -79,7 +79,8 @@ def _run(tmp: Path, kind: str, end: str, **extra: str) -> tuple[str, str]:
         'case "$*" in *--check-kind*) exit 0 ;; -c*) echo 3600; exit 0 ;; esac\n'
         f'echo "$*" > {tmp}/driver\necho "WORKRUNNER_END {ROW} {end}"\n',
     )
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp}/claim.log\n')
+    claim = f'#!/bin/sh\n[ "$1" = retries ] && {{ echo "{retries} $2"; exit 0; }}\necho "$@" >> {tmp}/claim.log\n'
+    _exe(fake / "ops-finisher-claim", claim)
     _exe(
         fake / "git",
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
@@ -318,7 +319,6 @@ def test_a_hand_over_that_does_not_open_ends_held_and_is_mailed(tmp_path: Path, 
     [
         ("needs_firm:which_set", "needs_firm:which_set"),  # a firm question: the agents there ask it
         ("asked_firm:which_set", "asked_firm:which_set"),
-        ("", "crash_rc0"),  # no line at all
         ("workrunner_revise_delivered_file_missing", "workrunner_workrunner_revise_delivered_file_missing"),
         ("a_code_never_seen_before", "workrunner_a_code_never_seen_before"),
     ],
@@ -380,7 +380,10 @@ def test_the_tick_hands_a_claim_held_by_ops_finisher_claim_over_by_the_same_rule
     (home / "finisher" / "claims").mkdir(parents=True)
     (home / "finisher" / "claims" / f"{ROW}.json").write_text(json.dumps({"job": ROW, "kind": "revise_memo"}))
     (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
-    _exe(fake / "ops-finisher-claim", f'#!/bin/sh\necho "$@" >> {tmp_path}/claim.log\n')
+    _exe(
+        fake / "ops-finisher-claim",
+        f'#!/bin/sh\n[ "$1" = retries ] && {{ echo "FINAL $2"; exit 0; }}\necho "$@" >> {tmp_path}/claim.log\n',
+    )
     seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened expired")
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_REPO": str(repo), "OPS_FINISHER_BIN": str(fake),
            "OPS_WORKRUNNER_HANDOVER": seam}  # fmt: skip
@@ -389,3 +392,28 @@ def test_the_tick_hands_a_claim_held_by_ops_finisher_claim_over_by_the_same_rule
     assert out.strip().splitlines()[-1] == f"HANDOVER {ROW} opened expired"
     assert (tmp_path / "handover.log").read_text().split() == [ROW, "revise_memo", "expired"]
     assert not (tmp_path / "claim.log").exists()  # the claim is the tick's to acknowledge
+
+
+@pytest.mark.parametrize("end", ["", "memory_ceiling", "seat_unreachable:restart"])
+def test_an_ending_the_claim_retries_is_retried_before_any_hand_over(tmp_path: Path, end: str) -> None:
+    """The hand-over is the last resort (review of #4649): a machine kill, a memory ceiling or a seat out of reach
+    with an attempt left goes through the claim's retry first, never to the workspace. FALSIFIER: offer it to the
+    hand-over first and a run the next attempt would finish is handed over."""
+    seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened x_code")
+    _, ended = _run(tmp_path, "memo", end, retries="RETRY", OPS_WORKRUNNER_HANDOVER=seam)
+    reason = {"": "crash_rc0", "memory_ceiling": "workrunner_memory_ceiling"}.get(end, end)
+    assert ended == f"end {ROW} 1 held {reason}" and not (tmp_path / "handover.log").exists()
+
+
+def test_the_claim_retries_a_kill_with_an_attempt_left_and_nothing_filed_and_nothing_else(tmp_path: Path) -> None:
+    """``ops-finisher-claim retries``: the claim's one RERUN rule, as ``end`` applies it."""
+    t = 4_000_000
+    assert _claim(tmp_path, "start", RECIPE, "revise_memo", "workrunner", now=t).split()[0] == "STARTED"
+    assert _claim(tmp_path, "retries", RECIPE, "1", "crash_rc137", now=t + 1).split()[0] == "RETRY"
+    assert _claim(tmp_path, "retries", RECIPE, "1", "workrunner_memory_ceiling", now=t + 1).split()[0] == "RETRY"
+    assert _claim(tmp_path, "retries", RECIPE, "2", "crash_rc137", now=t + 1).split()[0] == "FINAL"  # no attempt left
+    assert _claim(tmp_path, "retries", RECIPE, "1", "workrunner_help_rule_unmet", now=t + 1).split()[0] == "FINAL"
+    filed = tmp_path / "workrunner" / RECIPE
+    filed.mkdir(parents=True)
+    (filed / "filed.json").write_text("{}")
+    assert _claim(tmp_path, "retries", RECIPE, "1", "crash_rc137", now=t + 1).split()[0] == "FINAL"  # filed

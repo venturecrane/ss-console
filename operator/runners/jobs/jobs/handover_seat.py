@@ -3,7 +3,7 @@
     python -m jobs.handover_seat row <owed id>
     python -m jobs.handover_seat mail <owed id>
     python -m jobs.handover_seat deliver <request.json>
-    python -m jobs.handover_seat end <owed id> <could-not code>
+    python -m jobs.handover_seat end <owed id> <could-not code> [<cents spent>]
     python -m jobs.handover_seat stop-open <request.json>
     python -m jobs.handover_seat answers <request email's Message-ID> <ISO time asked>
     python -m jobs.handover_seat answer-file <Graph message id> <attachment id>
@@ -47,7 +47,7 @@ SENTINEL = "@@SEAT@@"
 
 
 def _deliver(request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any]) -> dict[str, Any]:
-    keys = ("owed_id", "form", "files", "answer")
+    keys = ("owed_id", "form", "files", "answer", "cents")
     got = request({"action": "handover_deliver", **{k: args.get(k) for k in keys}})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}
@@ -77,8 +77,9 @@ def run(argv: list[str], request: Callable[[dict[str, Any]], dict[str, Any]]) ->
         return request({"action": "firm_answer_thread", "request_ref": argv[1], "since": NEVER, "with_request": True})
     if len(argv) == 3 and argv[0] == "answer-file":
         return request({"action": "firm_answer_file", "graph_message_id": argv[1], "attachment_id": argv[2]})
-    if len(argv) == 3 and argv[0] == "end":
-        return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
+    if len(argv) in (3, 4) and argv[0] == "end":
+        spent = {"cents": int(argv[3])} if len(argv) == 4 and argv[3].isdigit() else {}
+        return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2], **spent})
     if len(argv) == 2 and argv[0] in ("deliver", "stop-open"):
         args = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         if not isinstance(args, dict):

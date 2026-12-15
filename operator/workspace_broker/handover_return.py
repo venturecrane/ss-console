@@ -34,13 +34,19 @@ Ids and codes only in every audit row (Law 15).
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sqlite3
 from typing import Any, Callable
 
 from . import handover, handover_reply
+from .handover_facts import envelope as _envelope
+from .handover_facts import answered, limits, original, record_spend, settled
+from .handover_facts import merged as _merged
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
+
+logger = logging.getLogger(__name__)
 
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS handover_deliveries ("
@@ -74,14 +80,6 @@ def _owed_id(value: Any) -> str:
     if not _ULID.match(text):
         raise Refused("bad_id", "the row is named by its id")
     return text
-
-
-def _envelope(raw: Any) -> dict[str, Any]:
-    try:
-        found = json.loads(raw) if raw else {}
-    except ValueError:
-        return {}
-    return found if isinstance(found, dict) else {}
 
 
 def _delivered_files(db_path: str, env: dict[str, Any]) -> list[dict[str, Any]]:
@@ -169,6 +167,7 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
     _claim(db_path, owed_id)
     row = read_open(db_path, owed_id)
     env = _envelope(row["envelope_json"])
+    facts = original(db_path, env)
     return {
         "id": row["id"],
         "kind": row["kind"],
@@ -184,76 +183,10 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "envelope": env,
         # A row with no settled matter may be answered, never filed to (the design's section 2).
         "matter_id": _matter_id(db_path, env),
-        "delivered": _delivered_files(db_path, env),
-        "limits": limits(db_path, env),
+        "delivered": _merged(_delivered_files(db_path, env), facts.get("files") or []),
+        "original": facts,
+        "limits": limits(db_path, env, facts),
     }
-
-
-def limits(db_path: str, env: dict[str, Any], today: str | None = None) -> dict[str, Any]:
-    """The firm's caps the hand-over runs inside (the Captain, 12-14), for the stopped job's own lane, read where
-    the lanes record them (``job_measures``): the per-job cap and the lane's monthly budget the job ran under
-    (its ``limits_json``, written by its lane's own reader), and the lane's spend this month
-    (``job_measures.month``, the same sum every lane's month is measured by). In dollars:
-    ``per_job_cap_usd`` and ``month_left_usd``, each only when the lane has it on record. ``lifted`` is the
-    seat's own setting (``job_measures.lifted``, customer.yaml ``limits: {mode: proceed}``): with it on, no
-    lane's cap binds a job of the firm's, and the hand-over follows the same setting. ``{}`` when the row names
-    no job or its lane keeps no record; an unreadable record answers ``{"unreadable": True}``, which the
-    workspace reads as nothing left (never a spend on a guess)."""
-    from . import job_measures
-
-    job = str(env.get("revise_of") or env.get("job_id") or "")
-    if not _ULID.match(job):
-        return {}
-    which = today or _iso_utc()[:7]
-    conn = sqlite3.connect(db_path, timeout=5.0)
-    conn.row_factory = sqlite3.Row
-    try:
-        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        for lane in job_measures.JOB_LANES:
-            found = recorded_limits(conn, tables, lane, job)
-            if found is None:
-                continue
-            spent = int(job_measures.month(conn, which)["totals"].get(lane, {}).get("cents", 0))
-            out: dict[str, Any] = {"lane": lane, "lifted": job_measures.lifted()}
-            if found.get("cap_cents") is not None:
-                out["per_job_cap_usd"] = int(found["cap_cents"]) / 100
-            if found.get("budget_cents") is not None:
-                out["month_left_usd"] = max(int(found["budget_cents"]) - spent, 0) / 100
-            return out
-    except (sqlite3.Error, ValueError, TypeError):
-        return {"unreadable": True}
-    finally:
-        conn.close()
-    return {}
-
-
-#: Each lane's jobs table and the one literal statement that reads a job's recorded limits from it, keyed by the
-#: table's own key column (``job_measures.key_column``: ``job_id`` on records, ``id`` elsewhere). The only SQL
-#: :func:`recorded_limits` runs; a lane whose table is not here is refused before any SQL.
-LIMITS_SQL: dict[str, str] = {
-    "medchron_jobs": "SELECT limits_json FROM medchron_jobs WHERE id = ?",
-    "demand_jobs": "SELECT limits_json FROM demand_jobs WHERE id = ?",
-    "drafting_jobs": "SELECT limits_json FROM drafting_jobs WHERE id = ?",
-    "litigation_jobs": "SELECT limits_json FROM litigation_jobs WHERE id = ?",
-    "negotiation_jobs": "SELECT limits_json FROM negotiation_jobs WHERE id = ?",
-    "note_jobs": "SELECT limits_json FROM note_jobs WHERE id = ?",
-    "records_jobs": "SELECT limits_json FROM records_jobs WHERE job_id = ?",
-}
-
-
-def recorded_limits(conn: sqlite3.Connection, tables: set[str], lane: str, job: str) -> dict[str, Any] | None:
-    """The limits the lane's reader recorded for ``job`` (its ``limits_json``), or None when the lane is not in
-    :data:`LIMITS_SQL` (refused before any SQL), keeps no such table or no record yet (a table made before the
-    column), or does not hold the job."""
-    table = f"{lane}_jobs"  # a key into the fixed mapping, never into SQL
-    statement = LIMITS_SQL.get(table)
-    if statement is None or table not in tables:
-        return None
-    try:
-        found = conn.execute(statement, (job,)).fetchone()
-    except sqlite3.OperationalError:
-        return None  # the lane's table from before the limits column: nothing on record
-    return json.loads(found[0] or "{}") if found is not None else None
 
 
 def _files(raw: Any) -> list[dict[str, Any]]:
@@ -399,6 +332,8 @@ def open_stop(
     request_ref, matter_number = request_ref or found_ref, matter_number or found_number
     if not request_ref or not handover.reason_for(handover.KIND_WORKSPACE_STOPPED, stop_code):
         return False
+    if settled(original(db_path, {"job_id": job_id})):
+        return False  # delivered, or stopped, discarded or declined meanwhile: whatever the claim's ending said
     state = _handed(db_path, request_ref)
     if state:
         return state == "open"
@@ -430,7 +365,7 @@ class HandoverLedger:
         conn = _connect(self.db_path)
         try:
             row = conn.execute(
-                "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, o.reason, o.created_at, "
+                "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, o.reason, o.created_at, o.envelope_json, "
                 "d.form, d.text, d.files_json, "
                 "d.delivered_at, d.reply_sent_at, d.reply_key FROM smd_owed o LEFT JOIN handover_deliveries d ON d.owed_id = o.id "
                 "WHERE o.id = ? AND o.reason != ''",
@@ -459,8 +394,17 @@ class HandoverLedger:
             # nothing answered it counts from the request's own arrival (``since_request``: the binding
             # puts the email's received time here), so any reply to it, the seat's late one or a hand reply,
             # refuses the workspace's; the row's opening stands in when that time cannot be read.
-            "updated_at": (row["created_at"] if row["reason"] == handover.NO_REPLY else row["delivered_at"]) or "",
+            # A job the workspace took over counts from the row's opening, when the job stopped: a reply sent in
+            # the thread since then (a hand reply, the job's own late one) refuses the workspace's. Not from the
+            # request's arrival: the request's own acknowledgment went before the job ran.
+            "updated_at": (
+                row["created_at"] if row["reason"] in (handover.NO_REPLY, handover.JOB_STOPPED) else row["delivered_at"]
+            )
+            or "",
             "since_request": row["reason"] == handover.NO_REPLY,
+            # The job it took over already filed AND replied to this request (its ledger, or a bound reply under
+            # its key): the request is answered, and a second email is refused.
+            "original_replied": answered(original(self.db_path, _envelope(row["envelope_json"]))),
         }
 
     def mark_replied(self, owed_id: str, key: str = "reply") -> bool:
@@ -527,6 +471,11 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
 
         ops = broker.msgraph
         return _answer(lambda: handover_mail.mail(db, ops, str(request.get("owed_id") or "")))
+    if action in ("handover_deliver", "handover_end") and "cents" in request:
+        try:
+            record_spend(db, _owed_id(request.get("owed_id")), request.get("cents"))
+        except (Refused, sqlite3.Error):  # never stops the delivery or the could-not
+            logger.exception("handover: the spend of %s was not recorded", str(request.get("owed_id") or "")[-8:])
     if action == "handover_deliver":
         return _answer(
             lambda: deliver(

@@ -7,12 +7,21 @@ Every value is invented.
 from __future__ import annotations
 
 import json
+from typing import Any
 import sqlite3
 from pathlib import Path
 
 import pytest
 
-from workspace_broker import bound_replies, fixed_wording, handover, handover_reply, handover_return, smd_owed
+from workspace_broker import (
+    bound_replies,
+    fixed_wording,
+    handover,
+    handover_facts,
+    handover_reply,
+    handover_return,
+    smd_owed,
+)
 from workspace_broker.reply_binding import BindingRefused
 from workspace_broker.tests.test_reply_binding import ADMIN, GRAPH_ID, FakeMailbox, _broker, _call, _send
 
@@ -359,7 +368,7 @@ def test_a_delivered_hand_over_replies_once_in_code_words_to_the_emails_sender(t
     (text,) = bound["fixed_wording"]
     assert text.startswith(handover_reply.SENTENCES["answer_lead"]) and text.endswith("Thanks,")
     _send(broker, {"kind": "handover_job", "job_id": owed})
-    assert bound_replies.claimed(broker.audit_db_path, f"handover_job:{owed}:1:delivered")
+    assert bound_replies.claimed(broker.audit_db_path, f"handover_job:request:{GRAPH_ID}")
     with pytest.raises(BindingRefused):
         _send(_broker(tmp_path, box), {"kind": "handover_job", "job_id": owed})
     assert len(box.replies()) == 1
@@ -462,11 +471,11 @@ def test_a_hand_over_row_carries_the_stopped_jobs_lane_caps(db, switched, monkey
     job = "01JKKKKKKKKKKKKKKKKKKKKKKK"
     _lane_job(path, "drafting_jobs", job, "<CAcap@mail.firm.example>")
     month = handover_return._iso_utc()[:7]
-    _with_spend(path, job, cap_cents=1000, budget_cents=5000, cents=3500, month=month)
+    _with_spend(path, job, cap_cents=1000, budget_cents=5000, cents=300, month=month)
     assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="work_failed")
     (row,) = smd_owed.open_items(path)["owed"]
     got = handover_return.read_row(path, row["id"])["limits"]
-    assert got == {"lane": "drafting", "lifted": False, "per_job_cap_usd": 10.0, "month_left_usd": 15.0}
+    assert got == {"lane": "drafting", "lifted": False, "per_job_cap_usd": 7.0, "month_left_usd": 47.0}
 
 
 def test_a_lane_at_its_month_cap_leaves_the_hand_over_nothing_to_spend(db, switched, monkeypatch) -> None:
@@ -511,13 +520,134 @@ class _NoSql:
 @pytest.mark.parametrize("lane", ["unknown", "drafting_jobs; DROP TABLE smd_owed", ""])
 def test_an_unknown_lane_is_refused_before_any_sql(lane) -> None:
     """Every statement is a literal in one fixed mapping; a lane not in it runs no SQL at all."""
-    assert handover_return.recorded_limits(_NoSql(), {"drafting_jobs"}, lane, "01JKKKKKKKKKKKKKKKKKKKKKKK") is None  # type: ignore[arg-type]
+    assert handover_facts.recorded_limits(_NoSql(), {"drafting_jobs"}, lane, "01JKKKKKKKKKKKKKKKKKKKKKKK") is None  # type: ignore[arg-type]
 
 
 def test_the_limits_statements_cover_every_lane_by_its_own_key() -> None:
     from workspace_broker import job_lanes
 
-    assert set(handover_return.LIMITS_SQL) == {f"{lane}_jobs" for lane in job_lanes.JOB_LANES}
-    for table, statement in handover_return.LIMITS_SQL.items():
+    assert set(handover_facts.LIMITS_SQL) == {f"{lane}_jobs" for lane in job_lanes.JOB_LANES}
+    for table, statement in handover_facts.LIMITS_SQL.items():
         key = "job_id" if table == "records_jobs" else "id"
         assert statement.split() == ["SELECT", "limits_json", "FROM", table, "WHERE", key, "=", "?"]
+
+
+def _set(path: str, table: str, key: str, job: str, **cols: Any) -> None:
+    """Set a lane job's columns as its ledger records them (invented values)."""
+    conn = sqlite3.connect(path)
+    try:
+        with conn:
+            for col, value in cols.items():
+                conn.execute(f"UPDATE {table} SET {col} = ? WHERE {key} = ?", (value, job))  # noqa: S608 - the test's own fixed lane table and column names
+    finally:
+        conn.close()
+
+
+def test_smd_stopping_a_chronology_between_sittings_means_no_hand_over(db, switched) -> None:
+    """Review of #4649, finding 2: the seat job's own state decides, whatever ending the claim gave (a stale claim
+    here). FALSIFIER: trust the claim's ending and a chronology SMD stopped is handed to the workspace."""
+    path, append, _ = db
+    switched("job_stopped")
+    job = "01JCHRQNSTQPPEDAAAAAAAAAAA"
+    _lane_job(path, "medchron_jobs", job, "<CAchron@mail.firm.example>")
+    _set(
+        path, "medchron_jobs", "id", job, state="failed", reason="stopped_by_smd: stopped by a person between sittings"
+    )
+    assert (
+        handover_return.open_stop(path, append, job_id=job, kind="medical_chronology", stop_code="claim_stale") is False
+    )
+    assert smd_owed.open_items(path)["owed"] == []
+
+
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        ("delivered", "done"),
+        ("held", "held_for_smd: held for a person to read before it is filed"),
+        ("failed", "cost_declined: chronology_package_page_allowance_per_month declined by SMD; not told"),
+        ("failed", "held_for_smd_discarded: SMD discarded the draft"),
+    ],
+)
+def test_a_job_already_over_without_the_workspace_is_never_handed_over(db, switched, state, reason) -> None:
+    path, append, _ = db
+    switched("job_stopped")
+    job = "01JDQNEAAAAAAAAAAAAAAAAAAA"
+    _lane_job(path, "drafting_jobs", job, "<CAover@mail.firm.example>")
+    _set(path, "drafting_jobs", "id", job, state=state, reason=reason)
+    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="work_failed") is False
+
+
+def test_the_medchron_allowance_decline_carries_the_declined_spend_code_where_it_is_written() -> None:
+    """Finding 3: the decline's reason leads with a structured code the one parser reads, never matched by words."""
+    import ast
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[2] / "runners" / "jobs" / "jobs" / "medchron" / "allowance.py"
+    tree = ast.parse(src.read_text())
+    consts = {
+        n.targets[0].id: n.value for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+    }
+    code = ast.literal_eval(consts["DECLINED_CODE"])
+    first = (
+        consts["DECLINED_REASON"].elts[0]
+        if isinstance(consts["DECLINED_REASON"], ast.Tuple)
+        else consts["DECLINED_REASON"]
+    )
+    lead = ast.unparse(first)
+    assert lead.startswith("f'{DECLINED_CODE}: ") or lead.startswith('f"{DECLINED_CODE}: ')
+    assert handover.code_of(f"{code}: chronology_package_page_allowance_per_month declined by SMD") == "cost_declined"
+    assert not handover.hands_over(code)
+
+
+def test_the_row_carries_what_the_stopped_job_filed_and_whether_it_replied_in_any_lane(db, switched) -> None:
+    path, append, _ = db
+    switched("job_stopped")
+    job = "01JDEMANDAAAAAAAAAAAAAAAAA"
+    _lane_job(path, "demand_jobs", job, "<CAdemand@mail.firm.example>")
+    filed = {"files": [{"file_id": "fi-3", "name": "Demand.docx", "role": "draft", "folder_id": "fo-3"}]}
+    _set(path, "demand_jobs", "id", job, state="failed", reason="deliver_no_digest: x", cents=250,
+         delivery_json=json.dumps(filed), reply_sent_at="2031-03-04T10:00:00Z")  # fmt: skip
+    assert handover_return.open_stop(path, append, job_id=job, kind="demand_letter", stop_code="deliver_no_digest")
+    (row,) = smd_owed.open_items(path)["owed"]
+    read = handover_return.read_row(path, row["id"])
+    assert read["original"] == {"lane": "demand", "job_id": job, "state": "failed", "code": "deliver_no_digest",
+                                "files": filed["files"], "cents": 250, "replied": True}  # fmt: skip
+    assert read["delivered"] == filed["files"]
+    # The bound reply is refused: the job it took over already filed and answered the request.
+    assert handover_return.HandoverLedger(path).read(row["id"])["original_replied"] is True
+
+
+def test_the_hand_overs_one_reply_is_keyed_on_the_request_and_counts_from_the_stop(db, switched) -> None:
+    from workspace_broker import reply_binding
+
+    path, append, _ = db
+    switched("job_stopped")
+    assert _stop(path, append) is True
+    (row,) = smd_owed.open_items(path)["owed"]
+    read = handover_return.HandoverLedger(path).read(row["id"])
+    assert reply_binding.reply_key("handover_job", row["id"], read) == "handover_job:request:<CArowg@mail.firm.example>"
+    # A job_stopped row counts thread replies from its opening (the stop), not from its delivery.
+    assert read["updated_at"] == row["created_at"] and read["since_request"] is False
+
+
+def test_the_hand_overs_spend_is_recorded_once_and_counted_in_the_lanes_month(db, switched, monkeypatch) -> None:
+    from workspace_broker import job_measures
+
+    monkeypatch.setattr(job_measures, "lifted", lambda *a, **k: False)
+    path, append, _ = db
+    switched("job_stopped")
+    job = "01JSPENDAAAAAAAAAAAAAAAAAA"
+    _lane_job(path, "drafting_jobs", job, "<CAspend@mail.firm.example>")
+    _with_spend(path, job, cap_cents=1000, budget_cents=5000, cents=300, month=handover_return._iso_utc()[:7])
+    assert handover_return.open_stop(path, append, job_id=job, kind="memo", stop_code="work_failed")
+    (row,) = smd_owed.open_items(path)["owed"]
+    handover_facts.record_spend(path, row["id"], 1200)
+    handover_facts.record_spend(path, row["id"], 999)  # once per row
+    got = handover_return.read_row(path, row["id"])["limits"]
+    assert got["month_left_usd"] == (5000 - 300 - 1200) / 100
+    conn = sqlite3.connect(path)
+    try:
+        report = job_measures.month(conn, handover_return._iso_utc()[:7])
+    finally:
+        conn.close()
+    assert report["totals"]["handover"]["cents"] == 1200

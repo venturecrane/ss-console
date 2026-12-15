@@ -20,6 +20,9 @@
 #                        started again, same attempt, once ASK_BEAT has passed
 #                        since it ended; before that it prints
 #                        "ASKED <job> <reason> <epoch it is due>".
+#   retries <job> <attempt> <reason>
+#                        RETRY when ending that attempt held with <reason> would retry it (RERUN below),
+#                        else FINAL: the run asks before a hand-over, the last resort after the retries.
 #   end <job> <attempt> done|held|asked|continue|waiting <reason>
 #                        (a work-runner `held` on a machine kill or a seat out of reach, RERUN, with nothing
 #                        filed and attempt 1 becomes `retry`: the next tick starts attempt 2 on the same job,
@@ -454,8 +457,7 @@ cmd_end() {
   if [ "$ending" = done ] && [[ "$reason" == next_slot:* ]] && [ "$(slots_running "$job" "$reason")" -ge $((SLOT_HOLD - 1)) ]; then
     ending=held
   fi
-  if [ "$ending" = held ] && [[ "$reason" =~ $RERUN ]] && [ "$(field "$job" mode)" = workrunner ] \
-    && [ "$attempt" -lt "$MAX_ATTEMPTS" ] && nothing_filed "$job"; then
+  if [ "$ending" = held ] && will_retry "$job" "$attempt" "$reason"; then
     ending=retry
   fi
   write "$job" 'del(.progress, .stalls, .wait_code, .mailed, .mailed_at, .waiting_since) | .state = $s | .reason = $r | .ended_at = $t | .reported = false' \
@@ -534,6 +536,21 @@ cmd_ack() {
   echo "ACKED $1"
 }
 
+# will_retry <job> <attempt> <reason>: whether a held ending of this attempt becomes `retry` (RERUN, a
+# work-runner claim, an attempt left, nothing filed): the ONE rule, read by `end` and by `retries`.
+will_retry() {
+  [[ "$3" =~ $RERUN ]] && [ "$(field "$1" mode)" = workrunner ] && [ "$2" -lt "$MAX_ATTEMPTS" ] && nothing_filed "$1"
+}
+
+# retries <job> <attempt> <reason>: prints RETRY when ending this attempt held with <reason> would retry it,
+# else FINAL. bin/ops-workrunner-run asks before it hands a job to the workspace: the hand-over is the last
+# resort, after the retries (the Captain, 12-14).
+cmd_retries() {
+  [ $# -eq 3 ] || die "usage: ops-finisher-claim retries <job> <attempt> <reason>"
+  job_ok "$1"
+  if [ -f "$(rec "$1")" ] && will_retry "$1" "$2" "$3"; then echo "RETRY $1"; else echo "FINAL $1"; fi
+}
+
 cmd_list() {
   local f
   for f in "$CLAIMS"/*.json; do
@@ -551,5 +568,6 @@ case "$sub" in
   list) cmd_list ;;
   waiting) cmd_waiting ;;
   orphans) cmd_orphans "$@" ;;
-  *) die "usage: ops-finisher-claim start|end|report|ack|list|waiting|orphans" ;;
+  retries) cmd_retries "$@" ;;
+  *) die "usage: ops-finisher-claim start|end|report|ack|list|waiting|orphans|retries" ;;
 esac

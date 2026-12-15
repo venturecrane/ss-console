@@ -138,6 +138,13 @@ handover_try() {
 # the switch off, the seat out of reach): it ends held with the reason, and the tick mails SMD as before.
 held() {
   local handed
+  # The hand-over is the last resort: an ending the claim retries (a machine kill, a memory ceiling, a seat out
+  # of reach, with nothing filed and an attempt left: ops-finisher-claim RERUN) is retried first, and handed over
+  # only once it is final (the tick hands a final held claim over before it would mail it).
+  if "$BIN/ops-finisher-claim" retries "$job" "$attempt" "$1" 2>/dev/null | grep -q '^RETRY '; then
+    end held "$1"
+    return
+  fi
   handed=$(handover_try "$1")
   if [[ "$handed" =~ ^HANDOVER\ $job\ opened\ ([a-z][a-z0-9_]{1,60})$ ]]; then
     end "done" "handed_over:${BASH_REMATCH[1]}"

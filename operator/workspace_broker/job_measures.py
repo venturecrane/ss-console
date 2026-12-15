@@ -225,12 +225,31 @@ def _lane_jobs(conn: sqlite3.Connection, lane: str, which: str) -> list[dict[str
     return out
 
 
+#: The hand-overs' spend (workspace_broker/handover_return.py ``handover_spend``): its own lane in the month's read,
+#: each row named by the lane of the job it took over.
+HANDOVER_LANE = "handover"
+_HANDOVER_ROWS = "SELECT owed_id, lane, cents, at FROM handover_spend WHERE substr(at, 1, 7) = ? ORDER BY at"
+
+
+def _handover_jobs(conn: sqlite3.Connection, which: str) -> list[dict[str, Any]]:
+    try:
+        rows = conn.execute(_HANDOVER_ROWS, (which,)).fetchall()
+    except sqlite3.OperationalError:
+        return []  # no hand-over has recorded its spend on this seat yet
+    return [
+        {"lane": HANDOVER_LANE, "job_id": r[0], "kind": f"handover:{r[1]}", "state": "", "queued": r[3],
+         "cents": int(r[2] or 0), "pages": None, "documents": None, "limits": {},
+         "over": over({"limits": {}, "cents": int(r[2] or 0), "pages": None})}
+        for r in rows
+    ]  # fmt: skip
+
+
 def month(conn: sqlite3.Connection, which: str) -> dict[str, Any]:
-    """Every job queued in the month, each lane's, and each lane's totals."""
+    """Every job queued in the month, each lane's and the hand-overs', and each lane's totals."""
     if not _MONTH.match(which):
         raise ValueError("month must be YYYY-MM")
     conn.row_factory = sqlite3.Row
-    jobs = [j for lane in JOB_LANES for j in _lane_jobs(conn, lane, which)]
+    jobs = [j for lane in JOB_LANES for j in _lane_jobs(conn, lane, which)] + _handover_jobs(conn, which)
     totals: dict[str, dict[str, int]] = {}
     for j in jobs:
         t = totals.setdefault(
