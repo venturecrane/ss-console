@@ -1,5 +1,7 @@
 # A staged send: SMD's exact words and files, sent by the seat
 
+**Status:** current, checked against the code 2026-12-15.
+
 When SMD needs a seat to send one specific message with files SMD made (the first
 case, 2026-10-20: two pilot flyers, as PDFs, to The Brokery's broker), the seat
 sends it, through its own gate, from its own mailbox, with its own audit row.
@@ -16,11 +18,10 @@ pinned mailbox and writes the `CONFIRM_SEND_DISPATCHED` row with every file's
 sha256.
 
 **What it carries.** One message, one to three files: PDFs (2 MiB each) and at
-most one `.xlsx` (512 KiB), on either mail transport. Together they may be 3 MiB
-on an AgentMail seat and 2.5 MiB on a Microsoft 365 (Graph) seat, because Graph
-takes files inline only in a request of about 4 MB and the files ride it as
-base64, a third larger; the broker also refuses a Graph message whose whole
-request, body included, is over 4,000,000 bytes. A PDF is refused if it is encrypted, carries
+most one `.xlsx` (512 KiB), at most 3 MiB together, on either mail transport. On
+a Microsoft 365 (Graph) seat a set over 2.5 MiB, or a request over 4,000,000
+bytes, goes through Graph's upload session instead of inline
+(`msgraph_attachments.py`). A PDF is refused if it is encrypted, carries
 JavaScript, an automatic action, any action but an in-document jump or a web
 link, an embedded or referenced file, rich media or an XFA form, has more than 50
 pages, or has no readable text. The gate reads each file's text, as it reads the
