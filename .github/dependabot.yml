@@ -45,6 +45,10 @@ updates:
     # by us, not Dependabot.
     ignore:
       - dependency-name: '@venturecrane/*'
+      # Held at 3.9.8 (2026-12-15): 3.9.10 and later move spaces inside nested
+      # backticks in an Operator fixture, so `format:check` fails on correct
+      # text. Lift this once a release leaves that file alone.
+      - dependency-name: prettier
     commit-message:
       prefix: chore(deps)
 
