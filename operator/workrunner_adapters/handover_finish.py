@@ -53,6 +53,8 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
             return "finish_stage_running"  # a stage of this row is writing its result: never read half of it
         m = finish_from.check_outputs(owed_id, out)
         begun = m if isinstance(m, str) else _begin(seat, home, owed_id, out, m)
+    if isinstance(m, str):
+        return m
     if isinstance(begun, str):
         return begun
     record, first = begun

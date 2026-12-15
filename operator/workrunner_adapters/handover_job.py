@@ -32,6 +32,7 @@ Prints one line, ``WORKRUNNER_END <id> <code>``, with the codes the tick already
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import re
 import sys
@@ -431,8 +432,7 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         return "continue:prepare.inputs"
     if (home / PREPARED / READY).exists():
         return "to_monitor"
-    from workrunner_adapters import prepare_matter
-
+    prepare_matter = importlib.import_module("workrunner_adapters.prepare_matter")
     got = prepare_matter.prepare(home, home / "inputs" / "matter", seat, row, cap)
     state = str(got.get("state") or "")
     if state == "ready" and (home / PREPARED / READY).exists():
@@ -450,9 +450,7 @@ def matter_records(home: Path) -> Path:
     """Where prepare keeps chron_records' lay-out of the row's matter (its manifest.json): outside the row's home,
     so the worker's task names prepared/ only. prepare_matter's own ``records_dir`` when it gives one."""
     try:
-        from workrunner_adapters import prepare_matter
-
-        return Path(prepare_matter.records_dir(home))
+        return Path(importlib.import_module("workrunner_adapters.prepare_matter").records_dir(home))
     except (ImportError, AttributeError):
         return home.parent / ".matter" / home.name / "records"
 

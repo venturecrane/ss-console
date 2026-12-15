@@ -39,9 +39,9 @@ def pages(chron: Any) -> tuple[dict[str, Any], dict[str, list[int]], list[str]]:
             and pages
             and all(isinstance(p, int) and not isinstance(p, bool) and p > 0 for p in pages)
         )
-        if not fid or not ok or fid in read:
+        if not fid or not ok or fid in read or not isinstance(pages, list):
             raise Bad("chronology_bad_record", "each read file is named once with its pages")
-        read[fid] = sorted(set(pages))
+        read[fid] = sorted({int(p) for p in pages})
     unread = [str(x) for x in chron.get("covered_unread") or []]
     want = {str(x) for x in covered.get("covered") or []}
     if set(read) - want or want - set(read) - set(unread) or set(unread) & set(read):
