@@ -336,19 +336,6 @@ staleness_block() {
 }
 staleness_block || true
 
-# --- Context size (LOG-ONLY) -------------------------------------------------
-#
-# One JSON line per prompt to ~/.claude/ss-board/context-size.log: the size of
-# the context the last model call read. Nothing is printed: the hand-off line
-# this measures for speaks only after the log has shown its fire rate (wave 2,
-# Q7; a 250K line would have fired in 48 of 64 replayed sessions). stdout is
-# discarded and the 2-second alarm bounds it, so it cannot cost a turn.
-ctxsize="$HOOK_DIR/lib/context-size.mjs"
-[ -f "$ctxsize" ] || ctxsize="$ROOT_EARLY/.claude/hooks/lib/context-size.mjs"
-if [ -f "$ctxsize" ] && command -v node >/dev/null 2>&1 && command -v perl >/dev/null 2>&1; then
-  printf '%s' "$PAYLOAD" | perl -e 'alarm 2; exec @ARGV' node "$ctxsize" log >/dev/null 2>&1 || true
-fi
-
 # --- Situational memory -----------------------------------------------------
 #
 # A saved lesson whose trigger_prompt matches this prompt is shown here, once
