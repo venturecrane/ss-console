@@ -552,9 +552,10 @@ def _came(ctx: Ctx) -> Any:
 
 
 def carried_note(ctx: Ctx, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """The firm's note carried forward as a new version of it, or None when it has no line to drop."""
-    path = _delivered_dir(ctx) / companion.NAME
-    if not path.is_file():
+    """The firm's note carried forward as a new version of it, or None when it has no line to drop, or when
+    the firm deleted it (read as we filed it, never versioned: it is no longer on the matter)."""
+    path, came = _delivered_dir(ctx) / companion.NAME, _came(ctx)
+    if not path.is_file() or firm_copy.is_gone(came, companion.NAME):
         return None
     changed: dict[str, set[str]] = {}
     for r in rows:
@@ -562,7 +563,7 @@ def carried_note(ctx: Ctx, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
             changed.setdefault(str(r["file"]), set()).add(str(r["target"]).split(":", 1)[1])
     try:
         data = carry_note(path.read_bytes(), changed)
-        said = firm_copy.lines(_came(ctx))  # a document read from the firm's own copy is named in the note
+        said = firm_copy.lines(came)  # a document read from the firm's own copy is named in the note
         data = firm_copy.with_lines(data or path.read_bytes(), said) if said else data
     except WordError:
         return None

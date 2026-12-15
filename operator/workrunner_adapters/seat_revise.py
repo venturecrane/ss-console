@@ -98,10 +98,15 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict
         return {"error": f"revise_{got.get('error') or 'not_pulled'}"}
     shas, roles, came = got["sha256"], roles_of(revise), deliveries_of(revise)
     current: dict[str, dict[str, str]] = dict(got.get("current") or {})
+    gone = {str(f) for f in got.get("gone") or []}
     files = {}
     for fid, name in laid.items():
+        if fid not in shas:
+            continue  # a note, exhibit or index the firm deleted and no copy of ours kept: the revision goes on
         entry = {"name": name, "base_sha256": shas[fid], "bytes": (folder / name).stat().st_size,
                  "role": roles.get(fid), **came.get(fid, {})}  # fmt: skip
+        if fid in gone:
+            entry["gone"] = True  # read as we filed it; the firm deleted it, so nothing is filed onto it
         copy = current.get(fid)
         if copy:
             # The firm's copy is the document now (revise_lineage.py): it is what was read, and its id is the
@@ -129,7 +134,11 @@ def lineage_of(revise: dict[str, Any], named: dict[str, str]) -> dict[str, Any]:
         for r in rows
         if r.get("file_id")
     }
-    files = {fid: {"name": name, **came.get(fid, {}), **filed.get(fid, {})} for fid, name in named.items()}
+    roles = roles_of(revise)
+    files = {
+        fid: {"name": name, **({"role": roles[fid]} if fid in roles else {}), **came.get(fid, {}), **filed.get(fid, {})}
+        for fid, name in named.items()
+    }
     return {"files": files, "named": sorted({str(r["file_id"]) for r in rows if r.get("file_id")})}
 
 
@@ -170,6 +179,7 @@ def came_from(delivered: dict[str, Any]) -> dict[str, dict[str, str]]:
     out = {
         str(e["name"]): {"delivery": str(e.get("delivery") or ""), "role": str(e.get("role") or "")}
         | ({"firm_copy": str(e["based_on"]["name"]), "why": str(e["based_on"]["why"])} if e.get("based_on") else {})
+        | ({"gone": True} if e.get("gone") else {})
         for e in delivered.get("files", {}).values()
     }
     # The court forms the deliveries filed, never laid out: named with their role, so a revision about them stops.

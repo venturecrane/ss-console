@@ -31,6 +31,13 @@ def lines(came: Any) -> list[str]:
     return out
 
 
+def is_gone(came: Any, name: str) -> bool:
+    """Whether the delivered file ``name`` is one the firm deleted and the revision reads as we filed it
+    (``came``: the ``deliveries`` read, ``gone``): nothing is filed onto it."""
+    entry = came.get(name) if isinstance(came, dict) else None
+    return isinstance(entry, dict) and bool(entry.get("gone"))
+
+
 def with_lines(note: bytes, said: list[str]) -> bytes:
     """The note with ``said`` added as plain paragraphs at its end, before its section settings."""
     xml = read_xml(note)

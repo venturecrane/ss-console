@@ -25,7 +25,9 @@ class DeliveredOps:
         self, matter_id: str, files: dict[str, str], dest: str, lineage: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """``files``: file id -> the name to lay it out under. Answers each file's sha256 as fetched now, keyed
-        by the id asked; with ``lineage``, a gone file is read from the firm's copy of it (``current``)."""
+        by the id asked; with ``lineage``, a gone document is read from the firm's copy of it (``current``),
+        and a gone note, exhibit or index (revise_lineage ``REFERENCE_ROLES``) from the bytes we filed
+        (``gone``), or left out when those are kept nowhere: the revision changes none of them."""
         if len({Path(n).name.casefold() for n in files.values()}) != len(files):
             return {"ok": False, "error": "ambiguous_delivery"}  # two ids, one path: never one over the other
         work = Path(dest).parent / ".pull-delivered"
@@ -47,17 +49,27 @@ class DeliveredOps:
             shutil.rmtree(work, ignore_errors=True)
             return {"ok": False, "error": found["error"]}
         current: dict[str, dict[str, str]] = found["current"]
-        read_from = {fid: current[fid]["file_id"] if fid in current else fid for fid in files}
+        gone = [f for f in found.get("gone") or [] if f in files]
+        read_from = {fid: current[fid]["file_id"] if fid in current else fid for fid in files if fid not in gone}
         fetched = self._fetched(matter_id, listing, set(read_from.values()), work)
+        as_filed = {f: self._delivered_bytes(matter_id, (lineage or {})["files"][f], f, listing, work) for f in gone}
         got = {}
         for file_id, name in files.items():
+            if file_id in gone:
+                data = as_filed[file_id]
+                if data is not None:  # read as we filed it; kept nowhere, it is left out, never a hold
+                    (Path(dest) / Path(name).name).write_bytes(data)
+                    got[file_id] = hashlib.sha256(data).hexdigest()
+                continue
             data = fetched.get(read_from[file_id])
             if data is None:
                 return {"ok": False, "error": "delivered_file_missing"}
             (Path(dest) / Path(name).name).write_bytes(data)
             got[file_id] = hashlib.sha256(data).hexdigest()
         shutil.rmtree(work, ignore_errors=True)
-        return {"ok": True, "sha256": got, **({"current": current} if current else {})}
+        laid_gone = sorted(f for f in gone if f in got)
+        return {"ok": True, "sha256": got, **({"current": current} if current else {}),
+                **({"gone": laid_gone} if laid_gone else {})}  # fmt: skip
 
     def _fetched(self, matter_id: str, listing: list[dict[str, Any]], ids: set[str], work: Path) -> dict[str, bytes]:
         """The live listed files of ``ids``, fetched over https by the jobs runner's own pull: id -> bytes."""
