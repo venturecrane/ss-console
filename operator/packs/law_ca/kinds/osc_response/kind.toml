@@ -132,6 +132,10 @@ owner = "smd"
 text = "The exhibit change names no matter file and pages to cut it from, or an exhibit the firm does not have, so nothing was filed."
 owner = "workspace"
 
+[stops.revise_set_unchanged]
+text = "The revision request names several delivered sets, and the proposed changes left at least one of them unchanged, so nothing was filed."
+owner = "workspace"
+
 [stops.revise_exhibit_label_taken]
 text = "The new exhibit's next letter or number in its own document's set of exhibits is already an exhibit's elsewhere on the matter, so nothing was cut or filed; say which label it takes."
 owner = "smd"

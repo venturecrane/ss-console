@@ -823,7 +823,10 @@ def test_no_document_with_the_part_is_held_for_smd_never_a_silent_end_or_a_quest
 def test_a_draft_its_delivery_names_is_formatted_and_any_other_role_keeps_its_own(tmp_path: Path) -> None:
     """Review of #4626: on the seat every delivered file carries its delivery's role, a draft's "draft". The
     formatting pass skipped any file with a role, so it formatted nothing there. A draft is formatted; attorney
-    notes and an index of exhibits keep their own formatting."""
+    notes and an index of exhibits keep their own formatting. The index here is one by its own content: a role
+    the file contradicts is decided from the file (revise/exhibits.py ``decided_roles``)."""
+    index = rs.docx(rs.para(rs.run("INDEX OF EXHIBITS")) + rs.para(rs.run("EXHIBIT A: RECORDS"))
+                    + rs.para(rs.run("1. Clinic records.pdf (2 pages)")))  # fmt: skip
 
     class Delivered(ExamplesCtx):
         def read(self, target: str, query: dict[str, Any]) -> Any:
@@ -834,7 +837,7 @@ def test_a_draft_its_delivery_names_is_formatted_and_any_other_role_keeps_its_ow
             return super().read(target, query)
 
     ask = "Please fix the formatting."
-    delivered = {BRIEF: _brief(DOUBLE), "Notes.docx": _brief(DOUBLE, words="A note."), "Index.docx": _brief(DOUBLE)}
+    delivered = {BRIEF: _brief(DOUBLE), "Notes.docx": _brief(DOUBLE, words="A note."), "Index.docx": index}
     ctx = Delivered(tmp_path, ask, {}, delivered, _example(SINGLE),
                     both(read([("general", "as_examples", "whole", "fix the formatting")])))  # fmt: skip
     got = _through(ctx, MEMO_SPEC, "mediation_brief")

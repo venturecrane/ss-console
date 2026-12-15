@@ -60,12 +60,14 @@ def new_labels(folder: Path, came: dict[str, Any], new: list[ch.Proposed]) -> li
     filed (and this revision made for it), in that delivery's scheme; held when the label is already an
     exhibit's on the matter."""
     have = sorted(exhibits.delivered_exhibits(folder))
-    used = set(labelling.referenced(have))
+    listed = exhibits.listed_labels(folder)  # what the delivery's index and exhibit names say it filed
+    used = set(labelling.referenced(have)) | {x for _f, x in listed}
     made: list[tuple[str, str]] = []  # (delivery, name) of each new exhibit so far
     out: list[str] = []
     for p in new:
         mine = exhibits.delivery_of(came, p.file)
-        label = labelling.next_label(_own(came, p.file, have) + [n for d, n in made if d == mine])
+        theirs = [labelling.exhibit_name(x, "") for f, x in listed if exhibits.delivery_of(came, f) == mine]
+        label = labelling.next_label(_own(came, p.file, have) + theirs + [n for d, n in made if d == mine])
         if labelling.label(label) in used:
             why = f"change {p.n}: Exhibit {label}, the next of {p.file}'s delivery, is already an exhibit on the matter"
             return NeedHelp(exhibits.STOP_LABEL_TAKEN, tried=why[:300])
@@ -105,7 +107,9 @@ def cut(
     """Every exhibit the changes ask for, cut by code (exhibits.py), in the changes' order: (the exhibits made,
     the delivered exhibits touched, each document's new index lines, every label an exhibit now has)."""
     names = sorted(exhibits.delivered_exhibits(folder))
-    known = set(labelling.referenced(names))
+    # Every label the delivery's own files say it filed: its index of exhibits first, its exhibits' names
+    # beside it; never the role a delivery recorded for each file (exhibits.py ``decided_roles``).
+    known = set(labelling.referenced(names)) | {x for _f, x in exhibits.listed_labels(folder)}
     made: list[dict[str, Any]] = []
     touched: list[str] = []
     lines: dict[str, list[str]] = {}

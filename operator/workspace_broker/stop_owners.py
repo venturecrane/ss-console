@@ -51,6 +51,7 @@ WORKSPACE_STOPS: frozenset[str] = frozenset(
         "revise_not_a_revision",
         "revise_not_pinned",
         "revise_renumbers",
+        "revise_set_unchanged",
         "revise_unproven",
         "system_word_in_paper",
         "token_left",
