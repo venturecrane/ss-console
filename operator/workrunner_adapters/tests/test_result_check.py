@@ -118,7 +118,7 @@ def test_a_good_result_stages_the_checked_bytes_under_codes_name(tmp_path, monke
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
     entry, check = _held(home), _check(home)
-    assert check["ok"] is True and check["findings"] == [] and check["sha256"] == [entry["sha256"]]
+    assert check == {"ok": True, "repeat": False, "sha256": [entry["sha256"]], "findings": []}  # ops-monitor's keys
     assert entry["name"].startswith("Document ") and entry["name"].endswith(".docx")  # code's name, not the worker's
     assert entry["folder_name"].startswith("Document ") and entry["folder_name"].endswith("(Operator owed-1)")
 
@@ -396,7 +396,7 @@ def test_the_same_findings_twice_are_marked_repeat(tmp_path, monkeypatch) -> Non
     home = _home(tmp_path)
     bad = _new(tmp_path, _brief(*DIGIT_TEXT), CLAIMS)
     _stage(tmp_path, home, _row(), bad, monkeypatch)
-    assert "repeat" not in _check(home)
+    assert _check(home)["repeat"] is False
     _stage(tmp_path, home, _row(), bad, monkeypatch)
     assert _check(home)["repeat"] is True
 
