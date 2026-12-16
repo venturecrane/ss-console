@@ -1,5 +1,6 @@
 """A worker's finished files, checked by code and laid out as a staged hand-over for the one finish
-(handover_staged.py, its ``StagedSeat`` and ``stage``). The monitor agent's brief calls it.
+(handover_staged.py, its ``StagedSeat`` and ``stage``). bin/ops-monitor calls it on the
+lead's result.
 
     python -m workrunner_adapters.handover_from_worker <row id> <result.json> --seat-app hermes-<slug>
         --repo <checkout> [--home ~/workrunner] [--pack law_ca]
@@ -10,10 +11,14 @@ CHECK FIRST (result_check.py): before anything is held, code's checks run on the
 What is held is the check's own bytes (the filing scrub's), never the worker's raw files. ``stage_result`` is
 the only way ``staged/`` is made, so a staged result proves the check passed.
 
-``result.json``: ``{"form": "new_document" | "revision" | "answer", "files": [{"path", "revises"?}], "answer": [...],
-"claims": [...], "bills"?: [...], "rows"?: [...]}`` (result_check.py says what each is). A new document's name and
-folder, and a revision's file id and base sha256, are code's, never the worker's (result_check ``resolve``). Prints
+``result.json``: ``{"form": "new_document" | "revision" | "answer", "files": [{"path", "name"?, "folder_name"?,
+"file_id"?}], "answer": [...], "claims": [...], "bills"?: [...], "rows"?: [...], "message"?: "<the reply the lead
+wrote>"}`` (result_check.py says what each is). Each file keeps the lead's name, type and folder; a revision's base
+is the live file by the id the lead names, its sha256 read by code (result_check ``resolve``). Prints
 ``STAGED <row> <ending>``: ``staged_for_check`` is ready for the finish command it wrote into ``staged.json``.
+
+AFTER A NEW EMAIL (the finish filed, then found a new firm email before the reply: handover_finish ``AWAITING``),
+a result is the lead's new reply only (:func:`restage_message`): no files, nothing filed again.
 """
 
 from __future__ import annotations
@@ -23,18 +28,18 @@ import fcntl
 import json
 import shutil
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import handover_staged, result_check
+from workrunner_adapters import handover_finish, handover_staged, result_check
+from workrunner_adapters.handover_finish import STAGE_LOCK  # the finish's own name for the lock, one home
+from workrunner_adapters.lead_seat import MESSAGE
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_home import write_whole
 
 
 CHECK_FAILED = "check_failed"
-try:  # the finish's own name for the lock (handover_finish.py), one home
-    from workrunner_adapters.handover_finish import STAGE_LOCK  # pyright: ignore[reportAttributeAccessIssue] - #4713
-except ImportError:  # pragma: no cover - until the finish lands beside this
-    STAGE_LOCK = ".stage.lock"
 
 
 def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str = "law_ca") -> str:
@@ -65,7 +70,7 @@ def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any
 
 def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str) -> str:
     if (home / handover_staged.FINISH_HOME).exists():
-        return "finish_begun"
+        return restage_message(home, result)
     shutil.rmtree(home / handover_staged.OUT, ignore_errors=True)
     shutil.rmtree(home / result_check.CHECKED, ignore_errors=True)
     (home / "hand-work.task").touch()  # the agent holds this row: stage() leaves no pending-* task for SMD
@@ -91,14 +96,14 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
             keys = ("file_id", "name", "bytes", "sha256")
             files.append({k: got[k] for k in keys} | ({"revises": f["file_id"]} if f.get("file_id") else {}))
         record = {"owed_id": owed_id, "form": result["form"], "files": files, "answer": result.get("answer") or []}
+        if str(result.get(MESSAGE) or "").strip():  # the lead's own reply; with none the seat sends its sentence
+            record[MESSAGE] = str(result[MESSAGE])
         from workrunner_adapters import handover_job
 
-        chronology_record = getattr(handover_job, "chronology_record", None)  # the seat's page allowance
-        if chronology_record is not None:
-            chron = chronology_record(home, row["row"])
-            if isinstance(chron, str):
-                return f"not_staged:chronology:{chron}"
-            record |= chron
+        chron = handover_job.chronology_record(home, row["row"], filed=bool(files))  # the seat's page allowance
+        if isinstance(chron, str):
+            return f"not_staged:chronology:{chron}"
+        record |= chron
         got = s("handover_deliver", {"record": record})
         return f"deliver_{got.get('error')}"
 
@@ -106,6 +111,36 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
         return f"not_staged:{code}:{why}"  # nothing ended on the seat: the agent leaves the row for a person
 
     return handover_staged.stage(held, home, owed_id, matter, deliver, could_not)
+
+
+#: A message restaged after a new email may carry no files: those are filed once already, and new work for the new
+#: email is staged on its own row.
+FILED_ALREADY = "filed_already_send_message_only"
+
+
+def restage_message(home: Path, result: dict[str, Any]) -> str:
+    """After the finish filed and found a new firm email (handover_finish ``AWAITING``): the lead's new reply kept
+    as ``<home>/message.json`` for the finish to send, checked as every reply is (result_check
+    ``message_findings``, against the names really filed). Without that mark the finish has begun: nothing taken."""
+    from workrunner_adapters.finish_from import FINISH_FILED
+
+    finish = home / handover_staged.FINISH_HOME
+    if not (finish / handover_finish.AWAITING).exists():
+        return "finish_begun"
+    if result.get("files"):
+        return FILED_ALREADY
+    try:
+        receipts = json.loads((finish / FINISH_FILED).read_text(encoding="utf-8") or "{}")
+    except (OSError, ValueError):
+        receipts = {}
+    names = [str(r.get("name") or "") for r in receipts.values() if isinstance(r, dict)]
+    said = str(result.get(MESSAGE) or "")
+    found = result_check.message_findings(said, names)
+    if found:
+        return found[0]["code"]
+    record = {MESSAGE: said, "at": time.time()}
+    write_whole(home / handover_finish.MESSAGE_JSON, json.dumps(record, indent=1))
+    return handover_staged.ENDING
 
 
 def main(argv: list[str] | None = None) -> int:

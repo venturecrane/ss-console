@@ -9,7 +9,6 @@ import fcntl
 import hashlib
 import io
 import json
-import shutil
 import time
 import zipfile
 from pathlib import Path
@@ -21,11 +20,10 @@ from packs.law_ca import wordxml
 from packs.law_ca.tests import revise_support as docs
 from workrunner_adapters import (
     handover_from_worker,
-    handover_job,
     handover_route,
     handover_staged,
     result_check,
-    result_transcript,
+    row_tools,
 )
 
 MATTER = "matter-0417-invented"
@@ -79,7 +77,7 @@ def _home(
     home = tmp_path / "workrunner" / "owed-1"
     (home / "inputs" / "examples").mkdir(parents=True)
     (home / "inputs" / "examples" / "Mediation Brief.docx").write_bytes(EXAMPLE)
-    if runs:  # the worker's run, and its transcript as ops-monitor-worker copies it beside the run
+    if runs:  # an earlier worker's run, as the earlier monitor kept it: nothing reads it now
         (home / "worker-runs").mkdir()
         (home / "worker-runs" / f"worker-{RUN}.json").write_text(json.dumps({"session_id": "sess-0417"}))
         (home / "worker-runs" / f"transcript-{RUN}.jsonl").write_text(CLEAN_TALK + "\n")
@@ -115,7 +113,6 @@ def _new(tmp_path: Path, data: bytes, claims: list[dict[str, Any]] | None = None
 
 def _stage(tmp_path: Path, home: Path, row: dict[str, Any], result: dict[str, Any], monkeypatch) -> tuple[str, Seat]:
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
-    monkeypatch.setenv(result_transcript.PROJECTS_ENV, str(tmp_path / "projects"))
     seat = Seat(row)
     return handover_from_worker.stage_result(seat, home, "owed-1", result), seat
 
@@ -146,8 +143,9 @@ def test_a_good_result_stages_the_checked_bytes_under_codes_name(tmp_path, monke
     assert end == handover_staged.ENDING, _check(home)
     entry, check = _held(home), _check(home)
     assert check == {"ok": True, "repeat": False, "sha256": [entry["sha256"]], "findings": [], "notes": []}
-    assert entry["name"].startswith("Mediation Brief ") and entry["name"].endswith(".docx")  # the firm's title
-    assert entry["folder_name"].startswith("Mediation Brief ") and entry["folder_name"].endswith("(Operator owed-1)")
+    assert entry["name"] == "Its Own Name.docx"  # the lead's name for it, kept
+    # The folder is titled by the document's own name, never by an example's (another matter's) file name.
+    assert entry["folder_name"].startswith("Its Own Name ") and entry["folder_name"].endswith("(Operator owed-1)")
     held = home / result_check.CHECKED / entry["sha256"] / entry["name"]
     assert held.is_file()  # checked/<sha256>/<name>: a stale copy can never stand in for the checked bytes
 
@@ -183,7 +181,7 @@ def test_a_changed_digit_in_the_document_alone_fails(tmp_path, monkeypatch) -> N
     home = _home(tmp_path)
     end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*DIGIT_TEXT), CLAIMS), monkeypatch)
     _refused(end, seat, home)
-    assert _codes(home) == {"amount_not_cited", "claim_not_in_document"}
+    assert _codes(home) == {"amount_not_cited"}
 
 
 def test_a_changed_digit_in_a_date_of_the_document_fails(tmp_path, monkeypatch) -> None:
@@ -225,6 +223,22 @@ def test_bad_format_against_the_firms_example_fails(tmp_path, monkeypatch) -> No
     assert _codes(home) == {"format_differs"}
 
 
+def test_the_format_is_checked_against_the_examples_the_lead_pulled_for_its_kind(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: check against the row's laid-out examples only and a brief in the format of the firm's own
+    examples the lead pulled is refused."""
+    home = _home(tmp_path)
+    good = _brief(*GOOD_TEXT)
+    single = wordxml.with_xml(good, wordxml.read_xml(good).replace(docs.DOUBLE, SINGLE))
+    pulled = home / "library" / "mediation_brief" / "examples"
+    pulled.mkdir(parents=True)
+    (pulled / "Brief of another matter.docx").write_bytes(
+        wordxml.with_xml(EXAMPLE, wordxml.read_xml(EXAMPLE).replace(docs.DOUBLE, SINGLE))
+    )
+    row = {**_row(), "document_class": "mediation_brief"}
+    end, _seat = _stage(tmp_path, home, row, _new(tmp_path, single, CLAIMS), monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+
+
 def test_a_file_named_docx_that_is_no_word_file_fails(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path)
     end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, b"not a word file, invented", CLAIMS), monkeypatch)
@@ -232,20 +246,12 @@ def test_a_file_named_docx_that_is_no_word_file_fails(tmp_path, monkeypatch) -> 
     assert "not_a_word_file" in _codes(home)
 
 
-def test_setup_faults_are_marked_not_fixable(tmp_path, monkeypatch) -> None:
+def test_a_document_with_no_library_example_or_no_claims_is_the_leads_to_judge(tmp_path, monkeypatch) -> None:
+    """The lead judges what it starts from and what it cites; code refuses neither (plan step 2.4)."""
     home = _home(tmp_path)
     (home / "inputs" / "examples" / "Mediation Brief.docx").unlink()
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT[1:]), CLAIMS), monkeypatch)
-    _refused(end, seat, home)
-    assert _check(home)["findings"] == [{"code": "no_library_example", "file": _check(home)["findings"][0]["file"],
-                                         "fixable": False}]  # fmt: skip
-
-
-def test_zero_claims_on_a_new_document_fails(tmp_path, monkeypatch) -> None:
-    home = _home(tmp_path)
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(GOOD_TEXT[0]), []), monkeypatch)
-    _refused(end, seat, home)
-    assert _codes(home) == {"no_claims"}
+    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(GOOD_TEXT[0]), []), monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
 
 
 def test_a_demand_amount_not_admitted_fails(tmp_path, monkeypatch) -> None:
@@ -280,58 +286,6 @@ def test_a_demand_claim_number_unlike_the_record_fails(tmp_path, monkeypatch) ->
     assert "claim_number_not_record" in _codes(home)
 
 
-CHRON_ROW = docs.table(
-    [docs.cell(docs.para(docs.run(h), p_pr="<w:pPr/>")) for h in ("Date", "Provider", "Summary", "Source")],
-    [docs.cell(docs.para(docs.run("x"), p_pr="<w:pPr/>")) for _ in range(4)],
-)
-ROWS = [{"date": "March 3, 2025", "provider": "Harbor Urgent Care", "facts": "Seen by Dr. Ines Calloway.",
-         "file": RECORDS, "page": 2, "quote": "Visit of March 3, 2025."}]  # fmt: skip
-
-
-def _chronology() -> bytes:
-    return docs.docx(docs.para(docs.run("MEDICAL CHRONOLOGY")) + CHRON_ROW)
-
-
-def _chron_home(tmp_path: Path, **kw: Any) -> Path:
-    """A chronology row's home, with the firm's chronology base (its title and table) as the job lays it out."""
-    home = _home(tmp_path, **kw)
-    (home / "inputs" / "base").mkdir()
-    (home / "inputs" / "base" / "Chronology base.docx").write_bytes(_chronology())
-    # The lay-out's records manifest, where the chronology's delivery reads its covered set (matter_records).
-    records = handover_job.matter_records(home)
-    records.mkdir(parents=True, exist_ok=True)
-    manifest = {"files": [{"file": RECORDS, "file_id": "rec-1", "page_count": 3}]}
-    (records / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    return home
-
-
-def test_a_chronologys_rows_are_written_by_code_from_the_checked_rows(tmp_path, monkeypatch) -> None:
-    home = _chron_home(tmp_path)
-    end, _seat = _stage(tmp_path, home, _row("medchron"), _new(tmp_path, _chronology(), rows=ROWS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
-    filed = (home / "staged" / "filed" / _held(home)["kept"]).read_bytes()
-    words = wordxml.read_xml(filed)
-    assert "03/03/2025" in words and "Harbor Urgent Care records.pdf p. 2" in words and ">x<" not in words
-
-
-def test_a_chronology_cite_to_a_page_not_in_the_index_fails(tmp_path, monkeypatch) -> None:
-    home = _chron_home(tmp_path, pages=2)  # the index lists two pages; the row cites page 3
-    rows = [*ROWS, {**ROWS[0], "date": "April 9, 2025", "page": 3, "quote": "Follow-up of April 9, 2025."}]
-    end, seat = _stage(tmp_path, home, _row("medchron"), _new(tmp_path, _chronology(), rows=rows), monkeypatch)
-    _refused(end, seat, home)
-    assert {"code": "cite_not_in_index", "row": 1, "file": RECORDS, "page": 3, "fixable": True} in _check(home)[
-        "findings"
-    ]
-
-
-def test_a_chronology_rows_facts_not_on_its_page_fail(tmp_path, monkeypatch) -> None:
-    home = _chron_home(tmp_path)
-    rows = [{**ROWS[0], "facts": "Charged $9,100.00."}]
-    end, seat = _stage(tmp_path, home, _row("medchron"), _new(tmp_path, _chronology(), rows=rows), monkeypatch)
-    _refused(end, seat, home)
-    assert "amount_not_cited" in _codes(home)
-
-
 def _revision(tmp_path: Path, base: bytes, after: bytes) -> tuple[Path, dict[str, Any]]:
     home = _home(tmp_path, live=base)
     path = tmp_path / "worker" / "Brief.docx"
@@ -347,12 +301,15 @@ def _single(data: bytes) -> bytes:
 def test_a_format_only_revision_is_proven_by_conform_and_code_names_its_base(tmp_path, monkeypatch) -> None:
     good = _brief(*GOOD_TEXT)
     home, result = _revision(tmp_path, _single(good), good)  # single spaced restyled to the firm's double
-    result["files"][0] |= {"file_id": "some-id-the-worker-made-up"}  # never taken
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
     entry = _held(home)
     assert entry["file_id"] == LIVE_ID and entry["base_sha256"] == hashlib.sha256(_single(good)).hexdigest()
     assert "file_version" not in seat.ops  # held by the staged seat, never sent
+    result["files"][0] |= {"file_id": "some-id-the-worker-made-up"}  # an id no live file has: no base to revise
+    end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
+    _refused(end, seat, home)
+    assert _codes(home) == {"revise_base_not_fetched"}
 
 
 def test_a_format_only_revision_that_restyles_nothing_the_firm_asked_for_is_refused(tmp_path, monkeypatch) -> None:
@@ -385,14 +342,13 @@ def test_a_row_with_no_prepared_matter_runs_the_file_checks_only(tmp_path, monke
     row = {**_row(), "reason": "stopped_job"}
     end, _seat = _stage(tmp_path, home, row, _new(tmp_path, _brief(*GOOD_TEXT)), monkeypatch)
     assert end == handover_staged.ENDING
-    assert _check(home)["ok"] is True and _check(home)["skipped"] == ["claims"]
+    assert _check(home)["ok"] is True and _check(home)["skipped"] == ["document_sweep"]
 
 
-def test_a_request_on_a_matter_with_no_prepared_pages_fails_unfixable(tmp_path, monkeypatch) -> None:
-    home = _home(tmp_path, prepared=False)
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    _refused(end, seat, home)
-    assert _check(home)["findings"] == [{"code": "not_prepared", "fixable": False}]
+def test_a_request_on_a_matter_nothing_prepared_is_checked_on_its_files(tmp_path, monkeypatch) -> None:
+    home = _home(tmp_path, prepared=False, runs=False)
+    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
+    assert end == handover_staged.ENDING and _check(home)["skipped"] == ["document_sweep"]
 
 
 def test_a_failed_check_clears_the_last_staged_result(tmp_path, monkeypatch) -> None:
@@ -400,7 +356,7 @@ def test_a_failed_check_clears_the_last_staged_result(tmp_path, monkeypatch) -> 
     home = _home(tmp_path)
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
     assert end == handover_staged.ENDING and (home / "staged").exists()
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(GOOD_TEXT[0]), []), monkeypatch)
+    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*DIGIT_TEXT), CLAIMS), monkeypatch)
     _refused(end, seat, home)
 
 
@@ -413,29 +369,10 @@ def test_the_same_findings_twice_are_marked_repeat(tmp_path, monkeypatch) -> Non
     assert _check(home)["repeat"] is True
 
 
-def test_a_page_read_as_a_picture_fails(tmp_path, monkeypatch) -> None:
-    home = _home(tmp_path)
-    (home / "worker-runs" / "prepare-1.json").write_text(json.dumps({"total_cost_usd": 0.5}))
-    (home / "worker-runs" / "read-1.given").write_text("not the worker's run")
-    (home / "worker-runs" / "monitor-1.given").write_text("not the worker's run")
-    talk = home / "worker-runs" / f"transcript-{RUN}.jsonl"
-    image = {"type": "image", "source": {"type": "base64", "data": "AAAA"}}
-    pdf = {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": "AAAA"}}
-    for block in (image, pdf):
-        talk.write_text(CLEAN_TALK + "\n" + json.dumps({"message": {"content": [{"type": "tool_result",
-                                                                                  "content": [block]}]}}) + "\n")  # fmt: skip
-        end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-        _refused(end, seat, home)
-        assert _codes(home) == {"image_read"}
-    talk.write_text(CLEAN_TALK + "\n")
-    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
-
-
 def test_the_cli_prints_check_failed_and_exits_nonzero(tmp_path, monkeypatch, capsys) -> None:
     home = _home(tmp_path)
     result = tmp_path / "result.json"
-    result.write_text(json.dumps(_new(tmp_path, _brief(GOOD_TEXT[0]), [])))
+    result.write_text(json.dumps(_new(tmp_path, _brief(*DIGIT_TEXT), CLAIMS)))
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
     seat = Seat(_row())
     import workrunner_adapters.seat_calls as seat_calls
@@ -518,8 +455,11 @@ def test_a_format_only_revision_is_proven_on_the_bytes_that_are_held(tmp_path, m
     assert any(c.startswith("conform_") for c in _codes(home))
 
 
-def test_a_revision_of_a_firm_file_nobody_named_is_refused(tmp_path, monkeypatch) -> None:
-    """The firm's other live Word file is never given a new version the request did not ask for."""
+def test_a_revision_of_the_live_file_the_lead_names_is_filed_whatever_the_request_calls_it(
+    tmp_path, monkeypatch
+) -> None:
+    """The lead judges which file the firm meant: a live file it names by id is revised, named in the request or not.
+    FALSIFIER (origin/main): ``revise_target_not_requested`` refused it unless the request spelled the file name."""
     live = _brief("FIRM PLEADING", "Plaintiff was seen on March 3, 2025.")
     home = _home(tmp_path, live=live)
     path = tmp_path / "w.docx"
@@ -527,13 +467,10 @@ def test_a_revision_of_a_firm_file_nobody_named_is_refused(tmp_path, monkeypatch
         _brief("FIRM PLEADING", "Plaintiff was seen on March 3, 2025.", "The visit was billed at $1,284.50.")
     )
     result = {"form": "revision", "files": [{"path": str(path), "file_id": LIVE_ID}], "claims": CLAIMS}
-    end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
-    _refused(end, seat, home)
-    assert _codes(home) == {"revise_target_not_requested"}
-    (home / "inputs" / "request").mkdir()
-    (home / "inputs" / "request" / "request.txt").write_text("Please add the charges to the Brief.docx.")
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)  # named in the request: it may be revised
+    assert end == handover_staged.ENDING, _check(home)
+    entry = _held(home)
+    assert entry["file_id"] == LIVE_ID and entry["name"] == "Brief.docx"  # the live file's own name
 
 
 def test_a_revision_of_no_live_file_is_refused(tmp_path, monkeypatch) -> None:
@@ -544,7 +481,7 @@ def test_a_revision_of_no_live_file_is_refused(tmp_path, monkeypatch) -> None:
     result = {"form": "revision", "files": [{"path": str(path), "file_id": "not-a-live-file"}], "claims": CLAIMS}
     end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     _refused(end, seat, home)
-    assert _codes(home) == {"revise_target_not_requested"}
+    assert _codes(home) == {"revise_base_not_fetched"}  # the lead fetches it (row_tools fetch) and tries again
 
 
 def test_two_live_files_of_one_name_are_never_guessed_between(tmp_path, monkeypatch) -> None:
@@ -554,45 +491,6 @@ def test_two_live_files_of_one_name_are_never_guessed_between(tmp_path, monkeypa
     end, seat = _stage(tmp_path, home, row, result, monkeypatch)
     _refused(end, seat, home)
     assert _codes(home) == {"ambiguous_revise_target"}
-
-
-def test_claude_codes_own_transcript_is_read_when_no_copy_was_kept(tmp_path, monkeypatch) -> None:
-    home = _home(tmp_path)
-    (home / "worker-runs" / f"transcript-{RUN}.jsonl").unlink()
-    talk = tmp_path / "projects" / "-home-ops" / "sess-0417.jsonl"
-    talk.parent.mkdir(parents=True)
-    talk.write_text(json.dumps({"message": {"content": [{"type": "image", "source": {}}]}}) + "\n")
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    _refused(end, seat, home)
-    assert _codes(home) == {"image_read"}
-
-
-@pytest.mark.parametrize("cut", ["no runs", "no session", "no transcript"])
-def test_a_request_whose_latest_run_cannot_be_read_fails_unfixable(tmp_path, monkeypatch, cut) -> None:
-    home = _home(tmp_path)
-    runs = home / "worker-runs"
-    if cut == "no runs":
-        shutil.rmtree(runs)
-    elif cut == "no session":
-        (runs / f"transcript-{RUN}.jsonl").unlink()
-        (runs / f"worker-{RUN}.json").write_text(json.dumps({"total_cost_usd": 1}))
-    else:
-        (runs / f"transcript-{RUN}.jsonl").unlink()
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    _refused(end, seat, home)
-    assert _check(home)["findings"] == [{"code": "transcript_unread", "fixable": False}]
-
-
-def test_an_earlier_run_cut_off_is_a_note_and_the_latest_decides(tmp_path, monkeypatch) -> None:
-    home = _home(tmp_path)
-    (home / "worker-runs" / "worker-1.given").write_text("the brief, invented")  # cut off: no record
-    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
-    assert _check(home)["notes"] == [{"code": "earlier_run_unread"}]
-    (home / "worker-runs" / f"transcript-{RUN}.jsonl").unlink()
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    _refused(end, seat, home)
-    assert _codes(home) == {"transcript_unread"}
 
 
 def test_a_crash_in_the_check_leaves_check_json_failed_and_nothing_staged(tmp_path, monkeypatch) -> None:
@@ -618,8 +516,8 @@ def test_a_stage_never_runs_while_the_finish_holds_the_rows_lock(tmp_path, monke
     assert end == "stage_busy" and seat.ops == [] and not (home / result_check.CHECK_JSON).exists()
 
 
-@pytest.mark.parametrize(("form", "code"), [("draft", "form_unknown"), ("answer", "answer_has_files")])
-def test_a_result_of_no_known_form_or_an_answer_with_files_fails(tmp_path, monkeypatch, form, code) -> None:
+@pytest.mark.parametrize(("form", "code"), [("draft", "form_unknown")])
+def test_a_result_of_no_known_form_fails(tmp_path, monkeypatch, form, code) -> None:
     home = _home(tmp_path)
     result = {**_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), "form": form}
     end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
@@ -723,15 +621,89 @@ def test_a_bill_amount_compares_in_cents_and_a_bill_twice_fails(tmp_path, monkey
     assert "bill_duplicate" in _codes(home)
 
 
-def test_a_file_that_is_no_docx_fails(tmp_path, monkeypatch) -> None:
+def test_a_file_that_is_no_word_file_is_filed_as_the_lead_made_it(tmp_path, monkeypatch) -> None:
+    """A PDF keeps its own name, type and folder, with no Word check on it.
+    FALSIFIER (origin/main): ``not_a_docx`` refused every file that was not a Word file."""
     home = _home(tmp_path)
     path = tmp_path / "worker" / "brief.pdf"
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(b"%PDF-1.4 invented")
-    result = {"form": "new_document", "files": [{"path": str(path)}], "claims": CLAIMS}
+    files = [{"path": str(path), "name": "Exhibit B.pdf", "folder_name": "Exhibits"}]
+    result = {"form": "new_document", "files": files, "claims": CLAIMS}
+    end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    entry = _held(home)
+    assert (entry["name"], entry["folder_name"]) == ("Exhibit B.pdf", "Exhibits")
+
+
+def test_a_full_number_in_a_filed_sheet_is_the_leads_to_judge_and_in_a_word_file_refused(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: refuse every file with a number and a record the firm keeps one in cannot be filed; note none
+    and the lead never sees it."""
+    home = _home(tmp_path)
+    path = tmp_path / "worker" / "bills.csv"
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"name,ssn\ninvented,123-45-6789\n")
+    files = [{"path": str(path), "name": "Bills.csv", "folder_name": "Bills"}]
+    end, _seat = _stage(tmp_path, home, _row(), {"form": "new_document", "files": files, "claims": CLAIMS}, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    assert {"code": "ssn_in_file", "file": "Bills.csv"} in _check(home)["notes"]
+
+
+def test_a_renamed_attorney_copy_is_revised_by_its_file_id(tmp_path, monkeypatch) -> None:
+    """The attorney renamed and edited our draft: the lead names the live file by id, fetched by row_tools, and that
+    file's own bytes are the base and its own name is filed. FALSIFIER: match by the name we gave and no base is found.
+    """
+    good = _brief(*GOOD_TEXT)
+    home = _home(tmp_path)
+    fetched = home / row_tools.CASE_FILES / "files"
+    fetched.mkdir(parents=True)
+    (fetched / "f-renamed-1 Brief FINAL edits.docx").write_bytes(_single(good))
+    path = tmp_path / "worker" / "edited.docx"
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(good)
+    result = {"form": "revision", "files": [{"path": str(path), "file_id": "f-renamed-1"}], "claims": []}
+    end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    entry = _held(home)
+    assert (entry["file_id"], entry["name"]) == ("f-renamed-1", "Brief FINAL edits.docx")
+    assert entry["base_sha256"] == hashlib.sha256(_single(good)).hexdigest()
+
+
+def test_a_quote_on_a_page_no_route_saved_is_a_note_and_one_the_lead_read_is_checked(tmp_path, monkeypatch) -> None:
+    """A claim on a file prepare never read: unchecked, told to the lead, never refused; once ``row_tools read``
+    saved that page, the quote is held to it. FALSIFIER (origin/main): every claim needed prepare's index."""
+    home = _home(tmp_path, prepared=False)
+    claim = [{"text": "March 3, 2025", "file": "Clinic Notes.pdf", "page": 2, "quote": "seen on March 3, 2025"}]
+    result = _new(tmp_path, _brief(*GOOD_TEXT), claim)
+    end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    assert _check(home)["notes"] == [{"code": "quote_unchecked", "claim": 0, "file": "Clinic Notes.pdf", "page": 2}]
+    (home / "pages" / "f-5").mkdir(parents=True)
+    (home / "pages" / "f-5" / "2.txt").write_text("=== Clinic Notes.pdf | page 2 ===\nNothing on that day.\n")
     end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     _refused(end, seat, home)
-    assert "not_a_docx" in _codes(home)
+    assert _codes(home) == {"quote_not_on_page"}
+
+
+def test_the_reply_names_every_file_filed_and_carries_no_full_ssn(tmp_path, monkeypatch) -> None:
+    """The reply is the only announcement of a filed document: one it does not name is refused by name, before
+    anything is held; a full Social Security number in the reply or a Word file is refused."""
+    home = _home(tmp_path)
+    result = _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS, message="Attached is the brief you asked for.")
+    end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
+    _refused(end, seat, home)
+    assert _check(home)["findings"] == [{"code": "reply_misses_file", "file": "Its Own Name.docx", "fixable": True}]
+    result["message"] = "Its Own Name is filed. SSN 123-45-6789."
+    end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
+    _refused(end, seat, home)
+    assert _codes(home) == {"ssn_in_message"}
+    result["message"] = "Its Own Name is filed in the matter."
+    end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    leaked = _new(tmp_path, _brief(*GOOD_TEXT, "SSN 123-45-6789."), CLAIMS, message="Its Own Name is filed.")
+    end, seat = _stage(tmp_path, home, _row(), leaked, monkeypatch)
+    _refused(end, seat, home)
+    assert "ssn_in_file" in _codes(home)
 
 
 def test_a_finding_in_a_changed_paragraph_is_no_repeat(tmp_path, monkeypatch) -> None:
@@ -834,3 +806,21 @@ def test_a_repeat_with_more_than_format_still_refuses(tmp_path, monkeypatch) -> 
         end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, single, CLAIMS), monkeypatch)
         _refused(end, seat, home)
     assert _check(home)["repeat"] is True and "format_differs" in _codes(home)
+
+
+def test_what_the_seat_would_refuse_after_filing_began_is_refused_before_anything_is_filed(
+    tmp_path, monkeypatch
+) -> None:
+    """FALSIFIER: leave an answer with files, or files on a row with no case, to the seat and the finish stops part
+    way: a document filed and no reply, or nothing filed after the check passed."""
+    home = _home(tmp_path)
+    answer = {**_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), "form": "answer"}
+    end, seat = _stage(tmp_path, home, _row(), answer, monkeypatch)
+    _refused(end, seat, home)
+    assert "answer_files_nothing" in _codes(home)
+    home = _home(tmp_path / "b")
+    end, seat = _stage(
+        tmp_path, home, {**_row(), "matter_id": ""}, _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch
+    )
+    _refused(end, seat, home)
+    assert "no_case_set_it_first_with_row_tools_matter" in _codes(home)

@@ -12,6 +12,8 @@
 # hand-work session is started by code, so it runs on the client's key.
 # shellcheck disable=SC1091
 [ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+# A workspace lead (bin/ops-monitor, OPS_LEAD) keeps no seat token: row_tools reads it itself for the lead's rows.
+[ -z "${OPS_LEAD:-}" ] || unset FLY_API_TOKEN
 unset OPS_HAND_WORK ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN CLAUDE_OAUTH_TOKEN_A CLAUDE_OAUTH_TOKEN_B CLAUDE_OAUTH_TOKEN_C
 # Every account's token, whatever its letter (A, B, C ...).
 for __v in $(compgen -v CLAUDE_OAUTH_TOKEN_ 2>/dev/null); do unset "$__v"; done

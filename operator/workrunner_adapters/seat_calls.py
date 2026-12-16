@@ -26,7 +26,8 @@ code, so no seat release is needed:
   client (``create_folder``, ``add_file``) runs through seat-probe.sh, which
   names the writer (``SMD_DIRECT_WRITE_ACTOR``), and the file is read back by
   the jobs runner's own proof (jobs/filing.py ``prove_one``: in its folder at
-  its size, downloaded, sha256 compared).
+  its size, downloaded, sha256 compared). Whether it is already there is that same read-back, first. A file
+  over the connector's read limit goes from the workspace's own disk (seat_upload.py).
 - ``pull_files``: the delivered documents a revision changes, by file id, as
   the firm has them now: the same listing and downloader as ``pull_matter``,
   each laid out under the name it was filed with.
@@ -78,7 +79,7 @@ from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import firm_rules, form_sets, library_choice
+from workrunner_adapters import firm_rules, form_sets, library_choice, rehearse_seat
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
@@ -87,8 +88,7 @@ from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable, error_code as error_code
 from workrunner_adapters.seat_errors import probe_env, reached_nothing, run_call, seat_command, workspace_mark
-from workrunner_adapters.seat_errors import logged_run, shown_name, why_not_read
-from workrunner_adapters.seat_errors import transient as transient
+from workrunner_adapters.seat_errors import logged_run, shown_name, transient as transient, why_not_read
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
@@ -98,12 +98,11 @@ from workrunner_adapters.seat_litigation import LITIGATION_READS, LitigationOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
 from workrunner_adapters.seat_take import TAKE_VERBS
+from workrunner_adapters.seat_upload import UploadOps
 from workrunner_adapters.seat_scripts import (
     ATTORNEY_SCRIPT,
     LIBRARY_SCRIPT,
-    FILE_SCRIPT,
     META_SCRIPT,
-    VERSION_SCRIPT,
     GRAPH_ID_SCRIPT,
 )
 
@@ -209,12 +208,11 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
 
 def _lay(src: str, target: Path, *, keep: bool) -> None:
     """A pulled file laid out: moved out of its download folder, or, from a cache that keeps it, linked or copied."""
-    if keep:
-        from workrunner_adapters.pull_cache import lay
+    if not keep:
+        return os.replace(src, target)
+    from workrunner_adapters.pull_cache import lay
 
-        lay(Path(src), target)
-    else:
-        os.replace(src, target)
+    lay(Path(src), target)
 
 
 class RealSeat(
@@ -231,8 +229,14 @@ class RealSeat(
     OrderOps,
     KeptOps,
     MatterRecordOps,
+    UploadOps,
 ):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
+
+    # THE REHEARSAL SWITCH, the one seam (rehearse_seat.door): unset, this seat as always, refused for a case home
+    # or case id; set, never a live seat: the case's replay seat or a refusal.
+    def __new__(cls, *args: Any, **kwargs: Any) -> "RealSeat":
+        return rehearse_seat.door(cls, *args, **kwargs)
 
     def __init__(
         self, seat_app: str, repo: Path, log: Callable[[str], None] = print, scratch: Path | None = None
@@ -484,44 +488,6 @@ class RealSeat(
         shutil.rmtree(Path(dest).parent / ".pull-delivered", ignore_errors=True)
         return {"ok": True, "sha256": got}
 
-    def op_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:
-        data = Path(path).read_bytes()
-        sha = hashlib.sha256(data).hexdigest()
-        spool = f"/tmp/smd-workrunner-{sha[:16]}"
-        with self._placed(spool, data, owner="hermes") as placed:
-            if not placed:
-                return {"ok": False, "error": "spool_failed"}
-            got = self._connector(FILE_SCRIPT, matter_id, folder_id, folder_name, spool, name)
-        if not got.get("ok"):
-            return got
-        return self._read_back(matter_id, str(got["folder_id"]), name, sha, len(data))
-
-    def _read_back(self, matter_id: str, folder_id: str, name: str, sha: str, size: int) -> dict[str, Any]:
-        from jobs import filing  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
-        from jobs.proof import readback  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
-
-        scratch = self.scratch
-        scratch.mkdir(parents=True, exist_ok=True)
-        try:
-            row = filing.prove_one(
-                self._ssh_seat(), matter_id, folder_id, name, sha, size, scratch,
-                tries=readback.READBACK_TRIES, pause=readback.READBACK_PAUSE_SECONDS,
-            )  # fmt: skip
-        except readback.ReadbackMismatch:
-            return {"ok": True, "folder_id": folder_id, "name": name, "bytes": size, "sha256": "mismatch"}
-        finally:
-            shutil.rmtree(scratch, ignore_errors=True)
-        if row is None:
-            return {"ok": False, "error": "not_read_back", "folder_id": folder_id}
-        return {
-            "ok": True,
-            "folder_id": folder_id,
-            "file_id": str(row["id"]),
-            "name": name,
-            "bytes": size,
-            "sha256": sha,
-        }
-
     def op_read_sha(self, matter_id: str, file_id: str) -> dict[str, Any]:
         """One file's current bytes' sha256, folder and name, by id. Read only."""
         meta = self._connector(META_SCRIPT, matter_id, file_id)
@@ -553,46 +519,6 @@ class RealSeat(
             return remote_sha(self._ssh_seat(), matter_id, file_id, scratch)
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
-
-    def op_file_version(self, matter_id: str, file_id: str, base_sha256: str, path: str) -> dict[str, Any]:
-        """A new version of a delivered file, in place: ``ok`` with the read-back, else a code."""
-        data = Path(path).read_bytes()
-        sha = hashlib.sha256(data).hexdigest()
-        meta = self._connector(META_SCRIPT, matter_id, file_id)
-        if not meta.get("ok") or not meta.get("version"):
-            return {"ok": False, "error": "spool_failed"}  # nothing read, nothing sent: safe to try again
-        if meta.get("deleted") or Path(str(meta["name"])).suffix.lower() != Path(path).suffix.lower():
-            return {"ok": False, "error": "delivered_file_gone"}
-        current = self._remote_sha(matter_id, file_id)
-        done = {"ok": True, "folder_id": meta["folder_id"], "file_id": file_id, "name": meta["name"]}
-        done["bytes"] = len(data)
-        if current == sha:
-            return {**done, "sha256": sha}  # already this revision: the same filing, never a second version
-        if current != base_sha256:
-            return {"ok": False, "error": "delivered_file_changed"}  # the firm changed it after the revision read it
-        spool = f"/tmp/smd-workrunner-{sha[:16]}"
-        with self._placed(spool, data, owner="hermes") as placed:
-            if not placed:
-                return {"ok": False, "error": "spool_failed"}
-            args = (matter_id, file_id, meta["version"], meta["folder_id"], meta["name"], spool)
-            sent = self._connector(VERSION_SCRIPT, *args)
-        if not sent.get("ok"):
-            return {"ok": False, "error": "version_refused"}
-        return {**done, "sha256": sha if self._version_landed(matter_id, file_id, sha) else "mismatch"}
-
-    def _version_landed(self, matter_id: str, file_id: str, sha: str) -> bool:
-        """Whether the file by id reads back at our bytes, with the same tries and pause a new file's
-        read-back takes (``op_file``, jobs/proof/readback.py): the practice system materializes a new
-        version some time after the upload, and one read at once found the old bytes (2026-12-06, the
-        version there minutes later). Never a second upload: a read-back that never matches opens help."""
-        from jobs.proof import readback  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
-
-        for attempt in range(readback.READBACK_TRIES):
-            if attempt:
-                time.sleep(readback.READBACK_PAUSE_SECONDS)
-            if self._remote_sha(matter_id, file_id) == sha:
-                return True
-        return False
 
     def op_stop(self, job: str) -> dict[str, Any]:
         argv = [

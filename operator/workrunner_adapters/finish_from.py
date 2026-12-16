@@ -54,12 +54,17 @@ from workrunner_adapters.dry_sitting import FINISH
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_doorway import NOTHING_SENT
 from workrunner_adapters.seat_home import keep_as_delivered, write_whole
+from workrunner_adapters.seat_upload import UPLOAD_PENDING
 
 #: A sitting's receipts (seat_doorway.py, chron_doorway.py): a finish never files over them.
 FILED = "filed.json"
 #: The finish's own receipts, never mixed with a sitting's: while it exists the job is the finish's
 #: (seat_job ``run_job`` ends ``finish_in_progress``, and the claim's restart guard reads it).
 FINISH_FILED = "finish-filed.json"
+#: A new file sent from the workspace's disk records its begin here, by filing, before its PUT (seat_upload.py).
+BEGUN = "finish-begun"
+#: Its ending while such a file reads no bytes yet: tried again next tick (ops-monitor ``unreached``).
+UPLOAD_WAIT = "finish_upload_pending"
 #: The work runner's claims on this workspace (bin/ops-finisher-claim ``CLAIMS``): one record per job,
 #: ``<job>.json``, whose ``state`` says whether a sitting may be on the job now or next tick.
 CLAIMS_ENV = "OPS_FINISHER_CLAIMS"
@@ -87,9 +92,10 @@ def sha256_of(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def listing_key(files: list[dict[str, Any]]) -> dict[str, tuple[Any, Any]]:
-    """A matter's listing as compared: each file id's size and last change."""
-    return {str(f.get("id")): (f.get("size"), f.get("updated")) for f in files}
+def listing_key(files: list[dict[str, Any]], dated: bool = True) -> dict[str, tuple[Any, Any]]:
+    """A matter's listing as compared: each file id's size and last change (``dated``: a dry run listed before
+    seat_take gave the change, its every ``updated`` empty, is compared by size)."""
+    return {str(f.get("id")): (f.get("size"), f.get("updated") if dated else None) for f in files}
 
 
 def check_outputs(job_id: str, out: Path) -> dict[str, Any] | str:
@@ -131,7 +137,8 @@ def check_dry_run(seat: SeatCall, job_id: str, out: Path) -> tuple[dict[str, Any
     listed = seat("matter_listing", {"matter_id": m["matter_id"]})
     if not listed.get("ok"):
         return f"listing_{listed.get('error')}"
-    if listing_key(listed["files"]) != listing_key(m["listing_at_pull"]):
+    dated = any(f.get("updated") for f in m["listing_at_pull"])
+    if listing_key(listed["files"], dated) != listing_key(m["listing_at_pull"], dated):
         return "matter_changed_since_dry_run"  # the work read another matter than the one filed to now
     return m, env
 
@@ -213,7 +220,8 @@ def file_all(
                          "bytes": f["bytes"], "sha256": f["sha256"], "dry_file_id": f["dry_file_id"]}  # fmt: skip
             write_whole(path, json.dumps(held, indent=1))
             continue
-        if got:
+        begun = home / BEGUN / f"{key}.json"
+        if got and not begun.exists():
             return "help_filing_cut_short"  # a new file cut short: never searched for by name, a person looks
         held[key] = {"in_flight": True, "name": f["name"], "sha256": f["sha256"], "bytes": f["bytes"]}
         write_whole(path, json.dumps(held, indent=1))
@@ -224,12 +232,14 @@ def file_all(
         else:
             folder = folders.get(str(f.get("folder_name")), first_folder)
             args = {"matter_id": m["matter_id"], "folder_id": folder, "folder_name": folder_name_of(f)}
-            sent = seat("file", {**args, "name": f["name"], "path": kept})
+            sent = seat("file", {**args, "name": f["name"], "path": kept, "begun": str(begun)})
         if not sent.get("ok") and sent.get("error") in (*NOTHING_SENT, "delivered_file_changed"):
             # Nothing reached the matter (a firm's change since the dry run read the file stops it unsent).
             del held[key]
             write_whole(path, json.dumps(held, indent=1))
             return f"file_{sent.get('error')}"
+        if sent.get("error") == UPLOAD_PENDING:
+            return UPLOAD_WAIT  # a PUT of ours may yet read back: nothing ended, this same filing next tick
         if not sent.get("ok") or sent.get("sha256") != f["sha256"]:
             return "help_filing_unproven"  # it may be on the matter and was not read back as sent: a person looks
         held[key] = {k: sent.get(k) for k in ("folder_id", "file_id", "name", "bytes", "sha256")}

@@ -32,9 +32,7 @@ Prints one line, ``WORKRUNNER_END <id> <code>``, with the codes the tick already
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
-import re
 import sys
 import time
 from collections.abc import Callable
@@ -90,7 +88,10 @@ FINAL_ENDINGS = ("help_", "failed_", "cancelled_")
 #: The kind's own wall (kind.toml ``[limits] wall_s``): the runner stops taking steps this long before it.
 WALL_S = 3600
 DELIVER_MARGIN_S = 300
-DEFAULT_CAP_USD = 20.0
+#: The runaway stop on one request's lead session, everything in it (the Captain, 2026-12-15: "no one cares about
+#: spend limits. we need a working product first."). A kind's own cap below it is raised to it; above it (the
+#: chronology's) is kept.
+DEFAULT_CAP_USD = 200.0
 STARTED = time.monotonic()
 
 
@@ -99,8 +100,9 @@ def _seen(home: Path, code: str, tried: str) -> None:
     write_whole(home / "could_not.seen", json.dumps({"code": code, "tried": tried, "at": time.time()}))
 
 
-def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]:
-    """The run's inputs, once. ``{"folders", "ok", "delivered", "error"?}``."""
+def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, *, pull: bool = True) -> dict[str, Any]:
+    """The run's inputs, once. ``{"folders", "ok", "delivered", "error"?}``. ``pull=False`` (to_monitor): the matter
+    is not pulled; the lead lists and fetches what it needs (row_tools)."""
     folders = {
         "request": inputs / "request",
         "matter_files": inputs / "matter",
@@ -131,7 +133,7 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     # prepare writes its empty index (prepare_matter's no-matter path), so the work starts from the request.
     pulled = (
         seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
-        if row.get("matter_id")
+        if row.get("matter_id") and pull
         else {"ok": True}
     )
     klass = str(row.get("document_class") or "")
@@ -216,16 +218,29 @@ def refresh_delivered(seat: SeatCall, home: Path, matter_id: str) -> list[str]:
     return changed
 
 
+def refresh(seat: SeatCall, home: Path, row: dict[str, Any]) -> list[str]:
+    """The row read again as the seat gives it now: its delivered files (:func:`refresh_delivered`), its later
+    asks, and its conversation, so a row whose conversation the seat could not name at the claim joins that
+    conversation's lead once it can. The changed file ids."""
+    changed = refresh_delivered(seat, home, str(row.get("matter_id") or ""))
+    write_also(row, home / "inputs" / "request")
+    if row.get("conversation_id") and (home / CONVERSATION).is_file():
+        write_whole(home / CONVERSATION, conversation_key(row) + "\n")
+    return changed
+
+
 def _message(m: dict[str, Any]) -> str:
     head = f"From: {m.get('sender')}\nReceived: {m.get('received_at')}\nSubject: {m.get('subject')}"
     return f"{head}\n\n{str(m.get('text') or '').strip()}"
 
 
-def lay_out_request_again(seat: SeatCall, row: dict[str, Any], request_dir: Path) -> bool:
+def lay_out_request_again(
+    seat: SeatCall, row: dict[str, Any], request_dir: Path, got: dict[str, Any] | None = None
+) -> bool:
     """The request and its thread laid out again from the mailbox, up to the row's claim as it is now (the finish,
     after a reply went out in the thread meanwhile: handover_finish ``answered_since``). False, writing nothing,
-    when the mailbox cannot give them."""
-    got = seat("handover_mail", {"owed_id": str(row["id"])})
+    when the mailbox cannot give them. ``got``: the seat's ``handover_mail`` answer, when the caller read it."""
+    got = seat("handover_mail", {"owed_id": str(row["id"])}) if got is None else got
     if not (got.get("ok") and isinstance(got.get("request"), dict)):
         return False
     asked, threaded, _held = flow.REQUEST_FILES
@@ -394,13 +409,14 @@ def run_job(
 
 
 #: Every hand-over row (handover_route.py; a row under way before 2026-12-15 keeps the walled route): no model and
-#: no walled run here. Its inputs are laid out when the row names a matter, its kind's cap is written, and the
-#: claim ends ``to_monitor``: bin/ops-workrunner-run leaves its one task for the monitor agent (bin/ops-monitor).
+#: no walled run here. Its request is laid out, its runaway stop written, and the claim ends ``to_monitor``:
+#: bin/ops-workrunner-run leaves its one task for the conversation's lead (bin/ops-monitor).
 LANE_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
 
 
 def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
-    """The row's kind's own per-job cap (kind.toml ``[cost] cap_micros``), else :data:`DEFAULT_CAP_USD`."""
+    """The row's runaway stop: its kind's own cap (kind.toml ``[cost] cap_micros``) when above
+    :data:`DEFAULT_CAP_USD`, else that."""
     import tomllib
 
     from workrunner_adapters.seat_job import KIND_OF
@@ -411,104 +427,157 @@ def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
         return DEFAULT_CAP_USD
     try:
         cost = tomllib.loads((pack / "kinds" / kind / "kind.toml").read_text(encoding="utf-8")).get("cost") or {}
-        return int(cost["cap_micros"]) / 1_000_000
+        return max(int(cost["cap_micros"]) / 1_000_000, DEFAULT_CAP_USD)
     except (OSError, ValueError, KeyError, TypeError):
         return DEFAULT_CAP_USD
 
 
-#: The prepared matter the monitor's worker reads (workrunner_adapters/prepare_matter.py): never inputs/matter.
-PREPARED = "prepared"
-#: Written last by prepare: only a prepared/ holding it is given to the agent.
-READY = "READY"
-#: A continue's marker from prepare, as the claim keeps it (ops-finisher-claim: a-z0-9_.,- only): the pages and
-#: summaries done, so a sitting that moved on is never three of the same marker. ``prepare.held`` and
-#: ``prepare.unreachable.<what>`` are a wait with nothing paid (still_ours.py): the claim never counts them.
-_PREPARE_MARK = re.compile(r"^prepare\.([0-9]{1,9}\.[0-9]{1,9}|held|unreachable\.[a-z0-9_]{1,40})$")
-#: The endings a failed prepare may give that the tick already knows (bin/ops-workrunner-run's case).
-_ENDING = re.compile(r"^[a-z0-9_.:,-]{1,120}$")
-#: Written when the row names no matter: the task says nothing was prepared (design risk 9).
-NO_MATTER = "prepared.none"
+#: The row's conversation, as the lead for it is keyed (bin/ops-monitor): a safe name for the email conversation
+#: the row's request is in, or for the row itself when the seat has not bound one.
+CONVERSATION = "conversation"
+
+
+def conversation_key(row: dict[str, Any]) -> str:
+    import hashlib
+
+    said = str(row.get("conversation_id") or "") or f"row:{row.get('id')}"
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()[:20]
 
 
 def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
-    """A firm job request: its inputs laid out, its matter PREPARED once (prepare_matter.prepare: the text and
-    summaries the worker reads, at half price), and only then the monitor's task (``to_monitor``). A prepare not
-    done in this sitting ends ``continue:prepare.<pages>.<summaries>`` (offered again next tick, nothing
-    counted); a prepare that failed ends with its own code. A row with no matter still lays out its request and
-    thread and is prepared (an empty index and READY), so it never waits on a READY nothing would write."""
+    """A firm job request handed to the workspace's lead at once: its request, thread, firm rules, library and
+    delivered files laid out, nothing pulled and nothing prepared (the lead lists, fetches and reads what it needs,
+    row_tools), its runaway stop and conversation written. The claim ends ``to_monitor``: a part of the lay-out the
+    seat did not give is read by the lead itself (row_tools ``thread``)."""
     pack = Path(__file__).resolve().parent.parent / "packs" / "law_ca"
-    cap = kind_cap_usd(row, pack)
-    write_whole(home / "cap_usd", f"{cap:.2f}\n")
-    if row.get("matter_id"):
-        (home / NO_MATTER).unlink(missing_ok=True)
-    else:
-        write_whole(home / NO_MATTER, "the row names no matter: its request is laid out, no matter files\n")
-    laid = lay_out(seat, row, home / "inputs")  # the request, its thread, the matter, the firm's examples
-    if not laid.get("pulled"):
-        # The matter not pulled (a seat read that failed): read again next tick, held after three. A request whose
-        # words or examples did not come still goes on, as it always did: the worker reads the thread it has.
-        return "continue:prepare.inputs"
-    if (home / PREPARED / READY).exists():
-        return "to_monitor"
-    prepare_matter = importlib.import_module("workrunner_adapters.prepare_matter")
-    got = prepare_matter.prepare(home, home / "inputs" / "matter", seat, row, cap)
-    state = str(got.get("state") or "")
-    if state == "ready" and (home / PREPARED / READY).exists():
-        return "to_monitor"
-    if state == "continue":
-        marker = str(got.get("marker") or "")
-        return f"continue:{marker}" if _PREPARE_MARK.fullmatch(marker) else "continue:prepare.0.0"
-    code = str(got.get("code") or "")
-    if state == "failed" and _ENDING.fullmatch(code):
-        return code
-    return f"needs_smd:prepare_{state or 'no_outcome'}"  # ready with no READY, or an outcome it never gives
+    write_whole(home / "cap_usd", f"{kind_cap_usd(row, pack):.2f}\n")
+    write_whole(home / CONVERSATION, conversation_key(row) + "\n")
+    lay_out(seat, row, home / "inputs", pull=False)
+    return "to_monitor"
+
+
+#: A matter prepare read (prepare_matter.py, the half-price reading): a chronology's page debit is made from it.
+PREPARED = "prepared"
 
 
 def matter_records(home: Path) -> Path:
     """Where prepare keeps chron_records' lay-out of the row's matter (its manifest.json): outside the row's home,
-    so the worker's task names prepared/ only. prepare_matter's own ``records_dir`` when it gives one."""
-    try:
-        return Path(importlib.import_module("workrunner_adapters.prepare_matter").records_dir(home))
-    except (ImportError, AttributeError):
-        return home.parent / ".matter" / home.name / "records"
+    so the worker's task names prepared/ only (prepare_reads ``records_dir``)."""
+    from workrunner_adapters.prepare_reads import records_dir
+
+    return records_dir(home)
 
 
-def chronology_record(home: Path, row: dict[str, Any]) -> dict[str, Any] | str:
-    """The chronology's debit for a hand-over delivery, as the chronology recipe's delivery records it
-    (chron_delivery.matter_rows, unchanged): the covered set and the pages read of each covered matter file,
-    from the prepared matter (prepared/index.json, and the lay-out's manifest.json at :func:`matter_records`). ``{}`` for a row that is
-    not a chronology; ``{"chronology": {...}}`` for one; a code when it cannot be made, so nothing is staged.
+def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) -> dict[str, Any] | str:
+    """The chronology's debit for a hand-over delivery that files a chronology document: the covered set and the
+    pages read of each covered matter file, as the seat records it (handover_return). ``{}`` for a row that is not
+    a chronology, or a delivery that files nothing (an answer); ``{"chronology": {...}}`` for one; a code the lead
+    can act on when nothing was read.
 
-    A file is covered when no page of it is still unread (its ``no_text`` empty); its pages read are its
-    ``read``. The seat drops what an earlier delivery on the matter already covered (handover_return), so the
-    same pages are never paid twice."""
-    if str((row.get("envelope") or {}).get("lane") or "") != "medchron":
+    Built from what was really read, by either route: the pages ``row_tools read`` saved (``pages/<file id>/``),
+    and the pages prepare read (prepared/index.json ``read``, through the lay-out's manifest at
+    :func:`matter_records` when prepare made one, chron_delivery.matter_rows unchanged). A file is covered only when
+    every page of it was read, by either route or both together; the matter listing
+    (``row_tools list``, case-files/listing.json) names the rest as uncovered. The seat drops what an earlier delivery
+    on the matter already covered, so the same pages are never paid twice."""
+    if not filed or str((row.get("envelope") or {}).get("lane") or "") != "medchron":
         return {}
-    from workrunner_adapters.chron_delivery import matter_rows
-
-    prepared = home / PREPARED
     try:
-        index = json.loads((prepared / "index.json").read_text(encoding="utf-8"))
-        covered, read = set(), {}
-        for f in index.get("files") or []:
-            fid = str(f.get("file_id") or "")
-            if not fid:
-                continue
-            pages = {int(p) for p in f.get("read") or []}
-            if pages:
-                read[fid] = pages
-            if not f.get("no_text"):
-                covered.add(fid)
-        rows = matter_rows(matter_records(home), [], covered, read)
+        read, covered = _prepared_reads(home)
+        rows = _prepared_rows(home, covered, read)
     except (OSError, ValueError, TypeError, KeyError):
         return "chronology_unread"
+    debit = {str(r["file_id"]): set(r["pages"]) for r in rows["read"]}
+    done = set(rows["covered"])
+    for fid, pages in _tool_reads(home).items():
+        debit.setdefault(fid, set()).update(pages)
+        if _every_page(_page_count(home, fid), debit[fid]):
+            done.add(fid)
+    unread = [f for f in rows["covered_unread"] if f not in debit]
+    listed = _listed_ids(home) | set(rows["uncovered"]) | done
+    if not done:
+        return "chronology_no_file_read_whole"  # a chronology covers what was read cover to cover, nothing less
     record: dict[str, Any] = {
-        "covered": {"covered": rows["covered"], "uncovered": rows["uncovered"], "pulled": rows["pulled"]},
-        "read": rows["read"],
+        "covered": {"covered": sorted(done), "uncovered": sorted(listed - done), "pulled": len(listed)},
+        "read": [{"file_id": f, "pages": sorted(p)} for f, p in sorted(debit.items()) if p],
     }
-    if rows["covered_unread"]:
-        record["covered_unread"] = rows["covered_unread"]
+    if unread:
+        record["covered_unread"] = sorted(unread)
     return {"chronology": record}
+
+
+def _prepared_reads(home: Path) -> tuple[dict[str, set[int]], set[str]]:
+    """(pages prepare read by file id, the files it read every page of), from prepared/index.json."""
+    path = home / PREPARED / "index.json"
+    if not path.is_file():
+        return {}, set()
+    index = json.loads(path.read_text(encoding="utf-8"))
+    from workrunner_adapters import chron_records
+
+    manifest = matter_records(home) / chron_records.MANIFEST
+    laid = json.loads(manifest.read_text(encoding="utf-8")).get("files") or [] if manifest.is_file() else []
+    ids = {str(m.get("file")): str(m.get("file_id") or "") for m in laid}  # an index entry's id, by the lay-out
+    counts = {str(m.get("file")): m.get("page_count") for m in laid}
+    read: dict[str, set[int]] = {}
+    covered: set[str] = set()
+    for f in index.get("files") or []:
+        fid = str(f.get("file_id") or "") or ids.get(str(f.get("name")), "")
+        pages = {int(p) for p in f.get("read") or []}
+        if fid and pages:
+            read[fid] = pages
+            if _every_page(f.get("pages") or counts.get(str(f.get("name"))), pages):
+                covered.add(fid)
+    return read, covered
+
+
+def _prepared_rows(home: Path, covered: set[str], read: dict[str, set[int]]) -> dict[str, Any]:
+    """prepare's reads as chron_delivery.matter_rows groups them, when prepare laid the matter out; else as read."""
+    from workrunner_adapters import chron_records
+    from workrunner_adapters.chron_delivery import matter_rows
+
+    records = matter_records(home)
+    if (records / chron_records.MANIFEST).is_file():
+        return matter_rows(records, [], covered, read)
+    rows = [{"file_id": f, "pages": sorted(read[f])} for f in sorted(covered)]
+    return {"covered": sorted(covered), "read": rows, "covered_unread": [], "uncovered": sorted(set(read) - covered)}
+
+
+def _every_page(count: Any, read: set[int]) -> bool:
+    """Whether every page of a file of ``count`` pages was read: a file whose pages are not known is not."""
+    return isinstance(count, int) and count > 0 and set(range(1, count + 1)) <= read
+
+
+def _page_count(home: Path, fid: str) -> int | None:
+    """The pages of the file ``row_tools fetch`` laid out (``case-files/files/<file id> <name>``): an image file is
+    one page (chron_records ``IMAGES``); else None."""
+    from workrunner_adapters.chron_records import IMAGES
+    from workrunner_adapters.records_rehearsal import page_count
+    from workrunner_adapters.row_tools import CASE_FILES
+
+    found = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))
+    if found and found[0].suffix.lower() in IMAGES:
+        return 1
+    return page_count(found[0]) if found else None
+
+
+def _tool_reads(home: Path) -> dict[str, set[int]]:
+    """The pages ``row_tools read`` saved, by file id (``pages/<file id>/<n>.txt``)."""
+    out: dict[str, set[int]] = {}
+    for p in (home / "pages").glob("*/*.txt") if (home / "pages").is_dir() else []:
+        if p.stem.isdigit():
+            out.setdefault(p.parent.name, set()).add(int(p.stem))
+    return out
+
+
+def _listed_ids(home: Path) -> set[str]:
+    """Every file on the matter as ``row_tools list`` read it (case-files/listing.json); none before it was listed."""
+    from workrunner_adapters.row_tools import CASE_FILES
+
+    try:
+        listed = json.loads((home / CASE_FILES / "listing.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {str(f.get("id")) for f in listed if isinstance(f, dict) and f.get("id") and not f.get("deleted")}
 
 
 def could_not(seat: SeatCall, home: Path, owed_id: str, code: str, tried: str) -> str:
@@ -537,9 +606,7 @@ def refresh_main(argv: list[str]) -> int:
     if not got.get("ok"):
         print(f"REFRESHED {args.owed_id} row_{got.get('error') or 'unread'}")
         return 1
-    changed = refresh_delivered(seat, home, str(got["row"].get("matter_id") or ""))
-    write_also(got["row"], home / "inputs" / "request")
-    print(f"REFRESHED {args.owed_id} {len(changed)}")
+    print(f"REFRESHED {args.owed_id} {len(refresh(seat, home, got['row']))}")
     return 0
 
 

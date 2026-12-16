@@ -49,7 +49,9 @@ class BrokerSeat:
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.ops.append(op)
         if op.startswith("handover_") and op != "handover_deliver":
-            return self.broker.handle({"action": op, **args}, **ROOT)
+            got = self.broker.handle({"action": op, **args}, **ROOT)
+            # A seat released with the lead's own reply (#4722 adds this to every row read).
+            return {"supports": ["message"], **got} if op == "handover_row" else got
         return {"ok": True, "reply": "sent", "folder_id": "fo-1", "file_id": "fi-1", "bytes": 5, "sha256": SHA}
 
 
