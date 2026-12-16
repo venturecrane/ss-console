@@ -391,6 +391,11 @@ def act(c: Case, said: str) -> str:
             return f"resume:Your ALREADY ANSWERED for {c.id} names no message: end OUTCOME: ALREADY ANSWERED {c.id} <message id>, the id of the sent message that answers what this email asks (row_tools thread {c.id} lists each message's id)."  # fmt: skip
         q = py(c, "workrunner_adapters.lead_seat", "quiet", c.id, words[4]).removeprefix(f"QUIET {c.id} ")
         got = "done:closed:already_answered" if q == "ok" else f"code:{q}"
+    elif said.startswith("OUTCOME: NOTHING ASKED") and named == c.id:
+        q = py(c, "workrunner_adapters.lead_seat", "nothing-asked", c.id).removeprefix(f"QUIET {c.id} ")
+        if q != "ok":  # bin/ops-monitor's own words for a refusal
+            return f"resume:the seat did not close {c.id} as NOTHING ASKED ({q}): take the email as a request. Do not end it NOTHING ASKED again; do what it asks, or answer it, and end READY TO FILE {c.id}."  # fmt: skip
+        got = "done:closed:nothing_asked"
     elif said.startswith("OUTCOME:"):
         return f"resume:Your OUTCOME named {named}, which is not an open row of this conversation (open: {c.id}). End again."
     else:

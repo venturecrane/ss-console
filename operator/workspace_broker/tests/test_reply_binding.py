@@ -146,6 +146,9 @@ class FakeMailbox:
             if not self.present:
                 raise urllib.error.HTTPError(url, 404, "nf", {}, None)  # type: ignore[arg-type]
             return _Response(json.dumps(self.message))
+        for m in self.thread:  # another message of the mailbox, read by its id
+            if request.method == "GET" and f"/messages/{m['id']}?" in decoded:
+                return _Response(json.dumps(m))
         if request.method == "POST":
             if url.endswith("/sendMail") or url.endswith("/reply"):
                 self.bodies.append(json.loads(request.data or b"{}"))

@@ -344,7 +344,8 @@ def deliver(
 ) -> dict[str, Any]:
     """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer.
     ``message``: the workspace's own reply text (``handover_settle.reply_text``); the quiet ending
-    (``handover_settle.QUIET``) names the reply that answered (``answered_by``), checked in ``ops``'s mailbox.
+    (``handover_settle.QUIET``) names the reply that answered (``answered_by``), checked in ``ops``'s mailbox, as the
+    facts of the other one (``nothing_asked``) are.
 
     A chronology request's document delivery (the row's lane ``medchron``) also records the chronology's page
     debit and covered set (handover_chron ``debit``) in the same transaction; one without them is refused before
@@ -360,7 +361,7 @@ def deliver(
     finally:
         conn.close()
     chronology_lane = lane is not None and _envelope(lane["envelope_json"]).get("lane") == CHRONOLOGY_LANE
-    if chronology_lane and form not in ("answer", handover_settle.QUIET):
+    if chronology_lane and form not in ("answer", *handover_settle.QUIETS):
         _chron(handover_chron.pages, chronology)  # refused here, before any write, when missing or malformed
         from .medchron_ledger import MedchronLedger
 
@@ -392,7 +393,7 @@ def deliver(
         if debits:
             matter = _matter_id(db_path, _envelope(row["envelope_json"]))
             _chron(handover_chron.debit, conn, db_path, row, owed_id, now, chronology, matter)
-        if form != handover_settle.QUIET:  # a quiet ending answered only its own email: it covers no sibling
+        if form not in handover_settle.QUIETS:  # a quiet ending answered only its own email: it covers no sibling
             _cover(conn, owed_id, now)
         conn.commit()
     finally:

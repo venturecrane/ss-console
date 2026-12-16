@@ -7,6 +7,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from jobs import handover_seat
 
 OWED = "01JHANDOVER000000000000000"
@@ -226,10 +228,11 @@ def test_the_workspaces_message_is_passed_to_the_broker_and_an_old_callers_reque
     assert "message" not in calls[0]
 
 
-def test_the_quiet_ending_sends_no_reply(tmp_path) -> None:
-    """FALSIFIER: ask job_note_send after the quiet ending and the broker is asked to word a reply it has none for."""
+@pytest.mark.parametrize("form", ["already_answered", "nothing_asked"])
+def test_a_quiet_ending_sends_no_reply(tmp_path, form: str) -> None:
+    """FALSIFIER: ask job_note_send after a quiet ending and the broker is asked to word a reply it has none for."""
     path = tmp_path / "d.json"
-    path.write_text(json.dumps({"owed_id": OWED, "form": "already_answered"}))
+    path.write_text(json.dumps({"owed_id": OWED, "form": form}))
     request, calls = _broker({"handover_deliver": {"ok": True, "delivered": True}})
     out = handover_seat.run(["deliver", str(path)], request)
     assert out == {"ok": True, "delivered": True, "already": False, "reply": "none"}

@@ -18,6 +18,9 @@ through the seat, each in one place here:
   the message that answered (``answered_by``); the seat confirms only the fact, that the Operator's mailbox sent
   it in this row's conversation after the row's own request email and it is not a reply stamped could-not or
   looking-into (``answered_since.sent_in_thread``). Whether it answers is the workspace's judgment;
+* the other quiet ending (``nothing_asked``, the same verb): the email asked for nothing (a thank-you), so nothing
+  is filed or sent and nobody is paged. The workspace judges the words; the seat checks the facts
+  (nothing_asked.py) and the row's ``closed_why`` is ``handover_nothing_asked``;
 * the clock (:func:`claim`): the first claim moves the deadline once, to :data:`handover.REQUEST_DEADLINE` from
   then, so a long job is not ended at the unclaimed row's three hours. No later read, reclaim or retry moves it,
   and a row already past its deadline is never revived.
@@ -39,15 +42,17 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
-from . import answered_since, handover, handover_reply
+from . import answered_since, handover, handover_reply, nothing_asked
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .note_identifiers import _SSN_RE
 
 #: The quiet ending's form: the thread was already answered, so nothing is filed or sent.
 QUIET = "already_answered"
+#: Every form that files and sends nothing.
+QUIETS = (QUIET, nothing_asked.FORM)
 #: What this seat takes from the workspace beyond the fixed sentences (read from ``handover_row``'s answer).
-SUPPORTS = ("message", "handover_matter", QUIET, "sent", "direct_upload")
+SUPPORTS = ("message", "handover_matter", QUIET, "sent", "direct_upload", nothing_asked.FORM)
 #: Who set a row's matter, kept in its envelope beside the matter (``smd_owed.SET_BY``): the workspace's and the
 #: seat's inferred one may be replaced.
 WORKSPACE = "workspace"
@@ -55,12 +60,12 @@ VERBS: tuple[str, ...] = ("handover_matter",)
 
 
 def reply_text(form: str, proven: list[dict[str, Any]], answer: Any, message: Any) -> str:
-    """The reply's whole text before the sign-off, or "" for the quiet ending. Raises ``Refused``."""
+    """The reply's whole text before the sign-off, or "" for a quiet ending. Raises ``Refused``."""
     from .handover_return import Refused
 
-    if form == QUIET:
+    if form in QUIETS:
         if proven or message is not None:
-            raise Refused("unworded", "the quiet ending files and says nothing")
+            raise Refused("unworded", "a quiet ending files and says nothing")
         return ""
     if form != "answer" and not proven:
         raise Refused("nothing_filed", "a document delivery files at least one document")
@@ -81,18 +86,21 @@ def reply_text(form: str, proven: list[dict[str, Any]], answer: Any, message: An
 
 def closed_why(form: str) -> str:
     """The row's ``closed_why`` for a delivery in ``form``."""
-    return "handover_already_answered" if form == QUIET else "handover_delivered"
+    return f"handover_{form}" if form in QUIETS else "handover_delivered"
 
 
 def quiet_ok(conn: sqlite3.Connection, row: Any, form: str, ops: Any, answered_by: Any) -> None:
     """The quiet ending is accepted for the open ``row``, or ``Refused``: ``unworded`` without the answering
     message's id, ``not_answered`` when that message is not one the Operator's mailbox sent in the row's
     conversation after its request email, or is stamped could-not or looking-into; ``mailbox_unread`` when the
-    thread could not be read (nothing is closed). Any other form, or a row missing or closed, passes."""
+    thread could not be read (nothing is closed). ``nothing_asked``: its own facts and codes (nothing_asked.py). Any
+    other form, or a row missing or closed, passes."""
     from .handover_return import Refused
 
-    if form != QUIET or row is None or row["closed_at"] is not None:
+    if form not in QUIETS or row is None or row["closed_at"] is not None:
         return
+    if form == nothing_asked.FORM:
+        return _nothing_asked_ok(row, ops)
     if not (isinstance(answered_by, str) and answered_by.strip()):
         raise Refused("unworded", "the quiet ending names the message that answered (answered_by)")
     if ops is None:
@@ -103,6 +111,19 @@ def quiet_ok(conn: sqlite3.Connection, row: Any, form: str, ops: Any, answered_b
         raise Refused("mailbox_unread", "the request's thread could not be read") from exc
     if not sent:
         raise Refused("not_answered", "that message is not the Operator's reply in this thread after the request")
+
+
+def _nothing_asked_ok(row: Any, ops: Any) -> None:
+    from .handover_return import Refused
+
+    if ops is None:
+        raise Refused("no_mailbox", "no mailbox to read the email from")
+    try:
+        why = nothing_asked.refusal(row, ops)
+    except Exception as exc:  # could not look is never "nothing asked": refused, nothing closed
+        raise Refused("mailbox_unread", "the email or its thread could not be read") from exc
+    if why:
+        raise Refused(why, "the email does not close as nothing asked")
 
 
 def claim(db_path: str, owed_id: str) -> None:
@@ -183,4 +204,4 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
     )
 
 
-__all__ = ["QUIET", "SUPPORTS", "VERBS", "claim", "quiet_ok", "reply_text", "set_matter", "verb"]
+__all__ = ["QUIET", "QUIETS", "SUPPORTS", "VERBS", "claim", "quiet_ok", "reply_text", "set_matter", "verb"]
