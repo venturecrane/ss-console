@@ -51,7 +51,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from shared import forward_signature, msgraph_client, msgraph_held
+from shared import forward_signature, msgraph_client, msgraph_held, release_hold
 from shared.customer_config import CustomerConfig, CustomerConfigError
 
 logger = logging.getLogger("hermes-smd-msgraph-poller")
@@ -416,6 +416,7 @@ class MsGraphPoller:
         default_poll_seconds: int = DEFAULT_POLL_SECONDS,
         max_item_failures: int = _MAX_POISON_FAILURES,
         audit_db_path_fn: Callable[[], str | None] = lambda: None,
+        release_hold_fn: Callable[[], bool] = release_hold.active,
     ) -> None:
         self._signing_secret = signing_secret
         self._yaml_path = yaml_path
@@ -423,6 +424,7 @@ class MsGraphPoller:
         self._client_factory = client_factory or msgraph_client.build_client_from_env
         self._forward_fn = forward_fn or _default_forward
         self._audit_db_path_fn = audit_db_path_fn
+        self._release_hold_fn = release_hold_fn
         # The POISON bound: mixed-cycle failures before an item dead-letters.
         self._max_item_failures = max(1, max_item_failures)
         self._default_poll_seconds = max(_MIN_POLL_SECONDS, default_poll_seconds)
@@ -526,7 +528,14 @@ class MsGraphPoller:
         cycle_received: list[str] = []
         failures: list[tuple[Any, str, Exception]] = []
         mailbox = (client.mailbox or "").strip().lower()
+        waiting = False
         for raw in raw_messages:
+            if self._release_hold_fn():
+                # The gateway is about to stop (shared.release_hold): the rest of
+                # the batch waits in the mailbox behind the held cursor, uncounted.
+                waiting = True
+                logger.info("msgraph poller: a release is stopping the gateway; mail waits")
+                break
             if cursor_reset and self._watermark_skip(raw, state):
                 watermark_skipped += 1
                 continue
@@ -554,6 +563,9 @@ class MsGraphPoller:
         # Failure accounting AFTER the loop, because the dead-letter decision needs
         # the cycle's outcome (_settle_failures).
         remaining = self._settle_failures(failures, state=state, forwarded=forwarded)
+        if waiting and not remaining:
+            state.persist(None)
+            return forwarded
 
         # Persist AFTER forwarding so a crash mid-batch re-forwards from the last
         # durable cursor (at-least-once; the seen ledger dedupes the replay).
