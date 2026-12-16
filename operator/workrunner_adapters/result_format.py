@@ -176,7 +176,9 @@ def _page_one(made: format_measure.Measure, theirs: format_measure.Measure, data
     pages = []
     for m, whole in ((made, data), (theirs, example)):
         pdf = _tried(lambda w=whole: pdf_of(w))
-        pages.append(_tried(lambda p=pdf, of=m: format_page_one.read(p, of)) if pdf else None)
+        pages.append(
+            _tried(lambda p=pdf, of=m: format_page_one.read(exhibit_check.page_one_words(p), of)) if pdf else None
+        )
     if None in pages:
         return [], [PAGE_ONE]
     return format_page_one.differences(*pages, named=any(d.startswith(MOVES) for d in lines)), []

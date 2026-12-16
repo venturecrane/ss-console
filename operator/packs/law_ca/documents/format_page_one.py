@@ -1,5 +1,5 @@
 """Where the words of a Word file fall on page 1 of its rendered pages: whether its body text starts there, and where
-its caption stands. Read by MuPDF from the PDF the caller rendered; None when this machine has none.
+its caption stands, from the words of that page the caller read off the render.
 
 A longer caption pushes the text down and is no difference. So body text off page 1 is named only where page 1 had
 room for it (or the file breaks the page before it), body text on page 1 only where the example kept it off a page
@@ -35,8 +35,8 @@ class PageOne:
     lines: int  # printed from the top of the page to the caption's end
 
 
-def read(pdf: bytes, m: Measure) -> PageOne | None:
-    words = _words_of(pdf)
+def read(page: list[Word], m: Measure) -> PageOne | None:
+    words = [(x, y, z, k) for x, y, z, said in page for k in _key(said)[:1]]
     if not words:
         return None
     head = format_caption.opening(m)
@@ -70,18 +70,6 @@ def differences(a: PageOne, b: PageOne, named: bool) -> list[str]:
 
 def _down(points: float) -> str:
     return f"{points / 72:.1f} inches down"
-
-
-def _words_of(pdf: bytes) -> list[Word]:
-    try:
-        import pymupdf  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
-
-        pymupdf.TOOLS.mupdf_display_errors(False)
-        with pymupdf.open(stream=pdf, filetype="pdf") as doc:
-            got = doc[0].get_text("words") if len(doc) else []
-    except Exception:  # noqa: BLE001 - no MuPDF here, or a file it does not open: not measured, and said so
-        return []
-    return [(w[0], w[1], w[3], k) for w in got for k in _key(str(w[4]))[:1]]
 
 
 def _key(text: str) -> list[str]:

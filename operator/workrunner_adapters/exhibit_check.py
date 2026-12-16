@@ -177,6 +177,19 @@ def _mupdf_texts(data: bytes) -> list[str] | None:
         return None
 
 
+def page_one_words(data: bytes) -> list[tuple[float, float, float, str]]:
+    """Each word of a PDF's first page with its left edge, top and bottom in points; [] where MuPDF is not installed
+    or does not open the file (pypdf gives no places)."""
+    try:
+        import pymupdf  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
+
+        pymupdf.TOOLS.mupdf_display_errors(False)
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            return [(w[0], w[1], w[3], str(w[4])) for w in doc[0].get_text("words")] if len(doc) else []
+    except Exception:  # noqa: BLE001 - ImportError, or a file MuPDF does not open: the caller says it was not measured
+        return []
+
+
 def _lines(layout: dict[str, Any]) -> str:
     """A page's text with each printed line on one line, as pypdf gives it: text set in the same direction and on the
     same baseline as the text before it, measured across that direction (a page turned 90 or 270 degrees too), joins
@@ -347,4 +360,4 @@ def _theirs(pages: list[str], read: list[str], people: list[dict[str, Any]]) -> 
 
 
 __all__ = ["BILLS", "CLIENTS", "EXHIBITS", "LISTING", "OTHER_KIND", "RECORDS", "SCOPE", "Texts", "bill", "check", "clients",
-           "foreign", "jobs_module", "load", "page_texts", "printed"]  # fmt: skip
+           "foreign", "jobs_module", "load", "page_one_words", "page_texts", "printed"]  # fmt: skip
