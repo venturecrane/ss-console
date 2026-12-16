@@ -402,17 +402,20 @@ class RealSeat(
         return out
 
     def op_rules(
-        self, kind: str, dest: str, requester: str | None = None, whose: dict[str, Any] | None = None
+        self,
+        kind: str,
+        dest: str,
+        requester: str | None = None,
+        whose: dict[str, Any] | None = None,
+        every: bool = False,
     ) -> dict[str, Any]:
         """The firm's wording and layout rules for this kind, the firm-wide ones and those of the job's attorney
         (``whose``, op_matter_attorney's, never whoever sent the request: a paralegal asking about an
         attorney's matter gets that attorney's rules). Without it, the requester's, the roster's by their
         email, as before the attorney was read. One numbered rules.txt (firm_rules.py). ``kind`` may be a library
-        slot's name: its kind's rules."""
+        slot's name: its kind's rules. ``every``: the lead's, the other kinds' after them (firm_rules ``for_lead``)."""
         kind, variant = firm_rules.kind_of(kind)
-        stores = {}
-        for name in ("wording", "layout"):
-            stores[name] = self._read_file(f"{SPECS}/classes/work_product/{name}.json") or b""
+        stores = {n: self._read_file(f"{SPECS}/classes/work_product/{n}.json") for n in ("wording", "layout")}
         if whose is not None:
             who = library_choice.Whose.of(whose).name
         else:
@@ -421,9 +424,12 @@ class RealSeat(
                 if requester
                 else None
             )
-        text, count = firm_rules.compose(
-            kind, stores["wording"], stores["layout"], who, firm_rules.reader_of(kind, variant)
-        )
+        reader = firm_rules.reader_of(kind, variant)
+        if every:
+            text, told = firm_rules.for_lead(kind, stores, who, reader)
+            Path(dest).write_text(text, encoding="utf-8")
+            return {"ok": True, **told}
+        text, count = firm_rules.compose(kind, stores["wording"] or b"", stores["layout"] or b"", who, reader)
         Path(dest).write_text(text, encoding="utf-8")
         return {"ok": True, "rules": count}
 

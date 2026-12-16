@@ -8,7 +8,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import library_choice
+from workrunner_adapters import firm_rules, library_choice
 from workrunner_adapters.library_lead import OTHERS, said
 from workrunner_adapters.seat_calls import SeatCall
 
@@ -97,8 +97,9 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
             print("THE LIBRARY COULD NOT BE READ: ask again")
             return "library_unread"
         held |= set(got.get("kinds") or [])
-        if seat("rules", {"kind": kind, "dest": str(rules), "whose": whose}).get("ok") and rules.is_file():
-            print(rules)
+        ruled = seat("rules", {"kind": kind, "dest": str(rules), "whose": whose, "every": True})
+        for line in [*([str(rules)] if ruled.get("ok") and rules.is_file() else []), *firm_rules.said(kind, ruled)]:
+            print(line)
         for f in laid:
             print(f)
         others = _docx(folder / OTHERS)

@@ -13,7 +13,7 @@ import pytest
 
 from establish_intake.library_accept import EXAMPLE_KINDS, EXAMPLE_SET_TYPES
 from workrunner_adapters import library_choice as lc
-from workrunner_adapters import result_format, row_tools
+from workrunner_adapters import firm_rules, result_format, row_tools
 from workrunner_adapters.seat_calls import RealSeat
 
 ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"
@@ -388,8 +388,12 @@ def test_the_rules_of_a_slot_are_the_ones_recorded_for_its_kind(tmp_path: Path, 
     row_tools.run("library", Seat("Lee Park", [_e(b"x", None, None)], kind=slot), home, ROW, [name])
     assert slot in asked  # the files are still looked up by the slot
     found = {p.read_text() for p in (home / "library").glob("*/rules.txt")}
-    assert found and all("The kind's own rule." in t and "The kind's layout." in t for t in found)
-    assert not any("Another kind's" in t or "Other layout" in t for t in found)
+    assert found
+    for text in found:
+        first, second = text.split(firm_rules.OTHER_KINDS)
+        assert "The kind's own rule." in first and "The kind's layout." in first
+        assert "Another kind's" not in first and "Other layout" not in first
+        assert "(recorded for other_invented) Another kind's rule." in second
 
 
 @pytest.mark.parametrize(
@@ -407,3 +411,25 @@ def test_a_rule_for_one_reader_reaches_only_the_variant_written_for_them(
 
     got = Seat("Lee Park", []).op_rules(slot, str(tmp_path / "rules.txt"), whose=LEE)
     assert got["rules"] == 1 and f"For the {reader}." in (tmp_path / "rules.txt").read_text()
+
+
+def test_a_kind_with_no_rules_and_a_rules_read_that_failed_are_each_said(tmp_path: Path, capsys) -> None:
+    out = _run(tmp_path, _Rules(None), capsys)[1]
+    assert "NO RULES recorded for memo; recorded: none" in out
+    out = _run(tmp_path, _Rules(b"{not json"), capsys)[1]
+    assert "THE RULES COULD NOT BE READ (wording and layout): ask again" in out
+    assert not [x for x in out if x.startswith("NO RULES")]
+
+
+class _Rules(_Firm):
+    """The live rules read over two stores that are both ``held``."""
+
+    def __init__(self, held: bytes | None) -> None:
+        super().__init__("Lee Park", [_e(b"memo", None, "lee park")], kind="memo")
+        self.stores = held
+
+    def _read_file(self, path: str) -> bytes | None:
+        return super()._read_file(path) if path.endswith("attorneys.json") else self.stores
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return self.op_rules(**args) if op == "rules" else super().__call__(op, args)

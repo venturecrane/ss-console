@@ -29,6 +29,7 @@ from typing import Any, NamedTuple
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import format_check, format_measure, format_strict, format_tie, reference
 from packs.law_ca.documents.format_named import compared
+from packs.law_ca.documents.revise import formatting
 from workrunner_adapters import exhibit_check
 
 FORMAT_DIFFERS = "format_differs"
@@ -39,6 +40,11 @@ NO_EXAMPLE_SAY = (
     "Its format was compared with no finished example: none of this kind was laid out, or none could be read. Run "
     "row_tools library "
     "with the kind's name, or compare it yourself with the closest document the business has."
+)
+CAPTION_UNCHECKED = "caption_not_checked"
+CAPTION_SAY = (
+    "Caption not checked: compare it yourself with the signer's filed example. The space around the court's name and "
+    "where the caption's lines end are not measured."
 )
 DIFFERS_SAY = (
     "Fix each of these, or say why it stands. They are measured against one finished example of the kind this job "
@@ -157,6 +163,8 @@ def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | 
                 notes += [{"code": NO_EXAMPLE, "file": name, "say": NO_EXAMPLE_SAY}] if _is_word(data) else []
             elif got[1]:
                 finding["reference"], lines, says = got[0], got[1], [DIFFERS_SAY]
+            if _has_caption(data):
+                notes.append({"code": CAPTION_UNCHECKED, "file": name, "say": CAPTION_SAY})
         lost = _tried(lambda d=data, b=base: off_the_pages(d, b, pages_of or render))
         if lost is None:
             notes.append({"code": RENDER_UNCHECKED, "file": name, "say": UNCHECKED_SAY})
@@ -174,6 +182,11 @@ def _tried(work: Callable[[], Any]) -> Any:
     except Exception as exc:  # noqa: BLE001 - its kind only is said: its words may be a client's
         print(f"result_format: {type(exc).__name__}", file=sys.stderr)
         return None
+
+
+def _has_caption(data: bytes) -> bool:
+    """Whether the Word file has a court's caption (a court's line or a case number, revise/formatting.py)."""
+    return _is_word(data) and bool((_tried(lambda: formatting.caption_evidence(data)) or (False,))[0])
 
 
 def _is_word(data: bytes) -> bool:
