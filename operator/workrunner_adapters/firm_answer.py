@@ -259,7 +259,9 @@ def from_thread(
     reply = take(thread)
     if reply is None:
         return waiting(code, shape)
-    if reply.files_unread:  # read again on the next offer, until the question's own deadline (seat_job ``picked_up``)
+    if reply.files_unread and shape == "attachment_or_text":
+        # The papers may be attached: read again on the next offer, until the question's own deadline (seat_job.py
+        # ``picked_up``). Any other question is answered by the reply's words alone, so it does not wait on them.
         return waiting(code, shape)
     judged = judge(seat, spec, reply, job, home / "inputs")
     said = {"message": reply.graph_message_id, "used": judged.value is not None, "at": time.time()}
