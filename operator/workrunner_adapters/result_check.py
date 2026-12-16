@@ -52,7 +52,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import io
 import json
 import re
 import time
@@ -314,18 +313,13 @@ def word(name: str) -> bool:
     return name.lower().endswith(".docx")
 
 
-def _plain(f: File) -> str:
-    """A file's words: a Word file's paragraphs, a PDF's text layer, any other file's bytes as text."""
+def _plain(f: File, texts: exhibit_check.Texts) -> str:
+    """A file's words: a Word file's paragraphs, a PDF's text layer (read once in the run), any other file's bytes."""
     if word(f.name):
         return rs.text_of(f.data)
     if not f.name.lower().endswith(".pdf"):
         return f.data.decode("utf-8", "replace")
-    try:
-        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
-
-        return "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(f.data)).pages)
-    except Exception:  # noqa: BLE001 - a PDF code cannot read has no words to look in
-        return ""
+    return "\n".join(texts.of(f.data) or [])  # a PDF code cannot read has no words to look in
 
 
 def _word_findings(name: str, data: bytes) -> list[dict[str, Any]]:
@@ -471,14 +465,15 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     saved = Saved(home, prep)
     found, good, notes = _cited(result, saved)
     # Every PDF and Word file filed: no labelled page of another person.
-    more, noted = exhibit_check.check(home, files, result, saved)
+    texts = exhibit_check.Texts()  # each filed PDF's pages read once in this run, by every rule that reads them
+    more, noted = exhibit_check.check(home, files, result, saved, texts)
     findings, notes = findings + more, notes + noted
     findings += found + message_findings(str(result.get(MESSAGE) or ""), [f.name for f in files])
     more, files = _file_checks(files, row, pack, home)
     findings += more
     # A full number in a Word file is refused; in a PDF, sheet or text the lead filed as it is (a record may carry
     # one the firm keeps), it is noted for the lead to judge.
-    hits = [f for f in files if _SSN.search(_plain(f))]
+    hits = [f for f in files if _SSN.search(_plain(f, texts))]
     findings += [{"code": "ssn_in_file", "file": f.name} for f in hits if word(f.name)]
     notes += [{"code": "ssn_in_file", "file": f.name} for f in hits if not word(f.name)]
     if prep is not None:
