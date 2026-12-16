@@ -501,6 +501,8 @@ describe('ops-finisher-tick', () => {
     /** `fly machine list` fails ("fail"), prints no JSON ("garbage") or an empty list ("empty"). */
     list?: 'fail' | 'garbage' | 'empty' | 'moved'
     args?: string[]
+    /** A fly call holding this text never returns, and ignores being asked to stop. */
+    hangs?: string
   }
   function setup(opts: TickOpts) {
     const home = tmp('fin-tick-')
@@ -539,7 +541,13 @@ exit 99
       join(home, 'fakebin', 'fly'),
       `#!/bin/bash
 echo "$*" >> "$HOME/fly.log"
-${tokenGate}case "$1 $2" in
+${tokenGate}hang() { [[ "$cmd" == *finisher-awake ]] || trap '' TERM; echo $$ >> "$HOME/bg-pids"; while :; do sleep 1; done; }
+cmd="\${@: -1}"
+hangs=${JSON.stringify(opts.hangs ?? '')}
+# A hung claim has still run on the workspace: only its answer is lost.
+claimed() { if [ -n "$hangs" ] && [[ "$cmd" == *"$hangs"* ]]; then "$@" >/dev/null; hang; fi; "$@"; }
+[ -n "$hangs" ] && [[ "$*" == *"$hangs"* && "$*" != *"ops-finisher-claim start"* ]] && hang
+case "$1 $2" in
   "machine list") ${listBody} ;;
   "machine start") touch "$HOME/started"
     # A command that outlives the tick, as fly's background agent does.
@@ -550,7 +558,8 @@ ${tokenGate}case "$1 $2" in
       *"ops-finisher-claim start"*)
         # With ~/workspace, the workspace's real claim answers (its own home, nothing launched).
         if [ -d "$HOME/workspace" ]; then
-          HOME="$HOME/workspace" OPS_FINISHER_LAUNCH=true OPS_FINISHER_FREE_MB=99999 bash "${CLAIM}" \${cmd#/opt/ops/bin/ops-finisher-claim }
+          ws_claim() { HOME="$HOME/workspace" OPS_FINISHER_LAUNCH="$HOME/launch" OPS_FINISHER_FREE_MB=99999 bash "${CLAIM}" "$@"; }
+          claimed ws_claim \${cmd#/opt/ops/bin/ops-finisher-claim }
         else echo "STARTED \${cmd##*start }"; fi ;;
       *"ops-finisher-claim report"*) cat "$HOME/report.txt" ;;
       *"ops-finisher-claim ack"*) echo "$cmd" >> "$HOME/acked" ;;
@@ -558,7 +567,11 @@ ${tokenGate}case "$1 $2" in
 esac
 `
     )
-    for (const f of ['bin/ss-env', 'fakebin/fly']) chmodSync(join(home, f), 0o755)
+    writeFileSync(
+      join(home, 'launch'),
+      `#!/bin/bash\necho "$*" >> "\${HOME%/workspace}/launched"\n`
+    )
+    for (const f of ['bin/ss-env', 'fakebin/fly', 'launch']) chmodSync(join(home, f), 0o755)
     // ops-triage --mail sends through ss-env; the tick finds it beside itself.
     for (const s of ['ops-finisher-tick', 'ops-checkout-lib.sh', 'ops-triage'])
       symlinkSync(join(BIN, s), join(home, 'opsbin', s))
@@ -579,6 +592,7 @@ esac
       // Not the repo the test runs in: the tick brings OPS_REPO's checkout to origin's main.
       OPS_REPO: join(home, 'repo'),
       OPS_FINISHER_SLEEP: '0',
+      ...(opts.hangs ? { OPS_FLY_SECONDS: '1', OPS_FLY_PROBE_SECONDS: '1' } : {}),
     })
     const read = (f: string) =>
       existsSync(join(home, f)) ? readFileSync(join(home, f), 'utf8') : ''
@@ -607,7 +621,7 @@ esac
     expect(t.log).toContain(`acme-law ${JOB_A} memo (workrunner_queued): STARTED`)
   })
 
-  it('while an earlier tick holds the lock it runs nothing and logs who holds it, stuck past 3 hours', async () => {
+  it('while an earlier tick holds the lock it runs nothing and logs who holds it, stuck past its bound', async () => {
     const t = setup({
       cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
       report: '',
@@ -632,11 +646,66 @@ esac
     })
     expect(t.read('logs/finisher-tick.log')).toMatch(
       new RegExp(
-        `previous tick still running: lock held by pid ${holder.pid} since \\S+ \\(240 minutes\\), past the 180-minute bound`
+        `previous tick still running: lock held by pid ${holder.pid} since \\S+ \\(240 minutes\\), past the 45-minute bound`
       )
     )
     expect(t.read('fly.log')).toBe('') // nothing woken
   })
+
+  // MUTATION: call fly without bin/ops-bounded and each of these never ends.
+  it.each([
+    ['orphans', 'ops-finisher-claim orphans'],
+    ['report', 'ops-finisher-claim report'],
+    ['the Machine list', 'machine list'],
+    ['the wake probe', 'echo finisher-awake'],
+  ])(
+    'a fly call that never returns (%s) is stopped, and the tick ends with its lock free',
+    (_name, hangs) => {
+      const t = run({
+        cands: `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n`,
+        report: '',
+        started: true,
+        hangs,
+      })
+      expect(t.read('fly.log')).toContain(hangs)
+      for (const pid of t.read('bg-pids').trim().split('\n'))
+        expect(() => process.kill(Number(pid), 0)).toThrow() // nothing left behind, though it ignored TERM
+      const stuck = spawnSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick'), '--stuck'], {
+        env: t.env,
+        encoding: 'utf8',
+      })
+      expect([stuck.status, stuck.stdout]).toEqual([1, ''])
+      expect(t.log).not.toContain('still running')
+    },
+    120_000
+  )
+
+  it('a start whose answer never comes is not started again: the next tick finds the claim BUSY', () => {
+    const cands =
+      `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n` +
+      `CAND\tacme-law\tops-acme-law\t${JOB_B}\tmemo\tworkrunner_queued\n`
+    const t = setup({ cands, report: '', started: true, hangs: 'ops-finisher-claim start' })
+    mkdirSync(join(t.home, 'workspace'))
+    const tick = () =>
+      execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
+        env: t.env,
+        stdio: 'pipe',
+      })
+    tick()
+    expect(t.read('launched').trim().split('\n')).toHaveLength(1) // claimed, though nothing was heard
+    expect(t.read('logs/finisher-tick.log')).toContain(
+      'acme-law: no answer in 1s; not asked again until the next tick'
+    )
+    expect(t.read('fly.log')).not.toContain(`start ${JOB_B}`) // down for the rest of this tick
+    // The workspace answers again.
+    const fly = join(t.home, 'fakebin', 'fly')
+    writeFileSync(fly, readFileSync(fly, 'utf8').replace(/^hangs=.*$/m, 'hangs='))
+    tick()
+    expect(t.read('logs/finisher-tick.log')).toContain(`${JOB_A} memo (workrunner_queued): BUSY`)
+    const launched = t.read('launched').trim().split('\n')
+    expect(launched.filter((l) => l.includes(JOB_A))).toHaveLength(1)
+    expect(launched.filter((l) => l.includes(JOB_B))).toHaveLength(1)
+  }, 120_000)
 
   it('a command the tick started that outlives it does not hold the lock', () => {
     // MUTATION: let the tick's commands inherit the lock (fd 9 of the shell, before 2026-12-09) and
