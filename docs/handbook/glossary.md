@@ -87,7 +87,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **SEV1, SEV2, SEV3.** The three severity levels of an incident. SEV1: the Operator is down or acted outside what the client authorized; work starts at once and the client hears within 24 hours. SEV2: degraded, worked the same business day. SEV3: a question or small request, answered the next business day (ADR 0064; [Incident Response](/admin/playbook/incident-response)).
 
-**NO REPLY.** The alarm kind of **request card** (defined below): a person at the client asked the Operator something and had no answer after 30 minutes.
+**NO REPLY.** The alarm kind of **request card** (defined below): a person at the client asked the Operator something and had no answer: a minute or two after the Operator's turn on it ended, or 30 minutes at the latest.
 
 **SHORTFALL.** The older name of the team@ email about a **shortfall** (below). Since 2026-11-02 it reads `[SMD Ops] <seat>: a reply did not go out` or `a limit stopped the work`, and other shortfalls go to the triage agent without an email.
 

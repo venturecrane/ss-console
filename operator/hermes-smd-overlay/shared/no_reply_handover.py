@@ -16,23 +16,37 @@ from __future__ import annotations
 import logging
 import sqlite3
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
 
-def due(req: dict, now: datetime) -> bool:
+#: A turn that has ended is given this long for what it already set going (a
+#: reply still on its way through the broker, a job's first row) to be recorded.
+TURN_SETTLES = timedelta(seconds=60)
+
+
+def due(req: dict, now: datetime, replies: list[dict] | None = None) -> bool:
     """Whether a listed request is this check's if nothing has answered it: at
     once when its turn died with the gateway (``turn_lost_at``,
-    ``shared.lost_turns``: nothing will answer it), else
-    :data:`shared.request_cards.NO_REPLY_AFTER` after it was listed. The mail
-    poller asks the same question before it forwards a listed email, so an email
-    has one owner (``shared.msgraph_held.dealt_with``)."""
+    ``shared.lost_turns``: nothing will answer it), :data:`TURN_SETTLES` after
+    its turn ended, else :data:`shared.request_cards.NO_REPLY_AFTER` after it was
+    listed. ``replies`` are the ledger's reply rows
+    (``shared.request_answers.reply_rows``): when the turn's reply is queued for
+    automatic release its end says nothing, and the half hour stands. The mail poller asks the same
+    question before it forwards a listed email, so an email has one owner
+    (``shared.msgraph_held.dealt_with``)."""
+    from shared import request_answers
     from shared.request_cards import NO_REPLY_AFTER  # it imports this module
 
-    listed = datetime.fromtimestamp(float(req["received_at"]), tz=timezone.utc)
-    return bool(req.get("turn_lost_at")) or now - listed >= NO_REPLY_AFTER
+    if req.get("turn_lost_at"):
+        return True
+    waits = [(req["received_at"], NO_REPLY_AFTER)]
+    vid = str(req.get("vendor_message_id") or "")
+    if req.get("turn_ended_at") and not request_answers.queued_for_release(replies or [], vid):
+        waits.append((req["turn_ended_at"], TURN_SETTLES))
+    return any(now - datetime.fromtimestamp(float(t), tz=timezone.utc) >= w for t, w in waits)
 
 
 def card(vid: str, base: dict, received: datetime, now: datetime, *, held: bool) -> dict:
@@ -134,4 +148,4 @@ def _thread_matters(path: str | None, requests: list[dict], due: set[str]) -> di
         return {}
 
 
-__all__ = ["card", "due", "offer"]
+__all__ = ["TURN_SETTLES", "card", "due", "offer"]
