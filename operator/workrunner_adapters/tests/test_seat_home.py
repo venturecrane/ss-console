@@ -34,13 +34,12 @@ def test_a_matter_file_that_could_not_be_fetched_is_listed_for_the_drafter_and_c
     rows = [
         {"id": "1", "name": "Intake", "ext": ".pdf", "ok": True, "path": str(cache / "1.pdf")},
         {"id": "2", "name": "Scan of records", "ext": ".pdf", "ok": False, "error": "HTTP 403", "http_status": 403},
-        {"id": "3", "name": "Copy", "ext": ".pdf", "ok": True, "duplicate_of": "1", "path": str(cache / "1.pdf")},
+        {"id": "3", "name": "Copy", "ext": ".pdf", "ok": True, "duplicate_of": "1"},
     ]
     got, dest = _pulled(tmp_path, rows, monkeypatch)
-    assert got == {"ok": True, "files": 2, "not_read": [{"name": "Scan of records.pdf", "why": "refused"}]}
-    assert (
-        sorted(p.name for p in dest.iterdir()) == ["1 Intake.pdf", "3 Copy.pdf"] and not (cache / "1.pdf").exists()
-    )  # moved
+    not_read = [{"name": "Scan of records.pdf", "why": "refused"}]
+    assert got == {"ok": True, "files": 1, "not_read": not_read, "copies": 1}
+    assert [p.name for p in dest.iterdir()] == ["1 Intake.pdf"] and not (cache / "1.pdf").exists()  # moved
 
     seat_home.note_not_read(dest, tmp_path, got["not_read"])
     listed = (dest / seat_home.NOT_READ).read_text()

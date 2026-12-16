@@ -94,7 +94,7 @@ from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
 from workrunner_adapters.seat_order import ORDER_READS, OrderOps
 from workrunner_adapters.seat_matter_record import MATTER_RECORD_READS, MatterRecordOps
 from workrunner_adapters.seat_litigation import LITIGATION_READS, LitigationOps
-from workrunner_adapters.seat_pull import PullOps, with_paths
+from workrunner_adapters.seat_pull import PullOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
 from workrunner_adapters.seat_take import TAKE_VERBS
@@ -440,31 +440,29 @@ class RealSeat(
 
             pull_cache.prune(Path(cache), listed)
             pull_cache.record(Path(cache), listed)
-            return with_paths(pull.fetch_all(seat, matter_id, targets, Path(cache), lambda _line: None))
-        return with_paths(pull.fetch_all(seat, matter_id, targets, Path(dest).parent / ".pull", lambda _line: None))
+            return pull.fetch_all(seat, matter_id, targets, Path(cache), lambda _line: None)
+        return pull.fetch_all(seat, matter_id, targets, Path(dest).parent / ".pull", lambda _line: None)
 
     def op_pull_matter(self, matter_id: str, dest: str, cache: str | None = None) -> dict[str, Any]:
         """The matter's files in ``dest``, one copy: each download MOVED from the download folder, which is
-        removed after and before (a killed attempt's cache names files already moved). A file whose bytes another
-        file of the matter holds is laid out too, under its own id and name, as a link to the first. Each exact name laid
+        removed after and before (a killed attempt's cache names files already moved). Each exact name laid
         out is recorded beside ``dest`` (``file_marks.write_layout``). A file not fetched
-        is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``."""
+        is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``. ``copies``: how
+        many files were left out because another file laid out holds the same bytes."""
         if not cache:  # a cache handed in is kept, and resumed (pull_cache.py)
             shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
         rows = self._pull(matter_id, dest, cache)
         folder = Path(dest)
         for old in folder.iterdir():  # a pull run again lays out afresh, never beside an earlier one
             shutil.rmtree(old) if old.is_dir() else old.unlink()
-        not_read, written = [], []
-        first: dict[str, Path] = {}  # where each download was laid out: a byte duplicate's row names the same one
+        laid, not_read, written = 0, [], []
         for row in rows:
             if row.get("ok") and row.get("path"):
                 target = fit_name(folder, file_marks.laid_name(str(row["id"]), shown_name(row)))
-                src = str(row["path"])
-                _lay(str(first.get(src, src)), target, keep=bool(cache) or src in first)
-                first.setdefault(src, target)
+                _lay(row["path"], target, keep=bool(cache))
                 written.append((str(row["id"]), target.name))
-            else:
+                laid += 1
+            elif not row.get("ok"):
                 not_read.append({"name": shown_name(row), "why": why_not_read(row)})
         if not cache:
             shutil.rmtree(folder.parent / ".pull", ignore_errors=True)
@@ -472,8 +470,8 @@ class RealSeat(
         # in a document the job makes (records_contract.file_marks.read_layout).
         file_marks.write_layout(folder, written)
         if any(f["why"] == "no_space" for f in not_read):
-            return {"ok": False, "error": "no_space", "files": len(written)}
-        return {"ok": True, "files": len(written), "not_read": not_read}
+            return {"ok": False, "error": "no_space", "files": laid}
+        return {"ok": True, "files": laid, "not_read": not_read, "copies": len(rows) - laid - len(not_read)}
 
     def op_read_sha(self, matter_id: str, file_id: str) -> dict[str, Any]:
         """One file's current bytes' sha256, folder and name, by id. Read only."""

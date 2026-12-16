@@ -77,19 +77,6 @@ def test_a_word_files_text_is_read_by_the_jobs_runners_one_word_reader(tmp_path:
     assert (tmp_path / "records" / letter["text"]).read_text() == "Intake letter from the client."
 
 
-def test_a_word_files_byte_copy_is_listed_as_a_duplicate_and_never_read_twice(tmp_path: Path) -> None:
-    docx = pytest.importorskip("docx", reason="the Word reader's library is the jobs venv's")
-    folder = _word_matter(tmp_path)
-    doc = docx.Document()
-    doc.add_paragraph("Intake letter from the client.")
-    doc.save(str(folder / "w1 Intake Letter.docx"))
-    (folder / "w2 Letter again.docx").write_bytes((folder / "w1 Intake Letter.docx").read_bytes())
-    chron_records.lay_out(folder, tmp_path / "records", FakeTools())
-    manifest = _manifest(tmp_path)
-    assert [d["file_id"] for d in manifest["documents"]] == ["w1"]
-    assert manifest["duplicates"] == [{"file": "Letter again.docx", "file_id": "w2", "duplicate_of": "w1"}]
-
-
 def test_without_the_word_reader_a_word_file_is_listed_unread_never_an_empty_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

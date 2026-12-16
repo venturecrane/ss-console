@@ -25,6 +25,7 @@ pytest.importorskip("jobs.seat")
 from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, this venv's
 
 from workrunner_adapters import row_tools, seat_calls, seat_pull
+from workrunner_adapters.seat_errors import unreachable
 
 REPO = Path(__file__).resolve().parents[3]
 MATTER = "m-0002-invented"
@@ -150,31 +151,37 @@ def test_a_chain_of_three_links_comes_from_the_first_copy_and_a_loop_is_no_file(
 
 class Listed(Firm):
     def list_files(self, _matter: str) -> list[dict[str, Any]]:
-        return [{"id": f, "name": self.names.get(f, "Bill"), "ext": ".pdf", "size": len(d), "folderId": "", "deleted": False}
+        return [{"id": f, "name": self.names.get(f, f"Bill {f}"), "ext": ".pdf", "size": len(d), "folderId": "", "deleted": False}
                 for f, d in self.files.items()]  # fmt: skip
 
 
 @pytest.mark.parametrize("cached", [False, True])
-def test_a_whole_matter_pull_lays_out_every_byte_duplicate_and_names_any_file_it_does_not(
+def test_a_whole_matter_pull_lays_out_identical_files_once_the_first_listed_and_counts_the_rest(
     made: Any, tmp_path: Path, cached: bool
 ) -> None:
-    """FALSIFIER: skip a row with no path of its own and identical files are dropped with nothing said."""
-    firm = Listed({"a": b"same", "b": b"other", "c": b"same", "d": b"same", "e": b"shut"}, {"c": "Bill again"})
+    """FALSIFIER: lay a copy out too and a chronology update, which knows the delivered file by its id, reads the copy
+    with the smaller id as a new record; say nothing and a copy is dropped in silence."""
+    firm = Listed({"z": b"same", "b": b"other", "a": b"same", "m": b"same", "e": b"shut"}, {"a": "Copy", "m": "Copy"})
     firm.no_download["e"] = "HTTP 403"
     seat, dest = made(firm)
     more = {"cache": str(tmp_path / "cache")} if cached else {}
     (tmp_path / "cache").mkdir()
     for _run in range(2):
         got = seat("pull_matter", {"matter_id": MATTER, "dest": str(dest), **more})
-        assert got == {"ok": True, "files": 4, "not_read": [{"name": "Bill.pdf", "why": "refused"}]}
-        laid = {p.name: p.read_bytes() for p in dest.iterdir()}
-        assert laid == {
-            "a Bill.pdf": b"same",
-            "b Bill.pdf": b"other",
-            "c Bill again.pdf": b"same",
-            "d Bill.pdf": b"same",
-        }
-    assert len({(dest / n).stat().st_ino for n in ("a Bill.pdf", "c Bill again.pdf", "d Bill.pdf")}) == 1  # one on disk
+        assert got == {"ok": True, "files": 2, "not_read": [{"name": "Bill e.pdf", "why": "refused"}], "copies": 2}
+        assert {p.name: p.read_bytes() for p in dest.iterdir()} == {"z Bill z.pdf": b"same", "b Bill b.pdf": b"other"}
+
+
+def test_the_downloader_names_a_copys_original_in_one_link_so_resolve_reads_as_before(tmp_path: Path) -> None:
+    """The longer chain ``resolve`` now follows is never the downloader's own: every copy it records names a row with
+    a path, so no lane that resolves its rows reads a file differently."""
+    firm = Listed({f"f{n}": b"%d" % (n % 3) for n in range(40)})
+    for asked in (list(firm.files)[:5], list(firm.files)):  # resumed, too: the second pull goes on from the first
+        listed = [f for f in firm.list_files(MATTER) if f["id"] in asked]
+        got = pull.fetch_all(firm, MATTER, [pull.target(f) for f in listed], tmp_path, lambda _line: None)
+    rows = {r["id"]: r for r in got}
+    copies = [r for r in got if r.get("duplicate_of")]
+    assert len(copies) == 37 and all(rows[r["duplicate_of"]].get("path") for r in copies)
 
 
 # -- one file that does not come --------------------------------------------------------------------------
@@ -193,9 +200,7 @@ def test_every_file_that_came_is_returned_and_each_that_did_not_is_named_with_wh
     assert not any("../a" in i or "a,del" in i for call in firm.calls for i in call)  # never put in a request
 
 
-def test_details_a_rate_limit_held_back_are_read_again_and_a_caller_needing_all_is_told_to_come_back(
-    made: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_details_a_rate_limit_held_back_are_read_again(made: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     firm = Firm({"a": b"one", "busy": b"two"})
     firm.refuse = {"busy": [429, 429]}
     seat, dest = made(firm)
@@ -208,10 +213,28 @@ def test_details_a_rate_limit_held_back_are_read_again_and_a_caller_needing_all_
 
     monkeypatch.setattr(firm, "request", once)
     assert _ask(seat, dest, ["a", "busy"])["ok"] and firm.calls == [["a", "busy"], ["busy"]]
-    firm.refuse = {"busy": [500]}
-    monkeypatch.setattr(firm, "request", real)
-    got = _ask(seat, dest, ["a", "busy"])
-    assert got["error"].startswith("seat_unreachable")  # as a listing that did not come back: never "missing"
+
+
+@pytest.mark.parametrize(
+    ("status", "error", "why", "waits"),
+    [(400, "delivered_file_missing", "not_held", 0), (410, "delivered_file_missing", "not_held", 0),
+     (422, "delivered_file_missing", "refused", 0), (500, seat_pull.NOT_READ, "not_downloaded", 2),
+     (429, seat_pull.NOT_READ, "not_downloaded", 2), (401, seat_pull.NOT_READ, "not_downloaded", 2)],
+)  # fmt: skip
+def test_a_caller_needing_every_file_is_answered_at_once_on_a_permanent_refusal_and_after_a_bounded_wait_on_a_passing_one(
+    made: Any, monkeypatch: pytest.MonkeyPatch, status: int, error: str, why: str, waits: int
+) -> None:
+    """FALSIFIER: raise on a file's refusal and the whole op is asked again for ten minutes; call a passing one missing
+    and a revision ends as if the firm had deleted its document."""
+    firm = Firm({"a": b"one", "bad": b"two"})
+    firm.refuse = {"bad": [status]}
+    seat, dest = made(firm)
+    slept: list[float] = []
+    monkeypatch.setattr(pull.time, "sleep", lambda s: slept.append(s))
+    got = _ask(seat, dest, ["a", "bad"])
+    assert got == {"ok": False, "error": error, "failed": {"bad": why}} and list(dest.iterdir()) == []
+    assert [s for s in slept if s > 1] == [pull.RETRY_PAUSE_SECONDS] * waits
+    assert unreachable(got["error"]) is (waits > 0)
 
 
 def test_a_large_batch_reads_its_details_in_few_calls(made: Any) -> None:

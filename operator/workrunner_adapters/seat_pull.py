@@ -29,6 +29,9 @@ META_BATCH = 40
 FILE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
 #: What a caller that needs every file is answered when one did not come (the revision's and the records' code).
 MISSING = "delivered_file_missing"
+#: What it is answered when all that stopped it was a file's details not read for a reason time fixes: the seat's
+#: unreachable code (seat_errors ``UNREACHABLE``), so it waits and comes back, and never reads the file as gone.
+NOT_READ = "seat_unreachable:file_details_not_read"
 
 #: Each file's own record by id, the fields a listing row carries (jobs/seat.py ``normalize_file``). One id the
 #: vendor refuses is that id's row, never the batch's.
@@ -49,8 +52,25 @@ print("@@SEAT@@" + json.dumps({"ok": True, "files": out}))
 """
 
 
+#: Refusals a second read can clear: the vendor's rate limit, a timeout, and a token being renewed. Any other 4xx is
+#: the file's own, said once: one of GONE is a file the matter does not hold by that id, the rest are refused.
+PASSING = frozenset({401, 408, 429})
+GONE = frozenset({400, 404, 410})
+
+
 def _failed(fid: str, status: Any) -> dict[str, Any]:
-    return {"id": fid, "ok": False, "http_status": status, "error": f"HTTP {status}"}
+    """A file's failed row, a permanent refusal as the 404 or 403 the downloader never asks again."""
+    if status in GONE:
+        status = 404
+    elif isinstance(status, int) and 400 <= status < 500 and status not in PASSING:
+        status = 403
+    return {
+        "id": fid,
+        "ok": False,
+        "http_status": status,
+        "error": f"HTTP {status}",
+        "passing": status not in (403, 404),
+    }
 
 
 def with_paths(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -86,8 +106,8 @@ class PullOps:
 
     def _by_id(self, matter_id: str, ids: list[str], work: Path, partial: bool) -> dict[str, dict[str, Any]]:
         """Each id's pulled row (jobs/matter/pull.py), with ``created``. Details not read for a reason time fixes are
-        read again after a pause, as the downloader does its files; still not read, the id is named (``partial``), or
-        the read failed as a listing that did not come back does."""
+        read again after a pause, RETRY_PASSES times, as the downloader does its files; still not read, the id is
+        named, and, to a caller that needs every file (not ``partial``), nothing is downloaded."""
         from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
         rows = self._details(matter_id, ids)
@@ -97,8 +117,8 @@ class PullOps:
                 break
             time.sleep(pull.RETRY_PAUSE_SECONDS)
             rows.update(self._details(matter_id, again))
-        if not partial and any("ok" in r and pull.retryable(r) for r in rows.values()):
-            raise SeatUnreachable("a file's details were not read")
+        if not partial and any("ok" in r for r in rows.values()):
+            return rows
         found = [r for r in rows.values() if "ok" not in r]
         seat = self._ssh_seat()  # type: ignore[attr-defined]
         pulled = pull.fetch_all(seat, matter_id, [pull.target(f) for f in found], work, lambda _line: None)
@@ -117,9 +137,10 @@ class PullOps:
         folder, got, failed = Path(dest), {}, {}
         with tempfile.TemporaryDirectory(prefix=".pull-files-", dir=folder.parent, ignore_cleanup_errors=True) as work:
             rows = self._by_id(matter_id, list(files), Path(work), partial) if files else {}
-            failed = {fid: why_not_read(rows[fid]) for fid in files if not rows[fid].get("path")}
+            failed = {f: why_not_read(rows[f]) for f in files if "ok" in rows[f] and not rows[f].get("path")}
             if failed and not partial:
-                return {"ok": False, "error": MISSING, "failed": failed}
+                passing = all(rows[f].get("passing") for f in failed)
+                return {"ok": False, "error": NOT_READ if passing else MISSING, "failed": failed}
             for fid in [f for f in files if f not in failed]:
                 target = folder / Path(files[fid]).name
                 try:
@@ -134,4 +155,4 @@ class PullOps:
         return {"ok": True, "sha256": got, "created": {fid: rows[fid]["created"] for fid in got}, "failed": failed}
 
 
-__all__ = ["FILES_META_SCRIPT", "FILE_ID", "META_BATCH", "MISSING", "PullOps", "with_paths"]
+__all__ = ["FILES_META_SCRIPT", "FILE_ID", "META_BATCH", "MISSING", "NOT_READ", "PullOps", "with_paths"]
