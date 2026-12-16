@@ -91,7 +91,7 @@ def seat(monkeypatch: pytest.MonkeyPatch) -> tuple[seat_calls.RealSeat, Vendor, 
 
     def read_back(mid: str, folder: str, name: str, sha: str, size: int, tries: int = 0) -> dict[str, Any]:
         for fid, f in v.files.items():
-            if (f["folder"], f["name"]) == (folder, name) and v.sha(mid, fid) == sha:
+            if (f["folder"], f["name"]) == (folder, name) and s._remote_sha(mid, fid) == sha:  # as the seat serves it
                 return {"ok": True, "folder_id": folder, "file_id": fid, "name": name, "bytes": size, "sha256": sha}
         return {"ok": False, "error": "not_read_back", "folder_id": folder}
 
@@ -139,14 +139,15 @@ def test_killed_between_begin_and_put_then_retried_gives_one_file_with_the_right
     s, v, _ = seat
     doc, begun = _doc(tmp_path, LIMIT + 7), tmp_path / "finish-begun" / "0.json"
 
-    def killed(_url: str, _path: Path, _size: int) -> None:
+    def killed(*_a: Any) -> None:
         raise Killed
 
-    monkeypatch.setattr(seat_upload, "put_presigned", killed)
+    send = seat_upload.UploadOps._send
+    monkeypatch.setattr(seat_upload.UploadOps, "_send", killed)  # the begin recorded, no PUT started
     with pytest.raises(Killed):
         _file(s, doc, begun)
     assert len(v.files) == 1 and v.files["f-1"]["data"] == b"" and json.loads(begun.read_text())["file_id"] == "f-1"
-    monkeypatch.setattr(seat_upload, "put_presigned", v.put)
+    monkeypatch.setattr(seat_upload.UploadOps, "_send", send)
     got = _file(s, doc, begun)
     assert got["ok"] and got["file_id"] == "f-1"
     assert len(v.files) == 1 and v.files["f-1"]["data"] == doc.read_bytes()
@@ -170,6 +171,87 @@ def test_a_put_that_landed_and_lost_its_end_is_ended_on_the_retry_and_sent_once(
         _file(s, doc, begun)
     got = _file(s, doc, begun)
     assert got["ok"] and got["file_id"] == "f-1" and v.files["f-1"]["version"] == "v1" and v.calls == ["begin_file"]
+
+
+def _landed_then_killed(v: Vendor, monkeypatch: pytest.MonkeyPatch) -> None:
+    def put(url: str, path: Path, size: int) -> None:
+        v.put(url, path, size)
+        raise Killed  # after the bytes landed, before the read-back and the end
+
+    monkeypatch.setattr(seat_upload, "put_presigned", put)
+
+
+def test_a_retry_over_an_edit_saved_since_ends_changed_and_never_sends_our_bytes_on_top(
+    seat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: a retry that sends a version whenever the file is not ours puts the draft over the firm's edit."""
+    s, v, _ = seat
+    doc, begun = _doc(tmp_path, LIMIT + 5), tmp_path / "finish-begun" / "0.json"
+    _landed_then_killed(v, monkeypatch)
+    with pytest.raises(Killed):
+        _file(s, doc, begun)
+    v.files["f-1"] |= {"data": b"an edit saved on the new file", "version": "v2"}
+    monkeypatch.setattr(seat_upload, "put_presigned", v.put)
+    got = _file(s, doc, begun)
+    assert got == {"ok": False, "error": "begun_file_changed", "folder_id": "fo-1"}
+    assert v.files["f-1"]["data"] == b"an edit saved on the new file" and v.calls == ["begin_file"]
+    assert [e[1] for e in v.ends] == ["begun_file_changed"]
+
+
+def test_a_retry_that_cannot_read_the_bytes_yet_waits_and_ends_nothing_then_completes_once(
+    seat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The bytes landed and the practice system serves them late: the retry's reads find nothing, so it waits
+    (never ``not_uploaded``, never a second PUT), and a later try, reading them, ends it a success, one version."""
+    s, v, _ = seat
+    doc, begun = _doc(tmp_path, LIMIT + 9), tmp_path / "finish-begun" / "0.json"
+    _landed_then_killed(v, monkeypatch)
+    with pytest.raises(Killed):
+        _file(s, doc, begun)
+    served = {"late": True}
+    monkeypatch.setattr(s, "_remote_sha", lambda m, f: None if served["late"] else v.sha(m, f))
+    monkeypatch.setattr(seat_upload, "put_presigned", v.put)
+    assert _file(s, doc, begun) == {"ok": False, "error": seat_upload.UPLOAD_PENDING, "folder_id": "fo-1"}
+    assert v.ends == [] and v.calls == ["begin_file"] and begun.exists()
+    served["late"] = False
+    got = _file(s, doc, begun)
+    assert got["ok"] and got["file_id"] == "f-1" and v.files["f-1"]["version"] == "v1" and v.calls == ["begin_file"]
+    assert [e[1] for e in v.ends] == [None] and not begun.exists()
+
+
+def test_a_read_that_lags_once_within_the_tries_completes_on_the_same_retry(
+    seat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s, v, _ = seat
+    doc, begun = _doc(tmp_path, LIMIT + 2), tmp_path / "finish-begun" / "0.json"
+    _landed_then_killed(v, monkeypatch)
+    with pytest.raises(Killed):
+        _file(s, doc, begun)
+    lag = {"n": 1}
+
+    def late(m: str, f: str) -> str | None:
+        lag["n"] -= 1
+        return None if lag["n"] >= 0 else v.sha(m, f)
+
+    monkeypatch.setattr(s, "_remote_sha", late)
+    got = _file(s, doc, begun)
+    assert got["ok"] and v.calls == ["begin_file"] and v.files["f-1"]["version"] == "v1"
+
+
+def test_a_put_the_store_refused_is_sent_again_on_the_retry_as_the_same_file(
+    seat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s, v, _ = seat
+    doc, begun = _doc(tmp_path, LIMIT + 4), tmp_path / "finish-begun" / "0.json"
+
+    def refused(*_a: Any) -> None:
+        raise RuntimeError("put_http_403")
+
+    monkeypatch.setattr(seat_upload, "put_presigned", refused)
+    assert _file(s, doc, begun)["error"] == seat_upload.UPLOAD_REFUSED
+    monkeypatch.setattr(seat_upload, "put_presigned", v.put)
+    got = _file(s, doc, begun)
+    assert got["ok"] and got["file_id"] == "f-1" and v.calls == ["begin_file", "begin_version"]
 
 
 def test_the_end_is_a_success_only_once_the_file_reads_back_at_our_bytes(
@@ -246,6 +328,18 @@ def test_a_finish_completes_a_new_file_whose_begin_was_recorded_and_hands_one_wi
     begun.write_text("{}")
     got = finish_from.file_all(call, home, out, m, lambda _f: "F")
     assert isinstance(got, list) and got[0]["file_id"] == "f-1" and asked[0]["begun"] == str(begun)
+
+
+def test_a_finish_whose_filing_cannot_be_read_yet_waits_with_it_still_in_flight(tmp_path: Path) -> None:
+    home, out = tmp_path / "home", tmp_path / "out"
+    (out / "filed").mkdir(parents=True)
+    (out / "filed" / "a.pdf").write_bytes(b"%")
+    m = {"matter_id": "m-1", "filings": [{"kind": "new", "name": "a.pdf", "kept": "a.pdf", "sha256": "s",
+                                          "bytes": 1, "folder_name": "F", "dry_file_id": "dry-1"}]}  # fmt: skip
+    home.mkdir()
+    wait = {"ok": False, "error": seat_upload.UPLOAD_PENDING, "folder_id": "fo"}
+    assert finish_from.file_all(lambda _op, _a: wait, home, out, m, lambda _f: "F") == finish_from.UPLOAD_WAIT
+    assert json.loads((home / finish_from.FINISH_FILED).read_text())["0"]["in_flight"]
 
 
 def test_the_put_streams_the_file_with_its_length_and_an_empty_content_type(

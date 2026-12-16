@@ -54,6 +54,7 @@ from workrunner_adapters.dry_sitting import FINISH
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_doorway import NOTHING_SENT
 from workrunner_adapters.seat_home import keep_as_delivered, write_whole
+from workrunner_adapters.seat_upload import UPLOAD_PENDING
 
 #: A sitting's receipts (seat_doorway.py, chron_doorway.py): a finish never files over them.
 FILED = "filed.json"
@@ -62,6 +63,8 @@ FILED = "filed.json"
 FINISH_FILED = "finish-filed.json"
 #: A new file sent from the workspace's disk records its begin here, by filing, before its PUT (seat_upload.py).
 BEGUN = "finish-begun"
+#: Its ending while such a file reads no bytes yet: tried again next tick (ops-monitor ``unreached``).
+UPLOAD_WAIT = "finish_upload_pending"
 #: The work runner's claims on this workspace (bin/ops-finisher-claim ``CLAIMS``): one record per job,
 #: ``<job>.json``, whose ``state`` says whether a sitting may be on the job now or next tick.
 CLAIMS_ENV = "OPS_FINISHER_CLAIMS"
@@ -233,6 +236,8 @@ def file_all(
             del held[key]
             write_whole(path, json.dumps(held, indent=1))
             return f"file_{sent.get('error')}"
+        if sent.get("error") == UPLOAD_PENDING:
+            return UPLOAD_WAIT  # a PUT of ours may yet read back: nothing ended, this same filing next tick
         if not sent.get("ok") or sent.get("sha256") != f["sha256"]:
             return "help_filing_unproven"  # it may be on the matter and was not read back as sent: a person looks
         held[key] = {k: sent.get(k) for k in ("folder_id", "file_id", "name", "bytes", "sha256")}
