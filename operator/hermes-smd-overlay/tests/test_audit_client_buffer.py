@@ -168,14 +168,16 @@ def no_retrier_outlives_its_test(machine_home):
     before = set(threading.enumerate())
     yield
     over.set()
-    started = [
+    # Asked again until none is left: a retrier that ends can hand its row to a late-reply
+    # thread of its own, which a list taken once before the join never held.
+    while started := [
         t
         for t in threading.enumerate()
         if t.name in ("smd-audit-gap-retry", "smd-audit-late-reply") and t not in before
-    ]
-    for t in started:
-        t.join(timeout=5)
-    assert not [t for t in started if t.is_alive()], "a gap retrier outlived its test"
+    ]:
+        for t in started:
+            t.join(timeout=5)
+        assert not [t for t in started if t.is_alive()], "a gap retrier outlived its test"
 
 
 def _gap(home: Path, *, pause: float = 0.02, **kw) -> _GapBuffer:
