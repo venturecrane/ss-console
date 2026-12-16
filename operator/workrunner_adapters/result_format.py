@@ -80,8 +80,11 @@ def _asked(home: Path) -> list[tuple[str, str]]:
 def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
     """The folders of the firm's examples the format check reads, one for each library slot that holds a Word
     example: those the lead last asked for among the row's own slots (any, for a row that names none), else every one
-    it pulled of the row's, else the ones laid out with the row."""
+    it pulled of the row's, else the ones laid out with the row. Never another attorney's (library_lead.py): not
+    ``others/``, and, for a slot whose examples are only there, not the ones laid out with the row, which hold
+    every attorney's."""
     from workrunner_adapters.handover_job import library_slots
+    from workrunner_adapters.library_lead import OTHERS
 
     slots, asked = library_slots(row), _asked(home)
     for wanted in ([s for s in asked if not slots or s in slots], slots):
@@ -89,7 +92,12 @@ def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
         if held := [p for p in pulled if _docx(p)]:
             return held
     laid = home / "inputs" / "examples"
-    return [p for p in dict.fromkeys([laid, *(laid / sub for _kind, sub in slots if sub)]) if _docx(p)]
+    theirs = {
+        sub for kind, sub in [*slots, *([] if slots else asked)] if _docx(home / "library" / (sub or kind) / OTHERS)
+    }
+    return [
+        laid / sub for sub in dict.fromkeys(["", *(s for _kind, s in slots)]) if sub not in theirs and _docx(laid / sub)
+    ]
 
 
 def examples(home: Path, row: dict[str, Any]) -> list[Path]:

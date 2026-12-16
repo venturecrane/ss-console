@@ -79,7 +79,7 @@ from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import firm_rules, form_sets, library_choice, rehearse_seat
+from workrunner_adapters import firm_rules, form_sets, library_choice, library_lead, rehearse_seat
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
@@ -359,17 +359,21 @@ class RealSeat(
         examples_dir: str,
         whose: dict[str, Any] | None = None,
         forms_dir: str | None = None,
+        others_dir: str | None = None,
     ) -> dict[str, Any]:
         """The accepted base and examples of ``kind``; with ``whose`` (op_matter_attorney's), only the files
         that attorney's job takes, each kind of set's own or the firm's (library_choice.choose), recorded
         beside the examples. ``forms_dir``: where the firm's served court forms are laid out, every attorney's
         (form_sets.py: the caption takes the job's attorney's own copy). With nothing under ``kind``,
-        ``kinds``: every kind name the library holds a base or an example under."""
+        ``kinds``: every kind name the library holds a base or an example under. ``others_dir``: the lead's own
+        layout, each file once and the other attorneys' kept apart (library_lead.py)."""
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
         got = self._payload(done.stdout)
         if got.get("error") == "no_payload":
             raise SeatUnreachable("no library from the seat")
         who = library_choice.Whose.of(whose) if whose is not None else None
+        if others_dir is not None:
+            return library_lead.lay_out(got, who, (Path(base_dir), Path(examples_dir), Path(others_dir)), library_name)
         kept: dict[str, list[dict[str, Any]]] = {}
         laid: dict[str, list[dict[str, Any]]] = {}
         for folder, key in ((base_dir, "base"), (examples_dir, "examples")):

@@ -711,28 +711,20 @@ def test_library_empties_the_kind_before_laying_it_out_again(tmp_path: Path) -> 
     assert not (examples / "choice.json").exists()  # the firm's own (no attorney): every attorney's, no stale record
 
 
-def test_a_signer_with_no_example_of_the_kind_gets_every_attorneys_and_the_check_never_reads_an_empty_folder(
-    tmp_path: Path,
-) -> None:
+def test_the_check_never_reads_a_folder_that_holds_only_the_choice_record(tmp_path: Path) -> None:
     """FALSIFIER: count the choice record as a file and pick a folder that holds only it, and the format check runs
-    against no example while ``library`` reports one."""
+    against no example while the row has one."""
     from workrunner_adapters import result_format
 
     home = _home(tmp_path)
-    own = {"three-invented": ["three example.docx"], "four-invented": ["four example.docx"]}
-    seat = _ByAttorneySeat({"key": "two-invented", "name": "Attorney Two Invented", "source": "matter"}, own)
-    assert row_tools.run("library", seat, home, ROW, ["kind_invented"]) == "2"
-    assert [bool(a.get("whose")) for op, a in seat.calls if op == "library"] == [True, False]
-    row = {**ROW_DATA, "document_class": "kind_invented"}
-    pulled = home / "library" / "kind_invented" / "examples"
-    assert result_format.examples_dirs(home, row) == [pulled]
-    for f in pulled.iterdir():
-        f.unlink()
-    (pulled / "choice.json").write_text("{}")
+    seat = _ByAttorneySeat({"key": "two-invented", "name": "Attorney Two Invented", "source": "matter"}, {})
+    row_tools.run("library", seat, home, ROW, ["kind_invented"])
+    assert [bool(a.get("whose")) for op, a in seat.calls if op == "library"] == [True]  # never asked again for all
     laid = home / "inputs" / "examples"
     laid.mkdir(parents=True)
     (laid / "example.docx").write_bytes(b"invented")
-    assert result_format.examples_dirs(home, row) == [laid]
+    assert (home / "library" / "kind_invented" / "examples" / "choice.json").is_file()
+    assert result_format.examples_dirs(home, {**ROW_DATA, "document_class": "kind_invented"}) == [laid]
 
 
 class FilesSeat(Seat):
