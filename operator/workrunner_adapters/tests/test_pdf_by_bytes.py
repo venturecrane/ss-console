@@ -89,9 +89,23 @@ def test_the_bytes_decide_whatever_the_name_says(home, tmp_path, name, data, cou
     assert row_tools.save(home, name.partition(" ")[0], "1", reading) == ("saved 1" if count else "no_such_page")
 
 
+@pytest.mark.parametrize(
+    "before",
+    [b"\x00" * 16, b"Invented scanner banner line\n", b"\xff\xfe"],
+    ids=["nuls", "a-text-line", "utf-16-bom"],
+)
+def test_a_pdf_with_bytes_before_its_header_is_counted(home, before) -> None:
+    """FALSIFIER (#4733's review): only a header at the start, after a BOM or whitespace, was taken; poppler, mupdf
+    and pypdf read a PDF whose header is within its first 1024 bytes, and main counted it."""
+    path = _fetched(home, "F7 Records from clinic", before + _pdf(["Invented one.", "Invented two."]))
+    assert chron_records.is_pdf(path) and handover_job._page_count(home, "F7") == 2
+
+
 def test_an_image_file_keeps_its_ending_rule(home) -> None:
     _fetched(home, "F6 Wound photo.jpg", b"\xff\xd8\xff invented")
     assert handover_job._page_count(home, "F6") == 1
+    _fetched(home, "F8 Scan.jpg", _pdf(["Invented page."]))  # a PDF named a picture keeps the picture's route
+    assert handover_job._page_count(home, "F8") == 1
 
 
 class _Headed(FakeTools):
@@ -106,7 +120,22 @@ def test_the_records_layout_reads_a_pdf_with_no_ending(tmp_path) -> None:
     matter.mkdir()
     (matter / "f1 Records from clinic").write_bytes(HEAD + fake_pdf(TEXT, TEXT))
     (matter / "f2 Notes").write_bytes(b"Invented plain text.")
+    (matter / "f3 Scan.jpg").write_bytes(HEAD + fake_pdf(TEXT))  # a known ending keeps its route: a picture
     chron_records.lay_out(matter, tmp_path / "records", _Headed())
     got = json.loads((tmp_path / "records" / "manifest.json").read_text())
-    assert [(f["file"], f["page_count"]) for f in got["files"]] == [("Records from clinic", 2)]
+    by = {f["file"]: f for f in got["files"]}
+    assert sorted(by) == ["Records from clinic", "Scan.jpg"] and by["Records from clinic"]["page_count"] == 2
+    assert by["Scan.jpg"]["page_count"] == 1 and by["Scan.jpg"]["pages"][0]["image"]
     assert [(r["file"], r["why"]) for r in got["not_read"]] == [("Notes", chron_records.NOT_A_RECORD)]
+
+
+def test_an_email_quoting_a_pdf_header_stays_an_email(tmp_path, monkeypatch) -> None:
+    matter = tmp_path / "matter"
+    matter.mkdir()
+    (matter / "f4 Note from clinic.eml").write_bytes(b"Subject: invented\n\n%PDF-1.4 quoted in the body.\n")
+    routed: list[str] = []
+    monkeypatch.setattr(chron_records._Layout, "email", lambda self, path, name, fid: routed.append(name))
+    monkeypatch.setattr(chron_records._Layout, "record", lambda self, *a, **k: pytest.fail("laid out as a PDF"))
+    assert chron_records.ending(matter / "f4 Note from clinic.eml", chron_records.KNOWN) == ".eml"
+    chron_records.lay_out(matter, tmp_path / "records", _Headed())
+    assert routed == ["Note from clinic.eml"]

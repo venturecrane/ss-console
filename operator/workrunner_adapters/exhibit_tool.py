@@ -32,7 +32,6 @@ from typing import Any
 
 from packs.law_ca.chronology import person, whose
 from workrunner_adapters import exhibit_check as xc
-from workrunner_adapters.chron_records import is_pdf
 from workrunner_adapters.row_tools import CASE_FILES, filed_reading, write_whole
 
 KINDS = {
@@ -190,7 +189,7 @@ def _page_texts(files: dict[str, Path], texts: dict[tuple[str, int], str]) -> di
     """Each page's words: its text layer, else the reading saved for it."""
     out = dict(texts)
     for fid, path in files.items():
-        layer = xc.page_texts(path.read_bytes()) if is_pdf(path) else None  # by its bytes, not its listed name
+        layer = xc.page_texts(path.read_bytes())  # None for what does not open as a PDF, whatever its name
         out |= {(fid, n): t for n, t in enumerate(layer or [], 1) if t.strip() and not out.get((fid, n), "").strip()}
     return out
 

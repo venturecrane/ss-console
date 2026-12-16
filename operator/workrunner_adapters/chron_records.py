@@ -74,9 +74,6 @@ MANIFEST = "manifest.json"
 #: Where each laid-out file is on disk, by its file id: what the cut and the render read. Not the kind's.
 INDEX = ".index.json"
 PDF = ".pdf"
-#: The bytes a PDF starts with, after any BOM or whitespace (pypdf reads them so): what makes a file a PDF, never
-#: its name. A file the connector fetched is named as the firm listed it, often with no ".pdf" ending.
-_PDF_HEAD = b"%PDF-"
 IMAGES = (".jpg", ".jpeg", ".png")
 WORD = ".docx"
 OLD_WORD = (".doc", ".rtf")
@@ -373,14 +370,26 @@ def _link(source: Path, target: Path) -> None:
         shutil.copyfile(source, target)
 
 
+def _pdf_head() -> Any:
+    """The one rule for a PDF by its bytes: the jobs runner's ``jobs/matter/pdf_head.py``, read by its path."""
+    from workrunner_adapters.exhibit_check import jobs_module
+
+    return jobs_module("matter/pdf_head.py")
+
+
 def is_pdf(path: Path) -> bool:
-    """Whether the file is a PDF, by its first bytes (``_PDF_HEAD``); False when it cannot be read."""
-    try:
-        with path.open("rb") as fh:
-            head = fh.read(1024)
-    except OSError:
-        return False
-    return head.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(_PDF_HEAD)
+    """Whether the file's first bytes hold a PDF header (``pdf_head.is_pdf``)."""
+    return bool(_pdf_head().is_pdf(path))
+
+
+def ending(path: Path, known: Iterable[str]) -> str:
+    """A known ending as it is, else ``.pdf`` when the bytes are a PDF's (``pdf_head.ending``)."""
+    return str(_pdf_head().ending(path, frozenset(known)))
+
+
+#: The endings the layout routes by their name: a PDF, a picture, a Word file, an email. Any other ending, or none,
+#: is a PDF when its bytes are one.
+KNOWN = frozenset({PDF, *IMAGES, WORD, *OLD_WORD, *EMAILS})
 
 
 def attachment_kind(name: str, size: int) -> str:
@@ -578,7 +587,7 @@ def lay_out(
     lay = _Layout(out, tools)
     for path in sorted(p for p in matter.iterdir() if p.is_file() and not p.name.startswith((".", "_"))):
         file_id, name = (ids or split_id)(path.name)
-        ext = PDF if is_pdf(path) else path.suffix.lower()  # a listed name with no ".pdf" ending is still a PDF
+        ext = ending(path, KNOWN)  # a listed name with no ".pdf" ending is still a PDF
         # A chronology's own delivery is never a record: the ids the sitting named, and on every run a file named
         # like an exhibit (records_contract.exhibits), whatever folder it was filed in.
         if file_id in (own or set()) or EX.number_of(name) is not None:
