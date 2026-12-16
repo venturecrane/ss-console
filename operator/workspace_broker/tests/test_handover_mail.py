@@ -1,5 +1,6 @@
 """The hand-over row carries its request email's Graph id and thread id; the workspace reads the request and
-the thread by them, up to its claim; a later email in the thread is covered or queued (``handover_mail.py``).
+the thread by them, up to its claim; a later email in the thread keeps its own row and is claimed in its turn
+(``handover_mail.py``).
 Every value is invented."""
 
 from __future__ import annotations
@@ -81,19 +82,20 @@ def _set(path: str, owed: str, **cols: str) -> None:
         conn.close()
 
 
-def test_a_delivery_covers_an_earlier_unclaimed_row_of_its_thread_and_leaves_a_later_one_queued(tmp_path) -> None:
-    """Before the claim a later email is part of the row (covered by its delivery); after it, its own row waits."""
+def test_a_delivery_closes_only_its_own_row_and_an_unclaimed_sibling_in_its_thread_is_claimed_next(tmp_path) -> None:
+    """A second email in the thread, arrived before the first row's claim and not itself claimed, is the
+    attorney's own question: one delivery never closes it unanswered. It stays open, and its own claim takes it.
+    FALSIFIER: close the sibling as covered by the first row's delivery and it is never answered."""
     path = str(tmp_path / "audit.db")
     now = datetime.now(timezone.utc)
-    first, before, after = (_open(path, f"AAMkTHREADMESSAGE{n}0000=") for n in (1, 2, 3))
-    for owed in (first, before, after):
+    first, second = (_open(path, f"AAMkTHREADMESSAGE{n}0000=") for n in (1, 2))
+    for owed in (first, second):
         _set(path, owed, conversation_id="CONV-7")
     _set(path, first, created_at=_stamp(now - timedelta(minutes=30)), claimed_at=_stamp(now - timedelta(minutes=10)))
-    _set(path, before, created_at=_stamp(now - timedelta(minutes=20)))
-    _set(path, after, created_at=_stamp(now - timedelta(minutes=5)))
+    _set(path, second, created_at=_stamp(now - timedelta(minutes=20)))
     assert handover_return.deliver(path, None, first, "new_document", FILED, [])["delivered"] is True
-    assert _row(path, before)["closed_why"] == f"handover_covered:{first}"
-    assert _row(path, after)["closed_at"] is None
+    assert _row(path, second)["closed_at"] is None
+    assert handover_return.read_row(path, second)["claimed_at"]
 
 
 def _thread_box(late: str) -> FakeMailbox:
