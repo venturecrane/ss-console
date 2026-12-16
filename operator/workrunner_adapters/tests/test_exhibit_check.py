@@ -72,6 +72,7 @@ def _mine(got: dict[str, Any]) -> list[tuple[str, Any]]:
     """This check's findings: the other checks of result_check are not this suite's."""
     codes = {
         "other_persons_page",
+        "other_birth_date_page",
         "client_identity_unread",
         "pdf_does_not_open",
         "page_not_read",
@@ -171,10 +172,15 @@ def test_a_scanned_page_is_read_by_its_saved_reading(home, tmp_path, pages) -> N
     ],
 )
 def test_police_reports_indexes_and_photographs_are_filed(home, tmp_path, pages, page) -> None:
+    """A police report's driver or a declarations page beside the client's pages prints another birth date: flagged,
+    but only ever as a page a saved reading naming the client clears, never as another person's page."""
     data = b"%PDF invented other " + page.encode()
-    pages[data] = [COVER, page]  # its own exhibit: a birth date beside the client's labelled pages is another rule
+    pages[data] = [COVER, page, MINE]
     got = _run(home, tmp_path, "Exhibit C.pdf", data)
-    assert _mine(got) == [] and not any(f["code"].startswith("exhibit") for f in got["findings"])
+    assert {c for c, _ in _mine(got)} <= {"other_birth_date_page"}
+    assert not any(f["code"].startswith("exhibit") for f in got["findings"])
+    assert _save(home, tmp_path / "worker" / "Exhibit C.pdf", 2, "Avery Testerman's collision: the other driver.")
+    assert _mine(_run(home, tmp_path, "Exhibit C.pdf", data)) == []
 
 
 @pytest.mark.parametrize(
@@ -290,7 +296,7 @@ def test_a_page_whose_birth_date_is_not_the_clients_is_refused_with_no_name_on_i
     with only another birth date, among the client's labelled pages, was filed."""
     data = b"%PDF invented dob-only"
     pages[data] = [LABELLED, LABELLED, _dob_only("07/22/1964"), LABELLED]
-    assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == [("other_persons_page", 3)]
+    assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == [("other_birth_date_page", 3)]
 
 
 def test_a_page_carrying_the_clients_birth_date_is_not_refused(home, tmp_path, pages) -> None:
@@ -299,9 +305,31 @@ def test_a_page_carrying_the_clients_birth_date_is_not_refused(home, tmp_path, p
     assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == []
 
 
-def test_a_file_where_no_page_names_the_client_is_not_judged_by_birth_date(home, tmp_path, pages) -> None:
+def test_a_file_where_no_page_names_the_client_is_judged_by_the_clients_card(home, tmp_path, pages) -> None:
+    """FALSIFIER (#4732's review): with the client's birth date learned only from the file, a file made only of
+    another person's pages that print a birth date and no name was never judged."""
     data = b"%PDF invented no client named"
     pages[data] = [_dob_only("07/22/1964"), _dob_only("11/02/1958"), FOLLOW_ON]
+    assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == [
+        ("follows_other_persons_page", 3), ("other_birth_date_page", 1), ("other_birth_date_page", 2)]  # fmt: skip
+
+
+def test_a_second_clients_birth_date_from_the_card_is_the_clients(home, tmp_path, pages) -> None:
+    (home / row_tools.CASE_FILES / xc.CLIENTS).write_text(
+        json.dumps([CLIENT, {"name": "Morgan Testerman", "birth_date": "1983-09-01", "other_names": []}])
+    )
+    data = b"%PDF invented second client"
+    pages[data] = [LABELLED, "HARBOR IMAGING\nDOB: 09/01/1983\nFindings."]
+    assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == []
+
+
+def test_a_two_digit_year_is_read_by_its_last_two_digits(home, tmp_path, pages) -> None:
+    """A client born in 1928, printed "5/2/28" on a lab page: the client's (``person.born_match``)."""
+    (home / row_tools.CASE_FILES / xc.CLIENTS).write_text(
+        json.dumps([{"name": "Avery Testerman", "birth_date": "1928-05-02", "other_names": []}])
+    )
+    data = b"%PDF invented two-digit year"
+    pages[data] = ["CLINIC\nPatient Name: Avery Testerman\nDOB: 05/02/1928\nNote.", "LAB\nDOB: 5/2/28\nResults.", REST]
     assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == []
 
 
@@ -312,7 +340,7 @@ def test_a_date_of_birth_with_a_dash_date_is_read_the_same_way(home, tmp_path, p
     theirs = "DESERT HOSPITAL\nDate of Birth: 7-22-1964\nDischarge summary."
     data = b"%PDF invented dash dates"
     pages[data] = [mine, theirs, mine]
-    assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == [("other_persons_page", 2)]
+    assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == [("other_birth_date_page", 2)]
     pages[data] = [mine, "DESERT HOSPITAL\nDate of Birth: 03-14-81\nDischarge summary.", mine]
     assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == []  # the client's date, written another way
 
@@ -324,7 +352,7 @@ def test_the_unnamed_pages_after_another_persons_page_are_flagged_up_to_the_clie
     data = b"%PDF invented follow-on"
     pages[data] = [LABELLED, LABELLED, _dob_only("07/22/1964"), *[FOLLOW_ON] * 5, LABELLED, FOLLOW_ON]
     got = _mine(_run(home, tmp_path, "Exhibit A.pdf", data))
-    assert got == [("follows_other_persons_page", n) for n in range(4, 9)] + [("other_persons_page", 3)]
+    assert got == [("follows_other_persons_page", n) for n in range(4, 9)] + [("other_birth_date_page", 3)]
 
 
 def test_an_unnamed_page_after_the_clients_page_is_not_flagged(home, tmp_path, pages) -> None:
@@ -333,23 +361,28 @@ def test_an_unnamed_page_after_the_clients_page_is_not_flagged(home, tmp_path, p
     assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == []
 
 
-def test_a_saved_reading_naming_the_client_clears_a_follow_on_page(home, tmp_path, pages) -> None:
+def test_a_saved_reading_naming_the_client_clears_its_own_page_only(home, tmp_path, pages) -> None:
+    """FALSIFIER (#4732's review): a reading saved for one follow-on page ended the run, clearing the pages after it;
+    a reading that names the client in passing must not vouch for the pages after it."""
     data = b"%PDF invented follow-on, read"
-    pages[data] = [LABELLED, _dob_only("07/22/1964"), FOLLOW_ON, FOLLOW_ON]
+    pages[data] = [LABELLED, _dob_only("07/22/1964"), FOLLOW_ON, FOLLOW_ON, FOLLOW_ON]
     assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == [
-        ("follows_other_persons_page", 3), ("follows_other_persons_page", 4), ("other_persons_page", 2)]  # fmt: skip
+        *[("follows_other_persons_page", n) for n in (3, 4, 5)], ("other_birth_date_page", 2)]  # fmt: skip
     pdf = tmp_path / "worker" / "Exhibit A.pdf"
-    assert _save(home, pdf, 3, "A continued page of Avery Testerman's own visit note.") == "saved 1"
-    assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == [("other_persons_page", 2)]  # 4 follows the client's
+    assert _save(home, pdf, 3, "Not Avery Testerman's page: the 1964 patient's report continues.") == "saved 1"
+    assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == [
+        ("follows_other_persons_page", 4), ("follows_other_persons_page", 5), ("other_birth_date_page", 2)]  # fmt: skip
+    assert _save(home, pdf, 2, "Avery Testerman's imaging report.") == "saved 1"
+    assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == []  # page 2 is the client's: no run starts there
 
 
-def test_follow_on_pages_after_another_patients_labelled_page_end_at_a_page_naming_someone_else(
+def test_follow_on_pages_after_another_patients_labelled_page_end_only_at_the_clients_labelled_page(
     home, tmp_path, pages
 ) -> None:
-    """A variation the rule was not built from: the other person named by a "Pt:" label, in a Word-style layout, and
-    a page with only a surname ending the run (code cannot place it, so it is not flagged as a follow-on)."""
+    """A variation the rule was not built from: the other person named by a "Pt:" label, and a page naming someone
+    code cannot place (not flagged itself, and not ending the run: only the client's labelled page does)."""
     data = b"%PDF invented follow-on, named"
     surname = "Patient: Riley Testerman\nTherapy note."
-    pages[data] = [LABELLED, "CLINIC\nPt: Jordan Placeholder\nIntake.", FOLLOW_ON, surname, FOLLOW_ON]
+    pages[data] = [LABELLED, "CLINIC\nPt: Jordan Placeholder\nIntake.", FOLLOW_ON, surname, FOLLOW_ON, LABELLED, REST]
     assert _mine(_run(home, tmp_path, "Exhibit A.pdf", data)) == [
-        ("follows_other_persons_page", 3), ("other_persons_page", 2)]  # fmt: skip
+        ("follows_other_persons_page", 3), ("follows_other_persons_page", 5), ("other_persons_page", 2)]  # fmt: skip
