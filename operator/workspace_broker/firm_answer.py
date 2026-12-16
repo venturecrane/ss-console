@@ -90,14 +90,6 @@ class Refused(ValueError):
         self.code = code
 
 
-def _linked(m: dict[str, Any]) -> dict[str, str]:
-    """``text_with_links``, the message's own words with its links' addresses, for the workspace's lead, when it has
-    any (``text`` is what a job's one question is judged by, and stays as it was)."""
-    part = m.get("uniqueBody") if _text(m.get("uniqueBody")) else m.get("body")
-    linked = mail_links.text_of(part)[:TEXT_MAX]
-    return {"text_with_links": linked} if linked != _text(part) else {}
-
-
 def _text(body: Any) -> str:
     if not isinstance(body, dict):
         return ""
@@ -364,8 +356,10 @@ def thread_after(
                 "internet_message_id": str(m.get("internetMessageId") or ""),
                 "sender": sender,
                 "received_at": at,
-                "text": _text(m.get("uniqueBody")) or _text(m.get("body")),
-                **_linked(m),
+                "text": (text := _text(m.get("uniqueBody")) or _text(m.get("body"))),
+                **mail_links.beside(
+                    m.get("uniqueBody") if _text(m.get("uniqueBody")) else m.get("body"), text, TEXT_MAX
+                ),
                 **_files(ops, m, own_until),
                 "queued": _ref(m.get("internetMessageId")) in queued,
             }
