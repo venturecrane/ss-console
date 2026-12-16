@@ -742,6 +742,7 @@ def test_the_venv_is_left_alone_while_anything_runs_on_it_and_tried_on_the_next_
     running = (
         f"/bin/bash /opt/ops/bin/ops-workrunner-run {ROW} 1\n",
         f"{venv}/bin/python -m workrunner_adapters.row_tools recipe-run {ROW}\n",
+        "runners/jobs/.venv/bin/python -m workrunner_adapters.seat_job new\n",  # a hand filing, by its short path
         "",  # a process list that could not be read
     )
     for said in running:

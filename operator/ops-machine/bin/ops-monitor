@@ -417,11 +417,11 @@ refresh() {  # the checkout to main's newest; a refresh that fails is logged and
   CHECKOUT_LOG="$HOME/logs/monitor.log" CHECKOUT_ERR="$HOME/logs/monitor-checkout.log"
   checkout_to_main || echo "$(now) checkout not refreshed (${CHECKOUT_WHY:-unknown}), running on it as it is" >> "$HOME/logs/monitor.log"
 }
-venv_in_use() {  # a work-runner job is on, or a process runs from the venv (a lead's side run outlives the lead), or
-  # the processes cannot be listed: an unread list is never "nothing runs"
+venv_in_use() {  # a work-runner job is on, or a process runs from the venv (a lead's side run outlives the lead; a
+  # hand filing names it by its short path), or the processes cannot be listed: an unread list is never "nothing runs"
   local all
   all=$("${OPS_PS:-ps}" -axww -o args= 2>/dev/null) && [ -n "$all" ] || return 0
-  case "$all" in *ops-workrunner-run* | *"$1/"*) return 0 ;; esac
+  case "$all" in *ops-workrunner-run* | *"runners/jobs/.venv/"*) return 0 ;; esac
   return 1
 }
 pins_current() {  # the jobs venv brought to the checkout's pins (the header above); never waits, never stops the tick
@@ -432,7 +432,7 @@ pins_current() {  # the jobs venv brought to the checkout's pins (the header abo
   [ "$want" != "$(cat "$failed" 2>/dev/null)" ] || [ -n "$(find "$failed" -mmin +60 2>/dev/null)" ] || return 0
   mkdir -p "$jobs"
   exec 8> "$jobs/.venv.lock"
-  if flock -n 8 && ! venv_in_use "$jobs/.venv"; then
+  if flock -n 8 && ! venv_in_use; then
     echo "$(now) jobs venv behind the checkout's pins: installing" >> "$HOME/logs/monitor.log"
     (
       unset ANTHROPIC_API_KEY FLY_API_TOKEN
