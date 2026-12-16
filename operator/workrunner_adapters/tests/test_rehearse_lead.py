@@ -419,6 +419,18 @@ def _set_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **extra: Any) -> re
     return c
 
 
+def test_the_replay_seats_cases_finds_a_case_by_a_name_in_its_title_in_any_order(tmp_path: Path) -> None:
+    """FALSIFIER: match the case number only and a lead searching by the client's name finds nothing."""
+    seat = _replay(tmp_path, matters={"2026-0101": "m-1", "2026-0102": "m-2"},
+                   titles={"2026-0101": "O'Invented, Dana v. Example Stores", "2026-0102": "Rowe v. Sample Co."},
+                   statuses={"2026-0101": "Open"})  # fmt: skip
+    got = seat("cases", {"words": "dana oinvented"})
+    assert got == {"ok": True, "more": False, "matters": [{"number": "2026-0101", "id": "m-1", "caption": "",
+                   "title": "O'Invented, Dana v. Example Stores", "status": "Open"}]}  # fmt: skip
+    assert [m["id"] for m in seat("cases", {"words": "0102"})["matters"]] == ["m-2"]
+    assert seat("cases", {"words": "Dana Rowe"})["matters"] == []
+
+
 def test_a_case_runs_from_setup_through_row_tools_to_a_filed_document_and_reply(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

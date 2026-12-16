@@ -208,13 +208,25 @@ class ReplaySeat:
         self.save(st)
 
     def rh_cases(self, words: str) -> dict[str, Any]:
-        """The case's own ``matters`` ({number: id}) whose number holds any of the words, in the seat's shape
-        (seat_scripts ``CASES_SCRIPT``: a status each, and ``more``, never cut off here)."""
-        want = [w.lower() for w in str(words).split()]
+        """The case's own ``matters`` ({number: id}) whose number and title (optional ``titles``, {number: title})
+        hold every one of the words, in any order, case and punctuation ignored, in the seat's shape (seat_scripts
+        ``CASES_SCRIPT``: title, status from the optional ``statuses``, and ``more``, never cut off here)."""
+
+        def bare(text: str) -> list[str]:
+            return re.sub(r"[^0-9a-z\s]+", "", text.lower()).split()
+
+        titles, statuses = self.case.get("titles") or {}, self.case.get("statuses") or {}
+        want = bare(str(words))
         got = [
-            {"number": n, "id": i, "title": "", "caption": "", "status": ""}
+            {
+                "number": n,
+                "id": i,
+                "title": str(titles.get(n) or ""),
+                "caption": "",
+                "status": str(statuses.get(n) or ""),
+            }
             for n, i in (self.case.get("matters") or {}).items()
-            if any(w in n.lower() for w in want)
+            if want and all(any(w in t for t in bare(f"{n} {titles.get(n) or ''}")) for w in want)
         ]
         return {"ok": True, "more": False, "matters": got}
 
