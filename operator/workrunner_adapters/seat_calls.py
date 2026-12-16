@@ -29,8 +29,8 @@ code, so no seat release is needed:
   its size, downloaded, sha256 compared). Whether it is already there is that same read-back, first. A file
   over the connector's read limit goes from the workspace's own disk (seat_upload.py).
 - ``pull_files``: the delivered documents a revision changes, by file id, as
-  the firm has them now: the same listing and downloader as ``pull_matter``,
-  each laid out under the name it was filed with.
+  the firm has them now: each read by its own id, never through a listing
+  (seat_pull.py), with ``pull_matter``'s downloader, under the name given.
 - ``file_version``: a revision's document as a NEW VERSION of the delivered
   file, in place, by id, the way the old lane revises
   (jobs/drafting/revise/versions.py): the file's version and its current bytes
@@ -63,7 +63,6 @@ job's fixed question in seat_answers.py; the request planner's reads (``order_li
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import os
 import shlex
@@ -79,7 +78,7 @@ from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import firm_rules, form_sets, library_choice, rehearse_seat
+from workrunner_adapters import firm_rules, form_sets, library_choice, library_lead, library_who, rehearse_seat
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
@@ -95,6 +94,7 @@ from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
 from workrunner_adapters.seat_order import ORDER_READS, OrderOps
 from workrunner_adapters.seat_matter_record import MATTER_RECORD_READS, MatterRecordOps
 from workrunner_adapters.seat_litigation import LITIGATION_READS, LitigationOps
+from workrunner_adapters.seat_pull import PullOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
 from workrunner_adapters.seat_take import TAKE_VERBS
@@ -110,7 +110,9 @@ SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 #: The ops that only read the seat, asked again READ_TRIES times READ_PAUSE_S apart when the connection fails (a
 #: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver, ask) is asked once: it may have landed.
 READS = (
-    frozenset("envelope pull_files pull_matter library rules read_sha matter_attorney voice drafting_levers".split())
+    frozenset(
+        "envelope pull_files pull_matter library rules read_sha matter_attorney lead_attorney voice drafting_levers".split()
+    )
     | CHRON_READS
     | NEGOTIATION_READS
     | DEMAND_READS
@@ -229,6 +231,7 @@ class RealSeat(
     OrderOps,
     KeptOps,
     MatterRecordOps,
+    PullOps,
     UploadOps,
 ):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
@@ -352,6 +355,20 @@ class RealSeat(
         whose = library_choice.decide(got.get("responsible_attorney"), request, roster)
         return {"ok": True, "whose": whose.to_json()}
 
+    def op_lead_attorney(
+        self, matter_id: str, request: str, sender: str = "", signer: str = "", thread: str = ""
+    ) -> dict[str, Any]:
+        """Whose examples and rules the lead is given, and who else is named (library_who.py ``decide``): the same two
+        reads of the seat as ``matter_attorney``, the matter's only where there is one."""
+        got: dict[str, Any] = self._connector(ATTORNEY_SCRIPT, matter_id) if matter_id else {"ok": True}
+        if not got.get("ok"):
+            return {"ok": False, "error": str(got.get("error") or "attorney_not_read")}
+        roster = self._read_file(firm_rules.roster_path()) or b""
+        return {
+            "ok": True,
+            **library_who.decide(got.get("responsible_attorney"), request, roster, sender, signer, thread),
+        }
+
     def op_library(
         self,
         kind: str,
@@ -359,17 +376,21 @@ class RealSeat(
         examples_dir: str,
         whose: dict[str, Any] | None = None,
         forms_dir: str | None = None,
+        others_dir: str | None = None,
     ) -> dict[str, Any]:
         """The accepted base and examples of ``kind``; with ``whose`` (op_matter_attorney's), only the files
         that attorney's job takes, each kind of set's own or the firm's (library_choice.choose), recorded
         beside the examples. ``forms_dir``: where the firm's served court forms are laid out, every attorney's
         (form_sets.py: the caption takes the job's attorney's own copy). With nothing under ``kind``,
-        ``kinds``: every kind name the library holds a base or an example under."""
+        ``kinds``: every kind name the library holds a base or an example under. ``others_dir``: the lead's own
+        layout, each file once and the other attorneys' kept apart (library_lead.py)."""
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
         got = self._payload(done.stdout)
         if got.get("error") == "no_payload":
             raise SeatUnreachable("no library from the seat")
         who = library_choice.Whose.of(whose) if whose is not None else None
+        if others_dir is not None:
+            return library_lead.lay_out(got, who, (Path(base_dir), Path(examples_dir), Path(others_dir)), library_name)
         kept: dict[str, list[dict[str, Any]]] = {}
         laid: dict[str, list[dict[str, Any]]] = {}
         for folder, key in ((base_dir, "base"), (examples_dir, "examples")):
@@ -398,15 +419,20 @@ class RealSeat(
         return out
 
     def op_rules(
-        self, kind: str, dest: str, requester: str | None = None, whose: dict[str, Any] | None = None
+        self,
+        kind: str,
+        dest: str,
+        requester: str | None = None,
+        whose: dict[str, Any] | None = None,
+        every: bool = False,
     ) -> dict[str, Any]:
         """The firm's wording and layout rules for this kind, the firm-wide ones and those of the job's attorney
         (``whose``, op_matter_attorney's, never whoever sent the request: a paralegal asking about an
         attorney's matter gets that attorney's rules). Without it, the requester's, the roster's by their
-        email, as before the attorney was read. One numbered rules.txt (firm_rules.py)."""
-        stores = {}
-        for name in ("wording", "layout"):
-            stores[name] = self._read_file(f"{SPECS}/classes/work_product/{name}.json") or b""
+        email, as before the attorney was read. One numbered rules.txt (firm_rules.py). ``kind`` may be a library
+        slot's name: its kind's rules. ``every``: the lead's, the other kinds' after them (firm_rules ``for_lead``)."""
+        kind, variant = firm_rules.kind_of(kind)
+        stores = {n: self._read_file(f"{SPECS}/classes/work_product/{n}.json") for n in ("wording", "layout")}
         if whose is not None:
             who = library_choice.Whose.of(whose).name
         else:
@@ -415,7 +441,12 @@ class RealSeat(
                 if requester
                 else None
             )
-        text, count = firm_rules.compose(kind, stores["wording"], stores["layout"], who, firm_rules.reader_of(kind))
+        reader = firm_rules.reader_of(kind, variant)
+        if every:
+            text, told = firm_rules.for_lead(kind, stores, who, reader)
+            Path(dest).write_text(text, encoding="utf-8")
+            return {"ok": True, **told}
+        text, count = firm_rules.compose(kind, stores["wording"] or b"", stores["layout"] or b"", who, reader)
         Path(dest).write_text(text, encoding="utf-8")
         return {"ok": True, "rules": count}
 
@@ -426,33 +457,31 @@ class RealSeat(
         seat.mark = self.mark  # its calls are this workspace's too
         return seat
 
-    def _pull(
-        self, matter_id: str, dest: str, ids: frozenset[str] | None, cache: str | None = None
-    ) -> list[dict[str, Any]]:
-        """The matter's files (or only ``ids``) fetched over https; each row carries its local ``path``. With
+    def _pull(self, matter_id: str, dest: str, cache: str | None = None) -> list[dict[str, Any]]:
+        """The whole matter's files fetched over https; each row carries its local ``path``. With
         ``cache`` (a readiness snapshot build's, pull_cache.py) the pull resumes in it, its rows checked first."""
         from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
         seat = self._ssh_seat()
         listed = [f for f in seat.list_files(matter_id) if not f.get("deleted")]
-        targets = [pull.target(f) for f in listed if ids is None or str(f["id"]) in ids]
+        targets = [pull.target(f) for f in listed]
         if cache:
             from workrunner_adapters import pull_cache
 
             pull_cache.prune(Path(cache), listed)
             pull_cache.record(Path(cache), listed)
             return pull.fetch_all(seat, matter_id, targets, Path(cache), lambda _line: None)
-        work = Path(dest).parent / (".pull" if ids is None else ".pull-delivered")
-        return pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
+        return pull.fetch_all(seat, matter_id, targets, Path(dest).parent / ".pull", lambda _line: None)
 
     def op_pull_matter(self, matter_id: str, dest: str, cache: str | None = None) -> dict[str, Any]:
         """The matter's files in ``dest``, one copy: each download MOVED from the download folder, which is
         removed after and before (a killed attempt's cache names files already moved). Each exact name laid
         out is recorded beside ``dest`` (``file_marks.write_layout``). A file not fetched
-        is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``."""
+        is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``. ``copies``: how
+        many files were left out because another file laid out holds the same bytes."""
         if not cache:  # a cache handed in is kept, and resumed (pull_cache.py)
             shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
-        rows = self._pull(matter_id, dest, None, cache)
+        rows = self._pull(matter_id, dest, cache)
         folder = Path(dest)
         for old in folder.iterdir():  # a pull run again lays out afresh, never beside an earlier one
             shutil.rmtree(old) if old.is_dir() else old.unlink()
@@ -472,24 +501,7 @@ class RealSeat(
         file_marks.write_layout(folder, written)
         if any(f["why"] == "no_space" for f in not_read):
             return {"ok": False, "error": "no_space", "files": laid}
-        return {"ok": True, "files": laid, "not_read": not_read}
-
-    def op_pull_files(self, matter_id: str, files: dict[str, str], dest: str) -> dict[str, Any]:
-        """``files``: file id -> the name to lay it out under. Answers each file's sha256 as fetched now."""
-        if len({Path(n).name.casefold() for n in files.values()}) != len(files):
-            return {"ok": False, "error": "ambiguous_delivery"}  # two ids, one path: never one over the other
-        fetched = self._pull(matter_id, dest, frozenset(files))
-        rows = {str(r["id"]): r for r in fetched if r.get("ok") and r.get("path")}
-        got = {}
-        for file_id, name in files.items():
-            row = rows.get(file_id)
-            if row is None:
-                return {"ok": False, "error": "delivered_file_missing"}
-            data = Path(row["path"]).read_bytes()
-            (Path(dest) / Path(name).name).write_bytes(data)
-            got[file_id] = hashlib.sha256(data).hexdigest()
-        shutil.rmtree(Path(dest).parent / ".pull-delivered", ignore_errors=True)
-        return {"ok": True, "sha256": got}
+        return {"ok": True, "files": laid, "not_read": not_read, "copies": len(rows) - laid - len(not_read)}
 
     def op_read_sha(self, matter_id: str, file_id: str) -> dict[str, Any]:
         """One file's current bytes' sha256, folder and name, by id. Read only."""

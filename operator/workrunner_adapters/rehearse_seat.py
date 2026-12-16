@@ -37,7 +37,7 @@ MARKER = "REHEARSAL"
 CASE_ID = re.compile(r"^rh-[0-9a-z]{6,24}$")
 #: The live seat's reads a rehearsal may make, each cut at the case's as-of time. Nothing else reaches it.
 LIVE_READS = frozenset(
-    {"matter_listing", "pull_files", "read_sha", "page_readings", "library", "rules", "matter_attorney", "voice",
+    {"matter_listing", "pull_files", "read_sha", "page_readings", "library", "rules", "matter_attorney", "lead_attorney", "voice",
      "drafting_levers", "client_names"}
 )  # fmt: skip
 QUIET = "already_answered"
@@ -516,19 +516,71 @@ class ReplaySeat:
                 for r in self.state()["filings"] if r["kind"] == "new" and r["matter_id"] == matter_id]  # fmt: skip
         return {"ok": True, "files": kept + mine}
 
-    def rh_pull_files(self, matter_id: str, files: dict[str, str], dest: str) -> dict[str, Any]:
+    def rh_pull_files(self, matter_id: str, files: dict[str, str], dest: str, partial: bool = False) -> dict[str, Any]:
+        """The live pull (seat_pull.py), each file as of: one not on the matter then is not held, whether the case, the
+        listing or the file's own created time says so, and never left in ``dest``. ``partial``: named, the rest served."""
+        absent = {f: "not_held" for f in files if self._absent(f)}
+        asked = {f: n for f, n in files.items() if f not in absent}
+        if absent and not partial or not asked:
+            return self._pulled({"ok": True}, absent, partial)
+        more = {"partial": True} if partial else {}
+        got = self.live("pull_files", {"matter_id": matter_id, "files": asked, "dest": dest, **more})
+        later = self.case.get("after_as_of") or {}
+        for fid, at in (got.get("created") or {}).items():
+            if later.get(fid) is None and (made := when(at)) is not None and made > self.as_of:
+                (Path(dest) / Path(asked[fid]).name).unlink(missing_ok=True)
+                absent[fid] = "not_held"
+                self._note(BORN_AFTER, fid)
+        shas = {f: s for f, s in (got.get("sha256") or {}).items() if f not in absent}
+        if got.get("ok"):
+            got = {**got, "sha256": shas}
+        return self._pulled(self._earlier(got, asked, dest, partial), absent, partial)
+
+    @staticmethod
+    def _pulled(got: dict[str, Any], absent: dict[str, str], partial: bool) -> dict[str, Any]:
+        """A pull's answer with the files absent as of: named, or, to a caller that needs every file, the refusal."""
+        if not got.get("ok") or not (absent or partial):
+            return got
+        failed = {**(got.get("failed") or {}), **absent}
+        if not partial:
+            return {"ok": False, "error": "delivered_file_missing", "failed": failed}
+        return {**got, "sha256": got.get("sha256") or {}, "failed": failed}
+
+    def _earlier(self, got: dict[str, Any], files: dict[str, str], dest: str, partial: bool) -> dict[str, Any]:
+        """The pull with each file the case says changed since in its earlier bytes; ``partial``: file by file, one
+        whose earlier bytes are not kept taken out of ``dest`` and named, never served as it is now."""
         from workrunner_adapters import readiness_asof
 
         later = self.case.get("after_as_of") or {}
-        if any(self._absent(f) for f in files):
-            return {"ok": False, "error": "delivered_file_missing"}
-        got = self.live("pull_files", {"matter_id": matter_id, "files": files, "dest": dest})
         base = {str(f): str(later[f]) for f in files if later.get(f) not in (None, "absent")}
-        where = self._where()
-        out = readiness_asof.base_as_of_submit(got, {"files": files, "dest": dest}, base, where, self._sizes(set(base.values())))  # fmt: skip
-        if not out.get("ok") and base:
-            self._note("cannot_rerun", f"earlier_bytes_not_kept:{out.get('error')}")
-        return out
+        if not base:
+            return got
+        where, sizes = self._where(), self._sizes(set(base.values()))
+
+        def as_of(answer: dict[str, Any], these: dict[str, str]) -> dict[str, Any]:
+            out = readiness_asof.base_as_of_submit(answer, {"files": these, "dest": dest}, base, where, sizes)
+            if not out.get("ok"):
+                self._note("cannot_rerun", f"earlier_bytes_not_kept:{out.get('error')}")
+            return out
+
+        if not (partial and got.get("ok")):
+            return as_of(got, files)
+        shas, failed = dict(got["sha256"]), dict(got.get("failed") or {})
+        for fid in base:
+            now = (
+                {"ok": True, "sha256": {fid: shas[fid]}}
+                if fid in shas
+                else {"ok": False, "error": readiness_asof.MISSING}
+            )
+            out = as_of(now, {fid: files[fid]})
+            if out.get("ok"):
+                shas[fid] = out["sha256"][fid]
+                failed.pop(fid, None)
+            else:
+                (Path(dest) / Path(files[fid]).name).unlink(missing_ok=True)
+                shas.pop(fid, None)
+                failed[fid] = "not_held"
+        return {**got, "sha256": shas, "failed": failed}
 
     def _sizes(self, shas: set[str]) -> dict[str, int]:
         """The size of each earlier version a saved copy in the case folder holds (readiness_asof reads loose
