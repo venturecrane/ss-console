@@ -93,6 +93,8 @@ VERBS = (
 CASE_FILES = "case-files"
 #: prepare's detached reading: its last line, in the row's home (its claim on the row: side_run.py).
 PREPARE_OUT = "prepare.out"
+#: In ``thread/``: each email that holds a link, its words with every address after them.
+WITH_LINKS = "with-links.txt"
 #: The sender of a row's request, as ``thread`` read it: what ``related`` matches on.
 REQUESTER = "requester"
 
@@ -177,7 +179,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     it (``ours``: this mailbox sent it, by the Operator or by hand; ``theirs``; ``unknown`` when the seat does not
     say). After the claim the seat gives the received mail and, apart, what this mailbox sent (``sent``); with no
     ``sent`` it says so plainly. The id of a sent reply is what ``ALREADY ANSWERED`` names."""
-    from workrunner_adapters.handover_job import lay_out_request_again
+    from workrunner_adapters.handover_job import _message, lay_out_request_again
 
     mail = seat("handover_mail", {"owed_id": str(row["id"])})
     if not lay_out_request_again(seat, row, home / "inputs" / "request", mail):
@@ -207,6 +209,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     elif since:
         print("sent messages could not be read")
     seen: set[str] = set()
+    linked: list[str] = []
     ours = ours_to_answer(seat, home, msgs)
     for m in sorted(before + after, key=lambda m: str(m.get("received_at") or "")):
         mid = str(m.get("graph_message_id") or m.get("internet_message_id") or "")
@@ -215,6 +218,12 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
             who = "unknown" if not isinstance(m.get("ours"), bool) else ("ours" if m["ours"] else "theirs")
             queued = " queued-as-its-own-request" if _queued(m, ours) else ""
             print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}")
+            if m.get("text_with_links"):
+                linked.append(_message({**m, "text": m["text_with_links"]}))
+    # Apart from the request's own files, which code reads for who and what it is about (mail_links.py).
+    write_whole(out / WITH_LINKS, "\n\n---\n\n".join(linked) + "\n")
+    if linked:
+        print(f"LINKS {len(linked)} of these hold links, each with its address: {out / WITH_LINKS}")
     # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
     sys.stdout.flush()
     if not any("attachments" in m or "attachments_unread" in m for m in before):  # an older seat lists none

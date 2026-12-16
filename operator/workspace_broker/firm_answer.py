@@ -41,6 +41,7 @@ import urllib.parse
 from datetime import datetime
 from typing import Any
 
+from . import mail_links
 from .broker_context import BrokerContext
 from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps, MsGraphTransportError
@@ -355,7 +356,10 @@ def thread_after(
                 "internet_message_id": str(m.get("internetMessageId") or ""),
                 "sender": sender,
                 "received_at": at,
-                "text": _text(m.get("uniqueBody")) or _text(m.get("body")),
+                "text": (text := _text(m.get("uniqueBody")) or _text(m.get("body"))),
+                **mail_links.beside(
+                    m.get("uniqueBody") if _text(m.get("uniqueBody")) else m.get("body"), text, TEXT_MAX
+                ),
                 **_files(ops, m, own_until),
                 "queued": _ref(m.get("internetMessageId")) in queued,
             }

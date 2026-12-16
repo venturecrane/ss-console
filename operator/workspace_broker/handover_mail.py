@@ -31,6 +31,7 @@ import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
+from . import mail_links
 from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps
 
@@ -135,10 +136,11 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str, *, with_files: boo
                 "received_at": at,
                 "ours": sender == me,
                 "subject": str(m.get("subject") or ""),
-                "text": _text(m.get("body")),
+                "text": (text := _text(m.get("body"))),
             }
             | (
                 {"graph_attachments": expanded(ops, m), "has_attachments": m.get("hasAttachments")}
+                | mail_links.beside(m.get("body"), text, TEXT_MAX)
                 if with_files
                 else {}
             )
