@@ -1,6 +1,6 @@
-"""row_tools: the lead's reads of its own rows. Only the firm's own mail in the row's conversation counts as new;
-a row this session holds no task for, or a person holds, is refused. The seat is a stand-in; every value is
-invented."""
+"""row_tools: the lead's reads of its own rows. Every email received in the row's conversation since the lead last
+read it counts as new; a row this session holds no task for, or a person holds, is refused. The seat is a
+stand-in; every value is invented."""
 
 from __future__ import annotations
 
@@ -70,6 +70,8 @@ class Seat:
         if op == "cases":
             hits = [m for m in CASES if args["words"].lower() in (m["title"] + m["caption"]).lower()]
             return {"ok": True, "matters": hits}
+        if op == "answer_file":
+            return {"ok": False, "error": "file_too_large"}
         if op == "page_readings":
             return {"ok": True, "pages": {"2": "Page two, invented."}}
         return {"ok": False, "error": "unknown_op"}
@@ -88,16 +90,25 @@ def _msg(sender: str) -> dict[str, Any]:
     return {"sender": sender, "graph_message_id": "g-" + sender, "attachments": []}
 
 
-def test_only_the_firms_own_mail_counts_as_new(tmp_path: Path) -> None:
-    """FALSIFIER: count every message and the Operator's own reply, SMD's note or a stranger stops the finish."""
+def test_every_received_email_counts_as_new_since_the_leads_last_read_but_one_the_seat_queued(tmp_path: Path) -> None:
+    """FALSIFIER: count only the requester's domain and an email from the client's own address ("don't file it")
+    is missed; count a queued email and the seat's own job for it is answered twice."""
     home = _home(tmp_path)
-    mail = [_msg("ops@operator-invented.example"), _msg("team@smd.services"), _msg("x@elsewhere-invented.com")]
-    assert row_tools.run("new", Seat(mail), home, ROW, [], since="2026-12-15T11:00:00Z") == "0"
-    mail.append(_msg("Two <two@FIRM-invented.law>"))
+    mail = [
+        _msg("x@elsewhere-invented.com"),
+        _msg("Two <two@FIRM-invented.law>"),
+        {**_msg("three@firm-invented.law"), "queued": True},
+    ]
     seat = Seat(mail)
-    assert row_tools.run("new", seat, home, ROW, [], since="2026-12-15T11:00:00Z") == "1"
+    assert row_tools.run("new", seat, home, ROW, [], since="2026-12-15T11:00:00Z") == "2"
+    (home / "thread").mkdir(parents=True, exist_ok=True)
+    (home / "thread" / "after-claim.json").write_text(
+        json.dumps({"messages": [{"received_at": "2026-12-15T12:00:00Z"}]})
+    )
+    assert row_tools.run("new", seat, home, ROW, []) == "2"
     asked = [a for op, a in seat.calls if op == "answer_thread"]
-    assert asked == [{"request_ref": "ref-invented-1", "since": "2026-12-15T11:00:00Z"}]  # that conversation only
+    assert asked == [{"request_ref": "ref-invented-1", "since": "2026-12-15T11:00:00Z"},
+                     {"request_ref": "ref-invented-1", "since": "2026-12-15T12:00:00Z"}]  # fmt: skip
 
 
 def test_a_row_with_no_task_here_or_held_by_a_person_is_refused(tmp_path: Path) -> None:
@@ -263,6 +274,21 @@ def test_thread_names_every_message_with_its_id_and_whether_we_sent_it(tmp_path:
         "MESSAGE g-ops@operator-invented.example 2026-12-15T12:00:00Z ops@operator-invented.example ours",
         "MESSAGE g-two@firm-invented.law 2026-12-15T13:00:00Z two@firm-invented.law theirs",
     ]
+
+
+def test_thread_marks_a_queued_email_and_names_a_file_it_could_not_fetch(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: drop the mark and the lead answers an email the Operator already took as its own request; drop
+    the line and a file too large to fetch is left out of the work with nobody told."""
+    home = _home(tmp_path)
+    big = {
+        **_msg("two@firm-invented.law"),
+        "attachments": [{"attachment_id": "a1", "name": "Scan.pdf", "size": 9000000}],
+    }
+    queued = {**_msg("three@firm-invented.law"), "queued": True}
+    assert row_tools.run("thread", Seat([big, queued], sent=[]), home, ROW, []) == "2"
+    out = capsys.readouterr().out.splitlines()
+    assert "FILE NOT FETCHED Scan.pdf 9000000 bytes file_too_large" in out
+    assert any(x.startswith("MESSAGE g-three@") and x.endswith(" queued-as-its-own-request") for x in out)
 
 
 def test_thread_says_plainly_when_the_sent_messages_could_not_be_read(tmp_path: Path, capsys) -> None:

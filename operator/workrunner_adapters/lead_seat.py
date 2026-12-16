@@ -6,8 +6,9 @@
 * ``MESSAGE``: the key, in a result and in the ``handover_deliver`` record, of the reply the lead wrote. The seat
   sends it as given with its sign-off; a retry sends the first recorded text.
 * ``QUIET``: the row closed with no reply because the thread is already answered (the lead's ``ALREADY
-  ANSWERED``): ``handover_deliver`` with that form and ``answered_by``, the sent message that answered it. The seat accepts it only when the Operator's
-  last message in the thread is later than the firm's. Refused here, with nothing asked, once this row's finish
+  ANSWERED``): ``handover_deliver`` with that form and ``answered_by``, the sent message that answered it. The seat confirms only the fact:
+  that the Operator's mailbox sent that message in this row's conversation after the row's request email, and that
+  it is not a could-not or "looking into it" reply. Whether it answers the request is the lead's judgment. Refused here, with nothing asked, once this row's finish
   has filed anything: a filed document is never left unannounced.
 * :func:`set_matter`: the matter the lead found for a row with none (``handover_matter``); the seat matches the
   number to the id itself. Called by ``row_tools matter``.

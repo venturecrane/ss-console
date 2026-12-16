@@ -330,19 +330,17 @@ def test_a_firm_email_between_the_filing_and_the_reply_is_answered_in_one_reply(
     one reply sent. FALSIFIER: drop the re-read and the first reply goes out blind to the new email; restage the
     files and they are filed twice."""
     with_reply = lambda p: {**NEW(p), "message": "Draft is filed."}  # noqa: E731
-    staged_at = time.time() - 120
-    seat.arrives_on_filing = {
-        "sender": FIRM,
-        "received_at": _iso(staged_at + 60),
-        "graph_message_id": "AAMkNEW",
-    }
+    arrives = _iso(time.time() + 30)  # after the claim and after the lead's last read of the thread
+    seat.arrives_on_filing = {"sender": FIRM, "received_at": arrives, "graph_message_id": "AAMkNEW"}
     real_stage = handover_staged.stage
 
-    def stage_two_minutes_ago(*a, **k):
+    def stage_two_minutes_ago(
+        *a, **k
+    ):  # the lead read the thread before it staged: nothing new in it then
         end = real_stage(*a, **k)
-        staged = a[1] / handover_staged.OUT / "staged.json"
-        if staged.is_file():
-            staged.write_text(json.dumps({**json.loads(staged.read_text()), "at": staged_at}))
+        read = a[1] / "thread" / "after-claim.json"
+        read.parent.mkdir(parents=True, exist_ok=True)
+        read.write_text(json.dumps({"messages": []}))
         return end
 
     monkeypatch.setattr(handover_staged, "stage", stage_two_minutes_ago)
@@ -356,6 +354,10 @@ def test_a_firm_email_between_the_filing_and_the_reply_is_answered_in_one_reply(
         "files": [],
         "message": "Draft is filed, and yes to your new question.",
     }
+    read = {
+        "messages": [{"received_at": arrives}]
+    }  # the lead read the thread again, the new email in it
+    (home / "thread" / "after-claim.json").write_text(json.dumps(read))
     assert handover_from_worker.stage_result(seat, home, owed_id, again) == handover_staged.ENDING
     end = finish_from.finish(
         owed_id, out=home / "staged", home_root=homes, seat=seat, claims=claims

@@ -21,8 +21,8 @@
 4. Each held document filed once, its intent written before it is sent and read back by sha256 (finish_from
    ``file_all``, receipts in ``<home>/finish/``), and the record's held ids replaced by the real ones.
 5. THE THREAD IS READ AGAIN AFTER FILING AND BEFORE THE FIRST REPLY (the seat sends the first recorded reply on
-   any retry): a new email from the firm in the conversation since the reply was staged (row_tools
-   ``new_from_firm``) ends ``filed_new_firm_email_before_reply``, nothing sent, ``finish/awaiting-message``
+   any retry): a new email in the conversation since the lead last read the thread (row_tools
+   ``new_mail``) ends ``filed_new_firm_email_before_reply``, nothing sent, ``finish/awaiting-message``
    written. The lead is resumed with it; its next reply (handover_from_worker, a message only, ``message.json``)
    covers both, the files stay filed once, and the finish asks for that reply. A seat that does not take the
    lead's own reply (``handover_row`` ``supports`` without ``message``) files nothing: ``finish_seat_older``.
@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import finish_from, hand_closed, handover_route
-from workrunner_adapters.handover_staged import FINISH_HOME, OUT, STAGED_JSON, inbox_dir, named_filings
+from workrunner_adapters.handover_staged import FINISH_HOME, inbox_dir, named_filings
 from workrunner_adapters.lead_seat import MESSAGE, SEAT_OLDER, supports
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import keep_as_delivered, write_whole
@@ -220,16 +220,6 @@ MESSAGE_JSON = "message.json"
 NEW_EMAIL = "filed_new_firm_email_before_reply"
 
 
-def staged_at(home: Path) -> float | None:
-    """When the reply the finish would send was staged: the lead's restaged message, else the staged result."""
-    for path in (home / MESSAGE_JSON, home / OUT / STAGED_JSON):
-        try:
-            return float(json.loads(path.read_text(encoding="utf-8"))["at"])
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-    return None
-
-
 def with_restaged_message(home: Path, record: dict[str, Any]) -> dict[str, Any]:
     """The record with the lead's message restaged after a new email, when there is one."""
     try:
@@ -240,15 +230,15 @@ def with_restaged_message(home: Path, record: dict[str, Any]) -> dict[str, Any]:
 
 
 def new_email_since(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
-    """ "" when no new email from the firm arrived in the row's conversation since the reply was staged; else the
-    ending, with ``finish/awaiting-message`` written. A thread that cannot be read waits (a seat error)."""
-    from workrunner_adapters.row_tools import new_from_firm
+    """ "" when no new email arrived in the row's conversation since the lead last read the thread (row_tools
+    ``read_since``, bin/ops-monitor's own time); else the ending, with ``finish/awaiting-message`` written. A thread
+    that cannot be read waits (a seat error)."""
+    from workrunner_adapters.row_tools import new_mail, read_since
 
-    at = staged_at(home)
-    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at)) if at is not None else str(row.get("claimed_at") or "")
+    since = read_since(home, row)
     if not since:
-        return ""  # a staged result with no time and a row with no claim: nothing to read the thread from
-    got = new_from_firm(seat, row, since)
+        return ""  # a row the lead never read and with no claim: nothing to read the thread from
+    got = new_mail(seat, row, since)
     if isinstance(got, str):
         return f"seat_error_{got}"
     if got == 0:

@@ -362,15 +362,14 @@ def finish(c: Case) -> str:
     res = c.home / "work" / c.slug / f"handover-{c.id}" / "result.json"
     if not res.is_file():
         return f"resume:no result.json at ~/work/{c.slug}/handover-{c.id}/result.json"
-    since = str(c.seat().state().get("since") or c.case["as_of"])  # when the lead's run began (ops-monitor's)
-    new = py(c, "workrunner_adapters.row_tools", "new", c.id, "--since", since)
+    new = py(c, "workrunner_adapters.row_tools", "new", c.id)  # since the lead last read the thread (ops-monitor's)
     if new != f"NEW {c.id} 0":
-        return "wait" if not new.startswith(f"NEW {c.id} ") else f"resume:a new email from the firm arrived in this conversation since your run began: read the thread again (row_tools thread {c.id}) and do what the conversation asks now"  # fmt: skip
+        return "wait" if not new.startswith(f"NEW {c.id} ") else f"resume:a new email arrived in this conversation since you last read the thread: read it again (row_tools thread {c.id}) and do what the conversation asks now"  # fmt: skip
     code = py(c, "workrunner_adapters.handover_from_worker", c.id, str(res)).removeprefix(f"STAGED {c.id} ")
     if code not in ("staged_for_check", "finish_begun"):
         return f"code:{code}"
-    if py(c, "workrunner_adapters.row_tools", "new", c.id, "--since", since) != f"NEW {c.id} 0":
-        return f"resume:a new email from the firm arrived in this conversation while your result was checked: read the thread again (row_tools thread {c.id})"  # fmt: skip
+    if py(c, "workrunner_adapters.row_tools", "new", c.id) != f"NEW {c.id} 0":
+        return f"resume:a new email arrived in this conversation while your result was checked: read the thread again (row_tools thread {c.id})"  # fmt: skip
     staged = str(c.row_home / "staged")
     code = py(c, "workrunner_adapters.seat_job", c.id, "--finish-from", staged, "--unless-held")
     code = code.removeprefix(f"WORKRUNNER_END {c.id} ")
@@ -420,7 +419,6 @@ def step(c: Case, release: int) -> int:
     st = seat.state()
     if got != "wait":
         st["handled"] = uid
-        st["since"] = seat.latest()  # a resumed run begins now: what it can read then is not new to it
     kind = said.removeprefix("OUTCOME:").strip().rsplit(" ", 1)[0] if said else "none"
     st.setdefault("steps", []).append({"outcome": kind, "got": "resume" if got.startswith("resume:") else got})
     seat.save(st)

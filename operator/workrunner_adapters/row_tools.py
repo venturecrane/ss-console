@@ -5,9 +5,9 @@ sends or ends a row (the finish does, bin/ops-monitor).
 
 * ``thread <row>``: the request and its whole thread laid out again (``inputs/request/``), and every message in
   the conversation since the claim, with its files, in ``thread/`` (``answer_thread``, ``answer_file``).
-* ``new <row> --since <ISO UTC>``: how many messages FROM THE FIRM arrived in the row's conversation since then.
-  The firm is the requester's own mail domain; the Operator's replies, SMD's, other senders and other threads do
-  not count. bin/ops-monitor asks it before staging and before the finish.
+* ``new <row> [--since <ISO UTC>]``: how many emails arrived in the row's conversation since then (by default the newest
+  message the lead's last ``thread`` laid out, else the claim), from anyone, the Operator's own and one the seat took as a request
+  of its own left out. bin/ops-monitor asks it before staging and before the finish.
 * ``matter <row> <number> <id>``: set the row's matter when the row names none, or replace the workspace's own
   choice before staging (lead_seat ``set_matter``; the seat's refusal is the code).
 * ``cases <row> <words>``: the firm's matters whose number, title or parties match a name or number from the
@@ -39,6 +39,7 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import sys
 from email.utils import parseaddr
 from pathlib import Path
@@ -90,23 +91,24 @@ def gate(seat: SeatCall, home: Path, rid: str) -> dict[str, Any] | str:
     return still_ours.read(seat, rid)
 
 
-def _domain(address: str) -> str:
-    """The mail domain of an address, written bare or as ``Name <a@b>``."""
-    return parseaddr(address)[1].rpartition("@")[2].strip().lower()
+def read_since(home: Path, row: dict[str, Any]) -> str:
+    """When the lead last read the row's thread: the newest message ``thread`` laid out (``after-claim.json``), so
+    what came after it is new to the lead, on the seat's own clock; else the row's claim."""
+    try:
+        got = json.loads((home / "thread" / "after-claim.json").read_text(encoding="utf-8"))
+        seen = [str(m.get("received_at") or "") for m in got.get("messages") or [] if isinstance(m, dict)]
+    except (OSError, ValueError, AttributeError):
+        seen = []
+    return max([str(row.get("claimed_at") or ""), *seen])
 
 
-def from_firm(got: dict[str, Any]) -> list[dict[str, Any]]:
-    """The messages of an ``answer_thread`` answer sent by the firm: the requester's own domain."""
-    firm = _domain(str(got.get("requester") or ""))
-    msgs = [m for m in got.get("messages") or [] if isinstance(m, dict)]
-    return [m for m in msgs if firm and _domain(str(m.get("sender") or "")) == firm]
-
-
-def new_from_firm(seat: SeatCall, row: dict[str, Any], since: str) -> int | str:
+def new_mail(seat: SeatCall, row: dict[str, Any], since: str) -> int | str:
+    """Every message the seat gives as received in the row's conversation since then (the seat already leaves out
+    the Operator's own), but one the seat took as a request of its own (``queued``: its own job answers it)."""
     got = seat("answer_thread", {"request_ref": str(row.get("request_ref") or ""), "since": since})
     if not got.get("ok"):
         return f"thread_{got.get('error') or 'unread'}"
-    return len(from_firm(got))
+    return sum(1 for m in got.get("messages") or [] if isinstance(m, dict) and m.get("queued") is not True)
 
 
 def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
@@ -125,20 +127,23 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     files = out / "files"
     files.mkdir(parents=True, exist_ok=True)
     msgs = [m for m in got.get("messages") or [] if isinstance(m, dict)] if got.get("ok") else []
+    unfetched = []
     for m in msgs:
         for a in m.get("attachments") or []:
             aid = str(a.get("attachment_id") or "")
             name = Path(str(a.get("name") or aid)).name
             dest = files / f"{str(m.get('graph_message_id'))[-12:]}-{name}"
             if aid and not dest.exists():
-                seat(
-                    "answer_file", {"graph_message_id": m["graph_message_id"], "attachment_id": aid, "dest": str(dest)}
-                )
+                ask = {"graph_message_id": m["graph_message_id"], "attachment_id": aid, "dest": str(dest)}
+                if not (fetched := seat("answer_file", ask)).get("ok"):
+                    unfetched.append(f"{name} {a.get('size') or '-'} bytes {fetched.get('error') or 'refused'}")
     write_whole(out / "after-claim.json", json.dumps({"requester": got.get("requester"), "messages": msgs}, indent=1))
     if parseaddr(str(got.get("requester") or ""))[1]:
         write_whole(home / REQUESTER, parseaddr(str(got["requester"]))[1].lower() + "\n")
     print(home / "inputs" / "request")
     print(out / "after-claim.json")
+    for line in unfetched:  # the lead opens it another way, or says in its reply that it was left out
+        print(f"FILE NOT FETCHED {line}")
     if row.get("inferred_matter_id") and not row.get("matter_id"):  # a guess: nothing reads or files on it
         print(
             f"HINT the Operator's last read was case {row.get('inferred_matter_number') or '-'}"
@@ -158,7 +163,8 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         if mid and mid not in seen:
             seen.add(mid)
             who = "unknown" if not isinstance(m.get("ours"), bool) else ("ours" if m["ours"] else "theirs")
-            print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}")
+            queued = " queued-as-its-own-request" if m.get("queued") is True else ""
+            print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}")
     return str(len(msgs))
 
 
@@ -388,7 +394,7 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
     if isinstance(row, str):
         return row
     if verb == "new":
-        return str(new_from_firm(seat, row, since))
+        return str(new_mail(seat, row, since or read_since(home, row)))
     if verb == "thread":
         return thread(seat, home, row)
     if verb == "list":
@@ -413,8 +419,27 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
     return check(home, row, Path(rest[0])) if rest else "usage"
 
 
+#: The variable seat-probe reads the seat token from (seat_calls.RealSeat, the ops user's ~/.ops-secrets).
+SEAT_TOKEN = "FLY_API_TOKEN"
+
+
+def seat_token(secrets: Path) -> None:
+    """The seat token from the workspace's tool secrets when this process was given none: a lead's tools run
+    without it (bin/ops-monitor, ops-tool-env), so only row_tools' own seat calls hold it."""
+    if os.environ.get(SEAT_TOKEN) or not secrets.is_file():
+        return
+    script = f'. "$1" >/dev/null 2>&1; printf %s "${{{SEAT_TOKEN}:-}}"'
+    got = subprocess.run(  # noqa: S603 - bash reads the secrets file as the shells do (%q-quoted values)
+        ["/bin/bash", "-c", script, "_", str(secrets)], capture_output=True, text=True, timeout=10, env={}, check=False
+    )
+    if got.stdout:
+        os.environ[SEAT_TOKEN] = got.stdout
+
+
 def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.seat_calls import RealSeat
+
+    seat_token(Path.home() / ".ops-secrets")
 
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.row_tools")
     ap.add_argument("verb", choices=VERBS)
@@ -436,4 +461,4 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["VERBS", "from_firm", "gate", "new_from_firm", "run"]
+__all__ = ["VERBS", "gate", "new_mail", "read_since", "run"]

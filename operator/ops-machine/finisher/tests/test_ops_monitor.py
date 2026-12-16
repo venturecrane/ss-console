@@ -20,20 +20,33 @@ CONV = "c0ffee0000000000aaaa"
 CLAUDE = """#!/bin/sh
 echo "$@" >> {t}/agents
 pwd -P > {t}/cwd
+echo "${{FLY_API_TOKEN:-none}} ${{OPS_LEAD:-}}" > {t}/lead-env
 sid=""; prev=""
-for a in "$@"; do [ "$prev" = --session-id ] && sid="$a"; prev="$a"; done
-[ -z "$sid" ] || {{ mkdir -p "$HOME/.claude/projects/p"; : > "$HOME/.claude/projects/p/$sid.jsonl"; }}
-if [ -e {t}/die ]; then  # killed mid-run: no JSON, only what the transcript recorded (1M tokens in: $4)
-  for f in "$HOME"/.claude/projects/p/*.jsonl; do
-    echo '{{"timestamp": "'"$(date -u +%Y-%m-%dT%H:%M:%S.500Z)"'", "message": {{"id": "m1", "model": "claude-opus-5-5", "usage": {{"input_tokens": 1000000, "output_tokens": 0}}}}}}' >> "$f"
-  done
-  exit 1
-fi
-{py} -c 'import json,sys; print(json.dumps({{"total_cost_usd": float(open(sys.argv[1]).read()), "result": open(sys.argv[2]).read()}}))' {t}/cost {t}/say
+for a in "$@"; do case "$prev" in --session-id|--resume) sid="$a" ;; esac; prev="$a"; done
+f="$HOME/.claude/projects/p/$sid.jsonl"
+[ -z "$sid" ] || {{ mkdir -p "$HOME/.claude/projects/p"; touch "$f"; }}
+# Each run's usage in the transcript, as Claude Code writes it ($4 a million tokens in); killed: 1M tokens, no JSON.
+{py} - "$f" {t} <<'PYEOF'
+import json, os, sys, time
+f, t = sys.argv[1], sys.argv[2]
+n = int(open(t + "/runs").read()) + 1 if os.path.exists(t + "/runs") else 1
+open(t + "/runs", "w").write(str(n))
+cost = 4.0 if os.path.exists(t + "/die") else float(open(t + "/cost").read())
+stamp = time.strftime("%Y-%m-%dT%H:%M:%S.500Z", time.gmtime())
+usage = {{"input_tokens": int(cost * 250000), "output_tokens": 0}}
+with open(f, "a") as out:
+    out.write(json.dumps({{"timestamp": stamp, "message": {{"id": f"m{{n}}", "model": "claude-opus-5-5", "usage": usage}}}}) + "\\n")
+cum = float(open(t + "/cum").read()) if os.path.exists(t + "/cum") else 0.0
+open(t + "/cum", "w").write(str(cum + cost))
+PYEOF
+[ ! -e {t}/die ] || exit 1
+# A resumed run's total_cost_usd is the whole session's so far (Claude Code 2.1.348, measured).
+{py} -c 'import json,sys; print(json.dumps({{"total_cost_usd": float(open(sys.argv[1]).read()), "result": open(sys.argv[2]).read()}}))' {t}/cum {t}/say
 """
 PY = """#!/bin/sh
 case "$2" in *still_ours|*lead_spend) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
 echo "$2 $3 $4${{5:+ $5}}" >> {t}/py
+echo "${{FLY_API_TOKEN:-none}}" > {t}/py-fly
 ans() {{ if [ -s "{t}/$1" ]; then head -n 1 "{t}/$1"; sed -i.b 1d "{t}/$1"; else echo "$2"; fi; }}
 case "$2" in
   *row_tools) echo "NEW $4 $(ans new 0)" ;;
@@ -74,6 +87,7 @@ def _env(t: Path, monitor: dict | None = None) -> dict:
         "OPS_PY": str(fake / "python"),
         "OPS_WORKSPACE_SLUG": "x",
         "OPS_MONITOR_WAIT": "1",
+        "FLY_API_TOKEN": "fly-invented",
     }
 
 
@@ -178,7 +192,7 @@ def test_a_new_firm_email_resumes_the_lead_and_nothing_is_staged(tmp_path: Path)
     _answers(tmp_path, "new", "1")
     _tick(env)
     _tick(env)
-    assert "new email from the firm" in _lines(tmp_path / "agents")[1]
+    assert "a new email arrived in this conversation since you last read" in _lines(tmp_path / "agents")[1]
     assert [c.split()[0] for c in _lines(tmp_path / "py")] == ["workrunner_adapters.row_tools"]
 
 
@@ -421,3 +435,146 @@ def test_a_filing_refused_on_an_unconfirmed_case_resumes_the_lead(tmp_path: Path
     _tick(env)
     _tick(env)
     assert "unproven_on_matter" in _lines(tmp_path / "agents")[1] and _closed(env) == []
+
+
+def _givens(t: Path) -> list[str]:
+    return [a.split("--max-budget-usd ")[1].split()[0] for a in _lines(t / "agents")]
+
+
+def test_three_resumed_runs_are_charged_once_each_from_the_transcript(tmp_path: Path) -> None:
+    """FALSIFIER: add up each run's JSON total_cost_usd (the whole session's) and the third run is given 170."""
+    env = _env(tmp_path)
+    (tmp_path / "cost").write_text("10")
+    _request(env, cap="200.00")
+    for _ in range(3):
+        _tick(env)
+    assert _givens(tmp_path) == ["200.00", "190.00", "180.00"]
+
+
+def test_a_filed_row_whose_reply_failed_is_finished_again_and_pages_once(tmp_path: Path) -> None:
+    """FALSIFIER: let the refresh decide a reply_* code and the filed row closes with no reply, silently."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _tick(env)
+    _answers(tmp_path, "finish", "reply_transport_error", "reply_transport_error", "reply_transport_error")
+    _answers(tmp_path, "refresh", "row_already_delivered", "row_already_delivered", "row_already_delivered")
+    for _ in range(3):
+        _tick(env)
+    assert (
+        _closed(env) == []
+        and [c.split()[0] for c in _lines(tmp_path / "py")].count("workrunner_adapters.seat_job") == 3
+    )
+    assert not any("handover_job" in c for c in _lines(tmp_path / "py"))
+    (page,) = _lines(tmp_path / "pages")
+    assert "reply_transport_error" in page
+    _tick(env)  # the finish sends it
+    assert any("filed" in x for x in _closed(env))
+
+
+def test_a_finish_whose_answer_was_lost_counts_as_delivered_once_the_row_is_gone(tmp_path: Path) -> None:
+    """FALSIFIER: read a non-number from `new` as a wait and the conversation never moves again."""
+    env = _env(tmp_path)
+    _request(env)
+    _request(env, row=ROW2)
+    _say(tmp_path, f"Done.\nOUTCOME: READY TO FILE {ROW}")
+    _tick(env)
+    _answers(tmp_path, "finish", "timeout_expired")
+    _tick(env)  # filed and replied on the seat, but the answer timed out
+    _answers(tmp_path, "new", "handover_row_already_delivered")
+    _answers(tmp_path, "refresh", "row_already_delivered")
+    _tick(env)
+    assert any("filed" in x for x in _closed(env)) and _closed(env, ROW2) == []
+    assert f"Still open in this conversation: {ROW2}" in _lines(tmp_path / "agents")[-1]
+
+
+def test_a_later_request_after_a_runaway_stop_gets_the_whole_stop_again(tmp_path: Path) -> None:
+    """FALSIFIER: reset the spend only on a filed delivery and every later request in the thread is a person's."""
+    env = _env(tmp_path)
+    _request(env)
+    (tmp_path / "cost").write_text("199.8")
+    _tick(env)
+    _tick(env)
+    assert any("runaway_stop" in x for x in _closed(env))
+    (tmp_path / "cost").write_text("1")
+    _request(env, row=ROW2, result=False)
+    _tick(env)
+    assert _closed(env, ROW2) == [] and _givens(tmp_path)[-1] == "200.00"
+
+
+def test_a_job_finished_at_its_stop_is_still_filed(tmp_path: Path) -> None:
+    """FALSIFIER: check the stop before the lead's ending and a finished job goes to a person."""
+    env = _env(tmp_path)
+    (tmp_path / "cost").write_text("199.8")
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _tick(env)
+    _tick(env)
+    assert any("filed" in x for x in _closed(env)) and _lines(tmp_path / "pages") == []
+
+
+def test_runs_that_keep_ending_with_no_outcome_page_once_and_carry_on(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    for _ in range(5):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 5
+    (page,) = _lines(tmp_path / "pages")
+    assert "no_outcome_again" in page
+
+
+def test_an_ending_that_waits_over_an_hour_pages_once(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _tick(env)
+    _answers(tmp_path, "finish", "seat_unreachable", "seat_unreachable", "seat_unreachable")
+    _tick(env)
+    (pending,) = (Path(env["HOME"]) / "state" / "monitor").glob("lead-*/pending")
+    os.utime(pending, (pending.stat().st_atime - 3700, pending.stat().st_mtime - 3700))
+    _tick(env)
+    _tick(env)
+    (page,) = _lines(tmp_path / "pages")
+    assert "pending_over_an_hour" in page and _closed(env) == []
+
+
+def test_the_lead_runs_without_the_seat_token_and_code_keeps_it(tmp_path: Path) -> None:
+    """FALSIFIER: start the lead with the monitor's environment and its tools hold the seat token."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _tick(env)
+    assert (tmp_path / "lead-env").read_text().split() == ["none", "1"]
+    _tick(env)
+    assert (tmp_path / "py-fly").read_text().strip() == "fly-invented"
+
+
+def test_the_leads_tool_environment_drops_the_seat_token_and_row_tools_reads_it_itself(tmp_path: Path) -> None:
+    """FALSIFIER: drop the OPS_LEAD line from ops-tool-env and a lead's Bash command holds the seat token."""
+    from workrunner_adapters import row_tools
+
+    secrets = tmp_path / ".ops-secrets"
+    secrets.write_text("export FLY_API_TOKEN=FlyV1\\ fm2_invented,more\nexport OPS_SEAT_APP=hermes-x\n")
+    probe = f'. {BIN / "ops-tool-env"}; printf %s "${{FLY_API_TOKEN:-none}}"'
+    for lead, want in (("1", "none"), ("", "FlyV1 fm2_invented,more")):
+        got = subprocess.run(  # noqa: S603 - bash sources the env file under test
+            ["/bin/bash", "-c", probe], env={"HOME": str(tmp_path), "OPS_LEAD": lead}, capture_output=True, text=True
+        )
+        assert got.stdout == want
+    name = row_tools.SEAT_TOKEN
+    saved = os.environ.pop(name, None)
+    try:
+        row_tools.seat_token(secrets)
+        assert os.environ.get(name) == "FlyV1 fm2_invented,more"
+    finally:
+        os.environ.pop(name, None)
+        if saved is not None:
+            os.environ[name] = saved
+
+
+def test_the_lead_cannot_write_its_stop_its_spend_or_the_finish_and_no_adapter_spelling_slips_past() -> None:
+    got = json.loads((BIN.parent / "finisher" / "lead-settings.json").read_text())["permissions"]["deny"]
+    for sub in ("cap_usd", "worker-runs/**", "staged/**", "finish/**"):
+        assert f"Write(~/workrunner/*/{sub})" in got and f"Edit(//home/ops/workrunner/*/{sub})" in got
+    assert not any("workrunner_adapters." in r for r in got)  # the bare module name matches the slash spelling too
+    assert {"Bash(*seat_job*)", "Bash(*finish_from*)", "Bash(*ops-secrets*)", "Bash(*cap_usd*)"} <= set(got)
