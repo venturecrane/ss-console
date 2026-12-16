@@ -40,7 +40,8 @@ layout). Each subcommand is one broker verb of
 * ``answers``: every message received in a job's request thread after its one fixed question was asked,
   for the firm's workspace to read the firm's answer from (``firm_answer_thread``,
   ``workspace_broker/firm_answer.py``); text, for the workspace's job home only;
-* ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``).
+* ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``); with a byte offset, the
+  piece of a larger file from there.
 
 Prints one line, ``@@SEAT@@<json>``, and exits 0 when the broker answered: ids and codes only, but for ``answers``
 and ``answer-file``, whose text and bytes go to the workspace job home that asked for them.
@@ -194,6 +195,10 @@ def run(
         return request({"action": "firm_answer_thread", "request_ref": argv[1], "since": NEVER, "with_request": True})
     if len(argv) == 3 and argv[0] == "answer-file":
         return request({"action": "firm_answer_file", "graph_message_id": argv[1], "attachment_id": argv[2]})
+    if len(argv) == 4 and argv[0] == "answer-file" and argv[3].isdigit():
+        # One piece of a file larger than one answer, from this byte on (firm_answer ``file_in_pieces``).
+        ask = {"graph_message_id": argv[1], "attachment_id": argv[2], "offset": int(argv[3])}
+        return request({"action": "firm_answer_file", **ask})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
     if len(argv) == 2 and argv[0] in ("deliver", "stop-open", "matter"):
@@ -208,6 +213,17 @@ def run(
     return {"ok": False, "error": "usage"}
 
 
+#: How long one broker answer may take. A file piece reads the whole attachment from the mailbox before it answers,
+#: so a slow mailbox needs longer than any other verb; both stay inside the workspace's own bound on one seat call
+#: (workrunner_adapters/seat_calls.py ``TIMEOUT_S``, 900 s).
+BROKER_TIMEOUT_S = 120.0
+FILE_TIMEOUT_S = 600.0
+
+
+def client_timeout(argv: list[str]) -> float:
+    return FILE_TIMEOUT_S if argv[:1] == ["answer-file"] else BROKER_TIMEOUT_S
+
+
 def main(argv: list[str] | None = None, *, euid: Callable[[], int] = os.geteuid) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if euid() != 0:
@@ -217,7 +233,7 @@ def main(argv: list[str] | None = None, *, euid: Callable[[], int] = os.geteuid)
     if not socket_path:
         print(SENTINEL + json.dumps({"ok": False, "error": "no_broker_socket"}))
         return 2
-    client = BrokerClient(socket_path, timeout=120.0)
+    client = BrokerClient(socket_path, timeout=client_timeout(argv))
 
     def request(payload: dict[str, Any]) -> dict[str, Any]:
         try:

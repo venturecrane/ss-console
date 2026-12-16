@@ -20,7 +20,12 @@ back; the workspace decides whether it answers the question (``workrunner_adapte
   the workspace can name the reply that answered a request (the quiet ending, ``handover_settle.py``). When
   Sent Items could not be read in full, ``sent`` is absent, never an empty list that reads as "nothing sent".
 * ``firm_answer_file``: one file attachment's bytes, by message and attachment id, base64, with its sha256;
-  a file larger than ``MAX_FILE_BYTES`` or an attachment that is not a file is refused by code.
+  an attachment that is not a file is refused by code. One answer carries at most ``MAX_FILE_BYTES`` (what one
+  seat console answer carries). A larger file, up to ``MAX_ATTACHMENT_BYTES``, is refused ``file_in_pieces`` when
+  asked for whole, and is then read in pieces: asked with ``offset``, each answer is the piece from there, at most
+  ``MAX_FILE_BYTES``, with the whole file's ``size`` and ``sha256``, so the workspace checks the joined bytes
+  against the file's own sha256 (``workrunner_adapters/seat_answers.py``). Over ``MAX_ATTACHMENT_BYTES``:
+  ``file_too_large``, by code, and the lead is told the name and size.
 
 Nothing here writes: no row, no audit line, no log of the text. The text goes to the workspace's job home
 only, as the hand-over's thread does (``handover_mail.py``).
@@ -57,8 +62,14 @@ TEXT_MAX = 8000
 REQUEST_TEXT_MAX = 20000
 #: A subject as an envelope may carry it (records_ledger ``MAX_SUBJECT``).
 SUBJECT_MAX = 998
-#: One attachment's bound: a served set or an example is well under it; a larger file is SMD's.
+#: What one answer carries: one seat console answer's bytes (base64 on one line of the console's stdout).
 MAX_FILE_BYTES = 8 * 1024 * 1024
+#: The largest attachment read at all, in pieces of ``MAX_FILE_BYTES``: above what a mail server takes in one
+#: message (Exchange Online's default is 35 MB), so any attachment a firm's email can carry is read. Each piece
+#: reads the attachment from the mailbox again, so this also bounds what one file costs the seat to read.
+MAX_ATTACHMENT_BYTES = 48 * 1024 * 1024
+#: Asked for whole, a file larger than one answer: ask again by ``offset``.
+IN_PIECES = "file_in_pieces"
 VERBS = ("firm_answer_thread", "firm_answer_file")
 
 
@@ -263,26 +274,47 @@ def thread_after(
     return {**got, "request": words} if words is not None else got
 
 
-def file(ops: MsGraphOps, graph_message_id: str, attachment_id: str) -> dict[str, Any]:
-    """One file attachment's bytes, checked a file and under the bound before a byte is read."""
+def file(ops: MsGraphOps, graph_message_id: str, attachment_id: str, offset: int | None = None) -> dict[str, Any]:
+    """One file attachment's bytes, checked a file and under the bound before a byte is read. With ``offset``, the
+    piece from there (at most ``MAX_FILE_BYTES``) with the whole file's ``size`` and ``sha256``."""
     from .msgraph_reply_files import _raw_get
 
     listed = {a["attachment_id"]: a for a in attachments(ops, graph_message_id)}
     entry = listed.get(attachment_id)
     if entry is None:
         raise Refused("not_a_file", "the message holds no file attachment of that id")
-    if entry["size"] > MAX_FILE_BYTES:
-        raise Refused("file_too_large", "the attachment is larger than the workspace takes in one piece")
+    _bound(entry["size"], whole=offset is None)  # the size Graph lists, before a byte is read
     raw = _raw_get(ops, ops._mail_path("messages", graph_message_id, "attachments", attachment_id) + "/$value")
-    if len(raw) > MAX_FILE_BYTES:
-        raise Refused("file_too_large", "the attachment is larger than the workspace takes in one piece")
-    return {
+    _bound(len(raw), whole=offset is None)  # and the bytes it gave
+    out = {
         "ok": True,
         "name": entry["name"],
         "content_type": entry["content_type"],
         "sha256": hashlib.sha256(raw).hexdigest(),
-        "b64": base64.b64encode(raw).decode("ascii"),
     }
+    if offset is None:
+        return {**out, "b64": base64.b64encode(raw).decode("ascii")}
+    if offset > len(raw):
+        raise Refused("bad_offset", "the offset is past the end of the file")
+    piece = raw[offset : offset + MAX_FILE_BYTES]
+    return {**out, "size": len(raw), "offset": offset, "b64": base64.b64encode(piece).decode("ascii")}
+
+
+def _bound(size: int, *, whole: bool) -> None:
+    """Over ``MAX_ATTACHMENT_BYTES``: ``file_too_large``. Asked for whole and over one answer: ``file_in_pieces``."""
+    if size > MAX_ATTACHMENT_BYTES:
+        raise Refused("file_too_large", "the attachment is larger than the workspace reads")
+    if whole and size > MAX_FILE_BYTES:
+        raise Refused(IN_PIECES, "the attachment is larger than one answer carries: read it by offset")
+
+
+def _offset(request: dict[str, Any]) -> int | None:
+    raw = request.get("offset")
+    if raw is None:
+        return None
+    if type(raw) is not int or raw < 0:
+        raise Refused("bad_offset", "the offset is a whole number of bytes")
+    return raw
 
 
 def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
@@ -299,7 +331,10 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
             )  # fmt: skip
         if action == "firm_answer_file":
             return file(
-                broker.msgraph, str(request.get("graph_message_id") or ""), str(request.get("attachment_id") or "")
+                broker.msgraph,
+                str(request.get("graph_message_id") or ""),
+                str(request.get("attachment_id") or ""),
+                _offset(request),
             )
     except Refused as exc:
         return {"ok": False, "error": exc.code}
@@ -307,6 +342,8 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
 
 
 __all__ = [
+    "IN_PIECES",
+    "MAX_ATTACHMENT_BYTES",
     "MAX_FILE_BYTES",
     "VERBS",
     "Refused",
