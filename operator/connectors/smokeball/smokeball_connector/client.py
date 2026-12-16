@@ -42,12 +42,12 @@ import os
 import re
 import time
 import urllib.parse
-from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
 from . import draft_budget
+from .uploads import UploadHalves
 from .write_record import WriteRecord, refuse_proof_run_write
 
 # /matters/{id} paths take the matter's UUID, never its human matter number.
@@ -157,19 +157,6 @@ _MAX_ERROR_BODY = 600
 _MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024
 
 
-@dataclass(frozen=True)
-class PendingUpload:
-    """An upload begun and not yet ended (:meth:`SmokeballClient.begin_add_file`): the file it writes, the presigned
-    URL its bytes go to, and the audit intent :meth:`SmokeballClient.end_upload` finishes. The URL is a credential:
-    it is kept out of ``repr`` and never logged, printed to a log or recorded; a caller passes it on in memory or
-    over a pipe only."""
-
-    file_id: str
-    url: str = field(repr=False)
-    write: dict[str, Any] = field(repr=False)
-    version_before: str = ""
-
-
 # file_attachment_to_matter: hosts an attachment download URL may point at.
 # AgentMail mints time-limited URLs on these hosts (docs.agentmail.to/attachments).
 # cdn.agentmail.to observed live 2026-07-07: get_attachment returned a CDN-host
@@ -203,7 +190,7 @@ class SmokeballApiError(RuntimeError):
         super().__init__(f"Smokeball {method} {path} -> HTTP {status}: {body or '(empty body)'}")
 
 
-class SmokeballClient:
+class SmokeballClient(UploadHalves):
     def __init__(
         self,
         *,
@@ -493,36 +480,15 @@ class SmokeballClient:
         try:
             self._put_presigned(pending.url, data)
         except Exception as exc:
-            self.end_upload(pending.write, pending.file_id, error=f"{type(exc).__name__}: {exc}")
+            self.end_upload(pending.write, error=f"{type(exc).__name__}: {exc}")
             raise
-        self.end_upload(pending.write, pending.file_id)
+        self.end_upload(pending.write)
         return {
             "fileId": pending.file_id,
             "matterId": matter_id,
             "fileName": file_name,
             "uploaded": True,
         }
-
-    def begin_add_file(
-        self, matter_id: str, file_name: str, sha256: str, *, folder_id: str | None = None
-    ) -> PendingUpload:
-        """The first half of :meth:`add_file`: the metadata POST, then the upload's intent row (``WriteRecord``),
-        keyed by the ``fileId`` the POST returned and carrying ``sha256``, the digest of the bytes to be sent. The
-        PUT of those bytes to ``url`` (empty ``Content-Type``, no auth) and :meth:`end_upload` are the caller's.
-
-        The bytes are the filing itself, and they go to a presigned URL rather than through request(), so they get
-        their own recorded pair: intent before the PUT, the outcome after. A begin with no end (the uploader died)
-        reads as any write whose outcome is unknown: the intent row alone."""
-        refuse_proof_run_write("PUT", "presigned upload")
-        body: dict[str, Any] = {"fileName": file_name}
-        if folder_id is not None:
-            body["folderId"] = folder_id
-        info = self.request("POST", f"/matters/{matter_id}/documents/files", json=body)
-        if not isinstance(info, dict) or not info.get("uploadUrl"):
-            raise SmokeballWriteError(
-                f"add_file: metadata POST did not return an uploadUrl (matter {matter_id!r}, file {file_name!r})"
-            )
-        return self._begin_upload(matter_id, str(info.get("fileId") or ""), str(info["uploadUrl"]), sha256)
 
     def add_file_version(
         self,
@@ -565,59 +531,10 @@ class SmokeballClient:
         try:
             self._put_presigned(pending.url, data)
         except Exception as exc:
-            self.end_upload(pending.write, pending.file_id, error=type(exc).__name__)
+            self.end_upload(pending.write, error=type(exc).__name__)
             raise
-        self.end_upload(pending.write, pending.file_id)
+        self.end_upload(pending.write)
         return {"fileId": file_id, "matterId": matter_id, "versionBefore": pending.version_before, "uploaded": True}
-
-    def begin_add_file_version(
-        self,
-        matter_id: str,
-        file_id: str,
-        sha256: str,
-        *,
-        expected_version: str,
-        expected_folder: str | None = None,
-        expected_name: str | None = None,
-    ) -> PendingUpload:
-        """The first half of :meth:`add_file_version`: the compare-and-stop read, the presign for THIS file, then
-        the upload's intent row carrying ``sha256``. Nothing is minted when the compare stops."""
-        refuse_proof_run_write("PUT", "presigned upload")
-        meta = self.request("GET", f"/matters/{matter_id}/documents/files/{file_id}")
-        meta = meta if isinstance(meta, dict) else {}
-        current = str(meta.get("versionId") or "")
-        why = []
-        if not expected_version or current != expected_version:
-            why.append("its version changed")
-        if meta.get("isDeleted") is not False:
-            why.append("it reads deleted (or its state is unknown)")
-        if expected_folder is not None and str((meta.get("folder") or {}).get("id") or "") != expected_folder:
-            why.append("it is in another folder")
-        if expected_name is not None and f"{meta.get('name') or ''}{meta.get('fileExtension') or ''}" != expected_name:
-            why.append("it has another name")
-        if why:
-            raise SmokeballWriteError(f"add_file_version: file {file_id!r}: {'; '.join(why)}; nothing sent")
-        info = self.request("GET", f"/matters/{matter_id}/documents/files/{file_id}/upload")
-        if not isinstance(info, dict) or info.get("fileId") != file_id or not info.get("uploadUrl"):
-            raise SmokeballWriteError(
-                f"add_file_version: the upload answer for file {file_id!r} names another file or no URL; nothing sent"
-            )
-        return self._begin_upload(matter_id, file_id, str(info["uploadUrl"]), sha256, version_before=current)
-
-    def _begin_upload(
-        self, matter_id: str, file_id: str, url: str, sha256: str, *, version_before: str = ""
-    ) -> PendingUpload:
-        upload = WriteRecord(
-            "PUT", f"/matters/{matter_id}/documents/files/{file_id}/content", matter_id, None, body_sha256=sha256
-        )
-        upload.begin()
-        return PendingUpload(file_id, url, upload.state(), version_before)
-
-    def end_upload(self, write: dict[str, Any], file_id: str, *, error: str | None = None) -> None:
-        """The second half: the upload's outcome row, on the intent's own ``write_id`` (``write`` is
-        :attr:`PendingUpload.write`, from this process or the one that began it). ``error`` is the failure, without
-        the URL; none means the PUT succeeded. Never raises: the PUT has already happened, or not."""
-        WriteRecord.resume(write).finish(None if error else 200, None if error else {"fileId": file_id}, error=error)
 
     # ---- document reads -----------------------------------------------------
     def download_file(self, matter_id: str, file_id: str) -> tuple[dict[str, Any], bytes]:
