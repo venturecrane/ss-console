@@ -13,7 +13,7 @@ from __future__ import annotations
 import io
 import zipfile
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -37,6 +37,8 @@ LINE_PT = 12.0
 NONE, PART, ALL = "none", "part", "all"
 EMPHASIS = ("bold", "italic", "underline", "capitals")
 BLANK, SPACE = "blank lines", "paragraph spacing"
+#: How the names of Word's picture fonts begin: a letter typed in one is a mark on the page, not that letter.
+PICTURES = ("symbol", "wingdings", "webdings")
 OFF = ("0", "false", "off", "none")
 
 
@@ -300,16 +302,45 @@ def blocks(root: Element) -> Iterator[Element]:
             yield from blocks(child)
 
 
-def shown(el: Element) -> str:
-    """The words under ``el`` as Word shows them, a line for each paragraph."""
+def unsure(body: Element) -> set[int]:
+    """The id() of each element of a parsed body whose typed words a page need not show: a field's result (the page
+    shows what the renderer works out now), a cell merged into the one above it, a run in a font of pictures."""
+    out: set[int] = set()
+    open_fields: list[bool] = []  # each field not yet ended: whether its result has begun
+    for el in body.iter():
+        if el.tag == f"{_W}fldChar":
+            kind = el.get(f"{_W}fldCharType")
+            if kind == "begin":
+                open_fields.append(False)
+            elif open_fields and kind == "separate":
+                open_fields[-1] = True
+            elif open_fields and kind == "end":
+                open_fields.pop()
+        elif el.tag == f"{_W}t" and any(open_fields) or el.tag == f"{_W}fldSimple":
+            out.add(id(el))
+        elif el.tag == f"{_W}tc":
+            merged = el.find(f"{_W}tcPr/{_W}vMerge")
+            if merged is not None and merged.get(f"{_W}val") != "restart":
+                out.add(id(el))
+        elif el.tag == f"{_W}r":
+            fonts = el.find(f"{_W}rPr/{_W}rFonts")
+            if fonts is not None and (fonts.get(f"{_W}ascii") or "").lower().startswith(PICTURES):
+                out.add(id(el))
+    return out
+
+
+def shown(el: Element, skip: Collection[int] = ()) -> str:
+    """The words under ``el`` as Word shows them, a line for each paragraph, without the elements in ``skip``."""
+    if id(el) in skip:
+        return " "
     if el.tag == f"{_W}r" and on(fc._val(el.find(f"{_W}rPr"), "vanish", "val") or _set(el, "vanish")):
         return ""
     out = []
     for child in el:
         if child.tag in (_FALLBACK, f"{_W}del"):
             continue
-        text = " " if child.tag in (f"{_W}br", f"{_W}cr") else _text(child)
-        out.append(shown(child) if text is None else text)
+        text = " " if child.tag in (f"{_W}br", f"{_W}cr") or id(child) in skip else _text(child)
+        out.append(shown(child, skip) if text is None else text)
     return "".join(out) + ("\n" if el.tag == f"{_W}p" else "")
 
 
@@ -373,4 +404,4 @@ def measure(data: bytes) -> Measure | None:
 
 
 __all__ = ["ALL", "BLANK", "EMPHASIS", "GAP_PT", "LINE_PT", "NONE", "PART", "SPACE", "Cell", "Line", "Measure",
-           "Table", "blocks", "measure", "opened", "shown", "table_rows", "usual"]  # fmt: skip
+           "Table", "blocks", "measure", "opened", "shown", "table_rows", "unsure", "usual"]  # fmt: skip

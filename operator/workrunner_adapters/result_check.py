@@ -10,7 +10,8 @@ never matter text. A finding refuses; a note (a name or number no matter source 
 examples) is for the lead to judge and never refuses. ``fixable: false`` marks what the lead cannot fix
 (``check_unavailable``, ``check_crashed``). ``repeat``: every finding's code and paragraph were in the last failed check, so the
 agent ends the row rather than send it back again; except that a repeat whose findings are all ``format_differs``
-passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most). Each
+passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most); beside
+another finding it is a note too, and only the other refuses. Each
 ``format_differs`` names its ``differences`` from one example (result_format.py); the example missing is a note.
 
 THE LEAD NAMES WHAT IS FILED. Each file keeps its own name, type and folder (a folder not given is code's,
@@ -333,7 +334,9 @@ def _conform_findings(f: File, checks: filing_check.Checks) -> list[dict[str, An
     try:
         conform.prove_conform(f.base, f.data, lambda data: list(fmt(f.name, data, checks.examples)))
     except conform.Unconformed as exc:
-        return [{"code": f"conform_{exc.code}", "file": f.name}]
+        # Format only, as proven, and something still off: that is ``format_differs``, found by the shared check and the
+        # lead's to judge the second time, never a second finding that refuses for it every time.
+        return [] if exc.code == "format_still_fails" else [{"code": f"conform_{exc.code}", "file": f.name}]
     return []
 
 
@@ -431,7 +434,7 @@ def _file_checks(
         held.append(kept)
     made = [(f.name, f.data, f.base) for f in held if word(f.name)]
     out, notes = result_format.named(home, row, made, out)
-    lost, unread = result_format.render_findings([(name, data) for name, data, _base in made])
+    lost, unread = result_format.render_findings(made)
     return out + lost, notes + unread, held
 
 
@@ -562,19 +565,18 @@ def _written(home: Path, findings: list[dict[str, Any]], notes: list[dict[str, A
         last = json.loads((home / CHECK_JSON).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         last = {}
-    before = {_key(f) for f in last.get("findings") or [] if isinstance(f, dict)} if isinstance(last, dict) else set()
-    repeat = (
-        bool(cleaned) and isinstance(last, dict) and last.get("ok") is False and {_key(f) for f in cleaned} <= before
-    )
-    kept_notes = [{**{k: n[k] for k in _KEYS if n.get(k) not in (None, "")}} for n in notes]
+    last = last if isinstance(last, dict) else {}
+    before = {_key(f) for f in last.get("findings") or [] if isinstance(f, dict)}
     # A format finding the last check already passed to the agent is in its notes: the lead's own check and the one
     # before filing are two runs on one document, and the second never refuses what the first one let through.
-    judged = {_key(n) for n in (last.get("notes") if isinstance(last, dict) else None) or []
-              if isinstance(n, dict) and n.get("code") == FORMAT_DIFFERS}  # fmt: skip
-    if cleaned and all(f["code"] == FORMAT_DIFFERS and _key(f) in before | judged for f in cleaned):
-        # The same format finding twice: the firm's own examples vary, so the agent judges it, not a person.
-        kept_notes += [{k: v for k, v in f.items() if k != "fixable"} for f in cleaned]
-        cleaned = []
+    before |= {_key(n) for n in last.get("notes") or [] if isinstance(n, dict) and n.get("code") == FORMAT_DIFFERS}
+    repeat = bool(cleaned) and last.get("ok") is False and {_key(f) for f in cleaned} <= before
+    kept_notes = [{**{k: n[k] for k in _KEYS if n.get(k) not in (None, "")}} for n in notes]
+    # The same format finding twice: the firm's own examples vary, so the agent judges it, not a person, whatever
+    # else is found beside it.
+    seen = [f for f in cleaned if f["code"] == FORMAT_DIFFERS and _key(f) in before]
+    kept_notes += [{k: v for k, v in f.items() if k != "fixable"} for f in seen]
+    cleaned = [f for f in cleaned if f not in seen]
     done = Checked(ok=not cleaned, findings=cleaned, skipped=skipped, repeat=repeat, notes=kept_notes)
     doc: dict[str, Any] = {"ok": done.ok, "repeat": repeat, "sha256": shas, "findings": cleaned, "notes": kept_notes}
     doc |= {"skipped": skipped} if skipped else {}

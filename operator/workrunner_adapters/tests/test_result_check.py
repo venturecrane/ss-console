@@ -323,6 +323,19 @@ def test_a_format_only_revision_that_restyles_nothing_the_firm_asked_for_is_refu
     assert "conform_format_passed_before" in _codes(home)
 
 
+def test_a_format_only_revision_still_off_is_refused_once_and_then_the_leads_to_judge(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: keep the proof's own "still off" as a second finding and the revision never passes, though its
+    ``format_differs`` is the lead's to judge the second time."""
+    base = _single(_brief(*GOOD_TEXT))
+    after = wordxml.with_xml(base, wordxml.read_xml(base).replace('<w:sz w:val="24"/>', '<w:b/><w:sz w:val="24"/>'))
+    home, result = _revision(tmp_path, base, after)
+    end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
+    _refused(end, seat, home)
+    assert _codes(home) == {"format_differs"}
+    end, _seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+
+
 def test_a_words_revision_is_swept_only_on_its_changed_lines(tmp_path, monkeypatch) -> None:
     base = _brief(*GOOD_TEXT, "Treated by Dr. Ines Calloway on March 3, 2025.")  # not claimed: the firm's own words
     home, result = _revision(tmp_path, base, _brief(*GOOD_TEXT, "Treated by Dr. Ines Calloway on March 3, 2025.",
@@ -808,7 +821,8 @@ def test_a_repeat_with_more_than_format_still_refuses(tmp_path, monkeypatch) -> 
     for _ in range(2):
         end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, single, CLAIMS), monkeypatch)
         _refused(end, seat, home)
-    assert _check(home)["repeat"] is True and "format_differs" in _codes(home)
+    assert _check(home)["repeat"] is True and "format_differs" not in _codes(home)  # only the other refuses now
+    assert "format_differs" in {n["code"] for n in _check(home)["notes"]}
 
 
 def test_what_the_seat_would_refuse_after_filing_began_is_refused_before_anything_is_filed(
