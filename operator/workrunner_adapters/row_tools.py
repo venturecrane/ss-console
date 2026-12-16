@@ -95,7 +95,8 @@ def new_from_firm(seat: SeatCall, row: dict[str, Any], since: str) -> int | str:
 def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     """The request and its thread laid out, and one line printed per message: its id, time, sender and who sent
     it (``ours``: this mailbox sent it, by the Operator or by hand; ``theirs``; ``unknown`` when the seat does not
-    say). The id of a sent reply is what ``ALREADY ANSWERED`` names."""
+    say). After the claim the seat gives the received mail and, apart, what this mailbox sent (``sent``); with no
+    ``sent`` it says so plainly. The id of a sent reply is what ``ALREADY ANSWERED`` names."""
     from workrunner_adapters.handover_job import lay_out_request_again
 
     mail = seat("handover_mail", {"owed_id": str(row["id"])})
@@ -121,9 +122,20 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         write_whole(home / REQUESTER, parseaddr(str(got["requester"]))[1].lower() + "\n")
     print(home / "inputs" / "request")
     print(out / "after-claim.json")
+    if row.get("inferred_matter_id") and not row.get("matter_id"):  # a guess: nothing reads or files on it
+        print(
+            f"HINT the Operator's last read was case {row['inferred_matter_id']}; confirm it from the thread and the"
+            f" parties, then run row_tools matter {row['id']} <number> <id>"
+        )
     before = [mail["request"]] + [m for m in mail.get("thread") or [] if isinstance(m, dict)]
+    after = [{**m, "ours": False} for m in msgs]  # the seat's received list: the firm's mail only
+    sent = got.get("sent") if got.get("ok") else None
+    if isinstance(sent, list):
+        after += [{**m, "ours": True} for m in sent if isinstance(m, dict)]
+    elif since:
+        print("sent messages could not be read")
     seen: set[str] = set()
-    for m in sorted(before + msgs, key=lambda m: str(m.get("received_at") or "")):
+    for m in sorted(before + after, key=lambda m: str(m.get("received_at") or "")):
         mid = str(m.get("graph_message_id") or m.get("internet_message_id") or "")
         if mid and mid not in seen:
             seen.add(mid)
