@@ -78,7 +78,7 @@ from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import firm_rules, form_sets, library_choice
+from workrunner_adapters import firm_rules, form_sets, library_choice, rehearse_seat
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
@@ -87,8 +87,7 @@ from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable, error_code as error_code
 from workrunner_adapters.seat_errors import probe_env, reached_nothing, run_call, seat_command, workspace_mark
-from workrunner_adapters.seat_errors import logged_run, shown_name, why_not_read
-from workrunner_adapters.seat_errors import transient as transient
+from workrunner_adapters.seat_errors import logged_run, shown_name, transient as transient, why_not_read
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from workrunner_adapters.seat_notes import NOTE_READS, NoteOps
@@ -233,6 +232,10 @@ class RealSeat(
     MatterRecordOps,
 ):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
+
+    # THE REHEARSAL SWITCH, the one seam (rehearse_seat.door): unset, this seat as always, refused for a case home
+    # or case id; set, never a live seat: the case's replay seat or a refusal.
+    __new__ = rehearse_seat.door
 
     def __init__(
         self, seat_app: str, repo: Path, log: Callable[[str], None] = print, scratch: Path | None = None
