@@ -52,8 +52,7 @@
 #   needs_firm:<question code>  -> held with that code: the question could not be
 #                                  asked; the tick mails team@ so SMD asks
 #   continue:<progress marker>  -> continue (a chronology's run stopped at a safe
-#                                  point, or a request's prepare not done in its
-#                                  sitting, 40 minutes before its wall or on a usage
+#                                  point, 40 minutes before its wall or on a usage
 #                                  limit; the marker, a-z0-9_.,- only, says how far
 #                                  it got): no attempt counted, nothing mailed, the
 #                                  next tick runs it again. The same marker three

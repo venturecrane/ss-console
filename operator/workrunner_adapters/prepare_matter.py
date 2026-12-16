@@ -55,14 +55,11 @@ its unanswered requests charged at their projected price, and its pages listed `
 at full price); a chronology's ends ``continue`` (``prepare.<pages>.<summaries>``) and the next call resumes
 the same batch unpaid.
 
-    python -m workrunner_adapters.prepare_matter prepare <row> --seat-app <app> --repo <repo> [--home ~/workrunner]
-    python -m workrunner_adapters.prepare_matter read <row> <file name> <pages e.g. 3-5,9> [--home ~/workrunner]
     python -m workrunner_adapters.prepare_matter purge --matter <id> [--home ~/workrunner]
     python -m workrunner_adapters.prepare_matter probe --matter <id> [--home ~/workrunner]
 
-``prepare`` prepares the row again (bin/ops-monitor): its last line is ``ready``, ``continue:prepare.<a>.<b>``
-or ``failed:<code>``. ``read`` reads directly (a call ends inside ten minutes), within the allowance the worker was given
-(``~/workrunner/<row>/read_allowance_usd``). ``prepared-cache`` is client text (a gone-means-gone layer,
+A lead prepares a row (:func:`again`, row_tools ``prepare``) and reads pages directly (prepare_ondemand
+``read_pages``, row_tools ``read``). ``prepared-cache`` is client text (a gone-means-gone layer,
 .claude/rules/removal-layers.md): ``purge`` removes a matter's, ``probe`` exits nonzero while any remains.
 """
 
@@ -73,7 +70,6 @@ import fcntl
 import json
 import os
 import shutil
-import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -102,7 +98,6 @@ from workrunner_adapters.prepare_reads import (
     asked,
     CACHE,
     DIGEST,
-    INDEX,
     MIN_WINDOW_S,
     NO_KEY,
     OVER,
@@ -128,7 +123,6 @@ from workrunner_adapters.prepare_reads import (
     settle,
 )
 from workrunner_adapters import still_ours
-from workrunner_adapters.prepare_ondemand import parse_pages, read_pages
 
 # ---- prepare ---------------------------------------------------------------------------------------------
 
@@ -369,13 +363,6 @@ def again(row_home: Path, seat_app: str, repo: Path) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.prepare_matter")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    rd = sub.add_parser("read")
-    for name in ("row", "file", "pages"):
-        rd.add_argument(name)
-    pr = sub.add_parser("prepare")
-    pr.add_argument("row")
-    pr.add_argument("--seat-app", required=True)
-    pr.add_argument("--repo", required=True)
     for name in ("purge", "probe"):
         sub.add_parser(name).add_argument("--matter", required=True)
     for p in sub.choices.values():
@@ -385,27 +372,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "purge":
         print(f"PURGED {purge(home, args.matter)}")
         return 0
-    if args.cmd == "probe":
-        left = probe(home, args.matter)
-        print(f"PROBE {len(left)}")
-        return 1 if left else 0
-    if args.cmd == "prepare":
-        print(again(home / args.row, args.seat_app, Path(args.repo)))
-        return 0
-    try:
-        pages = parse_pages(args.pages)
-    except ValueError:
-        print("READ bad_pages", file=sys.stderr)
-        return 2
-    got = read_pages(home / args.row, args.file, pages)
-    if not got["ok"]:
-        print(f"READ {args.row} {got['error']}")
-        return 1
-    if got["text"]:
-        print(got["text"])
-    print(str(home / args.row / PREPARED / INDEX))
-    print(f"READ {args.row} read {','.join(map(str, got['read'])) or 'none'} no_text {','.join(map(str, got['no_text'])) or 'none'}")  # fmt: skip
-    return 0
+    left = probe(home, args.matter)
+    print(f"PROBE {len(left)}")
+    return 1 if left else 0
 
 
 if __name__ == "__main__":
@@ -421,6 +390,5 @@ __all__ = [
     "prepare",
     "probe",
     "purge",
-    "read_pages",
     "records_dir",
 ]
