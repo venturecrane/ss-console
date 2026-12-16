@@ -78,7 +78,7 @@ from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import firm_rules, form_sets, library_choice, rehearse_seat
+from workrunner_adapters import firm_rules, form_sets, library_choice, library_lead, library_who, rehearse_seat
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
@@ -117,7 +117,9 @@ SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 #: The ops that only read the seat, asked again READ_TRIES times READ_PAUSE_S apart when the connection fails (a
 #: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver, ask) is asked once: it may have landed.
 READS = (
-    frozenset("envelope pull_files pull_matter library rules read_sha matter_attorney voice drafting_levers".split())
+    frozenset(
+        "envelope pull_files pull_matter library rules read_sha matter_attorney lead_attorney voice drafting_levers".split()
+    )
     | CHRON_READS
     | NEGOTIATION_READS
     | DEMAND_READS
@@ -362,6 +364,20 @@ class RealSeat(
         whose = library_choice.decide(got.get("responsible_attorney"), request, roster)
         return {"ok": True, "whose": whose.to_json()}
 
+    def op_lead_attorney(
+        self, matter_id: str, request: str, sender: str = "", signer: str = "", thread: str = ""
+    ) -> dict[str, Any]:
+        """Whose examples and rules the lead is given, and who else is named (library_who.py ``decide``): the same two
+        reads of the seat as ``matter_attorney``, the matter's only where there is one."""
+        got: dict[str, Any] = self._connector(ATTORNEY_SCRIPT, matter_id) if matter_id else {"ok": True}
+        if not got.get("ok"):
+            return {"ok": False, "error": str(got.get("error") or "attorney_not_read")}
+        roster = self._read_file(firm_rules.roster_path()) or b""
+        return {
+            "ok": True,
+            **library_who.decide(got.get("responsible_attorney"), request, roster, sender, signer, thread),
+        }
+
     def op_library(
         self,
         kind: str,
@@ -369,17 +385,21 @@ class RealSeat(
         examples_dir: str,
         whose: dict[str, Any] | None = None,
         forms_dir: str | None = None,
+        others_dir: str | None = None,
     ) -> dict[str, Any]:
         """The accepted base and examples of ``kind``; with ``whose`` (op_matter_attorney's), only the files
         that attorney's job takes, each kind of set's own or the firm's (library_choice.choose), recorded
         beside the examples. ``forms_dir``: where the firm's served court forms are laid out, every attorney's
         (form_sets.py: the caption takes the job's attorney's own copy). With nothing under ``kind``,
-        ``kinds``: every kind name the library holds a base or an example under."""
+        ``kinds``: every kind name the library holds a base or an example under. ``others_dir``: the lead's own
+        layout, each file once and the other attorneys' kept apart (library_lead.py)."""
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
         got = self._payload(done.stdout)
         if got.get("error") == "no_payload":
             raise SeatUnreachable("no library from the seat")
         who = library_choice.Whose.of(whose) if whose is not None else None
+        if others_dir is not None:
+            return library_lead.lay_out(got, who, (Path(base_dir), Path(examples_dir), Path(others_dir)), library_name)
         kept: dict[str, list[dict[str, Any]]] = {}
         laid: dict[str, list[dict[str, Any]]] = {}
         for folder, key in ((base_dir, "base"), (examples_dir, "examples")):
@@ -408,15 +428,20 @@ class RealSeat(
         return out
 
     def op_rules(
-        self, kind: str, dest: str, requester: str | None = None, whose: dict[str, Any] | None = None
+        self,
+        kind: str,
+        dest: str,
+        requester: str | None = None,
+        whose: dict[str, Any] | None = None,
+        every: bool = False,
     ) -> dict[str, Any]:
         """The firm's wording and layout rules for this kind, the firm-wide ones and those of the job's attorney
         (``whose``, op_matter_attorney's, never whoever sent the request: a paralegal asking about an
         attorney's matter gets that attorney's rules). Without it, the requester's, the roster's by their
-        email, as before the attorney was read. One numbered rules.txt (firm_rules.py)."""
-        stores = {}
-        for name in ("wording", "layout"):
-            stores[name] = self._read_file(f"{SPECS}/classes/work_product/{name}.json") or b""
+        email, as before the attorney was read. One numbered rules.txt (firm_rules.py). ``kind`` may be a library
+        slot's name: its kind's rules. ``every``: the lead's, the other kinds' after them (firm_rules ``for_lead``)."""
+        kind, variant = firm_rules.kind_of(kind)
+        stores = {n: self._read_file(f"{SPECS}/classes/work_product/{n}.json") for n in ("wording", "layout")}
         if whose is not None:
             who = library_choice.Whose.of(whose).name
         else:
@@ -425,7 +450,12 @@ class RealSeat(
                 if requester
                 else None
             )
-        text, count = firm_rules.compose(kind, stores["wording"], stores["layout"], who, firm_rules.reader_of(kind))
+        reader = firm_rules.reader_of(kind, variant)
+        if every:
+            text, told = firm_rules.for_lead(kind, stores, who, reader)
+            Path(dest).write_text(text, encoding="utf-8")
+            return {"ok": True, **told}
+        text, count = firm_rules.compose(kind, stores["wording"] or b"", stores["layout"] or b"", who, reader)
         Path(dest).write_text(text, encoding="utf-8")
         return {"ok": True, "rules": count}
 

@@ -11,7 +11,10 @@ Work in `~/work/<slug>/handover-<row>/` (the slug is in /etc/smd-ops-workspace).
 - Open the notes the lead named first, then read the request and thread
   (`$PY -m workrunner_adapters.row_tools thread <row>`), the dossier, and the Document Library
   (`row_tools library <row> [<kind>]`: the kind's forms, the signer's examples and `rules.txt`; on `no_kind`,
-  `~/workrunner/<row>/inputs/rules.txt`). Start from the business's own example, in its format and voice.
+  `~/workrunner/<row>/inputs/rules.txt`). Start a new document as a copy of the signer's own finished paper of that kind and replace its contents; keep its
+  page, margins, line numbers, header, footer, caption and signature block. If the signer has none of that kind, copy
+  the signer's nearest other kind for the page and caption, and the firm's for the rest. Use the blank form only when
+  there is no finished paper at all.
 - The case or file: `row_tools list <row>` (give it the shell's longest limit, ten minutes: a very large case takes
   minutes to list), `fetch <row> <file id>...` and `read <row> <file id> <pages>`, and
   `save` your own reading of a page `read` leaves. Open page pictures at most 20 at a time and write what each
