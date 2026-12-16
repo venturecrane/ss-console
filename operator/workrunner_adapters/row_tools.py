@@ -8,10 +8,19 @@ sends or ends a row (the finish does, bin/ops-monitor).
 * ``new <row> --since <ISO UTC>``: how many messages FROM THE FIRM arrived in the row's conversation since then.
   The firm is the requester's own mail domain; the Operator's replies, SMD's, other senders and other threads do
   not count. bin/ops-monitor asks it before staging and before the finish.
+* ``matter <row> <number> <id>``: set the row's matter when the row names none, or replace the workspace's own
+  choice before staging (lead_seat ``set_matter``; the seat's refusal is the code).
 * ``list <row>``: every file on the row's matter (``matter_listing``) in ``matter/listing.json``.
 * ``fetch <row> <file id>...``: those files, as the firm has them now, in ``matter/files/`` (``pull_files``).
 * ``read <row> <file id> <pages e.g. 3-5,9>``: the pages already saved for that file's bytes (the seat's page store,
-  then the workspace's), each in ``pages/<file id>/<n>.txt``. A page not saved is named: open the file yourself.
+  then the workspace's), each in ``pages/<file id>/<n>.txt``; then, for a file ``prepare`` laid out, the rest read
+  once and paid on the row (prepare_matter ``read``: saved, so no page of the same bytes is paid twice). A page
+  still not read is named: open the file yourself.
+* ``prepare <row>``: the half-price reading of the whole matter (prepare_matter), started detached; the lead never
+  waits on it. Prints ``started``, ``running``, ``ready`` (``prepared/index.json``) or the last code; slow, refused
+  or failed means carry on without it. ``prepare-run`` is that detached run: the matter pulled, then prepared.
+* ``library <row> [<kind>]``: the firm's Document Library forms and finished examples for a kind (the row's own
+  with none), in ``library/<kind>/base`` and ``library/<kind>/examples``.
 * ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
   its thread and its work are, and how it ended (the monitor's line in ``~/outbox``). Needs ``thread`` first, which
   records the sender.
@@ -37,7 +46,9 @@ from workrunner_adapters import still_ours
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
-VERBS = ("thread", "new", "list", "fetch", "read", "related", "check")
+VERBS = ("thread", "new", "matter", "list", "fetch", "read", "prepare", "library", "related", "check", "prepare-run")
+#: prepare's detached reading: its pid and its last line, in the row's home.
+PREPARE_PID, PREPARE_OUT = "prepare.pid", "prepare.out"
 #: The sender of a row's request, as ``thread`` read it: what ``related`` matches on.
 REQUESTER = "requester"
 
@@ -82,9 +93,13 @@ def new_from_firm(seat: SeatCall, row: dict[str, Any], since: str) -> int | str:
 
 
 def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
+    """The request and its thread laid out, and one line printed per message: its id, time, sender and who sent
+    it (``ours``: this mailbox sent it, by the Operator or by hand; ``theirs``; ``unknown`` when the seat does not
+    say). The id of a sent reply is what ``ALREADY ANSWERED`` names."""
     from workrunner_adapters.handover_job import lay_out_request_again
 
-    if not lay_out_request_again(seat, row, home / "inputs" / "request"):
+    mail = seat("handover_mail", {"owed_id": str(row["id"])})
+    if not lay_out_request_again(seat, row, home / "inputs" / "request", mail):
         return "mail_unread"
     since = str(row.get("claimed_at") or "")
     got = seat("answer_thread", {"request_ref": str(row.get("request_ref") or ""), "since": since}) if since else {}
@@ -106,7 +121,19 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         write_whole(home / REQUESTER, parseaddr(str(got["requester"]))[1].lower() + "\n")
     print(home / "inputs" / "request")
     print(out / "after-claim.json")
+    before = [mail["request"]] + [m for m in mail.get("thread") or [] if isinstance(m, dict)]
+    seen: set[str] = set()
+    for m in sorted(before + msgs, key=lambda m: str(m.get("received_at") or "")):
+        mid = str(m.get("graph_message_id") or m.get("internet_message_id") or "")
+        if mid and mid not in seen:
+            seen.add(mid)
+            who = "unknown" if not isinstance(m.get("ours"), bool) else ("ours" if m["ours"] else "theirs")
+            print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}")
     return str(len(msgs))
+
+
+def _address(m: dict[str, Any]) -> str:
+    return parseaddr(str(m.get("sender") or ""))[1].lower() or "-"
 
 
 def listing(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
@@ -163,6 +190,8 @@ def read(seat: SeatCall, home: Path, fid: str, pages: list[int]) -> str:
         print(home / "pages" / fid / f"{n}.txt")
     unsaved = [n for n in pages if n not in got]
     if unsaved:
+        unsaved = _paid(home, fid, unsaved)
+    if unsaved:
         print(f"not saved, open {found[0]} yourself: pages {','.join(map(str, unsaved))}")
     return f"saved {len(got)} unsaved {len(unsaved)}"
 
@@ -199,6 +228,115 @@ def related(home: Path) -> str:
     return str(len(others))
 
 
+def matter(seat: SeatCall, rid: str, rest: list[str]) -> str:
+    if len(rest) != 2:
+        return "usage"
+    from workrunner_adapters import lead_seat
+
+    set_matter = getattr(lead_seat, "set_matter", None)
+    if set_matter is None:
+        return "matter_not_supported"
+    got = set_matter(seat, rid, rest[0], rest[1])
+    return f"ok {got.get('matter_id') or ''}".strip() if got.get("ok") else str(got.get("error") or "matter_refused")
+
+
+def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str]) -> str:
+    from workrunner_adapters.handover_job import library_slots
+
+    slots = [(rest[0], rest[0])] if rest else [(k, sub or k) for k, sub in library_slots(row)]
+    if not slots:
+        return "no_kind"
+    n = 0
+    for kind, sub in slots:
+        base, examples = home / "library" / sub / "base", home / "library" / sub / "examples"
+        base.mkdir(parents=True, exist_ok=True)
+        examples.mkdir(parents=True, exist_ok=True)
+        got = seat("library", {"kind": kind, "base_dir": str(base), "examples_dir": str(examples)})
+        if not got.get("ok"):
+            return f"library_{got.get('error') or 'unread'}"
+        for f in sorted(base.iterdir()) + sorted(examples.iterdir()):
+            print(f)
+            n += 1
+    return str(n)
+
+
+def _pid_alive(path: Path) -> bool:
+    try:
+        os.kill(int(path.read_text().split()[0]), 0)
+    except (OSError, ValueError, IndexError):
+        return False
+    return True
+
+
+def prepare(home: Path, rid: str, argv: list[str]) -> str:
+    """The reading started detached, or where it stands. Never waits."""
+    from workrunner_adapters.prepare_reads import INDEX, PREPARED, READY
+
+    if (home / PREPARED / READY).exists():
+        print(home / PREPARED / INDEX)
+        return "ready"
+    if _pid_alive(home / PREPARE_PID):
+        return "running"
+    last = (
+        (home / PREPARE_OUT).read_text(encoding="utf-8").strip().splitlines()[-1:]
+        if (home / PREPARE_OUT).exists()
+        else []
+    )
+    if last and last[0].startswith("failed:"):
+        return last[0]
+    import subprocess
+
+    home.mkdir(parents=True, exist_ok=True)
+    with (home / PREPARE_OUT).open("a", encoding="utf-8") as out:
+        child = subprocess.Popen(  # noqa: S603 - this module, on this row, with the arguments it was given
+            [sys.executable, "-m", "workrunner_adapters.row_tools", "prepare-run", rid, *argv],
+            stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL, start_new_session=True,
+        )  # fmt: skip
+    (home / PREPARE_PID).write_text(f"{child.pid}\n")
+    return "started"
+
+
+def prepare_run(seat: SeatCall, home: Path, row: dict[str, Any], seat_app: str, repo: Path) -> str:
+    """The detached run: the matter pulled when it is not laid out, then prepared (prepare_matter ``again``)."""
+    from workrunner_adapters.prepare_matter import again
+
+    matter_dir = home / "inputs" / "matter"
+    if row.get("matter_id") and not any(matter_dir.glob("*")):
+        matter_dir.mkdir(parents=True, exist_ok=True)
+        got = seat("pull_matter", {"matter_id": str(row["matter_id"]), "dest": str(matter_dir)})
+        if not got.get("ok"):
+            return f"failed:pull_{got.get('error') or 'refused'}"
+    if not row.get("matter_id"):
+        return "failed:no_matter"
+    end = again(home, seat_app, repo)
+    print(end)
+    return end
+
+
+def _paid(home: Path, fid: str, pages: list[int]) -> list[int]:
+    """The pages read once and paid on the row, for a file prepare laid out; the pages still not read."""
+    from workrunner_adapters import prepare_ondemand
+    from workrunner_adapters.prepare_reads import ALLOWANCE, INDEX, PREPARED, row_spent, spent_on, unsettled
+
+    if not (home / PREPARED / INDEX).exists():
+        print(f"not prepared: row_tools prepare {home.name}, or open the file yourself")
+        return pages
+    try:
+        cap = float((home / "cap_usd").read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return pages
+    before = spent_on(home, "read-") + unsettled(home, "read-")
+    allowance = {"allowance_usd": max(0.0, cap - row_spent(home)), "reads_before_usd": before}
+    write_whole(home / ALLOWANCE, json.dumps(allowance))
+    got = prepare_ondemand.read_pages(home, fid, pages)
+    if not got.get("ok"):
+        print(f"paid read refused: {got.get('error')}")
+        return pages
+    if got.get("text"):
+        print(got["text"])
+    return [n for n in pages if n not in set(got.get("read") or [])]
+
+
 def check(home: Path, row: dict[str, Any], result: Path) -> str:
     from workrunner_adapters import result_check
 
@@ -207,7 +345,7 @@ def check(home: Path, row: dict[str, Any], result: Path) -> str:
     return "ok" if done.ok else f"failed {len(done.findings)}"
 
 
-def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since: str = "") -> str:
+def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since: str = "", **where: Any) -> str:
     row = gate(seat, home, rid)
     if isinstance(row, str):
         return row
@@ -221,8 +359,17 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return fetch(seat, home, row, rest)
     if verb == "related":
         return related(home)
+    if verb == "matter":
+        return matter(seat, rid, rest)
+    if verb == "library":
+        return library(seat, home, row, rest)
     if verb == "read":
         return read(seat, home, rest[0], _pages(rest[1])) if len(rest) == 2 else "usage"
+    if verb == "prepare":
+        flags = {"seat_app": "--seat-app", "repo": "--repo", "home_root": "--home"}
+        return prepare(home, rid, [f"{flags[k]}={v}" for k, v in where.items() if k in flags])
+    if verb == "prepare-run":
+        return prepare_run(seat, home, row, str(where.get("seat_app") or ""), Path(str(where.get("repo") or ".")))
     return check(home, row, Path(rest[0])) if rest else "usage"
 
 
@@ -240,9 +387,9 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     home = Path(a.home) / a.row
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=home / "readback")
-    end = run(a.verb, seat, home, a.row, a.rest, a.since)
+    end = run(a.verb, seat, home, a.row, a.rest, a.since, seat_app=a.seat_app, repo=a.repo, home_root=a.home)
     print(f"{a.verb.upper()} {a.row} {end}")
-    return 0 if end[:1].isdigit() or end.startswith(("ok", "saved")) else 1
+    return 0 if end[:1].isdigit() or end.startswith(("ok", "saved", "started", "running", "ready")) else 1
 
 
 if __name__ == "__main__":
