@@ -39,6 +39,32 @@ def _read(ops: MsGraphOps, path: str) -> dict:
     return ops._request(path, "GET", None, credential_path=read, role="read")
 
 
+def read_messages(ops: MsGraphOps, path: str, expand: str, max_pages: int) -> tuple[list[dict], bool]:
+    """The messages of a paged list read with ``expand`` (a query suffix), and whether every page was read (no
+    more pages than ``max_pages``, none off this Graph host). A read Graph refuses or fails with ``expand`` is
+    made once more without it: what could not be expanded never hides the messages themselves."""
+    try:
+        return _message_pages(ops, path + expand, max_pages)
+    except MsGraphTransportError:
+        if not expand:
+            raise
+        return _message_pages(ops, path, max_pages)
+
+
+def _message_pages(ops: MsGraphOps, path: str, max_pages: int) -> tuple[list[dict], bool]:
+    found: list[dict] = []
+    for _page in range(max_pages):
+        page = _read(ops, path)
+        found += [m for m in page.get("value") or [] if isinstance(m, dict)]
+        nxt = page.get("@odata.nextLink")
+        if not (isinstance(nxt, str) and nxt):
+            return found, True
+        if not nxt.startswith(ops._graph_base + "/"):
+            return found, False
+        path = nxt[len(ops._graph_base) :]
+    return found, False
+
+
 def _bracketed(imid: str) -> str:
     return f"<{imid.strip().strip('<>')}>"
 
@@ -354,6 +380,7 @@ __all__ = [
     "find_received",
     "inbox_id",
     "participants_of",
+    "read_messages",
     "received_by_graph_id",
     "received_in_conversation",
     "sent_file_names_in_conversation",

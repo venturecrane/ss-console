@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import sqlite3
+import urllib.error
 
 from workspace_broker import firm_answer
 from workspace_broker.tests.test_reply_binding import ADMIN, GRAPH_ID, INBOX, IMID, FakeMailbox, _broker, _Response
@@ -17,25 +18,36 @@ NEW_ID = "AAMkNEWREQUEST00003="
 PDF = b"%PDF-1.4 served papers, invented"
 
 
+FILES = [
+    {"@odata.type": "#microsoft.graph.fileAttachment", "id": "ATT-1", "name": "Served RFAs.pdf",
+     "contentType": "application/pdf", "size": len(PDF), "isInline": False},
+    {"@odata.type": "#microsoft.graph.itemAttachment", "id": "ATT-2", "name": "an email", "size": 9},
+]  # fmt: skip
+
+
 class Mailbox(FakeMailbox):
-    """The fake mailbox, with each message's file attachments and their bytes."""
+    """The fake mailbox, with each message's file attachments and their bytes; a message read that expands the
+    attachments lists them on each message, as Graph does (``refuse_expand``: Graph refuses that query)."""
+
+    refuse_expand = False
 
     def __call__(self, request, timeout=None):
         url = request.full_url
+        if self.refuse_expand and "$expand=" in url:
+            self.calls.append((request.method, url))
+            raise urllib.error.HTTPError(url, 400, "bad expand", {}, None)  # type: ignore[arg-type]
         if request.method == "GET" and f"/messages/{REPLY_ID}/attachments" in url:
             self.calls.append((request.method, url))
             if url.endswith("/$value"):
                 return _Response(PDF.decode("latin-1"))
-            files = [
-                {"@odata.type": "#microsoft.graph.fileAttachment", "id": "ATT-1", "name": "Served RFAs.pdf",
-                 "contentType": "application/pdf", "size": len(PDF), "isInline": False},
-                {"@odata.type": "#microsoft.graph.itemAttachment", "id": "ATT-2", "name": "an email", "size": 9},
-            ]  # fmt: skip
-            return _Response(json.dumps({"value": files}))
+            return _Response(json.dumps({"value": FILES}))
+        if request.method == "GET" and "/messages/" in url and "/attachments?" in url:
+            self.calls.append((request.method, url))
+            return _Response(json.dumps({"value": []}))
         return super().__call__(request, timeout)
 
 
-def _message(gid: str, imid: str, at: str, text: str, *, files: bool = False) -> dict:
+def _message(gid: str, imid: str, at: str, text: str, *, files: list[dict] | None = None) -> dict:
     return {
         "id": gid,
         "internetMessageId": imid,
@@ -44,7 +56,8 @@ def _message(gid: str, imid: str, at: str, text: str, *, files: bool = False) ->
         "receivedDateTime": at,
         "isDraft": False,
         "parentFolderId": INBOX,
-        "hasAttachments": files,
+        "hasAttachments": bool(files),
+        "attachments": files or [],
         "uniqueBody": {"contentType": "text", "content": text},
         "body": {"contentType": "text", "content": text + "\n> the question, quoted"},
     }
@@ -54,7 +67,7 @@ def _mailbox() -> Mailbox:
     box = Mailbox()
     box.thread = [
         _message("AAMkEARLIER00000004=", "<early@firm.example>", "2026-03-02T09:00:00Z", "before the question"),
-        _message(REPLY_ID, "<answer@firm.example>", "2026-03-02T11:00:00Z", "The papers are attached.", files=True),
+        _message(REPLY_ID, "<answer@firm.example>", "2026-03-02T11:00:00Z", "The papers are attached.", files=FILES),
         _message(NEW_ID, "<new@firm.example>", "2026-03-02T12:00:00Z", "Also prepare a demand."),
     ]
     return box
@@ -199,3 +212,45 @@ def test_an_unread_sent_items_leaves_sent_absent_never_empty(tmp_path) -> None:
     )
     assert got["ok"] and "sent" not in got
     assert [m["graph_message_id"] for m in got["messages"]] == [REPLY_ID, NEW_ID]
+
+
+def _asked(tmp_path, box: FakeMailbox, since: str) -> dict:
+    return firm_answer.verb(_broker(tmp_path, box), "firm_answer_thread", {"request_ref": IMID, "since": since}, 1, 0)
+
+
+def test_a_message_in_the_claims_own_second_is_not_after_the_claim(tmp_path) -> None:
+    """Graph writes whole seconds and the claim milliseconds. FALSIFIER: compare them as text and the message is
+    given both before the claim and after it."""
+    got = _asked(tmp_path, _mailbox(), "2026-03-02T11:00:00.500Z")
+    assert [m["graph_message_id"] for m in got["messages"]] == [NEW_ID]
+    box = _mailbox()
+    box.sent = [_sent("AAMkSAMESECOND00001=", "<same@op.example>", "2026-03-02T11:00:00Z", ADMIN, "same second")]
+    sent = firm_answer.sent_after(_broker(tmp_path, box).msgraph, "CONV-1", "2026-03-02T11:00:00Z")
+    assert sent == []
+    assert firm_answer.not_after("2026-03-02T11:00:00Z", "2026-03-02T11:00:00.500Z")
+    assert not firm_answer.not_after("2026-03-02T11:00:01Z", "2026-03-02T11:00:00.500Z")
+
+
+def test_a_pdf_sent_inline_after_the_claim_is_listed_with_no_read_of_its_own(tmp_path) -> None:
+    """FALSIFIER: gate the list on ``hasAttachments``, false for an inline-only file, and the PDF is missed."""
+    box = _mailbox()
+    phone = {**FILES[0], "id": "ATT-P", "name": "Invented phone scan.pdf", "isInline": True}
+    box.thread[1] |= {"attachments": [phone], "hasAttachments": False}
+    got = _asked(tmp_path, box, "2026-03-02T10:00:00Z")
+    (listed,) = got["messages"][0]["attachments"]
+    assert (listed["attachment_id"], listed["inline"]) == ("ATT-P", True)
+    assert set(got["messages"][0]) == {
+        "graph_message_id", "internet_message_id", "sender", "received_at", "text", "attachments", "queued"
+    }  # fmt: skip
+    assert not [u for _m, u in box.calls if "/attachments?" in u]
+
+
+def test_a_thread_graph_will_not_expand_is_read_plainly_and_its_files_by_message(tmp_path) -> None:
+    box = _mailbox()
+    for m in box.thread:
+        m.pop("attachments")
+    box.refuse_expand = True
+    box.sent = [_sent("AAMkHANDREPLY000001=", "<hand@op.example>", "2026-03-02T11:30:00Z", ADMIN, "By hand.")]
+    got = _asked(tmp_path, box, "2026-03-02T10:00:00Z")
+    assert [[a["attachment_id"] for a in m["attachments"]] for m in got["messages"]] == [["ATT-1"], []]
+    assert [m["attachments"] for m in got["sent"]] == [[]]

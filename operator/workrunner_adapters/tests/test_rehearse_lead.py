@@ -259,6 +259,29 @@ def test_the_thread_is_cut_at_as_of_and_a_later_email_arrives_only_when_released
     assert [m["graph_message_id"] for m in seat("handover_mail", {"owed_id": CASE})["thread"]] == ["m-req", "m-late"]
 
 
+def test_the_replay_seat_lists_files_in_the_live_seats_own_shape(tmp_path: Path) -> None:
+    """FALSIFIER: a replay that leaves out a field or an unfetched attachment hides from a rehearsal what the live
+    seat tells the lead."""
+    from workspace_broker import firm_answer, handover_mail
+
+    note = {"name": "Invented note", "type": "item_attachment"}
+    pdf = tmp_path / "phone.pdf"
+    pdf.write_bytes(b"%PDF-1.4 phone")
+    seat = _replay(tmp_path, thread=[
+        {"id": "m-two", "sender": FIRM, "received_at": "2031-03-04T16:30:00Z", "text": "more",
+         "attachments": [note, {"name": "phone.pdf", "path": str(pdf), "inline": True}]}])  # fmt: skip
+    got = next(m for m in seat("handover_mail", {"owed_id": CASE})["thread"] if m["graph_message_id"] == "m-two")
+    graph = [{"@odata.type": "#microsoft.graph.itemAttachment", "id": "0", "name": "Invented note"},
+             {"@odata.type": firm_answer.FILE_ATTACHMENT, "id": "1", "name": "phone.pdf", "isInline": True,
+              "contentType": "application/pdf", "size": len(b"%PDF-1.4 phone")}]  # fmt: skip
+    live: dict[str, Any] = {"graph_attachments": graph}
+    handover_mail._with_files(live)
+    assert {k: got[k] for k in live} == live
+    ask = {"graph_message_id": "m-two", "dest": str(tmp_path / "out.pdf")}
+    assert seat("answer_file", {**ask, "attachment_id": "1"})["ok"]
+    assert not seat("answer_file", {**ask, "attachment_id": "0"})["ok"]
+
+
 def test_a_large_matters_listing_is_noted_once_with_the_first_twenty_and_the_count(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

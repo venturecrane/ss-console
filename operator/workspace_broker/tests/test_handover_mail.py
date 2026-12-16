@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import urllib.error
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -143,52 +144,102 @@ def test_the_seats_sweep_fills_the_ids_before_the_tick_reads_them(tmp_path) -> N
     assert _row(str(broker.audit_db_path), owed)["conversation_id"] == "CONV-1"
 
 
-class _FilesBox(FakeMailbox):
-    """The thread's mailbox, with each message's file attachments listed (``files``) or the list refused."""
-
-    def __init__(self, files: dict[str, list[dict]], refuse: str = "", **over) -> None:
-        super().__init__(**over)
-        self.files, self.refuse = files, refuse
-
-    def __call__(self, request, timeout=None):
-        url = request.full_url
-        for gid, listed in self.files.items():
-            if request.method == "GET" and f"/messages/{gid}/attachments" in url:
-                self.calls.append((request.method, url))
-                if gid == self.refuse:
-                    raise urllib.error.HTTPError(url, 503, "busy", {}, None)  # type: ignore[arg-type]
-                return _Response(json.dumps({"value": listed}))
-        return super().__call__(request, timeout)
+def _file(aid: str, name: str, size: int, *, inline: bool = False, kind: str = "fileAttachment") -> dict:
+    return {"@odata.type": f"#microsoft.graph.{kind}", "id": aid, "name": name,
+            "contentType": "application/pdf", "size": size, "isInline": inline}  # fmt: skip
 
 
-def _file(aid: str, name: str, size: int) -> dict:
-    return {"@odata.type": "#microsoft.graph.fileAttachment", "id": aid, "name": name,
-            "contentType": "application/pdf", "size": size, "isInline": False}  # fmt: skip
+def _earlier(**over) -> dict:
+    return {"id": "AAMkEARLIER00000000001=", "conversationId": "CONV-1", "parentFolderId": INBOX, "isDraft": False,
+            "from": {"emailAddress": {"address": "admin@firm.example"}}, "subject": "Re: notice",
+            "receivedDateTime": "2020-01-01T00:00:00Z", "body": {"contentType": "text", "content": "First ask."},
+            **over}  # fmt: skip
 
 
-def test_every_message_up_to_the_claim_lists_its_files_the_request_emails_own_included(tmp_path) -> None:
-    """FALSIFIER: list files only on mail after the claim and the request's own attachment never reaches the
-    lead; read a list Graph refused as empty and a file is left out with nobody told."""
-    earlier = "AAMkEARLIER00000000001="
-    box = _FilesBox(
-        {GRAPH_ID: [_file("ATT-R", "Invented request scan.pdf", 9_500_000)], earlier: []},
-        hasAttachments=True,
-        body={"contentType": "text", "content": "Please see the attached."},
-    )
-    box.thread = [
-        {"id": earlier, "conversationId": "CONV-1", "parentFolderId": INBOX, "isDraft": False, "hasAttachments": True,
-         "from": {"emailAddress": {"address": "admin@firm.example"}}, "subject": "Re: notice",
-         "receivedDateTime": "2020-01-01T00:00:00Z", "body": {"contentType": "text", "content": "First ask."}},
-    ]  # fmt: skip
+def _mail(tmp_path, box: FakeMailbox) -> dict:
     broker = _broker(tmp_path, box)
     owed = _open(str(broker.audit_db_path), GRAPH_ID)
     broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)
-    got = broker.handle({"action": "handover_mail", "owed_id": owed}, **ROOT)
-    assert [(a["attachment_id"], a["size"]) for a in got["request"]["attachments"]] == [("ATT-R", 9_500_000)]
-    by_id = {m["graph_message_id"]: m for m in got["thread"]}
-    assert by_id[earlier]["attachments"] == [] and "has_attachments" not in by_id[earlier]
-    box.refuse = earlier
-    refused = broker.handle({"action": "handover_mail", "owed_id": owed}, **ROOT)
-    (early,) = [m for m in refused["thread"] if m["graph_message_id"] == earlier]
+    return broker.handle({"action": "handover_mail", "owed_id": owed}, **ROOT)
+
+
+def test_every_message_lists_its_files_in_the_threads_own_read_the_request_emails_included(tmp_path) -> None:
+    """FALSIFIER: gate the list on ``hasAttachments`` and the PDF a phone sent inline is missed; read each
+    message's list apart and a long thread runs past the broker's wait."""
+    box = FakeMailbox(
+        hasAttachments=False,  # Graph leaves it false for an inline-only file
+        attachments=[_file("ATT-R", "Invented request scan.pdf", 9_500_000, inline=True)],
+        body={"contentType": "text", "content": "Please see the attached."},
+    )
+    box.thread = [_earlier(hasAttachments=True, attachments=[])]
+    got = _mail(tmp_path, box)
+    assert [(a["attachment_id"], a["size"], a["inline"]) for a in got["request"]["attachments"]] == [
+        ("ATT-R", 9_500_000, True)
+    ]
+    (early,) = [m for m in got["thread"] if m["graph_message_id"] == "AAMkEARLIER00000000001="]
+    assert early["attachments"] == [] and early["attachments_skipped"] == []
+    threads = [u for _m, u in box.calls if "/messages?" in u and "conversationId eq" in urllib.parse.unquote(u)]
+    assert len(threads) == 1
+    assert urllib.parse.unquote(threads[0]).endswith("&$expand=attachments($select=id,name,contentType,size,isInline)")
+    assert not [u for _m, u in box.calls if "/attachments" in u.split("?", 1)[0]]  # no read per message
+
+
+def test_a_forwarded_email_and_a_cloud_link_are_named_and_a_missing_list_is_unread(tmp_path) -> None:
+    box = FakeMailbox(attachments=[_file("ATT-I", "Invented forwarded note", 900, kind="itemAttachment"),
+                                   _file("ATT-L", "Invented shared folder", 0, kind="referenceAttachment"),
+                                   _file("ATT-F", "Invented served set.pdf", 4000)])  # fmt: skip
+    box.thread = [_earlier()]  # Graph gave this one no list
+    got = _mail(tmp_path, box)
+    assert [a["attachment_id"] for a in got["request"]["attachments"]] == ["ATT-F"]
+    assert got["request"]["attachments_skipped"] == [
+        {"name": "Invented forwarded note", "type": "item_attachment"},
+        {"name": "Invented shared folder", "type": "reference_attachment"},
+    ]
+    (early,) = [m for m in got["thread"] if m["graph_message_id"] == "AAMkEARLIER00000000001="]
     assert early.get("attachments_unread") is True and "attachments" not in early
-    assert refused["request"]["attachments"][0]["attachment_id"] == "ATT-R"
+
+
+class _Refusing(FakeMailbox):
+    """Graph refuses a message list that expands the attachments."""
+
+    def __call__(self, request, timeout=None):
+        if "$expand=" in request.full_url:
+            self.calls.append((request.method, request.full_url))
+            raise urllib.error.HTTPError(request.full_url, 400, "bad expand", {}, None)  # type: ignore[arg-type]
+        return super().__call__(request, timeout)
+
+
+def test_a_thread_graph_will_not_expand_still_comes_back_each_message_marked_unread(tmp_path) -> None:
+    """FALSIFIER: let the refusal out and the lead gets no request at all; read it as no files and they are lost."""
+    box = _Refusing(body={"contentType": "text", "content": "Please see the attached."})
+    box.thread = [_earlier()]
+    got = _mail(tmp_path, box)
+    assert got["ok"] and got["request"]["text"] == "Please see the attached."
+    assert [m["attachments_unread"] for m in got["thread"]] == [True, True]
+    assert not [m for m in got["thread"] if "attachments" in m or "graph_attachments" in m]
+
+
+class _LongList(FakeMailbox):
+    """The rest of a long attachment list, given on a page of its own (or refused)."""
+
+    rest: list[dict] | None = None
+
+    def __call__(self, request, timeout=None):
+        if "rest-of-list" in request.full_url:
+            if self.rest is None:
+                raise urllib.error.HTTPError(request.full_url, 503, "busy", {}, None)  # type: ignore[arg-type]
+            return _Response(json.dumps({"value": self.rest}))
+        return super().__call__(request, timeout)
+
+
+def test_a_long_attachment_list_is_read_to_its_end_or_marked_unread(tmp_path) -> None:
+    """FALSIFIER: take the first part as the whole list and the last files are missed with nobody told."""
+    over = {"attachments": [_file("ATT-1", "Invented one.pdf", 10)],
+            "attachments@odata.nextLink": "https://graph.microsoft.com/v1.0/rest-of-list"}  # fmt: skip
+    box = _LongList(**over)
+    box.rest = [_file("ATT-2", "Invented two.pdf", 20)]
+    got = _mail(tmp_path, box)["request"]
+    assert [a["attachment_id"] for a in got["attachments"]] == ["ATT-1", "ATT-2"]
+    (tmp_path / "again").mkdir()
+    part = _mail(tmp_path / "again", _LongList(**over))["request"]
+    assert part.get("attachments_unread") is True and "attachments" not in part

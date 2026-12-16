@@ -224,30 +224,60 @@ OLD_SEAT_FILES = (
 
 
 def fetch_files(seat: SeatCall, files: Path, messages: list[dict[str, Any]]) -> list[str]:
-    """Every file attachment the seat lists on these messages, once per message, the request email and the mail before
-    the claim included (``handover_mail``'s ``attachments``; a seat that lists none there lays out none, as before),
-    fetched into ``files`` by the one file read (``answer_file``, which writes a file whole or not at all, so one
-    there is fetched). The lines the lead is shown for what is not there: a file not fetched, by name, size and
-    code, and a message whose files the seat could not list."""
+    """Every file attachment the seat lists on these messages, the request email and the mail before the claim
+    included (``handover_mail``'s ``attachments``; a seat that lists none there lays out none, as before), each
+    once by (message, attachment), fetched into ``files`` by the one file read (``answer_file``, which writes a
+    file whole or not at all, so one there is fetched). A message given twice (before the claim and after it) is
+    read from every copy, so a copy with no list never hides the files another lists. A signature image (inline
+    and an image) is not the firm's file and is not fetched. The lines the lead is shown for what is not there: a
+    file not fetched, by name, size and code; an attachment that is not a file (a forwarded email, a cloud link),
+    by name and kind; and a message no copy of which listed its files."""
     lines: list[str] = []
-    seen: set[str] = set()
-    for m in messages:
-        gid = str(m.get("graph_message_id") or "")
-        if not gid or gid in seen:
-            continue
-        seen.add(gid)
-        if m.get("attachments_unread") is True:
+    for gid, copies in _by_message(messages).items():
+        listed = [c for c in copies if isinstance(c.get("attachments"), list)]
+        if not listed and any(c.get("attachments_unread") is True for c in copies):
             lines.append(f"FILES NOT LISTED {gid}")
-        for a in m.get("attachments") or []:
-            aid = str(a.get("attachment_id") or "")
-            name = Path(str(a.get("name") or aid)).name
-            dest = files / f"{gid[-12:]}-{name}"
-            if aid and not dest.exists():
+        wanted = _files_of(listed)
+        names = [_file_name(a) for a in wanted]
+        for a, name in zip(wanted, names, strict=True):
+            aid = str(a["attachment_id"])
+            # Two files of one name in one message: each told apart by its own id, the same on every run.
+            mark = f"{hashlib.sha256(aid.encode()).hexdigest()[:8]}-" if names.count(name) > 1 else ""
+            dest = files / f"{gid[-12:]}-{mark}{name}"
+            if not dest.exists():
                 ask = {"graph_message_id": gid, "attachment_id": aid, "dest": str(dest)}
                 if not (fetched := seat("answer_file", ask)).get("ok"):
                     code = fetched.get("error") or "refused"
                     lines.append(f"FILE NOT FETCHED {name} {a.get('size') or '-'} bytes {code}")
+        skipped = next((s for c in listed if (s := c.get("attachments_skipped"))), [])  # every copy names the same
+        lines += [f"FILE NOT FETCHED {k.get('name') or '-'} - bytes {k.get('type') or '-'}" for k in skipped]
     return lines
+
+
+def _by_message(messages: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    out: dict[str, list[dict[str, Any]]] = {}
+    for m in messages:
+        if gid := str(m.get("graph_message_id") or ""):
+            out.setdefault(gid, []).append(m)
+    return out
+
+
+def _file_name(a: dict[str, Any]) -> str:
+    return Path(str(a.get("name") or a["attachment_id"])).name
+
+
+def _files_of(listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One message's file attachments across its copies, once per attachment id, a signature image left out."""
+    seen: set[str] = set()
+    out = []
+    for c in listed:
+        for a in c.get("attachments") or []:
+            aid = str(a.get("attachment_id") or "")
+            logo = a.get("inline") is True and str(a.get("content_type") or "").lower().startswith("image/")
+            if aid and aid not in seen and not logo:
+                seen.add(aid)
+                out.append(a)
+    return out
 
 
 def _address(m: dict[str, Any]) -> str:
