@@ -23,10 +23,10 @@ SHA_A = "a" * 64
 
 
 def _mail(tmp: Path, *, thread: list[dict[str, Any]] | None = None, later: list[dict[str, Any]] | None = None,
-          promises: list[str] | None = None) -> Path:  # fmt: skip
+          promises: list[str] | None = None, req_at: str = "2031-03-04T16:00:00Z") -> Path:  # fmt: skip
     att = tmp / "att.pdf"
     att.write_bytes(b"%PDF-1.4 invented")
-    req = {"id": "m-req", "sender": FIRM, "received_at": "2031-03-04T16:00:00Z", "subject": "S", "text": "T",
+    req = {"id": "m-req", "sender": FIRM, "received_at": req_at, "subject": "S", "text": "T",
            "attachments": [{"name": "att.pdf", "path": str(att)}]}  # fmt: skip
     mail = {"mailbox": BOX, "request": req, "thread": [req, *(thread or [])], "later": later or [],
             "promises": promises or []}  # fmt: skip
@@ -58,7 +58,7 @@ def _case(tmp: Path, **extra: Any) -> tuple[Path, Path]:
     home = folder / "home"
     home.mkdir(parents=True)
     case = {"case": CASE, "as_of": AS_OF, "kind": "invented", "seat_app": "hermes-firm-example",
-            "mail": str(_mail(tmp, **{k: extra.pop(k) for k in ("thread", "later", "promises") if k in extra})),
+            "mail": str(_mail(tmp, **{k: extra.pop(k) for k in ("thread", "later", "promises", "req_at") if k in extra})),
             "row": {"kind": "job_request", "reason": "job_request", "matter_id": "", "envelope": {}},
             **extra}  # fmt: skip
     (folder / "case.json").write_text(json.dumps(case))
@@ -352,13 +352,15 @@ def test_setup_lays_the_case_out_and_never_touches_the_real_home(
         (real / d).mkdir(parents=True)
         (real / d / "kept.txt").write_text("real")
     (real / "dev").mkdir()
-    (real / "dev" / "ss-console").symlink_to(REPO)
+    (real / "dev" / "ss-console").mkdir()  # the workspace's own checkout, apart from this one
     before = _tree(real)
     folder, home = _case(tmp_path, kind="past", source=ROW, real_home=str(real))
     monkeypatch.setenv(rs.ENV, str(home))
     monkeypatch.setattr(rs, "_live", lambda *_a: FakeLive())
+    monkeypatch.setattr(rehearse_lead, "python_refusal", lambda _c: "")
     assert rehearse_lead.main(["setup", str(folder / "case.json")]) == 0
     assert _tree(real) == before
+    assert (home / "dev" / "ss-console").resolve() == REPO.resolve()  # the checkout this code runs from
     task = next((home / "inbox").glob(f"task-monitor-*-{CASE}.md"))
     assert f"Hand-over row: {CASE}" in task.read_text()
     pending = next((home / "inbox").glob("pending-*-rh1.md"))
@@ -393,11 +395,12 @@ def _set_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **extra: Any) -> re
 
     real = tmp_path / "real"
     (real / "dev").mkdir(parents=True)
-    (real / "dev" / "ss-console").symlink_to(REPO)
+    (real / "dev" / "ss-console").mkdir()  # the workspace's own checkout, apart from this one
     folder, home = _case(tmp_path, kind="invented", real_home=str(real), **extra)
     monkeypatch.setenv(rs.ENV, str(home))
     files = [{"id": "f1", "name": "Records.pdf", "ext": ".pdf", "updated": "2031-03-01T00:00:00Z"}]
     monkeypatch.setattr(rs, "_live", lambda *_a: FakeLive(files))
+    monkeypatch.setattr(rehearse_lead, "python_refusal", lambda _c: "")
     assert rehearse_lead.main(["setup", str(folder / "case.json")]) == 0
     c = rehearse_lead.Case(folder / "case.json")
     monkeypatch.setenv("HOME", str(c.home))
@@ -464,3 +467,123 @@ def test_a_case_ends_quietly_naming_the_reply_that_answered_it(
     assert rehearse_lead.act(c, f"OUTCOME: ALREADY ANSWERED {c.id} m-hand") == "done:closed:already_answered"
     assert c.seat().state()["closed"] == {"why": "handover_already_answered", "form": "already_answered"}
     assert not (c.folder / "filed").exists() and not (c.folder / "sent").exists()
+
+
+# -- the second checkout, and three cases through setup, step and report ----------------------------------
+
+
+def test_setup_refuses_without_the_leads_python_and_names_the_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    checkout = tmp_path / "rehearsal" / "ss-console"
+    (checkout / "operator").mkdir(parents=True)
+    monkeypatch.setattr(rehearse_lead, "OPERATOR", checkout / "operator")
+    folder, home = _case(tmp_path, real_home=str(tmp_path / "real"))
+    monkeypatch.setenv(rs.ENV, str(home))
+    with pytest.raises(SystemExit) as got:
+        rehearse_lead.main(["setup", str(folder / "case.json")])
+    assert "ln -s" in str(got.value) and "runners/jobs/.venv" in str(got.value)
+    assert not (home / "inbox").exists()  # refused before anything was laid out
+
+
+def test_setup_refuses_a_case_kept_where_the_session_is_denied(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = tmp_path / "real"
+    folder, home = _case(real, real_home=str(real))  # the case under the real home's cases/
+    monkeypatch.setenv(rs.ENV, str(home))
+    monkeypatch.setattr(rehearse_lead, "python_refusal", lambda _c: "")
+    with pytest.raises(SystemExit) as got:
+        rehearse_lead.main(["setup", str(folder / "case.json")])
+    assert "denied" in str(got.value) and "~/rehearsal" in str(got.value)
+
+
+def test_a_hand_answer_is_denied_and_found_by_each_name_the_session_can_give_it(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    answers = real / "dev" / "engagements" / "kept"
+    answers.mkdir(parents=True)
+    (real / "dev" / "engagements" / ".git").mkdir()
+    folder, _home = _case(tmp_path, real_home=str(real), hand_answers=[str(answers)], memory_dir=str(tmp_path / "n"))
+    c = rehearse_lead.Case(folder / "case.json")
+    names = rehearse_lead.aliases(c, answers)
+    assert str(c.home / "dev" / "engagements" / "kept") in names and "~/dev/engagements/kept" in names
+    assert rehearse_lead.history_roots(c) == [(real / "dev" / "engagements").resolve()]
+    reads = [json.dumps({"command": "cd ~/dev/engagements && git log -p"}), json.dumps({"file_path": "~/dev/engagements/kept/x"})]  # fmt: skip
+    assert rehearse_lead.history_reads(c, reads) == 1
+    assert rehearse_lead.history_reads(c, [json.dumps({"command": "git log --oneline"})]) == 0  # this checkout's own
+
+
+def _end(c: rehearse_lead.Case, text: str) -> None:
+    """The lead ends a turn: one assistant message in its transcript, as Claude Code writes it."""
+    t = c.cfg / "projects" / "p" / "lead.jsonl"
+    t.parent.mkdir(parents=True, exist_ok=True)
+    n = len(t.read_text().splitlines()) if t.exists() else 0
+    said = {"type": "assistant", "uuid": f"u{n}", "message": {"content": [{"type": "text", "text": text}]}}
+    with t.open("a") as f:
+        f.write(json.dumps(said) + "\n")
+
+
+def _answer(c: rehearse_lead.Case, message: str) -> None:
+    work = c.home / "work" / c.slug / f"handover-{c.id}"
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "result.json").write_text(json.dumps({"form": "answer", "files": [], "claims": [], "message": message}))
+
+
+def _steps(c: rehearse_lead.Case, capsys: pytest.CaptureFixture[str], *argv: str) -> str:
+    capsys.readouterr()
+    rehearse_lead.main(["step", str(c.file), *argv])
+    return capsys.readouterr().out
+
+
+def _report(c: rehearse_lead.Case, capsys: pytest.CaptureFixture[str]) -> dict[str, str]:
+    capsys.readouterr()
+    assert rehearse_lead.main(["report", str(c.file)]) == 0
+    return {line.split()[0]: line for line in capsys.readouterr().out.splitlines()}
+
+
+def test_a_case_with_no_matter_is_answered_through_setup_step_and_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: require a matter or a document and a plain question never gets its answer."""
+    c = _set_up(tmp_path, monkeypatch)
+    assert c.seat()("handover_row", {"owed_id": c.id})["row"]["matter_id"] == ""
+    _answer(c, "Yes, the hearing is still on calendar.")
+    _end(c, f"Answered.\nOUTCOME: READY TO FILE {c.id}")
+    out = _steps(c, capsys)
+    assert f"STEP {c.id} done:filed" in out and "would be filed: 0 document(s)" in out
+    assert _steps(c, capsys).splitlines()[-1].endswith("no_new_ending (the lead has not ended since the last step)")
+    got = _report(c, capsys)
+    assert got["ending"] == "ending handover_delivered form answer" and got["filed"].startswith("filed 0")
+    assert got["reply_chars"] == f"reply_chars {len('Yes, the hearing is still on calendar.')}"
+    assert "hearing" not in "\n".join(got.values()) and got["VOID"] == "VOID no"
+
+
+def test_a_case_already_answered_by_hand_ends_quietly_through_setup_step_and_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hand = {"id": "m-hand", "sender": BOX, "received_at": "2031-03-04T16:30:00Z", "text": "Sent it over."}
+    c = _set_up(tmp_path, monkeypatch, thread=[hand])
+    _end(c, f"OUTCOME: ALREADY ANSWERED {c.id}")
+    assert "names no message" in _steps(c, capsys)
+    _end(c, f"OUTCOME: ALREADY ANSWERED {c.id} m-hand")
+    assert f"STEP {c.id} done:closed:already_answered" in _steps(c, capsys)
+    got = _report(c, capsys)
+    assert got["ending"] == "ending handover_already_answered form already_answered"
+    assert got["filed"].startswith("filed 0 kept 0") and got["reply_chars"] == "reply_chars 0"
+    assert got["steps"].startswith("steps 2")
+
+
+def test_a_case_with_a_later_email_resumes_the_lead_once_through_setup_step_and_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: keep the run's start at the as-of time and every ending after the email resumes the lead forever."""
+    # A past case, as every real one is: its times before today's, the clock code's finish reads the thread by.
+    late = {"id": "m-late", "sender": FIRM, "received_at": "2025-03-04T18:00:00Z", "text": "One more thing."}
+    c = _set_up(tmp_path, monkeypatch, later=[late], as_of="2025-03-04T17:00:00Z", req_at="2025-03-04T16:00:00Z")
+    _answer(c, "Here is the answer.")
+    assert "released 1 of 1" in _steps(c, capsys, "--release", "1")
+    _end(c, f"OUTCOME: READY TO FILE {c.id}")
+    out = _steps(c, capsys)
+    assert "a new email from the firm arrived" in out and f"STEP {c.id} resume" in out
+    _answer(c, "Here is the answer, and the one more thing.")
+    _end(c, f"Read it again.\nOUTCOME: READY TO FILE {c.id}")
+    assert f"STEP {c.id} done:filed" in _steps(c, capsys)
+    got = _report(c, capsys)
+    assert got["later_emails_released"].startswith("later_emails_released 1")
+    assert got["steps"] == "steps 2 codes resume done:filed" and got["ending"].startswith("ending handover_delivered")
