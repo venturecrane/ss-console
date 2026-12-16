@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import row_files, row_tools, seat_scripts
+from workrunner_adapters import row_files, row_library, row_tools, seat_scripts
 
 ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"
 ROW_DATA = {"id": ROW, "request_ref": "ref-invented-1", "claimed_at": "2026-12-15T10:00:00Z", "matter_id": "m-1"}
@@ -463,18 +463,52 @@ def test_thread_names_every_message_with_its_id_and_whether_we_sent_it(tmp_path:
     ]
 
 
-def test_a_later_emails_link_is_laid_out_with_its_address_and_an_older_seats_words_stand(tmp_path: Path) -> None:
-    """FALSIFIER: lay out the bare words and a file the firm shares by link is a name the lead cannot open."""
+#: A shared file in a person's own cloud folder, a signature's link to its writer's page, a matter number in a path.
+ADDRESSES = (
+    "https://files.example/personal/lee_park_firm/Copy.pdf", "https://firm-invented.law/team/lee-park",
+    "https://files.example/m/2031-0007/Copy.pdf",
+)  # fmt: skip
+
+
+@pytest.mark.parametrize("address", ADDRESSES)
+def test_a_links_address_is_the_leads_to_read_and_never_decides_whose_format_or_which_case(
+    tmp_path: Path, capsys, address: str
+) -> None:
+    """FALSIFIER: lay the address out in the request, and a name or a number inside it reads as one the firm said."""
     home = _home(tmp_path)
-    linked = {
-        **_msg("two@firm-invented.law"),
-        "text": "Copy.pdf",
-        "text_with_links": "Copy.pdf <https://files.example/1>",
-    }
-    older = {**_msg("three@firm-invented.law"), "text": "Thanks."}
-    assert row_tools.run("thread", Seat([linked, older], sent=[]), home, ROW, []) == "2"
-    laid = json.loads((home / "thread" / "after-claim.json").read_text())["messages"]
-    assert [m["text"] for m in laid] == ["Copy.pdf <https://files.example/1>", "Thanks."]
+    shared = {"text": "Please file Copy.pdf", "text_with_links": f"Please file Copy.pdf <{address}>"}
+    later = {**_msg("two@firm-invented.law"), **shared}
+
+    class Linked(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            got = super().__call__(op, args)
+            return {**got, "request": {**got["request"], **shared}} if op == "handover_mail" else got
+
+    seat = Linked([later], sent=[])
+    assert row_tools.run("thread", seat, home, ROW, []) == "1"
+    linked = home / "thread" / row_tools.WITH_LINKS
+    assert f"LINKS 2 of these hold links, each with its address: {linked}" in capsys.readouterr().out.splitlines()
+    assert linked.read_text().count(f"Copy.pdf <{address}>") == 2
+    for p in (home / "inputs" / "request").iterdir():  # what every check and choice reads
+        assert address not in p.read_text()
+    row_library._whose(seat, home, {**ROW_DATA, "matter_id": "m-1"}, "")
+    asked = next(a for op, a in seat.calls if op == "lead_attorney")
+    assert "Copy.pdf" in asked["request"] and "Copy.pdf" in asked["thread"]
+    assert "://" not in json.dumps(asked)
+
+
+@pytest.mark.parametrize("address", ADDRESSES)
+def test_an_address_typed_in_the_email_itself_names_nobody_either(tmp_path: Path, address: str) -> None:
+    home = _home(tmp_path)
+    request = home / "inputs" / "request"
+    request.mkdir(parents=True)
+    (request / "request.txt").write_text(f"From: one@firm-invented.law\nReceived: x\n\nFile it: {address} please\n")
+    (request / "thread.txt").write_text(f"See Copy.pdf <{address}>\n")
+    seat = Seat()
+    row_library._whose(seat, home, ROW_DATA, "")
+    asked = next(a for op, a in seat.calls if op == "lead_attorney")
+    assert asked["sender"] == "one@firm-invented.law" and asked["request"].endswith("File it:  please\n")
+    assert asked["thread"] == "See Copy.pdf \n"
 
 
 def test_a_queued_email_whose_job_came_back_to_this_conversation_is_the_leads_to_answer(tmp_path: Path, capsys) -> None:

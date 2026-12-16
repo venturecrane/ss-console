@@ -315,5 +315,6 @@ def test_a_file_shared_as_a_link_reaches_the_workspace_with_its_address(tmp_path
     handover_return.read_row(broker.audit_db_path, owed)
     got = handover_mail.mail(broker.audit_db_path, broker.msgraph, owed)
     said = "Please file Signed copy.pdf <https://files.example/s/1>"
-    assert got["request"]["text"] == said and got["thread"][0]["text"] == said
+    for m in (got["request"], got["thread"][0]):
+        assert (m["text"], m["text_with_links"]) == ("Please file Signed copy.pdf", said)
     assert got["request"]["attachments"] == []  # a link is never listed as an attached file

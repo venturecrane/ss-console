@@ -12,6 +12,7 @@ from typing import Any
 from workrunner_adapters import firm_rules, library_who
 from workrunner_adapters.library_lead import OTHERS, said
 from workrunner_adapters.seat_calls import SeatCall
+from workspace_broker import mail_links
 
 #: A stocked form has not the firm's page: its margins and caption are the finished papers' (measured 2026-12-16).
 BLANK_FORM = "BLANK FORM, only where there is no finished paper:"
@@ -43,14 +44,19 @@ def _whose(seat: SeatCall, home: Path, row: dict[str, Any], signer: str) -> tupl
     folder = home / "inputs" / "request"  # flow.REQUEST_FILES, laid out at the claim
     text = _read(folder / "request.txt")
     later = _read(home / "thread" / "after-claim.json")
-    args = {"matter_id": str(row.get("matter_id") or ""), "request": text, "sender": _sender(home, row, text)}
+    args = {
+        "matter_id": str(row.get("matter_id") or ""),
+        "request": mail_links.words(text),
+        "sender": _sender(home, row, text),
+    }
     if not any((args["matter_id"], args["sender"], signer)):
         return {}, False
     try:
         said = [str(m.get("text") or "") for m in json.loads(later or "{}").get("messages") or []]
     except (ValueError, AttributeError):
         said = []
-    got = seat("lead_attorney", {**args, "signer": signer, "thread": "\n".join([_read(folder / "thread.txt"), *said])})
+    thread = "\n".join([_read(folder / "thread.txt"), *said])
+    got = seat("lead_attorney", {**args, "signer": signer, "thread": mail_links.words(thread)})
     return got if got.get("ok") else {}, not got.get("ok")
 
 

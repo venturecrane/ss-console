@@ -1,9 +1,11 @@
 """An email's body as the workspace reads it: the text with each link's address after its words, in ``<...>``.
 
 WHY. ``mail_text.html_to_text`` keeps a link's words and drops its address, so a file shared as a link ("Signed
-copy.pdf") reached the workspace's lead as a bare name, with nothing to open. ``mail_text`` is a copy shared with the
-Operator's own reading of mail and with the sender's signature block, so it stays as it is: only the workspace's two
-reads (``handover_mail``, and ``firm_answer``'s ``text_with_links``) use this one.
+copy.pdf") reached the workspace's lead as a bare name, with nothing to open.
+
+THE WORDS STAY THE WORDS. ``text`` is what code reads to decide whose format a document takes, what a request said
+and what answers a question, and an address can hold a person's name or a number. So each read sends the version with
+addresses beside it (``text_with_links``), for the lead's eyes only (``row_tools thread``).
 
 A mail scanner's wrapper is reduced to the address inside it, known by its shape (an address whose ``url=`` holds a
 whole address), never by a list of scanners. A wrapper of another shape is shown whole, and still opens.
@@ -17,7 +19,10 @@ from typing import Any
 
 from . import mail_text
 
-_ADDRESS = re.compile(r"(?:https?|ftp|file)://[^\s<>\"]+", re.IGNORECASE)
+_ADDRESS = re.compile(r"(?:https?|ftp|file)://[^\s<>\"\x00]+", re.IGNORECASE)
+_SAID = re.compile(rf" ?<?{_ADDRESS.pattern}>?", re.IGNORECASE)
+#: Around an address until the words are cut: no email's text holds it.
+_MARK = "\x00"
 
 
 def _inside(address: str) -> str:
@@ -51,26 +56,54 @@ class _WithLinks(mail_text._TextExtractor):
         (href, start), self._link = self._link or ("", 0), None
         address = _inside(href)
         if _ADDRESS.match(address) and address.rstrip("/") not in _unwrapped("".join(self._parts[start:])):
-            self._parts.append(f" <{address}>")
+            self._parts.append(f"{_MARK}{address}{_MARK}")
 
 
 def _unwrapped(text: str) -> str:
     return _ADDRESS.sub(lambda m: _inside(m.group()), text)
 
 
-def text_of(body: Any) -> str:
-    """An email body part (Graph's ``{content, contentType}``) as text with its links' addresses; "" for none."""
+def _cut(text: str, most: int) -> str:
+    """The first ``most`` characters of the words, with every address among them whole: an address never costs an
+    email its own end."""
+    out: list[str] = []
+    for n, part in enumerate(text.split(_MARK)):  # words, address, words, ...
+        if n % 2:
+            out.append(f" <{part}>")
+        elif len(part) >= most:
+            return "".join([*out, part[:most]])
+        else:
+            out.append(part)
+            most -= len(part)
+    return "".join(out)
+
+
+def text_of(body: Any, most: int) -> str:
+    """An email body part (Graph's ``{content, contentType}``) as text with its links' addresses, its words cut at
+    ``most``; "" for none."""
     if not isinstance(body, dict):
         return ""
-    content = str(body.get("content") or "")
+    content = str(body.get("content") or "").replace(_MARK, "")
     if str(body.get("contentType") or "").lower() != "html":
-        return _unwrapped(content).strip()
+        return _unwrapped(content).strip()[:most]
     reader = _WithLinks()
     reader.feed(content)
     reader.close()
     reader._close()
     lines = [ln.strip() for ln in _unwrapped(reader.get_text()).splitlines()]
-    return "\n".join(ln for ln in lines if ln)
+    return "\n".join(ln.strip() for ln in _cut("\n".join(ln for ln in lines if ln), most).splitlines())
 
 
-__all__ = ["text_of"]
+def beside(body: Any, text: str, most: int) -> dict[str, str]:
+    """``text_with_links`` to send beside ``text``, when the body holds a link; ``text`` itself never changes."""
+    linked = text_of(body, most)
+    return {"text_with_links": linked} if linked != text and _ADDRESS.search(linked) else {}
+
+
+def words(text: str) -> str:
+    """``text`` without its web addresses, for whatever reads an email to decide who or what it is about: a name or a
+    number inside an address is not something the writer said."""
+    return _SAID.sub(" ", text)
+
+
+__all__ = ["beside", "text_of", "words"]
