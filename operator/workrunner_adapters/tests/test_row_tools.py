@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from workrunner_adapters import row_tools, seat_scripts
 
 ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"
@@ -208,10 +210,59 @@ def test_library_lays_out_the_kind_asked_for(tmp_path: Path, capsys) -> None:
     assert (home / "library" / "motion_invented" / "examples" / "motion_invented example.docx").exists()
 
 
+class _SlotSeat(Seat):
+    """A library that holds the two slots of a lettered kind and one other, as the seat answers for each."""
+
+    HELD = ("demand_letter.litigation", "demand_letter.pre_suit", "medical_chronology")
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op != "library":
+            return {"ok": True} if op == "rules" else super().__call__(op, args)
+        self.calls.append((op, args))
+        if args["kind"] not in self.HELD:
+            return {"ok": True, "base": 0, "examples": 0, "kinds": list(self.HELD)}
+        (Path(args["examples_dir"]) / f"{args['kind']} example.docx").write_bytes(b"invented")
+        return {"ok": True, "base": 0, "examples": 1}
+
+
+@pytest.mark.parametrize(
+    ("name", "found", "slots"),
+    [
+        ("demand", "2", ["pre_suit", "litigation"]),
+        ("demand_letter", "2", ["pre_suit", "litigation"]),
+        ("Demand Letter", "2", ["pre_suit", "litigation"]),
+        ("demand_letter.litigation", "1", ["litigation"]),
+        ("medchron", "1", ["medical_chronology"]),
+    ],
+)
+def test_library_takes_a_lanes_name_its_kind_or_one_slot(
+    tmp_path: Path, name: str, found: str, slots: list[str]
+) -> None:
+    """FALSIFIER: ask the seat for the name as it is and ``demand`` holds nothing, while the library holds both."""
+    from workrunner_adapters import result_format
+
+    home = _home(tmp_path)
+    assert row_tools.run("library", _SlotSeat(), home, ROW, [name]) == found
+    laid = [home / "library" / s / "examples" for s in slots]
+    assert all(any(folder.glob("*.docx")) for folder in laid)
+    lane = {"envelope": {"lane": "medchron" if name == "medchron" else "demand"}}
+    assert result_format.examples_dirs(home, lane) == laid  # the check reads what was asked for
+
+
+def test_a_name_the_library_does_not_hold_prints_the_names_it_does(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: answer ``0`` to both and a name nobody thought of looks like a kind the firm has stocked nothing of."""
+    home = _home(tmp_path)
+    assert row_tools.run("library", _SlotSeat(), home, ROW, ["letter", "to", "the", "moon"]) == "no_such_name"
+    held = "THE LIBRARY HOLDS demand_letter.litigation, demand_letter.pre_suit, medical_chronology"
+    assert held in capsys.readouterr().out.splitlines()
+    assert row_tools.run("library", _SlotSeat(), home, ROW, ["legal_memo"]) == "0 empty_slot"
+    assert held in capsys.readouterr().out.splitlines()
+
+
 def test_library_lays_out_the_signers_own_examples_and_rules_the_check_then_reads(tmp_path: Path) -> None:
     """FALSIFIER: pass no ``whose`` and every attorney's examples are laid out together, so the format check passes a
     paragraph any attorney's example has, and only the firm-wide rules reach the lead."""
-    from workrunner_adapters import result_check
+    from workrunner_adapters import result_format
 
     home = _home(tmp_path)
     request = home / "inputs" / "request"
@@ -245,7 +296,7 @@ def test_library_lays_out_the_signers_own_examples_and_rules_the_check_then_read
     assert asked["library"]["whose"] == signer and asked["rules"]["whose"] == signer
     assert (home / "library" / "letter_invented" / "rules.txt").is_file()
     row = {**ROW_DATA, "document_class": "letter_invented"}
-    assert result_check.examples_dir(home, row) == home / "library" / "letter_invented" / "examples"
+    assert result_format.examples_dirs(home, row) == [home / "library" / "letter_invented" / "examples"]
 
     held = LibSeat({**signer, "hold": "attorney_not_rostered"})
     assert row_tools.run("library", held, tmp_path / "workrunner" / ROW, ROW, ["letter_invented"]) == "1"
@@ -608,7 +659,7 @@ def test_a_signer_with_no_example_of_the_kind_gets_every_attorneys_and_the_check
 ) -> None:
     """FALSIFIER: count the choice record as a file and pick a folder that holds only it, and the format check runs
     against no example while ``library`` reports one."""
-    from workrunner_adapters import result_check
+    from workrunner_adapters import result_format
 
     home = _home(tmp_path)
     own = {"three-invented": ["three example.docx"], "four-invented": ["four example.docx"]}
@@ -617,8 +668,11 @@ def test_a_signer_with_no_example_of_the_kind_gets_every_attorneys_and_the_check
     assert [bool(a.get("whose")) for op, a in seat.calls if op == "library"] == [True, False]
     row = {**ROW_DATA, "document_class": "kind_invented"}
     pulled = home / "library" / "kind_invented" / "examples"
-    assert result_check.examples_dir(home, row) == pulled
+    assert result_format.examples_dirs(home, row) == [pulled]
     for f in pulled.iterdir():
         f.unlink()
     (pulled / "choice.json").write_text("{}")
-    assert result_check.examples_dir(home, row) == home / "inputs" / "examples"
+    laid = home / "inputs" / "examples"
+    laid.mkdir(parents=True)
+    (laid / "example.docx").write_bytes(b"invented")
+    assert result_format.examples_dirs(home, row) == [laid]

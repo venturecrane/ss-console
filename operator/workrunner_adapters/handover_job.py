@@ -177,7 +177,8 @@ def library_slots(row: dict[str, Any]) -> list[tuple[str, str]]:
 
 def row_kind(row: dict[str, Any]) -> str:
     """The pack's kind (packs/law_ca/kinds/<kind>) of a row's document: its document class's, else its lane's, ""
-    for neither. The one answer its format check (result_check) and its runaway stop (:func:`kind_cap_usd`) read."""
+    for neither. What its format check (result_check) reads, and its runaway stop after the lane's own
+    (:func:`kind_cap_usd`)."""
     from workrunner_adapters.seat_job import KIND_OF
 
     klass = str(row.get("document_class") or "")
@@ -446,7 +447,8 @@ def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
     :data:`DEFAULT_CAP_USD`, else that."""
     import tomllib
 
-    kind = row_kind(row)
+    lane = str((row.get("envelope") or {}).get("lane") or "")
+    kind = LANE_KINDS.get(lane) or row_kind(row)
     if not kind:
         return DEFAULT_CAP_USD
     try:

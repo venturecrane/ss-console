@@ -39,7 +39,8 @@ NO_EXAMPLE_SAY = (
 )
 ROWS_SAY = (
     "Words of these rows are in the Word file and on none of its rendered pages. Look at the page. Rows set not to "
-    "break across pages, or held to a fixed height, are the usual reason: take that setting off and render again."
+    "break across pages, held to a fixed height, or merged downward are the usual reason: take that setting off and "
+    "render again."
 )
 UNCHECKED_SAY = "Its pages could not be rendered here, so nobody has seen whether every table row is on them."
 #: A word this long is counted wherever its letters stand together: a PDF's text layer may split one with a space.
@@ -204,7 +205,8 @@ def _gone(row: Counter[str], short: Counter[str]) -> float:
 def render(data: bytes) -> list[str] | None:
     """The document's pages as text, by the drafting lane's own converter (jobs/drafting/page_limits.py
     ``convert``); None when this machine has none or it failed."""
-    limits = exhibit_check.jobs_module("drafting/page_limits.py")
+    from jobs.drafting import page_limits as limits  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "document.docx"
         path.write_bytes(data)

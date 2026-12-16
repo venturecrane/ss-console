@@ -56,7 +56,11 @@ def _is(where: str, mine: str, theirs: str) -> str:
 
 
 def _inches(twentieths: float) -> str:
-    return f"{twentieths / 1440:.2f}".rstrip("0").rstrip(".") + " in"
+    return f"{twentieths / 1440:.2f}".rstrip("0").rstrip(".") + " inches"
+
+
+def _font(value: str) -> str:
+    return value or "Word's default font"
 
 
 def _points(value: float) -> str:
@@ -121,7 +125,7 @@ def _spaced(lines: list[Line]) -> list[tuple[Line, Gap]]:
 def _body(mine: list[Line], theirs: list[Line]) -> list[str]:
     a, b = [x for x in mine if x.body], [x for x in theirs if x.body]
     says: list[tuple[str, Callable[[Line], Any], Callable[[Any], str]]] = [
-        ("font", lambda x: x.font, str),
+        ("font", lambda x: x.font, _font),
         ("size", lambda x: x.size, _points),
         ("line spacing", lambda x: x.spacing, lambda v: f"{v:g}"),
         ("alignment", lambda x: x.align, str),
@@ -185,7 +189,7 @@ def _headings(mine: list[Line], theirs: list[Line]) -> list[str]:
     known = {Look.of(x) for x, _g in b}
     other = [x for x, _g in a if Look.of(x) not in known]
     out = [_is("headings", f"{len(other)} of {len(a)} {_looks(other)}", _looks([x for x, _g in b]))] if other else []
-    for name, value, said in (("size", lambda x: x.size, _points), ("font", lambda x: x.font, str)):
+    for name, value, said in (("size", lambda x: x.size, _points), ("font", lambda x: x.font, _font)):
         was, want = usual([value(x) for x, _g in a]), usual([value(x) for x, _g in b])
         if was != want:
             out.append(_is(f"heading {name}", said(was), said(want)))
@@ -289,10 +293,10 @@ def _block(where: str, mine: list[Line], theirs: list[Line]) -> list[str]:
     if not b:
         return []
     out = _method(where, _inner(mine), _inner(theirs))
-    for prop, value, said in (("size", lambda x: x.size, _points), ("font", lambda x: x.font, str)):
+    for prop, value, said in (("size", lambda x: x.size, _points), ("font", lambda x: x.font, _font)):
         was = usual([value(x) for x in mine if x.words and not x.table])
         want = usual([value(x) for x in theirs if x.words and not x.table])
-        if was != want and was and want:
+        if None not in (was, want) and was != want:
             out.append(_is(f"{where} {prop}", said(was), said(want)))
     shapes = {s for g in a for s in g.shapes}
     for i, j in _pair(a, b):
@@ -364,7 +368,7 @@ def _cells(where: str, mine: list[Cell], theirs: list[Cell]) -> list[str]:
     out = []
     values: list[tuple[str, Callable[[Cell], Any], Callable[[Any], str]]] = [
         ("size", lambda c: c.size, _points),
-        ("font", lambda c: c.font, str),
+        ("font", lambda c: c.font, _font),
         ("bold", lambda c: c.bold, str),
         ("shading", lambda c: c.fill, lambda v: v or "none"),
     ]

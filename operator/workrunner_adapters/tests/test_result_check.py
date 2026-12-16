@@ -20,6 +20,7 @@ from packs.law_ca import wordxml
 from packs.law_ca.tests import revise_support as docs
 from workrunner_adapters import (
     handover_from_worker,
+    handover_job,
     handover_route,
     handover_staged,
     result_check,
@@ -765,7 +766,7 @@ def test_every_drafting_class_has_its_packs_format_check() -> None:
     from jobs.drafting import firm
 
     kinds = Path(result_check.__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
-    missing = [c for c in firm.CLASSES if not (kinds / result_check.PACK_KIND.get(c, c)).is_dir()]
+    missing = [c for c in firm.CLASSES if not (kinds / handover_job.row_kind({"document_class": c})).is_dir()]
     assert firm.CLASSES and missing == []
 
 
