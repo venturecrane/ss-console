@@ -91,7 +91,10 @@ def prepared(monkeypatch):
     import json
     import types
 
-    def prepare(row_home, _matter_dir, _seat, _row, _cap_usd):
+    deadlines: list[float] = []
+
+    def prepare(row_home, _matter_dir, _seat, _row, _cap_usd, *, deadline):
+        deadlines.append(deadline)  # the sitting's own, so its batch wait stops before the wall
         out = row_home / "prepared"
         out.mkdir(parents=True, exist_ok=True)
         records = handover_job.matter_records(row_home)
@@ -108,6 +111,7 @@ def prepared(monkeypatch):
 
     module = types.ModuleType("workrunner_adapters.prepare_matter")
     module.prepare = prepare
+    module.deadlines = deadlines
     monkeypatch.setitem(sys.modules, "workrunner_adapters.prepare_matter", module)
 
 
@@ -175,6 +179,8 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
         owed_id, home_root=homes, seat=seat, make_worker=never, pack="law_ca", cap_usd=1.0
     )
     assert end == "to_monitor"
+    (deadline,) = sys.modules["workrunner_adapters.prepare_matter"].deadlines
+    assert isinstance(deadline, float)  # prepare was given the sitting's deadline
     home = homes / owed_id
     assert (home / "cap_usd").read_text().strip() == cap
     _prepared(home, hashlib.sha256(live).hexdigest())
