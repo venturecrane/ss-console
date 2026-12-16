@@ -105,7 +105,7 @@ def test_list_fetch_and_read_lay_out_the_matter_and_name_the_pages_not_saved(tmp
     seat = Seat()
     assert row_tools.run("list", seat, home, ROW, []) == "1"
     assert row_tools.run("fetch", seat, home, ROW, ["f1"]) == "1"
-    assert (home / "matter" / "files" / "f1 Records.pdf").exists()
+    assert (home / "case-files" / "files" / "f1 Records.pdf").exists()
     assert row_tools.run("read", seat, home, ROW, ["f1", "2-3"]) == "saved 1 unsaved 1"
     assert "Page two" in (home / "pages" / "f1" / "2.txt").read_text()
     assert "pages 3" in capsys.readouterr().out
@@ -270,3 +270,41 @@ def test_a_matter_the_operator_only_guessed_is_a_hint_and_nothing_reads_on_it(tm
     assert row_tools.run("fetch", seat, home, ROW, ["f1"]) == "no_matter"
     assert row_tools.run("prepare-run", seat, home, ROW, [], seat_app="hermes-x", repo="/r") == "failed:no_matter"
     assert not [a for op, a in seat.calls if "m-guess" in json.dumps(a)]
+
+
+def test_every_verb_runs_on_a_row_laid_out_by_the_real_run_job(tmp_path: Path, monkeypatch, capsys) -> None:
+    """FALSIFIER: lay the case's files out under ``<home>/matter`` and every list and fetch crashes on the file of
+    that name run_job writes (the case number) on every row it lays out."""
+    import subprocess
+
+    from workrunner_adapters import handover_job, lead_seat
+
+    home = _home(tmp_path)
+    seat = Seat(row={**ROW_DATA, "reason": "request", "matter_number": "2026-0001"}, sent=[])
+
+    def no_worker() -> Any:
+        raise AssertionError("the walled runner ran")
+
+    end = handover_job.run_job(ROW, home_root=home.parent, seat=seat, make_worker=no_worker, pack="law_ca", cap_usd=5.0)
+    assert end == "to_monitor" and (home / "matter").is_file()
+    monkeypatch.setattr(lead_seat, "set_matter", lambda *_a: {"ok": True, "matter_id": "m-1"}, raising=False)
+    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: type("C", (), {"pid": os.getpid()})())
+    result = tmp_path / "result.json"
+    result.write_text(json.dumps({"form": "answer", "message": "Invented answer."}))
+    ends = {
+        "thread": row_tools.run("thread", seat, home, ROW, []),
+        "new": row_tools.run("new", seat, home, ROW, [], since="2026-12-15T11:00:00Z"),
+        "matter": row_tools.run("matter", seat, home, ROW, ["2026-0001", "m-1"]),
+        "list": row_tools.run("list", seat, home, ROW, []),
+        "fetch": row_tools.run("fetch", seat, home, ROW, ["f1"]),
+        "read": row_tools.run("read", seat, home, ROW, ["f1", "2"]),
+        "prepare": row_tools.run("prepare", seat, home, ROW, []),
+        "library": row_tools.run("library", seat, home, ROW, ["motion_invented"]),
+        "related": row_tools.run("related", seat, home, ROW, []),
+        "check": row_tools.run("check", seat, home, ROW, [str(result)]),
+    }
+    assert ends["list"] == "1" and ends["fetch"] == "1" and ends["read"].startswith("saved 1")
+    assert ends["matter"] == "ok m-1" and ends["prepare"] == "started" and ends["new"] == "0"
+    assert ends["thread"] == "0" and ends["related"][:1].isdigit() and ends["check"] in ("ok", "failed 1")
+    assert ends["library"] == "library_unknown_op"  # the stand-in seat has no library: refused, never a crash
+    assert (home / "matter").is_file() and (home / "case-files" / "files" / "f1 Records.pdf").exists()
