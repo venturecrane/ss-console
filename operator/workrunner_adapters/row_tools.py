@@ -31,13 +31,15 @@ sends or ends a row (the finish does, bin/ops-monitor).
   client's ``running``, ``done <output>`` or code. ``recipe-run`` is that detached run. ``prepare`` and ``recipe``
   are one paid run per row at a time, each reserving its ceiling before it starts (side_run.py), and each ``-run``
   is refused to anything but the run its starter began.
-* ``library <row> [<kind>]``: the firm's Document Library forms and finished examples for a kind (the row's own
-  with none), in ``library/<kind>/base`` and ``library/<kind>/examples``. The kind by any name code knows it by: a
+* ``library <row> [<kind>] [--for "<attorney>"]``: the firm's Document Library forms and finished examples for a kind
+  (the row's own with none), in ``library/<kind>/base`` and ``library/<kind>/examples``. The kind by any name code knows it by: a
   lane's (``demand``), the kind's, or one slot's own (``demand_letter.litigation``). With nothing under the name, the
   names the library does hold, ending ``0 empty_slot`` for a kind code knows and ``no_such_name`` for any other;
   ``library_unread`` when no name came back, and ``<n> signer_unread`` when whose examples to take was not read.
-  What neither the signer nor the firm has an example of is named, and the other attorneys' examples of it are in
-  ``library/<kind>/others``, for content and structure only (library_lead.py).
+  The signer is the attorney the request says signs, else the one who sent it, else the matter's (``CHOSEN FOR`` says
+  who and why, library_choice ``decide``); ``--for`` names another. What neither the signer nor the firm has an example
+  of is named, and the other attorneys' examples of it are in ``library/<kind>/others``, for content and structure only
+  (library_lead.py).
 * ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
   its thread and its work are, and how it ended (the monitor's line in ``~/outbox``). Needs ``thread`` first, which
   records the sender.
@@ -519,7 +521,7 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
     if verb == "cases":
         return cases(seat, home, rest)
     if verb == "library":
-        return row_library.library(seat, home, row, rest)
+        return row_library.library(seat, home, row, rest, str(where.get("signer") or ""))
     if verb == "read":
         return read(seat, home, rest[0], _pages(rest[1])) if len(rest) == 2 else "usage"
     if verb == "save":
@@ -579,6 +581,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("row")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--since", default="")
+    ap.add_argument("--for", dest="signer", default="", help="library: the attorney who signs, when not the one chosen")
     ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
     ap.add_argument("--repo", default=str(Path.home() / "dev" / "ss-console"))
     ap.add_argument("--home", default=str(Path.home() / "workrunner"))
@@ -586,7 +589,18 @@ def main(argv: list[str] | None = None) -> int:
     home = Path(a.home) / a.row
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=home / "readback")
     try:
-        end = run(a.verb, seat, home, a.row, a.rest, a.since, seat_app=a.seat_app, repo=a.repo, home_root=a.home)
+        end = run(
+            a.verb,
+            seat,
+            home,
+            a.row,
+            a.rest,
+            a.since,
+            seat_app=a.seat_app,
+            repo=a.repo,
+            home_root=a.home,
+            signer=a.signer,
+        )
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()
         end = f"{a.verb}_failed {error_code(exc)}"

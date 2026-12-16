@@ -18,6 +18,7 @@ were. Here:
 from __future__ import annotations
 
 import base64
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ from workrunner_adapters import library_choice
 Entry = dict[str, Any]
 #: The folder beside a kind's ``base`` and ``examples`` that the other attorneys' files go in.
 OTHERS = "others"
+OTHER_ATTORNEY = "other_attorney"  # such a file's tier in the record
 
 
 def _rank(tier: str) -> int:
@@ -108,6 +110,10 @@ def lay_out(
             (folders[2] / file).write_bytes(_bytes(entry))
             laid.append({"name": file, "attorneys": attorneys})
         m["others"] = laid
+    kept[OTHERS] = [
+        {"name": f["name"], "set_type": m["set_type"], "tier": OTHER_ATTORNEY, "attorneys": f["attorneys"]}
+        for m in missing for f in m["others"]
+    ]  # fmt: skip
     library_choice.write_choice(folders[1], who or library_choice.Whose(), kept)
     out = {
         "ok": bool(got.get("ok")),
@@ -137,4 +143,21 @@ def said(kind: str, signer: str, folder: Path, missing: list[dict[str, Any]]) ->
     return out
 
 
-__all__ = ["OTHERS", "lay_out", "said"]
+def record(home: Path) -> list[dict[str, Any]]:
+    """What the lead was last given of each kind it asked for, for the job's kept record (handover_staged.py): who it
+    was chosen for and why, and each file's name, kind of set and tier. Names only."""
+    out = []
+    for path in sorted((home / "library").glob(f"*/examples/{library_choice.CHOICE}")):
+        try:
+            got = json.loads(path.read_text(encoding="utf-8"))
+            who = got.get("attorney") or {}
+            source = str(who.get("source") or library_choice.NOBODY)
+            named = {library_choice.FROM_REQUEST: "named", library_choice.NOBODY: "firm"}.get(source, source)
+            files = {k: got[k] for k in ("base", "examples", OTHERS) if got.get(k)}
+            out.append({"kind": path.parent.parent.name, "chosen_for": who.get("name"), "why": named, **files})
+        except (OSError, ValueError, AttributeError):
+            continue
+    return out
+
+
+__all__ = ["OTHERS", "OTHER_ATTORNEY", "lay_out", "record", "said"]

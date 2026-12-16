@@ -349,7 +349,7 @@ def test_library_lays_out_the_signers_own_examples_and_rules_the_check_then_read
     seat = LibSeat(signer)
     assert row_tools.run("library", seat, home, ROW, ["letter_invented"]) == "1"
     asked = dict(seat.calls)
-    assert asked["matter_attorney"] == {"matter_id": "m-1", "request": "Invented request for a letter.\n"}
+    assert asked["matter_attorney"] == {"matter_id": "m-1", "request": "Invented request for a letter.\n", "sender": ""}
     assert asked["library"]["whose"] == signer and asked["rules"]["whose"] == signer
     assert (home / "library" / "letter_invented" / "rules.txt").is_file()
     row = {**ROW_DATA, "document_class": "letter_invented"}

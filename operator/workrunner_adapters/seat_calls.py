@@ -341,15 +341,15 @@ class RealSeat(
             return {"ok": False, "error": "not_queued"}
         return {"ok": True, "job": json.loads(data)}
 
-    def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:
-        """Whose examples, base and rules the job takes (library_choice.decide): the matter's responsible
-        attorney, read on the seat the drafting lane's way, checked against the seat's roster, unless the
-        request names one of the firm's attorneys."""
-        got = self._connector(ATTORNEY_SCRIPT, matter_id)
+    def op_matter_attorney(self, matter_id: str, request: str, sender: str = "", signer: str = "") -> dict[str, Any]:
+        """Whose examples, base and rules the job takes (library_choice.decide): the attorney named as the
+        signer, else the one who sent the request (``sender``, an address), else the matter's responsible attorney,
+        read on the seat the drafting lane's way. No matter: the first two alone."""
+        got: dict[str, Any] = self._connector(ATTORNEY_SCRIPT, matter_id) if matter_id else {"ok": True}
         if not got.get("ok"):
             return {"ok": False, "error": str(got.get("error") or "attorney_not_read")}
         roster = self._read_file(firm_rules.roster_path()) or b""
-        whose = library_choice.decide(got.get("responsible_attorney"), request, roster)
+        whose = library_choice.decide(got.get("responsible_attorney"), request, roster, sender, signer)
         return {"ok": True, "whose": whose.to_json()}
 
     def op_library(

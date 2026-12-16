@@ -37,6 +37,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters import library_lead
 from workrunner_adapters.dry_sitting import FINISH, READ_OPS, DrySeat
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_handover import HANDOVER_READS
@@ -206,6 +207,7 @@ def stage(
         ],  # fmt: skip
         "record": record,
         "reply": would_reply(record),
+        "library": library_lead.record(home),  # whose examples the work was given, kept with the row's record
         "seat_marked_staged": bool(marked.get("ok")),
         "finish": finish_command(owed_id, seat, home),
     }

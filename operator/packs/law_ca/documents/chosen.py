@@ -1,7 +1,7 @@
 """What the client workspace chose for a job before it ran: whose examples, base and rules, and each file's tier.
 
 The workspace route lays out only the files the job's attorney takes (workrunner_adapters/library_choice.py:
-the matter's responsible attorney, or one the request names; for each kind of set, that attorney's own
+the one named as the signer, else the attorney who sent the request, else the matter's; for each kind of set, that attorney's own
 examples, else the firm's) and writes this record beside the examples. The job names the attorney in its
 briefs and keeps the record in its draft step's result. A job with no record (a rehearsal, a job laid out
 before the choice) reads every example as before, and its briefs are as before.
@@ -15,7 +15,8 @@ from typing import Any
 
 #: Beside the examples a job reads.
 CHOICE = "choice.json"
-_SOURCE = {"matter": "the matter's responsible attorney", "request": "named in the request"}
+_SOURCE = {"matter": "the matter's responsible attorney", "request": "named in the request",
+           "sender": "who sent the request"}  # fmt: skip
 
 
 def read(folder: Path | None) -> dict[str, Any]:

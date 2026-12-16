@@ -190,9 +190,10 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
         return {"folders": folders, "ok": True, "delivered": delivered}
     for key in ("matter_files", "firm_base", "examples"):
         folders[key].mkdir(parents=True, exist_ok=True)
-    # Whose files and rules: the matter's attorney, or one the request names (library_choice.py), decided
-    # before anything else is read; an attorney the roster does not list stops the job here, unspent.
-    asked = seat("matter_attorney", {"matter_id": job["matter_id"], "request": str(job.get("request_text") or "")})
+    # Whose files and rules: the attorney whose document it is (library_choice.py ``decide``), settled before
+    # anything else is read; a matter's attorney the roster does not list stops the job here, unspent.
+    asking = {"request": str(job.get("request_text") or ""), "sender": str(job.get("requester") or "")}
+    asked = seat("matter_attorney", {"matter_id": job["matter_id"], **asking})
     if not asked.get("ok"):
         why = unreached(asked) or "inputs_not_pulled"  # a seat out of reach waits (sitting_end ``unreached``)
         return {"folders": folders, "ok": False, "delivered": delivered, "error": why}

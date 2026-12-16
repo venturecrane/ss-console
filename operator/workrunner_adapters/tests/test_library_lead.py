@@ -19,6 +19,15 @@ from workrunner_adapters.seat_calls import RealSeat
 ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"
 ANN = {"key": "ann roe", "name": "Ann Roe", "source": "matter"}
 LEE = {"key": "lee park", "name": "Lee Park", "source": "matter"}
+ROSTER = json.dumps(
+    {
+        "schema_version": 1,
+        "attorneys": [
+            {"name": "Lee Park", "emails": ["lee@firm.example"]},
+            {"name": "Ann Roe", "emails": ["ann@firm.example"]},
+        ],
+    }
+).encode()
 FROG, RFA = "form_interrogatories", "requests_for_admission"
 RFP, SROG = "requests_for_production", "special_interrogatories"
 
@@ -45,17 +54,48 @@ class _Seat(RealSeat):
             return {"ok": True, "row": row}
         if op == "matter_attorney":
             return {"ok": True, "whose": self.whose}
-        return {"ok": True} if op == "rules" else self.op_library(**args)
+        if op == "rules":
+            self.ruled = args["whose"]
+            return {"ok": True}
+        return self.op_library(**args)
 
 
-def _run(tmp: Path, seat: _Seat, capsys: Any) -> tuple[str, list[str], Path, dict[str, bytes], dict[str, bytes]]:
+class _Firm(_Seat):
+    """The same, with the choice made by the live code from the firm's roster, the matter's attorney and the request."""
+
+    def __init__(
+        self, responsible: str | None, examples: list[dict[str, Any]], kind: str = "discovery_response"
+    ) -> None:
+        super().__init__({}, examples, kind=kind)
+        self.responsible = responsible
+
+    def _connector(self, script: str, *args: str, **_k: Any) -> dict[str, Any]:
+        return {"ok": True, "responsible_attorney": self.responsible}
+
+    def _read_file(self, path: str) -> bytes | None:
+        return ROSTER if path.endswith("attorneys.json") else None
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return self.op_matter_attorney(**args) if op == "matter_attorney" else super().__call__(op, args)
+
+
+def _asks(tmp: Path, sender: str, words: str) -> None:
+    folder = tmp / "workrunner" / ROW / "inputs" / "request"
+    folder.mkdir(parents=True, exist_ok=True)
+    said = f"From: {sender}\nReceived: 2026-12-15T09:00:00Z\nSubject: invented\n\n{words}\n"
+    (folder / "request.txt").write_text(said)
+
+
+def _run(
+    tmp: Path, seat: _Seat, capsys: Any, signer: str = ""
+) -> tuple[str, list[str], Path, dict[str, bytes], dict[str, bytes]]:
     """(the ending, the lines, the kind's folder, what examples/ holds, what others/ holds)."""
     home = tmp / "workrunner" / ROW
     home.mkdir(parents=True, exist_ok=True)
     (tmp / "inbox").mkdir(exist_ok=True)
     (tmp / "inbox" / f"task-monitor-20261215T000000-{ROW}.md").write_text("A firm request.\n")
     capsys.readouterr()
-    end = row_tools.run("library", seat, home, ROW, [])
+    end = row_tools.run("library", seat, home, ROW, [], signer=signer)
     folder = home / "library" / seat.kind
     held = [{p.name: p.read_bytes() for p in (folder / sub).glob("*.docx")} for sub in ("examples", "others")]
     return end, capsys.readouterr().out.splitlines(), folder, held[0], held[1]
@@ -135,8 +175,8 @@ def test_no_attorney_on_the_case_lays_out_every_file_once(tmp_path: Path, capsys
     assert not [x for x in out if x.startswith(("NO ", "OTHER"))]
 
 
-#: Every kind the library takes an example of that names no kind of set, by the library's own list, and a demand's slot.
-UNTYPED = [k for k in EXAMPLE_KINDS if k not in EXAMPLE_SET_TYPES] + ["demand_letter.litigation"]
+#: Every kind the library takes an example of that names no kind of set, by the library writer's own list.
+UNTYPED = [k for k in EXAMPLE_KINDS if k not in EXAMPLE_SET_TYPES]
 
 
 @pytest.mark.parametrize("kind", UNTYPED)
@@ -165,7 +205,8 @@ def test_a_form_only_another_attorney_has_is_shown_too(tmp_path: Path, capsys) -
 def test_no_example_by_anyone_is_said_as_before(tmp_path: Path, capsys) -> None:
     end, out, _folder, examples, others = _run(tmp_path, _Seat(ANN, []), capsys)
     assert end == "0 empty_slot" and examples == others == {}
-    assert out == ["NO FINISHED EXAMPLE under discovery_response", "THE LIBRARY HOLDS other_invented"]
+    assert out == [
+        "CHOSEN FOR Ann Roe: the matter's responsible attorney", "NO FINISHED EXAMPLE under discovery_response", "THE LIBRARY HOLDS other_invented"]  # fmt: skip
 
 
 def test_a_signer_who_has_every_kind_gets_his_own_and_nothing_more_is_said(tmp_path: Path, capsys) -> None:
@@ -175,6 +216,7 @@ def test_a_signer_who_has_every_kind_gets_his_own_and_nothing_more_is_said(tmp_p
     assert end == "5" and others == {} and len(examples) == 4
     assert {t for _n, _s, t in _choice(folder)} == {"attorney"}
     assert out == [
+        "CHOSEN FOR Lee Park: the matter's responsible attorney",
         str(folder / "base" / "base - firm - 1.docx"),
         *(str(folder / "examples" / n) for n in sorted(examples)),
     ]
@@ -217,3 +259,90 @@ def test_every_kind_of_set_the_library_accepts_is_named_when_only_another_attorn
     end, out, _folder, examples, others = _run(tmp_path, seat, capsys)
     assert (end, examples, list(others.values())) == ("1", {}, [b"PK theirs"])
     assert f"NO EXAMPLE of {set_type.replace('_', ' ')} by Ann Roe or the firm" in out
+
+
+@pytest.mark.parametrize("kind", ["discovery_response", "memo", "demand_letter.litigation"])
+def test_an_attorney_who_writes_about_a_colleagues_matter_gets_their_own_examples_and_rules(
+    tmp_path: Path, capsys, kind: str
+) -> None:
+    """The scored case's shape. FALSIFIER: pick for the matter's attorney, who has none, and the sender's own examples
+    are laid apart as somebody else's."""
+    types = (FROG, RFA, RFP, SROG) if kind == "discovery_response" else (None,)
+    seat = _Firm("Lee Park", [_e(f"ann {t}".encode(), t, "ann roe") for t in types], kind=kind)
+    _asks(tmp_path, "ann@firm.example", "Please prepare this on Lee Park's matter.\n\nAnn Roe")
+    _end, out, folder, examples, others = _run(tmp_path, seat, capsys)
+    assert out[0] == "CHOSEN FOR Ann Roe: the attorney who sent the request"
+    assert len(examples) == len(types) and others == {} and not [x for x in out if x.startswith("NO ")]
+    assert seat.ruled["name"] == "Ann Roe"  # the rules are the same person's
+    assert json.loads((folder / "examples" / lc.CHOICE).read_text())["attorney"]["source"] == "sender"
+
+
+def test_a_paralegals_request_is_chosen_for_the_matters_attorney(tmp_path: Path, capsys) -> None:
+    _asks(tmp_path, "pat@firm.example", "Please prepare this.")
+    seat = _Firm("Lee Park", SHAPE)
+    out = _run(tmp_path, seat, capsys)[1]
+    assert out[0] == "CHOSEN FOR Lee Park: the matter's responsible attorney" and seat.ruled["name"] == "Lee Park"
+
+
+#: Ann has her own example of two kinds of set; the firm has one, and Lee has all four.
+MIXED = [
+    _e(b"ann rfa", RFA, "ann roe"), _e(b"ann frog", FROG, "ann roe"), _e(b"firm frog", FROG, None),
+    *(_e(f"lee {t}".encode(), t, "lee park") for t in (FROG, RFA, RFP, SROG)),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("sender", "words", "why"),
+    [
+        ("ann@firm.example", "Please prepare the responses on Lee Park's matter.", "the attorney who sent the request"),
+        ("pat@firm.example", "Please prepare the responses for Ann Roe.", "named as the signer"),
+    ],
+)
+def test_the_attorneys_own_is_used_where_it_exists_and_a_colleagues_only_for_the_rest(
+    tmp_path: Path, capsys, sender: str, words: str, why: str
+) -> None:
+    """FALSIFIER: switch the whole set to whoever has every kind and the attorney's own two are not used."""
+    _asks(tmp_path, sender, words)
+    _end, out, folder, examples, others = _run(tmp_path, _Firm("Lee Park", MIXED), capsys)
+    assert out[0] == f"CHOSEN FOR Ann Roe: {why}"
+    tiers = {(s, t) for _n, s, t in _choice(folder)}
+    assert {(RFA, "attorney"), (FROG, "attorney")} <= tiers and b"PK ann rfa" in examples.values()
+    assert b"PK ann frog" in examples.values() and not [b for b in examples.values() if b.startswith(b"PK lee")]
+    assert sorted(others.values()) == [f"PK lee {t}".encode() for t in (RFP, SROG)]
+    told = [x for x in out if x.startswith("OTHER ATTORNEY'S EXAMPLE")]
+    assert len(told) == 2 and all("by Lee Park;" in x and "follow Ann Roe's own" in x for x in told)
+
+
+def test_the_lead_can_name_who_signs(tmp_path: Path, capsys) -> None:
+    _asks(tmp_path, "ann@firm.example", "Please prepare the responses.")
+    _end, out, _folder, examples, _others = _run(tmp_path, _Firm("Ann Roe", MIXED), capsys, signer="Lee Park")
+    assert out[0] == "CHOSEN FOR Lee Park: named as the signer" and all(
+        b.startswith(b"PK lee") for b in examples.values()
+    )
+    assert _run(tmp_path, _Firm("Ann Roe", MIXED), capsys, signer="Nobody Here")[0] == "attorney_refused"
+
+
+def test_who_it_was_chosen_for_and_each_files_tier_are_in_the_jobs_record(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: leave it beside the examples alone and the next ``library`` call, or a cleared folder, loses it."""
+    from workrunner_adapters import handover_staged
+
+    _asks(tmp_path, "ann@firm.example", "Please prepare the responses.")
+    _run(tmp_path, _Firm("Lee Park", MIXED), capsys)
+    home = tmp_path / "workrunner" / ROW
+
+    class Held:
+        out, record, filings, inner = home / "staged", {"form": "answer", "files": []}, [], None
+
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            return {"ok": True}
+
+    Held.out.mkdir()
+    end = handover_staged.stage(Held(), home, ROW, "m-1", lambda *_a: "deliver_staged", lambda *_a: "no")  # type: ignore[arg-type]
+    assert end == handover_staged.ENDING
+    (kept,) = json.loads((home / "staged" / "staged.json").read_text())["library"]
+    assert (kept["kind"], kept["chosen_for"], kept["why"]) == ("discovery_response", "Ann Roe", "sender")
+    assert {f["tier"] for f in kept["examples"]} == {"attorney", "other_set_type"}
+    assert [(f["set_type"], f["tier"], f["attorneys"]) for f in kept["others"]] == [
+        (RFP, "other_attorney", ["lee park"]), (SROG, "other_attorney", ["lee park"])
+    ]  # fmt: skip
+    assert "library" not in json.loads((home / "staged" / "record.json").read_text())  # never sent to the seat
