@@ -10,7 +10,8 @@ When a firm person emails an Operator seat, SMD (team@smd.services) gets:
   reply told the person the Operator could not do what they asked, which the
   email reads as NOT FULFILLED (2026-11-01; ``shared.reply_could_not``);
 * a ``no_reply`` alarm when nothing has answered the request within
-  :data:`NO_REPLY_AFTER` and nothing else is already handling it, only when it
+  :data:`NO_REPLY_AFTER` (at once when its turn died in a restart,
+  :func:`shared.no_reply_handover.due`) and nothing else is already handling it, only when it
   could not be handed to the firm's workspace (``shared.no_reply_handover``);
 * a ``job_done`` card when a demand, drafting, litigation status or chronology job the request started
   reaches ``delivered``, ``failed`` or ``held``;
@@ -76,7 +77,14 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from shared import lane_proofs, no_reply_handover, request_answers, request_card_kind, request_index
+from shared import (
+    lane_proofs,
+    msgraph_held,
+    no_reply_handover,
+    request_answers,
+    request_card_kind,
+    request_index,
+)
 from shared.action_classes import TOOL_ACTION_CLASS_MAP
 
 logger = logging.getLogger(__name__)
@@ -691,10 +699,10 @@ def decide(
             not sent
             and vid not in answered
             and job is None
-            and now - received >= NO_REPLY_AFTER
+            and no_reply_handover.due(req, received, now)
             and card_key(vid, "no_reply") not in done
         ):
-            cards.append(_no_reply_card(vid, base, received, now, held=vid in held_vids))
+            cards.append(no_reply_handover.card(vid, base, received, now, held=vid in held_vids))
 
         if job is not None and job["state"] in JOB_TERMINAL:
             ended = _parse_ts(job["updated_at"]) or now
@@ -724,29 +732,6 @@ def decide(
         cards.extend(held + in_turn)
     cards.sort(key=lambda c: (c["event_at"], c["card_key"]))
     return _named(cards, name_of)
-
-
-def _no_reply_card(vid: str, base: dict, received: datetime, now: datetime, *, held: bool) -> dict:
-    """The ``no_reply`` card of request ``vid``. ``held`` (one of its replies was
-    held or failed, so SMD already has the shortfall alert) marks it ``held``:
-    the hand-over still reads it, and it is never POSTed (``shared.no_reply_handover``)."""
-    card = {
-        "card_key": card_key(vid, "no_reply"),
-        "kind": "no_reply",
-        **base,
-        "event_at": _iso(now),
-        "minutes": _minutes(received, now),
-        "reply_opening": None,
-        "matter": None,
-        "tools": [],
-        "replies": 0,
-        "refused": 0,
-        "failed": 0,
-        "job": None,
-    }
-    if held:
-        card["held"] = True
-    return card
 
 
 def _job_done_body(job: dict) -> dict:
@@ -1076,6 +1061,11 @@ def _seat_carries_text() -> bool:
         return True
 
 
+def _worded(cards: list[dict]) -> list[dict]:
+    """The cards as this seat may send them: without their words when it withholds them."""
+    return cards if _seat_carries_text() else [withhold_text(card) for card in cards]
+
+
 def send_due_cards(
     *,
     slug: str,
@@ -1144,8 +1134,9 @@ def send_due_cards(
             )
         finally:
             conn.close()
-        if not _seat_carries_text():
-            cards = [withhold_text(card) for card in cards]
+        # Mail the gateway has not taken: an alarm, never a hand-over, since the
+        # poller may still deliver it (shared.msgraph_held).
+        cards = _worded(cards + msgraph_held.due_cards(done, now))
         cards = no_reply_handover.offer(cards, requests, store, now_s, monotonic_fn, audit_db_path)
         started, sent_this_tick = monotonic_fn(), 0
         for card in cards:

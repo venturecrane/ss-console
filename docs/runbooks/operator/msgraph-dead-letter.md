@@ -1,25 +1,60 @@
 # msgraph dead letters: what they are, when you are paged, how to replay
 
-**Status:** current, checked against the code 2026-12-15.
+**Status:** current, checked against the code 2026-12-16.
 
-The overlay's `shared/msgraph_poller.py` never drops
-inbound mail silently. When a delta item cannot be forwarded to the agent's
-webhook door, the poller HOLDS its cursor and retries every cycle — a held
-cursor still delivers new mail, so holding is cheap. Two outcomes exist:
+The overlay's `shared/msgraph_poller.py` never drops inbound mail silently. When
+the gateway does not take an email, the poller HOLDS its cursor and tries it
+again every cycle; a held cursor still delivers new mail. Trying again is safe:
+the gateway answers `duplicate` for an email it already admitted, whoever sent
+it, and the poller counts that as taken.
 
-- **Systemic fault** (gate down, signing-secret drift, adapter rejecting
-  everything): every item fails, the cursor holds **indefinitely**, and Sentry
-  receives `msgraph poller: inbound forwarding failing; cursor held`
-  (warning, throttled). No mail is lost; it all delivers when the fault
-  clears. Fix the fault; nothing needs replaying.
-- **Item-specific poison** (one message fails while peers forward in the same
-  cycle): after 5 mixed-cycle failures the raw payload is preserved to
-  `/opt/data/msgraph/dead-letter/<sha16>.json` on the seat's volume, the item
-  is marked seen, the cursor moves on, and Sentry receives
-  `msgraph poller: dead-letter written` (warning). **That message will not
-  reach the agent without the replay below.**
+| What you get                                                                                         | What it means                                                                                                                                                       | What happens next                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| An email `NO REPLY after Nm` whose text says **The Operator has not confirmed taking this email in** | Held for 5 minutes or more (`ALERT_AFTER_S`). The gateway is down, frozen or refusing it. Mail it has already admitted never causes this, so a long queue does not. | It keeps trying, and delivers it when it can. Check the gateway. If you answer the person by hand first, mark the email as handled (below). |
+| The same email saying **set aside and will not be tried again**                                      | Set aside for good. The reason is in the text. The payload is at `/opt/data/msgraph/dead-letter/<id>.json` and the cursor has moved on.                             | Nothing, until a person acts. Read the reason, then see "Before you replay".                                                                |
 
-A third signal, `msgraph poller: dead-letter write failed` (error), means the
+Reasons an email is set aside:
+
+- `forward returned HTTP ...`: the gateway ANSWERED it with a refusal in 5 cycles
+  in which another email got through. No answer at all (a timeout, a refused
+  connection) never counts towards this, so an outage or a freeze sets nothing
+  aside.
+- `already answered`, `already has a job`, or `listed, and past the time the
+no-reply check takes it`: somebody or something has dealt with it since.
+- `held by an earlier version`: an image older than 2026-12-16 was holding it and
+  it is over 30 minutes old, so nobody can say what was done about it by hand.
+- `left the mailbox before the Operator took it in`: it was moved or deleted while
+  held. There is no payload; find it in the mailbox.
+
+Both go out as request cards (`shared/msgraph_held.py`), which are emailed. The
+Sentry messages (`dead-letter written`, `inbound forwarding failing; cursor
+held`) are recorded for the triage agent and are not.
+
+## An email whose turn was cut off
+
+The gateway runs an email it admitted but had not started when it died. One whose
+turn had started is never run again, after a kill or a normal stop, because
+nobody can know what the dead turn already did. At the next start
+`shared/lost_turns.py` finds those and the NO REPLY check takes each within a
+minute or two instead of half an hour: the workspace gets it, unless a reply or a
+job is already on record.
+
+## Before you replay
+
+**A refused email may already have run.** HTTP 503 covers an email the gateway
+admitted earlier whose words changed in the mailbox since. Look for its
+`webhook:msgraph` session, and for a reply or a hand-over, before replaying;
+`--message-id` carries a fresh id and WILL run it a second time.
+
+## Marking an email as handled
+
+```bash
+python3 -m shared.msgraph_replay --handled <graph message id, or the id in the alert>
+```
+
+The poller never runs it from then on, held or not. Nothing is sent.
+
+One more signal, `msgraph poller: dead-letter write failed` (error), means the
 volume itself refused the write — the item stays held (never dropped) and the
 machine needs attention.
 
@@ -88,8 +123,11 @@ exits 1 and says which.
 ## Sources
 
 - `operator/hermes-smd-overlay/shared/msgraph_poller.py` (hold, poison, dead
-  letter) and `shared/msgraph_replay.py` (the replay tool); tests
-  `tests/test_msgraph_poller.py`, `tests/test_msgraph_replay.py`
+  letter), `shared/msgraph_held.py` (alerts, what is never run),
+  `shared/lost_turns.py` and `shared/msgraph_replay.py` (the replay tool); tests
+  `tests/test_msgraph_poller.py`, `tests/test_held_mail.py`,
+  `tests/test_msgraph_replay.py`, and `tests_e2e/test_email_exactly_once.py`
+  (a real gateway, frozen and killed)
 - `shared/rewake_outcome.py` (the re-wake marker and outcome journal) and
   `plugins/hermes-smd-webhook-router/__init__.py` (the replay guard); test
   `tests/test_rewake_replay_guard.py`

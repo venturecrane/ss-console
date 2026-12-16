@@ -16,9 +16,64 @@ from __future__ import annotations
 import logging
 import sqlite3
 from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+#: An email the seat listed more than this after it reached the mailbox was held
+#: up on our side (the poller's cadence is 45 s): its half hour runs from the
+#: mailbox, not from the listing.
+HELD_UP_AFTER = timedelta(minutes=5)
+#: ... but never sooner than this after the listing, so a turn that has just
+#: started is left to finish. A request's turn takes about 6 to 7 minutes to its
+#: job or hand-over (two measured 2026-12-16); this is twice that. A turn that
+#: is slower still cannot double an answer: once the workspace's reply is out
+#: the broker refuses the seat's (``transmit_verbs`` ``reply_unless_bound``), and
+#: once the seat's is, it refuses the workspace's (``handover.py``).
+MIN_AFTER_LISTING = timedelta(minutes=15)
+
+
+def due(req: dict, received: datetime, now: datetime) -> bool:
+    """Whether an unanswered request is due its NO REPLY check: at once when its
+    turn died with the gateway (``turn_lost_at``, ``shared.lost_turns``: nothing
+    will answer it), else :data:`shared.request_cards.NO_REPLY_AFTER` after it was listed, or after
+    it reached the mailbox when it was held up on the way in."""
+    from shared.request_cards import NO_REPLY_AFTER  # it imports this module
+
+    if req.get("turn_lost_at"):
+        return True
+    arrived = req.get("mailbox_at")
+    if arrived:
+        mailbox = datetime.fromtimestamp(float(arrived), tz=timezone.utc)
+        if received - mailbox > HELD_UP_AFTER:
+            return now >= max(mailbox + NO_REPLY_AFTER, received + MIN_AFTER_LISTING)
+    return now - received >= NO_REPLY_AFTER
+
+
+def card(vid: str, base: dict, received: datetime, now: datetime, *, held: bool) -> dict:
+    """The ``no_reply`` card of request ``vid``. ``held`` (one of its replies was
+    held or failed, so SMD already has the shortfall alert) marks it ``held``:
+    the hand-over still reads it, and it is never POSTed (:func:`offer`)."""
+    from shared import request_cards as rc
+
+    made = {
+        "card_key": rc.card_key(vid, "no_reply"),
+        "kind": "no_reply",
+        **base,
+        "event_at": rc._iso(now),
+        "minutes": rc._minutes(received, now),
+        "reply_opening": None,
+        "matter": None,
+        "tools": [],
+        "replies": 0,
+        "refused": 0,
+        "failed": 0,
+        "job": None,
+    }
+    if held:
+        made["held"] = True
+    return made
 
 
 def offer(
@@ -95,4 +150,4 @@ def _thread_matters(path: str | None, requests: list[dict], due: set[str]) -> di
         return {}
 
 
-__all__ = ["offer"]
+__all__ = ["HELD_UP_AFTER", "MIN_AFTER_LISTING", "card", "due", "offer"]

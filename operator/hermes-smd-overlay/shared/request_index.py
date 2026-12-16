@@ -74,7 +74,9 @@ CREATE TABLE IF NOT EXISTS requests (
   thread_ref          TEXT,
   request_opening     TEXT,
   request_text        TEXT,
-  reply_text          TEXT
+  reply_text          TEXT,
+  mailbox_at          REAL,
+  turn_lost_at        REAL
 )
 """
 _CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_requests_received ON requests(received_at)"
@@ -107,6 +109,10 @@ _ADDED_COLUMNS = (
     ("request_opening", "TEXT"),
     ("request_text", "TEXT"),
     ("reply_text", "TEXT"),
+    # 2026-12-16: when the email reached the mailbox (``received_at`` is when the
+    # seat listed it), and when its turn was found killed (shared.lost_turns).
+    ("mailbox_at", "REAL"),
+    ("turn_lost_at", "REAL"),
 )
 #: The same for the ``replies`` table (2026-10-27: the whole text of each reply).
 _ADDED_REPLY_COLUMNS = (("text", "TEXT"),)
@@ -125,6 +131,8 @@ _READ_COLUMNS = (
     "request_opening",
     "request_text",
     "reply_text",
+    "mailbox_at",
+    "turn_lost_at",
 )
 #: The text columns custody nulls after TEXT_RETENTION_DAYS.
 _TEXT_COLUMNS = (
@@ -302,6 +310,7 @@ def record_inbound(
     received_at: float | None = None,
     thread_ref: object = "",
     body: object = "",
+    mailbox_at: float | None = None,
     path: str | None = None,
 ) -> bool:
     """Index one person's request at intake. First write wins (a redelivered
@@ -326,8 +335,8 @@ def record_inbound(
             _custody(conn, now)
             cur = conn.execute(
                 "INSERT OR IGNORE INTO requests (vendor_message_id, internet_message_id, "
-                "received_at, sender, subject, thread_ref, request_opening, request_text)"
-                " VALUES (?,?,?,?,?,?,?,?)",
+                "received_at, sender, subject, thread_ref, request_opening, request_text, mailbox_at)"
+                " VALUES (?,?,?,?,?,?,?,?,?)",
                 (
                     vendor_message_id[:512],
                     (internet_message_id[:512] if isinstance(internet_message_id, str) else "")
@@ -338,6 +347,7 @@ def record_inbound(
                     _clean(thread_ref, 512),
                     reply_opening(body),
                     message_text(body),
+                    mailbox_at,
                 ),
             )
         return cur.rowcount == 1
@@ -346,6 +356,29 @@ def record_inbound(
         return False
     finally:
         conn.close()
+
+
+def mark_turns_lost(vendor_message_ids: list[str], *, path: str | None = None) -> int:
+    """Record that these requests' turns were killed (``shared.lost_turns``).
+    First write wins; an id that is not listed is not one anybody waits on.
+    Returns how many were newly marked; never raises."""
+    try:
+        conn = _connect(path or db_path())
+        try:
+            with conn:
+                return sum(
+                    conn.execute(
+                        "UPDATE requests SET turn_lost_at=? "
+                        "WHERE vendor_message_id=? AND turn_lost_at IS NULL",
+                        (time.time(), vid),
+                    ).rowcount
+                    for vid in vendor_message_ids
+                )
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 — the half-hour check still finds them
+        logger.error("request_index: mark_turns_lost failed", exc_info=True)
+        return 0
 
 
 def record_reply_opening(
@@ -607,6 +640,7 @@ __all__ = [
     "ROW_RETENTION_DAYS",
     "TEXT_RETENTION_DAYS",
     "db_path",
+    "mark_turns_lost",
     "message_text",
     "read_reply_openings",
     "read_reply_texts",

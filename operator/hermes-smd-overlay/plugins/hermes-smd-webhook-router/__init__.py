@@ -37,6 +37,7 @@ import json
 import logging
 import os
 import threading
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,7 @@ from shared import (
     inbound,
     inbound_bodies,
     inbound_message,
+    lost_turns,
     msgraph_broker,
     read_volume,
     request_index,
@@ -201,6 +203,15 @@ def _emit_inbound_received(
     client.execute(_INSERT_SQL, *params)
 
 
+def _epoch(value: Any) -> float | None:
+    """The provider's own received time as an epoch, None when it did not say."""
+    try:
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed.timestamp() if parsed.tzinfo is not None else None
+
+
 def _index_request(
     envelope: inbound.InboundEnvelope | None, dto: inbound_message.InboundMessage | None
 ) -> None:
@@ -231,6 +242,7 @@ def _index_request(
             # pages SMD with what they said (shared.request_cards, held_reply).
             thread_ref=dto.thread_ref,
             body=dto.reply_text or dto.body_text,
+            mailbox_at=_epoch(dto.received_at),
         )
     except Exception:  # noqa: BLE001 — a card is never worth a routing failure
         logger.debug("hermes-smd-webhook-router: request index skipped", exc_info=True)
@@ -419,30 +431,6 @@ def _attachments_for(message_id: str) -> list[dict[str, Any]]:
         return []
 
 
-def _apply_sender_status(event: Any, text: str) -> bool:
-    """Write ``text`` back onto the dispatched ``MessageEvent`` in place.
-
-    ``MessageEvent`` is a plain (non-frozen) dataclass at the pinned ref and core
-    itself reassigns ``event.text`` mid-dispatch (``gateway/run.py:6439,6504``),
-    so in-place is the narrowest edit: the routing directive the router already
-    returns keeps its ``route_to_skill`` shape. Returns False when the write did
-    not take (a future frozen ``MessageEvent``), and the caller then falls back
-    to the hook's documented ``{"action": "rewrite", "text": …}`` directive
-    (``gateway/run.py:5796-5833``). If BOTH fail the dispatch is unchanged —
-    the seat behaves exactly as it does today rather than unsafely.
-    """
-    try:
-        event.text = text
-    except Exception as exc:  # noqa: BLE001 — never break a dispatch
-        logger.warning(
-            "hermes-smd-webhook-router: in-place sender-status write failed (%s); "
-            "falling back to the rewrite directive",
-            exc,
-        )
-        return False
-    return getattr(event, "text", None) == text
-
-
 def _header(headers: Any, name: str) -> str | None:
     """Case-insensitive header lookup. Returns None if absent/not a dict."""
     if not isinstance(headers, dict):
@@ -484,6 +472,12 @@ def _event_id_from_payload(payload: Any) -> str | None:
             if isinstance(value, str) and value:
                 return value
     return None
+
+
+def _delivery_id(kwargs: dict[str, Any]) -> str:
+    """The id Hermes admits this delivery under (the signed ``webhook-id``)."""
+    value = getattr(kwargs.get("event"), "message_id", None)
+    return value if isinstance(value, str) else ""
 
 
 def _verification_failure(kwargs: dict[str, Any], payload: Any) -> str | None:
@@ -539,7 +533,7 @@ def _verification_failure(kwargs: dict[str, Any], payload: Any) -> str | None:
         if _webhook_source(payload) != inbound_message.PROVIDER_MSGRAPH:
             return "re-wake marker on a non-msgraph delivery"
         event_id = rewake_outcome.replay_key(event_id, rewake_id)
-    if not _REPLAY.check_and_record(event_id):
+    if not _REPLAY.check_and_record(event_id, delivery=_delivery_id(kwargs)):
         return f"replayed event id {event_id!r}"
     return None
 
@@ -791,6 +785,8 @@ def on_pre_gateway_dispatch(**kwargs: Any) -> dict | None:
     decided), else ``dispatched``. Only a well-formed marker is journaled, and
     journaling never changes the dispatch."""
     result = _dispatch(**kwargs)
+    if isinstance(result, dict) and result.get("action") == "skip":
+        _REPLAY.forget_delivery(_delivery_id(kwargs))
     try:
         present, rewake_id = rewake_outcome.marker(_webhook_payload(kwargs))
         if present and rewake_id is not None:
@@ -846,10 +842,12 @@ def _dispatch(**kwargs: Any) -> dict | None:
     On a VERIFIED sender who is on the authored ``scope.admins`` list, the
     dispatched ``MessageEvent.text`` also gains the SENDER STATUS paragraph
     above the untrusted-body delimiter (ss#2416 — see ``_sender_status_text``).
-    That edit is applied in place; only if the in-place write cannot take does
-    the directive downgrade to Hermes' own ``{"action": "rewrite", "text": …}``
-    contract (``gateway/run.py:5796-5833`` at the pinned ref). Every other
-    sender dispatches byte-identically to before.
+    The new text is returned as Hermes' own ``{"action": "rewrite", "text": …}``,
+    never written onto the event: Hermes commits a rewrite with the fingerprint
+    of the delivery as received, so a retry of it is a ``duplicate``. An edit
+    made in place is committed as if it had been received, and every retry of an
+    administrator's email was then refused ``admission_conflict`` forever
+    (2026-12-16). Every other sender dispatches byte-identically to before.
 
     EVERY webhook delivery is verified (HMAC signature + timestamp freshness +
     event-ID dedupe; issue #13) and fenced on its sender class, whether or not a
@@ -973,8 +971,8 @@ def _dispatch(**kwargs: Any) -> dict | None:
     # break the route, so it is wrapped in its own try/except.
     envelope: inbound.InboundEnvelope | None = None
     dto: inbound_message.InboundMessage | None = None
-    # Set only when the in-place sender-status write could not be applied; the
-    # directive below then carries the rewrite for Hermes to apply instead.
+    # The dispatched text with the sender status and the attachment notice in it,
+    # when either applies: the directive below carries it for Hermes to apply.
     rewrite_text: str | None = None
     # Bound BEFORE the try so the audit emission below can read it even when the
     # envelope block raised partway (ss-console#2497). It is also routinely "" on
@@ -1129,16 +1127,7 @@ def _dispatch(**kwargs: Any) -> dict | None:
         # a rostered NON-admin, a stranger's email, and a vendor webhook all
         # dispatch byte-identically. The wrap header selection shares the gate.
         if envelope is not None and origin is not None:
-            event = kwargs.get("event")
-            candidate = _sender_status_text(event, envelope, origin.sender_address)
-            if candidate is not None:
-                if _apply_sender_status(event, candidate):
-                    logger.info(
-                        "hermes-smd-webhook-router: dispatched prompt carries the "
-                        "verified-admin work-request paragraph (in place)"
-                    )
-                else:
-                    rewrite_text = candidate
+            rewrite_text = _sender_status_text(kwargs.get("event"), envelope, origin.sender_address)
 
         # ss#3264 — say above the delimiter that the email carries attachments,
         # which neither the event nor the route template shows. Rostered,
@@ -1156,13 +1145,7 @@ def _dispatch(**kwargs: Any) -> dict | None:
             base = rewrite_text if rewrite_text is not None else getattr(event, "text", None)
             noticed = inbound.with_attachment_notice(base, _attachments_for(dto.message_id))
             if isinstance(noticed, str) and noticed != base:
-                if rewrite_text is None and _apply_sender_status(event, noticed):
-                    logger.info(
-                        "hermes-smd-webhook-router: dispatched prompt names the email's "
-                        "attachments (in place)"
-                    )
-                else:
-                    rewrite_text = noticed
+                rewrite_text = noticed
     except Exception as exc:  # noqa: BLE001 — provenance must not break routing
         logger.warning(
             "hermes-smd-webhook-router: inbound envelope/enqueue failed (%s); "
@@ -1210,8 +1193,8 @@ def _dispatch(**kwargs: Any) -> dict | None:
     _index_request(envelope, dto)
 
     if trigger is None:
-        # Fenced, tainted, recorded; nothing to route. Only the in-place
-        # sender-status fallback needs a directive.
+        # Fenced, tainted, recorded; nothing to route. Only a rewrite needs a
+        # directive.
         if rewrite_text is not None:
             return {"action": "rewrite", "text": rewrite_text}
         return None
@@ -1232,9 +1215,8 @@ def _dispatch(**kwargs: Any) -> dict | None:
         # the raw ``{message.*}`` paths; downstream seam consumers read this.
         directive["inbound_message"] = dto.to_dict()
     if rewrite_text is not None:
-        # Fallback only (see _apply_sender_status): the in-place write did not
-        # take, so ask Hermes to replace the dispatched text via the hook's own
-        # documented rewrite contract. ``route_to_skill`` is not consumed by core
+        # Hermes replaces the dispatched text through the hook's own rewrite
+        # contract (see the docstring). ``route_to_skill`` is not consumed by core
         # at the pinned ref (routing comes from the webhook route's ``skills:``
         # list), so swapping the action here costs no routing behavior; the
         # persona/skill/provenance keys still ride along for overlay consumers.
@@ -1305,6 +1287,10 @@ def register(ctx) -> None:
             "hermes-smd-webhook-router: the request index did not converge to the current "
             "schema; cards depend on the gate's reader tolerating the older file"
         )
+
+    # Emails whose turn the last process died in: nothing re-runs them, so their
+    # NO REPLY check is brought forward (shared.lost_turns).
+    lost_turns.start_thread()
 
     try:
         secrets_map = require("SMD_CUSTOMER_SLUG", "SMD_D1_AUDIT_BINDING")
