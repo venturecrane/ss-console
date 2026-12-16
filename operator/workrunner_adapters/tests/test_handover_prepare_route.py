@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import handover_job, handover_route, handover_staged
+from workrunner_adapters import handover_job, handover_route, handover_staged, row_tools
 from workspace_broker import handover
 
 OWED = "01JREQUEST0000000000000000"
@@ -123,10 +123,10 @@ def test_a_chronologys_record_counts_the_pages_the_lead_read_itself(tmp_path) ->
     for n in (1, 3):
         (home / "pages" / "f-7").mkdir(parents=True, exist_ok=True)
         (home / "pages" / "f-7" / f"{n}.txt").write_text(f"=== Clinic Notes.pdf | page {n} ===\ninvented\n")
-    (home / handover_job.CASE_FILES).mkdir()
+    (home / row_tools.CASE_FILES).mkdir()
     listing = [{"id": "f-7", "name": "Clinic Notes.pdf"}, {"id": "f-8", "name": "Bill.pdf"},
                {"id": "f-9", "name": "Old.pdf", "deleted": True}]  # fmt: skip
-    (home / handover_job.CASE_FILES / "listing.json").write_text(json.dumps(listing))
+    (home / row_tools.CASE_FILES / "listing.json").write_text(json.dumps(listing))
     got = handover_job.chronology_record(home, _row(envelope={"lane": "medchron"}))
     assert got == {"chronology": {"covered": {"covered": ["f-7"], "uncovered": ["f-8"], "pulled": 2},
                                   "read": [{"file_id": "f-7", "pages": [1, 3]}]}}  # fmt: skip

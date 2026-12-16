@@ -24,6 +24,7 @@ from workrunner_adapters import (
     handover_route,
     handover_staged,
     result_check,
+    row_tools,
 )
 
 MATTER = "matter-0417-invented"
@@ -677,7 +678,7 @@ def test_a_renamed_attorney_copy_is_revised_by_its_file_id(tmp_path, monkeypatch
     """
     good = _brief(*GOOD_TEXT)
     home = _home(tmp_path)
-    fetched = home / handover_job.CASE_FILES / "files"
+    fetched = home / row_tools.CASE_FILES / "files"
     fetched.mkdir(parents=True)
     (fetched / "f-renamed-1 Brief FINAL edits.docx").write_bytes(_single(good))
     path = tmp_path / "worker" / "edited.docx"

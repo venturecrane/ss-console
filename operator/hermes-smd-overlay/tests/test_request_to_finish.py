@@ -30,6 +30,7 @@ from workrunner_adapters import (  # noqa: E402
     handover_job,
     handover_staged,
     result_check,
+    row_tools,
 )
 from workspace_broker import (  # noqa: E402
     answered_since,
@@ -224,8 +225,8 @@ def _prepared(home: Path, live: bytes) -> None:
          "text": "text/records.txt"},
         {"name": "Draft.docx", "file_id": LIVE_ID, "sha256": hashlib.sha256(live).hexdigest(), "kind": "docx"},
     ]  # fmt: skip
-    (home / handover_job.CASE_FILES / "files").mkdir(parents=True, exist_ok=True)
-    (home / handover_job.CASE_FILES / "files" / f"{LIVE_ID} Draft.docx").write_bytes(live)
+    (home / row_tools.CASE_FILES / "files").mkdir(parents=True, exist_ok=True)
+    (home / row_tools.CASE_FILES / "files" / f"{LIVE_ID} Draft.docx").write_bytes(live)
     (p / "index.json").write_text(json.dumps({"matter": MATTER_ID, "files": files}))
     (p / "READY").touch()
     (home / "inputs" / "examples").mkdir(parents=True, exist_ok=True)
