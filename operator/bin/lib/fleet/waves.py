@@ -287,7 +287,10 @@ class Waves:
             # lands while later seats are still being submitted must stop it too.
             for s in seats:
                 futures.append(pool.submit(one, s))
-            outcomes = [f.result() for f in futures]
+            # Never parked on a worker's result: a cancel that lands as the main thread parks would not be seen
+            # until that seat finished, up to the runner's kill (signals.MAIN_SLICE_S).
+            while not all(f.done() for f in futures):
+                signals.pause(signals.MAIN_SLICE_S)
         except BaseException:
             if signals.CANCELLED.is_set():
                 self._stop_workers(pool, futures)
@@ -295,7 +298,7 @@ class Waves:
                 pool.shutdown(wait=True)
             raise
         pool.shutdown(wait=True)
-        return outcomes
+        return [f.result() for f in futures]
 
     def _stop_workers(self, pool: ThreadPoolExecutor, futures: list[Future[SeatOutcome]]) -> None:
         """A cancel reached the main thread: stop the ring's workers; never free a seat still changing.
