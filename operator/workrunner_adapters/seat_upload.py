@@ -28,6 +28,10 @@ from workrunner_adapters.seat_scripts import BEGIN_FILE_SCRIPT, BEGIN_VERSION_SC
 from workrunner_adapters.seat_scripts import META_SCRIPT, VERSION_SCRIPT
 
 SEAT_OLDER = "seat_older"
+#: A begun file whose PUT may have landed and reads no bytes yet: the finish tries again later, nothing ended.
+UPLOAD_PENDING = "upload_pending"
+#: A PUT the store answered with a refusal (or never sent): none of its bytes were stored.
+UPLOAD_REFUSED = "upload_refused"
 #: Each read or write of the PUT may wait this long; the whole upload has no wall of its own.
 PUT_TIMEOUT_S = 120.0
 _LIMIT_NAME = "_MAX_DOWNLOAD_BYTES"
@@ -90,11 +94,12 @@ class UploadOps:
         """``begun``: where a file sent from this disk records its begin, the finish's own (seat_upload.py)."""
         data = Path(path).read_bytes()
         sha = hashlib.sha256(data).hexdigest()
-        if folder_id:  # this name in this folder, read back by id at these bytes, is this filing, done
+        resumed = bool(begun) and Path(begun).exists()  # a begin of ours: that file by id, its intent ended there
+        if folder_id and not resumed:  # this name in this folder, read back by id at these bytes, is this filing
             there = self._read_back(matter_id, folder_id, name, sha, len(data), tries=1)
             if there.get("sha256") == sha:
                 return there
-        if self._too_large(len(data)) or (begun and Path(begun).exists()):
+        if resumed or self._too_large(len(data)):
             direct = self._file_direct(matter_id, folder_id, folder_name, name, path, sha, begun)
             if direct is not None:
                 return direct
@@ -205,15 +210,25 @@ class UploadOps:
     def _complete(
         self, matter_id: str, name: str, path: str, sha: str, held: dict[str, Any], mark: Path | None
     ) -> dict[str, Any]:
-        """A begin cut short before it was ended: that same file, landed or now sent as its version."""
+        """A begin cut short before it was ended, that same file: its bytes read first, with the read-back's own
+        tries. Ours: done. Any other bytes (a firm's edit saved on it since): ``begun_file_changed``, nothing sent.
+        None readable: sent as its first bytes only when no PUT of ours ever started (``sent``); otherwise
+        ``upload_pending``, the open intent left as it is, and read again on the next try."""
         file_id = str(held["file_id"])
-        if self._remote_sha(matter_id, file_id) == sha:  # the PUT landed and its end was lost
+        now = self._current(matter_id, file_id)
+        if now == sha:  # the PUT landed and its end was lost
             self._end(held.get("write"), None)
             return self._done(held, name, path, mark)
+        if now is not None:
+            self._end(held.get("write"), "begun_file_changed")
+            _write(mark, {**held, "write": None})
+            return {"ok": False, "error": "begun_file_changed", "folder_id": held.get("folder_id")}
+        if held.get("sent"):  # a PUT began and nothing reads yet: it may have landed, so never a second one
+            return {"ok": False, "error": UPLOAD_PENDING, "folder_id": held.get("folder_id")}
         meta = self._connector(META_SCRIPT, matter_id, file_id)
         if not meta.get("ok") or meta.get("deleted") or meta.get("folder_id") != held.get("folder_id"):
             return {"ok": False, "error": "begun_file_gone"}
-        self._end(held.get("write"), "not_uploaded")
+        self._end(held.get("write"), "not_uploaded")  # no PUT ever started: nothing of ours is there
         got = self._connector(BEGIN_VERSION_SCRIPT, matter_id, file_id, meta["version"], meta["folder_id"],
                               meta["name"], sha)  # fmt: skip
         url = got.pop("url", "")
@@ -224,12 +239,26 @@ class UploadOps:
         _write(mark, held)
         return self._send(matter_id, url, path, sha, held, mark, name)
 
+    def _current(self, matter_id: str, file_id: str) -> str | None:
+        """The file's bytes' sha256 by id, read with the read-back's own tries and pause; None if none read."""
+        from jobs.proof import readback  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+
+        for attempt in range(readback.READBACK_TRIES):
+            if attempt:
+                time.sleep(readback.READBACK_PAUSE_SECONDS)
+            got = self._remote_sha(matter_id, file_id)
+            if got is not None:
+                return got
+        return None
+
     def _send(
         self, matter_id: str, url: str, path: str, sha: str, held: dict[str, Any], mark: Path | None, name: str
     ) -> dict[str, Any]:
+        _write(mark, {**held, "sent": True})  # from here our bytes may land: a retry never sends them again
         failed = self._upload(matter_id, str(held["file_id"]), url, held.get("write"), path, sha)
         if failed:
-            _write(mark, {**held, "write": None})  # ended; a later try completes the same file
+            # ended; a later try completes the same file, and sends again only if this PUT was refused whole
+            _write(mark, {**held, "write": None, "sent": failed != UPLOAD_REFUSED})
             return {"ok": False, "error": failed, "folder_id": held.get("folder_id")}
         return self._done(held, name, path, mark)
 
@@ -250,7 +279,8 @@ class UploadOps:
             put_presigned(url, Path(path), Path(path).stat().st_size)
         except (ValueError, RuntimeError) as exc:  # our own codes only: put_presigned never words the URL
             self._end(write, str(exc) or type(exc).__name__)
-            return "upload_failed"
+            refused = str(exc) == "not_https" or str(exc).startswith("put_http_")  # answered: nothing stored
+            return UPLOAD_REFUSED if refused else "upload_failed"
         except OSError as exc:
             self._end(write, type(exc).__name__)
             return "upload_failed"

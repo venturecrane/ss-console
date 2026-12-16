@@ -47,7 +47,7 @@ REAL_DIRS = ("workrunner", "work", "outbox", "inbox", "archive", "cases", "state
 OPERATOR = Path(__file__).resolve().parents[1]
 UNREACHED = ("seat_unreachable", "seat_error", "seat_draining", "connection_", "broken_pipe_error",
              "timeout_expired", "timeout_error", "finish_held_by_person", "finish_stage_running", "stage_busy",
-             "finish_seat_older")  # fmt: skip
+             "finish_seat_older", "finish_upload_pending")  # fmt: skip
 
 
 class Case:
