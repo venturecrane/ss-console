@@ -10,7 +10,6 @@ name and byte is invented.
 from __future__ import annotations
 
 import os
-import re
 import subprocess
 import sys
 import threading
@@ -222,9 +221,6 @@ def test_a_matter_copy_fetches_several_files_at_once_and_mints_ahead(tmp_path: P
     assert rates[pull.AT_ONCE] >= 2.5 * rates[1]
 
 
-CLAIM_CONTINUE = re.compile(r"^continue(:[a-z0-9_.,-]{1,120})?$")  # bin/ops-finisher-claim cmd_end, read below
-
-
 def _claim(home: Path, *args: str, now: int) -> str:
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "OPS_FINISHER_NOW": str(now),
            "OPS_FINISHER_FREE_MB": "99999", "OPS_FINISHER_BOOT_ID": "boot-a", "OPS_FINISHER_LAUNCH": "true"}  # fmt: skip
@@ -235,9 +231,9 @@ def _claim(home: Path, *args: str, now: int) -> str:
 def test_a_moving_copy_is_offered_again_by_the_claim_and_only_a_copy_that_stops_is_held(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prepared: list[Path]
 ) -> None:
-    """The copy's ending is inside both patterns the marker passes (handover_job ``_PREPARE_MARK``, the claim's
-    continue), every sitting that copies more is offered again, and three sittings that copy nothing are held."""
-    assert re.search(r"continue\(:\[a-z0-9_\.,-\]\{1,120\}\)\?\$", (BIN / "ops-finisher-claim").read_text())
+    """The copy's ending is inside both patterns the marker passes: handover_job ``_PREPARE_MARK``, and the real
+    claim's continue (``end`` refuses any other reason, exit 2); every sitting that copies more is offered again, and
+    three sittings that copy nothing are held."""
     clock = Clock()
     monkeypatch.setattr(pull, "time", clock)
     ends = []
@@ -245,7 +241,6 @@ def test_a_moving_copy_is_offered_again_by_the_claim_and_only_a_copy_that_stops_
         ends.append(_sitting(tmp_path, ROW_A, Seat(tmp_path, Store(FILES, clock), monkeypatch), until=clock.now + 8.0))
         assert ends[-1] == f"continue:prepare.0.{8 * k}"
         assert handover_job._PREPARE_MARK.fullmatch(ends[-1].removeprefix("continue:"))
-        assert CLAIM_CONTINUE.fullmatch(ends[-1])
     claims, t = tmp_path / "claims-home", 1_000_000
     claims.mkdir()
     assert _claim(claims, "start", ROW_A, "as_asked", "workrunner", now=t).split()[0] == "STARTED"
