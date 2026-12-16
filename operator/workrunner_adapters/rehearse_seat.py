@@ -32,6 +32,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters import rehearse_quiet
+
 ENV = "OPS_REHEARSAL_CASE"
 MARKER = "REHEARSAL"
 CASE_ID = re.compile(r"^rh-[0-9a-z]{6,24}$")
@@ -41,7 +43,7 @@ LIVE_READS = frozenset(
      "drafting_levers", "client_names"}
 )  # fmt: skip
 QUIET = "already_answered"
-SUPPORTS = ("message", "handover_matter", QUIET, "sent")
+SUPPORTS = ("message", "handover_matter", QUIET, "sent", rehearse_quiet.NOTHING_ASKED)
 DATED = ("accepted_at", "recorded_at", "created_at", "added_at", "at")
 SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 _NEVER = datetime.max.replace(tzinfo=timezone.utc)
@@ -451,6 +453,8 @@ class ReplaySeat:
                 return {"ok": False, "error": "unworded" if files or message is not None else "not_answered"}
             self._close("handover_already_answered", QUIET)
             return {"ok": True, "delivered": True, "already": False, "reply": "none"}
+        if form == rehearse_quiet.NOTHING_ASKED:
+            return rehearse_quiet.close(self, files, message)
         if why := self._unworded(form, files, message) or self._unproven(files):
             return {"ok": False, "error": why}
         return self._record(form, files, message)
