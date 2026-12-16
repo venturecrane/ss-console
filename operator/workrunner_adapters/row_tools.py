@@ -57,6 +57,7 @@ counts and codes, never client text; the last line is ``<VERB> <row> <code or co
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -69,6 +70,7 @@ from typing import Any
 
 from workrunner_adapters import row_files, row_library, still_ours
 from workrunner_adapters.seat_calls import SeatCall, error_code
+from workrunner_adapters.seat_errors import case_turns
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
 VERBS = (
@@ -91,6 +93,8 @@ VERBS = (
 )
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
+#: The verbs that list a whole case and can wait their turn for it (jobs/case_turn.py): nothing files or claims in them.
+LISTS = ("list", "prepare-run", "recipe-run")
 #: prepare's detached reading: its last line, in the row's home (its claim on the row: side_run.py).
 PREPARE_OUT = "prepare.out"
 #: The sender of a row's request, as ``thread`` read it: what ``related`` matches on.
@@ -603,19 +607,21 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     home = Path(a.home) / a.row
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=home / "readback")
+    waits = case_turns().may_wait() if a.verb in LISTS else contextlib.nullcontext()
     try:
-        end = run(
-            a.verb,
-            seat,
-            home,
-            a.row,
-            a.rest,
-            a.since,
-            seat_app=a.seat_app,
-            repo=a.repo,
-            home_root=a.home,
-            signer=a.signer,
-        )
+        with waits:
+            end = run(
+                a.verb,
+                seat,
+                home,
+                a.row,
+                a.rest,
+                a.since,
+                seat_app=a.seat_app,
+                repo=a.repo,
+                home_root=a.home,
+                signer=a.signer,
+            )
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()
         end = f"{a.verb}_failed {error_code(exc)}"

@@ -136,6 +136,8 @@ A chronology is held, with the one "[SMD Ops] Finisher held" email, when a run f
 
 To switch a chronology kind off, remove it from `enabled_kinds` in a merged change. A chronology already started in the workspace still finishes there; new requests of that kind wait on the seat until someone finishes them by hand or the seat's older route is reopened.
 
+**Listing a very large case.** Listing every file of a case with tens of thousands of files takes the client's live Operator minutes. When two such listings are already running from a workspace, a third that can wait does, for up to four minutes, then runs anyway. Filing and replying never wait.
+
 ## The Claude accounts, and what happens at a usage limit
 
 This covers `smd-ops`, SMD's own machine, and hand-work sessions on a client workspace (the Captain, 2026-12-13: "We had the subscription roller in the workspace and it needs to be put back for any hand work please"; it was off there from 2026-12-11). Everything else on a client workspace runs on the client's key and never on these accounts. If a workspace has no account token, or every account is at its limit when a hand-work session starts, the session runs on the client's key instead, says so in one line and logs it to `~/logs/claude-failover.log`. The selftest checks, without using a model, that a plain launch, `claude -p` and a launch from inside a hand-work session all get the key, and that a hand-work session gets an account.
