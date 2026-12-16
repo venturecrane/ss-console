@@ -35,7 +35,7 @@ from workrunner_adapters import exhibit_check
 
 FORMAT_DIFFERS = "format_differs"
 NO_EXAMPLE, RENDER_UNCHECKED = "no_example_compared", "render_unchecked"
-#: The slots the lead's last ``row_tools library`` laid out, as [[kind, folder]...].
+#: The slots of the lead's last ``row_tools library`` that laid out an example, as [[kind, folder]...].
 ASKED = "asked.json"
 NO_EXAMPLE_SAY = (
     "Its format was compared with no finished example: none of this kind was laid out, or none could be read. Run "
@@ -82,7 +82,9 @@ def _docx(folder: Path) -> list[Path]:
 
 
 def record_asked(home: Path, slots: list[tuple[str, str]]) -> None:
-    (home / "library").mkdir(parents=True, exist_ok=True)
+    """What the lead was just given, unless it holds no example: that never replaces the last answer that did."""
+    if not any(_docx(home / "library" / (sub or kind) / "examples") for kind, sub in slots):
+        return
     (home / "library" / ASKED).write_text(json.dumps(slots), encoding="utf-8")
 
 
@@ -96,20 +98,24 @@ def _asked(home: Path) -> list[tuple[str, str]]:
 
 def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
     """The folders of the firm's examples the format check reads, one for each library slot that holds a Word
-    example: those the lead last asked for among the row's own slots (any, for a row that names none), else every one
-    it pulled of the row's, else, for a slot ``library`` was never asked for, the ones laid out with the row, which
-    hold every attorney's. Never ``others/`` (library_lead.py)."""
+    example: those of the lead's last pull that held any, whatever name it asked by and whatever the row calls its
+    kind (2026-12-16: a row's ``discovery_responses`` and the lead's ``discovery_response`` were one kind, and four
+    finished papers were thrown away for the name); else every one it pulled of the row's, else, for a slot
+    ``library`` was never asked for, the ones laid out with the row, which hold every attorney's. Never ``others/``
+    (library_lead.py). Not the nearest of all it ever pulled: a plain document of another kind has the fewest parts,
+    so it differs least from a draft whose own parts are missing."""
     from workrunner_adapters.handover_job import library_slots
 
-    slots, asked = library_slots(row), _asked(home)
-    for wanted in ([s for s in asked if not slots or s in slots], slots):
+    slots = library_slots(row)
+    for wanted in (_asked(home), slots):
         pulled = [home / "library" / (sub or kind) / "examples" for kind, sub in wanted]
         if held := [p for p in pulled if _docx(p)]:
             return held
     laid = home / "inputs" / "examples"
     # Once ``library`` has answered for a slot, what it gave is the answer, nothing included.
-    given = {sub for kind, sub in [*slots, *([] if slots else asked)]
-             if (home / "library" / (sub or kind) / "examples" / CHOICE).is_file()}  # fmt: skip
+    given = {sub for kind, sub in slots if (home / "library" / (sub or kind) / "examples" / CHOICE).is_file()}
+    if not slots and any((home / "library").glob(f"*/examples/{CHOICE}")):  # a row that names no kind: for any
+        given = {""}
     return [
         laid / sub for sub in dict.fromkeys(["", *(s for _kind, s in slots)]) if sub not in given and _docx(laid / sub)
     ]

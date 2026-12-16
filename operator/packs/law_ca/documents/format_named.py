@@ -17,6 +17,7 @@ prints one difference a line and their count.
 from __future__ import annotations
 
 import sys
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -32,6 +33,8 @@ INDENT = 360  # a quarter of an inch
 HEADING_WORDS = 20
 #: What pairing two groups of lines costs against leaving one of them out (``_pair``).
 LEFT_OUT = 1.6
+#: How a part of the example's that the draft lacks is said.
+MISSING = " is missing here"
 
 
 def differences(draft: bytes, reference: bytes) -> list[str]:
@@ -47,7 +50,7 @@ def compared(mine: Measure, theirs: Measure) -> list[str]:
     if body and their_body:
         out += _block("opening block", head, their_head)
         out += _body(body, their_body) + _headings(body, their_body)
-        out += _block("closing block", tail, their_tail)
+        out += _closing(mine, theirs, (body, tail), (their_body, their_tail))
     return out + _tables(mine.tables, theirs.tables)
 
 
@@ -304,11 +307,66 @@ def _block(where: str, mine: list[Line], theirs: list[Line]) -> list[str]:
             continue  # a group only the draft has is the request's, never the format's
         theirs_at = f"{where}, group {j + 1} of the example's {len(b)}"
         if i is None:
-            out.append(f"{theirs_at} ({b[j].say()}) is missing here")
+            out.append(f"{theirs_at} ({b[j].say()}){MISSING}")
             continue
         out += _group(f"{where}, group {i + 1} of {len(a)}", a[i], b[j])
         out += [f"{theirs_at} has a line that is {s}; none here" for s in sorted(b[j].shapes - shapes)]
     return out
+
+
+def _closing(mine: Measure, theirs: Measure, rest: tuple[list[Line], list[Line]],
+             their_rest: tuple[list[Line], list[Line]]) -> list[str]:  # fmt: skip
+    """The example's closing block against the draft's, or against the same block where it stands earlier in the draft
+    with something after it (a signature with a verification page behind it): all of its groups are there, its tables
+    by their shape, and as often as the example has them, so that a table of figures both hold is not taken for it.
+    ``rest``: the document from its first paragraph of body text, and what follows its last."""
+    out = _block("closing block", rest[1], their_rest[1])
+    if not out:
+        return out
+    (*earlier, _last), (*before, _end) = (_stretches(*x) for x in (rest, their_rest))
+    want = _shapes(theirs, their_rest[1])
+
+    def same(m: Measure, lines: list[Line]) -> list[str] | None:
+        lines = _matched(lines, their_rest[1])
+        found = _block("closing block", lines, their_rest[1])
+        there = not any(MISSING in d for d in found) and not want - _shapes(m, lines)
+        return found if there else None
+
+    held = [found for lines in earlier if (found := same(mine, lines)) is not None]
+    if len(held) > sum(same(theirs, lines) is not None for lines in before):
+        return min([out, *held], key=len)
+    return out
+
+
+def _matched(lines: list[Line], theirs: list[Line]) -> list[Line]:
+    """The lines from the first group that has a counterpart to the last: the title of the page behind a signature is
+    no part of it, and its spacing is not the signature's."""
+    groups = _groups(lines)
+    held = [x for i, j in _pair(groups, _groups(theirs)) if i is not None and j is not None for x in groups[i].lines]
+    if not held:
+        return []
+    first, last = (next(n for n, x in enumerate(lines) if x is end) for end in (held[0], held[-1]))
+    return lines[first : last + 1]
+
+
+def _stretches(body: list[Line], tail: list[Line]) -> list[list[Line]]:
+    """What stands between one paragraph of body text and the next, and, last, after the last one."""
+    out: list[list[Line]] = [[]]
+    for x in body:
+        if x.body:
+            out.append([])
+        else:
+            out[-1].append(x)
+    return [*(x for x in out if any(line.words for line in x)), tail]
+
+
+def _shapes(m: Measure, lines: list[Line]) -> Counter[tuple[int, int, str, str]]:
+    """The shapes of the tables among some of a document's lines: rows, columns, and which lines are drawn."""
+    at = {id(x): t for x, t in zip((x for x in m.lines if x.table), m.tables, strict=True)}
+    return Counter(
+        (len(t.rows), t.columns, _ruled(t, "top", "bottom", "insideH"), _ruled(t, "left", "right", "insideV"))
+        for t in (at[id(x)] for x in lines if x.table)
+    )
 
 
 def _inner(lines: list[Line]) -> list[Gap]:

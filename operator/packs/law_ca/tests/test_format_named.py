@@ -206,3 +206,40 @@ def test_a_file_code_cannot_read_gives_no_difference_and_the_command_says_so(tmp
     assert capsys.readouterr().out.splitlines()[-1] == "DIFFERENCES 1"
     a.write_bytes(b"not a word file")
     assert format_named.main([str(a), str(b)]) == 2
+
+
+SIGNED = a_table([a_cell("Dated: March 3, 2031"), a_cell("FENWICK LAMPS") + a_cell("")], borders="")
+VERIFIED = line("VERIFICATION", B, U) + BLANK + line(OTHER) + BLANK
+
+
+def test_a_signature_with_a_verification_behind_it_is_not_missing() -> None:
+    """The signature table is the example's; a client's verification follows it. FALSIFIER: look for the example's
+    closing block only after the draft's last paragraph."""
+    example = made(letter(signing=SIGNED, typist=""))
+    for after in (line("Tamsin Reeve"), line("Dated: ____") + BLANK + line("Tamsin Reeve"), CHARGES, ""):
+        draft = made(letter(signing=SIGNED, typist=BLANK + VERIFIED + after))
+        assert differences(draft, example) == [], after
+    # Unseen: a closing block of lines, not a table, with the page behind it.
+    assert differences(made(letter(typist=TYPIST + BLANK + VERIFIED + line("Tamsin Reeve"))), REFERENCE) == []
+    faulty = letter(
+        signing=SIGNING.replace("<w:pPr></w:pPr>", f"<w:pPr>{RIGHT}</w:pPr>", 1), typist=TYPIST + BLANK + VERIFIED
+    )
+    assert differences(made(faulty), REFERENCE) == [
+        "closing block, group 1 of 3, alignment: right here; left in the example"
+    ]  # what is off in it is still said
+
+
+@pytest.mark.parametrize("behind", ["", VERIFIED + line("Tamsin Reeve")])
+def test_a_draft_with_no_signature_block_is_still_said_to_lack_it(behind: str) -> None:
+    """Both hold a table of figures before the end. FALSIFIER: let any table stand for the signature's."""
+    missing = "closing block, group 1 of the example's 1 (a table) is missing here"
+    assert missing in off_signed(letter(signing="", typist=behind))
+    # Unseen: a table of the signature's own shape that the example holds too, and only once in the draft.
+    twice = CHARGES + BLANK + line(OTHER) + BLANK + SIGNED
+    example = made(letter(table=twice, signing=SIGNED, typist=""))
+    assert differences(made(letter(table=twice, signing=SIGNED, typist=BLANK + behind)), example) == []
+    assert missing in differences(made(letter(table=twice, signing="", typist=behind)), example)
+
+
+def off_signed(body: str) -> list[str]:
+    return differences(made(body), made(letter(signing=SIGNED, typist="")))
