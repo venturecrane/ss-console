@@ -77,6 +77,21 @@ class Store:
         return len(self.files[fid])
 
 
+class Flaky(Store):
+    """A store whose ``bad`` file fails once for a reason a retry fixes (the storage answering 503)."""
+
+    def __init__(self, files: dict[str, bytes], clock: Clock, bad: str) -> None:
+        super().__init__(files, clock)
+        self.bad, self.failed = bad, 0
+
+    def fetch(self, url: str, dest: Path, size: Any) -> int:
+        if url.endswith("/" + self.bad) and not self.failed:
+            self.failed = 1
+            self.clock.now += 1.0  # type: ignore[union-attr]
+            raise RuntimeError("HTTP 503 from the invented storage")
+        return super().fetch(url, dest, size)
+
+
 class Seat:
     """The seat call a request's route makes: the matter's pull is the real one, every other read stood in."""
 
@@ -101,7 +116,8 @@ def prepared(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     """The stand-in prepare: READY at once, recording the matter folder it was handed."""
     calls: list[Path] = []
 
-    def run(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], cap_usd: float) -> dict[str, Any]:
+    def run(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], cap_usd: float,
+            deadline: float | None = None) -> dict[str, Any]:  # fmt: skip
         calls.append(matter_dir)
         (row_home / "prepared").mkdir(parents=True, exist_ok=True)
         (row_home / "prepared" / "READY").write_text("")
@@ -124,7 +140,9 @@ def _row(owed: str) -> dict[str, Any]:
 def _sitting(tmp_path: Path, owed: str, seat: Seat, until: float | None) -> str:
     home = tmp_path / "workrunner" / owed
     home.mkdir(parents=True, exist_ok=True)
-    return handover_job.to_monitor(seat, home, _row(owed), until=until if until is not None else float("inf"))
+    # ``until``: when the copy stops, the sitting's deadline less the copy's margin
+    deadline = until + handover_job.COPY_MARGIN_S if until is not None else float("inf")
+    return handover_job.to_monitor(seat, home, _row(owed), deadline=deadline)
 
 
 def _laid(tmp_path: Path, owed: str) -> list[Path]:
@@ -255,3 +273,19 @@ def test_a_moving_copy_is_offered_again_by_the_claim_and_only_a_copy_that_stops_
     assert _claim(claims, "end", ROW_A, "1", "continue", ends[-1], now=at).split() == [
         "ENDED", ROW_A, "held", "workrunner_no_progress"
     ]  # fmt: skip
+
+
+def test_a_file_failing_for_a_passing_reason_too_late_to_retry_is_fetched_next_sitting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, prepared: list[Path]
+) -> None:
+    """The first pass ends 10 s before the copy's stop with one file answered 503: there is no time for the
+    retry's pause, so the file is owed, not given up on. FALSIFIER: owe a retry only once the stop itself has
+    passed and the file is laid out as not read, and the request goes on without it."""
+    clock = Clock()
+    monkeypatch.setattr(pull, "time", clock)
+    first = Flaky(FILES, clock, "f05")
+    assert _sitting(tmp_path, ROW_A, Seat(tmp_path, first, monkeypatch), until=30.0) == "continue:prepare.0.19"
+    assert clock.now == 20.0 and prepared == []  # 10 s before the stop, under the 20 s retry pause
+    second = Store(FILES, clock)
+    assert _sitting(tmp_path, ROW_A, Seat(tmp_path, second, monkeypatch), until=None) == "to_monitor"
+    assert second.fetched == ["f05"] and len(_laid(tmp_path, ROW_A)) == 20

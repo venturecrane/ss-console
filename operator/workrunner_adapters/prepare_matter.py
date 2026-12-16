@@ -49,10 +49,11 @@ first paid call a new ``worker-runs/prepare-<n>.given`` holds the ceiling, creat
 ends, however it ends, ``prepare-<n>.json`` holds ONE line, ``{"total_cost_usd": x}`` (a killed prepare is
 counted at its whole ceiling). The worker's reads do the same per page (``read-<n>``, prepare_ondemand.py).
 
-TIME. Every batch is submitted, then waited on once, to the sitting's wall. One not back by then is cancelled,
-its unanswered requests charged at their projected price, and its pages listed ``no_text`` (never read directly
-at full price); a chronology's ends ``continue`` (``prepare.<pages>.<summaries>``) and the next call resumes
-the same batch unpaid.
+TIME. Every batch is submitted, then waited on once, to the sitting's wall. One not back by then is kept: the
+prepare ends ``continue`` (``prepare.<pages>.<summaries>``) and the next call resumes the same batch unpaid. A
+batch not back within its own window (``BATCH_WINDOW_S`` from its submission) is cancelled, its unanswered
+requests charged at their projected price, and its pages listed ``no_text`` (never read directly at full price);
+a chronology's is waited on still, since it never reads part of its records.
 
     python -m workrunner_adapters.prepare_matter prepare <row> --seat-app <app> --repo <repo> [--home ~/workrunner]
     python -m workrunner_adapters.prepare_matter read <row> <file name> <pages e.g. 3-5,9> [--home ~/workrunner]
@@ -251,12 +252,12 @@ def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: A
         for e, n in wanted:
             if (e["sha256"], n) in got:
                 e["_pages"][n] = got[(e["sha256"], n)]
-        if waiting and chronology:
+        if waiting and (chronology or reader.batch_left(VISION) > 0):  # cut by the sitting: resumed, unpaid
             return _paused(out, reader.matter, entries, record)
         if chronology and any((e["sha256"], n) not in got for e, n in wanted):
             return _unread(reader.work, out, reader.matter, entries, record)
         if waiting:
-            reader.give_up(VISION)  # not back by the wall: the rest no_text, never read at full price
+            reader.give_up(VISION)  # not back in its own window: the rest no_text, never read at full price
         wall(entries, record)
     (reader.work / UNREAD_SITTINGS).unlink(missing_ok=True)
     write_texts(out, entries)
@@ -265,7 +266,7 @@ def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: A
         return _paused(out, reader.matter, entries, record)
     model = models.of("prepare:summary:medchron" if chronology else "prepare:summary")
     if summarize(reader, out, out.parent.parent / CACHE / _matter_key(reader.matter), entries, model, window):
-        if chronology:
+        if chronology or reader.batch_left(DIGEST) > 0:
             return _paused(out, reader.matter, entries, record)
         reader.give_up(DIGEST)
     write_index(out, reader.matter, entries, record)

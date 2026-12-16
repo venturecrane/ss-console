@@ -48,8 +48,9 @@ def prepare(monkeypatch):
     calls: list[dict[str, Any]] = []
     script: list[dict[str, Any]] = []
 
-    def run(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], cap_usd: float) -> dict[str, Any]:
-        calls.append({"home": row_home, "matter": matter_dir, "cap": cap_usd})
+    def run(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], cap_usd: float,
+            deadline: float | None = None) -> dict[str, Any]:  # fmt: skip
+        calls.append({"home": row_home, "matter": matter_dir, "cap": cap_usd, "deadline": deadline})
         got = script.pop(0)
         if got["state"] == "ready":
             (row_home / "prepared").mkdir(parents=True, exist_ok=True)
@@ -83,6 +84,17 @@ def test_the_task_is_left_only_once_the_matter_is_prepared(tmp_path, prepare) ->
     assert [c["matter"] for c in calls] == [home / "inputs" / "matter"] * 3
     assert calls[0]["cap"] == 20.0  # the row's kind's cap; prepare keeps to half of it
     assert handover_job.to_monitor(seat, home, _row()) == "to_monitor" and len(calls) == 3  # READY: never again
+
+
+def test_prepare_waits_on_its_batches_only_to_the_sittings_own_deadline(tmp_path, prepare) -> None:
+    """FALSIFIER: call prepare with no deadline and its batch wait runs the full batch window (an hour), past the
+    sitting's wall, and a request whose copy finished late is stopped there and held for a person."""
+    calls, script = prepare
+    script += [{"state": "continue", "marker": "prepare.40.0", "spent_usd": 1.0, "code": None}]
+    home = tmp_path / OWED
+    home.mkdir()
+    assert handover_job.to_monitor(Seat(), home, _row()) == "continue:prepare.40.0"
+    assert calls[0]["deadline"] == handover_job.STARTED + handover_job.WALL_S - handover_job.DELIVER_MARGIN_S
 
 
 def test_a_failed_prepare_ends_with_its_code(tmp_path, prepare) -> None:
