@@ -32,7 +32,6 @@ Prints one line, ``WORKRUNNER_END <id> <code>``, with the codes the tick already
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import sys
 import time
@@ -452,11 +451,10 @@ PREPARED = "prepared"
 
 def matter_records(home: Path) -> Path:
     """Where prepare keeps chron_records' lay-out of the row's matter (its manifest.json): outside the row's home,
-    so the worker's task names prepared/ only. prepare_matter's own ``records_dir`` when it gives one."""
-    try:
-        return Path(importlib.import_module("workrunner_adapters.prepare_matter").records_dir(home))
-    except (ImportError, AttributeError):
-        return home.parent / ".matter" / home.name / "records"
+    so the worker's task names prepared/ only (prepare_reads ``records_dir``)."""
+    from workrunner_adapters.prepare_reads import records_dir
+
+    return records_dir(home)
 
 
 def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) -> dict[str, Any] | str:

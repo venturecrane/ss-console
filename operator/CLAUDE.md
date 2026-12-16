@@ -62,7 +62,7 @@ The 2026-05-24 realignment burial is complete. Removed: `smd.hooks.*` dual-surfa
 
 Operator design, not an agent rule (moved here from the operating doctrine on 2026-12-10; history and incidents are in `docs/doctrine/agent-operating-doctrine.md`, Law 18).
 
-Code decides, always: starting the job, the order of its steps, the limits, the cost cap and what happens at it, the permission level, what is filed or sent (one filing, read back), when to stop, the words of every reply, and the record.
+Code decides, always: starting the job, the order of its steps, the limits, the cost cap and what happens at it, the permission level, what is filed or sent (one filing, read back), when to stop, the words of every reply, and the record. One exception, the reply to a request handed to the ops workspace: its words are the workspace lead's (`ops-machine/finisher/lead-brief.md`), and code passes them on as written, refusing only an empty message or a full Social Security number, after filing once and reading back (`workrunner_adapters/handover_finish.py`, `workspace_broker/handover_settle.py`). With none, the seat sends its own sentence.
 
 The agent does the work of the job: in a step the kind of work declares, one agent reads what the client sent and writes what was asked for, choosing what to read and how many passes to make, under the cost cap of the job. Code or a second independent read checks its result before anything is filed, sent or said. A model deciding control flow outside a declared step, with no cap and no check, stays forbidden.
 

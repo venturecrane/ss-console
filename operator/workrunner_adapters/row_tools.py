@@ -246,11 +246,8 @@ def related(home: Path) -> str:
 def matter(seat: SeatCall, rid: str, rest: list[str]) -> str:
     if len(rest) != 2:
         return "usage"
-    from workrunner_adapters import lead_seat
+    from workrunner_adapters.lead_seat import set_matter
 
-    set_matter = getattr(lead_seat, "set_matter", None)
-    if set_matter is None:
-        return "matter_not_supported"
     got = set_matter(seat, rid, rest[0], rest[1])
     return f"ok {got.get('matter_id') or ''}".strip() if got.get("ok") else str(got.get("error") or "matter_refused")
 

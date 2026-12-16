@@ -142,13 +142,6 @@ def settle(path: Path, spent: float) -> None:
     path.write_text(json.dumps({"total_cost_usd": round(spent, 6)}) + "\n", encoding="utf-8")
 
 
-def record_spend(row_home: Path, spent: float, kind: str = "prepare") -> Path:
-    """Spend already made, reserved and settled at once: a new worker-runs/<kind>-<n> pair, never shared."""
-    path = reserve(row_home, kind, spent)
-    settle(path, spent)
-    return path
-
-
 class Purse:
     """What may still be spent, and what was: projections are each request's most (direct_model ``price``)."""
 
