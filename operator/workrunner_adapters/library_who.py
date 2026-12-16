@@ -50,8 +50,36 @@ def _fits(asked: str, name: str) -> bool:
     return bool(want) and want in (full, full.split(" ")[-1])
 
 
-def also_named(text: str, names: list[str]) -> list[str]:
-    """Which of ``names`` the text mentions: a full name however it is typed, or a surname written as a name."""
+#: What follows a first name at the start of a sentence when it is a name there, and not a word that is also one
+#: ("Will you", "Mark the exhibit"): a possessive, or a verb no imperative or question puts next.
+_THEN_A_VERB = re.compile(
+    r"(?:['\u2019]s\b|[ \t]+(?:can|could|will|would|should|must|shall|is|was|has|had|does|did|signs|signed)\b)"
+)
+
+
+def _first_name_used(text: str, first: str) -> bool:
+    """Whether a capitalised first name stands in the text as a person's: not as part of a title or of somebody
+    else's full name, and at the start of a sentence only where what follows shows it."""
+    for m in re.finditer(rf"(?<![\w@.'\u2019-]){re.escape(first[:1].upper() + first[1:])}(?![\w@-]|\.\w)", text):
+        before, after = text[max(0, m.start() - 200) : m.start()], text[m.end() : m.end() + 200]
+        if re.match(r"[ \t]+[A-Z]", after):  # "Lee Johnson", "Grant Deed"
+            continue
+        if re.search(r"(?:^|\n|:)[\s>]*$", before) and re.match(r"[ \t]*[,.]?[ \t]*(?:\r?\n|$)", after):
+            return True  # alone on its line, or after a label: a greeting, a signature, "Signer: Lee"
+        if re.search(r"(?:^|[.!?:;\n>])[\s>\"(]*$", before):
+            if _THEN_A_VERB.match(after):
+                return True
+            continue
+        title = re.search(r"(\S+)[ \t]+([A-Z][\w.]*)[ \t]+$", before)  # a capitalised word before it, mid-sentence
+        if title is None or title.group(1)[-1:] in ".!?:;>":
+            return True
+    return False
+
+
+def also_named(text: str, names: list[str], everyone: list[str] | None = None) -> list[str]:
+    """Which of ``names`` the text mentions: a full name however it is typed, a surname written as a name, or a first
+    name written as one that fits no other of the firm's attorneys (``everyone``)."""
+    parts = [bare(n).casefold().split(" ") for n in everyone or names]
     out = []
     for name in names:
         full = bare(name)
@@ -60,6 +88,10 @@ def also_named(text: str, names: list[str]) -> list[str]:
         if re.search(rf"(?i)\b{whole}\b", text) or re.search(
             rf"(?<![@.\w-])(?:{surname[:1].upper()}{surname[1:]}|{surname.upper()})(?![@\w])", text
         ):
+            out.append(name)
+            continue
+        first = full.split(" ")[0]
+        if sum(first.casefold() in (p[0], p[-1]) for p in parts) == 1 and _first_name_used(text, first):
             out.append(name)
     return out
 
@@ -89,7 +121,7 @@ def decide(
     else:
         whose = library_choice.decide(responsible, request, roster_json)
     rest = [n for n in names if n != whose.name and (asker is None or n != asker.name)]
-    return {"whose": whose.to_json(), "also": also_named(f"{request}\n{thread}", rest), "roster": []}
+    return {"whose": whose.to_json(), "also": also_named(f"{request}\n{thread}", rest, names), "roster": []}
 
 
 def said(got: dict[str, Any], revision: bool) -> list[str]:

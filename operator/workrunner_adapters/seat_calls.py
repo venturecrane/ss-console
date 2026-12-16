@@ -445,7 +445,7 @@ class RealSeat(
             text, told = firm_rules.for_lead(kind, stores, who, reader)
             Path(dest).write_text(text, encoding="utf-8")
             return {"ok": True, **told}
-        text, count = firm_rules.compose(kind, stores["wording"] or b"", stores["layout"] or b"", who, reader)
+        text, count = firm_rules.compose(kind, stores["wording"], stores["layout"], who, reader)
         Path(dest).write_text(text, encoding="utf-8")
         return {"ok": True, "rules": count}
 

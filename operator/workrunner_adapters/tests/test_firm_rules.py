@@ -223,7 +223,7 @@ def test_a_store_that_cannot_be_read_never_reads_as_none_recorded(broken: bytes)
     """FALSIFIER: read a broken store as an empty one and the lead is told the firm has no rules."""
     text, told = _lead("memo", _store(MINE), broken)
     assert "COULD BE READ (layout): ask again" in text and "No rule is recorded" not in text
-    assert "Number every page." in text  # what was read is still given
+    assert "Number every page." in text and "OWNER UNKNOWN" not in text  # what was read is still given
     assert firm_rules.said("memo", {"ok": True, **told}) == ["THE RULES COULD NOT BE READ (layout): ask again"]
     assert firm_rules.said("memo", {"ok": False, "error": "x"}) == ["THE RULES COULD NOT BE READ: ask again"]
 
@@ -234,3 +234,51 @@ def test_the_other_routes_rules_keep_their_content_with_each_stored_clause_on_it
         "1. [wording] Two blank lines above the court. Bold the title.\n"  # one text, whole, as he wrote it
         "2. [layout]\n   2a. Single space the caption.\n   2b. One blank line after it.\n   2c. Cite the code.\n"
     )
+
+
+# -- whose a layout rule is: the wording rule of the same id says ------------------------------------------------
+
+#: One attorney's rule for the kind, in both stores, as the applier writes one that has a layout half.
+HIS_BOTH = ({**HIS, "rule_id": "b1", "doc_kinds": ["memo"]},
+            {"rule_id": "b1", "doc_classes": ["memo"], "compiled": [{"text": "Another's spacing."}], "prose": []})  # fmt: skip
+TO_CLIENT = ({"rule_id": "b2", "text": "Plain words.", "wording": ["x"], "doc_kinds": ["memo"], "reader": "client"},
+             {"rule_id": "b2", "doc_classes": ["memo"], "compiled": [{"text": "Client spacing."}], "prose": []})  # fmt: skip
+FIRMS = {"rule_id": "b3", "doc_classes": ["memo"], "compiled": [{"text": "The firm's spacing."}], "prose": []}
+
+
+def test_every_route_hides_both_halves_of_another_attorneys_rule_and_of_one_for_another_reader() -> None:
+    """FALSIFIER: judge the layout half by its own record, which names nobody, and the drafter follows it."""
+    wording = _store(HIS_BOTH[0], TO_CLIENT[0])
+    layout = _store(HIS_BOTH[1], TO_CLIENT[1], FIRMS)
+    for who in ("Pat Asker", None):  # the recipe's attorney, and the claim's rules, asked for nobody
+        text, count = firm_rules.compose("memo", wording, layout, who, "internal")
+        assert (text, count) == (firm_rules.HEAD + "1. [layout] The firm's spacing.\n", 1)
+    text, told = firm_rules.for_lead("memo", {"wording": wording, "layout": layout}, "Pat Asker", "internal")
+    assert "Another's" not in text and "lient" not in text.replace(firm_rules.HEAD, "") and told["hidden"] == 2
+    theirs = firm_rules.compose("memo", wording, layout, "Lee Other", "client")[0]
+    assert "Another's spacing." in theirs and "Client spacing." in theirs  # his own draft, for that reader
+
+
+@pytest.mark.parametrize(
+    "wording",
+    [b"{not json", b"", json.dumps({"rules": [MINE, {"rule_id": "b1", "attorney": "Lee Other"}]}).encode()],
+    ids=["broken", "empty", "one record malformed"],
+)
+def test_a_layout_rule_nobody_can_say_whose_is_never_one_to_follow(wording: bytes) -> None:
+    """FALSIFIER: take a missing owner as the firm's and another attorney's rule is printed under "Follow every one"."""
+    layout = _store(HIS_BOTH[1], FIRMS, MANY)
+    lead, told = firm_rules.for_lead("memo", {"wording": wording, "layout": layout}, "Pat Asker", None)
+    recipe, count = firm_rules.compose("memo", wording, layout, "Pat Asker")
+    assert told["rules"] == count == 0 and told["unread"] == ["wording"]
+    for text in (lead, recipe):
+        before, after = text.split(firm_rules.OWNER_UNKNOWN)
+        assert "Another's spacing." in after and "The firm's spacing." in after
+        assert "spacing" not in before and "Follow every one" not in text
+    assert "(recorded for mediation_brief)" in lead and "Single space the caption." not in recipe  # its own kind's only
+    assert firm_rules.compose("memo", None, _store(FIRMS))[1] == 1  # no wording store at all: the firm's, as before
+
+
+def test_a_rule_whose_owner_is_read_is_sorted_though_another_record_is_malformed() -> None:
+    wording = _store(HIS_BOTH[0], {"rule_id": "bad"}, {**CAPTION, "rule_id": "b3", "doc_kinds": ["memo"]})
+    text, count = firm_rules.compose("memo", wording, _store(HIS_BOTH[1], FIRMS), "Pat Asker")
+    assert count == 2 and "The firm's spacing." in text and "Another's" not in text and "OWNER UNKNOWN" not in text

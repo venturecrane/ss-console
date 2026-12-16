@@ -40,18 +40,10 @@ could not be read (2026-12-16).
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 from typing import Any
 
 NONE_RECORDED = "The firm has recorded no rules for this kind of document."
-
-
-def _rules(raw: bytes) -> list[dict[str, Any]]:
-    try:
-        doc = json.loads(raw.decode("utf-8")) if raw.strip() else {}
-    except (UnicodeDecodeError, ValueError):
-        return []
-    rules = doc.get("rules") if isinstance(doc, dict) else None
-    return [r for r in rules or [] if isinstance(r, dict)]
 
 
 def _fold(name: Any) -> str:
@@ -99,31 +91,18 @@ def reader_of(kind: str, variant: str | None = None) -> str | None:
     return readers.reader_for(kind, variant)
 
 
-def _in_scope(rule: dict[str, Any], kind: str, attorney: str | None, reader: str | None) -> bool:
+def _in_scope(rule: dict[str, Any], attorney: str | None, reader: str | None) -> bool:
+    """Whether a rule is ``attorney``'s or the firm's, and for ``reader`` or for every reader."""
     named, scoped = rule.get("attorney"), rule.get("reader")
-    if kind not in (rule.get("doc_kinds") or ()):
-        return False
     if named is not None and (not _fold(attorney) or _fold(named) != _fold(attorney)):
         return False
     return scoped is None or (reader is not None and scoped == reader)
-
-
-def _wording(rule: dict[str, Any], kind: str, attorney: str | None, reader: str | None) -> list[str]:
-    """A wording rule's words, whole, as the attorney wrote them."""
-    text = rule.get("text")
-    said = isinstance(text, str) and text.strip() and _in_scope(rule, kind, attorney, reader)
-    return [" ".join(str(text).split())] if said else []
 
 
 def _clauses(rule: dict[str, Any]) -> list[str]:
     """A layout rule's clauses, each as it is stored."""
     stored = [c.get("text") for c in [*(rule.get("compiled") or []), *(rule.get("prose") or [])] if isinstance(c, dict)]
     return [" ".join(t.split()) for t in stored if isinstance(t, str) and t.strip()]
-
-
-def _layout(rule: dict[str, Any], kind: str) -> list[str]:
-    classes = rule.get("doc_classes")
-    return _clauses(rule) if isinstance(classes, list) and (not classes or kind in classes) else []
 
 
 def _printed(n: int, typ: str, clauses: list[str], of: str = "") -> list[str]:
@@ -136,27 +115,6 @@ def _printed(n: int, typ: str, clauses: list[str], of: str = "") -> list[str]:
 
 
 HEAD = "The firm's recorded rules for this document. Follow every one; cite a rule by its number.\n\n"
-
-
-def compose(
-    kind: str, wording_json: bytes, layout_json: bytes, attorney: str | None = None, reader: str | None = None
-) -> tuple[str, int]:
-    """(rules.txt, how many rules) for documents of ``kind`` asked for by ``attorney``, written for ``reader``."""
-    said = [("wording", _wording(r, kind, attorney, reader)) for r in _rules(wording_json)]
-    said += [("layout", _layout(r, kind)) for r in _rules(layout_json)]
-    held = [(typ, clauses) for typ, clauses in said if clauses]
-    if not held:
-        return NONE_RECORDED + "\n", 0
-    lines = [x for n, (typ, clauses) in enumerate(held, 1) for x in _printed(n, typ, clauses)]
-    return HEAD + "\n".join(lines) + "\n", len(held)
-
-
-# -- every rule the lead may need: this kind's, then the other kinds' (``row_tools library``) ----------------------
-
-OTHER_KINDS = (
-    "Recorded for another kind of document. Follow the signer's own filed example first. Where it doesn't settle a "
-    "point both documents share, such as the caption, use these, and say so in the attorney notes."
-)
 
 
 def _stored(raw: bytes | None, reach: str) -> tuple[list[dict[str, Any]], bool]:
@@ -176,47 +134,111 @@ def _stored(raw: bytes | None, reach: str) -> tuple[list[dict[str, Any]], bool]:
     return good, len(good) == len(rules)
 
 
+@dataclass
+class _Found:
+    """The rules one document may need, each (its store, its clauses, the kinds it is recorded for)."""
+
+    mine: list[tuple[str, list[str], list[str]]] = field(default_factory=list)  # this kind's
+    others: list[tuple[str, list[str], list[str]]] = field(default_factory=list)  # another kind's
+    unknown: list[tuple[str, list[str], list[str]]] = field(default_factory=list)  # nobody can say whose
+    hidden: set[Any] = field(default_factory=set)  # this kind's, another attorney's or for another reader
+    unread: list[str] = field(default_factory=list)  # each store not read whole
+
+
+def _find(
+    kind: str, wording_raw: bytes | None, layout_raw: bytes | None, attorney: str | None, reader: str | None
+) -> _Found:
+    """Every rule of ``attorney``'s and the firm's. A layout rule does not say whose it is or for which reader: the
+    wording rule of the same id does. With none of that id it is the firm's, unless the wording store was not read
+    whole: then whose it is is not known, and it is never given as one to follow."""
+    wording, all_wording = _stored(wording_raw, "doc_kinds")
+    layout, all_layout = _stored(layout_raw, "doc_classes")
+    out = _Found(unread=[n for n, whole in (("wording", all_wording), ("layout", all_layout)) if not whole])
+    said = {r["rule_id"]: r for r in wording if r.get("rule_id")}
+    for rule in wording:
+        _place(out, "wording", rule, rule, kind, attorney, reader)
+    for rule in layout:
+        of = said.get(rule.get("rule_id"))
+        _place(out, "layout", rule, of if of is not None or not all_wording else {}, kind, attorney, reader)
+    return out
+
+
+def _place(
+    out: _Found, typ: str, rule: dict[str, Any], of: dict[str, Any] | None, kind: str, attorney: str | None,
+    reader: str | None,
+) -> None:  # fmt: skip
+    """One rule put where it belongs; ``of``: the record that says whose it is, None when that is not known."""
+    clauses = _clauses(rule) if typ == "layout" else [" ".join(str(rule.get("text") or "").split())]
+    if not any(clauses):
+        return
+    kinds = [str(k) for k in rule["doc_kinds" if typ == "wording" else "doc_classes"]]
+    here = kind in kinds or (typ == "layout" and not kinds)
+    if of is None:
+        out.unknown.append((typ, clauses, kinds))
+    elif not _in_scope(of, attorney, reader):
+        out.hidden |= {rule.get("rule_id") or id(rule)} if here else set()
+    else:
+        (out.mine if here else out.others).append((typ, clauses, kinds))
+
+
+def _numbered(rules: list[tuple[str, list[str], list[str]]], after: int, kinds: bool) -> str:
+    """The rules' lines, numbered on from ``after``; with ``kinds``, each names the kinds it is recorded for."""
+    said = ((t, c, f"(recorded for {', '.join(k) or 'every kind'}) " if kinds else "") for t, c, k in rules)
+    return "\n".join(x for n, (typ, clauses, of) in enumerate(said, after + 1) for x in _printed(n, typ, clauses, of))
+
+
+#: Layout rules nobody can say whose they are, because the store that says so was not read whole.
+OWNER_UNKNOWN = "OWNER UNKNOWN, ask again before following. These may be another attorney's, or for another reader:"
+
+
+def compose(
+    kind: str, wording_json: bytes | None, layout_json: bytes | None, attorney: str | None = None,
+    reader: str | None = None,
+) -> tuple[str, int]:  # fmt: skip
+    """(rules.txt, how many rules to follow) for documents of ``kind`` asked for by ``attorney``, written for
+    ``reader``."""
+    found = _find(kind, wording_json, layout_json, attorney, reader)
+    unknown = [r for r in found.unknown if kind in r[2] or not r[2]]
+    parts = [HEAD.strip(), _numbered(found.mine, 0, False)] if found.mine else []
+    parts += [OWNER_UNKNOWN, _numbered(unknown, len(found.mine), False)] if unknown else []
+    return "\n\n".join(parts or [NONE_RECORDED]) + "\n", len(found.mine)
+
+
+# -- every rule the lead may need: this kind's, then the other kinds' (``row_tools library``) ----------------------
+
+OTHER_KINDS = (
+    "Recorded for another kind of document. Follow the signer's own filed example first. Where it doesn't settle a "
+    "point both documents share, such as the caption, use these, and say so in the attorney notes."
+)
+
+
 def for_lead(
     kind: str, stores: dict[str, bytes | None], attorney: str | None, reader: str | None
 ) -> tuple[str, dict[str, Any]]:
     """(rules.txt, what the lead is told of it): the rules of ``kind``, then, under :data:`OTHER_KINDS`, every other
-    rule of ``attorney``'s and the firm's with the kinds it is recorded for, numbered on. Never another attorney's: a
-    layout rule names none, so the wording rule of the same id says whose it is. ``{"rules", "recorded", "hidden",
+    rule of ``attorney``'s and the firm's with the kinds it is recorded for, then, under :data:`OWNER_UNKNOWN`, the
+    ones nobody can say whose they are, numbered on. Never another attorney's. ``{"rules", "recorded", "hidden",
     "unread"}``: how many are this kind's, the other kinds that have rules, how many of this kind are another
     attorney's or for another reader, and each store not read whole."""
-    wording, all_wording = _stored(stores.get("wording"), "doc_kinds")
-    layout, all_layout = _stored(stores.get("layout"), "doc_classes")
-    owner = {r.get("rule_id"): r.get("attorney") for r in wording if r.get("rule_id")}
-    mine: list[tuple[str, list[str]]] = []
-    others: list[tuple[str, list[str], list[str]]] = []
-    hidden = 0
-    for typ, rule in [*(("wording", r) for r in wording), *(("layout", r) for r in layout)]:
-        kinds = [str(k) for k in rule["doc_kinds" if typ == "wording" else "doc_classes"]]
-        named = rule.get("attorney") if typ == "wording" else owner.get(rule.get("rule_id"))
-        here = kind in kinds or (typ == "layout" and not kinds)
-        if not _in_scope({**rule, "attorney": named, "doc_kinds": [kind]}, kind, attorney, reader):
-            hidden += here
-            continue
-        clauses = _clauses(rule) if typ == "layout" else [" ".join(str(rule["text"]).split())]
-        if here:
-            mine.append((typ, clauses))
-        else:
-            others.append((typ, clauses, kinds))
-    unread = [name for name, whole in (("wording", all_wording), ("layout", all_layout)) if not whole]
-    recorded = sorted({k for _t, _c, kinds in others for k in kinds})
-    lines = [x for n, (typ, clauses) in enumerate(mine, 1) for x in _printed(n, typ, clauses)]
-    parts = [f"NOT ALL OF THE FIRM'S RULES COULD BE READ ({' and '.join(unread)}): ask again."] if unread else []
-    if mine:
-        parts.append(HEAD.strip())
-    elif not unread:
+    found = _find(kind, stores.get("wording"), stores.get("layout"), attorney, reader)
+    n = len(found.mine)
+    parts = (
+        [f"NOT ALL OF THE FIRM'S RULES COULD BE READ ({' and '.join(found.unread)}): ask again."]
+        if found.unread
+        else []
+    )
+    if n:
+        parts += [HEAD.strip(), _numbered(found.mine, 0, False)]
+    elif not found.unread:
         parts.append(f"No rule is recorded for this kind of document ({kind}).")
-    parts += ["\n".join(lines)] if lines else []
-    if others:
-        more = [x for n, (typ, clauses, kinds) in enumerate(others, len(mine) + 1)
-                for x in _printed(n, typ, clauses, f"(recorded for {', '.join(kinds)}) ")]  # fmt: skip
-        parts += [OTHER_KINDS, "\n".join(more)]
-    told = {"rules": len(mine), "recorded": recorded, "hidden": hidden, "unread": unread}
-    return "\n\n".join(parts) + "\n", told
+    if found.others:
+        parts += [OTHER_KINDS, _numbered(found.others, n, True)]
+    if found.unknown:
+        parts += [OWNER_UNKNOWN, _numbered(found.unknown, n + len(found.others), True)]
+    recorded = sorted({k for _t, _c, kinds in found.others for k in kinds})
+    return "\n\n".join(parts) + "\n", {
+        "rules": n, "recorded": recorded, "hidden": len(found.hidden), "unread": found.unread
+    }  # fmt: skip
 
 
 def said(kind: str, got: dict[str, Any]) -> list[str]:
