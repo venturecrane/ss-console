@@ -43,8 +43,8 @@ Each check is an existing one, never a copy:
 * demand: the bills checked like claims, none twice; code's total in the letter and every amount the letter states
   one of theirs or a quoted one (``amount_findings``); the claim number, insurer and date of loss equal
   prepared/record.json's.
-* every Word file, for another attorney's name, bar number, email or phone, and for those and the initials an example
-  it could have been copied from has too (attorney_marks.py): each a note with its places, for the lead to judge.
+* every Word file, for another attorney's full name, bar number or email, and the phone or initials an example it could
+  have been copied from has as theirs (attorney_marks.py): one note for each attorney, for the lead to judge.
 * every PDF and Word file, page by page: no labelled page of another person, and a patient of record the lead named
   is named in the reply (exhibit_check.py).
 What the lead read, and how, is the lead's; a document needs no library example to be checked.
