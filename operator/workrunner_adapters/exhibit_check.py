@@ -18,6 +18,15 @@ or prepare saved for that file, when there is one); a Word file is one page (pac
   judgment: that person's pages are the client's, the why is in the run record, and the reply must name them in full
   (``patient_of_record_not_in_reply``); without a full name and a why, ``patient_of_record_needs_a_full_name_and_why``.
 * With no clients read and a labelled page, ``client_identity_unread``; a PDF that does not open, ``pdf_does_not_open``.
+* ``other_birth_date_page``: a page with no patient label of another person whose labelled birth date ("DOB",
+  "Date of Birth", "Birth Date") is none of the client's: each client card's, and each one printed on this file's
+  pages that name a client or the patient of record in full (two-digit years by their last two digits, a future date
+  dropped: ``person.born_match``). Another person's record with no name on the page, or a police report's driver or a
+  declarations page: the lead takes it out, or saves a reading of it naming the client or the patient of record.
+* ``follows_other_persons_page``: each page after another person's page (either code, not cleared) that names no one
+  and prints no birth date, up to the next page that names the client in a patient label. The lead takes it out, or
+  saves a reading of it that names the client or the patient of record, which clears that page only.
+* A reading is saved with ``row_tools save <row> <pdf> <page> <reading file>``.
 * ``page_not_read``: a PDF page with no text layer and no saved reading (a scan, a photograph, a signature). The lead
   reads it and saves the reading under the PDF's name and page (``row_tools save <row> <pdf> <page> <reading>``, a
   one-line reading for a photograph), and the one rule above runs on that text.
@@ -58,6 +67,8 @@ _BARE = re.compile(_AT + r"(?i:name)" + _NAME)
 _CARER = re.compile(r"(?i)\b(?:guardian|responsible\s+party|conservator|legal\s+rep(?:resentative)?)\b")
 #: The next label a name capture can run into on its line ("Avery Testerman   DOB").
 _LABEL_TAIL = re.compile(r"(?i)\s+(?:d\.?o\.?b\.?|date|mrn|acct|account|sex|age|id)\b.*$")
+#: "Avery Testerman's" in a lead's reading names Avery Testerman.
+_POSSESSIVE = re.compile(r"['\u2019]s\b")
 _JOBS = Path(__file__).resolve().parents[1] / "runners" / "jobs" / "jobs"
 
 
@@ -87,12 +98,17 @@ def printed(text: str, born: str | None) -> dict[str, Any]:
     dates: list[str] = []
     for i, raw in enumerate(lines):
         line = _own(raw + ("\n" + lines[i + 1] if i + 1 < len(lines) else ""))
-        dates += [f"{mo}/{dy}/{yr}" for mo, dy, yr in fi.DOB_LABEL.findall(line) if not fi.placeholder_dob(mo, dy, yr)]
+        real = [d for d in fi.DOB_LABEL.findall(line) if not fi.placeholder_dob(*d)]
+        dates += [f"{mo}/{dy}/{yr}" for mo, dy, yr in real]
         found = [*_PATIENT.finditer(line), *(_BARE.finditer(line) if fi.DOB_LABEL.search(line) else [])]
-        names += [_LABEL_TAIL.sub("", m["name"]).strip() for m in found if fi.full_name(m["name"], line[m.end() :])]
+        names += [
+            _LABEL_TAIL.sub("", m["name"]).strip()
+            for m in found
+            if fi.full_name(m["name"], line[m.end() :].partition("\n")[0])
+        ]
     other = [d for d in dates if person.born_match(d, born, date.today()) is False]
     return {"patients": list(dict.fromkeys(" ".join(n.split()) for n in names)),
-            "birth_date": (other or dates or [None])[0]}  # fmt: skip
+            "birth_date": (other or dates or [None])[0], "dates": dates}  # fmt: skip
 
 
 def _own(line: str) -> str:
@@ -211,13 +227,60 @@ def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any) -> t
             findings += [{"code": "page_not_read", "file": f.name, "page": n} for n, t in enumerate(pages, 1)
                          if not t.strip()]  # fmt: skip
         people = clients(home) + ([por] if por else [])
-        labelled = [n for n, t in enumerate(pages, 1) if printed(t, None)["patients"]]
-        if labelled and not people:
+        if any(printed(t, None)["patients"] for t in pages) and not people:
             findings.append({"code": "client_identity_unread", "file": f.name})
             continue
-        findings += [{"code": "other_persons_page", "file": f.name, "page": n}
-                     for n in labelled if foreign(pages[n - 1], people)]  # fmt: skip
+        read = saved.pages(f.name) or saved.pages(Path(str(f.src)).name)
+        theirs, born, after = _theirs(pages, read, people)
+        findings += [{"code": "other_persons_page", "file": f.name, "page": n} for n in sorted(theirs)]
+        findings += [{"code": "other_birth_date_page", "file": f.name, "page": n} for n in sorted(born)]
+        findings += [{"code": "follows_other_persons_page", "file": f.name, "page": n} for n in after]
     return findings, notes
+
+
+def _known(people: list[dict[str, Any]], shown: list[dict[str, Any]], mine: list[bool]) -> list[str]:
+    """The client's birth dates: each card's, and each four-digit-year date on this file's pages naming them."""
+    seen = [
+        values.date_of(d)
+        for p, m in zip(shown, mine, strict=True)
+        if m
+        for d in p["dates"]
+        if len(d.rpartition("/")[2]) == 4
+    ]
+    today = date.today().isoformat()
+    return sorted({str(c["birth_date"]) for c in people if c.get("birth_date")} | {d for d in seen if d and d <= today})
+
+
+def _verdict(dates: list[str], known: list[str]) -> bool | None:
+    """True: a birth date of the page is the client's; False: one is printed and none is; None: nothing to judge
+    (``person.born_match``: a two-digit year by its last two digits, a date in the future dropped)."""
+    got = [person.born_match(d, k, date.today()) for d in dates for k in known]
+    return True if True in got else (False if False in got else None)
+
+
+def _theirs(pages: list[str], read: list[str], people: list[dict[str, Any]]) -> tuple[set[int], set[int], list[int]]:
+    """Another person's pages by a patient label (``foreign``, never cleared); pages whose labelled birth date is none
+    of the client's (``_known``; a police report's driver, a declarations page: cleared by a saved reading naming the
+    client); and the pages after another person's page that name no one and print no birth date, up to the next
+    labelled page of the client's. A saved reading naming the client clears its own page only (``row_tools save``)."""
+    names = [n for c in people for n in whose.client_names(c)]
+    shown = [printed(t, None) for t in pages]
+    mine = [any(person.name_match(x, names) == "full" for x in p["patients"]) for p in shown]
+    known = _known(people, shown, mine)
+    cleared = {n for n in range(1, len(pages) + 1)
+               if n <= len(read) and person.names_person(_POSSESSIVE.sub("", read[n - 1]), names)}  # fmt: skip
+    by_name = {n for n, (t, p) in enumerate(zip(pages, shown, strict=True), 1) if p["patients"] and foreign(t, people)}
+    by_dob = {n for n, p in enumerate(shown, 1) if n not in by_name and _verdict(p["dates"], known) is False}
+    after: list[int] = []
+    following = False
+    for n, (t, p) in enumerate(zip(pages, shown, strict=True), 1):
+        if n in by_name or (n in by_dob and n not in cleared):
+            following = True
+        elif mine[n - 1]:
+            following = False  # a labelled page of the client's ends the run
+        elif following and t.strip() and not p["patients"] and not p["dates"] and n not in cleared:
+            after.append(n)
+    return by_name, by_dob - cleared, after
 
 
 __all__ = ["BILLS", "CLIENTS", "EXHIBITS", "LISTING", "OTHER_KIND", "RECORDS", "SCOPE", "bill", "check", "clients",
