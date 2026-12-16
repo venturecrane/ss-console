@@ -44,6 +44,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 from email.utils import parseaddr
@@ -376,21 +377,58 @@ def cases(seat: SeatCall, home: Path, rest: list[str]) -> str:
     return str(len(found))
 
 
+def _whose(seat: SeatCall, home: Path, row: dict[str, Any]) -> dict[str, Any] | None:
+    """Whose finished examples and rules the row's document takes, as the recipe route asks it (seat_job.lay_out,
+    library_choice.decide): the matter's attorney, or one the request names. None (no case set, not read, or held):
+    every attorney's examples and the firm-wide rules, as before."""
+    if not row.get("matter_id"):
+        return None
+    asked = home / "inputs" / "request" / "request.txt"  # flow.REQUEST_FILES[0], laid out at the claim
+    text = asked.read_text(encoding="utf-8") if asked.is_file() else ""
+    got = seat("matter_attorney", {"matter_id": str(row["matter_id"]), "request": text})
+    whose = got.get("whose") if got.get("ok") else None
+    # The firm's own (no attorney on the case: decide's empty Whose) is every attorney's, as before.
+    return dict(whose) if isinstance(whose, dict) and whose.get("key") and not whose.get("hold") else None
+
+
+def _lay_library(seat: SeatCall, folder: Path, kind: str, whose: dict[str, Any] | None) -> dict[str, Any]:
+    """One kind's base and examples in ``folder``, emptied first so no earlier call's files (another attorney's
+    examples, a stale choice record) are read as this one's. A signer whose choice holds no Word example: every
+    attorney's, as before."""
+    for sub in ("base", "examples"):
+        shutil.rmtree(folder / sub, ignore_errors=True)
+        (folder / sub).mkdir(parents=True)
+    args: dict[str, Any] = {"kind": kind, "base_dir": str(folder / "base"), "examples_dir": str(folder / "examples")}
+    got = seat("library", args | ({"whose": whose} if whose else {}))
+    if whose and got.get("ok") and not _docx(folder / "examples"):
+        return _lay_library(seat, folder, kind, None)
+    return got
+
+
+def _docx(folder: Path) -> list[Path]:
+    return sorted(p for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder.is_dir() else []
+
+
 def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str]) -> str:
+    """The kind's forms and finished examples, the signer's own where the library holds them (the ones the format
+    check in ``check`` then reads, result_check.examples_dir), and that signer's rules in ``rules.txt`` beside them."""
     from workrunner_adapters.handover_job import library_slots
 
     slots = [(rest[0], rest[0])] if rest else [(k, sub or k) for k, sub in library_slots(row)]
     if not slots:
         return "no_kind"
+    whose = _whose(seat, home, row)
     n = 0
     for kind, sub in slots:
-        base, examples = home / "library" / sub / "base", home / "library" / sub / "examples"
-        base.mkdir(parents=True, exist_ok=True)
-        examples.mkdir(parents=True, exist_ok=True)
-        got = seat("library", {"kind": kind, "base_dir": str(base), "examples_dir": str(examples)})
+        folder = home / "library" / sub
+        rules = folder / "rules.txt"
+        rules.unlink(missing_ok=True)
+        got = _lay_library(seat, folder, kind, whose)
         if not got.get("ok"):
             return f"library_{got.get('error') or 'unread'}"
-        for f in sorted(base.iterdir()) + sorted(examples.iterdir()):
+        if seat("rules", {"kind": kind, "dest": str(rules), "whose": whose}).get("ok") and rules.is_file():
+            print(rules)
+        for f in _docx(folder / "base") + _docx(folder / "examples"):  # Word files only: a choice record is none
             print(f)
             n += 1
     return str(n)
