@@ -19,6 +19,7 @@ from typing import Any
 
 from packs.law_ca.documents import models
 from workrunner_adapters import seat_order
+from workrunner_adapters.pull_cache import PREPARED_CACHE, SAFE
 
 #: The paid route (the job runner's prepare and the worker's page read, on the row's own cap):
 #: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
@@ -26,7 +27,7 @@ from workrunner_adapters import seat_order
 PAID_ROUTE = True
 PREPARED, INDEX, RECORD, TEXT, SUMMARY, WORD, READY = "prepared", "index.json", "record.json", "text", "summary", "word", "READY"  # fmt: skip
 MATTERS, RECORDS, OWN, WORK = ".matter", "records", "own", "work"
-RUNS, CACHE, PAGE_STORE, ALLOWANCE = "worker-runs", "prepared-cache", "page-store", "read_allowance_usd"
+RUNS, CACHE, PAGE_STORE, ALLOWANCE = "worker-runs", PREPARED_CACHE, "page-store", "read_allowance_usd"
 #: The wall's inputs, kept on the matter side for the worker's own reads; the sittings a chronology left pages unread.
 WALL, UNREAD_SITTINGS, PAGES_UNREAD = "wall.json", "unread_sittings", "pages_unread"
 NO_KEY, LOCKED, OVER, WAITING = "workrunner_no_client_key", "pdf_locked", "over_ceiling", "waiting_allowance"
@@ -41,7 +42,7 @@ SUMMARY_CHARS, SUMMARY_MAX_TOKENS = 120_000, 8000
 BRIEF = Path(__file__).resolve().parents[1] / "ops-machine" / "finisher" / "prepare-summary-brief.md"
 _CITE = re.compile(r"\((?P<file>.+), page (?P<page>\d+)\)\s*$")
 _FIGURE = re.compile(r"\$?\d[\d,]*(?:\.\d+)?(?:[/-]\d{1,4}){0,2}")
-_SAFE = re.compile(r"[^\w.\- ]+")
+_SAFE = SAFE
 Outcome = dict[str, Any]
 
 

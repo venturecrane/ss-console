@@ -32,10 +32,13 @@ pages to the agent's tools, not files to a job's disk.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
+import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
@@ -43,6 +46,13 @@ from typing import Any, Callable
 from ..stages.base import append_jsonl, read_jsonl
 
 BATCH = 8
+#: How many files a cached matter copy fetches at once (``fetch_all(at_once=...)``), with the next batch's
+#: links minted while this batch fetches. 2026-12-15: a request's copy of an 1,800-file matter fetched one file
+#: after another, about 32 a minute, and spent its whole hour copying; the bytes were not the limit (1.9 GB in the
+#: first ten minutes). Every other pull stays one at a time: its call order is part of its lane's contract.
+AT_ONCE = 4
+#: A target a pull with an ``until`` never reached, or whose retry it had no time left for: fetched next time.
+UNFINISHED = "unfinished"
 #: The vendor's storage does not hold this object (a presigned GET's 404).
 HTTP_ABSENT = 404
 HTTP_REFUSED = 403
@@ -178,11 +188,21 @@ def pull(
     how: Mint = LANES,
     done: Callable[[int], None] | None = None,
     pause: float = 0.0,
-) -> None:
+    at_once: int = 1,
+    until: float | None = None,
+) -> int:
     """Every target in batches of ``BATCH``: one mint per batch, then
     ``row(target, its minted row)`` for each; ``done(pulled so far)`` after a
-    batch, and ``pause`` seconds before the next one."""
+    batch, and ``pause`` seconds before the next one. ``at_once`` above one:
+    a batch's rows run that many at once (``row`` must be thread-safe) and the
+    next batch is minted meanwhile. ``until`` (monotonic): no batch is started
+    after it. Answers how many targets were handed to ``row``."""
+    if at_once > 1:
+        return _pull_at_once(seat, matter_id, todo, row, log=log, how=how, done=done, pause=pause,
+                             at_once=at_once, until=until)  # fmt: skip
     for i in range(0, len(todo), BATCH):
+        if until is not None and time.monotonic() >= until:
+            return i
         batch = todo[i : i + BATCH]
         minted = mint(seat, matter_id, [b["id"] for b in batch], log, how)
         for b in batch:
@@ -191,12 +211,56 @@ def pull(
             done(i)
         if pause and i + BATCH < len(todo):
             time.sleep(pause)
+    return len(todo)
+
+
+def _pull_at_once(
+    seat: Any,
+    matter_id: str,
+    todo: list[dict[str, Any]],
+    row: Callable[[dict[str, Any], dict[str, Any]], None],
+    *,
+    log: Callable[[str], None],
+    how: Mint,
+    done: Callable[[int], None] | None,
+    pause: float,
+    at_once: int,
+    until: float | None,
+) -> int:
+    """``pull`` with ``at_once`` rows at a time and the next batch minted while this one fetches."""
+    batches = [todo[i : i + BATCH] for i in range(0, len(todo), BATCH)]
+
+    def minting(batch: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        return mint(seat, matter_id, [b["id"] for b in batch], log, how)
+
+    with ThreadPoolExecutor(max_workers=1) as minter, ThreadPoolExecutor(max_workers=at_once) as fetchers:
+        ahead: Future[dict[str, dict[str, Any]]] | None = minter.submit(minting, batches[0]) if batches else None
+        for k, batch in enumerate(batches):
+            if ahead is None or (until is not None and time.monotonic() >= until):
+                return k * BATCH
+            minted = ahead.result()
+            ahead = minter.submit(minting, batches[k + 1]) if k + 1 < len(batches) else None
+            for f in [fetchers.submit(row, b, minted.get(b["id"]) or {}) for b in batch]:
+                f.result()
+            if done is not None:
+                done(k * BATCH)
+            if pause and k + 1 < len(batches):
+                time.sleep(pause)
+    return len(todo)
 
 
 # ---- the lanes' resumable pull (demand, litigation, negotiation) ----------------
-def fetch_row(seat: Any, d: dict[str, Any], minted: dict[str, Any], raw: Path, seen: dict[str, str]) -> dict[str, Any]:
+def fetch_row(
+    seat: Any,
+    d: dict[str, Any],
+    minted: dict[str, Any],
+    raw: Path,
+    seen: dict[str, str],
+    lock: contextlib.AbstractContextManager[Any] | None = None,
+) -> dict[str, Any]:
     """One target's ``pulled.jsonl`` row: ok with its sha256 and path, a byte
-    duplicate naming its original, or the failure with its HTTP status."""
+    duplicate naming its original, or the failure with its HTTP status.
+    ``lock``: held over the dedupe, for rows fetched at once."""
     rec = {k: d.get(k) for k in ("id", "name", "ext", "folder")}
     url = minted.get("url")
     if not url:
@@ -207,7 +271,8 @@ def fetch_row(seat: Any, d: dict[str, Any], minted: dict[str, Any], raw: Path, s
     except Exception as exc:  # noqa: BLE001 - one file's failure is one row
         dest.unlink(missing_ok=True)
         return {**rec, "ok": False, "error": str(exc)[:200], "http_status": http_status(exc)}
-    sha, first = keep(dest, seen, str(d["id"]))
+    with lock or contextlib.nullcontext():
+        sha, first = keep(dest, seen, str(d["id"]))
     if first is not None:
         return {**rec, "ok": True, "sha256": sha, "duplicate_of": first, **changed}
     return {**rec, "ok": True, "sha256": sha, "path": str(dest), **changed}
@@ -236,14 +301,21 @@ def pull_rows(
     log_path: Path,
     log: Any,
     progress: Callable[[int], None] | None = None,
+    *,
+    at_once: int = 1,
+    until: float | None = None,
 ) -> dict[str, dict[str, Any]]:
     """``fetch_row`` over every target, each row appended to ``log_path``;
-    ``progress(pulled so far)`` after each batch."""
+    ``progress(pulled so far)`` after each batch. A target ``until`` left
+    unreached has no row."""
     rows: dict[str, dict[str, Any]] = {}
+    lock = threading.Lock()
 
     def one(b: dict[str, Any], minted: dict[str, Any]) -> None:
-        rows[b["id"]] = fetch_row(seat, b, minted, raw, seen)
-        append_jsonl(log_path, rows[b["id"]])
+        got = fetch_row(seat, b, minted, raw, seen, lock)
+        with lock:
+            rows[b["id"]] = got
+            append_jsonl(log_path, got)
 
     def done(i: int) -> None:
         n = min(i + BATCH, len(todo))
@@ -251,7 +323,7 @@ def pull_rows(
         if progress is not None:
             progress(n)
 
-    pull(seat, matter_id, todo, one, log=log, done=done)
+    pull(seat, matter_id, todo, one, log=log, done=done, at_once=at_once, until=until)
     return rows
 
 
@@ -280,11 +352,16 @@ def fetch_all(
     log: Callable[[str], None],
     *,
     progress: bool = False,
+    at_once: int = 1,
+    until: float | None = None,
 ) -> list[dict[str, Any]]:
     """Resumable: a row already ``ok`` in ``pulled.jsonl`` is not fetched again.
     A row that failed for a reason time fixes is tried again, ``RETRY_PASSES``
     times after a pause, within this call. ``progress``: keep ``PROGRESS`` in
-    ``data`` (the drafting lane's progress note reads it; no other lane does)."""
+    ``data`` (the drafting lane's progress note reads it; no other lane does).
+    ``at_once``: files fetched at once (``pull``). ``until`` (monotonic): no
+    batch or retry pass is started past it, and a target it left unfetched, or
+    left a retry owed, answers ``UNFINISHED`` (the next call fetches it)."""
     raw = data / "raw"
     raw.mkdir(parents=True, exist_ok=True)
     log_path = data / "pulled.jsonl"
@@ -299,17 +376,30 @@ def fetch_all(
         if progress:
             write_progress(data, already + n, len(targets))
 
-    rows.update(pull_rows(seat, matter_id, todo, raw, seen, log_path, log, moved))
+    def late(wait: float = 0.0) -> bool:
+        return until is not None and time.monotonic() + wait >= until
+
+    rows.update(pull_rows(seat, matter_id, todo, raw, seen, log_path, log, moved, at_once=at_once, until=until))
     for n in range(1, RETRY_PASSES + 1):
         again = [t for t in todo if retryable(rows.get(t["id"]) or {})]
-        if not again:
+        if not again or late(RETRY_PAUSE_SECONDS):
             break
         log(
             f"{len(again)} not pulled for a reason a retry can fix; retry {n} of {RETRY_PASSES} in {RETRY_PAUSE_SECONDS:.0f}s"
         )
         time.sleep(RETRY_PAUSE_SECONDS)
-        rows.update(pull_rows(seat, matter_id, again, raw, seen, log_path, log))
-    return [rows[t["id"]] for t in targets]
+        rows.update(pull_rows(seat, matter_id, again, raw, seen, log_path, log, at_once=at_once, until=until))
+    if until is None:
+        return [rows[t["id"]] for t in targets]
+    owed = late()  # a retry the deadline left owed is the next call's, never a file given up on
+
+    def finished(t: dict[str, Any]) -> dict[str, Any]:
+        r = rows.get(t["id"])
+        if r is not None and not (owed and retryable(r)):
+            return r
+        return {**{k: t.get(k) for k in ("id", "name", "ext", "folder")}, **(r or {}), "ok": False, UNFINISHED: True}
+
+    return [finished(t) for t in targets]
 
 
 def target(f: dict[str, Any]) -> dict[str, Any]:
@@ -337,6 +427,7 @@ def resolve(rows: dict[str, dict[str, Any]], file_id: str) -> Path | None:
 
 
 __all__ = [
+    "AT_ONCE",
     "BATCH",
     "HTTP_ABSENT",
     "LANES",
@@ -359,4 +450,5 @@ __all__ = [
     "retryable",
     "storage_error_body",
     "target",
+    "UNFINISHED",
 ]

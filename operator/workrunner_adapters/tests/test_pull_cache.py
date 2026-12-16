@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,7 @@ class JobsSeat:
         self.files = dict(files)
         self.modified = {fid: "2026-12-01T00:00:00Z" for fid in files}
         self.cut_after, self.fetched = cut_after, []
+        self.lock = threading.Lock()  # a cached pull fetches several files at once (pull.AT_ONCE)
 
     def list_files(self, matter_id: str) -> list[dict[str, Any]]:
         return [{"id": fid, "name": f"Doc {fid}", "size": len(data), "ext": ".pdf", "folderId": "fo-1",
@@ -41,10 +43,11 @@ class JobsSeat:
         return [{"id": i, "url": f"https://files.invalid/{i}"} for i in ids]
 
     def fetch(self, url: str, dest: Path, size: Any) -> int:
-        if self.cut_after is not None and len(self.fetched) >= self.cut_after:
-            raise Cut()
         fid = url.rsplit("/", 1)[1]
-        self.fetched.append(fid)
+        with self.lock:
+            if self.cut_after is not None and len(self.fetched) >= self.cut_after:
+                raise Cut()
+            self.fetched.append(fid)
         dest.write_bytes(self.files[fid])
         return len(self.files[fid])
 

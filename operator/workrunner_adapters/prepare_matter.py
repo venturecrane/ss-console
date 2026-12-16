@@ -19,6 +19,7 @@ are under the row's home when the worker starts:
     ~/workrunner/.matter/<row>/records/   chron_records.lay_out's own layout (manifest.json), outside the row
     ~/workrunner/.matter/<row>/work/      the doorway's usage ledger and the wall's inputs (wall.json)
     ~/workrunner/prepared-cache/<matter>/batch/  the matter's batch claims: a second row resumes them unpaid
+    ~/workrunner/prepared-cache/<matter>/pull/   the matter's files as copied for its requests (pull_cache.py)
 
 ALL EXISTING READERS. The layout is ``chron_records.lay_out`` ($0). A page with no text is read first from
 every store that holds it, the seat's and then the workspace's (``order_pages.chained`` with
@@ -67,14 +68,11 @@ or ``failed:<code>``. ``read`` reads directly (a call ends inside ten minutes), 
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
-import os
 import shutil
 import sys
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -83,6 +81,7 @@ from typing import Any
 from packs.law_ca.documents import models
 from workrunner_adapters import chron_records as CR
 from workrunner_adapters import order_pages
+from workrunner_adapters.pull_cache import matter_key, matter_lock
 from workrunner_adapters.prepare_layout import (
     lay_out,
     read_record,
@@ -114,7 +113,6 @@ from workrunner_adapters.prepare_reads import (
     VISION,
     WAITING,
     WORK,
-    _SAFE,
     _SeatStore,
     _client,
     _has_key,
@@ -130,24 +128,8 @@ from workrunner_adapters.prepare_ondemand import parse_pages, read_pages
 # ---- prepare ---------------------------------------------------------------------------------------------
 
 
-@contextmanager
-def matter_lock(cache: Path) -> Iterator[bool]:
-    """The matter's prepared-cache folder held by this row alone (two rows on one matter at once), or False."""
-    cache.mkdir(parents=True, exist_ok=True)
-    fd = os.open(cache / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            yield False
-            return
-        yield True
-    finally:
-        os.close(fd)
-
-
 def _matter_key(matter: str) -> str:
-    return _SAFE.sub("_", matter).replace(" ", "_") or "_"
+    return matter_key(matter)
 
 
 def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], cap_usd: float, *,
