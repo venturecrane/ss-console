@@ -19,6 +19,7 @@ CONV = "c0ffee0000000000aaaa"
 
 CLAUDE = """#!/bin/sh
 echo "$@" >> {t}/agents
+pwd -P > {t}/cwd
 sid=""; prev=""
 for a in "$@"; do [ "$prev" = --session-id ] && sid="$a"; prev="$a"; done
 [ -z "$sid" ] || {{ mkdir -p "$HOME/.claude/projects/p"; : > "$HOME/.claude/projects/p/$sid.jsonl"; }}
@@ -116,6 +117,8 @@ def test_a_new_request_is_done_by_its_lead_and_filed_once(tmp_path: Path) -> Non
     assert start.startswith("-p ") and "lead-brief.md" in start and f"task-monitor-20261215T000000-{ROW}.md" in start
     assert "--session-id " in start and "--max-budget-usd 50.00" in start and "--model model-x" in start
     assert "lead-settings.json" in start and "--permission-mode auto" in start
+    # From the repo, as the hand sessions run: its CLAUDE.md and notes load, and resume finds the session there.
+    assert (tmp_path / "cwd").read_text().strip() == str(Path(env["OPS_REPO"]).resolve())
     _tick(env)
     calls = [c.split()[0] for c in _lines(tmp_path / "py")]
     assert calls == [
@@ -313,3 +316,21 @@ def test_the_earlier_monitors_switch_alone_starts_nothing(tmp_path: Path) -> Non
     _request(env)
     _tick(env)
     assert _lines(tmp_path / "agents") == [] and list((Path(env["HOME"]) / "inbox").glob("monitor-*"))
+
+
+def test_the_leads_settings_turn_off_the_repos_hooks_and_leave_only_the_notes_folder_writable() -> None:
+    """FALSIFIER: keep a deny on all of ~/.claude/projects and the lead can never save a note; drop the hooks
+    switch and the repo's reply-format hook bounces the lead's final message and buries its OUTCOME line."""
+    import re
+
+    def hits(path: str, glob: str) -> bool:  # gitignore-style, as Claude Code reads a path rule: * stops at /
+        rx = re.escape(glob).replace(r"\*\*/", "(.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*")
+        return re.fullmatch(rx, path) is not None
+
+    got = json.loads((BIN.parent / "finisher" / "lead-settings.json").read_text())
+    assert got["disableAllHooks"] is True
+    edits = [r[5:-1] for r in got["permissions"]["deny"] if r.startswith(("Edit(", "Write("))]
+    note = "~/.claude/projects/-home-ops-dev-ss-console/memory/note_invented.md"
+    talk = "~/.claude/projects/-home-ops-dev-ss-console/0000-invented.jsonl"
+    assert not any(hits(note, g) for g in edits)
+    assert any(hits(talk, g) for g in edits) and any(hits("~/.claude/settings.json", g) for g in edits)

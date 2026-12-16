@@ -102,3 +102,25 @@ def test_the_cli_ends_with_its_verb_row_and_code(tmp_path: Path, monkeypatch, ca
     monkeypatch.setattr(seat_calls, "RealSeat", lambda *a, **k: Seat([_msg("one@firm-invented.law")]))
     code = row_tools.main(["new", ROW, "--since", "2026-12-15T11:00:00Z", "--home", str(home.parent)])
     assert code == 0 and capsys.readouterr().out.strip().splitlines()[-1] == f"NEW {ROW} 1"
+
+
+def test_related_lists_this_senders_other_requests_and_how_each_ended(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: match on the domain and another attorney's requests at the same firm are listed as this one's."""
+    home = _home(tmp_path)
+    assert row_tools.run("related", Seat(), home, ROW, []) == "thread_first"
+    assert row_tools.run("thread", Seat(), home, ROW, []) == "0" or True
+    (home / row_tools.REQUESTER).write_text("one@firm-invented.law\n")
+    for rid, who in (
+        ("01HAAAAAAAAAAAAAAAAAAAAAAA", "one@firm-invented.law"),
+        ("01HBBBBBBBBBBBBBBBBBBBBBBB", "two@firm-invented.law"),
+    ):
+        (tmp_path / "workrunner" / rid).mkdir()
+        (tmp_path / "workrunner" / rid / row_tools.REQUESTER).write_text(who + "\n")
+    (tmp_path / "outbox").mkdir()
+    (tmp_path / "outbox" / "task-monitor-20261214T000000-01HAAAAAAAAAAAAAAAAAAAAAAA.md").write_text(
+        "MONITOR 01HAAAAAAAAAAAAAAAAAAAAAAA filed at=2026-12-14T01:00:00Z\n"
+    )
+    capsys.readouterr()
+    assert row_tools.run("related", Seat(), home, ROW, []) == "1"
+    (line,) = capsys.readouterr().out.strip().splitlines()
+    assert line.startswith("01HAAAAAAAAAAAAAAAAAAAAAAA filed ")

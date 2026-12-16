@@ -137,11 +137,13 @@ launch() {  # launch <lead dir> <message>: the lead started, or resumed, detache
     echo "$sid" > "$d/sid"; resume=(--session-id "$sid")
   fi
   rm -f "$d/pending"
+  # From the repo, as the hand sessions that do this work run: Claude Code loads its CLAUDE.md and that project's
+  # notes, and finds the session again on resume (a session is looked up by the directory it ran in).
   (
     trap '' HUP
-    cd "$HOME" && nohup env -u OPS_HAND_WORK OPS_WORKSPACE_SLUG="$SLUG" "${OPS_JOB:-/opt/ops/bin/ops-job}" \
+    cd "$REPO" && nohup env -u OPS_HAND_WORK OPS_WORKSPACE_SLUG="$SLUG" "${OPS_JOB:-/opt/ops/bin/ops-job}" \
       "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p "$msg" "${resume[@]}" --model "$MODEL" \
-      --settings "$FIN/lead-settings.json" --max-budget-usd "$left" --permission-mode auto --output-format json \
+      --settings "${OPS_LEAD_SETTINGS:-$FIN/lead-settings.json}" --max-budget-usd "$left" --permission-mode auto --output-format json \
       > "$d/runs/$n.json" 2>> "$HOME/logs/monitor-lead.log" < /dev/null
     rm -f "$d/pid"
   ) > /dev/null 2>&1 9>&- &

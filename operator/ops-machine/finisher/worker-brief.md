@@ -7,6 +7,7 @@ Work in `~/work/<slug>/handover-<row>/` (the slug is in /etc/smd-ops-workspace).
 `~/dev/ss-console/operator` with `PYTHONPATH=$PWD:$PWD/runners/jobs` and `runners/jobs/.venv/bin/python`
 (written `PY`).
 
+- Open the notes the lead named first. A note never replaces checking a fact at its source.
 - Read the request and its thread (`$PY -m workrunner_adapters.row_tools thread <row>`), the dossier, the
   firm's rules (`~/workrunner/<row>/inputs/rules.txt`) and its library examples (`inputs/base/`,
   `inputs/examples/`, the Document Library). Every document starts from the firm's own example, in its format and

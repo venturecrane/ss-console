@@ -12,6 +12,9 @@ sends or ends a row (the finish does, bin/ops-monitor).
 * ``fetch <row> <file id>...``: those files, as the firm has them now, in ``matter/files/`` (``pull_files``).
 * ``read <row> <file id> <pages e.g. 3-5,9>``: the pages already saved for that file's bytes (the seat's page store,
   then the workspace's), each in ``pages/<file id>/<n>.txt``. A page not saved is named: open the file yourself.
+* ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
+  its thread and its work are, and how it ended (the monitor's line in ``~/outbox``). Needs ``thread`` first, which
+  records the sender.
 * ``check <row> <result.json>``: code's check (result_check.run) on a result before it is ended, ``check.json``.
 
 Each verb works only on a row this workspace holds a task for (``~/inbox/[task-]monitor-*-<row>.md``), that no
@@ -34,7 +37,9 @@ from workrunner_adapters import still_ours
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
-VERBS = ("thread", "new", "list", "fetch", "read", "check")
+VERBS = ("thread", "new", "list", "fetch", "read", "related", "check")
+#: The sender of a row's request, as ``thread`` read it: what ``related`` matches on.
+REQUESTER = "requester"
 
 
 def write_whole(path: Path, text: str) -> None:
@@ -97,6 +102,8 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
                     "answer_file", {"graph_message_id": m["graph_message_id"], "attachment_id": aid, "dest": str(dest)}
                 )
     write_whole(out / "after-claim.json", json.dumps({"requester": got.get("requester"), "messages": msgs}, indent=1))
+    if parseaddr(str(got.get("requester") or ""))[1]:
+        write_whole(home / REQUESTER, parseaddr(str(got["requester"]))[1].lower() + "\n")
     print(home / "inputs" / "request")
     print(out / "after-claim.json")
     return str(len(msgs))
@@ -160,6 +167,38 @@ def read(seat: SeatCall, home: Path, fid: str, pages: list[int]) -> str:
     return f"saved {len(got)} unsaved {len(unsaved)}"
 
 
+def _ending(ops_home: Path, rid: str) -> str:
+    for out in sorted((ops_home / "outbox").glob(f"task-monitor-*-{rid}.md")):
+        lines = [x for x in out.read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith("MONITOR ")]
+        if lines:
+            return lines[-1].split()[2] if len(lines[-1].split()) > 2 else "ended"
+    return "open"
+
+
+def related(home: Path) -> str:
+    """This sender's other rows on the workspace, by its recorded address, newest first."""
+    try:
+        who = (home / REQUESTER).read_text(encoding="utf-8").strip()
+    except OSError:
+        return "thread_first"
+    ops_home = still_ours.ops_home(home)
+    others = []
+    for h in home.parent.iterdir():
+        try:
+            same = h != home and (h / REQUESTER).read_text(encoding="utf-8").strip() == who
+        except OSError:
+            same = False
+        if same:
+            others.append(h)
+    others.sort(key=lambda h: (h / REQUESTER).stat().st_mtime, reverse=True)
+    for h in others[:20]:
+        work = sorted((ops_home / "work").glob(f"*/handover-{h.name}"))
+        print(
+            f"{h.name} {_ending(ops_home, h.name)} {h / 'inputs' / 'request'} {h / 'thread'} {work[0] if work else ''}"
+        )
+    return str(len(others))
+
+
 def check(home: Path, row: dict[str, Any], result: Path) -> str:
     from workrunner_adapters import result_check
 
@@ -180,6 +219,8 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return listing(seat, home, row)
     if verb == "fetch":
         return fetch(seat, home, row, rest)
+    if verb == "related":
+        return related(home)
     if verb == "read":
         return read(seat, home, rest[0], _pages(rest[1])) if len(rest) == 2 else "usage"
     return check(home, row, Path(rest[0])) if rest else "usage"
