@@ -14,6 +14,7 @@ import pytest
 
 from shared import inbound, provenance
 from shared.action_classes import ActionClass, classify_tool
+from tests.email_turn import email_arrived, open_email
 
 ADMIN = "admin@firm.example"
 IMID = "<CA1x2y3z@mail.firm.example>"
@@ -55,13 +56,11 @@ def _clear() -> None:
     reg = inbound.SESSION_INBOUND_ORIGIN
     for d in (
         reg._origins,
-        reg._by_message,
-        reg._by_address,
+        reg._by_delivery,
         reg._turn_prompt_id,
         reg._prompt_ids_seen,
     ):
         d.clear()
-    reg._unbound.clear()
     provenance._reset_for_tests()
 
 
@@ -90,8 +89,7 @@ def _prompt(graph_id: str) -> str:
 
 
 def _arrive(graph_id: str, text: str, imid: str) -> None:
-    inbound.SESSION_INBOUND_ORIGIN.record(
-        "",
+    email_arrived(
         inbound.InboundOrigin(
             sender_address=ADMIN,
             message_id=graph_id,
@@ -103,9 +101,8 @@ def _arrive(graph_id: str, text: str, imid: str) -> None:
 
 
 def _turn(user_message: str, session: str = SESSION) -> None:
-    from tests.conftest import load_plugin
 
-    load_plugin("hermes-smd-inbound")._bind_origin_from_prompt(session, user_message)
+    open_email(session, inbound.prompt_message_id(user_message), user_message)
     provenance.note_session(session)
 
 

@@ -27,6 +27,7 @@ from tests.couples_fixtures import (
     cron_to,
     write_seat,
 )
+from tests.email_turn import email_arrived, open_email
 
 SECRET = "Ana's idea: a weekend in Sedona"
 THREAD = "thr-ana-1"
@@ -56,8 +57,8 @@ def email(
         recipients=recipients,
         subject="Re: our plans",
     )
-    SESSION_INBOUND_ORIGIN.record("", origin)
-    inbound.bind_origin_from_prompt(session_id, _prompt(origin.message_id))
+    email_arrived(origin)
+    open_email(session_id, origin.message_id, _prompt(origin.message_id))
     return origin
 
 
@@ -117,9 +118,9 @@ def test_spoofed_text_naming_the_partner_does_not_make_it_shared(seat, monkeypat
     assert origin.recipients == ("couples@agentmail.to",)
     joint_dto = InboundMessage(**{**dto.__dict__, "cc": [B_EMAIL]})
     assert B_EMAIL in router._origin_from_dto(joint_dto, content="").recipients
-    SESSION_INBOUND_ORIGIN.record("", origin)
+    email_arrived(origin)
     clear_turn(monkeypatch)
-    inbound.bind_origin_from_prompt("sp", _prompt(origin.message_id))
+    open_email("sp", origin.message_id, _prompt(origin.message_id))
     assert space.resolve_space("sp").key == "person:p1"
 
 

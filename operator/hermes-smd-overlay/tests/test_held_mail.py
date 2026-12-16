@@ -340,13 +340,46 @@ def test_a_ledger_that_cannot_be_read_stops_neither_the_mail_nor_the_alarm(
 
 def test_a_mark_made_from_a_root_shell_belongs_to_the_folders_owner(seat, monkeypatch) -> None:
     owner = seat.tmp_path.stat()
-    given: list[tuple[str, int, int]] = []
+    given: list[tuple[int, int, int]] = []
     monkeypatch.setattr(msgraph_replay.os, "geteuid", lambda: 0)
-    monkeypatch.setattr(msgraph_replay.os, "chown", lambda p, u, g: given.append((p, u, g)))
+    monkeypatch.setattr(
+        msgraph_replay.os,
+        "fchown",
+        lambda fd, u, g: given.append((msgraph_replay.os.fstat(fd).st_ino, u, g)),
+    )
     assert msgraph_replay.mark_handled("m1", state_path=str(seat.state_path)) == 0
     folder = seat.tmp_path / "dead-letter"
     mark = folder / f"{msgraph_held.file_id('m1')}.json.handled"
-    assert given == [(str(p), owner.st_uid, owner.st_gid) for p in (folder, mark)]
+    assert given == [(p.stat().st_ino, owner.st_uid, owner.st_gid) for p in (folder, mark)]
+
+
+@pytest.mark.parametrize("what", ["folder", "mark"])
+def test_a_link_planted_where_the_mark_goes_is_refused(seat, monkeypatch, what) -> None:
+    """The seat's agent can write in this folder, and the tool may run as root."""
+    given: list[int] = []
+    monkeypatch.setattr(msgraph_replay.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(msgraph_replay.os, "fchown", lambda fd, _u, _g: given.append(fd))
+    elsewhere = seat.tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    folder = seat.tmp_path / "dead-letter"
+    if what == "folder":
+        folder.symlink_to(elsewhere)
+    else:
+        folder.mkdir()
+        (elsewhere / "secret").write_text("x")
+        (folder / f"{msgraph_held.file_id('m1')}.json.handled").symlink_to(elsewhere / "secret")
+    assert msgraph_replay.mark_handled("m1", state_path=str(seat.state_path)) == 1
+    assert given == []
+    assert what == "mark" or list(elsewhere.iterdir()) == []
+
+
+def test_mail_marked_handled_before_this_version_starts_raises_no_alarm(seat) -> None:
+    """The older image was holding it, and somebody has answered it by hand."""
+    poller = seat.poller(_Client(_mail("m1", NOW - timedelta(hours=3))))
+    poller._state._failures["m1"] = 4
+    assert msgraph_replay.mark_handled("m1", state_path=str(seat.state_path)) == 0
+    assert poller.poll_once() == 0
+    assert seat.forward.posts == [] and seat.seen() == ["m1"] and seat.cards() == []
 
 
 @pytest.mark.parametrize("named_by", ["graph id", "alert id"])

@@ -17,6 +17,7 @@ import pytest
 from shared import rules_by_hand, smd_owed, turn_says
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from tests.conftest import load_plugin
+from tests.email_turn import email_arrived, open_email
 
 SENDER = "pat@example-firm.test"
 SESSION = "sess-rbh"
@@ -86,11 +87,9 @@ def seat(monkeypatch, tmp_path):
         mod._READBACK_OWED.clear()
         SESSION_INBOUND_ORIGIN._origins.clear()
         SESSION_TAINT._tainted.clear()
-        SESSION_INBOUND_ORIGIN.record(
-            "", InboundOrigin(sender_address=SENDER, message_id=MSG, inbox_id="op@x")
-        )
+        email_arrived(InboundOrigin(sender_address=SENDER, message_id=MSG, inbox_id="op@x"))
         SESSION_INBOUND_ORIGIN.note_turn_prompt(SESSION, MSG)
-        SESSION_INBOUND_ORIGIN.bind(SESSION, MSG)
+        open_email(SESSION, MSG)
         return mod, state
 
     yield make

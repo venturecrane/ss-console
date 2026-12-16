@@ -26,11 +26,8 @@ kwarg present, zero injections, because a channel never matches a roster).
 The verified person is the Svix-verified inbound sender the webhook router
 records in :data:`shared.inbound.SESSION_INBOUND_ORIGIN` — the reply
 channel's recipient-lock anchor. :func:`_resolve_attributed_sender` prefers
-that recorded origin, using the claim-once unbound handoff on the live email
-path (dispatch carries no session id), and RE-KEYS the claimed origin under
-the turn's session id so downstream resolvers (peer-memory) find it via
-``get()`` instead of starving — which is why this plugin registers BEFORE
-hermes-smd-peer-memory in the root ``plugin.yaml``. With the person
+that recorded origin, found by the delivery Hermes runs the turn for
+(``shared.inbound.origin_of_turn``). With the person
 resolved, the sender is checked against the LIVE authored config
 (:class:`shared.customer_config.CustomerConfig`, read fresh from the volume
 per ADR 0044) and a per-turn authority statement is injected naming what the
@@ -472,7 +469,7 @@ def _help_sender(session_id: Any) -> str | None:
     use): the session's origin must be the email this turn's own trusted prompt
     prefix named, in a session handed exactly one email. Never the session's
     first-inbound origin (:meth:`SessionInboundOrigin.get`), which answers for
-    whoever opened the session, and never a claim-once guess. ``None`` offers
+    whoever opened the session, and never a guess. ``None`` offers
     nothing, which is the safe reading of "I cannot say who is asking".
     """
     sid = session_id if isinstance(session_id, str) else ""
@@ -722,7 +719,7 @@ def _help_pointer_block(session_id: str, user_message: object, cfg: Any) -> str 
         # This turn's provenance mark and binding are normally made by
         # hermes-smd-inbound's own pre_llm_call, which may run after this one.
         # Idempotent: the same id is noted and a session's first binding wins.
-        inbound.bind_origin_from_prompt(session_id, user_message)
+        inbound.bind_turn(session_id, user_message)
         origin = _help_origin(session_id)
         if origin is None:
             return None
@@ -762,7 +759,7 @@ def _load_config() -> Any | None:
         return None
 
 
-def _resolve_attributed_sender(session_id: str, sender_id: str) -> str:
+def _resolve_attributed_sender(session_id: str, sender_id: str, user_message: Any) -> str:
     """The verified person behind this turn — never a channel identity.
 
     Mirrors peer-memory's ``_resolve_peer`` (the ss#1941 finding): on
@@ -770,23 +767,13 @@ def _resolve_attributed_sender(session_id: str, sender_id: str) -> str:
     so the Svix-verified sender recorded by the webhook router is the real
     attribution. Preference order:
 
-    1. ``SESSION_INBOUND_ORIGIN.get(session_id)`` — already session-keyed.
-    2. The claim-once unbound handoff, ONLY for channel-shaped sender ids
-       (a real per-user id, e.g. Telegram's, must never be overridden by a
-       coincidentally pending email origin). The claim declines under
-       ambiguity rather than guessing. A claimed origin is immediately
-       RE-KEYED under this turn's session id, so later resolvers in the
-       same ``pre_llm_call`` pass (peer-memory) find it via ``get()`` —
-       the claim-once handoff becomes cooperative instead of first-wins.
-    3. Fall back to ``sender_id`` unchanged; a channel identity then simply
+    1. The sender of the email that opened this session, looked up by the
+       delivery Hermes ran the turn for (``shared.inbound.origin_of_turn``).
+    2. Fall back to ``sender_id`` unchanged; a channel identity then simply
        fails the roster match and no authority is injected (fail-safe).
     """
     try:
-        origin = SESSION_INBOUND_ORIGIN.get(session_id) if session_id else None
-        if origin is None and sender_id.startswith("webhook:"):
-            origin = SESSION_INBOUND_ORIGIN.claim_unbound()
-            if origin is not None and session_id:
-                SESSION_INBOUND_ORIGIN.record(session_id, origin)
+        origin = inbound.origin_of_turn(session_id, user_message)
     except Exception:  # noqa: BLE001 — resolution must never break the hook
         origin = None
     if origin is not None and origin.sender_address:
@@ -813,7 +800,9 @@ def on_pre_llm_call(**kwargs: Any) -> dict[str, str] | None:
             return None
         session_id = kwargs.get("session_id")
         session_id = session_id if isinstance(session_id, str) else ""
-        sender = _resolve_attributed_sender(session_id, sender_id.strip())
+        sender = _resolve_attributed_sender(
+            session_id, sender_id.strip(), kwargs.get("user_message")
+        )
         if not cfg.sender_on_roster(sender):
             # Fence + taint (hermes-smd-inbound) govern non-rostered inbound;
             # this plugin never speaks about senders the roster does not trust.

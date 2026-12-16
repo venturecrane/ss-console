@@ -264,7 +264,7 @@ def test_a_forged_admin_from_is_delivered_as_an_unknown_external_sender(
 
     assert verdict is None or verdict.get("action") != "skip", "the mail is never dropped"
     assert inbound.SESSION_INBOUND_ORIGIN.get("sess-forged") is None, "no authority anchor"
-    assert inbound.SESSION_INBOUND_ORIGIN.claim_unbound() is None
+    assert not inbound.SESSION_INBOUND_ORIGIN._by_delivery
     assert inbound.PENDING.size() == 1, "fenced and tainted like any stranger"
     meta = _envelope_of_last_dispatch(fake)
     assert meta["trust_class"] == inbound.TRUST_CLASS_UNKNOWN_EXTERNAL

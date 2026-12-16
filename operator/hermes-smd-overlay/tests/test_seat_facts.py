@@ -40,6 +40,7 @@ from pathlib import Path
 import pytest
 
 from tests.conftest import load_plugin
+from tests.email_turn import email_arrived, open_email
 
 # --------------------------------------------------------------------------- #
 # Fixtures: a faithful-enough config + spec manifest, injectable per test.
@@ -1351,11 +1352,9 @@ def _email_turn(session: str, sender: str, message_id: str) -> None:
     through the real registry (the path hermes-smd-inbound drives)."""
     from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
-    SESSION_INBOUND_ORIGIN.record(
-        "", InboundOrigin(sender_address=sender, message_id=message_id, inbox_id="op@x")
-    )
+    email_arrived(InboundOrigin(sender_address=sender, message_id=message_id, inbox_id="op@x"))
     SESSION_INBOUND_ORIGIN.note_turn_prompt(session, message_id)
-    SESSION_INBOUND_ORIGIN.bind(session, message_id)
+    open_email(session, message_id)
 
 
 def test_handler_resolves_the_sender_from_this_turn_never_the_args(monkeypatch):
@@ -1389,11 +1388,9 @@ def test_handler_never_answers_for_the_sessions_opener(monkeypatch, opener, curr
     plugin._seat_facts_handler({"depth": "help"}, session_id="s-2")
     assert seen["sender"] == opener
 
-    SESSION_INBOUND_ORIGIN.record(
-        "", InboundOrigin(sender_address=current, message_id="graph-in-b", inbox_id="op@x")
-    )
+    email_arrived(InboundOrigin(sender_address=current, message_id="graph-in-b", inbox_id="op@x"))
     SESSION_INBOUND_ORIGIN.note_turn_prompt("s-2", "graph-in-b")
-    SESSION_INBOUND_ORIGIN.bind("s-2", "graph-in-b")
+    open_email("s-2", "graph-in-b")
     # The sticky resolver would still answer for the opener: that is the hazard.
     assert SESSION_INBOUND_ORIGIN.get("s-2").sender_address == opener
     plugin._seat_facts_handler({"depth": "help"}, session_id="s-2")

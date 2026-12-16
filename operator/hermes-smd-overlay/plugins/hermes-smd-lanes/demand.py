@@ -56,9 +56,8 @@ def _turn_session(session_id: Any = None) -> str:
 def _origin(session_id: Any = None) -> inbound.InboundOrigin | None:
     """The verified email that opened THIS turn, or None (never a guess).
 
-    ``bound_this_turn``: the origin the inbound plugin bound from this turn's
-    own trusted prompt prefix, in a session that has been handed exactly one
-    email. Never a claim-once origin a webhook wake picked up, never a sticky
+    ``bound_this_turn``: the origin the inbound plugin bound for this turn's own
+    delivery, in a session that has been handed exactly one email. Never a sticky
     origin from an earlier email, never a scheduled turn.
     """
     sid = _turn_session(session_id)

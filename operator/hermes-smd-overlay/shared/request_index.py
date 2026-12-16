@@ -109,6 +109,10 @@ _ADDED_COLUMNS = (
     ("request_opening", "TEXT"),
     ("request_text", "TEXT"),
     ("reply_text", "TEXT"),
+    # 2026-12-16: the delivery a colleague's email came in on and whom the router
+    # verified as its sender, for a turn resumed after a restart (its recovered.py).
+    ("delivery", "TEXT"),
+    ("delivery_sender", "TEXT"),
     # 2026-12-16: when the request's turn was found killed (shared.lost_turns).
     ("turn_lost_at", "REAL"),
     # ... and when its turn last ended (hermes-smd-reply turn_over).
@@ -142,6 +146,7 @@ _TEXT_COLUMNS = (
     "request_opening",
     "request_text",
     "reply_text",
+    "delivery_sender",
 )
 
 
@@ -310,6 +315,8 @@ def record_inbound(
     received_at: float | None = None,
     thread_ref: object = "",
     body: object = "",
+    delivery: str | None = None,
+    delivery_sender: str | None = None,
     path: str | None = None,
 ) -> bool:
     """Index one person's request at intake. First write wins (a redelivered
@@ -334,8 +341,8 @@ def record_inbound(
             _custody(conn, now)
             cur = conn.execute(
                 "INSERT OR IGNORE INTO requests (vendor_message_id, internet_message_id, "
-                "received_at, sender, subject, thread_ref, request_opening, request_text)"
-                " VALUES (?,?,?,?,?,?,?,?)",
+                "received_at, sender, subject, thread_ref, request_opening, request_text, "
+                "delivery, delivery_sender) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (
                     vendor_message_id[:512],
                     (internet_message_id[:512] if isinstance(internet_message_id, str) else "")
@@ -346,12 +353,30 @@ def record_inbound(
                     _clean(thread_ref, 512),
                     reply_opening(body),
                     message_text(body),
+                    delivery,
+                    delivery_sender,
                 ),
             )
         return cur.rowcount == 1
     except Exception:  # noqa: BLE001
         logger.error("request_index: record_inbound failed", exc_info=True)
         return False
+    finally:
+        conn.close()
+
+
+def read_delivery(delivery: str, *, path: str | None = None) -> str | None:
+    """What :func:`record_inbound` kept as ``delivery_sender`` for this delivery, or
+    None. Raises what the file raises: the caller reads no answer as a stranger."""
+    target = path or db_path()
+    if not delivery or not os.path.exists(target):
+        return None
+    conn = sqlite3.connect(f"file:{target}?mode=ro", uri=True, timeout=5.0)
+    try:
+        row = conn.execute(
+            "SELECT delivery_sender FROM requests WHERE delivery=?", (delivery,)
+        ).fetchone()
+        return row[0] if row else None
     finally:
         conn.close()
 
@@ -667,6 +692,7 @@ __all__ = [
     "db_path",
     "mark_turn_ended",
     "mark_turns_lost",
+    "read_delivery",
     "message_text",
     "read_replies",
     "read_reply_openings",
