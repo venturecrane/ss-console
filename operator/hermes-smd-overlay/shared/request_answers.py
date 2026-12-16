@@ -48,4 +48,35 @@ def broker_answered(conn: sqlite3.Connection, horizon: str) -> set[str]:
     return {r[0] for r in rows if isinstance(r[0], str) and r[0]}
 
 
-__all__ = ["broker_answered", "by_request"]
+def thread_matters(
+    conn: sqlite3.Connection, requests: list[dict], wanted: set[str]
+) -> dict[str, str]:
+    """Per ``wanted`` request (its vendor id), the one matter the Operator's sent
+    replies in the same email thread named (their ``matter_ref``, the connector
+    id the reply's own turn settled). A thread whose replies name two matters,
+    or none, gives no matter: it is left empty, never guessed. The thread is the
+    request index's ``thread_ref``; a request with none has no thread to read."""
+    thread_of = {
+        str(r["vendor_message_id"]): str(r.get("thread_ref") or "")
+        for r in requests
+        if r.get("vendor_message_id")
+    }
+    found: dict[str, str] = {}
+    for vid in sorted(wanted):
+        thread = thread_of.get(vid, "")
+        siblings = sorted(v for v, t in thread_of.items() if thread and t == thread)
+        if not siblings:
+            continue
+        marks = ",".join("?" * len(siblings))
+        rows = conn.execute(
+            "SELECT DISTINCT matter_ref FROM audit_log WHERE action_type = 'REPLY_SENT'"
+            f" AND json_extract(metadata,'$.in_reply_to') IN ({marks})"
+            " AND matter_ref IS NOT NULL AND matter_ref != ''",
+            siblings,
+        ).fetchall()
+        if len(rows) == 1:
+            found[vid] = str(rows[0][0])
+    return found
+
+
+__all__ = ["broker_answered", "by_request", "thread_matters"]
