@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import pytest
 
 from workrunner_adapters import row_files, row_tools, seat_scripts
 
@@ -700,30 +699,29 @@ def _pdf(aid: str, name: str, **over: Any) -> dict[str, Any]:
     return {"attachment_id": aid, "name": name, "content_type": "application/pdf", "size": 10, "inline": False, **over}
 
 
-def test_a_signature_logo_is_not_fetched_and_an_inline_pdf_is(tmp_path: Path, capsys) -> None:
-    """FALSIFIER: fetch every inline attachment and each email's logo lands among the firm's files; fetch none and
-    a PDF sent from a phone is missed."""
+def test_every_inline_attachment_is_fetched_and_a_picture_is_marked_for_the_lead(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: leave inline pictures out and a served page photographed on a phone is dropped; fetch them with no
+    mark and a signature's logo reads as a paper the firm sent."""
     home = _home(tmp_path)
     files = {"g-req": [_pdf("logo", "image001.png", content_type="image/PNG", inline=True, size=4312),
-                       _pdf("badge", "image002.gif", content_type="image/gif", inline=True, size=102_399),
+                       _pdf("page", "IMG_0001.jpeg", content_type="image/jpeg", inline=True, size=None),
                        _pdf("photo", "Invented scene.jpg", content_type="image/jpeg"),
                        _pdf("phone", "Invented phone scan.pdf", inline=True)]}  # fmt: skip
     seat = FilesSeat(files, messages=[], sent=[])
-    row_tools.run("thread", seat, home, ROW, [])
-    assert [a["attachment_id"] for op, a in seat.calls if op == "answer_file"] == ["photo", "phone"]
-    out = capsys.readouterr().out.splitlines()
-    assert [x for x in out if "NOT FETCHED" in x] == [
-        "SMALL INLINE IMAGES NOT FETCHED g-req image001.png 4312 bytes, image002.gif 102399 bytes"
+    marked = ["FILE g-req-image001.png 4312 bytes inline picture", "FILE g-req-IMG_0001.jpeg - bytes inline picture"]
+    for _run in range(2):  # a rerun fetches nothing again and says the same
+        row_tools.run("thread", seat, home, ROW, [])
+        assert [x for x in capsys.readouterr().out.splitlines() if x.startswith("FILE")] == marked
+    asked = [a["attachment_id"] for op, a in seat.calls if op == "answer_file"]
+    assert asked == ["logo", "page", "photo", "phone"]
+
+
+def test_an_inline_picture_not_fetched_is_said_to_be_missing_only(tmp_path: Path) -> None:
+    photo = _pdf("p1", "IMG_0002.jpeg", content_type="image/jpeg", inline=True, size=2_400_000)
+    seat = FilesSeat({}, refuse=("p1",))
+    assert row_files.fetch_files(seat, tmp_path, [{"graph_message_id": "g-req", "attachments": [photo]}]) == [
+        "FILE NOT FETCHED IMG_0002.jpeg 2400000 bytes file_too_large"
     ]
-
-
-@pytest.mark.parametrize("size", [{"size": 2_400_000}, {"size": 102_400}, {"size": 0}, {"size": None}, {}])
-def test_an_inline_photo_of_a_page_or_one_of_unknown_size_is_fetched(tmp_path: Path, size: dict[str, Any]) -> None:
-    """FALSIFIER: leave out every inline image and a served page photographed on a phone is dropped."""
-    photo = {"attachment_id": "p1", "name": "IMG_0001.jpeg", "content_type": "image/jpeg", "inline": True, **size}
-    seat = FilesSeat({})
-    assert row_files.fetch_files(seat, tmp_path, [{"graph_message_id": "g-req", "attachments": [photo]}]) == []
-    assert [p.name for p in tmp_path.iterdir()] == ["g-req-IMG_0001.jpeg"]
 
 
 def test_a_forwarded_email_and_a_cloud_link_are_each_named_to_the_lead(tmp_path: Path) -> None:

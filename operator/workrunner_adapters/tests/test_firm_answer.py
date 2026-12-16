@@ -295,9 +295,10 @@ def test_a_reply_never_listed_stops_waiting_at_the_questions_own_deadline(tmp_pa
     assert "question_unanswered" in ended and "answer_thread" not in later.ops
 
 
-def test_a_question_answered_in_words_does_not_wait_on_an_unread_list(tmp_path: Path) -> None:
+def test_a_reply_in_words_with_an_unread_list_waits_too_and_is_taken_once_listed(tmp_path: Path) -> None:
     _asked(tmp_path, "which")
-    assert _run(tmp_path, AnsweringSeat([_unread("The requests for admission.")]), "which") == "delivered"
+    assert _run(tmp_path, AnsweringSeat([_unread("The requests for admission.")]), "which") == "awaiting_firm:which_set"
+    assert _run(tmp_path, AnsweringSeat([_reply("The requests for admission.")]), "which") == "delivered"
 
 
 def test_an_inline_picture_is_never_the_papers_asked_for() -> None:
