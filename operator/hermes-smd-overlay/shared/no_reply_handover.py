@@ -14,6 +14,7 @@ Never raises.
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections.abc import Callable
 from typing import Any
 
@@ -26,6 +27,7 @@ def offer(
     store: Any,
     now_s: float,
     monotonic_fn: Callable[[], float],
+    audit_db_path: str | None = None,
 ) -> list[dict]:
     """``cards`` less each ``no_reply`` card whose request is now the firm's workspace's.
 
@@ -38,23 +40,29 @@ def offer(
     to SMD as before, unless the card is ``held``: one of its replies was held,
     so SMD already has the shortfall alert, and the card is dropped unmarked so
     the next tick offers the request again. Offers stop at half the tick's
-    budget (a slow broker): the cards left go to SMD as alarms, held ones aside."""
+    budget (a slow broker): the cards left go to SMD as alarms, held ones aside.
+    Each hand-over carries the one matter the thread's earlier replies named
+    (``audit_db_path``'s ledger, :func:`_thread_matters`), else no matter."""
     from shared import request_cards as rc  # imports this module: read at call time
     from shared import smd_owed
 
     started = monotonic_fn()
-    ref_of = {
-        rc.card_key(str(r["vendor_message_id"]), "no_reply"): str(
-            r.get("internet_message_id") or ""
-        )
-        for r in requests
+    vid_of = {rc.card_key(str(r["vendor_message_id"]), "no_reply"): r for r in requests}
+    ref_of = {k: str(r.get("internet_message_id") or "") for k, r in vid_of.items()}
+    due = {
+        str(vid_of[c["card_key"]]["vendor_message_id"])
+        for c in cards
+        if c["kind"] == "no_reply" and c["card_key"] in vid_of
     }
+    matters = _thread_matters(audit_db_path, requests, due)
     out = []
     for card in cards:
         in_time = monotonic_fn() - started < rc.TICK_BUDGET_SECONDS / 2
         ref = ref_of.get(card["card_key"], "") if card["kind"] == "no_reply" and in_time else ""
         try:
-            handed = bool(ref) and smd_owed.hand_over_no_reply(ref) is True
+            vid = str(vid_of[card["card_key"]]["vendor_message_id"]) if ref else ""
+            matter = {"matter": matters[vid]} if vid in matters else {}
+            handed = bool(ref) and smd_owed.hand_over_no_reply(ref, **matter) is True
         except Exception:  # noqa: BLE001 - a failed hand-over sends SMD the alarm instead
             logger.warning("request_cards: the no-reply hand-over failed", exc_info=True)
             handed = False
@@ -65,6 +73,26 @@ def offer(
         # A held card not handed over is dropped and left unmarked: SMD already
         # has the shortfall alert, and the next tick offers it again.
     return out
+
+
+def _thread_matters(path: str | None, requests: list[dict], due: set[str]) -> dict[str, str]:
+    """``request_answers.thread_matters`` read from the audit ledger at ``path``; {} when
+    there is none to read or the read fails (the row then opens with no matter, as before)."""
+    if not path or not due:
+        return {}
+    from shared import request_answers
+
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+        try:
+            return request_answers.thread_matters(conn, requests, due)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 - no matter is the row as it opened before, never a crash
+        logger.warning(
+            "request_cards: the no-reply thread's matter could not be read", exc_info=True
+        )
+        return {}
 
 
 __all__ = ["offer"]

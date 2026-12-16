@@ -65,7 +65,16 @@ def record(kind: str, request_ref: Any, detail: str = "", send: Any = None) -> b
     return told
 
 
-def owe_reply(action_type: str, metadata: Any, send: Any = None) -> bool:
+def _matter(matter: Any) -> dict[str, Any]:
+    """The payload's ``matter`` for a hand-over row: the one matter the Operator's own turn
+    settled (``matter_gate.matter_ref_for``, a connector id), or nothing. Never a guess:
+    anything but a non-empty id string is no matter. The number is the broker's to leave
+    empty: the seat holds the id, and the workspace reads the matter by it."""
+    found = matter.strip() if isinstance(matter, str) else ""
+    return {"matter": {"id": found, "number": ""}} if found else {}
+
+
+def owe_reply(action_type: str, metadata: Any, send: Any = None, matter: Any = None) -> bool:
     """A sent reply (``action_type`` ``REPLY_SENT``; any other row owes nothing) that told a firm person the Operator could not do what they
     asked, or "Let me look into that. I'll reply in this thread."
     (``reply_could_not``'s ``could_not`` stamp on the REPLY_SENT row): SMD owes
@@ -73,7 +82,8 @@ def owe_reply(action_type: str, metadata: Any, send: Any = None) -> bool:
     email (2026-11-25: such a reply wrote no owed item, reached team@ only as a
     request card, and sat 19 hours). The hourly triage lists it, and reminds the
     Captain at two hours, until SMD closes it. True only when the broker said it
-    is recorded; False for a reply that owes nothing. Never raises."""
+    is recorded; False for a reply that owes nothing. ``matter``: the one matter
+    the turn settled, carried onto the hand-over row (None when unclear). Never raises."""
     if action_type != "REPLY_SENT" or not isinstance(metadata, dict):
         return False
     code, ref = metadata.get("could_not"), str(metadata.get("in_reply_to") or "").strip()
@@ -91,6 +101,7 @@ def owe_reply(action_type: str, metadata: Any, send: Any = None) -> bool:
                 "request_ref": ref,
                 "code": code,
                 "detail": f"reply stamped {code}",
+                **_matter(matter),
             }
         )
     except Exception:  # noqa: BLE001 - the reply is already out; a failed record is logged, never raised
@@ -104,17 +115,20 @@ def owe_reply(action_type: str, metadata: Any, send: Any = None) -> bool:
     return told
 
 
-def hand_over_no_reply(request_ref: Any, send: Any = None) -> bool:
+def hand_over_no_reply(request_ref: Any, send: Any = None, matter: Any = None) -> bool:
     """Ask the broker to hand a request nothing answered to the firm's workspace
     (``workspace_broker/handover.py``, reason ``no_reply``). True only when the
     broker says its hand-over row is open; anything else (no broker, the reason
     off on this seat, a refusal, a raise) is False, and the caller sends SMD the
-    no-reply alarm as before. Never raises."""
+    no-reply alarm as before. ``matter``: the one matter the thread's own replies
+    named (``request_answers.thread_matters``), or None. Never raises."""
     ref = str(request_ref or "").strip()
     if not ref:
         return False
     try:
-        answer = (send or _request)({"action": VERB, "kind": KIND_NO_REPLY, "request_ref": ref})
+        answer = (send or _request)(
+            {"action": VERB, "kind": KIND_NO_REPLY, "request_ref": ref, **_matter(matter)}
+        )
     except Exception:  # noqa: BLE001 - not handed over means SMD's alarm goes out, never a crash
         logger.warning(
             "smd_owed: the no-reply request %s was not handed over", ref[-16:], exc_info=True
