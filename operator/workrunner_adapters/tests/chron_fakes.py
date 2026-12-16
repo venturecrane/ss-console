@@ -257,7 +257,9 @@ class ChronSeat:
         Path(dest).write_text("The firm has recorded no rules for this kind of document.\n")
         return {"ok": True, "rules": 0}
 
-    def op_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:
+    def op_file(
+        self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str, begun: str = ""
+    ) -> dict[str, Any]:
         data = Path(path).read_bytes()
         sha = hashlib.sha256(data).hexdigest()
         self.filed[name] = data
