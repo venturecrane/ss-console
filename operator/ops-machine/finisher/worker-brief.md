@@ -13,8 +13,8 @@ Work in `~/work/<slug>/handover-<row>/` (the slug is in /etc/smd-ops-workspace).
   (`row_tools library <row> [<kind>]`: the kind's forms, the signer's examples and `rules.txt`; on `no_kind`,
   `~/workrunner/<row>/inputs/rules.txt`). Start from the business's own example, in its format and voice.
 - The case or file: `row_tools list <row>`, `fetch <row> <file id>...` and `read <row> <file id> <pages>`, and
-  `save` your own reading of a page `read` leaves. Open page pictures at most 20 at a time and write down what
-  each page says (whose it is, the date, what matters) before the next 20: older pictures drop out of your view,
+  `save` your own reading of a page `read` leaves. Open page pictures at most 20 at a time and write what each
+  page says (whose it is, the date, what matters) to a notes file before the next 20: older pictures drop out of your view,
   and a page you did not write down has to be opened again. Give any helper you start this same rule. A document whose facts come from the whole record (a chronology,
   a demand, a treatment summary, damages) is drafted only once every page that bears on it has been read.
 - A revision starts from the version live on the file now: the person may have edited or renamed our copy.
