@@ -32,7 +32,7 @@ from typing import Any
 
 from packs.law_ca.chronology import person, whose
 from workrunner_adapters import exhibit_check as xc
-from workrunner_adapters.row_tools import CASE_FILES, write_whole
+from workrunner_adapters.row_tools import CASE_FILES, filed_reading, write_whole
 
 KINDS = {
     xc.RECORDS: ("MEDICAL RECORDS", "medical_records"),
@@ -160,7 +160,7 @@ def exhibit(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
         built = X.build(out / "data", out)
     except Exception as exc:  # noqa: BLE001 - a build that fails is a plain line for the lead, never a crash
         return f"build_failed {type(exc).__name__}"
-    return _built(home, out, kind, built, rows)
+    return _built(home, out, kind, built, rows, words)
 
 
 def _of_record_pages(rows: list[dict[str, Any]], words: dict[tuple[str, int], str], por: dict[str, Any]) -> None:
@@ -223,7 +223,8 @@ def _emptied(rows: list[dict[str, Any]]) -> str | None:
     return f"nothing_kept {','.join(gone)}: every page left out; take it off the exhibit" if gone else None
 
 
-def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:
+def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: list[dict[str, Any]],
+           words: dict[tuple[str, int], str]) -> str:  # fmt: skip
     from jobs.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the jobs runner
 
     if not built:
@@ -231,6 +232,12 @@ def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: 
     if (hold := X.check(out / "data", built)) is not None:
         return hold.partition(":")[0]
     held = {str(d["id"]) for d in built[0]["documents"]}
+    pdf, n = Path(built[0]["path"]), 1  # page 1 is the cover
+    for d in built[0]["documents"]:  # each kept page's reading under the built PDF's own page: a read scan is read
+        for src in d["pages"]:
+            n += 1
+            if (text := words.get((str(d["id"]), int(src)), "")).strip():
+                filed_reading(home, pdf.name, n, text)
     gone = {str(r["id"]) for r in rows} - held
     if kind == xc.BILLS:
         listing = xc.load(home / CASE_FILES / xc.LISTING)

@@ -339,10 +339,15 @@ def _save_filed(home: Path, pdf: Path, page: str, reading: Path) -> str:
         text = reading.read_text(encoding="utf-8").strip()
     except OSError:
         return "reading_unread"
-    out = home / "pages" / f"filed-{hashlib.sha256(pdf.name.encode()).hexdigest()[:12]}" / f"{int(page)}.txt"
-    write_whole(out, f"=== {pdf.name} | page {int(page)} ===\n{text or '(blank page)'}\n")
-    print(out)
+    print(filed_reading(home, pdf.name, int(page), text))
     return "saved 1"
+
+
+def filed_reading(home: Path, name: str, page: int, text: str) -> Path:
+    """A page's reading under a filed PDF's name and page, where result_check reads a page with no text layer."""
+    out = home / "pages" / f"filed-{hashlib.sha256(name.encode()).hexdigest()[:12]}" / f"{page}.txt"
+    write_whole(out, f"=== {name} | page {page} ===\n{text or '(blank page)'}\n")
+    return out
 
 
 def _ending(ops_home: Path, rid: str) -> str:

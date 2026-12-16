@@ -159,6 +159,23 @@ def _scan_pdf(path: Path, pages: list[str | None]) -> Path:
     return path
 
 
+def test_an_exhibit_built_from_read_scans_carries_their_readings(home, capsys) -> None:
+    """The tool saves each kept page's reading under the built PDF's page, so the check reads the scans: no
+    page_not_read, and a labelled scan of someone not the client still refuses. FALSIFIER (9674126d2): every scanned
+    page of a built exhibit was page_not_read."""
+    files = home / row_tools.CASE_FILES / "files"
+    for fid, text in (("f-s3", MINE[0]), ("f-s4", note("Rowan Quillfeather", "02/09/1950", 1))):
+        _scan_pdf(files / f"{fid} Scan.pdf", [None])
+        (home / "pages" / fid).mkdir(parents=True)
+        (home / "pages" / fid / "1.txt").write_text(f"=== Scan.pdf | page 1 | read by the lead ===\n{text}")
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-s3"]) == "2 pages"
+    assert _refused(_check(home, _built(home, "A"), "Exhibit A.pdf")) == []
+    args = ["records", "F", "f-s4", "--patient-of-record", "Rowan Quillfeather|the decedent, whose estate sues"]
+    assert row_tools.run("exhibit", Seat(), home, ROW, args) == "2 pages", capsys.readouterr().out
+    got = _check(home, _built(home, "F"), "Exhibit F.pdf")
+    assert [(f["code"], f["page"]) for f in got["findings"] if "page" in f] == [("other_persons_page", 2)]
+
+
 def test_scans_are_filed_and_a_labelled_text_page_of_another_person_is_refused(home, tmp_path) -> None:
     (home / row_tools.CASE_FILES / xc.CLIENTS).write_text(json.dumps([CLIENT]))
     assert _refused(_check(home, _scan_pdf(tmp_path / "hand" / "Exhibit C.pdf", [None, None]), "Exhibit C.pdf")) == [
