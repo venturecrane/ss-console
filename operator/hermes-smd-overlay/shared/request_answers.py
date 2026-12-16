@@ -10,6 +10,37 @@ from __future__ import annotations
 import sqlite3
 
 
+def reply_rows(conn: sqlite3.Connection, horizon: str) -> list[dict]:
+    rows = conn.execute(
+        "SELECT ts, action_type, matter_ref,"
+        " json_extract(metadata,'$.in_reply_to') AS in_reply_to,"
+        " json_extract(metadata,'$.message_id') AS message_id,"
+        " json_extract(metadata,'$.session_id') AS session_id,"
+        " json_extract(metadata,'$.held_for_release') AS held_for_release,"
+        " json_extract(metadata,'$.sent_message_id') AS sent_message_id,"
+        " json_extract(metadata,'$.recipient') AS recipient,"
+        " json_extract(metadata,'$.could_not') AS could_not"
+        " FROM audit_log"
+        " WHERE action_type IN ('REPLY_SENT', 'REPLY_HELD', 'REPLY_FAILED')"
+        " AND substr(ts,1,19) >= ?"
+        " ORDER BY ts, id",
+        (horizon,),
+    ).fetchall()
+    keys = (
+        "ts",
+        "action_type",
+        "matter_ref",
+        "in_reply_to",
+        "message_id",
+        "session_id",
+        "hfr",
+        "sent_message_id",
+        "recipient",
+        "could_not",
+    )
+    return [dict(zip(keys, row, strict=True)) for row in rows]
+
+
 def by_request(replies: list[dict]) -> tuple[dict[str, list[dict]], set[str]]:
     """The sent replies per request answered (``in_reply_to``), and the requests
     with a reply held or failed."""
@@ -31,16 +62,16 @@ def by_request(replies: list[dict]) -> tuple[dict[str, list[dict]], set[str]]:
 
 
 def broker_answered(conn: sqlite3.Connection, horizon: str) -> set[str]:
-    """The requests a reply the BROKER sent answered: its bound reply
-    (``workspace_broker/reply_binding.py``: a job's reply, an SMD note sent by
-    hand) writes ``CONFIRM_SEND_DISPATCHED`` naming the email it answered
-    (``in_reply_to``) and no ``REPLY_SENT``. Such a request was answered, so it
-    is never carded or handed over as one nothing answered (2026-12-15: a hand
-    answer read as no reply)."""
+    """The requests a reply the BROKER put on the wire answered, whoever wrote it.
+    It writes ``CONFIRM_SEND_DISPATCHED`` naming the email answered
+    (``in_reply_to``) for its own bound reply (``workspace_broker/reply_binding.py``:
+    a job's reply, an SMD note sent by hand; a hand answer read as no reply on
+    2026-12-15) and for the Operator's (``msgraph_reply``), whose ``REPLY_SENT``
+    the seat writes a moment later, and never if it dies in between."""
     rows = conn.execute(
         "SELECT json_extract(metadata,'$.in_reply_to') FROM audit_log"
         " WHERE action_type = 'CONFIRM_SEND_DISPATCHED'"
-        " AND json_extract(metadata,'$.verb') = 'msgraph_reply_bound'"
+        " AND json_extract(metadata,'$.verb') IN ('msgraph_reply_bound', 'msgraph_reply')"
         " AND json_extract(metadata,'$.outcome') = 'sent'"
         " AND substr(ts,1,19) >= ?",
         (horizon,),
@@ -79,4 +110,4 @@ def thread_matters(
     return found
 
 
-__all__ = ["broker_answered", "by_request", "thread_matters"]
+__all__ = ["broker_answered", "by_request", "reply_rows", "thread_matters"]

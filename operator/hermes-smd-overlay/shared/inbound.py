@@ -986,6 +986,15 @@ SESSION_INBOUND_ORIGIN = SessionInboundOrigin()
 _PROMPT_MESSAGE_ID_RE = re.compile(r"^message_id:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 
 
+def prompt_message_id(prompt: str) -> str:
+    """The message id an email turn's prompt names, or "". Only the region ABOVE
+    the untrusted-body delimiter is read, and the last match wins; a prompt
+    without the delimiter names none."""
+    cut = prompt.find(UNTRUSTED_EMAIL_DELIMITER)
+    matches = _PROMPT_MESSAGE_ID_RE.findall(prompt[:cut]) if cut >= 0 else []
+    return matches[-1] if matches else ""
+
+
 def bind_origin_from_prompt(session_id: str, user_message: Any) -> bool:
     """Bind ``session_id`` to the verified origin its turn prompt names (#195).
 
@@ -1002,12 +1011,11 @@ def bind_origin_from_prompt(session_id: str, user_message: Any) -> bool:
     if not isinstance(user_message, str):
         SESSION_INBOUND_ORIGIN.note_turn_prompt(session_id, "")
         return False
-    cut = user_message.find(UNTRUSTED_EMAIL_DELIMITER)
-    matches = _PROMPT_MESSAGE_ID_RE.findall(user_message[:cut]) if cut >= 0 else []
-    SESSION_INBOUND_ORIGIN.note_turn_prompt(session_id, matches[-1] if matches else "")
-    if not matches:
+    message_id = prompt_message_id(user_message)
+    SESSION_INBOUND_ORIGIN.note_turn_prompt(session_id, message_id)
+    if not message_id:
         return False
-    return SESSION_INBOUND_ORIGIN.bind(session_id, matches[-1])
+    return SESSION_INBOUND_ORIGIN.bind(session_id, message_id)
 
 
 __all__ = [
@@ -1030,5 +1038,6 @@ __all__ = [
     "content_digest",
     "make_envelope",
     "new_item_id",
+    "prompt_message_id",
     "wrap_inbound",
 ]

@@ -65,7 +65,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from records_contract import file_marks, filing_check
 
@@ -216,6 +216,14 @@ class File:
 
     def doc(self, matter: str) -> filing_check.Document:
         return filing_check.Document(self.name, self.data, matter, revises=self.file_id)
+
+
+class Look(NamedTuple):
+    """A filed file for the lead to look at, and the finished example it was compared with."""
+
+    name: str
+    data: bytes
+    example: bytes | None
 
 
 def _folder_module() -> Any:
@@ -393,7 +401,7 @@ def _cited(
 
 
 def _file_checks(
-    files: list[File], row: dict[str, Any], pack: str, home: Path
+    files: list[File], row: dict[str, Any], pack: str, home: Path, examples: dict[bytes, bytes] | None = None
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[File]]:
     """The shared check on every file, and the Word checks on its ready bytes, what differs from the firm's example
     named and its tables read off the rendered pages (result_format.py): (findings, notes, the files as held)."""
@@ -411,13 +419,14 @@ def _file_checks(
             out += _word_findings(f.name, kept.data)
         held.append(kept)
     made = [(f.name, f.data, f.base) for f in held if word(f.name)]
-    out, notes = result_format.named(home, row, made, out)
+    out, notes = result_format.named(home, row, made, out, examples=examples)
     return out, notes, held
 
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
-        replay: bool = False) -> Checked:  # fmt: skip
-    """Every check on ``result``; ``check.json`` written whatever the answer."""
+        replay: bool = False, looks: list[Look] | None = None) -> Checked:  # fmt: skip
+    """Every check on ``result``; ``check.json`` written whatever the answer. ``looks``: where the lead's own check
+    asks for each file it read, to draw its pages (page_pairs.py); filing's does not."""
     prep, skipped = prepared(home), []
     findings: list[dict[str, Any]] = []
     form = result.get("form")
@@ -441,14 +450,18 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     more, noted = exhibit_check.check(home, files, result, saved, texts)
     findings, notes = findings + more, notes + noted
     findings += found + message_findings(str(result.get(MESSAGE) or ""), [f.name for f in files])
-    more, noted, files = _file_checks(files, row, pack, home)
-    marked, lines = attorney_marks.look(home, row, [(f.name, f.data) for f in files if word(f.name)])
-    findings, notes = findings + more, notes + noted + marked
+    examples: dict[bytes, bytes] = {}
+    more, noted, files = _file_checks(files, row, pack, home, examples)
+    if looks is not None:
+        looks += [Look(f.name, f.data, examples.get(f.data)) for f in files]
+    findings, notes = findings + more, notes + noted
     # A full number in a Word file is refused; in a PDF, sheet or text the lead filed as it is (a record may carry
     # one the firm keeps), it is noted for the lead to judge.
     hits = [f for f in files if _SSN.search(_plain(f, texts))]
     findings += [{"code": "ssn_in_file", "file": f.name} for f in hits if word(f.name)]
     notes += [{"code": "ssn_in_file", "file": f.name} for f in hits if not word(f.name)]
+    marked, lines = attorney_marks.look(home, row, [(f.name, f.data) for f in files if word(f.name)])
+    notes += marked
     revised = [(f.name, f.data, f.base) for f in files if word(f.name) and f.file_id and f.base is not None]
     found, noted = look_only.findings(home / CHECK_JSON, revised, file_marks.scrub)
     findings, notes = findings + found, notes + noted

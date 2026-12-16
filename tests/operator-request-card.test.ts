@@ -685,6 +685,28 @@ describe('POST /api/internal/operator-request-card', () => {
       }
     })
 
+    it('emails the alarm for mail the Operator has not taken in, exactly as the seat writes it', async () => {
+      // The seat half asserts it produces this file (test_held_mail.py). A Sentry
+      // error for the same email would reach nobody (mail-policy.ts).
+      await setKind('customer')
+      const card = JSON.parse(
+        readFileSync(
+          path.resolve(
+            __dirname,
+            '../operator/hermes-smd-overlay/tests/fixtures/held_mail_card.json'
+          ),
+          'utf8'
+        )
+      )
+      expect((await post(card)).status).toBe(200)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const sent = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body))
+      expect(sent.to).toEqual(['team@smd.services'])
+      expect(String(sent.subject)).toContain('NO REPLY')
+      expect(String(sent.text)).toContain('has not confirmed taking this email in')
+      expect(String(sent.text)).toContain('ca0df2c95aa144c1')
+    })
+
     it('still emails the NO REPLY alarm', async () => {
       await setKind('proving')
       await post(
