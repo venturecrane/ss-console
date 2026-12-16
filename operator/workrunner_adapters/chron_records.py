@@ -74,6 +74,9 @@ MANIFEST = "manifest.json"
 #: Where each laid-out file is on disk, by its file id: what the cut and the render read. Not the kind's.
 INDEX = ".index.json"
 PDF = ".pdf"
+#: The bytes a PDF starts with, after any BOM or whitespace (pypdf reads them so): what makes a file a PDF, never
+#: its name. A file the connector fetched is named as the firm listed it, often with no ".pdf" ending.
+_PDF_HEAD = b"%PDF-"
 IMAGES = (".jpg", ".jpeg", ".png")
 WORD = ".docx"
 OLD_WORD = (".doc", ".rtf")
@@ -370,6 +373,16 @@ def _link(source: Path, target: Path) -> None:
         shutil.copyfile(source, target)
 
 
+def is_pdf(path: Path) -> bool:
+    """Whether the file is a PDF, by its first bytes (``_PDF_HEAD``); False when it cannot be read."""
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(1024)
+    except OSError:
+        return False
+    return head.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(_PDF_HEAD)
+
+
 def attachment_kind(name: str, size: int) -> str:
     """What an email's attachment is to the records: ``pdf`` and ``image`` are laid out; an image under the
     old route's floor (jobs/stages/msg.py ``IMAGE_MIN``: inline logos and signature glyphs) is
@@ -565,7 +578,7 @@ def lay_out(
     lay = _Layout(out, tools)
     for path in sorted(p for p in matter.iterdir() if p.is_file() and not p.name.startswith((".", "_"))):
         file_id, name = (ids or split_id)(path.name)
-        ext = path.suffix.lower()
+        ext = PDF if is_pdf(path) else path.suffix.lower()  # a listed name with no ".pdf" ending is still a PDF
         # A chronology's own delivery is never a record: the ids the sitting named, and on every run a file named
         # like an exhibit (records_contract.exhibits), whatever folder it was filed in.
         if file_id in (own or set()) or EX.number_of(name) is not None:
