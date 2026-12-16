@@ -15,7 +15,6 @@ already done on the matter) is not tested at $0: no model runs. Every value is i
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import json
 import sqlite3
 import sys
@@ -118,12 +117,14 @@ class Seat(harness.Seat):
 
     def __init__(self, db: str, mail: dict[str, str]) -> None:
         super().__init__(db)
-        self.mail = mail
+        self.words = (
+            mail  # the harness's own ``mail`` is the thread's later firm emails (none here)
+        )
 
     def _op(self, op: str, args: dict) -> dict:
         if op == "handover_mail":
             row = handover_return.read_open(self.db, args["owed_id"])
-            words = self.mail.get(str(row["request_ref"]))
+            words = self.words.get(str(row["request_ref"]))
             if words is None:
                 return {"ok": False, "error": "not_resolved"}
             mail = {
@@ -262,7 +263,7 @@ def _claim(seat: Seat, owed_id: str, homes: Path) -> Path:
 
 
 def _result(home: Path, tmp: Path, classes: list[str]) -> dict:
-    harness._prepared(home, hashlib.sha256(harness.LIVE).hexdigest())
+    harness._prepared(home, harness.LIVE)
     files = []
     for i, klass in enumerate(classes):
         saved = tmp / "worker" / f"doc-{i}.docx"
