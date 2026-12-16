@@ -271,7 +271,7 @@ def _live(home: Path, row: dict[str, Any], prep: Prepared | None) -> list[dict[s
             laid = home / "inputs" / "delivered" / shown(str(d.get("name") or ""))
             out[str(d["file_id"])] = {"name": shown(str(d.get("name") or "")), "path": laid}
     for e in prep.word_files() if prep is not None else []:
-        if e.get("file_id"):
+        if e.get("file_id") and prep is not None:
             data = prep.word_bytes(e)
             out[str(e["file_id"])] = {"name": shown(str(e["name"])), "data": data}
     fetched = home / CASE_FILES / "files"

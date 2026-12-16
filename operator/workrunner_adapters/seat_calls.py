@@ -208,12 +208,11 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
 
 def _lay(src: str, target: Path, *, keep: bool) -> None:
     """A pulled file laid out: moved out of its download folder, or, from a cache that keeps it, linked or copied."""
-    if keep:
-        from workrunner_adapters.pull_cache import lay
+    if not keep:
+        return os.replace(src, target)
+    from workrunner_adapters.pull_cache import lay
 
-        lay(Path(src), target)
-    else:
-        os.replace(src, target)
+    lay(Path(src), target)
 
 
 class RealSeat(
@@ -235,7 +234,8 @@ class RealSeat(
 
     # THE REHEARSAL SWITCH, the one seam (rehearse_seat.door): unset, this seat as always, refused for a case home
     # or case id; set, never a live seat: the case's replay seat or a refusal.
-    __new__ = rehearse_seat.door
+    def __new__(cls, *args: Any, **kwargs: Any) -> "RealSeat":
+        return rehearse_seat.door(cls, *args, **kwargs)
 
     def __init__(
         self, seat_app: str, repo: Path, log: Callable[[str], None] = print, scratch: Path | None = None
