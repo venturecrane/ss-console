@@ -15,7 +15,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
   thread (the connector's matter search, and its contacts by name then their matters, as matter_resolution finds a
   matter), one line each: number, id, title, caption and status; ``(more)`` when a search was cut off. Then ``matter``.
 * ``list <row>``: every file on the row's matter (``matter_listing``) in ``case-files/listing.json``.
-* ``fetch <row> <file id>...``: those files, as the firm has them now, in ``case-files/files/`` (``pull_files``).
+* ``fetch <row> <file id>...``: those files, as the firm has them now, in ``case-files/files/`` (``pull_files``), one
+  line each; ``NOT FETCHED <file id> <why>`` for each that did not come; last, ``<count fetched> failed <count>``.
 * ``read <row> <file id> <pages e.g. 3-5,9>``: the pages already saved for that file's bytes (the seat's page store,
   then the workspace's), each in ``pages/<file id>/<n>.txt``; then, for a file ``prepare`` laid out, the rest read
   once and paid on the row (prepare_matter ``read``: saved, so no page of the same bytes is paid twice); with no
@@ -248,18 +249,26 @@ def _listed(home: Path) -> dict[str, dict[str, Any]]:
 
 
 def fetch(seat: SeatCall, home: Path, row: dict[str, Any], ids: list[str]) -> str:
+    from workrunner_adapters.names import fitted
+
     if not row.get("matter_id"):
         return "no_matter"
     listed = _listed(home)
-    names = {i: f"{i} {Path(str((listed.get(i) or {}).get('name') or i)).name}" for i in ids}
+    names = {
+        i: "".join(fitted(f"{i} {Path(str((listed.get(i) or {}).get('name') or i)).name}".replace("/", "_")))
+        for i in ids
+    }
     dest = home / CASE_FILES / "files"
     dest.mkdir(parents=True, exist_ok=True)
-    got = seat("pull_files", {"matter_id": str(row["matter_id"]), "files": names, "dest": str(dest)})
+    got = seat("pull_files", {"matter_id": str(row["matter_id"]), "files": names, "dest": str(dest), "partial": True})
     if not got.get("ok"):
         return f"fetch_{got.get('error') or 'refused'}"
     for fid, sha in (got.get("sha256") or {}).items():
         print(f"{dest / names[fid]} {sha}")
-    return str(len(got.get("sha256") or {}))
+    failed = got.get("failed") or {}
+    for fid, why in failed.items():
+        print(f"NOT FETCHED {fid} {why}")
+    return f"{len(got.get('sha256') or {})} failed {len(failed)}"
 
 
 def _pages(text: str) -> list[int]:

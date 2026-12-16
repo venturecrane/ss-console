@@ -133,7 +133,7 @@ def test_list_fetch_and_read_lay_out_the_matter_and_name_the_pages_not_saved(tmp
     home = _home(tmp_path)
     seat = Seat()
     assert row_tools.run("list", seat, home, ROW, []) == "1"
-    assert row_tools.run("fetch", seat, home, ROW, ["f1"]) == "1"
+    assert row_tools.run("fetch", seat, home, ROW, ["f1"]) == "1 failed 0"
     assert (home / "case-files" / "files" / "f1 Records.pdf").exists()
     assert row_tools.run("read", seat, home, ROW, ["f1", "2-3"]) == "saved 1 unsaved 1"
     assert "Page two" in (home / "pages" / "f1" / "2.txt").read_text()
@@ -568,7 +568,7 @@ def test_every_verb_runs_on_a_row_laid_out_by_the_real_run_job(tmp_path: Path, m
         "related": row_tools.run("related", seat, home, ROW, []),
         "check": row_tools.run("check", seat, home, ROW, [str(result)]),
     }
-    assert ends["list"] == "1" and ends["fetch"] == "1" and ends["read"].startswith("saved 1")
+    assert ends["list"] == "1" and ends["fetch"] == "1 failed 0" and ends["read"].startswith("saved 1")
     assert ends["matter"] == "ok m-1" and ends["prepare"] == "started" and ends["new"] == "0"
     assert ends["thread"] == "0" and ends["related"][:1].isdigit() and ends["check"] in ("ok", "failed 1")
     assert ends["library"] == "library_unknown_op"  # the stand-in seat has no library: refused, never a crash

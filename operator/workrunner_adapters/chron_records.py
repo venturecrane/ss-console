@@ -508,6 +508,10 @@ class _Layout:
         if path.suffix.lower() in OLD_WORD:
             self.unread_file(name, file_id, WORD_NOT_READ)
             return
+        digest = sha256_of(path)
+        if digest in self.seen:  # as a PDF's copy: listed as one, never read twice
+            self.duplicates.append({"file": name, "file_id": file_id, "duplicate_of": self.seen[digest]})
+            return
         try:
             # The jobs runner's own Word reader (jobs/matter/word.py, the chronology lanes' form), in the jobs
             # venv the driver runs in: one reader of a Word file for every lane.
@@ -527,6 +531,7 @@ class _Layout:
             return
         folder, rel = self._folder()
         (folder / "text.txt").write_text(text, encoding="utf-8")
+        self.seen[digest] = file_id
         self.documents.append({"file": self.unique(name), "file_id": file_id, "text": str(rel / "text.txt")})
 
     def email(self, path: Path, name: str, file_id: str) -> None:
