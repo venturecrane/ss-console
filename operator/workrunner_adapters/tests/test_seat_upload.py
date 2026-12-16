@@ -238,20 +238,120 @@ def test_a_read_that_lags_once_within_the_tries_completes_on_the_same_retry(
     assert got["ok"] and v.calls == ["begin_file"] and v.files["f-1"]["version"] == "v1"
 
 
-def test_a_put_the_store_refused_is_sent_again_on_the_retry_as_the_same_file(
-    seat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("why", ["put_ConnectError", "put_ConnectTimeout", "put_http_403"])
+def test_a_put_that_stored_nothing_is_sent_again_on_the_next_try_as_the_same_file(
+    seat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, why: str
 ) -> None:
+    """FALSIFIER: a connect error marked as sent answers ``upload_pending`` for ever and the document never files."""
     s, v, _ = seat
     doc, begun = _doc(tmp_path, LIMIT + 4), tmp_path / "finish-begun" / "0.json"
 
-    def refused(*_a: Any) -> None:
-        raise RuntimeError("put_http_403")
+    def never_stored(*_a: Any) -> None:
+        raise RuntimeError(why)
 
-    monkeypatch.setattr(seat_upload, "put_presigned", refused)
-    assert _file(s, doc, begun)["error"] == seat_upload.UPLOAD_REFUSED
+    monkeypatch.setattr(seat_upload, "put_presigned", never_stored)
+    assert _file(s, doc, begun)["error"] == seat_upload.UPLOAD_PENDING  # the next tick, never a help
+    assert "sent_at" not in json.loads(begun.read_text())
     monkeypatch.setattr(seat_upload, "put_presigned", v.put)
     got = _file(s, doc, begun)
     assert got["ok"] and got["file_id"] == "f-1" and v.calls == ["begin_file", "begin_version"]
+    assert v.files["f-1"]["data"] == doc.read_bytes() and len(v.files) == 1
+
+
+def test_a_connect_failure_is_named_as_one_by_the_put(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import httpx
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    real = httpx.Client
+    monkeypatch.setattr(httpx, "put", lambda url, **kw: real(transport=httpx.MockTransport(unreachable)).put(url, **kw))
+    with pytest.raises(RuntimeError) as got:
+        seat_upload.put_presigned(f"https://up.invalid/f-1?sig={SIG}", _doc(tmp_path, 8), 8)
+    assert str(got.value).startswith(seat_upload._NOTHING_STORED)
+
+
+def _clock(monkeypatch: pytest.MonkeyPatch) -> dict[str, float]:
+    at = {"now": 1_000_000.0}
+    monkeypatch.setattr(seat_upload, "_now", lambda: at["now"])
+    return at
+
+
+def test_a_kill_mid_upload_that_stored_nothing_is_filed_after_the_wait_as_the_same_file(
+    seat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s, v, _ = seat
+    at = _clock(monkeypatch)
+    doc, begun = _doc(tmp_path, LIMIT + 6), tmp_path / "finish-begun" / "0.json"
+
+    def killed(*_a: Any) -> None:
+        raise Killed  # mid-upload: it went out, and none of it was stored
+
+    monkeypatch.setattr(seat_upload, "put_presigned", killed)
+    with pytest.raises(Killed):
+        _file(s, doc, begun)
+    monkeypatch.setattr(seat_upload, "put_presigned", v.put)
+    at["now"] += seat_upload.RESEND_AFTER_S - 1
+    assert _file(s, doc, begun)["error"] == seat_upload.UPLOAD_PENDING and v.calls == ["begin_file"]
+    at["now"] += 2
+    got = _file(s, doc, begun)
+    assert got["ok"] and got["file_id"] == "f-1" and v.calls == ["begin_file", "begin_version"]
+    assert len(v.files) == 1 and v.files["f-1"]["data"] == doc.read_bytes()
+    assert [e[1] for e in v.ends] == ["not_read_back", None] and not begun.exists()
+
+
+def test_a_resend_after_the_wait_still_reads_first_and_never_covers_an_edit(
+    seat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s, v, _ = seat
+    at = _clock(monkeypatch)
+    doc, begun = _doc(tmp_path, LIMIT + 6), tmp_path / "finish-begun" / "0.json"
+    reads = {"n": 0}
+    real = v.sha
+
+    def edit_lands_late(m: str, f: str) -> str | None:  # nothing through the retry's reads, then the firm's edit
+        reads["n"] += 1
+        return None if reads["n"] <= 4 else real(m, f)
+
+    monkeypatch.setattr(seat_upload, "put_presigned", lambda *_a: (_ for _ in ()).throw(Killed()))
+    with pytest.raises(Killed):
+        _file(s, doc, begun)
+    at["now"] += seat_upload.RESEND_AFTER_S + 1
+    v.files["f-1"] |= {"data": b"an edit saved on the new file", "version": "v1"}
+    monkeypatch.setattr(s, "_remote_sha", edit_lands_late)
+    monkeypatch.setattr(seat_upload, "put_presigned", v.put)
+    reads["n"] = 1  # the by-id reads of the retry (3 tries) see nothing; the read just before sending sees it
+    got = _file(s, doc, begun)
+    assert got["error"] == "begun_file_changed" and v.files["f-1"]["data"] == b"an edit saved on the new file"
+    assert v.calls == ["begin_file"]
+
+
+def test_a_file_never_readable_after_two_sends_and_their_waits_ends_with_the_code(
+    seat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: a wait with no end leaves the thread's later emails behind it for ever."""
+    s, v, _ = seat
+    at = _clock(monkeypatch)
+    monkeypatch.setattr(s, "_remote_sha", lambda _m, _f: None)
+    doc, begun = _doc(tmp_path, LIMIT + 1), tmp_path / "finish-begun" / "0.json"
+    assert _file(s, doc, begun)["error"] == seat_upload.UPLOAD_PENDING  # sent once, read back nothing
+    at["now"] += seat_upload.RESEND_AFTER_S + 1
+    assert _file(s, doc, begun)["error"] == seat_upload.UPLOAD_PENDING  # sent once more, the same file
+    assert v.calls == ["begin_file", "begin_version"]
+    at["now"] += seat_upload.RESEND_AFTER_S - 1
+    assert _file(s, doc, begun)["error"] == seat_upload.UPLOAD_PENDING  # the same wait after the second send
+    at["now"] += 2
+    got = _file(s, doc, begun)
+    assert got == {"ok": False, "error": seat_upload.NEVER_READ, "folder_id": "fo-1"}
+    assert v.calls == ["begin_file", "begin_version"] and len(v.files) == 1
+    home, out = tmp_path / "home", tmp_path / "out"
+    (out / "filed").mkdir(parents=True)
+    (out / "filed" / "a.pdf").write_bytes(b"%")
+    m = {"matter_id": "m-1", "filings": [{"kind": "new", "name": "a.pdf", "kept": "a.pdf", "sha256": "s",
+                                          "bytes": 1, "folder_name": "F", "dry_file_id": "dry-1"}]}  # fmt: skip
+    home.mkdir()
+    end = finish_from.file_all(lambda _op, _a: got, home, out, m, lambda _f: "F")
+    assert end == "help_filing_unproven"  # back to the lead, never another wait
 
 
 def test_the_end_is_a_success_only_once_the_file_reads_back_at_our_bytes(
@@ -261,7 +361,7 @@ def test_the_end_is_a_success_only_once_the_file_reads_back_at_our_bytes(
     monkeypatch.setattr(s, "_remote_sha", lambda _m, _f: "0" * 64)
     begun = tmp_path / "begun.json"
     got = _file(s, _doc(tmp_path, LIMIT + 1), begun)
-    assert got == {"ok": False, "error": "not_read_back", "folder_id": "fo-1"}
+    assert got == {"ok": False, "error": seat_upload.UPLOAD_PENDING, "folder_id": "fo-1"}
     assert v.ends[-1][1] == "not_read_back" and json.loads(begun.read_text())["write"] is None
 
 
