@@ -94,25 +94,6 @@ _EMAIL_CAPABILITY = "Email"
 _FORWARD_TIMEOUT_S = 30.0
 
 
-def _parse_iso(value: Any) -> datetime | None:
-    """Graph ``receivedDateTime`` → aware datetime, or None when absent/unparseable.
-    Fail open: a None here must always mean "treat the item as new enough"."""
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed
-
-
-def _raw_id(raw: Any) -> str:
-    """The Graph id of a delta item, or "" for one that carries none."""
-    return str(raw.get("id") or "") if isinstance(raw, dict) else ""
-
-
 def _baseline_now() -> str:
     """The instant a cursorless state starts from, in Graph's ISO-Z form."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -225,7 +206,7 @@ class DeltaState:
                         target[mid] = count
         self.held = msgraph_held.HeldMail(data.get("held"))
         watermark = data.get("watermark")
-        if isinstance(watermark, str) and _parse_iso(watermark) is not None:
+        if isinstance(watermark, str) and msgraph_held.parse_iso(watermark) is not None:
             self.watermark = watermark
         select = data.get("delta_select")
         self.delta_select = select if isinstance(select, str) and select else None
@@ -265,10 +246,10 @@ class DeltaState:
     def advance_watermark(self, candidates: list[str]) -> None:
         """Raise the clean-cycle high-water mark to the max parseable candidate.
         Callers only pass timestamps from cycles that advanced the cursor clean."""
-        best = _parse_iso(self.watermark)
+        best = msgraph_held.parse_iso(self.watermark)
         best_raw = self.watermark
         for raw in candidates:
-            parsed = _parse_iso(raw)
+            parsed = msgraph_held.parse_iso(raw)
             if parsed is not None and (best is None or parsed > best):
                 best, best_raw = parsed, raw
         self.watermark = best_raw
@@ -601,7 +582,7 @@ class MsGraphPoller:
                 logger.info("msgraph poller: the gateway is about to stop; mail waits")
                 break
             except Exception as exc:  # noqa: BLE001 — one bad item must not drop the rest
-                message_id = _raw_id(raw)
+                message_id = msgraph_held.raw_id(raw)
                 if not message_id:
                     # Unidentifiable: cannot be counted, deduped, or ever marked
                     # handled — retrying forever would wedge the cursor. Preserve
@@ -672,8 +653,8 @@ class MsGraphPoller:
         message_id = str(raw.get("id") or "")
         if not message_id or state.has_seen(message_id) or state.is_failing(message_id):
             return False
-        watermark = _parse_iso(state.watermark)
-        received = _parse_iso(raw.get("receivedDateTime"))
+        watermark = msgraph_held.parse_iso(state.watermark)
+        received = msgraph_held.parse_iso(raw.get("receivedDateTime"))
         if watermark is None or received is None or received >= watermark:
             return False
         state.mark_seen(message_id)
