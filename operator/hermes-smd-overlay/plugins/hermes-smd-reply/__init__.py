@@ -498,14 +498,17 @@ def _emit_reply_event(
     # A sent reply stamped ``could_not`` left the person waiting: the broker
     # records the owed answer before anything else, D1 or not (2026-11-25: a
     # "Let me look into that" reply wrote none and sat 19 hours).
-    smd_owed.owe_reply(action_type, metadata)
+    # The matter is settled first, so the owed row carries the matter this turn
+    # settled (None when unclear): the workspace that takes the row reads that
+    # matter's files (2026-12-15: every such row carried none).
+    resolved_session = session_id if session_id is not None else _current_session_id()
+    resolved_matter = (
+        matter_ref if matter_ref is not None else matter_gate.matter_ref_for(resolved_session)
+    )
+    smd_owed.owe_reply(action_type, metadata, matter=resolved_matter)
     if _D1_CLIENT is None or _CUSTOMER_SLUG is None:
         return
     try:
-        resolved_session = session_id if session_id is not None else _current_session_id()
-        resolved_matter = (
-            matter_ref if matter_ref is not None else matter_gate.matter_ref_for(resolved_session)
-        )
         # A reply the seat built from the turn's final text (text_delivery)
         # says so on every row it writes, held, failed or sent.
         seat_text = (

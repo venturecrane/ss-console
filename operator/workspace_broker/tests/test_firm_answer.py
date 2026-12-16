@@ -148,3 +148,54 @@ def test_with_request_the_thread_read_also_gives_the_request_emails_own_words(tm
     assert "Please draft the demand." in got["request"]["text"] and "<p>" not in got["request"]["text"]
     plain = firm_answer.verb(broker, "firm_answer_thread", {**asked, "with_request": "yes"}, 1, 0)
     assert "request" not in plain  # only a literal true asks for it
+
+
+def _sent(gid: str, imid: str, at: str, to: str, text: str) -> dict:
+    return {
+        "id": gid,
+        "internetMessageId": imid,
+        "conversationId": "CONV-1",
+        "sentDateTime": at,
+        "isDraft": False,
+        "toRecipients": [{"emailAddress": {"address": to}}],
+        "uniqueBody": {"contentType": "text", "content": text},
+    }
+
+
+def test_what_the_mailbox_sent_after_the_question_is_its_own_list_hand_replies_included(tmp_path) -> None:
+    """A reply sent by hand (no audit row) and the seat's own delivery are both in ``sent``; ``messages`` is
+    exactly what an older workspace read before. FALSIFIER: mix them into ``messages`` and today's workspace
+    reads the Operator's own replies as new firm emails."""
+    box = _mailbox()
+    broker = _broker(tmp_path, box)
+    asked = {"request_ref": IMID, "since": "2026-03-02T10:00:00Z"}
+    before = firm_answer.verb(broker, "firm_answer_thread", asked, 1, 0)
+    assert before["sent"] == []
+    box.sent += [
+        _sent("AAMkEARLYSENT0000001=", "<early-sent@op.example>", "2026-03-02T09:30:00Z", ADMIN, "before"),
+        _sent("AAMkHANDREPLY000001=", "<hand@op.example>", "2026-03-02T11:30:00Z", ADMIN, "Sent by hand."),
+        _sent("AAMkDELIVERED000001=", "<ours@op.example>", "2026-03-02T12:30:00Z", ADMIN, "The draft is filed."),
+    ]
+    got = firm_answer.verb(broker, "firm_answer_thread", asked, 1, 0)
+    assert got["messages"] == before["messages"]
+    assert [m["graph_message_id"] for m in got["sent"]] == ["AAMkHANDREPLY000001=", "AAMkDELIVERED000001="]
+    hand = got["sent"][0]
+    assert (hand["internet_message_id"], hand["recipients"], hand["text"]) == (
+        "<hand@op.example>", [ADMIN], "Sent by hand."
+    )  # fmt: skip
+
+
+def test_an_unread_sent_items_leaves_sent_absent_never_empty(tmp_path) -> None:
+    class Busy(Mailbox):
+        def __call__(self, request, timeout=None):
+            if request.method == "GET" and "/mailFolders/sentitems/messages" in request.full_url:
+                raise OSError("Graph is busy")
+            return super().__call__(request, timeout)
+
+    box = Busy()
+    box.thread = _mailbox().thread
+    got = firm_answer.verb(
+        _broker(tmp_path, box), "firm_answer_thread", {"request_ref": IMID, "since": "2026-03-02T10:00:00Z"}, 1, 0
+    )
+    assert got["ok"] and "sent" not in got
+    assert [m["graph_message_id"] for m in got["messages"]] == [REPLY_ID, NEW_ID]
