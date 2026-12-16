@@ -323,11 +323,33 @@ def test_no_reply_alarm_once_after_thirty_minutes(ledger) -> None:
     assert _decide(ledger, [_request(31)], done={rc.card_key(VID, "no_reply")}) == []
 
 
-def test_a_hold_suppresses_the_alarm_but_a_hold_queued_for_release_does_not(ledger) -> None:
+def test_a_hold_marks_the_alarm_held_but_a_hold_queued_for_release_does_not(ledger) -> None:
+    """A held reply already told SMD through the shortfall alert, a person: its
+    request's card is still made, marked held, so the hand-over reads it
+    (2026-12-15). A hold queued for automatic release leaves the card as before."""
     ledger.row("REPLY_HELD", 40, message_id=VID, held_for_release=True)
-    assert _kinds(_decide(ledger, [_request(45)])) == ["no_reply"]
+    [card] = _decide(ledger, [_request(45)])
+    assert card["kind"] == "no_reply" and "held" not in card
     ledger.row("REPLY_FAILED", 35, message_id=VID, reason="hold_expired")
-    assert _decide(ledger, [_request(45)]) == []
+    [card] = _decide(ledger, [_request(45)])
+    assert card["kind"] == "no_reply" and card["held"] is True
+
+
+def test_a_held_reply_with_no_job_is_carded_held(ledger) -> None:
+    ledger.row("REPLY_HELD", 40, message_id=VID, reason="fabrication")
+    [card] = _decide(ledger, [_request(45)])
+    assert card["kind"] == "no_reply" and card["held"] is True
+    assert card["card_key"] == rc.card_key(VID, "no_reply")
+
+
+def test_a_held_reply_with_a_job_or_a_sent_reply_gets_no_no_reply_card(ledger) -> None:
+    ledger.row("REPLY_HELD", 40, message_id=VID, reason="fabrication")
+    ledger.job("drafting_jobs", "running", 10)
+    assert "no_reply" not in _kinds(_decide(ledger, [_request(45)]))
+    other = _Ledger(ledger.path.parent / "audit2.db")
+    other.row("REPLY_HELD", 40, message_id=VID, reason="fabrication")
+    other.reply(20)
+    assert "no_reply" not in _kinds(_decide(other, [_request(45)]))
 
 
 def test_a_queued_job_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:

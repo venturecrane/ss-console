@@ -314,6 +314,156 @@ describe('ops-finisher-claim', () => {
     )
     expect(launched(slots)).toEqual([`${JOB_A} 1 workrunner`, `${JOB_B} 1 workrunner`])
   })
+
+  /** A hand-over's keys as candidates.py prints them: m<hex> its matter, t<hex> its thread (invented). */
+  const MATTER_X = 'm0123456789abcdef'
+  const MATTER_Y = 'mfedcba9876543210'
+  const thread = (n: number) => `t${String(n).repeat(16)}`
+
+  it('three requests opened together, two on one matter and one on another: the one on its own matter starts at once', () => {
+    // MUTATION: let a hand-over wait on any live claim of the documents group (before 2026-12-15) and the
+    // third waits behind the first though it files on another matter.
+    const h = claimHome()
+    expect(
+      claim(h, ['start', JOB_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(1)}`]).out
+    ).toBe(`STARTED ${JOB_A} attempt 1`)
+    expect(
+      claim(h, ['start', JOB_B, 'as_asked', 'workrunner', `${MATTER_X},${thread(2)}`]).out
+    ).toBe(`WAIT ${JOB_B} documents ${JOB_A}`)
+    expect(
+      claim(h, ['start', JOB_C, 'as_asked', 'workrunner', `${MATTER_Y},${thread(3)}`]).out
+    ).toBe(`STARTED ${JOB_C} attempt 1`)
+    // The first ends: the second, on its matter, starts on the next offer.
+    claim(h, ['end', JOB_A, '1', 'done', 'to_monitor'])
+    expect(
+      claim(h, ['start', JOB_B, 'as_asked', 'workrunner', `${MATTER_X},${thread(2)}`]).out
+    ).toBe(`STARTED ${JOB_B} attempt 1`)
+    expect(launched(h)).toEqual([
+      `${JOB_A} 1 workrunner`,
+      `${JOB_C} 1 workrunner`,
+      `${JOB_B} 1 workrunner`,
+    ])
+  })
+
+  it('two hand-overs on different matters both start in one pass', () => {
+    const h = claimHome()
+    expect(claim(h, ['start', JOB_A, 'as_asked', 'workrunner', MATTER_X]).out).toBe(
+      `STARTED ${JOB_A} attempt 1`
+    )
+    expect(claim(h, ['start', JOB_B, 'as_asked', 'workrunner', MATTER_Y]).out).toBe(
+      `STARTED ${JOB_B} attempt 1`
+    )
+  })
+
+  it('a hand-over waits on another in its thread, whatever the matter', () => {
+    const h = claimHome()
+    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(4)}`])
+    expect(
+      claim(h, ['start', JOB_B, 'as_asked', 'workrunner', `${MATTER_Y},${thread(4)}`]).out
+    ).toBe(`WAIT ${JOB_B} documents ${JOB_A}`)
+  })
+
+  it('a hand-over whose matter is not known starts beside a live one on some matter', () => {
+    const h = claimHome()
+    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(5)}`])
+    expect(claim(h, ['start', JOB_B, 'as_asked', 'workrunner', thread(6)]).out).toBe(
+      `STARTED ${JOB_B} attempt 1`
+    )
+    expect(claim(h, ['start', JOB_C, 'as_asked', 'workrunner', '-']).out).toBe(
+      `STARTED ${JOB_C} attempt 1`
+    )
+  })
+
+  it("a start never rewrites a running claim's record, so it cannot undo the run's own ending", () => {
+    // MUTATION: write the tick's keys into the record on every start (unlocked read, then rename) and a start
+    // racing the run's `end` puts a finished claim back to running.
+    const h = claimHome()
+    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', thread(7)])
+    const rec = join(h, 'finisher', 'claims', `${JOB_A}.json`)
+    const before = readFileSync(rec)
+    expect(
+      claim(h, ['start', JOB_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(7)}`], {
+        now: 1_000_600,
+      }).out
+    ).toBe(`BUSY ${JOB_A} attempt 1`)
+    expect(readFileSync(rec).equals(before)).toBe(true)
+  })
+
+  it('a matter the seat settles while a hand-over is between runs is kept on its next start', () => {
+    const h = claimHome()
+    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', thread(8)])
+    claim(h, ['end', JOB_A, '1', 'continue', 'continue:prepare.40.1'], { now: 1_000_100 })
+    expect(
+      claim(h, ['start', JOB_A, 'as_asked', 'workrunner', `${MATTER_X},${thread(8)}`], {
+        now: 1_000_200,
+      }).out
+    ).toBe(`STARTED ${JOB_A} attempt 1 (continue)`)
+    expect(
+      claim(h, ['start', JOB_B, 'as_asked', 'workrunner', MATTER_X], { now: 1_000_201 }).out
+    ).toBe(`WAIT ${JOB_B} documents ${JOB_A}`)
+  })
+
+  it('a start given no keys at all (a tick from before 2026-12-15) waits on any live documents claim', () => {
+    // MUTATION: read "no keys argument" as "keys given, none known" and, while smd-ops still runs the old
+    // tick, two hand-overs on one matter start together.
+    const h = claimHome()
+    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', MATTER_X])
+    expect(claim(h, ['start', JOB_B, 'as_asked', 'workrunner']).out).toBe(
+      `WAIT ${JOB_B} documents ${JOB_A}`
+    )
+    // And the other way: a live hand-over the old tick started has no keys, its matter not known, so a
+    // keyed one waits on it.
+    const old = claimHome()
+    claim(old, ['start', JOB_A, 'as_asked', 'workrunner'])
+    expect(claim(old, ['start', JOB_B, 'as_asked', 'workrunner', MATTER_Y]).out).toBe(
+      `WAIT ${JOB_B} documents ${JOB_A}`
+    )
+  })
+
+  it('a hand-over waits on any live recipe document job, whatever its keys: both could file on one matter', () => {
+    // MUTATION: let the keys decide between a hand-over and a recipe job (whose claim has no keys) and a
+    // hand-over runs beside a recipe job on its matter, both filing a revision.
+    const h = claimHome()
+    claim(h, ['start', JOB_A, 'mediation_brief', 'workrunner'])
+    expect(claim(h, ['start', JOB_B, 'as_asked', 'workrunner', MATTER_X]).out).toBe(
+      `WAIT ${JOB_B} documents ${JOB_A}`
+    )
+    expect(claim(h, ['start', JOB_C, 'as_asked', 'workrunner', '-']).out).toBe(
+      `WAIT ${JOB_C} documents ${JOB_A}`
+    )
+  })
+
+  it('a hand-over still waits while any document job waits on a usage limit, whatever its matter', () => {
+    const h = claimHome()
+    claim(h, ['start', JOB_A, 'as_asked', 'workrunner', MATTER_X])
+    claim(h, ['end', JOB_A, '1', 'waiting', 'waiting_usage:draft'])
+    expect(claim(h, ['start', JOB_B, 'as_asked', 'workrunner', MATTER_Y]).out).toBe(
+      `WAIT ${JOB_B} documents ${JOB_A}`
+    )
+    expect(claim(h, ['start', JOB_C, 'as_asked', 'workrunner', '-']).out).toBe(
+      `WAIT ${JOB_C} documents ${JOB_A}`
+    )
+  })
+
+  it('recipe document jobs are as before: beside each other, and each waits on any live hand-over', () => {
+    const h = claimHome()
+    expect(claim(h, ['start', JOB_A, 'memo', 'workrunner']).out).toBe(`STARTED ${JOB_A} attempt 1`)
+    expect(claim(h, ['start', JOB_B, 'discovery_response', 'workrunner']).out).toBe(
+      `STARTED ${JOB_B} attempt 1`
+    )
+    const other = claimHome()
+    claim(other, ['start', JOB_C, 'as_asked', 'workrunner', MATTER_Y])
+    expect(claim(other, ['start', JOB_A, 'memo', 'workrunner']).out).toBe(
+      `WAIT ${JOB_A} documents ${JOB_C}`
+    )
+  })
+
+  it('refuses keys that are not hashes', () => {
+    const h = claimHome()
+    expect(claim(h, ['start', JOB_A, 'as_asked', 'workrunner', 'M-7']).status).toBe(2)
+    expect(claim(h, ['start', JOB_A, 'as_asked', 'workrunner', '']).status).toBe(2)
+    expect(existsSync(join(h, 'finisher', 'claims', `${JOB_A}.json`))).toBe(false)
+  })
 })
 
 describe('finisher-walls', () => {
@@ -397,7 +547,11 @@ ${tokenGate}case "$1 $2" in
   "ssh console") cmd="\${@: -1}"
     case "$cmd" in
       "echo finisher-awake") echo finisher-awake ;;
-      *"ops-finisher-claim start"*) echo "STARTED \${cmd##*start }" ;;
+      *"ops-finisher-claim start"*)
+        # With ~/workspace, the workspace's real claim answers (its own home, nothing launched).
+        if [ -d "$HOME/workspace" ]; then
+          HOME="$HOME/workspace" OPS_FINISHER_LAUNCH=true OPS_FINISHER_FREE_MB=99999 bash "${CLAIM}" \${cmd#/opt/ops/bin/ops-finisher-claim }
+        else echo "STARTED \${cmd##*start }"; fi ;;
       *"ops-finisher-claim report"*) cat "$HOME/report.txt" ;;
       *"ops-finisher-claim ack"*) echo "$cmd" >> "$HOME/acked" ;;
     esac ;;
@@ -655,5 +809,71 @@ esac
     expect(t.read('sent')).toContain('Finisher held')
     expect(t.read('acked')).toBe('')
     expect(t.log).toContain('mail not sent; tried again next tick')
+  })
+
+  it('a hand-over with no keys known passes "-", so the claim knows the tick gave it keys; other kinds pass none', () => {
+    const t = run({
+      cands:
+        `CAND\tacme-law\tops-acme-law\t${JOB_A}\tas_asked\thandover\n` +
+        `CAND\tacme-law\tops-acme-law\t${JOB_B}\tmemo\tworkrunner_queued\n`,
+      report: '',
+    })
+    const fly = t.read('fly.log')
+    expect(fly).toContain(`/opt/ops/bin/ops-finisher-claim start ${JOB_A} as_asked workrunner -`)
+    expect(fly).toMatch(new RegExp(`ops-finisher-claim start ${JOB_B} memo workrunner(?! )`))
+  })
+
+  it("two requests on different matters start in the same pass; a second on the first one's matter waits", () => {
+    // MUTATION: drop the keys column (or let the claim ignore it) and the second row on another matter
+    // waits for the next pass behind the first (2026-12-15).
+    const mx = 'm0123456789abcdef'
+    const my = 'mfedcba9876543210'
+    const t = setup({
+      cands:
+        `CAND\tacme-law\tops-acme-law\t${JOB_A}\tas_asked\thandover\t${mx},t1111111111111111\n` +
+        `CAND\tacme-law\tops-acme-law\t${JOB_B}\tas_asked\thandover\t${my},t2222222222222222\n` +
+        `CAND\tacme-law\tops-acme-law\t${JOB_C}\tas_asked\thandover\t${mx},t3333333333333333\n`,
+      report: '',
+    })
+    mkdirSync(join(t.home, 'workspace'))
+    execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
+      env: t.env,
+      stdio: 'pipe',
+    })
+    const log = t.read('logs/finisher-tick.log')
+    expect(log).toContain(`acme-law ${JOB_A} as_asked (handover): STARTED ${JOB_A} attempt 1`)
+    expect(log).toContain(`acme-law ${JOB_B} as_asked (handover): STARTED ${JOB_B} attempt 1`)
+    expect(log).toContain(`acme-law ${JOB_C} as_asked (handover): WAIT ${JOB_C} documents ${JOB_A}`)
+  })
+
+  it("the tick's schedule has one home: smd-ops's crontab, which the entrypoint copies into the volume", () => {
+    // MUTATION: write a schedule into the entrypoint again and a volume keeps the old every-10-minutes line;
+    // put the line back to every 10 minutes and a held request waits up to 10 minutes after the one ahead.
+    // The entrypoint's own rewrite, run with the image's real crontab on an old volume crontab: the old line
+    // replaced by the image's, every 2 minutes, and nothing else touched.
+    const cron = readFileSync(join(OPS, 'crontab'), 'utf8')
+    const entry = readFileSync(join(OPS, 'entrypoint.sh'), 'utf8')
+    const from = entry.indexOf('tick_line=$(')
+    const body = entry.slice(from, entry.indexOf('\n    fi\n', from) + '\n    fi\n'.length)
+    const rewrite = (volume: string): string => {
+      const d = tmp('fin-cron-')
+      writeFileSync(join(d, 'image-crontab'), cron)
+      writeFileSync(join(d, '.crontab'), volume)
+      const script = body
+        .replaceAll('/opt/ops/crontab', join(d, 'image-crontab'))
+        .replace(/^\s*chown .*$/gm, '')
+      execFileSync('bash', ['-c', `HOME_DIR=${d}\n${script}`])
+      return readFileSync(join(d, '.crontab'), 'utf8')
+    }
+    const failover = '# keep\n* * * * * /opt/ops/bin/ops-claude-failover\n'
+    expect(rewrite(`${failover}*/10 * * * * /opt/ops/bin/ops-finisher-tick\n`)).toBe(
+      `${failover}*/2 * * * * /opt/ops/bin/ops-finisher-tick\n`
+    )
+    // A volume with no tick line at all gets the image's.
+    expect(rewrite(failover).split('\n')).toContain('*/2 * * * * /opt/ops/bin/ops-finisher-tick')
+    // MUTATION: count only a live line as present and a reboot undoes the emergency stop.
+    // The tick commented out (finisher.md "Stop it") stays commented across the rewrite, byte for byte.
+    const stopped = `${failover}#*/10 * * * * /opt/ops/bin/ops-finisher-tick\n`
+    expect(rewrite(stopped)).toBe(stopped)
   })
 })

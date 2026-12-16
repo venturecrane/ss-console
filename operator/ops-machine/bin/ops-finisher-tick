@@ -1,5 +1,5 @@
 #!/bin/bash
-# ops-finisher-tick (cron on smd-ops, every 10 minutes; no model): start the
+# ops-finisher-tick (cron on smd-ops, every 2 minutes; no model): start the
 # work runner for each job waiting on a seat, on the workspaces that switched
 # the job's kind on, and mail SMD once for each attempt that ended held
 # (docs/runbooks/operator/finisher.md). (The name is the drafting finisher's,
@@ -25,7 +25,10 @@
 #    for each open hand-over row on the seat, of a reason the workspace's
 #    `handover.reasons` lists (reason `handover`, kind `as_asked`: the same
 #    work-runner claim, carried by workrunner_adapters/handover_job.py; off while
-#    the workspace runner is held).
+#    the workspace runner is held). A hand-over's line carries a seventh column,
+#    its keys (hashes of its matter and thread), passed to the claim ("-" when
+#    none is known), which holds it back from another hand-over only while that
+#    one is on the same matter or thread.
 # 2. Each workspace with a candidate is woken (its Machine started if stopped,
 #    then probed until it answers over ssh), and each candidate is handed to
 #    `ops-finisher-claim start` there, which checks the disk floor, claims the
@@ -54,6 +57,11 @@
 #    (with "(waiting N days)" on a reminder) with what clears it, then acked. Its
 #    `start` answers WAITING with when it is next due (an hour after it ended),
 #    kept in ~/state/workrunner-due-<job> like an asked claim's.
+#
+# Its schedule is every 2 minutes (operator/ops-machine/crontab, the one home of that line; the image ships it
+# and the entrypoint installs it), so a request held behind another on its matter starts within about 2
+# minutes of that one ending (2026-12-15: three of a firm's requests started 10 minutes apart, each a tick
+# after the one before). The lock below keeps a slow pass from overlapping the next.
 #
 # Every line it logs is ids and codes; it never reads request or document text.
 # Log: ~/logs/finisher-tick.log. Test seams: OPS_WORKSPACES_JSON, OPS_REPO,
@@ -185,9 +193,10 @@ printf '%s\n' "$cands" | grep '^UNREAD' | sed "s/^/$(stamp) /"
 # Which workspaces this tick woke: " <ws>=up <ws>=down" (bash 3 has no maps).
 woke=" "
 woke_of() { local w="${woke##* $1=}"; [ "$w" = "$woke" ] && return 0; printf '%s' "${w%% *}"; }
-while IFS=$'\t' read -r tag ws app job kind reason; do
+while IFS=$'\t' read -r tag ws app job kind reason keys; do
   [ "$tag" = CAND ] || continue
-  if ! [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ && "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ && "$app" =~ ^ops-[a-z0-9-]+$ ]]; then
+  if ! [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ && "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ && "$app" =~ ^ops-[a-z0-9-]+$ \
+    && ( -z "$keys" || "$keys" =~ ^[mt][0-9a-f]{16}(,[mt][0-9a-f]{16}){0,3}$ ) ]]; then
     echo "$(stamp) $ws: refused a malformed candidate line"; continue
   fi
   due="$HOME/state/workrunner-due-$job"
@@ -200,7 +209,10 @@ while IFS=$'\t' read -r tag ws app job kind reason; do
     if wake "$ws" "$app"; then woke="$woke$ws=up "; else woke="$woke$ws=down "; fi
   fi
   [ "$(woke_of "$ws")" = up ] || continue
-  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind workrunner" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
+  # A hand-over always passes its keys, "-" for none known: a claim given none at all (from an older tick)
+  # holds a hand-over back on any live documents claim.
+  keyarg=""; [ "$reason" = handover ] && keyarg=" ${keys:--}"
+  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind workrunner$keyarg" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
   if [ -n "$wr" ]; then
     case "$out" in
       ASKED\ *|WAITING\ *) printf '%s' "$out" | awk '{print $4}' | tr -cd '0-9' > "$due" ;;

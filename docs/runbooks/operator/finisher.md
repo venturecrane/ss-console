@@ -3,7 +3,8 @@
 **What it does.** A job the firm's seat holds for its workspace (a drafting job,
 a chronology, a demand, a records request, the negotiation watch's slot, a
 hand-over row) is taken by the work runner on that client's ops workspace
-within about 10 minutes. The runner does the job and the seat files it and
+within about 2 minutes, and one that waited behind another on its matter
+within about 2 minutes of that one ending. The runner does the job and the seat files it and
 replies as the Operator. The scripts are named for the drafting finisher, which
 they once started: the finisher is removed (seat half 2026-12-12, #4576;
 workspace half the same day), and its tick, claims and walled user now serve the
@@ -17,7 +18,7 @@ handbook's "Client Ops Workspaces" page). Every kind is off by default.
 
 | Part                                         | Where it runs                        | What it does                                                                                                                                                                                                                                                                                                                                                                       |
 | -------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `operator/ops-machine/bin/ops-finisher-tick` | smd-ops, cron every 10 minutes       | No model. First brings smd-ops's checkout to main's newest (below, "How the tick keeps its checkout current"). Lists the candidates (`finisher/candidates.py`, the seat's ledger read through the runtime-read seam), wakes each workspace that has one, hands each job to `ops-finisher-claim start`, and mails each held claim once. Log: `~/logs/finisher-tick.log` on smd-ops. |
+| `operator/ops-machine/bin/ops-finisher-tick` | smd-ops, cron every 2 minutes        | No model. First brings smd-ops's checkout to main's newest (below, "How the tick keeps its checkout current"). Lists the candidates (`finisher/candidates.py`, the seat's ledger read through the runtime-read seam), wakes each workspace that has one, hands each job to `ops-finisher-claim start`, and mails each held claim once. Log: `~/logs/finisher-tick.log` on smd-ops. |
 | `finisher/candidates.py`                     | smd-ops                              | A job is a candidate when the seat holds it for the workspace and its kind is in `workrunner.enabled_kinds` (each lane's rule is in the module's docstring), or it is an open hand-over row of a reason the workspace's `handover.reasons` lists.                                                                                                                                  |
 | `bin/ops-finisher-claim`                     | the workspace, as ops                | Claims: disk floor (4096 MB free on `/home/ops`), one claim per job, at most 2 attempts, a running claim older than the wall clock plus its grace is expired. Starts `bin/ops-workrunner-run` under `ops-job`, so the idle stop leaves the Machine up.                                                                                                                             |
 | `bin/workrunner-agent`                       | the workspace, as root, via sudo     | One run of the work runner's agent, walled as the unix user `finisher` (below, "The work runner's agent runs on the firm's own key").                                                                                                                                                                                                                                              |
@@ -101,7 +102,9 @@ workspace lists either yet.
   on a usage limit) ends `WORKRUNNER_END <job> continue:<progress marker>`;
   the claim is released as `continue` with no attempt counted and nothing
   mailed, and the next tick starts the same attempt again. The same marker
-  three times running ends it held `workrunner_no_progress`.
+  three times running, over at least 30 minutes since it was first reported,
+  ends it held `workrunner_no_progress`; a shorter run of the same marker (a
+  seat restart of a few minutes, with the tick every 2 minutes) goes on.
 - **An abandoned claim.** A work-runner claim between runs (`continue` or
   `retry`) whose job the seat no longer offers (stopped, delivered by hand,
   its take ended) ends held `workrunner_claim_stale`, mailed once, and frees
@@ -369,8 +372,12 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   the one ahead has ended. A row whose thread is not resolved yet is not offered.
 - The claim's kind is `as_asked`, the general kind (`operator/packs/general/kinds/as_asked`), carried by
   `workrunner_adapters/handover_job.py` under the kind's own wall (`[limits] wall_s`, one hour). It waits
-  while any recipe document job on the workspace is live, retrying or waiting on a usage limit (the
-  `documents` group of `ops-finisher-claim`).
+  while another live hand-over is on the same matter or thread (the candidate line's keys, hashes of the
+  row's matter number and conversation id), while any recipe document job is live (its claim knows no
+  matter, so both could file on one), and while any claim of the `documents` group of `ops-finisher-claim`
+  waits on a usage limit. Hand-overs on different matters run side by side; one whose matter is not settled
+  yet waits on no other hand-over by matter, and its finish files once, read back. A tick that passes no keys
+  at all (one from before 2026-12-15) holds it on any live claim of the group, as before.
 - Delivered: the seat records it and the broker sends the Operator's one reply in code (`job_note_send`,
   kind `handover_job`). Nothing for SMD to do.
 - Could not: the row goes back to SMD on the seat and SMD is paged there (`proof:smd_owed`); the claim ends
@@ -462,7 +469,7 @@ The seat needs the release with the `handover_stage` verb: before it, the row ke
 
 ### A firm's job request, finished by the workspace's monitor agent
 
-With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand or chronology request (records stay on the seat) runs every check the lane runs today, and at the point the lane would write its job the broker opens a hand-over row instead, reason `request` (workspace_broker/job_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The work runner claims the row like any other, runs no model, lays out the inputs and the kind's spend cap (`~/workrunner/<row>/cap_usd`, from the kind's `kind.toml`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`).
+With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand or chronology request (records stay on the seat) runs every check the lane runs today, and at the point the lane would write its job the broker opens a hand-over row instead, reason `request` (workspace_broker/job_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The work runner claims the row like any other, runs no model, lays out the inputs and the kind's spend cap (`~/workrunner/<row>/cap_usd`, from the kind's `kind.toml`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`). The claim, and with it the wait on another hand-over on the same matter or thread, covers only this prepare step: the worker, the check and the finish below run later under `bin/ops-monitor`, outside any claim, so nothing holds two requests on one matter apart while they do.
 
 `bin/ops-monitor` (every 5 minutes, on with `monitor.enabled` in workspaces.json) does the mechanical steps itself and starts the monitor agent, `claude -p` on the firm's key, only for what needs judgment: a worker's ending to judge, a code it handed back, or a new task code left because a person may already have it. A new request gets its first worker from code, with no agent run; one whose matter is not prepared (no `prepared/READY`, or a worker start refused `not_prepared`) is prepared again by code instead, twice at most and then `setup_fault`, and never goes to the agent. A worker start whose refresh says the row was answered another way or went back to SMD closes the row. Both models are named in workspaces.json, never defaulted: the agent runs on `monitor.model` and its workers on `monitor.worker_model` (`--model`). With either missing nothing starts and the workspace's check is failed once (`monitor_no_model`) until both are named. The agent never waits: each run it judges each ended worker's result, sends it back with what is wrong or marks it judged, writes its notes and exits. Its steps are `operator/ops-machine/finisher/monitor-brief.md`; the worker's are `finisher/hand-work-brief.md`. Nobody at SMD looks before filing (the Captain, 2026-12-15).
 
@@ -790,7 +797,7 @@ names the job id, its kind, the attempts used and why it held:
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `expired`                   | Two attempts were cut off (the Machine stopped or the runner died) without recording an end.                                                                                                                                                                                                            |
 | `crash_rc<N>`               | The session exited with code N. A work-runner run killed this way (or stopped at its memory ceiling) with nothing filed and attempt 1 is not held: it ends `retry` and the next tick runs attempt 2 of the same job, unmailed. Held only after a filing began, or on attempt 2.                         |
-| `workrunner_no_progress`    | A medical chronology stopped at the same point three runs in a row. Check `~/workrunner/<job>/filed.json` first.                                                                                                                                                                                        |
+| `workrunner_no_progress`    | A medical chronology stopped at the same point three runs in a row, over at least 30 minutes. Check `~/workrunner/<job>/filed.json` first.                                                                                                                                                              |
 | `workrunner_memory_ceiling` | DO NOT FINISH BY HAND. The work runner's job passed its memory ceiling (40% of the workspace, or `OPS_WORKRUNNER_MEMORY_MB`) and was stopped before the kernel could kill the box's other jobs; a filing may be on the matter. Read its log, then check `~/workrunner/<job>/filed.json` and the matter. |
 
 Read the claims and the attempt's log on the workspace (codes and ids only):

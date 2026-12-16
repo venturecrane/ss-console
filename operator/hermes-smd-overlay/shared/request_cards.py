@@ -76,7 +76,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from shared import lane_proofs, no_reply_handover, request_card_kind, request_index
+from shared import lane_proofs, no_reply_handover, request_answers, request_card_kind, request_index
 from shared.action_classes import TOOL_ACTION_CLASS_MAP
 
 logger = logging.getLogger(__name__)
@@ -657,18 +657,8 @@ def decide(
     held = _hold_cards(requests, audit_conn, proofs, done, now) if proofs is not None else []
     horizon = _iso(now - LOOKBACK - timedelta(days=1))[:19]
     replies = _reply_rows(audit_conn, horizon)
-    sent_by_vid: dict[str, list[dict]] = {}
-    held_vids: set[str] = set()
-    for row in replies:
-        if row["action_type"] == "REPLY_SENT":
-            if isinstance(row["in_reply_to"], str) and row["in_reply_to"]:
-                sent_by_vid.setdefault(row["in_reply_to"], []).append(row)
-        elif isinstance(row["message_id"], str) and row["message_id"]:
-            # A hold queued for automatic release is still on its way; anything
-            # else already reached SMD through the shortfall alert.
-            if row["action_type"] == "REPLY_HELD" and row["hfr"] in (1, True):
-                continue
-            held_vids.add(row["message_id"])
+    sent_by_vid, held_vids = request_answers.by_request(replies)
+    answered = request_answers.broker_answered(audit_conn, horizon)
 
     sessions = sorted(
         {
@@ -699,27 +689,12 @@ def decide(
 
         if (
             not sent
+            and vid not in answered
             and job is None
-            and vid not in held_vids
             and now - received >= NO_REPLY_AFTER
             and card_key(vid, "no_reply") not in done
         ):
-            cards.append(
-                {
-                    "card_key": card_key(vid, "no_reply"),
-                    "kind": "no_reply",
-                    **base,
-                    "event_at": _iso(now),
-                    "minutes": _minutes(received, now),
-                    "reply_opening": None,
-                    "matter": None,
-                    "tools": [],
-                    "replies": 0,
-                    "refused": 0,
-                    "failed": 0,
-                    "job": None,
-                }
-            )
+            cards.append(_no_reply_card(vid, base, received, now, held=vid in held_vids))
 
         if job is not None and job["state"] in JOB_TERMINAL:
             ended = _parse_ts(job["updated_at"]) or now
@@ -749,6 +724,29 @@ def decide(
         cards.extend(held + in_turn)
     cards.sort(key=lambda c: (c["event_at"], c["card_key"]))
     return _named(cards, name_of)
+
+
+def _no_reply_card(vid: str, base: dict, received: datetime, now: datetime, *, held: bool) -> dict:
+    """The ``no_reply`` card of request ``vid``. ``held`` (one of its replies was
+    held or failed, so SMD already has the shortfall alert) marks it ``held``:
+    the hand-over still reads it, and it is never POSTed (``shared.no_reply_handover``)."""
+    card = {
+        "card_key": card_key(vid, "no_reply"),
+        "kind": "no_reply",
+        **base,
+        "event_at": _iso(now),
+        "minutes": _minutes(received, now),
+        "reply_opening": None,
+        "matter": None,
+        "tools": [],
+        "replies": 0,
+        "refused": 0,
+        "failed": 0,
+        "job": None,
+    }
+    if held:
+        card["held"] = True
+    return card
 
 
 def _job_done_body(job: dict) -> dict:

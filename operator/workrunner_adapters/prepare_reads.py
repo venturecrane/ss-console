@@ -152,7 +152,7 @@ def record_spend(row_home: Path, spent: float, kind: str = "prepare") -> Path:
 class Purse:
     """What may still be spent, and what was: projections are each request's most (direct_model ``price``)."""
 
-    def __init__(self, left: float) -> None:
+    def __init__(self, left: float, still_ours: Callable[[], None]) -> None:
         from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
         from workrunner_adapters import direct_model
 
@@ -169,6 +169,9 @@ class Purse:
         self.shapes: dict[str, tuple[str, int, int, int]] = {}
         #: A stage priced per item in place of its shape (a page read): (batch price, direct price).
         self.per_item: dict[str, tuple[float, float]] = {}
+        #: Asked before every paid call this purse gates, a batch or one request (still_ours.Gate): raises when
+        #: the row is no longer the workspace's to pay for. Required, so a purse, and every call through it, has one.
+        self.still_ours = still_ours
 
     def watch(self, ledger: Path) -> None:
         if ledger not in self._ledgers:
@@ -230,6 +233,7 @@ class Purse:
         self.paid = self.paid or cost > 0
 
     def gate_batch(self, stage: str, n: int, chars: int) -> None:
+        self.still_ours()
         if stage in self.per_item:
             cost = n * self.per_item[stage][0]
         else:
@@ -239,6 +243,7 @@ class Purse:
         self.committed += cost
 
     def gate_one(self, stage: str) -> None:
+        self.still_ours()
         if stage in self.per_item:
             self._hold(self.per_item[stage][1])
             return

@@ -91,8 +91,13 @@ def read_pages(row_home: Path, file: str, pages: list[int], *, client: Any = Non
                render: Callable[[Path, int, str], str] | None = None) -> dict[str, Any]:  # fmt: skip
     """The named pages of one prepared file read (module doc); its text and the index updated.
     ``{"ok", "text", "read", "no_text", "left", "spent_usd", "error"?}``."""
+    from workrunner_adapters import still_ours
+
     with read_lock(row_home):
-        return _read(row_home, file, pages, client, render)
+        try:
+            return _read(row_home, file, pages, client, render)
+        except still_ours.RowHeld:  # a person holds the row: no read on the firm's key (still_ours.py)
+            return {"ok": False, "error": "held_by_person"}
 
 
 def _allowance(row_home: Path) -> float | None:
@@ -125,7 +130,9 @@ def _read(row_home: Path, file: str, pages: list[int], client: Any,
     side = matter_side(row_home)
     inputs = _wall_inputs(side)
     entry["_path"] = {**_where(side / RECORDS), **_where(side / RECORDS / OWN)}.get(entry["file_id"] or entry["name"])
-    purse = Purse(left)
+    from workrunner_adapters import still_ours
+
+    purse = Purse(left, still_ours.Gate(None, row_home.name, still_ours.ops_home(row_home)))  # no seat here
     reader = Reader(side / WORK, str(index["matter"]), client, purse, row_home.parent / PAGE_STORE, render)
     asked = [n for n in pages if n in entry["no_text"]]
     new, later = asked[:READ_MAX_PAGES], asked[READ_MAX_PAGES:]

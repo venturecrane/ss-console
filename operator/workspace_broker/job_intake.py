@@ -2,12 +2,14 @@
 
 When a firm email asks for a job (a draft, a demand, a chronology; a records request stays on the seat), the Operator does not start its
 own job. The model turn picks the lane as it does today and calls that lane's submit, and the lane's handler
-runs EVERY check it runs today (the Named Administrator, the skill and class enabled, the allowance, the
-duplicate and the job already underway, the revision routing). Only where it would write its job, its ledger
-calls :func:`at_create`, which stops the write (rolled back, no queue file) and the broker opens the email's
-hand-over row for the firm's workspace instead (kind :data:`handover.KIND_JOB_REQUEST`, reason
-:data:`handover.REQUEST`). A refusal, an ``underway`` or a change kept waiting is the lane's own answer,
-unchanged, and opens no row (bug review of PR #4664, 2026-12-15: the row had opened before those checks). The workspace
+runs its SAFEGUARDS (the Named Administrator, the skill and class enabled, the allowance, the filing
+target). Its routing checks (the duplicate, the job already underway, the revision routing, a revision that
+filed part) do not run while handing (:func:`handing`): a request they refused reached no one (2026-12-15),
+and the job runner's agent judges what is new, a repeat, or already being done. Only where it would write its
+job, its ledger calls :func:`at_create`, which stops the write (rolled back, no queue file) and the broker opens
+the email's hand-over row for the firm's workspace instead (kind :data:`handover.KIND_JOB_REQUEST`, reason
+:data:`handover.REQUEST`). A safeguard's refusal is the lane's own answer, unchanged, and opens no row (bug
+review of PR #4664, 2026-12-15: the row had opened before those checks). The workspace
 takes the row from there: the work runner claims it and leaves one task for the workspace's monitor agent
 (ops-machine/bin/ops-monitor), which does the work by judgment. A second email asking for the same work (the
 same lane, matter and class, in the same thread) while that row is open and not yet claimed is added to it
@@ -80,6 +82,23 @@ FOUND_KEYS = {
     "revise_of": re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$"),
     "matter_id": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"),
 }
+
+
+def handing() -> bool:
+    """Whether a gateway's job request is being passed to the workspace (:func:`straight_to_workspace`). While it
+    is, a lane runs only its safeguards (who may ask, the lane and class switched on, the allowance, the filing
+    target) and skips its routing checks: the duplicate, the job already underway, the revision routing, the
+    revision that filed part. The job runner's agent reads the thread and the matter and judges what is new, a
+    repeat, or already being done (2026-12-15: a second memo on a matter with a memo open was refused underway
+    and reached no one)."""
+    return _HANDING.get()
+
+
+def routing(answer: Any, refusal: type) -> Any:
+    """A lane's routing answer (a revision's routing), except that a routing refusal of a request being passed to
+    the firm's workspace (:func:`handing`) is no answer: routing is not a safeguard, and the workspace's agent
+    reads the thread and what was filed."""
+    return None if handing() and isinstance(answer, refusal) else answer
 
 
 def at_create(conn: sqlite3.Connection | None = None, found: dict[str, Any] | None = None) -> None:
@@ -210,32 +229,42 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
     (a claimed row's work has begun from what it read, and an email added since would never be read), only for
     the same lane, matter and document class, and only in the same email thread (``threads``: the row's
     ``conversation_id``, else its email's, against this email's). True when added; False opens its own row as
-    before (no such row, no thread to compare, or the mailbox could not say)."""
+    before (no such row, no thread to compare, or the mailbox could not say).
+
+    One email lives in exactly one row (2026-12-15): an email already on ANY open request row, of any lane or
+    class, claimed or not, is already handed, so its second submit (a letter beside its memo) opens no second row
+    whose agent would read the same email and do its work twice. That row's agent reads the whole email."""
     matter = str((kept.get("matter") or {}).get("id") or "") or got.matter_number
-    if not db_path or not matter or threads is None:
+    if not db_path:
         return False
     try:
         conn = smd_owed._connect(db_path)
         try:
             rows = conn.execute(
-                "SELECT id, request_ref, envelope_json, conversation_id FROM smd_owed WHERE reason = ? AND taker = ? "
-                "AND closed_at IS NULL AND claimed_at = '' AND kind = ? AND document_class = ? ORDER BY created_at",
-                (handover.REQUEST, handover.TAKER_WORKSPACE, handover.KIND_JOB_REQUEST, got.document_class),
+                "SELECT id, request_ref, envelope_json, conversation_id, claimed_at, kind, document_class"
+                " FROM smd_owed WHERE reason = ? AND taker = ? AND closed_at IS NULL ORDER BY created_at",
+                (handover.REQUEST, handover.TAKER_WORKSPACE),
             ).fetchall()
         finally:
             conn.close()
     except sqlite3.Error:
         return False
+    if any(_holds(r, got.ref) for r in rows):  # this email is on a row already: that row's agent reads all of it
+        return True
+    if not matter or threads is None:
+        return False
     mine: frozenset[str] | None = None
     for r in rows:
         env = _json(r["envelope_json"])
         m = env.get("matter")
-        if env.get("lane") != lane or not (
-            isinstance(m, dict) and matter in (str(m.get("id") or ""), str(m.get("number") or ""))
+        if (
+            r["claimed_at"] != ""
+            or r["kind"] != handover.KIND_JOB_REQUEST
+            or r["document_class"] != got.document_class
+            or env.get("lane") != lane
+            or not (isinstance(m, dict) and matter in (str(m.get("id") or ""), str(m.get("number") or "")))
         ):
             continue
-        if r["request_ref"] == got.ref or any(a.get("request_ref") == got.ref for a in env.get(ALSO) or []):
-            return True  # the same email again: already on the row
         try:
             mine = threads(got.ref) if mine is None else mine
             theirs = frozenset({r["conversation_id"]}) if r["conversation_id"] else threads(r["request_ref"])
@@ -244,6 +273,14 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
         if mine and mine & theirs and _add(db_path, r["id"], got, kept):
             return True
     return False
+
+
+def _holds(row: sqlite3.Row, ref: str) -> bool:
+    """Whether hand-over ``row`` holds email ``ref``: as its request, or added to it (its envelope's :data:`ALSO`)."""
+    if row["request_ref"] == ref:
+        return True
+    also = _json(row["envelope_json"]).get(ALSO)
+    return isinstance(also, list) and any(isinstance(a, dict) and a.get("request_ref") == ref for a in also)
 
 
 def _json(raw: Any) -> dict[str, Any]:
@@ -302,4 +339,7 @@ def straight_to_workspace(handler: Handler) -> Handler:
     return wrapped
 
 
-__all__ = ["ALSO", "CODE", "LANES", "Asked", "Handed", "asked", "at_create", "attach", "hand", "straight_to_workspace"]
+__all__ = [
+    "ALSO", "CODE", "LANES", "Asked", "Handed", "asked", "at_create", "attach", "hand", "handing", "routing",
+    "straight_to_workspace",
+]  # fmt: skip

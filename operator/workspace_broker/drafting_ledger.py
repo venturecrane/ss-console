@@ -556,7 +556,8 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            self._collisions(conn, env, klass, revise)
+            if not job_intake.handing():  # routing, not a safeguard: the workspace's agent judges it
+                self._collisions(conn, env, klass, revise)
             counted: dict[str, int] | None = None
             if allowance is not None and revise is None:
                 window = cycle_window(now, anchor_day, effective_from)

@@ -11,8 +11,11 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from pathlib import Path
+
+import pytest
 
 BIN = Path(__file__).resolve().parents[2] / "bin"
 FINISHER = Path(__file__).resolve().parents[1]
@@ -46,7 +49,17 @@ def _monitor(
     claude += '[ -n "${FAKE_SILENT:-}" ] || echo "{\\"total_cost_usd\\": ${FAKE_COST:-0}, \\"session_id\\": \\"${FAKE_SESSION:-}\\"}"\n'
     _exe(fake / "claude", claude)
     # The adapters, as code runs them: each call logged, each answer set by the test.
-    py = f'#!/bin/sh\necho "$@" >> {tmp_path}/py\ncase "$2" in\n'
+    # The hold test is the real one (workrunner_adapters/still_ours.py), as bin/ops-monitor runs it.
+    # FAKE_HOLD_BROKEN: the module fails at import, as a broken checkout's would: a stub package that raises, first
+    # on the path, shadows every other copy, an installed one included (CI installs ./operator editable, so a path
+    # with no checkout on it still imports the real module there).
+    broken = tmp_path / "broken-checkout" / "workrunner_adapters"
+    broken.mkdir(parents=True, exist_ok=True)
+    (broken / "__init__.py").write_text('raise ImportError("invented: a broken checkout")\n')
+    py = '#!/bin/sh\ncase "$2" in *still_ours) root=' + str(BIN.parents[1]) + "\n"
+    py += f'  [ -z "${{FAKE_HOLD_BROKEN:-}}" ] || root={broken.parent}\n'
+    py += f'  PYTHONPATH="$root" exec {sys.executable} "$@" ;; esac\n'
+    py += f'echo "$@" >> {tmp_path}/py\ncase "$2" in\n'
     py += '  *handover_from_worker) echo "STAGED $3 ${FAKE_STAGE:-staged_for_check}" ;;\n'
     py += '  *seat_job) echo "WORKRUNNER_END $3 ${FAKE_FINISH:-delivered}" ;;\n'
     py += '  *prepare_matter) echo "${FAKE_PREPARE:-ready}" ;;\n'
@@ -354,6 +367,124 @@ def test_a_judged_result_is_finished_by_code(tmp_path: Path) -> None:
     assert len(_lines(tmp_path / "agents")) == 1 and _lines(tmp_path / "pages") == []
 
 
+def _take_over(env: dict) -> Path:
+    """A person takes the row over: their ops-handoff task, claimed in their pane (ops-start), names it."""
+    task = Path(env["HOME"]) / "inbox" / "task-20261215T010000-4242.md"
+    task.write_text(f"Invented hand work on request {ROW}.\n")
+    return task
+
+
+def _files(tmp_path: Path) -> list[str]:
+    return [c for c in _lines(tmp_path / "py") if "seat_job" in c or "handover_from_worker" in c]
+
+
+def test_a_judged_row_a_person_then_takes_over_files_nothing_sends_nothing_and_starts_no_worker(
+    tmp_path: Path,
+) -> None:
+    """FALSIFIER: drop the hold check from tend() and the finish files and replies on a row a person is doing by
+    hand, the job runner and the person both finishing it."""
+    env = _monitor(tmp_path, agent=f"touch {tmp_path}/home/state/monitor/judged-{ROW}")
+    _ended(env)
+    _run(env)  # staged and judged
+    assert [c for c in _lines(tmp_path / "py") if "seat_job" in c] == []
+    agents = len(_lines(tmp_path / "agents"))
+    hand = _take_over(env)
+    for _ in range(2):
+        _run(env)
+    assert [c for c in _lines(tmp_path / "py") if "seat_job" in c] == [] and _lines(tmp_path / "workers") == []
+    assert len(_lines(tmp_path / "agents")) == agents and _lines(tmp_path / "pages") == []
+    assert f"task-monitor-20261215T000000-{ROW}.md" in _closed(env)
+    hand.unlink()  # the hold lifts: it carries on to the finish
+    _run(env)
+    assert len([c for c in _lines(tmp_path / "py") if "seat_job" in c]) == 1
+    assert f"closed-monitor-20261215T000000-{ROW}.md" in _closed(env)
+
+
+def test_a_staged_row_whose_seat_folder_a_person_makes_starts_files_and_sends_nothing(tmp_path: Path) -> None:
+    """This afternoon's case: the row is claimed and its worker's result staged, then a person makes the row's
+    seat folder. FALSIFIER: read only an ops-handoff task as a hold and the job runner files under them."""
+    env = _monitor(tmp_path, agent=f"touch {tmp_path}/home/state/monitor/judged-{ROW}")
+    _ended(env)
+    _run(env)  # staged, and judged
+    agents = len(_lines(tmp_path / "agents"))
+    (Path(env["HOME"]) / "work" / "x" / "seat" / ROW).mkdir(parents=True)
+    _run(env)
+    assert [c for c in _lines(tmp_path / "py") if "seat_job" in c] == [] and _lines(tmp_path / "workers") == []
+    assert len(_lines(tmp_path / "agents")) == agents and _lines(tmp_path / "pages") == []
+
+
+def test_a_finish_a_person_interrupts_waits_unpaged_uncounted_and_carries_on(tmp_path: Path) -> None:
+    """The monitor's finish asks the hold itself (--unless-held); held, it waits with no page and no try used.
+    FALSIFIER: count it as a try and a person who holds the row past three ticks makes it finish_repeat."""
+    env = _monitor(tmp_path, agent=f"touch {tmp_path}/home/state/monitor/judged-{ROW}")
+    _ended(env)
+    _run(env)
+    env["FAKE_FINISH"] = "finish_held_by_person"
+    for _ in range(5):
+        _run(env)
+    finishes = [c for c in _lines(tmp_path / "py") if "seat_job" in c]
+    assert len(finishes) == 5 and all("--unless-held" in c for c in finishes)
+    assert _lines(tmp_path / "pages") == [] and f"task-monitor-20261215T000000-{ROW}.md" in _closed(env)
+    env["FAKE_FINISH"] = "delivered"
+    _run(env)
+    assert f"closed-monitor-20261215T000000-{ROW}.md" in _closed(env)
+
+
+def test_a_failed_check_on_a_row_a_person_holds_is_not_sent_back(tmp_path: Path) -> None:
+    """FALSIFIER: send it back and a paid worker runs on a row a person is doing by hand."""
+    env = _monitor(tmp_path) | {"FAKE_STAGE": "check_failed"}
+    task = _ended(env, {"ok": False, "findings": [{"code": "quote_not_on_page", "claim": 0}]})
+    hand = _take_over(env)
+    _run(env)
+    assert _files(tmp_path) == [] and _lines(tmp_path / "workers") == [] and _lines(tmp_path / "agents") == []
+    assert "Sent back:" not in task.read_text() and _lines(tmp_path / "pages") == []
+    hand.unlink()
+    _run(env)
+    assert _lines(tmp_path / "workers") == [str(task)] and "Sent back:" in task.read_text()
+
+
+def test_a_claimed_row_whose_hold_cannot_be_checked_is_held(tmp_path: Path) -> None:
+    """The hold check's module cannot be imported: nothing is staged, filed, sent back or paged.
+    FALSIFIER: read the failed check as not held and code runs on a row a person may be doing by hand."""
+    env = _monitor(tmp_path, agent=f"touch {tmp_path}/home/state/monitor/judged-{ROW}") | {"FAKE_HOLD_BROKEN": "1"}
+    _ended(env)
+    for _ in range(2):
+        _run(env)
+    assert _files(tmp_path) == [] and _lines(tmp_path / "workers") == [] and _lines(tmp_path / "agents") == []
+    assert _lines(tmp_path / "pages") == []
+
+
+def test_a_row_the_seat_says_is_closed_at_re_prepare_is_closed_in_again_s_own_spelling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """prepare_matter.again()'s first read of a delivered or taken-back row, as bin/ops-monitor reads its line.
+    FALSIFIER: print the seat's raw refusal (failed:handover_row_already_delivered) and the row is a person's
+    setup_fault."""
+    from workrunner_adapters import prepare_matter, seat_calls
+
+    for error in ("already_delivered", "not_the_workspaces"):
+
+        class Refusing:
+            def __init__(self, *_a: object, **_k: object) -> None:
+                pass
+
+            def __call__(self, op: str, _args: dict, why: str = error) -> dict:
+                return {"ok": False, "error": why}
+
+        monkeypatch.setattr(seat_calls, "RealSeat", Refusing)
+        base = tmp_path / error
+        (base / "row" / ROW).mkdir(parents=True)
+        line = prepare_matter.again(base / "row" / ROW, "hermes-x", base)
+        env = dict(_monitor(base), FAKE_STAGE="check_failed", FAKE_PREPARE=line)
+        _ended(env, {"ok": False, "findings": [{"code": "not_prepared", "fixable": False}]})
+        _run(env)
+        _prepared(env)
+        _run(env)
+        names = _closed(env)
+        assert f"closed-monitor-20261215T000000-{ROW}.md" in names, line
+        assert not any(n.startswith("pending-") for n in names) and _lines(base / "pages") == []
+
+
 def test_the_finish_endings_code_gives_a_person(tmp_path: Path) -> None:
     """may_have_filed at once; a reply that will not go, after three tries (finish_repeat). FALSIFIER: no bound
     and a finish that never succeeds runs every five minutes for ever."""
@@ -467,6 +598,94 @@ def test_a_prepare_that_keeps_continuing_past_an_hour_is_a_setup_fault(tmp_path:
     _run(env)
     (page,) = _lines(tmp_path / "pages")
     assert "setup_fault" in page
+
+
+def test_a_row_delivered_or_taken_back_while_it_was_prepared_is_closed_and_no_person_is_called(
+    tmp_path: Path,
+) -> None:
+    """FALSIFIER: drop the closed codes from preparing() and a row the firm already has is a setup fault to a person."""
+    for code in ("already_delivered", "handover_not_ours"):
+        base = tmp_path / code
+        env = dict(_monitor(base), FAKE_STAGE="check_failed", FAKE_PREPARE=f"failed:{code}")
+        _ended(env, {"ok": False, "findings": [{"code": "not_prepared", "fixable": False}]})
+        _run(env)
+        _prepared(env)
+        _run(env)
+        names = _closed(env)
+        assert f"closed-monitor-20261215T000000-{ROW}.md" in names
+        assert not any(n.startswith("pending-") for n in names) and _lines(base / "pages") == []
+        (line,) = [x for x in _lines(Path(env["HOME"]) / "outbox" / f"task-monitor-20261215T000000-{ROW}.md")
+                   if x.startswith("MONITOR")]  # fmt: skip
+        assert f"closed:{code}" in line
+
+
+@pytest.mark.parametrize("marker", ["continue:prepare.held", "continue:prepare.unreachable.still_ours"])
+def test_a_prepare_that_waited_with_nothing_paid_is_not_one_of_the_two_re_prepares(tmp_path: Path, marker: str) -> None:
+    """FALSIFIER: count a wait as a re-prepare and a row whose seat was briefly out of reach, or that a person
+    held for a while, is a setup fault after two ticks."""
+    env = dict(_monitor(tmp_path), FAKE_STAGE="check_failed", FAKE_PREPARE=marker)
+    _ended(env, {"ok": False, "findings": [{"code": "not_prepared", "fixable": False}]})
+    for _ in range(5):
+        _run(env)
+        _prepared(env)
+    assert len([c for c in _lines(tmp_path / "py") if "prepare_matter" in c]) == 5
+    assert _lines(tmp_path / "pages") == []
+
+
+def test_a_held_prepare_waits_while_a_person_still_holds_the_row(tmp_path: Path) -> None:
+    """FALSIFIER: prepare a person's row again while they hold it and code reads on what they are doing by hand."""
+    env = dict(_monitor(tmp_path), FAKE_STAGE="check_failed", FAKE_PREPARE="continue:prepare.held")
+    _ended(env, {"ok": False, "findings": [{"code": "not_prepared", "fixable": False}]})
+    _run(env)
+    _prepared(env)
+    (Path(env["HOME"]) / "inbox" / "task-20261215T010000-hand.md").write_text(f"Invented hand work on {ROW}.\n")
+    for _ in range(3):
+        _run(env)
+        _prepared(env)
+    assert len([c for c in _lines(tmp_path / "py") if "prepare_matter" in c]) == 1
+    assert _lines(tmp_path / "pages") == []
+
+
+def test_a_hold_that_cannot_be_checked_is_a_hold(tmp_path: Path) -> None:
+    """The hold check's module cannot be imported, so Python exits 1: the row stays held, with no re-prepare,
+    no worker and no page.
+    FALSIFIER: read exit 1 as not held and code prepares a row a person may be working by hand."""
+    env = dict(_monitor(tmp_path), FAKE_STAGE="check_failed", FAKE_PREPARE="continue:prepare.held")
+    _ended(env, {"ok": False, "findings": [{"code": "not_prepared", "fixable": False}]})
+    _run(env)
+    _prepared(env)
+    env["FAKE_HOLD_BROKEN"] = "1"
+    for _ in range(3):
+        _run(env)
+        _prepared(env)
+    assert len([c for c in _lines(tmp_path / "py") if "prepare_matter" in c]) == 1
+    assert _lines(tmp_path / "workers") == [] and _lines(tmp_path / "agents") == []
+    assert _lines(tmp_path / "pages") == [] and f"task-monitor-20261215T000000-{ROW}.md" in _closed(env)
+
+
+def test_an_unreadable_seat_keeps_its_row_waiting_and_pages_smd_once_past_an_hour(tmp_path: Path) -> None:
+    """FALSIFIER: end the row past the hour and a seat outage hands a person a row nothing is wrong with; page
+    every tick past it and SMD is paged every five minutes for one outage."""
+    env = dict(_monitor(tmp_path), FAKE_STAGE="check_failed", FAKE_PREPARE="continue:prepare.unreachable.still_ours")
+    _ended(env, {"ok": False, "findings": [{"code": "not_prepared", "fixable": False}]})
+    _run(env)
+    _prepared(env)
+    _run(env)
+    _prepared(env)
+    first = Path(env["HOME"]) / "state" / "monitor" / f"unreached-{ROW}"
+    first.write_text(f"{int(time.time()) - 3700}\n")
+    for _ in range(2):
+        _run(env)
+        _prepared(env)
+    (page,) = _lines(tmp_path / "pages")
+    assert f"monitor {ROW} seat_unreachable" in page
+    first.write_text(f"{int(time.time()) - 7300}\n")  # a second hour: still one page
+    _run(env)
+    _prepared(env)
+    assert len(_lines(tmp_path / "pages")) == 1
+    names = _closed(env)
+    assert f"task-monitor-20261215T000000-{ROW}.md" in names and not any(n.startswith("pending-") for n in names)
+    assert len([c for c in _lines(tmp_path / "py") if "prepare_matter" in c]) == 5  # one per tick, none counted
 
 
 def test_staging_endings_that_are_not_the_workers(tmp_path: Path) -> None:
@@ -677,7 +896,7 @@ def _claim(home: Path, *args: str, now: int) -> str:
 
 def test_a_request_whose_prepare_continues_is_offered_again_and_held_only_when_it_stops_moving(tmp_path: Path) -> None:
     """The marker carries the prepare's progress (pages and summaries done): a prepare that moves is offered
-    again every tick, never held; the same marker three times running is held workrunner_no_progress."""
+    again every tick, never held; the same marker three times running, over 30 minutes, is held workrunner_no_progress."""
     t = 1_000_000
     assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t).split()[0] == "STARTED"
     for i in range(5):
@@ -688,9 +907,46 @@ def test_a_request_whose_prepare_continues_is_offered_again_and_held_only_when_i
     for _ in range(2):
         _claim(tmp_path, "end", ROW, "1", "continue", "continue:prepare.300.9", now=at)
         _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=at + 5)
-        at += 10
+        at += 900
     out = _claim(tmp_path, "end", ROW, "1", "continue", "continue:prepare.300.9", now=at)
     assert out.split() == ["ENDED", ROW, "held", "workrunner_no_progress"]
+
+
+@pytest.mark.parametrize("wait", ["continue:prepare.held", "continue:prepare.unreachable.still_ours"])
+def test_a_prepare_that_waited_with_nothing_paid_is_never_held_for_no_progress(tmp_path: Path, wait: str) -> None:
+    """A wait (a person holds the row, the seat could not be read) is offered again however often it repeats,
+    and leaves the run of real markers as it was.
+    FALSIFIER: count the wait as a marker and a row a person holds for an hour is held workrunner_no_progress."""
+    t = 1_000_000
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t).split()[0] == "STARTED"
+    for i in range(6):
+        out = _claim(tmp_path, "end", ROW, "1", "continue", wait, now=t + 10 + i * 4000)
+        assert out.split() == ["ENDED", ROW, "continue", wait]
+        assert "(continue)" in _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 15 + i * 4000)
+    rec = json.loads((tmp_path / "finisher" / "claims" / f"{ROW}.json").read_text())
+    assert not {"stalls", "progress", "progress_since"} & rec.keys()
+
+
+def test_an_hour_held_between_two_real_markers_is_not_counted_toward_the_half_hour(tmp_path: Path) -> None:
+    """300.9, an hour held, 300.9, 300.9: not held, the wait's hour is off the run's clock; the run still holds
+    once it has itself lasted the half hour. Each sitting is offered by a tick and ends seconds later, as a held
+    prepare does, so most of the hour is between sittings.
+    FALSIFIER: leave progress_since where it was, or move it by the sittings alone, and the hour a person held
+    the row reads as no progress."""
+    t = 1_000_000
+    _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t)
+
+    def sitting(mark: str, at: int) -> list[str]:
+        if at > t + 10:
+            assert "(continue)" in _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=at - 5)
+        return _claim(tmp_path, "end", ROW, "1", "continue", mark, now=at).split()
+
+    assert sitting("continue:prepare.300.9", t + 10)[2] == "continue"
+    for at in range(t + 130, t + 3611, 120):  # an hour of held sittings, one every two minutes
+        assert sitting("continue:prepare.held", at)[2] == "continue"
+    assert sitting("continue:prepare.300.9", t + 3730)[2] == "continue"
+    assert sitting("continue:prepare.300.9", t + 3850)[2] == "continue"
+    assert sitting("continue:prepare.300.9", t + 3610 + 1900)[2:] == ["held", "workrunner_no_progress"]
 
 
 def _new_prepared_request(env: dict, cap: str, prepare_spend: str) -> Path:
