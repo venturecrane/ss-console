@@ -1658,7 +1658,7 @@ def main() -> int:
     try:
         from shared.msgraph_poller import poller_from_env
 
-        poller_from_env().start()
+        poller_from_env(audit_db_path_fn=_audit_db_path).start()
     except Exception as exc:  # noqa: BLE001 — the poller must never break gate boot
         logger.warning("gate: msgraph poller launch failed: %s", exc)
     # ADR 0062 (ss-console #1661): arm the inbound wake guard. The park audit

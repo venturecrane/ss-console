@@ -16,9 +16,48 @@ from __future__ import annotations
 import logging
 import sqlite3
 from collections.abc import Callable
+from datetime import datetime, timezone
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+
+def due(req: dict, now: datetime) -> bool:
+    """Whether a listed request is this check's if nothing has answered it: at
+    once when its turn died with the gateway (``turn_lost_at``,
+    ``shared.lost_turns``: nothing will answer it), else
+    :data:`shared.request_cards.NO_REPLY_AFTER` after it was listed. The mail
+    poller asks the same question before it forwards a listed email, so an email
+    has one owner (``shared.msgraph_held.dealt_with``)."""
+    from shared.request_cards import NO_REPLY_AFTER  # it imports this module
+
+    listed = datetime.fromtimestamp(float(req["received_at"]), tz=timezone.utc)
+    return bool(req.get("turn_lost_at")) or now - listed >= NO_REPLY_AFTER
+
+
+def card(vid: str, base: dict, received: datetime, now: datetime, *, held: bool) -> dict:
+    """The ``no_reply`` card of request ``vid``. ``held`` (one of its replies was
+    held or failed, so SMD already has the shortfall alert) marks it ``held``:
+    the hand-over still reads it, and it is never POSTed (:func:`offer`)."""
+    from shared import request_cards as rc
+
+    made = {
+        "card_key": rc.card_key(vid, "no_reply"),
+        "kind": "no_reply",
+        **base,
+        "event_at": rc._iso(now),
+        "minutes": rc._minutes(received, now),
+        "reply_opening": None,
+        "matter": None,
+        "tools": [],
+        "replies": 0,
+        "refused": 0,
+        "failed": 0,
+        "job": None,
+    }
+    if held:
+        made["held"] = True
+    return made
 
 
 def offer(
@@ -95,4 +134,4 @@ def _thread_matters(path: str | None, requests: list[dict], due: set[str]) -> di
         return {}
 
 
-__all__ = ["offer"]
+__all__ = ["card", "due", "offer"]

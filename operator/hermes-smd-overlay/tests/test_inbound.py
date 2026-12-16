@@ -1625,7 +1625,7 @@ class TestRouterAppliesSenderStatusAtDispatch:
             },
         }
 
-    def test_admin_sender_dispatch_carries_the_paragraph_in_place(self, tmp_path, monkeypatch):
+    def test_admin_sender_dispatch_asks_hermes_for_the_rewrite(self, tmp_path, monkeypatch):
         mod, _ = _load_router_with_table(tmp_path, monkeypatch)
         self._rostered_yaml(tmp_path)
         payload = self._payload("Admin <admin@firm.example>", "msg-int-1")
@@ -1639,13 +1639,14 @@ class TestRouterAppliesSenderStatusAtDispatch:
         kwargs["event"] = event
         result = mod.on_pre_gateway_dispatch(**kwargs)
 
-        assert event.text != prompt  # mutated in place
-        assert inbound.SENDER_STATUS_PREFIX in event.text
-        assert event.text.index(inbound.SENDER_STATUS_PREFIX) < event.text.index(_DELIMITER_LINE)
-        assert "admin@firm.example" in event.text
-        # The routing directive keeps its shape — the edit rode on the event.
-        assert result is not None and result["action"] == "route_to_skill"
-        assert "text" not in result
+        # The event is left as received: an in-place edit is what Hermes commits,
+        # and a retry of the same email is then refused (2026-12-16).
+        assert event.text == prompt
+        assert result is not None and result["action"] == "rewrite"
+        assert result["persona"] == "assistant" and result["skill"] == "triage_inbox"
+        text = result["text"]
+        assert text.index(inbound.SENDER_STATUS_PREFIX) < text.index(_DELIMITER_LINE)
+        assert "admin@firm.example" in text
         # The admin fact rides on the envelope as provenance (and is what the
         # quarantine wrap keys on, so the two surfaces cannot diverge).
         assert result["inbound_envelope"]["verification_detail"] == (
