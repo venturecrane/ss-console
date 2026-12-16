@@ -2321,13 +2321,13 @@ def _end_of_turn_settle(
         _text_reply_lost(session_id, origin, attempted, status)
 
 
-def _end_of_turn(session_id: str, email: str, *rest: Any) -> None:
+def _end_of_turn(session_id: str, email: str, origin: Any, attempted: bool, *rest: Any) -> None:
     """Worker: :func:`_end_of_turn_settle`, and then the email's turn is over
     (``turn_over``), whatever the turn or the settling did."""
     try:
-        _end_of_turn_settle(session_id, *rest)
+        _end_of_turn_settle(session_id, origin, attempted, *rest)
     finally:
-        turn_over.note(email)
+        turn_over.note(email, session_id, attempted or _REPLIED.committed(email))
 
 
 def on_turn_end(**kwargs: Any) -> None:
@@ -2416,7 +2416,7 @@ def _deliver_text_reply(
         logger.warning("hermes-smd-reply: customer.yaml unreadable (%s); no text reply", exc)
         return "none"
     if _email_adapter(cfg) not in text_delivery.ADAPTERS:
-        turn_over.log_dropped(message_id, session_id, text)
+        turn_over.text_unsent(cfg, origin, text)
         return "adapter"
     # Checked here as well as in the relay so a stranger's turn writes no trust
     # decision and no hold row: their mail was quarantined, and its final text

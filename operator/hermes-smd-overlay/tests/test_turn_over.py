@@ -6,12 +6,13 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
-from shared import inbound, smd_owed
+from shared import answered_messages, inbound, smd_owed
 from shared import request_cards as rc
 from shared import request_index as ri
 from shared.audit_contract import CREATE_TABLE_SQL
@@ -70,12 +71,14 @@ class _Seat:
 
 
 @pytest.fixture
-def seat(relay_mod, tmp_path, monkeypatch) -> _Seat:  # noqa: F811
+def seat(relay_mod, tmp_path, monkeypatch) -> Iterator[_Seat]:  # noqa: F811
     mod, _d1, _sent = relay_mod
     mod._YAML_PATH.write_text(GRAPH_SEAT)
     rows: list[str] = []
     monkeypatch.setattr(smd_owed, "hand_over_no_reply", lambda ref, **_kw: rows.append(ref) is None)
-    return _Seat(mod, tmp_path, rows)
+    answered_messages._reset_for_tests()
+    yield _Seat(mod, tmp_path, rows)
+    answered_messages._reset_for_tests()
 
 
 @pytest.mark.parametrize(
@@ -144,3 +147,19 @@ def test_dropped_text_is_counted_and_never_quoted(seat, caplog) -> None:
     (line,) = [r.getMessage() for r in caplog.records if "turn text dropped" in r.getMessage()]
     assert "email=m1" in line and "session=s-m1" in line and f"chars={len(TEXT)}" in line
     assert "samples" not in caplog.text
+
+
+@pytest.mark.parametrize("case", ["answered after", "a stranger's", "silence"])
+def test_text_is_counted_only_when_it_was_the_whole_answer(seat, caplog, case) -> None:
+    """ "answered after": the reply is confirmed once the text has been looked at."""
+    seat.mail("m1")
+    if case == "a stranger's":
+        _record_origin(sender="someone@elsewhere.example", message_id="m2", session="s-m2")
+    mid = "m2" if case == "a stranger's" else "m1"
+    sid, text = f"s-{mid}", "[SILENT]" if case == "silence" else TEXT
+    with caplog.at_level(logging.INFO):
+        seat.mod.on_post_llm_call(session_id=sid, assistant_response=text, user_message="")
+        if case == "answered after":
+            answered_messages.note("m1")
+        seat.mod.on_turn_end(session_id=sid, completed=True, failed=False)
+    assert "turn text dropped" not in caplog.text
