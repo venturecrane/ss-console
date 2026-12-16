@@ -47,7 +47,7 @@
     "ics": "^3.12.4",
     "jose": "^6.3.1",
     "react": "^19.3.1",
-    "wrangler": "^4.171.1",
+    "wrangler": "^4.172.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
