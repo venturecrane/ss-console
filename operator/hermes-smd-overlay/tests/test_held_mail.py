@@ -147,6 +147,20 @@ def test_an_email_the_release_itself_caught_is_still_delivered(seat) -> None:
     assert len(seat.forward.posts) == 1 and seat.cards() == []
 
 
+def test_mail_this_version_held_through_a_long_outage_is_delivered(seat) -> None:
+    """The half-hour rule is for what an OLDER image left behind, and nothing
+    else: 45 minutes with no gateway, and the poller restarted in the middle,
+    then every email goes through."""
+    client = _Client(_mail("m1", NOW), _mail("m2", NOW))
+    seat.poller(client, _no_answer).poll_once()
+    seat.now += timedelta(minutes=20)
+    seat.poller(client, _no_answer).poll_once()
+    seat.now += timedelta(minutes=25)
+    assert seat.poller(client).poll_once() == 2
+    assert len(seat.forward.posts) == 2
+    assert not (seat.tmp_path / "dead-letter").exists() and seat.cards() == []
+
+
 def test_no_answer_holds_and_never_dead_letters_whoever_else_gets_through(seat) -> None:
     """Ten cycles in which another email forwards and this one times out. Two
     more than enough for the poison bound, which used to set it aside unread."""
