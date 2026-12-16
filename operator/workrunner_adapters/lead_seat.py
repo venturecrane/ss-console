@@ -73,7 +73,7 @@ def quiet(seat: SeatCall, rid: str, answered_by: str, home: Path | None = None) 
 def set_matter(seat: SeatCall, rid: str, number: str, matter_id: str) -> dict[str, Any]:
     """The row's matter set to ``number``/``matter_id`` on the seat: its answer as it is, ``{"ok", "set",
     "matter_id"}`` or ``{"ok": False, "error"}`` (``matter_mismatch``, ``operator_matter``, ``staged``...)."""
-    return seat(MATTER_VERB, {"owed_id": rid, "number": number, "matter_id": matter_id})
+    return seat(MATTER_VERB, {"owed_id": rid, "number": number, "id": matter_id})  # the seat's own keys (#4722)
 
 
 def main(argv: list[str] | None = None) -> int:

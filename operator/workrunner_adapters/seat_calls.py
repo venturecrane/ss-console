@@ -625,12 +625,12 @@ class RealSeat(
         )
         return {"ok": True} if ours else {"ok": False, "error": "stopped_by_another"}
 
-    def op_handover_matter(self, owed_id: str, number: str, matter_id: str) -> dict[str, Any]:
+    def op_handover_matter(self, owed_id: str, number: str, id: str) -> dict[str, Any]:
         """The matter a lead found for a row with none (lead_seat ``set_matter``): the seat matches the number to
         the id itself and refuses any other (``jobs.handover_seat matter``)."""
         if not re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{26}", owed_id):
             return {"ok": False, "error": "bad_id"}
-        record = {"owed_id": owed_id, "number": number, "id": matter_id}
+        record = {"owed_id": owed_id, "number": number, "id": id}
         return self._placed_call("matter", f"matter-{owed_id}", record)  # type: ignore[attr-defined, no-any-return]
 
     def broker_env(self) -> str:
