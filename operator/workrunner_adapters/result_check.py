@@ -3,13 +3,15 @@
 Called first thing in handover_from_worker ``stage_result``, the only way a ``staged/`` folder is made, so a
 staged result proves this check passed. It writes ``<home>/check.json`` every time:
 ``{"ok", "repeat", "sha256": [the sorted sha256 of every file checked, the bytes that are held], "findings":
-[{"code", "fixable", "file"?, "part"?, "paragraph"?, "claim"?, "bill"?, "row"?, "page"?}], "notes": [...],
+[{"code", "fixable", "file"?, "part"?, "paragraph"?, "claim"?, "bill"?, "row"?, "page"?, "table"?, "rows"?,
+"reference"?, "differences"?: [...], "say"?}], "notes": [...],
 "skipped"?: [...]}``, every key but ``skipped`` always written. Codes, names, parts and paragraph numbers only,
 never matter text. A finding refuses; a note (a name or number no matter source gives, or one only in the firm's
 examples) is for the lead to judge and never refuses. ``fixable: false`` marks what the lead cannot fix
 (``check_unavailable``, ``check_crashed``). ``repeat``: every finding's code and paragraph were in the last failed check, so the
 agent ends the row rather than send it back again; except that a repeat whose findings are all ``format_differs``
-passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most).
+passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most). Each
+``format_differs`` names its ``differences`` from one example (result_format.py); the example missing is a note.
 
 THE LEAD NAMES WHAT IS FILED. Each file keeps its own name, type and folder (a folder not given is code's,
 jobs/drafting/folder.py). A new version's base is the live file's own bytes, by the file id the lead names: the copy
@@ -68,8 +70,9 @@ from packs.law_ca import wordxml
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import code_checks
-from workrunner_adapters import exhibit_check, result_sweep as rs
+from workrunner_adapters import exhibit_check, result_format, result_sweep as rs
 from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
+from workrunner_adapters.handover_job import row_kind
 from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
@@ -79,13 +82,11 @@ CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "check
 DEMAND_LANE, CHRONOLOGY_LANE = "demand", "medchron"
 UNFIXABLE = frozenset({"check_unavailable", "check_crashed"})
 FORMS = frozenset({"new_document", "revision", "answer"})
-FORMAT_DIFFERS = "format_differs"
-#: The pack's kind (packs/law_ca/kinds/<kind>, the format check) for a drafting class the row names
-#: (jobs/drafting/firm.py ``CLASSES``) where the two names differ; every other class is its own kind.
-PACK_KIND = {"discovery_response": "discovery_responses", "memo": "legal_memo"}
+FORMAT_DIFFERS = result_format.FORMAT_DIFFERS
 #: Only where the document's own name gives none: each lane's document title.
 LANE_TITLES = {DEMAND_LANE: "Demand Letter", CHRONOLOGY_LANE: "Medical Chronology"}
-_KEYS = ("code", "class", "file", "part", "paragraph", "claim", "bill", "row", "answer", "page")
+_KEYS = ("code", "class", "file", "part", "paragraph", "claim", "bill", "row", "answer", "page", "table", "rows",
+         "reference", "differences", "say")  # fmt: skip
 _RECORD = {
     "claim_number": re.compile(r"(?i)claim\s*(?:no\.?|number|#)\s*:?\s*([A-Z0-9-]*\d[A-Z0-9-]*)"),
     "insurer": re.compile(r"(?i)(?:insurer|carrier|insurance company)\s*:\s*([^\n]+)"),
@@ -215,24 +216,6 @@ class File:
 def _folder_module() -> Any:
     """jobs/drafting/folder.py, the one home of a delivery's folder and each class's title (it imports nothing)."""
     return exhibit_check.jobs_module("drafting/folder.py")
-
-
-def examples_dir(home: Path, row: dict[str, Any]) -> Path:
-    """The firm's examples the format check reads: those the lead pulled for the kind it made (``row_tools library``,
-    ``library/<kind>/examples``) when that folder holds a Word example, else the ones laid out with the row (a folder
-    holding only a choice record would check against no example)."""
-    from workrunner_adapters.handover_job import library_slots
-
-    for kind, sub in library_slots(row):
-        pulled = home / "library" / (sub or kind) / "examples"
-        if pulled.is_dir() and any(p.suffix.lower() == ".docx" for p in pulled.iterdir()):
-            return pulled
-    return home / "inputs" / "examples"
-
-
-def _examples(home: Path, row: dict[str, Any]) -> list[Path]:
-    folder = examples_dir(home, row)
-    return sorted(p for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder.is_dir() else []
 
 
 def _title(row: dict[str, Any], name: str) -> str:
@@ -430,11 +413,11 @@ def _cited(
 
 def _file_checks(
     files: list[File], row: dict[str, Any], pack: str, home: Path
-) -> tuple[list[dict[str, Any]], list[File]]:
-    """The shared check on every file and the Word checks on its ready bytes: (findings, the files as held)."""
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[File]]:
+    """The shared check on every file, and the Word checks on its ready bytes, what differs from the firm's example
+    named and its tables read off the rendered pages (result_format.py): (findings, notes, the files as held)."""
     matter = str(row.get("matter_id") or "")
-    klass = str(row.get("document_class") or "")
-    checks = flow.checks_for(pack, examples_dir(home, row), PACK_KIND.get(klass, klass))
+    checks = flow.checks_for(pack, result_format.examples_dirs(home, row), row_kind(row))
     handed = frozenset(f.file_id for f in files if f.file_id) | frozenset(
         x["file_id"] for x in _live(home, row, prepared(home))
     )
@@ -446,7 +429,10 @@ def _file_checks(
         if word(f.name):  # Word checks on Word files only: any other file is filed as the lead made it
             out += _word_findings(f.name, kept.data) + (_conform_findings(kept, checks) if f.file_id else [])
         held.append(kept)
-    return out, held
+    made = [(f.name, f.data, f.base) for f in held if word(f.name)]
+    out, notes = result_format.named(home, row, made, out)
+    lost, unread = result_format.render_findings([(name, data) for name, data, _base in made])
+    return out + lost, notes + unread, held
 
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
@@ -474,8 +460,8 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     more, noted = exhibit_check.check(home, files, result, saved)
     findings, notes = findings + more, notes + noted
     findings += found + message_findings(str(result.get(MESSAGE) or ""), [f.name for f in files])
-    more, files = _file_checks(files, row, pack, home)
-    findings += more
+    more, noted, files = _file_checks(files, row, pack, home)
+    findings, notes = findings + more, notes + noted
     # A full number in a Word file is refused; in a PDF, sheet or text the lead filed as it is (a record may carry
     # one the firm keeps), it is noted for the lead to judge.
     hits = [f for f in files if _SSN.search(_plain(f))]
@@ -494,7 +480,7 @@ def _sources(home: Path, row: dict[str, Any], prep: Prepared, good: dict[str, li
     quoted = [str(c[k]) for c in claims for k in ("text", "quote")] + [str(b["quote"]) for b in bill_list]
     record = prep.folder / "record.json"
     matter = [*prep.kept_text(), *([record.read_text(encoding="utf-8")] if record.is_file() else [])]
-    examples = [rs.text_of(p.read_bytes()) for p in _examples(home, row)]
+    examples = [rs.text_of(p.read_bytes()) for p in result_format.examples(home, row)]
     cited_cents = [c for x in [*claims, *bill_list] for c in rs.cents(str(x.get("text") or x.get("amount") or ""))]
     return rs.Sources(
         [*quoted, *_texts(home / "inputs" / "request"), *(prep.kept_text() if replay else [])], matter,
@@ -564,6 +550,7 @@ def _key(f: dict[str, Any]) -> tuple[Any, ...]:
         f.get("claim"),
         f.get("bill"),
         f.get("row"),
+        f.get("table"),
     )
 
 
@@ -580,7 +567,11 @@ def _written(home: Path, findings: list[dict[str, Any]], notes: list[dict[str, A
         bool(cleaned) and isinstance(last, dict) and last.get("ok") is False and {_key(f) for f in cleaned} <= before
     )
     kept_notes = [{**{k: n[k] for k in _KEYS if n.get(k) not in (None, "")}} for n in notes]
-    if repeat and all(f["code"] == FORMAT_DIFFERS for f in cleaned):
+    # A format finding the last check already passed to the agent is in its notes: the lead's own check and the one
+    # before filing are two runs on one document, and the second never refuses what the first one let through.
+    judged = {_key(n) for n in (last.get("notes") if isinstance(last, dict) else None) or []
+              if isinstance(n, dict) and n.get("code") == FORMAT_DIFFERS}  # fmt: skip
+    if cleaned and all(f["code"] == FORMAT_DIFFERS and _key(f) in before | judged for f in cleaned):
         # The same format finding twice: the firm's own examples vary, so the agent judges it, not a person.
         kept_notes += [{k: v for k, v in f.items() if k != "fixable"} for f in cleaned]
         cleaned = []

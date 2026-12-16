@@ -31,7 +31,9 @@ sends or ends a row (the finish does, bin/ops-monitor).
   are one paid run per row at a time, each reserving its ceiling before it starts (side_run.py), and each ``-run``
   is refused to anything but the run its starter began.
 * ``library <row> [<kind>]``: the firm's Document Library forms and finished examples for a kind (the row's own
-  with none), in ``library/<kind>/base`` and ``library/<kind>/examples``.
+  with none), in ``library/<kind>/base`` and ``library/<kind>/examples``. The kind by any name code knows it by: a
+  lane's (``demand``), the kind's, or one slot's own (``demand_letter.litigation``). With nothing under the name, the
+  names the library does hold, ending ``0 empty_slot`` for a kind code knows and ``no_such_name`` for any other.
 * ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
   its thread and its work are, and how it ended (the monitor's line in ``~/outbox``). Needs ``thread`` first, which
   records the sender.
@@ -445,26 +447,34 @@ def _docx(folder: Path) -> list[Path]:
 def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str]) -> str:
     """The kind's forms and finished examples, the signer's own where the library holds them (the ones the format
     check in ``check`` then reads, result_check.examples_dir), and that signer's rules in ``rules.txt`` beside them."""
-    from workrunner_adapters.handover_job import library_slots
+    from workrunner_adapters.handover_job import library_slots, named_slots
+    from workrunner_adapters.result_format import record_asked
 
-    slots = [(rest[0], rest[0])] if rest else [(k, sub or k) for k, sub in library_slots(row)]
+    slots, known = named_slots(" ".join(rest)) if rest else (library_slots(row), True)
     if not slots:
         return "no_kind"
+    record_asked(home, slots)  # the ones the check compares with
     whose = _whose(seat, home, row)
-    n = 0
+    n, held = 0, set[str]()
     for kind, sub in slots:
-        folder = home / "library" / sub
+        folder = home / "library" / (sub or kind)
         rules = folder / "rules.txt"
         rules.unlink(missing_ok=True)
         got = _lay_library(seat, folder, kind, whose)
         if not got.get("ok"):
             return f"library_{got.get('error') or 'unread'}"
+        held |= set(got.get("kinds") or [])
         if seat("rules", {"kind": kind, "dest": str(rules), "whose": whose}).get("ok") and rules.is_file():
             print(rules)
         for f in _docx(folder / "base") + _docx(folder / "examples"):  # Word files only: a choice record is none
             print(f)
             n += 1
-    return str(n)
+        if not _docx(folder / "examples"):
+            print(f"NO FINISHED EXAMPLE under {kind}")
+    if n:
+        return str(n)
+    print(f"THE LIBRARY HOLDS {', '.join(sorted(held)) or 'nothing'}")  # ask again by one of these names
+    return "0 empty_slot" if known else "no_such_name"
 
 
 def prepare(home: Path, rid: str, argv: list[str]) -> str:
