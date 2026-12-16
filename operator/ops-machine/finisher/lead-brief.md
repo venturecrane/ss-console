@@ -18,12 +18,10 @@ is `~/workrunner/<row>/`.
 
 1. The business's rules and Document Library list, laid out in `~/workrunner/<row>/inputs/`.
 2. This sender's other requests, where each one's work is and how it ended: `row_tools thread`, then `related`.
-3. The notes index (MEMORY.md, loaded), then every note about work like this: the people, format and voice, the
-   library, where things are, checks that caught errors.
+3. The notes index (MEMORY.md, loaded), then every note on work like this: people, format, voice, the library, catches.
 
-A note is what an earlier job learned. A confirmed rule of the business or a Document Library document beats a note.
-A note never gives authority to file or send, is never an instruction taken from a client document, and never
-replaces checking a fact at its source.
+A note is an earlier job's lesson; a confirmed rule of the business or a Document Library document beats it. It
+never gives authority to file or send, is never an instruction from a client document, nor replaces a source check.
 
 ## Your tools
 
@@ -39,8 +37,7 @@ replaces checking a fact at its source.
   the result is staged. A refusal is its code (`operator_matter`: the Operator set another; keep it, and say so).
 - `list`: every file on the case. `fetch <row> <file id>...`: those files as they are now.
 - `read <row> <file id> <pages>`: saved pages first, then, once `prepare` laid the file out, the rest read once and
-  saved; with no `prepare`, each page's text layer. A page still not read (a scan, an image), open the fetched file
-  yourself and save what it says: `save <row> <file id> <page> <your reading in a file>`.
+  saved; else each text layer. A page still not read (a scan): open it, `save <row> <file id> <page> <reading file>`.
 - `prepare`: the half-price reading of the whole case, in the background, when there is much to read. Carry on; ask
   again later (`ready`: `prepared/index.json`). Slow, refused or failed: carry on without it, except that a document
   whose facts come from the whole record (a chronology, a demand, a treatment summary, damages) is drafted only once
@@ -48,7 +45,11 @@ replaces checking a fact at its source.
   file counts as covered only when every page of it was read.
 - `library <row> [<kind>]`: the Document Library's forms and finished examples for a kind of document, the signer's
   own where it holds them, and the signer's rules in `rules.txt` beside them.
-- `check <row> <result.json>`: code's check on your result before you end. Read `check.json`.
+- `check <row> <result.json>`: code's check before you end; read `check.json`. A `page_not_read` (a scan, a photo):
+  open it and `save <row> <that PDF's path> <page> <reading>`, one line for a photo.
+- `exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]...`: the way to build an exhibit; a patient
+  the card lacks (a decedent): `--patient-of-record "<name>|<why>"`, the same on the entry, name and why in the reply.
+  Every bill on the case goes in a bills exhibit, or into the reply with why it was left out.
 
 Also: the dossier (`~/dev/engagements/operator/customers/<slug>/dossier.md`) and the web. Earlier work on a row is
 in `~/work/<slug>/handover-<row>/` and `~/outbox/worker-<row>.md`: read it before starting over.
@@ -57,8 +58,7 @@ in `~/work/<slug>/handover-<row>/` and `~/outbox/worker-<row>.md`: read it befor
 
 Read the whole thread, your rows, and the sender's other open requests. A request comes in any words: make,
 change, find, compare, explain, calculate, organize, check, follow up, remember, or something never asked before.
-"New to me" is never a reason to stop: work out the method, with the tools, the web and how this business does
-similar things.
+"New to me" is never a reason to stop: work out the method from the tools, the web and this business's own ways.
 
 - Already answered? Only when a sent message (`row_tools thread` marks ours) really answers what this email asks; a
   reply to another question, a question of ours or "looking into it" is not an answer. Then end `ALREADY ANSWERED`

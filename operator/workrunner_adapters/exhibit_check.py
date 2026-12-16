@@ -1,0 +1,224 @@
+"""No filed file holds another person's labelled page: result_check's stop before filing.
+
+WHY (a $0 rerun of a past request, 2026-12-16). A lead built a records exhibit for discovery responses by hand: it
+held six pages of another person's medical report. No check looked at whose pages a filed file held.
+
+One check, on every filed PDF and Word file, page by page, the cover included: no manifest, exhibit name or folder
+is trusted or skipped. A PDF page is its own text layer (a blank page is filled from the reading ``row_tools read``
+or prepare saved for that file, when there is one); a Word file is one page (packs.law_ca.wordxml).
+
+* ``other_persons_page`` (never the lead's to clear): the page prints a patient label ("Patient", "Patient Name",
+  "Pt", or a bare "Name" beside a birth-date label; a label line is read with the line after it) under which no name
+  is a client's (``case-files/clients.json``, the seat's ``client_names``) or the lead's ``patient_of_record``, or
+  one shares only a client's surname beside a birth date that is no client's, and the page prints no client's birth
+  date (``foreign``). What a line says after a relative, guarantor, guardian, responsible party, conservator or legal
+  representative, up to the next patient label, is not read. Any other name or date (a police report's driver, a
+  declarations page, a witness, an exhibit index) is never a finding here.
+* ``patient_of_record`` ({"name", "why"} on a file's entry: a decedent, a minor the card lacks) is the lead's stated
+  judgment: that person's pages are the client's, the why is in the run record, and the reply must name them in full
+  (``patient_of_record_not_in_reply``); without a full name and a why, ``patient_of_record_needs_a_full_name_and_why``.
+* With no clients read and a labelled page, ``client_identity_unread``; a PDF that does not open, ``pdf_does_not_open``.
+* ``page_not_read``: a PDF page with no text layer and no saved reading (a scan, a photograph, a signature). The lead
+  reads it and saves the reading under the PDF's name and page (``row_tools save <row> <pdf> <page> <reading>``, a
+  one-line reading for a photograph), and the one rule above runs on that text.
+
+Codes, file ids and page numbers only, never a name or a date.
+"""
+
+from __future__ import annotations
+
+import functools
+import importlib.util
+import io
+import json
+import re
+import sys
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from packs.law_ca import wordxml
+from packs.law_ca.chronology import person, values, whose
+from workrunner_adapters.lead_seat import MESSAGE
+from workrunner_adapters.row_tools import CASE_FILES
+
+EXHIBITS, CLIENTS, LISTING = "exhibits", "clients.json", "listing.json"
+#: The seat's own response_scope patterns (its drafting settings), beside the listing: the bill rule it uses.
+SCOPE = "scope.json"
+#: The kinds ``row_tools exhibit`` builds: medical records, medical bills, and any other exhibit.
+BILLS, RECORDS, OTHER_KIND = "bills", "records", "other"
+#: Where a field label stands: a line's start, or after a delimiter (a bar, a semicolon, a tab, two spaces), so a
+#: form question ("Does the patient: Yes No") is no label (foreign_identity ``PATIENT_LABEL``).
+_AT = r"(?m)(?:^|(?<=[|;\t])|(?<=\s\s))[ \t]*"
+_NAME = r"\s*[:#]\s*(?P<name>[A-Z][A-Za-z'\-]+(?:,[ \t]*|[ \t]+)[A-Z][A-Za-z'\-]+(?:[ \t]+[A-Z][A-Za-z'\-.]*){0,2})"
+_PATIENT = re.compile(_AT + r"(?i:patient(?:\s+name)?|pt\.?(?:\s+name)?)" + _NAME)
+#: A bare "Name:" is a patient label only beside a birth-date label.
+_BARE = re.compile(_AT + r"(?i:name)" + _NAME)
+#: Who a line names besides the patient, with foreign_identity ``RELATIVE``: a minor's guardian or a conservator.
+_CARER = re.compile(r"(?i)\b(?:guardian|responsible\s+party|conservator|legal\s+rep(?:resentative)?)\b")
+#: The next label a name capture can run into on its line ("Avery Testerman   DOB").
+_LABEL_TAIL = re.compile(r"(?i)\s+(?:d\.?o\.?b\.?|date|mrn|acct|account|sex|age|id)\b.*$")
+_JOBS = Path(__file__).resolve().parents[1] / "runners" / "jobs" / "jobs"
+
+
+@functools.cache
+def jobs_module(rel: str) -> Any:
+    """A jobs-runner module that imports only the standard library, read from this checkout by its path: the jobs
+    runner is never put on the path here (an overlay test that puts it there hides Hermes' own ``tools``)."""
+    path = _JOBS / rel
+    spec = importlib.util.spec_from_file_location(f"_jobs_by_path_{path.stem}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(str(path))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # a dataclass in it looks its own module up
+    spec.loader.exec_module(module)
+    return module
+
+
+def _fi() -> Any:
+    return jobs_module("medchron/gates/foreign_identity.py")
+
+
+def printed(text: str, born: str | None) -> dict[str, Any]:
+    """The patient names and birth date a page prints, by its labels, each line read with the line after it. Of two
+    birth dates, one not the client's is kept."""
+    fi, lines = _fi(), text.splitlines()
+    names: list[str] = []
+    dates: list[str] = []
+    for i, raw in enumerate(lines):
+        line = _own(raw + ("\n" + lines[i + 1] if i + 1 < len(lines) else ""))
+        dates += [f"{mo}/{dy}/{yr}" for mo, dy, yr in fi.DOB_LABEL.findall(line) if not fi.placeholder_dob(mo, dy, yr)]
+        found = [*_PATIENT.finditer(line), *(_BARE.finditer(line) if fi.DOB_LABEL.search(line) else [])]
+        names += [_LABEL_TAIL.sub("", m["name"]).strip() for m in found if fi.full_name(m["name"], line[m.end() :])]
+    other = [d for d in dates if person.born_match(d, born, date.today()) is False]
+    return {"patients": list(dict.fromkeys(" ".join(n.split()) for n in names)),
+            "birth_date": (other or dates or [None])[0]}  # fmt: skip
+
+
+def _own(line: str) -> str:
+    """The text without what it says of a relative, guarantor or guardian: from each such word up to the next
+    "Patient"/"Pt" label (``Patient: X DOB: Y Guarantor: Z DOB: W`` keeps X and Y)."""
+    kept, at = [], 0
+    while got := [m for m in (_fi().RELATIVE.search(line, at), _CARER.search(line, at)) if m]:
+        rel = min(got, key=lambda m: m.start())
+        kept.append(line[at : rel.start()])
+        nxt = _PATIENT.search(line, rel.end())
+        if nxt is None:
+            return "   ".join(kept)
+        at = nxt.start()
+    return "   ".join([*kept, line[at:]])
+
+
+def load(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def clients(home: Path) -> list[dict[str, Any]]:
+    got = load(home / CASE_FILES / CLIENTS)
+    people = (
+        [c for c in got if isinstance(c, dict) and str(c.get("name") or "").strip()] if isinstance(got, list) else []
+    )
+    return [{**c, "birth_date": values.date_of(c.get("birth_date"))} for c in people]  # a bad date is no date
+
+
+def foreign(text: str, people: list[dict[str, Any]], today: date | None = None) -> bool:
+    """Sure another person's page: a patient label, no name under it a client's (or one only sharing a client's
+    surname beside a birth date that is no client's), and no client's birth date on the page."""
+    got = printed(text, people[0].get("birth_date") if people else None)
+    if not got["patients"]:
+        return False
+    names = [n for c in people for n in whose.client_names(c)]
+    born = [person.born_match(got["birth_date"], c.get("birth_date"), today or date.today()) for c in people]
+    if any(b is True for b in born):
+        return False  # a client's own birth date under another name: perhaps a name the card lacks, never sure
+    other_born = got["birth_date"] is not None and all(b is False for b in born)
+    match = [person.name_match(x, names) for x in got["patients"]]
+    return all(m == "other" or (m == "surname" and other_born) for m in match)
+
+
+def page_texts(data: bytes) -> list[str] | None:
+    """Each page's text layer; None when it is no PDF code can open."""
+    try:
+        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
+
+        return [p.extract_text() or "" for p in PdfReader(io.BytesIO(data)).pages]
+    except Exception:  # noqa: BLE001 - a file that does not open has no page to read
+        return None
+
+
+def bill(row: dict[str, Any], home: Path | None = None) -> bool:
+    """A bill by the drafting lane's own rule: its name and folder, under the seat's own patterns when read."""
+    rs = jobs_module("drafting/response_scope.py")
+    body = load(home / CASE_FILES / SCOPE) if home is not None else None
+    # Its patterns alone: the module is read by path here, so its exhibit table (a package import) is never read.
+    own = body.get("patterns") if isinstance(body, dict) else None
+    pats = rs.patterns({rs.KEY: {"patterns": own}} if own else None)
+    shown = {"name": row.get("name"), "ext": row.get("ext"), "folder": row.get("folder") or ""}
+    return not row.get("deleted") and rs.categorize(shown, pats) == "billing"
+
+
+def of_record(entry: dict[str, Any], name: str, message: str) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """The lead's ``patient_of_record`` on a file's entry: that person, and the findings on it."""
+    raw = entry.get("patient_of_record")
+    if raw is None:
+        return None, []
+    full = " ".join(str(raw.get("name") or "").split()) if isinstance(raw, dict) else ""
+    why = str(raw.get("why") or "").strip() if isinstance(raw, dict) else ""
+    if not why or len(full.split()) < 2 or person.name_of(full) is None:
+        return None, [{"code": "patient_of_record_needs_a_full_name_and_why", "file": name}]
+    said = re.search(r"(?<!\w)" + r"\s+".join(map(re.escape, full.split())) + r"(?!\w)", message, re.I)
+    found = [] if said else [{"code": "patient_of_record_not_in_reply", "file": name}]
+    return {"name": full, "birth_date": None, "other_names": []}, found
+
+
+def _pages(name: str, data: bytes, saved: Any, src: str = "") -> list[str] | None:
+    """A filed file's pages: a PDF's text layer, a blank page by the reading saved under the name it is filed as or
+    its file's own name (``row_tools save <row> <pdf> <page> <reading>``); a Word file as one page."""
+    if name.lower().endswith(".docx"):
+        try:
+            return [wordxml.text_of(wordxml.read_xml(data))]
+        except wordxml.WordError:
+            return [""]  # the Word checks refuse a file that does not open
+    texts = page_texts(data)
+    if texts is None:
+        return None
+    read = saved.pages(name) or saved.pages(Path(src).name)
+    return [t if t.strip() or n >= len(read) else read[n] for n, t in enumerate(texts)]
+
+
+def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any) -> tuple[list[Any], list[Any]]:
+    """Every filed PDF and Word file (result_check ``File``s, each with the lead's entry by its path)."""
+    entries = {str(Path(str(e.get("path")))): e for e in result.get("files") or [] if isinstance(e, dict)}
+    message = str(result.get(MESSAGE) or "")
+    findings: list[dict[str, Any]] = []
+    notes: list[dict[str, Any]] = []
+    for f in files:
+        if not f.name.lower().endswith((".pdf", ".docx")):
+            continue
+        entry = entries.get(str(f.src)) or {}
+        por, found = of_record(entry, f.name, message)
+        findings += found
+        if por is not None:
+            notes.append({"code": "patient_of_record", "file": f.name, "claim": str(entry["patient_of_record"]["why"])})
+        pages = _pages(f.name, f.data, saved, str(f.src))
+        if pages is None:
+            findings.append({"code": "pdf_does_not_open", "file": f.name})
+            continue
+        if f.name.lower().endswith(".pdf"):  # a scan or photograph no one read: whose it is cannot be known
+            findings += [{"code": "page_not_read", "file": f.name, "page": n} for n, t in enumerate(pages, 1)
+                         if not t.strip()]  # fmt: skip
+        people = clients(home) + ([por] if por else [])
+        labelled = [n for n, t in enumerate(pages, 1) if printed(t, None)["patients"]]
+        if labelled and not people:
+            findings.append({"code": "client_identity_unread", "file": f.name})
+            continue
+        findings += [{"code": "other_persons_page", "file": f.name, "page": n}
+                     for n in labelled if foreign(pages[n - 1], people)]  # fmt: skip
+    return findings, notes
+
+
+__all__ = ["BILLS", "CLIENTS", "EXHIBITS", "LISTING", "OTHER_KIND", "RECORDS", "SCOPE", "bill", "check", "clients",
+           "foreign", "jobs_module", "load", "page_texts", "printed"]  # fmt: skip

@@ -628,12 +628,14 @@ def test_a_file_that_is_no_word_file_is_filed_as_the_lead_made_it(tmp_path, monk
     path = tmp_path / "worker" / "brief.pdf"
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(b"%PDF-1.4 invented")
-    files = [{"path": str(path), "name": "Exhibit B.pdf", "folder_name": "Exhibits"}]
+    # Its one page, as a PDF reader would give it: a photograph log names no patient.
+    monkeypatch.setattr(result_check.exhibit_check, "page_texts", lambda data: ["Photograph 1: the intersection."])
+    files = [{"path": str(path), "name": "Scene Photographs.pdf", "folder_name": "Photographs"}]
     result = {"form": "new_document", "files": files, "claims": CLAIMS}
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
     entry = _held(home)
-    assert (entry["name"], entry["folder_name"]) == ("Exhibit B.pdf", "Exhibits")
+    assert (entry["name"], entry["folder_name"]) == ("Scene Photographs.pdf", "Photographs")
 
 
 def test_a_full_number_in_a_filed_sheet_is_the_leads_to_judge_and_in_a_word_file_refused(tmp_path, monkeypatch) -> None:
