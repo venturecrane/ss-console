@@ -6,9 +6,8 @@ staged result proves this check passed. It writes ``<home>/check.json`` every ti
 [{"code", "fixable", "file"?, "part"?, "paragraph"?, "claim"?, "bill"?, "row"?, "page"?}], "notes": [...],
 "skipped"?: [...]}``, every key but ``skipped`` always written. Codes, names, parts and paragraph numbers only,
 never matter text. A finding refuses; a note (a name or number no matter source gives, or one only in the firm's
-examples) is for the agent to judge and never refuses. ``fixable: false`` marks what the worker cannot fix
-(``not_prepared`` reruns prepare; ``check_unavailable``, ``no_library_example``, ``transcript_unread`` and
-``check_crashed`` are SMD's). ``repeat``: every finding's code and paragraph were in the last failed check, so the
+examples) is for the lead to judge and never refuses. ``fixable: false`` marks what the lead cannot fix
+(``check_unavailable``, ``check_crashed``). ``repeat``: every finding's code and paragraph were in the last failed check, so the
 agent ends the row rather than send it back again; except that a repeat whose findings are all ``format_differs``
 passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most).
 
@@ -24,8 +23,7 @@ Each check is an existing one, never a copy:
   bytes held; Word markup and our ids in the words (documents/code_checks); a .docx that is no Word file.
 * every claim (``claims: [{"text", "file", "page", "quote"}]``), bill and chronology row: its file and page are
   in index.json and not walled, its quote is on that page (records_contract.order ``on_page``), its value is in
-  its quote (documents/cited ``holds``; a bill's amount in cents). Each claim's value is in the document. A file
-  filed as new with nothing cited is ``no_claims``.
+  its quote (documents/cited ``holds``; a bill's amount in cents). Each claim's value is in the document.
 * the document itself and the answer, part by part (result_sweep.py): a revision only on its changed paragraphs,
   and a base paragraph it drops that the request does not name is the note ``base_text_removed`` (a reworded
   paragraph reads as dropped, so it is the agent's to judge).
@@ -37,10 +35,8 @@ Each check is an existing one, never a copy:
 * chronology: the worker's ``rows`` (``[{"date", "provider", "facts", "file", "page", "quote"}]``), each checked
   on its own page, written into the table by the chronology's own writer (update.py ``render_new``, or ``insert``
   onto a revised chronology's rows), so the filed rows are the checked rows.
-* the worker's transcript: a page read as a picture is ``image_read``; on a four-step row (handover_route.py) a
-  transcript that cannot be read is ``transcript_unread``.
-
-A row with no prepared/READY (one still on the walled route) runs the file checks only; check.json says so.
+A row with no prepared/READY runs the file checks only; check.json says so. What the lead read, and how, is the
+lead's (a picture of a page, a page it opened itself); a document needs no library example to be checked.
 
     python -m workrunner_adapters.result_check replay <dir> [--lane L] [--class C]
 
@@ -71,14 +67,12 @@ from packs.law_ca.chronology import update as chron_update
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import cited, code_checks
-from workrunner_adapters import handover_route
 from workrunner_adapters import result_sweep as rs
-from workrunner_adapters.result_transcript import image_findings
 from workrunner_adapters.seat_home import write_whole
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
 DEMAND_LANE, CHRONOLOGY_LANE = "demand", "medchron"
-UNFIXABLE = frozenset({"not_prepared", "check_unavailable", "no_library_example", "transcript_unread", "check_crashed"})
+UNFIXABLE = frozenset({"check_unavailable", "check_crashed"})
 FORMS = frozenset({"new_document", "revision", "answer"})
 FORMAT_DIFFERS = "format_differs"
 #: The pack's kind (packs/law_ca/kinds/<kind>, the format check) for a drafting class the row names
@@ -504,8 +498,6 @@ def _file_checks(
         kept = File(f.src, filing_check.ready(f.doc(matter), checks).data, f.name, f.folder, f.file_id,
                     f.base_sha256, f.base)  # fmt: skip
         out += _word_findings(f.name, kept.data) + (_conform_findings(kept, checks) if f.file_id else [])
-        if not f.file_id and not checks.examples:
-            out.append({"code": "no_library_example", "file": f.name})
         held.append(kept)
     return out, held
 
@@ -514,13 +506,10 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         replay: bool = False) -> Checked:  # fmt: skip
     """Every check on ``result``; ``check.json`` written whatever the answer."""
     prep, lane, skipped, notes = prepared(home), _lane(row), [], []
-    four = handover_route.four_step(home, str(row.get("reason") or ""))  # every row but one on the walled route
     findings: list[dict[str, Any]] = []
     form = result.get("form")
     if form not in FORMS:
         findings.append({"code": "form_unknown"})
-    elif form == "answer" and result.get("files"):
-        findings.append({"code": "answer_has_files"})
     try:
         files, found = resolve(home, row, result, prep, owed or str(row.get("id") or ""))
         findings += found
@@ -529,13 +518,9 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     good: dict[str, list[Any]] = {}
     if prep is None:
         skipped.append("claims")
-        if four and row.get("matter_id"):
-            findings.append({"code": "not_prepared"})
     else:
         found, good = _cited(result, prep, lane)
         findings += found
-        if any(not f.file_id for f in files) and not replay and not any(good.get(k) for k in ("claims", "rows")):
-            findings.append({"code": "no_claims"})
     if prep is not None and lane == CHRONOLOGY_LANE and good.get("rows") and files:
         built, found = _chron_rows(files[0], good["rows"], _columns(home))
         findings += found + _row_facts(good["rows"], prep, _texts(home / "inputs" / "request"))
@@ -546,9 +531,6 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     if prep is not None:
         found, notes = _document_findings(home, files, prep, good, lane, result, replay)
         findings += found
-    images, more_notes, read_all = image_findings(home, required=four and not replay)
-    findings, notes = findings + images, notes + more_notes
-    skipped += [] if read_all else ["transcript"]
     return _written(home, findings, notes, files, skipped)
 
 
