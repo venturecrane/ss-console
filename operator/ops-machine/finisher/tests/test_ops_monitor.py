@@ -50,9 +50,14 @@ def _monitor(
     _exe(fake / "claude", claude)
     # The adapters, as code runs them: each call logged, each answer set by the test.
     # The hold test is the real one (workrunner_adapters/still_ours.py), as bin/ops-monitor runs it.
-    # FAKE_HOLD_BROKEN: the module cannot be imported (a PYTHONPATH with no checkout on it), as a broken one would.
+    # FAKE_HOLD_BROKEN: the module fails at import, as a broken checkout's would: a stub package that raises, first
+    # on the path, shadows every other copy, an installed one included (CI installs ./operator editable, so a path
+    # with no checkout on it still imports the real module there).
+    broken = tmp_path / "broken-checkout" / "workrunner_adapters"
+    broken.mkdir(parents=True, exist_ok=True)
+    (broken / "__init__.py").write_text('raise ImportError("invented: a broken checkout")\n')
     py = '#!/bin/sh\ncase "$2" in *still_ours) root=' + str(BIN.parents[1]) + "\n"
-    py += f'  [ -z "${{FAKE_HOLD_BROKEN:-}}" ] || root={tmp_path}/no-checkout\n'
+    py += f'  [ -z "${{FAKE_HOLD_BROKEN:-}}" ] || root={broken.parent}\n'
     py += f'  PYTHONPATH="$root" exec {sys.executable} "$@" ;; esac\n'
     py += f'echo "$@" >> {tmp_path}/py\ncase "$2" in\n'
     py += '  *handover_from_worker) echo "STAGED $3 ${FAKE_STAGE:-staged_for_check}" ;;\n'
@@ -392,6 +397,36 @@ def test_a_judged_row_a_person_then_takes_over_files_nothing_sends_nothing_and_s
     hand.unlink()  # the hold lifts: it carries on to the finish
     _run(env)
     assert len([c for c in _lines(tmp_path / "py") if "seat_job" in c]) == 1
+    assert f"closed-monitor-20261215T000000-{ROW}.md" in _closed(env)
+
+
+def test_a_staged_row_whose_seat_folder_a_person_makes_starts_files_and_sends_nothing(tmp_path: Path) -> None:
+    """This afternoon's case: the row is claimed and its worker's result staged, then a person makes the row's
+    seat folder. FALSIFIER: read only an ops-handoff task as a hold and the job runner files under them."""
+    env = _monitor(tmp_path, agent=f"touch {tmp_path}/home/state/monitor/judged-{ROW}")
+    _ended(env)
+    _run(env)  # staged, and judged
+    agents = len(_lines(tmp_path / "agents"))
+    (Path(env["HOME"]) / "work" / "x" / "seat" / ROW).mkdir(parents=True)
+    _run(env)
+    assert [c for c in _lines(tmp_path / "py") if "seat_job" in c] == [] and _lines(tmp_path / "workers") == []
+    assert len(_lines(tmp_path / "agents")) == agents and _lines(tmp_path / "pages") == []
+
+
+def test_a_finish_a_person_interrupts_waits_unpaged_uncounted_and_carries_on(tmp_path: Path) -> None:
+    """The monitor's finish asks the hold itself (--unless-held); held, it waits with no page and no try used.
+    FALSIFIER: count it as a try and a person who holds the row past three ticks makes it finish_repeat."""
+    env = _monitor(tmp_path, agent=f"touch {tmp_path}/home/state/monitor/judged-{ROW}")
+    _ended(env)
+    _run(env)
+    env["FAKE_FINISH"] = "finish_held_by_person"
+    for _ in range(5):
+        _run(env)
+    finishes = [c for c in _lines(tmp_path / "py") if "seat_job" in c]
+    assert len(finishes) == 5 and all("--unless-held" in c for c in finishes)
+    assert _lines(tmp_path / "pages") == [] and f"task-monitor-20261215T000000-{ROW}.md" in _closed(env)
+    env["FAKE_FINISH"] = "delivered"
+    _run(env)
     assert f"closed-monitor-20261215T000000-{ROW}.md" in _closed(env)
 
 

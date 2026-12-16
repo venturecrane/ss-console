@@ -300,8 +300,12 @@ def record_delivery(seat: SeatCall, job_id: str, record: dict[str, Any], update:
     return "delivered" if live.get("ok") else f"deliver_{live.get('error')}"
 
 
-def finish(job_id: str, *, out: Path, home_root: Path, seat: SeatCall, claims: Path | None = None) -> str:
-    """File a checked dry run of ``job_id`` for real; the ending code (the claim's, as a real sitting's)."""
+def finish(
+    job_id: str, *, out: Path, home_root: Path, seat: SeatCall, claims: Path | None = None,
+    held: Callable[[], bool] | None = None,
+) -> str:  # fmt: skip
+    """File a checked dry run of ``job_id`` for real; the ending code (the claim's, as a real sitting's). ``held``
+    is a staged hand-over's person-hold check (handover_finish ``finish_handover``)."""
     home = home_root / job_id
     if (home / "delivered.json").exists():
         return "already_delivered"
@@ -311,7 +315,7 @@ def finish(job_id: str, *, out: Path, home_root: Path, seat: SeatCall, claims: P
     if lane == "handover":  # a staged hand-over (handover_finish.py): its row's delivery, not a job's
         from workrunner_adapters import handover_finish
 
-        return handover_finish.finish_handover(job_id, out=out, home=home, seat=seat, claims=claims)
+        return handover_finish.finish_handover(job_id, out=out, home=home, seat=seat, claims=claims, held=held)
     filed = all_filed(job_id, home, out)
     if filed is not None:
         # Every filing already landed (a finish whose answer was lost after it): the matter has its documents
@@ -428,6 +432,22 @@ def finish_document(job_id: str, *, out: Path, home: Path, seat: SeatCall, claim
     return end
 
 
+def _hold(a: argparse.Namespace) -> Callable[[], bool] | None:
+    """bin/ops-monitor's finish (``--unless-held``) asks whether a person holds the row, a check that cannot run
+    being a hold; a person's own finish, run from their task without the flag, is never stopped by their hold."""
+    if not a.unless_held:
+        return None
+    from workrunner_adapters import still_ours
+
+    def held() -> bool:
+        try:
+            return still_ours.held_by_person(still_ours.ops_home(Path(a.home) / a.job_id), a.job_id)
+        except Exception:  # noqa: BLE001 - a hold that cannot be checked is a hold
+            return True
+
+    return held
+
+
 def main(argv: list[str]) -> int:
     from workrunner_adapters.seat_calls import RealSeat
     from workrunner_adapters.lane_python import refused_here
@@ -438,6 +458,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True, help="this workspace's checkout")
     ap.add_argument("--home", default=str(Path.home() / "workrunner"), help="the work runner's job homes")
+    ap.add_argument("--unless-held", action="store_true",
+                    help="bin/ops-monitor's finish: wait, filing and sending nothing, while a person holds the row")  # fmt: skip
     a = ap.parse_args(argv)
     manifest = Path(a.finish_from) / FINISH
     lane = json.loads(manifest.read_text()).get("lane") if manifest.is_file() else None
@@ -445,7 +467,7 @@ def main(argv: list[str]) -> int:
         return 2  # never a run in a python the lane cannot load in
     scratch = Path(a.home) / a.job_id / "readback"
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
-    end = finish(a.job_id, out=Path(a.finish_from), home_root=Path(a.home), seat=seat)
+    end = finish(a.job_id, out=Path(a.finish_from), home_root=Path(a.home), seat=seat, held=_hold(a))
     if end == "finish_claim_open":
         print(
             f"refused: the work runner's claim on {a.job_id} is {claim_open(a.job_id)}, so a sitting may be filing "

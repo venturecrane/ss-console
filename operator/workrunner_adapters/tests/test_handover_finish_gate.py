@@ -122,3 +122,77 @@ def test_every_reasons_row_files_only_what_codes_check_passed(staged, reason) ->
 def test_a_row_still_on_its_walled_route_stages_unchecked_as_before(staged) -> None:
     _walled(staged[0])
     assert _finish(staged, Seat("could_not_reply")) == "delivered"
+
+
+def test_a_row_a_person_takes_while_the_finish_is_set_up_files_nothing_then_finishes_once_it_lifts(staged) -> None:
+    """FALSIFIER: ask the hold only before the finish starts and a person who takes the row meanwhile finds it
+    filed and replied to under them."""
+    _walled(staged[0])
+    seat = Seat("job_stopped")
+    assert (
+        handover_finish.finish_handover(
+            OWED, out=staged[1], home=staged[0], seat=seat, claims=staged[0].parent / "claims", held=lambda: True
+        )
+        == handover_finish.HELD
+    )
+    assert "file" not in seat.ops and "handover_deliver" not in seat.ops
+    assert not (staged[0] / handover_finish.FINISH_HOME).exists()  # no finish begun: nothing to resume half done
+    assert _finish(staged, seat) == "delivered" and seat.ops.count("file") == 1
+
+
+def test_a_row_taken_between_its_filing_and_its_reply_is_filed_once_and_replied_once_the_hold_lifts(staged) -> None:
+    """FALSIFIER: reply under a person who took the row after the filing, or file again once their hold lifts."""
+    _walled(staged[0])
+    seat, asked = Seat("job_stopped"), []
+
+    def held() -> bool:  # free at the first filing, taken by the reply
+        asked.append(1)
+        return len(asked) > 1
+
+    kw = {"out": staged[1], "home": staged[0], "seat": seat, "claims": staged[0].parent / "claims"}
+    assert handover_finish.finish_handover(OWED, held=held, **kw) == handover_finish.HELD
+    assert seat.ops.count("file") == 1 and "handover_deliver" not in seat.ops
+    assert handover_finish.finish_handover(OWED, held=held, **kw) == handover_finish.HELD  # still held: no reply
+    assert handover_finish.finish_handover(OWED, held=lambda: False, **kw) == "delivered"
+    assert seat.ops.count("file") == 1 and seat.ops.count("handover_deliver") == 1
+
+
+def test_only_the_monitors_finish_asks_the_hold_and_a_broken_check_is_a_hold(tmp_path: Path, monkeypatch) -> None:
+    """A person's own finish (seat_job --finish-from, run from their task) never asks: their hold is theirs.
+    FALSIFIER: ask it on every finish and the person who holds the row can never file it."""
+    import argparse
+
+    from workrunner_adapters import still_ours
+
+    home = tmp_path / "ops" / "workrunner"
+    (tmp_path / "ops" / "work" / "inv" / "seat" / OWED).mkdir(parents=True)
+    monkeypatch.setenv("OPS_WORKSPACE_SLUG", "inv")
+    hand = argparse.Namespace(unless_held=False, home=str(home), job_id=OWED)
+    assert finish_from._hold(hand) is None
+    monitor = finish_from._hold(argparse.Namespace(unless_held=True, home=str(home), job_id=OWED))
+    assert monitor is not None and monitor() is True
+    monkeypatch.setattr(still_ours, "held_by_person", lambda *_a: 1 / 0)
+    assert monitor() is True
+
+
+def test_a_seat_folder_made_after_the_monitor_looked_stops_its_finish_and_the_persons_own_finish_still_files(
+    staged, tmp_path: Path, monkeypatch
+) -> None:
+    """tend()'s top check passed; then a person makes ~/work/<slug>/seat/<row>/ before the finish runs. The
+    monitor's finish (--unless-held) files and sends nothing; the person's own finish (no flag) files it.
+    FALSIFIER: ask the hold only at tend()'s top, or on every finish, and one of the two files wrongly."""
+    import argparse
+
+    _walled(staged[0])
+    (staged[1] / finish_from.FINISH).write_text(json.dumps({"lane": "handover"}))  # a staged hand-over's manifest
+    home = staged[0].parent  # ~/workrunner: the rows' homes
+    monkeypatch.setenv("OPS_WORKSPACE_SLUG", "inv")
+    (home.parent / "work" / "inv" / "seat" / OWED).mkdir(parents=True)
+    kw = {"out": staged[1], "home_root": home, "claims": home / "claims"}
+    flagged = argparse.Namespace(unless_held=True, home=str(home), job_id=OWED)
+    seat = Seat("job_stopped")
+    assert finish_from.finish(OWED, seat=seat, held=finish_from._hold(flagged), **kw) == handover_finish.HELD
+    assert "file" not in seat.ops and "handover_deliver" not in seat.ops
+    hand = argparse.Namespace(unless_held=False, home=str(home), job_id=OWED)
+    assert finish_from.finish(OWED, seat=seat, held=finish_from._hold(hand), **kw) == "delivered"
+    assert seat.ops.count("file") == 1 and seat.ops.count("handover_deliver") == 1

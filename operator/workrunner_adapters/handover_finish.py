@@ -35,7 +35,7 @@ import fcntl
 import importlib
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -50,18 +50,29 @@ SENT = "record-sent.json"
 _KEYS = ("file_id", "name", "bytes", "sha256")
 
 
-def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, claims: Path | None = None) -> str:
-    """A checked staged hand-over filed and replied to for real, once; the ending code."""
+#: The finish held, nothing filed or sent from here on: a person took the row over while it was set up.
+HELD = "finish_held_by_person"
+
+
+def finish_handover(
+    owed_id: str, *, out: Path, home: Path, seat: SeatCall, claims: Path | None = None,
+    held: Callable[[], bool] | None = None,
+) -> str:  # fmt: skip
+    """A checked staged hand-over filed and replied to for real, once; the ending code. ``held`` (bin/ops-monitor's
+    finish, ``--unless-held``) is asked right before the first filing and right before the reply; a person's own
+    finish, run from their task, passes none."""
     if claim_state := finish_from.claim_open(owed_id, claims):
         return f"finish_claim_open:{claim_state}"
     sent = home / FINISH_HOME / SENT
     if sent.exists():  # filed and asked before: only the reply is left to ask for, with the same record
+        if held and held():
+            return HELD
         return _deliver(seat, home, owed_id, out, json.loads(sent.read_text(encoding="utf-8")))
-    with _stage_lock(home) as held:
-        if not held:
+    with _stage_lock(home) as locked:
+        if not locked:
             return "finish_stage_running"  # a stage of this row is writing its result: never read half of it
         m = finish_from.check_outputs(owed_id, out)
-        begun = m if isinstance(m, str) else _begin(seat, home, owed_id, out, m)
+        begun = m if isinstance(m, str) else _begin(seat, home, owed_id, out, m, held)
     if isinstance(m, str):
         return m
     if isinstance(begun, str):
@@ -78,6 +89,8 @@ def finish_handover(owed_id: str, *, out: Path, home: Path, seat: SeatCall, clai
         for f in record.get("files") or []
     ]
     write_whole(sent, json.dumps(record, indent=1, sort_keys=True))
+    if held and held():
+        return HELD  # filed: only the reply is left, asked once the hold lifts
     return _deliver(seat, home, owed_id, out, record)
 
 
@@ -102,7 +115,9 @@ def _stage_lock(home: Path) -> Iterator[bool]:
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
-def _begin(seat: SeatCall, home: Path, owed_id: str, out: Path, m: dict[str, Any]) -> tuple[dict[str, Any], str] | str:
+def _begin(
+    seat: SeatCall, home: Path, owed_id: str, out: Path, m: dict[str, Any], held: Callable[[], bool] | None = None
+) -> tuple[dict[str, Any], str] | str:
     """Under the stage lock: the row and code's check read, nothing stopping the first filing, and finish/ made;
     (the record, the first folder), or the ending code."""
     row = seat("handover_row", {"owed_id": owed_id})
@@ -125,6 +140,8 @@ def _begin(seat: SeatCall, home: Path, owed_id: str, out: Path, m: dict[str, Any
     before = finish_from.before_filing(seat, home / FINISH_HOME, m)
     if before:
         return before
+    if held and held():
+        return HELD  # a person took the row while the finish was set up: nothing filed, no finish begun
     (home / FINISH_HOME).mkdir(parents=True, exist_ok=True)
     return record, first
 
@@ -215,5 +232,6 @@ __all__ = [
     "UNREAD",
     "answered_since",
     "checked",
+    "HELD",
     "finish_handover",
 ]

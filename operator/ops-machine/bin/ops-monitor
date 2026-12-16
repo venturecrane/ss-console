@@ -320,7 +320,9 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
     staged_for_check | finish_begun) ;;
     *) rm -f "$ST/judged-$id"; return ;;  # nothing staged to finish: back to the agent
   esac
-  code=$(py workrunner_adapters.seat_job "$id" --finish-from "$HOME/workrunner/$id/staged")
+  # --unless-held: the finish asks the hold again right before it files and right before it replies, as a person
+  # can take the row while it is set up (a person's own finish runs from their task, without it).
+  code=$(py workrunner_adapters.seat_job "$id" --finish-from "$HOME/workrunner/$id/staged" --unless-held)
   case "$code" in
     "WORKRUNNER_END $id "?*) code=${code#"WORKRUNNER_END $id "} ;;
     *) person "$id" "$task" setup_fault; return ;;  # no code, or a traceback: our fault, never handed back
@@ -333,6 +335,7 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
   reached "$id"
   case "$code" in
     finish_stage_running) DONE="$DONE$id " ;;  # a stage holds the row's lock: next tick, uncounted, still judged
+    finish_held_by_person) DONE="$DONE$id " ;;  # a person took the row mid-finish: waits, unpaged, still judged
     delivered | already_delivered | delivered:*) close "$id" "$task" "filed" ;;
     finish_refused:* | deliver_unproven_on_matter)  # the seat itself ended the row could-not, and paged SMD
       case "$code" in *:not_paged) page "monitor $id ended_by_seat_not_paged" ;; esac
