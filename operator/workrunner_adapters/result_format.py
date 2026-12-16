@@ -8,8 +8,9 @@ came only from a document class, which a row handed over by its lane has none of
 "format"; and nothing read the pages. So: the examples are the slots' own folders, no example compared is said
 in a note, each finding names what differs (packs/law_ca/documents/format_named.py), and the pages are read.
 
-A named difference is the lead's to fix or explain: result_check refuses it once and passes it the second time.
-A table row surely missing from the pages always refuses; one in doubt is a note, as is any error here. Nothing here holds a word of either document.
+What is off is the lead's to fix or explain: result_check refuses it once and passes it the second time, missing
+table rows included. Nothing here refuses a document for good, and an error is a note. No word of either document
+is said.
 """
 
 from __future__ import annotations
@@ -22,9 +23,8 @@ import tempfile
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import format_check, format_measure, format_strict, format_tie, reference
@@ -32,7 +32,7 @@ from packs.law_ca.documents.format_named import compared
 from workrunner_adapters import exhibit_check
 
 FORMAT_DIFFERS = "format_differs"
-NO_EXAMPLE, ROWS_LOST, RENDER_UNCHECKED = "no_example_compared", "table_rows_not_on_the_page", "render_unchecked"
+NO_EXAMPLE, RENDER_UNCHECKED = "no_example_compared", "render_unchecked"
 #: The slots the lead's last ``row_tools library`` laid out, as [[kind, folder]...].
 ASKED = "asked.json"
 NO_EXAMPLE_SAY = (
@@ -45,18 +45,16 @@ DIFFERS_SAY = (
     "makes: a file that is not that kind of document (notes, an index, a list) is left as it is, and you say so."
 )
 ROWS_SAY = (
-    "Words of these rows are in the Word file and on none of its rendered pages. Look at the page. Rows set not to "
-    "break across pages, held to a fixed height, or merged downward are the usual reason: take that setting off and "
-    "render again."
+    "Look at the page for the missing rows. Rows set not to break across pages, held to a fixed height, or merged "
+    "downward are the usual reason: take that setting off and render again."
 )
 UNCHECKED_SAY = "Its pages could not be rendered here, so nobody has seen whether every table row is on them."
-PERHAPS_SAY = "Some words of these rows were not found on the rendered pages. Look at the page: are the rows there?"
-#: The share of a row missing from the pages (``_gone``) at which it is surely not on them, and perhaps not.
-MISSING, PERHAPS = 0.8, 0.5
-#: The fewest letters and figures of a row that can make code sure.
-SAID = 4
+#: The share of a row that must be missing from the pages for the row to be (``_gone``).
+MISSING = 0.8
 _W = format_check.W
 Finding = dict[str, Any]
+#: A Word file's bytes -> its rendered pages as text, None when they were not read.
+Render = Callable[[bytes], list[str] | None]
 
 
 # -- the examples -----------------------------------------------------------------------------------------------
@@ -132,35 +130,46 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | None]], found: list[Finding]
-          ) -> tuple[list[Finding], list[Finding]]:  # fmt: skip
-    """The shared check's findings with each file's ``format_differs`` made one that names what differs, and one
-    added for a file only the named comparison finds off; a note for each file nothing was compared with. ``made``:
-    each Word file's (name, bytes, the live version's bytes a new version is built on)."""
-    off = {str(f.get("file")) for f in found if f["code"] == FORMAT_DIFFERS}
+def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | None]], found: list[Finding],
+          pages_of: Render | None = None) -> tuple[list[Finding], list[Finding]]:  # fmt: skip
+    """The shared check's findings with each file's ``format_differs`` made one that names what is off: what differs
+    from its example, and the table rows on none of its rendered pages. Added for a file only these find off. And a
+    note for each file nothing was compared with or whose pages were not read, an error in either included: nothing
+    here refuses a document for good. ``made``: each Word file's (name, bytes, the live version's bytes a new version
+    is built on)."""
+    off = {str(f.get("file")): f for f in found if f["code"] == FORMAT_DIFFERS}
     out, notes = [f for f in found if f["code"] != FORMAT_DIFFERS], []
     for name, data, base in made:
-        if companion.is_note(name):  # our own note beside the document: the firm has no example of one
-            continue
-        try:
-            got = _compared(examples_dirs(home, row), data, base, name in off)
-        except Exception as exc:  # noqa: BLE001 - what the shared check found stands, and this is a note
-            got = _unread(exc)
-        if got is None:
-            notes += [{"code": NO_EXAMPLE, "file": name, "say": NO_EXAMPLE_SAY}] if _is_word(data) else []
-        elif got[1]:
-            out.append({"code": FORMAT_DIFFERS, "file": name, "part": "format", "reference": got[0],
-                        "differences": got[1], "say": DIFFERS_SAY})  # fmt: skip
-            off.discard(name)
-    kept = {str(f["file"]): f for f in found if f["code"] == FORMAT_DIFFERS and f.get("file") in off}
-    return out + list(kept.values()), notes
+        lines: list[str] = []
+        says: list[str] = []
+        finding: Finding = {"code": FORMAT_DIFFERS, "file": name, "part": "format"}
+        if not companion.is_note(name):  # our own note beside the document: the firm has no example of one
+            got = _tried(lambda d=data, b=base, n=name: _compared(examples_dirs(home, row), d, b, n in off))
+            if got is None:
+                notes += [{"code": NO_EXAMPLE, "file": name, "say": NO_EXAMPLE_SAY}] if _is_word(data) else []
+            elif got[1]:
+                finding["reference"], lines, says = got[0], got[1], [DIFFERS_SAY]
+        lost = _tried(lambda d=data, b=base: off_the_pages(d, b, pages_of or render))
+        if lost is None:
+            notes.append({"code": RENDER_UNCHECKED, "file": name, "say": UNCHECKED_SAY})
+        elif lost:
+            lines, says = lines + lost, [*says, ROWS_SAY]
+        if lines:
+            off[name] = {**finding, "differences": lines, "say": " ".join(says)}
+    return out + list(off.values()), notes
+
+
+def _tried(work: Callable[[], Any]) -> Any:
+    """What ``work`` gives, or None when it broke: the caller's note, never a crash the lead cannot fix."""
+    try:
+        return work()
+    except Exception as exc:  # noqa: BLE001 - its kind only is said: its words may be a client's
+        print(f"result_format: {type(exc).__name__}", file=sys.stderr)
+        return None
 
 
 def _is_word(data: bytes) -> bool:
-    try:
-        return format_measure.opened(data) is not None
-    except Exception:  # noqa: BLE001 - a broken package: the Word check names it
-        return False
+    return bool(_tried(lambda: format_measure.opened(data) is not None))
 
 
 def _compared(folders: list[Path], data: bytes, base: bytes | None, off: bool) -> tuple[str, list[str]] | None:
@@ -181,14 +190,11 @@ def _places(folders: list[Path], data: bytes) -> list[str]:
 # -- the rendered pages -----------------------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Row:
-    """A table row the pages are short of: its table's number in the document, from 1, its words run together, and
-    whether code is sure it is not on them."""
+class Row(NamedTuple):
+    """A table row that is not on the pages: its table's number in the document, from 1, and its words run together."""
 
     table: int
     key: str
-    sure: bool
 
 
 def _words(text: str) -> list[str]:
@@ -197,7 +203,7 @@ def _words(text: str) -> list[str]:
 
 
 def lost_rows(data: bytes, pages: list[str]) -> list[Row] | None:
-    """The document's table rows that are not on its pages, the sure ones first. Counted, not searched: words said
+    """The document's table rows that are not on its pages. Counted, not searched: words said
     elsewhere in the document stand on the pages once for each time it says them. What a page need not show as it is
     typed is left out (format_measure ``unsure``). None when the pages' text is not the document's outside its tables
     either: nothing can be read from it."""
@@ -221,13 +227,12 @@ def lost_rows(data: bytes, pages: list[str]) -> list[Row] | None:
     left = [x for x in left if drawn.count(x[1]) < typed.count(x[1])]
     while left:
         at, (n, key, words) = max(enumerate(left), key=lambda x: _gone(x[1][2], short))
-        gone = _gone(words, short)
-        if gone < PERHAPS:
+        if _gone(words, short) < MISSING:
             break
-        out.append(Row(n, key, gone >= MISSING and len(key) >= SAID))
+        out.append(Row(n, key))
         short -= words  # those words are this row's: another row is missing only for what is still short
         left.pop(at)
-    return sorted(out, key=lambda r: (not r.sure, r.table))
+    return out
 
 
 def _short(said: list[str], there: list[str]) -> Counter[str]:
@@ -257,34 +262,13 @@ def render(data: bytes) -> list[str] | None:
             return None
 
 
-Render = Callable[[bytes], list[str] | None]
-
-
-def render_findings(
-    made: list[tuple[str, bytes, bytes | None]], pages_of: Render | None = None
-) -> tuple[list[Finding], list[Finding]]:
-    """Each Word file that holds a table, rendered: a finding for each table with rows code is sure are missing from
-    the pages, and a note for rows it is not sure of, or when the pages could not be read. This is the one check that
-    always refuses, so whatever is in doubt is a note, an error here too. ``made``: each file's (name, bytes, the
-    live version's bytes a new version is built on)."""
-    found: list[Finding] = []
-    notes: list[Finding] = []
-    for name, data, base in made:
-        try:
-            lost = _lost(data, base, pages_of or render)
-        except Exception as exc:  # noqa: BLE001 - a file this cannot read is a note, never the lead's to fix
-            lost = _unread(exc)
-        if lost is None:
-            notes.append({"code": RENDER_UNCHECKED, "file": name, "say": UNCHECKED_SAY})
-            continue
-        for sure, out, say in ((True, found, ROWS_SAY), (False, notes, PERHAPS_SAY)):
-            for table, n in sorted(Counter(r.table for r in lost if r.sure is sure).items()):
-                out.append({"code": ROWS_LOST, "file": name, "table": table, "rows": n, "say": say})
-    return found, notes
-
-
-def _unread(exc: Exception) -> None:
-    print(f"result_format: {type(exc).__name__}", file=sys.stderr)  # its kind only: its words may be a client's
+def off_the_pages(data: bytes, base: bytes | None, pages_of: Render) -> list[str] | None:
+    """A line for each table of a Word file with rows on none of its rendered pages; None when that was not read."""
+    lost = _lost(data, base, pages_of)
+    if lost is None:
+        return None
+    return [f"{n} row{'' if n == 1 else 's'} of table {table}: in the Word file and on no rendered page"
+            for table, n in sorted(Counter(r.table for r in lost).items())]  # fmt: skip
 
 
 def _lost(data: bytes, base: bytes | None, pages_of: Render) -> list[Row] | None:
@@ -308,9 +292,7 @@ def _lost(data: bytes, base: bytes | None, pages_of: Render) -> list[Row] | None
             theirs[row.key] -= 1
         else:
             left.append(row)
-    # The live version lost rows the new one no longer has word for word: as many of these may be those, reworded.
-    reworded = sum(theirs.values())
-    return [replace(r, sure=r.sure and n >= reworded) for n, r in enumerate(left)]
+    return left[sum(theirs.values()) :]  # it lost these too, reworded since
 
 
-__all__ = ["examples", "examples_dirs", "lost_rows", "named", "nearest", "record_asked", "render", "render_findings"]
+__all__ = ["examples", "examples_dirs", "lost_rows", "named", "nearest", "record_asked", "off_the_pages", "render"]

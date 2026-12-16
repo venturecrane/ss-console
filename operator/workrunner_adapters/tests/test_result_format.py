@@ -125,53 +125,57 @@ def test_a_new_version_answers_only_for_what_its_live_file_did_not_differ_in(tmp
     assert result_format.nearest(folders, base, base) == ("litigation/example 1.docx", [])
 
 
-def _lost(table: str, gone: list[str]) -> list[dict[str, Any]]:
-    """What the check says of a letter with ``table`` whose pages lack the rows of ``gone``."""
+def _said(rows: int, table: int = 1) -> str:
+    return f"{rows} row{'' if rows == 1 else 's'} of table {table}: in the Word file and on no rendered page"
+
+
+def _lost(table: str, gone: list[str]) -> list[str] | None:
+    """What is said of a letter with ``table`` whose pages lack the rows of ``gone``."""
     data = docs.made(docs.letter(table=table))
     text = _whole(data)[0]
     for row in gone:
         assert row in text
         text = text.replace(row, "", 1)
-    found, notes = result_format.render_findings([("Letter.docx", data, None)], lambda _d: ["page 1 of 2\n", text])
-    assert notes == []
-    return found
+    return result_format.off_the_pages(data, None, lambda _d: ["page 1 of 2\n", text])
 
 
-def test_table_rows_missing_from_the_pages_are_counted_and_refuse_every_time(
+def test_table_rows_missing_from_the_pages_are_one_more_line_with_an_example_or_without(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The fault as it happened: every row set not to break, and the render held only the first."""
     table = docs.a_table(*ROWS, row_pr="<w:cantSplit/>")
     rows = [f"{n} of the long wall\n{140 + i}\n" for i, n in
             enumerate(("Amber", "Birch", "Cedar", "Dahlia", "Elder", "Fern", "Gorse"))]  # fmt: skip
-    (found,) = _lost(table, rows)
-    assert (found["code"], found["table"], found["rows"]) == ("table_rows_not_on_the_page", 1, 7)
-    assert _lost(table, []) == []
+    assert _lost(table, rows) == [_said(7)] and _lost(table, []) == []
     data = docs.made(docs.letter(table=table))
     kept = _whole(data)[0]
     for row in rows:
         kept = kept.replace(row, "", 1)
     monkeypatch.setattr(result_format, "render", lambda _d: [kept])
-    home = _home(tmp_path, example=data)
-    for _ in range(3):  # never passed as judged: the words are not on the page
+    bare = tmp_path / "bare" / "owed-1"
+    bare.mkdir(parents=True)
+    for home, note in ((_home(tmp_path, example=data), []), (bare, ["no_example_compared"])):
         got = _run(home, data)
-        assert got["ok"] is False and [f["code"] for f in got["findings"]] == ["table_rows_not_on_the_page"]
+        (found,) = got["findings"]
+        assert (found["code"], found["differences"]) == ("format_differs", [_said(7)])
+        assert result_format.ROWS_SAY in found["say"] and [n["code"] for n in got["notes"]] == note
+        assert _run(home, data)["ok"] is True  # looked at once, then the lead's to judge
 
 
 def test_a_lost_row_is_found_though_its_words_stand_elsewhere_and_in_the_table_that_lost_it() -> None:
     """Unseen: two tables, a row said twice, words the body says too."""
     twice = [docs.a_cell("Birch of the long wall"), docs.a_cell("141", docs.RIGHT)]
     tables = docs.a_table(*ROWS[:3]) + docs.BLANK + docs.a_table(ROWS[0], twice, *ROWS[3:5])
-    (found,) = _lost(tables, ["Cedar of the long wall\n142\n"])
-    assert (found["table"], found["rows"]) == (2, 1)
-    assert [f["rows"] for f in _lost(tables, ["Birch of the long wall\n141\n"])] == [1]
+    assert _lost(tables, ["Cedar of the long wall\n142\n"]) == [_said(1, 2)]
+    assert _lost(tables, ["Birch of the long wall\n141\n"]) == [_said(1)]
 
 
-def test_pages_that_cannot_be_read_are_a_note() -> None:
-    data = docs.made(docs.letter())
+def test_pages_that_cannot_be_read_are_a_note(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path)
     for pages in (None, [], [""], ["glyphs no reader can tell"]):
-        found, notes = result_format.render_findings([("Letter.docx", data, None)], lambda _d, p=pages: p)
-        assert found == [] and [n["code"] for n in notes] == ["render_unchecked"]
+        monkeypatch.setattr(result_format, "render", lambda _d, p=pages: p)
+        got = _run(home, docs.REFERENCE)
+        assert got["ok"] is True and [n["code"] for n in got["notes"]] == ["render_unchecked"]
 
 
 @pytest.mark.skipif(not shutil.which("soffice"), reason="no LibreOffice on this machine")
@@ -179,14 +183,13 @@ def test_a_real_render_that_drops_a_tables_rows_is_caught(monkeypatch: pytest.Mo
     pytest.importorskip("pypdf")
     monkeypatch.undo()
     good = docs.made(docs.letter(table=docs.a_table(*ROWS)))
-    assert result_format.render_findings([("Letter.docx", good, None)]) == ([], [])
+    assert result_format.off_the_pages(good, None, REAL_RENDER) == []
     tall = [[docs.a_cell(f"{n} " + "stood by the wall until noon " * 12), docs.a_cell(str(n))] for n in range(5)]
     held = '<w:cantSplit/><w:trHeight w:val="300" w:hRule="exact"/>'
-    (found,), notes = result_format.render_findings(
-        [("Letter.docx", docs.made(docs.letter(table=docs.a_table(*tall, row_pr=held))), None)]
+    lost = result_format.off_the_pages(
+        docs.made(docs.letter(table=docs.a_table(*tall, row_pr=held))), None, REAL_RENDER
     )
-    assert (found["code"], found["table"]) == ("table_rows_not_on_the_page", 1)
-    assert {n["say"] for n in notes} <= {result_format.PERHAPS_SAY}  # a row clipped in part is in doubt
+    assert lost and "of table 1" in lost[0]
 
 
 @pytest.mark.skipif(not shutil.which("soffice"), reason="no LibreOffice on this machine")
@@ -208,13 +211,13 @@ def test_rows_lost_because_none_may_break_are_counted_as_the_real_render_lost_th
         assert pages
         gone = sum(str(700 + n) not in " ".join(pages) for n in range(8))
         lost = result_format.lost_rows(data, pages)
-        assert lost is not None and [(r.table, r.sure) for r in lost] == [(1, True)] * gone
+        assert lost is not None and [r.table for r in lost] == [1] * gone
         dropped.append(gone)
     if not any(dropped):
         pytest.skip("this LibreOffice and its fonts render every one of these tables whole")
 
 
-# -- good documents the one hard stop must never refuse (review of #4738) ----------------------------------------
+# -- good tables that were read as lost (review of #4738) ----------------------------------------
 
 
 def _merged(name: str, amounts: tuple[str, ...]) -> str:
@@ -267,20 +270,17 @@ GOOD = {
 
 @pytest.mark.skipif(not shutil.which("soffice"), reason="no LibreOffice on this machine")
 @pytest.mark.parametrize("what", GOOD)
-def test_a_good_table_is_never_refused_as_rendered(what: str) -> None:
+def test_a_good_table_is_never_said_to_be_lost(what: str) -> None:
     pytest.importorskip("pypdf")
     data = docs.made(docs.letter(table=GOOD[what][0]))
-    found, _notes = result_format.render_findings([("Letter.docx", data, None)], REAL_RENDER)
-    assert found == []
+    assert result_format.off_the_pages(data, None, REAL_RENDER) == []
 
 
-def _by_pages(table: str, *swap: tuple[str, str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def _by_pages(table: str, was: str, now: str) -> list[str] | None:
     data = docs.made(docs.letter(table=table))
     text = _whole(data)[0]
-    for was, now in swap:
-        assert was in text
-        text = text.replace(was, now)
-    return result_format.render_findings([("Letter.docx", data, None)], lambda _d: [text])
+    assert was in text
+    return result_format.off_the_pages(data, None, lambda _d: [text.replace(was, now)])
 
 
 @pytest.mark.parametrize(
@@ -300,20 +300,12 @@ def _by_pages(table: str, *swap: tuple[str, str]) -> tuple[list[dict[str, Any]],
 )  # fmt: skip
 def test_the_same_tables_by_the_pages_they_gave(what: str, swap: tuple[str, str]) -> None:
     """The same without LibreOffice, so every machine runs it: what the pages said in place of what was typed."""
-    found, _notes = _by_pages(GOOD[what][0], swap)
-    assert found == []
+    assert _by_pages(GOOD[what][0], *swap) == []
 
 
-def test_a_row_in_doubt_is_a_note_and_a_sure_one_beside_a_field_still_refuses() -> None:
-    table = docs.a_table(*ROWS)
-    found, notes = _by_pages(table, ("Cedar of the long wall\n142", "Cedar of the"))  # part of it is there
-    assert found == [] and [(n["code"], n["say"]) for n in notes] == [
-        ("table_rows_not_on_the_page", result_format.PERHAPS_SAY)
-    ]
+def test_a_lost_row_beside_a_field_is_still_said() -> None:
     mixed = _of(_field("DATE", "March 3, 2031"), docs.line("Gorse stood alone on the pier"))
-    (gone,), _notes = _by_pages(mixed, ("March 3, 2031\nGorse stood alone on the pier", "12/16/31"))
-    assert (gone["code"], gone["rows"]) == ("table_rows_not_on_the_page", 1)
-    assert _by_pages(_of(docs.line("x1")), ("x1", ""))[0] == []  # too little was said there to be sure
+    assert _by_pages(mixed, "March 3, 2031\nGorse stood alone on the pier", "12/16/31") == [_said(1)]
 
 
 # -- a new version of the firm's own file -------------------------------------------------------------------------
@@ -336,28 +328,12 @@ def test_a_new_version_answers_only_for_the_rows_its_live_file_did_not_lose() ->
         return of
 
     new = docs.made(docs.letter(table=docs.a_table(*ROWS), address=4))
-    assert result_format.render_findings([("Letter.docx", new, base)], pages()) == ([], [])
-    (found,), _n = result_format.render_findings([("Letter.docx", new, base)], pages("Elder of the long wall\n144\n"))
-    assert found["rows"] == 1
+    assert result_format.off_the_pages(new, base, pages()) == []
+    assert result_format.off_the_pages(new, base, pages("Elder of the long wall\n144\n")) == [_said(1)]
     assert base in asked
     asked.clear()
-    whole = result_format.render_findings([("Letter.docx", new, base)], lambda d: asked.append(d) or _whole(d))
-    assert whole == ([], []) and asked == [new]  # the live file is rendered only when the new one lost rows
-
-
-def test_a_lost_row_of_the_live_file_reworded_is_a_note_and_an_unread_live_file_too() -> None:
-    base = docs.made(docs.letter(table=docs.a_table(*ROWS)))
-    other = [*ROWS[:3], [docs.a_cell("Saffron by the gate"), docs.a_cell("990", docs.RIGHT)], *ROWS[4:]]
-    new = docs.made(docs.letter(table=docs.a_table(*other)))
-
-    def of(data: bytes) -> list[str]:
-        text = _whole(data)[0]
-        return [text.replace("Cedar of the long wall\n142\n", "").replace("Saffron by the gate\n990\n", "")]
-
-    found, notes = result_format.render_findings([("Letter.docx", new, base)], of)
-    assert found == [] and [n["code"] for n in notes] == ["table_rows_not_on_the_page"]
-    found, notes = result_format.render_findings([("Letter.docx", new, base)], lambda d: of(d) if d == new else None)
-    assert found == [] and [n["code"] for n in notes] == ["render_unchecked"]
+    assert result_format.off_the_pages(new, base, lambda d: asked.append(d) or _whole(d)) == []
+    assert asked == [new]  # the live file is rendered only when the new one lost rows
 
 
 def test_the_check_gives_the_live_files_bytes_to_the_pages_check(tmp_path: Path, monkeypatch) -> None:
@@ -371,8 +347,7 @@ def test_the_check_gives_the_live_files_bytes_to_the_pages_check(tmp_path: Path,
     made.write_bytes(docs.made(docs.letter(table=docs.a_table(*ROWS), address=4)))
     result = {"form": "revision", "files": [{"path": str(made), "file_id": "f1"}]}
     result_check.run(home, DEMAND, result, owed="owed-1")
-    codes = {f["code"] for f in json.loads((home / result_check.CHECK_JSON).read_text())["findings"]}
-    assert "table_rows_not_on_the_page" not in codes
+    assert "rendered page" not in (home / result_check.CHECK_JSON).read_text()
 
 
 # -- an error here is a note, and a format finding passes beside any other -----------------------------------------
@@ -392,14 +367,43 @@ def test_an_error_in_either_comparison_is_a_note_never_a_crash(tmp_path: Path, m
     assert "invented" not in capsys.readouterr().err  # the error's kind only
 
 
-def test_a_format_finding_passes_the_second_time_beside_a_finding_that_does_not(tmp_path: Path, monkeypatch) -> None:
+def test_nothing_here_refuses_a_filing_for_good(tmp_path: Path, monkeypatch) -> None:
+    """Lost rows, named differences and pages that render another way each time, through the lead's two checks and the
+    one before filing: refused once, passed from the second."""
+    from workrunner_adapters import handover_from_worker, handover_staged
+
     home = _home(tmp_path)
-    draft = docs.made(docs.letter(mail="", table=docs.a_table(*ROWS)))
-    monkeypatch.setattr(result_format, "render", lambda d: [_whole(d)[0].replace("Cedar of the long wall\n142\n", "")])
-    first = {f["code"] for f in _run(home, draft)["findings"]}
-    assert first == {"format_differs", "table_rows_not_on_the_page"}
+    draft = docs.made(docs.letter(mail="", typist="", table=docs.a_table(*ROWS)))
+    gone = iter(
+        (["Cedar of the long wall\n142\n"], ["Elder of the long wall\n144\n", "Gorse of the long wall\n146\n"], [])
+    )
+
+    def drawn(data: bytes) -> list[str]:
+        text = _whole(data)[0]
+        for row in next(gone):
+            text = text.replace(row, "", 1)
+        return [text]
+
+    monkeypatch.setattr(result_format, "render", drawn)
+    (found,) = _run(home, draft)["findings"]
+    assert found["code"] == "format_differs"
+    assert found["differences"][-1] == _said(1) and len(found["differences"]) > 2
+    second = _run(home, draft)
+    assert second["ok"] is True and second["notes"][0]["differences"][-1] == _said(2)
+    monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
+
+    def seat(op: str, _args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": True, "row": DEMAND} if op == "handover_row" else {"ok": True}
+
+    result = {"form": "new_document", "files": [{"path": str(home.parent / "Letter.docx")}]}
+    assert handover_from_worker.stage_result(seat, home, "owed-1", result) == handover_staged.ENDING
+
+
+def test_a_format_finding_passes_the_second_time_beside_a_finding_that_does_not(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    draft = docs.made(docs.letter(mail="", typist=docs.BLANK + docs.line("Number 123-45-6789")))
+    assert {f["code"] for f in _run(home, draft)["findings"]} == {"format_differs", "ssn_in_file"}
     for _ in range(2):
         got = _run(home, draft)
-        assert {f["code"] for f in got["findings"]} == {"table_rows_not_on_the_page"} and got["repeat"] is True
-    monkeypatch.setattr(result_format, "render", _whole)
-    assert _run(home, draft)["ok"] is True  # the row is back: the format was judged already
+        assert {f["code"] for f in got["findings"]} == {"ssn_in_file"} and got["repeat"] is True
+        assert "format_differs" in {n["code"] for n in got["notes"]}

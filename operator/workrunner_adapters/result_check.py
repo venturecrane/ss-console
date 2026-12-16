@@ -3,7 +3,7 @@
 Called first thing in handover_from_worker ``stage_result``, the only way a ``staged/`` folder is made, so a
 staged result proves this check passed. It writes ``<home>/check.json`` every time:
 ``{"ok", "repeat", "sha256": [the sorted sha256 of every file checked, the bytes that are held], "findings":
-[{"code", "fixable", "file"?, "part"?, "paragraph"?, "claim"?, "bill"?, "row"?, "page"?, "table"?, "rows"?,
+[{"code", "fixable", "file"?, "part"?, "paragraph"?, "claim"?, "bill"?, "row"?, "page"?,
 "reference"?, "differences"?: [...], "say"?}], "notes": [...],
 "skipped"?: [...]}``, every key but ``skipped`` always written. Codes, names, parts and paragraph numbers only,
 never matter text. A finding refuses; a note (a name or number no matter source gives, or one only in the firm's
@@ -12,7 +12,8 @@ examples) is for the lead to judge and never refuses. ``fixable: false`` marks w
 agent ends the row rather than send it back again; except that a repeat whose findings are all ``format_differs``
 passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most); beside
 another finding it is a note too, and only the other refuses. Each
-``format_differs`` names its ``differences`` from one example (result_format.py); the example missing is a note.
+``format_differs`` names its ``differences`` from one example (result_format.py); table rows on no
+rendered page among them; the example missing is a note.
 
 THE LEAD NAMES WHAT IS FILED. Each file keeps its own name, type and folder (a folder not given is code's,
 jobs/drafting/folder.py). A new version's base is the live file's own bytes, by the file id the lead names: the copy
@@ -86,7 +87,7 @@ FORMS = frozenset({"new_document", "revision", "answer"})
 FORMAT_DIFFERS = result_format.FORMAT_DIFFERS
 #: Only where the document's own name gives none: each lane's document title.
 LANE_TITLES = {DEMAND_LANE: "Demand Letter", CHRONOLOGY_LANE: "Medical Chronology"}
-_KEYS = ("code", "class", "file", "part", "paragraph", "claim", "bill", "row", "answer", "page", "table", "rows",
+_KEYS = ("code", "class", "file", "part", "paragraph", "claim", "bill", "row", "answer", "page",
          "reference", "differences", "say")  # fmt: skip
 _RECORD = {
     "claim_number": re.compile(r"(?i)claim\s*(?:no\.?|number|#)\s*:?\s*([A-Z0-9-]*\d[A-Z0-9-]*)"),
@@ -434,8 +435,7 @@ def _file_checks(
         held.append(kept)
     made = [(f.name, f.data, f.base) for f in held if word(f.name)]
     out, notes = result_format.named(home, row, made, out)
-    lost, unread = result_format.render_findings(made)
-    return out + lost, notes + unread, held
+    return out, notes, held
 
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
@@ -553,7 +553,6 @@ def _key(f: dict[str, Any]) -> tuple[Any, ...]:
         f.get("claim"),
         f.get("bill"),
         f.get("row"),
-        f.get("table"),
     )
 
 
