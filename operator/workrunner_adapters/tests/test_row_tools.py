@@ -201,6 +201,8 @@ def test_library_lays_out_the_kind_asked_for(tmp_path: Path, capsys) -> None:
 
     class LibSeat(Seat):
         def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "matter_attorney":
+                return {"ok": True, "whose": {}}
             if op == "library":
                 (Path(args["examples_dir"]) / f"{args['kind']} example.docx").write_bytes(b"invented")
                 return {"ok": True}
@@ -217,7 +219,7 @@ class _SlotSeat(Seat):
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op != "library":
-            return {"ok": True} if op == "rules" else super().__call__(op, args)
+            return {"ok": True} if op in ("rules", "matter_attorney") else super().__call__(op, args)
         self.calls.append((op, args))
         if args["kind"] not in self.HELD:
             return {"ok": True, "base": 0, "examples": 0, "kinds": list(self.HELD)}
@@ -257,6 +259,61 @@ def test_a_name_the_library_does_not_hold_prints_the_names_it_does(tmp_path: Pat
     assert held in capsys.readouterr().out.splitlines()
     assert row_tools.run("library", _SlotSeat(), home, ROW, ["legal_memo"]) == "0 empty_slot"
     assert held in capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.parametrize("name", ["letter", "legal_memo"])
+def test_a_library_that_gives_no_names_was_not_read_and_is_never_called_empty(tmp_path: Path, capsys, name) -> None:
+    """FALSIFIER: read "nothing here, and no names" as an empty library and a name it does hold is said not to be."""
+
+    class Blank(_SlotSeat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            return (
+                {"ok": True, "base": 0, "examples": 0, "kinds": []} if op == "library" else super().__call__(op, args)
+            )
+
+    assert row_tools.run("library", Blank(), _home(tmp_path), ROW, [name]) == "library_unread"
+    said = capsys.readouterr().out
+    assert "COULD NOT BE READ: ask again" in said and "HOLDS" not in said
+
+
+def test_one_slot_that_was_not_read_is_said_though_the_other_was(tmp_path: Path) -> None:
+    class Half(_SlotSeat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "library" and args["kind"].endswith("litigation"):
+                return {"ok": True, "base": 0, "examples": 0}
+            return super().__call__(op, args)
+
+    assert row_tools.run("library", Half(), _home(tmp_path), ROW, ["demand"]) == "library_unread"
+
+
+@pytest.mark.parametrize(
+    ("op", "answer", "end", "code"),
+    [
+        ("matter_attorney", {"ok": False, "error": "no_payload"}, "2 signer_unread", 0),
+        ("matter_attorney", KeyError("invented"), "library_failed key_error", 1),
+        ("library", {"ok": False, "error": "no_payload"}, "library_no_payload", 1),
+        ("rules", AttributeError("invented"), "library_failed attribute_error", 1),
+    ],
+)
+def test_a_seat_read_that_fails_partway_still_ends_with_the_library_line(
+    tmp_path: Path, monkeypatch, capsys, op: str, answer: Any, end: str, code: int
+) -> None:
+    """FALSIFIER: let a read that breaks end the command and its last line is missing: the lead is told nothing."""
+    from workrunner_adapters import seat_calls
+
+    class Breaks(_SlotSeat):
+        def __call__(self, asked: str, args: dict[str, Any]) -> dict[str, Any]:
+            if asked == op:
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            return super().__call__(asked, args)
+
+    home = _home(tmp_path)
+    monkeypatch.setattr(seat_calls, "RealSeat", lambda *_a, **_k: Breaks())
+    monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
+    assert row_tools.main(["library", ROW, "demand", "--home", str(home.parent)]) == code
+    assert capsys.readouterr().out.splitlines()[-1] == f"LIBRARY {ROW} {end}"
 
 
 def test_library_lays_out_the_signers_own_examples_and_rules_the_check_then_reads(tmp_path: Path) -> None:

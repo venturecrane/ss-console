@@ -37,6 +37,10 @@ NO_EXAMPLE_SAY = (
     "No finished example of this kind was laid out, so its format was compared with nothing. Run row_tools library "
     "with the kind's name, or compare it yourself with the closest document the business has."
 )
+DIFFERS_SAY = (
+    "Fix each of these, or say why it stands. They are measured against one finished example of the kind this job "
+    "makes: a file that is not that kind of document (notes, an index, a list) is left as it is, and you say so."
+)
 ROWS_SAY = (
     "Words of these rows are in the Word file and on none of its rendered pages. Look at the page. Rows set not to "
     "break across pages, held to a fixed height, or merged downward are the usual reason: take that setting off and "
@@ -147,7 +151,7 @@ def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | 
         if differs or name in off:
             differs = differs or _places(folders, data)
             out.append({"code": FORMAT_DIFFERS, "file": name, "part": "format", "reference": example,
-                        "differences": differs})  # fmt: skip
+                        "differences": differs, "say": DIFFERS_SAY})  # fmt: skip
         off.discard(name)
     return out + [f for f in found if f["code"] == FORMAT_DIFFERS and f.get("file") in off], notes
 

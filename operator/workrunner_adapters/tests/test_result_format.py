@@ -62,6 +62,7 @@ def test_a_lanes_row_is_checked_as_its_kind_against_its_slots_example_and_told_w
     assert asked[0][1:] == ([home / "inputs" / "examples" / "litigation"], "demand_letter")
     (found,) = [f for f in got["findings"] if f["code"] == "format_differs"]
     assert found["reference"] == "litigation/example 1.docx"
+    assert "not that kind of document (notes, an index, a list) is left as it is" in found["say"]
     assert len(found["differences"]) == 2 and all("missing here" in d for d in found["differences"])
     # Named once, then the lead's to judge, on every later run: its own check and the one before filing.
     for _ in range(3):
