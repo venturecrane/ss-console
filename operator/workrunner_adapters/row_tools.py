@@ -223,9 +223,10 @@ def listing(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         return f"listing_{got.get('error') or 'unread'}"
     write_whole(home / CASE_FILES / "listing.json", json.dumps(got.get("files") or [], indent=1))
     print(home / CASE_FILES / "listing.json")
-    from workrunner_adapters.exhibit_tool import clients
+    from workrunner_adapters.exhibit_tool import clients, scope
 
     print(f"CLIENTS {clients(seat, home, row)}")  # whose pages a filed PDF holds is checked against them
+    print(f"BILL RULE {scope(seat, home)}")  # which listed files a bills exhibit must hold
     return str(len(got.get("files") or []))
 
 

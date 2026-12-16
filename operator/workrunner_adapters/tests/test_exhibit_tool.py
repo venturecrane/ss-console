@@ -132,6 +132,73 @@ def test_a_scan_with_no_saved_reading_is_named_to_read_first(home, capsys) -> No
     (home / "pages" / "f-s1").mkdir(parents=True)
     (home / "pages" / "f-s1" / "1.txt").write_text(f"=== Scan.pdf | page 1 | read by the lead ===\n{MINE[0]}")
     assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-s1"]) == "2 pages"
+    record = json.loads((home / xc.EXHIBITS / "A" / xc.MANIFEST).read_text())
+    assert _check(home, Path(record["path"]), "Exhibit A.pdf")["ok"] is True  # the scan decided by its reading
+
+
+def _scan_pdf(path: Path, pages: list[str | None]) -> Path:
+    """A PDF whose ``None`` pages are scans: ink and no text layer."""
+    doc = pymupdf.open()
+    for text in pages:
+        page = doc.new_page()
+        if text is None:
+            page.draw_rect(pymupdf.Rect(60, 60, 400, 300), color=(0, 0, 0), fill=(0.3, 0.3, 0.3))
+        else:
+            page.insert_text((50, 72), text, fontsize=10)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(path))
+    doc.close()
+    return path
+
+
+def test_a_filed_pdf_of_scans_is_the_leads_to_open_page_by_page(home, tmp_path) -> None:
+    (home / row_tools.CASE_FILES / xc.CLIENTS).write_text(json.dumps([CLIENT]))
+    pdf = _scan_pdf(tmp_path / "hand" / "Attachment 1.pdf", [None, None])
+    got = _check(home, pdf, "Attachment 1.pdf")
+    assert [(f["code"], f["page"]) for f in got["findings"]] == [("page_unreadable", 1), ("page_unreadable", 2)]
+    assert _check(home, pdf, "Attachment 1.pdf", client_pages=[1, 2])["ok"] is True
+
+
+def test_some_pages_scans_some_another_persons(home, tmp_path) -> None:
+    """Mixed: the client's page passes, the scans are the lead's, another person's text page is refused."""
+    (home / row_tools.CASE_FILES / xc.CLIENTS).write_text(json.dumps([CLIENT]))
+    pdf = _scan_pdf(tmp_path / "hand" / "Attachment 2.pdf", [MINE[0], None, THEIRS[0], None])
+    got = _check(home, pdf, "Attachment 2.pdf", client_pages=[2])
+    found = sorted((f["code"], f["page"]) for f in got["findings"])
+    assert found == [("other_persons_page", 3), ("page_unreadable", 4)]
+
+
+def test_a_hand_made_exhibit_of_scans_is_refused(home, tmp_path) -> None:
+    """Image-only, or partly scanned beside the client's pages: an exhibit the tool did not build is refused, and
+    listing its pages as the client's does not clear that. FALSIFIER (the first version): both passed."""
+    (home / row_tools.CASE_FILES / xc.CLIENTS).write_text(json.dumps([CLIENT]))
+    for name, pages in (("Exhibit A.pdf", [None, None]), ("Exhibit C.pdf", [MINE[0], None, MINE[1]])):
+        pdf = _scan_pdf(tmp_path / "hand" / name, pages)
+        got = _check(home, pdf, name, client_pages=[1, 2, 3])
+        assert [f["code"] for f in got["findings"]] == [xc.NOT_BUILT], name
+
+
+def test_leaving_out_only_a_reports_header_page_is_refused_until_the_whole_report_is_out(home, capsys) -> None:
+    """``:without=`` drops another person's header page; the rest of that report names no one. The exhibit code keeps
+    those pages for review; the check, deciding the whole source file, refuses them until they are left out too.
+    FALSIFIER (the first version): the check decided only the kept pages, which took the client's page before them."""
+    rest = ["Continued: impression, lumbar strain.", "Continued: plan reviewed with the patient."]
+    _write_pdf(home / row_tools.CASE_FILES / "files" / "f-r4 Mixed Records.pdf", [MINE[0], THEIRS[0], *rest])
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-r4:without=2"]) == "4 pages"
+    assert "REVIEW f-r4 pages 3-4" in capsys.readouterr().out
+    record = json.loads((home / xc.EXHIBITS / "A" / xc.MANIFEST).read_text())
+    got = _check(home, Path(record["path"]), "Exhibit A.pdf")
+    assert got["ok"] is False and sorted(f["page"] for f in got["findings"]) == [3, 4]  # the exhibit's pages 3 and 4
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-r4:without=2-4"]) == "2 pages"
+    record = json.loads((home / xc.EXHIBITS / "A" / xc.MANIFEST).read_text())
+    assert _check(home, Path(record["path"]), "Exhibit A.pdf")["ok"] is True
+
+
+def test_a_pdf_that_does_not_open_is_refused(home, tmp_path) -> None:
+    pdf = tmp_path / "hand" / "Attachment 3.pdf"
+    pdf.parent.mkdir(parents=True, exist_ok=True)
+    pdf.write_bytes(b"%PDF-1.7 invented, cut short")
+    assert [f["code"] for f in _check(home, pdf, "Attachment 3.pdf")["findings"]] == ["pdf_pages_unread"]
 
 
 def test_no_clients_on_the_seat_builds_nothing(home) -> None:

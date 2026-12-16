@@ -6,23 +6,28 @@ check looked at whose pages a filed PDF held, or at which bills a bills exhibit 
 
 Every PDF the lead files, through code that already decides it:
 
+* BUILT BY THE TOOL. An exhibit or a production (by its name; not the responses or requests about one) whose bytes
+  are no manifest's (``row_tools exhibit``) is refused (``exhibit_not_built_by_row_tools_exhibit``): which pages and
+  bills a hand-made one holds cannot be trusted from it.
 * WHOSE PAGE. Each page's printed patient name and birth date, read by the medical records' own labels
-  (jobs/medchron/gates/foreign_identity ``PATIENT_LABEL``, ``DOB_LABEL``: a relative's or payer's line is not read),
-  then decided by packs.law_ca.chronology.whose ``decide`` against the matter's clients (``case-files/clients.json``,
-  the seat's ``client_names``, written by ``row_tools list`` and ``row_tools exhibit``). A page whose ``decide``
-  verdict is another patient's is refused (``other_persons_page``). A page whose person is unclear (a name that only
-  shares the surname, the client's birth date beside another name, an unnamed page after another person's page, a
-  co-client's page; an unclear name ``decide`` keeps only for the client's pages around it, too) is the finding
-  ``page_whose_unclear`` for the lead to settle: leave it out, or open it and list
-  its page in the file's ``client_pages``. A PDF ``row_tools exhibit`` built (its bytes are a manifest's) is decided
-  document by document, a scan's page by the reading saved for its source page. A page code cannot read is kept by
-  ``decide``'s rule for its file and named in a note. When a page prints a patient name or birth date and the
-  matter's clients cannot be read, the check says so (``client_identity_unread``): it never passes unread.
-* EVERY BILL. A bills exhibit ``row_tools exhibit`` built: every file of the matter listing (``case-files/listing.json``)
-  that the drafting lane's own rule calls a bill (jobs/drafting/response_scope ``categorize``) is in it, left out by
-  the exhibit code (a note, with its class), or named in the file's ``left_out`` with a reason; any other is refused
-  (``bill_not_in_exhibit``). A PDF named as a bills exhibit that the tool did not build is refused
-  (``bills_exhibit_not_built_by_row_tools_exhibit``): which bills it holds cannot be read from it.
+  (jobs/medchron/gates/foreign_identity ``PATIENT_LABEL``, ``DOB_LABEL``; what a line says after a relative,
+  guarantor, guardian, responsible party, conservator or legal representative, up to the next patient label, is
+  not read), then decided by packs.law_ca.chronology.whose ``decide`` against the matter's clients
+  (``case-files/clients.json``, the seat's ``client_names``, written by ``row_tools list`` and ``row_tools exhibit``).
+  Another patient's page is refused (``other_persons_page``). A page whose person is unclear (a name that only shares
+  the surname, the client's birth date beside another name, an unnamed page after another person's page, a
+  co-client's page; in a PDF the tool did not build, any page that is the client's only by the pages around it) is
+  the finding ``page_whose_unclear``: leave it out, or open it and list its page in the file's ``client_pages``. A
+  built exhibit is decided over the whole of each source file (its fetched copy, a scan's page by its saved reading),
+  so a report whose header page was left out is still that person's; its kept pages are reported.
+* EVERY PAGE READ. A page with no text and no saved reading (a scan) is the finding ``page_unreadable``, settled the
+  same way, before anything else is decided; a PDF code cannot open is the finding ``pdf_pages_unread``. When a page
+  prints a patient name or birth date and the clients cannot be read: ``client_identity_unread``, never a pass.
+* EVERY BILL. A bills exhibit: every file of the matter listing (``case-files/listing.json``, with each file's folder)
+  that the drafting lane's own rule calls a bill (jobs/drafting/response_scope ``categorize``, under the seat's own
+  patterns in ``case-files/scope.json`` when read) is in it, the same bytes as one in it, left out by the exhibit
+  code (a note, with its class), or named in the file's ``left_out`` with a reason (a bill the lead left out by
+  ``:without=`` too); any other is refused (``bill_not_in_exhibit``).
 
 Codes, file ids and page numbers only, never a name or a date.
 """
@@ -40,18 +45,25 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import person, whose
+from packs.law_ca.chronology import person, values, whose
 from packs.law_ca.chronology.pages import key
 from workrunner_adapters.row_tools import CASE_FILES
 
 EXHIBITS, MANIFEST, CLIENTS, LISTING = "exhibits", "exhibit.json", "clients.json", "listing.json"
+#: The seat's own response_scope patterns (its drafting settings), beside the listing: the bill rule it uses.
+SCOPE = "scope.json"
+NOT_BUILT = "exhibit_not_built_by_row_tools_exhibit"
 BILLS, RECORDS = "bills", "records"
 OTHER = "other_patient"
 #: ``whose.decide`` verdicts that are neither the client's nor another patient's: the lead settles them.
 UNCLEAR = frozenset({"name_unclear", "unnamed_page", "not_reported", "co_client"})
-_EXHIBIT_WORD = re.compile(r"(?i)\bexhibit\b")
+_EXHIBIT_WORD = re.compile(r"(?i)\b(?:exhibits?|productions?|produced)\b")
+#: A paper about a production (the responses, the requests), not the documents produced.
+_PAPER = re.compile(r"(?i)\b(?:responses?|requests?|objections?|notice|demand|propounded)\b")
 #: The next label a "Patient:" capture can run into on its line ("Avery Testerman   DOB"): where a name ends, as
 #: foreign_identity ``full_name`` reads it.
+#: Who a line names besides the patient, with foreign_identity ``RELATIVE``: a minor's guardian or a conservator.
+_CARER = re.compile(r"(?i)\b(?:guardian|responsible\s+party|conservator|legal\s+rep(?:resentative)?)\b")
 _LABEL_TAIL = re.compile(r"(?i)\s+(?:d\.?o\.?b\.?|date|mrn|acct|account|sex|age|id)\b.*$")
 _JOBS = Path(__file__).resolve().parents[1] / "runners" / "jobs" / "jobs"
 
@@ -76,9 +88,7 @@ def printed(text: str, born: str | None) -> dict[str, Any]:
     fi = jobs_module("medchron/gates/foreign_identity.py")
     names: list[str] = []
     dates: list[str] = []
-    for line in text.splitlines():
-        if fi.RELATIVE.search(line):
-            continue
+    for line in (_own(fi, raw) for raw in text.splitlines()):
         dates += [f"{mo}/{dy}/{yr}" for mo, dy, yr in fi.DOB_LABEL.findall(line) if not fi.placeholder_dob(mo, dy, yr)]
         names += [
             _LABEL_TAIL.sub("", m.group(1)).strip()
@@ -91,6 +101,25 @@ def printed(text: str, born: str | None) -> dict[str, Any]:
     return {"patient": " and ".join(distinct) or None, "birth_date": (other or dates or [None])[0]}
 
 
+def _relative(line: str, at: int) -> re.Match[str] | None:
+    fi = jobs_module("medchron/gates/foreign_identity.py")
+    got = [m for m in (fi.RELATIVE.search(line, at), _CARER.search(line, at)) if m]
+    return min(got, key=lambda m: m.start()) if got else None
+
+
+def _own(fi: Any, line: str) -> str:
+    """The line without what it says of a relative, guarantor or guardian: from each such word up to the next patient
+    label (``Patient: X DOB: Y Guarantor: Z DOB: W`` keeps X and Y)."""
+    kept, at = [], 0
+    while (rel := _relative(line, at)) is not None:
+        kept.append(line[at : rel.start()])
+        nxt = fi.PATIENT_LABEL.search(line, rel.end())
+        if nxt is None:
+            return "   ".join(kept)
+        at = nxt.start()
+    return "   ".join([*kept, line[at:]])
+
+
 def load(path: Path) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -100,7 +129,10 @@ def load(path: Path) -> Any:
 
 def clients(home: Path) -> list[dict[str, Any]]:
     got = load(home / CASE_FILES / CLIENTS)
-    return [c for c in got if isinstance(c, dict) and str(c.get("name") or "").strip()] if isinstance(got, list) else []
+    people = (
+        [c for c in got if isinstance(c, dict) and str(c.get("name") or "").strip()] if isinstance(got, list) else []
+    )
+    return [{**c, "birth_date": values.date_of(c.get("birth_date"))} for c in people]  # a bad date is no date
 
 
 def decide(docs: list[tuple[str, list[str]]], people: list[dict[str, Any]], today: date) -> dict[str, dict[str, Any]]:
@@ -137,30 +169,50 @@ def manifests(home: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _docs(texts: list[str], built: dict[str, Any] | None, saved: Any) -> tuple[list[tuple[str, list[str]]], list[int]]:
-    """The PDF's documents as ``decide`` reads them, and each decided page's number in the PDF: a built exhibit's
-    documents after its cover, a scan's page by its source page's saved reading; else the PDF as one document."""
+def _source(home: Path, doc: dict[str, Any], saved: Any) -> list[str]:
+    """Every page of a built exhibit's source document: its text layer, a scan's page by its saved reading."""
+    path = Path(str(doc.get("source") or ""))
+    found = [path] if path.is_file() else sorted((home / CASE_FILES / "files").glob(f"{doc.get('id')} *"))
+    own = (page_texts(found[0].read_bytes()) if found else None) or []
+    read = saved.pages(str(doc["id"])) or saved.pages(str(doc.get("name") or ""))
+    size = max(len(own), len(read), *(int(n) for n in doc.get("pages") or [0]))
+    return [own[i] if i < len(own) and own[i].strip() else (read[i] if i < len(read) else "") for i in range(size)]
+
+
+def _docs(home: Path, texts: list[str], built: dict[str, Any] | None,
+          saved: Any) -> tuple[list[tuple[str, list[str]]], dict[str, int]]:  # fmt: skip
+    """The documents ``decide`` reads, and the PDF's page number of each page it holds (``doc#page``). A built
+    exhibit: each source document whole, kept pages and left-out ones, so a report whose header page was left out is
+    still that person's; else the PDF as one document."""
     if built is None:
-        return [("pdf", texts)], list(range(1, len(texts) + 1))
-    docs, at, n = [], [], 1  # page 1 is the cover
+        return [("pdf", texts)], {key("pdf", n): n for n in range(1, len(texts) + 1)}
+    docs, at, n = [], {}, 1  # page 1 is the cover
     for d in built.get("documents") or []:
-        mine = []
+        whole = _source(home, d, saved)
         for src in d.get("pages") or []:
             n += 1
             own = texts[n - 1] if n <= len(texts) else ""
-            pages = saved.pages(str(d["id"])) or saved.pages(str(d.get("name") or ""))
-            mine.append(own if own.strip() else (pages[src - 1] if 0 < src <= len(pages) else ""))
-            at.append(n)
-        docs.append((str(d["id"]), mine))
+            if own.strip() and 0 < src <= len(whole):
+                whole[src - 1] = whole[src - 1] if whole[src - 1].strip() else own
+            at[key(str(d["id"]), src)] = n
+        docs.append((str(d["id"]), whole))
     return docs, at
 
 
-def bill(row: dict[str, Any]) -> bool:
+def bill(row: dict[str, Any], home: Path | None = None) -> bool:
+    """A bill by the drafting lane's own rule: its name and folder, under the seat's own patterns when read."""
     rs = jobs_module("drafting/response_scope.py")
-    return (
-        not row.get("deleted")
-        and rs.categorize({"name": row.get("name"), "ext": row.get("ext")}, rs.patterns(None)) == "billing"
-    )
+    body = load(home / CASE_FILES / SCOPE) if home is not None else None
+    # Its patterns alone: the module is read by path here, so its exhibit table (a package import) is never read.
+    own = body.get("patterns") if isinstance(body, dict) else None
+    pats = rs.patterns({rs.KEY: {"patterns": own}} if own else None)
+    shown = {"name": row.get("name"), "ext": row.get("ext"), "folder": row.get("folder") or ""}
+    return not row.get("deleted") and rs.categorize(shown, pats) == "billing"
+
+
+def _fetched_sha(home: Path, fid: str) -> str | None:
+    got = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))
+    return hashlib.sha256(got[0].read_bytes()).hexdigest() if got else None
 
 
 def bill_findings(home: Path, name: str, built: dict[str, Any], entry: dict[str, Any]) -> tuple[list[Any], list[Any]]:
@@ -169,10 +221,14 @@ def bill_findings(home: Path, name: str, built: dict[str, Any], entry: dict[str,
     if not isinstance(listing, list):
         return [{"code": "listing_unread_run_row_tools_list", "file": name}], []
     held = {str(d.get("id")) for d in built.get("documents") or []}
-    by_code = {str(d.get("id")): str(d.get("why") or "") for d in built.get("left_out_documents") or []}
+    shas = {str(d["sha256"]) for d in built.get("documents") or [] if d.get("sha256")}
+    # A bill the lead dropped (``by_lead``) needs its reason in ``left_out``, as any other.
+    by_code = {str(d.get("id")): str(d.get("why") or "") for d in built.get("left_out_documents") or []
+               if d.get("why") != "by_lead"}  # fmt: skip
     named = {str(x.get("file_id")) for x in entry.get("left_out") or []
              if isinstance(x, dict) and str(x.get("reason") or "").strip()}  # fmt: skip
-    bills = [str(r.get("id")) for r in listing if isinstance(r, dict) and bill(r)]
+    bills = [str(r.get("id")) for r in listing if isinstance(r, dict) and bill(r, home)]
+    held |= {b for b in bills if b not in held and _fetched_sha(home, b) in shas}  # the same bill filed twice
     out = [
         {"code": "bill_not_in_exhibit", "file": name, "bill": b} for b in bills if b not in held | named | set(by_code)
     ]
@@ -181,41 +237,56 @@ def bill_findings(home: Path, name: str, built: dict[str, Any], entry: dict[str,
     return out, notes
 
 
+def _not_built(name: str, built: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """An exhibit or a production that ``row_tools exhibit`` did not build: which pages and bills a hand-made one
+    holds cannot be trusted from it."""
+    if built is not None or not _EXHIBIT_WORD.search(name) or _PAPER.search(name):
+        return []
+    return [{"code": NOT_BUILT, "file": name}]
+
+
+def _settle(name: str, n: int, code: str, why: str, settled: set[int]) -> tuple[bool, dict[str, Any]]:
+    """A page for the lead: a finding, or a note once the lead opened it and listed it in ``client_pages``."""
+    row = {"code": code, "file": name, "page": n, "class": why}
+    return (False, {**row, "code": "page_settled_by_lead"}) if n in settled else (True, row)
+
+
 def file_findings(home: Path, name: str, data: bytes, entry: dict[str, Any], saved: Any,
                   today: date | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:  # fmt: skip
-    """One filed PDF: whose each page is, and for a bills exhibit every bill."""
+    """One filed PDF: whose each page is, each page no one can read, and for a bills exhibit every bill."""
     built = manifests(home).get(hashlib.sha256(data).hexdigest())
-    findings: list[dict[str, Any]] = []
-    notes: list[dict[str, Any]] = []
-    if built is None and bill({"name": name}) and _EXHIBIT_WORD.search(name):
-        findings.append({"code": "bills_exhibit_not_built_by_row_tools_exhibit", "file": name})
-    elif built is not None and built.get("kind") == BILLS:
-        findings, notes = bill_findings(home, name, built, entry)
     texts = page_texts(data)
-    if texts is None:
-        return findings, [*notes, {"code": "pdf_pages_unread", "file": name}]
-    docs, at = _docs(texts, built, saved)
+    findings = _not_built(name, built)
+    notes: list[dict[str, Any]] = []
+    if built is not None and built.get("kind") == BILLS:
+        findings, notes = bill_findings(home, name, built, entry)
+    if texts is None:  # no page of it can be read, so whose they are cannot be either
+        return [*findings, {"code": "pdf_pages_unread", "file": name}], notes
+    docs, pdf_page = _docs(home, texts, built, saved)
+    settled = {n for n in entry.get("client_pages") or [] if type(n) is int}
+    blank = {key(k, n) for k, ts in docs for n, t in enumerate(ts, 1) if not t.strip()} & set(pdf_page)
+    for k in sorted(blank, key=pdf_page.__getitem__):  # a scan with no text and no saved reading: the lead opens it
+        is_finding, row = _settle(name, pdf_page[k], "page_unreadable", "no_text_no_reading", settled)
+        (findings if is_finding else notes).append(row)
     if not any(v for _k, ts in docs for t in ts for v in printed(t, None).values()):
         return findings, notes  # no page prints a patient name or a birth date: nothing names anyone
     people = clients(home)
     if not people:
         return [*findings, {"code": "client_identity_unread", "file": name}], notes
-    verdicts = decide(docs, people, today or date.today())
-    settled = {n for n in entry.get("client_pages") or [] if type(n) is int}
-    pdf_page = dict(zip((key(k, n) for k, ts in docs for n in range(1, len(ts) + 1)), at))
-    for k, v in verdicts.items():
-        n = pdf_page[k]
+    for k, v in decide(docs, people, today or date.today()).items():
+        n = pdf_page.get(k)
+        if n is None or k in blank:
+            continue  # a page left out of the built exhibit, or one settled above
         if v["verdict"] == OTHER:
             findings.append({"code": "other_persons_page", "file": name, "page": n})
-        elif v["verdict"] in UNCLEAR or (v.get("inherited") and (v.get("patient") or v.get("birth_date"))):
-            # A printed name ``whose`` keeps only for the pages around it is still the lead's to settle.
-            why = v["verdict"] if v["verdict"] in UNCLEAR else "name_unclear"
-            row = {"code": "page_whose_unclear", "file": name, "page": n, "class": why}
-            (notes if n in settled else findings).append(
-                {**row, "code": "page_settled_by_lead"} if n in settled else row
-            )
-        elif v.get("not_reported"):
-            notes.append({"code": "page_unread_kept", "file": name, "page": n})
+        elif v["verdict"] in UNCLEAR or (
+            v.get("inherited") and (built is None or v.get("patient") or v.get("birth_date"))
+        ):
+            # The client's only by the pages around it: in a hand-made PDF a page that names no one may be the rest of
+            # another person's report whose header was cut; a printed name ``whose`` keeps that way is unclear too.
+            why = v["verdict"] if v["verdict"] in UNCLEAR else ("name_unclear" if v.get("patient") else "unnamed_page")
+            is_finding, row = _settle(name, n, "page_whose_unclear", why, settled)
+            (findings if is_finding else notes).append(row)
     return findings, notes
 
 
@@ -231,5 +302,5 @@ def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any) -> t
     return findings, notes
 
 
-__all__ = ["BILLS", "CLIENTS", "EXHIBITS", "MANIFEST", "RECORDS", "bill", "check", "clients", "decide", "file_findings",
+__all__ = ["BILLS", "CLIENTS", "EXHIBITS", "MANIFEST", "NOT_BUILT", "RECORDS", "SCOPE", "bill", "check", "clients", "decide", "file_findings",
            "jobs_module", "printed"]  # fmt: skip

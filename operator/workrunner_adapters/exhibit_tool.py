@@ -36,6 +36,7 @@ _ID = re.compile(r"^(?P<id>[^:\s]+)(?::without=(?P<pages>[\d,\-]+))?$")
 
 def clients(seat: Any, home: Path, row: dict[str, Any]) -> str:
     """The matter's clients as the seat's client card has them, in ``case-files/clients.json``; the count or a code."""
+    (home / CASE_FILES / xc.CLIENTS).unlink(missing_ok=True)  # an earlier read never stands in for this one
     if not row.get("matter_id"):
         return "no_matter"
     got = seat("client_names", {"matter_id": str(row["matter_id"])})
@@ -116,6 +117,7 @@ def exhibit(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
     got = clients(seat, home, row)
     if not got[:1].isdigit():
         return got
+    scope(seat, home)
     fetched = {p.name.partition(" ")[0]: p for p in sorted((home / CASE_FILES / "files").glob("* *"))}
     ids = [m["id"] for m in picks if m]
     if any(i not in fetched for i in ids):
@@ -147,13 +149,16 @@ def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: 
         return hold.partition(":")[0]
     pdf = Path(built[0]["path"])
     held = {str(d["id"]) for d in built[0]["documents"]}
-    names = {str(r["id"]): r.get("name") or "" for r in json.loads((out / "data" / "corpus.json").read_text("utf-8"))}
+    corpus = json.loads((out / "data" / "corpus.json").read_text("utf-8"))
+    names = {str(r["id"]): r.get("name") or "" for r in corpus}
+    sources = {str(r["id"]): r.get("path") or "" for r in corpus}
     gone = sorted({str(r["id"]) for r in rows} - held)
     whys = {x["id"]: x["why"] for x in report["left_out"]}
     record = {
         "kind": kind, "letter": built[0]["letter"], "path": str(pdf), "pages": built[0]["pages"],
         "sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(),
-        "documents": [{"id": d["id"], "name": names.get(str(d["id"]), ""), "pages": d["pages"]}
+        "documents": [{"id": d["id"], "name": names.get(str(d["id"]), ""), "pages": d["pages"],
+                       "sha256": d.get("sha256"), "source": str(sources.get(str(d["id"]), ""))}
                       for d in built[0]["documents"]],
         "left_out_documents": [{"id": i, "why": whys.get(i, "left_out")} for i in gone], **report,
     }  # fmt: skip
@@ -161,11 +166,23 @@ def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: 
     if kind == xc.BILLS:
         listing = xc.load(home / CASE_FILES / xc.LISTING)
         for r in listing if isinstance(listing, list) else []:
-            if isinstance(r, dict) and xc.bill(r) and str(r.get("id")) not in held | set(gone):
+            if isinstance(r, dict) and xc.bill(r, home) and str(r.get("id")) not in held | set(gone):
                 print(f"BILL NOT IN EXHIBIT {r.get('id')}")  # add it, or name it left out with the reason
     print(pdf)
     print(out / xc.MANIFEST)
     return f"{built[0]['pages']} pages"
 
 
-__all__ = ["KINDS", "clients", "exhibit"]
+def scope(seat: Any, home: Path) -> str:
+    """The seat's own response_scope patterns (its drafting settings), the bill rule its jobs use, in
+    ``case-files/scope.json``; none read is the lane's defaults."""
+    (home / CASE_FILES / xc.SCOPE).unlink(missing_ok=True)
+    got = seat("drafting_levers", {})
+    body = got.get("response_scope") if got.get("ok") else None
+    if not isinstance(body, dict):
+        return "defaults"
+    write_whole(home / CASE_FILES / xc.SCOPE, json.dumps(body, indent=1))
+    return "seat"
+
+
+__all__ = ["KINDS", "clients", "exhibit", "scope"]
