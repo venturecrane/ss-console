@@ -670,3 +670,81 @@ def test_command_runner_kills_an_overrunning_child_and_reports_a_timeout(tmp_pat
         CommandRunner().run(["sh", "-c", f"echo $$ > {pid_file}; exec sleep 30"], timeout=0.5)
     with pytest.raises(ProcessLookupError):
         os.kill(int(pid_file.read_text()), 0)  # killed and reaped before the timeout was reported
+
+
+# A cancel the main thread is not woken for (2026-12-16, CI run 49727100655). A signal handler runs only when the
+# main thread next executes Python, so a signal that lands as it starts to wait waits with it. Landing one in that
+# instant is luck; the same state is made every time by handing the signal to another thread while the main thread
+# is already waiting: it is pending, and nothing wakes the main thread.
+_UNWOKEN = """
+import os, signal, threading, time
+from bin.lib.fleet import cli, signals
+from bin.lib.fleet.rings import Ring
+from bin.lib.fleet.rollout import SeatOutcome
+from bin.lib.fleet.waves import Waves
+from bin.tests.fleet_fakes import FakeStore
+
+cli.install_signal_exits()
+sent = []
+
+def cancel_unwoken():
+    time.sleep(0.5)
+    sent.append(time.monotonic())
+    signal.pthread_kill(threading.get_ident(), signal.SIGTERM)
+
+def do_seat(seat, ring):
+    if seat == "seat-a":
+        cancel_unwoken()
+    until = time.monotonic() + 20
+    while time.monotonic() < until and not signals.CANCELLED.is_set():
+        time.sleep(0.02)
+    signals.check()
+    return SeatOutcome(seat, "done", "")
+
+def in_a_ring():
+    Waves(FakeStore(), lambda line: None).run(
+        [Ring(1, ["seat-a", "seat-b"], 2)], do_seat, release={"release_id": "r"}, only=None, parallel=2,
+        dry_run=False, lease=None, holder="h")
+
+def in_a_pause():
+    threading.Thread(target=cancel_unwoken, daemon=True).start()
+    signals.pause(20)
+
+def settling_a_cut_step():
+    signals._note_cut("timed-out-mid-exec", time.monotonic() + 20)
+    threading.Thread(target=cancel_unwoken, daemon=True).start()
+    signals.wait_out_cut()
+
+def holding_the_events_lock():
+    # The signal lands inside Event.wait, between its taking the event's lock and its parking.
+    real = signals.CANCELLED._cond.wait
+    def wait(timeout=None):
+        sent.append(time.monotonic())
+        os.kill(os.getpid(), signal.SIGTERM)
+        return real(timeout)
+    signals.CANCELLED._cond.wait = wait
+    threading.Timer(0.5, lambda: sent or (sent.append(time.monotonic()), os.kill(os.getpid(), signal.SIGTERM))).start()
+    signals.pause(20)
+"""
+
+
+@pytest.mark.parametrize("where", ["in_a_ring", "in_a_pause", "settling_a_cut_step", "holding_the_events_lock"])
+def test_a_cancel_the_main_thread_was_not_woken_for_is_acted_on_all_the_same(tmp_path: Path, where: str) -> None:
+    proc = _run_script(
+        tmp_path,
+        "unwoken.py",
+        _UNWOKEN
+        + f"""
+from pathlib import Path
+try:
+    {where}()
+finally:
+    Path({str(tmp_path / "took")!r}).write_text(str(time.monotonic() - sent[0]))
+""",
+    )
+    try:
+        assert proc.wait(timeout=90) == 128 + signal.SIGTERM
+    finally:
+        proc.kill()
+    # The wait itself is 20 s: acted on well inside it, not at its end.
+    assert float((tmp_path / "took").read_text()) < 10
