@@ -20,7 +20,7 @@ Work in `~/work/<slug>/handover-<row>/` (the slug is in /etc/smd-ops-workspace).
   Fetch their copy, record its file id and sha256, and keep their changes.
 - Every fact comes from the file or the person's own words. Leave out what the source does not support, and tell
   the lead. Part of it cannot be done: do the rest and say what is missing and why.
-- Look at your document's rendered pages before you hand it back.
+- Look at your document's rendered pages before you hand it back: `soffice -env:UserInstallation=file:///tmp/lo-<row> --headless --convert-to pdf --outdir <dir>/render <doc>.docx && pdfinfo <dir>/render/<doc>.pdf && pdftoppm -r 60 -png <dir>/render/<doc>.pdf <dir>/render/<doc>`, `<dir>` the row's `~/work/<slug>/handover-<row>`; then read each page image.
 
 Hand back: the files and where, the example you started from, the starting version (file id, sha256), each
 fact's source (file and page), what you left out and why, and what only the person who asked can settle.

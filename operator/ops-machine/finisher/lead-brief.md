@@ -87,6 +87,7 @@ SendMessage is not there, start a fresh worker with the draft and your findings.
 Doubt work that passed its checks. The request is met, and only that. Open the weakest facts at the source; a
 fresh reader checks every fact, with errors planted in a copy to prove it catches them. Look at each document's
 rendered pages: page count, the look, no leftover notes, no full Social Security number. Run `row_tools check`.
+Render: `soffice -env:UserInstallation=file:///tmp/lo-<row> --headless --convert-to pdf --outdir <dir>/render <doc>.docx && pdfinfo <dir>/render/<doc>.pdf && pdftoppm -r 60 -png <dir>/render/<doc>.pdf <dir>/render/<doc>`, `<dir>` the row's `~/work/<slug>/handover-<row>`; then read each page image.
 
 The one short reply says what the person needs unasked (items not done and why, their decisions, gaps, what was
 not checked) and asks for nothing we could find ourselves. Legal work only: open every authority and deadline at
