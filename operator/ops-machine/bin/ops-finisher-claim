@@ -482,6 +482,14 @@ cmd_end() {
       --arg r "$reason" --arg c "$code" --argjson s "$since" --argjson t "$now"
     echo "ENDED $job waiting $reason"; return 0
   fi
+  # A prepare that paid nothing because a person holds the row or the seat could not say whether it is still the
+  # workspace's (workrunner_adapters/still_ours.py) made no attempt at progress: offered again as a continue, its
+  # run of identical markers left exactly as it was, so it is never held workrunner_no_progress for a wait.
+  if [ "$ending" = continue ] && [[ "$reason" =~ ^continue:prepare\.(held|unreachable\.[a-z0-9_]{1,40})$ ]]; then
+    write "$job" 'del(.wait_code, .mailed, .mailed_at, .waiting_since) | .state = "continue" | .reason = $r | .ended_at = $t' \
+      --arg r "$reason" --argjson t "$now"
+    echo "ENDED $job continue $reason"; return 0
+  fi
   if [ "$ending" = continue ]; then
     [[ "$reason" =~ ^continue(:[a-z0-9_.,-]{1,120})?$ ]] || die "a continue's reason is continue:<progress marker>"
     mark="${reason#continue}"; mark="${mark#:}"

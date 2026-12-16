@@ -121,4 +121,22 @@ def ops_home(row_home: Path) -> Path:
     return Path(row_home).resolve().parent.parent
 
 
-__all__ = ["CLOSED", "EVERY_S", "Gate", "RowClosed", "RowHeld", "held_by_person", "ops_home", "read", "slug"]
+def main(argv: list[str] | None = None) -> int:
+    """``held <row> --home <ops home>``: exit 0 when a person holds the row, 1 when not, 2 when it cannot be
+    told (bin/ops-monitor ``held_by_person`` reads 1 alone as not held)."""
+    import argparse
+
+    ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.still_ours")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    held = sub.add_parser("held")
+    held.add_argument("row")
+    held.add_argument("--home", default=str(Path.home()))
+    args = ap.parse_args(argv)
+    return 0 if held_by_person(Path(args.home), args.row) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+__all__ = ["CLOSED", "EVERY_S", "Gate", "RowClosed", "RowHeld", "held_by_person", "main", "ops_home", "read", "slug"]

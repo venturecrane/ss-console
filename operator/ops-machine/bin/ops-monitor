@@ -173,13 +173,13 @@ send_back() {  # send_back <row> <task> <what>: the worker started again on the 
   printf '\nSent back:\n%s\n' "$3" >> "$2"
   start_worker "$1" "$2"
 }
-held_by_person() {  # held_by_person <row>: an ops-handoff task names it, or a seat folder a person made: the agent's
-  local f
-  for f in "$HOME"/inbox/task-*.md; do
-    case "$(basename "$f")" in task-monitor-*) continue ;; esac
-    [ -e "$f" ] && grep -q "$1" "$f" && return 0
-  done
-  [ -d "$HOME/work/$SLUG/seat/$1" ]
+held_by_person() {  # held_by_person <row>: an ops-handoff task names it, or a seat folder a person made: the agent's.
+  # One home, the paid gate's own (workrunner_adapters/still_ours.py held_by_person); only its "not held" (1) is
+  # read as not held, so a check that could not run leaves the row to the agent.
+  local rc=0
+  (cd "$REPO/operator" && OPS_WORKSPACE_SLUG="$SLUG" PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" \
+    "$PY" -m workrunner_adapters.still_ours held "$1" --home "$HOME") 2>> "$HOME/logs/monitor.log" < /dev/null || rc=$?
+  [ "$rc" -ne 1 ]
 }
 reprepare() {  # reprepare <row> <task>: the matter is not prepared: prepare it again (twice at most), then go on
   rm -f "$ST/staged-$1" "$ST/stagecode-$1"
@@ -213,11 +213,14 @@ prep_live() {  # prep_live <row>: its prepare is running (the pid file names the
   read -r pid at < "$ST/prepare-$1.pid" 2>/dev/null || return 1
   [ -n "$pid" ] && [ -n "$at" ] && [ "$(started_at "$pid")" = "$at" ]
 }
-prep_start() {  # prep_start <row>: prepare the row's matter again, detached under ops-job (twice at most)
+prep_start() {  # prep_start <row> [uncounted]: prepare the row's matter again, detached under ops-job (twice at
+  # most; an uncounted start, after a prepare that paid nothing while it waited, is not one of the two)
   local again pid
-  again=$(( $(cat "$ST/reprepared-$1" 2>/dev/null || echo 0) + 1 ))
-  echo "$again" > "$ST/reprepared-$1"
-  [ "$again" -le 2 ] || return 1
+  if [ "${2:-}" != uncounted ]; then
+    again=$(( $(cat "$ST/reprepared-$1" 2>/dev/null || echo 0) + 1 ))
+    echo "$again" > "$ST/reprepared-$1"
+    [ "$again" -le 2 ] || return 1
+  fi
   [ -e "$ST/prepare-since-$1" ] || date +%s > "$ST/prepare-since-$1"
   rm -f "$ST/prepare-$1.out"
   (
@@ -237,8 +240,21 @@ preparing() {  # preparing <row> <task>: 0 while a re-prepare holds the row (han
   if prep_live "$1"; then DONE="$DONE$1 "; return 0; fi
   res=$(tail -n 1 "$ST/prepare-$1.out" 2>/dev/null)
   case "$res" in
+    # Delivered another way, or back with SMD, while it was prepared (workrunner_adapters/still_ours.py): closed.
+    *failed:already_delivered*|*failed:handover_not_ours*|*failed:handover_row_not_the_workspaces*)
+      close "$1" "$2" "closed:${res##*failed:}" ;;
     *failed*) person "$1" "$2" setup_fault ;;
+    # Nothing paid while a person holds the row or the seat could not be read: never one of the two re-prepares,
+    # and the hour a prepare has to move starts again after it. A held row waits, with no page, for its hold to
+    # lift; an unread seat is prepared again every tick and pages SMD once past an hour (reach_wait), never ended.
+    *continue:prepare.held*)
+      rm -f "$ST/prepare-since-$1"
+      if held_by_person "$1"; then DONE="$DONE$1 "; else prep_start "$1" uncounted; DONE="$DONE$1 "; fi ;;
+    *continue:prepare.unreachable.*)
+      rm -f "$ST/prepare-since-$1"
+      prep_start "$1" uncounted; reach_wait "$1" ;;
     *continue*)
+      reached "$1"
       if [ $(( $(date +%s) - $(cat "$ST/prepare-since-$1" 2>/dev/null || date +%s) )) -gt 3600 ]; then
         person "$1" "$2" setup_fault
       elif prep_start "$1"; then DONE="$DONE$1 "

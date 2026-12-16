@@ -424,8 +424,9 @@ PREPARED = "prepared"
 #: Written last by prepare: only a prepared/ holding it is given to the agent.
 READY = "READY"
 #: A continue's marker from prepare, as the claim keeps it (ops-finisher-claim: a-z0-9_.,- only): the pages and
-#: summaries done, so a sitting that moved on is never three of the same marker.
-_PREPARE_MARK = re.compile(r"^prepare\.[0-9]{1,9}\.[0-9]{1,9}$")
+#: summaries done, so a sitting that moved on is never three of the same marker. ``prepare.held`` and
+#: ``prepare.unreachable.<what>`` are a wait with nothing paid (still_ours.py): the claim never counts them.
+_PREPARE_MARK = re.compile(r"^prepare\.([0-9]{1,9}\.[0-9]{1,9}|held|unreachable\.[a-z0-9_]{1,40})$")
 #: The endings a failed prepare may give that the tick already knows (bin/ops-workrunner-run's case).
 _ENDING = re.compile(r"^[a-z0-9_.:,-]{1,120}$")
 #: Written when the row names no matter: the task says nothing was prepared (design risk 9).

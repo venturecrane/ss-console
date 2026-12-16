@@ -102,6 +102,19 @@ def test_a_failed_prepare_ends_with_its_code(tmp_path, prepare) -> None:
                     "to_monitor"]  # fmt: skip
 
 
+def test_a_prepare_that_waited_keeps_its_wait_marker_so_the_claim_never_counts_it(tmp_path, prepare) -> None:
+    """FALSIFIER: fold the wait markers into prepare.0.0 and a row a person holds reads to bin/ops-finisher-claim
+    as a prepare that stopped moving, and is held workrunner_no_progress."""
+    _calls, script = prepare
+    marks = ["prepare.held", "prepare.unreachable.still_ours", "prepare.unreachable.Not A Code!"]
+    script += [{"state": "continue", "marker": m, "spent_usd": 0, "code": None} for m in marks]
+    homes = [tmp_path / str(i) for i in range(3)]
+    for h in homes:
+        h.mkdir()
+    ends = [handover_job.to_monitor(Seat(), h, _row()) for h in homes]
+    assert ends == ["continue:prepare.held", "continue:prepare.unreachable.still_ours", "continue:prepare.0.0"]
+
+
 def test_a_row_with_no_matter_lays_out_its_request_and_is_prepared(tmp_path, prepare) -> None:
     """FALSIFIER: return before lay_out and prepare and the row has no request on disk and no READY: the run
     never leaves its task and the row loops."""

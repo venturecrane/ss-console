@@ -1,27 +1,31 @@
-"""still_ours.held_by_person gives the answer bin/ops-monitor's ``held_by_person`` gives, case by case, so the paid
-gate and the monitor never disagree about whether a person holds a row. The shell function is run as written in
-bin/ops-monitor; every value is invented."""
+"""bin/ops-monitor's ``held_by_person`` is still_ours.held_by_person, so the paid gate and the monitor never
+disagree about whether a person holds a row: the shell function, run as written in bin/ops-monitor, asks the
+Python one and gives its answer case by case. Every value is invented."""
 
 from __future__ import annotations
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from workrunner_adapters import still_ours
 
-MONITOR = Path(__file__).resolve().parents[2] / "ops-machine" / "bin" / "ops-monitor"
+OPERATOR = Path(__file__).resolve().parents[2]
+MONITOR = OPERATOR / "ops-machine" / "bin" / "ops-monitor"
 ROW, OTHER, SLUG = "01JINVENTEDROW00000000000A", "01JINVENTEDROW00000000000B", "invented-workspace"
 
 
-def _shell(home: Path, row: str) -> bool:
+def _shell(home: Path, row: str, py: str = sys.executable) -> bool:
+    """bin/ops-monitor's held_by_person, as written, with the repo and interpreter it is given."""
     text = MONITOR.read_text(encoding="utf-8")
     start = text.index("held_by_person() {")
     body = text[start : text.index("\n}\n", start) + 3]
+    (home / "logs").mkdir(parents=True, exist_ok=True)
     got = subprocess.run(  # noqa: S603 - a fixed bash over this repo's own function
         ["bash", "-c", f'{body}\nheld_by_person "$1"', "_", row],
-        env={"HOME": str(home), "SLUG": SLUG, "PATH": "/usr/bin:/bin"},
+        env={"HOME": str(home), "SLUG": SLUG, "REPO": str(OPERATOR.parent), "PY": py, "PATH": "/usr/bin:/bin"},
         check=False,
     )
     return got.returncode == 0
@@ -57,3 +61,15 @@ def test_a_hand_task_and_a_seat_folder_are_holds_and_the_monitors_own_task_is_no
     assert still_ours.held_by_person(tmp_path, ROW, SLUG) is False
     (tmp_path / "work" / SLUG / "seat" / ROW).mkdir(parents=True)
     assert still_ours.held_by_person(tmp_path, ROW, SLUG) is True
+
+
+def test_the_monitors_hold_test_is_the_python_one_and_only_its_not_held_reads_as_not_held(tmp_path: Path) -> None:
+    """FALSIFIER: put a shell copy of the rule back in bin/ops-monitor and the interpreter it is given is never
+    asked; read any failure as not held and a check that could not run hands a held row back to code."""
+    log = tmp_path / "asked"
+    for code, held in ((0, True), (1, False), (2, True)):
+        fake = tmp_path / f"py{code}"
+        fake.write_text(f'#!/bin/sh\necho "$@" >> {log}\nexit {code}\n')
+        fake.chmod(0o755)
+        assert _shell(tmp_path, ROW, str(fake)) is held
+    assert log.read_text().splitlines() == [f"-m workrunner_adapters.still_ours held {ROW} --home {tmp_path}"] * 3
