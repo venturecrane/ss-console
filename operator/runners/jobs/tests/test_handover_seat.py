@@ -177,3 +177,64 @@ def test_a_chronologys_record_reaches_the_broker_with_its_delivery(tmp_path) -> 
     request, calls = _broker({"handover_deliver": {"ok": True, "delivered": True}})
     handover_seat.run(["deliver", str(path)], request)
     assert calls[0]["chronology"] == chron
+
+
+# -- the workspace's own reply, the quiet ending and the matter (2026-12-15) ---------------------------------
+
+
+def test_the_workspaces_message_is_passed_to_the_broker_and_an_old_callers_request_is_todays(tmp_path) -> None:
+    sent = {"handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"ok": True, "outcome": "sent"}}
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "message": "It is due March 3."}))
+    request, calls = _broker(sent)
+    assert handover_seat.run(["deliver", str(path)], request)["reply"] == "sent"
+    assert calls[0]["message"] == "It is due March 3."
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
+    request, calls = _broker(sent)
+    handover_seat.run(["deliver", str(path)], request)
+    assert "message" not in calls[0]
+
+
+def test_the_quiet_ending_sends_no_reply(tmp_path) -> None:
+    """FALSIFIER: ask job_note_send after the quiet ending and the broker is asked to word a reply it has none for."""
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "already_answered"}))
+    request, calls = _broker({"handover_deliver": {"ok": True, "delivered": True}})
+    out = handover_seat.run(["deliver", str(path)], request)
+    assert out == {"ok": True, "delivered": True, "already": False, "reply": "none"}
+    assert [c["action"] for c in calls] == ["handover_deliver"]
+
+
+def _matter_request(tmp_path, number: str, mid: str) -> str:
+    path = tmp_path / "m.json"
+    path.write_text(json.dumps({"owed_id": OWED, "number": number, "id": mid}))
+    return str(path)
+
+
+def test_the_matter_is_set_only_as_the_seats_connector_reads_the_number(tmp_path) -> None:
+    """THE NUMBER-TO-ID CHECK is the seat's lookup, not the caller's word.
+    FALSIFIER: pass the caller's id through and a mistyped id lands on another matter's row."""
+    ids = {"31-0042": "mat-42", "31-0077": "mat-77"}
+    lookup = lambda: ids.get  # noqa: E731 - the seat's lookup, faked as a dict read
+    request, calls = _broker({"handover_matter": {"ok": True, "set": True, "matter_id": "mat-42"}})
+    out = handover_seat.run(["matter", _matter_request(tmp_path, " 31-0042 ", "mat-42")], request, matter_of=lookup)
+    assert out["set"] is True
+    assert calls == [{"action": "handover_matter", "owed_id": OWED, "id": "mat-42", "number": "31-0042"}]
+    for number, mid, code in (
+        ("31-0042", "mat-77", "matter_mismatch"),
+        ("31-9999", "mat-42", "matter_not_found"),
+        ("", "mat-42", "bad_matter"),
+    ):
+        request, calls = _broker({})
+        got = handover_seat.run(["matter", _matter_request(tmp_path, number, mid)], request, matter_of=lookup)
+        assert got == {"ok": False, "error": code} and calls == []
+
+    def broken():
+        def find(_number: str) -> str:
+            raise LookupError("down")
+
+        return find
+
+    request, calls = _broker({})
+    got = handover_seat.run(["matter", _matter_request(tmp_path, "31-0042", "mat-42")], request, matter_of=broken)
+    assert got == {"ok": False, "error": "no_matter_read"} and calls == []

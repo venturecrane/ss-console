@@ -30,7 +30,10 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .broker_context import BrokerContext
 
 #: The ``could_not`` stamp of a reply that promised an answer; it is never the answer.
 PROMISE = "looking_into"
@@ -143,4 +146,74 @@ def in_mailbox(conn: sqlite3.Connection, row: Any, ops: Any) -> bool:
     return False
 
 
-__all__ = ["BOUND_VERB", "OWN_KIND", "PROMISE", "answer", "ignored", "in_mailbox", "since_claim", "targets"]
+def _could_not_sent(conn: sqlite3.Connection, since: str) -> frozenset[str]:
+    """The ids of every reply the Operator sent since ``since`` that told the person it could not, or "Let me look
+    into that" (a ``REPLY_SENT`` row stamped ``could_not``, any code): such a reply never answers anyone."""
+    found: set[str] = set()
+    for (raw,) in conn.execute(
+        "SELECT metadata FROM audit_log WHERE ts >= ? AND action_type = 'REPLY_SENT'", (since[:19],)
+    ).fetchall():
+        try:
+            meta = json.loads(raw or "{}")
+        except ValueError:
+            continue
+        if isinstance(meta, dict) and meta.get("could_not"):
+            found |= {str(meta.get("sent_message_id") or ""), str(meta.get("message_id") or "")}
+    return frozenset(found - {""})
+
+
+def operator_answered_last(conn: sqlite3.Connection, conversation_id: str, ops: Any) -> bool:
+    """Whether the Operator's mailbox's last sent message in the email conversation is later than the firm's last
+    message there and is not a could-not or looking-into reply: the thread is already answered, by whatever path
+    the reply went (a hand reply leaves no audit row; the mailbox is the source of truth). Raises when the mailbox
+    or the ledger cannot be read."""
+    from . import handover_mail
+
+    if not conversation_id:
+        raise LookupError("the conversation is not recorded")
+    me = ops.mailbox().strip().lower()
+    messages = handover_mail.thread(ops, conversation_id, "")
+    firm = [m for m in messages if m["sender"] != me]
+    mine = [m for m in messages if m["sender"] == me]
+    if not mine or (firm and mine[-1]["received_at"] <= firm[-1]["received_at"]):
+        return False
+    last = mine[-1]
+    skip = _could_not_sent(conn, firm[-1]["received_at"] if firm else "")
+    return not ({last["graph_message_id"], last.get("internet_message_id") or ""} & skip)
+
+
+def answered_before_opening(broker: BrokerContext, request_ref: str) -> bool:
+    """Whether the request email ``request_ref`` names is already answered in its thread
+    (:func:`operator_answered_last`), read before a no-reply hand-over row is opened for it. False whenever it
+    cannot be read (no mailbox, the email not found, a read that failed): the row then opens as before."""
+    from . import smd_owed
+    from .reply_binding import request_email
+
+    ops, db_path = getattr(broker, "msgraph", None), getattr(broker, "audit_db_path", None)
+    if ops is None or not db_path:
+        return False
+    try:
+        found = request_email(ops, request_ref)
+        if not found or not found.get("conversation_id"):
+            return False
+        conn = smd_owed._connect(str(db_path))
+        try:
+            return operator_answered_last(conn, str(found["conversation_id"]), ops)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 - could not look opens the row as before, never a crash
+        return False
+
+
+__all__ = [
+    "BOUND_VERB",
+    "OWN_KIND",
+    "PROMISE",
+    "answer",
+    "answered_before_opening",
+    "ignored",
+    "in_mailbox",
+    "operator_answered_last",
+    "since_claim",
+    "targets",
+]

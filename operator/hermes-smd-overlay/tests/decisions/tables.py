@@ -194,6 +194,11 @@ RELAY = Decision(
         ("origin.sender_address.strip", "a str method on a recorded value"),
         ("<call>.lower", "a str method on a recorded value"),
         (
+            "matter_gate.cited_in",
+            "a read of the session's read set against the body (2026-12-15): its result is the "
+            "matter_ref_for call's recorded argument, so the record keeps what it decided",
+        ),
+        (
             "job_reply.code_sent",
             "step 0c (2026-12-02): decides from the recorded request, the TURN_SOURCES "
             "register this decision snapshots, and the broker's redo row, whose request "

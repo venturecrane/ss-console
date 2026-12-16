@@ -123,3 +123,43 @@ def test_once_the_workspace_answered_a_late_plain_reply_of_the_seats_is_refused(
     assert bound_replies.claimed_for_graph_id(db, "graph-request-1") is False
     assert bound_replies.claim(db, "handover_job:01J0000000000000000000000A", "graph-request-1", REQUEST, "")
     assert bound_replies.claimed_for_graph_id(db, "graph-request-1") is True
+
+
+MATTER = {"id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", "number": ""}
+
+
+def test_the_matter_the_seat_settled_is_on_the_row_and_read_by_the_workspace(ledger, proofs) -> None:
+    """Both hand-over kinds the seat opens carry the matter it sent, where the workspace reads it."""
+    db, append, _pages = ledger
+    proofs(handover.NO_REPLY, handover.COULD_NOT_REPLY)
+    broker = SimpleNamespace(audit_db_path=db, ledger=SimpleNamespace(append=append))
+    for kind, ref in ((handover.KIND_NO_REPLY, REQUEST), (smd_owed.KIND_NOT_FULFILLED, OTHER)):
+        request = {"kind": kind, "request_ref": ref, "code": "looking_into", "matter": MATTER}
+        smd_owed.record_verb(broker, "smd_owed_record", request, 0, None)
+    rows = _rows(db)
+    assert [r["kind"] for r in rows] == [handover.KIND_NO_REPLY, smd_owed.KIND_NOT_FULFILLED]
+    for row in rows:
+        assert handover_return.read_row(db, row["id"])["matter_id"] == MATTER["id"]
+
+
+def test_a_malformed_matter_is_refused_and_nothing_is_written(ledger, proofs) -> None:
+    db, append, _pages = ledger
+    proofs(handover.NO_REPLY, handover.COULD_NOT_REPLY)
+    broker = SimpleNamespace(audit_db_path=db, ledger=SimpleNamespace(append=append))
+    bad = ({"id": ""}, {"id": "x y"}, {"id": "m1", "number": "a/b"}, {"id": "m1", "other": 1}, ["m1"], "m1")
+    for kind in (handover.KIND_NO_REPLY, smd_owed.KIND_NOT_FULFILLED):
+        for matter in bad:
+            request = {"kind": kind, "request_ref": REQUEST, "code": "looking_into", "matter": matter}
+            with pytest.raises(ValueError):
+                smd_owed.record_verb(broker, "smd_owed_record", request, 0, None)
+    smd_owed._connect(db).close()  # the table, so "nothing written" is what is read, not "no table"
+    assert _rows(db) == []
+
+
+def test_no_matter_sent_opens_the_row_as_before(ledger, proofs) -> None:
+    db, _append, _pages = ledger
+    proofs(handover.NO_REPLY)
+    assert smd_owed.hand_over_no_reply(db, REQUEST) is True
+    (row,) = _rows(db)
+    assert (row["envelope_json"], row["matter_number"]) == (None, "")
+    assert handover_return.read_row(db, row["id"])["matter_id"] == ""

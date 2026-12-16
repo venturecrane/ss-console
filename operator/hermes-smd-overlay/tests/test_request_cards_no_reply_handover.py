@@ -116,6 +116,25 @@ def test_the_broker_call_reads_handed_only() -> None:
     assert smd_owed.hand_over_no_reply("", send=send) is False
 
 
+def test_a_thread_the_broker_found_answered_by_hand_is_no_alarm_and_no_row(ledger) -> None:
+    """The broker read the mailbox and found the thread answered (a hand reply leaves no audit row): the card is
+    marked done and nothing is POSTed. FALSIFIER: read ``handed`` only and SMD is alarmed for an answered email."""
+    answered = {"ok": True, "smd_told": False, "handed": False, "answered": True}
+    assert smd_owed.hand_over_no_reply(IMID, send=lambda _p: answered) is True
+    assert (
+        smd_owed.hand_over_no_reply(IMID, send=lambda _p: {**answered, "answered": False}) is False
+    )
+    _plant()
+    poster = _Poster()
+    real = smd_owed.hand_over_no_reply  # _tick replaces the module's name with the lambda below
+    _landed, store = _tick(ledger, poster, lambda ref, **_m: real(ref, send=lambda _p: answered))
+    assert poster.calls == []
+    _tick(
+        ledger, poster, lambda _ref: False, store=store
+    )  # the next tick: already done, never offered again
+    assert poster.calls == []
+
+
 def test_a_slow_broker_stops_the_offers_and_the_rest_go_to_smd(ledger) -> None:
     """Offers stop at half the tick's budget: a hung broker never holds the heartbeat's thread for
     long, and a card it had no time to offer goes to SMD as the alarm."""
