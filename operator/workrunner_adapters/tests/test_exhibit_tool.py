@@ -86,7 +86,7 @@ def _check(home: Path, pdf: Path, name: str, message: str = "", **entry: Any) ->
 
 
 def _refused(got: dict[str, Any]) -> list[int]:
-    return sorted(f["page"] for f in got["findings"] if f["code"] == "other_persons_page")
+    return sorted(f["page"] for f in got["findings"] if f["code"] in ("other_persons_page", "page_not_read"))
 
 
 def _built(home: Path, letter: str) -> Path:
@@ -161,8 +161,15 @@ def _scan_pdf(path: Path, pages: list[str | None]) -> Path:
 
 def test_scans_are_filed_and_a_labelled_text_page_of_another_person_is_refused(home, tmp_path) -> None:
     (home / row_tools.CASE_FILES / xc.CLIENTS).write_text(json.dumps([CLIENT]))
-    assert _refused(_check(home, _scan_pdf(tmp_path / "hand" / "Exhibit C.pdf", [None, None]), "Exhibit C.pdf")) == []
+    assert _refused(_check(home, _scan_pdf(tmp_path / "hand" / "Exhibit C.pdf", [None, None]), "Exhibit C.pdf")) == [
+        1,
+        2,
+    ]
     mixed = _scan_pdf(tmp_path / "hand" / "Treatment Summary.pdf", [MINE[0], None, THEIRS[0], None])
+    assert _refused(_check(home, mixed, "Treatment Summary.pdf")) == [2, 3, 4]  # 2 and 4 not read, 3 another's
+    for n in (2, 4):
+        (home / "r.txt").write_text("Signature page, signed by the client.")
+        assert row_tools.run("save", Seat(), home, ROW, [str(mixed), str(n), str(home / "r.txt")]) == "saved 1"
     assert _refused(_check(home, mixed, "Treatment Summary.pdf")) == [3]
 
 
@@ -180,6 +187,12 @@ def test_a_photo_exhibit_built_as_other_is_filed(home, capsys) -> None:
     _scan_pdf(files / "f-p2 Scene Photo 2.pdf", [None])
     assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p2"]) == "3 pages"
     assert "OPEN f-p1 page 1" in capsys.readouterr().out
+    assert _refused(_check(home, _built(home, "D"), "Exhibit D - Photographs.pdf")) == [2, 3]  # read them first
+    for n in (2, 3):
+        (home / "r.txt").write_text(f"Photograph {n}: the intersection.")
+        assert (
+            row_tools.run("save", Seat(), home, ROW, [str(_built(home, "D")), str(n), str(home / "r.txt")]) == "saved 1"
+        )
     assert _refused(_check(home, _built(home, "D"), "Exhibit D - Photographs.pdf")) == []
 
 
@@ -190,7 +203,7 @@ def test_a_photo_exhibit_with_another_persons_medical_page_is_refused(home, tmp_
     assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p3"]) == "other_persons_page 1"
     assert "OTHER PERSON f-p3 pages 2" in capsys.readouterr().out
     pdf = _scan_pdf(tmp_path / "hand" / "Photo Log.pdf", [None, "Photograph 1: the intersection.", THEIRS[0]])
-    assert _refused(_check(home, pdf, "Photo Log.pdf")) == [3]
+    assert _refused(_check(home, pdf, "Photo Log.pdf")) == [1, 3]  # 1 not read, 3 another's
     assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p3:without=2"]) == "3 pages"
 
 

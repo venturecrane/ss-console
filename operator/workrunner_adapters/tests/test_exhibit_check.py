@@ -70,7 +70,7 @@ def _run(home: Path, tmp_path: Path, name: str, data: bytes, message: str = "", 
 
 def _mine(got: dict[str, Any]) -> list[tuple[str, Any]]:
     """This check's findings: the other checks of result_check are not this suite's."""
-    codes = {"other_persons_page", "client_identity_unread", "pdf_does_not_open"} | {
+    codes = {"other_persons_page", "client_identity_unread", "pdf_does_not_open", "page_not_read"} | {
         c for f in got["findings"] for c in [f["code"]] if c.startswith("patient_of_record")
     }
     return sorted((f["code"], f.get("page")) for f in got["findings"] if f["code"] in codes)
@@ -163,7 +163,6 @@ def test_a_scanned_page_is_read_by_its_saved_reading(home, tmp_path, pages) -> N
         "TRAFFIC COLLISION REPORT\nDriver 2: Jordan Placeholder\nDOB: 07/22/1964\nVehicle 2 northbound.",
         "DECLARATIONS PAGE\nNamed driver: Jordan Placeholder\nDate of Birth: 07/22/1964\nPolicy period 2025-2026.",
         "EXHIBIT INDEX\nExhibit A  Valley Clinic records\nExhibit B  Harbor Imaging bills",
-        "",  # a photograph
         "Photograph 3: the intersection, looking north.",
     ],
 )
@@ -231,3 +230,37 @@ def test_a_decedents_records_are_filed_once_the_lead_names_them_and_the_reply_sa
     assert ("other_persons_page", 2) in _mine(part)  # whole words: part of a name is not the name
     bare = _run(home, tmp_path, "Exhibit A.pdf", data, message=said, patient_of_record={"name": "Rowan Quillfeather"})
     assert ("patient_of_record_needs_a_full_name_and_why", None) in _mine(bare)
+
+
+# ---- a page no one read ----------------------------------------------------------------------------------------
+def _save(home: Path, pdf: Path, page: int, reading: str) -> str:
+    note = home / "reading.txt"
+    note.write_text(reading)
+    return row_tools.save(home, str(pdf), str(page), note)  # the verb ``row_tools save <row> <pdf> <page> <reading>``
+
+
+def test_an_image_only_exhibit_is_refused_until_its_pages_are_read_and_then_by_whose_they_are(
+    home, tmp_path, pages
+) -> None:
+    """A hand-built exhibit of scans of another patient's chart. FALSIFIER (d1bb23057): with no text and no reading
+    its pages were never read, so it was filed."""
+    data = b"%PDF invented image-only exhibit"
+    pages[data] = ["", "", ""]
+    got = _run(home, tmp_path, "Exhibit B.pdf", data)
+    assert _mine(got) == [("page_not_read", 1), ("page_not_read", 2), ("page_not_read", 3)]
+    pdf = tmp_path / "worker" / "Exhibit B.pdf"
+    for n, text in ((1, COVER), (2, THEIRS), (3, REST)):
+        assert _save(home, pdf, n, text) == "saved 1"
+    assert _mine(_run(home, tmp_path, "Exhibit B.pdf", data)) == [("other_persons_page", 2)]
+
+
+def test_a_photograph_page_passes_with_a_one_line_reading(home, tmp_path, pages) -> None:
+    data = b"%PDF invented photo page"
+    pages[data] = [COVER, ""]
+    assert _mine(_run(home, tmp_path, "Exhibit D.pdf", data)) == [("page_not_read", 2)]
+    assert (
+        _save(home, tmp_path / "worker" / "Exhibit D.pdf", 2, "Photograph: the intersection, looking north.")
+        == "saved 1"
+    )
+    assert _save(home, tmp_path / "worker" / "Exhibit D.pdf", 9, "No such page.") == "no_such_page"
+    assert _mine(_run(home, tmp_path, "Exhibit D.pdf", data)) == []

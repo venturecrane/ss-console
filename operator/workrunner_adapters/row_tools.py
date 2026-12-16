@@ -20,7 +20,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
   once and paid on the row (prepare_matter ``read``: saved, so no page of the same bytes is paid twice); with no
   prepare, each page's text layer laid out from the fetched file. A page still not read (a scan, an image) is
   named: open it yourself and ``save`` your reading.
-* ``save <row> <file id> <page> <reading file>``: the lead's own reading of a page it opened, counted as read.
+* ``save <row> <file id> <page> <reading file>``: the lead's own reading of a page it opened, counted as read; with
+  the path of a PDF it will file in place of the file id, under that PDF's name and page (result_check reads it).
 * ``prepare <row>``: the half-price reading of the whole matter (prepare_matter), started detached; the lead never
   waits on it. Prints ``started``, ``running``, ``ready`` (``prepared/index.json``) or the last code; slow, refused
   or failed means carry on without it. ``prepare-run`` is that detached run: the matter pulled, then prepared.
@@ -307,6 +308,8 @@ def save(home: Path, fid: str, page: str, reading: Path) -> str:
     refused): saved as that page's, so it counts as read. Only a page of a fetched file."""
     from workrunner_adapters.handover_job import _page_count
 
+    if fid.lower().endswith(".pdf") and Path(fid).is_file():
+        return _save_filed(home, Path(fid), page, reading)
     found = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))
     if not found:
         return "fetch_first"
@@ -320,6 +323,24 @@ def save(home: Path, fid: str, page: str, reading: Path) -> str:
     out = home / "pages" / fid / f"{int(page)}.txt"
     name = found[0].name.partition(" ")[2]
     write_whole(out, f"=== {name} | page {int(page)} | read by the lead ===\n{text or '(blank page)'}\n")
+    print(out)
+    return "saved 1"
+
+
+def _save_filed(home: Path, pdf: Path, page: str, reading: Path) -> str:
+    """A reading of a page of a PDF the lead will file (one it made: an exhibit of scans, a photograph), under the
+    PDF's own name and page, where result_check reads a page with no text layer."""
+    from workrunner_adapters.exhibit_check import page_texts
+
+    count = len(page_texts(pdf.read_bytes()) or [])
+    if not page.isdigit() or not 1 <= int(page) <= count:
+        return "no_such_page"
+    try:
+        text = reading.read_text(encoding="utf-8").strip()
+    except OSError:
+        return "reading_unread"
+    out = home / "pages" / f"filed-{hashlib.sha256(pdf.name.encode()).hexdigest()[:12]}" / f"{int(page)}.txt"
+    write_whole(out, f"=== {pdf.name} | page {int(page)} ===\n{text or '(blank page)'}\n")
     print(out)
     return "saved 1"
 
