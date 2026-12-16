@@ -37,7 +37,8 @@ def test_a_matter_file_that_could_not_be_fetched_is_listed_for_the_drafter_and_c
         {"id": "3", "name": "Copy", "ext": ".pdf", "ok": True, "duplicate_of": "1"},
     ]
     got, dest = _pulled(tmp_path, rows, monkeypatch)
-    assert got == {"ok": True, "files": 1, "not_read": [{"name": "Scan of records.pdf", "why": "refused"}]}
+    not_read = [{"name": "Scan of records.pdf", "why": "refused"}]
+    assert got == {"ok": True, "files": 1, "not_read": not_read, "copies": 1}
     assert [p.name for p in dest.iterdir()] == ["1 Intake.pdf"] and not (cache / "1.pdf").exists()  # moved
 
     seat_home.note_not_read(dest, tmp_path, got["not_read"])

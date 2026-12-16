@@ -20,11 +20,17 @@ def _cut(text: str, limit: int) -> str:
     return data.decode("utf-8", "ignore").rstrip()
 
 
-def fit_name(folder: Path, name: str) -> Path:
-    """``folder / name``, its stem shortened to fit and a " (n)" added when the folder already holds one."""
+def fitted(name: str) -> tuple[str, str]:
+    """``name``'s stem, shortened so the whole fits on disk, and its suffix."""
     plain = Path(name).name or "file"
     suffix = Path(plain).suffix if len(Path(plain).suffix.encode("utf-8")) <= 16 else ""
     stem = _cut(plain[: len(plain) - len(suffix)] if suffix else plain, MAX_NAME_BYTES - len(suffix.encode("utf-8")))
+    return stem, suffix
+
+
+def fit_name(folder: Path, name: str) -> Path:
+    """``folder / name``, its stem shortened to fit and a " (n)" added when the folder already holds one."""
+    stem, suffix = fitted(name)
     candidate = folder / f"{stem}{suffix}"
     n = 2
     while candidate.exists():

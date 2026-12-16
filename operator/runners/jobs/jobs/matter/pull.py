@@ -325,14 +325,16 @@ def target(f: dict[str, Any]) -> dict[str, Any]:
 
 def resolve(rows: dict[str, dict[str, Any]], file_id: str) -> Path | None:
     """The bytes on disk for a file id; a content duplicate resolves to its
-    original, at most three links down."""
-    r = rows.get(file_id)
-    for _ in range(3):
-        if not r or not r.get("ok"):
-            return None
+    original, however many links down (never round a loop)."""
+    r, passed = rows.get(file_id), {file_id}
+    while r and r.get("ok"):
         if r.get("path") and Path(r["path"]).is_file():
             return Path(r["path"])
-        r = rows.get(str(r.get("duplicate_of") or ""))
+        nxt = str(r.get("duplicate_of") or "")
+        if nxt in passed:
+            return None
+        passed.add(nxt)
+        r = rows.get(nxt)
     return None
 
 
