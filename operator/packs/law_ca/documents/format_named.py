@@ -35,6 +35,9 @@ HEADING_WORDS = 20
 LEFT_OUT = 1.6
 #: How a part of the example's that the draft lacks is said.
 MISSING = " is missing here"
+#: How far past the example's own share the share of a draft's paragraphs set unlike the usual one must be to be said;
+#: and how many of their numbers are.
+ODD, NUMBERS = 0.1, 3
 
 
 def differences(draft: bytes, reference: bytes) -> list[str]:
@@ -44,13 +47,17 @@ def differences(draft: bytes, reference: bytes) -> list[str]:
     return [] if mine is None or theirs is None else compared(mine, theirs)
 
 
-def compared(mine: Measure, theirs: Measure) -> list[str]:
+def compared(mine: Measure, theirs: Measure, live: Measure | None = None) -> list[str]:
+    """``live``: the version a new one is built on, whose own odd paragraphs (``_odd``) are not the new one's."""
     out = _page(mine, theirs)
     (head, body, tail), (their_head, their_body, their_tail) = _parts(mine.lines), _parts(theirs.lines)
     if body and their_body:
         out += _block("opening block", head, their_head)
-        out += _body(body, their_body) + _headings(body, their_body)
-        out += _closing(mine, theirs, (body, tail), (their_body, their_tail))
+        closing, stands = _closing(mine, theirs, (body, tail), (their_body, their_tail))
+        # What follows the closing block, a verification page, has no counterpart in the example to be held to.
+        before = body[: next((n for n, x in enumerate(body) if stands and x is stands[0]), None)]
+        out += _body(before, their_body, _parts(live.lines)[1] if live is not None else [])
+        out += _headings(body, their_body) + closing
     return out + _tables(mine.tables, theirs.tables)
 
 
@@ -125,7 +132,7 @@ def _spaced(lines: list[Line]) -> list[tuple[Line, Gap]]:
 # -- body text --------------------------------------------------------------------------------------------------
 
 
-def _body(mine: list[Line], theirs: list[Line]) -> list[str]:
+def _body(mine: list[Line], theirs: list[Line], live: list[Line]) -> list[str]:
     a, b = [x for x in mine if x.body], [x for x in theirs if x.body]
     says: list[tuple[str, Callable[[Line], Any], Callable[[Any], str]]] = [
         ("font", lambda x: x.font, _font),
@@ -140,7 +147,35 @@ def _body(mine: list[Line], theirs: list[Line]) -> list[str]:
         was, want = usual([value(x) for x in a]), usual([value(x) for x in b])
         if was != want:
             out.append(_is(f"body text {name}", said(was), said(want)))
+        elif name in ("font", "size", "alignment"):  # a quoted block's indents and spacing rightly differ
+            out += _odd(f"body text {name}", a, [b, [x for x in live if x.body]], value, said)
     return out + _method("body text", _between(mine), _between(theirs))
+
+
+def _odd(where: str, mine: list[Line], others: list[list[Line]], value: Callable[[Line], Any],
+         said: Callable[[Any], str]) -> list[str]:  # fmt: skip
+    """The paragraphs set another way than the example's usual one, when their share is clearly above its own.
+    ``others``: the example, and the live version's."""
+    want = usual([value(x) for x in others[0]])
+    (odd, many), theirs, live = ((_set_apart(x, value, want), len({y.number for y in x})) for x in (mine, *others))
+    share = max(len(o) / n if n else 0.0 for o, n in (theirs, live))
+    if len(odd) < 2 or len(odd) / many - share <= ODD:
+        return []
+    ways = " or ".join(dict.fromkeys(said(v) for v in odd.values()))
+    at, more = [str(n) for n in list(odd)[:NUMBERS]], len(odd) - NUMBERS
+    numbers = f"{', '.join(at)} and {more} more" if more > 0 else " and ".join([", ".join(at[:-1]), at[-1]])
+    own = f"{len(theirs[0])} of {theirs[1]} {'is' if len(theirs[0]) == 1 else 'are'} not"
+    return [f"{where}: {len(odd)} of {many} paragraphs are {ways}; the example is {said(want)} ({own}). Paragraphs "
+            f"{numbers}, counting every one outside tables, blank ones too"]  # fmt: skip
+
+
+def _set_apart(lines: list[Line], value: Callable[[Line], Any], want: Any) -> dict[int, Any]:
+    """Each paragraph of body text with a line not set as ``want``, by its number, and how it is set."""
+    out: dict[int, Any] = {}
+    for x in lines:
+        if value(x) != want:
+            out.setdefault(x.number, value(x))
+    return out
 
 
 def _between(lines: list[Line]) -> list[Gap]:
@@ -315,27 +350,28 @@ def _block(where: str, mine: list[Line], theirs: list[Line]) -> list[str]:
 
 
 def _closing(mine: Measure, theirs: Measure, rest: tuple[list[Line], list[Line]],
-             their_rest: tuple[list[Line], list[Line]]) -> list[str]:  # fmt: skip
+             their_rest: tuple[list[Line], list[Line]]) -> tuple[list[str], list[Line]]:  # fmt: skip
     """The example's closing block against the draft's, or against the same block where it stands earlier in the draft
     with something after it (a signature with a verification page behind it): all of its groups are there, its tables
     by their shape, and as often as the example has them, so that a table of figures both hold is not taken for it.
-    ``rest``: the document from its first paragraph of body text, and what follows its last."""
+    ``rest``: the document from its first paragraph of body text, and what follows its last. (The differences; the
+    block's lines where it stands earlier, [] where it is the last thing.)"""
     out = _block("closing block", rest[1], their_rest[1])
     if not out:
-        return out
+        return out, []
     (*earlier, _last), (*before, _end) = (_stretches(*x) for x in (rest, their_rest))
     want = _shapes(theirs, their_rest[1])
 
-    def same(m: Measure, lines: list[Line]) -> list[str] | None:
+    def same(m: Measure, lines: list[Line]) -> tuple[list[str], list[Line]] | None:
         lines = _matched(lines, their_rest[1])
         found = _block("closing block", lines, their_rest[1])
         there = not any(MISSING in d for d in found) and not want - _shapes(m, lines)
-        return found if there else None
+        return (found, lines) if there else None
 
     held = [found for lines in earlier if (found := same(mine, lines)) is not None]
     if len(held) > sum(same(theirs, lines) is not None for lines in before):
-        return min([out, *held], key=len)
-    return out
+        return min([(out, []), *held], key=lambda x: len(x[0]))
+    return out, []
 
 
 def _matched(lines: list[Line], theirs: list[Line]) -> list[Line]:

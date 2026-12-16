@@ -149,7 +149,7 @@ def nearest(folders: list[Path], data: bytes, base: bytes | None) -> Near | None
         found.append(
             Near(
                 f"{folder.parent.name if folder.name == 'examples' else folder.name}/{name}",
-                [d for d in compared(made, theirs) if d not in was],
+                [d for d in compared(made, theirs, before) if d not in was],
                 example,
             )
         )
@@ -161,7 +161,7 @@ def _sha(data: bytes) -> str:
 
 
 def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | None]], found: list[Finding],
-          pages_of: Render | None = None, examples: dict[bytes, bytes] | None = None) -> tuple[list[Finding], list[Finding]]:  # fmt: skip
+          pages_of: Render | None = None, examples: dict[bytes, Near] | None = None) -> tuple[list[Finding], list[Finding]]:  # fmt: skip
     """The shared check's findings with each file's ``format_differs`` made one that names what is off: what differs
     from its example, and the table rows on none of its rendered pages. Added for a file only these find off. And a
     note for each file nothing was compared with or whose pages were not read, an error in either included: nothing
@@ -180,7 +180,7 @@ def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | 
             elif got.lines:
                 finding["reference"], lines, says = got.name, got.lines, [DIFFERS_SAY]
             if got is not None and examples is not None:
-                examples[data] = got.example
+                examples[data] = got
             if _has_caption(data):
                 notes.append({"code": CAPTION_UNCHECKED, "file": name, "say": CAPTION_SAY})
         lost = _tried(lambda d=data, b=base: off_the_pages(d, b, pages_of or render))

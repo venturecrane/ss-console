@@ -243,3 +243,53 @@ def test_a_draft_with_no_signature_block_is_still_said_to_lack_it(behind: str) -
 
 def off_signed(body: str) -> list[str]:
     return differences(made(body), made(letter(signing=SIGNED, typist="")))
+
+
+# -- paragraphs set unlike the rest -------------------------------------------------------------------------------
+
+JUSTIFIED = '<w:jc w:val="both"/>'
+
+
+def aligned(many: int, odd: int, *, way: str = LEFT, end: str = "", **run: str) -> bytes:
+    """A document of ``many`` justified paragraphs, ``odd`` of them, from the second on, set another way."""
+    return made("".join(line(SENTENCE, p_pr=way if 0 < n <= odd else JUSTIFIED, **(run if 0 < n <= odd else {})) + BLANK
+                        for n in range(many)) + end)  # fmt: skip
+
+
+def test_paragraphs_set_unlike_the_rest_are_counted_with_their_numbers() -> None:
+    """As it happened: the usual value is the same on both sides. FALSIFIER: compare only that."""
+    (found,) = differences(aligned(44, 16), aligned(38, 3))
+    assert found == (
+        "body text alignment: 16 of 44 paragraphs are left; the example is justified (3 of 38 are not). Paragraphs 3, 5, "
+        "7 and 13 more, counting every one outside tables, blank ones too"
+    )
+
+
+@pytest.mark.parametrize(
+    ("draft", "example"), [((38, 3), (38, 3)), ((38, 3), (29, 0)), ((29, 0), (38, 3)), ((5, 1), (30, 0)), ((10, 3), (10, 2))]
+)  # fmt: skip
+def test_about_as_many_as_the_examples_own_or_a_single_one_is_not_said(draft, example) -> None:
+    """One attorney's own finished papers against each other."""
+    assert differences(aligned(*draft), aligned(*example)) == []
+
+
+def test_only_the_body_before_the_signature_is_counted() -> None:
+    """A verification behind it, set left, has nothing in the example to be held to. FALSIFIER: count the whole file."""
+    example = aligned(12, 0, end=SIGNED)
+    behind = SIGNED + BLANK + VERIFIED + (line(OTHER) + BLANK) * 2 + line("Tamsin Reeve")
+    assert differences(aligned(12, 0, end=behind), example) == []
+    (found,) = differences(aligned(12, 4, end=behind), example)
+    assert found.startswith("body text alignment: 4 of 12 paragraphs are left")
+
+
+def test_the_same_for_font_and_size_and_never_for_indents_or_spacing() -> None:
+    """Unseen: an answer pasted in another font; a quoted block set in and single spaced."""
+    example = aligned(30, 0)
+    (font,) = differences(aligned(30, 4, way=JUSTIFIED, font="Arial"), example)
+    assert font.startswith("body text font: 4 of 30 paragraphs are Arial; the example is Garamond (0 of 30 are not)")
+    (size,) = differences(aligned(30, 4, way=JUSTIFIED, size="20"), example)
+    assert size.startswith("body text size: 4 of 30 paragraphs are 10 pt; the example is 12 pt (0 of 30 are not)")
+    quoted = '<w:spacing w:line="480" w:lineRule="auto"/><w:ind w:left="1440" w:right="1440"/>' + JUSTIFIED
+    assert differences(aligned(30, 8, way=quoted), example) == []
+    # One cause is one line: where the usual value differs, that is what is said.
+    assert differences(aligned(30, 25), example) == ["body text alignment: left here; justified in the example"]

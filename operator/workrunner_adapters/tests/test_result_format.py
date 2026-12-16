@@ -132,9 +132,9 @@ def test_an_example_asked_for_by_another_name_than_the_rows_is_compared_and_pair
         f for f in _run(home, docs.made(docs.letter(typist="")), row)["findings"] if f["code"] == "format_differs"
     ]
     assert found["reference"] == "discovery_response/example.docx" and len(found["differences"]) == 1
-    examples: dict[bytes, bytes] = {}
+    examples: dict[bytes, result_format.Near] = {}
     result_format.named(home, row, [("Letter.docx", docs.REFERENCE, None)], [], examples=examples)
-    assert examples == {docs.REFERENCE: docs.REFERENCE}
+    assert examples == {docs.REFERENCE: ("discovery_response/example.docx", [], docs.REFERENCE)}
 
 
 def test_a_plainer_kind_looked_at_before_does_not_hide_what_a_demand_lacks(tmp_path: Path) -> None:
@@ -160,6 +160,15 @@ def test_a_new_version_answers_only_for_what_its_live_file_did_not_differ_in(tmp
     new = result_format.nearest(folders, worse, base)
     assert new is not None and len(new[1]) == 1 and new[1][0].startswith("closing block")
     assert result_format.nearest(folders, base, base) == ("litigation/example 1.docx", [], docs.REFERENCE)
+
+
+def test_a_new_version_does_not_answer_for_the_odd_paragraphs_its_live_file_had(tmp_path: Path) -> None:
+    """Their count and numbers are in the sentence, and a paragraph added changes both. FALSIFIER: compare sentences."""
+    folders = [_home(tmp_path, example=docs.aligned(30, 0)) / "inputs" / "examples" / "litigation"]
+    live = docs.aligned(30, 6)
+    for new, lines in ((docs.aligned(31, 6), 0), (docs.aligned(30, 7), 0), (docs.aligned(30, 20), 1)):
+        got = result_format.nearest(folders, new, live)
+        assert got is not None and len(got.lines) == lines, got
 
 
 def _said(rows: int, table: int = 1) -> str:
