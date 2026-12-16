@@ -60,6 +60,8 @@ FILED = "filed.json"
 #: The finish's own receipts, never mixed with a sitting's: while it exists the job is the finish's
 #: (seat_job ``run_job`` ends ``finish_in_progress``, and the claim's restart guard reads it).
 FINISH_FILED = "finish-filed.json"
+#: A new file sent from the workspace's disk records its begin here, by filing, before its PUT (seat_upload.py).
+BEGUN = "finish-begun"
 #: The work runner's claims on this workspace (bin/ops-finisher-claim ``CLAIMS``): one record per job,
 #: ``<job>.json``, whose ``state`` says whether a sitting may be on the job now or next tick.
 CLAIMS_ENV = "OPS_FINISHER_CLAIMS"
@@ -213,7 +215,8 @@ def file_all(
                          "bytes": f["bytes"], "sha256": f["sha256"], "dry_file_id": f["dry_file_id"]}  # fmt: skip
             write_whole(path, json.dumps(held, indent=1))
             continue
-        if got:
+        begun = home / BEGUN / f"{key}.json"
+        if got and not begun.exists():
             return "help_filing_cut_short"  # a new file cut short: never searched for by name, a person looks
         held[key] = {"in_flight": True, "name": f["name"], "sha256": f["sha256"], "bytes": f["bytes"]}
         write_whole(path, json.dumps(held, indent=1))
@@ -224,7 +227,7 @@ def file_all(
         else:
             folder = folders.get(str(f.get("folder_name")), first_folder)
             args = {"matter_id": m["matter_id"], "folder_id": folder, "folder_name": folder_name_of(f)}
-            sent = seat("file", {**args, "name": f["name"], "path": kept})
+            sent = seat("file", {**args, "name": f["name"], "path": kept, "begun": str(begun)})
         if not sent.get("ok") and sent.get("error") in (*NOTHING_SENT, "delivered_file_changed"):
             # Nothing reached the matter (a firm's change since the dry run read the file stops it unsent).
             del held[key]

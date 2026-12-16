@@ -326,7 +326,9 @@ class ReplaySeat:
         shutil.copyfile(path, folder / f"{n:02d}-{Path(name).name}")
         return len(data), hashlib.sha256(data).hexdigest(), f"{n:02d}-{Path(name).name}"
 
-    def rh_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:
+    def rh_file(
+        self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str, begun: str = ""
+    ) -> dict[str, Any]:
         size, sha, kept = self._keep(path, name)
         got = {"folder_id": folder_id or str(uuid.uuid4()), "file_id": str(uuid.uuid4()), "name": name, "bytes": size, "sha256": sha}  # fmt: skip
         self._filed({**got, "matter_id": matter_id, "kept": kept, "kind": "new"})
