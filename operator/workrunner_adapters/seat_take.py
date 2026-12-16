@@ -202,9 +202,13 @@ class TakeOps:
         return {"ok": True, "job": json.loads(data)}
 
     def op_matter_listing(self, matter_id: str) -> dict[str, Any]:
-        rows = [f for f in self._ssh_seat().list_files(matter_id) if not f.get("deleted")]  # type: ignore[attr-defined]
+        seat = self._ssh_seat()  # type: ignore[attr-defined]
+        rows = [f for f in seat.list_files(matter_id) if not f.get("deleted")]
+        # ``folder``: each file's folder path, as seat_order.py ``op_order_listing`` reads it (the bill rule reads it).
+        folders = {str(f.get("id")): str(f.get("path") or "").strip("/") for f in seat.folder_tree(matter_id)}
         keep = ("id", "name", "ext", "size", "folderId")
         # ``updated``: the file's last change as the jobs runner's rows name it (jobs/seat.py ``normalize_file``:
         # ``modified``, else ``created``), never read under a key those rows do not have; ``created`` as it is.
         return {"ok": True, "files": [{**{k: r.get(k) for k in keep}, "updated": r.get("modified") or r.get("created"),
-                                       "created": r.get("created")} for r in rows]}  # fmt: skip
+                                       "created": r.get("created"), "folder": folders.get(str(r.get("folderId")), "")}
+                                      for r in rows]}  # fmt: skip
