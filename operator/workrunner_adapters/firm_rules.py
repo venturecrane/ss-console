@@ -73,13 +73,25 @@ def attorney_of(roster_json: bytes, email: str | None) -> str | None:
     return person.name if person is not None else None
 
 
-def reader_of(kind: str) -> str | None:
-    """Who a document of ``kind`` is written for (the document-kind registry), or None when it cannot be read."""
+def kind_of(slot: str) -> tuple[str, str | None]:
+    """(the kind, its variant) of a library slot's name (``demand_letter.pre_suit``): the firm's rules are recorded by
+    kind, its library files by slot. A name that is no slot is a kind as it is."""
+    from operator_connector_sdk.library import ledger  # pyright: ignore[reportMissingImports] - the jobs venv's
+
+    try:
+        return ledger.parse_slot(slot)
+    except ValueError:
+        return slot, None
+
+
+def reader_of(kind: str, variant: str | None = None) -> str | None:
+    """Who a document of ``kind`` (and ``variant``) is written for (the document-kind registry), or None when it cannot
+    be read."""
     try:
         from operator_connector_sdk.library import readers  # pyright: ignore[reportMissingImports] - the jobs venv's
     except ImportError:
         return None
-    return readers.reader_for(kind)
+    return readers.reader_for(kind, variant)
 
 
 def _in_scope(rule: dict[str, Any], kind: str, attorney: str | None, reader: str | None) -> bool:

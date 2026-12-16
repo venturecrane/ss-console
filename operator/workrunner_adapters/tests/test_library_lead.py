@@ -346,3 +346,64 @@ def test_who_it_was_chosen_for_and_each_files_tier_are_in_the_jobs_record(tmp_pa
         (RFP, "other_attorney", ["lee park"]), (SROG, "other_attorney", ["lee park"])
     ]  # fmt: skip
     assert "library" not in json.loads((home / "staged" / "record.json").read_text())  # never sent to the seat
+
+
+def _every_slot() -> list[tuple[str, str]]:
+    """Every (name the lead may give, slot it stands for), from the maps ``named_slots`` itself reads."""
+    from workrunner_adapters.handover_job import LANE_KINDS, named_slots
+    from workrunner_adapters.seat_job import KIND_OF
+
+    names = dict.fromkeys([*LANE_KINDS, *LANE_KINDS.values(), *KIND_OF, *KIND_OF.values()])
+    out = [(n, slot) for n in names for slot, _sub in named_slots(n)[0]]
+    return list(dict.fromkeys([*out, *((slot, slot) for _n, slot in out)]))
+
+
+@pytest.mark.parametrize(("name", "slot"), _every_slot())
+def test_the_rules_of_a_slot_are_the_ones_recorded_for_its_kind(tmp_path: Path, name: str, slot: str) -> None:
+    """FALSIFIER: ask for the rules by the slot's name and a demand's lead is told the firm has recorded none."""
+    kind = slot.split(".", 1)[0]
+    rules = [{"rule_id": "w1", "text": "The kind's own rule.", "wording": ["x"], "doc_kinds": [kind]},
+             {"rule_id": "w2", "text": "Another kind's rule.", "wording": ["x"], "doc_kinds": ["other_invented"]}]  # fmt: skip
+    layout = [{"rule_id": "l1", "doc_classes": [kind], "compiled": [{"text": "The kind's layout."}], "prose": []},
+              {"rule_id": "l2", "doc_classes": ["other_invented"], "compiled": [{"text": "Other layout."}], "prose": []}]  # fmt: skip
+    asked: list[str] = []
+
+    class Seat(_Firm):
+        def _root(self, argv: list[str], stdin: bytes = b"") -> Any:
+            asked.append(argv[-1])
+            return super()._root(argv, stdin)
+
+        def _read_file(self, path: str) -> bytes | None:
+            stores = {"wording.json": rules, "layout.json": layout}
+            held = next((v for k, v in stores.items() if path.endswith(k)), None)
+            return json.dumps({"rules": held}).encode() if held is not None else super()._read_file(path)
+
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            return self.op_rules(**args) if op == "rules" else super().__call__(op, args)
+
+    home = tmp_path / "workrunner" / ROW
+    home.mkdir(parents=True)
+    (tmp_path / "inbox").mkdir()
+    (tmp_path / "inbox" / f"task-monitor-20261215T000000-{ROW}.md").write_text("A firm request.\n")
+    row_tools.run("library", Seat("Lee Park", [_e(b"x", None, None)], kind=slot), home, ROW, [name])
+    assert slot in asked  # the files are still looked up by the slot
+    found = {p.read_text() for p in (home / "library").glob("*/rules.txt")}
+    assert found and all("The kind's own rule." in t and "The kind's layout." in t for t in found)
+    assert not any("Another kind's" in t or "Other layout" in t for t in found)
+
+
+@pytest.mark.parametrize(
+    ("slot", "reader"), [("demand_letter.pre_suit", "adjuster"), ("demand_letter.litigation", "opposing_counsel")]
+)
+def test_a_rule_for_one_reader_reaches_only_the_variant_written_for_them(
+    tmp_path: Path, slot: str, reader: str
+) -> None:
+    rules = [{"rule_id": r, "text": f"For the {r}.", "wording": ["x"], "doc_kinds": ["demand_letter"], "reader": r}
+             for r in ("adjuster", "opposing_counsel")]  # fmt: skip
+
+    class Seat(_Firm):
+        def _read_file(self, path: str) -> bytes | None:
+            return json.dumps({"rules": rules}).encode() if path.endswith("wording.json") else b""
+
+    got = Seat("Lee Park", []).op_rules(slot, str(tmp_path / "rules.txt"), whose=LEE)
+    assert got["rules"] == 1 and f"For the {reader}." in (tmp_path / "rules.txt").read_text()
