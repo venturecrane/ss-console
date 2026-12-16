@@ -44,7 +44,8 @@ PYEOF
 {py} -c 'import json,sys; print(json.dumps({{"total_cost_usd": float(open(sys.argv[1]).read()), "result": open(sys.argv[2]).read()}}))' {t}/cum {t}/say
 """
 PY = """#!/bin/sh
-case "$2" in *still_ours|*lead_spend) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
+case "$2" in *lead_spend) [ ! -e {t}/spend-unread ] || {{ echo "Traceback: invented"; exit 0; }} ;; esac
+case "$2" in *still_ours|*lead_spend|*row_recipe) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
 echo "$2 $3 $4${{5:+ $5}}" >> {t}/py
 echo "${{FLY_API_TOKEN:-none}}" > {t}/py-fly
 ans() {{ if [ -s "{t}/$1" ]; then head -n 1 "{t}/$1"; sed -i.b 1d "{t}/$1"; else echo "$2"; fi; }}
@@ -635,7 +636,13 @@ def test_the_lead_cannot_write_its_stop_its_spend_or_the_finish_and_no_adapter_s
     for sub in ("cap_usd", "worker-runs/**", "staged/**", "finish/**"):
         assert f"Write(~/workrunner/*/{sub})" in got and f"Edit(//home/ops/workrunner/*/{sub})" in got
     assert not any("workrunner_adapters." in r for r in got)  # the bare module name matches the slash spelling too
-    assert {"Bash(*seat_job*)", "Bash(*finish_from*)", "Bash(*ops-secrets*)", "Bash(*cap_usd*)"} <= set(got)
+    assert {
+        "Bash(*seat_job*)",
+        "Bash(*finish_from*)",
+        "Bash(*ops-secrets*)",
+        "Bash(*cap_usd*)",
+        "Bash(*recipe-run*)",
+    } <= set(got)
 
 
 def test_with_no_lead_running_the_checkout_is_brought_to_main_first(tmp_path: Path) -> None:
@@ -692,3 +699,64 @@ def test_a_row_with_no_conversation_file_writes_nothing_to_the_log(tmp_path: Pat
     _request(env, conv=None)
     done = subprocess.run([str(BIN / "ops-monitor")], env=env, timeout=30, check=True, capture_output=True, text=True)  # noqa: S603 - the script under test, a fixed path
     assert "conversation: No such file" not in done.stderr
+
+
+def test_a_lead_that_ended_while_its_recipe_runs_is_left_and_resumed_with_its_ending(tmp_path: Path) -> None:
+    """FALSIFIER: resume the lead at once and it is woken every tick to wait; stop the recipe when the lead ends and
+    a walled run it began pays on unread while its row's half is lost."""
+    from workrunner_adapters import side_run
+
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "The chronology recipe is running.")  # no OUTCOME: the lead ends while it runs
+    rh = Path(env["HOME"]) / "workrunner" / ROW
+    child = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    try:
+        side_run._write(rh, child.pid, "recipe", "recipe-1", new=False)
+        _tick(env)
+        _tick(env)
+        _tick(env)
+        assert len(_lines(tmp_path / "agents")) == 1 and child.poll() is None  # left alone, and nothing stopped it
+    finally:
+        child.kill()
+        child.wait()
+    (rh / "recipe" / "recipe-1").mkdir(parents=True)
+    (rh / "recipe" / "recipe-1" / "unit").write_text("person")
+    (rh / "recipe" / "recipe-1" / "ending").write_text("done /invented/Chron.docx")
+    _tick(env)
+    assert f"The chronology recipe finished: {ROW} person done /invented/Chron.docx." in _lines(tmp_path / "agents")[1]
+
+
+def test_spend_that_cannot_be_read_never_stops_the_request_and_pages_smd_once(tmp_path: Path) -> None:
+    """FALSIFIER (review 4): start nothing while spend is unread and a request waits on a cost control; page each
+    tick and SMD is paged every five minutes."""
+    env = _env(tmp_path)
+    _request(env)
+    runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    (runs / "recipe-1.given").write_text("20.000000\n")
+    (runs / "recipe-1.json").write_text('{"total_cost_usd": 5.0}\n')  # counted at its whole 20 while unread
+    (runs / "read-1.json").write_text('{"total_cost_usd": 2.5}\n')
+    (tmp_path / "spend-unread").write_text("")
+    _tick(env)  # started: 200 less the 22.50 on the row
+    (first,) = _lines(tmp_path / "agents")
+    assert "--max-budget-usd 177.50" in first
+    _tick(env)  # its first run counted at the whole 177.50 it was given: the runaway stop, as on main
+    pages = _lines(tmp_path / "pages")
+    assert len([p for p in pages if "spend_unread" in p]) == 1 and ROW in pages[0]
+    lead = next((Path(env["HOME"]) / "state" / "monitor").glob("lead-*"))
+    assert (lead / "spend-unread").exists()  # the side runs refuse while it stands (side_ceiling)
+
+
+def test_a_recipe_or_prepare_still_running_is_counted_whole_in_the_leads_budget(tmp_path: Path) -> None:
+    """FALSIFIER: give the lead the cap less settled spend alone and it and an unsettled recipe pass the cap."""
+    env = _env(tmp_path)
+    _request(env)
+    runs = Path(env["HOME"]) / "workrunner" / ROW / "worker-runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    (runs / "recipe-1.given").write_text("20.000000\n")
+    (runs / "prepare-1.given").write_text("30.000000\n")
+    (runs / "prepare-1.json").write_text('{"total_cost_usd": 5.0}\n')
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _tick(env)
+    assert "--max-budget-usd 175.00" in _lines(tmp_path / "agents")[0]

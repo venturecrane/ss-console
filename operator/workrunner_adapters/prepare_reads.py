@@ -13,6 +13,7 @@ import re
 import sys
 import time
 from collections.abc import Callable, Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -86,12 +87,13 @@ def row_spent(row_home: Path) -> float:
 
 
 def spent_on_file(path: Path) -> float | None:
-    """One run's reported spend, or None when the file holds no line that opens ``{``."""
+    """One run's reported spend, or None when the file holds no line that opens ``{``, or one that does not read
+    (its reservation then counted whole, :func:`unsettled`; :func:`spent_on` passes such a line by)."""
     try:
         lines = [x for x in path.read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith("{")]
-    except OSError:
+        return sum(float(json.loads(x).get("total_cost_usd") or 0) for x in lines) if lines else None
+    except (OSError, ValueError, AttributeError, TypeError):
         return None
-    return sum(float(json.loads(x).get("total_cost_usd") or 0) for x in lines) if lines else None
 
 
 def unsettled(row_home: Path, prefix: str = "") -> float:
@@ -111,6 +113,75 @@ def prepare_ceiling(row_home: Path, cap_usd: float) -> float:
     never settled), and never more than the cap less everything the row has spent."""
     before = spent_on(row_home, "prepare-") + unsettled(row_home, "prepare-")
     return max(0.0, min(cap_usd / 2 - before, cap_usd - row_spent(row_home)))
+
+
+def _lead(row_home: Path) -> Path:
+    """The folder of the row's conversation's lead (bin/ops-monitor ``$ST/lead-<conversation>``)."""
+    key = re.sub(r"[^a-z0-9:]", "", _read(row_home / "conversation")) or row_home.name
+    return row_home.parent.parent / "state" / "monitor" / f"lead-{key}"
+
+
+def conversation_left(row_home: Path) -> float:
+    """What the row's conversation has left of its runaway stop, as bin/ops-monitor counts it: the stop and the open
+        rows its lead last ran with (``cap`` and ``homes`` in the lead's folder) less lead_spend ``conversation``; and
+        never more than this row's own cap less its spend. A row no lead has run for is a conversation of its own. Spend
+    that cannot be read, here or by bin/ops-monitor (``spend-unread``), leaves nothing."""
+    from workrunner_adapters.lead_spend import conversation
+
+    try:
+        own = float((row_home / "cap_usd").read_text(encoding="utf-8").strip()) - row_spent(row_home)
+    except (OSError, ValueError):
+        return 0.0
+    lead = _lead(row_home)
+    if (lead / "spend-unread").exists():
+        return 0.0  # bin/ops-monitor could not read it: the lead goes on, nothing starts beside it
+    try:
+        cap = float(_read(lead / "cap"))
+    except ValueError:
+        return own
+    try:
+        return min(own, cap - conversation(lead, [Path(h) for h in _read(lead / "homes").split()]))
+    except Exception:  # noqa: BLE001 - spend that cannot be read refuses the side run; the lead goes on without it
+        return 0.0
+
+
+def side_ceiling(row_home: Path) -> float:
+    """What a run beside the lead (row_tools ``prepare``, ``recipe``) may spend: half of what the conversation has
+    left, the other half the lead's; and, with the lead's current run's limit (its newest ``runs/<n>.given``), never
+    more than half of that less every side run reserved on the conversation's rows since that run began."""
+    half = conversation_left(row_home) / 2
+    lead = _lead(row_home)
+    runs = sorted((int(g.stem), g) for g in (lead / "runs").glob("*.given") if g.stem.isdigit())
+    if runs:
+        given = runs[-1][1]
+        try:
+            since = datetime.fromisoformat(_read(given.with_suffix(".since")).replace("Z", "+00:00")).timestamp()
+            limit = float(re.sub(r"[^0-9.]", "", _read(given)) or 0)
+        except ValueError:
+            return 0.0  # the lead's run unread: nothing beside it
+        homes = [Path(h) for h in _read(lead / "homes").split()] or [row_home]
+        taken = sum(_limit(g) for h in homes for k in BESIDE for g in (h / RUNS).glob(f"{k}-*.given")
+                    if g.stat().st_mtime >= since)  # fmt: skip
+        half = min(half, limit / 2 - taken)
+    return max(0.0, half)
+
+
+#: The runs a lead starts beside itself (side_run.py).
+BESIDE = ("prepare", "recipe")
+
+
+def _limit(given: Path) -> float:
+    try:
+        return float(re.sub(r"[^0-9.]", "", _read(given)) or 0)
+    except ValueError:
+        return 0.0
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
 
 
 def reserve(row_home: Path, kind: str, limit: float) -> Path:
