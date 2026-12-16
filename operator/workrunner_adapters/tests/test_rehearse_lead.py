@@ -259,6 +259,38 @@ def test_the_thread_is_cut_at_as_of_and_a_later_email_arrives_only_when_released
     assert [m["graph_message_id"] for m in seat("handover_mail", {"owed_id": CASE})["thread"]] == ["m-req", "m-late"]
 
 
+def test_a_large_matters_listing_is_noted_once_with_the_first_twenty_and_the_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: note each unclassified file as it is met and a matter of thousands of files rewrites the whole
+    state once per file and never finishes."""
+    old = "2031-02-01T00:00:00Z"
+    files = [{"id": f"f-{n:03}", "updated": "2031-03-08T00:00:00Z", "created": old} for n in range(25)]
+    seat = _replay(tmp_path, FakeLive(files))
+    saves: list[int] = []
+    real = seat.save
+    monkeypatch.setattr(seat, "save", lambda st: (saves.append(1), real(st))[1])
+    assert seat("matter_listing", {"matter_id": "m-1"})["files"] == []
+    noted = seat.state()["cannot_rerun"]
+    assert len(saves) == 1 and len(noted) == 21 and "changed_after_as_of_unclassified_count:25" in noted
+    assert "changed_after_as_of_unclassified:f-019" in noted and "changed_after_as_of_unclassified:f-020" not in noted
+
+
+def test_a_file_made_after_the_as_of_is_absent_with_no_note_and_no_case_entry(tmp_path: Path) -> None:
+    """FALSIFIER: read a file made after the as-of as unclassified and every real case is marked cannot-rerun;
+    keep it readable and the lead reads a record that did not exist then."""
+    files = [
+        {"id": "f-born", "updated": "2031-03-08T00:00:00Z", "created": "2031-03-07T00:00:00Z"},
+        {"id": "f-changed", "updated": "2031-03-08T00:00:00Z", "created": "2031-02-01T00:00:00Z"},
+        {"id": "f-then", "updated": "2031-02-01T00:00:00Z", "created": "2031-02-01T00:00:00Z"},
+    ]
+    seat = _replay(tmp_path, FakeLive(files))
+    assert [f["id"] for f in seat("matter_listing", {"matter_id": "m-1"})["files"]] == ["f-then"]
+    assert seat.state()["cannot_rerun"] == ["changed_after_as_of_unclassified:f-changed"]
+    assert seat("read_sha", {"matter_id": "m-1", "file_id": "f-born"}) == {"ok": False, "error": "not_readable"}
+    assert seat("pull_files", {"matter_id": "m-1", "files": {"f-born": "x"}, "dest": str(tmp_path)})["ok"] is False
+
+
 def test_the_matter_listing_as_of(tmp_path: Path) -> None:
     files = [
         {"id": "f-then", "updated": "2031-03-01T00:00:00Z"},

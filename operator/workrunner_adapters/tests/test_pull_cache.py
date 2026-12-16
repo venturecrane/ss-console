@@ -102,3 +102,31 @@ def test_a_pull_cache_is_evicted_with_snapshots_under_the_cap(tmp_path: Path, mo
     assert readiness_disk.is_pull_cache(cache)
     got = readiness_disk.evict(tmp_path / "snaps", 0, in_use=[])
     assert got["evicted"] == 1 and not cache.exists() and got["skipped_not_snapshot"] == 0
+
+
+def test_the_matter_listing_gives_each_files_last_change_from_the_vendors_own_rows(tmp_path: Path, monkeypatch) -> None:
+    """The real op over vendor-shaped rows, through the jobs runner's own listing (jobs/seat.py ``normalize_file``).
+    FALSIFIER: keep a key the rows do not have and every file's date is empty, as on a real matter of 46,011 files."""
+    from jobs.seat import ClientSeat  # pyright: ignore[reportMissingImports] - the jobs runner, this venv's
+
+    rows = [
+        {"id": "d-1", "fileName": "Intake.pdf", "sizeBytes": 10, "fileExtension": ".pdf", "folder": {"id": "fo-1"},
+         "dateCreated": "2026-11-01T09:00:00Z", "dateModified": "2026-12-02T10:00:00Z", "isDeleted": False},
+        {"id": "d-2", "name": "Bill.pdf", "size": 20, "fileExtension": ".pdf", "folder": {"id": "fo-1"},
+         "dateCreated": "2026-11-03T09:00:00Z", "isDeleted": False},
+        {"id": "d-3", "name": "Gone.pdf", "dateModified": "2026-12-03T00:00:00Z", "isDeleted": True},
+    ]  # fmt: skip
+
+    class Client:
+        def get(self, path: str, **_kw: Any) -> dict[str, Any]:
+            return {"value": rows}
+
+    seat = seat_calls.RealSeat("hermes-example", REPO, log=lambda _line: None, scratch=tmp_path / "rb")
+    monkeypatch.setattr(seat, "_ssh_seat", lambda: ClientSeat(Client()))
+    got = seat("matter_listing", {"matter_id": MATTER})
+    assert got == {"ok": True, "files": [
+        {"id": "d-1", "name": "Intake.pdf", "ext": ".pdf", "size": 10, "folderId": "fo-1", "updated": "2026-12-02T10:00:00Z",
+         "created": "2026-11-01T09:00:00Z"},
+        {"id": "d-2", "name": "Bill.pdf", "ext": ".pdf", "size": 20, "folderId": "fo-1", "updated": "2026-11-03T09:00:00Z",
+         "created": "2026-11-03T09:00:00Z"},
+    ]}  # fmt: skip

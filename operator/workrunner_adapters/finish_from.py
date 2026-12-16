@@ -92,9 +92,10 @@ def sha256_of(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def listing_key(files: list[dict[str, Any]]) -> dict[str, tuple[Any, Any]]:
-    """A matter's listing as compared: each file id's size and last change."""
-    return {str(f.get("id")): (f.get("size"), f.get("updated")) for f in files}
+def listing_key(files: list[dict[str, Any]], dated: bool = True) -> dict[str, tuple[Any, Any]]:
+    """A matter's listing as compared: each file id's size and last change (``dated``: a dry run listed before
+    seat_take gave the change, its every ``updated`` empty, is compared by size)."""
+    return {str(f.get("id")): (f.get("size"), f.get("updated") if dated else None) for f in files}
 
 
 def check_outputs(job_id: str, out: Path) -> dict[str, Any] | str:
@@ -136,7 +137,8 @@ def check_dry_run(seat: SeatCall, job_id: str, out: Path) -> tuple[dict[str, Any
     listed = seat("matter_listing", {"matter_id": m["matter_id"]})
     if not listed.get("ok"):
         return f"listing_{listed.get('error')}"
-    if listing_key(listed["files"]) != listing_key(m["listing_at_pull"]):
+    dated = any(f.get("updated") for f in m["listing_at_pull"])
+    if listing_key(listed["files"], dated) != listing_key(m["listing_at_pull"], dated):
         return "matter_changed_since_dry_run"  # the work read another matter than the one filed to now
     return m, env
 

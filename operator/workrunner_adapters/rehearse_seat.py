@@ -50,6 +50,12 @@ class Refused(RuntimeError):
     """The rehearsal switch and the case do not agree: no seat of any kind is made."""
 
 
+#: A listing's files changed after the as-of with no ``after_as_of`` entry: this many named, the rest counted.
+UNCLASSIFIED_SHOWN = 20
+#: The state's ids of the files the listing read as made after the as-of: absent, as ``after_as_of`` "absent".
+BORN_AFTER = "created_after_as_of"
+
+
 def when(stamp: Any) -> datetime | None:
     """An ISO time as UTC, or None when it cannot be read (read as later than any as-of)."""
     try:
@@ -156,6 +162,12 @@ class ReplaySeat:
         st = self.state()
         st[key] = sorted(set(st.get(key) or []) | {value})
         self.save(st)
+
+    def _absent(self, fid: Any) -> bool:
+        """Not on the matter as of: the case file says so, or the listing read it made after the as-of."""
+        return (self.case.get("after_as_of") or {}).get(str(fid)) == "absent" or str(fid) in (
+            self.state().get(BORN_AFTER) or []
+        )
 
     def _ours(self, owed_id: Any) -> dict[str, Any] | None:
         return None if str(owed_id) == self.id else {"ok": False, "error": "no_such_row"}
@@ -397,7 +409,7 @@ class ReplaySeat:
         if mine:
             return {"ok": True, "sha256": mine[-1]["sha256"], "folder_id": mine[-1]["folder_id"], "name": mine[-1]["name"]}  # fmt: skip
         then = (self.case.get("after_as_of") or {}).get(file_id)
-        if then == "absent":
+        if self._absent(file_id):
             return {"ok": False, "error": "not_readable"}
         got = self.live("read_sha", {"matter_id": matter_id, "file_id": file_id})
         return {**got, "sha256": then} if got.get("ok") and then else got
@@ -456,13 +468,23 @@ class ReplaySeat:
         if not got.get("ok"):
             return got
         later = self.case.get("after_as_of") or {}
-        kept = []
+        kept, unclassified, born = [], [], []
         for f in got.get("files") or []:
-            fid, at = str(f.get("id")), when(f.get("updated"))
-            if at is not None and at <= self.as_of or later.get(fid) not in (None, "absent"):
+            fid, at, made = str(f.get("id")), when(f.get("updated")), when(f.get("created"))
+            if later.get(fid) is None and made is not None and made > self.as_of:
+                born.append(fid)  # made after the as-of: not on the matter then, as ``absent``
+            elif at is not None and at <= self.as_of or later.get(fid) not in (None, "absent"):
                 kept.append(f)
             elif later.get(fid) is None:
-                self._note("cannot_rerun", f"changed_after_as_of_unclassified:{fid}")
+                unclassified.append(fid)  # there then, changed since, and the case file does not say how
+        st = self.state()  # one write for the whole listing: a large matter's files are many
+        st[BORN_AFTER] = sorted(set(st.get(BORN_AFTER) or []) | set(born))
+        if unclassified:
+            shown = [f"changed_after_as_of_unclassified:{fid}" for fid in unclassified[:UNCLASSIFIED_SHOWN]]
+            if len(unclassified) > UNCLASSIFIED_SHOWN:
+                shown.append(f"changed_after_as_of_unclassified_count:{len(unclassified)}")
+            st["cannot_rerun"] = sorted(set(st.get("cannot_rerun") or []) | set(shown))
+        self.save(st)
         mine = [{"id": r["file_id"], "name": r["name"], "ext": Path(str(r["name"])).suffix, "size": r["bytes"],
                  "folderId": r["folder_id"], "updated": self.case["as_of"]}
                 for r in self.state()["filings"] if r["kind"] == "new" and r["matter_id"] == matter_id]  # fmt: skip
@@ -472,7 +494,7 @@ class ReplaySeat:
         from workrunner_adapters import readiness_asof
 
         later = self.case.get("after_as_of") or {}
-        if any(later.get(str(f)) == "absent" for f in files):
+        if any(self._absent(f) for f in files):
             return {"ok": False, "error": "delivered_file_missing"}
         got = self.live("pull_files", {"matter_id": matter_id, "files": files, "dest": dest})
         base = {str(f): str(later[f]) for f in files if later.get(f) not in (None, "absent")}

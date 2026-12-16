@@ -77,6 +77,19 @@ def test_a_matter_that_changed_since_the_dry_run_is_refused_with_nothing_filed(t
     assert not WRITES & set(seat.ops)
 
 
+def test_a_files_last_change_counts_once_the_dry_runs_listing_has_dates() -> None:
+    """The listing now carries each file's last change (seat_take ``op_matter_listing``): a file changed since the
+    dry run is a changed matter; a dry run listed before that, every date empty, is compared by size alone.
+    FALSIFIER: compare dates against an undated dry run and every waiting finish is refused at the release."""
+    from workrunner_adapters.finish_from import listing_key
+
+    then = [{"id": "f1", "size": 10, "updated": "2026-12-01T00:00:00Z"}]
+    now = [{"id": "f1", "size": 10, "updated": "2026-12-05T00:00:00Z"}]
+    assert listing_key(now) != listing_key(then)
+    undated = [{"id": "f1", "size": 10, "updated": None}]
+    assert listing_key(now, dated=False) == listing_key(undated, dated=False)
+
+
 def test_a_dry_run_of_another_job_or_matter_or_one_made_by_matter_is_refused(
     tmp_path: Path, dry: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
