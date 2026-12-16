@@ -51,7 +51,7 @@ nothing):
   covered only when every page of it was read.
 - `library <row> [<kind>]`: the Document Library's forms and finished examples for a kind of document.
 - `check <row> <result.json>`: code's check on your result before you end. Read `check.json`.
-- `exhibit <row> records|bills <letter> <file id>[:without=<pages>]...`: every exhibit, built by code; never by hand.
+- `exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]...`: every exhibit, by code; never by hand.
 
 Also: the dossier (`~/dev/engagements/operator/customers/<slug>/dossier.md`) and the web. Earlier work on a row is
 in `~/work/<slug>/handover-<row>/` and `~/outbox/worker-<row>.md`: read it before starting over.

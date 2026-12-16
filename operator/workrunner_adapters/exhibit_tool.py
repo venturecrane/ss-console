@@ -1,6 +1,6 @@
-"""``row_tools exhibit``: a records or bills exhibit built by the drafting lane's own exhibit code, at $0.
+"""``row_tools exhibit``: a records, bills or other exhibit built by the drafting lane's own exhibit code, at $0.
 
-    row_tools exhibit <row> records|bills <letter> <file id>[:without=<pages>]...
+    row_tools exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]...
 
 WHY (a $0 rerun of a past request, 2026-12-16): a lead built a records exhibit by hand with six pages of another
 person's report in it, and a bills exhibit without four of the matter's bills. The lane's exhibit code
@@ -15,6 +15,10 @@ client most of its pages are. ``:without=3-5,9`` leaves those pages of a file ou
 was decided are in ``exhibits/<letter>/`` (``Exhibit <letter>.pdf`` and ``exhibit.json``, which result_check's
 exhibit check reads by the PDF's sha256). Printed: the PDF, each page left out or kept for review by code (ids,
 page numbers and codes), each page still to read, and for a bills exhibit each bill of the listing it does not hold.
+
+``other`` (2026-12-16): any other exhibit, such as scene photographs or documents, through the same code. It keeps
+every page given: a page with no text (a photograph) is kept for the lead to open and list in ``client_pages``, and a
+page of another patient refuses the build (``other_persons_page``) until it is left out with ``:without=``.
 """
 
 from __future__ import annotations
@@ -29,7 +33,11 @@ from typing import Any
 from workrunner_adapters import exhibit_check as xc
 from workrunner_adapters.row_tools import CASE_FILES, write_whole
 
-KINDS = {xc.RECORDS: ("MEDICAL RECORDS", "medical_records"), xc.BILLS: ("MEDICAL BILLS", "billing")}
+KINDS = {
+    xc.RECORDS: ("MEDICAL RECORDS", "medical_records"),
+    xc.BILLS: ("MEDICAL BILLS", "billing"),
+    xc.OTHER_KIND: ("EXHIBIT", "other"),
+}
 _LETTER = re.compile(r"^[A-Z]$")
 _ID = re.compile(r"^(?P<id>[^:\s]+)(?::without=(?P<pages>[\d,\-]+))?$")
 
@@ -129,6 +137,8 @@ def exhibit(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
     files = {i: fetched[i] for i in ids}
     _lay_out(out / "data", kind, letter, files)
     rows = _rows(out / "data", xc.clients(home), _texts(home, files))
+    if kind == xc.OTHER_KIND and (held := _other(rows, without)):
+        return held
     report = _report(rows, without)
     X.write_map(out / "data", rows)
     for k, label in (("left_out", "LEFT OUT"), ("review", "REVIEW"), ("read", "READ FIRST")):
@@ -137,6 +147,24 @@ def exhibit(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
     if report["read"]:
         return f"needs_read {len(report['read'])}"  # read and save those pages, then build again
     return _built(home, out, kind, X.build(out / "data", out), rows, report)
+
+
+def _other(rows: list[dict[str, Any]], without: dict[str, set[int]]) -> str | None:
+    """Any other exhibit (photographs, documents) keeps every page it is given: a page no code can read (a photograph)
+    is kept for the lead to open and list in ``client_pages``. Another patient's page is never in one: refused, to
+    leave out with ``:without=`` (or the file), never kept and never quietly dropped."""
+    foreign: dict[str, list[int]] = {}
+    for r in rows:
+        if r["page"] in without.get(r["id"], set()):
+            continue
+        if r["whose"] == "other":
+            foreign.setdefault(r["id"], []).append(r["page"])
+        elif r["decision"] == "needs_read":
+            r["decision"] = "keep_named"  # the check names it ``page_unreadable`` until the lead lists it
+            print(f"OPEN {r['id']} page {r['page']}: no text; open it, then list it in client_pages")
+    for fid, pages in foreign.items():
+        print(f"OTHER PERSON {fid} pages {','.join(map(str, pages))}: leave them out with :without=")
+    return f"other_persons_page {sum(map(len, foreign.values()))}" if foreign else None
 
 
 def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: list[dict[str, Any]],

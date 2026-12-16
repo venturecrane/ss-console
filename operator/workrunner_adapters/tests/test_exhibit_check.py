@@ -271,6 +271,23 @@ def test_an_exhibit_or_production_the_tool_did_not_build_is_refused(home, tmp_pa
     _texts(monkeypatch, {data: pages})
     got = _run(home, tmp_path, name, data, client_pages=[1, 2, 3])
     assert _codes(got)[0] == (xc.NOT_BUILT, None) and got["ok"] is False
+    # The finding names the kind to build it as: a photograph or other exhibit is built as ``other``.
+    kind = xc.RECORDS if "Medical" in name else xc.OTHER_KIND
+    assert got["findings"][0]["class"] == kind
+
+
+def test_a_built_other_exhibit_holding_another_persons_page_is_refused(home, tmp_path, monkeypatch) -> None:
+    data = b"%PDF invented other, with a foreign page"
+    _texts(monkeypatch, {data: [COVER, "", THEIRS]})
+    _built(home, data, [])
+    record = json.loads((home / xc.EXHIBITS / "B" / xc.MANIFEST).read_text())
+    record |= {"kind": xc.OTHER_KIND, "documents": [{"id": "f-p1", "name": "Photo.png", "pages": [1]},
+                                                    {"id": "f-p3", "name": "Log.pdf", "pages": [1]}]}  # fmt: skip
+    (home / xc.EXHIBITS / "B" / xc.MANIFEST).write_text(json.dumps(record))
+    (home / "pages" / "f-p3").mkdir(parents=True)
+    (home / "pages" / "f-p3" / "1.txt").write_text(f"=== Log.pdf | page 1 ===\n{THEIRS}")
+    got = _run(home, tmp_path, "Exhibit D.pdf", data, client_pages=[2])
+    assert _codes(got) == [("other_persons_page", 3)]
 
 
 def test_the_responses_paper_is_not_an_exhibit(home, tmp_path, monkeypatch) -> None:

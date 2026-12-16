@@ -194,6 +194,43 @@ def test_leaving_out_only_a_reports_header_page_is_refused_until_the_whole_repor
     assert _check(home, Path(record["path"]), "Exhibit A.pdf")["ok"] is True
 
 
+def _photo(path: Path) -> Path:
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 40), 0)
+    pix.clear_with(90)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pix.save(str(path))
+    return path
+
+
+def test_a_photo_exhibit_built_as_other_is_filed_once_the_lead_lists_its_pages(home, capsys) -> None:
+    """Scene photographs: a picture file and a scanned page, no text. FALSIFIER (before ``other``): no kind built
+    them, and the stop refused every photograph exhibit."""
+    files = home / row_tools.CASE_FILES / "files"
+    _photo(files / "f-p1 Scene Photo 1.png")
+    _scan_pdf(files / "f-p2 Scene Photo 2.pdf", [None])
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p2"]) == "3 pages"
+    assert "OPEN f-p1 page 1" in capsys.readouterr().out
+    record = json.loads((home / xc.EXHIBITS / "D" / xc.MANIFEST).read_text())
+    assert record["kind"] == xc.OTHER_KIND
+    got = _check(home, Path(record["path"]), "Exhibit D - Photographs.pdf")
+    assert sorted((f["code"], f["page"]) for f in got["findings"]) == [("page_unreadable", 2), ("page_unreadable", 3)]
+    assert _check(home, Path(record["path"]), "Exhibit D - Photographs.pdf", client_pages=[2, 3])["ok"] is True
+
+
+def test_a_photo_exhibit_with_another_persons_medical_page_is_refused(home, tmp_path, capsys) -> None:
+    files = home / row_tools.CASE_FILES / "files"
+    _photo(files / "f-p1 Scene Photo 1.png")
+    _write_pdf(files / "f-p3 Photo Log.pdf", ["Photograph 1: the intersection, looking north.", THEIRS[0]])
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p3"]) == "other_persons_page 1"
+    assert "OTHER PERSON f-p3 pages 2" in capsys.readouterr().out
+    assert not (home / xc.EXHIBITS / "D" / xc.MANIFEST).exists()
+    # Assembled by hand instead, the same pages are refused at filing.
+    pdf = _scan_pdf(tmp_path / "hand" / "Photo Log.pdf", [None, "Photograph 1: the intersection.", THEIRS[0]])
+    got = _check(home, pdf, "Photo Log.pdf", client_pages=[1, 2])
+    assert [(f["code"], f["page"]) for f in got["findings"]] == [("other_persons_page", 3)]
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p3:without=2"]) == "3 pages"
+
+
 def test_a_pdf_that_does_not_open_is_refused(home, tmp_path) -> None:
     pdf = tmp_path / "hand" / "Attachment 3.pdf"
     pdf.parent.mkdir(parents=True, exist_ok=True)

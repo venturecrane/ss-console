@@ -29,7 +29,7 @@ sends or ends a row (the finish does, bin/ops-monitor).
 * ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
   its thread and its work are, and how it ended (the monitor's line in ``~/outbox``). Needs ``thread`` first, which
   records the sender.
-* ``exhibit <row> records|bills <letter> <file id>[:without=<pages>]...``: a records or bills exhibit built from the
+* ``exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]...``: an exhibit built from the
   fetched files and saved pages by the drafting lane's exhibit code (exhibit_tool.py), in ``exhibits/<letter>/``.
 * ``check <row> <result.json>``: code's check (result_check.run) on a result before it is ended, ``check.json``.
 

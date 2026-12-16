@@ -7,8 +7,8 @@ check looked at whose pages a filed PDF held, or at which bills a bills exhibit 
 Every PDF the lead files, through code that already decides it:
 
 * BUILT BY THE TOOL. An exhibit or a production (by its name; not the responses or requests about one) whose bytes
-  are no manifest's (``row_tools exhibit``) is refused (``exhibit_not_built_by_row_tools_exhibit``): which pages and
-  bills a hand-made one holds cannot be trusted from it.
+  are no manifest's (``row_tools exhibit``) is refused (``exhibit_not_built_by_row_tools_exhibit``, its ``class`` the
+  kind to build it as: records, bills or other): which pages and bills a hand-made one holds cannot be trusted.
 * WHOSE PAGE. Each page's printed patient name and birth date, read by the medical records' own labels
   (jobs/medchron/gates/foreign_identity ``PATIENT_LABEL``, ``DOB_LABEL``; what a line says after a relative,
   guarantor, guardian, responsible party, conservator or legal representative, up to the next patient label, is
@@ -53,7 +53,9 @@ EXHIBITS, MANIFEST, CLIENTS, LISTING = "exhibits", "exhibit.json", "clients.json
 #: The seat's own response_scope patterns (its drafting settings), beside the listing: the bill rule it uses.
 SCOPE = "scope.json"
 NOT_BUILT = "exhibit_not_built_by_row_tools_exhibit"
-BILLS, RECORDS = "bills", "records"
+#: The kinds ``row_tools exhibit`` builds: medical records, medical bills, and any other exhibit (scene photographs,
+#: documents), which keeps every page it is given but never another patient's.
+BILLS, RECORDS, OTHER_KIND = "bills", "records", "other"
 OTHER = "other_patient"
 #: ``whose.decide`` verdicts that are neither the client's nor another patient's: the lead settles them.
 UNCLEAR = frozenset({"name_unclear", "unnamed_page", "not_reported", "co_client"})
@@ -237,12 +239,15 @@ def bill_findings(home: Path, name: str, built: dict[str, Any], entry: dict[str,
     return out, notes
 
 
-def _not_built(name: str, built: dict[str, Any] | None) -> list[dict[str, Any]]:
+def _not_built(home: Path, name: str, built: dict[str, Any] | None) -> list[dict[str, Any]]:
     """An exhibit or a production that ``row_tools exhibit`` did not build: which pages and bills a hand-made one
-    holds cannot be trusted from it."""
+    holds cannot be trusted from it. ``class`` is the kind to build it as, by its name and the lane's own rule."""
     if built is not None or not _EXHIBIT_WORD.search(name) or _PAPER.search(name):
         return []
-    return [{"code": NOT_BUILT, "file": name}]
+    rs = jobs_module("drafting/response_scope.py")
+    medical = rs.categorize({"name": name, "ext": ".pdf"}, rs.patterns(None)) == "medical_records"
+    kind = BILLS if bill({"name": name}, home) else RECORDS if medical else OTHER_KIND
+    return [{"code": NOT_BUILT, "file": name, "class": kind}]
 
 
 def _settle(name: str, n: int, code: str, why: str, settled: set[int]) -> tuple[bool, dict[str, Any]]:
@@ -256,7 +261,7 @@ def file_findings(home: Path, name: str, data: bytes, entry: dict[str, Any], sav
     """One filed PDF: whose each page is, each page no one can read, and for a bills exhibit every bill."""
     built = manifests(home).get(hashlib.sha256(data).hexdigest())
     texts = page_texts(data)
-    findings = _not_built(name, built)
+    findings = _not_built(home, name, built)
     notes: list[dict[str, Any]] = []
     if built is not None and built.get("kind") == BILLS:
         findings, notes = bill_findings(home, name, built, entry)
@@ -302,5 +307,5 @@ def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any) -> t
     return findings, notes
 
 
-__all__ = ["BILLS", "CLIENTS", "EXHIBITS", "MANIFEST", "NOT_BUILT", "RECORDS", "SCOPE", "bill", "check", "clients", "decide", "file_findings",
+__all__ = ["BILLS", "CLIENTS", "EXHIBITS", "MANIFEST", "NOT_BUILT", "OTHER_KIND", "RECORDS", "SCOPE", "bill", "check", "clients", "decide", "file_findings",
            "jobs_module", "printed"]  # fmt: skip
