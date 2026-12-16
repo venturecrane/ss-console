@@ -108,6 +108,11 @@ def _parse_iso(value: Any) -> datetime | None:
     return parsed
 
 
+def _raw_id(raw: Any) -> str:
+    """The Graph id of a delta item, or "" for one that carries none."""
+    return str(raw.get("id") or "") if isinstance(raw, dict) else ""
+
+
 def _baseline_now() -> str:
     """The instant a cursorless state starts from, in Graph's ISO-Z form."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -416,7 +421,7 @@ class MsGraphPoller:
         default_poll_seconds: int = DEFAULT_POLL_SECONDS,
         max_item_failures: int = _MAX_POISON_FAILURES,
         audit_db_path_fn: Callable[[], str | None] = lambda: None,
-        release_hold_fn: Callable[[], bool] = release_hold.active,
+        forwarding: release_hold.Forwarding | None = None,
     ) -> None:
         self._signing_secret = signing_secret
         self._yaml_path = yaml_path
@@ -424,7 +429,9 @@ class MsGraphPoller:
         self._client_factory = client_factory or msgraph_client.build_client_from_env
         self._forward_fn = forward_fn or _default_forward
         self._audit_db_path_fn = audit_db_path_fn
-        self._release_hold_fn = release_hold_fn
+        self._forwarding = forwarding or release_hold.Forwarding(
+            os.path.join(os.path.dirname(self._state_path), release_hold.FORWARDING)
+        )
         # The POISON bound: mixed-cycle failures before an item dead-letters.
         self._max_item_failures = max(1, max_item_failures)
         self._default_poll_seconds = max(_MIN_POLL_SECONDS, default_poll_seconds)
@@ -523,49 +530,14 @@ class MsGraphPoller:
             # is the load-time baseline when nothing better was stored).
             cursor_reset = True
 
-        forwarded = 0
-        watermark_skipped = 0
         cycle_received: list[str] = []
-        failures: list[tuple[Any, str, Exception]] = []
-        mailbox = (client.mailbox or "").strip().lower()
-        waiting = False
-        for raw in raw_messages:
-            if self._release_hold_fn():
-                # The gateway is about to stop (shared.release_hold): the rest of
-                # the batch waits in the mailbox behind the held cursor, uncounted.
-                waiting = True
-                logger.info("msgraph poller: a release is stopping the gateway; mail waits")
-                break
-            if cursor_reset and self._watermark_skip(raw, state):
-                watermark_skipped += 1
-                continue
-            try:
-                if self._handle_message(
-                    raw, mailbox=mailbox, state=state, cycle_received=cycle_received
-                ):
-                    forwarded += 1
-            except Exception as exc:  # noqa: BLE001 — one bad item must not drop the rest
-                message_id = str(raw.get("id") or "") if isinstance(raw, dict) else ""
-                if not message_id:
-                    # Unidentifiable: cannot be counted, deduped, or ever marked
-                    # handled — retrying forever would wedge the cursor. Preserve
-                    # what we can, move on. Exempt from the peer-success rule by
-                    # necessity: there is no id under which it could ever resolve.
-                    self._dead_letter(raw, message_id, exc)
-                    continue
-                failures.append((raw, message_id, exc))
-        if watermark_skipped:
-            logger.info(
-                "msgraph poller: re-list (no/reset cursor) — %d pre-watermark item(s) dedupe-skipped",
-                watermark_skipped,
-            )
+        forwarded, failures, waiting = self._handle_batch(
+            raw_messages, state=state, cursor_reset=cursor_reset, cycle_received=cycle_received
+        )
 
         # Failure accounting AFTER the loop, because the dead-letter decision needs
         # the cycle's outcome (_settle_failures).
-        remaining = self._settle_failures(failures, state=state, forwarded=forwarded)
-        if waiting and not remaining:
-            state.persist(None)
-            return forwarded
+        remaining = self._settle_failures(failures, state=state, forwarded=forwarded) + waiting
 
         # Persist AFTER forwarding so a crash mid-batch re-forwards from the last
         # durable cursor (at-least-once; the seen ledger dedupes the replay).
@@ -578,7 +550,7 @@ class MsGraphPoller:
             logger.warning(
                 "msgraph poller: %d delta item(s) unhandled; cursor held for retry", remaining
             )
-            if forwarded == 0:
+            if forwarded == 0 and failures:
                 # Systemic signature: everything attempted this cycle failed.
                 msgraph_held.sentry_note(
                     "msgraph poller: inbound forwarding failing; cursor held",
@@ -596,6 +568,54 @@ class MsGraphPoller:
                 state.advance_watermark(cycle_received)
             state.persist(delta_link, select=msgraph_client.DELTA_SELECT if new_chain else None)
         return forwarded
+
+    def _handle_batch(
+        self,
+        raw_messages: list[Any],
+        *,
+        state: DeltaState,
+        cursor_reset: bool,
+        cycle_received: list[str],
+    ) -> tuple[int, list[tuple[Any, str, Exception]], int]:
+        """Forward what is new in one delta batch. ``(forwarded, failures,
+        waiting)``: ``waiting`` is 1 when the gateway is about to stop and the
+        rest of the batch was left for after the boot, uncounted."""
+        forwarded = 0
+        watermark_skipped = 0
+        failures: list[tuple[Any, str, Exception]] = []
+        mailbox = ((self._client.mailbox if self._client else "") or "").strip().lower()
+        waiting = 0
+        for raw in raw_messages:
+            if cursor_reset and self._watermark_skip(raw, state):
+                watermark_skipped += 1
+                continue
+            try:
+                if self._handle_message(
+                    raw, mailbox=mailbox, state=state, cycle_received=cycle_received
+                ):
+                    forwarded += 1
+            except release_hold.Waiting:
+                # The gateway is about to stop: the rest of the batch waits in the
+                # mailbox behind the held cursor, uncounted.
+                waiting = 1
+                logger.info("msgraph poller: the gateway is about to stop; mail waits")
+                break
+            except Exception as exc:  # noqa: BLE001 — one bad item must not drop the rest
+                message_id = _raw_id(raw)
+                if not message_id:
+                    # Unidentifiable: cannot be counted, deduped, or ever marked
+                    # handled — retrying forever would wedge the cursor. Preserve
+                    # what we can, move on. Exempt from the peer-success rule by
+                    # necessity: there is no id under which it could ever resolve.
+                    self._dead_letter(raw, message_id, exc)
+                    continue
+                failures.append((raw, message_id, exc))
+        if watermark_skipped:
+            logger.info(
+                "msgraph poller: re-list (no/reset cursor) — %d pre-watermark item(s) dedupe-skipped",
+                watermark_skipped,
+            )
+        return forwarded, failures, waiting
 
     def _settle_failures(
         self, failures: list[tuple[Any, str, Exception]], *, state: DeltaState, forwarded: int
@@ -707,7 +727,8 @@ class MsGraphPoller:
             state.mark_seen(message_id)
             state.clear_failure(message_id)
             return False
-        self._forward(dto, message_id)
+        with self._forwarding:
+            self._forward(dto, message_id)
         state.mark_seen(message_id)
         state.clear_failure(message_id)
         if isinstance(received_at, str):

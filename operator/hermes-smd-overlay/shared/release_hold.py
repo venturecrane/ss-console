@@ -19,24 +19,36 @@ Both carry an expiry. An expired, missing or unreadable one holds nothing, so a
 writer that died never stops a firm's mail. A seat with no job lanes has no run
 dir and is never held.
 
-THE WINDOW LEFT. A forward that passed this check just before the flag stood,
-and that the gateway admits only after the release's probe, is not seen as busy.
-That email is still not lost or doubled: not admitted, it is retried; admitted
-and not started, it runs at the next start; started, the no-reply check takes it
-at the next start.
+NO WINDOW BETWEEN THE CHECK AND THE PROBE. A forward already under way when the
+flag goes up must read as busy. So :class:`Forwarding` writes its own file FIRST
+and looks for the flag second, while the release raises the flag first and probes
+second (``remote_busy_probe.py`` reads the file): whichever comes first, one of
+them sees the other. The file outlasts the gateway's answer by a few seconds,
+because a turn shows as running a moment after the email is admitted, and it
+expires by itself, so a poller that died holds no release.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
+from collections.abc import Callable
 from typing import Any
 
 from shared import seat_layout
 
+logger = logging.getLogger("hermes-smd-msgraph-poller")
+
 QUIESCE = "quiesce"
 STOPPING = "gateway-stopping"
+#: Beside the poller's state file; read by the release's probe.
+FORWARDING = "forwarding.json"
+#: Longer than the poller waits for an answer (30 s) ...
+UNDER_WAY_S = 60.0
+#: ... and, once answered, long enough for the turn to show as running.
+SETTLE_S = 10.0
 
 
 def _live(path: str, now: float) -> dict[str, Any]:
@@ -57,4 +69,38 @@ def active(*, run_dir: str = seat_layout.JOBS_RUN, now: float | None = None) -> 
     return _live(os.path.join(run_dir, QUIESCE), at).get("workspace") is True
 
 
-__all__ = ["QUIESCE", "STOPPING", "active"]
+class Waiting(Exception):
+    """New mail waits in the mailbox: the gateway is about to stop."""
+
+
+class Forwarding:
+    """``with`` one forward: says it is under way, or raises :class:`Waiting`."""
+
+    def __init__(self, path: str, is_active: Callable[[], bool] = active) -> None:
+        self._path = path
+        self._is_active = is_active
+
+    def _say(self, seconds: float) -> None:
+        """Best-effort: a volume that refuses this write must not stop mail."""
+        tmp = self._path + ".tmp"
+        try:
+            os.makedirs(os.path.dirname(self._path), exist_ok=True)
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump({"until": time.time() + seconds}, fh)
+            os.replace(tmp, self._path)
+        except OSError as exc:
+            logger.warning("msgraph poller: could not say a forward is under way (%s)", exc)
+
+    def __enter__(self) -> None:
+        self._say(UNDER_WAY_S)
+        if self._is_active():
+            self._say(0)
+            raise Waiting
+
+    def __exit__(self, kind: object, *_rest: object) -> None:
+        # No answer: the gateway may still take it, so the first expiry stands.
+        if kind is None:
+            self._say(SETTLE_S)
+
+
+__all__ = ["FORWARDING", "QUIESCE", "STOPPING", "Forwarding", "Waiting", "active"]

@@ -269,6 +269,12 @@ def _turn_reasons(facts: dict[str, Any]) -> list[str]:
     return reasons
 
 
+def _mail_reasons(facts: dict[str, Any]) -> list[str]:
+    """An email on its way into the gateway: a turn about to start, not yet counted as one."""
+    left = float(facts.get("forwarding_s") or 0)
+    return [f"an email is being handed to the gateway (clears within {left:.0f}s)"] if left > 0 else []
+
+
 def decide(
     facts: dict[str, Any],
     stale_after: float = STALE_AFTER_S,
@@ -283,7 +289,7 @@ def decide(
         reasons.extend(_lane_reasons(lane, stale_after))
     for cron in facts.get("crons") or []:
         reasons.extend(_cron_reasons(cron, ahead, behind))
-    reasons += _gateway_reasons(facts) + _starting_reasons(facts) + _turn_reasons(facts)
+    reasons += _gateway_reasons(facts) + _starting_reasons(facts) + _turn_reasons(facts) + _mail_reasons(facts)
     reasons += drain.paused_reasons(facts, target)
     calls, overdue = _workspace_calls(facts)
     reasons += calls
@@ -295,8 +301,8 @@ def decide(
 def decide_rollback(facts: dict[str, Any]) -> Verdict:
     """Busy for a ROLLBACK: only work a restart would really cut off.
 
-    A live job child, a gateway turn in flight, a DELIVER turn still sending, a client workspace's seat call
-    in flight (within its bound).
+    A live job child, a gateway turn in flight, a DELIVER turn still sending, an email being handed to the
+    gateway, a client workspace's seat call in flight (within its bound).
     Everything else ``decide`` counts (a gateway still starting, a stale lane
     heartbeat, a store it could not read, a cron window) is what a broken
     release looks like from outside: a crash-looping gateway is "starting" with
@@ -304,7 +310,7 @@ def decide_rollback(facts: dict[str, Any]) -> Verdict:
     image for the whole idle wait and then not roll it back at all.
     """
     calls, overdue = _workspace_calls(facts)
-    reasons = _child_reasons(facts) + _gateway_reasons(facts) + _turn_reasons(facts) + calls
+    reasons = _child_reasons(facts) + _gateway_reasons(facts) + _turn_reasons(facts) + _mail_reasons(facts) + calls
     return Verdict(bool(reasons), reasons, facts, _stale_notes(facts) + overdue, overdue, calls)
 
 

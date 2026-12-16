@@ -62,18 +62,25 @@ def test_a_machine_stop_holds_mail_whoever_holds_the_quiesce(tmp_path, other_wri
     assert not _active(tmp_path)
 
 
-def test_the_stop_says_so_before_it_waits_for_anything() -> None:
-    stop = SUPERVISOR.read_text().split("_smd_supervisor_stop() {", 1)[1]
-    assert stop.index("smd_gateway_stopping_write") < stop.index("_smd_wait_for")
+def test_the_stop_says_so_before_it_waits_for_anything(tmp_path) -> None:
+    """The supervisor's real stop, with the signals and waits stubbed: by its
+    first wait (up to 240 s for the jobs daemon) mail must already be waiting."""
+    stubs = (
+        "kill() { :; }; pkill() { :; }; wait() { :; }; "
+        '_smd_wait_for() { cp "$JOBS_RUN_DIR"/gateway-stopping "$JOBS_RUN_DIR"/at-first-wait; }; '
+        "SMD_JOBS_LOOP_PID=x; SMD_GATEWAY_PID=y; "
+    )
+    _shell(tmp_path, stubs + "_smd_supervisor_stop TERM")
+    assert json.loads((tmp_path / "at-first-wait").read_text())["until"] > time.time()
 
 
 def test_mail_waits_uncounted_and_is_delivered_after_the_boot(seat: _Seat) -> None:  # noqa: F811
     client = _Client(_mail("m1", NOW), _mail("m2", NOW), _mail("m3", NOW))
     poller = seat.poller(client)
     answers = iter([False, True])  # the flag goes up after the first email
-    poller._release_hold_fn = lambda: next(answers)
+    poller._forwarding._is_active = lambda: next(answers)
     assert poller.poll_once() == 1
-    poller._release_hold_fn = lambda: True
+    poller._forwarding._is_active = lambda: True
     assert poller.poll_once() == 0
     saved = json.loads(seat.state_path.read_text())
     assert saved["seen_ids"] == ["m1"] and saved["delta_link"] is None
@@ -95,7 +102,33 @@ def test_an_email_already_held_is_neither_lost_nor_counted_while_mail_waits(
     poller = seat.poller(client, refuse)
     poller.poll_once()
     before = json.loads(seat.state_path.read_text())
-    poller._release_hold_fn = lambda: True
+    poller._forwarding._is_active = lambda: True
     poller.poll_once()
     after = json.loads(seat.state_path.read_text())
     assert (after["failures"], after["held"]) == (before["failures"], before["held"])
+
+
+def _left(path: Path) -> float:
+    return json.loads(path.read_text())["until"] - time.time()
+
+
+def test_a_forward_says_it_is_under_way_before_it_looks_for_the_flag(tmp_path) -> None:
+    """The order is what leaves no window: the release raises its flag and THEN
+    probes, so a forward that saw no flag had already written this file."""
+    path = tmp_path / "msgraph" / release_hold.FORWARDING
+    seen: list[float] = []
+
+    def look() -> bool:
+        seen.append(_left(path))
+        return False
+
+    with release_hold.Forwarding(str(path), look):
+        assert _left(path) > 30  # longer than the poller waits for an answer
+    assert seen[0] > 30
+    assert 0 < _left(path) <= release_hold.SETTLE_S
+    with pytest.raises(TimeoutError), release_hold.Forwarding(str(path), look):
+        raise TimeoutError  # the gateway may still take it
+    assert _left(path) > 30
+    with pytest.raises(release_hold.Waiting), release_hold.Forwarding(str(path), lambda: True):
+        raise AssertionError("forwarded under the flag")
+    assert _left(path) <= 0
