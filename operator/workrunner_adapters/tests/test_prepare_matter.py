@@ -119,6 +119,8 @@ class Seat:
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.asked.append(op)
+        if op == "handover_row":  # the row still the workspace's (still_ours.Gate, before each paid call)
+            return {"ok": True, "row": {"id": args["owed_id"]}}
         if op == "matter_record":
             if self.record is None:
                 return {"ok": False, "error": "no_such_op"}
@@ -613,7 +615,7 @@ def test_every_group_is_submitted_before_one_wait(tmp_path: Path, monkeypatch: A
 def test_the_same_page_twice_is_one_request(tmp_path: Path) -> None:
     home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("")})
     (home / "inputs" / "matter" / "f1 Scan.pdf").write_bytes(fake_pdf(""))
-    purse, client = PR.Purse(5.0), FakeClient()
+    purse, client = PR.Purse(5.0, lambda: None), FakeClient()
     reader = PR.Reader(tmp_path / "work", "m-1", client, purse, tmp_path / "store", lambda _p, _n, _name: B64)
     entry = {"sha256": "ab" * 32, "name": "Scan.pdf", "_path": str(home / "inputs" / "matter" / "f1 Scan.pdf")}
     got, waiting = reader.pages([(entry, 1), (dict(entry), 1)], 60.0, batched=True)
@@ -701,3 +703,139 @@ def test_the_seat_reads_the_timezone_with_the_connectors_one_reader() -> None:
     from workrunner_adapters import seat_matter_record as SMR
 
     assert "authored_timezone()" in SMR.RECORD_SCRIPT and '"timezone": timezone' in SMR.RECORD_SCRIPT
+
+
+class RowSeat(Seat):
+    """The row as the seat answers its refresh, turn by turn: ``open`` for its first ``open_for`` refreshes, then
+    ``then`` (a seat refusal such as ``already_delivered``, or ``unreachable``)."""
+
+    def __init__(self, open_for: int, then: str = "already_delivered") -> None:
+        super().__init__(RECORD, PRIVILEGE)
+        self.open_for, self.then, self.refreshes = open_for, then, 0
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op != "handover_row":
+            return super().__call__(op, args)
+        self.asked.append(op)
+        self.refreshes += 1
+        if self.refreshes <= self.open_for:
+            return {"ok": True, "row": {"id": args["owed_id"]}}
+        if self.then == "unreachable":
+            raise ConnectionError("invented: the seat did not answer")
+        return {"ok": False, "error": self.then}
+
+
+def _paid(client: FakeClient) -> list[str]:
+    return [c for c in client.calls if c.startswith("batch:") or c == "direct"]
+
+
+@pytest.mark.parametrize(("error", "ending"), [("already_delivered", "already_delivered"),
+                                                ("not_the_workspaces", "handover_not_ours")])  # fmt: skip
+def test_a_row_closed_before_its_first_paid_call_pays_nothing(tmp_path: Path, error: str, ending: str) -> None:
+    """Delivered another way, or back with SMD, between prepare starting and its first batch: nothing is
+    submitted and the run ends as a closed row ends. FALSIFIER: a purse whose gate never asks, and it pays."""
+    home, client = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("", "")}), FakeClient()
+    end = _go(home, client, RowSeat(open_for=0, then=error))
+    assert (end["state"], end["code"]) == ("failed", ending) and _paid(client) == []
+    assert not (home / "prepared" / "READY").exists()
+
+
+def _two_batches(tmp_path: Path, monkeypatch: Any, name: str = "row1") -> tuple[Path, dict[str, bytes]]:
+    monkeypatch.setattr(PL, "SUMMARY_MIN_CHARS", 300)
+    monkeypatch.setattr(PM.still_ours, "EVERY_S", 0.0)
+    files = {"f1 Scan.pdf": fake_pdf("", ""), "f2 Notes.pdf": fake_pdf(" ".join([PAGE] * 3))}
+    return _row(tmp_path, files, name), files
+
+
+def test_a_row_closed_mid_prepare_has_its_next_paid_call_refused(tmp_path: Path, monkeypatch: Any) -> None:
+    """Open at the page batch, delivered another way before the summary batch: the pages were read, the summary
+    is never asked for, nothing is marked ready. Left open, the same matter's summary batch IS submitted."""
+    home, files = _two_batches(tmp_path, monkeypatch)
+    client = FakeClient()
+    end = _go(home, client, RowSeat(open_for=1))
+    assert (end["state"], end["code"]) == ("failed", "already_delivered")
+    assert len(_vision(client)) == 2 and [c for c in client.calls if c.startswith("batch:s")] == []
+    assert not (home / "prepared" / "READY").exists()
+    open_all = FakeClient()
+    assert _go(_row(tmp_path / "open", files), open_all, RowSeat(open_for=99))["state"] == "ready"
+    assert any(c.startswith("batch:s") for c in open_all.calls)
+
+
+def test_an_unreadable_seat_at_the_paid_gate_waits_pays_nothing_and_closes_nothing(tmp_path: Path) -> None:
+    """(a) The seat cannot say whether the row is still ours: nothing is paid, the run ends ``continue`` (offered
+    again next tick), and nothing is asked of the seat that would close the row."""
+    home, client = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("", "")}), FakeClient()
+    seat = RowSeat(open_for=0, then="unreachable")
+    end = _go(home, client, seat)
+    assert end["state"] == "continue" and end["marker"] == "prepare.unreachable.still_ours" and _paid(client) == []
+    assert not {"handover_end", "handover_deliver"} & set(seat.asked)
+
+
+def _hold(home: Path, how: str) -> Path:
+    """A person takes the row over, as bin/ops-monitor ``held_by_person`` reads it: an ops-handoff task naming it,
+    or a seat folder in the workspace's work tree. Returns what to remove to lift the hold."""
+    ops = home.parent.parent
+    if how == "task":
+        task = ops / "inbox" / f"task-20261215T220000-{home.name}.md"
+        task.parent.mkdir(parents=True, exist_ok=True)
+        task.write_text(f"Invented hand work on {home.name}.\n")
+        return task
+    folder = ops / "work" / "invented-workspace" / "seat" / home.name
+    folder.mkdir(parents=True)
+    return folder
+
+
+@pytest.mark.parametrize("how", ["task", "seat_folder"])
+def test_a_row_held_then_released_waits_then_carries_on(tmp_path: Path, monkeypatch: Any, how: str) -> None:
+    """(b) A person holds the row: no paid reading on the firm's key, the run ends ``continue`` and is not
+    closed; with the hold lifted, the same row prepares in full. The monitor's own task is no hold."""
+    monkeypatch.setenv("OPS_WORKSPACE_SLUG", "invented-workspace")
+    home, client = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("", "")}), FakeClient()
+    monitor = tmp_path / "inbox" / f"task-monitor-20261215T215900-{home.name}.md"
+    monitor.parent.mkdir(parents=True, exist_ok=True)
+    monitor.write_text(f"Invented monitor task for {home.name}.\n")
+    lift = _hold(home, how)
+    seat = Seat(RECORD, PRIVILEGE)
+    end = _go(home, client, seat)
+    assert (end["state"], end["marker"]) == ("continue", "prepare.held") and _paid(client) == []
+    assert not {"handover_end", "handover_deliver"} & set(seat.asked)
+    lift.unlink() if lift.is_file() else lift.rmdir()
+    assert _go(home, client, seat)["state"] == "ready" and len(_vision(client)) == 2
+
+
+def test_a_row_held_between_two_paid_calls_has_the_second_refused(tmp_path: Path, monkeypatch: Any) -> None:
+    """Held after the page batch went: the summary batch is not submitted, and the run waits."""
+    monkeypatch.setenv("OPS_WORKSPACE_SLUG", "invented-workspace")
+    home, _files = _two_batches(tmp_path, monkeypatch)
+    client = FakeClient()
+    held: list[Path] = []
+
+    class Holding(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "handover_row" and not held:
+                held.append(_hold(home, "task"))  # taken over by hand while the pages were read
+            return super().__call__(op, args)
+
+    end = _go(home, client, Holding(RECORD, PRIVILEGE))
+    assert (end["state"], end["marker"]) == ("continue", "prepare.held")
+    assert len(_vision(client)) == 2 and [c for c in client.calls if c.startswith("batch:s")] == []
+
+
+def test_a_new_paid_call_site_is_refused_with_no_code_of_its_own(tmp_path: Path, monkeypatch: Any) -> None:
+    """The class, not the instance: a paid call prepare never made, written here, through the reader prepare
+    builds, is refused for a closed row without any check at its call site. FALSIFIER: Purse needs no gate."""
+    home, client = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("", "")}), FakeClient()
+    made: list[str] = []
+
+    def new_step(reader: Any, *_a: Any, **_k: Any) -> Any:
+        made.append("asked")
+        reader.door(60.0, batched=False).call(PR.VISION, model=reader.vision_model, max_tokens=16,
+                                              messages=[{"role": "user", "content": "invented"}])  # fmt: skip
+        return PR._outcome("ready", "prepare.ready")
+
+    monkeypatch.setattr(PM, "_prepare", new_step)
+    end = _go(home, client, RowSeat(open_for=0))
+    assert made == ["asked"] and (end["state"], end["code"]) == ("failed", "already_delivered")
+    assert _paid(client) == []
+    with pytest.raises(TypeError):
+        PR.Purse(1.0)  # pyright: ignore[reportCallIssue] - no purse without the question

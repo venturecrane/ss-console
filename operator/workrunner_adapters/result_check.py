@@ -37,10 +37,10 @@ Each check is an existing one, never a copy:
 * chronology: the worker's ``rows`` (``[{"date", "provider", "facts", "file", "page", "quote"}]``), each checked
   on its own page, written into the table by the chronology's own writer (update.py ``render_new``, or ``insert``
   onto a revised chronology's rows), so the filed rows are the checked rows.
-* the worker's transcript: a page read as a picture is ``image_read``; on a request row a transcript that cannot
-  be read is ``transcript_unread``.
+* the worker's transcript: a page read as a picture is ``image_read``; on a four-step row (handover_route.py) a
+  transcript that cannot be read is ``transcript_unread``.
 
-A row with no prepared/READY (a reason other than a request) runs the file checks only; check.json says so.
+A row with no prepared/READY (one still on the walled route) runs the file checks only; check.json says so.
 
     python -m workrunner_adapters.result_check replay <dir> [--lane L] [--class C]
 
@@ -71,12 +71,13 @@ from packs.law_ca.chronology import update as chron_update
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import cited, code_checks
+from workrunner_adapters import handover_route
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters.result_transcript import image_findings
 from workrunner_adapters.seat_home import write_whole
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
-REQUEST, DEMAND_LANE, CHRONOLOGY_LANE = "request", "demand", "medchron"
+DEMAND_LANE, CHRONOLOGY_LANE = "demand", "medchron"
 UNFIXABLE = frozenset({"not_prepared", "check_unavailable", "no_library_example", "transcript_unread", "check_crashed"})
 FORMS = frozenset({"new_document", "revision", "answer"})
 FORMAT_DIFFERS = "format_differs"
@@ -513,6 +514,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         replay: bool = False) -> Checked:  # fmt: skip
     """Every check on ``result``; ``check.json`` written whatever the answer."""
     prep, lane, skipped, notes = prepared(home), _lane(row), [], []
+    four = handover_route.four_step(home, str(row.get("reason") or ""))  # every row but one on the walled route
     findings: list[dict[str, Any]] = []
     form = result.get("form")
     if form not in FORMS:
@@ -527,7 +529,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     good: dict[str, list[Any]] = {}
     if prep is None:
         skipped.append("claims")
-        if row.get("reason") == REQUEST and row.get("matter_id"):
+        if four and row.get("matter_id"):
             findings.append({"code": "not_prepared"})
     else:
         found, good = _cited(result, prep, lane)
@@ -544,7 +546,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     if prep is not None:
         found, notes = _document_findings(home, files, prep, good, lane, result, replay)
         findings += found
-    images, more_notes, read_all = image_findings(home, required=row.get("reason") == REQUEST and not replay)
+    images, more_notes, read_all = image_findings(home, required=four and not replay)
     findings, notes = findings + images, notes + more_notes
     skipped += [] if read_all else ["transcript"]
     return _written(home, findings, notes, files, skipped)

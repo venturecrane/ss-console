@@ -17,7 +17,7 @@ import pytest
 from packs.law_ca.tests import revise_support as docs
 from workrunner.ports.worker import WorkerReply, WorkTask
 from workrunner.standins.worker import StandinWorker
-from workrunner_adapters import handover_job
+from workrunner_adapters import handover_job, handover_route
 
 OWED = "01JHANDOVER000000000000000"
 NOTICE = "cover page\fThe deposition of the witness is set for March 4, 2025 at 10:00 a.m."
@@ -104,6 +104,10 @@ def _agent(results: dict[str, Any], check: dict[str, Any] | None = None):
 
 
 def _run(tmp: Path, seat: FakeSeat, results: dict[str, Any], check: dict[str, Any] | None = None) -> str:
+    """The walled route's run, as a row under way before every reason took four steps runs it (handover_route)."""
+    home = tmp / "workrunner" / OWED
+    home.mkdir(parents=True, exist_ok=True)
+    (home / handover_route.ROUTE).write_text(handover_route.WALLED + "\n")
     return handover_job.run_job(
         OWED,
         home_root=tmp / "workrunner",

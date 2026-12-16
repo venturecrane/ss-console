@@ -248,22 +248,50 @@ def test_the_same_progress_three_times_running_is_held_and_mailed_once(tmp_path:
     t = 1_000_000
     _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t)
     for i in range(2):
-        assert _claim(tmp_path, "end", NEW, "1", "continue", "continue:batches_4_of_9", now=t + 10 + i * 10).split()[
+        assert _claim(tmp_path, "end", NEW, "1", "continue", "continue:batches_4_of_9", now=t + 10 + i * 900).split()[
             2
         ] == ("continue")
-        _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t + 15 + i * 10)
-    out = _claim(tmp_path, "end", NEW, "1", "continue", "continue:batches_4_of_9", now=t + 40)
+        _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t + 15 + i * 900)
+    out = _claim(tmp_path, "end", NEW, "1", "continue", "continue:batches_4_of_9", now=t + 1810)
     assert out.split() == ["ENDED", NEW, "held", "workrunner_no_progress"]
-    assert _claim(tmp_path, "report", now=t + 41).split() == [
+    assert _claim(tmp_path, "report", now=t + 1811).split() == [
         "HELD",
         NEW,
         "medical_chronology",
         "1",
         "workrunner_no_progress",
     ]
-    _claim(tmp_path, "ack", NEW, now=t + 42)
-    assert _claim(tmp_path, "report", now=t + 43) == ""
-    assert _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t + 44).split()[0] == "HELD"
+    _claim(tmp_path, "ack", NEW, now=t + 1812)
+    assert _claim(tmp_path, "report", now=t + 1813) == ""
+    assert _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t + 1814).split()[0] == "HELD"
+
+
+def test_the_same_progress_is_held_only_once_it_has_lasted_thirty_minutes_not_for_a_count_of_passes(
+    tmp_path: Path,
+) -> None:
+    """FALSIFIER: count the stalls in passes, every 2 minutes since 2026-12-15, and a seat restart of a few
+    minutes holds a moving request for SMD (workrunner_no_progress); 30 minutes is three passes of the old
+    every-10-minutes tick."""
+    t = 1_000_000
+    _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t)
+    at = t + 10
+    for _ in range(4):  # four identical endings, 2 minutes apart: within 6 minutes, never held
+        assert _claim(tmp_path, "end", NEW, "1", "continue", "continue:batches_4_of_9", now=at).split()[2] == "continue"
+        _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=at + 5)
+        at += 120
+    assert at - 120 - (t + 10) <= 360
+    # The same marker still, 30 minutes after it was first reported: held.
+    out = _claim(tmp_path, "end", NEW, "1", "continue", "continue:batches_4_of_9", now=t + 10 + 1800)
+    assert out.split() == ["ENDED", NEW, "held", "workrunner_no_progress"]
+    # Progress resets the clock: a new marker after a long run of the old one is not held.
+    other = "01HDYYYYYYYYYYYYYYYYYYYYYY"
+    _claim(tmp_path, "start", other, "medical_chronology", "workrunner", now=t)
+    _claim(tmp_path, "end", other, "1", "continue", "continue:batches_1_of_9", now=t + 1)
+    _claim(tmp_path, "start", other, "medical_chronology", "workrunner", now=t + 2)
+    for i, mark in enumerate(["batches_2_of_9", "batches_2_of_9", "batches_2_of_9"]):
+        got = _claim(tmp_path, "end", other, "1", "continue", f"continue:{mark}", now=t + 1900 + i * 60)
+        assert got.split()[2] == "continue"
+        _claim(tmp_path, "start", other, "medical_chronology", "workrunner", now=t + 1901 + i * 60)
 
 
 def test_an_ordinary_failure_keeps_two_attempts(tmp_path: Path) -> None:
@@ -914,9 +942,9 @@ def test_a_document_jobs_stale_continue_and_no_progress_are_held_the_same_way(tm
     other = "01HDZZZZZZZZZZZZZZZZZZZZZZ"
     _claim(tmp_path, "start", other, "mediation_brief", "workrunner", now=t)
     for i in range(2):
-        _claim(tmp_path, "end", other, "1", "continue", "continue:draft_1", now=t + i * 10 + 1)
-        _claim(tmp_path, "start", other, "mediation_brief", "workrunner", now=t + i * 10 + 2)
-    assert _claim(tmp_path, "end", other, "1", "continue", "continue:draft_1", now=t + 30).split() == [
+        _claim(tmp_path, "end", other, "1", "continue", "continue:draft_1", now=t + i * 900 + 1)
+        _claim(tmp_path, "start", other, "mediation_brief", "workrunner", now=t + i * 900 + 2)
+    assert _claim(tmp_path, "end", other, "1", "continue", "continue:draft_1", now=t + 1801).split() == [
         "ENDED",
         other,
         "held",

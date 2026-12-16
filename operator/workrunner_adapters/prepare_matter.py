@@ -42,7 +42,9 @@ are read, most useful first (the files the request names, then the newest, then 
 listed ``no_text`` for the worker's ``read``. A chronology never reads part of its records: pages past the
 ceiling, or past the seat's page allowance (chron_facts ``pages_left``), end ``failed`` before anything is paid
 (``over_ceiling``, ``waiting_allowance``), and a page that came back unread is asked again next sitting, then
-``failed:pages_unread``. The doorway's ``before_batch``/``before_request`` refuse anything past the ceiling;
+``failed:pages_unread``. The doorway's ``before_batch``/``before_request`` refuse anything past the ceiling,
+and first ask whether the row is still the workspace's (still_ours.py: closed meanwhile ends the run with the row's
+ending, a person's hold or an unread seat ends it ``continue``, nothing more paid either way);
 what was paid is read from the doorway's usage ledger (a refused request is billed there too). Before the
 first paid call a new ``worker-runs/prepare-<n>.given`` holds the ceiling, created exclusively; when prepare
 ends, however it ends, ``prepare-<n>.json`` holds ONE line, ``{"total_cost_usd": x}`` (a killed prepare is
@@ -125,6 +127,7 @@ from workrunner_adapters.prepare_reads import (
     reserve,
     settle,
 )
+from workrunner_adapters import still_ours
 from workrunner_adapters.prepare_ondemand import parse_pages, read_pages
 
 # ---- prepare ---------------------------------------------------------------------------------------------
@@ -170,7 +173,8 @@ def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], ca
         if not held:
             return _outcome("continue", "prepare.0.0")
         ceiling, held = prepare_ceiling(row_home, cap_usd), []
-        purse = Purse(ceiling)
+        gate = still_ours.Gate(seat, str(row.get("id") or row_home.name), still_ours.ops_home(row_home))
+        purse = Purse(ceiling, gate)  # every paid call asks first whether the row is still ours (still_ours.py)
         purse.on_paid = lambda: held.append(reserve(row_home, "prepare", ceiling))
         side, cache = matter_side(row_home), row_home.parent / CACHE / _matter_key(matter)
         reader = Reader(side / WORK, matter, client, purse, row_home.parent / PAGE_STORE, render, cache / "batch")
@@ -179,6 +183,10 @@ def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], ca
             ended = _prepare(reader, Path(matter_dir), out, side / RECORDS, seat, row, tools or CR.Poppler(), deadline, cap_usd)  # fmt: skip
         except CR.NoSpace:
             ended = _outcome("failed", "needs_smd:no_space", code="no_space")
+        except still_ours.RowClosed as gone:  # delivered another way or back with SMD: nothing more paid
+            ended = _outcome("failed", gone.code, code=gone.code)
+        except still_ours.RowHeld:  # a person holds it: nothing on the firm's key; offered again, it carries on
+            ended = _outcome("continue", "prepare.held")
         except Unreachable as gone:  # an outage is never an answer: no READY, and the next call prepares it
             ended = _outcome("continue", f"prepare.unreachable.{gone.what}")
         finally:  # whatever was paid is on the row, whatever follows the call
@@ -341,8 +349,8 @@ def again(row_home: Path, seat_app: str, repo: Path) -> str:
         got = asked(seat, "handover_row", {"owed_id": row_home.name}, "handover_row")
     except Unreachable:  # the row is prepared on the next call
         return "continue:prepare.unreachable.handover_row"
-    if not got.get("ok"):
-        return f"failed:handover_row_{got.get('error') or 'unread'}"
+    if not got.get("ok"):  # a closed row in the spelling every closed code reaches ops-monitor in
+        return f"failed:{still_ours.refused(str(got.get('error') or ''))}"
     try:
         cap = float((row_home / "cap_usd").read_text().strip())
     except (OSError, ValueError):

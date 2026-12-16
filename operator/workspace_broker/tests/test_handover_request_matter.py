@@ -169,3 +169,26 @@ def test_a_matter_id_of_no_known_shape_is_never_kept(db) -> None:
     _ask(db, "<req-L1@firm.example>", found={"matter_id": "../../etc"})
     (row,) = _rows(db)
     assert json.loads(row["envelope_json"])["matter"]["id"] == MATTER  # the turn's own id stands
+
+
+def test_one_email_asking_for_two_documents_lives_in_one_row(db) -> None:
+    """FALSIFIER: check for the same email only among rows of the submit's own class and the second email's letter
+    (another class) opens row B beside row A, which already holds that email: both agents read it, and the work is
+    drafted twice (2026-12-15)."""
+    _ask(db, "<req-K1@firm.example>")  # row A: a memo
+    assert _ask(db, "<req-K2@firm.example>")["handed_to_workspace"] is True  # K2's memo joins row A
+    assert _ask(db, "<req-K2@firm.example>", klass="mediation_brief")["handed_to_workspace"] is True
+    (row,) = _rows(db)
+    assert [a["request_ref"] for a in json.loads(row["envelope_json"])[job_intake.ALSO]] == ["<req-K2@firm.example>"]
+
+
+def test_an_emails_second_submit_on_its_own_row_opens_no_other(db, monkeypatch) -> None:
+    """The variation: the email opened its own row (its first submit), the row is since claimed, and its second
+    submit is of another class, in another lane's words, with no mailbox to compare threads."""
+    _ask(db, "<req-L1@firm.example>")
+    handover_return.read_row(db, _owed(db, "<req-L1@firm.example>"))
+    monkeypatch.setattr(job_intake, "_threads", lambda _b: None)
+    assert _ask(db, "<req-L1@firm.example>", klass="mediation_brief", matter=OTHER)["handed_to_workspace"] is True
+    assert len(_rows(db)) == 1
+    _ask(db, "<req-L2@firm.example>", klass="mediation_brief")  # another email still opens its own
+    assert len(_rows(db)) == 2

@@ -173,13 +173,15 @@ send_back() {  # send_back <row> <task> <what>: the worker started again on the 
   printf '\nSent back:\n%s\n' "$3" >> "$2"
   start_worker "$1" "$2"
 }
-held_by_person() {  # held_by_person <row>: an ops-handoff task names it, or a seat folder a person made: the agent's
-  local f
-  for f in "$HOME"/inbox/task-*.md; do
-    case "$(basename "$f")" in task-monitor-*) continue ;; esac
-    [ -e "$f" ] && grep -q "$1" "$f" && return 0
-  done
-  [ -d "$HOME/work/$SLUG/seat/$1" ]
+held_by_person() {  # held_by_person <row>: an ops-handoff task names it, or a seat folder a person made: the agent's.
+  # One home, the paid gate's own (workrunner_adapters/still_ours.py held_by_person). Only its "not held" (exit 3, a
+  # code Python never exits with by itself) is read as not held: held (0), cannot check (2), a crash or a missing
+  # module (1) and anything else are all a hold.
+  local rc=0
+  (cd "$REPO/operator" && OPS_WORKSPACE_SLUG="$SLUG" PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" \
+    "$PY" -m workrunner_adapters.still_ours held "$1" --home "$HOME") 2>> "$HOME/logs/monitor.log" < /dev/null || rc=$?
+  if [ "$rc" -eq 3 ]; then return 1; fi
+  return 0
 }
 reprepare() {  # reprepare <row> <task>: the matter is not prepared: prepare it again (twice at most), then go on
   rm -f "$ST/staged-$1" "$ST/stagecode-$1"
@@ -213,11 +215,14 @@ prep_live() {  # prep_live <row>: its prepare is running (the pid file names the
   read -r pid at < "$ST/prepare-$1.pid" 2>/dev/null || return 1
   [ -n "$pid" ] && [ -n "$at" ] && [ "$(started_at "$pid")" = "$at" ]
 }
-prep_start() {  # prep_start <row>: prepare the row's matter again, detached under ops-job (twice at most)
+prep_start() {  # prep_start <row> [uncounted]: prepare the row's matter again, detached under ops-job (twice at
+  # most; an uncounted start, after a prepare that paid nothing while it waited, is not one of the two)
   local again pid
-  again=$(( $(cat "$ST/reprepared-$1" 2>/dev/null || echo 0) + 1 ))
-  echo "$again" > "$ST/reprepared-$1"
-  [ "$again" -le 2 ] || return 1
+  if [ "${2:-}" != uncounted ]; then
+    again=$(( $(cat "$ST/reprepared-$1" 2>/dev/null || echo 0) + 1 ))
+    echo "$again" > "$ST/reprepared-$1"
+    [ "$again" -le 2 ] || return 1
+  fi
   [ -e "$ST/prepare-since-$1" ] || date +%s > "$ST/prepare-since-$1"
   rm -f "$ST/prepare-$1.out"
   (
@@ -237,8 +242,21 @@ preparing() {  # preparing <row> <task>: 0 while a re-prepare holds the row (han
   if prep_live "$1"; then DONE="$DONE$1 "; return 0; fi
   res=$(tail -n 1 "$ST/prepare-$1.out" 2>/dev/null)
   case "$res" in
+    # Delivered another way, or back with SMD, while it was prepared (workrunner_adapters/still_ours.py): closed.
+    *failed:already_delivered*|*failed:handover_not_ours*)  # still_ours.refused: the one spelling
+      close "$1" "$2" "closed:${res##*failed:}" ;;
     *failed*) person "$1" "$2" setup_fault ;;
+    # Nothing paid while a person holds the row or the seat could not be read: never one of the two re-prepares,
+    # and the hour a prepare has to move starts again after it. A held row waits, with no page, for its hold to
+    # lift; an unread seat is prepared again every tick and pages SMD once past an hour (reach_wait), never ended.
+    *continue:prepare.held*)
+      rm -f "$ST/prepare-since-$1"
+      if held_by_person "$1"; then DONE="$DONE$1 "; else prep_start "$1" uncounted; DONE="$DONE$1 "; fi ;;
+    *continue:prepare.unreachable.*)
+      rm -f "$ST/prepare-since-$1"
+      prep_start "$1" uncounted; reach_wait "$1" ;;
     *continue*)
+      reached "$1"
       if [ $(( $(date +%s) - $(cat "$ST/prepare-since-$1" 2>/dev/null || date +%s) )) -gt 3600 ]; then
         person "$1" "$2" setup_fault
       elif prep_start "$1"; then DONE="$DONE$1 "
@@ -253,6 +271,11 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
   id=$(basename "$task" .md | grep -oE "$ID\$") || return
   [ ! -e "$HOME/outbox/$(basename "$task")" ] || return
   [[ "$DONE" == *" $id "* ]] && return  # code already handled it this tick
+  # A person took the row over (still_ours.held_by_person: their ops-handoff task names it, or they made its seat
+  # folder; a check that cannot run is a hold): code sends nothing back, starts no worker, files and replies
+  # nothing, pages no one, and leaves it from the agent's work this tick. It carries on once the hold lifts. Their
+  # own finish runs from their task (seat_job --finish-from), never through here.
+  if held_by_person "$id"; then DONE="$DONE$id "; return; fi
   live "$id" && return
   if [ -e "$ST/preparing-$id" ]; then preparing "$id" "$task" && return; fi
   first "$id" "$task" && return
@@ -297,7 +320,9 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
     staged_for_check | finish_begun) ;;
     *) rm -f "$ST/judged-$id"; return ;;  # nothing staged to finish: back to the agent
   esac
-  code=$(py workrunner_adapters.seat_job "$id" --finish-from "$HOME/workrunner/$id/staged")
+  # --unless-held: the finish asks the hold again right before it files and right before it replies, as a person
+  # can take the row while it is set up (a person's own finish runs from their task, without it).
+  code=$(py workrunner_adapters.seat_job "$id" --finish-from "$HOME/workrunner/$id/staged" --unless-held)
   case "$code" in
     "WORKRUNNER_END $id "?*) code=${code#"WORKRUNNER_END $id "} ;;
     *) person "$id" "$task" setup_fault; return ;;  # no code, or a traceback: our fault, never handed back
@@ -310,6 +335,7 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
   reached "$id"
   case "$code" in
     finish_stage_running) DONE="$DONE$id " ;;  # a stage holds the row's lock: next tick, uncounted, still judged
+    finish_held_by_person) DONE="$DONE$id " ;;  # a person took the row mid-finish: waits, unpaged, still judged
     delivered | already_delivered | delivered:*) close "$id" "$task" "filed" ;;
     finish_refused:* | deliver_unproven_on_matter)  # the seat itself ended the row could-not, and paged SMD
       case "$code" in *:not_paged) page "monitor $id ended_by_seat_not_paged" ;; esac

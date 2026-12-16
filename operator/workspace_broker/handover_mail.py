@@ -9,8 +9,10 @@ each sweep and at the workspace's read; a lookup that fails leaves the row as it
 Ids only on the row (Law 15).
 
 THE TEXT GOES TO THE WORKSPACE ONLY. ``handover_mail`` (root only, root's ``jobs.handover_seat``) answers
-the request email and the thread as the workspace lays them out: each message this mailbox RECEIVED in that
-conversation up to the moment the workspace claimed the row (``claimed_at``), oldest first, as plain text.
+the request email and the thread as the workspace lays them out: each message this mailbox received in that
+conversation, and each it sent there (a reply already given, by the Operator or by a person through it), up to
+the moment the workspace claimed the row (``claimed_at``), oldest first, as plain text: the job runner's agent
+judges from the whole thread what is left to do.
 A later email after the claim is not part of this row: it goes through the seat's routing, and its own row
 waits behind this one (``candidates.py``). Nothing here writes the text anywhere: no audit row, no log.
 """
@@ -26,7 +28,7 @@ from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps
 
 #: What a thread's messages are read with: who, when, what they said.
-SELECT = "id,subject,body,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId"
+SELECT = "id,subject,body,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,internetMessageId"
 MAX_PAGES = 5
 #: The most of one message's text the workspace is given (a reply chain quoted whole is cut, never the start).
 TEXT_MAX = 20000
@@ -92,9 +94,9 @@ def _sender(m: dict[str, Any]) -> str:
 
 
 def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, str]]:
-    """Every message this mailbox received in the conversation up to ``until`` (an ISO time; "" for no
-    limit), oldest first: ``{graph_message_id, sender, received_at, subject, text}``. Raises when it cannot
-    look: a thread half-read is never handed over as the whole one."""
+    """Every message this mailbox received in its Inbox or sent in the conversation up to ``until`` (an ISO
+    time; "" for no limit), oldest first: ``{graph_message_id, internet_message_id, sender, received_at,
+    subject, text}``. Raises when it cannot look: a thread half-read is never handed over as the whole one."""
     from .msgraph_lookup import _quoted, _read, inbox_id
 
     inbox = inbox_id(ops)
@@ -110,14 +112,16 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, 
         for m in page.get("value") or []:
             if not isinstance(m, dict) or str(m.get("conversationId") or "") != conversation_id:
                 continue
-            if m.get("isDraft") is True or str(m.get("parentFolderId") or "") != inbox:
+            if m.get("isDraft") is True:
                 continue
             sender, at = _sender(m), str(m.get("receivedDateTime") or "")
-            if not sender or sender == me or (until and at > until):
+            received = str(m.get("parentFolderId") or "") == inbox and sender != me
+            if not sender or not (received or sender == me) or (until and at > until):
                 continue
             out.append(
                 {
                     "graph_message_id": str(m.get("id") or ""),
+                    "internet_message_id": str(m.get("internetMessageId") or ""),
                     "sender": sender,
                     "received_at": at,
                     "subject": str(m.get("subject") or ""),

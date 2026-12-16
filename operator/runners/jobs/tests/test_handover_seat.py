@@ -114,6 +114,15 @@ def test_a_row_already_delivered_skips_the_read_and_asks_only_for_its_reply(tmp_
     assert out["already"] is True and out["reply"] == "sent"
 
 
+def test_asking_whether_a_reply_went_out_after_the_claim_is_one_verb_and_reclaim_is_named() -> None:
+    request, calls = _broker({})
+    handover_seat.run(["answered", OWED], request)
+    handover_seat.run(["answered", OWED, "reclaim"], request)
+    assert handover_seat.run(["answered", OWED, "now"], request) == {"ok": False, "error": "usage"}
+    assert calls == [{"action": "handover_answered", "owed_id": OWED, "reclaim": False},
+                     {"action": "handover_answered", "owed_id": OWED, "reclaim": True}]  # fmt: skip
+
+
 def test_staging_a_row_is_one_verb(tmp_path) -> None:
     request, calls = _broker({})
     handover_seat.run(["stage", OWED], request)

@@ -88,7 +88,8 @@ back with that paragraph. Then the rest of the notes, then:
 - Why it came over, and that the request is met, and only that: the request itself, read from
   `~/workrunner/<row>/inputs/request/`; every change asked for was made, and nothing else; a new document starts
   from the firm's own Document Library example, which the worker named; and whether what is missing is our gap
-  (send it back) or a real question only the attorney can answer.
+  (send it back) or a real question only the attorney can answer. The worker read the whole thread and the
+  matter, made every document the request asks for, and made nothing already open or delivered on the matter.
 - The starting point is the version live on the matter now. The attorney may have saved an edit after our
   filing, or deleted our file and saved a renamed copy in another folder: the worker looked across every Word
   file on the matter (`prepared/word/`) and built on their copy, keeping their changes. Check it named which
@@ -112,6 +113,9 @@ Any other stagecode is a result code could not stage: send the worker back with 
 finish code handed back to you: when it names the work (a file changed since the worker read it, the record
 and the held files differ, a document not on the matter), send the worker back with the code; otherwise mark
 it judged again and code runs the finish once more. Code stops after three such tries (`finish_repeat`).
+`finish_answered_since` means a reply went out in the request's thread after the worker started, one it could not
+have read (a person answering by hand): nothing was filed or sent, and `inputs/request/` now holds the thread with
+that reply. Send the worker back to read the thread again and make only what is still asked for.
 
 ## Only these endings go to a person
 

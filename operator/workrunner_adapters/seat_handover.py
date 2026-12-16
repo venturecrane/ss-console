@@ -5,6 +5,9 @@ verb of workspace_broker/handover_return.py, with the broker's socket named from
 
 - ``handover_row``: the open hand-over row, its envelope and the documents its thread delivered (its claim);
 - ``handover_mail``: the request email and its thread, read by id from the Operator's mailbox up to the claim;
+- ``handover_answered``: whether a reply went out in the row's thread after the claim (``reclaim``: the claim moved
+  to now instead), asked by the finish before anything is filed or sent. Never asked again on its own: an
+  answer lost on a dropped connection is a refusal, and nothing is filed;
 - ``handover_deliver``: the delivery recorded and the row closed, then the Operator's one reply sent in code
   by the broker (``job_note_send``);
 - ``handover_end``: the row ended could-not with one code, back to SMD, paged;
@@ -50,6 +53,12 @@ class HandoverOps:
         if not _ID.match(owed_id):
             return {"ok": False, "error": "bad_id"}
         return self._handover("mail", owed_id)
+
+    def op_handover_answered(self, owed_id: str, reclaim: bool = False) -> dict[str, Any]:
+        """Whether a reply went out in the row's thread after its claim; with ``reclaim``, the claim moved to now."""
+        if not _ID.match(owed_id):
+            return {"ok": False, "error": "bad_id"}
+        return self._handover("answered", owed_id, *(["reclaim"] if reclaim else []))
 
     def op_handover_stage(self, owed_id: str) -> dict[str, Any]:
         """The row marked staged for SMD's check on the seat (its longer deadline): nothing filed or sent."""

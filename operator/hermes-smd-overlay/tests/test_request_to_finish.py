@@ -28,7 +28,16 @@ from workrunner_adapters import (  # noqa: E402
     handover_job,
     result_check,
 )
-from workspace_broker import handover, handover_return, job_intake  # noqa: E402
+from workspace_broker import (  # noqa: E402
+    answered_since,
+    audit_ledger,
+    handover,
+    handover_return,
+    job_intake,
+)
+
+#: The Operator's mailbox, as the finish's read sees it: nothing sent in the thread after the claim.
+MAILBOX = object()
 
 MATTER_ID = "0b0b0b0b-1111-4222-8333-444444444444"
 LIVE_ID = "file-live-0001"
@@ -46,6 +55,9 @@ class Seat:
     the matter is a dict of file id -> bytes; every filing and every reply is counted."""
 
     def __init__(self, db: str) -> None:
+        audit_ledger.LedgerWriter(
+            db
+        ).ensure_schema()  # the broker's ledger, as it stands on every seat
         self.db, self.files = db, {LIVE_ID: LIVE}
         self.filed: list[str] = []
         self.replies = 0
@@ -61,6 +73,12 @@ class Seat:
             return {"ok": True, "row": handover_return.read_row(self.db, args["owed_id"])}
         if op == "handover_stage":
             return handover_return.stage(self.db, args["owed_id"])
+        if (
+            op == "handover_answered"
+        ):  # the finish's read for a reply after the claim, before it files
+            return handover_return.answered(
+                self.db, args["owed_id"], args.get("reclaim") is True, ops=MAILBOX
+            )
         if op == "handover_deliver":
             r = args["record"]
             got = handover_return.deliver(
@@ -121,6 +139,8 @@ def seat(tmp_path, monkeypatch):
     )
     monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(proofs))
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
+    # The Operator's mailbox sent nothing in the thread after the claim (answered_since.in_mailbox).
+    monkeypatch.setattr(answered_since, "in_mailbox", lambda _conn, _row, ops: ops is not MAILBOX)
     return Seat(str(tmp_path / "audit.db"))
 
 
