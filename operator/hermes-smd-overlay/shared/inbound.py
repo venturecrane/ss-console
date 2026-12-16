@@ -518,29 +518,47 @@ def with_sender_status(
 # ---------------------------------------------------------------------------
 
 
+def delivery_of_turn() -> str:
+    """The webhook delivery whose turn this is, or "" (a cron, a chat channel, no gateway).
+
+    Hermes gives every delivery a chat id of its own, made from the route and the
+    signed delivery id (``gateway/platforms/webhook.py`` ``session_chat_id``): the
+    router sees it on the dispatched event, and the turn's own context carries it,
+    in the process that dispatched it or a later one. Nothing in the email can
+    choose it. A mark kept for "the next turn" went to whichever turn started first
+    (2026-12-16: a colleague was marked untrusted and a stranger was not)."""
+    try:
+        from gateway.session_context import (  # type: ignore[import-not-found]
+            bound_session_env,
+        )
+
+        chat_id = str(bound_session_env("HERMES_SESSION_CHAT_ID") or "")
+    except Exception:  # noqa: BLE001 - outside a gateway no delivery started this turn
+        return ""
+    return chat_id if chat_id.startswith("webhook:") else ""
+
+
 @dataclass(frozen=True)
 class InboundItem:
     """A pending untrusted inbound item awaiting quarantine at pre_llm_call.
 
     ``content`` is the untrusted text; ``envelope`` carries its provenance.
-    Items are keyed by session so the chokepoint fences only the content
-    belonging to the turn it is firing for. ``enqueued_at`` (monotonic) lets
-    the unkeyed-bucket drain expire stale items instead of fencing an old
-    inbound into an unrelated turn (ss #1943).
+    Items are keyed by the delivery they came in on (:func:`delivery_of_turn`),
+    so the chokepoint fences only the content belonging to the turn it is firing
+    for, however long that turn waited.
     """
 
     session_id: str
     content: str
     envelope: InboundEnvelope
-    enqueued_at: float = field(default_factory=time.monotonic)
 
 
 @dataclass
 class PendingInbound:
-    """Per-process register of pending inbound items, keyed by session.
+    """Per-process register of pending inbound items, keyed by delivery.
 
     The webhook router enqueues an item when it dispatches untrusted content;
-    the inbound plugin drains the session's items at ``pre_llm_call`` and emits
+    the inbound plugin drains that turn's items at ``pre_llm_call`` and emits
     the nonce-fenced quarantine context. Best-effort + bounded: a per-session
     cap prevents unbounded growth if a chokepoint never drains (e.g. a session
     that dispatches but never reaches an LLM call).
@@ -555,28 +573,6 @@ class PendingInbound:
             q = deque(maxlen=self.max_per_session)
             self._by_session[item.session_id] = q
         q.append(item)
-
-    def drain_unkeyed_fresh(
-        self, max_age_seconds: float = 180.0, now: float | None = None
-    ) -> list[InboundItem]:
-        """Drain the SESSION-LESS bucket, keeping only fresh items (ss #1943).
-
-        The live email path dispatches with no session id (the router enqueues
-        under ``""``), so the chokepoint's session-keyed drain never finds the
-        item — the fence and the taint mark silently miss the turn. This drain
-        is the rendezvous: the NEXT pre_llm_call (the turn the dispatch
-        produced, single tenant + serialized) claims the unkeyed bucket and
-        fences + taints under its own session id. Stale items are DROPPED, not
-        fenced — injecting an old inbound's body into an unrelated later turn
-        would leak content across turns; the enforcement lost with a drop is
-        defense-in-depth only, and mis-rendezvous within the window merely
-        over-taints (fail-safe direction).
-        """
-        q = self._by_session.pop("", None)
-        if not q:
-            return []
-        ts = time.monotonic() if now is None else now
-        return [item for item in q if (ts - item.enqueued_at) <= max_age_seconds]
 
     def drain(self, session_id: str) -> list[InboundItem]:
         """Return and clear all pending items for ``session_id``."""
@@ -1036,6 +1032,7 @@ __all__ = [
     "PendingInbound",
     "SessionTaint",
     "content_digest",
+    "delivery_of_turn",
     "make_envelope",
     "new_item_id",
     "prompt_message_id",
