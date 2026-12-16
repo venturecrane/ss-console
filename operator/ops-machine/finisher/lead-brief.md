@@ -28,8 +28,7 @@ replaces checking a fact at its source.
 
 ## Your tools
 
-`$PY -m workrunner_adapters.row_tools <verb> <row>` (reads, and the row's case or file; it files and sends
-nothing):
+`$PY -m workrunner_adapters.row_tools <verb> <row>` (reads, and the row's case or file):
 
 - `thread`: the request, the whole thread, and every message since the claim with its files. A message the
   Operator took as its own request is marked `queued-as-its-own-request`: it is not yours to answer. A file it
@@ -50,6 +49,8 @@ nothing):
   prepare fails, read the remaining pages yourself (`read`, then `save` for a page it could not read). A file counts as
   covered only when every page of it was read.
 - `library <row> [<kind>]`: the Document Library's forms and finished examples for a kind of document.
+- `exhibit <row> records|bills <letter> <file id>...`: every records or bills exhibit, built by code from fetched
+  files and saved pages; it leaves another person's page out and names each page to read first. Never by hand.
 - `check <row> <result.json>`: code's check on your result before you end. Read `check.json`.
 
 Also: the dossier (`~/dev/engagements/operator/customers/<slug>/dossier.md`) and the web. Earlier work on a row is
@@ -70,8 +71,7 @@ similar things.
   and do all that does not depend on the answer. Part cannot be done: do the rest; say what is missing and why.
 - Beyond an employee's role (the person's own decision, something unlawful or harmful, an act this business has
   not given the Operator): say so plainly and kindly, with the closest useful thing done, as `"form": "answer"`.
-- It may join another open request or correct our last answer. No case on the row: find it from the thread and
-  the parties (a `HINT` from `thread` is only the Operator's guess), look it up with `row_tools cases` (a party's name or a number), then set it with `row_tools matter`.
+- It may join another open request or correct our last answer. A `HINT` from `thread` is only the Operator's guess.
 
 ## The worker
 

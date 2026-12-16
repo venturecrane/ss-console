@@ -29,6 +29,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
 * ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
   its thread and its work are, and how it ended (the monitor's line in ``~/outbox``). Needs ``thread`` first, which
   records the sender.
+* ``exhibit <row> records|bills <letter> <file id>[:without=<pages>]...``: a records or bills exhibit built from the
+  fetched files and saved pages by the drafting lane's exhibit code (exhibit_tool.py), in ``exhibits/<letter>/``.
 * ``check <row> <result.json>``: code's check (result_check.run) on a result before it is ended, ``check.json``.
 
 Each verb works only on a row this workspace holds a task for (``~/inbox/[task-]monitor-*-<row>.md``), that no
@@ -65,6 +67,7 @@ VERBS = (
     "library",
     "related",
     "check",
+    "exhibit",
     "prepare-run",
 )
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
@@ -220,6 +223,9 @@ def listing(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         return f"listing_{got.get('error') or 'unread'}"
     write_whole(home / CASE_FILES / "listing.json", json.dumps(got.get("files") or [], indent=1))
     print(home / CASE_FILES / "listing.json")
+    from workrunner_adapters.exhibit_tool import clients
+
+    print(f"CLIENTS {clients(seat, home, row)}")  # whose pages a filed PDF holds is checked against them
     return str(len(got.get("files") or []))
 
 
@@ -501,6 +507,10 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
     if verb == "prepare":
         flags = {"seat_app": "--seat-app", "repo": "--repo", "home_root": "--home"}
         return prepare(home, rid, [f"{flags[k]}={v}" for k, v in where.items() if k in flags])
+    if verb == "exhibit":
+        from workrunner_adapters.exhibit_tool import exhibit
+
+        return exhibit(seat, home, row, rest)
     if verb == "prepare-run":
         return prepare_run(seat, home, row, str(where.get("seat_app") or ""), Path(str(where.get("repo") or ".")))
     return check(home, row, Path(rest[0])) if rest else "usage"

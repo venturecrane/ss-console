@@ -38,6 +38,8 @@ Each check is an existing one, never a copy:
 * demand: the bills checked like claims, none twice; code's total in the letter and every amount the letter states
   one of theirs or a quoted one (``amount_findings``); the claim number, insurer and date of loss equal
   prepared/record.json's.
+* every PDF: no page of another person, each page whose person is unclear settled by the lead, and a bills exhibit
+  holding every bill of the matter listing or naming it left out (exhibit_check.py, whose.py's verdicts).
 What the lead read, and how, is the lead's; a document needs no library example to be checked.
 
     python -m workrunner_adapters.result_check replay <dir> [--lane L] [--class C]
@@ -66,7 +68,7 @@ from packs.law_ca import wordxml
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import code_checks
-from workrunner_adapters import result_sweep as rs
+from workrunner_adapters import exhibit_check, result_sweep as rs
 from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
 from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
@@ -211,18 +213,8 @@ class File:
 
 
 def _folder_module() -> Any:
-    """jobs/drafting/folder.py, the one home of a delivery's folder and each class's title, read from this checkout
-    by its path: it imports nothing, and the jobs runner is never put on the path here (an overlay test that puts
-    it there hides Hermes' own ``tools``)."""
-    import importlib.util
-
-    path = Path(__file__).resolve().parents[1] / "runners" / "jobs" / "jobs" / "drafting" / "folder.py"
-    spec = importlib.util.spec_from_file_location("_drafting_folder", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(str(path))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    """jobs/drafting/folder.py, the one home of a delivery's folder and each class's title (it imports nothing)."""
+    return exhibit_check.jobs_module("drafting/folder.py")
 
 
 def examples_dir(home: Path, row: dict[str, Any]) -> Path:
@@ -477,6 +469,9 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         files, findings = [], [*findings, {"code": "result_file_unreadable"}]
     saved = Saved(home, prep)
     found, good, notes = _cited(result, saved)
+    # Every PDF filed: no other person's page, each unclear page settled, a bills exhibit holding every bill.
+    more, noted = exhibit_check.check(home, files, result, saved)
+    findings, notes = findings + more, notes + noted
     findings += found + message_findings(str(result.get(MESSAGE) or ""), [f.name for f in files])
     more, files = _file_checks(files, row, pack, home)
     findings += more

@@ -1,0 +1,140 @@
+"""``row_tools exhibit`` through the drafting lane's own exhibit code, and the built PDF through result_check: real PDFs
+(pymupdf, the jobs venv's), a stand-in seat. Run in the jobs venv by operator-substrate.yml; elsewhere it skips.
+Every name, date and id is invented.
+
+FALSIFIER (the branch before this change): there was no verb, the lead built exhibits by hand, and the check filed a
+hand-built PDF holding another patient's pages."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+pytest.importorskip("jobs.drafting.exhibits", reason="the jobs runner is the jobs venv's")
+
+from workrunner_adapters import exhibit_check as xc, result_check, row_tools  # noqa: E402 - after the skips
+
+ROW = "01HEXHIBITEXHIBITEXHIBIT00"
+MATTER = "matter-invented-91"
+CLIENT = {"name": "Avery Testerman", "birth_date": "1981-03-14", "other_names": []}
+
+
+def note(name: str, dob: str, n: int) -> str:
+    return (
+        f"VALLEY ORTHOPAEDICS CLINIC - OFFICE VISIT\nPatient: {name}   DOB: {dob}\nDate of service: 0{n}/1{n}/2025\n"
+        "Chief complaint: neck pain and low back pain after a motor vehicle collision.\n"
+        f"Plan: physical therapy twice a week, follow up in {n + 2} weeks. Visit note {n}.\n"
+    )
+
+
+def bill(name: str, dob: str, n: int) -> str:
+    return f"VALLEY CLINIC ITEMIZED STATEMENT\nPatient: {name}   DOB: {dob}\nOffice visit {n}: $2{n}0.00\n"
+
+
+MINE = [note("Avery Testerman", "03/14/1981", n) for n in (1, 2, 3)]
+THEIRS = [note("Jordan Placeholder", "07/22/1964", n) for n in (4, 5)]
+
+
+class Seat:
+    def __init__(self, people: list[dict[str, Any]] | None = None) -> None:
+        self.people = [CLIENT] if people is None else people
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "handover_row":
+            return {"ok": True, "row": {"id": ROW, "matter_id": MATTER, "claimed_at": "2026-12-16T10:00:00Z"}}
+        if op == "client_names":
+            return {"ok": True, "clients": self.people}
+        return {"ok": False, "error": "unknown_op"}
+
+
+def _write_pdf(path: Path, pages: list[str]) -> bytes:
+    doc = pymupdf.open()
+    for text in pages:
+        doc.new_page().insert_text((50, 72), text, fontsize=10)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(path))
+    doc.close()
+    return path.read_bytes()
+
+
+@pytest.fixture
+def home(tmp_path: Path) -> Path:
+    (tmp_path / "inbox").mkdir()
+    (tmp_path / "inbox" / f"task-monitor-20261216T000000-{ROW}.md").write_text("A firm request.\n")
+    h = tmp_path / "workrunner" / ROW
+    files = h / row_tools.CASE_FILES / "files"
+    _write_pdf(files / "f-r1 Valley Clinic Records.pdf", MINE)
+    _write_pdf(files / "f-r2 Desert Hospital Records.pdf", THEIRS)  # another person's chart, in the client's folder
+    _write_pdf(files / "f-b1 Valley Clinic Bill.pdf", [bill("Avery Testerman", "03/14/1981", 1)])
+    _write_pdf(files / "f-b2 Harbor Imaging Bill.pdf", [bill("Avery Testerman", "03/14/1981", 2)])
+    listing = [{"id": "f-r1", "name": "Valley Clinic Records.pdf", "ext": ".pdf"},
+               {"id": "f-r2", "name": "Desert Hospital Records.pdf", "ext": ".pdf"},
+               {"id": "f-b1", "name": "Valley Clinic Bill.pdf", "ext": ".pdf"},
+               {"id": "f-b2", "name": "Harbor Imaging Bill.pdf", "ext": ".pdf"}]  # fmt: skip
+    (h / row_tools.CASE_FILES / "listing.json").write_text(json.dumps(listing))
+    return h
+
+
+def _check(home: Path, pdf: Path, name: str, **entry: Any) -> dict[str, Any]:
+    result = {"form": "new_document", "files": [{"path": str(pdf), "name": name, **entry}]}
+    result_check.run(home, {"id": ROW, "matter_id": MATTER, "envelope": {"lane": "drafting"}}, result)
+    return json.loads((home / result_check.CHECK_JSON).read_text())
+
+
+def test_the_tool_leaves_another_persons_chart_out_and_its_exhibit_passes_the_check(home, capsys) -> None:
+    end = row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-r1", "f-r2"])
+    assert end == "4 pages", capsys.readouterr().out  # the cover and the client's three pages
+    out = capsys.readouterr().out
+    assert "LEFT OUT f-r2 pages 1-2 other" in out
+    record = json.loads((home / xc.EXHIBITS / "A" / xc.MANIFEST).read_text())
+    assert [d["id"] for d in record["documents"]] == ["f-r1"] and record["left_out_documents"][0]["id"] == "f-r2"
+    assert json.loads((home / row_tools.CASE_FILES / xc.CLIENTS).read_text()) == [CLIENT]
+    assert _check(home, Path(record["path"]), "Exhibit A.pdf")["ok"] is True
+
+
+def test_a_hand_built_exhibit_with_the_other_persons_pages_is_refused(home, tmp_path) -> None:
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-r1"]) == "4 pages"  # lays out the clients
+    pdf = tmp_path / "hand" / "Exhibit A.pdf"
+    _write_pdf(pdf, ["EXHIBIT A", *MINE, *THEIRS])
+    got = _check(home, pdf, "Exhibit A.pdf")
+    assert got["ok"] is False
+    assert sorted(f["page"] for f in got["findings"] if f["code"] == "other_persons_page") == [5, 6]
+
+
+def test_a_page_the_lead_leaves_out_is_left_out_and_named(home, capsys) -> None:
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-r1:without=2"]) == "3 pages"
+    assert "LEFT OUT f-r1 pages 2 by_lead" in capsys.readouterr().out
+
+
+def test_a_bills_exhibit_names_the_bill_it_lacks_and_the_check_refuses_it_until_named(home, capsys) -> None:
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["bills", "B", "f-b1"]) == "2 pages"
+    assert "BILL NOT IN EXHIBIT f-b2" in capsys.readouterr().out
+    record = json.loads((home / xc.EXHIBITS / "B" / xc.MANIFEST).read_text())
+    got = _check(home, Path(record["path"]), "Exhibit B - Medical Bills.pdf")
+    assert [(f["code"], f.get("bill")) for f in got["findings"]] == [("bill_not_in_exhibit", "f-b2")]
+    left = [{"file_id": "f-b2", "reason": "produced in the firm's earlier response"}]
+    assert _check(home, Path(record["path"]), "Exhibit B - Medical Bills.pdf", left_out=left)["ok"] is True
+
+
+def test_a_scan_with_no_saved_reading_is_named_to_read_first(home, capsys) -> None:
+    scan = home / row_tools.CASE_FILES / "files" / "f-s1 Scan.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.draw_rect(pymupdf.Rect(60, 60, 400, 300), color=(0, 0, 0), fill=(0.2, 0.2, 0.2))  # ink, no text
+    doc.save(str(scan))
+    doc.close()
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-s1"]) == "needs_read 1"
+    assert "READ FIRST f-s1 pages 1" in capsys.readouterr().out
+    (home / "pages" / "f-s1").mkdir(parents=True)
+    (home / "pages" / "f-s1" / "1.txt").write_text(f"=== Scan.pdf | page 1 | read by the lead ===\n{MINE[0]}")
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-s1"]) == "2 pages"
+
+
+def test_no_clients_on_the_seat_builds_nothing(home) -> None:
+    assert row_tools.run("exhibit", Seat(people=[]), home, ROW, ["records", "A", "f-r1"]) == "clients_none"
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-zz"]) == "fetch_first"
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["minutes", "A", "f-r1"]) == "usage"
