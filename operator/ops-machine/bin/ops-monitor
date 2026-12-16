@@ -201,6 +201,10 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait, or resume:
   esac
   echo "$got"
 }
+after_delivered() {  # after_delivered <lead dir> <row>: a reply went out (a new answer or a correction). The one
+  # place the lead is resumed once to update the notes from this job (plan step 2b); nothing is done here yet.
+  :
+}
 tend() {  # tend <conversation>
   local key=$1 d="$ST/lead-$1" r n o p got rows open
   # shellcheck disable=SC2207 # row ids: no spaces, no globs
@@ -241,7 +245,8 @@ tend() {  # tend <conversation>
     got=$(act "$d" "$p")
     case "$got" in
       wait) return 0 ;;
-      done:*) rm -f "$d/pending"; close "${p#* }" "${got#done:}" ;;
+      done:*) rm -f "$d/pending"; close "${p#* }" "${got#done:}"
+        [ "$got" != done:filed ] || after_delivered "$d" "${p#* }" ;;
       resume:*) launch "$d" "${got#resume:}"; return 0 ;;
     esac
   fi
