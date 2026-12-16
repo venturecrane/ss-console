@@ -419,7 +419,9 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   and whenever the Machine itself is stopping (`gateway-stopping`, written by
   `operator/runners/supervisor/entrypoint-supervisor.sh`), the mail poller forwards nothing; the
   mail stays in the mailbox and goes through after the boot. An email already being handed over
-  when the flag goes up counts as busy for up to a minute, so a release never starts over one. A
+  when the flag goes up counts as busy for up to a minute, so a release never starts over one.
+  Mail a broken gateway keeps refusing does not count, so it never holds the release or rollback
+  that repairs it. A
   marker without the flag, or an expired one, holds no mail
   (`operator/hermes-smd-overlay/shared/release_hold.py`). A seat with no job lanes has no marker,
   so its mail is never held.

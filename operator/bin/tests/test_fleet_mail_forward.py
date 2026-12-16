@@ -34,8 +34,10 @@ def test_a_forward_under_way_holds_the_release_until_it_settles(tmp_path: Path, 
     (state / "forwarding.json").write_text(json.dumps({"until": time.time() + 40}))
     left = _probe(tmp_path)["forwarding_s"]
     assert 30 < left <= 40
-    for verdict in (busy.decide(_facts(forwarding_s=left)), busy.decide_rollback(_facts(forwarding_s=left))):
-        assert verdict.busy and "email" in " ".join(verdict.reasons)
+    verdict = busy.decide(_facts(forwarding_s=left))
+    assert verdict.busy and "email" in " ".join(verdict.reasons)
+    # Never a rollback: a gateway that is down or frozen is what it repairs, and mail is still tried.
+    assert not busy.decide_rollback(_facts(forwarding_s=left)).busy
 
 
 @pytest.mark.parametrize("text", [None, "{", '{"until": 5}', '{"until": null}'])

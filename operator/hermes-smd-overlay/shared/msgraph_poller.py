@@ -727,7 +727,7 @@ class MsGraphPoller:
             state.mark_seen(message_id)
             state.clear_failure(message_id)
             return False
-        with self._forwarding:
+        with self._forwarding.one(retry=failing):
             self._forward(dto, message_id)
         state.mark_seen(message_id)
         state.clear_failure(message_id)

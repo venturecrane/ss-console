@@ -34,7 +34,8 @@ import json
 import logging
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from shared import seat_layout
@@ -74,7 +75,7 @@ class Waiting(Exception):
 
 
 class Forwarding:
-    """``with`` one forward: says it is under way, or raises :class:`Waiting`."""
+    """Says one forward is under way, for the release's probe to read."""
 
     def __init__(self, path: str, is_active: Callable[[], bool] = active) -> None:
         self._path = path
@@ -91,16 +92,27 @@ class Forwarding:
         except OSError as exc:
             logger.warning("msgraph poller: could not say a forward is under way (%s)", exc)
 
-    def __enter__(self) -> None:
-        self._say(UNDER_WAY_S)
-        if self._is_active():
-            self._say(0)
-            raise Waiting
+    @contextmanager
+    def one(self, *, retry: bool) -> Iterator[None]:
+        """``with`` one forward. Raises :class:`Waiting` when mail should wait.
 
-    def __exit__(self, kind: object, *_rest: object) -> None:
-        # No answer: the gateway may still take it, so the first expiry stands.
-        if kind is None:
-            self._say(SETTLE_S)
+        A ``retry`` of an email the gateway has not been taking says nothing: a
+        gateway that is down or frozen would otherwise read as busy for as long as
+        it holds mail, and the release that repairs it would wait on it. The
+        gateway taking it is said either way, because its turn starts then."""
+        if not retry:
+            self._say(UNDER_WAY_S)
+        if self._is_active():
+            if not retry:
+                self._say(0)
+            raise Waiting
+        try:
+            yield
+        except BaseException:
+            if not retry:
+                self._say(SETTLE_S)  # it may have been taken without an answer
+            raise
+        self._say(SETTLE_S)
 
 
 __all__ = ["FORWARDING", "QUIESCE", "STOPPING", "Forwarding", "Waiting", "active"]

@@ -84,7 +84,9 @@ def test_mail_waits_uncounted_and_is_delivered_after_the_boot(seat: _Seat) -> No
     assert poller.poll_once() == 0
     saved = json.loads(seat.state_path.read_text())
     assert saved["seen_ids"] == ["m1"] and saved["delta_link"] is None
-    assert saved["failures"] == {} and saved["poison_counts"] == {} and saved["held"] == {}
+    assert (
+        saved["failures"] == {} and saved["poison_counts"] == {} and saved["held"]["entries"] == {}
+    )
 
     after = seat.poller(client)
     assert after.poll_once() == 2
@@ -122,13 +124,37 @@ def test_a_forward_says_it_is_under_way_before_it_looks_for_the_flag(tmp_path) -
         seen.append(_left(path))
         return False
 
-    with release_hold.Forwarding(str(path), look):
+    forwarding = release_hold.Forwarding(str(path), look)
+    with forwarding.one(retry=False):
         assert _left(path) > 30  # longer than the poller waits for an answer
     assert seen[0] > 30
     assert 0 < _left(path) <= release_hold.SETTLE_S
-    with pytest.raises(TimeoutError), release_hold.Forwarding(str(path), look):
-        raise TimeoutError  # the gateway may still take it
-    assert _left(path) > 30
-    with pytest.raises(release_hold.Waiting), release_hold.Forwarding(str(path), lambda: True):
-        raise AssertionError("forwarded under the flag")
+    flagged = release_hold.Forwarding(str(path), lambda: True)
+    for retry in (False, True):
+        with pytest.raises(release_hold.Waiting), flagged.one(retry=retry):
+            raise AssertionError("forwarded under the flag")
     assert _left(path) <= 0
+
+
+def test_mail_a_broken_gateway_refuses_does_not_hold_the_release_that_repairs_it(
+    seat: _Seat,  # noqa: F811
+) -> None:
+    """Forty emails tried again every 45 s at up to 30 s each would otherwise read
+    as busy without a break, and a release waits 45 minutes at most."""
+    path = seat.tmp_path / release_hold.FORWARDING
+    client = _Client(*[_mail(f"m{n}", NOW) for n in range(40)])
+    said: list[float] = []
+
+    def frozen(**_kw):
+        said.append(_left(path) if path.exists() else 0)
+        raise TimeoutError("timed out")
+
+    poller = seat.poller(client, frozen)
+    poller.poll_once()
+    assert min(said) > 30  # each one's first try is said
+    path.write_text('{"until": 0}')
+    said.clear()
+    poller.poll_once()
+    assert len(said) == 40 and max(said) <= 0
+    poller._forward_fn = seat.forward  # it is back: their turns are starting
+    assert poller.poll_once() == 40 and _left(path) > 0

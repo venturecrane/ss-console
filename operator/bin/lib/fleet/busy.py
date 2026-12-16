@@ -301,16 +301,17 @@ def decide(
 def decide_rollback(facts: dict[str, Any]) -> Verdict:
     """Busy for a ROLLBACK: only work a restart would really cut off.
 
-    A live job child, a gateway turn in flight, a DELIVER turn still sending, an email being handed to the
-    gateway, a client workspace's seat call in flight (within its bound).
+    A live job child, a gateway turn in flight, a DELIVER turn still sending, a client workspace's seat call
+    in flight (within its bound).
     Everything else ``decide`` counts (a gateway still starting, a stale lane
-    heartbeat, a store it could not read, a cron window) is what a broken
+    heartbeat, a store it could not read, a cron window, an email being tried
+    against the gateway) is what a broken
     release looks like from outside: a crash-looping gateway is "starting" with
     a new pid every time. Waiting on those would leave the seat on the broken
     image for the whole idle wait and then not roll it back at all.
     """
     calls, overdue = _workspace_calls(facts)
-    reasons = _child_reasons(facts) + _gateway_reasons(facts) + _turn_reasons(facts) + _mail_reasons(facts) + calls
+    reasons = _child_reasons(facts) + _gateway_reasons(facts) + _turn_reasons(facts) + calls
     return Verdict(bool(reasons), reasons, facts, _stale_notes(facts) + overdue, overdue, calls)
 
 
