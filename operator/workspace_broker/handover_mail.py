@@ -31,7 +31,7 @@ import urllib.parse
 from collections.abc import Callable
 from typing import Any
 
-from .mail_text import html_to_text
+from . import mail_links
 from .msgraph_ops import MsGraphOps
 
 #: What a thread's messages are read with: who, when, what they said.
@@ -89,14 +89,6 @@ def fill(db_path: str, resolve: Resolve) -> int:
     return filled
 
 
-def _text(body: Any) -> str:
-    if not isinstance(body, dict):
-        return ""
-    content = str(body.get("content") or "")
-    text = html_to_text(content) if str(body.get("contentType") or "").lower() == "html" else content.strip()
-    return text[:TEXT_MAX]
-
-
 def _sender(m: dict[str, Any]) -> str:
     who = m.get("from") or m.get("sender") or {}
     address = who.get("emailAddress") if isinstance(who, dict) else None
@@ -135,7 +127,7 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str, *, with_files: boo
                 "received_at": at,
                 "ours": sender == me,
                 "subject": str(m.get("subject") or ""),
-                "text": _text(m.get("body")),
+                "text": mail_links.text_of(m.get("body"))[:TEXT_MAX],
             }
             | (
                 {"graph_attachments": expanded(ops, m), "has_attachments": m.get("hasAttachments")}

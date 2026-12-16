@@ -350,3 +350,23 @@ def test_a_slow_mailbox_stops_the_reads_of_single_lists_and_still_gives_the_thre
     monkeypatch.setattr(firm_answer, "OWN_READS_S", 0.0)
     got = _asked(tmp_path, _unlisted(Mailbox()), "2026-03-02T10:00:00Z")
     assert [m["attachments_unread"] for m in got["messages"]] == [True, True]
+
+
+def test_a_file_shared_as_a_link_in_a_reply_comes_with_its_address_and_the_judged_words_stay_as_they_were(
+    tmp_path,
+) -> None:
+    """FALSIFIER: put the address in ``text`` and the words that answer a job's one question are no longer theirs."""
+    box = _mailbox()
+    link = '<p>Here: <a href="https://files.example/s/1">Signed copy.pdf</a></p>'
+    box.thread[1]["uniqueBody"] = {"contentType": "html", "content": link}
+    got = firm_answer.verb(
+        _broker(tmp_path, box),
+        "firm_answer_thread",
+        {"request_ref": IMID, "since": "2026-03-02T10:00:00Z"},
+        1,
+        0,
+    )
+    reply, plain = got["messages"]
+    assert reply["text"] == "Here: Signed copy.pdf"
+    assert reply["text_with_links"] == "Here: Signed copy.pdf <https://files.example/s/1>"
+    assert "text_with_links" not in plain

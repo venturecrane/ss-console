@@ -188,6 +188,8 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     files = out / "files"
     files.mkdir(parents=True, exist_ok=True)
     msgs = [m for m in got.get("messages") or [] if isinstance(m, dict)] if got.get("ok") else []
+    # What the lead reads says where each link goes; an older seat gives the words alone.
+    msgs = [{**m, "text": m.get("text_with_links") or m.get("text")} for m in msgs]
     write_whole(out / "after-claim.json", json.dumps({"requester": got.get("requester"), "messages": msgs}, indent=1))
     if parseaddr(str(got.get("requester") or ""))[1]:
         write_whole(home / REQUESTER, parseaddr(str(got["requester"]))[1].lower() + "\n")

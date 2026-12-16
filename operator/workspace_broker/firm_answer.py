@@ -41,6 +41,7 @@ import urllib.parse
 from datetime import datetime
 from typing import Any
 
+from . import mail_links
 from .broker_context import BrokerContext
 from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps, MsGraphTransportError
@@ -87,6 +88,14 @@ class Refused(ValueError):
     def __init__(self, code: str, why: str) -> None:
         super().__init__(f"{code}: {why}")
         self.code = code
+
+
+def _linked(m: dict[str, Any]) -> dict[str, str]:
+    """``text_with_links``, the message's own words with its links' addresses, for the workspace's lead, when it has
+    any (``text`` is what a job's one question is judged by, and stays as it was)."""
+    part = m.get("uniqueBody") if _text(m.get("uniqueBody")) else m.get("body")
+    linked = mail_links.text_of(part)[:TEXT_MAX]
+    return {"text_with_links": linked} if linked != _text(part) else {}
 
 
 def _text(body: Any) -> str:
@@ -356,6 +365,7 @@ def thread_after(
                 "sender": sender,
                 "received_at": at,
                 "text": _text(m.get("uniqueBody")) or _text(m.get("body")),
+                **_linked(m),
                 **_files(ops, m, own_until),
                 "queued": _ref(m.get("internetMessageId")) in queued,
             }
