@@ -202,7 +202,7 @@ def _inferred_row(broker, ref: str = "<CAinferred1@mail.firm.example>") -> str:
 
 def test_a_guessed_matter_is_never_read_or_filed_on_until_the_workspace_confirms_it(tmp_path) -> None:
     """Every reader comes through ``_matter_id``: a guess reads as no matter (apart, as ``inferred_matter_id``),
-    staging is refused and the file check has no matter to prove on. FALSIFIER: return the guess as
+    so the file check has no matter to prove on; confirmed, it is read and filed on. FALSIFIER: return the guess as
     ``matter_id`` and today's workspace prepares from and files on it."""
     broker = _broker(tmp_path, FakeMailbox())
     path = broker.audit_db_path
@@ -210,14 +210,23 @@ def test_a_guessed_matter_is_never_read_or_filed_on_until_the_workspace_confirms
     row = handover_return.read_row(path, owed)
     assert (row["matter_id"], row["matter_number"], "matter" in row["envelope"]) == ("", "", False)
     assert (row["inferred_matter_id"], row["inferred_matter_number"]) == (M_ONE, "31-0042")
-    with pytest.raises(Refused) as refused:
-        handover_return.stage(path, owed)
-    assert refused.value.code == "matter_unconfirmed"
     assert _matter(broker, owed, M_ONE) == {"ok": True, "set": True, "matter_id": M_ONE}
     row = handover_return.read_row(path, owed)
     assert (row["matter_id"], row["inferred_matter_id"]) == (M_ONE, "")
     assert handover_return.stage(path, owed)["staged"] is True
     assert _matter(broker, owed, M_TWO) == {"ok": False, "error": "staged"}
+
+
+def test_a_plain_answer_on_a_guessed_row_stages_and_delivers(tmp_path) -> None:
+    """An answer with no file goes through staging too (``handover_staged.stage``): a guessed matter never stops
+    it, as a row with no matter never did on main. Only a filing needs a confirmed matter (the file check)."""
+    broker = _broker(tmp_path, FakeMailbox())
+    path = broker.audit_db_path
+    owed = _inferred_row(broker, "<CAplain1@mail.firm.example>")
+    assert handover_return.stage(path, owed)["staged"] is True
+    got = _deliver(broker, owed, form="answer", files=[], message="The hearing is on the calendar.")
+    assert got == {"ok": True, "delivered": True}
+    assert _row(path, owed)["closed_why"] == "handover_delivered"
 
 
 def test_a_wrong_matter_the_seat_inferred_is_replaced_by_the_workspace(tmp_path) -> None:

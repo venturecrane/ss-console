@@ -80,6 +80,20 @@ def test_a_named_file_not_on_the_matter_at_its_sha_is_never_delivered_or_replied
     assert calls[1]["code"] == "work_not_finished"
 
 
+def test_a_filing_on_a_row_whose_matter_is_only_the_seats_guess_is_refused_by_the_file_check(tmp_path) -> None:
+    """The broker reads a guessed matter as none (``matter_id`` "", the guess apart as ``inferred_matter_id``):
+    no file is proven on the guess, the row ends could-not and nothing is delivered or replied. FALSIFIER: read
+    ``inferred_matter_id`` here and a filing lands on a matter nobody confirmed."""
+    guessed = {"ok": True, "row": {"id": OWED, "matter_id": "", "inferred_matter_id": "m-1"}}
+    request, calls = _broker({"handover_row": guessed, "handover_end": {"ok": True, "ended": True}})
+    read: list[tuple[str, str]] = []
+    out = handover_seat.run(
+        ["deliver", _record(tmp_path, [FILE])], request, lambda: lambda m, f: read.append((m, f)) or "b" * 64
+    )
+    assert out == {"ok": False, "error": "unproven_on_matter"} and read == []
+    assert [c["action"] for c in calls] == ["handover_row", "handover_end"]
+
+
 def test_a_named_file_on_the_matter_at_its_sha_is_delivered_then_replied(tmp_path) -> None:
     request, calls = _broker(
         {"handover_row": ROW, "handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"outcome": "sent"}}

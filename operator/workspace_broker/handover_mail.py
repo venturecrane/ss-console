@@ -93,7 +93,7 @@ def _sender(m: dict[str, Any]) -> str:
     return str((address or {}).get("address") or "").strip().lower() if isinstance(address, dict) else ""
 
 
-def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, str]]:
+def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, Any]]:
     """Every message this mailbox received in its Inbox or sent in the conversation up to ``until`` (an ISO
     time; "" for no limit), oldest first: ``{graph_message_id, internet_message_id, sender, received_at,
     ours, subject, text}`` (``ours``: sent by this mailbox). Raises when it cannot look: a thread half-read is never handed over as the whole one."""
@@ -106,7 +106,7 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, 
         + f"?$select={SELECT}&$top=50&$filter="
         + urllib.parse.quote(f"conversationId eq '{_quoted(conversation_id)}'", safe="")
     )
-    out: list[dict[str, str]] = []
+    out: list[dict[str, Any]] = []
     for _page in range(MAX_PAGES):
         page = _read(ops, path)
         for m in page.get("value") or []:

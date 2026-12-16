@@ -283,8 +283,6 @@ def answered(db_path: str, owed_id: str, reclaim: bool = False, ops: Any = None)
 def stage(db_path: str, owed_id: str) -> dict[str, Any]:
     """The open row marked staged for SMD's check, once, its deadline moved to the staged one. Raises Refused."""
     row = read_open(db_path, owed_id)
-    if _inferred(_envelope(row["envelope_json"])):
-        raise Refused("matter_unconfirmed", "the row's matter is the seat's guess: confirm it with handover_matter")
     if row["staged_at"]:
         return {"ok": True, "staged": False, "staged_at": row["staged_at"], "deadline_at": row["deadline_at"]}
     now = handover.stamp(datetime.now(timezone.utc))

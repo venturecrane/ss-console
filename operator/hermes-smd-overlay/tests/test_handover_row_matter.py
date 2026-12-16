@@ -1,4 +1,4 @@
-"""A hand-over row carries the matter the Operator's own turn settled (2026-12-15). Every value is invented.
+"""A hand-over row carries the matter the Operator's own turn settled. Every value is invented.
 
 The defect: a reply that could not give the person what they asked opened a hand-over row for the
 workspace with no matter, even when the turn had settled one (``matter_gate.matter_ref_for``), because the

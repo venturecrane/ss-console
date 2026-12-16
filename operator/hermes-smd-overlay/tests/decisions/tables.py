@@ -399,6 +399,7 @@ SELECTION: tuple[str, ...] = (
     "tests/test_device_senders.py",
     "tests/test_event_deletion_act.py",
     "tests/test_firm_captions.py",
+    "tests/test_handover_row_matter.py",
     "tests/test_job_reply_sent_by_seat.py",
     "tests/test_matter_file_facts.py",
     "tests/test_matter_file_reply.py",
