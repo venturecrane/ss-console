@@ -433,6 +433,8 @@ def test_a_case_runs_from_setup_through_row_tools_to_a_filed_document_and_reply(
     out = capsys.readouterr().out
     assert "HINT" in out and "N-1" in out and "sent messages could not be read" not in out
     assert row_tools.run("list", seat, c.row_home, c.id, []) == "no_matter"  # the guess reads nothing
+    assert row_tools.run("cases", seat, c.row_home, c.id, ["n-1"]) == "1"  # the case file's own matters
+    assert (c.row_home / "cases.txt").read_text().startswith("N-1 | m-1 |")
     assert row_tools.run("matter", seat, c.row_home, c.id, ["N-1", "m-1"]) == "ok m-1"
     assert row_tools.run("list", seat, c.row_home, c.id, []) == "1"
     work = c.home / "work" / c.slug / f"handover-{c.id}"

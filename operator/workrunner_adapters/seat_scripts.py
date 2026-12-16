@@ -123,6 +123,20 @@ matter = c.get("/matters/" + sys.argv[1]) or {}
 print("@@SEAT@@" + json.dumps({"ok": True, "responsible_attorney": responsible_attorney(c, matter)}))
 """
 
+#: The matters whose number, title or parties match the words: the connector's own matter search (Smokeball's
+#: plain full-text ``Search``, as ``list_matters`` sends it), each with its composed caption. Reads only.
+CASES_SCRIPT = """
+import json, sys
+from smokeball_connector import server
+from smokeball_connector.client import build_client_from_env
+c = build_client_from_env()
+r = c.get("/matters", Search=sys.argv[1], Limit=25) or {}
+server._attach_captions_to_list(c, r)
+ms = [m for m in (r.get("value") if isinstance(r, dict) else None) or [] if isinstance(m, dict)]
+keys = ("number", "id", "title", "caption", "status")
+print("@@SEAT@@" + json.dumps({"ok": True, "matters": [{k: str(m.get(k) or "") for k in keys} for m in ms]}))
+"""
+
 #: One file's version id, folder, full name and whether it is deleted, read by id on the seat.
 META_SCRIPT = """
 import json, sys

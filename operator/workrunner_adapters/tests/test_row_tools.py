@@ -16,6 +16,17 @@ ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"
 ROW_DATA = {"id": ROW, "request_ref": "ref-invented-1", "claimed_at": "2026-12-15T10:00:00Z", "matter_id": "m-1"}
 
 
+CASES = [
+    {
+        "number": "2026-0001",
+        "id": "m-1",
+        "title": "Invented Plaintiff v Invented Store",
+        "caption": "Plaintiff v. Store",
+    },
+    {"number": "2026-0002", "id": "m-2", "title": "Other Person v Other Co", "caption": "Person v. Co"},
+]
+
+
 class Seat:
     def __init__(
         self,
@@ -56,6 +67,9 @@ class Seat:
         if op == "pull_matter":
             (Path(args["dest"]) / "Records.pdf").write_bytes(b"invented")
             return {"ok": True}
+        if op == "cases":
+            hits = [m for m in CASES if args["words"].lower() in (m["title"] + m["caption"]).lower()]
+            return {"ok": True, "matters": hits}
         if op == "page_readings":
             return {"ok": True, "pages": {"2": "Page two, invented."}}
         return {"ok": False, "error": "unknown_op"}
@@ -161,7 +175,7 @@ def test_matter_sets_the_rows_matter_through_the_seat_and_names_its_refusal(tmp_
             else {"ok": False, "error": "matter_mismatch"}
         )
 
-    monkeypatch.setattr(lead_seat, "set_matter", set_matter, raising=False)
+    monkeypatch.setattr(lead_seat, "set_matter", set_matter)
     assert row_tools.run("matter", Seat(), home, ROW, ["2026-0001", "m-9"]) == "ok m-9"
     assert row_tools.run("matter", Seat(), home, ROW, ["2026-0002", "m-9"]) == "matter_mismatch"
     assert asked == [(ROW, "2026-0001", "m-9"), (ROW, "2026-0002", "m-9")]
@@ -313,3 +327,16 @@ def test_every_verb_runs_on_a_row_laid_out_by_the_real_run_job(tmp_path: Path, m
     assert ends["thread"] == "0" and ends["related"][:1].isdigit() and ends["check"] in ("ok", "failed 1")
     assert ends["library"] == "library_unknown_op"  # the stand-in seat has no library: refused, never a crash
     assert (home / "matter").is_file() and (home / "case-files" / "files" / "f1 Records.pdf").exists()
+
+
+def test_cases_finds_the_matter_a_thread_names_by_party_then_matter_sets_it(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: search by number only and a thread that names only a party finds nothing."""
+    home = _home(tmp_path)
+    seat = Seat(row={**ROW_DATA, "matter_id": ""})
+    assert row_tools.run("cases", seat, home, ROW, ["invented", "store"]) == "1"
+    assert (
+        home / "cases.txt"
+    ).read_text() == "2026-0001 | m-1 | Invented Plaintiff v Invented Store | Plaintiff v. Store\n"
+    assert ("cases", {"words": "invented store"}) in seat.calls
+    assert row_tools.run("cases", seat, home, ROW, []) == "usage"
+    assert row_tools.run("cases", seat, home, ROW, ["nobody"]) == "0"

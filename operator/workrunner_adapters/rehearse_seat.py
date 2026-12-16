@@ -207,6 +207,16 @@ class ReplaySeat:
         st["closed"] = {"why": why, "form": form}
         self.save(st)
 
+    def rh_cases(self, words: str) -> dict[str, Any]:
+        """The case's own ``matters`` ({number: id}) whose number holds any of the words."""
+        want = [w.lower() for w in str(words).split()]
+        got = [
+            {"number": n, "id": i}
+            for n, i in (self.case.get("matters") or {}).items()
+            if any(w in n.lower() for w in want)
+        ]
+        return {"ok": True, "matters": got}
+
     def rh_handover_matter(
         self, owed_id: str = "", number: str = "", id: str = "", record: Any = None
     ) -> dict[str, Any]:
