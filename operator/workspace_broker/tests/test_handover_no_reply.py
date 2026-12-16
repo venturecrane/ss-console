@@ -129,7 +129,8 @@ MATTER = {"id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", "number": ""}
 
 
 def test_the_matter_the_seat_settled_is_on_the_row_and_read_by_the_workspace(ledger, proofs) -> None:
-    """Both hand-over kinds the seat opens carry the matter it sent, where the workspace reads it."""
+    """Both hand-over kinds the seat opens carry the matter it sent, apart, as the seat's guess: the workspace
+    confirms it before anything is prepared from or filed on it."""
     db, append, _pages = ledger
     proofs(handover.NO_REPLY, handover.COULD_NOT_REPLY)
     broker = SimpleNamespace(audit_db_path=db, ledger=SimpleNamespace(append=append))
@@ -139,7 +140,8 @@ def test_the_matter_the_seat_settled_is_on_the_row_and_read_by_the_workspace(led
     rows = _rows(db)
     assert [r["kind"] for r in rows] == [handover.KIND_NO_REPLY, smd_owed.KIND_NOT_FULFILLED]
     for row in rows:
-        assert handover_return.read_row(db, row["id"])["matter_id"] == MATTER["id"]
+        read = handover_return.read_row(db, row["id"])
+        assert (read["matter_id"], read["inferred_matter_id"]) == ("", MATTER["id"])
 
 
 def test_a_malformed_matter_opens_the_row_with_no_matter(ledger, proofs) -> None:

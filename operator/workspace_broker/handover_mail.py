@@ -96,7 +96,7 @@ def _sender(m: dict[str, Any]) -> str:
 def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, str]]:
     """Every message this mailbox received in its Inbox or sent in the conversation up to ``until`` (an ISO
     time; "" for no limit), oldest first: ``{graph_message_id, internet_message_id, sender, received_at,
-    subject, text}``. Raises when it cannot look: a thread half-read is never handed over as the whole one."""
+    ours, subject, text}`` (``ours``: sent by this mailbox). Raises when it cannot look: a thread half-read is never handed over as the whole one."""
     from .msgraph_lookup import _quoted, _read, inbox_id
 
     inbox = inbox_id(ops)
@@ -124,6 +124,7 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, 
                     "internet_message_id": str(m.get("internetMessageId") or ""),
                     "sender": sender,
                     "received_at": at,
+                    "ours": sender == me,
                     "subject": str(m.get("subject") or ""),
                     "text": _text(m.get("body")),
                 }

@@ -18,6 +18,7 @@ from workspace_broker import (
     fixed_wording,
     handover,
     handover_return,
+    handover_settle,
     smd_owed,
 )
 from workspace_broker.handover_return import Refused
@@ -160,7 +161,7 @@ def test_the_row_read_says_what_this_seat_supports(tmp_path) -> None:
     broker = _broker(tmp_path, FakeMailbox())
     owed = _open(broker.audit_db_path)
     got = broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)
-    assert got["supports"] == ["message", "handover_matter", "already_answered"]
+    assert got["supports"] == ["message", "handover_matter", "already_answered", "sent"]
 
 
 # -- 2. the matter -------------------------------------------------------------------------------------
@@ -190,6 +191,33 @@ def test_the_workspace_sets_a_matter_on_a_row_with_none_and_may_replace_its_own_
     handover_return.stage(path, owed)
     assert _matter(broker, owed, M_ONE) == {"ok": False, "error": "staged"}
     assert broker.handle({"action": "handover_matter", "owed_id": owed}, **ROOT) == {"ok": False, "error": "bad_matter"}
+
+
+def _inferred_row(broker, ref: str = "<CAinferred1@mail.firm.example>") -> str:
+    request = {"kind": smd_owed.KIND_NOT_FULFILLED, "request_ref": ref, "code": "looking_into",
+               "matter": {"id": M_ONE, "number": "31-0042"}}  # fmt: skip
+    assert smd_owed.record_verb(broker, "smd_owed_record", request, 0, None)["smd_told"]
+    return _owed_for(broker.audit_db_path, ref)
+
+
+def test_a_guessed_matter_is_never_read_or_filed_on_until_the_workspace_confirms_it(tmp_path) -> None:
+    """Every reader comes through ``_matter_id``: a guess reads as no matter (apart, as ``inferred_matter_id``),
+    staging is refused and the file check has no matter to prove on. FALSIFIER: return the guess as
+    ``matter_id`` and today's workspace prepares from and files on it."""
+    broker = _broker(tmp_path, FakeMailbox())
+    path = broker.audit_db_path
+    owed = _inferred_row(broker)
+    row = handover_return.read_row(path, owed)
+    assert (row["matter_id"], row["matter_number"], "matter" in row["envelope"]) == ("", "", False)
+    assert (row["inferred_matter_id"], row["inferred_matter_number"]) == (M_ONE, "31-0042")
+    with pytest.raises(Refused) as refused:
+        handover_return.stage(path, owed)
+    assert refused.value.code == "matter_unconfirmed"
+    assert _matter(broker, owed, M_ONE) == {"ok": True, "set": True, "matter_id": M_ONE}
+    row = handover_return.read_row(path, owed)
+    assert (row["matter_id"], row["inferred_matter_id"]) == (M_ONE, "")
+    assert handover_return.stage(path, owed)["staged"] is True
+    assert _matter(broker, owed, M_TWO) == {"ok": False, "error": "staged"}
 
 
 def test_a_wrong_matter_the_seat_inferred_is_replaced_by_the_workspace(tmp_path) -> None:
@@ -252,6 +280,34 @@ def test_of_two_claimed_rows_one_delivers_and_the_other_stays_open(tmp_path) -> 
     handover_return.stage(path, second)
     assert handover_return.deliver(path, None, first, "answer", [], None, message="x")["delivered"] is False
     assert _row(path, second)["closed_at"] is None  # a staged sibling is never covered either
+
+
+def _two_requests(path: str) -> tuple[str, str]:
+    """Request A, and B in the same conversation arriving after A's answer and before A's claim."""
+    now = datetime.now(timezone.utc)
+    a, b = (_open(path, f"AAMkSIBLING{n}0000000=", "CONV-6") for n in "AB")
+    stamp = handover.stamp
+    _set(path, a, created_at=stamp(now - timedelta(minutes=30)))
+    _set(path, b, created_at=stamp(now - timedelta(minutes=15)))
+    handover_return.read_row(path, a)  # A claimed now: B arrived before the claim and is unclaimed
+    return a, b
+
+
+def test_a_quiet_ending_never_covers_a_sibling(tmp_path, monkeypatch) -> None:
+    """A answered at 10:10, B arrived 10:15, A claimed 10:20 and ended quietly naming the 10:10 reply: that reply
+    never saw B, so B stays open. FALSIFIER: run the cover on the quiet ending and B is closed, never answered."""
+    path = str(tmp_path / "audit.db")
+    a, b = _two_requests(path)
+    monkeypatch.setattr(handover_settle, "quiet_ok", lambda *a, **k: None)  # the named reply is the Operator's
+    assert handover_return.deliver(path, None, a, "already_answered", [], None, answered_by="AAMkR=")["delivered"]
+    assert _row(path, b)["closed_at"] is None
+
+
+def test_a_real_delivery_still_covers_an_unclaimed_sibling(tmp_path) -> None:
+    path = str(tmp_path / "audit.db")
+    a, b = _two_requests(path)
+    assert handover_return.deliver(path, None, a, "answer", [], None, message="Both are done.")["delivered"]
+    assert _row(path, b)["closed_at"] is not None
 
 
 # -- 5. the deadline: moved once, at the first claim ------------------------------------------------------

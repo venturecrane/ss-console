@@ -46,7 +46,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import answered_since, handover, handover_chron, handover_settle
+from . import answered_since, handover, handover_chron, handover_settle, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 
@@ -78,8 +78,6 @@ class Refused(ValueError):
 
 
 def _connect(db_path: str) -> sqlite3.Connection:
-    from . import smd_owed
-
     conn = smd_owed._connect(db_path)
     conn.execute(CREATE_SQL)
     return conn
@@ -159,8 +157,17 @@ def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str, owed_id:
     return out
 
 
+def _inferred(env: dict[str, Any]) -> bool:
+    """Whether the row's matter is only the seat's guess (``smd_owed.INFERRED``): never prepared from or filed on
+    until the workspace confirms it (``handover_matter``)."""
+    return env.get(smd_owed.SET_BY) == smd_owed.INFERRED
+
+
 def _matter_id(db_path: str, env: dict[str, Any]) -> str:
-    """The matter the row was handed over on: the envelope's, else the stopped job's own; "" when none."""
+    """The matter the row was handed over on: the envelope's, else the stopped job's own; "" when none, or when
+    it is only the seat's guess (:func:`_inferred`). Every reader of a row's matter comes through here."""
+    if _inferred(env):
+        return ""
     found = env.get("matter")
     if isinstance(found, dict) and str(found.get("id") or "").strip():
         return str(found["id"])
@@ -221,6 +228,8 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
     handover_settle.claim(db_path, owed_id)
     row = read_open(db_path, owed_id)
     env = _envelope(row["envelope_json"])
+    guess = env.pop("matter", {}) if _inferred(env) else {}
+    guessed = guess if isinstance(guess, dict) else {}
     return {
         "id": row["id"],
         "kind": row["kind"],
@@ -228,7 +237,7 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "refusal_code": row["refusal_code"],
         "request_ref": row["request_ref"],
         "document_class": row["document_class"],
-        "matter_number": row["matter_number"],
+        "matter_number": "" if _inferred(env) else row["matter_number"],
         "deadline_at": row["deadline_at"],
         "request_graph_id": row["request_graph_id"],
         "conversation_id": row["conversation_id"],
@@ -236,6 +245,9 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "envelope": env,
         # A row with no settled matter may be answered, never filed to (the design's section 2).
         "matter_id": _matter_id(db_path, env),
+        # The seat's guess, apart: the workspace confirms it, or another, through ``handover_matter``.
+        "inferred_matter_id": str(guessed.get("id") or ""),
+        "inferred_matter_number": str(guessed.get("number") or ""),
         "delivered": _delivered_files(db_path, env, str(row["document_class"] or ""), str(row["id"])),
     }
 
@@ -271,6 +283,8 @@ def answered(db_path: str, owed_id: str, reclaim: bool = False, ops: Any = None)
 def stage(db_path: str, owed_id: str) -> dict[str, Any]:
     """The open row marked staged for SMD's check, once, its deadline moved to the staged one. Raises Refused."""
     row = read_open(db_path, owed_id)
+    if _inferred(_envelope(row["envelope_json"])):
+        raise Refused("matter_unconfirmed", "the row's matter is the seat's guess: confirm it with handover_matter")
     if row["staged_at"]:
         return {"ok": True, "staged": False, "staged_at": row["staged_at"], "deadline_at": row["deadline_at"]}
     now = handover.stamp(datetime.now(timezone.utc))
@@ -380,7 +394,8 @@ def deliver(
         if debits:
             matter = _matter_id(db_path, _envelope(row["envelope_json"]))
             _chron(handover_chron.debit, conn, db_path, row, owed_id, now, chronology, matter)
-        _cover(conn, owed_id, now)
+        if form != handover_settle.QUIET:  # a quiet ending answered only its own email: it covers no sibling
+            _cover(conn, owed_id, now)
         conn.commit()
     finally:
         conn.close()

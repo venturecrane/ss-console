@@ -43,7 +43,7 @@ from .note_identifiers import _SSN_RE
 #: The quiet ending's form: the thread was already answered, so nothing is filed or sent.
 QUIET = "already_answered"
 #: What this seat takes from the workspace beyond the fixed sentences (read from ``handover_row``'s answer).
-SUPPORTS = ("message", "handover_matter", QUIET)
+SUPPORTS = ("message", "handover_matter", QUIET, "sent")
 #: Who set a row's matter, kept in its envelope beside the matter (``smd_owed.SET_BY``): the workspace's and the
 #: seat's inferred one may be replaced.
 WORKSPACE = "workspace"
@@ -144,8 +144,9 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
             raise Refused("operator_matter", "the Operator settled another matter for this row")
         if current:
             return {"ok": True, "set": False, "matter_id": current}
-    # The workspace's stamp only on a row that named no matter at all: a number already named stays settled.
-    stamp = WORKSPACE if not (current or named) else by
+    # The workspace's stamp on a row that named no matter at all, or whose matter was the seat's guess (now
+    # confirmed, so it is read and filed on); a number a job, intake or the person named stays settled.
+    stamp = WORKSPACE if by in (WORKSPACE, smd_owed.INFERRED) or not (current or named) else by
     env.update(fields["envelope"])
     env.pop(smd_owed.SET_BY, None)
     if stamp:

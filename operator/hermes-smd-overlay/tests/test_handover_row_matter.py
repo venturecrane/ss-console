@@ -6,7 +6,8 @@ matter was resolved only after the owed row was written, and only for the audit 
 ``handover_return.read_row`` reads the matter from the row's envelope, so the job runner's agent got no
 matter files. The no-reply route had the same gap. Driven here through the reply plugin's real send path,
 the request cards' real tick and one real broker (``Broker.handle``, its tables), and read back the way the
-workspace reads a row.
+workspace reads a row. The seat's matter is its inference, so the workspace reads it apart
+(``inferred_matter_id``) and confirms it before anything is prepared from or filed on it.
 """
 
 from __future__ import annotations
@@ -92,8 +93,11 @@ def test_a_could_not_reply_citing_one_matter_carries_that_matter(
     )
     assert len(sent) == 1
     row = _row(broker)
-    assert row["envelope"]["matter"]["id"] == M_A
-    assert row["matter_id"] == M_A
+    assert (row["matter_id"], "matter" in row["envelope"]) == (
+        "",
+        False,
+    )  # a guess until the workspace confirms
+    assert row["inferred_matter_id"] == M_A
 
 
 def test_a_bare_digit_matter_number_cited_to_firm_staff_carries_its_matter(
@@ -110,7 +114,7 @@ def test_a_bare_digit_matter_number_cited_to_firm_staff_carries_its_matter(
     membership.note_content_read(M_B)
     _could_not(mod, "Thanks Greg.\n\nLet me look into that. I'll reply in this thread on 418209.")
     assert len(sent) == 1
-    assert _row(broker)["matter_id"] == M_B
+    assert _row(broker)["inferred_matter_id"] == M_B
 
 
 def test_a_could_not_reply_that_read_one_matter_carries_it(
@@ -121,7 +125,7 @@ def test_a_could_not_reply_that_read_one_matter_carries_it(
     matter_binding.membership_for("s1").note_content_read(M_B)
     _could_not(mod)
     assert len(sent) == 1
-    assert _row(broker)["matter_id"] == M_B
+    assert _row(broker)["inferred_matter_id"] == M_B
 
 
 def test_a_could_not_reply_that_read_two_matters_carries_none(
@@ -196,7 +200,7 @@ def test_a_no_reply_request_in_a_thread_whose_reply_named_one_matter_carries_it(
     poster = _tick(ledger)
     assert [c for c in poster.calls if c[2]["kind"] == "no_reply"] == []
     row = _row(broker)
-    assert (row["reason"], row["matter_id"]) == ("no_reply", M_A)
+    assert (row["reason"], row["inferred_matter_id"]) == ("no_reply", M_A)
 
 
 def test_a_no_reply_request_in_a_thread_naming_two_matters_carries_none(broker, tmp_path) -> None:
