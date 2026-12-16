@@ -23,14 +23,13 @@ import tempfile
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
-from functools import lru_cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import format_check, format_measure, format_strict, format_tie, reference
 from packs.law_ca.documents.chosen import CHOICE
-from packs.law_ca.documents.format_named import added, compared
+from packs.law_ca.documents.format_named import compared
 from packs.law_ca.documents.revise import formatting
 from workrunner_adapters import exhibit_check
 
@@ -57,14 +56,6 @@ ROWS_SAY = (
     "downward are the usual reason: take that setting off and render again."
 )
 UNCHECKED_SAY = "Its pages could not be rendered here, so nobody has seen whether every table row is on them."
-
-
-class Pair(NamedTuple):
-    """A filed Word document beside the example it was compared with, for the lead to look at (page_pairs.py)."""
-
-    name: str
-    draft: bytes
-    example: bytes
 
 
 class Near(NamedTuple):
@@ -147,12 +138,12 @@ def nearest(folders: list[Path], data: bytes, base: bytes | None) -> Near | None
         theirs = format_measure.measure(example) if example is not None else None
         if made is None or theirs is None or example is None:
             continue
-        was = compared(before, theirs) if before is not None else []
+        was = set(compared(before, theirs)) if before is not None else set()
         name = next((p.name for p in _docx(folder) if _sha(p.read_bytes()) == _sha(example)), "")
         found.append(
             Near(
                 f"{folder.parent.name if folder.name == 'examples' else folder.name}/{name}",
-                added(compared(made, theirs), was),
+                [d for d in compared(made, theirs) if d not in was],
                 example,
             )
         )
@@ -164,12 +155,12 @@ def _sha(data: bytes) -> str:
 
 
 def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | None]], found: list[Finding],
-          pages_of: Render | None = None, pairs: list[Pair] | None = None) -> tuple[list[Finding], list[Finding]]:  # fmt: skip
+          pages_of: Render | None = None, examples: dict[bytes, bytes] | None = None) -> tuple[list[Finding], list[Finding]]:  # fmt: skip
     """The shared check's findings with each file's ``format_differs`` made one that names what is off: what differs
     from its example, and the table rows on none of its rendered pages. Added for a file only these find off. And a
     note for each file nothing was compared with or whose pages were not read, an error in either included: nothing
     here refuses a document for good. ``made``: each Word file's (name, bytes, the live version's bytes a new version
-    is built on). ``pairs``: where each file compared is added beside its example."""
+    is built on). ``examples``: where the example each file was compared with is put, by the file's bytes."""
     off = {str(f.get("file")): f for f in found if f["code"] == FORMAT_DIFFERS}
     out, notes = [f for f in found if f["code"] != FORMAT_DIFFERS], []
     for name, data, base in made:
@@ -182,8 +173,8 @@ def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | 
                 notes += [{"code": NO_EXAMPLE, "file": name, "say": NO_EXAMPLE_SAY}] if _is_word(data) else []
             elif got.lines:
                 finding["reference"], lines, says = got.name, got.lines, [DIFFERS_SAY]
-            if got is not None and pairs is not None:
-                pairs.append(Pair(name, data, got.example))
+            if got is not None and examples is not None:
+                examples[data] = got.example
             if _has_caption(data):
                 notes.append({"code": CAPTION_UNCHECKED, "file": name, "say": CAPTION_SAY})
         lost = _tried(lambda d=data, b=base: off_the_pages(d, b, pages_of or render))
@@ -296,17 +287,28 @@ def render(data: bytes) -> list[str] | None:
     return exhibit_check.page_texts(pdf) if pdf is not None else None
 
 
-@lru_cache(maxsize=4)  # one file is asked for its tables and for its pages beside the example's (page_pairs.py)
-def pdf_of(data: bytes) -> bytes | None:
-    """The document as a PDF, by the drafting lane's own converter (jobs/drafting/page_limits.py ``convert``); None
-    when this machine has none or it failed."""
+#: Each document rendered in this run, by its sha256: its PDF, None where that failed. One file is asked for its tables
+#: and for its pages as pictures (page_pairs.py).
+_PDFS: dict[str, bytes | None] = {}
+
+
+def pdf_of(data: bytes, within: float | None = None) -> bytes | None:
+    """The document as a PDF, by the drafting lane's own converter (jobs/drafting/page_limits.py ``convert``), in
+    ``within`` seconds when given; None when this machine has none or it failed."""
+    if _sha(data) not in _PDFS:
+        _PDFS[_sha(data)] = _converted(data, within)
+    return _PDFS[_sha(data)]
+
+
+def _converted(data: bytes, within: float | None) -> bytes | None:
     from jobs.drafting import page_limits as limits  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
-    with tempfile.TemporaryDirectory() as tmp:
+    most = limits.CONVERT_TIMEOUT_S
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:  # a converter cut off may still hold it
         path = Path(tmp) / "document.docx"
         path.write_bytes(data)
         try:
-            return limits.convert(path, Path(tmp)).read_bytes()
+            return limits.convert(path, Path(tmp), most if within is None else min(within, most)).read_bytes()
         except (limits.Unmeasured, OSError):
             return None
 

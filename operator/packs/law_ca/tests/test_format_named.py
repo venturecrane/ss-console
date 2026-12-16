@@ -206,28 +206,3 @@ def test_a_file_code_cannot_read_gives_no_difference_and_the_command_says_so(tmp
     assert capsys.readouterr().out.splitlines()[-1] == "DIFFERENCES 1"
     a.write_bytes(b"not a word file")
     assert format_named.main([str(a), str(b)]) == 2
-
-
-def test_a_new_version_is_charged_by_what_is_measured_not_by_the_sentence() -> None:
-    """A group added above the one the live version already had wrong moves its number in the sentence. FALSIFIER:
-    compare the sentences, and the new version is refused for the firm's own file."""
-    wrong = line("RE: Fenwick v. Reeve", B, U) + line("Lamp Number: 20417", B)
-    moved = line("An extra invented line", SLANT) + BLANK + MAIL
-    theirs, live, new = (format_named.measure(made(x)) for x in (
-        letter(), letter(regarding=wrong), letter(regarding=wrong, mail=moved)))  # fmt: skip
-    assert theirs is not None and live is not None and new is not None
-    was, now = format_named.compared(live, theirs), format_named.compared(new, theirs)
-    assert was == ["opening block, group 4 of 5, underline: in part here; on no line in the example"]
-    assert now == ["opening block, group 5 of 6, underline: in part here; on no line in the example"]
-    assert format_named.added(now, was) == []
-    # Unseen: a table put above a table the live version already had wrong, itself like the example's; and one that
-    # is wrong in the same way, which the live version had once.
-    plain = CHARGES.replace("D9D9D9", "auto")
-    live, above, twice = (format_named.measure(made(letter(table=t))) for t in (
-        plain, CHARGES + BLANK + plain, plain + BLANK + plain))  # fmt: skip
-    assert live is not None and above is not None and twice is not None
-    was = format_named.compared(live, theirs)
-    assert len(was) == 1 and format_named.added(format_named.compared(above, theirs), was) == []
-    assert format_named.added(format_named.compared(twice, theirs), was) == [
-        "table 2 header row shading: none here; D9D9D9 in the example"
-    ]

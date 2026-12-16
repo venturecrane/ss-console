@@ -3,13 +3,11 @@
 WHY (2026-12-16). A demand letter rehearsed on the workspace was right on substance and differed from its
 attorney's own signed demand in 12 ways. The two checks (format_check.py, format_strict.py) answer only that
 something differs, and the strict one also fires between two of the firm's own finals, so the agent that had to
-fix it was told nothing it could act on. This says what differs: the page, its line numbers, the headers and
-footers (format_frame.py), the body text, the headings, the tables, and the opening and closing blocks, each by its place and its property.
+fix it was told nothing it could act on. This says what differs: the page, the headers and footers, the body
+text, the headings, the tables, and the opening and closing blocks, each by its place and its property.
 
 It measures structure only (format_measure.py): no kind of document, section title or phrase is named here, and
-no word of either document is in what it returns. It decides nothing: the caller passes the list on. Which part of a
-page is the caption or the signature block it never guesses: the lead looks at the pages (workrunner_adapters/
-page_pairs.py).
+no word of either document is in what it returns. It decides nothing: the caller passes the list on.
 
     python -m packs.law_ca.documents.format_named <draft.docx> <reference.docx>
 
@@ -19,13 +17,11 @@ prints one difference a line and their count.
 from __future__ import annotations
 
 import sys
-from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.documents import format_frame
 from packs.law_ca.documents.format_measure import (
     ALL, BLANK, EMPHASIS, GAP_PT, LINE_PT, NONE, PART, SPACE, Cell, Line, Measure, Table, measure, usual,
 )  # fmt: skip
@@ -36,33 +32,6 @@ INDENT = 360  # a quarter of an inch
 HEADING_WORDS = 20
 #: What pairing two groups of lines costs against leaving one of them out (``_pair``).
 LEFT_OUT = 1.6
-
-
-class Named(str):
-    """A difference, with the measurement it states: what it is of, by the example's own part, and the two values,
-    without where in the draft it stands or how many parts the draft has."""
-
-    measured: tuple[Any, ...]
-
-    @classmethod
-    def of(cls, where: str, said: str, *part: Any) -> Named:
-        out = cls(f"{where}{said}")
-        out.measured = (*part, said)
-        return out
-
-
-def added(now: list[str], before: list[str]) -> list[str]:
-    """The differences of a new version that its live version did not have, by what was measured: a line added above a
-    part moves its number in the sentence and changes nothing in it."""
-    had = Counter(getattr(d, "measured", d) for d in before)
-    out = []
-    for d in now:
-        key = getattr(d, "measured", d)
-        if had[key]:
-            had[key] -= 1
-        else:
-            out.append(d)
-    return out
 
 
 def differences(draft: bytes, reference: bytes) -> list[str]:
@@ -109,8 +78,8 @@ def _count(value: float) -> str:
 def _page(mine: Measure, theirs: Measure) -> list[str]:
     out = [_is(k, _inches(mine.page[k]), _inches(v)) for k, v in theirs.page.items()
            if k in mine.page and abs(mine.page[k] - v) > LENGTH]  # fmt: skip
-    out += [_is(*d) for d in format_frame.numbering(mine, theirs)]
-    return out + [_is(*d) for d in format_frame.around(mine, theirs)]
+    return out + [_is(k, mine.header.get(k, "nothing"), v) for k, v in theirs.header.items()
+                  if mine.header.get(k, "nothing") != v]  # fmt: skip
 
 
 # -- the parts of a document ------------------------------------------------------------------------------------
@@ -219,9 +188,7 @@ def _headings(mine: list[Line], theirs: list[Line]) -> list[str]:
         return [_is("headings", "none", f"{len(b)}, {_looks([x for x, _g in b])}")]
     known = {Look.of(x) for x, _g in b}
     other = [x for x, _g in a if Look.of(x) not in known]
-    want = _looks([x for x, _g in b])
-    count = f"headings: {len(other)} of {len(a)} "
-    out: list[str] = [Named.of(count, f"{_looks(other)} here; {want} in the example", "headings")] if other else []
+    out = [_is("headings", f"{len(other)} of {len(a)} {_looks(other)}", _looks([x for x, _g in b]))] if other else []
     for name, value, said in (("size", lambda x: x.size, _points), ("font", lambda x: x.font, _font)):
         was, want = usual([value(x) for x, _g in a]), usual([value(x) for x, _g in b])
         if was != want:
@@ -339,7 +306,7 @@ def _block(where: str, mine: list[Line], theirs: list[Line]) -> list[str]:
         if i is None:
             out.append(f"{theirs_at} ({b[j].say()}) is missing here")
             continue
-        out += [Named.of(f"{where}, group {i + 1} of {len(a)}", d, where, j) for d in _group("", a[i], b[j])]
+        out += _group(f"{where}, group {i + 1} of {len(a)}", a[i], b[j])
         out += [f"{theirs_at} has a line that is {s}; none here" for s in sorted(b[j].shapes - shapes)]
     return out
 
@@ -368,12 +335,11 @@ def _group(where: str, mine: Group, theirs: Group) -> list[str]:
 def _tables(mine: list[Table], theirs: list[Table]) -> list[str]:
     if not theirs:
         return []
-    out: list[str] = []
+    out = []
     for n, table in enumerate(mine):
         same = [t for t in theirs if t.columns == table.columns]
         ref = theirs[n] if n < len(theirs) and theirs[n] in same else (same or [theirs[min(n, len(theirs) - 1)]])[0]
-        at = next(i for i, t in enumerate(theirs) if t is ref)
-        out += [Named.of(f"table {n + 1}", d, "table", at) for d in _table("", table, ref)]
+        out += _table(f"table {n + 1}", table, ref)
     return out
 
 
@@ -468,4 +434,4 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["added", "compared", "differences"]
+__all__ = ["compared", "differences"]

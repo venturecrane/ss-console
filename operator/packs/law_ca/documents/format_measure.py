@@ -4,8 +4,8 @@ Nothing here knows a kind of document, a section's title or a phrase. A paragrap
 not wholly in bold, underline or capitals and not in a table, is body text; what stands before the first one is
 the opening block, after the last one the closing block; a short wholly emphasised paragraph between them is a
 heading. Each value is the effective one, as format_check.py resolves it (the run, its character style, the
-paragraph style, a table's own style, the defaults). No words leave this module but by
-``Measure.file``, for format_frame.py: a line is its position, its emphasis and its shape. The standard library only, as format_check.py.
+paragraph style, a table's own style, the defaults). No words leave this module: a line is its position, its
+emphasis and its shape. The standard library only, as format_check.py.
 """
 
 from __future__ import annotations
@@ -94,9 +94,9 @@ class Table:
 @dataclass
 class Measure:
     page: dict[str, int]
+    header: dict[str, str]  # "first page header", "header", "first page footer", "footer" -> what it holds
     lines: list[Line]  # every line in order, blank ones and tables included
     tables: list[Table]
-    file: File  # the open file, for format_frame.py
 
 
 def usual(values: list[Any]) -> Any:
@@ -108,7 +108,7 @@ def on(value: str | None) -> bool:
     return value is not None and value.lower() not in OFF
 
 
-class File:
+class _File:
     def __init__(self, parts: zipfile.ZipFile, root: Element) -> None:
         self.parts, self.root = parts, root
         self.styles = fc.of_file(parts, root)
@@ -229,7 +229,7 @@ class File:
 
     # -- the page -----------------------------------------------------------------------------------------------
 
-    def page(self) -> dict[str, int]:
+    def page(self) -> tuple[dict[str, int], dict[str, str]]:
         sections = list(self.root.iter(f"{_W}sectPr"))
         out: dict[str, int] = {}
         for tag, names in (("pgSz", {"w": "page width", "h": "page height"}),
@@ -237,21 +237,27 @@ class File:
             el = sections[0].find(f"{_W}{tag}") if sections else None
             for attr, name in names.items() if el is not None else ():
                 out[name] = abs(_int(el.get(f"{_W}{attr}"))) if el is not None else 0
-        return out
-
-    def corner(self, part: str, kind: str) -> Element | None:
-        """The header or footer part the first section to name one of ``kind`` ("first", "default") names."""
         rels = fc.parse(fc.part(self.parts, "word/_rels/document.xml.rels"))
         targets = {r.get("Id"): r.get("Target") or "" for r in rels} if rels is not None else {}
-        for ref in (r for s in self.root.iter(f"{_W}sectPr") for r in s.findall(f"{_W}{part}Reference")):
-            if ref.get(f"{_W}type") == kind:
-                name = targets.get(ref.get(f"{_R}id")) or ""
-                return fc.parse(fc.part(self.parts, name.lstrip("/") if name.startswith("/") else f"word/{name}"))
-        return None
+        first = any(on(self.run_value([s], "titlePg")) for s in sections)
+        held = {}
+        for part in ("header", "footer"):
+            named = {ref.get(f"{_W}type"): self._held(targets.get(ref.get(f"{_R}id")) or "")
+                     for s in reversed(sections) for ref in s.findall(f"{_W}{part}Reference")}  # fmt: skip
+            held[part] = named.get("default", "nothing")
+            held[f"first page {part}"] = named.get("first", "nothing") if first else held[part]
+        return out, held
 
-    def own_first(self) -> bool:
-        """Whether page 1 has a header and a footer of its own."""
-        return on(self.run_value([next(self.root.iter(f"{_W}sectPr"), None)], "titlePg"))
+    def _held(self, target: str) -> str:
+        root = fc.parse(fc.part(self.parts, target.lstrip("/") if target.startswith("/") else f"word/{target}"))
+        if root is None:
+            return "nothing"
+        fields = " ".join([t.text or "" for t in root.iter(f"{_W}instrText")]
+                          + [f.get(f"{_W}instr") or "" for f in root.iter(f"{_W}fldSimple")]).upper()  # fmt: skip
+        if "PAGE" in fields.split():
+            return "a page number"
+        drawn = any(el.tag in (f"{_W}drawing", f"{_W}pict") for el in root.iter())
+        return "words or a picture" if drawn or any((t.text or "").strip() for t in root.iter(f"{_W}t")) else "nothing"
 
 
 SIDES = ("top", "bottom", "left", "right")
@@ -383,7 +389,7 @@ def measure(data: bytes) -> Measure | None:
     read = opened(data)
     if read is None:
         return None
-    file = File(*read)
+    file = _File(*read)
     body = read[1].find(f"{_W}body")
     lines: list[Line] = []
     tables: list[Table] = []
@@ -393,8 +399,9 @@ def measure(data: bytes) -> Measure | None:
             lines.append(Line(words=1, emphasis=dict.fromkeys(EMPHASIS, NONE), table=True))
         else:
             lines += file.lines(el)
-    return Measure(file.page(), lines, tables, file)
+    page, header = file.page()
+    return Measure(page, header, lines, tables)
 
 
-__all__ = ["ALL", "BLANK", "EMPHASIS", "GAP_PT", "LINE_PT", "NONE", "PART", "SPACE", "Cell", "File", "Line", "Measure",
+__all__ = ["ALL", "BLANK", "EMPHASIS", "GAP_PT", "LINE_PT", "NONE", "PART", "SPACE", "Cell", "Line", "Measure",
            "Table", "blocks", "measure", "opened", "shown", "table_rows", "unsure", "usual"]  # fmt: skip
