@@ -1,0 +1,17 @@
+{
+  "card_key": "26258ba3ef79b3146df2fc7446cf1e18194598f15e05b101528effe064e5e193:no_reply",
+  "kind": "no_reply",
+  "received_at": "2027-01-12T18:00:00+00:00",
+  "who": "pat@firm.example",
+  "subject": "Please pull the records",
+  "request_text": "The Operator has not confirmed taking this email in. It is still trying. Ids here: ca0df2c95aa144c1.",
+  "event_at": "2027-01-12T18:06:00+00:00",
+  "minutes": 6,
+  "reply_opening": null,
+  "matter": null,
+  "tools": [],
+  "replies": 0,
+  "refused": 0,
+  "failed": 0,
+  "job": null
+}

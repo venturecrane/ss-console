@@ -15,7 +15,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
   thread (the connector's matter search, and its contacts by name then their matters, as matter_resolution finds a
   matter), one line each: number, id, title, caption and status; ``(more)`` when a search was cut off. Then ``matter``.
 * ``list <row>``: every file on the row's matter (``matter_listing``) in ``case-files/listing.json``.
-* ``fetch <row> <file id>...``: those files, as the firm has them now, in ``case-files/files/`` (``pull_files``).
+* ``fetch <row> <file id>...``: those files, as the firm has them now, in ``case-files/files/`` (``pull_files``), one
+  line each; ``NOT FETCHED <file id> <why>`` for each that did not come; last, ``<count fetched> failed <count>``.
 * ``read <row> <file id> <pages e.g. 3-5,9>``: the pages already saved for that file's bytes (the seat's page store,
   then the workspace's), each in ``pages/<file id>/<n>.txt``; then, for a file ``prepare`` laid out, the rest read
   once and paid on the row (prepare_matter ``read``: saved, so no page of the same bytes is paid twice); with no
@@ -45,7 +46,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
   records the sender.
 * ``exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]... [--patient-of-record "<name>|<why>"]``:
   an exhibit built from the fetched files and saved pages by the drafting lane's exhibit code (exhibit_tool.py).
-* ``check <row> <result.json>``: code's check (result_check.run) on a result before it is ended, ``check.json``.
+* ``check <row> <result.json>``: code's check (result_check.run) on a result before it is ended, ``check.json``,
+  and pictures of each file's pages, beside its example's, to open (page_pairs.py).
 
 Each verb works only on a row this workspace holds a task for (``~/inbox/[task-]monitor-*-<row>.md``), that no
 person holds (still_ours.held_by_person) and that the seat still gives as the workspace's. Prints file paths,
@@ -55,6 +57,7 @@ counts and codes, never client text; the last line is ``<VERB> <row> <code or co
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -67,6 +70,7 @@ from typing import Any
 
 from workrunner_adapters import row_files, row_library, still_ours
 from workrunner_adapters.seat_calls import SeatCall, error_code
+from workrunner_adapters.seat_errors import case_turns
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
 VERBS = (
@@ -89,6 +93,8 @@ VERBS = (
 )
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
+#: The verbs that list a whole case and can wait their turn for it (jobs/case_turn.py): nothing files or claims in them.
+LISTS = ("list", "prepare-run", "recipe-run")
 #: prepare's detached reading: its last line, in the row's home (its claim on the row: side_run.py).
 PREPARE_OUT = "prepare.out"
 #: The sender of a row's request, as ``thread`` read it: what ``related`` matches on.
@@ -251,18 +257,26 @@ def _listed(home: Path) -> dict[str, dict[str, Any]]:
 
 
 def fetch(seat: SeatCall, home: Path, row: dict[str, Any], ids: list[str]) -> str:
+    from workrunner_adapters.names import fitted
+
     if not row.get("matter_id"):
         return "no_matter"
     listed = _listed(home)
-    names = {i: f"{i} {Path(str((listed.get(i) or {}).get('name') or i)).name}" for i in ids}
+    names = {
+        i: "".join(fitted(f"{i} {Path(str((listed.get(i) or {}).get('name') or i)).name}".replace("/", "_")))
+        for i in ids
+    }
     dest = home / CASE_FILES / "files"
     dest.mkdir(parents=True, exist_ok=True)
-    got = seat("pull_files", {"matter_id": str(row["matter_id"]), "files": names, "dest": str(dest)})
+    got = seat("pull_files", {"matter_id": str(row["matter_id"]), "files": names, "dest": str(dest), "partial": True})
     if not got.get("ok"):
         return f"fetch_{got.get('error') or 'refused'}"
     for fid, sha in (got.get("sha256") or {}).items():
         print(f"{dest / names[fid]} {sha}")
-    return str(len(got.get("sha256") or {}))
+    failed = got.get("failed") or {}
+    for fid, why in failed.items():
+        print(f"NOT FETCHED {fid} {why}")
+    return f"{len(got.get('sha256') or {})} failed {len(failed)}"
 
 
 def _pages(text: str) -> list[int]:
@@ -495,10 +509,15 @@ def _paid(home: Path, fid: str, pages: list[int]) -> list[int]:
 
 
 def check(home: Path, row: dict[str, Any], result: Path) -> str:
-    from workrunner_adapters import result_check
+    from workrunner_adapters import page_pairs, result_check
 
-    done = result_check.run(home, row, json.loads(result.read_text(encoding="utf-8")), owed=str(row.get("id") or ""))
+    page_pairs.clear(home)  # first: whatever breaks below, an earlier draft's pictures are never this one's
+    looks: list[result_check.Look] = []
+    done = result_check.run(home, row, json.loads(result.read_text(encoding="utf-8")), owed=str(row.get("id") or ""),
+                            looks=looks)  # fmt: skip
     print(home / result_check.CHECK_JSON)
+    for line in page_pairs.told(home, looks):
+        print(line)
     return "ok" if done.ok else f"failed {len(done.findings)}"
 
 
@@ -588,19 +607,21 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     home = Path(a.home) / a.row
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=home / "readback")
+    waits = case_turns().may_wait() if a.verb in LISTS else contextlib.nullcontext()
     try:
-        end = run(
-            a.verb,
-            seat,
-            home,
-            a.row,
-            a.rest,
-            a.since,
-            seat_app=a.seat_app,
-            repo=a.repo,
-            home_root=a.home,
-            signer=a.signer,
-        )
+        with waits:
+            end = run(
+                a.verb,
+                seat,
+                home,
+                a.row,
+                a.rest,
+                a.since,
+                seat_app=a.seat_app,
+                repo=a.repo,
+                home_root=a.home,
+                signer=a.signer,
+            )
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()
         end = f"{a.verb}_failed {error_code(exc)}"

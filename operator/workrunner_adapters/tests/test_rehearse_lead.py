@@ -348,6 +348,57 @@ def test_a_revised_file_is_served_in_its_earlier_bytes_by_sha_or_the_case_cannot
     assert got["ok"] and (dest / "Brief.docx").read_bytes() == earlier
 
 
+class LivePull(FakeLive):
+    """The live pull as seat_pull.py answers it: each file it has laid out, its sha256 and created time."""
+
+    HAS = {"f-then": "2031-02-01T00:00:00Z", "f-late": "2031-03-07T00:00:00Z", "f-revised": "2031-02-01T00:00:00Z",
+           "f-swept": "2031-02-01T00:00:00Z"}  # fmt: skip
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op != "pull_files":
+            return super().__call__(op, args)
+        self.calls.append(op)
+        came = [f for f in args["files"] if f in self.HAS]
+        failed = {f: "not_held" for f in args["files"] if f not in came}
+        if failed and not args.get("partial"):
+            return {"ok": False, "error": "delivered_file_missing", "failed": failed}
+        for f in came:
+            (Path(args["dest"]) / args["files"][f]).write_bytes(b"live " + f.encode())
+        return {"ok": True, "sha256": {f: hashlib.sha256(b"live " + f.encode()).hexdigest() for f in came},
+                "created": {f: self.HAS[f] for f in came}, "failed": failed}  # fmt: skip
+
+
+def test_a_fetch_as_of_serves_every_file_that_was_there_and_names_the_rest(tmp_path: Path) -> None:
+    """FALSIFIER: refuse the batch for one absent file and the lead loses the others; trust the listing alone and a
+    file made after the as-of, never listed in this case, is served."""
+    earlier = b"the bytes as of"
+    later = {"f-new": "absent", "f-revised": hashlib.sha256(earlier).hexdigest(), "f-swept": SHA_A,
+             "f-gone-since": hashlib.sha256(earlier).hexdigest()}  # fmt: skip
+    seat = _replay(tmp_path, LivePull(), after_as_of=later)
+    (seat.folder / "saved").mkdir()
+    (seat.folder / "saved" / "copy.docx").write_bytes(earlier)
+    dest = tmp_path / "out"
+    dest.mkdir()
+    ids = ["f-then", "f-new", "f-late", "f-revised", "f-swept", "f-gone-since", "f-none"]
+    args = {"matter_id": "m-1", "files": {f: f"{f}.docx" for f in ids}, "dest": str(dest)}
+    got = seat("pull_files", {**args, "partial": True})
+    assert got["ok"] and sorted(got["sha256"]) == ["f-gone-since", "f-revised", "f-then"]
+    assert got["failed"] == dict.fromkeys(["f-new", "f-late", "f-swept", "f-none"], "not_held")
+    assert {p.name: p.read_bytes() for p in dest.iterdir()} == {
+        "f-then.docx": b"live f-then", "f-revised.docx": earlier, "f-gone-since.docx": earlier}  # fmt: skip
+    assert seat("read_sha", {"matter_id": "m-1", "file_id": "f-late"})["ok"] is False  # absent to every later read
+    for f in ("f-new", "f-late"):  # a caller that needs every file is refused, as before
+        whole = seat("pull_files", {**args, "files": {"f-then": "a", f: "b"}})
+        assert whole["error"] == "delivered_file_missing" and not (dest / "b").exists()
+
+
+def test_a_file_made_after_the_as_of_and_never_listed_is_refused_to_a_caller_needing_every_file(tmp_path: Path) -> None:
+    seat = _replay(tmp_path, LivePull())
+    got = seat("pull_files", {"matter_id": "m-1", "files": {"f-late": "b"}, "dest": str(tmp_path)})
+    assert got == {"ok": False, "error": "delivered_file_missing", "failed": {"f-late": "not_held"}}
+    assert not (tmp_path / "b").exists()
+
+
 def test_a_document_is_filed_and_replied_to_in_the_case_folder_with_real_looking_receipts(tmp_path: Path) -> None:
     seat = _replay(tmp_path, row={"kind": "job_request", "reason": "job_request", "matter_id": "m-1"})
     doc = tmp_path / "draft.docx"

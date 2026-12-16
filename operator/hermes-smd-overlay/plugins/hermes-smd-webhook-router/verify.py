@@ -187,16 +187,38 @@ class ReplayCache:
 
     ttl_seconds: int = _REPLAY_TTL_SECONDS
     _seen: dict[str, float] = field(default_factory=dict)
+    #: event id -> the delivery this router last let through for it.
+    _passed: dict[str, str] = field(default_factory=dict)
 
-    def check_and_record(self, event_id: str, *, now: float | None = None) -> bool:
+    def check_and_record(
+        self, event_id: str, *, now: float | None = None, delivery: str = ""
+    ) -> bool:
         """Return ``True`` if the event is fresh (and record it); ``False``
-        if it was already seen within the TTL."""
+        if it was already seen within the TTL.
+
+        ``delivery`` is the id Hermes admits the delivery under. Hermes answers
+        a delivery it already committed from its own ledger, before this hook
+        runs, so the SAME delivery reaching the hook again means nothing was
+        committed for it: the admission write failed after the first pass.
+        Refusing that retry lost the email for good, because Hermes answers a
+        skipped delivery ``accepted`` (2026-12-16). Another delivery of the same
+        event is still a replay, and so is one this router skipped
+        (:meth:`forget_delivery`)."""
         current = now if now is not None else time.time()
         # Prune expired entries so the cache cannot grow unbounded.
         expired = [k for k, seen_at in self._seen.items() if current - seen_at > self.ttl_seconds]
         for k in expired:
             del self._seen[k]
+            self._passed.pop(k, None)
         if event_id in self._seen:
-            return False
+            return bool(delivery) and self._passed.get(event_id) == delivery
         self._seen[event_id] = current
+        if delivery:
+            self._passed[event_id] = delivery
         return True
+
+    def forget_delivery(self, delivery: str) -> None:
+        """The router skipped ``delivery``: it was handled here, so a second
+        copy of it is a replay, not a retry."""
+        for event_id in [e for e, d in self._passed.items() if d == delivery]:
+            del self._passed[event_id]

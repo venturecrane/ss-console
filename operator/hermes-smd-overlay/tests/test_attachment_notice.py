@@ -134,10 +134,11 @@ def test_rostered_sender_dispatch_names_the_picture(tmp_path, monkeypatch):
         tmp_path, monkeypatch, from_addr="Partner <partner@home.example>", parts=[_PICTURE]
     )
     assert asked == ["msg-att-1"]
-    assert inbound.ATTACHMENT_NOTICE_PREFIX in event.text
-    assert event.text.index(inbound.ATTACHMENT_NOTICE_PREFIX) < event.text.index(_DELIMITER_LINE)
-    assert "a picture (image/png)" in event.text
-    assert result is not None and result["action"] == "route_to_skill"
+    assert event.text == prompt  # Hermes applies the rewrite; the event is as received
+    assert result is not None and result["action"] == "rewrite"
+    text = result["text"]
+    assert text.index(inbound.ATTACHMENT_NOTICE_PREFIX) < text.index(_DELIMITER_LINE)
+    assert "a picture (image/png)" in text
 
 
 def test_stranger_is_not_looked_up(tmp_path, monkeypatch):
