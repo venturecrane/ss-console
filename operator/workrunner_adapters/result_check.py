@@ -4,7 +4,7 @@ Called first thing in handover_from_worker ``stage_result``, the only way a ``st
 staged result proves this check passed. It writes ``<home>/check.json`` every time:
 ``{"ok", "repeat", "sha256": [the sorted sha256 of every file checked, the bytes that are held], "findings":
 [{"code", "fixable", "file"?, "part"?, "paragraph"?, "claim"?, "bill"?, "row"?, "page"?,
-"reference"?, "differences"?: [...], "say"?}], "notes": [...],
+"reference"?, "differences"?: [...], "who"?, "what"?, "at"?: [...], "signer"?, "say"?}], "notes": [...],
 "skipped"?: [...]}``, every key but ``skipped`` always written. Codes, names, parts and paragraph numbers only,
 never matter text. A finding refuses; a note (a name or number no matter source gives, or one only in the firm's
 examples) is for the lead to judge and never refuses. ``fixable: false`` marks what the lead cannot fix
@@ -43,6 +43,8 @@ Each check is an existing one, never a copy:
 * demand: the bills checked like claims, none twice; code's total in the letter and every amount the letter states
   one of theirs or a quoted one (``amount_findings``); the claim number, insurer and date of loss equal
   prepared/record.json's.
+* every Word file, for another attorney's full name, bar number or email, and the phone or initials an example it could
+  have been copied from has as theirs (attorney_marks.py): one note for each attorney, for the lead to judge.
 * every PDF and Word file, page by page: no labelled page of another person, and a patient of record the lead named
   is named in the reply (exhibit_check.py).
 What the lead read, and how, is the lead's; a document needs no library example to be checked.
@@ -71,7 +73,7 @@ from packs.general.handover import flow
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import code_checks
-from workrunner_adapters import exhibit_check, result_format, result_sweep as rs
+from workrunner_adapters import attorney_marks, exhibit_check, result_format, result_sweep as rs
 from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
 from workrunner_adapters.handover_job import row_kind
 from workrunner_adapters.row_tools import CASE_FILES
@@ -88,7 +90,7 @@ FORMAT_DIFFERS = result_format.FORMAT_DIFFERS
 #: Only where the document's own name gives none: each lane's document title.
 LANE_TITLES = {DEMAND_LANE: "Demand Letter", CHRONOLOGY_LANE: "Medical Chronology"}
 _KEYS = ("code", "class", "file", "part", "paragraph", "claim", "bill", "row", "answer", "page",
-         "reference", "differences", "say")  # fmt: skip
+         "reference", "differences", "who", "what", "at", "signer", "say")  # fmt: skip
 _RECORD = {
     "claim_number": re.compile(r"(?i)claim\s*(?:no\.?|number|#)\s*:?\s*([A-Z0-9-]*\d[A-Z0-9-]*)"),
     "insurer": re.compile(r"(?i)(?:insurer|carrier|insurance company)\s*:\s*([^\n]+)"),
@@ -106,6 +108,7 @@ class Checked:
     skipped: list[str] = field(default_factory=list)
     repeat: bool = False
     notes: list[dict[str, Any]] = field(default_factory=list)
+    lines: list[str] = field(default_factory=list)  # printed for the lead, kept nowhere
 
 
 def _flat(text: str) -> str:
@@ -457,6 +460,8 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     hits = [f for f in files if _SSN.search(_plain(f, texts))]
     findings += [{"code": "ssn_in_file", "file": f.name} for f in hits if word(f.name)]
     notes += [{"code": "ssn_in_file", "file": f.name} for f in hits if not word(f.name)]
+    marked, lines = attorney_marks.look(home, row, [(f.name, f.data) for f in files if word(f.name)])
+    notes += marked
     revised = [(f.name, f.data, f.base) for f in files if word(f.name) and f.file_id and f.base is not None]
     found, noted = look_only.findings(home / CHECK_JSON, revised, file_marks.scrub)
     findings, notes = findings + found, notes + noted
@@ -465,7 +470,9 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         findings, notes = findings + found, notes + noted
     else:
         skipped.append("document_sweep")
-    return _written(home, findings, notes, files, skipped)
+    done = _written(home, findings, notes, files, skipped)
+    done.lines = lines
+    return done
 
 
 def _sources(home: Path, row: dict[str, Any], prep: Prepared, good: dict[str, list[Any]], replay: bool) -> rs.Sources:
