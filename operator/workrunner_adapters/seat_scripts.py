@@ -23,14 +23,15 @@ BASES = {BASE_CONTRACTS!r}
 EXAMPLE = {EXAMPLE_CONTRACT!r}
 root = sys.argv[1] + "/library"
 kind = sys.argv[2]
-def entries():
+def ledger():
     try:
         doc = json.load(open(root + "/accepted.json"))
     except (OSError, ValueError):
         return []
     rows = doc.get("entries") if isinstance(doc, dict) else None
-    return [e for e in rows or [] if isinstance(e, dict) and e.get("kind") == kind
-            and e.get("contract") in BASES + (EXAMPLE,)]
+    return [e for e in rows or [] if isinstance(e, dict)]
+def entries():
+    return [e for e in ledger() if e.get("kind") == kind and e.get("contract") in BASES + (EXAMPLE,)]
 def word(e):
     return base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
 """
@@ -44,14 +45,9 @@ COURT_FORM = {COURT_FORM_CONTRACT!r}
 def blob(e):
     return {"data": word(e), "attorney": e.get("attorney"), "set_type": e.get("set_type"), "accepted_at": e.get("accepted_at")}
 def court_forms():
-    try:
-        doc = json.load(open(root + "/accepted.json"))
-    except (OSError, ValueError):
-        return []
-    rows = doc.get("entries") if isinstance(doc, dict) else None
     out = []
-    for e in rows or []:
-        if not isinstance(e, dict) or e.get("kind") != kind or e.get("contract") != COURT_FORM:
+    for e in ledger():
+        if e.get("kind") != kind or e.get("contract") != COURT_FORM:
             continue
         try:
             data = word(e)
@@ -61,10 +57,11 @@ def court_forms():
                     "court_form": e.get("court_form") if isinstance(e.get("court_form"), dict) else {}})
     return out
 mine = entries()
+kinds = sorted({str(e.get("kind")) for e in ledger() if e.get("contract") in BASES + (EXAMPLE,)})
 base = [e for e in mine if e["contract"] in BASES]
 examples = [e for e in mine if e["contract"] == EXAMPLE]
 print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples],
-                               "forms": court_forms()}))
+                               "forms": court_forms(), "kinds": kinds}))
 """
 )
 

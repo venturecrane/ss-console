@@ -175,6 +175,34 @@ def library_slots(row: dict[str, Any]) -> list[tuple[str, str]]:
     return []
 
 
+def row_kind(row: dict[str, Any]) -> str:
+    """The pack's kind (packs/law_ca/kinds/<kind>) of a row's document: its document class's, else its lane's, ""
+    for neither. What its format check (result_check) reads, and its runaway stop after the lane's own
+    (:func:`kind_cap_usd`)."""
+    from workrunner_adapters.seat_job import KIND_OF
+
+    klass = str(row.get("document_class") or "")
+    lane = str((row.get("envelope") or {}).get("lane") or "")
+    return KIND_OF.get(klass, klass) if klass else LANE_KINDS.get(lane, "")
+
+
+def named_slots(name: str) -> tuple[list[tuple[str, str]], bool]:
+    """The library slots a name the lead gives stands for, by the maps a row's own slots come from
+    (:func:`library_slots`): a lane's name or its kind every slot of it, one of those slots itself, a document class
+    or its kind that class's; any other name as it is. And whether the name is one code knows."""
+    from workrunner_adapters.seat_job import KIND_OF
+
+    wanted = "_".join(name.replace("-", " ").lower().split())
+    for lane, kind in LANE_KINDS.items():
+        slots = library_slots({"envelope": {"lane": lane}})
+        if wanted in (lane, kind):
+            return slots, True
+        if hit := [s for s in slots if s[0] == wanted]:
+            return hit, True
+    klass = next((c for c, k in KIND_OF.items() if wanted == k), wanted)
+    return [(klass, "")], klass in KIND_OF
+
+
 #: The later emails asking for the same work, added to this row at intake (workspace_broker/job_intake.py
 #: ``attach``): their ids and words, beside the request, rewritten at every lay-out so one added since is read.
 ALSO_FILE = "also.txt"
@@ -419,10 +447,8 @@ def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
     :data:`DEFAULT_CAP_USD`, else that."""
     import tomllib
 
-    from workrunner_adapters.seat_job import KIND_OF
-
     lane = str((row.get("envelope") or {}).get("lane") or "")
-    kind = LANE_KINDS.get(lane) or KIND_OF.get(str(row.get("document_class") or ""), "")
+    kind = LANE_KINDS.get(lane) or row_kind(row)
     if not kind:
         return DEFAULT_CAP_USD
     try:

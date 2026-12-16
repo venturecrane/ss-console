@@ -1,0 +1,409 @@
+"""The check on a filed Word file's format and pages (workrunner_adapters/result_format.py), through result_check
+``run`` where the finding is the lead's to read. Every document is invented (packs/law_ca/tests/test_format_named.py)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from packs.general.handover import flow
+from packs.law_ca.tests import test_format_named as docs
+from workrunner_adapters import result_check, result_format
+
+ROWS = [[docs.a_cell("Keeper"), docs.a_cell("Lamps")]] + [
+    [docs.a_cell(f"{name} of the long wall"), docs.a_cell(str(140 + n), docs.RIGHT)]
+    for n, name in enumerate(("Amber", "Birch", "Cedar", "Dahlia", "Elder", "Fern", "Gorse"))
+]
+REAL_RENDER = result_format.render
+DEMAND = {"id": "owed-1", "matter_id": "m-1", "envelope": {"lane": "demand"}}
+
+
+@pytest.fixture(autouse=True)
+def _pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every page whole, unless a test says otherwise: the real converter is asked only by its own test."""
+    monkeypatch.setattr(result_format, "render", _whole)
+
+
+def _whole(data: bytes) -> list[str]:
+    read = result_format.format_measure.opened(data)
+    return [result_format.format_measure.shown(read[1])] if read else []
+
+
+def _home(tmp_path: Path, slot: str = "litigation", example: bytes = docs.REFERENCE) -> Path:
+    home = tmp_path / "workrunner" / "owed-1"
+    folder = home / "inputs" / "examples" / slot
+    folder.mkdir(parents=True)
+    (folder / "example 1.docx").write_bytes(example)
+    return home
+
+
+def _run(home: Path, data: bytes, row: dict[str, Any] = DEMAND) -> dict[str, Any]:
+    made = home.parent / "Letter.docx"
+    made.write_bytes(data)
+    result_check.run(home, row, {"form": "new_document", "files": [{"path": str(made)}]}, owed="owed-1")
+    return json.loads((home / result_check.CHECK_JSON).read_text())
+
+
+def test_a_lanes_row_is_checked_as_its_kind_against_its_slots_example_and_told_what_differs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: take the kind from the document class alone and the kind is ""; read only the folder above the
+    slots and no example is found; either way the letter passes with nothing said."""
+    asked: list[Any] = []
+    real = flow.checks_for
+    monkeypatch.setattr(result_check.flow, "checks_for", lambda *a: asked.append(a) or real(*a))
+    home = _home(tmp_path)
+    draft = docs.made(docs.letter(mail="", typist=""))
+    got = _run(home, draft)
+    assert asked[0][1:] == ([home / "inputs" / "examples" / "litigation"], "demand_letter")
+    (found,) = [f for f in got["findings"] if f["code"] == "format_differs"]
+    assert found["reference"] == "litigation/example 1.docx"
+    assert "not that kind of document (notes, an index, a list) is left as it is" in found["say"]
+    assert len(found["differences"]) == 2 and all("missing here" in d for d in found["differences"])
+    # Named once, then the lead's to judge, on every later run: its own check and the one before filing.
+    for _ in range(3):
+        again = _run(home, draft)
+        assert again["ok"] is True and [n["code"] for n in again["notes"]] == ["format_differs"]
+        assert again["notes"][0]["differences"] == found["differences"]
+
+
+def test_a_document_formatted_like_its_example_passes_with_nothing_said(tmp_path: Path) -> None:
+    got = _run(_home(tmp_path), docs.made(docs.letter(address=4)))
+    assert got["ok"] is True and got["notes"] == []
+
+
+def test_no_example_compared_is_a_note_in_plain_words_and_never_a_refusal(tmp_path: Path) -> None:
+    home = tmp_path / "workrunner" / "owed-1"
+    (home / "inputs" / "examples" / "pre_suit").mkdir(parents=True)  # the slot is empty
+    got = _run(home, docs.REFERENCE)
+    assert got["ok"] is True
+    assert got["notes"] == [{"code": "no_example_compared", "file": "Letter.docx", "say": result_format.NO_EXAMPLE_SAY}]
+
+
+def test_the_example_is_the_signers_own_else_the_newest(tmp_path: Path) -> None:
+    from packs.law_ca.documents.format_tie import Example
+
+    def dated(data: bytes, day: str) -> bytes:
+        import io
+        import zipfile
+
+        out = io.BytesIO(data)
+        with zipfile.ZipFile(out, "a") as z:
+            z.writestr("docProps/core.xml", f"<c><dcterms:modified>{day}</dcterms:modified></c>")
+        return out.getvalue()
+
+    old, new = dated(docs.REFERENCE, "2030-01-01"), dated(docs.made(docs.letter(mail="")), "2031-01-01")
+    assert result_format.one_of([Example(new), Example(old)], docs.REFERENCE) == new
+    assert result_format.one_of([Example(new), Example(old, own=True)], docs.REFERENCE) == old
+
+
+def test_the_slot_the_lead_last_asked_for_is_the_one_compared(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    for sub in ("pre_suit", "litigation"):
+        folder = home / "library" / sub / "examples"
+        folder.mkdir(parents=True)
+        (folder / "example.docx").write_bytes(docs.REFERENCE)
+    result_format.record_asked(home, [("demand_letter.litigation", "litigation")])
+    assert result_format.examples_dirs(home, DEMAND) == [home / "library" / "litigation" / "examples"]
+    result_format.record_asked(home, [("memo", "")])  # another kind, looked at on the way: not this row's
+    assert len(result_format.examples_dirs(home, DEMAND)) == 2
+    (home / "library" / "memo" / "examples").mkdir(parents=True)
+    (home / "library" / "memo" / "examples" / "example.docx").write_bytes(docs.REFERENCE)
+    assert result_format.examples_dirs(home, {"id": "owed-1"}) == [home / "library" / "memo" / "examples"]
+
+
+def test_a_new_version_answers_only_for_what_its_live_file_did_not_differ_in(tmp_path: Path) -> None:
+    base = docs.made(docs.letter(mail=""))
+    folders = [_home(tmp_path) / "inputs" / "examples" / "litigation"]
+    worse = docs.made(docs.letter(mail="", typist=""))
+    new = result_format.nearest(folders, worse, base)
+    assert new is not None and len(new[1]) == 1 and new[1][0].startswith("closing block")
+    assert result_format.nearest(folders, base, base) == ("litigation/example 1.docx", [])
+
+
+def _said(rows: int, table: int = 1) -> str:
+    return f"{rows} row{'' if rows == 1 else 's'} of table {table}: in the Word file and on no rendered page"
+
+
+def _lost(table: str, gone: list[str]) -> list[str] | None:
+    """What is said of a letter with ``table`` whose pages lack the rows of ``gone``."""
+    data = docs.made(docs.letter(table=table))
+    text = _whole(data)[0]
+    for row in gone:
+        assert row in text
+        text = text.replace(row, "", 1)
+    return result_format.off_the_pages(data, None, lambda _d: ["page 1 of 2\n", text])
+
+
+def test_table_rows_missing_from_the_pages_are_one_more_line_with_an_example_or_without(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fault as it happened: every row set not to break, and the render held only the first."""
+    table = docs.a_table(*ROWS, row_pr="<w:cantSplit/>")
+    rows = [f"{n} of the long wall\n{140 + i}\n" for i, n in
+            enumerate(("Amber", "Birch", "Cedar", "Dahlia", "Elder", "Fern", "Gorse"))]  # fmt: skip
+    assert _lost(table, rows) == [_said(7)] and _lost(table, []) == []
+    data = docs.made(docs.letter(table=table))
+    kept = _whole(data)[0]
+    for row in rows:
+        kept = kept.replace(row, "", 1)
+    monkeypatch.setattr(result_format, "render", lambda _d: [kept])
+    bare = tmp_path / "bare" / "owed-1"
+    bare.mkdir(parents=True)
+    for home, note in ((_home(tmp_path, example=data), []), (bare, ["no_example_compared"])):
+        got = _run(home, data)
+        (found,) = got["findings"]
+        assert (found["code"], found["differences"]) == ("format_differs", [_said(7)])
+        assert result_format.ROWS_SAY in found["say"] and [n["code"] for n in got["notes"]] == note
+        assert _run(home, data)["ok"] is True  # looked at once, then the lead's to judge
+
+
+def test_a_lost_row_is_found_though_its_words_stand_elsewhere_and_in_the_table_that_lost_it() -> None:
+    """Unseen: two tables, a row said twice, words the body says too."""
+    twice = [docs.a_cell("Birch of the long wall"), docs.a_cell("141", docs.RIGHT)]
+    tables = docs.a_table(*ROWS[:3]) + docs.BLANK + docs.a_table(ROWS[0], twice, *ROWS[3:5])
+    assert _lost(tables, ["Cedar of the long wall\n142\n"]) == [_said(1, 2)]
+    assert _lost(tables, ["Birch of the long wall\n141\n"]) == [_said(1)]
+
+
+def test_pages_that_cannot_be_read_are_a_note(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path)
+    for pages in (None, [], [""], ["glyphs no reader can tell"]):
+        monkeypatch.setattr(result_format, "render", lambda _d, p=pages: p)
+        got = _run(home, docs.REFERENCE)
+        assert got["ok"] is True and [n["code"] for n in got["notes"]] == ["render_unchecked"]
+
+
+@pytest.mark.skipif(not shutil.which("soffice"), reason="no LibreOffice on this machine")
+def test_a_real_render_that_drops_a_tables_rows_is_caught(monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("pypdf")
+    monkeypatch.undo()
+    good = docs.made(docs.letter(table=docs.a_table(*ROWS)))
+    assert result_format.off_the_pages(good, None, REAL_RENDER) == []
+    tall = [[docs.a_cell(f"{n} " + "stood by the wall until noon " * 12), docs.a_cell(str(n))] for n in range(5)]
+    held = '<w:cantSplit/><w:trHeight w:val="300" w:hRule="exact"/>'
+    lost = result_format.off_the_pages(
+        docs.made(docs.letter(table=docs.a_table(*tall, row_pr=held))), None, REAL_RENDER
+    )
+    assert lost and "of table 1" in lost[0]
+
+
+@pytest.mark.skipif(not shutil.which("soffice"), reason="no LibreOffice on this machine")
+def test_rows_lost_because_none_may_break_are_counted_as_the_real_render_lost_them() -> None:
+    """The measured fault, rendered: every row set not to break and kept with the next. Where the table starts on the
+    page decides whether LibreOffice drops it, so several are rendered, each judged by the numbers on its pages."""
+    pytest.importorskip("pypdf")
+    from packs.law_ca.tests.test_format_named import MARGINS, SENTENCE, a_cell, a_table, letter, line, made
+
+    keep, sect = "<w:keepNext/>", f"<w:sectPr>{MARGINS.format(r=1440)}</w:sectPr>"
+    rows = [[a_cell(f"Row {w} " + "words go on here " * 8, keep), a_cell(str(700 + n), keep)]
+            for n, w in enumerate(("ash", "birch", "cedar", "dahlia", "elder", "fern", "gorse", "hazel"))]  # fmt: skip
+    dropped = []
+    for before in (20, 21, 22, 23):
+        data = made(
+            letter(table=line(SENTENCE, p_pr=keep) * before + a_table(*rows, row_pr="<w:cantSplit/>")), sect=sect
+        )
+        pages = REAL_RENDER(data)
+        assert pages
+        gone = sum(str(700 + n) not in " ".join(pages) for n in range(8))
+        lost = result_format.lost_rows(data, pages)
+        assert lost is not None and [r.table for r in lost] == [1] * gone
+        dropped.append(gone)
+    if not any(dropped):
+        pytest.skip("this LibreOffice and its fonts render every one of these tables whole")
+
+
+# -- good tables that were read as lost (review of #4738) ----------------------------------------
+
+
+def _merged(name: str, amounts: tuple[str, ...]) -> str:
+    """A name cell merged downward, the name typed in every cell of it."""
+    rows = []
+    for n, amount in enumerate(amounts):
+        mark = '<w:vMerge w:val="restart"/>' if n == 0 else "<w:vMerge/>"
+        rows.append([docs.a_cell(name).replace("<w:tcPr>", f"<w:tcPr>{mark}"), docs.a_cell(amount, docs.RIGHT)])
+    return docs.a_table(*rows)
+
+
+def _field(code: str, kept: str) -> str:
+    """A complex field with the result Word last kept."""
+    mark = '<w:r><w:fldChar w:fldCharType="{}"/></w:r>'.format
+    said = f'<w:r><w:instrText xml:space="preserve"> {code} </w:instrText></w:r>'
+    return f"<w:p>{mark('begin')}{said}{mark('separate')}{docs.docs.run(kept)}{mark('end')}</w:p>"
+
+
+def _simple(code: str, kept: str) -> str:
+    return f'<w:p><w:fldSimple w:instr=" {code} ">{docs.docs.run(kept)}</w:fldSimple></w:p>'
+
+
+def _of(*paragraphs: str) -> str:
+    """A table of one row for each paragraph."""
+    rows = "".join(f"<w:tr><w:tc><w:tcPr/>{p}</w:tc></w:tr>" for p in paragraphs)
+    return f"<w:tbl><w:tblPr><w:tblBorders>{docs.GRID}</w:tblBorders></w:tblPr>{rows}</w:tbl>"
+
+
+def _apart(text: str, by: int) -> str:
+    return docs.line(text, f'<w:spacing w:val="{by}"/>')
+
+
+PICTURED = docs.line("lmnq", font="Wingdings")
+#: (what it is, the table, what its pages say where they do not say what was typed)
+GOOD = {
+    "a name typed in merged cells": (_merged("Orla Fenwick of the Wall", ("$75", "$80", "$1,204")), None),
+    "unseen: two merged names": (_merged("Orla Fenwick", ("$75", "$9")) + docs.BLANK + _merged("Tamsin", ("1", "2", "3")), None),
+    "a date field": (_of(_field("DATE", "March 3, 2031"), _field("SAVEDATE", "April 9, 2031")), None),
+    "a title and a reference with no target": (_of(_field("TITLE", "An old title"), _field("REF gone", "Section 12")), None),
+    "unseen: simple fields and a file name": (_of(_simple("DATE", "March 3, 2031"), _simple("PAGEREF gone", "417"),
+                                                  _field("FILENAME", "kept-name-before.docx")), None),
+    "a header with its letters apart": (_of(_apart("DATE", 30), _apart("SUM DUE", 60)), None),
+    "unseen: letters apart in narrow cells side by side": (docs.a_table([
+        docs.a_cell(t).replace("<w:rPr>", '<w:rPr><w:spacing w:val="50"/>')
+        for t in ("Date due", "Paid to", "Sum left")]), None),
+    "Chinese and Thai": (_of(docs.line("\u706f\u5854\u5b88\u62a4\u4eba"), docs.line("\u0e1c\u0e39\u0e49\u0e14\u0e39\u0e41\u0e25")), None),
+    "unseen: Amharic, and marks in a picture font": (_of(docs.line("\u1230\u120b\u121d"), PICTURED), None),
+}  # fmt: skip
+
+
+@pytest.mark.skipif(not shutil.which("soffice"), reason="no LibreOffice on this machine")
+@pytest.mark.parametrize("what", GOOD)
+def test_a_good_table_is_never_said_to_be_lost(what: str) -> None:
+    pytest.importorskip("pypdf")
+    data = docs.made(docs.letter(table=GOOD[what][0]))
+    assert result_format.off_the_pages(data, None, REAL_RENDER) == []
+
+
+def _by_pages(table: str, was: str, now: str) -> list[str] | None:
+    data = docs.made(docs.letter(table=table))
+    text = _whole(data)[0]
+    assert was in text
+    return result_format.off_the_pages(data, None, lambda _d: [text.replace(was, now)])
+
+
+@pytest.mark.parametrize(
+    ("what", "swap"),
+    [
+        ("a name typed in merged cells", ("Orla Fenwick of the Wall\n$80\nOrla Fenwick of the Wall\n$1,204", "$80\n$1,204")),
+        ("a date field", ("March 3, 2031\nApril 9, 2031", "12/16/31\n12/16/31")),
+        ("a title and a reference with no target", ("An old title\nSection 12", "Error: Reference source not found")),
+        ("unseen: simple fields and a file name", ("March 3, 2031\n417\nkept-name-before.docx", "12/16/31\ndocument.docx")),
+        ("a header with its letters apart", ("DATE\nSUM DUE", "D A T E\nS U M D U E")),
+        ("unseen: letters apart in narrow cells side by side",
+         ("Date due\nPaid to\nSum left",
+          "D a t e P a i d S u m\nd u e t o l e f t")),
+        ("Chinese and Thai", ("\u706f\u5854\u5b88\u62a4\u4eba\n\u0e1c\u0e39\u0e49\u0e14\u0e39\u0e41\u0e25", "")),
+        ("unseen: Amharic, and marks in a picture font", ("\u1230\u120b\u121d\nlmnq", "\uf06c")),
+    ],
+)  # fmt: skip
+def test_the_same_tables_by_the_pages_they_gave(what: str, swap: tuple[str, str]) -> None:
+    """The same without LibreOffice, so every machine runs it: what the pages said in place of what was typed."""
+    assert _by_pages(GOOD[what][0], *swap) == []
+
+
+def test_a_lost_row_beside_a_field_is_still_said() -> None:
+    mixed = _of(_field("DATE", "March 3, 2031"), docs.line("Gorse stood alone on the pier"))
+    assert _by_pages(mixed, "March 3, 2031\nGorse stood alone on the pier", "12/16/31") == [_said(1)]
+
+
+# -- a new version of the firm's own file -------------------------------------------------------------------------
+
+
+def test_a_new_version_answers_only_for_the_rows_its_live_file_did_not_lose() -> None:
+    """FALSIFIER: judge the new version alone and the firm's own table, as the firm made it, refuses it for good."""
+    lost = ["Cedar of the long wall\n142\n", "Dahlia of the long wall\n143\n"]
+    base = docs.made(docs.letter(table=docs.a_table(*ROWS)))
+    asked: list[bytes] = []
+
+    def pages(also: str = "") -> Any:
+        def of(data: bytes) -> list[str]:
+            asked.append(data)
+            text = _whole(data)[0]
+            for row in [*lost, *([also] if also and data != base else [])]:
+                text = text.replace(row, "", 1)
+            return [text]
+
+        return of
+
+    new = docs.made(docs.letter(table=docs.a_table(*ROWS), address=4))
+    assert result_format.off_the_pages(new, base, pages()) == []
+    assert result_format.off_the_pages(new, base, pages("Elder of the long wall\n144\n")) == [_said(1)]
+    assert base in asked
+    asked.clear()
+    assert result_format.off_the_pages(new, base, lambda d: asked.append(d) or _whole(d)) == []
+    assert asked == [new]  # the live file is rendered only when the new one lost rows
+
+
+def test_the_check_gives_the_live_files_bytes_to_the_pages_check(tmp_path: Path, monkeypatch) -> None:
+    home = _home(tmp_path)
+    base = docs.made(docs.letter(table=docs.a_table(*ROWS)))
+    live = home / "case-files" / "files"
+    live.mkdir(parents=True)
+    (live / "f1 Letter.docx").write_bytes(base)
+    monkeypatch.setattr(result_format, "render", lambda d: [_whole(d)[0].replace("Cedar of the long wall\n142\n", "")])
+    made = home.parent / "new.docx"
+    made.write_bytes(docs.made(docs.letter(table=docs.a_table(*ROWS), address=4)))
+    result = {"form": "revision", "files": [{"path": str(made), "file_id": "f1"}]}
+    result_check.run(home, DEMAND, result, owed="owed-1")
+    assert "rendered page" not in (home / result_check.CHECK_JSON).read_text()
+
+
+# -- an error here is a note, and a format finding passes beside any other -----------------------------------------
+
+
+@pytest.mark.parametrize("broke", [ImportError("invented"), KeyError("invented"), RecursionError()])
+def test_an_error_in_either_comparison_is_a_note_never_a_crash(tmp_path: Path, monkeypatch, broke, capsys) -> None:
+    def breaks(*_a: Any, **_k: Any) -> Any:
+        raise broke
+
+    home = _home(tmp_path)
+    monkeypatch.setattr(result_format, "nearest", breaks)
+    monkeypatch.setattr(result_format, "render", breaks)
+    got = _run(home, docs.REFERENCE)
+    assert got["ok"] is True
+    assert [n["code"] for n in got["notes"]] == ["no_example_compared", "render_unchecked"]
+    assert "invented" not in capsys.readouterr().err  # the error's kind only
+
+
+def test_nothing_here_refuses_a_filing_for_good(tmp_path: Path, monkeypatch) -> None:
+    """Lost rows, named differences and pages that render another way each time, through the lead's two checks and the
+    one before filing: refused once, passed from the second."""
+    from workrunner_adapters import handover_from_worker, handover_staged
+
+    home = _home(tmp_path)
+    draft = docs.made(docs.letter(mail="", typist="", table=docs.a_table(*ROWS)))
+    gone = iter(
+        (["Cedar of the long wall\n142\n"], ["Elder of the long wall\n144\n", "Gorse of the long wall\n146\n"], [])
+    )
+
+    def drawn(data: bytes) -> list[str]:
+        text = _whole(data)[0]
+        for row in next(gone):
+            text = text.replace(row, "", 1)
+        return [text]
+
+    monkeypatch.setattr(result_format, "render", drawn)
+    (found,) = _run(home, draft)["findings"]
+    assert found["code"] == "format_differs"
+    assert found["differences"][-1] == _said(1) and len(found["differences"]) > 2
+    second = _run(home, draft)
+    assert second["ok"] is True and second["notes"][0]["differences"][-1] == _said(2)
+    monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
+
+    def seat(op: str, _args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": True, "row": DEMAND} if op == "handover_row" else {"ok": True}
+
+    result = {"form": "new_document", "files": [{"path": str(home.parent / "Letter.docx")}]}
+    assert handover_from_worker.stage_result(seat, home, "owed-1", result) == handover_staged.ENDING
+
+
+def test_a_format_finding_passes_the_second_time_beside_a_finding_that_does_not(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    draft = docs.made(docs.letter(mail="", typist=docs.BLANK + docs.line("Number 123-45-6789")))
+    assert {f["code"] for f in _run(home, draft)["findings"]} == {"format_differs", "ssn_in_file"}
+    for _ in range(2):
+        got = _run(home, draft)
+        assert {f["code"] for f in got["findings"]} == {"ssn_in_file"} and got["repeat"] is True
+        assert "format_differs" in {n["code"] for n in got["notes"]}

@@ -363,7 +363,8 @@ class RealSeat(
         """The accepted base and examples of ``kind``; with ``whose`` (op_matter_attorney's), only the files
         that attorney's job takes, each kind of set's own or the firm's (library_choice.choose), recorded
         beside the examples. ``forms_dir``: where the firm's served court forms are laid out, every attorney's
-        (form_sets.py: the caption takes the job's attorney's own copy)."""
+        (form_sets.py: the caption takes the job's attorney's own copy). With nothing under ``kind``,
+        ``kinds``: every kind name the library holds a base or an example under."""
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
         got = self._payload(done.stdout)
         if got.get("error") == "no_payload":
@@ -389,6 +390,8 @@ class RealSeat(
         if who is not None:
             library_choice.write_choice(Path(examples_dir), who, kept)
         out = {"ok": bool(got.get("ok")), "base": len(kept["base"]), "examples": len(kept["examples"])}
+        if not kept["base"] and not kept["examples"]:
+            out["kinds"] = [str(k) for k in got.get("kinds") or []]
         if forms_dir is not None:
             form_sets.write_stocked(Path(forms_dir), list(got.get("forms") or []))
             out |= form_sets.counts(Path(forms_dir), (whose or {}).get("name"))
