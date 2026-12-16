@@ -34,7 +34,8 @@ Each check is an existing one, never a copy:
 * with prepare's matter (prepared/READY), the document itself and the answer, part by part (result_sweep.py): a
   revision only on its changed paragraphs, and a base paragraph it drops that the request does not name is the note
   ``base_text_removed``; no run of words from a walled file (demand/checks ``walled_findings``).
-* a revision whose words are the base's (format only): packs.general.handover.conform ``prove_conform``.
+* a revision whose body's words are the live file's (look_only.py): refused when nothing in it differs; else the lead
+  is told once, in a line, what differs beyond the look, and the same version sent again passes.
 * demand: the bills checked like claims, none twice; code's total in the letter and every amount the letter states
   one of theirs or a quoted one (``amount_findings``); the claim number, insurer and date of loss equal
   prepared/record.json's.
@@ -60,14 +61,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from records_contract import filing_check
+from records_contract import file_marks, filing_check
 
-from packs.general.handover import conform, flow
-from packs.law_ca import wordxml
+from packs.general.handover import flow
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import code_checks
-from workrunner_adapters import exhibit_check, result_sweep as rs
+from workrunner_adapters import exhibit_check, look_only, result_sweep as rs
 from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
 from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
@@ -329,26 +329,6 @@ def _word_findings(name: str, data: bytes) -> list[dict[str, Any]]:
     return [{"code": c, "file": name} for c, hit in found if hit]
 
 
-def _conform_findings(f: File, checks: filing_check.Checks) -> list[dict[str, Any]]:
-    """A new version (its held bytes) whose words are its base's: proven format only, or a finding."""
-    if f.base is None:
-        return []
-    try:
-        was, now = (conform.body_words(wordxml.read_xml(d).encode("utf-8")) for d in (f.base, f.data))
-        if was != now:
-            return []  # a words revision: the shared check holds its format, the sweep its new words
-    except wordxml.WordError:
-        return []
-    fmt = checks.format
-    if fmt is None:
-        return [{"code": "check_unavailable", "file": f.name}]
-    try:
-        conform.prove_conform(f.base, f.data, lambda data: list(fmt(f.name, data, checks.examples)))
-    except conform.Unconformed as exc:
-        return [{"code": f"conform_{exc.code}", "file": f.name}]
-    return []
-
-
 # -- the document's own words ----------------------------------------------------------------------------
 
 
@@ -406,7 +386,7 @@ def _lane(row: dict[str, Any]) -> str:
 
 
 def _clean(f: dict[str, Any]) -> dict[str, Any]:
-    return {**{k: f[k] for k in _KEYS if f.get(k) not in (None, "")}, "fixable": f["code"] not in UNFIXABLE}
+    return {**{k: f[k] for k in (*_KEYS, "say") if f.get(k) not in (None, "")}, "fixable": f["code"] not in UNFIXABLE}
 
 
 def _cited(
@@ -439,7 +419,7 @@ def _file_checks(
         kept = File(f.src, filing_check.ready(f.doc(matter), checks).data, f.name, f.folder, f.file_id,
                     f.base_sha256, f.base)  # fmt: skip
         if word(f.name):  # Word checks on Word files only: any other file is filed as the lead made it
-            out += _word_findings(f.name, kept.data) + (_conform_findings(kept, checks) if f.file_id else [])
+            out += _word_findings(f.name, kept.data)
         held.append(kept)
     return out, held
 
@@ -477,6 +457,9 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     hits = [f for f in files if _SSN.search(_plain(f, texts))]
     findings += [{"code": "ssn_in_file", "file": f.name} for f in hits if word(f.name)]
     notes += [{"code": "ssn_in_file", "file": f.name} for f in hits if not word(f.name)]
+    revised = [(f.name, f.data, f.base) for f in files if word(f.name) and f.file_id and f.base is not None]
+    found, noted = look_only.findings(home / CHECK_JSON, revised, file_marks.scrub)
+    findings, notes = findings + found, notes + noted
     if prep is not None:
         found, noted = _document_findings(home, files, prep, good, row, result, replay)
         findings, notes = findings + found, notes + noted
