@@ -59,8 +59,9 @@ async def serve(cfg: dict[str, Any]) -> None:
 
     home, freeze = Path(cfg["home"]), cfg["freeze"]
     # What the seat's supervisor exports: this process IS the gateway.
-    os.environ["SMD_GATEWAY_PID"] = str(os.getpid())
-    from shared import lost_turns
+    from shared import gateway_identity, lost_turns
+
+    os.environ[gateway_identity.GATEWAY_PID_ENV] = str(os.getpid())
 
     lost_turns.EVERY_S = 0.5
 
