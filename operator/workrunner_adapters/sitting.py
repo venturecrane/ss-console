@@ -65,6 +65,15 @@ def pause_time(pause_at: float | None) -> float:
     return pause_at if pause_at is not None else seat_job.STARTED + seat_job.WALL_S - PAUSE_BEFORE_S
 
 
+def spent_in(db: Path) -> int:
+    """The metered spend, in micros, of every runner job one runner state holds."""
+    st = store.Store(db)
+    try:
+        return sum(spend.spend_of(st.conn, int(r[0])) for r in st.conn.execute("SELECT id FROM jobs"))
+    finally:
+        st.conn.close()
+
+
 class Sitting:
     """One sitting of one job a lane's queue held: what the seat said at its start, and its runner states."""
 
@@ -100,11 +109,7 @@ class Sitting:
         return math.ceil(sum(self.spent(str(u["unit"])) for u in self.units) / 10_000)
 
     def spent(self, unit: str) -> int:
-        st = self.store_of(unit)
-        try:
-            return sum(spend.spend_of(st.conn, int(r[0])) for r in st.conn.execute("SELECT id FROM jobs"))
-        finally:
-            st.conn.close()
+        return spent_in(self.state_dir(unit) / "state.db")
 
     def ran_metered(self) -> bool:
         """Whether any runner job settled a work run on a metered key: one that kept no notional

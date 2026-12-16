@@ -24,6 +24,8 @@
 #   - a filed row whose reply did not go (a `reply_*` code) is finished again next tick, paged once if it keeps
 #     coming back. A row the seat no longer gives after a pending file: delivered only when this finish's own
 #     receipts show every filing done and the reply asked (filed); a person's row closes elsewhere, else the code.
+# - a lead whose run ended with no OUTCOME, or that would be resumed for rows still open, while a chronology recipe it
+#   started runs on one of its rows (row_recipe news): left until the recipe ends, then resumed with its ending.
 # - before the lead is started or resumed: what its runs have spent has reached the runaway stop (the largest
 #   ~/workrunner/<row>/cap_usd of its rows): a person's (runaway_stop), one pending task per row, one page, the
 #   tasks closed.
@@ -34,7 +36,9 @@
 #   tried again next tick.
 # Spend: counted from the conversation's last delivery, or from when its last open row closed, however it closed:
 # what the session's transcript shows since then (lead_spend, one read: a resumed run's JSON total_cost_usd is the
-# whole session's), else all its runs were given. Each run is given all that is left. The lead runs with no
+# whole session's), else all its runs were given. Each run is given all that is left. Spend that cannot be read is
+# counted at all the runs were given and the lead goes on; SMD is paged once for the conversation (its lead folder's
+# spend-unread) as a notice, and the side runs refuse to start until it reads again. The lead runs with no
 # FLY_API_TOKEN in its environment (row_tools reads the seat token itself).
 # The same ending coming back with nothing changed pages SMD once; the lead is resumed as always.
 # The checkout: with no lead running, each tick first brings it to main's newest (ops-checkout-lib.sh
@@ -153,23 +157,36 @@ filed() {  # filed <row>: this row's own finish filed everything and its reply w
   local h="$HOME/workrunner/$1"
   [ -e "$h/delivered.json" ] || [ -e "$h/finish/record-sent.json" ]
 }
-spent() {  # spent <lead dir> [<row home>...]: what the conversation's runs since its last delivery cost (runs/base names the last
-  # run before it): the session's transcript since the first of them, one read (lead_spend; a resumed run's JSON
-  # total_cost_usd is the whole session's, so it is never added up), else all they were given; and the rows' reads.
-  local d=$1 s=0 g n base first
+spent() {  # spent <lead dir> [<row home>...]: what the conversation has spent since its last delivery (lead_spend
+  # conversation: its lead's transcript since then, else all its runs were given, and its open rows' own paid runs).
+  # Unread, it is counted from the files alone (given_all) and the request goes on: cost never stops the work. SMD
+  # is paged once for the conversation, as a notice; the side runs (side_run.py) refuse while it is unread.
+  local g; g=$(py_plain workrunner_adapters.lead_spend conversation "$@")
+  case "$g" in
+    [0-9]*) rm -f "$1/spend-unread"; echo "$g" ;;
+    *) echo "$(now) spend unread for $1; counted at all it was given" >> "$HOME/logs/monitor.log"
+      [ -e "$1/spend-unread" ] || { : > "$1/spend-unread"; page "monitor ${ROWS[*]} spend_unread"; }
+      given_all "$@" ;;
+  esac
+}
+given_all() {  # given_all <lead dir> [<row home>...]: every lead run since the last delivery at all it was given, and
+  # every reservation on the rows at all it was given (a run with none at what it settled); never less than spent
+  local d=$1 s=0 g h n base c
   base=$(tr -cd '0-9' < "$d/base" 2>/dev/null); base=${base:-0}
   for g in "$d"/runs/*.given; do
     [ -e "$g" ] || continue
     n=$(basename "$g" .given); [ "$n" -gt "$base" ] || continue
     s=$(awk -v s="$s" -v c="$(tr -cd '0-9.' < "$g")" 'BEGIN { printf "%.4f", s + c }')
-    { [ -n "${first:-}" ] && [ "$first" -le "$n" ]; } || first=$n
   done
-  if [ -n "${first:-}" ]; then
-    g=$(py_plain workrunner_adapters.lead_spend run "$(cat "$d/sid" 2>/dev/null)" --since "$(cat "$d/runs/$first.since" 2>/dev/null)")
-    case "$g" in [0-9]*) s=$g ;; esac
-  fi
-  g=$(py_plain workrunner_adapters.lead_spend rows "${@:2}")  # the open rows' own paid reads (row_tools)
-  case "$g" in [0-9]*) s=$(awk -v s="$s" -v c="$g" 'BEGIN { printf "%.4f", s + c }') ;; esac
+  for h in "${@:2}"; do
+    for g in "$h"/worker-runs/*.given "$h"/worker-runs/*.json; do
+      [ -e "$g" ] || continue
+      case "$g" in *.json) [ ! -e "${g%.json}.given" ] || continue ;; esac  # reserved: its .given counts
+      c=$(sed -n 's/.*"total_cost_usd": *\([0-9.]*\).*/\1/p' "$g" 2>/dev/null | head -n 1)
+      case "$g" in *.given) c=$(tr -cd '0-9.' < "$g") ;; esac
+      s=$(awk -v s="$s" -v c="${c:-0}" 'BEGIN { printf "%.4f", s + c }')
+    done
+  done
   echo "$s"
 }
 delivered() {  # delivered <lead dir>: the conversation's request was answered; its spend counts afresh from here
@@ -184,13 +201,15 @@ cap_of() {  # cap_of <rows...>: the largest runaway stop of the conversation's r
   echo "$m"
 }
 launch() {  # launch <lead dir> <message>: the lead started, or resumed, detached, with what is left of the stop
-  local d=$1 msg=$2 left n sid r joined="" resume=()
+  local d=$1 msg=$2 left n s sid r joined="" resume=()
   if [ -e "$d/rows" ]; then  # a row that joined the conversation since the lead last ran (rejoined): named to it
     for r in "${ROWS[@]}"; do grep -qx "$r" "$d/rows" || joined="$joined $r (its task $(task_of "$r"))"; done
   fi
   printf '%s\n' "${ROWS[@]}" >> "$d/rows"
   [ -z "$joined" ] || msg="$msg A request row joined this conversation since you last ran:$joined. Finish it with the rest."
-  left=$(awk -v c="$CAP" -v s="$(spent "$d" "${HOMES[@]}")" 'BEGIN { printf "%.2f", c - s }')
+  s=$(spent "$d" "${HOMES[@]}")
+  left=$(awk -v c="$CAP" -v s="$s" 'BEGIN { printf "%.2f", c - s }')
+  echo "$CAP" > "$d/cap"; printf '%s\n' "${HOMES[@]}" > "$d/homes"  # what its side runs count against (side_run.py)
   n=1; mkdir -p "$d/runs"
   until (set -o noclobber; echo "$left" > "$d/runs/$n.given") 2>/dev/null; do n=$((n + 1)); done
   iso > "$d/runs/$n.since"
@@ -293,8 +312,9 @@ again() {  # again <lead dir> <page text>: the same thing come back once more; S
 }
 start() {  # start <lead dir> <message>: the lead started or resumed, unless the runs reached the runaway stop: then
   # a person's (runaway_stop), one pending task per row, one page, the rows closed
-  local d=$1 r
-  if awk -v c="$CAP" -v s="$(spent "$d" "${HOMES[@]}")" 'BEGIN { exit !(c - s < 0.5) }'; then
+  local d=$1 r s
+  s=$(spent "$d" "${HOMES[@]}")
+  if awk -v c="$CAP" -v s="$s" 'BEGIN { exit !(c - s < 0.5) }'; then
     for r in "${ROWS[@]}"; do
       printf 'Row: %s\nEnding: runaway_stop\nLead session: %s\n' "$r" "$(cat "$d/sid" 2>/dev/null)" \
         > "$HOME/inbox/pending-$(now)-$r-person.md"
@@ -305,6 +325,15 @@ start() {  # start <lead dir> <message>: the lead started or resumed, unless the
     return 0
   fi
   launch "$d" "$2"
+}
+recipe_ended() {  # recipe_ended <lead dir>: a chronology recipe on one of its rows still runs (true: the lead is left
+  # until it ends), or one ended since the lead last read it (true: the lead resumed with its ending), else false
+  local got; got=$(py_plain workrunner_adapters.row_recipe news "${HOMES[@]}")
+  case "$got" in
+    running) return 0 ;;
+    "") return 1 ;;
+  esac
+  start "$1" "The chronology recipe finished: $got. Check its output against the sources (row_tools recipe <row> status), and carry on."
 }
 tend() {  # tend <conversation>
   local key=$1 d="$ST/lead-$1" r m n o p got open
@@ -338,6 +367,7 @@ tend() {  # tend <conversation>
         fi
         echo "quiet $r $m" > "$d/pending" ;;
       *) moved && return 0
+        recipe_ended "$d" && return 0
         again "$d" "monitor ${ROWS[*]} no_outcome_again"
         start "$d" "Your last run ended with no OUTCOME line this workspace acts on (it may have been stopped). Carry on from where you were, and end with one OUTCOME line as your brief says."; return 0 ;;
     esac
@@ -368,6 +398,7 @@ tend() {  # tend <conversation>
   fi
   ROWS=("${open[@]}")
   moved && return 0
+  recipe_ended "$d" && return 0
   start "$d" "Still open in this conversation: ${open[*]}. Finish each. For one a sent message already answers (our reply just now included), end OUTCOME: ALREADY ANSWERED <row> <message id>, with that message's id from row_tools thread <row>; whether it answers is yours to judge, the seat confirms only that the Operator sent it in this row's thread after its request email."
 }
 
