@@ -30,7 +30,8 @@ class Seat:
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.ops.append(op)
         if op == "handover_row":
-            return {"ok": True, "row": {"id": OWED, "reason": self.reason, "matter_id": "m-77"}}
+            row = {"id": OWED, "reason": self.reason, "matter_id": "m-77"}
+            return {"ok": True, "row": row, "supports": ["message"]}
         if op == "file":
             return {"ok": True, "folder_id": "fo-1", "file_id": "fi-1", "name": args["name"], "bytes": 5, "sha256": SHA}
         if op == "handover_deliver":

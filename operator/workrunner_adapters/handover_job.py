@@ -459,42 +459,101 @@ def matter_records(home: Path) -> Path:
         return home.parent / ".matter" / home.name / "records"
 
 
-def chronology_record(home: Path, row: dict[str, Any]) -> dict[str, Any] | str:
-    """The chronology's debit for a hand-over delivery, as the chronology recipe's delivery records it
-    (chron_delivery.matter_rows, unchanged): the covered set and the pages read of each covered matter file,
-    from the prepared matter (prepared/index.json, and the lay-out's manifest.json at :func:`matter_records`). ``{}`` for a row that is
-    not a chronology; ``{"chronology": {...}}`` for one; a code when it cannot be made, so nothing is staged.
+#: The folder ``row_tools`` lists and fetches the matter into (``listing.json``, ``files/``); never ``<home>/matter``,
+#: the matter-number file the hand-work task reads.
+CASE_FILES = "case-files"
 
-    A file is covered when no page of it is still unread (its ``no_text`` empty); its pages read are its
-    ``read``. The seat drops what an earlier delivery on the matter already covered (handover_return), so the
-    same pages are never paid twice."""
-    if str((row.get("envelope") or {}).get("lane") or "") != "medchron":
+
+def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) -> dict[str, Any] | str:
+    """The chronology's debit for a hand-over delivery that files a chronology document: the covered set and the
+    pages read of each covered matter file, as the seat records it (handover_return). ``{}`` for a row that is not
+    a chronology, or a delivery that files nothing (an answer); ``{"chronology": {...}}`` for one; a code the lead
+    can act on when nothing was read.
+
+    Built from what was really read, by either route: the pages ``row_tools read`` saved (``pages/<file id>/``),
+    and the pages prepare read (prepared/index.json ``read``, through the lay-out's manifest at
+    :func:`matter_records` when prepare made one, chron_delivery.matter_rows unchanged). A file is covered when
+    pages of it were read (prepare's: when none of its text pages is left unread); the matter listing
+    (``row_tools list``, case-files/listing.json) names the rest as uncovered. The seat drops what an earlier delivery
+    on the matter already covered, so the same pages are never paid twice."""
+    if not filed or str((row.get("envelope") or {}).get("lane") or "") != "medchron":
         return {}
-    from workrunner_adapters.chron_delivery import matter_rows
-
-    prepared = home / PREPARED
     try:
-        index = json.loads((prepared / "index.json").read_text(encoding="utf-8"))
-        covered, read = set(), {}
-        for f in index.get("files") or []:
-            fid = str(f.get("file_id") or "")
-            if not fid:
-                continue
-            pages = {int(p) for p in f.get("read") or []}
-            if pages:
-                read[fid] = pages
-            if not f.get("no_text"):
-                covered.add(fid)
-        rows = matter_rows(matter_records(home), [], covered, read)
+        read, covered = _prepared_reads(home)
+        rows = _prepared_rows(home, covered, read)
     except (OSError, ValueError, TypeError, KeyError):
         return "chronology_unread"
+    debit = {str(r["file_id"]): set(r["pages"]) for r in rows["read"]}
+    done = set(rows["covered"])
+    for fid, pages in _tool_reads(home).items():
+        debit.setdefault(fid, set()).update(pages)
+        done.add(fid)
+    unread = [f for f in rows["covered_unread"] if f not in debit]
+    listed = _listed_ids(home) | set(rows["uncovered"]) | done
+    if not done:
+        return "chronology_nothing_read"
     record: dict[str, Any] = {
-        "covered": {"covered": rows["covered"], "uncovered": rows["uncovered"], "pulled": rows["pulled"]},
-        "read": rows["read"],
+        "covered": {"covered": sorted(done), "uncovered": sorted(listed - done), "pulled": len(listed)},
+        "read": [{"file_id": f, "pages": sorted(p)} for f, p in sorted(debit.items()) if p],
     }
-    if rows["covered_unread"]:
-        record["covered_unread"] = rows["covered_unread"]
+    if unread:
+        record["covered_unread"] = sorted(unread)
     return {"chronology": record}
+
+
+def _prepared_reads(home: Path) -> tuple[dict[str, set[int]], set[str]]:
+    """(pages prepare read by file id, the files it read every text page of), from prepared/index.json."""
+    path = home / PREPARED / "index.json"
+    if not path.is_file():
+        return {}, set()
+    index = json.loads(path.read_text(encoding="utf-8"))
+    from workrunner_adapters import chron_records
+
+    manifest = matter_records(home) / chron_records.MANIFEST
+    ids = {}  # an index entry with no id is named by the lay-out's manifest, which knows every file's id
+    if manifest.is_file():
+        ids = {str(m.get("file")): str(m.get("file_id") or "")
+               for m in json.loads(manifest.read_text(encoding="utf-8")).get("files") or []}  # fmt: skip
+    read: dict[str, set[int]] = {}
+    covered: set[str] = set()
+    for f in index.get("files") or []:
+        fid = str(f.get("file_id") or "") or ids.get(str(f.get("name")), "")
+        pages = {int(p) for p in f.get("read") or []}
+        if fid and pages:
+            read[fid] = pages
+            if not f.get("no_text"):
+                covered.add(fid)
+    return read, covered
+
+
+def _prepared_rows(home: Path, covered: set[str], read: dict[str, set[int]]) -> dict[str, Any]:
+    """prepare's reads as chron_delivery.matter_rows groups them, when prepare laid the matter out; else as read."""
+    from workrunner_adapters import chron_records
+    from workrunner_adapters.chron_delivery import matter_rows
+
+    records = matter_records(home)
+    if (records / chron_records.MANIFEST).is_file():
+        return matter_rows(records, [], covered, read)
+    rows = [{"file_id": f, "pages": sorted(read[f])} for f in sorted(covered)]
+    return {"covered": sorted(covered), "read": rows, "covered_unread": [], "uncovered": sorted(set(read) - covered)}
+
+
+def _tool_reads(home: Path) -> dict[str, set[int]]:
+    """The pages ``row_tools read`` saved, by file id (``pages/<file id>/<n>.txt``)."""
+    out: dict[str, set[int]] = {}
+    for p in (home / "pages").glob("*/*.txt") if (home / "pages").is_dir() else []:
+        if p.stem.isdigit():
+            out.setdefault(p.parent.name, set()).add(int(p.stem))
+    return out
+
+
+def _listed_ids(home: Path) -> set[str]:
+    """Every file on the matter as ``row_tools list`` read it (case-files/listing.json); none before it was listed."""
+    try:
+        listed = json.loads((home / CASE_FILES / "listing.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {str(f.get("id")) for f in listed if isinstance(f, dict) and f.get("id") and not f.get("deleted")}
 
 
 def could_not(seat: SeatCall, home: Path, owed_id: str, code: str, tried: str) -> str:

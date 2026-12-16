@@ -108,9 +108,28 @@ def test_a_chronologys_record_is_its_covered_set_and_pages_read(tmp_path) -> Non
         }
     }
     assert handover_job.chronology_record(home, _row()) == {}  # not a chronology: no debit
+    # Nothing read by either route: the lead is told, never a chronology filed with no pages behind it.
     assert handover_job.chronology_record(tmp_path / "none", _row(envelope={"lane": "medchron"})) == (
-        "chronology_unread"
+        "chronology_nothing_read"
     )
+    # An answer files no chronology document: no debit, whatever was read.
+    assert handover_job.chronology_record(home, _row(envelope={"lane": "medchron"}), filed=False) == {}
+
+
+def test_a_chronologys_record_counts_the_pages_the_lead_read_itself(tmp_path) -> None:
+    """No prepare: the pages ``row_tools read`` saved are the debit, the matter listing the rest uncovered.
+    FALSIFIER: build the record from prepared/ alone and this row has nothing read, so it could never be filed."""
+    home = tmp_path / OWED
+    for n in (1, 3):
+        (home / "pages" / "f-7").mkdir(parents=True, exist_ok=True)
+        (home / "pages" / "f-7" / f"{n}.txt").write_text(f"=== Clinic Notes.pdf | page {n} ===\ninvented\n")
+    (home / handover_job.CASE_FILES).mkdir()
+    listing = [{"id": "f-7", "name": "Clinic Notes.pdf"}, {"id": "f-8", "name": "Bill.pdf"},
+               {"id": "f-9", "name": "Old.pdf", "deleted": True}]  # fmt: skip
+    (home / handover_job.CASE_FILES / "listing.json").write_text(json.dumps(listing))
+    got = handover_job.chronology_record(home, _row(envelope={"lane": "medchron"}))
+    assert got == {"chronology": {"covered": {"covered": ["f-7"], "uncovered": ["f-8"], "pulled": 2},
+                                  "read": [{"file_id": "f-7", "pages": [1, 3]}]}}  # fmt: skip
 
 
 class LibrarySeat(Seat):

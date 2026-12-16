@@ -12,6 +12,7 @@ import hashlib
 import json
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -24,8 +25,10 @@ sys.path.insert(0, str(OPERATOR))
 from packs.law_ca.tests import revise_support as docs  # noqa: E402
 from workrunner_adapters import (  # noqa: E402
     finish_from,
+    handover_finish,
     handover_from_worker,
     handover_job,
+    handover_staged,
     result_check,
 )
 from workspace_broker import (  # noqa: E402
@@ -48,6 +51,9 @@ PAGE = "Seen at the clinic on March 3, 2025."
 DRAFT = docs.docx(docs.para(docs.run("DRAFT")) + docs.para(docs.run("Seen on March 3, 2025.")))
 EXAMPLE = docs.docx(docs.para(docs.run("EXAMPLE")) + docs.para(docs.run("The firm's own example.")))
 CLAIMS = [{"text": "March 3, 2025", "file": RECORDS, "page": 1, "quote": PAGE}]
+#: What a seat released with the lead's own reply reports on every row read (#4722); an older seat reports none.
+SUPPORTS = ["message", "handover_matter", "already_answered"]
+FIRM = "attorney@firm.example"
 
 
 class Seat:
@@ -62,6 +68,11 @@ class Seat:
         self.filed: list[str] = []
         self.replies = 0
         self.records: list[dict] = []
+        self.supports = SUPPORTS
+        #: The row's conversation: the firm's messages, each with the time it arrived (answer_thread).
+        self.mail: list[dict] = []
+        #: A firm email that arrives the moment the first file is filed, between the filing and the reply.
+        self.arrives_on_filing: dict | None = None
 
     def __call__(self, op: str, args: dict) -> dict:
         try:
@@ -71,7 +82,15 @@ class Seat:
 
     def _op(self, op: str, args: dict) -> dict:
         if op == "handover_row":
-            return {"ok": True, "row": handover_return.read_row(self.db, args["owed_id"])}
+            row = handover_return.read_row(self.db, args["owed_id"])
+            return {
+                "ok": True,
+                "row": row,
+                **({"supports": self.supports} if self.supports else {}),
+            }
+        if op == "answer_thread":
+            new = [m for m in self.mail if m["received_at"] > args["since"]]
+            return {"ok": True, "requester": FIRM, "messages": new}
         if op == "handover_stage":
             return handover_return.stage(self.db, args["owed_id"])
         if (
@@ -96,8 +115,12 @@ class Seat:
             file_id = args.get("file_id") or f"file-new-{len(self.filed) + 1}"
             self.files[file_id] = data
             self.filed.append(file_id)
+            if self.arrives_on_filing is not None:
+                self.mail.append(self.arrives_on_filing)
+                self.arrives_on_filing = None
             sha = hashlib.sha256(data).hexdigest()
-            return {"ok": True, "folder_id": "folder-1", "file_id": file_id, "name": "x", "bytes": len(data),
+            name = args.get("name") or "Draft.docx"  # a new version keeps the live file's own name
+            return {"ok": True, "folder_id": "folder-1", "file_id": file_id, "name": name, "bytes": len(data),
                     "sha256": sha}  # fmt: skip
         if op == "handover_mail":
             return {"ok": False, "error": "not_resolved"}
@@ -172,7 +195,7 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
     assert end == "to_monitor"
     home = homes / owed_id
     assert (home / "cap_usd").read_text().strip() == cap
-    _prepared(home, hashlib.sha256(live).hexdigest())
+    _prepared(home, live)
     saved = tmp_path / "worker" / "result.docx"
     saved.parent.mkdir(exist_ok=True)
     saved.write_bytes(DRAFT)
@@ -189,17 +212,20 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
     return owed_id, homes, claims, end
 
 
-def _prepared(home: Path, live_sha: str) -> None:
-    """What PREPARE leaves for the worker (result_check reads it): one page of the matter and the firm's live Word
-    file at ``live_sha`` (code takes a revision's base from it), and the firm's example as to_monitor lays it out,
-    when this test's seat laid out nothing."""
+def _prepared(home: Path, live: bytes) -> None:
+    """What PREPARE leaves for the worker (result_check reads it): one page of the matter, read, and the firm's live
+    Word file as the lead fetched it (``row_tools fetch``: code takes a revision's base from those bytes), and the
+    firm's example as to_monitor lays it out, when this test's seat laid out nothing."""
     p = home / "prepared"
     (p / "text").mkdir(parents=True, exist_ok=True)
     (p / "text" / "records.txt").write_text(f"=== {RECORDS} | page 1 ===\n{PAGE}\n")
     files = [
-        {"name": RECORDS, "pages": 1, "read": [1], "text": "text/records.txt"},
-        {"name": "Draft.docx", "file_id": LIVE_ID, "sha256": live_sha, "kind": "docx"},
-    ]
+        {"name": RECORDS, "file_id": "file-records-1", "pages": 1, "read": [1], "no_text": [],
+         "text": "text/records.txt"},
+        {"name": "Draft.docx", "file_id": LIVE_ID, "sha256": hashlib.sha256(live).hexdigest(), "kind": "docx"},
+    ]  # fmt: skip
+    (home / handover_job.CASE_FILES / "files").mkdir(parents=True, exist_ok=True)
+    (home / handover_job.CASE_FILES / "files" / f"{LIVE_ID} Draft.docx").write_bytes(live)
     (p / "index.json").write_text(json.dumps({"matter": MATTER_ID, "files": files}))
     (p / "READY").touch()
     (home / "inputs" / "examples").mkdir(parents=True, exist_ok=True)
@@ -223,14 +249,8 @@ def NEW(p: Path) -> dict:
     [
         ("drafting", {}, "200.00"),
         ("demand", {}, "200.00"),
-        # The chronology's page debit is made from prepare's records (handover_job.chronology_record); until
-        # row_tools prepare pulls the matter for a chronology (plan step 2.2), its staging refuses.
-        pytest.param(
-            "medchron",
-            {},
-            "450.00",
-            marks=pytest.mark.xfail(strict=True, reason="row_tools prepare for a chronology: next"),
-        ),
+        # The chronology's page debit is made from the pages really read (handover_job.chronology_record).
+        ("medchron", {}, "450.00"),
     ],
 )
 def test_a_request_is_filed_once_and_answered_once(
@@ -280,3 +300,66 @@ def test_a_revision_of_a_file_the_firm_changed_since_is_refused(
         "drafting", seat, monkeypatch, tmp_path, {}, REVISION, "200.00", live=b"older"
     )
     assert end == "revise_delivered_changed" and seat.filed == [] and seat.replies == 0
+
+
+def test_a_chronology_delivery_carries_the_pages_read(seat, monkeypatch, tmp_path) -> None:
+    """FALSIFIER (the core branch): the record came from prepare's manifest alone, so this staging refused."""
+    _id, _homes, _claims, end = _run("medchron", seat, monkeypatch, tmp_path, {}, NEW, "450.00")
+    assert end == "delivered"
+    (record,) = seat.records
+    assert record["chronology"]["read"] == [{"file_id": "file-records-1", "pages": [1]}]
+
+
+def test_an_older_seat_files_nothing_and_the_row_waits(seat, monkeypatch, tmp_path) -> None:
+    """A seat not yet released with the lead's own reply: nothing is filed, nothing sent, the row waits for the next
+    tick. FALSIFIER: drop the supports check and the files go to a seat that would send its own sentence."""
+    seat.supports = []
+    _id, _homes, _claims, end = _run("drafting", seat, monkeypatch, tmp_path, {}, NEW, "200.00")
+    assert end == handover_finish.SEAT_OLDER and seat.filed == [] and seat.replies == 0
+
+
+def _iso(at: float) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at))
+
+
+def test_a_firm_email_between_the_filing_and_the_reply_is_answered_in_one_reply(
+    seat, monkeypatch, tmp_path
+) -> None:
+    """The files stay filed once; the lead is resumed with the new email; its next reply covers both and is the
+    one reply sent. FALSIFIER: drop the re-read and the first reply goes out blind to the new email; restage the
+    files and they are filed twice."""
+    with_reply = lambda p: {**NEW(p), "message": "Draft is filed."}  # noqa: E731
+    staged_at = time.time() - 120
+    seat.arrives_on_filing = {
+        "sender": FIRM,
+        "received_at": _iso(staged_at + 60),
+        "graph_message_id": "AAMkNEW",
+    }
+    real_stage = handover_staged.stage
+
+    def stage_two_minutes_ago(*a, **k):
+        end = real_stage(*a, **k)
+        staged = a[1] / handover_staged.OUT / "staged.json"
+        if staged.is_file():
+            staged.write_text(json.dumps({**json.loads(staged.read_text()), "at": staged_at}))
+        return end
+
+    monkeypatch.setattr(handover_staged, "stage", stage_two_minutes_ago)
+    owed_id, homes, claims, end = _run(
+        "drafting", seat, monkeypatch, tmp_path, {}, with_reply, "200.00"
+    )
+    assert end == handover_finish.NEW_EMAIL and seat.filed == ["file-new-1"] and seat.replies == 0
+    home = homes / owed_id
+    again = {
+        "form": "new_document",
+        "files": [],
+        "message": "Draft is filed, and yes to your new question.",
+    }
+    assert handover_from_worker.stage_result(seat, home, owed_id, again) == handover_staged.ENDING
+    end = finish_from.finish(
+        owed_id, out=home / "staged", home_root=homes, seat=seat, claims=claims
+    )
+    assert end == "delivered" and seat.filed == ["file-new-1"] and seat.replies == 1
+    assert [r.get("message") for r in seat.records] == [
+        "Draft is filed, and yes to your new question."
+    ]
