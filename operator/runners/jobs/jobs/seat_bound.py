@@ -42,6 +42,7 @@ one always sees the other.
 from __future__ import annotations
 
 import base64
+import contextlib
 import os
 import re
 import shlex
@@ -196,18 +197,22 @@ def run_call(
     clock: Callable[[], float] = time.monotonic,
     deadline: float | None = None,
     wall: Callable[[], float] | None = None,
+    slot: Any = None,
     **kw: Any,
 ) -> subprocess.CompletedProcess[Any]:
     """One bounded call: ``run(argv, timeout=wait_s, check=False, **kw)``. While the release guard refuses it
     (``drained``: it did nothing on the seat), it is asked again, itself only, DRAIN_PAUSE_S apart, for at most
     DRAIN_WAIT_S, and never past the job's ``deadline`` (seconds since the epoch; else ``call_deadline()``,
     else none); past either it raises ``SeatDraining`` at once. A file it writes its output to is emptied before
-    each new try. Then ``raise_if_timed_out``. Callers pass their own ``run``, ``sleep`` and ``clock``."""
+    each new try. Then ``raise_if_timed_out``. Callers pass their own ``run``, ``sleep`` and ``clock``. ``slot``
+    (``seat_slots.slot_for``): one of the workspace's two reads at once, held for each try alone, its wait outside
+    the call's bound."""
     began = clock()
     until = deadline if deadline is not None else call_deadline()
     wall = wall or time.time
     while True:
-        done = run(argv, timeout=wait_s, check=False, **kw)
+        with _slot(slot, until, sleep, clock):
+            done = run(argv, timeout=wait_s, check=False, **kw)
         if not drained(done) or clock() - began + DRAIN_PAUSE_S > DRAIN_WAIT_S:
             break
         if until is not None and wall() + DRAIN_PAUSE_S > until:
@@ -219,6 +224,14 @@ def run_call(
             out.truncate()
     raise_if_timed_out(done, wait_s)
     return done
+
+
+def _slot(slot: Any, until: float | None, sleep: Callable[[float], None], clock: Callable[[], float]) -> Any:
+    if slot is None:
+        return contextlib.nullcontext()
+    from . import seat_slots  # only for a marked call: this file is also loaded alone, by its path
+
+    return seat_slots.held(slot, until=until, sleep=sleep, clock=clock)
 
 
 def call_deadline() -> float | None:

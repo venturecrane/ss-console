@@ -36,6 +36,7 @@ from typing import Any
 
 from workrunner.core import states
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_lane import files_or_replies
 from workspace_broker import stop_owners
 from workspace_broker.handover import filing_stage
 
@@ -147,6 +148,7 @@ def route(seat: SeatCall, home: Path, kind: str, job_id: str, ending: str) -> st
     return f"opened {code}" if got.get("opened") else "kept not_admitted"
 
 
+@files_or_replies
 def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.seat_calls import RealSeat
 

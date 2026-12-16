@@ -247,8 +247,11 @@ def main(argv: list[str] | None = None, call: SeatCall | None = None) -> int:
         from workrunner_adapters.seat_calls import RealSeat
 
         call = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr))
+    from workrunner_adapters.seat_lane import lane
+
     try:
-        return run(a, call)
+        with lane(reads=False):  # a reply: nothing it asks the seat waits behind the workspace's reads
+            return run(a, call)
     except Refused as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2

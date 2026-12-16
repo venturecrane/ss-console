@@ -36,6 +36,7 @@ from workrunner.core import help as runner_help
 from workrunner.core import store
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.seat_lane import files_or_replies
 
 _ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _WHY = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
@@ -81,6 +82,7 @@ def close(
     return {"help": cancelled, "tasks": tasks, "row": row_done}
 
 
+@files_or_replies
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.hand_closed")
     ap.add_argument("job")

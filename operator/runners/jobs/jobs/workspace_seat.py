@@ -29,7 +29,7 @@ import subprocess
 import time
 from typing import Any
 
-from . import seat_bound
+from . import seat_bound, seat_slots
 from .seat import SEAT_PYTHON, SENTINEL, SeatError, SshSeat
 
 #: Who the seat-probe stamps on every write (``SMD_DIRECT_WRITE_ACTOR``): the firm's workspace.
@@ -87,7 +87,8 @@ class RemoteClient:
 
     def request(self, method: str, path: str, *, params: dict[str, Any] | None = None, json: Any = None) -> Any:
         body = {"method": method, "path": path, "params": params or {}, "json": json}
-        got = self._seat.connector(_CALL_SCRIPT, base64.b64encode(_dumps(body)).decode("ascii"))
+        with seat_slots.lane(seat_slots.READ if method.upper() == "GET" else seat_slots.WRITE):
+            got = self._seat.connector(_CALL_SCRIPT, base64.b64encode(_dumps(body)).decode("ascii"))
         if not got.get("ok"):
             raise RemoteApiError(f"Smokeball {method} {path}: {got.get('error')}: {got.get('why')}", got.get("status"))
         return got.get("value")
@@ -113,6 +114,7 @@ class WorkspaceSeat(SshSeat):
         done = seat_bound.run_call(  # a refusal by the release drain is waited out here, this call only
             [self.probe, self.customer_slug, SEAT_PYTHON, "-c", code],
             TIMEOUT_S,
+            slot=seat_slots.slot_for(self.customer_slug, self.mark),
             run=subprocess.run,
             sleep=time.sleep,
             clock=time.monotonic,
@@ -133,6 +135,7 @@ class WorkspaceSeat(SshSeat):
         done = seat_bound.run_call(
             ["fly", "ssh", "console", "-a", APP_PREFIX + self.customer_slug, "--pty=false", "-C", command],
             TIMEOUT_S,
+            slot=seat_slots.slot_for(self.customer_slug, self.mark),
             run=subprocess.run,
             sleep=time.sleep,
             clock=time.monotonic,
@@ -143,13 +146,15 @@ class WorkspaceSeat(SshSeat):
             raise SeatError(f"the file's bytes could not be placed on the seat (exit {done.returncode})")
 
     def create_folder(self, matter_id: str, name: str) -> dict[str, Any]:
-        got = self.connector(_FOLDER_SCRIPT, matter_id, name)
+        with seat_slots.lane(seat_slots.WRITE):
+            got = self.connector(_FOLDER_SCRIPT, matter_id, name)
         return dict(got.get("value") or {})
 
     def add_file(self, matter_id: str, folder_id: str, name: str, data: bytes) -> dict[str, Any]:
         path = f"/tmp/smd-workspace-{hashlib.sha256(data).hexdigest()[:16]}"
-        self._place(path, data)
-        got = self.connector(_ADD_SCRIPT, matter_id, folder_id, name, path)
+        with seat_slots.lane(seat_slots.WRITE):
+            self._place(path, data)
+            got = self.connector(_ADD_SCRIPT, matter_id, folder_id, name, path)
         if not got.get("ok"):
             raise SeatError("the file was not written on the seat")
         return dict(got.get("value") or {})

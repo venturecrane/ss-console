@@ -27,6 +27,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from workrunner_adapters.seat_lane import files_or_replies
+
 if TYPE_CHECKING:
     from workrunner_adapters.seat_calls import SeatCall
 
@@ -77,6 +79,7 @@ def set_matter(seat: SeatCall, rid: str, number: str, matter_id: str) -> dict[st
     return seat(MATTER_VERB, {"owed_id": rid, "number": number, "id": matter_id})  # the seat's own keys (#4722)
 
 
+@files_or_replies
 def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.seat_calls import RealSeat
 

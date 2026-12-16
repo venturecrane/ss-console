@@ -48,6 +48,12 @@ def _litigation_textcache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pa
 
 
 @pytest.fixture(autouse=True)
+def _own_seat_slots(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test's seat slots are its own (seat_slots.py), never this account's real ones."""
+    monkeypatch.setenv("SMD_SEAT_SLOTS_DIR", str(tmp_path_factory.mktemp("slots")))
+
+
+@pytest.fixture(autouse=True)
 def _spec_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Every test reads an empty spec store of its own (firm_rules.py), never
     the seat's install path."""

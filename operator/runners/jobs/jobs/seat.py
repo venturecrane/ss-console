@@ -36,7 +36,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from . import seat_bound
+from . import seat_bound, seat_slots
 
 SEAT_ENV = "JOBS_SEAT"
 SEAT_PROBE_ENV = "JOBS_SEAT_PROBE"
@@ -312,6 +312,7 @@ class SshSeat:
         proc = seat_bound.run_call(
             [self.probe, self.customer_slug, SEAT_PYTHON, "-c", code],
             self.timeout,
+            slot=seat_slots.slot_for(self.customer_slug, self.mark),
             run=subprocess.run,
             sleep=time.sleep,
             clock=time.monotonic,
