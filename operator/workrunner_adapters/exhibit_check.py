@@ -18,6 +18,13 @@ or prepare saved for that file, when there is one); a Word file is one page (pac
   judgment: that person's pages are the client's, the why is in the run record, and the reply must name them in full
   (``patient_of_record_not_in_reply``); without a full name and a why, ``patient_of_record_needs_a_full_name_and_why``.
 * With no clients read and a labelled page, ``client_identity_unread``; a PDF that does not open, ``pdf_does_not_open``.
+* ``other_persons_page`` too: a page whose labelled birth date ("DOB", "Date of Birth", "Birth Date") is none of
+  those on the pages of the same file that name a client or the patient of record in full (``_other_born``): another
+  person's record with no name on the page. The client's birth date is learned from the file, never stored; a file
+  where no page names the client is not judged this way.
+* ``follows_other_persons_page``: each page after another person's that names no one and prints no birth date, up
+  to the next page that is the client's. The lead takes it out, or saves a reading of it that names the client or
+  the patient of record (``row_tools save <row> <pdf> <page> <reading file>``).
 * ``page_not_read``: a PDF page with no text layer and no saved reading (a scan, a photograph, a signature). The lead
   reads it and saves the reading under the PDF's name and page (``row_tools save <row> <pdf> <page> <reading>``, a
   one-line reading for a photograph), and the one rule above runs on that text.
@@ -58,6 +65,8 @@ _BARE = re.compile(_AT + r"(?i:name)" + _NAME)
 _CARER = re.compile(r"(?i)\b(?:guardian|responsible\s+party|conservator|legal\s+rep(?:resentative)?)\b")
 #: The next label a name capture can run into on its line ("Avery Testerman   DOB").
 _LABEL_TAIL = re.compile(r"(?i)\s+(?:d\.?o\.?b\.?|date|mrn|acct|account|sex|age|id)\b.*$")
+#: "Avery Testerman's" in a lead's reading names Avery Testerman.
+_POSSESSIVE = re.compile(r"['\u2019]s\b")
 _JOBS = Path(__file__).resolve().parents[1] / "runners" / "jobs" / "jobs"
 
 
@@ -85,14 +94,21 @@ def printed(text: str, born: str | None) -> dict[str, Any]:
     fi, lines = _fi(), text.splitlines()
     names: list[str] = []
     dates: list[str] = []
+    born_on: set[str] = set()
     for i, raw in enumerate(lines):
         line = _own(raw + ("\n" + lines[i + 1] if i + 1 < len(lines) else ""))
-        dates += [f"{mo}/{dy}/{yr}" for mo, dy, yr in fi.DOB_LABEL.findall(line) if not fi.placeholder_dob(mo, dy, yr)]
+        real = [d for d in fi.DOB_LABEL.findall(line) if not fi.placeholder_dob(*d)]
+        dates += [f"{mo}/{dy}/{yr}" for mo, dy, yr in real]
+        born_on |= {n for n in (fi._norm_dob(*d) for d in real) if n}
         found = [*_PATIENT.finditer(line), *(_BARE.finditer(line) if fi.DOB_LABEL.search(line) else [])]
-        names += [_LABEL_TAIL.sub("", m["name"]).strip() for m in found if fi.full_name(m["name"], line[m.end() :])]
+        names += [
+            _LABEL_TAIL.sub("", m["name"]).strip()
+            for m in found
+            if fi.full_name(m["name"], line[m.end() :].partition("\n")[0])
+        ]
     other = [d for d in dates if person.born_match(d, born, date.today()) is False]
     return {"patients": list(dict.fromkeys(" ".join(n.split()) for n in names)),
-            "birth_date": (other or dates or [None])[0]}  # fmt: skip
+            "birth_date": (other or dates or [None])[0], "born_on": born_on}  # fmt: skip
 
 
 def _own(line: str) -> str:
@@ -211,13 +227,44 @@ def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any) -> t
             findings += [{"code": "page_not_read", "file": f.name, "page": n} for n, t in enumerate(pages, 1)
                          if not t.strip()]  # fmt: skip
         people = clients(home) + ([por] if por else [])
-        labelled = [n for n, t in enumerate(pages, 1) if printed(t, None)["patients"]]
-        if labelled and not people:
+        if any(printed(t, None)["patients"] for t in pages) and not people:
             findings.append({"code": "client_identity_unread", "file": f.name})
             continue
-        findings += [{"code": "other_persons_page", "file": f.name, "page": n}
-                     for n in labelled if foreign(pages[n - 1], people)]  # fmt: skip
+        read = saved.pages(f.name) or saved.pages(Path(str(f.src)).name)
+        theirs, after = _theirs(pages, read, people)
+        findings += [{"code": "other_persons_page", "file": f.name, "page": n} for n in sorted(theirs)]
+        findings += [{"code": "follows_other_persons_page", "file": f.name, "page": n} for n in after]
     return findings, notes
+
+
+def _theirs(pages: list[str], read: list[str], people: list[dict[str, Any]]) -> tuple[set[int], list[int]]:
+    """Another person's pages, and the pages that follow one, naming no one and printing no birth date, up to the next
+    page that is the client's. Another person's: a patient label naming them (``foreign``), or a labelled birth date
+    none of those on this file's pages naming a client or the patient of record in full (learned from the file
+    itself; with no page naming them, none). A follow-on page is the client's once a reading saved for it names
+    them (``row_tools save``)."""
+    names = [n for c in people for n in whose.client_names(c)]
+    shown = [printed(t, None) for t in pages]
+    mine = [any(person.name_match(x, names) == "full" for x in p["patients"]) for p in shown]
+    known: set[str] = set().union(*(p["born_on"] for p, m in zip(shown, mine, strict=True) if m))
+    theirs = {n for n, (t, p) in enumerate(zip(pages, shown, strict=True), 1)
+              if (p["patients"] and foreign(t, people)) or (known and p["born_on"] and not p["born_on"] & known)}  # fmt: skip
+    after: list[int] = []
+    following = False
+    for n, (t, p) in enumerate(zip(pages, shown, strict=True), 1):
+        if n in theirs:
+            following = True
+        elif (
+            mine[n - 1]
+            or p["born_on"] & known
+            or (n <= len(read) and person.names_person(_POSSESSIVE.sub("", read[n - 1]), names))
+        ):
+            following = False  # the client's page again
+        elif p["patients"] or p["born_on"]:
+            following = False  # a page naming someone code cannot place: no longer a follow-on page
+        elif following and t.strip():
+            after.append(n)
+    return theirs, after
 
 
 __all__ = ["BILLS", "CLIENTS", "EXHIBITS", "LISTING", "OTHER_KIND", "RECORDS", "SCOPE", "bill", "check", "clients",
