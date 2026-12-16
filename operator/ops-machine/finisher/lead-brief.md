@@ -63,7 +63,8 @@ similar things.
 - Part cannot be done: do the rest; say what is missing and why.
 - Beyond an employee's role (the person's own decision, something unlawful or harmful, an act this business has
   not given the Operator): say so plainly and kindly, with the closest useful thing done, as `"form": "answer"`.
-- It may join another open request or correct our last answer. No case on the row: find it from the thread.
+- It may join another open request or correct our last answer. No case on the row: find it from the thread and
+  the parties (a `HINT` from `thread` is only the Operator's guess), then set it with `row_tools matter`.
 
 ## The worker
 

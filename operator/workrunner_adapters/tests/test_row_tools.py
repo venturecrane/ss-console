@@ -17,9 +17,15 @@ ROW_DATA = {"id": ROW, "request_ref": "ref-invented-1", "claimed_at": "2026-12-1
 
 
 class Seat:
-    def __init__(self, messages: list[dict[str, Any]] | None = None, row: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        messages: list[dict[str, Any]] | None = None,
+        row: dict[str, Any] | None = None,
+        sent: list[dict[str, Any]] | None = None,
+    ) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.messages = messages or []
+        self.sent = sent
         self.row = ROW_DATA if row is None else row
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -27,7 +33,8 @@ class Seat:
         if op == "handover_row":
             return {"ok": True, "row": self.row} if self.row else {"ok": False, "error": "already_delivered"}
         if op == "answer_thread":
-            return {"ok": True, "requester": "Attorney One <one@firm-invented.law>", "messages": self.messages}
+            got = {"ok": True, "requester": "Attorney One <one@firm-invented.law>", "messages": self.messages}
+            return got if self.sent is None else {**got, "sent": self.sent}
         if op == "handover_mail":
             req = {
                 "graph_message_id": "g-req",
@@ -227,18 +234,39 @@ def test_the_detached_prepare_pulls_the_matter_first(tmp_path: Path, monkeypatch
 
 
 def test_thread_names_every_message_with_its_id_and_whether_we_sent_it(tmp_path: Path, capsys) -> None:
-    """The id a lead's ALREADY ANSWERED names: a hand-sent reply before the claim and our reply after it both show
-    as ours; a seat that does not say who sent a message shows unknown, never a guess."""
+    """The id a lead's ALREADY ANSWERED names: a hand-sent reply before the claim and our reply after it (the seat's
+    separate ``sent`` list) both show as ours, in time order with the firm's mail; a message the seat does not
+    mark shows unknown, never a guess."""
     home = _home(tmp_path)
-    after = [
-        {**_msg("ops@operator-invented.example"), "ours": True, "received_at": "2026-12-15T12:00:00Z"},
-        {**_msg("two@firm-invented.law"), "received_at": "2026-12-15T13:00:00Z"},
-    ]
-    assert row_tools.run("thread", Seat(after), home, ROW, []) == "2"
-    lines = [x for x in capsys.readouterr().out.splitlines() if x.startswith("MESSAGE ")]
-    assert lines == [
+    firm = [{**_msg("two@firm-invented.law"), "received_at": "2026-12-15T13:00:00Z"}]
+    sent = [{**_msg("ops@operator-invented.example"), "received_at": "2026-12-15T12:00:00Z"}]
+    assert row_tools.run("thread", Seat(firm, sent=sent), home, ROW, []) == "1"
+    out = capsys.readouterr().out
+    assert "could not be read" not in out
+    assert [x for x in out.splitlines() if x.startswith("MESSAGE ")] == [
         "MESSAGE g-req 2026-12-15T09:00:00Z one@firm-invented.law unknown",
         "MESSAGE g-hand 2026-12-15T09:30:00Z ops@operator-invented.example ours",
         "MESSAGE g-ops@operator-invented.example 2026-12-15T12:00:00Z ops@operator-invented.example ours",
-        "MESSAGE g-two@firm-invented.law 2026-12-15T13:00:00Z two@firm-invented.law unknown",
+        "MESSAGE g-two@firm-invented.law 2026-12-15T13:00:00Z two@firm-invented.law theirs",
     ]
+
+
+def test_thread_says_plainly_when_the_sent_messages_could_not_be_read(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: print the firm's mail alone with no word and a lead reads "nothing sent" from a seat that never
+    said."""
+    home = _home(tmp_path)
+    assert row_tools.run("thread", Seat([]), home, ROW, []) == "0"
+    assert "sent messages could not be read" in capsys.readouterr().out.splitlines()
+
+
+def test_a_matter_the_operator_only_guessed_is_a_hint_and_nothing_reads_on_it(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: treat inferred_matter_id as the row's matter and a guessed case is read, prepared and filed on."""
+    home = _home(tmp_path)
+    row = {k: v for k, v in ROW_DATA.items() if k != "matter_id"} | {"inferred_matter_id": "m-guess"}
+    seat = Seat(row=row, sent=[])
+    assert row_tools.run("thread", seat, home, ROW, []) == "0"
+    assert any(x.startswith("HINT ") and "m-guess" in x for x in capsys.readouterr().out.splitlines())
+    assert row_tools.run("list", seat, home, ROW, []) == "no_matter"
+    assert row_tools.run("fetch", seat, home, ROW, ["f1"]) == "no_matter"
+    assert row_tools.run("prepare-run", seat, home, ROW, [], seat_app="hermes-x", repo="/r") == "failed:no_matter"
+    assert not [a for op, a in seat.calls if "m-guess" in json.dumps(a)]
