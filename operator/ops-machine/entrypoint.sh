@@ -144,13 +144,20 @@ EOF
     # smd-ops only: the tick (bin/ops-finisher-tick) wakes client workspaces
     # from here; a client workspace never runs it. Its line is the image's copy
     # of operator/ops-machine/crontab's, the one home of its schedule: a volume
-    # crontab that lacks it gets it, and one with another line for it (the
-    # every-10-minutes line before 2026-12-15) has that line replaced.
+    # crontab with no tick line at all gets it, and one with another live line
+    # for it (the every-10-minutes line before 2026-12-15) has that line
+    # replaced. A tick line commented out is the emergency stop
+    # (docs/runbooks/operator/finisher.md "Stop it"): it counts as present and
+    # the file is left as it is, so the stop holds across a reboot.
     tick_line=$(grep -E '^[^#]*ops-finisher-tick' /opt/ops/crontab 2>/dev/null | head -1)
     if [ -n "$tick_line" ] && ! grep -qxF "$tick_line" "$HOME_DIR/.crontab"; then
-      awk -v l="$tick_line" '/^[^#]*ops-finisher-tick/ { if (!d) print l; d = 1; next } { print }
-        END { if (!d) { print "# Start the work runner for a job waiting on a seat (docs/runbooks/operator/finisher.md)."; print l } }' \
-        "$HOME_DIR/.crontab" > "$HOME_DIR/.crontab.new" && mv -f "$HOME_DIR/.crontab.new" "$HOME_DIR/.crontab"
+      if grep -qE '^[^#]*ops-finisher-tick' "$HOME_DIR/.crontab"; then
+        awk -v l="$tick_line" '/^[^#]*ops-finisher-tick/ { if (!d) print l; d = 1; next } { print }' \
+          "$HOME_DIR/.crontab" > "$HOME_DIR/.crontab.new" && mv -f "$HOME_DIR/.crontab.new" "$HOME_DIR/.crontab"
+      elif ! grep -q ops-finisher-tick "$HOME_DIR/.crontab"; then
+        printf '%s\n%s\n' "# Start the work runner for a job waiting on a seat (docs/runbooks/operator/finisher.md)." \
+          "$tick_line" >> "$HOME_DIR/.crontab"
+      fi
       chown ops:ops "$HOME_DIR/.crontab"
     fi
   fi

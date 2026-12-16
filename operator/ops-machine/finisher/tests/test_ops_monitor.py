@@ -677,7 +677,7 @@ def _claim(home: Path, *args: str, now: int) -> str:
 
 def test_a_request_whose_prepare_continues_is_offered_again_and_held_only_when_it_stops_moving(tmp_path: Path) -> None:
     """The marker carries the prepare's progress (pages and summaries done): a prepare that moves is offered
-    again every tick, never held; the same marker three times running is held workrunner_no_progress."""
+    again every tick, never held; the same marker three times running, over 30 minutes, is held workrunner_no_progress."""
     t = 1_000_000
     assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t).split()[0] == "STARTED"
     for i in range(5):
@@ -688,7 +688,7 @@ def test_a_request_whose_prepare_continues_is_offered_again_and_held_only_when_i
     for _ in range(2):
         _claim(tmp_path, "end", ROW, "1", "continue", "continue:prepare.300.9", now=at)
         _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=at + 5)
-        at += 10
+        at += 900
     out = _claim(tmp_path, "end", ROW, "1", "continue", "continue:prepare.300.9", now=at)
     assert out.split() == ["ENDED", ROW, "held", "workrunner_no_progress"]
 

@@ -22,8 +22,11 @@
 #                        "ASKED <job> <reason> <epoch it is due>".
 #                        <keys> (a hand-over's, from finisher/candidates.py claim_keys): what the
 #                        claim is on, comma-separated hashes, m<16 hex> its matter and t<16 hex> its
-#                        thread, kept in the record as `keys` and refreshed on every start, so a
-#                        matter the seat settles later is known from the next tick on.
+#                        thread, or "-" for none known, kept in the record as `keys` (refreshed on a
+#                        start only while the claim is not running, so a start never rewrites a live
+#                        record that its run may be ending). A start given no <keys> at all (a tick
+#                        from before 2026-12-15) holds a hand-over back as before: on any live
+#                        claim of the documents group.
 #   end <job> <attempt> done|held|asked|continue|waiting <reason>
 #                        (a work-runner `held` on a machine kill or a seat out of reach, RERUN, with nothing
 #                        filed and attempt 1 becomes `retry`: the next tick starts attempt 2 on the same job,
@@ -38,8 +41,12 @@
 #                        `continue:<progress marker>`): the claim is released
 #                        with NO attempt counted and nothing mailed, and the next
 #                        `start` runs the same attempt again. The same marker
-#                        STALLS (3) times running ends it held
-#                        `workrunner_no_progress`, which the tick mails once.
+#                        STALLS (3) times running, over at least STALL_SECONDS (30
+#                        minutes, three passes of the every-10-minutes tick it was
+#                        counted in before 2026-12-15) since the first of them,
+#                        ends it held `workrunner_no_progress`, which the tick
+#                        mails once; a run of identical markers shorter than that
+#                        (a seat restart, between ticks every 2 minutes) goes on.
 #                        `waiting` (the job waits on SMD, nothing was sent to the
 #                        firm; reason `waiting_allowance:<n>_pages,<n>_left,<n>_approved`
 #                        or `needs_smd:<code>`): released with no attempt counted;
@@ -72,17 +79,20 @@
 # negotiation, the negotiation watch's slot (NEGOTIATION): each slot reads the documents
 # saved since the last one handled, so two at once would read and enter the same offers.
 # documents: every drafting kind and the hand-over's general kind as_asked (DOCUMENTS). What two of them
-# cannot share is a MATTER (or a thread): both would file on it. So a hand-over (HANDOVER) waits only on a live
-# claim of the group that shares one of its keys (the same matter, or the same thread; `start`'s <keys>); one
-# whose matter is not known yet (no m key) waits on nothing by matter, and its finish files once per row, read
-# back (seat_doorway.py). Hand-overs on different matters run side by side: before 2026-12-15 every live claim
-# of the group held a hand-over, so a firm's requests, all of them hand-overs since #4712, started one per
-# tick, each behind the one before, whatever its matter. Accounts: a run that meets the usage limit ends
-# waiting_usage:<marker> (workrunner_adapters/sitting_end.py deferred_ending) and is offered again on its own
-# beat, so runs side by side spend nothing twice; and still, for a hand-over, a claim of the group waiting on a
-# usage limit (waiting with reason waiting_usage:...) counts as live, whatever its matter: it waits until that
-# job has run. Recipe document jobs are as before: they run beside each other, and each waits while any
-# hand-over is live.
+# cannot share is a MATTER (or a thread): both would file on it. Between two hand-overs (HANDOVER) the keys
+# decide: a hand-over waits on a live hand-over that shares one of its keys (the same matter, or the same
+# thread; `start`'s <keys>), or whose record has no keys (started before keys were passed, its matter not
+# known). One whose own matter is not known yet (no m key) waits on no other hand-over by matter, and its
+# finish files once per row, read back (seat_doorway.py). Hand-overs on different matters run side by side:
+# before 2026-12-15 every live claim of the group held a hand-over, so a firm's requests, all of them
+# hand-overs since #4712, started one per tick, each behind the one before, whatever its matter. A recipe
+# document job's claim has no keys (its matter is not known to the claim), so a hand-over still waits while
+# any recipe document job is live, and each recipe job waits while any hand-over is live; recipe jobs run
+# beside each other, as before. A start given no <keys> (an older tick) waits on any live claim of the group.
+# Accounts: a run that meets the usage limit ends waiting_usage:<marker> (workrunner_adapters/sitting_end.py
+# deferred_ending) and is offered again on its own beat, so runs side by side spend nothing twice; and still,
+# for a hand-over, a claim of the group waiting on a usage limit (waiting with reason waiting_usage:...) counts
+# as live, whatever its matter: it waits until that job has run.
 #
 # A MACHINE RESTART is not a failure, for every kind: the claim records the Machine's boot id
 # (BOOT) when it starts, and a running claim whose boot id is not this boot's, with nothing filed
@@ -194,6 +204,7 @@ negotiation $NEGOTIATION
 litigation $LITIGATION
 documents $DOCUMENTS"
 STALLS=3
+STALL_SECONDS=1800
 WR_HOME="${OPS_WORKRUNNER_HOME:-$HOME/workrunner}"
 # This boot of the Machine: a claim started under another one lost its run to a restart. Empty when it
 # cannot be read, and an empty boot id never matches as "another boot", so nothing resumes on a guess.
@@ -232,15 +243,17 @@ group_of() {
 # workspace (running, continuing between ticks, or a retry about to start), or nothing. A claim waiting
 # on the firm (asked) or on SMD (waiting) does not count: those waits can last days. With `usage` (a
 # hand-over starting), a claim waiting on a usage limit counts as live, whatever it is on: the other job runs
-# first; and a live claim counts only when it shares one of <keys> (a JSON list; none shares nothing).
+# first. With <keys> (a JSON list, a hand-over started with keys), a live HAND-OVER counts only when it shares
+# one of them or its record has none (its matter not known); any other live claim of the group counts.
 group_busy() {
   local f
   for f in "$CLAIMS"/*.json; do
     [ -f "$f" ] || continue
-    jq -r --arg j "$1" --arg re "$2" --arg usage "${3:-}" --argjson keys "${4:-null}" \
+    jq -r --arg j "$1" --arg re "$2" --arg usage "${3:-}" --argjson keys "${4:-null}" --arg ho "$HANDOVER" \
       'select(.job != $j and ((.kind // "") | test($re))
         and ((((.state // "") | IN("running", "continue", "retry"))
-              and ($keys == null or ((.keys // []) as $theirs | any($keys[]; IN($theirs[])))))
+              and ($keys == null or ((.kind // "") | test($ho) | not) or .keys == null
+                or (.keys as $theirs | any($keys[]; IN($theirs[])))))
           or ($usage != "" and .state == "waiting" and ((.reason // "") | startswith("waiting_usage:"))))) | .job' \
       "$f" 2>/dev/null
   done | head -1
@@ -257,10 +270,14 @@ one_at_a_time() {
   [ -n "$group" ] || return 1
   local usage="" keys=""
   if [[ "$2" =~ $HANDOVER ]]; then
-    # A hand-over waits on its own matter or thread only (the documents group above): the keys its record
-    # keeps, or for a claim not yet recorded the ones this start was given (NEW_KEYS).
-    usage=1 keys=$(jq -c '.keys // []' "$(rec "$1")" 2>/dev/null)
-    [ -n "$keys" ] || keys=$(keys_json "${NEW_KEYS:-}")
+    # Between hand-overs, the matter or thread only (the documents group above): the keys its record keeps, or
+    # for a claim not yet recorded the ones this start was given (NEW_KEYS). Given none at all (KEYS_GIVEN
+    # unset: an older tick), no keys: it waits on any live claim of the group, as before 2026-12-15.
+    usage=1
+    if [ -n "${KEYS_GIVEN:-}" ]; then
+      keys=$(jq -c '.keys | select(. != null)' "$(rec "$1")" 2>/dev/null)
+      [ -n "$keys" ] || keys=$(keys_json "${NEW_KEYS:-}")
+    fi
   elif [ "$group" = documents ]; then
     re="$HANDOVER"  # recipe document jobs run beside each other as before: each waits only on a hand-over
   fi
@@ -324,14 +341,22 @@ launch() {
 cmd_start() {
   [ $# -ge 2 ] && [ $# -le 4 ] || die "usage: ops-finisher-claim start <job> <kind> [workrunner [<keys>]]"
   local job="$1" kind="$2" mode="${3:-workrunner}" keys="${4:-}" attempt=1 state started free wall="$WR_WALL"
+  # Whether this start was given <keys> at all ("-" is given, none known), which an older tick never passes.
+  KEYS_GIVEN=""; [ $# -lt 4 ] || KEYS_GIVEN=1
   [ "$mode" = workrunner ] || die "the mode is workrunner (the drafting finisher is removed)"
   job_ok "$job"
   [[ "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ ]] || die "not a kind: $kind"
-  [ -z "$keys" ] || [[ "$keys" =~ ^[mt][0-9a-f]{16}(,[mt][0-9a-f]{16}){0,3}$ ]] || die "not keys: $keys"
+  [ -z "$KEYS_GIVEN" ] || [ "$keys" = - ] || [[ "$keys" =~ ^[mt][0-9a-f]{16}(,[mt][0-9a-f]{16}){0,3}$ ]] \
+    || die "not keys: $keys"
+  [ "$keys" != - ] || keys=""
   mkdir -p "$CLAIMS" && chmod 0700 "$HOME/finisher" "$CLAIMS"
-  # What the claim is on, as the tick reads it now: kept before anything is decided, so a matter the seat
-  # settled since the last tick holds back (or frees) the next hand-over from this tick on.
-  if [ -n "$keys" ] && [ -f "$(rec "$job")" ]; then write "$job" '.keys = $k' --argjson k "$(keys_json "$keys")"; fi
+  # What the claim is on, as the tick reads it now, kept before anything is decided so a matter the seat
+  # settled since the last tick holds back (or frees) the next hand-over. Never on a running record: its run
+  # may be ending it at this moment (`end`), and a write here could put a finished claim back to running.
+  if [ -n "$KEYS_GIVEN" ] && [ -f "$(rec "$job")" ] && [ "$(field "$job" state)" != running ] \
+    && [ "$(jq -c '.keys' "$(rec "$job")" 2>/dev/null)" != "$(keys_json "$keys")" ]; then
+    write "$job" '.keys = $k' --argjson k "$(keys_json "$keys")"
+  fi
   if [ -f "$(rec "$job")" ]; then
     state=$(field "$job" state); attempt=$(field "$job" attempt); started=$(field "$job" started_at)
     case "$state" in
@@ -381,9 +406,9 @@ cmd_start() {
     echo "BUSY $job attempt $attempt (claimed by another tick)"; return 0
   fi
   write "$job" '{job: $j, kind: $k, mode: $m, attempt: $a, started_at: $t, boot: $b, state: "running", reason: null, ended_at: null, reported: false}
-    | if ($keys | length) > 0 then .keys = $keys else . end' \
+    | if $given != "" then .keys = $keys else . end' \
     --arg j "$job" --arg k "$kind" --arg m "$mode" --argjson a "$attempt" --argjson t "$now" --arg b "$BOOT" \
-    --argjson keys "$(keys_json "$keys")"
+    --argjson keys "$(keys_json "$keys")" --arg given "$KEYS_GIVEN"
   launch "$job" "$attempt" "$mode"
   echo "STARTED $job attempt $attempt"
 }
@@ -429,7 +454,7 @@ slots_running() {
 
 cmd_end() {
   [ $# -eq 4 ] || die "usage: ops-finisher-claim end <job> <attempt> done|held|asked|continue|waiting <reason>"
-  local job="$1" attempt="$2" ending="$3" reason="$4" mark prev stalls code since
+  local job="$1" attempt="$2" ending="$3" reason="$4" mark prev stalls code since first
   job_ok "$job"
   [[ "$ending" =~ ^(done|held|asked|continue|waiting)$ ]] || die "ending is done, held, asked, continue or waiting"
   [[ "$reason" =~ ^[a-z0-9_.:,-]{1,200}$ ]] || die "reason is a code"
@@ -453,7 +478,7 @@ cmd_end() {
     # When this wait began: kept while the same wait repeats, so its age in the reminders is true.
     since=$(field "$job" waiting_since)
     [ "$(field "$job" wait_code)" = "$code" ] && [ -n "$since" ] || since="$now"
-    write "$job" 'del(.progress, .stalls) | .state = "waiting" | .reason = $r | .wait_code = $c | .waiting_since = $s | .ended_at = $t' \
+    write "$job" 'del(.progress, .stalls, .progress_since) | .state = "waiting" | .reason = $r | .wait_code = $c | .waiting_since = $s | .ended_at = $t' \
       --arg r "$reason" --arg c "$code" --argjson s "$since" --argjson t "$now"
     echo "ENDED $job waiting $reason"; return 0
   fi
@@ -463,18 +488,21 @@ cmd_end() {
     # The marker the last ending of this claim reported, "<none>" when that ending was not a continue.
     prev=$(jq -r '.progress | if . == null then "<none>" else . end' "$(rec "$job")" 2>/dev/null)
     stalls=$(field "$job" stalls)
+    # When this marker was first reported (progress_since): its run of identical endings is timed from there.
+    first=$(field "$job" progress_since)
     if [ "$mark" = "$prev" ]; then
       stalls=$(( ${stalls:-0} + 1 ))
+      [ -n "$first" ] || first="$now"
     else
-      stalls=1
+      stalls=1 first="$now"
     fi
-    if [ "$stalls" -ge "$STALLS" ]; then
-      write "$job" '.state = "held" | .reason = "workrunner_no_progress" | .ended_at = $t | .reported = false | .progress = $p | .stalls = $n' \
-        --argjson t "$now" --arg p "$mark" --argjson n "$stalls"
+    if [ "$stalls" -ge "$STALLS" ] && [ $((now - first)) -ge "$STALL_SECONDS" ]; then
+      write "$job" '.state = "held" | .reason = "workrunner_no_progress" | .ended_at = $t | .reported = false | .progress = $p | .stalls = $n | .progress_since = $f' \
+        --argjson t "$now" --arg p "$mark" --argjson n "$stalls" --argjson f "$first"
       echo "ENDED $job held workrunner_no_progress"; return 0
     fi
-    write "$job" 'del(.wait_code, .mailed, .mailed_at, .waiting_since) | .state = "continue" | .reason = $r | .ended_at = $t | .progress = $p | .stalls = $n' \
-      --arg r "$reason" --argjson t "$now" --arg p "$mark" --argjson n "$stalls"
+    write "$job" 'del(.wait_code, .mailed, .mailed_at, .waiting_since) | .state = "continue" | .reason = $r | .ended_at = $t | .progress = $p | .stalls = $n | .progress_since = $f' \
+      --arg r "$reason" --argjson t "$now" --arg p "$mark" --argjson n "$stalls" --argjson f "$first"
     echo "ENDED $job continue $reason"; return 0
   fi
   if [ "$ending" = done ] && [[ "$reason" == next_slot:* ]] && [ "$(slots_running "$job" "$reason")" -ge $((SLOT_HOLD - 1)) ]; then
@@ -484,7 +512,7 @@ cmd_end() {
     && [ "$attempt" -lt "$MAX_ATTEMPTS" ] && nothing_filed "$job"; then
     ending=retry
   fi
-  write "$job" 'del(.progress, .stalls, .wait_code, .mailed, .mailed_at, .waiting_since) | .state = $s | .reason = $r | .ended_at = $t | .reported = false' \
+  write "$job" 'del(.progress, .stalls, .progress_since, .wait_code, .mailed, .mailed_at, .waiting_since) | .state = $s | .reason = $r | .ended_at = $t | .reported = false' \
     --arg s "$ending" --arg r "$reason" --argjson t "$now"
   echo "ENDED $job $ending $reason"
 }

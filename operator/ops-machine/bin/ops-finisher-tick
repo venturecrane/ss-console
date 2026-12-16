@@ -26,8 +26,9 @@
 #    `handover.reasons` lists (reason `handover`, kind `as_asked`: the same
 #    work-runner claim, carried by workrunner_adapters/handover_job.py; off while
 #    the workspace runner is held). A hand-over's line carries a seventh column,
-#    its keys (hashes of its matter and thread), passed to the claim, which holds
-#    it back only while another live claim is on the same matter or thread.
+#    its keys (hashes of its matter and thread), passed to the claim ("-" when
+#    none is known), which holds it back from another hand-over only while that
+#    one is on the same matter or thread.
 # 2. Each workspace with a candidate is woken (its Machine started if stopped,
 #    then probed until it answers over ssh), and each candidate is handed to
 #    `ops-finisher-claim start` there, which checks the disk floor, claims the
@@ -208,7 +209,10 @@ while IFS=$'\t' read -r tag ws app job kind reason keys; do
     if wake "$ws" "$app"; then woke="$woke$ws=up "; else woke="$woke$ws=down "; fi
   fi
   [ "$(woke_of "$ws")" = up ] || continue
-  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind workrunner${keys:+ $keys}" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
+  # A hand-over always passes its keys, "-" for none known: a claim given none at all (from an older tick)
+  # holds a hand-over back on any live documents claim.
+  keyarg=""; [ "$reason" = handover ] && keyarg=" ${keys:--}"
+  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind workrunner$keyarg" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
   if [ -n "$wr" ]; then
     case "$out" in
       ASKED\ *|WAITING\ *) printf '%s' "$out" | awk '{print $4}' | tr -cd '0-9' > "$due" ;;
