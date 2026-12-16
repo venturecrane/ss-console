@@ -33,6 +33,8 @@ from a client document, and never replaces checking a fact at its source.
 nothing):
 
 - `thread`: the request, the whole thread, and every message since the claim with its files.
+- `cases <row> <words>`: the firm's cases whose number, title or parties match a name or number from the thread,
+  one line each in `cases.txt`: number, id, title, caption.
 - `matter <row> <number> <id>`: the row's case or file, when it names none; you may replace your own choice until
   the result is staged. A refusal is its code (`operator_matter`: the Operator set another; keep it, and say so).
 - `list`: every file on the case. `fetch <row> <file id>...`: those files as they are now.
@@ -64,7 +66,7 @@ similar things.
 - Beyond an employee's role (the person's own decision, something unlawful or harmful, an act this business has
   not given the Operator): say so plainly and kindly, with the closest useful thing done, as `"form": "answer"`.
 - It may join another open request or correct our last answer. No case on the row: find it from the thread and
-  the parties (a `HINT` from `thread` is only the Operator's guess), then set it with `row_tools matter`.
+  the parties (a `HINT` from `thread` is only the Operator's guess), look it up with `row_tools cases` (a party's name or a number), then set it with `row_tools matter`.
 
 ## The worker
 

@@ -10,6 +10,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
   not count. bin/ops-monitor asks it before staging and before the finish.
 * ``matter <row> <number> <id>``: set the row's matter when the row names none, or replace the workspace's own
   choice before staging (lead_seat ``set_matter``; the seat's refusal is the code).
+* ``cases <row> <words>``: the firm's matters whose number, title or parties match a name or number from the
+  thread (the connector's own matter search), one line each: number, id, title and caption. Then ``matter``.
 * ``list <row>``: every file on the row's matter (``matter_listing``) in ``case-files/listing.json``.
 * ``fetch <row> <file id>...``: those files, as the firm has them now, in ``case-files/files/`` (``pull_files``).
 * ``read <row> <file id> <pages e.g. 3-5,9>``: the pages already saved for that file's bytes (the seat's page store,
@@ -46,7 +48,20 @@ from workrunner_adapters import still_ours
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
-VERBS = ("thread", "new", "matter", "list", "fetch", "read", "prepare", "library", "related", "check", "prepare-run")
+VERBS = (
+    "thread",
+    "new",
+    "cases",
+    "matter",
+    "list",
+    "fetch",
+    "read",
+    "prepare",
+    "library",
+    "related",
+    "check",
+    "prepare-run",
+)
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
 #: prepare's detached reading: its pid and its last line, in the row's home.
@@ -252,6 +267,17 @@ def matter(seat: SeatCall, rid: str, rest: list[str]) -> str:
     return f"ok {got.get('matter_id') or ''}".strip() if got.get("ok") else str(got.get("error") or "matter_refused")
 
 
+def cases(seat: SeatCall, home: Path, rest: list[str]) -> str:
+    got = seat("cases", {"words": " ".join(rest)}) if rest else {"ok": False, "error": "usage"}
+    if not got.get("ok"):
+        return str(got.get("error") or "cases_unread")
+    found = [m for m in got.get("matters") or [] if isinstance(m, dict)]
+    lines = [" | ".join(str(m.get(k) or "-") for k in ("number", "id", "title", "caption")) for m in found]
+    write_whole(home / "cases.txt", "".join(f"{x}\n" for x in lines))
+    print(home / "cases.txt")
+    return str(len(found))
+
+
 def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str]) -> str:
     from workrunner_adapters.handover_job import library_slots
 
@@ -373,6 +399,8 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return related(home)
     if verb == "matter":
         return matter(seat, rid, rest)
+    if verb == "cases":
+        return cases(seat, home, rest)
     if verb == "library":
         return library(seat, home, row, rest)
     if verb == "read":
