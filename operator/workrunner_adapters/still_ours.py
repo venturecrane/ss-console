@@ -121,9 +121,14 @@ def ops_home(row_home: Path) -> Path:
     return Path(row_home).resolve().parent.parent
 
 
+#: still_ours held's exit for "not held": the one code bin/ops-monitor reads as not held.
+NOT_HELD = 3
+
+
 def main(argv: list[str] | None = None) -> int:
-    """``held <row> --home <ops home>``: exit 0 when a person holds the row, 1 when not, 2 when it cannot be
-    told (bin/ops-monitor ``held_by_person`` reads 1 alone as not held)."""
+    """``held <row> --home <ops home>``: exit 0 when a person holds the row and NOT_HELD (3) when not. 3 is a code
+    Python never exits with by itself (a crash or a missing module is 1, a usage error 2), so bin/ops-monitor
+    ``held_by_person`` reads 3 alone as not held and anything else, a broken check included, as held."""
     import argparse
 
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.still_ours")
@@ -132,11 +137,23 @@ def main(argv: list[str] | None = None) -> int:
     held.add_argument("row")
     held.add_argument("--home", default=str(Path.home()))
     args = ap.parse_args(argv)
-    return 0 if held_by_person(Path(args.home), args.row) else 1
+    return 0 if held_by_person(Path(args.home), args.row) else NOT_HELD
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["CLOSED", "EVERY_S", "Gate", "RowClosed", "RowHeld", "held_by_person", "main", "ops_home", "read", "slug"]
+__all__ = [
+    "CLOSED",
+    "EVERY_S",
+    "Gate",
+    "RowClosed",
+    "RowHeld",
+    "held_by_person",
+    "NOT_HELD",
+    "main",
+    "ops_home",
+    "read",
+    "slug",
+]

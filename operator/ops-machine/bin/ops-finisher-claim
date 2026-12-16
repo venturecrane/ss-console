@@ -484,9 +484,13 @@ cmd_end() {
   fi
   # A prepare that paid nothing because a person holds the row or the seat could not say whether it is still the
   # workspace's (workrunner_adapters/still_ours.py) made no attempt at progress: offered again as a continue, its
-  # run of identical markers left exactly as it was, so it is never held workrunner_no_progress for a wait.
+  # run of identical markers left as it was and that run's clock (progress_since) moved on by the time waited
+  # (from the last wait's ending, wait_end, or this sitting's start), so a wait is never counted toward
+  # workrunner_no_progress, in endings or in time. A real continue drops wait_end.
   if [ "$ending" = continue ] && [[ "$reason" =~ ^continue:prepare\.(held|unreachable\.[a-z0-9_]{1,40})$ ]]; then
-    write "$job" 'del(.wait_code, .mailed, .mailed_at, .waiting_since) | .state = "continue" | .reason = $r | .ended_at = $t' \
+    write "$job" '(.wait_end // .started_at // $t) as $from | del(.wait_code, .mailed, .mailed_at, .waiting_since)
+      | .state = "continue" | .reason = $r | .ended_at = $t | .wait_end = $t
+      | if .progress_since == null then . else .progress_since += ($t - $from) end' \
       --arg r "$reason" --argjson t "$now"
     echo "ENDED $job continue $reason"; return 0
   fi
@@ -509,7 +513,7 @@ cmd_end() {
         --argjson t "$now" --arg p "$mark" --argjson n "$stalls" --argjson f "$first"
       echo "ENDED $job held workrunner_no_progress"; return 0
     fi
-    write "$job" 'del(.wait_code, .mailed, .mailed_at, .waiting_since) | .state = "continue" | .reason = $r | .ended_at = $t | .progress = $p | .stalls = $n | .progress_since = $f' \
+    write "$job" 'del(.wait_code, .mailed, .mailed_at, .waiting_since, .wait_end) | .state = "continue" | .reason = $r | .ended_at = $t | .progress = $p | .stalls = $n | .progress_since = $f' \
       --arg r "$reason" --argjson t "$now" --arg p "$mark" --argjson n "$stalls" --argjson f "$first"
     echo "ENDED $job continue $reason"; return 0
   fi

@@ -65,11 +65,20 @@ def test_a_hand_task_and_a_seat_folder_are_holds_and_the_monitors_own_task_is_no
 
 def test_the_monitors_hold_test_is_the_python_one_and_only_its_not_held_reads_as_not_held(tmp_path: Path) -> None:
     """FALSIFIER: put a shell copy of the rule back in bin/ops-monitor and the interpreter it is given is never
-    asked; read any failure as not held and a check that could not run hands a held row back to code."""
+    asked; read any other code as not held and a check that crashed (1) or was misused (2) frees a held row."""
     log = tmp_path / "asked"
-    for code, held in ((0, True), (1, False), (2, True)):
+    for code, held in ((0, True), (still_ours.NOT_HELD, False), (1, True), (2, True)):
         fake = tmp_path / f"py{code}"
         fake.write_text(f'#!/bin/sh\necho "$@" >> {log}\nexit {code}\n')
         fake.chmod(0o755)
         assert _shell(tmp_path, ROW, str(fake)) is held
-    assert log.read_text().splitlines() == [f"-m workrunner_adapters.still_ours held {ROW} --home {tmp_path}"] * 3
+    assert log.read_text().splitlines() == [f"-m workrunner_adapters.still_ours held {ROW} --home {tmp_path}"] * 4
+
+
+def test_the_hold_cli_says_not_held_with_its_own_code_and_held_with_zero(tmp_path: Path) -> None:
+    assert still_ours.NOT_HELD not in (0, 1, 2)
+    assert still_ours.main(["held", ROW, "--home", str(tmp_path)]) == still_ours.NOT_HELD
+    (tmp_path / "work" / SLUG / "seat" / ROW).mkdir(parents=True)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("OPS_WORKSPACE_SLUG", SLUG)
+        assert still_ours.main(["held", ROW, "--home", str(tmp_path)]) == 0
