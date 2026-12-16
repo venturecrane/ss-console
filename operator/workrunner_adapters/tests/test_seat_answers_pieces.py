@@ -174,3 +174,51 @@ def test_the_broker_refuses_a_bad_offset_and_an_old_whole_ask_over_the_bound(mai
         got = firm_answer.verb(broker, "firm_answer_file", {**ask, "offset": bad}, 1, 0)  # type: ignore[arg-type]
         assert got == {"ok": False, "error": "bad_offset"}
     assert box.reads == ["A1"]  # only the offset past the end read the mailbox: a malformed one is refused first
+
+
+def test_a_write_cut_short_leaves_no_file_under_the_fetched_name(tmp_path: Path, mailbox, monkeypatch) -> None:
+    """FALSIFIER: write the bytes straight to the name and a killed write leaves a short file that the lead's next
+    ``thread`` takes as fetched."""
+    from workrunner_adapters import seat_answers
+
+    data = _bytes(9 * MIB, 12)
+    seat = Answers(mailbox({"A1": ("Invented scan.pdf", data)}))
+    dest = tmp_path / "scan.pdf"
+
+    def killed(_src: Any, _dst: Any) -> None:
+        raise OSError("killed before the rename")
+
+    monkeypatch.setattr(seat_answers.os, "replace", killed)
+    with pytest.raises(OSError):
+        seat.op_answer_file(MESSAGE, "A1", str(dest))
+    assert not dest.exists() and (tmp_path / "scan.pdf.part").exists()
+    monkeypatch.undo()
+    monkeypatch.setattr(firm_answer, "attachments", seat.box.listed)
+    monkeypatch.setattr(msgraph_reply_files, "_raw_get", seat.box.raw)
+    assert seat.op_answer_file(MESSAGE, "A1", str(dest))["ok"]  # the next fetch writes it whole
+    assert dest.read_bytes() == data and not (tmp_path / "scan.pdf.part").exists()
+
+
+def test_a_part_file_left_in_the_leads_folder_is_fetched_again(tmp_path: Path, mailbox, capsys) -> None:
+    data = _bytes(9 * MIB, 13)
+    answers = Answers(mailbox({"A1": ("Invented scan.pdf", data)}))
+    reply = {**_msg("two@firm-invented.law"), "graph_message_id": MESSAGE,
+             "attachments": answers.box.listed(None, MESSAGE)}  # fmt: skip
+    told: list[str] = []
+
+    class Through(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "answer_file":
+                told.append(capsys.readouterr().out)  # what the lead had been shown when the fetch began
+                return answers.op_answer_file(**args)
+            return super().__call__(op, args)
+
+    home = _home(tmp_path)
+    files = home / "thread" / "files"
+    files.mkdir(parents=True)
+    dest = files / f"{MESSAGE[-12:]}-Invented scan.pdf"
+    (files / (dest.name + ".part")).write_bytes(data[:100])  # a fetch killed mid-write
+    row_tools.run("thread", Through([reply], sent=[]), home, ROW, [])
+    assert dest.read_bytes() == data
+    # Every MESSAGE line was printed before the slow fetch began.
+    assert told and all(f"MESSAGE {m}" in told[0] for m in ("g-req", "g-hand", MESSAGE))

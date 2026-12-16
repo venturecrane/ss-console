@@ -213,6 +213,17 @@ def run(
     return {"ok": False, "error": "usage"}
 
 
+#: How long one broker answer may take. A file piece reads the whole attachment from the mailbox before it answers,
+#: so a slow mailbox needs longer than any other verb; both stay inside the workspace's own bound on one seat call
+#: (workrunner_adapters/seat_calls.py ``TIMEOUT_S``, 900 s).
+BROKER_TIMEOUT_S = 120.0
+FILE_TIMEOUT_S = 600.0
+
+
+def client_timeout(argv: list[str]) -> float:
+    return FILE_TIMEOUT_S if argv[:1] == ["answer-file"] else BROKER_TIMEOUT_S
+
+
 def main(argv: list[str] | None = None, *, euid: Callable[[], int] = os.geteuid) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if euid() != 0:
@@ -222,7 +233,7 @@ def main(argv: list[str] | None = None, *, euid: Callable[[], int] = os.geteuid)
     if not socket_path:
         print(SENTINEL + json.dumps({"ok": False, "error": "no_broker_socket"}))
         return 2
-    client = BrokerClient(socket_path, timeout=120.0)
+    client = BrokerClient(socket_path, timeout=client_timeout(argv))
 
     def request(payload: dict[str, Any]) -> dict[str, Any]:
         try:

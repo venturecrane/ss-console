@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import os
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,17 @@ from workrunner_adapters.seat_errors import SeatUnreachable
 ANSWER_READS = frozenset({"answer_thread", "answer_file"})
 #: The seat's refusal of a file too large for one answer: read it in pieces (workspace_broker/firm_answer.py).
 IN_PIECES = "file_in_pieces"
+#: The suffix a file has while it is written: never a fetched file.
+PART = ".part"
+
+
+def write_complete(dest: Path, data: bytes) -> None:
+    """The file at ``dest`` whole or not at all: written beside it as ``<name>.part``, then renamed into place, so
+    a write cut short leaves only the ``.part`` (rewritten on the next fetch), never a short file under the name
+    the lead's ``thread`` takes as fetched."""
+    part = dest.with_name(dest.name + PART)
+    part.write_bytes(data)
+    os.replace(part, dest)
 
 
 class AnswerOps:
@@ -71,7 +83,7 @@ class AnswerOps:
         sha = hashlib.sha256(data).hexdigest()
         if sha != got.get("sha256"):
             return {"ok": False, "error": "file_unreadable"}
-        Path(dest).write_bytes(data)
+        write_complete(Path(dest), data)
         return {"ok": True, "name": str(got.get("name") or ""), "sha256": sha, "bytes": len(data)}
 
     def _pieces(self, graph_message_id: str, attachment_id: str) -> dict[str, Any]:
@@ -103,4 +115,4 @@ class AnswerOps:
         return {**first, "b64": base64.b64encode(whole).decode("ascii")}
 
 
-__all__ = ["ANSWER_READS", "IN_PIECES", "AnswerOps"]
+__all__ = ["ANSWER_READS", "IN_PIECES", "PART", "AnswerOps", "write_complete"]
