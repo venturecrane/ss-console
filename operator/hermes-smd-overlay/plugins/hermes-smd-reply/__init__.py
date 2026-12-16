@@ -140,6 +140,7 @@ from . import (
     relay,  # noqa: F401 - surface for tests
     sweeper,
     text_delivery,
+    turn_over,
     working_drafts,
 )
 
@@ -2224,17 +2225,7 @@ def _text_reply_lost(session_id: str, origin: Any, attempted: bool, status: dict
             return False
         if _email_adapter(cfg) not in text_delivery.ADAPTERS or not cfg.sender_on_roster(sender):
             return False
-        logger.error(
-            "hermes-smd-reply: the email %s from a rostered sender got NO reply: the turn's "
-            "final text never reached delivery (session=%s completed=%s failed=%s "
-            "interrupted=%s). If Hermes logged \"Hook 'post_llm_call' ... skipped\" for "
-            "this turn, the hook dispatcher dropped it.",
-            message_id,
-            session_id,
-            status.get("completed"),
-            status.get("failed"),
-            status.get("interrupted"),
-        )
+        turn_over.log_lost(message_id, session_id, status)
         _page_text_hold("no_response_captured")
         return True
     except Exception:  # noqa: BLE001 - never raises
@@ -2330,6 +2321,15 @@ def _end_of_turn_settle(
         _text_reply_lost(session_id, origin, attempted, status)
 
 
+def _end_of_turn(session_id: str, email: str, *rest: Any) -> None:
+    """Worker: :func:`_end_of_turn_settle`, and then the email's turn is over
+    (``turn_over``), whatever the turn or the settling did."""
+    try:
+        _end_of_turn_settle(session_id, *rest)
+    finally:
+        turn_over.note(email)
+
+
 def on_turn_end(**kwargs: Any) -> None:
     """``on_session_end``: hand the turn's end to the worker (an owed act line;
     a lost text reply made loud). Returns at once."""
@@ -2340,7 +2340,8 @@ def on_turn_end(**kwargs: Any) -> None:
             return
         origin, attempted, pending = _turn_snapshot(sid)
         status = {k: kwargs.get(k) for k in ("completed", "failed", "interrupted")}
-        _END_OF_TURN.submit(_end_of_turn_settle, sid, origin, attempted, pending, status)
+        email = inbound.SESSION_INBOUND_ORIGIN.turn_prompt_id(sid)
+        _END_OF_TURN.submit(_end_of_turn, sid, email, origin, attempted, pending, status)
     except Exception as exc:  # noqa: BLE001 - never raise out of a hook
         logger.error("hermes-smd-reply: end-of-turn hand-off failed (%s)", exc)
 
@@ -2415,6 +2416,7 @@ def _deliver_text_reply(
         logger.warning("hermes-smd-reply: customer.yaml unreadable (%s); no text reply", exc)
         return "none"
     if _email_adapter(cfg) not in text_delivery.ADAPTERS:
+        turn_over.log_dropped(message_id, session_id, text)
         return "adapter"
     # Checked here as well as in the relay so a stranger's turn writes no trust
     # decision and no hold row: their mail was quarantined, and its final text

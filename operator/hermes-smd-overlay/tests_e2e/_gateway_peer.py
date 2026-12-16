@@ -1,6 +1,7 @@
 """One real gateway in its own process: the pinned Hermes webhook adapter, its
 durable admission ledger and its agent, with the overlay's webhook router
-registered as the dispatch hook.
+registered as the dispatch hook, and the turn hooks of its inbound and reply
+plugins.
 
 ``test_email_exactly_once.py`` runs it, freezes its event loop at a named point
 and kills it, the way a seat's watchdog does, then starts another over the same
@@ -12,7 +13,7 @@ adapter, then ``recover_profile_native_sessions``.
 seen the email, nothing is committed), ``committed`` (admitted, no turn),
 ``storage`` (no freeze: the first admission write fails) or ``none``.
 
-Arguments: a JSON object ``{home, port, secret, prompt, freeze, overlay}``.
+Arguments: a JSON object ``{home, seat, port, secret, prompt, freeze, overlay}``.
 """
 
 from __future__ import annotations
@@ -37,10 +38,10 @@ def _freeze_once(home: Path, point: str) -> None:
         time.sleep(0.02)
 
 
-def _router(overlay: str) -> Any:
-    path = Path(overlay) / "plugins" / "hermes-smd-webhook-router" / "__init__.py"
+def _plugin(overlay: str, name: str) -> Any:
+    path = Path(overlay) / "plugins" / f"hermes-smd-{name}" / "__init__.py"
     spec = importlib.util.spec_from_file_location(
-        "peer_webhook_router", path, submodule_search_locations=[str(path.parent)]
+        f"peer_{name.replace('-', '_')}", path, submodule_search_locations=[str(path.parent)]
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -69,7 +70,13 @@ async def serve(cfg: dict[str, Any]) -> None:
         def register_hook(self, name: str, callback: Any) -> None:
             plugins.get_plugin_manager()._hooks.setdefault(name, []).append(callback)
 
-    _router(cfg["overlay"]).register(Hooks())
+    _plugin(cfg["overlay"], "webhook-router").register(Hooks())
+    # The two plugins that know an email's turn when it starts and when it ends.
+    Hooks().register_hook("pre_llm_call", _plugin(cfg["overlay"], "inbound").on_pre_llm_call)
+    reply = _plugin(cfg["overlay"], "reply")
+    reply._YAML_PATH, reply._INFRA_READY = Path(cfg["seat"]), True
+    Hooks().register_hook("post_llm_call", reply.on_post_llm_call)
+    Hooks().register_hook("on_session_end", reply.on_turn_end)
     if freeze == "hook":
 
         def after_router(**_kwargs: Any) -> None:
