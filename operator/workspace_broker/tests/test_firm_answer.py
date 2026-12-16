@@ -10,6 +10,8 @@ import json
 import sqlite3
 import urllib.error
 
+import pytest
+
 from workspace_broker import firm_answer
 from workspace_broker.tests.test_reply_binding import ADMIN, GRAPH_ID, INBOX, IMID, FakeMailbox, _broker, _Response
 
@@ -297,3 +299,54 @@ def test_an_attachment_with_no_type_after_the_claim_is_a_file_to_fetch(tmp_path)
     box.thread[1]["attachments"] = [{k: v for k, v in FILES[0].items() if k != "@odata.type"}]
     got = _asked(tmp_path, box, "2026-03-02T10:00:00Z")
     assert [a["attachment_id"] for a in got["messages"][0]["attachments"]] == ["ATT-1"]
+
+
+class _OneRefused(Mailbox):
+    """Graph gives one message's own attachment list as an error (503), or as a list with no end."""
+
+    refused = ""
+    endless = ""
+
+    def __call__(self, request, timeout=None):
+        url = request.full_url
+        if self.refused and f"/messages/{self.refused}/attachments" in url:
+            raise urllib.error.HTTPError(url, 503, "busy", {}, None)  # type: ignore[arg-type]
+        if self.endless and (f"/messages/{self.endless}/attachments" in url or "more-of-list" in url):
+            more = "https://graph.microsoft.com/v1.0/more-of-list"
+            return _Response(json.dumps({"value": [FILES[0]], "@odata.nextLink": more}))
+        return super().__call__(request, timeout)
+
+
+def _unlisted(box: Mailbox) -> Mailbox:
+    """Every message without a list from the thread's own read, so each is read on its own."""
+    box.thread = _mailbox().thread
+    for m in box.thread:
+        del m["attachments"]
+    return box
+
+
+@pytest.mark.parametrize("how", ["refused", "endless"])
+def test_one_message_whose_list_cannot_be_read_never_hides_the_others(tmp_path, how) -> None:
+    """FALSIFIER: let the failure out of ``_files`` and every later message is lost with it."""
+    box = _unlisted(_OneRefused())
+    setattr(box, how, NEW_ID)
+    reply, new = _asked(tmp_path, box, "2026-03-02T10:00:00Z")["messages"]
+    assert [a["attachment_id"] for a in reply["attachments"]] == ["ATT-1"]
+    assert new["attachments_unread"] is True and new["text"] == "Also prepare a demand."
+
+
+def test_one_sent_message_whose_list_cannot_be_read_never_drops_the_sent_list(tmp_path) -> None:
+    box = _unlisted(_OneRefused())
+    box.refused = "AAMkHANDREPLY000001="
+    box.sent = [_sent("AAMkHANDREPLY000001=", "<hand@op.example>", "2026-03-02T11:30:00Z", ADMIN, "By hand."),
+                _sent("AAMkDELIVERED000001=", "<ours@op.example>", "2026-03-02T12:30:00Z", ADMIN, "Filed.")]  # fmt: skip
+    hand, ours = _asked(tmp_path, box, "2026-03-02T10:00:00Z")["sent"]
+    assert hand["attachments_unread"] is True and hand["text"] == "By hand."
+    assert ours["attachments"] == []
+
+
+def test_a_slow_mailbox_stops_the_reads_of_single_lists_and_still_gives_the_thread(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: read every list however long it takes and the caller gives up on the whole thread."""
+    monkeypatch.setattr(firm_answer, "OWN_READS_S", 0.0)
+    got = _asked(tmp_path, _unlisted(Mailbox()), "2026-03-02T10:00:00Z")
+    assert [m["attachments_unread"] for m in got["messages"]] == [True, True]

@@ -36,6 +36,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import sqlite3
+import time
 import urllib.parse
 from datetime import datetime
 from typing import Any
@@ -61,6 +62,8 @@ ATTACHMENT_SELECT = "id,name,contentType,size,isInline"
 EXPAND_FILES = "&$expand=" + urllib.parse.quote(f"attachments($select={ATTACHMENT_SELECT})", safe="")
 FILE_ATTACHMENT = "#microsoft.graph.fileAttachment"
 MAX_PAGES = 5
+#: How long one thread read starts reads of single messages' lists (a slow Graph): the seat's caller waits 120 s.
+OWN_READS_S = 30.0
 #: The most of one message's own words the workspace is given.
 TEXT_MAX = 8000
 #: The most of a request email's words a replay is given: the lanes' own envelope cap (demand, records, litigation).
@@ -178,16 +181,26 @@ def expanded(ops: MsGraphOps, m: dict[str, Any]) -> list[Any] | None:
     return None if listed == [] and m.get("hasAttachments") is True else listed
 
 
-def _files(ops: MsGraphOps, m: dict[str, Any]) -> dict[str, Any]:
+def own_list(ops: MsGraphOps, m: dict[str, Any]) -> list[Any] | None:
+    """The attachment list of a message (its Graph ``id`` and ``hasAttachments``) by a read of its own; None when it
+    cannot be read whole, or lists nothing though Graph says the message has attachments."""
+    try:
+        listed = _listed(ops, str(m["id"]))
+    except (Refused, MsGraphTransportError):
+        return None
+    return None if not listed and m.get("hasAttachments") is True else listed
+
+
+def _files(ops: MsGraphOps, m: dict[str, Any], own_until: float) -> dict[str, Any]:
     """The message's files (``attachments``) as the thread's read listed them, else (it gave no list) by a read of
     the message's own, and, only when there are any, those that are not files (``attachments_skipped``, as
-    handover_mail names them). ``attachments_unread`` in their place when that read too lists nothing at all on a
-    message Graph says has attachments."""
+    handover_mail names them). ``attachments_unread`` in their place when that read gives no list either, or the
+    time for such reads is up (``own_until``, monotonic): one message's list never costs the others."""
     listed = expanded(ops, m)
+    if listed is None and time.monotonic() < own_until:
+        listed = own_list(ops, m)
     if listed is None:
-        listed = _listed(ops, str(m["id"]))
-        if not listed and m.get("hasAttachments") is True:
-            return {"attachments_unread": True}
+        return {"attachments_unread": True}
     files = {"attachments": [e for a in listed if (e := file_entry(a)) is not None]}
     skipped = [e for a in listed if (e := skipped_entry(a)) is not None]
     return {**files, "attachments_skipped": skipped} if skipped else files
@@ -279,6 +292,7 @@ def sent_after(ops: MsGraphOps, conversation: str, since: str) -> list[dict[str,
         )
     )
     out: list[dict[str, Any]] = []
+    own_until = time.monotonic() + OWN_READS_S
     try:
         found, complete = read_messages(ops, path, EXPAND_FILES, MAX_PAGES)
         if not complete:
@@ -297,7 +311,7 @@ def sent_after(ops: MsGraphOps, conversation: str, since: str) -> list[dict[str,
                     "received_at": at,
                     "recipients": _addresses(m),
                     "text": _text(m.get("uniqueBody")) or _text(m.get("body")),
-                    **_files(ops, m),
+                    **_files(ops, m, own_until),
                 }
             )
     except Exception:  # noqa: BLE001 - an unread Sent Items leaves ``sent`` absent, never empty
@@ -326,6 +340,7 @@ def thread_after(
         + urllib.parse.quote(f"conversationId eq '{_quoted(conversation)}'", safe="")
     )
     out: list[dict[str, Any]] = []
+    own_until = time.monotonic() + OWN_READS_S
     for m in read_messages(ops, path, EXPAND_FILES, MAX_PAGES)[0]:
         if str(m.get("conversationId") or "") != conversation:
             continue
@@ -341,7 +356,7 @@ def thread_after(
                 "sender": sender,
                 "received_at": at,
                 "text": _text(m.get("uniqueBody")) or _text(m.get("body")),
-                **_files(ops, m),
+                **_files(ops, m, own_until),
                 "queued": _ref(m.get("internetMessageId")) in queued,
             }
         )
@@ -426,6 +441,7 @@ __all__ = [
     "expanded",
     "file_entry",
     "not_after",
+    "own_list",
     "skipped_entry",
     "IN_PIECES",
     "MAX_ATTACHMENT_BYTES",

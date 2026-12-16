@@ -18,7 +18,8 @@ every one by the firm-answer file read (``firm_answer_file``); an attachment tha
 email, a cloud link) is named in ``attachments_skipped``; a message Graph gave no list for, or an
 empty one though it has attachments, says so
 (``attachments_unread``), never an empty list that reads as "no files". The lists come in the thread's own read
-(``$expand``), so a long thread costs no read per message.
+(``$expand``), so a long thread costs no read per message; only the request email's own, when that read gave none,
+is read once more.
 A later email after the claim is not part of this row: it goes through the seat's routing, and its own row
 waits behind this one (``candidates.py``). Nothing here writes the text anywhere: no audit row, no log.
 """
@@ -106,7 +107,7 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str, *, with_files: boo
     """Every message this mailbox received in its Inbox or sent in the conversation up to ``until`` (an ISO
     time; "" for no limit), oldest first: ``{graph_message_id, internet_message_id, sender, received_at,
     ours, subject, text}`` (``ours``: sent by this mailbox); ``with_files``: each with Graph's own attachment list
-    (``graph_attachments``, None when Graph gave none), from the same read; a read Graph refuses with the lists is
+    (``graph_attachments``, None when Graph gave none) and its ``has_attachments``, from the same read; a read Graph refuses with the lists is
     made without them. Raises when it cannot look: a thread half-read is never handed over as the whole one."""
     from .firm_answer import EXPAND_FILES, expanded
     from .msgraph_lookup import _quoted, inbox_id, read_messages
@@ -136,13 +137,18 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str, *, with_files: boo
                 "subject": str(m.get("subject") or ""),
                 "text": _text(m.get("body")),
             }
-            | ({"graph_attachments": expanded(ops, m)} if with_files else {})
+            | (
+                {"graph_attachments": expanded(ops, m), "has_attachments": m.get("hasAttachments")}
+                if with_files
+                else {}
+            )
         )
     return sorted(out, key=lambda m: (m["received_at"], m["graph_message_id"]))
 
 
 def mail(db_path: str, ops: MsGraphOps, owed_id: str) -> dict[str, Any]:
     """The request email and its thread for an open hand-over row the workspace has claimed."""
+    from .firm_answer import own_list
     from .handover_return import Refused, read_open
 
     row = read_open(db_path, owed_id)
@@ -156,6 +162,9 @@ def mail(db_path: str, ops: MsGraphOps, owed_id: str) -> dict[str, Any]:
     request = next((m for m in messages if m["graph_message_id"] == row["request_graph_id"]), None)
     if request is None:
         raise Refused("request_not_found", "the request email is not in its thread")
+    if request["graph_attachments"] is None:  # the one email the work cannot do without: one read of its own list
+        own = {"id": request["graph_message_id"], "hasAttachments": request["has_attachments"]}
+        request["graph_attachments"] = own_list(ops, own)
     for m in messages:
         _with_files(m)
     return {"ok": True, "request": request, "thread": messages}
@@ -167,6 +176,7 @@ def _with_files(m: dict[str, Any]) -> None:
     ``attachments_unread`` when Graph gave no list, never an empty one that reads as "no files"."""
     from .firm_answer import file_entry, skipped_entry
 
+    m.pop("has_attachments", None)
     listed = m.pop("graph_attachments", None)
     if not isinstance(listed, list):
         m["attachments_unread"] = True

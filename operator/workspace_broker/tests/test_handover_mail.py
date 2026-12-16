@@ -200,12 +200,20 @@ def test_a_forwarded_email_and_a_cloud_link_are_named_and_a_missing_list_is_unre
 
 
 class _Refusing(FakeMailbox):
-    """Graph refuses a message list that expands the attachments."""
+    """Graph refuses a message list that expands the attachments; ``own``: the request email's own list, or None
+    when that is refused too."""
+
+    own: list[dict] | None = None
 
     def __call__(self, request, timeout=None):
         if "$expand=" in request.full_url:
             self.calls.append((request.method, request.full_url))
             raise urllib.error.HTTPError(request.full_url, 400, "bad expand", {}, None)  # type: ignore[arg-type]
+        if f"/messages/{GRAPH_ID}/attachments" in request.full_url:
+            self.calls.append((request.method, request.full_url))
+            if self.own is None:
+                raise urllib.error.HTTPError(request.full_url, 503, "busy", {}, None)  # type: ignore[arg-type]
+            return _Response(json.dumps({"value": self.own}))
         return super().__call__(request, timeout)
 
 
@@ -255,12 +263,40 @@ def test_an_attachment_with_no_type_is_listed_to_fetch_or_named_never_dropped(tm
     assert got["attachments_skipped"] == [{"name": "Invented no id.pdf", "type": "other_attachment"}]
 
 
+class _OwnList(FakeMailbox):
+    """The request email's own list read apart, as ``own``; the thread's read gives what the message holds."""
+
+    own: list[dict] = []
+
+    def __call__(self, request, timeout=None):
+        if f"/messages/{GRAPH_ID}/attachments" in request.full_url:
+            self.calls.append((request.method, request.full_url))
+            return _Response(json.dumps({"value": self.own}))
+        return super().__call__(request, timeout)
+
+
 @pytest.mark.parametrize("listed", [{}, {"attachments": []}])
 def test_a_message_with_attachments_and_no_list_or_an_empty_one_is_unread(tmp_path, listed) -> None:
     """A query Graph does not honour can fail with no error. FALSIFIER: read either as "no files" and the firm's
     file is missed silently."""
-    got = _mail(tmp_path, FakeMailbox(hasAttachments=True, **listed))["request"]
-    assert got.get("attachments_unread") is True and "attachments" not in got
+    box = _OwnList(hasAttachments=True, **listed)  # and the request's own read lists nothing either
+    box.thread = [_earlier(hasAttachments=True, **listed)]
+    got = _mail(tmp_path, box)
+    for m in got["thread"]:
+        assert m.get("attachments_unread") is True and "attachments" not in m and "has_attachments" not in m
+
+
+@pytest.mark.parametrize("box", [_Refusing(), _OwnList(hasAttachments=True, attachments=[])])
+def test_the_request_emails_own_list_is_read_once_when_the_threads_read_gave_none(tmp_path, box) -> None:
+    """FALSIFIER: leave the request email unread and the papers it carried are never fetched; read each message's
+    list too and a long thread runs past the broker's wait."""
+    box.own = [_file("ATT-R", "Invented request scan.pdf", 900)]
+    box.thread = [_earlier(hasAttachments=True)]
+    got = _mail(tmp_path, box)
+    assert [a["attachment_id"] for a in got["request"]["attachments"]] == ["ATT-R"]
+    (early,) = [m for m in got["thread"] if m["graph_message_id"] == "AAMkEARLIER00000000001="]
+    assert early["attachments_unread"] is True
+    assert len([u for _m, u in box.calls if "/attachments?" in u]) == 1
 
 
 def test_every_thread_read_asks_for_the_one_sign_of_a_list_left_out() -> None:

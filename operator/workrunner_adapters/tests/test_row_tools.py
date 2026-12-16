@@ -12,7 +12,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import row_tools, seat_scripts
+import pytest
+
+from workrunner_adapters import row_files, row_tools, seat_scripts
 
 ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"
 ROW_DATA = {"id": ROW, "request_ref": "ref-invented-1", "claimed_at": "2026-12-15T10:00:00Z", "matter_id": "m-1"}
@@ -677,14 +679,14 @@ def test_an_older_seat_that_lists_no_files_before_the_claim_reads_as_today(tmp_p
     assert row_tools.run("thread", seat, home, ROW, []) == "1"
     assert [a["attachment_id"] for op, a in seat.calls if op == "answer_file"] == ["a1"]
     out = capsys.readouterr().out.splitlines()
-    assert out.count(row_tools.OLD_SEAT_FILES) == 1  # said once, never silent
+    assert out.count(row_files.OLD_SEAT_FILES) == 1  # said once, never silent
     assert not [x for x in out if x.startswith(("FILE NOT FETCHED", "FILES NOT LISTED"))]
 
 
 def test_a_seat_that_lists_files_never_says_it_cannot(tmp_path: Path, capsys) -> None:
     home = _home(tmp_path)
     row_tools.run("thread", FilesSeat({}, messages=[], sent=[]), home, ROW, [])
-    assert row_tools.OLD_SEAT_FILES not in capsys.readouterr().out.splitlines()
+    assert row_files.OLD_SEAT_FILES not in capsys.readouterr().out.splitlines()
 
 
 def test_a_message_whose_files_the_seat_could_not_list_is_named(tmp_path: Path, capsys) -> None:
@@ -702,13 +704,26 @@ def test_a_signature_logo_is_not_fetched_and_an_inline_pdf_is(tmp_path: Path, ca
     """FALSIFIER: fetch every inline attachment and each email's logo lands among the firm's files; fetch none and
     a PDF sent from a phone is missed."""
     home = _home(tmp_path)
-    files = {"g-req": [_pdf("logo", "image001.png", content_type="image/PNG", inline=True),
+    files = {"g-req": [_pdf("logo", "image001.png", content_type="image/PNG", inline=True, size=4312),
+                       _pdf("badge", "image002.gif", content_type="image/gif", inline=True, size=102_399),
                        _pdf("photo", "Invented scene.jpg", content_type="image/jpeg"),
                        _pdf("phone", "Invented phone scan.pdf", inline=True)]}  # fmt: skip
     seat = FilesSeat(files, messages=[], sent=[])
     row_tools.run("thread", seat, home, ROW, [])
     assert [a["attachment_id"] for op, a in seat.calls if op == "answer_file"] == ["photo", "phone"]
-    assert "FILE NOT FETCHED" not in capsys.readouterr().out
+    out = capsys.readouterr().out.splitlines()
+    assert [x for x in out if "NOT FETCHED" in x] == [
+        "SMALL INLINE IMAGES NOT FETCHED g-req image001.png 4312 bytes, image002.gif 102399 bytes"
+    ]
+
+
+@pytest.mark.parametrize("size", [{"size": 2_400_000}, {"size": 102_400}, {"size": 0}, {"size": None}, {}])
+def test_an_inline_photo_of_a_page_or_one_of_unknown_size_is_fetched(tmp_path: Path, size: dict[str, Any]) -> None:
+    """FALSIFIER: leave out every inline image and a served page photographed on a phone is dropped."""
+    photo = {"attachment_id": "p1", "name": "IMG_0001.jpeg", "content_type": "image/jpeg", "inline": True, **size}
+    seat = FilesSeat({})
+    assert row_files.fetch_files(seat, tmp_path, [{"graph_message_id": "g-req", "attachments": [photo]}]) == []
+    assert [p.name for p in tmp_path.iterdir()] == ["g-req-IMG_0001.jpeg"]
 
 
 def test_a_forwarded_email_and_a_cloud_link_are_each_named_to_the_lead(tmp_path: Path) -> None:
@@ -716,7 +731,7 @@ def test_a_forwarded_email_and_a_cloud_link_are_each_named_to_the_lead(tmp_path:
                {"name": "Invented note", "type": "item_attachment"},
                {"name": "Invented folder", "type": "reference_attachment"}]  # fmt: skip
     copy = {"graph_message_id": "g-req", "attachments": [], "attachments_skipped": skipped}
-    assert row_tools.fetch_files(Seat(), tmp_path, [copy, dict(copy)]) == [
+    assert row_files.fetch_files(Seat(), tmp_path, [copy, dict(copy)]) == [
         "FILE NOT FETCHED Invented note - bytes item_attachment",
         "FILE NOT FETCHED Invented note - bytes item_attachment",  # two were sent, two are named
         "FILE NOT FETCHED Invented folder - bytes reference_attachment",
@@ -728,12 +743,12 @@ def test_two_files_of_one_name_both_arrive_and_a_rerun_fetches_neither_again(tmp
     given in another order swaps them."""
     two = [_pdf("a1", "Scan.pdf"), _pdf("a2", "Scan.pdf")]
     seat = FilesSeat({})
-    assert row_tools.fetch_files(seat, tmp_path, [{"graph_message_id": "g-req", "attachments": two}]) == []
+    assert row_files.fetch_files(seat, tmp_path, [{"graph_message_id": "g-req", "attachments": two}]) == []
     laid = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
     assert len(laid) == 2 and {b.split()[-1] for b in laid.values()} == {b"a1", b"a2"}
     assert all(n.startswith("g-req-") and n.endswith("-Scan.pdf") for n in laid)
     asked = len(seat.calls)
-    row_tools.fetch_files(seat, tmp_path, [{"graph_message_id": "g-req", "attachments": two[::-1]}])
+    row_files.fetch_files(seat, tmp_path, [{"graph_message_id": "g-req", "attachments": two[::-1]}])
     assert len(seat.calls) == asked and {p.name: p.read_bytes() for p in tmp_path.iterdir()} == laid
 
 
@@ -744,9 +759,9 @@ def test_a_message_given_twice_gives_the_files_of_every_copy_once(tmp_path: Path
     first = {"graph_message_id": "g-x", "attachments": [_pdf("a1", "One.pdf")]}
     both = {"graph_message_id": "g-x", "attachments": [_pdf("a1", "One.pdf"), _pdf("a2", "Two.pdf")]}
     seat = FilesSeat({})
-    assert row_tools.fetch_files(seat, tmp_path, [unread, first, both]) == []  # listed by a copy: nothing to say
+    assert row_files.fetch_files(seat, tmp_path, [unread, first, both]) == []  # listed by a copy: nothing to say
     assert [a["attachment_id"] for op, a in seat.calls] == ["a1", "a2"]
-    assert row_tools.fetch_files(seat, tmp_path, [unread, dict(unread)]) == ["FILES NOT LISTED g-x"]
+    assert row_files.fetch_files(seat, tmp_path, [unread, dict(unread)]) == ["FILES NOT LISTED g-x"]
 
 
 def test_a_forwarded_email_that_comes_after_the_claim_is_named_by_thread(tmp_path: Path, capsys) -> None:

@@ -279,7 +279,7 @@ def test_the_replay_seat_lists_files_in_the_live_seats_own_shape(tmp_path: Path)
     assert {k: got[k] for k in live} == live
     before_it = {"request_ref": "m-req", "since": "2031-03-04T16:15:00Z"}
     (later,) = seat("answer_thread", before_it)["messages"]
-    gave = firm_answer._files(None, {"id": "m-two", "attachments": graph})  # type: ignore[arg-type]
+    gave = firm_answer._files(None, {"id": "m-two", "attachments": graph}, 0.0)  # type: ignore[arg-type]
     assert {k: later.get(k) for k in gave} == gave and gave["attachments_skipped"] == [note]
     ask = {"graph_message_id": "m-two", "dest": str(tmp_path / "out.pdf")}
     assert seat("answer_file", {**ask, "attachment_id": "1"})["ok"]
