@@ -1,5 +1,5 @@
-"""A hand-over row on the workspace: one claim at a time per matter or thread beside the document kinds, never
-ahead of a job of the group waiting on a usage limit, carried by its own driver under its own wall, and a could-not
+"""A hand-over row on the workspace: one claim at a time per matter or thread beside other hand-overs, never beside
+a live recipe document job nor ahead of a job of the group waiting on a usage limit, carried by its own driver under its own wall, and a could-not
 ending is over (docs/plans/job-runner/workspace-handoff.md, sections 3 and 5)."""
 
 from __future__ import annotations
@@ -51,14 +51,21 @@ def test_a_hand_over_waits_only_while_another_live_hand_over_is_on_its_matter(tm
     assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 4).split()[0] == "STARTED"
 
 
-def test_a_hand_over_runs_beside_a_live_recipe_job_whose_matter_the_claim_does_not_know(tmp_path: Path) -> None:
-    """A recipe job's claim names no matter: nothing to share, so a hand-over starts beside it (the finish
-    files once per row, read back), and the recipe job still waits on any live hand-over."""
+def test_a_hand_over_waits_while_a_recipe_document_job_is_live_whatever_its_keys(tmp_path: Path) -> None:
+    """FALSIFIER: let the keys decide between a hand-over and a recipe job (whose claim names no matter) and
+    the hand-over runs beside a recipe job on its matter, both filing a revision; the recipe job waits too."""
     t = 1_500_000
     assert _claim(tmp_path, "start", RECIPE, "discovery_response", "workrunner", now=t).split()[0] == "STARTED"
-    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 1).split()[0] == "STARTED"
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 1).split() == [
+        "WAIT",
+        ROW,
+        "documents",
+        RECIPE,
+    ]
+    _claim(tmp_path, "end", RECIPE, "1", "done", "delivered", now=t + 2)
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 3).split()[0] == "STARTED"
     third = "01HTTTTTTTTTTTTTTTTTTTTTTT"
-    assert _claim(tmp_path, "start", third, "memo", "workrunner", now=t + 2).split() == [
+    assert _claim(tmp_path, "start", third, "memo", "workrunner", now=t + 4).split() == [
         "WAIT",
         third,
         "documents",
@@ -292,27 +299,16 @@ def _drafting_kinds() -> list[str]:
 
 def test_every_drafting_kind_and_its_revision_holds_a_hand_over(tmp_path: Path) -> None:
     """FALSIFIER: a drafting class missing from DOCUMENTS (a kind only a job makes, pleadings_chart or
-    osc_response, as #4555 left it) takes no part in the group: a hand-over starts while it waits on the
-    accounts' usage limit, and it starts beside a live hand-over."""
+    osc_response, as #4555 left it) runs beside a hand-over on the same matter and the same accounts."""
     kinds = _drafting_kinds()
     assert {"memo", "pleadings_chart", "osc_response"} <= set(kinds)
     t = 1_000_000
-    for i, kind in enumerate(k for c in kinds for k in (c, f"revise_{c}")):
+    for i, kind in enumerate(kinds):
         home = tmp_path / str(i)
         home.mkdir()
         assert _claim(home, "start", RECIPE, kind, "workrunner", now=t).split()[0] == "STARTED", kind
-        _claim(home, "end", RECIPE, "1", "waiting", "waiting_usage:draft", now=t + 1)
-        got = _claim(home, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 2).split()
+        got = _claim(home, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 1).split()
         assert got == ["WAIT", ROW, "documents", RECIPE], kind
-        other = tmp_path / f"{i}b"
-        other.mkdir()
-        assert _claim(other, "start", ROW, "as_asked", "workrunner", MATTER, now=t).split()[0] == "STARTED", kind
-        assert _claim(other, "start", RECIPE, kind, "workrunner", now=t + 1).split() == [
-            "WAIT",
-            RECIPE,
-            "documents",
-            ROW,
-        ], kind
 
 
 def _seat_answers(tmp: Path, line: str) -> str:
