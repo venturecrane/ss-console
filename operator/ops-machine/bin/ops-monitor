@@ -22,10 +22,13 @@
 #   - anything else, a session that died with no outcome included: resumed, to carry on (three in a row page SMD
 #     once). A pending ending is acted on before anything else, and one waiting over an hour pages SMD once.
 #   - a filed row whose reply did not go (a `reply_*` code) is finished again next tick, paged once if it keeps
-#     coming back. A row the seat no longer gives after a pending file was filed and replied: delivered.
+#     coming back. A row the seat no longer gives after a pending file: delivered only when this finish's own
+#     receipts show every filing done and the reply asked (filed); a person's row closes elsewhere, else the code.
 # - before the lead is started or resumed: what its runs have spent has reached the runaway stop (the largest
 #   ~/workrunner/<row>/cap_usd of its rows): a person's (runaway_stop), one pending task per row, one page, the
 #   tasks closed.
+# - a row alone under its own key (the seat named no conversation at its claim) is read again before its lead is
+#   started or resumed, and joins its conversation's lead, told of it, once the seat names one (rejoined).
 # - a row the seat no longer gives as the workspace's (handover_job refresh) is closed; one still open after the
 #   lead's ending resumes the lead with it. The seat out of reach, a hold met mid-finish, or a stage running is
 #   tried again next tick.
@@ -111,11 +114,31 @@ close() {  # close <row> <outbox line>
   echo "MONITOR $1 $2 at=$(now)" >> "$HOME/outbox/$(basename "$t")"
   mv "$t" "$HOME/inbox/closed-$(basename "$t" | sed 's/^task-//')"
 }
-gone() {  # gone <row>: the seat no longer gives the row as the workspace's (answered another way, back with SMD)
+gone() {  # gone <row>: the seat no longer gives the row as the workspace's (answered another way, back with SMD);
+  # GONE says which: closed, or a person's
+  GONE=""
   case "$(py workrunner_adapters.handover_job refresh "$1")" in
-    *row_already_delivered* | *row_not_the_workspaces*) return 0 ;;
+    *row_already_delivered*) GONE=closed; return 0 ;;
+    *row_not_the_workspaces*) GONE=person; return 0 ;;
   esac
   return 1
+}
+own_key() { printf 'row:%s' "$1" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-20; }
+rejoined() {  # rejoined <row> <conversation>: a row alone in a conversation of its own (the seat named none at its
+  # claim) read again (handover_job refresh); true when the seat names its conversation now: that lead's from here
+  case "$2" in "$1" | "$(own_key "$1")") ;; *) return 1 ;; esac
+  py workrunner_adapters.handover_job refresh "$1" > /dev/null
+  [ "$(conv_of "$1")" != "$2" ]
+}
+moved() {  # moved: tend's lone row joined its conversation (rejoined), only with no ending of its lead's pending,
+  # just before its lead would be started or resumed; that conversation's lead finishes it from then on
+  [ "${#ROWS[@]}" -eq 1 ] && [ ! -e "$d/pending" ] && rejoined "${ROWS[0]}" "$key" && { rmdir "$d" 2> /dev/null || :; }
+}
+filed() {  # filed <row>: this row's own finish filed everything and its reply went: the reply recorded as sent
+  # (delivered.json), or every filing done and the reply asked (handover_finish's record-sent.json, written only
+  # after the last filing) and the seat closing the row: a reply that went out while our answer timed out
+  local h="$HOME/workrunner/$1"
+  [ -e "$h/delivered.json" ] || [ -e "$h/finish/record-sent.json" ]
 }
 spent() {  # spent <lead dir> [<row home>...]: what the conversation's runs since its last delivery cost (runs/base names the last
   # run before it): the session's transcript since the first of them, one read (lead_spend; a resumed run's JSON
@@ -148,7 +171,12 @@ cap_of() {  # cap_of <rows...>: the largest runaway stop of the conversation's r
   echo "$m"
 }
 launch() {  # launch <lead dir> <message>: the lead started, or resumed, detached, with what is left of the stop
-  local d=$1 msg=$2 left n sid resume=()
+  local d=$1 msg=$2 left n sid r joined="" resume=()
+  if [ -e "$d/rows" ]; then  # a row that joined the conversation since the lead last ran (rejoined): named to it
+    for r in "${ROWS[@]}"; do grep -qx "$r" "$d/rows" || joined="$joined $r (its task $(task_of "$r"))"; done
+  fi
+  printf '%s\n' "${ROWS[@]}" >> "$d/rows"
+  [ -z "$joined" ] || msg="$msg A request row joined this conversation since you last ran:$joined. Finish it with the rest."
   left=$(awk -v c="$CAP" -v s="$(spent "$d" "${HOMES[@]}")" 'BEGIN { printf "%.2f", c - s }')
   n=1; mkdir -p "$d/runs"
   until (set -o noclobber; echo "$left" > "$d/runs/$n.given") 2>/dev/null; do n=$((n + 1)); done
@@ -226,8 +254,9 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait, or resume:
       if unreached "$got"; then got="wait"
       elif [ "${got#reply_}" != "$got" ]; then  # filed, its reply not sent: the finish sends it next tick
         again "$d" "monitor $r $got"; got="wait"
-      elif gone "$r"; then  # after a pending file the row is the seat's no more: it was filed and replied
-        case "$2" in file\ *) got="done:filed" ;; *) got="done:closed:$got" ;; esac
+      elif gone "$r"; then  # the row is the seat's no more: filed only when this finish's receipts say so
+        if [ "$GONE" = person ]; then got="done:closed:elsewhere"  # a person's now: never filed by this finish
+        else case "$2" in file\ *) filed "$r" && got="done:filed" || got="done:closed:$got" ;; *) got="done:closed:$got" ;; esac; fi
       else got="resume:ending your OUTCOME for $r gave the code $got (a finding is in ~/workrunner/$r/check.json): fix it, or say plainly why not, and end again"; fi ;;
   esac
   echo "$got"
@@ -275,7 +304,7 @@ tend() {  # tend <conversation>
   CAP=$(cap_of "${ROWS[@]}")
   HOMES=(); for r in "${ROWS[@]}"; do HOMES+=("$HOME/workrunner/$r"); done
   n=$(find "$d/runs" -name '*.given' 2>/dev/null | wc -l | tr -d ' ')
-  [ "$n" -gt 0 ] || { start "$d" "$(first_brief "${ROWS[@]}")"; return 0; }
+  [ "$n" -gt 0 ] || { moved || start "$d" "$(first_brief "${ROWS[@]}")"; return 0; }
   if [ "$n" != "$(cat "$d/handled" 2>/dev/null)" ]; then  # the lead's newest run ended: read what it asks
     echo "$n" > "$d/handled"
     o=$(outcome "$d" "$n")
@@ -295,7 +324,8 @@ tend() {  # tend <conversation>
           return 0
         fi
         echo "quiet $r $m" > "$d/pending" ;;
-      *) again "$d" "monitor ${ROWS[*]} no_outcome_again"
+      *) moved && return 0
+        again "$d" "monitor ${ROWS[*]} no_outcome_again"
         start "$d" "Your last run ended with no OUTCOME line this workspace acts on (it may have been stopped). Carry on from where you were, and end with one OUTCOME line as your brief says."; return 0 ;;
     esac
   fi
@@ -324,6 +354,7 @@ tend() {  # tend <conversation>
     return 0
   fi
   ROWS=("${open[@]}")
+  moved && return 0
   start "$d" "Still open in this conversation: ${open[*]}. Finish each. For one a sent message already answers (our reply just now included), end OUTCOME: ALREADY ANSWERED <row> <message id>, with that message's id from row_tools thread <row>; whether it answers is yours to judge, the seat confirms only that the Operator sent it in this row's thread after its request email."
 }
 

@@ -36,7 +36,9 @@ nothing):
   Operator took as its own request is marked `queued-as-its-own-request`: it is not yours to answer. A file it
   could not fetch is named with its size and code: open it yourself, or say why it was left out.
 - `cases <row> <words>`: the firm's cases whose number, title or parties match a name or number from the thread,
-  one line each in `cases.txt`: number, id, title, caption.
+  or that a person of that name is on, one line each in `cases.txt`: number, id, title, caption, status; `(more)`
+  when a list was cut off. No match: try other spellings and the other parties in the email; still none and the
+  request needs a case, ask which one in the reply.
 - `matter <row> <number> <id>`: the row's case or file, when it names none; you may replace your own choice until
   the result is staged. A refusal is its code (`operator_matter`: the Operator set another; keep it, and say so).
 - `list`: every file on the case. `fetch <row> <file id>...`: those files as they are now.
@@ -44,8 +46,9 @@ nothing):
   saved. A page still not read, open the fetched file yourself.
 - `prepare`: the half-price reading of the whole case, in the background, when there is much to read. Carry on;
   ask again later (`ready`: `prepared/index.json`). Slow, refused or failed: carry on without it. A chronology
-  is the exception: start `prepare`, read through `read`, and wait for `prepare` to finish before you end. A file
-  counts as covered only when every page of it was read.
+  is the exception: start `prepare`, read through `read`, and wait for `prepare` to finish before you end. If
+  prepare fails, read the remaining pages yourself (`read` lays them out from the fetched file). A file counts as
+  covered only when every page of it was read.
 - `library <row> [<kind>]`: the Document Library's forms and finished examples for a kind of document.
 - `related`: this sender's other requests, where each one's work is and how it ended.
 - `check <row> <result.json>`: code's check on your result before you end. Read `check.json`.

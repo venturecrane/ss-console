@@ -126,17 +126,34 @@ print("@@SEAT@@" + json.dumps({"ok": True, "responsible_attorney": responsible_a
 """
 
 #: The matters whose number, title or parties match the words: the connector's own matter search (Smokeball's
-#: plain full-text ``Search``, as ``list_matters`` sends it), each with its composed caption. Reads only.
+#: plain full-text ``Search``, as ``list_matters`` sends it) and the matters of the contacts the words name
+#: (matter_resolution's own contact search), merged, each with its composed caption and status; ``more`` when a
+#: list was cut off. Reads only.
 CASES_SCRIPT = """
 import json, sys
-from smokeball_connector import server
+from smokeball_connector import server, matter_resolution as mr
 from smokeball_connector.client import build_client_from_env
-c = build_client_from_env()
-r = c.get("/matters", Search=sys.argv[1], Limit=25) or {}
-server._attach_captions_to_list(c, r)
+c, words, cap = build_client_from_env(), sys.argv[1], 25
+r = c.get("/matters", Search=words, Limit=cap) or {}
 ms = [m for m in (r.get("value") if isinstance(r, dict) else None) or [] if isinstance(m, dict)]
+more = len(ms) >= cap
+try:  # by person too, the way the connector resolves a matter (matter_resolution): contacts, then their matters
+    people = mr.contacts_by_name(c, words)
+    more = more or len(people) >= mr.MAX_NAME_CONTACTS
+    for p in people:
+        got = mr._get(c, "/matters", ContactId=p["id"], Limit=cap)
+        more = more or len(got) >= cap
+        ms += got
+except mr.SearchFailed:
+    more = True  # the people search could not be read: the list is not all there is
+seen, out = set(), []
+for m in ms:
+    if str(m.get("id") or "") not in seen:
+        seen.add(str(m.get("id") or ""))
+        out.append(m)
+server._attach_captions_to_list(c, {"value": out})
 keys = ("number", "id", "title", "caption", "status")
-print("@@SEAT@@" + json.dumps({"ok": True, "matters": [{k: str(m.get(k) or "") for k in keys} for m in ms]}))
+print("@@SEAT@@" + json.dumps({"ok": True, "more": more, "matters": [{k: str(m.get(k) or "") for k in keys} for m in out]}))
 """
 
 #: One file's version id, folder, full name and whether it is deleted, read by id on the seat.

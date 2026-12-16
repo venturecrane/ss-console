@@ -7,10 +7,12 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import row_tools
+from workrunner_adapters import row_tools, seat_scripts
 
 ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"
 ROW_DATA = {"id": ROW, "request_ref": "ref-invented-1", "claimed_at": "2026-12-15T10:00:00Z", "matter_id": "m-1"}
@@ -276,6 +278,33 @@ def test_thread_names_every_message_with_its_id_and_whether_we_sent_it(tmp_path:
     ]
 
 
+def test_a_queued_email_whose_job_came_back_to_this_conversation_is_the_leads_to_answer(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: leave every queued email out and a request whose own job came back to the workspace, an open row
+    of this same conversation, is never answered by anyone."""
+    home = _home(tmp_path)
+    other = "01HQQQQQQQQQQQQQQQQQQQQQQQ"
+    (tmp_path / "inbox" / f"task-monitor-20261215T000001-{other}.md").write_text("A firm request.\n")
+    for h in (home, tmp_path / "workrunner" / other, tmp_path / "workrunner" / "01HZZZZZZZZZZZZZZZZZZZZZZZ"):
+        h.mkdir(parents=True, exist_ok=True)
+        (h / "conversation").write_text("conv-invented\n")
+    back = {**_msg("three@firm-invented.law"), "queued": True, "internet_message_id": "<Came-Back@firm-invented>"}
+    still = {**_msg("four@firm-invented.law"), "queued": True, "internet_message_id": "<its-own@firm-invented>"}
+
+    class Rows(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "handover_row" and args["owed_id"] == other:
+                self.calls.append((op, args))
+                return {"ok": True, "row": {"id": other, "request_ref": "came-back@firm-invented"}}
+            return super().__call__(op, args)
+
+    seat = Rows([back, still], sent=[])
+    assert row_tools.run("new", seat, home, ROW, [], since="2026-12-15T11:00:00Z") == "1"
+    assert row_tools.run("thread", seat, home, ROW, []) == "2"
+    out = capsys.readouterr().out.splitlines()
+    assert any(x.startswith("MESSAGE g-four@") and x.endswith(" queued-as-its-own-request") for x in out)
+    assert any(x.startswith("MESSAGE g-three@") and x.endswith(" theirs") for x in out)
+
+
 def test_thread_marks_a_queued_email_and_names_a_file_it_could_not_fetch(tmp_path: Path, capsys) -> None:
     """FALSIFIER: drop the mark and the lead answers an email the Operator already took as its own request; drop
     the line and a file too large to fetch is left out of the work with nobody told."""
@@ -362,7 +391,84 @@ def test_cases_finds_the_matter_a_thread_names_by_party_then_matter_sets_it(tmp_
     assert row_tools.run("cases", seat, home, ROW, ["invented", "store"]) == "1"
     assert (
         home / "cases.txt"
-    ).read_text() == "2026-0001 | m-1 | Invented Plaintiff v Invented Store | Plaintiff v. Store\n"
+    ).read_text() == "2026-0001 | m-1 | Invented Plaintiff v Invented Store | Plaintiff v. Store | -\n"
     assert ("cases", {"words": "invented store"}) in seat.calls
     assert row_tools.run("cases", seat, home, ROW, []) == "usage"
     assert row_tools.run("cases", seat, home, ROW, ["nobody"]) == "0"
+
+
+FAKE_CONNECTOR = {
+    "__init__.py": "",
+    "client.py": (
+        "import json, os\n"
+        "class C:\n"
+        "    def __init__(self):\n"
+        "        self.d = json.load(open(os.environ['CASES_FAKE']))\n"
+        "    def get(self, path, **kw):\n"
+        "        return {'value': self.d['by_title']}\n"
+        "def build_client_from_env():\n"
+        "    return C()\n"
+    ),
+    "server.py": "def _attach_captions_to_list(c, r):\n    for m in r['value']:\n        m['caption'] = 'cap ' + m['id']\n",
+    "matter_resolution.py": (
+        "MAX_NAME_CONTACTS = 10\n"
+        "class SearchFailed(Exception):\n    pass\n"
+        "def contacts_by_name(c, name):\n"
+        "    if c.d.get('fail'):\n        raise SearchFailed('x')\n"
+        "    return [p for p in c.d['people'] if name.lower() in p['name'].lower()]\n"
+        "def _get(c, path, ContactId, Limit):\n"
+        "    return c.d['by_person'].get(ContactId, [])[:Limit]\n"
+    ),
+}
+
+
+def _cases_script(tmp_path: Path, data: dict[str, Any], words: str) -> dict[str, Any]:
+    pkg = tmp_path / "fake" / "smokeball_connector"
+    pkg.mkdir(parents=True, exist_ok=True)
+    for name, text in FAKE_CONNECTOR.items():
+        (pkg / name).write_text(text)
+    (tmp_path / "fake" / "data.json").write_text(json.dumps(data))
+    env = {"PATH": os.environ["PATH"], "CASES_FAKE": str(tmp_path / "fake" / "data.json")}
+    out = subprocess.run(  # noqa: S603 - this interpreter, the script under test and an invented connector
+        [sys.executable, "-c", seat_scripts.CASES_SCRIPT, words],
+        cwd=tmp_path / "fake",
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return json.loads(out.split("@@SEAT@@", 1)[1])
+
+
+def test_cases_finds_a_matter_by_a_person_on_it_as_well_as_by_title_and_says_when_cut_off(tmp_path: Path) -> None:
+    """FALSIFIER: search matter titles only and a case whose title names another party (a passenger, a minor's
+    guardian) is never found by the person the email names; drop the cut-off and a full page reads as all."""
+    one = {"number": "2026-0002", "id": "m-2", "title": "Invented Driver v Invented Co", "status": "Open"}
+    data = {
+        "by_title": [],
+        "people": [{"id": "p-1", "name": "Pat Invented-Rider"}],
+        "by_person": {"p-1": [one, {**one}]},
+    }
+    got = _cases_script(tmp_path, data, "Invented-Rider")
+    assert got == {"ok": True, "more": False, "matters": [{**one, "caption": "cap m-2"}]}
+    data["by_title"] = [
+        {"number": f"2026-1{n:03}", "id": f"t-{n}", "title": "t", "status": "Closed"} for n in range(25)
+    ]
+    got = _cases_script(tmp_path, data, "Invented-Rider")
+    assert got["more"] is True and len(got["matters"]) == 26 and got["matters"][-1]["id"] == "m-2"
+    data = {**data, "by_title": [one], "fail": True}
+    assert _cases_script(tmp_path, data, "Nobody")["more"] is True  # the people search unread: not all there is
+
+
+def test_cases_prints_each_cases_status_and_more_when_a_list_was_cut_off(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+
+    class Cut(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "cases":
+                m = {"number": "2026-0003", "id": "m-3", "title": "T", "caption": "C", "status": "Open"}
+                return {"ok": True, "more": True, "matters": [m]}
+            return super().__call__(op, args)
+
+    assert row_tools.run("cases", Cut(), home, ROW, ["t"]) == "1"
+    assert (home / "cases.txt").read_text() == "2026-0003 | m-3 | T | C | Open\n(more)\n"

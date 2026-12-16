@@ -238,7 +238,7 @@ def new_email_since(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     since = read_since(home, row)
     if not since:
         return ""  # a row the lead never read and with no claim: nothing to read the thread from
-    got = new_mail(seat, row, since)
+    got = new_mail(seat, row, since, home)
     if isinstance(got, str):
         return f"seat_error_{got}"
     if got == 0:

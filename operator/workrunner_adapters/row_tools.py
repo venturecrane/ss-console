@@ -11,12 +11,14 @@ sends or ends a row (the finish does, bin/ops-monitor).
 * ``matter <row> <number> <id>``: set the row's matter when the row names none, or replace the workspace's own
   choice before staging (lead_seat ``set_matter``; the seat's refusal is the code).
 * ``cases <row> <words>``: the firm's matters whose number, title or parties match a name or number from the
-  thread (the connector's own matter search), one line each: number, id, title and caption. Then ``matter``.
+  thread (the connector's matter search, and its contacts by name then their matters, as matter_resolution finds a
+  matter), one line each: number, id, title, caption and status; ``(more)`` when a search was cut off. Then ``matter``.
 * ``list <row>``: every file on the row's matter (``matter_listing``) in ``case-files/listing.json``.
 * ``fetch <row> <file id>...``: those files, as the firm has them now, in ``case-files/files/`` (``pull_files``).
 * ``read <row> <file id> <pages e.g. 3-5,9>``: the pages already saved for that file's bytes (the seat's page store,
   then the workspace's), each in ``pages/<file id>/<n>.txt``; then, for a file ``prepare`` laid out, the rest read
-  once and paid on the row (prepare_matter ``read``: saved, so no page of the same bytes is paid twice). A page
+  once and paid on the row (prepare_matter ``read``: saved, so no page of the same bytes is paid twice); with no
+  prepare, laid out from the fetched file itself (its text layer, a page with none saved as blank to look at). A page
   still not read is named: open the file yourself.
 * ``prepare <row>``: the half-price reading of the whole matter (prepare_matter), started detached; the lead never
   waits on it. Prints ``started``, ``running``, ``ready`` (``prepared/index.json``) or the last code; slow, refused
@@ -102,13 +104,48 @@ def read_since(home: Path, row: dict[str, Any]) -> str:
     return max([str(row.get("claimed_at") or ""), *seen])
 
 
-def new_mail(seat: SeatCall, row: dict[str, Any], since: str) -> int | str:
+def _ref(value: Any) -> str:
+    return str(value or "").strip().strip("<>").lower()
+
+
+def ours_to_answer(seat: SeatCall, home: Path, msgs: list[dict[str, Any]]) -> set[str]:
+    """The queued emails that are this lead's all the same: the request of another open row of the conversation (a
+    job that came back to the workspace, its task here and its conversation the same), read from the seat only when
+    one is queued."""
+    from workrunner_adapters.handover_job import CONVERSATION
+
+    queued = {_ref(m.get("internet_message_id")) for m in msgs if m.get("queued") is True}
+    try:
+        key = (home / CONVERSATION).read_text(encoding="utf-8").strip()
+    except OSError:
+        return set()
+    if not queued - {""} or not home.parent.is_dir():
+        return set()
+    ops_home, refs = still_ours.ops_home(home), set()
+    for h in home.parent.iterdir():
+        try:
+            same = h != home and (h / CONVERSATION).read_text(encoding="utf-8").strip() == key
+        except OSError:
+            same = False
+        if same and own_task(ops_home, h.name) and isinstance(got := still_ours.read(seat, h.name), dict):
+            refs.add(_ref(got.get("request_ref")))
+    return queued & refs
+
+
+def _queued(m: dict[str, Any], ours: set[str]) -> bool:
+    return m.get("queued") is True and _ref(m.get("internet_message_id")) not in ours
+
+
+def new_mail(seat: SeatCall, row: dict[str, Any], since: str, home: Path | None = None) -> int | str:
     """Every message the seat gives as received in the row's conversation since then (the seat already leaves out
-    the Operator's own), but one the seat took as a request of its own (``queued``: its own job answers it)."""
+    the Operator's own), but one the seat took as a request of its own (``queued``: its own job answers it), unless
+    that job came back to this conversation (:func:`ours_to_answer`)."""
     got = seat("answer_thread", {"request_ref": str(row.get("request_ref") or ""), "since": since})
     if not got.get("ok"):
         return f"thread_{got.get('error') or 'unread'}"
-    return sum(1 for m in got.get("messages") or [] if isinstance(m, dict) and m.get("queued") is not True)
+    msgs = [m for m in got.get("messages") or [] if isinstance(m, dict)]
+    ours = ours_to_answer(seat, home, msgs) if home else set()
+    return sum(1 for m in msgs if not _queued(m, ours))
 
 
 def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
@@ -158,12 +195,13 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     elif since:
         print("sent messages could not be read")
     seen: set[str] = set()
+    ours = ours_to_answer(seat, home, msgs)
     for m in sorted(before + after, key=lambda m: str(m.get("received_at") or "")):
         mid = str(m.get("graph_message_id") or m.get("internet_message_id") or "")
         if mid and mid not in seen:
             seen.add(mid)
             who = "unknown" if not isinstance(m.get("ours"), bool) else ("ours" if m["ours"] else "theirs")
-            queued = " queued-as-its-own-request" if m.get("queued") is True else ""
+            queued = " queued-as-its-own-request" if _queued(m, ours) else ""
             print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}")
     return str(len(msgs))
 
@@ -213,7 +251,7 @@ def _pages(text: str) -> list[int]:
 
 def read(seat: SeatCall, home: Path, fid: str, pages: list[int]) -> str:
     from workrunner_adapters import order_pages
-    from workrunner_adapters.prepare_reads import _SeatStore
+    from workrunner_adapters.prepare_reads import INDEX, PREPARED, _SeatStore
 
     found = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))
     if not found:
@@ -227,9 +265,36 @@ def read(seat: SeatCall, home: Path, fid: str, pages: list[int]) -> str:
     unsaved = [n for n in pages if n not in got]
     if unsaved:
         unsaved = _paid(home, fid, unsaved)
+    if unsaved and not (home / PREPARED / INDEX).exists():
+        unsaved = _by_hand(home, fid, found[0], unsaved)
     if unsaved:
         print(f"not saved, open {found[0]} yourself: pages {','.join(map(str, unsaved))}")
     return f"saved {len(got)} unsaved {len(unsaved)}"
+
+
+def _by_hand(home: Path, fid: str, path: Path, pages: list[int]) -> list[int]:
+    """No prepare (failed, refused or not started): the pages laid out from the fetched file itself, each PDF page's
+    text layer, an image file its one page. A page with no text is saved as read and blank, with where to look at it:
+    the lead reads it itself. The pages that are not in the file."""
+    from workrunner_adapters.chron_records import IMAGES
+    from workrunner_adapters.records_rehearsal import page_count
+
+    count = 1 if path.suffix.lower() in IMAGES else page_count(path)
+    texts: dict[int, str] = {}
+    try:
+        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
+
+        sheets = PdfReader(str(path)).pages if count and path.suffix.lower() not in IMAGES else []
+        texts = {n: sheets[n - 1].extract_text() or "" for n in pages if 1 <= n <= len(sheets)}
+    except Exception:  # noqa: BLE001 - ImportError or an unreadable PDF: no text layer is read, the pages still are
+        texts = {}
+    name, done = path.name.partition(" ")[2], []
+    for n in [n for n in pages if count and 1 <= n <= count]:
+        text = texts.get(n, "").strip() or f"(no text on this page: open {path} page {n} and read it yourself)"
+        write_whole(home / "pages" / fid / f"{n}.txt", f"=== {name} | page {n} ===\n{text}\n")
+        print(home / "pages" / fid / f"{n}.txt")
+        done.append(n)
+    return [n for n in pages if n not in done]
 
 
 def _ending(ops_home: Path, rid: str) -> str:
@@ -278,7 +343,8 @@ def cases(seat: SeatCall, home: Path, rest: list[str]) -> str:
     if not got.get("ok"):
         return str(got.get("error") or "cases_unread")
     found = [m for m in got.get("matters") or [] if isinstance(m, dict)]
-    lines = [" | ".join(str(m.get(k) or "-") for k in ("number", "id", "title", "caption")) for m in found]
+    lines = [" | ".join(str(m.get(k) or "-") for k in ("number", "id", "title", "caption", "status")) for m in found]
+    lines += ["(more)"] if got.get("more") is True else []  # a search was cut off: narrow the words
     write_whole(home / "cases.txt", "".join(f"{x}\n" for x in lines))
     print(home / "cases.txt")
     return str(len(found))
@@ -394,7 +460,7 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
     if isinstance(row, str):
         return row
     if verb == "new":
-        return str(new_mail(seat, row, since or read_since(home, row)))
+        return str(new_mail(seat, row, since or read_since(home, row), home))
     if verb == "thread":
         return thread(seat, home, row)
     if verb == "list":

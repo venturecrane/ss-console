@@ -53,7 +53,8 @@ case "$2" in
   *handover_from_worker) echo "STAGED $3 $(ans stage staged_for_check)" ;;
   *seat_job) echo "WORKRUNNER_END $3 $(ans finish delivered)" ;;
   *lead_seat) echo "QUIET $4 $(ans quiet ok)" ;;
-  *handover_job) echo "REFRESHED $4 $(ans refresh 0)" ;;
+  *handover_job) [ ! -e "{t}/conv-$4" ] || cp "{t}/conv-$4" "$HOME/workrunner/$4/conversation"
+    echo "REFRESHED $4 $(ans refresh 0)" ;;
 esac
 """
 
@@ -481,11 +482,65 @@ def test_a_finish_whose_answer_was_lost_counts_as_delivered_once_the_row_is_gone
     _tick(env)
     _answers(tmp_path, "finish", "timeout_expired")
     _tick(env)  # filed and replied on the seat, but the answer timed out
+    finish = Path(env["HOME"]) / "workrunner" / ROW / "finish"
+    finish.mkdir(parents=True)
+    (finish / "record-sent.json").write_text("{}")  # every filing done and the reply asked, before the timeout
     _answers(tmp_path, "new", "handover_row_already_delivered")
     _answers(tmp_path, "refresh", "row_already_delivered")
     _tick(env)
     assert any("filed" in x for x in _closed(env)) and _closed(env, ROW2) == []
     assert f"Still open in this conversation: {ROW2}" in _lines(tmp_path / "agents")[-1]
+
+
+def test_a_row_whose_conversation_the_seat_names_late_joins_that_conversations_lead(tmp_path: Path) -> None:
+    """FALSIFIER: re-key a row to its conversation only once it is gone, and a second email of the conversation
+    whose conversation the seat named late gets a lead of its own, the two answered apart."""
+    env = _env(tmp_path)
+    _request(env)
+    _request(env, row=ROW2, conv=None)  # the seat named no conversation at its claim
+    (tmp_path / f"conv-{ROW2}").write_text(CONV + "\n")  # it names it now
+    _say(tmp_path, "Working.")
+    for _ in range(3):
+        _tick(env)
+    leads = _lines(tmp_path / "agents")
+    assert any(x.startswith(f"workrunner_adapters.handover_job refresh {ROW2}") for x in _lines(tmp_path / "py"))
+    (first,) = [a for a in leads if "You are the lead" in a]
+    assert ROW in first and ROW2 in first
+    assert len({p.name for p in (Path(env["HOME"]) / "state" / "monitor").glob("lead-*")}) == 1
+
+
+def test_a_row_named_after_its_own_lead_ran_joins_the_conversations_lead_which_is_told(tmp_path: Path) -> None:
+    """FALSIFIER: move the row with no word to the lead it joins and that lead finishes its own rows only."""
+    env = _env(tmp_path)
+    _request(env)
+    _request(env, row=ROW2, conv=None)
+    _say(tmp_path, "Working.")
+    _tick(env)
+    (tmp_path / f"conv-{ROW2}").write_text(CONV + "\n")
+    for _ in range(2):
+        _tick(env)
+    leads = _lines(tmp_path / "agents")
+    assert any(f"joined this conversation since you last ran: {ROW2}" in a and "--resume" in a for a in leads)
+    assert len([a for a in leads if "You are the lead" in a]) == 2  # before the seat named it: one each
+
+
+def test_a_row_that_leaves_mid_filing_without_this_finishs_receipts_is_closed_not_filed(tmp_path: Path) -> None:
+    """FALSIFIER: count any row gone after a pending file as filed and a could-not ending, or a row a person
+    took, is logged delivered and resets the conversation's spend."""
+    env = _env(tmp_path)
+    for row, seat_said, ending in (
+        (ROW, "row_already_delivered", "closed:help_filing_unproven"),
+        (ROW2, "row_not_the_workspaces", "closed:elsewhere"),
+    ):
+        _request(env, row=row, conv=None)
+        _say(tmp_path, f"OUTCOME: READY TO FILE {row}")
+        _tick(env)
+        _answers(tmp_path, "finish", "help_filing_unproven")
+        _answers(tmp_path, "refresh", seat_said)
+        _tick(env)
+        (closed,) = _closed(env, row)
+        assert ending in closed and "filed" not in closed
+    assert not any(" delivered " in x for x in _lines(Path(env["HOME"]) / "logs" / "monitor.log"))
 
 
 def test_a_later_request_after_a_runaway_stop_gets_the_whole_stop_again(tmp_path: Path) -> None:

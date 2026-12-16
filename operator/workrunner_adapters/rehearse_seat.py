@@ -208,14 +208,15 @@ class ReplaySeat:
         self.save(st)
 
     def rh_cases(self, words: str) -> dict[str, Any]:
-        """The case's own ``matters`` ({number: id}) whose number holds any of the words."""
+        """The case's own ``matters`` ({number: id}) whose number holds any of the words, in the seat's shape
+        (seat_scripts ``CASES_SCRIPT``: a status each, and ``more``, never cut off here)."""
         want = [w.lower() for w in str(words).split()]
         got = [
-            {"number": n, "id": i}
+            {"number": n, "id": i, "title": "", "caption": "", "status": ""}
             for n, i in (self.case.get("matters") or {}).items()
             if any(w in n.lower() for w in want)
         ]
-        return {"ok": True, "matters": got}
+        return {"ok": True, "more": False, "matters": got}
 
     def rh_handover_matter(
         self, owed_id: str = "", number: str = "", id: str = "", record: Any = None
