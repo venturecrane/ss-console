@@ -12,7 +12,7 @@ import pytest
 
 from packs.general.handover import flow
 from packs.law_ca.tests import test_format_named as docs
-from workrunner_adapters import result_check, result_format
+from workrunner_adapters import attorney_marks, result_check, result_format
 
 ROWS = [[docs.a_cell("Keeper"), docs.a_cell("Lamps")]] + [
     [docs.a_cell(f"{name} of the long wall"), docs.a_cell(str(140 + n), docs.RIGHT)]
@@ -45,7 +45,9 @@ def _run(home: Path, data: bytes, row: dict[str, Any] = DEMAND) -> dict[str, Any
     made = home.parent / "Letter.docx"
     made.write_bytes(data)
     result_check.run(home, row, {"form": "new_document", "files": [{"path": str(made)}]}, owed="owed-1")
-    return json.loads((home / result_check.CHECK_JSON).read_text())
+    got = json.loads((home / result_check.CHECK_JSON).read_text())
+    # These letters keep their example's initials line, which is noted too (test_attorney_marks.py).
+    return {**got, "notes": [n for n in got["notes"] if n["code"] != attorney_marks.LEFT]}
 
 
 def test_a_lanes_row_is_checked_as_its_kind_against_its_slots_example_and_told_what_differs(

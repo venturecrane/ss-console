@@ -78,7 +78,8 @@ from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import firm_rules, form_sets, library_choice, library_lead, library_who, rehearse_seat
+from workrunner_adapters import attorney_marks, firm_rules, form_sets, library_choice, library_lead, library_who
+from workrunner_adapters import rehearse_seat
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
@@ -367,6 +368,7 @@ class RealSeat(
         return {
             "ok": True,
             **library_who.decide(got.get("responsible_attorney"), request, roster, sender, signer, thread),
+            "attorneys": attorney_marks.people(roster),  # kept for the check of the finished document
         }
 
     def op_library(
