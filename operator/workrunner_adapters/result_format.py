@@ -28,7 +28,9 @@ from typing import Any, NamedTuple
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import format_check, format_measure, format_strict, format_tie, reference
+from packs.law_ca.documents.chosen import CHOICE
 from packs.law_ca.documents.format_named import compared
+from packs.law_ca.documents.revise import formatting
 from workrunner_adapters import exhibit_check
 
 FORMAT_DIFFERS = "format_differs"
@@ -39,6 +41,11 @@ NO_EXAMPLE_SAY = (
     "Its format was compared with no finished example: none of this kind was laid out, or none could be read. Run "
     "row_tools library "
     "with the kind's name, or compare it yourself with the closest document the business has."
+)
+CAPTION_UNCHECKED = "caption_not_checked"
+CAPTION_SAY = (
+    "Caption not checked: compare it yourself with the signer's filed example. The space around the court's name and "
+    "where the caption's lines end are not measured."
 )
 DIFFERS_SAY = (
     "Fix each of these, or say why it stands. They are measured against one finished example of the kind this job "
@@ -80,7 +87,8 @@ def _asked(home: Path) -> list[tuple[str, str]]:
 def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
     """The folders of the firm's examples the format check reads, one for each library slot that holds a Word
     example: those the lead last asked for among the row's own slots (any, for a row that names none), else every one
-    it pulled of the row's, else the ones laid out with the row."""
+    it pulled of the row's, else, for a slot ``library`` was never asked for, the ones laid out with the row, which
+    hold every attorney's. Never ``others/`` (library_lead.py)."""
     from workrunner_adapters.handover_job import library_slots
 
     slots, asked = library_slots(row), _asked(home)
@@ -89,7 +97,12 @@ def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
         if held := [p for p in pulled if _docx(p)]:
             return held
     laid = home / "inputs" / "examples"
-    return [p for p in dict.fromkeys([laid, *(laid / sub for _kind, sub in slots if sub)]) if _docx(p)]
+    # Once ``library`` has answered for a slot, what it gave is the answer, nothing included.
+    given = {sub for kind, sub in [*slots, *([] if slots else asked)]
+             if (home / "library" / (sub or kind) / "examples" / CHOICE).is_file()}  # fmt: skip
+    return [
+        laid / sub for sub in dict.fromkeys(["", *(s for _kind, s in slots)]) if sub not in given and _docx(laid / sub)
+    ]
 
 
 def examples(home: Path, row: dict[str, Any]) -> list[Path]:
@@ -149,6 +162,8 @@ def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | 
                 notes += [{"code": NO_EXAMPLE, "file": name, "say": NO_EXAMPLE_SAY}] if _is_word(data) else []
             elif got[1]:
                 finding["reference"], lines, says = got[0], got[1], [DIFFERS_SAY]
+            if _has_caption(data):
+                notes.append({"code": CAPTION_UNCHECKED, "file": name, "say": CAPTION_SAY})
         lost = _tried(lambda d=data, b=base: off_the_pages(d, b, pages_of or render))
         if lost is None:
             notes.append({"code": RENDER_UNCHECKED, "file": name, "say": UNCHECKED_SAY})
@@ -166,6 +181,11 @@ def _tried(work: Callable[[], Any]) -> Any:
     except Exception as exc:  # noqa: BLE001 - its kind only is said: its words may be a client's
         print(f"result_format: {type(exc).__name__}", file=sys.stderr)
         return None
+
+
+def _has_caption(data: bytes) -> bool:
+    """Whether the Word file has a court's caption (a court's line or a case number, revise/formatting.py)."""
+    return _is_word(data) and bool((_tried(lambda: formatting.caption_evidence(data)) or (False,))[0])
 
 
 def _is_word(data: bytes) -> bool:

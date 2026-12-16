@@ -34,7 +34,8 @@ LEAD = (
     "An independent check of this first draft noted the points below after its one revision. "
     "Each is for the attorney to look at before the documents are served."
 )
-_RULE_LINE = re.compile(r"^(\d+)\.\s+(?:\[[a-z]+\]\s+)?(.+)$")
+_RULE_LINE = re.compile(r"^(\d+)\.\s+(?:\[[a-z]+\](?:\s+|$))?(.*)$")
+_CLAUSE_LINE = re.compile(r"^(\d+)[a-z]+\.\s+(.+)$")
 
 _CONTENT_TYPES = (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -57,12 +58,14 @@ _W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 
 def rules_of(text: str) -> dict[int, str]:
-    """rules.txt's numbered rules: number -> the rule's own text."""
+    """rules.txt's numbered rules: number -> the rule's own text, its clauses' sub-lines (3a, 3b) joined."""
     out: dict[int, str] = {}
     for line in text.splitlines():
-        found = _RULE_LINE.match(line.strip())
-        if found:
-            out[int(found.group(1))] = found.group(2).strip()
+        if found := _RULE_LINE.match(line.strip()):
+            out[int(found.group(1))] = (found.group(2) or "").strip()
+        elif (found := _CLAUSE_LINE.match(line.strip())) and int(found.group(1)) in out:
+            n = int(found.group(1))
+            out[n] = f"{out[n]} {found.group(2).strip()}".strip()
     return out
 
 

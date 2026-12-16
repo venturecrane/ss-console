@@ -31,11 +31,15 @@ sends or ends a row (the finish does, bin/ops-monitor).
   client's ``running``, ``done <output>`` or code. ``recipe-run`` is that detached run. ``prepare`` and ``recipe``
   are one paid run per row at a time, each reserving its ceiling before it starts (side_run.py), and each ``-run``
   is refused to anything but the run its starter began.
-* ``library <row> [<kind>]``: the firm's Document Library forms and finished examples for a kind (the row's own
-  with none), in ``library/<kind>/base`` and ``library/<kind>/examples``. The kind by any name code knows it by: a
+* ``library <row> [<kind>] [--for "<attorney>"]``: the firm's Document Library forms and finished examples for a kind
+  (the row's own with none), in ``library/<kind>/base`` and ``library/<kind>/examples``. The kind by any name code knows it by: a
   lane's (``demand``), the kind's, or one slot's own (``demand_letter.litigation``). With nothing under the name, the
   names the library does hold, ending ``0 empty_slot`` for a kind code knows and ``no_such_name`` for any other;
   ``library_unread`` when no name came back, and ``<n> signer_unread`` when whose examples to take was not read.
+  Who signs is the lead's to decide: code starts from the sender, when the roster lists them as an attorney, else the
+  matter's (library_who.py), prints who was chosen, why and who else is named, and takes another with ``--for``. What
+  neither the signer nor the firm has an example of is named, and the other attorneys' examples of it are in
+  ``library/<kind>/others``, for content and structure only (library_lead.py). The finished papers are printed first.
 * ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
   its thread and its work are, and how it ended (the monitor's line in ``~/outbox``). Needs ``thread`` first, which
   records the sender.
@@ -54,7 +58,6 @@ import argparse
 import hashlib
 import json
 import os
-import shutil
 import subprocess
 import sys
 import traceback
@@ -62,7 +65,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import row_files, still_ours
+from workrunner_adapters import row_files, row_library, still_ours
 from workrunner_adapters.seat_calls import SeatCall, error_code
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
@@ -411,78 +414,6 @@ def cases(seat: SeatCall, home: Path, rest: list[str]) -> str:
     return str(len(found))
 
 
-def _whose(seat: SeatCall, home: Path, row: dict[str, Any]) -> tuple[dict[str, Any] | None, bool]:
-    """Whose finished examples and rules the row's document takes, as the recipe route asks it (seat_job.lay_out,
-    library_choice.decide): the matter's attorney, or one the request names. None (no case set, not read, or held):
-    every attorney's examples and the firm-wide rules, as before. And whether the read failed, so it is said."""
-    if not row.get("matter_id"):
-        return None, False
-    asked = home / "inputs" / "request" / "request.txt"  # flow.REQUEST_FILES[0], laid out at the claim
-    text = asked.read_text(encoding="utf-8") if asked.is_file() else ""
-    got = seat("matter_attorney", {"matter_id": str(row["matter_id"]), "request": text})
-    whose = got.get("whose") if got.get("ok") else None
-    # The firm's own (no attorney on the case: decide's empty Whose) is every attorney's, as before.
-    mine = dict(whose) if isinstance(whose, dict) and whose.get("key") and not whose.get("hold") else None
-    return mine, not got.get("ok")
-
-
-def _lay_library(seat: SeatCall, folder: Path, kind: str, whose: dict[str, Any] | None) -> dict[str, Any]:
-    """One kind's base and examples in ``folder``, emptied first so no earlier call's files (another attorney's
-    examples, a stale choice record) are read as this one's. A signer whose choice holds no Word example: every
-    attorney's, as before."""
-    for sub in ("base", "examples"):
-        shutil.rmtree(folder / sub, ignore_errors=True)
-        (folder / sub).mkdir(parents=True)
-    args: dict[str, Any] = {"kind": kind, "base_dir": str(folder / "base"), "examples_dir": str(folder / "examples")}
-    got = seat("library", args | ({"whose": whose} if whose else {}))
-    if whose and got.get("ok") and not _docx(folder / "examples"):
-        return _lay_library(seat, folder, kind, None)
-    return got
-
-
-def _docx(folder: Path) -> list[Path]:
-    return sorted(p for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder.is_dir() else []
-
-
-def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str]) -> str:
-    """The kind's forms and finished examples, the signer's own where the library holds them (the ones the format
-    check in ``check`` then reads, result_check.examples_dir), and that signer's rules in ``rules.txt`` beside them."""
-    from workrunner_adapters.handover_job import library_slots, named_slots
-    from workrunner_adapters.result_format import record_asked
-
-    slots, known = named_slots(" ".join(rest)) if rest else (library_slots(row), True)
-    if not slots:
-        return "no_kind"
-    record_asked(home, slots)  # the ones the check compares with
-    whose, unread = _whose(seat, home, row)
-    n, held = 0, set[str]()
-    for kind, sub in slots:
-        folder = home / "library" / (sub or kind)
-        rules = folder / "rules.txt"
-        rules.unlink(missing_ok=True)
-        got = _lay_library(seat, folder, kind, whose)
-        if not got.get("ok"):
-            return f"library_{got.get('error') or 'unread'}"
-        laid = _docx(folder / "base") + _docx(folder / "examples")  # Word files only: a choice record is none
-        if not laid and not got.get("kinds"):  # nothing, and no name of anything else: not read, never empty
-            print("THE LIBRARY COULD NOT BE READ: ask again")
-            return "library_unread"
-        held |= set(got.get("kinds") or [])
-        if seat("rules", {"kind": kind, "dest": str(rules), "whose": whose}).get("ok") and rules.is_file():
-            print(rules)
-        for f in laid:
-            print(f)
-            n += 1
-        if not _docx(folder / "examples"):
-            print(f"NO FINISHED EXAMPLE under {kind}")
-    if unread:
-        print("THE SIGNER COULD NOT BE READ: these are every attorney's; ask again for the signer's own")
-    if n:
-        return f"{n} signer_unread" if unread else str(n)
-    print(f"THE LIBRARY HOLDS {', '.join(sorted(held))}")  # ask again by one of these names
-    return "0 empty_slot" if known else "no_such_name"
-
-
 def prepare(home: Path, rid: str, argv: list[str]) -> str:
     """The reading started detached (side_run.py: its ceiling reserved first, refused while a recipe holds the row),
     or where it stands. Never waits."""
@@ -590,7 +521,7 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
     if verb == "cases":
         return cases(seat, home, rest)
     if verb == "library":
-        return library(seat, home, row, rest)
+        return row_library.library(seat, home, row, rest, str(where.get("signer") or ""))
     if verb == "read":
         return read(seat, home, rest[0], _pages(rest[1])) if len(rest) == 2 else "usage"
     if verb == "save":
@@ -650,6 +581,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("row")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--since", default="")
+    ap.add_argument("--for", dest="signer", default="", help="library: the attorney who signs")
     ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
     ap.add_argument("--repo", default=str(Path.home() / "dev" / "ss-console"))
     ap.add_argument("--home", default=str(Path.home() / "workrunner"))
@@ -657,7 +589,18 @@ def main(argv: list[str] | None = None) -> int:
     home = Path(a.home) / a.row
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=home / "readback")
     try:
-        end = run(a.verb, seat, home, a.row, a.rest, a.since, seat_app=a.seat_app, repo=a.repo, home_root=a.home)
+        end = run(
+            a.verb,
+            seat,
+            home,
+            a.row,
+            a.rest,
+            a.since,
+            seat_app=a.seat_app,
+            repo=a.repo,
+            home_root=a.home,
+            signer=a.signer,
+        )
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()
         end = f"{a.verb}_failed {error_code(exc)}"

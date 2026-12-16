@@ -79,16 +79,21 @@ def decide(responsible: str | None, request: str, roster_json: bytes) -> Whose:
     return Whose(signer.key, signer.name, FROM_REQUEST if named else FROM_MATTER)
 
 
-def choose(entries: list[dict[str, Any]], whose: Whose) -> list[tuple[dict[str, Any], str]]:
-    """Each library file (``{"set_type", "attorney", ...}``) a job takes, with its tier: for each kind of set
-    among them, the attorney's own, else the firm's (operator_connector_sdk.library.pick.chosen)."""
+def by_set(entries: list[dict[str, Any]], whose: Whose) -> list[tuple[str | None, str | None, list[dict[str, Any]]]]:
+    """For each kind of set among the library's files (``{"set_type", "attorney", ...}``): the kind, the tier and
+    the files a job for it takes, the attorney's own, else the firm's (operator_connector_sdk.library.pick.chosen)."""
     from operator_connector_sdk.library import pick  # pyright: ignore[reportMissingImports] - the jobs venv's
 
-    out: list[tuple[dict[str, Any], str]] = []
+    out: list[tuple[str | None, str | None, list[dict[str, Any]]]] = []
     for set_type in dict.fromkeys(e.get("set_type") for e in entries):
         tier, found = pick.chosen(entries, set_type, whose.key, lambda e: (e.get("set_type"), e.get("attorney")))
-        out += [(e, str(tier)) for e in found]
+        out.append((set_type, tier, found))
     return out
+
+
+def choose(entries: list[dict[str, Any]], whose: Whose) -> list[tuple[dict[str, Any], str]]:
+    """Each library file a job takes, with its tier (:func:`by_set`)."""
+    return [(e, str(tier)) for _set_type, tier, found in by_set(entries, whose) for e in found]
 
 
 def write_choice(folder: Path, whose: Whose, files: dict[str, list[dict[str, Any]]]) -> None:
@@ -97,4 +102,4 @@ def write_choice(folder: Path, whose: Whose, files: dict[str, list[dict[str, Any
     (folder / CHOICE).write_text(json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
 
 
-__all__ = ["CHOICE", "Whose", "choose", "decide", "write_choice"]
+__all__ = ["CHOICE", "Whose", "by_set", "choose", "decide", "write_choice"]

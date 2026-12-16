@@ -37,7 +37,7 @@ MARKER = "REHEARSAL"
 CASE_ID = re.compile(r"^rh-[0-9a-z]{6,24}$")
 #: The live seat's reads a rehearsal may make, each cut at the case's as-of time. Nothing else reaches it.
 LIVE_READS = frozenset(
-    {"matter_listing", "pull_files", "read_sha", "page_readings", "library", "rules", "matter_attorney", "voice",
+    {"matter_listing", "pull_files", "read_sha", "page_readings", "library", "rules", "matter_attorney", "lead_attorney", "voice",
      "drafting_levers", "client_names"}
 )  # fmt: skip
 QUIET = "already_answered"

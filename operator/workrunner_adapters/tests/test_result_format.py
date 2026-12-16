@@ -407,3 +407,24 @@ def test_a_format_finding_passes_the_second_time_beside_a_finding_that_does_not(
         got = _run(home, draft)
         assert {f["code"] for f in got["findings"]} == {"ssn_in_file"} and got["repeat"] is True
         assert "format_differs" in {n["code"] for n in got["notes"]}
+
+
+@pytest.mark.parametrize("example", [True, False])
+def test_a_pleadings_caption_is_said_to_be_unchecked_and_never_refused(tmp_path: Path, example: bool) -> None:
+    """FALSIFIER: say nothing and a pass reads as the caption checked too; say it of a letter and it is not true."""
+    from packs.law_ca.tests import revise_support
+
+    home = _home(tmp_path, "osc_response", revise_support.brief())
+    if not example:
+        shutil.rmtree(home / "inputs")
+    row = {"id": "owed-1", "matter_id": "m-1", "document_class": "osc_response"}
+    (home / "library" / "osc_response" / "examples").mkdir(parents=True)
+    if example:
+        (home / "library" / "osc_response" / "examples" / "example.docx").write_bytes(revise_support.brief())
+    got = _run(home, revise_support.brief(), row)
+    note = {"code": "caption_not_checked", "file": "Letter.docx", "say": result_format.CAPTION_SAY}
+    assert got["notes"].count(note) == 1 and note["code"] not in {f["code"] for f in got["findings"]}
+    assert ("no_example_compared" in {n["code"] for n in got["notes"]}) is not example
+    made = [("Letter.docx", docs.REFERENCE, None), ("Pleading.docx", revise_support.brief(), None)]
+    _found, notes = result_format.named(home, row, made, [])
+    assert [n["file"] for n in notes if n["code"] == "caption_not_checked"] == ["Pleading.docx"]
