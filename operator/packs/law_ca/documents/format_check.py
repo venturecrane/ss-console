@@ -188,13 +188,17 @@ def lines_of(line: str | None) -> float | None:
     return round(abs(int(line)) / SINGLE * 2) / 2
 
 
-def _underline_val(r: ElementTree.Element, p: ElementTree.Element, styles: Styles) -> str | None:
-    """A run's underline as Word resolves it (the run, its character style, the paragraph style, the
-    defaults), or None when no layer sets one."""
+def run_layers(r: ElementTree.Element, p: ElementTree.Element, styles: Styles) -> list[ElementTree.Element | None]:
+    """Where a run's properties come from, nearest first: its own, its character style's, the paragraph
+    style's, the defaults."""
     r_pr = r.find(f"{_W}rPr")
-    layers = [r_pr, *(s.find(f"{_W}rPr") for s in _chain(styles, _val(r_pr, "rStyle", "val")))]
-    layers += [s.find(f"{_W}rPr") for s in _chain(styles, _para_style(p, styles))]
-    for layer in [*layers, styles.r_default]:
+    chains = [*_chain(styles, _val(r_pr, "rStyle", "val")), *_chain(styles, _para_style(p, styles))]
+    return [r_pr, *(s.find(f"{_W}rPr") for s in chains), styles.r_default]
+
+
+def _underline_val(r: ElementTree.Element, p: ElementTree.Element, styles: Styles) -> str | None:
+    """A run's underline as Word resolves it, or None when no layer sets one."""
+    for layer in run_layers(r, p, styles):
         u = layer.find(f"{_W}u") if layer is not None else None
         if u is not None:
             return u.get(f"{_W}val") or "single"

@@ -69,6 +69,7 @@ def test_the_library_script_lays_out_only_known_bases_and_examples(tmp_path: Pat
     got = _run(seat_scripts.LIBRARY_SCRIPT, _store(tmp_path, ENTRIES))
     assert _words(got["base"]) == ["word a1", "word a2"]
     assert _words(got["examples"]) == ["word e1"]
+    assert got["kinds"] == sorted([KIND, "demand"])  # every name it holds one under, whatever was asked for
 
 
 def test_the_voice_script_reads_only_known_examples(tmp_path: Path) -> None:

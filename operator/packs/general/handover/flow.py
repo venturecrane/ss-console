@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -191,11 +192,13 @@ def _made(ctx: Ctx, result: Result, reply: dict[str, Any]) -> list[dict[str, Any
     return [{**dict(ctx.keep(name, data)), "revises": name} for name, data in written.items()]
 
 
-def checks_for(pack: str, examples: Path | None, library_class: str) -> filing_check.Checks:
-    """The shared check's parts for a hand-over: its pack, the firm's examples folder, and the seat's document
-    class as the hand-over row names it (handover_job ``library_class``), passed as it is. The one definition
-    the live flow and its $0 replay (workrunner_adapters/handover_score.py) both run."""
-    return checks_mod.pack_checks(pack, examples_in(examples), kind=library_class)
+def checks_for(pack: str, examples: Path | None | Sequence[Path], library_class: str) -> filing_check.Checks:
+    """The shared check's parts for a hand-over: its pack, the firm's examples folder (or folders, for a kind the
+    library holds in more than one slot), and the document's kind as the caller names it, passed as it is. The one
+    definition the live flow, the lead's check (workrunner_adapters/result_check.py) and the $0 replay
+    (workrunner_adapters/handover_score.py) run."""
+    folders = list(examples) if isinstance(examples, Sequence) else [examples]
+    return checks_mod.pack_checks(pack, [e for f in folders for e in examples_in(f)], kind=library_class)
 
 
 def _pack_checks(ctx: Ctx) -> filing_check.Checks:

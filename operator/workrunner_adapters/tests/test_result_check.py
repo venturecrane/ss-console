@@ -20,6 +20,7 @@ from packs.law_ca import wordxml
 from packs.law_ca.tests import revise_support as docs
 from workrunner_adapters import (
     handover_from_worker,
+    handover_job,
     handover_route,
     handover_staged,
     result_check,
@@ -298,10 +299,13 @@ def _single(data: bytes) -> bytes:
     return wordxml.with_xml(data, wordxml.read_xml(data).replace(docs.DOUBLE, SINGLE))
 
 
-def test_a_format_only_revision_is_proven_by_conform_and_code_names_its_base(tmp_path, monkeypatch) -> None:
+def test_a_format_only_revision_is_told_once_then_staged_and_code_names_its_base(tmp_path, monkeypatch) -> None:
     good = _brief(*GOOD_TEXT)
     home, result = _revision(tmp_path, _single(good), good)  # single spaced restyled to the firm's double
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
+    _refused(end, seat, home)
+    assert _codes(home) == {"body_words_unchanged"}
+    end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)  # the lead's word that it is what was asked
     assert end == handover_staged.ENDING, _check(home)
     entry = _held(home)
     assert entry["file_id"] == LIVE_ID and entry["base_sha256"] == hashlib.sha256(_single(good)).hexdigest()
@@ -310,16 +314,6 @@ def test_a_format_only_revision_is_proven_by_conform_and_code_names_its_base(tmp
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
     _refused(end, seat, home)
     assert _codes(home) == {"revise_base_not_fetched"}
-
-
-def test_a_format_only_revision_that_restyles_nothing_the_firm_asked_for_is_refused(tmp_path, monkeypatch) -> None:
-    """FALSIFIER: without conform's proof, a same-words copy whose format was already the firm's would be filed."""
-    good = _brief(*GOOD_TEXT)
-    restyled = wordxml.with_xml(good, wordxml.read_xml(good).replace(docs.PLAIN, docs.BOLD))
-    home, result = _revision(tmp_path, good, restyled)
-    end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
-    _refused(end, seat, home)
-    assert "conform_format_passed_before" in _codes(home)
 
 
 def test_a_words_revision_is_swept_only_on_its_changed_lines(tmp_path, monkeypatch) -> None:
@@ -440,8 +434,8 @@ def test_a_revision_made_from_a_copy_that_is_not_the_live_one_is_refused(tmp_pat
     assert _check(home)["findings"] == [{"code": "base_not_live", "file": "Brief.docx", "fixable": True}]
 
 
-def test_a_format_only_revision_is_proven_on_the_bytes_that_are_held(tmp_path, monkeypatch) -> None:
-    """The filing scrub's bytes are what conform proves: a scrub that undoes the restyle is refused."""
+def test_a_format_only_revision_is_read_on_the_bytes_that_are_held(tmp_path, monkeypatch) -> None:
+    """The filing scrub's bytes are compared with the live file: a scrub that undoes the restyle leaves nothing to file."""
     good = _brief(*GOOD_TEXT)
     home, result = _revision(tmp_path, _single(good), good)
     real = result_check.flow.checks_for
@@ -452,7 +446,7 @@ def test_a_format_only_revision_is_proven_on_the_bytes_that_are_held(tmp_path, m
     monkeypatch.setattr(result_check.flow, "checks_for", undoing)
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
     _refused(end, seat, home)
-    assert any(c.startswith("conform_") for c in _codes(home))
+    assert _codes(home) >= {"conform_nothing_restyled"}
 
 
 def test_a_revision_of_the_live_file_the_lead_names_is_filed_whatever_the_request_calls_it(
@@ -664,6 +658,7 @@ def test_a_renamed_attorney_copy_is_revised_by_its_file_id(tmp_path, monkeypatch
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(good)
     result = {"form": "revision", "files": [{"path": str(path), "file_id": "f-renamed-1"}], "claims": []}
+    _stage(tmp_path, home, _row(), result, monkeypatch)  # only the look changed: told once
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
     entry = _held(home)
@@ -765,7 +760,7 @@ def test_every_drafting_class_has_its_packs_format_check() -> None:
     from jobs.drafting import firm
 
     kinds = Path(result_check.__file__).resolve().parents[1] / "packs" / "law_ca" / "kinds"
-    missing = [c for c in firm.CLASSES if not (kinds / result_check.PACK_KIND.get(c, c)).is_dir()]
+    missing = [c for c in firm.CLASSES if not (kinds / handover_job.row_kind({"document_class": c})).is_dir()]
     assert firm.CLASSES and missing == []
 
 
@@ -807,7 +802,8 @@ def test_a_repeat_with_more_than_format_still_refuses(tmp_path, monkeypatch) -> 
     for _ in range(2):
         end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, single, CLAIMS), monkeypatch)
         _refused(end, seat, home)
-    assert _check(home)["repeat"] is True and "format_differs" in _codes(home)
+    assert _check(home)["repeat"] is True and "format_differs" not in _codes(home)  # only the other refuses now
+    assert "format_differs" in {n["code"] for n in _check(home)["notes"]}
 
 
 def test_what_the_seat_would_refuse_after_filing_began_is_refused_before_anything_is_filed(
