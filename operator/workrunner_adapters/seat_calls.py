@@ -65,7 +65,6 @@ import base64
 import hashlib
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess
@@ -624,14 +623,6 @@ class RealSeat(
             ln.startswith((f"after: state=stopped_by_smd by={BY} ", f"already stopped by {BY}:")) for ln in lines
         )
         return {"ok": True} if ours else {"ok": False, "error": "stopped_by_another"}
-
-    def op_handover_matter(self, owed_id: str, number: str, id: str) -> dict[str, Any]:
-        """The matter a lead found for a row with none (lead_seat ``set_matter``): the seat matches the number to
-        the id itself and refuses any other (``jobs.handover_seat matter``)."""
-        if not re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{26}", owed_id):
-            return {"ok": False, "error": "bad_id"}
-        record = {"owed_id": owed_id, "number": number, "id": id}
-        return self._placed_call("matter", f"matter-{owed_id}", record)  # type: ignore[attr-defined, no-any-return]
 
     def broker_env(self) -> str:
         """``<the daemon's socket variable>=<the seat's broker socket>``, for a root command that asks the broker."""

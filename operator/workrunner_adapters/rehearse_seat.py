@@ -264,7 +264,9 @@ class ReplaySeat:
         after = when(since) or _NEVER
         later = [m for m in self.visible()
                  if m.get("id") != self.mail["request"]["id"] and (when(m.get("received_at")) or _NEVER) > after]  # fmt: skip
-        msgs = [{**self._out(m), "attachments": self._files(m), "queued": False} for m in later if self._firm(m)]  # sent: ours, apart
+        msgs = [
+            {**self._out(m), "attachments": self._files(m), "queued": False} for m in later if self._firm(m)
+        ]  # sent: ours, apart
         got = {"ok": True, "requester": str(self.mail["request"]["sender"]).lower(), "messages": msgs}
         sent = [] if self.case.get("sent_unreadable") else [{k: v for k, v in self._out(m).items() if k not in ("subject", "ours")}
                 | {"recipients": list(m.get("recipients") or []), "attachments": self._files(m)}
