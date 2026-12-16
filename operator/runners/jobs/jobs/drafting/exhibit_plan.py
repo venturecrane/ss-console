@@ -219,6 +219,11 @@ def _hits(m: Exhibit | Never, f: dict[str, Any], by_category: bool) -> bool:
     return by_category and str(f.get("category") or "") in m.categories
 
 
+def never(f: dict[str, Any], t: Table) -> str | None:
+    """Why the firm never puts this file in an exhibit (its ``never`` rows); None when no row names it."""
+    return next((n.reason for n in t.never if _hits(n, f, True)), None)
+
+
 def place(files: list[dict[str, Any]], t: Table, walled: set[str]) -> dict[str, Any]:
     """Every file in one exhibit or left out with a reason (the module's order)."""
     placed: dict[str, list[dict[str, Any]]] = {e.letter: [] for e in t.exhibits}
@@ -229,9 +234,8 @@ def place(files: list[dict[str, Any]], t: Table, walled: set[str]) -> dict[str, 
             held += 1
             continue
         row = {k: f.get(k) for k in ("id", "name", "folder", "category")}
-        never = next((n for n in t.never if _hits(n, f, True)), None)
-        if never is not None:
-            left.append({**row, "reason": never.reason})
+        if (why := never(f, t)) is not None:
+            left.append({**row, "reason": why})
             continue
         home = next((e for e in t.exhibits if _hits(e, f, False)), None) or next(
             (e for e in t.exhibits if _hits(e, f, True)), None

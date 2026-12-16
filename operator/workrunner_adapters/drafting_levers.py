@@ -2,7 +2,8 @@
 
 ``drafting_levers``: one read-only program on the seat, root, in the jobs venv: the ``levers`` section of the
 firm's ``drafting-firm.yaml`` (runners/jobs/jobs/drafting/levers.py), each switch its value or the default, and
-its ``response_scope`` (the patterns its jobs sort files by; row_tools' bill rule reads them, exhibit_tool.py).
+its ``response_scope`` and name (the patterns its jobs sort files by and its own rules for exhibit pages; row_tools'
+bill rule and exhibits read them, exhibit_tool.py).
 A seat whose jobs runner predates the switches, or holds no drafting settings, answers the defaults, so the
 route runs as built. seat_job.py ``lay_out`` writes the answer beside the job's inputs as ``levers.json``
 once, before the inputs are marked ready, so a job keeps the values it was planned with; the document job
@@ -34,9 +35,10 @@ try:
     from jobs.drafting import firm, levers
     data = firm.load(None).data
     got, scope, source = levers.of(data), data.get("response_scope"), "firm"
+    name = (data.get("firm") or {}).get("display_name")
 except Exception as exc:
-    got, scope, source = None, None, type(exc).__name__
-print(sentinel + json.dumps({"ok": True, "levers": got, "response_scope": scope, "from": source}))
+    got, scope, name, source = None, None, None, type(exc).__name__
+print(sentinel + json.dumps({"ok": True, "levers": got, "response_scope": scope, "firm_name": name, "from": source}))
 """
 
 

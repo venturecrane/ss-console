@@ -128,4 +128,21 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
     return "0 empty_slot" if known else "no_such_name"
 
 
-__all__ = ["library"]
+def exhibit_rules(seat: SeatCall, home: Path, row: dict[str, Any]) -> str | None:
+    """The firm's recorded rules, the signer's and the firm-wide ones for every kind of document, as ``rules.txt`` for
+    an exhibit (what speaks of exhibits is recorded for the papers that produce them); None when not read."""
+    from workrunner_adapters.exhibit_names import SIGNER_UNREAD
+
+    got, unread = _whose(seat, home, row, "")
+    chosen = got.get("whose") or {}
+    whose = chosen if chosen.get("key") and not chosen.get("hold") else None
+    dest = home / "library" / "exhibits" / "rules.txt"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.unlink(missing_ok=True)
+    ruled = seat("rules", {"kind": "exhibits", "dest": str(dest), "whose": whose, "every": True})
+    if not ruled.get("ok") or ruled.get("unread") or not dest.is_file():
+        return None
+    return _read(dest) + (f"\n{SIGNER_UNREAD}\n" if unread else "")
+
+
+__all__ = ["exhibit_rules", "library"]
