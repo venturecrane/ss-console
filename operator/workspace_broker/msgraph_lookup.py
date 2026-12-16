@@ -357,6 +357,18 @@ def sent_ids_in_conversation_since(ops: MsGraphOps, conversation_id: str, since:
     return frozenset(str(m.get("id") or "") for m in found) if complete else None
 
 
+def ids_in_conversation(ops: MsGraphOps, conversation_id: str) -> frozenset[str]:
+    """The ids the conversation's messages have now, in whatever folder. A message that is moved gets a
+    new one."""
+    path = (
+        ops._mail_path("messages")
+        + "?$select=id,conversationId&$top=50&$filter="
+        + urllib.parse.quote(f"conversationId eq '{_quoted(conversation_id)}'", safe="")
+    )
+    found, _complete = read_messages(ops, path, "", _MAX_SENT_PAGES)
+    return frozenset(str(m.get("id") or "") for m in found if str(m.get("conversationId") or "") == conversation_id)
+
+
 def sent_file_names_in_conversation(
     ops: MsGraphOps, conversation_id: str, since: str, *, skip: frozenset[str] = frozenset()
 ) -> set[str]:

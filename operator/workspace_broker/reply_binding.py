@@ -482,8 +482,8 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
         )
         if answered:
             raise _job_refused(answered, "thread_answered")
-        if kind not in ("handover_job", "note_job") and bound_replies.claimed_by_kind(db_path, email, "handover_job"):
-            # The workspace finished this request while the job still ran (2026-12-16).
+        if kind not in ("handover_job", "note_job") and bound_replies.no_reply_handover_answered(db_path, imid):
+            # Nothing had answered the email, so the workspace answered all of it while the job still ran.
             raise _job_refused(
                 f"the email that asked for {_NOUN[kind]} job {ident} was already answered by the workspace; a second "
                 "reply is refused and nothing was sent. What the job filed is on its ledger.",

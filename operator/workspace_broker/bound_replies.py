@@ -73,12 +73,22 @@ def claimed_for_graph_id(db_path: str, graph_message_id: str) -> bool:
         conn.close()
 
 
-def claimed_by_kind(db_path: str, graph_message_id: str, kind: str) -> bool:
-    """Whether this email has had its bound reply under a binding of ``kind``."""
+def no_reply_handover_answered(db_path: str, internet_message_id: str) -> bool:
+    """Whether the workspace has answered this email as a request NOTHING had answered. Then the whole
+    email was its to answer. A hand-over for another reason (one ask of the email, passed on at intake) says
+    nothing about the email's other asks, so a job's own reply still goes. Keyed on the RFC id, which a
+    message keeps when it is moved between folders."""
     conn = _connect(db_path)
     try:
-        keys = conn.execute("SELECT binding_key FROM bound_replies WHERE graph_message_id=?", (graph_message_id,))
-        return any(str(k).startswith(f"{kind}:") for (k,) in keys.fetchall())
+        keys = conn.execute(
+            "SELECT binding_key FROM bound_replies WHERE internet_message_id = ? AND binding_key LIKE 'handover%'",
+            (internet_message_id,),
+        ).fetchall()
+        rows = [str(k).split(":")[1] for (k,) in keys if str(k).startswith("handover_job:")]
+        return any(
+            conn.execute("SELECT 1 FROM smd_owed WHERE id = ? AND reason = 'no_reply'", (row,)).fetchone()
+            for row in rows
+        )
     finally:
         conn.close()
 

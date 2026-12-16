@@ -63,15 +63,31 @@ def seat(tmp_path, monkeypatch) -> _Seat:
 @pytest.mark.parametrize("siblings", [1, 3])
 def test_an_answer_to_the_other_email_does_not_stop_this_ones(seat, siblings) -> None:
     for n in range(siblings):
+        seat.box.thread.append({"id": f"{SIBLING}{n}", "conversationId": "CONV-1"})
         seat.sent(f"S-{n}", answered=f"{SIBLING}{n}")
     seat.workspace_replies()
     assert len(seat.box.replies()) == 1
 
 
-@pytest.mark.parametrize("case", ["this email's", "from Outlook", "one of three is Outlook", "not confirmed sent"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "this email's",
+        "this email's, not in Sent Items yet",
+        "this email's, under the id it had before it was moved",
+        "from Outlook",
+        "one of three is Outlook",
+        "not confirmed sent",
+    ],
+)
 def test_this_emails_answer_or_one_nobody_can_place_stops_it(seat, case) -> None:
-    if case == "this email's":
+    seat.box.thread.append({"id": SIBLING, "conversationId": "CONV-1"})
+    if case.startswith("this email's, under"):
+        seat.sent("S-0", answered="AAMkTHISEMAILSOLDID01=")
+    elif case.startswith("this email's"):
         seat.sent("S-0", answered=GRAPH_ID)
+        if "not in" in case:
+            seat.box.sent.clear()
     elif case == "not confirmed sent":
         seat.sent("S-0", answered=SIBLING, outcome="unknown")
     else:
@@ -98,6 +114,32 @@ def test_a_job_that_ends_after_the_workspace_answered_sends_no_second_answer(tmp
     # Not quietly: the job's wake is not closed as answered, so its refused reply pages SMD
     # (``job_reply_undelivered``, or the reply watch), and what it filed stays on its ledger.
     assert hand_reply.thread_status(seat.broker, "litigation_job", job) == {"checked": True, "answered": ""}
+    asked = {"action": "delivery_reply_status", "kind": "litigation_job", "job_id": job}
+    assert seat.broker.handle(asked, peer_pid=1, peer_uid=0)["workspace_answered"] is True
+
+
+@pytest.mark.parametrize("why", ["request", "could_not_reply"])
+def test_an_email_that_asked_for_two_things_gets_both_answers(tmp_path, monkeypatch, why) -> None:
+    """The memo it asked for went to the workspace; the litigation list it asked for ran as its own job."""
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST, handover.COULD_NOT_REPLY}))
+    box = FakeMailbox()
+    broker = T._broker(tmp_path, box, LIT_YAML)
+    db = str(broker.audit_db_path)
+    if why == "request":
+        env = {"lane": "drafting"}
+        kind = handover.KIND_JOB_REQUEST
+        assert smd_owed.record(db, None, kind, IMID, "a memo", page=False, document_class="memo", envelope=env)
+    else:
+        assert smd_owed.owe_not_fulfilled(db, lambda _row: "r", IMID, "looking_into")
+    conn = sqlite3.connect(db)
+    row = conn.execute("SELECT id FROM smd_owed").fetchone()[0]
+    conn.close()
+    handover_return.deliver(db, None, row, "answer", [], [], message="The memo part.")
+    broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": row}, peer_pid=1, peer_uid=0)
+    box.sent.clear()  # the job ends later: nothing in the thread is newer than its finish
+    job = T._litigation_job(tmp_path, ["running", "delivered"])
+    T._send(broker, {"kind": "litigation_job", "job_id": job})
+    assert len(box.replies()) == 2
 
 
 def test_the_thread_the_workspace_reads_says_which_email_each_of_ours_answered(seat) -> None:
