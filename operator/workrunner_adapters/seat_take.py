@@ -203,5 +203,8 @@ class TakeOps:
 
     def op_matter_listing(self, matter_id: str) -> dict[str, Any]:
         rows = [f for f in self._ssh_seat().list_files(matter_id) if not f.get("deleted")]  # type: ignore[attr-defined]
-        keep = ("id", "name", "ext", "size", "folderId", "updated")
-        return {"ok": True, "files": [{k: r.get(k) for k in keep} for r in rows]}
+        keep = ("id", "name", "ext", "size", "folderId")
+        # ``updated``: the file's last change as the jobs runner's rows name it (jobs/seat.py ``normalize_file``:
+        # ``modified``, else ``created``), never read under a key those rows do not have; ``created`` as it is.
+        return {"ok": True, "files": [{**{k: r.get(k) for k in keep}, "updated": r.get("modified") or r.get("created"),
+                                       "created": r.get("created")} for r in rows]}  # fmt: skip

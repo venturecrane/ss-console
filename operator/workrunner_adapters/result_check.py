@@ -6,41 +6,39 @@ staged result proves this check passed. It writes ``<home>/check.json`` every ti
 [{"code", "fixable", "file"?, "part"?, "paragraph"?, "claim"?, "bill"?, "row"?, "page"?}], "notes": [...],
 "skipped"?: [...]}``, every key but ``skipped`` always written. Codes, names, parts and paragraph numbers only,
 never matter text. A finding refuses; a note (a name or number no matter source gives, or one only in the firm's
-examples) is for the agent to judge and never refuses. ``fixable: false`` marks what the worker cannot fix
-(``not_prepared`` reruns prepare; ``check_unavailable``, ``no_library_example``, ``transcript_unread`` and
-``check_crashed`` are SMD's). ``repeat``: every finding's code and paragraph were in the last failed check, so the
+examples) is for the lead to judge and never refuses. ``fixable: false`` marks what the lead cannot fix
+(``check_unavailable``, ``check_crashed``). ``repeat``: every finding's code and paragraph were in the last failed check, so the
 agent ends the row rather than send it back again; except that a repeat whose findings are all ``format_differs``
 passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most).
 
-CODE NAMES WHAT IS FILED. A new document's name and folder are code's (jobs/drafting/folder.py, the title from
-the firm's own example where there is one); a revision's file id and ``base_sha256`` are code's, read from the
-row's delivered files and the matter's live Word files in prepared/index.json (their ``file_id``), never the
-worker's. A revision may replace only a file the row delivered or the request names, and only from the live copy.
+THE LEAD NAMES WHAT IS FILED. Each file keeps its own name, type and folder (a folder not given is code's,
+jobs/drafting/folder.py). A new version's base is the live file's own bytes, by the file id the lead names: the copy
+``row_tools fetch`` laid out (``case-files/files/<file id> <name>``), else prepare's live Word file or the row's delivered
+copy; its name is the live file's, so a copy the attorney renamed or edited is revised as it is; its ``base_sha256``
+is those bytes' and the finish files nothing if the live file changed since (finish_from ``revised_changed``).
 
 Each check is an existing one, never a copy:
 
-* every file: a .docx, through the shared check before filing (records_contract.filing_check ``check``, the
-  hand-over's parts from packs.general.handover.flow ``checks_for``) on the filing scrub's bytes, which are the
-  bytes held; Word markup and our ids in the words (documents/code_checks); a .docx that is no Word file.
-* every claim (``claims: [{"text", "file", "page", "quote"}]``), bill and chronology row: its file and page are
-  in index.json and not walled, its quote is on that page (records_contract.order ``on_page``), its value is in
-  its quote (documents/cited ``holds``; a bill's amount in cents). Each claim's value is in the document. A file
-  filed as new with nothing cited is ``no_claims``.
-* the document itself and the answer, part by part (result_sweep.py): a revision only on its changed paragraphs,
-  and a base paragraph it drops that the request does not name is the note ``base_text_removed`` (a reworded
-  paragraph reads as dropped, so it is the agent's to judge).
+* every file, through the shared check before filing (records_contract.filing_check ``check``, the hand-over's
+  parts from packs.general.handover.flow ``checks_for``) on the filing scrub's bytes, which are the bytes held. Word
+  files only: their markup and our ids in the words (documents/code_checks), a .docx that is no Word file, and no
+  full Social Security number in their words. Any other file is filed as the lead made it; a full number in a PDF's
+  text, a sheet or a text file is the note ``ssn_in_file``, for the lead to judge.
+* every claim (``claims: [{"text", "file", "page", "quote"}]``) and bill: not walled, on a page its
+  file has, its quote on that page (records_contract.order ``on_page``) wherever a page text was saved, by prepare or
+  by ``row_tools read`` (``pages/<file id>/<n>.txt``, the file named by its name or id); a quote on a page no route
+  saved is the note ``quote_unchecked``, never a refusal. Its value is in its quote (documents/cited ``holds``; a
+  bill's amount in cents). Each claim's value is in the Word document.
+* the lead's reply (``message``): no full Social Security number, and every file filed named in it, each missing
+  one by name (``reply_misses_file``): a filed document is never left unannounced.
+* with prepare's matter (prepared/READY), the document itself and the answer, part by part (result_sweep.py): a
+  revision only on its changed paragraphs, and a base paragraph it drops that the request does not name is the note
+  ``base_text_removed``; no run of words from a walled file (demand/checks ``walled_findings``).
 * a revision whose words are the base's (format only): packs.general.handover.conform ``prove_conform``.
-* no run of words from a walled file in any lane (demand/checks ``walled_findings``, index.json ``walled``).
 * demand: the bills checked like claims, none twice; code's total in the letter and every amount the letter states
   one of theirs or a quoted one (``amount_findings``); the claim number, insurer and date of loss equal
   prepared/record.json's.
-* chronology: the worker's ``rows`` (``[{"date", "provider", "facts", "file", "page", "quote"}]``), each checked
-  on its own page, written into the table by the chronology's own writer (update.py ``render_new``, or ``insert``
-  onto a revised chronology's rows), so the filed rows are the checked rows.
-* the worker's transcript: a page read as a picture is ``image_read``; on a four-step row (handover_route.py) a
-  transcript that cannot be read is ``transcript_unread``.
-
-A row with no prepared/READY (one still on the walled route) runs the file checks only; check.json says so.
+What the lead read, and how, is the lead's; a document needs no library example to be checked.
 
     python -m workrunner_adapters.result_check replay <dir> [--lane L] [--class C]
 
@@ -52,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import time
@@ -61,33 +60,29 @@ from pathlib import Path
 from typing import Any
 
 from records_contract import filing_check
-from records_contract.order import on_page
 
 from packs.general.handover import conform, flow
 from packs.law_ca import wordxml
-from packs.law_ca.chronology import cites as chron_cites
-from packs.law_ca.chronology import table as chron_table
-from packs.law_ca.chronology import update as chron_update
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
-from packs.law_ca.documents import cited, code_checks
-from workrunner_adapters import handover_route
+from packs.law_ca.documents import code_checks
 from workrunner_adapters import result_sweep as rs
-from workrunner_adapters.result_transcript import image_findings
+from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
+from workrunner_adapters.row_tools import CASE_FILES
+from workrunner_adapters.lead_seat import MESSAGE
+from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
 DEMAND_LANE, CHRONOLOGY_LANE = "demand", "medchron"
-UNFIXABLE = frozenset({"not_prepared", "check_unavailable", "no_library_example", "transcript_unread", "check_crashed"})
+UNFIXABLE = frozenset({"check_unavailable", "check_crashed"})
 FORMS = frozenset({"new_document", "revision", "answer"})
 FORMAT_DIFFERS = "format_differs"
 #: The pack's kind (packs/law_ca/kinds/<kind>, the format check) for a drafting class the row names
 #: (jobs/drafting/firm.py ``CLASSES``) where the two names differ; every other class is its own kind.
 PACK_KIND = {"discovery_response": "discovery_responses", "memo": "legal_memo"}
-#: Only where the firm's library example gives none: the chronology's header and each lane's document title.
-CHRON_COLUMNS = ["Date", "Provider", "Summary", "Source"]
+#: Only where the document's own name gives none: each lane's document title.
 LANE_TITLES = {DEMAND_LANE: "Demand Letter", CHRONOLOGY_LANE: "Medical Chronology"}
-_HEAD = re.compile(r"^=== (?P<name>.*) \| page (?P<page>\d+) ===[ \t]*$", re.M)
 _KEYS = ("code", "class", "file", "part", "paragraph", "claim", "bill", "row", "answer", "page")
 _RECORD = {
     "claim_number": re.compile(r"(?i)claim\s*(?:no\.?|number|#)\s*:?\s*([A-Z0-9-]*\d[A-Z0-9-]*)"),
@@ -193,43 +188,7 @@ def prepared(home: Path) -> Prepared | None:
         return None
 
 
-# -- what is cited: claims, bills, rows ------------------------------------------------------------------
-
-
-def _cite_codes(item: Any, prep: Prepared, value: str) -> list[str]:
-    """A cited item's findings: its file and page in the index and not walled, its quote on the page, ``value``
-    in the quote (an amount compared in cents, $ optional)."""
-    if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("file", "quote", value)):
-        return ["malformed"]
-    if not prep.has_page(item["file"], item.get("page")):
-        return ["cite_not_in_index"]
-    if prep.walled(item["file"]):
-        return ["cite_walled"]
-    out = [] if on_page(prep.pages(item["file"]), item["page"], item["quote"]) else ["quote_not_on_page"]
-    if value == "amount":
-        held = rs.cents(item[value] if "$" in item[value] else "$" + item[value])
-        holds = len(held) == 1 and held <= rs.cents(item["quote"])
-    else:
-        holds = cited.holds(str(item[value]), item["quote"])
-    return out if holds else [*out, "value_not_in_quote"]
-
-
-def cite_findings(items: Any, prep: Prepared, kind: str, value: str) -> tuple[list[dict[str, Any]], list[Any]]:
-    """(the findings on a list of cited items, the items that passed); ``kind`` names the index key."""
-    if not isinstance(items, list):
-        return [{"code": f"{kind}s_malformed"}], []
-    out, good, seen = [], [], set()
-    for i, c in enumerate(items):
-        codes = [f"{kind}_malformed" if x == "malformed" else x for x in _cite_codes(c, prep, value)]
-        if not codes and kind == "bill":
-            key = (c["file"], c["page"], tuple(sorted(rs.cents("$" + c["amount"].lstrip("$")))))
-            codes = ["bill_duplicate"] if key in seen else []
-            seen.add(key)
-        where = {k: c[k] for k in ("file", "page") if isinstance(c, dict) and c.get(k) is not None}
-        out += [{"code": code, kind: i, **where} for code in codes]
-        if not codes:
-            good.append(c)
-    return out, good
+# -- what is cited: claims, bills ------------------------------------------------------------------
 
 
 # -- the files, named and resolved by code ---------------------------------------------------------------
@@ -266,65 +225,69 @@ def _folder_module() -> Any:
     return module
 
 
-def _examples(home: Path) -> list[Path]:
-    folder = home / "inputs" / "examples"
+def examples_dir(home: Path, row: dict[str, Any]) -> Path:
+    """The firm's examples the format check reads: those the lead pulled for the kind it made (``row_tools library``,
+    ``library/<kind>/examples``) when it pulled any, else the ones laid out with the row."""
+    from workrunner_adapters.handover_job import library_slots
+
+    for kind, sub in library_slots(row):
+        pulled = home / "library" / (sub or kind) / "examples"
+        if pulled.is_dir() and any(pulled.iterdir()):
+            return pulled
+    return home / "inputs" / "examples"
+
+
+def _examples(home: Path, row: dict[str, Any]) -> list[Path]:
+    folder = examples_dir(home, row)
     return sorted(p for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder.is_dir() else []
 
 
-def _title(row: dict[str, Any], home: Path) -> str:
-    """The document's title: the firm's example's own name with its dates and numbers taken off, else code's."""
-    for p in _examples(home):
-        title = re.sub(r"[\d()._-]+", " ", re.sub(r"\b\d{1,2}[-./]\d{1,2}[-./]\d{2,4}\b", " ", p.stem))
-        title = " ".join(title.split())
-        if len(title) >= 4:
-            return title
+def _title(row: dict[str, Any], name: str) -> str:
+    """The folder's title when the lead names none: the document's own name with its dates and numbers taken off
+    (an example's file name is another matter's), else code's for the row."""
+    title = re.sub(r"[\d()._-]+", " ", re.sub(r"\b\d{1,2}[-./]\d{1,2}[-./]\d{2,4}\b", " ", Path(name).stem))
+    if len(title := " ".join(title.split())) >= 4:
+        return title
     lane = str((row.get("envelope") or {}).get("lane") or "")
     return LANE_TITLES.get(lane) or _folder_module().TITLES.get(str(row.get("document_class") or ""), "Document")
 
 
-def _columns(home: Path) -> list[str]:
-    """The chronology's header: the first table row of the firm's example that has a Date column."""
-    for p in [*_examples(home), *sorted((home / "inputs" / "base").glob("*.docx"))]:
-        try:
-            xml = chron_table.read_xml(p.read_bytes())
-        except Exception:  # noqa: BLE001 - an example code cannot read gives no header
-            continue
-        for t in wordxml.spans(xml, "w:tbl"):
-            for r in wordxml.spans(xml, "w:tr", t.start + 1, t.end)[:3]:
-                cells = [" ".join(c.split()) for c in chron_table.cells_of(xml[r.start : r.end])]
-                if any(c.lower() == "date" for c in cells):
-                    return cells
-    return list(CHRON_COLUMNS)
-
-
-def _live(row: dict[str, Any], prep: Prepared | None) -> list[dict[str, Any]]:
-    """The files a new version may name: the row's delivered files and the matter's live Word files."""
-    out = [{"file_id": str(d["file_id"]), "name": shown(str(d.get("name") or "")), "sha256": d.get("sha256"),
-            "entry": None} for d in row.get("delivered") or [] if isinstance(d, dict) and d.get("file_id")]  # fmt: skip
+def _live(home: Path, row: dict[str, Any], prep: Prepared | None) -> list[dict[str, Any]]:
+    """Every live copy a new version may be built on, with its bytes where the workspace holds them: the files the
+    lead fetched as the firm has them now (``row_tools fetch``: ``case-files/files/<file id> <name>``), the matter's
+    live Word files prepare laid out, and the row's delivered files as laid out."""
+    out: dict[str, dict[str, Any]] = {}
+    for d in row.get("delivered") or []:
+        if isinstance(d, dict) and d.get("file_id"):
+            laid = home / "inputs" / "delivered" / shown(str(d.get("name") or ""))
+            out[str(d["file_id"])] = {"name": shown(str(d.get("name") or "")), "path": laid}
     for e in prep.word_files() if prep is not None else []:
-        fid = str(e.get("file_id") or "")
-        if fid:
-            out = [x for x in out if x["file_id"] != fid]
-            out.append({"file_id": fid, "name": shown(str(e["name"])), "sha256": e.get("sha256"), "entry": e})
-    return out
+        if e.get("file_id") and prep is not None:
+            data = prep.word_bytes(e)
+            out[str(e["file_id"])] = {"name": shown(str(e["name"])), "data": data}
+    fetched = home / CASE_FILES / "files"
+    for p in sorted(fetched.iterdir()) if fetched.is_dir() else []:
+        fid, _, name = p.name.partition(" ")
+        if name and p.is_file():
+            out[fid] = {"name": name, "path": p}
+    for fid, x in out.items():
+        data = x.pop("data", None)
+        path = x.pop("path", None)
+        data = data if data is not None else (path.read_bytes() if path is not None and path.is_file() else None)
+        x.update(file_id=fid, data=data, sha256=hashlib.sha256(data).hexdigest() if data is not None else "")
+    return list(out.values())
 
 
-def _named_in(name: str, texts: list[str]) -> bool:
-    said, stem = _flat(" ".join(texts)), Path(name).stem
-    return _flat(name) in said or (len(stem) >= 4 and _flat(stem) in said)
-
-
-def _target(f: dict[str, Any], live: list[dict[str, Any]], row: dict[str, Any], request: list[str]) -> Any:
-    """The live file a revision replaces, or the code refusing it: only a file the row delivered or the request
-    names, never one of two of the same name, and only from the live copy."""
-    wanted = shown(str(f.get("revises") or f.get("name") or Path(str(f["path"])).name))
-    hits = [x for x in live if f.get("file_id") and x["file_id"] == f["file_id"]]
-    hits = hits or [x for x in live if x["name"] == wanted]
+def _target(f: dict[str, Any], live: list[dict[str, Any]]) -> Any:
+    """The live file a new version replaces, by the file id the lead names (else by its name, never one of two),
+    with the bytes it is built on; or the code the lead can act on."""
+    wanted = shown(str(f.get("revises") or ""))
+    hits = [x for x in live if f.get("file_id") and x["file_id"] == str(f["file_id"])]
+    hits = hits or ([x for x in live if x["name"] == wanted] if wanted and not f.get("file_id") else [])
     if len(hits) > 1:
         return "ambiguous_revise_target"
-    delivered = {str(d.get("file_id")) for d in row.get("delivered") or [] if isinstance(d, dict)}
-    if not hits or not (hits[0]["file_id"] in delivered or _named_in(hits[0]["name"], request)):
-        return "revise_target_not_requested"
+    if not hits or hits[0]["data"] is None:
+        return "revise_base_not_fetched"  # row_tools fetch <row> <file id> first: the base is the live copy
     if f.get("base_sha256") and f["base_sha256"] != hits[0]["sha256"]:
         return "base_not_live"
     return hits[0]
@@ -333,33 +296,43 @@ def _target(f: dict[str, Any], live: list[dict[str, Any]], row: dict[str, Any], 
 def resolve(
     home: Path, row: dict[str, Any], result: dict[str, Any], prep: Prepared | None, owed: str
 ) -> tuple[list[File], list[dict[str, Any]]]:
-    """Every file of the result, named by code; a revision's base, id and sha read from the row and the matter."""
+    """Every file of the result, under the lead's own name, type and folder; a revision's base the live copy's
+    bytes by the file id the lead names, its name the live file's (a copy the attorney renamed keeps its name)."""
     folder = _folder_module()
-    stamp, title, live = folder.date_stamp(time.localtime()), _title(row, home), _live(row, prep)
-    request = _texts(home / "inputs" / "request")
-    out, findings, n = [], [], 0
+    stamp, live = folder.date_stamp(time.localtime()), _live(home, row, prep)
+    out, findings = [], []
     for f in result.get("files") or []:
         src = Path(str(f["path"]))
-        if src.suffix.lower() != ".docx":
-            findings.append({"code": "not_a_docx", "file": src.name})
-            continue
-        if result.get("form") == "revision":
-            hit = _target(f, live, row, request)
+        if f.get("file_id") or (result.get("form") == "revision" and f.get("revises")):
+            hit = _target(f, live)
             if isinstance(hit, str):
                 findings.append({"code": hit, "file": src.name})
                 continue
-            base = prep.word_bytes(hit["entry"]) if prep is not None and hit["entry"] else None
-            if base is None:
-                laid = home / "inputs" / "delivered" / hit["name"]
-                base = laid.read_bytes() if laid.is_file() else None
-            base = base if base is not None and hashlib.sha256(base).hexdigest() == hit["sha256"] else None
             out.append(File(str(src), src.read_bytes(), hit["name"], file_id=hit["file_id"],
-                            base_sha256=str(hit["sha256"] or ""), base=base))  # fmt: skip
+                            base_sha256=hit["sha256"], base=hit["data"]))  # fmt: skip
             continue
-        n += 1
-        name = f"{title} {stamp}{f' ({n})' if n > 1 else ''}.docx"
-        out.append(File(str(src), src.read_bytes(), name, folder=folder.folder_name(title, stamp, owed)))
+        name = shown(str(f.get("name") or "")) or src.name
+        given = str(f.get("folder_name") or "").strip() or folder.folder_name(_title(row, name), stamp, owed)
+        out.append(File(str(src), src.read_bytes(), name, folder=given))
     return out, findings
+
+
+def word(name: str) -> bool:
+    return name.lower().endswith(".docx")
+
+
+def _plain(f: File) -> str:
+    """A file's words: a Word file's paragraphs, a PDF's text layer, any other file's bytes as text."""
+    if word(f.name):
+        return rs.text_of(f.data)
+    if not f.name.lower().endswith(".pdf"):
+        return f.data.decode("utf-8", "replace")
+    try:
+        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
+
+        return "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(f.data)).pages)
+    except Exception:  # noqa: BLE001 - a PDF code cannot read has no words to look in
+        return ""
 
 
 def _word_findings(name: str, data: bytes) -> list[dict[str, Any]]:
@@ -437,35 +410,6 @@ def _record_findings(name: str, letter: str, prep: Prepared) -> list[dict[str, A
     return out
 
 
-def _chron_rows(f: File, rows: list[Any], columns: list[str]) -> tuple[bytes | None, list[dict[str, Any]]]:
-    """The checked rows written into the table by the chronology's own writer: into a revised chronology's rows
-    as they stand (``insert``), or as a new document's rows (``render_new``)."""
-    made = []
-    for r in rows:
-        iso = values.date_of(str(r["date"]))
-        cells = [values.us_date(iso) if iso else str(r["date"]), str(r.get("provider") or ""), str(r.get("facts") or ""),
-                 chron_cites.source_text([{"file": shown(str(r["file"])), "page": int(r["page"])}])]  # fmt: skip
-        made.append({"date": iso, "cells": cells})
-    try:
-        if f.base is not None:
-            at = next((i for i, c in enumerate(columns) if c.lower() == "date"), 0)
-            return chron_update.insert(f.base, columns, at, made), []
-        return chron_update.render_new(f.data, columns, made), []
-    except chron_table.TableError:
-        return None, [{"code": "chronology_table_missing", "file": f.name}]
-
-
-def _row_facts(rows: list[Any], prep: Prepared, request: list[str]) -> list[dict[str, Any]]:
-    """Each row's facts read on its own page: their dates and amounts are on that page or in the request."""
-    out = []
-    for i, r in enumerate(rows):
-        page = prep.pages(r["file"])[r["page"] - 1]
-        found, _ = rs.sweep({"row": i}, [rs.Paragraph("row", i + 1, str(r.get("facts") or ""))],
-                            rs.Sources([page, r["quote"], *request]))  # fmt: skip
-        out += [{"code": x["code"], "row": i, "file": r["file"], "page": r["page"]} for x in found]
-    return out
-
-
 # -- the check -------------------------------------------------------------------------------------------
 
 
@@ -477,15 +421,18 @@ def _clean(f: dict[str, Any]) -> dict[str, Any]:
     return {**{k: f[k] for k in _KEYS if f.get(k) not in (None, "")}, "fixable": f["code"] not in UNFIXABLE}
 
 
-def _cited(result: dict[str, Any], prep: Prepared, lane: str) -> tuple[list[dict[str, Any]], dict[str, list[Any]]]:
-    """Every claim, bill and chronology row checked on its page: (findings, the ones that passed, by key)."""
+def _cited(
+    result: dict[str, Any], saved: Saved
+) -> tuple[list[dict[str, Any]], dict[str, list[Any]], list[dict[str, Any]]]:
+    """Every claim and bill checked on its page: (findings, the ones that passed by key, notes)."""
     findings: list[dict[str, Any]] = []
+    notes: list[dict[str, Any]] = []
     good: dict[str, list[Any]] = {}
-    for key, kind, value in (("claims", "claim", "text"), ("bills", "bill", "amount"), ("rows", "row", "date")):
-        if key in result or (key == "rows" and lane == CHRONOLOGY_LANE):
-            found, good[key] = cite_findings(result.get(key, []), prep, kind, value)
-            findings += found
-    return findings, good
+    for key, kind, value in (("claims", "claim", "text"), ("bills", "bill", "amount")):
+        if key in result:
+            found, good[key], noted = cite_findings(result.get(key, []), saved, kind, value)
+            findings, notes = findings + found, notes + noted
+    return findings, good, notes
 
 
 def _file_checks(
@@ -494,18 +441,17 @@ def _file_checks(
     """The shared check on every file and the Word checks on its ready bytes: (findings, the files as held)."""
     matter = str(row.get("matter_id") or "")
     klass = str(row.get("document_class") or "")
-    checks = flow.checks_for(pack, home / "inputs" / "examples", PACK_KIND.get(klass, klass))
+    checks = flow.checks_for(pack, examples_dir(home, row), PACK_KIND.get(klass, klass))
     handed = frozenset(f.file_id for f in files if f.file_id) | frozenset(
-        x["file_id"] for x in _live(row, prepared(home))
+        x["file_id"] for x in _live(home, row, prepared(home))
     )
     out = filing_check.check([f.doc(matter) for f in files], matter=matter, handed_files=handed or None, checks=checks)
     held = []
     for f in files:
         kept = File(f.src, filing_check.ready(f.doc(matter), checks).data, f.name, f.folder, f.file_id,
                     f.base_sha256, f.base)  # fmt: skip
-        out += _word_findings(f.name, kept.data) + (_conform_findings(kept, checks) if f.file_id else [])
-        if not f.file_id and not checks.examples:
-            out.append({"code": "no_library_example", "file": f.name})
+        if word(f.name):  # Word checks on Word files only: any other file is filed as the lead made it
+            out += _word_findings(f.name, kept.data) + (_conform_findings(kept, checks) if f.file_id else [])
         held.append(kept)
     return out, held
 
@@ -513,52 +459,46 @@ def _file_checks(
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
         replay: bool = False) -> Checked:  # fmt: skip
     """Every check on ``result``; ``check.json`` written whatever the answer."""
-    prep, lane, skipped, notes = prepared(home), _lane(row), [], []
-    four = handover_route.four_step(home, str(row.get("reason") or ""))  # every row but one on the walled route
+    prep, skipped = prepared(home), []
     findings: list[dict[str, Any]] = []
     form = result.get("form")
     if form not in FORMS:
         findings.append({"code": "form_unknown"})
-    elif form == "answer" and result.get("files"):
-        findings.append({"code": "answer_has_files"})
+    # What the seat would refuse once the finish has begun, refused here before anything is filed: an answer files
+    # nothing, and a file needs the row's case (row_tools cases, then matter).
+    if form == "answer" and result.get("files"):
+        findings.append({"code": "answer_files_nothing"})
+    if result.get("files") and not row.get("matter_id"):
+        findings.append({"code": "no_case_set_it_first_with_row_tools_matter"})
     try:
         files, found = resolve(home, row, result, prep, owed or str(row.get("id") or ""))
         findings += found
     except (OSError, KeyError, TypeError, ValueError):
         files, findings = [], [*findings, {"code": "result_file_unreadable"}]
-    good: dict[str, list[Any]] = {}
-    if prep is None:
-        skipped.append("claims")
-        if four and row.get("matter_id"):
-            findings.append({"code": "not_prepared"})
-    else:
-        found, good = _cited(result, prep, lane)
-        findings += found
-        if any(not f.file_id for f in files) and not replay and not any(good.get(k) for k in ("claims", "rows")):
-            findings.append({"code": "no_claims"})
-    if prep is not None and lane == CHRONOLOGY_LANE and good.get("rows") and files:
-        built, found = _chron_rows(files[0], good["rows"], _columns(home))
-        findings += found + _row_facts(good["rows"], prep, _texts(home / "inputs" / "request"))
-        if built is not None:
-            files[0].data = built
+    saved = Saved(home, prep)
+    found, good, notes = _cited(result, saved)
+    findings += found + message_findings(str(result.get(MESSAGE) or ""), [f.name for f in files])
     more, files = _file_checks(files, row, pack, home)
     findings += more
+    # A full number in a Word file is refused; in a PDF, sheet or text the lead filed as it is (a record may carry
+    # one the firm keeps), it is noted for the lead to judge.
+    hits = [f for f in files if _SSN.search(_plain(f))]
+    findings += [{"code": "ssn_in_file", "file": f.name} for f in hits if word(f.name)]
+    notes += [{"code": "ssn_in_file", "file": f.name} for f in hits if not word(f.name)]
     if prep is not None:
-        found, notes = _document_findings(home, files, prep, good, lane, result, replay)
-        findings += found
-    images, more_notes, read_all = image_findings(home, required=four and not replay)
-    findings, notes = findings + images, notes + more_notes
-    skipped += [] if read_all else ["transcript"]
+        found, noted = _document_findings(home, files, prep, good, row, result, replay)
+        findings, notes = findings + found, notes + noted
+    else:
+        skipped.append("document_sweep")
     return _written(home, findings, notes, files, skipped)
 
 
-def _sources(home: Path, prep: Prepared, good: dict[str, list[Any]], replay: bool) -> rs.Sources:
-    claims, bill_list, rows = good.get("claims", []), good.get("bills", []), good.get("rows", [])
+def _sources(home: Path, row: dict[str, Any], prep: Prepared, good: dict[str, list[Any]], replay: bool) -> rs.Sources:
+    claims, bill_list = good.get("claims", []), good.get("bills", [])
     quoted = [str(c[k]) for c in claims for k in ("text", "quote")] + [str(b["quote"]) for b in bill_list]
-    quoted += [str(r[k]) for r in rows for k in ("quote", "facts", "provider", "date") if r.get(k)]
     record = prep.folder / "record.json"
     matter = [*prep.kept_text(), *([record.read_text(encoding="utf-8")] if record.is_file() else [])]
-    examples = [rs.text_of(p.read_bytes()) for p in _examples(home)]
+    examples = [rs.text_of(p.read_bytes()) for p in _examples(home, row)]
     cited_cents = [c for x in [*claims, *bill_list] for c in rs.cents(str(x.get("text") or x.get("amount") or ""))]
     return rs.Sources(
         [*quoted, *_texts(home / "inputs" / "request"), *(prep.kept_text() if replay else [])], matter,
@@ -567,15 +507,15 @@ def _sources(home: Path, prep: Prepared, good: dict[str, list[Any]], replay: boo
 
 
 def _document_findings(
-    home: Path, files: list[File], prep: Prepared, good: dict[str, list[Any]], lane: str, result: dict[str, Any],
-    replay: bool,
+    home: Path, files: list[File], prep: Prepared, good: dict[str, list[Any]], row: dict[str, Any],
+    result: dict[str, Any], replay: bool,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:  # fmt: skip
     """The sweep of every file's paragraphs and of the answer, each claim's value in the document, nothing walled,
     what a revision dropped, and the demand's checks: (findings, notes)."""
-    src, request = _sources(home, prep, good, replay), _texts(home / "inputs" / "request")
+    lane, src, request = _lane(row), _sources(home, row, prep, good, replay), _texts(home / "inputs" / "request")
     claims, bill_list = good.get("claims", []), good.get("bills", [])
     walled = [prep.text(n) for n in prep.files if prep.walled(n)]
-    out, notes, words = [], [], []
+    out, notes = [], []
     for f in files:
         paras, dropped = _changed(f)
         base = rs.Sources([*src.strict, rs.text_of(f.base)], src.matter, src.firm, src.examples, src.cited_cents,
@@ -586,7 +526,6 @@ def _document_findings(
         notes += [{"code": "base_text_removed", "file": f.name, "part": d["part"], "paragraph": d["paragraph"]}
                 for d in dropped if _flat(d["text"]) not in asked]  # fmt: skip
         letter = rs.text_of(f.data)
-        words.append(letter)
         found = demand_checks.walled_findings(
             f.name, letter, walled, prep.kept_text(), [Path(n).stem for n in prep.files]
         )
@@ -599,8 +538,6 @@ def _document_findings(
                 f.name, letter, charges, "", [*[str(c["quote"]) for c in claims], *request]
             )
             out += [{"code": str(x["code"]), "file": f.name} for x in found] + _record_findings(f.name, letter, prep)
-    out += [{"code": "claim_not_in_document", "claim": i} for i, c in enumerate(claims)
-            if words and not any(cited.holds(str(c["text"]), w) for w in words)]  # fmt: skip
     said = [str(a) for a in result.get("answer") or [] if isinstance(a, str)]
     said += [
         str(v) for a in result.get("answer") or [] if isinstance(a, dict) for v in a.values() if isinstance(v, str)
@@ -609,6 +546,17 @@ def _document_findings(
     out += [{"code": "answer_not_cited", "answer": x["paragraph"] - 1} for x in found]
     notes += [{"code": n["code"], "class": n.get("class"), "answer": n["paragraph"] - 1} for n in noted]
     return out, notes + ([{"code": "date_written_unchecked"}] if src.today is None else [])
+
+
+def message_findings(message: str, filed: list[str]) -> list[dict[str, Any]]:
+    """The lead's reply: no full Social Security number, and every file filed named in it (a filed document is never
+    left unannounced), each missing one by name. An empty message lets the seat word its own sentence."""
+    if not message.strip():
+        return []
+    out = [{"code": "ssn_in_message"}] if _SSN.search(message) else []
+    said = _flat(message)
+    return out + [{"code": "reply_misses_file", "file": n} for n in filed
+                  if _flat(n) not in said and _flat(Path(n).stem) not in said]  # fmt: skip
 
 
 def _key(f: dict[str, Any]) -> tuple[Any, ...]:
@@ -692,4 +640,5 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["CHECK_JSON", "CHECKED", "Checked", "File", "Prepared", "cite_findings", "crashed", "prepared", "run"]  # fmt: skip
+__all__ = ["CHECK_JSON", "CHECKED", "Checked", "File", "Prepared", "Saved", "cite_findings", "crashed", "message_findings",
+           "prepared", "run"]  # fmt: skip

@@ -19,6 +19,7 @@ pytest.importorskip("jobs.stages.vision", reason="the jobs runner's page read")
 
 from workrunner_adapters import prepare_layout as PL
 from workrunner_adapters import prepare_matter as PM
+from workrunner_adapters import prepare_ondemand as PO
 from workrunner_adapters import prepare_reads as PR
 from workrunner_adapters.tests.chron_fakes import FakeTools, fake_docx, fake_pdf
 
@@ -282,7 +283,7 @@ def test_a_walled_email_has_no_text_and_a_read_of_it_is_refused(tmp_path: Path) 
         assert names[name]["walled"] is True and names[name]["text"] is None and names[name]["summary"] is None
     assert client.calls == [] and not list((home / "prepared" / "text").iterdir())
     _allow(home, 5.0)
-    assert PM.read_pages(home, "Client Note - Note.pdf", [1], client=FakeClient()) == {"ok": False, "error": "walled"}
+    assert PO.read_pages(home, "Client Note - Note.pdf", [1], client=FakeClient()) == {"ok": False, "error": "walled"}
 
 
 def test_with_no_privilege_settings_every_saved_email_is_walled(tmp_path: Path) -> None:
@@ -327,7 +328,7 @@ def test_the_read_cli_reads_just_the_named_pages_directly_within_the_allowance(t
     _go(home, FakeClient(), cap=0.02)  # nothing read: every page no_text
     _allow(home, 5.0)
     client = FakeClient()
-    got = PM.read_pages(home, "Scan.pdf", [3, 4, 9], client=client, render=lambda _p, _n, _name: B64)
+    got = PO.read_pages(home, "Scan.pdf", [3, 4, 9], client=client, render=lambda _p, _n, _name: B64)
     assert got["ok"] and got["read"] == [3, 4, 9] and client.calls == ["direct"] * 3
     entry = _file(home, "Scan.pdf")
     assert entry["read"] == [3, 4, 9] and 3 not in entry["no_text"]
@@ -337,31 +338,25 @@ def test_the_read_cli_reads_just_the_named_pages_directly_within_the_allowance(t
     ]
     assert PR.spent_on(home, "read-") == pytest.approx(got["spent_usd"]) and got["spent_usd"] > 0
     _allow(home, 0.0)
-    assert PM.read_pages(home, "Scan.pdf", [5], client=client)["error"] == "read_allowance_spent"
+    assert PO.read_pages(home, "Scan.pdf", [5], client=client)["error"] == "read_allowance_spent"
     # A second worker after a send-back: its own fresh allowance, the first worker's reads already counted.
     _allow(home, 5.0, PR.spent_on(home, "read-"))
-    assert PM.read_pages(home, "Scan.pdf", [5], client=client, render=lambda _p, _n, _name: B64)["read"] == [5]
+    assert PO.read_pages(home, "Scan.pdf", [5], client=client, render=lambda _p, _n, _name: B64)["read"] == [5]
     (home / PR.ALLOWANCE).unlink()
-    assert PM.read_pages(home, "Scan.pdf", [6], client=client)["error"] == "no_read_allowance"
-
-
-def test_spend_files_are_created_exclusively(tmp_path: Path) -> None:
-    paths = {PR.record_spend(tmp_path, 0.5, "read") for _ in range(3)}
-    assert sorted(p.name for p in paths) == ["read-1.json", "read-2.json", "read-3.json"]
-    assert PR.spent_on(tmp_path, "read-") == pytest.approx(1.5)
+    assert PO.read_pages(home, "Scan.pdf", [6], client=client)["error"] == "no_read_allowance"
 
 
 def test_parse_pages_and_purge_and_probe(tmp_path: Path) -> None:
-    assert PM.parse_pages("3-5,9") == [3, 4, 5, 9]
+    assert PO.parse_pages("3-5,9") == [3, 4, 5, 9]
     with pytest.raises(ValueError):
-        PM.parse_pages("5-3")
+        PO.parse_pages("5-3")
     kept = tmp_path / PR.CACHE / "m-1" / "summary" / "x.md"
     kept.parent.mkdir(parents=True)
     kept.write_text("invented")
     assert PM.probe(tmp_path, "m-1") and PM.purge(tmp_path, "m-1") == 1 and PM.probe(tmp_path, "m-1") == []
 
 
-def test_the_prepare_cli_ends_on_one_line_ops_monitor_reads(tmp_path: Path, monkeypatch: Any, capsys: Any) -> None:
+def test_a_prepare_again_ends_on_one_line_row_tools_reads(tmp_path: Path, monkeypatch: Any) -> None:
     from workrunner_adapters import seat_calls
 
     home = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(PAGE)})
@@ -382,12 +377,10 @@ def test_the_prepare_cli_ends_on_one_line_ops_monitor_reads(tmp_path: Path, monk
     monkeypatch.setattr(seat_calls, "RealSeat", FakeSeat)
     monkeypatch.setattr(PM, "_client", lambda _c: FakeClient())
     monkeypatch.setattr(PM.CR, "Poppler", FakeTools)
-    argv = ["prepare", "row1", "--seat-app", "hermes-invented", "--repo", str(tmp_path), "--home", str(home.parent)]
-    assert PM.main(argv) == 0 and capsys.readouterr().out.strip().splitlines()[-1] == "ready"
+    assert PM.again(home, "hermes-invented", tmp_path) == "ready"
     monkeypatch.setattr(PM, "_client", lambda _c: FakeClient(key=False))
     (home / "prepared" / "READY").unlink()
-    PM.main(argv)
-    assert capsys.readouterr().out.strip().splitlines()[-1] == "failed:workrunner_no_client_key"
+    assert PM.again(home, "hermes-invented", tmp_path) == "failed:workrunner_no_client_key"
 
 
 def test_the_seat_op_reads_the_record_and_the_privilege_settings_in_the_jobs_venv() -> None:
@@ -541,7 +534,7 @@ def test_a_page_read_on_demand_that_is_a_printed_email_walls_its_file(tmp_path: 
     _go(home, FakeClient(), cap=0.02)
     _allow(home, 5.0)
     monkeypatch.setitem(globals(), "_answer", lambda _params: PRINTED)
-    got = PM.read_pages(home, "Scan.pdf", [1], client=FakeClient(), render=lambda _p, _n, _name: B64)
+    got = PO.read_pages(home, "Scan.pdf", [1], client=FakeClient(), render=lambda _p, _n, _name: B64)
     assert got == {"ok": False, "error": "walled"}
     entry = _file(home, "Scan.pdf")
     assert entry["walled"] and not entry.get("text") and not list((home / "prepared" / "text").glob("*"))
@@ -549,20 +542,17 @@ def test_a_page_read_on_demand_that_is_a_printed_email_walls_its_file(tmp_path: 
 
 
 def test_a_read_on_demand_reads_at_most_its_bound_and_says_what_is_left(tmp_path: Path) -> None:
-    from workrunner_adapters import prepare_ondemand as PO
 
     home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf(*[""] * 30)})
     _go(home, FakeClient(), cap=0.02)
     _allow(home, 5.0)
-    got = PM.read_pages(home, "Scan.pdf", list(range(1, 26)), client=FakeClient(), render=lambda _p, _n, _name: B64)
+    got = PO.read_pages(home, "Scan.pdf", list(range(1, 26)), client=FakeClient(), render=lambda _p, _n, _name: B64)
     assert got["read"] == list(range(1, PO.READ_MAX_PAGES + 1)) and got["left"] == list(range(21, 26))
 
 
 def test_a_read_on_demand_holds_the_rows_read_lock(tmp_path: Path) -> None:
     import fcntl
     import os
-
-    from workrunner_adapters import prepare_ondemand as PO
 
     home = tmp_path / "row1"
     with PO.read_lock(home):

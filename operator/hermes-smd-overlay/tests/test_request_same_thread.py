@@ -15,7 +15,6 @@ already done on the matter) is not tested at $0: no model runs. Every value is i
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import json
 import sqlite3
 import sys
@@ -118,12 +117,15 @@ class Seat(harness.Seat):
 
     def __init__(self, db: str, mail: dict[str, str]) -> None:
         super().__init__(db)
-        self.mail = mail
+        self.words = (
+            mail  # the harness's own ``mail`` is the thread's later firm emails (none here)
+        )
+        self.matter_set = ""
 
     def _op(self, op: str, args: dict) -> dict:
         if op == "handover_mail":
             row = handover_return.read_open(self.db, args["owed_id"])
-            words = self.mail.get(str(row["request_ref"]))
+            words = self.words.get(str(row["request_ref"]))
             if words is None:
                 return {"ok": False, "error": "not_resolved"}
             mail = {
@@ -133,7 +135,12 @@ class Seat(harness.Seat):
                 "text": words,
             }
             return {"ok": True, "request": mail, "thread": []}
-        return super()._op(op, args)
+        got = super()._op(op, args)
+        if (
+            op == "handover_row" and self.matter_set and got.get("ok")
+        ):  # the case the lead set (row_tools matter)
+            got = {**got, "row": {**got["row"], "matter_id": self.matter_set}}
+        return got
 
 
 @pytest.fixture
@@ -262,7 +269,7 @@ def _claim(seat: Seat, owed_id: str, homes: Path) -> Path:
 
 
 def _result(home: Path, tmp: Path, classes: list[str]) -> dict:
-    harness._prepared(home, hashlib.sha256(harness.LIVE).hexdigest())
+    harness._prepared(home, harness.LIVE)
     files = []
     for i, klass in enumerate(classes):
         saved = tmp / "worker" / f"doc-{i}.docx"
@@ -310,6 +317,7 @@ def test_the_301_email_is_one_row_and_the_running_memo_is_untouched(world) -> No
     assert queued.read_bytes() == before  # the running memo's envelope and words untouched
     seat, homes = Seat(world["db"], {ASKED: WORDS}), world["tmp"] / "workrunner"
     home = _claim(seat, row["id"], homes)
+    seat.matter_set = MATTER_ID  # a no-reply row names no case: the lead sets it before it files
     assert _finish(seat, home, row["id"], world["tmp"], ["memo", "demand_letter"]) == "delivered"
     assert seat.filed == ["file-new-1", "file-new-2"] and seat.replies == 1
 
@@ -362,5 +370,6 @@ def test_the_same_email_answered_by_no_one_goes_to_the_workspace_not_to_smd(
     assert row["reason"] == handover.NO_REPLY and row["request_ref"] == ASKED
     seat, homes = Seat(world["db"], {ASKED: WORDS}), world["tmp"] / "workrunner"
     home = _claim(seat, row["id"], homes)
+    seat.matter_set = MATTER_ID  # a no-reply row names no case: the lead sets it before it files
     assert _finish(seat, home, row["id"], world["tmp"], ["memo", "demand_letter"]) == "delivered"
     assert seat.filed == ["file-new-1", "file-new-2"] and seat.replies == 1

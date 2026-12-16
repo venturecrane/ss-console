@@ -52,7 +52,7 @@ class FakeSeat:
                 "envelope": {"request_text": self.words} if self.words else {},
                 "delivered": files,
             }
-            return {"ok": True, "row": row}
+            return {"ok": True, "row": row, "supports": ["message", "handover_matter", "already_answered"]}
         if op == "handover_mail":
             if not self.mail:
                 return {"ok": False, "error": "request_not_found"}

@@ -27,11 +27,9 @@
 #                                  its order kept as codes beside it (hand-work.order.json), and
 #                                  leaves the same task; the firm is asked and told nothing
 #   to_monitor                 -> done: a job request passed on at intake (handover_job.to_monitor), its
-#                                  matter prepared (prepared/READY), no other model run; its one task is
-#                                  ~/inbox/monitor-<stamp>-<row>.md, naming prepared/ and never the raw
-#                                  matter, for the monitor agent alone (bin/ops-monitor); a person's
-#                                  ops-start never takes it. A prepare not done in its sitting ends
-#                                  continue:prepare.<pages>.<summaries> (below), and leaves no task yet
+#                                  request laid out, no model run; its one task is
+#                                  ~/inbox/monitor-<stamp>-<row>.md, for its conversation's lead alone
+#                                  (bin/ops-monitor); a person's ops-start never takes it
 #   staged_for_check           -> done: a hand-over done in full and held, nothing filed or sent
 #                                  (workspaces.json handover.file staged); its task in ~/inbox names
 #                                  the finish command (workrunner_adapters/handover_staged.py)
@@ -54,8 +52,7 @@
 #   needs_firm:<question code>  -> held with that code: the question could not be
 #                                  asked; the tick mails team@ so SMD asks
 #   continue:<progress marker>  -> continue (a chronology's run stopped at a safe
-#                                  point, or a request's prepare not done in its
-#                                  sitting, 40 minutes before its wall or on a usage
+#                                  point, 40 minutes before its wall or on a usage
 #                                  limit; the marker, a-z0-9_.,- only, says how far
 #                                  it got): no attempt counted, nothing mailed, the
 #                                  next tick runs it again. The same marker three
@@ -278,14 +275,9 @@ hand_work_task() {
   local how='as docs/runbooks/operator/finisher.md says (the hand-over section, "Could not")'
   local work="$home (inputs/request/ is the request and its thread, could_not.seen what stopped it)"
   if [ "$1" = to_monitor ]; then
-    prefix=monitor how="as the monitor brief says"
-    head="A firm person's job request was passed to this workspace at intake and its matter is prepared; nothing else has run on it. Do it start to finish (finisher/monitor-brief.md). Its cap in dollars: $(cat "$home/cap_usd" 2>/dev/null || echo unknown)."
-    # The worker reads the PREPARED matter (workrunner_adapters/prepare_matter.py), never the raw files.
-    if [ -e "$home/prepared/READY" ]; then
-      work="$home: the prepared matter is $home/prepared/ (index.json first, then text/ and summary/; a page not read yet: python -m workrunner_adapters.prepare_matter read $job <file name> <pages>); the request and its thread $home/inputs/request/, the firm's base $home/inputs/base/, its examples $home/inputs/examples/, its rules $home/inputs/rules.txt, documents already delivered $home/inputs/delivered/"
-    else
-      work="$home: the row names no matter, so nothing was prepared; the request and its thread $home/inputs/request/"
-    fi
+    prefix=monitor how="as the lead brief says"
+    head="A firm person's job request was passed to this workspace at intake; nothing else has run on it. Do it start to finish (finisher/lead-brief.md). Its runaway stop in dollars: $(cat "$home/cap_usd" 2>/dev/null || echo unknown)."
+    work="$home: the request and its thread $home/inputs/request/, the firm's base $home/inputs/base/, its examples $home/inputs/examples/, its rules $home/inputs/rules.txt, documents already delivered $home/inputs/delivered/; the matter is listed, fetched and read with python -m workrunner_adapters.row_tools"
   fi
   [ ! -e "$mark" ] || return 0
   [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
