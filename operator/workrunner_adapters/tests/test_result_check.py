@@ -298,10 +298,13 @@ def _single(data: bytes) -> bytes:
     return wordxml.with_xml(data, wordxml.read_xml(data).replace(docs.DOUBLE, SINGLE))
 
 
-def test_a_format_only_revision_is_proven_by_conform_and_code_names_its_base(tmp_path, monkeypatch) -> None:
+def test_a_format_only_revision_is_told_once_then_staged_and_code_names_its_base(tmp_path, monkeypatch) -> None:
     good = _brief(*GOOD_TEXT)
     home, result = _revision(tmp_path, _single(good), good)  # single spaced restyled to the firm's double
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
+    _refused(end, seat, home)
+    assert _codes(home) == {"body_words_unchanged"}
+    end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)  # the lead's word that it is what was asked
     assert end == handover_staged.ENDING, _check(home)
     entry = _held(home)
     assert entry["file_id"] == LIVE_ID and entry["base_sha256"] == hashlib.sha256(_single(good)).hexdigest()
@@ -310,34 +313,6 @@ def test_a_format_only_revision_is_proven_by_conform_and_code_names_its_base(tmp
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
     _refused(end, seat, home)
     assert _codes(home) == {"revise_base_not_fetched"}
-
-
-def test_a_look_the_firm_asked_for_on_a_file_the_check_passes_is_filed_and_the_live_file_itself_is_not(
-    tmp_path, monkeypatch
-) -> None:
-    """ "Make the table text smaller", on a live file whose format is already the firm's. FALSIFIER: without conform's
-    proof the live file itself would be filed again as its own new version."""
-    cells = docs.table([docs.cell(docs.para(docs.run("Harbor Urgent Care"), p_pr="<w:pPr/>"))])
-    live = docs.docx("".join(docs.para(docs.run(line)) for line in GOOD_TEXT) + cells)
-    smaller = docs.cell(docs.para(docs.run("Harbor Urgent Care", docs.PLAIN.replace("24", "18")), p_pr="<w:pPr/>"))
-    asked = docs.docx("".join(docs.para(docs.run(line)) for line in GOOD_TEXT) + docs.table([smaller]))
-    home, result = _revision(tmp_path, live, asked)
-    end, _seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
-    home, result = _revision(tmp_path / "same", live, live)
-    end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
-    _refused(end, seat, home)
-    assert _codes(home) == {"conform_nothing_restyled"}
-
-
-def test_narrower_margins_alone_pass_the_look_only_proof(tmp_path, monkeypatch) -> None:
-    """A look-only request for what is no paragraph's and no run's, through the whole check. Margins unlike the firm's
-    example may still be named to the lead (``format_differs``), never refused as no change of look."""
-    live = _brief(*GOOD_TEXT)
-    narrow = wordxml.with_xml(live, wordxml.read_xml(live).replace('w:left="1440"', 'w:left="1080"'))
-    home, result = _revision(tmp_path, live, narrow)
-    _stage(tmp_path, home, _asked(), result, monkeypatch)
-    assert _codes(home) <= {"format_differs"}, _check(home)
 
 
 def test_a_words_revision_is_swept_only_on_its_changed_lines(tmp_path, monkeypatch) -> None:
@@ -458,8 +433,8 @@ def test_a_revision_made_from_a_copy_that_is_not_the_live_one_is_refused(tmp_pat
     assert _check(home)["findings"] == [{"code": "base_not_live", "file": "Brief.docx", "fixable": True}]
 
 
-def test_a_format_only_revision_is_proven_on_the_bytes_that_are_held(tmp_path, monkeypatch) -> None:
-    """The filing scrub's bytes are what conform proves: a scrub that undoes the restyle is refused."""
+def test_a_format_only_revision_is_read_on_the_bytes_that_are_held(tmp_path, monkeypatch) -> None:
+    """The filing scrub's bytes are compared with the live file: a scrub that undoes the restyle leaves nothing to file."""
     good = _brief(*GOOD_TEXT)
     home, result = _revision(tmp_path, _single(good), good)
     real = result_check.flow.checks_for
@@ -470,7 +445,7 @@ def test_a_format_only_revision_is_proven_on_the_bytes_that_are_held(tmp_path, m
     monkeypatch.setattr(result_check.flow, "checks_for", undoing)
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
     _refused(end, seat, home)
-    assert any(c.startswith("conform_") for c in _codes(home))
+    assert _codes(home) >= {"conform_nothing_restyled"}
 
 
 def test_a_revision_of_the_live_file_the_lead_names_is_filed_whatever_the_request_calls_it(
@@ -682,6 +657,7 @@ def test_a_renamed_attorney_copy_is_revised_by_its_file_id(tmp_path, monkeypatch
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(good)
     result = {"form": "revision", "files": [{"path": str(path), "file_id": "f-renamed-1"}], "claims": []}
+    _stage(tmp_path, home, _row(), result, monkeypatch)  # only the look changed: told once
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
     entry = _held(home)
