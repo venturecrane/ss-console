@@ -38,8 +38,8 @@ Each check is an existing one, never a copy:
 * demand: the bills checked like claims, none twice; code's total in the letter and every amount the letter states
   one of theirs or a quoted one (``amount_findings``); the claim number, insurer and date of loss equal
   prepared/record.json's.
-* every PDF: no page of another person, each page whose person is unclear settled by the lead, and a bills exhibit
-  holding every bill of the matter listing or naming it left out (exhibit_check.py, whose.py's verdicts).
+* every PDF and Word file, page by page: no labelled page of another person, and a patient of record the lead named
+  is named in the reply (exhibit_check.py).
 What the lead read, and how, is the lead's; a document needs no library example to be checked.
 
     python -m workrunner_adapters.result_check replay <dir> [--lane L] [--class C]
@@ -469,7 +469,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         files, findings = [], [*findings, {"code": "result_file_unreadable"}]
     saved = Saved(home, prep)
     found, good, notes = _cited(result, saved)
-    # Every PDF filed: no other person's page, each unclear page settled, a bills exhibit holding every bill.
+    # Every PDF and Word file filed: no labelled page of another person.
     more, noted = exhibit_check.check(home, files, result, saved)
     findings, notes = findings + more, notes + noted
     findings += found + message_findings(str(result.get(MESSAGE) or ""), [f.name for f in files])

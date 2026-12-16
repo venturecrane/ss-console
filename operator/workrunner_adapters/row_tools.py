@@ -29,8 +29,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
 * ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
   its thread and its work are, and how it ended (the monitor's line in ``~/outbox``). Needs ``thread`` first, which
   records the sender.
-* ``exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]...``: an exhibit built from the
-  fetched files and saved pages by the drafting lane's exhibit code (exhibit_tool.py), in ``exhibits/<letter>/``.
+* ``exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]... [--patient-of-record "<name>|<why>"]``:
+  an exhibit built from the fetched files and saved pages by the drafting lane's exhibit code (exhibit_tool.py).
 * ``check <row> <result.json>``: code's check (result_check.run) on a result before it is ended, ``check.json``.
 
 Each verb works only on a row this workspace holds a task for (``~/inbox/[task-]monitor-*-<row>.md``), that no

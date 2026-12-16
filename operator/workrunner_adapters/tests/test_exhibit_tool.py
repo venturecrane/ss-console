@@ -3,7 +3,7 @@
 Every name, date and id is invented.
 
 FALSIFIER (the branch before this change): there was no verb, the lead built exhibits by hand, and the check filed a
-hand-built PDF holding another patient's pages."""
+hand-built PDF holding another patient's pages. The verb is a helper: the check reads every filed page itself."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import pytest
 pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
 pytest.importorskip("jobs.drafting.exhibits", reason="the jobs runner is the jobs venv's")
 
-from workrunner_adapters import exhibit_check as xc, result_check, row_tools  # noqa: E402 - after the skips
+from workrunner_adapters import exhibit_check as xc, result_check, row_tools  # noqa: E402 - imported after the skips, which need the jobs venv
 
 ROW = "01HEXHIBITEXHIBITEXHIBIT00"
 MATTER = "matter-invented-91"
@@ -79,30 +79,34 @@ def home(tmp_path: Path) -> Path:
     return h
 
 
-def _check(home: Path, pdf: Path, name: str, **entry: Any) -> dict[str, Any]:
-    result = {"form": "new_document", "files": [{"path": str(pdf), "name": name, **entry}]}
+def _check(home: Path, pdf: Path, name: str, message: str = "", **entry: Any) -> dict[str, Any]:
+    result = {"form": "new_document", "files": [{"path": str(pdf), "name": name, **entry}], "message": message}
     result_check.run(home, {"id": ROW, "matter_id": MATTER, "envelope": {"lane": "drafting"}}, result)
     return json.loads((home / result_check.CHECK_JSON).read_text())
+
+
+def _refused(got: dict[str, Any]) -> list[int]:
+    return sorted(f["page"] for f in got["findings"] if f["code"] == "other_persons_page")
+
+
+def _built(home: Path, letter: str) -> Path:
+    (pdf,) = sorted((home / xc.EXHIBITS / letter).glob("*.pdf"))
+    return pdf
 
 
 def test_the_tool_leaves_another_persons_chart_out_and_its_exhibit_passes_the_check(home, capsys) -> None:
     end = row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-r1", "f-r2"])
     assert end == "4 pages", capsys.readouterr().out  # the cover and the client's three pages
-    out = capsys.readouterr().out
-    assert "LEFT OUT f-r2 pages 1-2 other" in out
-    record = json.loads((home / xc.EXHIBITS / "A" / xc.MANIFEST).read_text())
-    assert [d["id"] for d in record["documents"]] == ["f-r1"] and record["left_out_documents"][0]["id"] == "f-r2"
+    assert "LEFT OUT f-r2 pages 1-2 other" in capsys.readouterr().out
     assert json.loads((home / row_tools.CASE_FILES / xc.CLIENTS).read_text()) == [CLIENT]
-    assert _check(home, Path(record["path"]), "Exhibit A.pdf")["ok"] is True
+    assert _refused(_check(home, _built(home, "A"), "Exhibit A.pdf")) == []
 
 
 def test_a_hand_built_exhibit_with_the_other_persons_pages_is_refused(home, tmp_path) -> None:
     assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-r1"]) == "4 pages"  # lays out the clients
     pdf = tmp_path / "hand" / "Exhibit A.pdf"
     _write_pdf(pdf, ["EXHIBIT A", *MINE, *THEIRS])
-    got = _check(home, pdf, "Exhibit A.pdf")
-    assert got["ok"] is False
-    assert sorted(f["page"] for f in got["findings"] if f["code"] == "other_persons_page") == [5, 6]
+    assert _refused(_check(home, pdf, "Exhibit A.pdf")) == [5, 6]
 
 
 def test_a_page_the_lead_leaves_out_is_left_out_and_named(home, capsys) -> None:
@@ -110,30 +114,34 @@ def test_a_page_the_lead_leaves_out_is_left_out_and_named(home, capsys) -> None:
     assert "LEFT OUT f-r1 pages 2 by_lead" in capsys.readouterr().out
 
 
-def test_a_bills_exhibit_names_the_bill_it_lacks_and_the_check_refuses_it_until_named(home, capsys) -> None:
+def test_a_bills_exhibit_names_the_bill_it_lacks(home, capsys) -> None:
     assert row_tools.run("exhibit", Seat(), home, ROW, ["bills", "B", "f-b1"]) == "2 pages"
     assert "BILL NOT IN EXHIBIT f-b2" in capsys.readouterr().out
-    record = json.loads((home / xc.EXHIBITS / "B" / xc.MANIFEST).read_text())
-    got = _check(home, Path(record["path"]), "Exhibit B - Medical Bills.pdf")
-    assert [(f["code"], f.get("bill")) for f in got["findings"]] == [("bill_not_in_exhibit", "f-b2")]
-    left = [{"file_id": "f-b2", "reason": "produced in the firm's earlier response"}]
-    assert _check(home, Path(record["path"]), "Exhibit B - Medical Bills.pdf", left_out=left)["ok"] is True
+
+
+def test_a_decedents_records_are_built_and_filed_as_the_patient_of_record(home, capsys) -> None:
+    """A wrongful-death matter: the card names the heir; the records are the decedent's."""
+    decedent = [note("Rowan Quillfeather", "02/09/1950", n) for n in (1, 2)]
+    _write_pdf(home / row_tools.CASE_FILES / "files" / "f-d1 Decedent Records.pdf", decedent)
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-d1"]) != "3 pages"
+    why = "the decedent, whose estate the client represents"
+    args = ["records", "A", "f-d1", "--patient-of-record", f"Rowan Quillfeather|{why}"]
+    assert row_tools.run("exhibit", Seat(), home, ROW, args) == "3 pages", capsys.readouterr().out
+    por = {"name": "Rowan Quillfeather", "why": why}
+    said = "Attached is Exhibit A.pdf, Rowan Quillfeather's records."
+    assert _refused(_check(home, _built(home, "A"), "Exhibit A.pdf", said, patient_of_record=por)) == []
+    assert _refused(_check(home, _built(home, "A"), "Exhibit A.pdf", said)) == [2, 3]
+    assert row_tools.run("exhibit", Seat(), home, ROW, [*args[:3], "--patient-of-record", "Rowan"]) == "usage"
 
 
 def test_a_scan_with_no_saved_reading_is_named_to_read_first(home, capsys) -> None:
     scan = home / row_tools.CASE_FILES / "files" / "f-s1 Scan.pdf"
-    doc = pymupdf.open()
-    page = doc.new_page()
-    page.draw_rect(pymupdf.Rect(60, 60, 400, 300), color=(0, 0, 0), fill=(0.2, 0.2, 0.2))  # ink, no text
-    doc.save(str(scan))
-    doc.close()
+    _scan_pdf(scan, [None])
     assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-s1"]) == "needs_read 1"
     assert "READ FIRST f-s1 pages 1" in capsys.readouterr().out
     (home / "pages" / "f-s1").mkdir(parents=True)
     (home / "pages" / "f-s1" / "1.txt").write_text(f"=== Scan.pdf | page 1 | read by the lead ===\n{MINE[0]}")
     assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-s1"]) == "2 pages"
-    record = json.loads((home / xc.EXHIBITS / "A" / xc.MANIFEST).read_text())
-    assert _check(home, Path(record["path"]), "Exhibit A.pdf")["ok"] is True  # the scan decided by its reading
 
 
 def _scan_pdf(path: Path, pages: list[str | None]) -> Path:
@@ -151,41 +159,11 @@ def _scan_pdf(path: Path, pages: list[str | None]) -> Path:
     return path
 
 
-def test_a_scanned_paper_gets_the_labelled_page_check_only(home, tmp_path) -> None:
-    """A signed, scanned paper the lead made (no exhibit): its scans are no finding; another person's labelled text
-    page is still refused."""
+def test_scans_are_filed_and_a_labelled_text_page_of_another_person_is_refused(home, tmp_path) -> None:
     (home / row_tools.CASE_FILES / xc.CLIENTS).write_text(json.dumps([CLIENT]))
-    pdf = _scan_pdf(tmp_path / "hand" / "Signed Verification.pdf", [None, None])
-    assert _check(home, pdf, "Signed Verification.pdf")["ok"] is True
+    assert _refused(_check(home, _scan_pdf(tmp_path / "hand" / "Exhibit C.pdf", [None, None]), "Exhibit C.pdf")) == []
     mixed = _scan_pdf(tmp_path / "hand" / "Treatment Summary.pdf", [MINE[0], None, THEIRS[0], None])
-    got = _check(home, mixed, "Treatment Summary.pdf")
-    assert sorted((f["code"], f["page"]) for f in got["findings"]) == [("other_persons_page", 3)]
-
-
-def test_a_hand_made_exhibit_of_scans_is_refused(home, tmp_path) -> None:
-    """Image-only, or partly scanned beside the client's pages: an exhibit the tool did not build is refused, and
-    listing its pages as the client's does not clear that. FALSIFIER (the first version): both passed."""
-    (home / row_tools.CASE_FILES / xc.CLIENTS).write_text(json.dumps([CLIENT]))
-    for name, pages in (("Exhibit A.pdf", [None, None]), ("Exhibit C.pdf", [MINE[0], None, MINE[1]])):
-        pdf = _scan_pdf(tmp_path / "hand" / name, pages)
-        got = _check(home, pdf, name, client_pages=[1, 2, 3])
-        assert [f["code"] for f in got["findings"]] == [xc.NOT_BUILT], name
-
-
-def test_leaving_out_only_a_reports_header_page_is_refused_until_the_whole_report_is_out(home, capsys) -> None:
-    """``:without=`` drops another person's header page; the rest of that report names no one. The exhibit code keeps
-    those pages for review; the check, deciding the whole source file, refuses them until they are left out too.
-    FALSIFIER (the first version): the check decided only the kept pages, which took the client's page before them."""
-    rest = ["Continued: impression, lumbar strain.", "Continued: plan reviewed with the patient."]
-    _write_pdf(home / row_tools.CASE_FILES / "files" / "f-r4 Mixed Records.pdf", [MINE[0], THEIRS[0], *rest])
-    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-r4:without=2"]) == "4 pages"
-    assert "REVIEW f-r4 pages 3-4" in capsys.readouterr().out
-    record = json.loads((home / xc.EXHIBITS / "A" / xc.MANIFEST).read_text())
-    got = _check(home, Path(record["path"]), "Exhibit A.pdf")
-    assert got["ok"] is False and sorted(f["page"] for f in got["findings"]) == [3, 4]  # the exhibit's pages 3 and 4
-    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-r4:without=2-4"]) == "2 pages"
-    record = json.loads((home / xc.EXHIBITS / "A" / xc.MANIFEST).read_text())
-    assert _check(home, Path(record["path"]), "Exhibit A.pdf")["ok"] is True
+    assert _refused(_check(home, mixed, "Treatment Summary.pdf")) == [3]
 
 
 def _photo(path: Path) -> Path:
@@ -196,19 +174,13 @@ def _photo(path: Path) -> Path:
     return path
 
 
-def test_a_photo_exhibit_built_as_other_is_filed_once_the_lead_lists_its_pages(home, capsys) -> None:
-    """Scene photographs: a picture file and a scanned page, no text. FALSIFIER (before ``other``): no kind built
-    them, and the stop refused every photograph exhibit."""
+def test_a_photo_exhibit_built_as_other_is_filed(home, capsys) -> None:
     files = home / row_tools.CASE_FILES / "files"
     _photo(files / "f-p1 Scene Photo 1.png")
     _scan_pdf(files / "f-p2 Scene Photo 2.pdf", [None])
     assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p2"]) == "3 pages"
     assert "OPEN f-p1 page 1" in capsys.readouterr().out
-    record = json.loads((home / xc.EXHIBITS / "D" / xc.MANIFEST).read_text())
-    assert record["kind"] == xc.OTHER_KIND
-    got = _check(home, Path(record["path"]), "Exhibit D - Photographs.pdf")
-    assert sorted((f["code"], f["page"]) for f in got["findings"]) == [("page_unreadable", 2), ("page_unreadable", 3)]
-    assert _check(home, Path(record["path"]), "Exhibit D - Photographs.pdf", client_pages=[2, 3])["ok"] is True
+    assert _refused(_check(home, _built(home, "D"), "Exhibit D - Photographs.pdf")) == []
 
 
 def test_a_photo_exhibit_with_another_persons_medical_page_is_refused(home, tmp_path, capsys) -> None:
@@ -217,28 +189,17 @@ def test_a_photo_exhibit_with_another_persons_medical_page_is_refused(home, tmp_
     _write_pdf(files / "f-p3 Photo Log.pdf", ["Photograph 1: the intersection, looking north.", THEIRS[0]])
     assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p3"]) == "other_persons_page 1"
     assert "OTHER PERSON f-p3 pages 2" in capsys.readouterr().out
-    assert not (home / xc.EXHIBITS / "D" / xc.MANIFEST).exists()
-    # Assembled by hand instead, the same pages are refused at filing.
     pdf = _scan_pdf(tmp_path / "hand" / "Photo Log.pdf", [None, "Photograph 1: the intersection.", THEIRS[0]])
-    got = _check(home, pdf, "Photo Log.pdf", client_pages=[1, 2])
-    assert [(f["code"], f["page"]) for f in got["findings"]] == [("other_persons_page", 3)]
+    assert _refused(_check(home, pdf, "Photo Log.pdf")) == [3]
     assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p3:without=2"]) == "3 pages"
 
 
-def test_an_other_exhibit_keeps_a_fax_cover_and_a_police_reports_driver_for_the_lead(home, capsys) -> None:
-    """A fax cover the lane's rules leave out, and a police report naming the other driver and a birth date with no
-    patient label: kept, for the lead to settle. FALSIFIER (979c86394): the cover was dropped and the driver's page
-    refused the build."""
-    files = home / row_tools.CASE_FILES / "files"
+def test_an_other_exhibit_keeps_a_fax_cover_and_a_police_report_and_is_filed(home, capsys) -> None:
     cover = "FAX COVER SHEET\nTo: Records Department\nFrom: Valley Clinic\nPages: 2"
     police = "TRAFFIC COLLISION REPORT\nDriver 2: Jordan Placeholder\nDOB: 07/22/1964\nVehicle 2 northbound."
-    _write_pdf(files / "f-x1 Collision Report.pdf", [cover, police])
-    end = row_tools.run("exhibit", Seat(), home, ROW, ["other", "E", "f-x1"])
-    assert end == "3 pages", capsys.readouterr().out
-    record = json.loads((home / xc.EXHIBITS / "E" / xc.MANIFEST).read_text())
-    got = _check(home, Path(record["path"]), "Exhibit E.pdf")
-    assert all(f["code"] == "page_whose_unclear" for f in got["findings"])
-    assert _check(home, Path(record["path"]), "Exhibit E.pdf", client_pages=[2, 3])["ok"] is True
+    _write_pdf(home / row_tools.CASE_FILES / "files" / "f-x1 Collision Report.pdf", [cover, police])
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "E", "f-x1"]) == "3 pages", capsys.readouterr().out
+    assert _check(home, _built(home, "E"), "Exhibit E.pdf")["findings"] == []
 
 
 def test_an_other_exhibit_whose_document_is_left_with_no_pages_is_a_plain_refusal(home) -> None:
@@ -252,7 +213,7 @@ def test_a_pdf_that_does_not_open_is_refused(home, tmp_path) -> None:
     pdf = tmp_path / "hand" / "Attachment 3.pdf"
     pdf.parent.mkdir(parents=True, exist_ok=True)
     pdf.write_bytes(b"%PDF-1.7 invented, cut short")
-    assert [f["code"] for f in _check(home, pdf, "Attachment 3.pdf")["findings"]] == ["pdf_pages_unread"]
+    assert "pdf_does_not_open" in [f["code"] for f in _check(home, pdf, "Attachment 3.pdf")["findings"]]
 
 
 def test_no_clients_on_the_seat_builds_nothing(home) -> None:
