@@ -440,6 +440,7 @@ jobs:
           # And form interrogatories filled on the firm's own served copy through the Doorway's form_sets read (2026-12-13).
           # And a records or bills exhibit built by the drafting lane's exhibit code, then checked (2026-12-16).
           # And a fetched PDF whose listed name has no ending, its text layer read by pypdf (2026-12-16).
+          # And files fetched by id, a byte duplicate laid out from its original, through the jobs runner's own pull (2026-12-16).
           # poppler-utils: a cut counts and splits its pages with poppler, as the
           # workspace and the seat image (operator/templates/Dockerfile) have it.
           if [ "$HALF" = 1 ]; then
@@ -451,7 +452,8 @@ jobs:
               workrunner_adapters/tests/test_direct_model.py workrunner_adapters/tests/test_chron_page_store.py \
               workrunner_adapters/tests/test_demand_sitting.py workrunner_adapters/tests/test_records_sitting.py \
               workrunner_adapters/tests/test_form_sets_fill.py workrunner_adapters/tests/test_pull_cache.py \
-              workrunner_adapters/tests/test_exhibit_tool.py workrunner_adapters/tests/test_pdf_by_bytes.py
+              workrunner_adapters/tests/test_exhibit_tool.py workrunner_adapters/tests/test_pdf_by_bytes.py \
+              workrunner_adapters/tests/test_fetch_by_id.py
           fi
 
       # Every broker verb the runner's source names is frozen in the wire
