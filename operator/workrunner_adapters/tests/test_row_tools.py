@@ -490,6 +490,28 @@ def test_a_queued_email_whose_job_came_back_to_this_conversation_is_the_leads_to
     assert any(x.startswith("MESSAGE g-three@") and x.endswith(" theirs") for x in out)
 
 
+def test_a_file_the_firm_changed_is_fetched_with_none_of_its_earlier_readings(tmp_path: Path) -> None:
+    """A reading is kept by the file's id and page: the firm's new version of that file has other pages."""
+    home = tmp_path / "row"
+    sent = {"bytes": b"the first version", "name": "Chart.pdf"}
+
+    def seat(_op: str, args: dict[str, Any]) -> dict[str, Any]:
+        for name in args["files"].values():
+            (Path(args["dest"]) / name).write_bytes(sent["bytes"])
+        return {"ok": True, "sha256": dict.fromkeys(args["files"], hashlib.sha256(sent["bytes"]).hexdigest())}
+
+    def fetched() -> list[str]:
+        row_tools.write_whole(home / "case-files" / "listing.json", json.dumps([{"id": "f-1", "name": sent["name"]}]))
+        assert row_tools.fetch(seat, home, {"matter_id": "m-1"}, ["f-1"]) == "1 failed 0"
+        return sorted(p.name for p in (home / "case-files" / "files").iterdir())
+
+    fetched()
+    row_tools.write_whole(home / "pages" / "f-1" / "2.txt", "A photograph of the scene.")
+    assert fetched() == ["f-1 Chart.pdf"] and (home / "pages" / "f-1" / "2.txt").exists()  # the same bytes again
+    sent.update(bytes=b"the second version", name="Chart final.pdf")
+    assert fetched() == ["f-1 Chart final.pdf"] and not (home / "pages" / "f-1").exists()
+
+
 def test_thread_marks_a_queued_email_and_names_a_file_it_could_not_fetch(tmp_path: Path, capsys) -> None:
     """FALSIFIER: drop the mark and the lead answers an email the Operator already took as its own request; drop
     the line and a file too large to fetch is left out of the work with nobody told."""

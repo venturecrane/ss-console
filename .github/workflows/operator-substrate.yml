@@ -442,6 +442,7 @@ jobs:
           # And pictures, copies and the firm's own page rules in an exhibit (2026-12-16).
           # And a fetched PDF whose listed name has no ending, its text layer read by pypdf (2026-12-16).
           # And files fetched by id, a byte duplicate laid out from its original, through the jobs runner's own pull (2026-12-16).
+          # And whole-case listings taking turns through the jobs runner's own ssh seat (2026-12-16).
           # poppler-utils: a cut counts and splits its pages with poppler, as the
           # workspace and the seat image (operator/templates/Dockerfile) have it.
           if [ "$HALF" = 1 ]; then
@@ -454,7 +455,7 @@ jobs:
               workrunner_adapters/tests/test_demand_sitting.py workrunner_adapters/tests/test_records_sitting.py \
               workrunner_adapters/tests/test_form_sets_fill.py workrunner_adapters/tests/test_pull_cache.py \
               workrunner_adapters/tests/test_exhibit_tool.py workrunner_adapters/tests/test_pdf_by_bytes.py \
-              workrunner_adapters/tests/test_fetch_by_id.py \
+              workrunner_adapters/tests/test_fetch_by_id.py workrunner_adapters/tests/test_case_turn.py \
               workrunner_adapters/tests/test_exhibit_complete.py
           fi
 

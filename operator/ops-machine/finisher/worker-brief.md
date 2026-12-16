@@ -18,7 +18,8 @@ Work in `~/work/<slug>/handover-<row>/` (the slug is in /etc/smd-ops-workspace).
   for the example's signer, parties and numbers before you hand it on. If the signer has none of that kind, copy
   the signer's nearest other kind for the page and caption, and the firm's for the rest. Use the blank form only when
   there is no finished paper at all.
-- The case or file: `row_tools list <row>`, `fetch <row> <file id>...` and `read <row> <file id> <pages>`, and
+- The case or file: `row_tools list <row>` (give it the shell's longest limit, ten minutes: a very large case takes
+  minutes to list), `fetch <row> <file id>...` and `read <row> <file id> <pages>`, and
   `save` your own reading of a page `read` leaves. Open page pictures at most 20 at a time and write what each
   page says (whose it is, the date, what matters) to a notes file before the next 20: older pictures drop out of your view,
   and a page you did not write down has to be opened again. Give any helper you start this same rule. A document whose facts come from the whole record (a chronology,

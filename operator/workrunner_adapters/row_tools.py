@@ -23,7 +23,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
   prepare, each page's text layer laid out from the fetched file. A page still not read (a scan, an image) is
   named: open it yourself and ``save`` your reading.
 * ``save <row> <file id> <page> <reading file>``: the lead's own reading of a page it opened, counted as read; with
-  the path of a PDF it will file in place of the file id, under that PDF's name and page (result_check reads it).
+  the path of a PDF it will file in place of the file id, for that PDF's bytes and page (result_check reads it): a
+  PDF made again, or another put in its place, is read again.
 * ``prepare <row>``: the half-price reading of the whole matter (prepare_matter), started detached; the lead never
   waits on it. Prints ``started``, ``running``, ``ready`` (``prepared/index.json``) or the last code; slow, refused
   or failed means carry on without it. ``prepare-run`` is that detached run: the matter pulled, then prepared.
@@ -59,9 +60,11 @@ counts and codes, never client text; the last line is ``<VERB> <row> <code or co
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import traceback
@@ -71,6 +74,7 @@ from typing import Any
 
 from workrunner_adapters import row_files, row_library, still_ours
 from workrunner_adapters.seat_calls import SeatCall, error_code
+from workrunner_adapters.seat_errors import case_turns
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
 VERBS = (
@@ -93,6 +97,8 @@ VERBS = (
 )
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
+#: The verbs that list a whole case and can wait their turn for it (jobs/case_turn.py): nothing files or claims in them.
+LISTS = ("list", "prepare-run", "recipe-run")
 #: prepare's detached reading: its last line, in the row's home (its claim on the row: side_run.py).
 PREPARE_OUT = "prepare.out"
 #: The sender of a row's request, as ``thread`` read it: what ``related`` matches on.
@@ -266,10 +272,16 @@ def fetch(seat: SeatCall, home: Path, row: dict[str, Any], ids: list[str]) -> st
     }
     dest = home / CASE_FILES / "files"
     dest.mkdir(parents=True, exist_ok=True)
+    was = {i: {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.glob(f"{i} *")} for i in ids}
     got = seat("pull_files", {"matter_id": str(row["matter_id"]), "files": names, "dest": str(dest), "partial": True})
     if not got.get("ok"):
         return f"fetch_{got.get('error') or 'refused'}"
     for fid, sha in (got.get("sha256") or {}).items():
+        for old, held in was.get(fid, {}).items():
+            if held != sha:  # the firm changed the file: a reading of its earlier pages is none of these
+                shutil.rmtree(home / "pages" / fid, ignore_errors=True)
+                if old.name != names[fid]:
+                    old.unlink(missing_ok=True)
         print(f"{dest / names[fid]} {sha}")
     failed = got.get("failed") or {}
     for fid, why in failed.items():
@@ -351,24 +363,28 @@ def save(home: Path, fid: str, page: str, reading: Path) -> str:
 
 
 def _save_filed(home: Path, pdf: Path, page: str, reading: Path) -> str:
-    """A reading of a page of a PDF the lead will file (one it made: an exhibit of scans, a photograph), under the
-    PDF's own name and page, where result_check reads a page with no text layer."""
+    """A reading of a page of a PDF the lead will file (one it made: an exhibit of scans, a photograph), kept for
+    these very bytes, where result_check reads a page with no text layer: the PDF made again is read again."""
     from workrunner_adapters.exhibit_check import page_texts
 
-    count = len(page_texts(pdf.read_bytes()) or [])
+    data = pdf.read_bytes()
+    count = len(page_texts(data) or [])
     if not page.isdigit() or not 1 <= int(page) <= count:
         return "no_such_page"
     try:
         text = reading.read_text(encoding="utf-8").strip()
     except OSError:
         return "reading_unread"
-    print(filed_reading(home, pdf.name, int(page), text))
+    print(filed_reading(home, pdf.name, data, int(page), text))
     return "saved 1"
 
 
-def filed_reading(home: Path, name: str, page: int, text: str) -> Path:
-    """A page's reading under a filed PDF's name and page, where result_check reads a page with no text layer."""
-    out = home / "pages" / f"filed-{hashlib.sha256(name.encode()).hexdigest()[:12]}" / f"{page}.txt"
+def filed_reading(home: Path, name: str, data: bytes, page: int, text: str) -> Path:
+    """A page's reading of a PDF to be filed, by the PDF's bytes and page (result_cites ``filed_key``): any file added,
+    removed or made again under the same name has none of it."""
+    from workrunner_adapters.result_cites import filed_key
+
+    out = home / "pages" / filed_key(hashlib.sha256(data).hexdigest()) / f"{page}.txt"
     write_whole(out, f"=== {name} | page {page} ===\n{text or '(blank page)'}\n")
     return out
 
@@ -618,19 +634,21 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     home = Path(a.home) / a.row
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=home / "readback")
+    waits = case_turns().may_wait() if a.verb in LISTS else contextlib.nullcontext()
     try:
-        end = run(
-            a.verb,
-            seat,
-            home,
-            a.row,
-            a.rest,
-            a.since,
-            seat_app=a.seat_app,
-            repo=a.repo,
-            home_root=a.home,
-            signer=a.signer,
-        )
+        with waits:
+            end = run(
+                a.verb,
+                seat,
+                home,
+                a.row,
+                a.rest,
+                a.since,
+                seat_app=a.seat_app,
+                repo=a.repo,
+                home_root=a.home,
+                signer=a.signer,
+            )
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()
         end = f"{a.verb}_failed {error_code(exc)}"
