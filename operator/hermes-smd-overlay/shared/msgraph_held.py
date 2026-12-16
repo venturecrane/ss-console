@@ -4,20 +4,25 @@
 it again every cycle. Three rules about a held email live here.
 
 WHO IS TOLD. A held email is invisible to the people waiting on it: the request
-index, and so the NO REPLY check, only knows an email the gateway has listed.
-One still held after :data:`ALERT_AFTER_S`, and one set aside for good, each
-become a ``no_reply`` request card (:func:`cards`), the alarm SMD is already
-emailed (``shared/request_cards.py``; Sentry errors are not emailed,
-``workers/fleet-alerts/src/mail-policy.ts``). The clock covers only mail the
-gateway has not taken, so a gateway with a long queue of turns never trips it.
+index, and so the NO REPLY check, only knows an email the gateway has listed. So
+mail held for :data:`ALERT_AFTER_S` becomes a ``no_reply`` request card
+(:func:`cards`), the alarm SMD is already emailed (``shared/request_cards.py``;
+Sentry errors are not emailed, ``workers/fleet-alerts/src/mail-policy.ts``). One
+card per outage, however many emails it holds, repeated at most once an hour
+while it lasts; an email set aside for good gets its own. The clock covers only
+mail the gateway has not taken, so a long queue of turns never trips it, and it
+starts at the gateway's first answer after a boot, within :data:`BOOT_CEILING_S`.
 
-WHAT IS NEVER RUN (:func:`stop_reason`). Trying again is safe while the gateway
-may hold the email already: it answers ``duplicate`` from its admission ledger.
-What that ledger cannot know is an email somebody else has answered since, so a
-held email is set aside, not run, when its reply or job is on the audit ledger,
-when the NO REPLY check already owns it, or when an image older than this module
-was holding it and it is past :data:`OLDER_IMAGE_AFTER` (nobody can say what was
-done about it by hand since; a younger one was caught by the release itself).
+WHAT IS NEVER RUN. Trying again is safe while the gateway may hold the email
+already: it answers ``duplicate`` from its admission ledger. What that ledger
+cannot know is an email somebody else has dealt with since. A held or listed one
+whose reply or job is on the audit ledger, or that the NO REPLY check already
+owns, is counted as seen and nobody is told (:func:`dealt_with`): nobody is
+waiting on it. One an
+image older than this module was holding past :data:`OLDER_IMAGE_AFTER` is set
+aside (:func:`left_by_older_image`): nobody can say what was done about it by
+hand. That can only be true at this version's first start, because from then on
+every held email is in the state file with the time it was first held.
 
 MARKED AS HANDLED. ``python3 -m shared.msgraph_replay --handled <id>`` leaves a
 ``<sha16>.json.handled`` file beside the dead letters. The poller then counts the
@@ -39,6 +44,15 @@ logger = logging.getLogger("hermes-smd-msgraph-poller")
 #: A held email is alerted after this. The poller's cadence is 45 s, so this is
 #: several failed tries, not one slow answer.
 ALERT_AFTER_S = 300.0
+#: ... counted from the gateway's first answer since this process started, because
+#: a boot takes minutes and says nothing is wrong, but never later than this after
+#: the email was first held: a gateway that never comes up still alerts. The
+#: slowest boot seen took 18 minutes to its first answer (2026-12-16).
+BOOT_CEILING_S = 1200.0
+#: One outage is said again at most this often while it lasts.
+REPEAT_S = 3600.0
+#: Ids one card lists.
+MAX_IDS = 20
 #: An entry set aside stays in the state file this long: past the day a card is
 #: retried for (``request_cards.RETRY_FOR``).
 KEEP_SET_ASIDE_S = 2 * 86400.0
@@ -134,14 +148,28 @@ class HeldMail:
     """The held and set-aside emails, persisted inside the poller's state file."""
 
     def __init__(self, stored: Any = None) -> None:
+        doc = stored if isinstance(stored, dict) else {}
+        entries = doc.get("entries")
         self.entries: dict[str, dict[str, Any]] = {
             str(k): dict(v)
-            for k, v in (stored.items() if isinstance(stored, dict) else ())
+            for k, v in (entries.items() if isinstance(entries, dict) else ())
             if isinstance(v, dict) and isinstance(v.get("since"), (int, float))
         }
+        #: When the current outage began: the first email held since none was.
+        self.outage: float | None = _number(doc.get("outage"))
+        #: The gateway's first answer since the poller's process started.
+        self.answered: float | None = _number(doc.get("answered"))
+
+    def as_stored(self) -> dict[str, Any]:
+        return {"entries": self.entries, "outage": self.outage, "answered": self.answered}
+
+    def waiting(self) -> dict[str, dict[str, Any]]:
+        return {k: v for k, v in self.entries.items() if not v.get("reason")}
 
     def hold(self, message_id: str, raw: Any, now: float) -> None:
         """One more failed try. The first one starts the clock."""
+        if not self.waiting():
+            self.outage = now
         if message_id not in self.entries:
             self.entries[message_id] = {"since": now, "reason": "", **_facts(raw)}
 
@@ -152,15 +180,30 @@ class HeldMail:
     def taken(self, message_id: str) -> None:
         self.entries.pop(message_id, None)
 
+    def gateway_answered(self, now: float) -> None:
+        self.answered = self.answered or now
+
     def finish_clean_cycle(self, now: float) -> None:
         """Nothing is held any more: an email still listed as held was not in the
         mailbox's own list, so it can never be forwarded. Say so, once."""
-        for entry in self.entries.values():
-            if not entry.get("reason"):
-                entry.update(reason=LEFT_MAILBOX, at=now)
+        for entry in self.waiting().values():
+            entry.update(reason=LEFT_MAILBOX, at=now)
         self.entries = {
             k: v for k, v in self.entries.items() if now - float(v["at"]) < KEEP_SET_ASIDE_S
         }
+
+    def alert_round(self, now: float) -> int | None:
+        """Which hourly alert of the current outage is due, None before the first."""
+        if self.outage is None or not self.waiting():
+            return None
+        ceiling = self.outage + BOOT_CEILING_S
+        start = ceiling if self.answered is None else min(max(self.outage, self.answered), ceiling)
+        over = now - start - (0 if start == ceiling else ALERT_AFTER_S)
+        return int(over // REPEAT_S) if over >= 0 else None
+
+
+def _number(value: Any) -> float | None:
+    return float(value) if isinstance(value, (int, float)) else None
 
 
 def _facts(raw: Any) -> dict[str, Any]:
@@ -175,49 +218,51 @@ def _facts(raw: Any) -> dict[str, Any]:
     }
 
 
-def stop_reason(
-    raw: dict[str, Any], message_id: str, held: HeldMail, now: float, ledger: str | None
-) -> str:
-    """Why a held email must not be forwarded again, or "". ``ledger`` is the
-    audit db's path. Raises ``OSError`` when a ledger that exists cannot be
-    read: the email then stays held, and is alerted."""
-    try:
-        return _stop_reason(raw, message_id, held, now, ledger)
-    except sqlite3.Error as exc:
-        raise OSError(f"cannot tell whether a held email was answered ({exc})") from exc
+def left_by_older_image(raw: dict[str, Any], message_id: str, held: HeldMail, now: float) -> bool:
+    """A failing email this module never recorded was held by an image before it."""
+    from shared import request_cards
+
+    if message_id in held.entries:
+        return False
+    received = request_cards._parse_ts(raw.get("receivedDateTime"))
+    return received is None or now - received.timestamp() >= OLDER_IMAGE_AFTER.total_seconds()
 
 
-def _stop_reason(
-    raw: dict[str, Any], message_id: str, held: HeldMail, now: float, ledger: str | None
-) -> str:
-    from shared import request_answers, request_cards, request_index
+def dealt_with(
+    raw: dict[str, Any], message_id: str, *, failing: bool, now: float, ledger: str | None
+) -> bool:
+    """Somebody has answered this email, or is handling it: do not forward it.
+    Asked before every forward, and only an email already listed, or held
+    (``failing``), can be. ``ledger`` is the audit db's path. What cannot be read
+    counts as no: the email is then tried again, and the gateway itself refuses a
+    true duplicate."""
+    from shared import no_reply_handover, request_answers, request_cards, request_index
 
-    if message_id not in held.entries:
-        received = request_cards._parse_ts(raw.get("receivedDateTime"))
-        if received is None or now - received.timestamp() >= OLDER_IMAGE_AFTER.total_seconds():
-            return OLDER_IMAGE
-
+    at = datetime.fromtimestamp(now, tz=timezone.utc)
     internet_id = str(raw.get("internetMessageId") or "")
-    listed = request_index.read_request(message_id, internet_id)
-    if (
-        listed
-        and now - float(listed["received_at"]) >= request_cards.NO_REPLY_AFTER.total_seconds()
-    ):
-        return "listed, and past the time the no-reply check takes it"
-    if not ledger or not os.path.exists(ledger):
-        return ""
-    horizon = datetime.fromtimestamp(now, tz=timezone.utc) - timedelta(days=2)
-    since = horizon.isoformat()[:19]
-    conn = sqlite3.connect(f"file:{ledger}?mode=ro", uri=True, timeout=5)
     try:
-        sent, _held = request_answers.by_request(request_cards._reply_rows(conn, since))
-        if message_id in sent or message_id in request_answers.broker_answered(conn, since):
-            return "already answered"
-        if request_cards._job_rows(conn, [r for r in (internet_id, message_id) if r], since):
-            return "already has a job"
-    finally:
-        conn.close()
-    return ""
+        listed = request_index.read_request(message_id, internet_id)
+        if listed and no_reply_handover.due(listed, at):
+            return True  # the NO REPLY check's, handed over or about to be
+        if not listed and not failing:
+            return False
+        if not ledger or not os.path.exists(ledger):
+            return False
+        since = (at - timedelta(days=2)).isoformat()[:19]
+        conn = sqlite3.connect(f"file:{ledger}?mode=ro", uri=True, timeout=5)
+        try:
+            sent, _held = request_answers.by_request(request_answers.reply_rows(conn, since))
+            refs = [r for r in (internet_id, message_id) if r]
+            return (
+                message_id in sent
+                or message_id in request_answers.broker_answered(conn, since)
+                or bool(request_cards._job_rows(conn, refs, since))
+            )
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        logger.warning("msgraph poller: cannot tell whether an email was answered (%s)", exc)
+        return False
 
 
 def due_cards(done: set[str], now: datetime, state_path: str | None = None) -> list[dict]:
@@ -228,43 +273,62 @@ def due_cards(done: set[str], now: datetime, state_path: str | None = None) -> l
     try:
         with open(state_path or default_state_path(), encoding="utf-8") as fh:
             stored = json.load(fh)
-    except (OSError, ValueError):
+        held = HeldMail(stored.get("held") if isinstance(stored, dict) else None)
+        return cards(held, done, now)
+    except FileNotFoundError:
         return []
-    held = HeldMail(stored.get("held") if isinstance(stored, dict) else None)
-    return cards(held.entries, done, now)
+    except Exception:  # noqa: BLE001 - this alarm must not stop the other cards
+        logger.error("msgraph poller: the held-mail alarm could not be read", exc_info=True)
+        return []
 
 
-def cards(entries: dict[str, dict[str, Any]], done: set[str], now: datetime) -> list[dict]:
-    """One ``no_reply`` card per email held past :data:`ALERT_AFTER_S`, and one per
-    email set aside. Their keys are their own, so the email's ordinary NO REPLY
-    card is still due if the gateway takes it later and nothing answers it."""
+def cards(held: HeldMail, done: set[str], now: datetime) -> list[dict]:
+    """One ``no_reply`` card for the outage holding mail now, and one per email set
+    aside. Their keys are their own, so an email's ordinary NO REPLY card is still
+    due if the gateway takes it later and nothing answers it."""
+    out = []
+    alert_round = held.alert_round(now.timestamp())
+    if alert_round is not None and held.outage is not None:
+        out.append(_outage_card(held.waiting(), held.outage, alert_round, now))
+    for message_id, entry in held.entries.items():
+        if entry.get("reason"):
+            said = (
+                f"This email was set aside and will not be tried again: {entry['reason']}. "
+                "It may already have run, so check before replaying it. "
+                f"Its id here is {file_id(message_id)}."
+            )
+            out.append(_card(f"set-aside:{message_id}", entry, said, now))
+    return [card for card in out if card["card_key"] not in done]
+
+
+def _outage_card(
+    waiting: dict[str, dict[str, Any]], began: float, alert_round: int, now: datetime
+) -> dict:
+    first = min(waiting.values(), key=lambda e: float(e["since"]))
+    ids = [file_id(m) for m in waiting]
+    more = f" and {len(ids) - MAX_IDS} more" if len(ids) > MAX_IDS else ""
+    if len(ids) == 1:
+        about, said = first, "The Operator has not confirmed taking this email in."
+    else:
+        about = {**first, "who": f"{len(ids)} emails", "subject": "Mail not taken in yet"}
+        said = f"The Operator has not confirmed taking in {len(ids)} emails."
+    said += f" It is still trying. Ids here: {', '.join(ids[:MAX_IDS])}{more}."
+    return _card(f"held:{int(began)}:{alert_round}", about, said, now)
+
+
+def _card(vid: str, entry: dict[str, Any], said: str, now: datetime) -> dict:
     from shared import no_reply_handover
     from shared import request_cards as rc
 
-    out = []
-    for message_id, entry in sorted(entries.items(), key=lambda e: float(e[1]["since"])):
-        reason = str(entry.get("reason") or "")
-        if not reason and now.timestamp() - float(entry["since"]) < ALERT_AFTER_S:
-            continue
-        vid = f"{'set-aside' if reason else 'held'}:{message_id}"
-        if rc.card_key(vid, "no_reply") in done:
-            continue
-        since = datetime.fromtimestamp(float(entry["since"]), tz=timezone.utc)
-        received = rc._parse_ts(entry.get("received")) or since
-        said = (
-            f"This email was set aside and will not be tried again: {reason}. "
-            "It may already have run, so check before replaying it."
-            if reason
-            else "The Operator has not confirmed taking this email in. It is still trying."
-        )
-        base = {
-            "received_at": rc._iso(received),
-            "who": rc._clip(entry.get("who"), 160) or "(unknown sender)",
-            "subject": rc._clip(entry.get("subject"), 200) or "(no subject)",
-            "request_text": f"{said} Its id here is {file_id(message_id)}.",
-        }
-        out.append(no_reply_handover.card(vid, base, received, now, held=False))
-    return out
+    since = datetime.fromtimestamp(float(entry["since"]), tz=timezone.utc)
+    received = rc._parse_ts(entry.get("received")) or since
+    base = {
+        "received_at": rc._iso(received),
+        "who": rc._clip(entry.get("who"), 160) or "(unknown sender)",
+        "subject": rc._clip(entry.get("subject"), 200) or "(no subject)",
+        "request_text": said,
+    }
+    return no_reply_handover.card(vid, base, received, now, held=False)
 
 
 __all__ = [
@@ -275,11 +339,12 @@ __all__ = [
     "OLDER_IMAGE_AFTER",
     "SetAside",
     "cards",
+    "dealt_with",
     "due_cards",
     "file_id",
     "handled_path",
     "is_handled",
+    "left_by_older_image",
     "sentry_note",
-    "stop_reason",
     "write_dead_letter",
 ]

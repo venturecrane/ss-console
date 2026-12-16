@@ -246,37 +246,6 @@ def _minutes(start: datetime, end: datetime) -> int:
     return max(0, int((end - start).total_seconds() // 60))
 
 
-def _reply_rows(conn: sqlite3.Connection, horizon: str) -> list[dict]:
-    rows = conn.execute(
-        "SELECT ts, action_type, matter_ref,"
-        " json_extract(metadata,'$.in_reply_to') AS in_reply_to,"
-        " json_extract(metadata,'$.message_id') AS message_id,"
-        " json_extract(metadata,'$.session_id') AS session_id,"
-        " json_extract(metadata,'$.held_for_release') AS held_for_release,"
-        " json_extract(metadata,'$.sent_message_id') AS sent_message_id,"
-        " json_extract(metadata,'$.recipient') AS recipient,"
-        " json_extract(metadata,'$.could_not') AS could_not"
-        " FROM audit_log"
-        " WHERE action_type IN ('REPLY_SENT', 'REPLY_HELD', 'REPLY_FAILED')"
-        " AND substr(ts,1,19) >= ?"
-        " ORDER BY ts, id",
-        (horizon,),
-    ).fetchall()
-    keys = (
-        "ts",
-        "action_type",
-        "matter_ref",
-        "in_reply_to",
-        "message_id",
-        "session_id",
-        "hfr",
-        "sent_message_id",
-        "recipient",
-        "could_not",
-    )
-    return [dict(zip(keys, row, strict=True)) for row in rows]
-
-
 def _could_not(rows: list[dict]) -> str | None:
     """The first decline code among these sent replies, from the closed
     ``reply_could_not.CODES`` (an unknown one is ``other``), or None when every
@@ -664,7 +633,7 @@ def decide(
     now = now.astimezone(timezone.utc)
     held = _hold_cards(requests, audit_conn, proofs, done, now) if proofs is not None else []
     horizon = _iso(now - LOOKBACK - timedelta(days=1))[:19]
-    replies = _reply_rows(audit_conn, horizon)
+    replies = request_answers.reply_rows(audit_conn, horizon)
     sent_by_vid, held_vids = request_answers.by_request(replies)
     answered = request_answers.broker_answered(audit_conn, horizon)
 
@@ -699,7 +668,7 @@ def decide(
             not sent
             and vid not in answered
             and job is None
-            and no_reply_handover.due(req, received, now)
+            and no_reply_handover.due(req, now)
             and card_key(vid, "no_reply") not in done
         ):
             cards.append(no_reply_handover.card(vid, base, received, now, held=vid in held_vids))
@@ -1061,6 +1030,51 @@ def _seat_carries_text() -> bool:
         return True
 
 
+def _request_cards_due(
+    store: CardStore,
+    landed_at: dict[str, float],
+    now_s: float,
+    monotonic_fn: Callable[[], float],
+    audit_db_path: str | None,
+    requests_db_path: str | None,
+    proofs_dir: str | None,
+    name_of: Callable[[str], str | None] | None,
+) -> list[dict]:
+    """:func:`decide` over this tick's reads, less what the workspace took. []
+    when the index or the ledger cannot be read. Never raises."""
+    try:
+        now = datetime.fromtimestamp(now_s, tz=timezone.utc)
+        since = now_s - LOOKBACK.total_seconds()
+        requests = request_index.read_requests(since, path=requests_db_path)
+        # No early return on an empty index: a held scheduled run still pages.
+        openings, texts = request_index.read_replies(since, path=requests_db_path)
+        proofs = lane_proofs.load(proofs_dir)
+        if not audit_db_path or not os.path.exists(audit_db_path):
+            # Without the ledger "no reply" cannot be told from "could not look".
+            return []
+        conn = sqlite3.connect(f"file:{audit_db_path}?mode=ro", uri=True, timeout=5)
+        try:
+            conn.execute("PRAGMA busy_timeout=2000")
+            cards = decide(
+                requests,
+                conn,
+                set(landed_at),
+                now,
+                done_at=landed_at,
+                proofs=proofs,
+                openings=openings,
+                texts=texts,
+                name_of=name_of if name_of is not None else _authored_names(),
+                indexed=request_index.read_request_ids(path=requests_db_path),
+            )
+        finally:
+            conn.close()
+        return no_reply_handover.offer(cards, requests, store, now_s, monotonic_fn, audit_db_path)
+    except Exception:  # noqa: BLE001 — what could not be decided must not stop the held-mail alarm
+        logger.error("request_cards: the due cards could not be decided", exc_info=True)
+        return []
+
+
 def _worded(cards: list[dict]) -> list[dict]:
     """The cards as this seat may send them: without their words when it withholds them."""
     return cards if _seat_carries_text() else [withhold_text(card) for card in cards]
@@ -1090,54 +1104,26 @@ def send_due_cards(
     try:
         now_s = now_fn()
         now = datetime.fromtimestamp(now_s, tz=timezone.utc)
-        since = now_s - LOOKBACK.total_seconds()
-        requests = request_index.read_requests(since, path=requests_db_path)
-        # No early return on an empty index: a held scheduled run still pages.
-        try:
-            openings: dict[str, str | None] | None = request_index.read_reply_openings(
-                since, path=requests_db_path
-            )
-        except Exception:  # noqa: BLE001 — "could not look" decides no follow-ups, never "none"
-            logger.error("request_cards: cannot read the reply openings", exc_info=True)
-            openings = None
-        try:
-            texts: dict[str, str | None] | None = request_index.read_reply_texts(
-                since, path=requests_db_path
-            )
-        except Exception:  # noqa: BLE001 — a follow-up card without its text is still a card
-            logger.warning("request_cards: cannot read the reply texts", exc_info=True)
-            texts = None
-        proofs = lane_proofs.load(proofs_dir)
-        if not audit_db_path or not os.path.exists(audit_db_path):
-            # Without the ledger "no reply" cannot be told from "could not look".
-            return 0
         store = store or CardStore()
         state = store.load()
         landed_at = {
             k: done_at for k, (_first, _n, done_at) in state.items() if done_at is not None
         }
-        done = set(landed_at)
-        conn = sqlite3.connect(f"file:{audit_db_path}?mode=ro", uri=True, timeout=5)
-        try:
-            conn.execute("PRAGMA busy_timeout=2000")
-            cards = decide(
-                requests,
-                conn,
-                done,
-                now,
-                done_at=landed_at,
-                proofs=proofs,
-                openings=openings,
-                texts=texts,
-                name_of=name_of if name_of is not None else _authored_names(),
-                indexed=request_index.read_request_ids(path=requests_db_path),
-            )
-        finally:
-            conn.close()
-        # Mail the gateway has not taken: an alarm, never a hand-over, since the
-        # poller may still deliver it (shared.msgraph_held).
-        cards = _worded(cards + msgraph_held.due_cards(done, now))
-        cards = no_reply_handover.offer(cards, requests, store, now_s, monotonic_fn, audit_db_path)
+        # Mail the gateway has not taken comes first and whatever the ledger says:
+        # an alarm, never a hand-over, since the poller may still deliver it
+        # (shared.msgraph_held).
+        cards = msgraph_held.due_cards(set(landed_at), now)
+        cards += _request_cards_due(
+            store,
+            landed_at,
+            now_s,
+            monotonic_fn,
+            audit_db_path,
+            requests_db_path,
+            proofs_dir,
+            name_of,
+        )
+        cards = _worded(cards)
         started, sent_this_tick = monotonic_fn(), 0
         for card in cards:
             if sent_this_tick >= MAX_CARDS_PER_TICK:

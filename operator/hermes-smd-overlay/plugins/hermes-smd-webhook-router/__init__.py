@@ -37,7 +37,6 @@ import json
 import logging
 import os
 import threading
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -203,15 +202,6 @@ def _emit_inbound_received(
     client.execute(_INSERT_SQL, *params)
 
 
-def _epoch(value: Any) -> float | None:
-    """The provider's own received time as an epoch, None when it did not say."""
-    try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed.timestamp() if parsed.tzinfo is not None else None
-
-
 def _index_request(
     envelope: inbound.InboundEnvelope | None, dto: inbound_message.InboundMessage | None
 ) -> None:
@@ -242,7 +232,6 @@ def _index_request(
             # pages SMD with what they said (shared.request_cards, held_reply).
             thread_ref=dto.thread_ref,
             body=dto.reply_text or dto.body_text,
-            mailbox_at=_epoch(dto.received_at),
         )
     except Exception:  # noqa: BLE001 — a card is never worth a routing failure
         logger.debug("hermes-smd-webhook-router: request index skipped", exc_info=True)

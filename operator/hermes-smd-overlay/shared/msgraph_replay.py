@@ -340,9 +340,15 @@ def mark_handled(message_id_or_file_id: str, *, state_path: str | None = None) -
     email it has not seen yet. Nothing is forwarded or sent."""
     path = msgraph_held.handled_path(state_path or default_state_path(), message_id_or_file_id)
     try:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        folder = os.path.dirname(path)
+        os.makedirs(folder, exist_ok=True)
         with open(path, "a", encoding="utf-8"):
             pass
+        if os.geteuid() == 0:
+            # A root shell on the seat: the poller must still be able to write here.
+            owner = os.stat(os.path.dirname(folder))
+            for made in (folder, path):
+                os.chown(made, owner.st_uid, owner.st_gid)
     except OSError as exc:
         logger.error("handled: could not write %s (%s)", path, exc)
         return 1

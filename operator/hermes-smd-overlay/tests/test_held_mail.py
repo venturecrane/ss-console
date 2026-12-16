@@ -192,6 +192,7 @@ def test_held_over_five_minutes_is_one_alarm_and_a_dead_letter_is_another(seat) 
         return _no_answer() if answers["m1"] is None else answers["m1"]
 
     poller = seat.poller(client, forward)
+    client.messages.insert(0, _mail("up", NOW))  # the gateway is up and answering
     poller.poll_once()
     seat.now += timedelta(minutes=4)
     poller.poll_once()
@@ -199,7 +200,8 @@ def test_held_over_five_minutes_is_one_alarm_and_a_dead_letter_is_another(seat) 
     seat.now += timedelta(minutes=2)
     poller.poll_once()
     (held,) = seat.cards()
-    assert held == json.loads(CARD_FIXTURE.read_text())
+    fixture = json.loads(CARD_FIXTURE.read_text())
+    assert held == {**fixture, "card_key": held["card_key"]}
     assert seat.cards({held["card_key"]}) == []
 
     answers["m1"] = 400  # the gateway now answers, and refuses this one for good
@@ -209,6 +211,52 @@ def test_held_over_five_minutes_is_one_alarm_and_a_dead_letter_is_another(seat) 
     (dead,) = seat.cards({held["card_key"]})
     assert dead["card_key"] != held["card_key"] and dead["kind"] == held["kind"]
     assert "will not be tried again: forward returned HTTP 400" in dead["request_text"]
+
+
+def test_one_outage_is_one_alarm_an_hour_however_many_emails_it_holds(seat) -> None:
+    client = _Client(*[_mail(f"m{n}", NOW) for n in range(50)])
+    poller = seat.poller(client, _no_answer)
+    sent: list[dict] = []
+    for _ in range(int(3.5 * 60 / 5)):  # three and a half hours
+        poller.poll_once()
+        sent += seat.cards({c["card_key"] for c in sent})
+        seat.now += timedelta(minutes=5)
+    assert len(sent) == 4  # at 20 minutes (no answer since the boot), then hourly
+    text = sent[0]["request_text"]
+    assert sent[0]["who"] == "50 emails" and "and 30 more" in text
+    assert msgraph_held.file_id("m0") in text
+    # The next outage is its own alarm.
+    poller._forward_fn = seat.forward
+    assert poller.poll_once() == 50 and seat.cards({c["card_key"] for c in sent}) == []
+    client.messages[:] = [_mail("later", seat.now)]
+    poller._forward_fn = _no_answer
+    poller.poll_once()
+    seat.now += timedelta(minutes=6)
+    assert len(seat.cards({c["card_key"] for c in sent})) == 1
+
+
+def test_the_five_minutes_start_at_the_gateways_first_answer_after_a_boot(seat) -> None:
+    client = _Client(_mail("m1", NOW))
+
+    def forward(*, body, **_kw):
+        return 503 if json.loads(body)["event_id"] == "m1" else 202
+
+    poller = seat.poller(client, _no_answer)
+    poller.poll_once()
+    seat.now += timedelta(minutes=12)  # still booting: twelve minutes is a slow start
+    assert seat.cards() == []
+    poller._forward_fn = forward
+    poller.poll_once()
+    seat.now += timedelta(minutes=4)
+    assert seat.cards() == []
+    seat.now += timedelta(minutes=2)
+    assert len(seat.cards()) == 1
+    # After another boot, one that never comes up is still said, by the ceiling.
+    never = seat.poller(client, _no_answer)
+    never.poll_once()
+    assert seat.cards() == []
+    seat.now += timedelta(minutes=3)
+    assert len(seat.cards()) == 1
 
 
 def test_the_alarm_is_posted_to_the_console_and_never_handed_over(seat, monkeypatch) -> None:
@@ -227,22 +275,20 @@ def test_the_alarm_is_posted_to_the_console_and_never_handed_over(seat, monkeypa
         url="https://console.example/card",
         audit_db_path=str(seat.ledger),
         post_fn=lambda _u, _h, body, _t: posted.append(json.loads(body)) or 200,
-        now_fn=lambda: (seat.now + timedelta(minutes=6)).timestamp(),
+        now_fn=lambda: (seat.now + timedelta(minutes=21)).timestamp(),
     )
     assert landed == 1 and handed == []
     assert [c["kind"] for c in posted] == ["no_reply"]
 
 
-@pytest.mark.parametrize("how", ["reply", "broker", "job", "listed"])
-def test_a_held_email_somebody_answered_since_is_never_run(seat, how) -> None:
+@pytest.mark.parametrize("how", ["reply", "msgraph_reply_bound", "msgraph_reply", "job", "listed"])
+def test_a_held_email_somebody_answered_since_is_never_run_and_alarms_nobody(seat, how) -> None:
     poller = seat.poller(_Client(_mail("m1", NOW)), _no_answer)
     poller.poll_once()
     if how == "reply":
         seat.audit("REPLY_SENT", in_reply_to="m1")
-    elif how == "broker":
-        seat.audit(
-            "CONFIRM_SEND_DISPATCHED", verb="msgraph_reply_bound", outcome="sent", in_reply_to="m1"
-        )
+    elif how.startswith("msgraph"):  # the broker's own row, of either kind of reply
+        seat.audit("CONFIRM_SEND_DISPATCHED", verb=how, outcome="sent", in_reply_to="m1")
     elif how == "job":
         conn = sqlite3.connect(seat.ledger)
         conn.execute(
@@ -262,16 +308,45 @@ def test_a_held_email_somebody_answered_since_is_never_run(seat, how) -> None:
     poller._forward_fn = seat.forward
     assert poller.poll_once() == 0
     assert seat.forward.posts == [] and seat.seen() == ["m1"]
-    assert len(seat.cards()) == 1
+    seat.now += timedelta(hours=1)
+    assert seat.cards() == [] and not (seat.tmp_path / "dead-letter").exists()
 
 
-def test_a_held_email_waits_while_its_answers_cannot_be_read(seat) -> None:
+@pytest.mark.parametrize("ledger", ["corrupt", "missing"])
+def test_a_ledger_that_cannot_be_read_stops_neither_the_mail_nor_the_alarm(
+    seat, monkeypatch, ledger
+) -> None:
+    monkeypatch.setenv("SMD_MSGRAPH_STATE_PATH", str(seat.state_path))
     poller = seat.poller(_Client(_mail("m1", NOW)), _no_answer)
     poller.poll_once()
-    seat.ledger.write_bytes(b"not a database, and longer than its header" * 40)
+    if ledger == "corrupt":
+        seat.ledger.write_bytes(b"not a database, and longer than its header" * 40)
+    else:
+        seat.ledger.unlink()
+    seat.now += timedelta(minutes=21)
+    posted: list[dict] = []
+    rc.send_due_cards(
+        slug="acme",
+        key="k",
+        url="https://console.example/card",
+        audit_db_path=str(seat.ledger),
+        post_fn=lambda _u, _h, body, _t: posted.append(json.loads(body)) or 200,
+        now_fn=lambda: seat.now.timestamp(),
+    )
+    assert len(posted) == 1
     poller._forward_fn = seat.forward
-    assert poller.poll_once() == 0
-    assert seat.forward.posts == [] and seat.seen() == []
+    assert poller.poll_once() == 1
+
+
+def test_a_mark_made_from_a_root_shell_belongs_to_the_folders_owner(seat, monkeypatch) -> None:
+    owner = seat.tmp_path.stat()
+    given: list[tuple[str, int, int]] = []
+    monkeypatch.setattr(msgraph_replay.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(msgraph_replay.os, "chown", lambda p, u, g: given.append((p, u, g)))
+    assert msgraph_replay.mark_handled("m1", state_path=str(seat.state_path)) == 0
+    folder = seat.tmp_path / "dead-letter"
+    mark = folder / f"{msgraph_held.file_id('m1')}.json.handled"
+    assert given == [(str(p), owner.st_uid, owner.st_gid) for p in (folder, mark)]
 
 
 @pytest.mark.parametrize("named_by", ["graph id", "alert id"])
@@ -295,22 +370,27 @@ def test_a_held_email_that_leaves_the_mailbox_is_said_not_forgotten(seat) -> Non
     assert msgraph_held.LEFT_MAILBOX in card["request_text"]
     seat.now += timedelta(days=3)
     poller.poll_once()
-    assert json.loads(seat.state_path.read_text())["held"] == {}
+    assert json.loads(seat.state_path.read_text())["held"]["entries"] == {}
 
 
-def _due(*, listed: float, arrived: float | None = None, lost: bool = False) -> bool:
-    """Whether a request listed and arrived this many minutes ago is due its check."""
-    at = {"mailbox_at": None, "turn_lost_at": NOW.timestamp() if lost else None}
-    if arrived is not None:
-        at["mailbox_at"] = (NOW - timedelta(minutes=arrived)).timestamp()
-    return no_reply_handover.due(at, NOW - timedelta(minutes=listed), NOW)
+def test_the_no_reply_check_owns_a_listed_email_after_half_an_hour_or_at_once_when_lost() -> None:
+    def due(minutes: float, lost: float | None = None) -> bool:
+        listed = (NOW - timedelta(minutes=minutes)).timestamp()
+        return no_reply_handover.due({"received_at": listed, "turn_lost_at": lost}, NOW)
+
+    assert not due(29) and due(30) and due(1, lost=NOW.timestamp())
 
 
-def test_the_half_hour_runs_from_the_mailbox_for_an_email_held_up_on_the_way_in() -> None:
-    assert not _due(listed=29, arrived=29.8) and _due(listed=30, arrived=30.8)
-    assert not _due(listed=29) and _due(listed=30)  # no arrival recorded
-    # 24 minutes late: due 15 minutes after its listing, not 30.
-    assert not _due(listed=14, arrived=38) and _due(listed=15, arrived=39)
-    # 8 minutes late: 30 minutes after it arrived, which is past the minimum.
-    assert not _due(listed=21, arrived=29) and _due(listed=22, arrived=30)
-    assert _due(listed=1, lost=True)
+@pytest.mark.parametrize("owned", ["half an hour", "lost turn", "not yet"])
+def test_a_listed_email_has_one_owner_even_with_no_failure_on_record(seat, owned) -> None:
+    """The router listed it, then the process that failed to admit it, and the
+    poller's record of that, both went. Once the NO REPLY check owns it the
+    poller must not forward it too."""
+    minutes = 31 if owned == "half an hour" else 5
+    listed = (NOW - timedelta(minutes=minutes)).timestamp()
+    assert ri.record_inbound(vendor_message_id="m1", received_at=listed)
+    if owned == "lost turn":
+        assert ri.mark_turns_lost(["m1"]) == 1
+    poller = seat.poller(_Client(_mail("m1", NOW)))
+    assert poller.poll_once() == (1 if owned == "not yet" else 0)
+    assert seat.seen() == ["m1"] and seat.cards() == []

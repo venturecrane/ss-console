@@ -297,7 +297,7 @@ class DeltaState:
                 "seen_ids": self._seen,
                 "failures": self._failures,
                 "poison_counts": self._poison,
-                "held": self.held.entries,
+                "held": self.held.as_stored(),
                 "watermark": self.watermark,
                 "delta_select": self.delta_select,
             },
@@ -475,6 +475,7 @@ class MsGraphPoller:
             return False
         self._client = client
         self._state = DeltaState(self._state_path)
+        self._state.held.answered = None  # a boot: the gateway has not answered yet
         if self._state.baseline_reason in ("corrupt", "unreadable"):
             # A seat that HAD a cursor and lost it: page, because unseen mail
             # received before this restart is skipped rather than replayed.
@@ -683,16 +684,17 @@ class MsGraphPoller:
             if isinstance(received_at, str):
                 cycle_received.append(received_at)
             return False
-        if msgraph_held.is_handled(self._state_path, message_id):
+        now = time.time()
+        failing = state.is_failing(message_id)
+        if failing and msgraph_held.left_by_older_image(raw, message_id, state.held, now):
+            raise msgraph_held.SetAside(msgraph_held.OLDER_IMAGE)
+        if msgraph_held.is_handled(self._state_path, message_id) or msgraph_held.dealt_with(
+            raw, message_id, failing=failing, now=now, ledger=self._audit_db_path_fn()
+        ):
+            # Nobody is waiting on it: seen, and nothing to say.
             state.mark_seen(message_id)
             state.clear_failure(message_id)
             return False
-        if state.is_failing(message_id):
-            reason = msgraph_held.stop_reason(
-                raw, message_id, state.held, time.time(), self._audit_db_path_fn()
-            )
-            if reason:
-                raise msgraph_held.SetAside(reason)
         self._forward(dto, message_id)
         state.mark_seen(message_id)
         state.clear_failure(message_id)
@@ -729,6 +731,8 @@ class MsGraphPoller:
         status = self._forward_fn(
             body=body, signature=signature, timestamp=timestamp, request_id=request_id
         )
+        if self._state is not None:
+            self._state.held.gateway_answered(time.time())
         if not 200 <= status < 300:
             # A rejected forward is the same loss class as a raised one: the adapter
             # did NOT accept the message, so marking it seen + advancing the cursor

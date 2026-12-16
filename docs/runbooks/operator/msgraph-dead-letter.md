@@ -8,10 +8,10 @@ again every cycle; a held cursor still delivers new mail. Trying again is safe:
 the gateway answers `duplicate` for an email it already admitted, whoever sent
 it, and the poller counts that as taken.
 
-| What you get                                                                                         | What it means                                                                                                                                                       | What happens next                                                                                                                           |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| An email `NO REPLY after Nm` whose text says **The Operator has not confirmed taking this email in** | Held for 5 minutes or more (`ALERT_AFTER_S`). The gateway is down, frozen or refusing it. Mail it has already admitted never causes this, so a long queue does not. | It keeps trying, and delivers it when it can. Check the gateway. If you answer the person by hand first, mark the email as handled (below). |
-| The same email saying **set aside and will not be tried again**                                      | Set aside for good. The reason is in the text. The payload is at `/opt/data/msgraph/dead-letter/<id>.json` and the cursor has moved on.                             | Nothing, until a person acts. Read the reason, then see "Before you replay".                                                                |
+| What you get                                                                                         | What it means                                                                                                                                                                                                                                                                                                                                             | What happens next                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| An email `NO REPLY after Nm` whose text says **The Operator has not confirmed taking this email in** | One email per outage with the count and the ids, repeated at most once an hour while it lasts. Sent 5 minutes after the first email was held, counted from the gateway's first answer after a boot and never later than 20 minutes. The gateway is down, frozen or refusing it. Mail it has already admitted never causes this, so a long queue does not. | It keeps trying, and delivers it when it can. Check the gateway. If you answer the person by hand first, mark the email as handled (below). |
+| The same email saying **set aside and will not be tried again**                                      | Set aside for good. The reason is in the text. The payload is at `/opt/data/msgraph/dead-letter/<id>.json` and the cursor has moved on.                                                                                                                                                                                                                   | Nothing, until a person acts. Read the reason, then see "Before you replay".                                                                |
 
 Reasons an email is set aside:
 
@@ -19,12 +19,16 @@ Reasons an email is set aside:
   in which another email got through. No answer at all (a timeout, a refused
   connection) never counts towards this, so an outage or a freeze sets nothing
   aside.
-- `already answered`, `already has a job`, or `listed, and past the time the
-no-reply check takes it`: somebody or something has dealt with it since.
 - `held by an earlier version`: an image older than 2026-12-16 was holding it and
   it is over 30 minutes old, so nobody can say what was done about it by hand.
+  Only at that version's first start; a later outage of any length sets nothing
+  aside.
 - `left the mailbox before the Operator took it in`: it was moved or deleted while
   held. There is no payload; find it in the mailbox.
+
+A held email that has been answered since, has a job, or that the NO REPLY check
+already owns is counted as seen and never run, with no alert: nobody is waiting
+on it. If the audit ledger cannot be read, the email is simply tried again.
 
 Both go out as request cards (`shared/msgraph_held.py`), which are emailed. The
 Sentry messages (`dead-letter written`, `inbound forwarding failing; cursor
