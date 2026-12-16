@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import revise_support
-from workrunner_adapters import seat_job, seat_notes
+from workrunner_adapters import seat_job, seat_notes, seat_scripts
 from workrunner_adapters.tests.test_seat_job import JOB, REF, FakeSeat, _run
 
 
@@ -165,7 +165,7 @@ def test_a_new_version_is_read_back_until_it_lands(monkeypatch: pytest.MonkeyPat
     sent: list[str] = []
 
     def connector(script: str, *args: str) -> dict[str, Any]:
-        if script == seat_calls.VERSION_SCRIPT:
+        if script == seat_scripts.VERSION_SCRIPT:
             sent.append(args[1])
             return {"ok": True}
         return {"ok": True, "version": "v1", "folder_id": "fo-1", "name": doc.name, "deleted": False}
