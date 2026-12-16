@@ -420,17 +420,12 @@ def test_a_case_runs_from_setup_through_row_tools_to_a_filed_document_and_reply(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """FALSIFIER: let a guessed case be the row's matter, and the document is filed on a case nobody confirmed."""
-    from workrunner_adapters import lead_seat, row_tools
+    from workrunner_adapters import row_tools
 
     row = {"kind": "job_request", "reason": "job_request", "matter_id": "", "envelope": {},
            "inferred_matter_id": "m-1", "inferred_matter_number": "N-1"}  # fmt: skip
     c = _set_up(tmp_path, monkeypatch, row=row, matters={"N-1": "m-1"})
     seat = c.seat()
-    monkeypatch.setattr(  # the seat's matter call as #4722 takes it (lead_seat.set_matter, merged from b-finish)
-        lead_seat, "set_matter",
-        lambda s, rid, number, mid: s("handover_matter", {"owed_id": rid, "number": number, "id": mid}),
-        raising=False,
-    )  # fmt: skip
     assert row_tools.run("thread", seat, c.row_home, c.id, []) == "0"
     out = capsys.readouterr().out
     assert "HINT" in out and "N-1" in out and "sent messages could not be read" not in out
@@ -466,17 +461,6 @@ def test_a_case_ends_quietly_naming_the_reply_that_answered_it(
     assert row_tools.run("thread", c.seat(), c.row_home, c.id, []) == "0"
     assert f"MESSAGE m-hand 2031-03-04T16:30:00Z {BOX} ours" in capsys.readouterr().out.splitlines()
     assert rehearse_lead.act(c, f"OUTCOME: ALREADY ANSWERED {c.id}").startswith("resume:Your ALREADY ANSWERED")
-    asked: list[str] = []
-
-    def quiet(seat: Any, rid: str, mid: str = "") -> str:  # the quiet ending as #4722 takes it
-        asked.append(mid)
-        got = seat("handover_deliver", {"record": {"owed_id": rid, "form": "already_answered", "answered_by": mid}})
-        return "ok" if got.get("ok") else str(got.get("error"))
-
-    monkeypatch.setattr(
-        rehearse_lead, "py",
-        lambda _c, module, *a: f"QUIET {c.id} {quiet(c.seat(), *a[1:])}" if module.endswith("lead_seat") else "",
-    )  # fmt: skip
     assert rehearse_lead.act(c, f"OUTCOME: ALREADY ANSWERED {c.id} m-hand") == "done:closed:already_answered"
-    assert asked == ["m-hand"] and c.seat().state()["closed"]["form"] == "already_answered"
+    assert c.seat().state()["closed"] == {"why": "handover_already_answered", "form": "already_answered"}
     assert not (c.folder / "filed").exists() and not (c.folder / "sent").exists()
