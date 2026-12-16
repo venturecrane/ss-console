@@ -218,6 +218,17 @@ def refresh_delivered(seat: SeatCall, home: Path, matter_id: str) -> list[str]:
     return changed
 
 
+def refresh(seat: SeatCall, home: Path, row: dict[str, Any]) -> list[str]:
+    """The row read again as the seat gives it now: its delivered files (:func:`refresh_delivered`), its later
+    asks, and its conversation, so a row whose conversation the seat could not name at the claim joins that
+    conversation's lead once it can. The changed file ids."""
+    changed = refresh_delivered(seat, home, str(row.get("matter_id") or ""))
+    write_also(row, home / "inputs" / "request")
+    if row.get("conversation_id") and (home / CONVERSATION).is_file():
+        write_whole(home / CONVERSATION, conversation_key(row) + "\n")
+    return changed
+
+
 def _message(m: dict[str, Any]) -> str:
     head = f"From: {m.get('sender')}\nReceived: {m.get('received_at')}\nSubject: {m.get('subject')}"
     return f"{head}\n\n{str(m.get('text') or '').strip()}"
@@ -465,8 +476,8 @@ def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) ->
 
     Built from what was really read, by either route: the pages ``row_tools read`` saved (``pages/<file id>/``),
     and the pages prepare read (prepared/index.json ``read``, through the lay-out's manifest at
-    :func:`matter_records` when prepare made one, chron_delivery.matter_rows unchanged). A file is covered when
-    pages of it were read (prepare's: when none of its text pages is left unread); the matter listing
+    :func:`matter_records` when prepare made one, chron_delivery.matter_rows unchanged). A file is covered only when
+    every page of it was read, by either route or both together; the matter listing
     (``row_tools list``, case-files/listing.json) names the rest as uncovered. The seat drops what an earlier delivery
     on the matter already covered, so the same pages are never paid twice."""
     if not filed or str((row.get("envelope") or {}).get("lane") or "") != "medchron":
@@ -480,11 +491,12 @@ def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) ->
     done = set(rows["covered"])
     for fid, pages in _tool_reads(home).items():
         debit.setdefault(fid, set()).update(pages)
-        done.add(fid)
+        if _every_page(_page_count(home, fid), debit[fid]):
+            done.add(fid)
     unread = [f for f in rows["covered_unread"] if f not in debit]
     listed = _listed_ids(home) | set(rows["uncovered"]) | done
     if not done:
-        return "chronology_nothing_read"
+        return "chronology_no_file_read_whole"  # a chronology covers what was read cover to cover, nothing less
     record: dict[str, Any] = {
         "covered": {"covered": sorted(done), "uncovered": sorted(listed - done), "pulled": len(listed)},
         "read": [{"file_id": f, "pages": sorted(p)} for f, p in sorted(debit.items()) if p],
@@ -495,7 +507,7 @@ def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) ->
 
 
 def _prepared_reads(home: Path) -> tuple[dict[str, set[int]], set[str]]:
-    """(pages prepare read by file id, the files it read every text page of), from prepared/index.json."""
+    """(pages prepare read by file id, the files it read every page of), from prepared/index.json."""
     path = home / PREPARED / "index.json"
     if not path.is_file():
         return {}, set()
@@ -503,10 +515,9 @@ def _prepared_reads(home: Path) -> tuple[dict[str, set[int]], set[str]]:
     from workrunner_adapters import chron_records
 
     manifest = matter_records(home) / chron_records.MANIFEST
-    ids = {}  # an index entry with no id is named by the lay-out's manifest, which knows every file's id
-    if manifest.is_file():
-        ids = {str(m.get("file")): str(m.get("file_id") or "")
-               for m in json.loads(manifest.read_text(encoding="utf-8")).get("files") or []}  # fmt: skip
+    laid = json.loads(manifest.read_text(encoding="utf-8")).get("files") or [] if manifest.is_file() else []
+    ids = {str(m.get("file")): str(m.get("file_id") or "") for m in laid}  # an index entry's id, by the lay-out
+    counts = {str(m.get("file")): m.get("page_count") for m in laid}
     read: dict[str, set[int]] = {}
     covered: set[str] = set()
     for f in index.get("files") or []:
@@ -514,7 +525,7 @@ def _prepared_reads(home: Path) -> tuple[dict[str, set[int]], set[str]]:
         pages = {int(p) for p in f.get("read") or []}
         if fid and pages:
             read[fid] = pages
-            if not f.get("no_text"):
+            if _every_page(f.get("pages") or counts.get(str(f.get("name"))), pages):
                 covered.add(fid)
     return read, covered
 
@@ -529,6 +540,20 @@ def _prepared_rows(home: Path, covered: set[str], read: dict[str, set[int]]) -> 
         return matter_rows(records, [], covered, read)
     rows = [{"file_id": f, "pages": sorted(read[f])} for f in sorted(covered)]
     return {"covered": sorted(covered), "read": rows, "covered_unread": [], "uncovered": sorted(set(read) - covered)}
+
+
+def _every_page(count: Any, read: set[int]) -> bool:
+    """Whether every page of a file of ``count`` pages was read: a file whose pages are not known is not."""
+    return isinstance(count, int) and count > 0 and set(range(1, count + 1)) <= read
+
+
+def _page_count(home: Path, fid: str) -> int | None:
+    """The pages of the file ``row_tools fetch`` laid out (``case-files/files/<file id> <name>``), else None."""
+    from workrunner_adapters.records_rehearsal import page_count
+    from workrunner_adapters.row_tools import CASE_FILES
+
+    found = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))
+    return page_count(found[0]) if found else None
 
 
 def _tool_reads(home: Path) -> dict[str, set[int]]:
@@ -577,9 +602,7 @@ def refresh_main(argv: list[str]) -> int:
     if not got.get("ok"):
         print(f"REFRESHED {args.owed_id} row_{got.get('error') or 'unread'}")
         return 1
-    changed = refresh_delivered(seat, home, str(got["row"].get("matter_id") or ""))
-    write_also(got["row"], home / "inputs" / "request")
-    print(f"REFRESHED {args.owed_id} {len(changed)}")
+    print(f"REFRESHED {args.owed_id} {len(refresh(seat, home, got['row']))}")
     return 0
 
 
