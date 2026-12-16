@@ -174,12 +174,14 @@ send_back() {  # send_back <row> <task> <what>: the worker started again on the 
   start_worker "$1" "$2"
 }
 held_by_person() {  # held_by_person <row>: an ops-handoff task names it, or a seat folder a person made: the agent's.
-  # One home, the paid gate's own (workrunner_adapters/still_ours.py held_by_person); only its "not held" (3, a code
-  # Python never exits with by itself) is read as not held, so a check that crashed or could not run is a hold.
+  # One home, the paid gate's own (workrunner_adapters/still_ours.py held_by_person). Only its "not held" (exit 3, a
+  # code Python never exits with by itself) is read as not held: held (0), cannot check (2), a crash or a missing
+  # module (1) and anything else are all a hold.
   local rc=0
   (cd "$REPO/operator" && OPS_WORKSPACE_SLUG="$SLUG" PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" \
     "$PY" -m workrunner_adapters.still_ours held "$1" --home "$HOME") 2>> "$HOME/logs/monitor.log" < /dev/null || rc=$?
-  [ "$rc" -ne 3 ]
+  if [ "$rc" -eq 3 ]; then return 1; fi
+  return 0
 }
 reprepare() {  # reprepare <row> <task>: the matter is not prepared: prepare it again (twice at most), then go on
   rm -f "$ST/staged-$1" "$ST/stagecode-$1"

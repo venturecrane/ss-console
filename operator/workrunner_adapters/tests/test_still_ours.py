@@ -75,8 +75,28 @@ def test_the_monitors_hold_test_is_the_python_one_and_only_its_not_held_reads_as
     assert log.read_text().splitlines() == [f"-m workrunner_adapters.still_ours held {ROW} --home {tmp_path}"] * 4
 
 
+def test_a_hand_task_that_cannot_be_read_is_a_hold(tmp_path: Path) -> None:
+    """FALSIFIER: skip a task that cannot be read and a person's row reads as free to the gate and the monitor."""
+    (tmp_path / "inbox").mkdir()
+    (tmp_path / "inbox" / "task-20261215T220000-x.md").mkdir()  # a task path that cannot be read as text
+    assert still_ours.held_by_person(tmp_path, ROW, SLUG) is True
+    assert _shell(tmp_path, ROW) is True
+
+
+def test_a_hold_that_cannot_be_checked_exits_2_and_the_monitor_reads_it_as_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: let the error escape and the check exits 1 by crashing; read 2 as not held and the row is freed."""
+
+    def unreadable(*_a: object, **_k: object) -> bool:
+        raise PermissionError("invented: the inbox cannot be listed")
+
+    monkeypatch.setattr(still_ours, "held_by_person", unreadable)
+    assert still_ours.main(["held", ROW, "--home", str(tmp_path)]) == still_ours.CANNOT_CHECK == 2
+
+
 def test_the_hold_cli_says_not_held_with_its_own_code_and_held_with_zero(tmp_path: Path) -> None:
-    assert still_ours.NOT_HELD not in (0, 1, 2)
+    assert still_ours.NOT_HELD not in (0, 1, still_ours.CANNOT_CHECK)
     assert still_ours.main(["held", ROW, "--home", str(tmp_path)]) == still_ours.NOT_HELD
     (tmp_path / "work" / SLUG / "seat" / ROW).mkdir(parents=True)
     with pytest.MonkeyPatch.context() as mp:

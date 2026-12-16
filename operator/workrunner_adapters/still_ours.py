@@ -65,7 +65,8 @@ def slug() -> str:
 
 def held_by_person(ops_home: Path, row_id: str, workspace: str | None = None) -> bool:
     """An ops-handoff task names the row (``~/inbox/task-*.md`` other than the monitor's own ``task-monitor-*``),
-    or a seat folder a person made exists (``~/work/<slug>/seat/<row>/``): bin/ops-monitor ``held_by_person``."""
+    or a seat folder a person made exists (``~/work/<slug>/seat/<row>/``): bin/ops-monitor ``held_by_person``. A
+    hand task that cannot be read may name the row, so it is a hold."""
     if not row_id:
         return False
     for task in sorted((ops_home / "inbox").glob("task-*.md")):
@@ -75,7 +76,7 @@ def held_by_person(ops_home: Path, row_id: str, workspace: str | None = None) ->
             if row_id in task.read_text(encoding="utf-8", errors="replace"):
                 return True
         except OSError:
-            continue
+            return True
     return (ops_home / "work" / (slug() if workspace is None else workspace) / "seat" / row_id).is_dir()
 
 
@@ -123,12 +124,15 @@ def ops_home(row_home: Path) -> Path:
 
 #: still_ours held's exit for "not held": the one code bin/ops-monitor reads as not held.
 NOT_HELD = 3
+#: still_ours held's exit when the hold cannot be read (the inbox or the seat folders unreadable): a hold.
+CANNOT_CHECK = 2
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``held <row> --home <ops home>``: exit 0 when a person holds the row and NOT_HELD (3) when not. 3 is a code
-    Python never exits with by itself (a crash or a missing module is 1, a usage error 2), so bin/ops-monitor
-    ``held_by_person`` reads 3 alone as not held and anything else, a broken check included, as held."""
+    """``held <row> --home <ops home>``: exit 0 when a person holds the row, NOT_HELD (3) when not, and
+    CANNOT_CHECK (2) when the hold cannot be read. 3 is a code Python never exits with by itself (a crash or a
+    missing module is 1), so bin/ops-monitor ``held_by_person`` reads 3 alone as not held and anything else, a
+    broken check included, as held."""
     import argparse
 
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.still_ours")
@@ -137,7 +141,11 @@ def main(argv: list[str] | None = None) -> int:
     held.add_argument("row")
     held.add_argument("--home", default=str(Path.home()))
     args = ap.parse_args(argv)
-    return 0 if held_by_person(Path(args.home), args.row) else NOT_HELD
+    try:
+        held_now = held_by_person(Path(args.home), args.row)
+    except OSError:
+        return CANNOT_CHECK
+    return 0 if held_now else NOT_HELD
 
 
 if __name__ == "__main__":
