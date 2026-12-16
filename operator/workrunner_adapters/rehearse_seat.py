@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mimetypes
 import os
 import re
 import shutil
@@ -296,17 +297,42 @@ class ReplaySeat:
                 "received_at": self.arrived(m), "subject": str(m.get("subject") or ""),
                 "text": str(m.get("text") or ""), "ours": not self._firm(m)}  # fmt: skip
 
-    def _files(self, m: dict[str, Any]) -> list[dict[str, str]]:
-        return [{"attachment_id": str(i), "name": Path(str(a.get("name") or a["path"])).name}
-                for i, a in enumerate(m.get("attachments") or [])]  # fmt: skip
+    def _files(self, m: dict[str, Any]) -> list[dict[str, Any]]:
+        """The message's files as the seat lists them (workspace_broker/firm_answer.py ``file_entry``)."""
+        out = []
+        for i, a in enumerate(m.get("attachments") or []):
+            if a.get("type"):  # a forwarded email or a cloud link: not a file (``_skipped``)
+                continue
+            path = Path(a["path"])
+            name = Path(str(a.get("name") or path)).name
+            kind = str(a.get("content_type") or mimetypes.guess_type(name)[0] or "application/octet-stream")
+            out.append({"attachment_id": str(i), "name": name, "content_type": kind,
+                        "size": path.stat().st_size if path.is_file() else 0, "inline": a.get("inline") is True})  # fmt: skip
+        return out
+
+    @staticmethod
+    def _skipped(m: dict[str, Any]) -> list[dict[str, str]]:
+        """What is attached that is not a file, by name and kind (``skipped_entry``)."""
+        return [{"name": str(a.get("name") or ""), "type": str(a["type"])}
+                for a in m.get("attachments") or [] if a.get("type")]  # fmt: skip
+
+    def _before(self, m: dict[str, Any]) -> dict[str, Any]:
+        """A message's files and what is not one, as the seat's handover_mail gives them."""
+        return {**self._out(m), "attachments": self._files(m), "attachments_skipped": self._skipped(m)}
+
+    def _after(self, m: dict[str, Any]) -> dict[str, Any]:
+        """The same as its answer_thread gives them: ``attachments_skipped`` only when there are any."""
+        files = {"attachments": self._files(m)}
+        return {**files, "attachments_skipped": s} if (s := self._skipped(m)) else files
 
     def rh_handover_mail(self, owed_id: str) -> dict[str, Any]:
         if (bad := self._ours(owed_id)) or (bad := self._closed()):
             return bad
+        # Each message with its files, the request email's included, as the seat's handover_mail lists them.
         return {
             "ok": True,
-            "request": self._out(self.mail["request"]),
-            "thread": [self._out(m) for m in self.visible()],
+            "request": self._before(self.mail["request"]),
+            "thread": [self._before(m) for m in self.visible()],
         }
 
     def _firm(self, m: dict[str, Any]) -> bool:
@@ -319,11 +345,11 @@ class ReplaySeat:
         later = [m for m in self.visible()
                  if m.get("id") != self.mail["request"]["id"] and (when(self.arrived(m)) or _NEVER) > after]  # fmt: skip
         msgs = [
-            {**self._out(m), "attachments": self._files(m), "queued": False} for m in later if self._firm(m)
+            {**self._out(m), **self._after(m), "queued": False} for m in later if self._firm(m)
         ]  # sent: ours, apart
         got = {"ok": True, "requester": str(self.mail["request"]["sender"]).lower(), "messages": msgs}
         sent = [] if self.case.get("sent_unreadable") else [{k: v for k, v in self._out(m).items() if k not in ("subject", "ours")}
-                | {"recipients": list(m.get("recipients") or []), "attachments": self._files(m)}
+                | {"recipients": list(m.get("recipients") or []), **self._after(m)}
                 for m in later if not self._firm(m)]  # fmt: skip
         return got if self.case.get("sent_unreadable") else {**got, "sent": sent}
 
@@ -334,7 +360,7 @@ class ReplaySeat:
     def rh_answer_file(self, graph_message_id: str, attachment_id: str, dest: str) -> dict[str, Any]:
         for m in [self.mail["request"], *self.visible()]:
             files = m.get("attachments") or []
-            if str(m.get("id")) == graph_message_id and attachment_id.isdigit() and int(attachment_id) < len(files):
+            if str(m.get("id")) == graph_message_id and attachment_id in {f["attachment_id"] for f in self._files(m)}:
                 data = Path(files[int(attachment_id)]["path"]).read_bytes()
                 Path(dest).write_bytes(data)
                 return {"ok": True, "name": Path(dest).name, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}  # fmt: skip
