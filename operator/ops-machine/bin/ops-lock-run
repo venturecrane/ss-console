@@ -20,6 +20,10 @@ having run nothing; 2 on a usage error.
 `ops-lock-run --held <lock file> <bound seconds>` prints one line of ids and numbers for a busy lock: who
 holds it, since when and for how long, and "past the <n>-minute bound" when it has been held longer than
 the bound (the caller's sign that the holder is stuck, not slow).
+
+`ops-lock-run --stuck <lock file> <bound seconds>` asks whether the lock is stuck: it prints that line and exits
+0 when the lock is held now and has been for longer than the bound, else prints nothing and exits 1. It reads the
+lock itself, not only the file's words: a holder that was killed leaves its words behind and holds nothing.
 """
 
 from __future__ import annotations
@@ -31,6 +35,31 @@ import sys
 import time
 
 BUSY = 75
+
+
+def age_of(lock: str) -> int | None:
+    """How long ago the holder named in the lock file took it, in seconds; None when the file names none."""
+    try:
+        with open(lock, encoding="ascii", errors="replace") as f:
+            parts = f.read().split()
+    except OSError:
+        return None
+    return max(0, int(time.time()) - int(parts[1])) if len(parts) == 2 and all(p.isdigit() for p in parts) else None
+
+
+def stuck(lock: str, bound: int) -> bool:
+    """Held by someone now, and for longer than the bound."""
+    try:
+        fd = os.open(lock, os.O_RDONLY | os.O_CLOEXEC)
+    except OSError:
+        return False  # no lock file: nothing ever ran under it
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return (age_of(lock) or 0) > bound
+    finally:
+        os.close(fd)
 
 
 def held(lock: str, bound: int) -> str:
@@ -55,9 +84,15 @@ def main(argv: list[str]) -> int:
     if len(argv) == 4 and argv[1] == "--held" and argv[3].isdigit():
         print(held(argv[2], int(argv[3])))
         return 0
+    if len(argv) == 4 and argv[1] == "--stuck" and argv[3].isdigit():
+        if not stuck(argv[2], int(argv[3])):
+            return 1
+        print(held(argv[2], int(argv[3])))
+        return 0
     if len(argv) < 3 or argv[1].startswith("--"):
         print(
-            "usage: ops-lock-run <lock file> <command> [args...] | --held <lock file> <bound seconds>", file=sys.stderr
+            "usage: ops-lock-run <lock file> <command> [args...] | --held|--stuck <lock file> <bound seconds>",
+            file=sys.stderr,
         )
         return 2
     lock, command = argv[1], argv[2:]

@@ -139,6 +139,11 @@
 # (job, kind, attempt, started_at, state, reason, ended_at, reported) is
 # rewritten whole through a temporary file and a rename.
 #
+# A CUT CONNECTION cannot split a start: the tick asks over `fly ssh`, which can drop or be stopped at its
+# bound at any moment. `start` runs in a session of its own (start_apart), so once begun it claims, launches and
+# ends whether or not anyone is still listening. Cut between the two, the job would stand claimed with nothing
+# running, BUSY to every tick until its wall and grace had passed (over seven hours).
+#
 # Settings (environment): OPS_FINISHER_DISK_FLOOR_MB (default 4096),
 # OPS_WORKRUNNER_WALL_SECONDS (the run's wall clock; a claim expires GRACE,
 # 2190 s, after it). Test seams: OPS_FINISHER_NOW (epoch seconds),
@@ -608,9 +613,25 @@ cmd_list() {
   done
 }
 
+# start_apart <start's arguments>: this script's `start` in its own session, its answer kept in a file already
+# unlinked (a pipe would end it with the connection), printed when it is done; its exit status.
+start_apart() {
+  local said rc
+  said=$(mktemp "${TMPDIR:-/tmp}/ops-finisher-start.XXXXXX") || die "no temporary file for start"
+  exec 3>"$said" 4<"$said"
+  rm -f "$said"
+  python3 -c 'import os, sys; os.setsid(); os.execvp("bash", ["bash"] + sys.argv[1:])' \
+    "$0" start-here "$@" </dev/null >&3 2>&1 3>&- 4<&- &
+  wait $!
+  rc=$?
+  cat <&4
+  return "$rc"
+}
+
 sub="${1:-}"; shift || true
 case "$sub" in
-  start) cmd_start "$@" ;;
+  start) start_apart "$@" ;;
+  start-here) cmd_start "$@" ;;  # start_apart's own call, never asked for from outside
   end) cmd_end "$@" ;;
   report) cmd_report ;;
   ack) cmd_ack "$@" ;;

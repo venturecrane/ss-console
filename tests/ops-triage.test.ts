@@ -539,6 +539,38 @@ describe('ops-triage miss collector step', () => {
     expect(pings(home)).not.toContain('/fail')
   })
 
+  it('emails once for a finisher tick stuck on its lock, again for the next one, and not for a slow one', async () => {
+    // MUTATION: drop the --stuck step and only the tick's own log says client requests are not started.
+    const home = seeded([], 'stopped')
+    const lock = join(home, 'state', 'finisher-tick.lock')
+    const hoursAgo = (h: number) => Math.floor(Date.now() / 1000) - h * 3600
+    const SUBJECT = '[SMD Ops] Waiting client requests are not being started'
+    const told = () =>
+      (existsSync(join(home, 'sent-all')) ? readFileSync(join(home, 'sent-all'), 'utf8') : '')
+        .split('\n')
+        .filter((s) => s === SUBJECT).length
+
+    const slow = await holdLock(lock, hoursAgo(0) - 600)
+    runTriageSilently(QUIET, '', { home })
+    expect(told()).toBe(0)
+    slow.kill('SIGKILL')
+    await new Promise((resolve) => slow.once('exit', resolve))
+
+    const stuck = await holdLock(lock, hoursAgo(5))
+    runTriageSilently(QUIET, '', { home })
+    runTriageSilently(QUIET, '', { home })
+    expect(told()).toBe(1)
+    stuck.kill('SIGKILL')
+    await new Promise((resolve) => stuck.once('exit', resolve))
+    // A killed tick leaves its words in the lock file and holds nothing: not stuck.
+    runTriageSilently(QUIET, '', { home })
+    expect(told()).toBe(1)
+
+    await holdLock(lock, hoursAgo(2))
+    runTriageSilently(QUIET, '', { home })
+    expect(told()).toBe(2)
+  }, 60_000)
+
   it('drops a queued item whose ids are not plain tokens instead of running it', () => {
     const bad = JSON.stringify({ op: 'replay', seat: 'x', lane: 'drafting', job: "a'; touch x; '" })
     const home = runTriageSilently(QUIET, '', { home: seeded([bad], 'started') })

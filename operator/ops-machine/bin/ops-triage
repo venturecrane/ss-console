@@ -48,8 +48,8 @@ ping_hc() {
 # kept it, so every later hour exited "still running" with nobody told. A busy
 # lock is a failed run now: one line in this hour's log and a /fail ping that
 # says who holds it, and that it is stuck once held past 3 hours.
+here="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
 if [ "${OPS_TRIAGE_LOCKED:-}" != 1 ]; then
-  here="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
   OPS_TRIAGE_LOCKED=1 "$here/ops-lock-run" "$STATE/triage.lock" "$0" "$@"
   rc=$?
   [ "$rc" -eq 75 ] || exit "$rc"
@@ -64,7 +64,7 @@ miss_rc=0  # the miss collector's exit (below): a failed collector pages like a 
 trap 'rc=$?; [ "$miss_rc" -eq 0 ] || rc=1; if [ $rc -eq 0 ]; then ping_hc ""; else ping_hc "/fail"; fi' EXIT
 ping_hc "/start"
 
-git -C "$REPO" fetch -q origin && git -C "$REPO" checkout -q --detach origin/main
+"$here/ops-bounded" 300 git -C "$REPO" fetch -q origin && git -C "$REPO" checkout -q --detach origin/main
 
 # One email to team@ through Resend: send_email <subject> <body file>.
 send_email() {
@@ -110,6 +110,26 @@ elif [ "$size_fail" != "$(cat "$STATE/workspace-size-reported" 2>/dev/null)" ]; 
   fi
 fi
 
+# The work runner's tick (bin/ops-finisher-tick, every 2 minutes) stuck on its lock: no job waiting on a seat is
+# started while it is, and until 2026-12-16 only its own log said so. Mailed once per stuck tick (its pid and when it
+# began); a send that fails is tried again next hour. Nothing is stopped from here (TRIAGE.md).
+if tick_stuck=$("$here/ops-finisher-tick" --stuck); then
+  tick_key=$(printf '%s' "$tick_stuck" | sed 's/ ([0-9]* minutes).*//')
+  echo "finisher tick stuck: $tick_stuck"
+  if [ "$tick_key" != "$(cat "$STATE/finisher-tick-stuck-reported" 2>/dev/null)" ]; then
+    tick_mail="$STATE/finisher-tick-stuck-$now.txt"
+    { echo "The step on smd-ops that starts waiting client requests on the workspaces is stuck, so no new request is being started."
+      echo "A session stops the stuck process; the next run, within 2 minutes, then takes the waiting requests."
+      echo; echo "Lock: $tick_stuck"; echo "Log: ~/logs/finisher-tick.log on smd-ops"
+      echo "Runbook: docs/runbooks/operator/finisher.md, \"Troubleshooting: the tick cannot reach a workspace\"."; } > "$tick_mail"
+    if send_email "[SMD Ops] Waiting client requests are not being started" "$tick_mail"; then
+      printf '%s' "$tick_key" > "$STATE/finisher-tick-stuck-reported"
+    else
+      echo "stuck tick email not sent; tried again next hour"
+    fi
+  fi
+fi
+
 # Learning from misses, every hour, no agent (2026-12-02: of 75 discovery
 # requests 73 were finished by hand and causes called fixed came back).
 # operator/bin/miss-collect.py reads each seat that has a client workspace and
@@ -127,10 +147,13 @@ cat "$STATE/miss-collect.out"
 [ "$miss_rc" -eq 0 ] || echo "miss-collect exit=$miss_rc; stderr in $STATE/miss-collect.err"
 # shellcheck disable=SC1091
 [ -f "$HOME/.fly-tokens" ] && . "$HOME/.fly-tokens"
-miss_fly() {  # miss_fly <ws> <fly args...>: with the workspace's scoped token when this Machine holds one
+# miss_fly <seconds> <ws> <fly args...>: under bin/ops-bounded, with the workspace's scoped token when this
+# Machine holds one. An unbounded one would hold this run's lock, and every later hour's triage, for good.
+miss_fly() {
+  local limit="$1"; shift
   local ws="$1"; shift
   local tv; tv="OPS_FLY_TOKEN__$(printf '%s' "$ws" | tr 'a-z-' 'A-Z_')"
-  if [ -n "${!tv:-}" ]; then FLY_API_TOKEN="${!tv}" fly "$@" </dev/null; else fly "$@" </dev/null; fi
+  if [ -n "${!tv:-}" ]; then FLY_API_TOKEN="${!tv}" "$here/ops-bounded" "$limit" fly "$@" </dev/null; else "$here/ops-bounded" "$limit" fly "$@" </dev/null; fi
 }
 hand_misses() {
   local q="$STATE/miss-queue.jsonl" res="$STATE/miss-results.jsonl" reg="$REPO/operator/ops-machine/workspaces.json"
@@ -144,7 +167,7 @@ hand_misses() {
   jq -c --argjson seats "$(cut -f3 <<<"$list" | jq -R . | jq -s .)" 'select((.seat // "") as $s | $seats | index($s) | not)' "$q" >> "$keep" 2>/dev/null || { rm -f "$keep"; return 0; }
   while IFS=$'\t' read -r ws app seat; do
     [ -n "$ws" ] || continue
-    local up; up=$(miss_fly "$ws" machine list -a "$app" --json 2>/dev/null | jq -r 'any(.[]; .state == "started")' 2>/dev/null)
+    local up; up=$(miss_fly 120 "$ws" machine list -a "$app" --json 2>/dev/null | jq -r 'any(.[]; .state == "started")' 2>/dev/null)
     while IFS= read -r item; do
       if [ "$up" != true ]; then printf '%s\n' "$item" >> "$keep"; continue; fi
       local op lane job cmd out
@@ -162,7 +185,8 @@ hand_misses() {
           cmd="OPS_REPLAY_TIMEOUT=900 /opt/ops/bin/ops-case-replay $lane $job" ;;
         *) continue ;;
       esac
-      out=$(miss_fly "$ws" ssh console -a "$app" -u ops --pty=false -C "sh -c '$cmd'" 2>/dev/null | tr -d '\r' | grep -E '^(SAVED|REPLAY) ')
+      # 1080: past the replay's own OPS_REPLAY_TIMEOUT (900), so the workspace ends it and not this side.
+      out=$(miss_fly 1080 "$ws" ssh console -a "$app" -u ops --pty=false -C "sh -c '$cmd'" 2>/dev/null | tr -d '\r' | grep -E '^(SAVED|REPLAY) ')
       if [ -z "$out" ]; then printf '%s\n' "$item" >> "$keep"; continue; fi
       printf '%s\n' "$out" | sed "s/^/$ws /"
       # REPLAY <lane> <case> exit=<n> release=<r>: the result the collector folds in next hour.

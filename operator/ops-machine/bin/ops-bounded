@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""ops-bounded <seconds> <command> [args...]: run <command>, and stop it when it has not ended in <seconds>.
+
+For every command a cron script here waits on that talks to something outside the Machine (fly, above all).
+
+Why (2026-12-16): bin/ops-finisher-tick ran `fly ssh console` with no time limit. One connection never
+returned, the tick held its lock on it from 1:30 AM, and no job waiting on a seat was started until a
+person noticed. One connection that never answers now costs that one call, and the next tick asks again.
+
+The command runs in a session of its own. At the limit the whole session gets SIGTERM, then SIGKILL after
+KILL_AFTER seconds, so neither a command that ignores the first nor its children are left. This process
+being stopped stops the command the same way.
+
+Its output is collected in files and printed once it has ended, so a child it leaves running (fly starts a
+background agent) cannot hold the caller's pipe open past the command: `x=$(fly ...)` waits for every
+writer of the pipe, not for fly. What a stopped command had printed is printed too.
+
+Exit: the command's own status (128+N when a signal N ended it); 124 when it was stopped at the limit (as
+timeout(1)), with one line on stderr; 127 when it could not be started; 2 on a usage error.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from typing import IO, NoReturn
+
+KILL_AFTER = 5.0
+TIMED_OUT = 124
+
+
+def stop(proc: subprocess.Popen[bytes]) -> None:
+    """End the command and everything still in its session, whether or not it listens."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass  # already gone (macOS answers EPERM for a group of zombies)
+        try:
+            proc.wait(timeout=KILL_AFTER)
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def show(captured: IO[bytes], to: IO[bytes]) -> None:
+    captured.seek(0)
+    try:
+        shutil.copyfileobj(captured, to)
+        to.flush()
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), to.fileno())  # the reader is done; nothing more to say to it
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 3 or not argv[1].isdigit() or int(argv[1]) == 0:
+        print("usage: ops-bounded <seconds> <command> [args...]", file=sys.stderr)
+        return 2
+    limit, command = int(argv[1]), argv[2:]
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        try:
+            proc = subprocess.Popen(command, stdout=out, stderr=err, start_new_session=True)  # noqa: S603 - the caller's own command
+        except OSError as exc:
+            print(f"ops-bounded: could not run {command[0]}: {exc.strerror}", file=sys.stderr)
+            return 127
+
+        def stopped(signum: int, _frame: object) -> NoReturn:
+            stop(proc)
+            sys.exit(128 + signum)
+
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(sig, stopped)
+        try:
+            rc = proc.wait(timeout=limit)
+            rc = rc if rc >= 0 else 128 - rc
+        except subprocess.TimeoutExpired:
+            stop(proc)
+            rc = TIMED_OUT
+        show(out, sys.stdout.buffer)
+        show(err, sys.stderr.buffer)
+    if rc == TIMED_OUT:
+        print(f"ops-bounded: stopped after {limit}s without an answer: {command[0]}", file=sys.stderr)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
