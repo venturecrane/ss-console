@@ -90,6 +90,9 @@ FINAL_ENDINGS = ("help_", "failed_", "cancelled_")
 #: The kind's own wall (kind.toml ``[limits] wall_s``): the runner stops taking steps this long before it.
 WALL_S = 3600
 DELIVER_MARGIN_S = 300
+#: A request's matter copy starts no batch past its sitting's deadline less this: the batch in flight then has it
+#: to finish before the wall, and the copy ends ``continue`` with its count, never stopped at the wall.
+COPY_MARGIN_S = 300
 DEFAULT_CAP_USD = 20.0
 STARTED = time.monotonic()
 
@@ -99,8 +102,11 @@ def _seen(home: Path, code: str, tried: str) -> None:
     write_whole(home / "could_not.seen", json.dumps({"code": code, "tried": tried, "at": time.time()}))
 
 
-def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]:
-    """The run's inputs, once. ``{"folders", "ok", "delivered", "error"?}``."""
+def lay_out(
+    seat: SeatCall, row: dict[str, Any], inputs: Path, copy: Path | None = None, until: float | None = None
+) -> dict[str, Any]:
+    """The run's inputs, once. ``{"folders", "ok", "delivered", "error"?}``. ``copy``: the matter's own copy to
+    pull through (pull_matter); one ``until`` cut short ends ``pull_unfinished`` with its ``copied`` count."""
     folders = {
         "request": inputs / "request",
         "matter_files": inputs / "matter",
@@ -129,11 +135,11 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     write_also(row, folders["request"])
     # A row that names no matter has nothing to pull: its request and thread are laid out all the same, and
     # prepare writes its empty index (prepare_matter's no-matter path), so the work starts from the request.
-    pulled = (
-        seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
-        if row.get("matter_id")
-        else {"ok": True}
-    )
+    pulled = pull_matter(seat, row, folders["matter_files"], copy, until) if row.get("matter_id") else {"ok": True}
+    if pulled.get("error") == "pull_unfinished":  # the copy goes on next sitting: nothing else is laid out yet
+        copied = int(pulled.get("copied") or 0)
+        return {"folders": folders, "ok": False, "delivered": delivered, "pulled": False, "copied": copied,
+                "error": "pull_unfinished"}  # fmt: skip
     klass = str(row.get("document_class") or "")
     slots = library_slots(row)
     library = {"ok": True}
@@ -150,6 +156,22 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
         (inputs / ".ready").write_text("ready\n")
     out = {"folders": folders, "ok": ok, "delivered": delivered, "pulled": bool(pulled.get("ok"))}
     return out | ({} if ok else {"error": "inputs_unreadable"})
+
+
+def pull_matter(
+    seat: SeatCall, row: dict[str, Any], dest: Path, copy: Path | None, until: float | None
+) -> dict[str, Any]:
+    """The row's matter pulled into ``dest``; with ``copy``, through that resumable copy of the matter, under the
+    matter's lock (pull_cache.py). The lock held by another row on the matter is a copy not finished here."""
+    args = {"matter_id": row["matter_id"], "dest": str(dest)}
+    if copy is None:
+        return seat("pull_matter", args)
+    from workrunner_adapters import pull_cache
+
+    with pull_cache.matter_lock(copy.parent) as held:
+        if not held:
+            return {"ok": False, "error": "pull_unfinished", "copied": pull_cache.copied(copy)}
+        return seat("pull_matter", {**args, "cache": str(copy), "until": until})
 
 
 def library_slots(row: dict[str, Any]) -> list[tuple[str, str]]:
@@ -412,12 +434,18 @@ _ENDING = re.compile(r"^[a-z0-9_.:,-]{1,120}$")
 NO_MATTER = "prepared.none"
 
 
-def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
+def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any], until: float | None = None) -> str:
     """A firm job request: its inputs laid out, its matter PREPARED once (prepare_matter.prepare: the text and
     summaries the worker reads, at half price), and only then the monitor's task (``to_monitor``). A prepare not
     done in this sitting ends ``continue:prepare.<pages>.<summaries>`` (offered again next tick, nothing
     counted); a prepare that failed ends with its own code. A row with no matter still lays out its request and
-    thread and is prepared (an empty index and READY), so it never waits on a READY nothing would write."""
+    thread and is prepared (an empty index and READY), so it never waits on a READY nothing would write.
+
+    The matter is copied into its own resumable copy (pull_cache ``matter_copy``), so a second request on it copies
+    only what changed. A copy ``until`` (monotonic; the sitting's deadline less ``COPY_MARGIN_S``) cut short ends
+    ``continue:prepare.0.<files copied>``: inside the marker form the claim keeps, a count that grows while the copy
+    moves, and the same count three times (no file copied) held by the claim as no progress, as any stalled
+    prepare is. Prepare's own markers never read ``prepare.0.<n>`` with n above 0 (a summary needs a page read)."""
     pack = Path(__file__).resolve().parent.parent / "packs" / "law_ca"
     cap = kind_cap_usd(row, pack)
     write_whole(home / "cap_usd", f"{cap:.2f}\n")
@@ -425,7 +453,11 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         (home / NO_MATTER).unlink(missing_ok=True)
     else:
         write_whole(home / NO_MATTER, "the row names no matter: its request is laid out, no matter files\n")
-    laid = lay_out(seat, row, home / "inputs")  # the request, its thread, the matter, the firm's examples
+    copy = pull_cache_copy(home, row)
+    until = STARTED + WALL_S - DELIVER_MARGIN_S - COPY_MARGIN_S if until is None else until
+    laid = lay_out(seat, row, home / "inputs", copy, until)  # the request, its thread, the matter, the examples
+    if "copied" in laid:
+        return f"continue:prepare.0.{laid['copied']}"
     if not laid.get("pulled"):
         # The matter not pulled (a seat read that failed): read again next tick, held after three. A request whose
         # words or examples did not come still goes on, as it always did: the worker reads the thread it has.
@@ -444,6 +476,13 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     if state == "failed" and _ENDING.fullmatch(code):
         return code
     return f"needs_smd:prepare_{state or 'no_outcome'}"  # ready with no READY, or an outcome it never gives
+
+
+def pull_cache_copy(home: Path, row: dict[str, Any]) -> Path | None:
+    """The row's matter's own copy, beside its prepared cache under the job runner's home; None with no matter."""
+    from workrunner_adapters.pull_cache import matter_copy
+
+    return matter_copy(home.parent, str(row["matter_id"])) if row.get("matter_id") else None
 
 
 def matter_records(home: Path) -> Path:

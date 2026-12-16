@@ -420,10 +420,11 @@ class RealSeat(
         return seat
 
     def _pull(
-        self, matter_id: str, dest: str, ids: frozenset[str] | None, cache: str | None = None
+        self, matter_id: str, dest: str, ids: frozenset[str] | None, cache: str | None = None, until: Any = None
     ) -> list[dict[str, Any]]:
         """The matter's files (or only ``ids``) fetched over https; each row carries its local ``path``. With
-        ``cache`` (a readiness snapshot build's, pull_cache.py) the pull resumes in it, its rows checked first."""
+        ``cache`` (a readiness snapshot build's, or a request's copy of its matter, pull_cache.py) the pull resumes
+        in it, its rows checked first, ``pull.AT_ONCE`` files at a time; ``until`` (a monotonic time) stops it there."""
         from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
         seat = self._ssh_seat()
@@ -432,20 +433,22 @@ class RealSeat(
         if cache:
             from workrunner_adapters import pull_cache
 
-            pull_cache.prune(Path(cache), listed)
-            pull_cache.record(Path(cache), listed)
-            return pull.fetch_all(seat, matter_id, targets, Path(cache), lambda _line: None)
+            return pull_cache.fetch(seat, matter_id, listed, targets, Path(cache), until)
         work = Path(dest).parent / (".pull" if ids is None else ".pull-delivered")
         return pull.fetch_all(seat, matter_id, targets, work, lambda _line: None)
 
-    def op_pull_matter(self, matter_id: str, dest: str, cache: str | None = None) -> dict[str, Any]:
+    def op_pull_matter(self, matter_id: str, dest: str, cache: str | None = None, until: Any = None) -> dict[str, Any]:
         """The matter's files in ``dest``, one copy: each download MOVED from the download folder, which is
         removed after and before (a killed attempt's cache names files already moved). Each exact name laid
         out is recorded beside ``dest`` (``file_marks.write_layout``). A file not fetched
-        is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``."""
+        is answered by name and reason (``not_read``), never silent; a full disk ends ``no_space``. A copy into
+        a ``cache`` that ``until`` cut short lays nothing out and ends ``pull_unfinished`` with how many of the
+        matter's files the cache now holds (``copied``): the next call carries on from there."""
         if not cache:  # a cache handed in is kept, and resumed (pull_cache.py)
             shutil.rmtree(Path(dest).parent / ".pull", ignore_errors=True)
-        rows = self._pull(matter_id, dest, None, cache)
+        rows = self._pull(matter_id, dest, None, cache, until)
+        if any(r.get("unfinished") for r in rows):
+            return {"ok": False, "error": "pull_unfinished", "copied": sum(1 for r in rows if r.get("ok"))}
         folder = Path(dest)
         for old in folder.iterdir():  # a pull run again lays out afresh, never beside an earlier one
             shutil.rmtree(old) if old.is_dir() else old.unlink()

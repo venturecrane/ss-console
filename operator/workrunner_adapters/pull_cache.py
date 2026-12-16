@@ -14,15 +14,26 @@ changed on the seat is fetched again). Anything else is dropped from the cache's
 cache is held under the snapshots root's size cap and evicted least recently used first, as snapshots are
 (readiness_disk ``evict``); the sweep's disk floor stops a run before it fills the volume. A live sitting's pull
 never gets a cache: it lays its matter out once, as before. Ids, sizes and hashes only.
+
+A FIRM REQUEST'S COPY OF ITS MATTER (2026-12-15) is kept the same way, one per matter, in the prepared matter's own
+folder (``~/workrunner/prepared-cache/<matter>/pull/``, ``matter_copy``), under the matter's lock (``matter_lock``,
+which prepare_matter holds for the rest of that folder). A copy of 1,800 files had spent its whole hour copying, been
+stopped at the wall, and started again from nothing the next time; now each sitting carries on from the last, a
+second request on the matter copies only what is new or changed, and the files are laid out by hard link, never a
+second copy. That folder's bytes are client documents: ``prepare_matter purge --matter <id>`` removes them with the
+rest of the matter's prepared cache (.claude/rules/removal-layers.md).
 """
 
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +42,50 @@ from workrunner_adapters.readiness_disk import PULL_MANIFEST, PULLS
 #: What each cached file was fetched as, by file id: the listing's size and modified time then.
 LISTED = "listed.json"
 LOG = "pulled.jsonl"
+#: Every matter's prepared folder, under the job runner's home (prepare_reads ``CACHE`` names the same folder).
+PREPARED_CACHE = "prepared-cache"
+#: A request's copy of its matter, inside the matter's prepared folder.
+COPY = "pull"
+#: What a matter id may keep in a folder name (prepare_reads uses the same for file names).
+SAFE = re.compile(r"[^\w.\- ]+")
+
+
+def matter_key(matter: str) -> str:
+    """The matter's folder name under ``PREPARED_CACHE``."""
+    return SAFE.sub("_", matter).replace(" ", "_") or "_"
+
+
+@contextlib.contextmanager
+def matter_lock(cache: Path) -> Iterator[bool]:
+    """The matter's prepared-cache folder held by this row alone (two rows on one matter at once), or False."""
+    cache.mkdir(parents=True, exist_ok=True)
+    fd = os.open(cache / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+    finally:
+        os.close(fd)
+
+
+def matter_copy(home_root: Path, matter_id: str) -> Path:
+    """A request's copy of its matter (the module): ``<home>/prepared-cache/<matter>/pull``, made."""
+    d = home_root / PREPARED_CACHE / matter_key(str(matter_id)) / COPY
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def copied(work: Path) -> int:
+    """How many files the cache holds fetched (its log's ok rows)."""
+    log = work / LOG
+    if not log.is_file():
+        return 0
+    return sum(
+        1 for line in log.read_text(encoding="utf-8").splitlines() if line.strip() and json.loads(line).get("ok")
+    )
 
 
 def cache_dir(snapshots_root: Path, matter_id: str) -> Path:
@@ -92,6 +147,19 @@ def record(work: Path, listed: list[dict[str, Any]]) -> None:
                                encoding="utf-8")  # fmt: skip
 
 
+def fetch(
+    seat: Any, matter_id: str, listed: list[dict[str, Any]], targets: list[dict[str, Any]], work: Path,
+    until: float | None = None,
+) -> list[dict[str, Any]]:  # fmt: skip
+    """The pull resumed in ``work``: its rows checked against ``listed`` first (``prune``), the listing recorded,
+    then the jobs runner's resumable pull, ``AT_ONCE`` files at a time, starting nothing past ``until``."""
+    from jobs.matter import pull  # pyright: ignore[reportMissingImports] - the jobs runner, on a seat call's path
+
+    prune(work, listed)
+    record(work, listed)
+    return pull.fetch_all(seat, matter_id, targets, work, lambda _line: None, at_once=pull.AT_ONCE, until=until)
+
+
 def lay(src: Path, dest: Path) -> None:
     """A cached file laid out at ``dest``, the cache keeping its own: a hard link, else a copy."""
     try:
@@ -100,4 +168,17 @@ def lay(src: Path, dest: Path) -> None:
         shutil.copy2(src, dest)
 
 
-__all__ = ["LISTED", "cache_dir", "lay", "prune", "record"]
+__all__ = [
+    "COPY",
+    "LISTED",
+    "PREPARED_CACHE",
+    "SAFE",
+    "cache_dir",
+    "copied",
+    "lay",
+    "matter_copy",
+    "matter_key",
+    "matter_lock",
+    "prune",
+    "record",
+]
