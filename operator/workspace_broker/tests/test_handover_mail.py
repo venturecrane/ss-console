@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from workspace_broker import handover, handover_mail, handover_return, smd_owed
+from workspace_broker import firm_answer, handover, handover_mail, handover_return, smd_owed
 from workspace_broker.tests.test_reply_binding import GRAPH_ID, INBOX, FakeMailbox, _broker, _Response
 
 SHA = "a" * 64
@@ -261,3 +261,9 @@ def test_a_message_with_attachments_and_no_list_or_an_empty_one_is_unread(tmp_pa
     file is missed silently."""
     got = _mail(tmp_path, FakeMailbox(hasAttachments=True, **listed))["request"]
     assert got.get("attachments_unread") is True and "attachments" not in got
+
+
+def test_every_thread_read_asks_for_the_one_sign_of_a_list_left_out() -> None:
+    """A fake mailbox gives ``hasAttachments`` whether asked or not; Graph gives only what is selected."""
+    for select in (handover_mail.SELECT, firm_answer.SELECT, firm_answer.SENT_SELECT):
+        assert "hasAttachments" in select.split(",")

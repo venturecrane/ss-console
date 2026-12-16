@@ -747,3 +747,15 @@ def test_a_message_given_twice_gives_the_files_of_every_copy_once(tmp_path: Path
     assert row_tools.fetch_files(seat, tmp_path, [unread, first, both]) == []  # listed by a copy: nothing to say
     assert [a["attachment_id"] for op, a in seat.calls] == ["a1", "a2"]
     assert row_tools.fetch_files(seat, tmp_path, [unread, dict(unread)]) == ["FILES NOT LISTED g-x"]
+
+
+def test_a_forwarded_email_that_comes_after_the_claim_is_named_by_thread(tmp_path: Path, capsys) -> None:
+    """A seat that gives no ``attachments_skipped`` (the second message) reads as before. FALSIFIER: read the field
+    only on the mail before the claim and a later forwarded email is missed with nobody told."""
+    home = _home(tmp_path)
+    skipped = [{"name": "Invented later note", "type": "item_attachment"}]
+    later = {**_msg("two@firm-invented.law"), "attachments_skipped": skipped}
+    seat = FilesSeat({}, messages=[later, _msg("three@firm-invented.law")], sent=[])
+    assert row_tools.run("thread", seat, home, ROW, []) == "2"
+    out = capsys.readouterr().out.splitlines()
+    assert [x for x in out if x.startswith("FILE")] == ["FILE NOT FETCHED Invented later note - bytes item_attachment"]

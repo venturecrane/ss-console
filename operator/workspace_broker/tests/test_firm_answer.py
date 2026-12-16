@@ -267,6 +267,31 @@ def test_an_empty_list_on_a_message_with_attachments_is_read_again_then_marked_u
     assert new["attachments_unread"] is True and "attachments" not in new
 
 
+def test_a_message_after_the_claim_with_no_list_at_all_is_read_again_then_marked_unread(tmp_path) -> None:
+    box = _mailbox()
+    for m in box.thread[1:]:
+        del m["attachments"]
+    box.thread[2]["hasAttachments"] = True  # and its own read lists nothing
+    reply, new = _asked(tmp_path, box, "2026-03-02T10:00:00Z")["messages"]
+    assert [a["attachment_id"] for a in reply["attachments"]] == ["ATT-1"]
+    assert new["attachments_unread"] is True and "attachments" not in new
+
+
+def test_what_is_not_a_file_after_the_claim_is_named_and_only_then_is_the_field_there(tmp_path) -> None:
+    """FALSIFIER: drop the field and a forwarded email or a cloud link in a later reply is missed with nobody told."""
+    box = _mailbox()
+    link = {"@odata.type": "#microsoft.graph.referenceAttachment", "id": "ATT-3", "name": "Invented folder"}
+    box.thread[1]["attachments"] = [*FILES, link, {"name": "Invented no id.pdf"}]
+    reply, new = _asked(tmp_path, box, "2026-03-02T10:00:00Z")["messages"]
+    assert [a["attachment_id"] for a in reply["attachments"]] == ["ATT-1"]
+    assert reply["attachments_skipped"] == [
+        {"name": "an email", "type": "item_attachment"},
+        {"name": "Invented folder", "type": "reference_attachment"},
+        {"name": "Invented no id.pdf", "type": "other_attachment"},
+    ]
+    assert "attachments_skipped" not in new  # nothing to name: the message is exactly as it was
+
+
 def test_an_attachment_with_no_type_after_the_claim_is_a_file_to_fetch(tmp_path) -> None:
     box = _mailbox()
     box.thread[1]["attachments"] = [{k: v for k, v in FILES[0].items() if k != "@odata.type"}]

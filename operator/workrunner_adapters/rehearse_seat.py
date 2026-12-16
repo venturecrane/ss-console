@@ -310,11 +310,20 @@ class ReplaySeat:
                         "size": path.stat().st_size if path.is_file() else 0, "inline": a.get("inline") is True})  # fmt: skip
         return out
 
+    @staticmethod
+    def _skipped(m: dict[str, Any]) -> list[dict[str, str]]:
+        """What is attached that is not a file, by name and kind (``skipped_entry``)."""
+        return [{"name": str(a.get("name") or ""), "type": str(a["type"])}
+                for a in m.get("attachments") or [] if a.get("type")]  # fmt: skip
+
     def _before(self, m: dict[str, Any]) -> dict[str, Any]:
-        """A message as the seat's handover_mail gives it: its files, and what is attached that is not a file."""
-        skipped = [{"name": str(a.get("name") or ""), "type": str(a["type"])}
-                   for a in m.get("attachments") or [] if a.get("type")]  # fmt: skip
-        return {**self._out(m), "attachments": self._files(m), "attachments_skipped": skipped}
+        """A message's files and what is not one, as the seat's handover_mail gives them."""
+        return {**self._out(m), "attachments": self._files(m), "attachments_skipped": self._skipped(m)}
+
+    def _after(self, m: dict[str, Any]) -> dict[str, Any]:
+        """The same as its answer_thread gives them: ``attachments_skipped`` only when there are any."""
+        files = {"attachments": self._files(m)}
+        return {**files, "attachments_skipped": s} if (s := self._skipped(m)) else files
 
     def rh_handover_mail(self, owed_id: str) -> dict[str, Any]:
         if (bad := self._ours(owed_id)) or (bad := self._closed()):
@@ -336,11 +345,11 @@ class ReplaySeat:
         later = [m for m in self.visible()
                  if m.get("id") != self.mail["request"]["id"] and (when(self.arrived(m)) or _NEVER) > after]  # fmt: skip
         msgs = [
-            {**self._out(m), "attachments": self._files(m), "queued": False} for m in later if self._firm(m)
+            {**self._out(m), **self._after(m), "queued": False} for m in later if self._firm(m)
         ]  # sent: ours, apart
         got = {"ok": True, "requester": str(self.mail["request"]["sender"]).lower(), "messages": msgs}
         sent = [] if self.case.get("sent_unreadable") else [{k: v for k, v in self._out(m).items() if k not in ("subject", "ours")}
-                | {"recipients": list(m.get("recipients") or []), "attachments": self._files(m)}
+                | {"recipients": list(m.get("recipients") or []), **self._after(m)}
                 for m in later if not self._firm(m)]  # fmt: skip
         return got if self.case.get("sent_unreadable") else {**got, "sent": sent}
 

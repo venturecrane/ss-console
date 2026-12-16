@@ -180,14 +180,17 @@ def expanded(ops: MsGraphOps, m: dict[str, Any]) -> list[Any] | None:
 
 def _files(ops: MsGraphOps, m: dict[str, Any]) -> dict[str, Any]:
     """The message's files (``attachments``) as the thread's read listed them, else (it gave no list) by a read of
-    the message's own. ``attachments_unread`` in their place when that read too lists nothing at all on a message
-    Graph says has attachments."""
+    the message's own, and, only when there are any, those that are not files (``attachments_skipped``, as
+    handover_mail names them). ``attachments_unread`` in their place when that read too lists nothing at all on a
+    message Graph says has attachments."""
     listed = expanded(ops, m)
     if listed is None:
         listed = _listed(ops, str(m["id"]))
         if not listed and m.get("hasAttachments") is True:
             return {"attachments_unread": True}
-    return {"attachments": [e for a in listed if (e := file_entry(a)) is not None]}
+    files = {"attachments": [e for a in listed if (e := file_entry(a)) is not None]}
+    skipped = [e for a in listed if (e := skipped_entry(a)) is not None]
+    return {**files, "attachments_skipped": skipped} if skipped else files
 
 
 def file_entry(a: Any) -> dict[str, Any] | None:
