@@ -370,6 +370,28 @@ def _link(source: Path, target: Path) -> None:
         shutil.copyfile(source, target)
 
 
+def _pdf_head() -> Any:
+    """The one rule for a PDF by its bytes: the jobs runner's ``jobs/matter/pdf_head.py``, read by its path."""
+    from workrunner_adapters.exhibit_check import jobs_module
+
+    return jobs_module("matter/pdf_head.py")
+
+
+def is_pdf(path: Path) -> bool:
+    """Whether the file's first bytes hold a PDF header (``pdf_head.is_pdf``)."""
+    return bool(_pdf_head().is_pdf(path))
+
+
+def ending(path: Path, known: Iterable[str]) -> str:
+    """A known ending as it is, else ``.pdf`` when the bytes are a PDF's (``pdf_head.ending``)."""
+    return str(_pdf_head().ending(path, frozenset(known)))
+
+
+#: The endings the layout routes by their name: a PDF, a picture, a Word file, an email. Any other ending, or none,
+#: is a PDF when its bytes are one.
+KNOWN = frozenset({PDF, *IMAGES, WORD, *OLD_WORD, *EMAILS})
+
+
 def attachment_kind(name: str, size: int) -> str:
     """What an email's attachment is to the records: ``pdf`` and ``image`` are laid out; an image under the
     old route's floor (jobs/stages/msg.py ``IMAGE_MIN``: inline logos and signature glyphs) is
@@ -565,7 +587,7 @@ def lay_out(
     lay = _Layout(out, tools)
     for path in sorted(p for p in matter.iterdir() if p.is_file() and not p.name.startswith((".", "_"))):
         file_id, name = (ids or split_id)(path.name)
-        ext = path.suffix.lower()
+        ext = ending(path, KNOWN)  # a listed name with no ".pdf" ending is still a PDF
         # A chronology's own delivery is never a record: the ids the sitting named, and on every run a file named
         # like an exhibit (records_contract.exhibits), whatever folder it was filed in.
         if file_id in (own or set()) or EX.number_of(name) is not None:

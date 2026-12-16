@@ -65,6 +65,7 @@ from pathlib import Path
 from typing import Any
 
 from ..matter.page_sig import text_sig
+from ..matter.pdf_head import ending
 from . import exhibit_firm_pages as FP, exhibit_pages_rules as P, exhibit_plan as xp
 
 PAGE_MAP = xp.PAGE_MAP
@@ -85,6 +86,9 @@ LEAVE_OUT = frozenset({"cover", "authorization", "vendor_index", "blank", "dupli
 REVIEW = frozenset({"lien", "unknown", "correspondence", "firm_paper", "request_letter", "settlement_statement",
                     "invoice", "question_answer"})  # fmt: skip
 IMAGES = frozenset({".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif", ".webp"})
+#: The endings a file is routed by: a PDF, a picture, a Word file. Any other ending, or none (a fetched file is named
+#: as the firm listed it), is a PDF when its bytes are one (``matter/pdf_head.py``).
+KNOWN = IMAGES | {".pdf", ".doc", ".docx", ".rtf"}
 
 
 # ---- reading --------------------------------------------------------------------------------
@@ -402,7 +406,7 @@ def read_pages(
         base = {"id": str(f["id"]), "letter": letter, "sha256": str(c.get("sha256") or "")}
         pulled, path = _source(data, c), _file(data, c)
         have = path or pulled  # an unconverted Word file: its own name, so it is named and left out
-        ext = (have.suffix if have else str(c.get("ext") or Path(str(f.get("name") or "")).suffix)).lower()
+        ext = ending(have, KNOWN) if have else str(c.get("ext") or Path(str(f.get("name") or "")).suffix).lower()
         pages = _layers_kept(path) if path is not None and ext == ".pdf" else None
         if pages is None and ext in IMAGES and path is not None and _opens(path):
             pages = [{"page": 1, "text": "", "usable": False, "blank": False, "print": None}]
