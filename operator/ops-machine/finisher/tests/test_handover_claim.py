@@ -228,6 +228,7 @@ def test_the_tick_starts_a_hand_over_row_as_a_work_runner_claim(tmp_path: Path) 
     tick.parent.mkdir()
     shutil.copy(BIN / "ops-finisher-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")
+    shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     _exe(tmp_path / "bin" / "ops-triage", "#!/bin/sh\nexit 0\n")
     _exe(
         tmp_path / "path" / "fly",
