@@ -312,14 +312,22 @@ def test_a_format_only_revision_is_proven_by_conform_and_code_names_its_base(tmp
     assert _codes(home) == {"revise_base_not_fetched"}
 
 
-def test_a_format_only_revision_that_restyles_nothing_the_firm_asked_for_is_refused(tmp_path, monkeypatch) -> None:
-    """FALSIFIER: without conform's proof, a same-words copy whose format was already the firm's would be filed."""
-    good = _brief(*GOOD_TEXT)
-    restyled = wordxml.with_xml(good, wordxml.read_xml(good).replace(docs.PLAIN, docs.BOLD))
-    home, result = _revision(tmp_path, good, restyled)
+def test_a_look_the_firm_asked_for_on_a_file_the_check_passes_is_filed_and_the_live_file_itself_is_not(
+    tmp_path, monkeypatch
+) -> None:
+    """ "Make the table text smaller", on a live file whose format is already the firm's. FALSIFIER: without conform's
+    proof the live file itself would be filed again as its own new version."""
+    cells = docs.table([docs.cell(docs.para(docs.run("Harbor Urgent Care"), p_pr="<w:pPr/>"))])
+    live = docs.docx("".join(docs.para(docs.run(line)) for line in GOOD_TEXT) + cells)
+    smaller = docs.cell(docs.para(docs.run("Harbor Urgent Care", docs.PLAIN.replace("24", "18")), p_pr="<w:pPr/>"))
+    asked = docs.docx("".join(docs.para(docs.run(line)) for line in GOOD_TEXT) + docs.table([smaller]))
+    home, result = _revision(tmp_path, live, asked)
+    end, _seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    home, result = _revision(tmp_path / "same", live, live)
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
     _refused(end, seat, home)
-    assert "conform_format_passed_before" in _codes(home)
+    assert _codes(home) == {"conform_nothing_restyled"}
 
 
 def test_a_words_revision_is_swept_only_on_its_changed_lines(tmp_path, monkeypatch) -> None:

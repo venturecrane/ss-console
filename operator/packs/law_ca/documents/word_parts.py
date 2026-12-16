@@ -30,7 +30,12 @@ def part(parts: zipfile.ZipFile, name: str) -> bytes | None:
         data = parts.read(name)
     except (KeyError, zipfile.BadZipFile, OSError):
         return None
-    return None if _DECLARED.search(data) else data
+    return data if declares_nothing(data) else None
+
+
+def declares_nothing(data: bytes) -> bool:
+    """Whether a part's bytes carry no DOCTYPE and no entity, so expat may read them."""
+    return _DECLARED.search(data) is None
 
 
 def parse(data: bytes | None) -> ElementTree.Element | None:
@@ -43,4 +48,4 @@ def parse(data: bytes | None) -> ElementTree.Element | None:
         return None
 
 
-__all__ = ["MAX_PART_BYTES", "parse", "part"]
+__all__ = ["MAX_PART_BYTES", "declares_nothing", "parse", "part"]
