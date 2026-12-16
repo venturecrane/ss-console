@@ -25,6 +25,11 @@ sends or ends a row (the finish does, bin/ops-monitor).
 * ``prepare <row>``: the half-price reading of the whole matter (prepare_matter), started detached; the lead never
   waits on it. Prints ``started``, ``running``, ``ready`` (``prepared/index.json``) or the last code; slow, refused
   or failed means carry on without it. ``prepare-run`` is that detached run: the matter pulled, then prepared.
+* ``recipe <row> chronology [-- <client name words>]``: the seat chronology's own route for one client of the row's
+  matter, started detached, filing and sending nothing (row_recipe.py); ``recipe <row> status`` prints each
+  client's ``running``, ``done <output>`` or code. ``recipe-run`` is that detached run. ``prepare`` and ``recipe``
+  are one paid run per row at a time, each reserving its ceiling before it starts (side_run.py), and each ``-run``
+  is refused to anything but the run its starter began.
 * ``library <row> [<kind>]``: the firm's Document Library forms and finished examples for a kind (the row's own
   with none), in ``library/<kind>/base`` and ``library/<kind>/examples``.
 * ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
@@ -70,12 +75,14 @@ VERBS = (
     "related",
     "check",
     "exhibit",
+    "recipe",
     "prepare-run",
+    "recipe-run",
 )
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
-#: prepare's detached reading: its pid and its last line, in the row's home.
-PREPARE_PID, PREPARE_OUT = "prepare.pid", "prepare.out"
+#: prepare's detached reading: its last line, in the row's home (its claim on the row: side_run.py).
+PREPARE_OUT = "prepare.out"
 #: The sender of a row's request, as ``thread`` read it: what ``related`` matches on.
 REQUESTER = "requester"
 
@@ -460,22 +467,16 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str]) ->
     return str(n)
 
 
-def _pid_alive(path: Path) -> bool:
-    try:
-        os.kill(int(path.read_text().split()[0]), 0)
-    except (OSError, ValueError, IndexError):
-        return False
-    return True
-
-
 def prepare(home: Path, rid: str, argv: list[str]) -> str:
-    """The reading started detached, or where it stands. Never waits."""
+    """The reading started detached (side_run.py: its ceiling reserved first, refused while a recipe holds the row),
+    or where it stands. Never waits."""
+    from workrunner_adapters import side_run
     from workrunner_adapters.prepare_reads import INDEX, PREPARED, READY
 
     if (home / PREPARED / READY).exists():
         print(home / PREPARED / INDEX)
         return "ready"
-    if _pid_alive(home / PREPARE_PID):
+    if (side_run.holder(home) or ("",))[0] == "prepare":
         return "running"
     last = (
         (home / PREPARE_OUT).read_text(encoding="utf-8").strip().splitlines()[-1:]
@@ -484,22 +485,33 @@ def prepare(home: Path, rid: str, argv: list[str]) -> str:
     )
     if last and last[0].startswith("failed:"):
         return last[0]
-    import subprocess
-
-    home.mkdir(parents=True, exist_ok=True)
-    with (home / PREPARE_OUT).open("a", encoding="utf-8") as out:
-        child = subprocess.Popen(  # noqa: S603 - this module, on this row, with the arguments it was given
-            [sys.executable, "-m", "workrunner_adapters.row_tools", "prepare-run", rid, *argv],
-            stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL, start_new_session=True,
-        )  # fmt: skip
-    (home / PREPARE_PID).write_text(f"{child.pid}\n")
-    return "started"
+    return side_run.start(home, "prepare", [*argv, "prepare-run", rid], home / PREPARE_OUT)
 
 
 def prepare_run(seat: SeatCall, home: Path, row: dict[str, Any], seat_app: str, repo: Path) -> str:
-    """The detached run: the matter pulled when it is not laid out, then prepared (prepare_matter ``again``)."""
+    """The detached run its starter began (side_run.py), inside the ceiling it reserved: the matter pulled when it is
+    not laid out, then prepared (prepare_matter ``again``); what it did not pay settled at 0."""
+    from workrunner_adapters import side_run
     from workrunner_adapters.prepare_matter import again
+    from workrunner_adapters.prepare_reads import settle
 
+    given = side_run.given(home, "prepare")
+    if given is None:
+        return "refused:prepare_run_is_started_by_prepare"
+    side_run.hold(home, "prepare", given)
+    end, died = "", True
+    try:
+        end, died = _prepare_run(seat, home, row, seat_app, repo, given, again), False
+    finally:
+        if not given.exists():  # ended before paying anything; raised: counted whole, as a killed prepare is
+            settle(given, side_run.limit(given) if died else 0.0)
+        side_run.release(home)
+    print(end)
+    return end
+
+
+def _prepare_run(seat: SeatCall, home: Path, row: dict[str, Any], seat_app: str, repo: Path, given: Path,
+                 again: Any) -> str:  # fmt: skip
     matter_dir = home / "inputs" / "matter"
     if row.get("matter_id") and not any(matter_dir.glob("*")):
         matter_dir.mkdir(parents=True, exist_ok=True)
@@ -508,9 +520,7 @@ def prepare_run(seat: SeatCall, home: Path, row: dict[str, Any], seat_app: str, 
             return f"failed:pull_{got.get('error') or 'refused'}"
     if not row.get("matter_id"):
         return "failed:no_matter"
-    end = again(home, seat_app, repo)
-    print(end)
-    return end
+    return again(home, seat_app, repo, given)
 
 
 def _paid(home: Path, fid: str, pages: list[int]) -> list[int]:
@@ -569,16 +579,32 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return read(seat, home, rest[0], _pages(rest[1])) if len(rest) == 2 else "usage"
     if verb == "save":
         return save(home, rest[0], rest[1], Path(rest[2])) if len(rest) == 3 else "usage"
-    if verb == "prepare":
-        flags = {"seat_app": "--seat-app", "repo": "--repo", "home_root": "--home"}
-        return prepare(home, rid, [f"{flags[k]}={v}" for k, v in where.items() if k in flags])
     if verb == "exhibit":
         from workrunner_adapters.exhibit_tool import exhibit
 
         return exhibit(seat, home, row, rest)
-    if verb == "prepare-run":
-        return prepare_run(seat, home, row, str(where.get("seat_app") or ""), Path(str(where.get("repo") or ".")))
+    if verb in SIDE:
+        return side(verb, seat, home, rid, row, rest, **where)
     return check(home, row, Path(rest[0])) if rest else "usage"
+
+
+#: The verbs of the paid runs beside the lead (side_run.py): each starter and the detached run it begins.
+SIDE = ("prepare", "prepare-run", "recipe", "recipe-run")
+
+
+def side(verb: str, seat: SeatCall, home: Path, rid: str, row: dict[str, Any], rest: list[str], **where: Any) -> str:
+    """``prepare`` / ``recipe`` and the detached ``-run`` each starts, with the flags its run is begun with."""
+    from workrunner_adapters import row_recipe
+
+    flags = {"seat_app": "--seat-app", "repo": "--repo", "home_root": "--home"}
+    argv = [f"{flags[k]}={v}" for k, v in where.items() if k in flags]
+    if verb == "prepare":
+        return prepare(home, rid, argv)
+    if verb == "recipe":
+        return row_recipe.start(seat, home, row, rest, argv)
+    if verb == "recipe-run":
+        return row_recipe.run(seat, home, row, rest)
+    return prepare_run(seat, home, row, str(where.get("seat_app") or ""), Path(str(where.get("repo") or ".")))
 
 
 #: The variable seat-probe reads the seat token from (seat_calls.RealSeat, the ops user's ~/.ops-secrets).
@@ -616,7 +642,7 @@ def main(argv: list[str] | None = None) -> int:
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=home / "readback")
     end = run(a.verb, seat, home, a.row, a.rest, a.since, seat_app=a.seat_app, repo=a.repo, home_root=a.home)
     print(f"{a.verb.upper()} {a.row} {end}")
-    return 0 if end[:1].isdigit() or end.startswith(("ok", "saved", "started", "running", "ready")) else 1
+    return 0 if end[:1].isdigit() or end.startswith(("ok", "saved", "started", "running", "ready", "done")) else 1
 
 
 if __name__ == "__main__":

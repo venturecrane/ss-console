@@ -276,17 +276,23 @@ def test_a_page_not_saved_is_read_once_and_paid_on_the_row_when_prepared(tmp_pat
 def test_prepare_starts_once_detached_and_never_waits(tmp_path: Path, monkeypatch) -> None:
     import subprocess
 
+    from workrunner_adapters import side_run
+
     home = _home(tmp_path)
+    (home / "cap_usd").write_text("10.00\n")
     started: list[list[str]] = []
+    real = subprocess.Popen
 
     class Child:
         pid = os.getpid()  # a live pid: the run is still going
 
-    monkeypatch.setattr(subprocess, "Popen", lambda argv, **_k: started.append(argv) or Child())
+    monkeypatch.setattr(
+        subprocess, "Popen", lambda argv, **k: real(argv, **k) if argv[0] == "ps" else started.append(argv) or Child()
+    )
     assert row_tools.run("prepare", Seat(), home, ROW, []) == "started"
     assert row_tools.run("prepare", Seat(), home, ROW, []) == "running" and len(started) == 1
     assert started[0][1:5] == ["-m", "workrunner_adapters.row_tools", "prepare-run", ROW]
-    (home / row_tools.PREPARE_PID).write_text("999999999\n")
+    (home / side_run.CLAIM).write_text("999999999|Thu Jan  1 00:00:00 2001|prepare|prepare-1\n")  # its run gone
     (home / row_tools.PREPARE_OUT).write_text("failed:over_ceiling\n")
     assert row_tools.run("prepare", Seat(), home, ROW, []) == "failed:over_ceiling"  # carry on without it
     (home / "prepared").mkdir()
@@ -297,11 +303,36 @@ def test_prepare_starts_once_detached_and_never_waits(tmp_path: Path, monkeypatc
 def test_the_detached_prepare_pulls_the_matter_first(tmp_path: Path, monkeypatch) -> None:
     from workrunner_adapters import prepare_matter
 
+    from workrunner_adapters import prepare_reads, side_run
+
     home = _home(tmp_path)
+    given = prepare_reads.reserve(home, "prepare", 5.0)  # its starter's reservation, before it began
+    monkeypatch.setenv(side_run.ENV, f"{ROW} {given.stem}")
     seat = Seat()
-    monkeypatch.setattr(prepare_matter, "again", lambda h, app, repo: "ready")
-    assert row_tools.run("prepare-run", seat, home, ROW, [], seat_app="hermes-x", repo="/r") == "ready"
+    monkeypatch.setattr(prepare_matter, "again", lambda h, app, repo, g: f"ready {g.name}")
+    assert row_tools.run("prepare-run", seat, home, ROW, [], seat_app="hermes-x", repo="/r") == "ready prepare-1.json"
     assert [op for op, _a in seat.calls if op == "pull_matter"] == ["pull_matter"]
+    assert json.loads(given.read_text()) == {"total_cost_usd": 0.0}  # it paid nothing: settled at 0, never whole
+
+
+def test_a_detached_prepare_that_raises_is_counted_at_its_whole_ceiling(tmp_path: Path, monkeypatch) -> None:
+    """FALSIFIER (review 3, item 1): settle a prepare that raised at 0 and what it paid before it raised is lost."""
+    import pytest
+
+    from workrunner_adapters import prepare_matter, prepare_reads, side_run
+
+    home = _home(tmp_path)
+    given = prepare_reads.reserve(home, "prepare", 5.0)
+    monkeypatch.setenv(side_run.ENV, f"{ROW} {given.stem}")
+
+    def boom(*_a: object) -> str:
+        raise RuntimeError("invented")
+
+    monkeypatch.setattr(prepare_matter, "again", boom)
+    with pytest.raises(RuntimeError):
+        row_tools.run("prepare-run", Seat(), home, ROW, [], seat_app="hermes-x", repo="/r")
+    assert json.loads(given.read_text()) == {"total_cost_usd": 5.0}
+    assert not (home / side_run.CLAIM).exists()
 
 
 def test_thread_names_every_message_with_its_id_and_whether_we_sent_it(tmp_path: Path, capsys) -> None:
@@ -372,9 +403,14 @@ def test_thread_says_plainly_when_the_sent_messages_could_not_be_read(tmp_path: 
     assert "sent messages could not be read" in capsys.readouterr().out.splitlines()
 
 
-def test_a_matter_the_operator_only_guessed_is_a_hint_and_nothing_reads_on_it(tmp_path: Path, capsys) -> None:
+def test_a_matter_the_operator_only_guessed_is_a_hint_and_nothing_reads_on_it(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
     """FALSIFIER: treat inferred_matter_id as the row's matter and a guessed case is read, prepared and filed on."""
+    from workrunner_adapters import prepare_reads, side_run
+
     home = _home(tmp_path)
+    monkeypatch.setenv(side_run.ENV, f"{ROW} {prepare_reads.reserve(home, 'prepare', 5.0).stem}")
     row = {k: v for k, v in ROW_DATA.items() if k != "matter_id"} | {
         "inferred_matter_id": "m-guess",
         "inferred_matter_number": "2026-0009",
@@ -406,7 +442,10 @@ def test_every_verb_runs_on_a_row_laid_out_by_the_real_run_job(tmp_path: Path, m
     end = handover_job.run_job(ROW, home_root=home.parent, seat=seat, make_worker=no_worker, pack="law_ca", cap_usd=5.0)
     assert end == "to_monitor" and (home / "matter").is_file()
     monkeypatch.setattr(lead_seat, "set_matter", lambda *_a: {"ok": True, "matter_id": "m-1"}, raising=False)
-    monkeypatch.setattr(subprocess, "Popen", lambda *_a, **_k: type("C", (), {"pid": os.getpid()})())
+    real = subprocess.Popen  # a started run is this process (alive); ``ps`` reads its start time for the claim
+    monkeypatch.setattr(
+        subprocess, "Popen", lambda a, **k: real(a, **k) if a[0] == "ps" else type("C", (), {"pid": os.getpid()})()
+    )
     result = tmp_path / "result.json"
     result.write_text(json.dumps({"form": "answer", "message": "Invented answer."}))
     ends = {

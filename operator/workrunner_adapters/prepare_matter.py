@@ -36,7 +36,9 @@ that answers without the firm's privilege settings, or without the client's cont
 and every page shaped like a printed email (fail closed). A seat that cannot be reached is no answer at all:
 prepare ends ``continue:prepare.unreachable.<what>`` and writes no READY.
 
-SPEND, IN CODE. Prepare may spend half the row's cap (``prepare_ceiling``), less what earlier prepares spent.
+SPEND, IN CODE. Started by a lead (row_tools ``prepare``), prepare may spend what its starter reserved before it
+began (side_run.py: half of what the conversation has left); called with no reservation, half the row's cap
+(``prepare_ceiling``), less what earlier prepares spent.
 A page is priced as the chronology route projects one (jobs.budget ``page_usd``). As many unread pages as fit
 are read, most useful first (the files the request names, then the newest, then the rest); the remainder is
 listed ``no_text`` for the worker's ``read``. A chronology never reads part of its records: pages past the
@@ -45,8 +47,8 @@ ceiling, or past the seat's page allowance (chron_facts ``pages_left``), end ``f
 ``failed:pages_unread``. The doorway's ``before_batch``/``before_request`` refuse anything past the ceiling,
 and first ask whether the row is still the workspace's (still_ours.py: closed meanwhile ends the run with the row's
 ending, a person's hold or an unread seat ends it ``continue``, nothing more paid either way);
-what was paid is read from the doorway's usage ledger (a refused request is billed there too). Before the
-first paid call a new ``worker-runs/prepare-<n>.given`` holds the ceiling, created exclusively; when prepare
+what was paid is read from the doorway's usage ledger (a refused request is billed there too). Its starter's,
+or before the first paid call a new, ``worker-runs/prepare-<n>.given`` holds the ceiling, created exclusively; when prepare
 ends, however it ends, ``prepare-<n>.json`` holds ONE line, ``{"total_cost_usd": x}`` (a killed prepare is
 counted at its whole ceiling). The worker's reads do the same per page (``read-<n>``, prepare_ondemand.py).
 
@@ -122,7 +124,7 @@ from workrunner_adapters.prepare_reads import (
     reserve,
     settle,
 )
-from workrunner_adapters import still_ours
+from workrunner_adapters import side_run, still_ours
 
 # ---- prepare ---------------------------------------------------------------------------------------------
 
@@ -149,8 +151,9 @@ def _matter_key(matter: str) -> str:
 
 def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], cap_usd: float, *,
             client: Any = None, tools: CR.PdfTools | None = None, render: Callable[[Path, int, str], str] | None = None,
-            deadline: float | None = None) -> Outcome:  # fmt: skip
-    """The row's matter prepared (module doc). ``deadline``: the sitting's pause point (monotonic)."""
+            deadline: float | None = None, given: Path | None = None) -> Outcome:  # fmt: skip
+    """The row's matter prepared (module doc). ``deadline``: the sitting's pause point (monotonic). ``given``: the
+    reservation its starter made (side_run.py), its limit the ceiling; without one it is reserved at the first paid call."""
     row_home = Path(row_home)
     out, matter = row_home / PREPARED, str(row.get("matter_id") or "")
     if not matter:
@@ -166,10 +169,14 @@ def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], ca
     with matter_lock(row_home.parent / CACHE / _matter_key(matter)) as held:
         if not held:
             return _outcome("continue", "prepare.0.0")
-        ceiling, held = prepare_ceiling(row_home, cap_usd), []
+        ceiling = side_run.limit(given) if given else prepare_ceiling(row_home, cap_usd)
         gate = still_ours.Gate(seat, str(row.get("id") or row_home.name), still_ours.ops_home(row_home))
-        purse = Purse(ceiling, gate)  # every paid call asks first whether the row is still ours (still_ours.py)
-        purse.on_paid = lambda: held.append(reserve(row_home, "prepare", ceiling))
+        purse, held = (
+            Purse(ceiling, gate),
+            [given] if given else [],
+        )  # every paid call asks first whether the row is still ours
+        if not given:
+            purse.on_paid = lambda: held.append(reserve(row_home, "prepare", ceiling))
         side, cache = matter_side(row_home), row_home.parent / CACHE / _matter_key(matter)
         reader = Reader(side / WORK, matter, client, purse, row_home.parent / PAGE_STORE, render, cache / "batch")
         try:
@@ -333,9 +340,9 @@ def probe(home: Path, matter: str) -> list[str]:
 SITTING_S = 3000.0
 
 
-def again(row_home: Path, seat_app: str, repo: Path) -> str:
+def again(row_home: Path, seat_app: str, repo: Path, given: Path | None = None) -> str:
     """The row prepared again from the seat's own row (``handover_row``), as one line: ``ready``,
-    ``continue:<marker>`` or ``failed:<code>``."""
+    ``continue:<marker>`` or ``failed:<code>``; ``given``: its starter's reservation (:func:`prepare`)."""
     from workrunner_adapters.seat_calls import RealSeat
 
     seat = RealSeat(seat_app, repo, log=_log, scratch=matter_side(row_home) / "scratch")
@@ -351,7 +358,7 @@ def again(row_home: Path, seat_app: str, repo: Path) -> str:
         return "failed:no_cap"
     try:
         end = prepare(row_home, row_home / "inputs" / "matter", seat, got["row"], cap,
-                      deadline=time.monotonic() + SITTING_S)  # fmt: skip
+                      deadline=time.monotonic() + SITTING_S, given=given)  # fmt: skip
     except Exception as exc:  # noqa: BLE001 - one line, always: ops-monitor reads only the last
         _log(f"prepare: {type(exc).__name__}")
         return "failed:prepare_error"
