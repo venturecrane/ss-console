@@ -72,8 +72,8 @@ def test_a_failed_render_is_said_by_the_files_name_and_the_check_goes_on(tmp_pat
     home, result = _home(tmp_path, docs.REFERENCE, Letter_docx=docs.made(docs.letter(address=4)), List_txt=b"lamps")
     assert row_tools.check(home, ROW, result) == "ok"
     assert _lines(capsys) == [
-        "Letter.docx: no pictures: pages could not be rendered; render it and look at it yourself",
-        "List.txt: no pictures: it is no Word file",
+        "Letter.docx: compared with litigation/example 1.docx; no pictures: pages could not be rendered; render it and look at it yourself",
+        "List.txt: no example; no pictures: it is no Word file",
     ]
 
 
@@ -130,7 +130,11 @@ def test_the_leads_check_says_where_each_files_pictures_are_and_renders_each_onc
     first, *said = _lines(capsys)
     assert first == page_pairs.OPEN and [x.split(":")[0] for x in said] == [*(f"Letter{n}.docx" for n in range(11, 17)), "Exhibit.pdf"]  # fmt: skip
     assert said[-1].endswith("a PDF that was not made from a Word file (an exhibit, or a copy)")
-    drawn = [p for x in said[:-1] for p in x.split("beside the example's: ")[1].split()]
+    drawn = [
+        p
+        for x in said[:-1]
+        for p in x.split("compared with litigation/example 1.docx; its pages beside that one's: ")[1].split()
+    ]
     assert sorted(drawn) == sorted(str(p) for p in (home / page_pairs.FOLDER).iterdir()) and len(drawn) == 6 * 4
     assert len(asked) == len(set(asked)) == 7  # six drafts, each also read for its table's rows, and one example
     picture = pymupdf.Pixmap(drawn[0])
@@ -147,7 +151,7 @@ def test_with_no_example_a_word_file_and_a_pdf_made_from_one_are_drawn_alone(tmp
     home, result = _home(tmp_path, None, Letter_docx=letter, Copy_pdf=pdf, Other_pdf=word)
     row_tools.check(home, ROW, result)
     said = _lines(capsys)[1:]
-    assert len(said) == 3 and all(": no example, its own pages alone: " in x for x in said)
+    assert len(said) == 3 and all(": no example; its own pages alone: " in x for x in said)
     assert said[2].count(".png") == 3
     picture = pymupdf.Pixmap(said[0].split()[-1])
     assert picture.width < picture.height  # one page, not a pair with an empty side
