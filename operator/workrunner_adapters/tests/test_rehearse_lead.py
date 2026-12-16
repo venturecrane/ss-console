@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -380,3 +381,102 @@ def test_the_report_is_void_when_a_hand_answer_was_opened(tmp_path: Path, capsys
     rehearse_lead.report(c)
     out = capsys.readouterr().out
     assert "VOID yes" in out and "hand_answers_opened 1" in out and "final.docx" not in out
+
+
+# -- a case end to end, in process: setup, row_tools, code's finish ---------------------------------------
+
+
+def _set_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **extra: Any) -> rehearse_lead.Case:
+    import contextlib
+    import importlib
+    import io
+
+    real = tmp_path / "real"
+    (real / "dev").mkdir(parents=True)
+    (real / "dev" / "ss-console").symlink_to(REPO)
+    folder, home = _case(tmp_path, kind="invented", real_home=str(real), **extra)
+    monkeypatch.setenv(rs.ENV, str(home))
+    files = [{"id": "f1", "name": "Records.pdf", "ext": ".pdf", "updated": "2031-03-01T00:00:00Z"}]
+    monkeypatch.setattr(rs, "_live", lambda *_a: FakeLive(files))
+    assert rehearse_lead.main(["setup", str(folder / "case.json")]) == 0
+    c = rehearse_lead.Case(folder / "case.json")
+    monkeypatch.setenv("HOME", str(c.home))
+
+    def in_process(_c: Any, module: str, *args: str) -> str:
+        """rehearse_lead.py, in this process: the module's main, its seat the case's replay seat (the switch)."""
+        argv = [*args, "--seat-app", str(c.case["seat_app"]), "--repo", str(REPO), "--home", str(c.home / "workrunner")]  # fmt: skip
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.suppress(SystemExit):
+            importlib.import_module(module).main(argv)
+        lines = out.getvalue().strip().splitlines()
+        return lines[-1] if lines else ""
+
+    monkeypatch.setattr(rehearse_lead, "py", in_process)
+    monkeypatch.setattr("workrunner_adapters.lane_python.refused_here", lambda _lane: False)  # this test's python
+    return c
+
+
+def test_a_case_runs_from_setup_through_row_tools_to_a_filed_document_and_reply(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: let a guessed case be the row's matter, and the document is filed on a case nobody confirmed."""
+    from workrunner_adapters import lead_seat, row_tools
+
+    row = {"kind": "job_request", "reason": "job_request", "matter_id": "", "envelope": {},
+           "inferred_matter_id": "m-1", "inferred_matter_number": "N-1"}  # fmt: skip
+    c = _set_up(tmp_path, monkeypatch, row=row, matters={"N-1": "m-1"})
+    seat = c.seat()
+    monkeypatch.setattr(  # the seat's matter call as #4722 takes it (lead_seat.set_matter, merged from b-finish)
+        lead_seat, "set_matter",
+        lambda s, rid, number, mid: s("handover_matter", {"owed_id": rid, "number": number, "id": mid}),
+        raising=False,
+    )  # fmt: skip
+    assert row_tools.run("thread", seat, c.row_home, c.id, []) == "0"
+    out = capsys.readouterr().out
+    assert "HINT" in out and "N-1" in out and "sent messages could not be read" not in out
+    assert row_tools.run("list", seat, c.row_home, c.id, []) == "no_matter"  # the guess reads nothing
+    assert row_tools.run("matter", seat, c.row_home, c.id, ["N-1", "m-1"]) == "ok m-1"
+    assert row_tools.run("list", seat, c.row_home, c.id, []) == "1"
+    work = c.home / "work" / c.slug / f"handover-{c.id}"
+    work.mkdir(parents=True, exist_ok=True)
+    doc = work / "Answer.docx"
+    xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>An invented answer.</w:t></w:r></w:p></w:body></w:document>'  # fmt: skip
+    with zipfile.ZipFile(doc, "w") as z:
+        z.writestr("word/document.xml", xml)
+    (work / "result.json").write_text(json.dumps({
+        "form": "new_document", "files": [{"path": str(doc)}], "claims": [],
+        "message": "We filed Answer.docx in the case's documents.",
+    }))  # fmt: skip
+    got = rehearse_lead.act(c, f"OUTCOME: READY TO FILE {c.id}")
+    assert got == "done:filed", (c.row_home / "check.json").read_text()
+    assert [p.suffix for p in (c.folder / "filed").iterdir()] == [".docx"]  # named by code, as the seat files it
+    assert (c.folder / "sent" / "reply.txt").read_text() == "We filed Answer.docx in the case's documents."
+    st = c.seat().state()
+    assert st["closed"]["why"] == "handover_delivered" and st["filings"][0]["matter_id"] == "m-1"
+
+
+def test_a_case_ends_quietly_naming_the_reply_that_answered_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: accept a bare ALREADY ANSWERED and a row closes on no evidence a sent message answered it."""
+    from workrunner_adapters import row_tools
+
+    hand = {"id": "m-hand", "sender": BOX, "received_at": "2031-03-04T16:30:00Z", "text": "Done, see attached."}
+    c = _set_up(tmp_path, monkeypatch, thread=[hand])
+    assert row_tools.run("thread", c.seat(), c.row_home, c.id, []) == "0"
+    assert f"MESSAGE m-hand 2031-03-04T16:30:00Z {BOX} ours" in capsys.readouterr().out.splitlines()
+    assert rehearse_lead.act(c, f"OUTCOME: ALREADY ANSWERED {c.id}").startswith("resume:Your ALREADY ANSWERED")
+    asked: list[str] = []
+
+    def quiet(seat: Any, rid: str, mid: str = "") -> str:  # the quiet ending as #4722 takes it
+        asked.append(mid)
+        got = seat("handover_deliver", {"record": {"owed_id": rid, "form": "already_answered", "answered_by": mid}})
+        return "ok" if got.get("ok") else str(got.get("error"))
+
+    monkeypatch.setattr(
+        rehearse_lead, "py",
+        lambda _c, module, *a: f"QUIET {c.id} {quiet(c.seat(), *a[1:])}" if module.endswith("lead_seat") else "",
+    )  # fmt: skip
+    assert rehearse_lead.act(c, f"OUTCOME: ALREADY ANSWERED {c.id} m-hand") == "done:closed:already_answered"
+    assert asked == ["m-hand"] and c.seat().state()["closed"]["form"] == "already_answered"
+    assert not (c.folder / "filed").exists() and not (c.folder / "sent").exists()
