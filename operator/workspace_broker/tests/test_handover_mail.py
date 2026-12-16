@@ -4,13 +4,15 @@ Every value is invented."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
+import urllib.error
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from workspace_broker import handover, handover_mail, handover_return, smd_owed
-from workspace_broker.tests.test_reply_binding import GRAPH_ID, INBOX, FakeMailbox, _broker
+from workspace_broker.tests.test_reply_binding import GRAPH_ID, INBOX, FakeMailbox, _broker, _Response
 
 SHA = "a" * 64
 FILED = [{"file_id": "F-1", "name": "Brief.docx", "bytes": 10, "sha256": SHA}]
@@ -139,3 +141,54 @@ def test_the_seats_sweep_fills_the_ids_before_the_tick_reads_them(tmp_path) -> N
     owed = _open(str(broker.audit_db_path), GRAPH_ID)
     assert broker.handle({"action": "handover_sweep"}, **ROOT)["ok"] is True
     assert _row(str(broker.audit_db_path), owed)["conversation_id"] == "CONV-1"
+
+
+class _FilesBox(FakeMailbox):
+    """The thread's mailbox, with each message's file attachments listed (``files``) or the list refused."""
+
+    def __init__(self, files: dict[str, list[dict]], refuse: str = "", **over) -> None:
+        super().__init__(**over)
+        self.files, self.refuse = files, refuse
+
+    def __call__(self, request, timeout=None):
+        url = request.full_url
+        for gid, listed in self.files.items():
+            if request.method == "GET" and f"/messages/{gid}/attachments" in url:
+                self.calls.append((request.method, url))
+                if gid == self.refuse:
+                    raise urllib.error.HTTPError(url, 503, "busy", {}, None)  # type: ignore[arg-type]
+                return _Response(json.dumps({"value": listed}))
+        return super().__call__(request, timeout)
+
+
+def _file(aid: str, name: str, size: int) -> dict:
+    return {"@odata.type": "#microsoft.graph.fileAttachment", "id": aid, "name": name,
+            "contentType": "application/pdf", "size": size, "isInline": False}  # fmt: skip
+
+
+def test_every_message_up_to_the_claim_lists_its_files_the_request_emails_own_included(tmp_path) -> None:
+    """FALSIFIER: list files only on mail after the claim and the request's own attachment never reaches the
+    lead; read a list Graph refused as empty and a file is left out with nobody told."""
+    earlier = "AAMkEARLIER00000000001="
+    box = _FilesBox(
+        {GRAPH_ID: [_file("ATT-R", "Invented request scan.pdf", 9_500_000)], earlier: []},
+        hasAttachments=True,
+        body={"contentType": "text", "content": "Please see the attached."},
+    )
+    box.thread = [
+        {"id": earlier, "conversationId": "CONV-1", "parentFolderId": INBOX, "isDraft": False, "hasAttachments": True,
+         "from": {"emailAddress": {"address": "admin@firm.example"}}, "subject": "Re: notice",
+         "receivedDateTime": "2020-01-01T00:00:00Z", "body": {"contentType": "text", "content": "First ask."}},
+    ]  # fmt: skip
+    broker = _broker(tmp_path, box)
+    owed = _open(str(broker.audit_db_path), GRAPH_ID)
+    broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)
+    got = broker.handle({"action": "handover_mail", "owed_id": owed}, **ROOT)
+    assert [(a["attachment_id"], a["size"]) for a in got["request"]["attachments"]] == [("ATT-R", 9_500_000)]
+    by_id = {m["graph_message_id"]: m for m in got["thread"]}
+    assert by_id[earlier]["attachments"] == [] and "has_attachments" not in by_id[earlier]
+    box.refuse = earlier
+    refused = broker.handle({"action": "handover_mail", "owed_id": owed}, **ROOT)
+    (early,) = [m for m in refused["thread"] if m["graph_message_id"] == earlier]
+    assert early.get("attachments_unread") is True and "attachments" not in early
+    assert refused["request"]["attachments"][0]["attachment_id"] == "ATT-R"

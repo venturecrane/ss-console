@@ -622,3 +622,65 @@ def test_a_signer_with_no_example_of_the_kind_gets_every_attorneys_and_the_check
         f.unlink()
     (pulled / "choice.json").write_text("{}")
     assert result_check.examples_dir(home, row) == home / "inputs" / "examples"
+
+
+class FilesSeat(Seat):
+    """The seat's handover_mail with each message's files listed (``files``: by message id), every file fetched
+    but those named in ``refuse``; ``listed=False``: an older seat, whose handover_mail lists no files."""
+
+    def __init__(self, files: dict[str, list[dict[str, Any]]], refuse: tuple[str, ...] = (), listed: bool = True,
+                 unread: tuple[str, ...] = (), **kw: Any) -> None:  # fmt: skip
+        super().__init__(**kw)
+        self.files, self.refuse, self.listed, self.unread = files, refuse, listed, unread
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        got = super().__call__(op, args)
+        if op == "handover_mail" and self.listed:
+            for m in [got["request"], *got["thread"]]:
+                if m["graph_message_id"] in self.unread:
+                    m["attachments_unread"] = True
+                else:
+                    m["attachments"] = self.files.get(m["graph_message_id"], [])
+        if op == "answer_file":
+            if args["attachment_id"] in self.refuse:
+                return {"ok": False, "error": "file_too_large"}
+            Path(args["dest"]).write_bytes(b"%PDF-1.4 invented " + args["attachment_id"].encode())
+            return {"ok": True, "name": Path(args["dest"]).name, "sha256": "-", "bytes": 1}
+        return got
+
+
+def test_thread_lays_out_the_request_emails_own_files_and_those_before_the_claim(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: fetch only the mail after the claim (today's loop) and the file the request itself carried never
+    reaches thread/files; the lead works without the papers it was sent."""
+    home = _home(tmp_path)
+    files = {
+        "g-req": [{"attachment_id": "r1", "name": "Invented served set.pdf", "size": 12000}],
+        "g-hand": [{"attachment_id": "h1", "name": "Invented earlier reply.pdf", "size": 3000},
+                   {"attachment_id": "h2", "name": "Invented big scan.pdf", "size": 60000000}],
+    }  # fmt: skip
+    seat = FilesSeat(files, refuse=("h2",), messages=[], sent=[])
+    assert row_tools.run("thread", seat, home, ROW, []) == "0"
+    laid = sorted(p.name for p in (home / "thread" / "files").iterdir())
+    assert laid == ["g-hand-Invented earlier reply.pdf", "g-req-Invented served set.pdf"]
+    out = capsys.readouterr().out.splitlines()
+    assert "FILE NOT FETCHED Invented big scan.pdf 60000000 bytes file_too_large" in out
+    asked = [a["attachment_id"] for op, a in seat.calls if op == "answer_file"]
+    assert asked == ["r1", "h1", "h2"]  # each once, though the request is also in its own thread
+
+
+def test_an_older_seat_that_lists_no_files_before_the_claim_reads_as_today(tmp_path: Path, capsys) -> None:
+    """A mixed release: the seat's handover_mail has no attachment list, so nothing before the claim is fetched
+    and nothing fails; the mail after the claim is fetched as before."""
+    home = _home(tmp_path)
+    later = {**_msg("two@firm-invented.law"), "attachments": [{"attachment_id": "a1", "name": "Late.pdf"}]}
+    seat = FilesSeat({}, listed=False, messages=[later], sent=[])
+    assert row_tools.run("thread", seat, home, ROW, []) == "1"
+    assert [a["attachment_id"] for op, a in seat.calls if op == "answer_file"] == ["a1"]
+    assert "NOT" not in capsys.readouterr().out
+
+
+def test_a_message_whose_files_the_seat_could_not_list_is_named(tmp_path: Path, capsys) -> None:
+    home = _home(tmp_path)
+    seat = FilesSeat({}, unread=("g-hand",), messages=[], sent=[])
+    row_tools.run("thread", seat, home, ROW, [])
+    assert "FILES NOT LISTED g-hand" in capsys.readouterr().out.splitlines()

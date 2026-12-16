@@ -4,7 +4,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
     python -m workrunner_adapters.row_tools <verb> <row> [args] [--seat-app A] [--repo R] [--home ~/workrunner]
 
 * ``thread <row>``: the request and its whole thread laid out again (``inputs/request/``), and every message in
-  the conversation since the claim, with its files, in ``thread/`` (``answer_thread``, ``answer_file``).
+  the conversation since the claim in ``thread/`` (``answer_thread``); the files attached to every message, the
+  request email's and those before the claim included, in ``thread/files/`` (``answer_file``).
 * ``new <row> [--since <ISO UTC>]``: how many emails arrived in the row's conversation since then (by default the newest
   message the lead's last ``thread`` laid out, else the claim), from anyone, the Operator's own and one the seat took as a request
   of its own left out. bin/ops-monitor asks it before staging and before the finish.
@@ -207,15 +208,17 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
             print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}")
     # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
     sys.stdout.flush()
-    for line in fetch_files(seat, files, msgs):  # the lead opens it another way, or says it was left out
+    for line in fetch_files(seat, files, before + msgs):  # the lead opens it another way, or says it was left out
         print(line)
     return str(len(msgs))
 
 
 def fetch_files(seat: SeatCall, files: Path, messages: list[dict[str, Any]]) -> list[str]:
-    """Every file attachment the seat lists on these messages, once per message, fetched into ``files`` by the one
-    file read (``answer_file``, which writes a file whole or not at all, so one there is fetched). The lines the lead
-    is shown for what is not there: a file not fetched, by name, size and code."""
+    """Every file attachment the seat lists on these messages, once per message, the request email and the mail before
+    the claim included (``handover_mail``'s ``attachments``; a seat that lists none there lays out none, as before),
+    fetched into ``files`` by the one file read (``answer_file``, which writes a file whole or not at all, so one
+    there is fetched). The lines the lead is shown for what is not there: a file not fetched, by name, size and
+    code, and a message whose files the seat could not list."""
     lines: list[str] = []
     seen: set[str] = set()
     for m in messages:
@@ -223,6 +226,8 @@ def fetch_files(seat: SeatCall, files: Path, messages: list[dict[str, Any]]) -> 
         if not gid or gid in seen:
             continue
         seen.add(gid)
+        if m.get("attachments_unread") is True:
+            lines.append(f"FILES NOT LISTED {gid}")
         for a in m.get("attachments") or []:
             aid = str(a.get("attachment_id") or "")
             name = Path(str(a.get("name") or aid)).name

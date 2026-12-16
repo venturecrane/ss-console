@@ -12,7 +12,10 @@ THE TEXT GOES TO THE WORKSPACE ONLY. ``handover_mail`` (root only, root's ``jobs
 the request email and the thread as the workspace lays them out: each message this mailbox received in that
 conversation, and each it sent there (a reply already given, by the Operator or by a person through it), up to
 the moment the workspace claimed the row (``claimed_at``), oldest first, as plain text: the job runner's agent
-judges from the whole thread what is left to do.
+judges from the whole thread what is left to do. Each message carries ``attachments``: its file attachments by id,
+name, type and size (``firm_answer.attachments``), the request email's own included, so the workspace fetches
+every one by the firm-answer file read (``firm_answer_file``); a message whose list could not be read says so
+(``attachments_unread``), never an empty list that reads as "no files".
 A later email after the claim is not part of this row: it goes through the seat's routing, and its own row
 waits behind this one (``candidates.py``). Nothing here writes the text anywhere: no audit row, no log.
 """
@@ -28,7 +31,10 @@ from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps
 
 #: What a thread's messages are read with: who, when, what they said.
-SELECT = "id,subject,body,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,internetMessageId"
+SELECT = (
+    "id,subject,body,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,internetMessageId,"
+    "hasAttachments"
+)
 MAX_PAGES = 5
 #: The most of one message's text the workspace is given (a reply chain quoted whole is cut, never the start).
 TEXT_MAX = 20000
@@ -96,7 +102,7 @@ def _sender(m: dict[str, Any]) -> str:
 def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, Any]]:
     """Every message this mailbox received in its Inbox or sent in the conversation up to ``until`` (an ISO
     time; "" for no limit), oldest first: ``{graph_message_id, internet_message_id, sender, received_at,
-    ours, subject, text}`` (``ours``: sent by this mailbox). Raises when it cannot look: a thread half-read is never handed over as the whole one."""
+    ours, subject, text, has_attachments}`` (``ours``: sent by this mailbox). Raises when it cannot look: a thread half-read is never handed over as the whole one."""
     from .msgraph_lookup import _quoted, _read, inbox_id
 
     inbox = inbox_id(ops)
@@ -127,6 +133,7 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, 
                     "ours": sender == me,
                     "subject": str(m.get("subject") or ""),
                     "text": _text(m.get("body")),
+                    "has_attachments": m.get("hasAttachments") is True,
                 }
             )
         nxt = page.get("@odata.nextLink")
@@ -151,7 +158,22 @@ def mail(db_path: str, ops: MsGraphOps, owed_id: str) -> dict[str, Any]:
     request = next((m for m in messages if m["graph_message_id"] == row["request_graph_id"]), None)
     if request is None:
         raise Refused("request_not_found", "the request email is not in its thread")
+    for m in messages:
+        _with_files(ops, m)
     return {"ok": True, "request": request, "thread": messages}
+
+
+def _with_files(ops: MsGraphOps, m: dict[str, Any]) -> None:
+    """The message's file attachments, as the firm-answer read lists them; none read when Graph says it has none."""
+    from .firm_answer import attachments
+
+    if not m.pop("has_attachments", False):
+        m["attachments"] = []
+        return
+    try:
+        m["attachments"] = attachments(ops, m["graph_message_id"])
+    except Exception:  # noqa: BLE001 - a list Graph could not give is named to the workspace, never read as none
+        m["attachments_unread"] = True
 
 
 def _iso(stamp: str) -> str:

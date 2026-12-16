@@ -303,10 +303,11 @@ class ReplaySeat:
     def rh_handover_mail(self, owed_id: str) -> dict[str, Any]:
         if (bad := self._ours(owed_id)) or (bad := self._closed()):
             return bad
+        # Each message with its files, the request email's included, as the seat's handover_mail lists them.
         return {
             "ok": True,
-            "request": self._out(self.mail["request"]),
-            "thread": [self._out(m) for m in self.visible()],
+            "request": {**self._out(self.mail["request"]), "attachments": self._files(self.mail["request"])},
+            "thread": [{**self._out(m), "attachments": self._files(m)} for m in self.visible()],
         }
 
     def _firm(self, m: dict[str, Any]) -> bool:
