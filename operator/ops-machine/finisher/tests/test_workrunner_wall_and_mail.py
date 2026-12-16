@@ -102,6 +102,7 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
     tick.parent.mkdir()
     shutil.copy(BIN / "ops-finisher-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
+    shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     _exe(tmp_path / "bin" / "ops-triage", f'#!/bin/sh\ncp "$3" {tmp_path}/mail.txt\n')
     report = f"HELD {JOB} discovery_response 1 {reason}"
     _exe(

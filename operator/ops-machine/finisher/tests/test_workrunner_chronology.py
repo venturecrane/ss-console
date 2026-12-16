@@ -451,6 +451,7 @@ def test_a_chronology_held_for_no_progress_is_mailed_as_a_chronology(tmp_path: P
     tick.parent.mkdir()
     shutil.copy(BIN / "ops-finisher-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
+    shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     _exe(
         tmp_path / "bin" / "ops-triage", f'#!/bin/sh\necho "$2" > {tmp_path}/subject.txt\ncp "$3" {tmp_path}/mail.txt\n'
     )
@@ -581,6 +582,7 @@ def _tick(tmp_path: Path, report: str) -> tuple[str, str, str]:
     tick.parent.mkdir(parents=True)
     shutil.copy(BIN / "ops-finisher-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
+    shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     triage = f'#!/bin/sh\necho "$2" > {tmp_path}/subject.txt\ncp "$3" {tmp_path}/mail.txt\n'
     _exe(tmp_path / "bin" / "ops-triage", triage)
     _exe(
@@ -797,6 +799,7 @@ def _tick_calls(tmp_path: Path, candidates_out: str) -> str:
     tick.parent.mkdir(parents=True)
     shutil.copy(BIN / "ops-finisher-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")  # the tick runs itself under it
+    shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     _exe(tmp_path / "bin" / "ops-triage", "#!/bin/sh\nexit 0\n")
     _exe(
         tmp_path / "path" / "fly",

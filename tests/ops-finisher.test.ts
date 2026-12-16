@@ -162,6 +162,15 @@ function claim(home: string, args: string[], e: ClaimEnv = {}) {
   return { out: r.stdout.trim(), err: r.stderr.trim(), status: r.status }
 }
 
+/** Wait for <cond>, however slow the machine; fails after 45 seconds. */
+async function until(cond: () => boolean): Promise<void> {
+  const end = Date.now() + 45_000
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`never true: ${cond}`)
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+}
+
 const launched = (home: string) =>
   existsSync(join(home, 'launched'))
     ? readFileSync(join(home, 'launched'), 'utf8').trim().split('\n')
@@ -194,6 +203,38 @@ describe('ops-finisher-claim', () => {
     )
     expect(launched(h)).toEqual([`${JOB_A} 1 workrunner`])
   })
+
+  it('a start whose caller is killed between the claim and the launch still launches, once', async () => {
+    // MUTATION: run cmd_start in the caller's own session and the job stands claimed with nothing running.
+    const home = claimHome()
+    // The launch holds until the caller is dead, so the cut always lands between the two.
+    writeFileSync(
+      join(home, 'launch'),
+      '#!/bin/bash\ntouch "$HOME/launching"\nuntil [ -e "$HOME/cut" ]; do sleep 0.05; done\necho "$1 $2 $3" >> "$HOME/launched"\n'
+    )
+    const caller = spawn('bash', [CLAIM, 'start', JOB_A, 'memo'], {
+      detached: true, // its own process group, as a connection's commands are, so all of it can be killed
+      stdio: 'ignore',
+      env: {
+        PATH: process.env.PATH ?? '/usr/bin:/bin',
+        HOME: home,
+        OPS_FINISHER_NOW: '1000000',
+        OPS_FINISHER_FREE_MB: '50000',
+        OPS_FINISHER_LAUNCH: join(home, 'launch'),
+      },
+    })
+    holders.push(caller)
+    const gone = new Promise((resolve) => caller.once('exit', resolve))
+    await until(() => existsSync(join(home, 'launching')))
+    process.kill(-caller.pid!, 'SIGKILL')
+    await gone
+    writeFileSync(join(home, 'cut'), '')
+    await until(() => launched(home).length > 0)
+    expect(claim(home, ['start', JOB_A, 'memo'], { now: 1_000_120 }).out).toBe(
+      `BUSY ${JOB_A} attempt 1`
+    )
+    expect(launched(home)).toEqual([`${JOB_A} 1 workrunner`])
+  }, 60_000)
 
   it('a tick that loses the race for the attempt marker starts nothing', () => {
     const h = claimHome()
@@ -544,8 +585,6 @@ echo "$*" >> "$HOME/fly.log"
 ${tokenGate}hang() { [[ "$cmd" == *finisher-awake ]] || trap '' TERM; echo $$ >> "$HOME/bg-pids"; while :; do sleep 1; done; }
 cmd="\${@: -1}"
 hangs=${JSON.stringify(opts.hangs ?? '')}
-# A hung claim has still run on the workspace: only its answer is lost.
-claimed() { if [ -n "$hangs" ] && [[ "$cmd" == *"$hangs"* ]]; then "$@" >/dev/null; hang; fi; "$@"; }
 [ -n "$hangs" ] && [[ "$*" == *"$hangs"* && "$*" != *"ops-finisher-claim start"* ]] && hang
 case "$1 $2" in
   "machine list") ${listBody} ;;
@@ -558,8 +597,11 @@ case "$1 $2" in
       *"ops-finisher-claim start"*)
         # With ~/workspace, the workspace's real claim answers (its own home, nothing launched).
         if [ -d "$HOME/workspace" ]; then
-          ws_claim() { HOME="$HOME/workspace" OPS_FINISHER_LAUNCH="$HOME/launch" OPS_FINISHER_FREE_MB=99999 bash "${CLAIM}" "$@"; }
-          claimed ws_claim \${cmd#/opt/ops/bin/ops-finisher-claim }
+          set -- env HOME="$HOME/workspace" OPS_FINISHER_LAUNCH="$HOME/launch" OPS_FINISHER_FREE_MB=99999 bash "${CLAIM}" \${cmd#/opt/ops/bin/ops-finisher-claim }
+          [ -z "$hangs" ] && exec "$@"
+          # A hung start has still run on the workspace, out of the reach of the bound on this side: only its answer is lost.
+          python3 -c 'import os, sys; os.setsid(); os.execvp(sys.argv[1], sys.argv[1:])' "$@" </dev/null >/dev/null 2>&1 &
+          hang
         else echo "STARTED \${cmd##*start }"; fi ;;
       *"ops-finisher-claim report"*) cat "$HOME/report.txt" ;;
       *"ops-finisher-claim ack"*) echo "$cmd" >> "$HOME/acked" ;;
@@ -592,7 +634,7 @@ esac
       // Not the repo the test runs in: the tick brings OPS_REPO's checkout to origin's main.
       OPS_REPO: join(home, 'repo'),
       OPS_FINISHER_SLEEP: '0',
-      ...(opts.hangs ? { OPS_FLY_SECONDS: '1', OPS_FLY_PROBE_SECONDS: '1' } : {}),
+      ...(opts.hangs ? { OPS_FLY_SECONDS: '5', OPS_FLY_PROBE_SECONDS: '1' } : {}),
     })
     const read = (f: string) =>
       existsSync(join(home, f)) ? readFileSync(join(home, f), 'utf8') : ''
@@ -680,27 +722,25 @@ esac
     120_000
   )
 
-  it('a start whose answer never comes is not started again: the next tick finds the claim BUSY', () => {
+  it('a start whose answer never comes is not started again: the next tick finds the claim BUSY', async () => {
     const cands =
       `CAND\tacme-law\tops-acme-law\t${JOB_A}\tmemo\tworkrunner_queued\n` +
       `CAND\tacme-law\tops-acme-law\t${JOB_B}\tmemo\tworkrunner_queued\n`
     const t = setup({ cands, report: '', started: true, hangs: 'ops-finisher-claim start' })
     mkdirSync(join(t.home, 'workspace'))
-    const tick = () =>
-      execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], {
-        env: t.env,
-        stdio: 'pipe',
-      })
+    const tick = (env = t.env) =>
+      execFileSync('bash', [join(t.home, 'opsbin', 'ops-finisher-tick')], { env, stdio: 'pipe' })
     tick()
-    expect(t.read('launched').trim().split('\n')).toHaveLength(1) // claimed, though nothing was heard
+    await until(() => t.read('launched') !== '') // claimed and launched, though nothing was heard
+    expect(t.read('launched')).toMatch(new RegExp(`^${JOB_A} .*\\n$`))
     expect(t.read('logs/finisher-tick.log')).toContain(
-      'acme-law: no answer in 1s; not asked again until the next tick'
+      'acme-law: no answer in 5s; not asked again until the next tick'
     )
     expect(t.read('fly.log')).not.toContain(`start ${JOB_B}`) // down for the rest of this tick
     // The workspace answers again.
     const fly = join(t.home, 'fakebin', 'fly')
     writeFileSync(fly, readFileSync(fly, 'utf8').replace(/^hangs=.*$/m, 'hangs='))
-    tick()
+    tick({ ...t.env, OPS_FLY_SECONDS: '60' })
     expect(t.read('logs/finisher-tick.log')).toContain(`${JOB_A} memo (workrunner_queued): BUSY`)
     const launched = t.read('launched').trim().split('\n')
     expect(launched.filter((l) => l.includes(JOB_A))).toHaveLength(1)
