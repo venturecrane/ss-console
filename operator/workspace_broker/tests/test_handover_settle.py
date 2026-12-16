@@ -7,9 +7,11 @@ Every value is invented.
 
 from __future__ import annotations
 
+import ast
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -161,7 +163,15 @@ def test_the_row_read_says_what_this_seat_supports(tmp_path) -> None:
     broker = _broker(tmp_path, FakeMailbox())
     owed = _open(broker.audit_db_path)
     got = broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)
-    assert got["supports"] == ["message", "handover_matter", "already_answered", "sent"]
+    assert got["supports"] == ["message", "handover_matter", "already_answered", "sent", "direct_upload"]
+
+
+def test_the_seat_says_direct_upload_only_because_its_connector_has_the_halves() -> None:
+    """FALSIFIER: remove or rename a half in the connector and this seat would promise an upload it cannot end."""
+    src = Path(__file__).resolve().parents[2] / "connectors/smokeball/smokeball_connector/uploads.py"
+    defined = {n.name for n in ast.walk(ast.parse(src.read_text())) if isinstance(n, ast.FunctionDef)}
+    assert "direct_upload" in handover_settle.SUPPORTS
+    assert {"begin_add_file", "begin_add_file_version", "end_upload"} <= defined
 
 
 # -- 2. the matter -------------------------------------------------------------------------------------

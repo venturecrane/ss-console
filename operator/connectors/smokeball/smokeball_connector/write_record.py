@@ -44,6 +44,7 @@ import hashlib
 import json
 import os
 import pwd
+import re
 import sys
 import uuid
 from typing import Any
@@ -169,6 +170,12 @@ def _returned_id(result: Any) -> str | None:
     return None
 
 
+#: What a write's intent is, for :meth:`WriteRecord.state` and :meth:`WriteRecord.resume`.
+_INTENT_KEYS = ("action_type", "write_id", "method", "path", "matter_id", "body_sha256")
+_WRITE_ID = re.compile(r"[0-9a-f]{32}")
+_SHA = re.compile(r"[0-9a-f]{64}")
+
+
 class WriteRecord:
     """One write's two rows. ``begin`` before the request, ``finish`` after it."""
 
@@ -218,10 +225,46 @@ class WriteRecord:
                 "write could not be written. Nothing was sent to Smokeball."
             ) from exc
 
-    def finish(self, status: int | None, result: Any = None, error: str | None = None) -> None:
-        """Record the outcome. Never raises: the write has already happened."""
+    def state(self) -> dict[str, Any]:
+        """This write's intent (its ``write_id``, method, path, matter and digest), for :meth:`resume` in another
+        process: an upload begun on the seat and ended after its bytes went elsewhere."""
+        return {k: self.base[k] for k in _INTENT_KEYS}
+
+    @classmethod
+    def resume(cls, state: Any) -> WriteRecord:
+        """The write :meth:`state` described, ready to :meth:`finish` on its own ``write_id``: one pair, never a
+        second intent. Only an intent's keys are kept, each checked; the writer is this process's own
+        (:func:`resolve_actor`), as for any write, never one the state carries. Raises ``ValueError`` on a state
+        that is missing or malformed, and ``WriteNotRecorded`` when this process names no writer."""
+        if not isinstance(state, dict) or set(state) - set(_INTENT_KEYS) - {"actor"}:
+            raise ValueError("not a write's intent")
+        intent = {k: state.get(k) for k in _INTENT_KEYS}
+        if (
+            intent["action_type"] != ACTION_TYPE
+            or not isinstance(intent["write_id"], str)
+            or not _WRITE_ID.fullmatch(intent["write_id"])
+            or intent["method"] not in ("PUT", "POST", "PATCH", "DELETE")
+            or not isinstance(intent["path"], str)
+            or not intent["path"].startswith("/")
+            or not (intent["matter_id"] is None or isinstance(intent["matter_id"], str))
+            or not (intent["body_sha256"] is None or _SHA.fullmatch(str(intent["body_sha256"])))
+        ):
+            raise ValueError("not a write's intent")
+        record = cls.__new__(cls)
+        record.socket_path = socket_path()
+        record.active = bool(record.socket_path) and not _exempt()
+        record.base = intent
+        if record.active:
+            actor = resolve_actor()
+            if actor is None:
+                raise WriteNotRecorded(f"refused: {ACTOR_ENV} does not name who is ending this write")
+            record.base["actor"] = actor
+        return record
+
+    def finish(self, status: int | None, result: Any = None, error: str | None = None) -> bool:
+        """Record the outcome. Never raises: the write has already happened. False when the row did not land."""
         if not self.active or "actor" not in self.base:
-            return
+            return True
         row = {**self.base, "phase": "result", "status": status, "returned_id": _returned_id(result)}
         if error:
             row["error"] = error[:300]
@@ -233,6 +276,8 @@ class WriteRecord:
                 f"was not recorded: {exc}",
                 file=sys.stderr,
             )
+            return False
+        return True
 
 
 #: The third phase of a SMOKEBALL_WRITE row: a gated write the matter-resolution
