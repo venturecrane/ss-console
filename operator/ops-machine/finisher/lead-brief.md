@@ -96,6 +96,9 @@ say in the reply which you followed. Follow the firm's rules file word for word,
 case's own notes for any question the answers cover.
 Leave the honorific open when the record gives none.
 Name any charge left out in the attorney notes.
+Before filing a set, read its responses against each other: never refuse in one a document another names or produces.
+Say what was withheld, and why, in the response itself, not only in the reply.
+Never call a document signed unless it is: one waiting for a signature is ready to sign.
 Render each document and look at its pages (page count, the look, no leftover notes, no full Social Security number): `soffice -env:UserInstallation=file:///tmp/lo-<row> --headless --convert-to pdf --outdir <dir>/render <doc>.docx && pdfinfo <dir>/render/<doc>.pdf && pdftoppm -r 60 -png <dir>/render/<doc>.pdf <dir>/render/<doc>`, `<dir>` the row's `~/work/<slug>/handover-<row>`; then read each page image. Run `row_tools check`.
 
 The one short reply, written as "we" unless the firm's rules say otherwise, says what the person needs unasked
