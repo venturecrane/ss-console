@@ -31,7 +31,7 @@ from typing import Any
 
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents.chosen import CHOICE
-from workrunner_adapters import library_who, result_format
+from workrunner_adapters import library_who
 from workrunner_adapters.result_sweep import PARTS
 
 NAMED, LEFT, UNCHECKED = "attorney_identity", "left_from_example", "attorney_marks_unchecked"
@@ -204,6 +204,8 @@ def _of_others(read: list[Place], who: str, roster: list[dict[str, Any]]) -> Ite
 
 def _laid_out(home: Path, row: dict[str, Any]) -> list[tuple[str, set[Mark]]]:
     """Every Word file the library laid out, whichever the lead copied: (its folder and name, what it has)."""
+    from workrunner_adapters import result_format  # it imports seat_calls, which imports this module
+
     files = [p for sub in ("examples", "base", "others") for p in sorted((home / "library").glob(f"*/{sub}/*.docx"))]
     out = []
     for path in dict.fromkeys([*files, *result_format.examples(home, row)]):

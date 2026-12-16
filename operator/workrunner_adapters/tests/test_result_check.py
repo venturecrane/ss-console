@@ -411,7 +411,7 @@ def test_the_replay_counts_refusals_over_past_documents(tmp_path, capsys, monkey
 
 def test_a_name_no_source_gives_is_a_note_and_a_citation_is_nothing(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path)
-    cites = "Liability is clear (Code Civ. Proc., § 998; Howell v. Hamilton Meats & Provisions, Inc. (2011) 52 Cal.4th 541)."
+    cites = "Liability is clear (Code Civ. Proc., § 998; Howell v. Hamilton Meats &amp; Provisions, Inc. (2011) 52 Cal.4th 541)."
     named = "Plaintiff was treated by Dr. Okonkwo."
     result = _new(tmp_path, _brief(*GOOD_TEXT, cites, named), CLAIMS)
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
