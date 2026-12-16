@@ -409,3 +409,15 @@ def test_a_delivery_closes_only_its_row_and_the_lead_ends_the_other_naming_the_r
     _tick(env)
     assert f"workrunner_adapters.lead_seat quiet {ROW2} msg-our-reply" in _lines(tmp_path / "py")
     assert any("already_answered" in x for x in _closed(env, ROW2))
+
+
+def test_a_filing_refused_on_an_unconfirmed_case_resumes_the_lead(tmp_path: Path) -> None:
+    """The seat's file check refuses a filing on a case only guessed (unproven_on_matter): the lead confirms the
+    case and ends again, never closed."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _answers(tmp_path, "finish", "unproven_on_matter")
+    _tick(env)
+    _tick(env)
+    assert "unproven_on_matter" in _lines(tmp_path / "agents")[1] and _closed(env) == []

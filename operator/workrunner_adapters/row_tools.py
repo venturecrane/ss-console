@@ -126,8 +126,9 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     print(out / "after-claim.json")
     if row.get("inferred_matter_id") and not row.get("matter_id"):  # a guess: nothing reads or files on it
         print(
-            f"HINT the Operator's last read was case {row['inferred_matter_id']}; confirm it from the thread and the"
-            f" parties, then run row_tools matter {row['id']} <number> <id>"
+            f"HINT the Operator's last read was case {row.get('inferred_matter_number') or '-'}"
+            f" (id {row['inferred_matter_id']}); confirm it from the thread and the parties, then run"
+            f" row_tools matter {row['id']} <number> <id>"
         )
     before = [mail["request"]] + [m for m in mail.get("thread") or [] if isinstance(m, dict)]
     after = [{**m, "ours": False} for m in msgs]  # the seat's received list: the firm's mail only
