@@ -47,8 +47,13 @@
 # and every tick exited quietly until the checkout was pulled by hand). Never while a lead runs: it reads its
 # briefs and row_tools from that tree. A refresh that fails is logged and the tick runs on the tree it has. A
 # checkout whose workspaces.json still names no monitor.lead for this seat is logged and the tick exits 1.
+# The checkout's own Python: right after that, when the jobs venv was installed from other pins than the checkout's
+# (its .jobs-pins.sha256), ops-jobs-venv brings it up to date (pins_current), so a merged dependency never waits for
+# someone to run it by hand. Under the lock bin/ops-workrunner-run refreshes it under, never waited for, and never
+# while anything runs from that venv or a work-runner job is on: then the next tick tries. An install that fails is
+# logged, pages SMD once until one works, and is tried again in an hour, or at once for newer pins; the tick goes on.
 # Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_MONITOR_WAIT,
-# OPS_CHECKOUT_LIB.
+# OPS_CHECKOUT_LIB, OPS_JOBS_VENV_TOOL, OPS_PS, OPS_WORKRUNNER_REFRESH_SECONDS.
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 ST="$HOME/state/monitor"
@@ -412,7 +417,47 @@ refresh() {  # the checkout to main's newest; a refresh that fails is logged and
   CHECKOUT_LOG="$HOME/logs/monitor.log" CHECKOUT_ERR="$HOME/logs/monitor-checkout.log"
   checkout_to_main || echo "$(now) checkout not refreshed (${CHECKOUT_WHY:-unknown}), running on it as it is" >> "$HOME/logs/monitor.log"
 }
-lead_running || refresh
+venv_in_use() {  # a work-runner job is on, or a process runs from the venv (a lead's side run outlives the lead), or
+  # the processes cannot be listed: an unread list is never "nothing runs"
+  local all
+  all=$("${OPS_PS:-ps}" -axww -o args= 2>/dev/null) && [ -n "$all" ] || return 0
+  case "$all" in *ops-workrunner-run* | *"$1/"*) return 0 ;; esac
+  return 1
+}
+pins_current() {  # the jobs venv brought to the checkout's pins (the header above); never waits, never stops the tick
+  local jobs="$REPO/operator/runners/jobs" pins="$REPO/operator/requirements/jobs.txt" failed="$ST/venv-failed" want rc=0
+  [ -f "$pins" ] || return 0
+  want=$({ sha256sum "$pins" 2>/dev/null || shasum -a 256 "$pins"; } | cut -d' ' -f1)
+  if [ "$want" = "$(cat "$jobs/.venv/.jobs-pins.sha256" 2>/dev/null)" ]; then rm -f "$failed"; return 0; fi
+  [ "$want" != "$(cat "$failed" 2>/dev/null)" ] || [ -n "$(find "$failed" -mmin +60 2>/dev/null)" ] || return 0
+  mkdir -p "$jobs"
+  exec 8> "$jobs/.venv.lock"
+  if flock -n 8 && ! venv_in_use "$jobs/.venv"; then
+    echo "$(now) jobs venv behind the checkout's pins: installing" >> "$HOME/logs/monitor.log"
+    (
+      unset ANTHROPIC_API_KEY FLY_API_TOKEN
+      exec python3 -c '
+import os, signal, subprocess, sys
+run = subprocess.Popen(sys.argv[2:], start_new_session=True)
+try:
+    sys.exit(run.wait(timeout=int(sys.argv[1])))
+except subprocess.TimeoutExpired:
+    os.killpg(run.pid, signal.SIGKILL)
+    run.wait()
+    sys.exit(124)
+' "${OPS_WORKRUNNER_REFRESH_SECONDS:-600}" "${OPS_JOBS_VENV_TOOL:-/opt/ops/bin/ops-jobs-venv}" "$REPO"
+    ) >> "$HOME/logs/monitor.log" 2>&1 < /dev/null 8>&- 9>&- || rc=$?
+    if [ "$rc" -eq 0 ]; then
+      rm -f "$failed"
+    else
+      echo "$(now) jobs venv not brought up to date (exit $rc), running on what is there" >> "$HOME/logs/monitor.log"
+      [ -e "$failed" ] || page "monitor jobs_venv_install_failed"
+      echo "$want" > "$failed"
+    fi
+  fi
+  exec 8>&-
+}
+lead_running || { refresh; pins_current; }
 if ! names_lead; then
   echo "$(now) this checkout's workspaces.json names no monitor.lead for ${OPS_SEAT_APP:-no seat}: the monitor cannot run" >> "$HOME/logs/monitor.log"
   exit 1
