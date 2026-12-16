@@ -263,3 +263,22 @@ def test_no_clients_on_the_seat_builds_nothing(home) -> None:
     assert row_tools.run("exhibit", Seat(people=[]), home, ROW, ["records", "A", "f-r1"]) == "clients_none"
     assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "f-zz"]) == "fetch_first"
     assert row_tools.run("exhibit", Seat(), home, ROW, ["minutes", "A", "f-r1"]) == "usage"
+
+
+def test_a_rebuilt_exhibits_pages_are_never_read_by_what_stood_there_before(home, capsys) -> None:
+    """FALSIFIER (7e48f5536): two photographs' readings stood in for another person's unread scan, built next under the
+    same letter, and the check passed."""
+    files = home / row_tools.CASE_FILES / "files"
+    for n in (1, 2):
+        _photo(files / f"f-p{n} Scene Photo {n}.png")
+    _scan_pdf(files / "f-o1 Scan.pdf", [None, None])  # no one has read it
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p2"]) == "3 pages"
+    (home / "r.txt").write_text("A photograph of the scene.")
+    for n in (2, 3):
+        args = [str(_built(home, "D")), str(n), str(home / "r.txt")]
+        assert row_tools.run("save", Seat(), home, ROW, args) == "saved 1"
+    assert _refused(_check(home, _built(home, "D"), "Exhibit D.pdf")) == []
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-o1"]) == "3 pages"
+    assert _refused(_check(home, _built(home, "D"), "Exhibit D.pdf")) == [2, 3]
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p2"]) == "2 pages"  # a page taken out
+    assert _refused(_check(home, _built(home, "D"), "Exhibit D.pdf")) == [2]

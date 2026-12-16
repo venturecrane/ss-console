@@ -441,6 +441,9 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     except (OSError, KeyError, TypeError, ValueError):
         files, findings = [], [*findings, {"code": "result_file_unreadable"}]
     saved = Saved(home, prep)
+    for f in files:
+        if f.name.lower().endswith(".pdf"):
+            saved.name_filed(f.name, f.data)
     found, good, notes = _cited(result, saved)
     # Every PDF and Word file filed: no labelled page of another person.
     texts = exhibit_check.Texts()  # each filed PDF's pages read once in this run, by every rule that reads them
