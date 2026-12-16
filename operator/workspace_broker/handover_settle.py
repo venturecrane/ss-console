@@ -11,13 +11,16 @@ through the seat, each in one place here:
   answer files nothing and needs no matter;
 * the matter (:func:`set_matter`, verb ``handover_matter``): the workspace sets the matter on a row that has
   none. Root's ``jobs.handover_seat`` resolves the number through the seat's own connector first and refuses
-  an id that is not that number's, so the broker is only ever handed the connector's own pair. The workspace
-  may replace a matter it set until the row is staged; a matter the Operator set is never replaced;
-* the quiet ending (:data:`QUIET`, a ``handover_deliver`` form): nothing filed, nothing sent, accepted only when
-  the Operator's mailbox's last sent message in the thread is later than the firm's last one and is not a
-  could-not or looking-into reply (``answered_since.operator_answered_last``);
-* the clock (:func:`refresh`): each read of the row by the workspace moves its deadline forward, so a live job
-  is never expired and a workspace that stopped reading still is.
+  an id that is not that number's, so the broker is only ever handed the connector's own pair. Until the row is
+  staged the workspace may replace a matter it set or one the seat inferred (``smd_owed.INFERRED``); a matter a
+  job or intake settled, or a number the row already named, is never replaced;
+* the quiet ending (:data:`QUIET`, a ``handover_deliver`` form): nothing filed, nothing sent. The workspace names
+  the message that answered (``answered_by``); the seat confirms only the fact, that the Operator's mailbox sent
+  it in this row's conversation after the row's own request email and it is not a reply stamped could-not or
+  looking-into (``answered_since.sent_in_thread``). Whether it answers is the workspace's judgment;
+* the clock (:func:`claim`): the first claim moves the deadline once, to :data:`handover.REQUEST_DEADLINE` from
+  then, so a long job is not ended at the unclaimed row's three hours. No later read, reclaim or retry moves it,
+  and a row already past its deadline is never revived.
 
 :data:`SUPPORTS` is on every ``handover_row`` answer, so a workspace asks the seat before it relies on any of
 these, and an older seat (no such key) is waited for.
@@ -33,6 +36,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from . import answered_since, handover, handover_reply
+from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .note_identifiers import _SSN_RE
 
@@ -40,8 +44,8 @@ from .note_identifiers import _SSN_RE
 QUIET = "already_answered"
 #: What this seat takes from the workspace beyond the fixed sentences (read from ``handover_row``'s answer).
 SUPPORTS = ("message", "handover_matter", QUIET)
-#: Who set a row's matter, kept in its envelope beside the matter: only the workspace's may be replaced.
-SET_BY = "matter_set_by"
+#: Who set a row's matter, kept in its envelope beside the matter (``smd_owed.SET_BY``): the workspace's and the
+#: seat's inferred one may be replaced.
 WORKSPACE = "workspace"
 VERBS: tuple[str, ...] = ("handover_matter",)
 
@@ -76,46 +80,41 @@ def closed_why(form: str) -> str:
     return "handover_already_answered" if form == QUIET else "handover_delivered"
 
 
-def quiet_ok(conn: sqlite3.Connection, row: Any, form: str, ops: Any) -> None:
-    """The quiet ending is accepted for the open ``row``, or ``Refused``: ``not_answered`` when the Operator's last
-    sent message in the thread is not later than the firm's, or is a could-not or looking-into reply;
-    ``mailbox_unread`` when the thread could not be read (nothing is closed). Any other form, or a row missing or
-    closed (refused or answered as already delivered later), passes."""
+def quiet_ok(conn: sqlite3.Connection, row: Any, form: str, ops: Any, answered_by: Any) -> None:
+    """The quiet ending is accepted for the open ``row``, or ``Refused``: ``unworded`` without the answering
+    message's id, ``not_answered`` when that message is not one the Operator's mailbox sent in the row's
+    conversation after its request email, or is stamped could-not or looking-into; ``mailbox_unread`` when the
+    thread could not be read (nothing is closed). Any other form, or a row missing or closed, passes."""
     from .handover_return import Refused
 
     if form != QUIET or row is None or row["closed_at"] is not None:
         return
+    if not (isinstance(answered_by, str) and answered_by.strip()):
+        raise Refused("unworded", "the quiet ending names the message that answered (answered_by)")
     if ops is None:
         raise Refused("no_mailbox", "no mailbox to read the thread from")
     try:
-        answered = answered_since.operator_answered_last(conn, str(row["conversation_id"] or ""), ops)
+        sent = answered_since.sent_in_thread(conn, row, ops, answered_by.strip())
     except Exception as exc:  # could not look is never "answered": refused, nothing closed
         raise Refused("mailbox_unread", "the request's thread could not be read") from exc
-    if not answered:
-        raise Refused("not_answered", "the Operator's last message in the thread does not answer the firm's")
+    if not sent:
+        raise Refused("not_answered", "that message is not the Operator's reply in this thread after the request")
 
 
-def refresh(db_path: str, owed_id: str) -> None:
-    """The workspace read its open row: the deadline moves to its reason's deadline from now (the staged one for
-    a staged row), never back."""
+def claim(db_path: str, owed_id: str) -> None:
+    """The workspace's first read is its claim: the thread it works from ends at this moment, and the deadline
+    moves once, to :data:`handover.REQUEST_DEADLINE` from now, unless it has already passed."""
     from . import smd_owed
 
     now = datetime.now(timezone.utc)
+    due = handover.stamp(now + handover.REQUEST_DEADLINE)
     conn = smd_owed._connect(db_path)
     try:
         with conn:
-            row = conn.execute(
-                "SELECT reason, staged_at FROM smd_owed WHERE id = ? AND taker = ? AND closed_at IS NULL",
-                (owed_id, handover.TAKER_WORKSPACE),
-            ).fetchone()
-            if row is None:
-                return
-            staged = handover.stamp(now + handover.STAGED_DEADLINE)
-            due = staged if row["staged_at"] else handover.deadline_from(now, str(row["reason"]))
             conn.execute(
-                "UPDATE smd_owed SET deadline_at = ? WHERE id = ? AND taker = ? AND closed_at IS NULL "
-                "AND deadline_at < ?",
-                (due, owed_id, handover.TAKER_WORKSPACE, due),
+                "UPDATE smd_owed SET claimed_at = ?, deadline_at = CASE WHEN deadline_at > ? AND deadline_at < ? "
+                "THEN ? ELSE deadline_at END WHERE id = ? AND claimed_at = ''",
+                (_iso_utc(), handover.stamp(now), due, due, owed_id),
             )
     finally:
         conn.close()
@@ -137,14 +136,20 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
         raise Refused("staged", "the row's result is staged; its matter is settled")
     env = _envelope(row["envelope_json"])
     current = _matter_id(db_path, env)
-    if env.get(SET_BY) != WORKSPACE:
-        # The Operator's own matter, by id or only by the number it named, is never replaced by another.
-        named = " ".join(str(row["matter_number"] or "").split())
+    named = " ".join(str(row["matter_number"] or "").split())
+    by = env.get(smd_owed.SET_BY)
+    if by not in (WORKSPACE, smd_owed.INFERRED):
+        # A job's, intake's or the person's matter, by id or only by the number it named, is never replaced.
         if (current and current != matter_id) or (not current and named and named != fields["matter_number"]):
             raise Refused("operator_matter", "the Operator settled another matter for this row")
         if current:
             return {"ok": True, "set": False, "matter_id": current}
-    env.update(fields["envelope"], **{SET_BY: WORKSPACE})
+    # The workspace's stamp only on a row that named no matter at all: a number already named stays settled.
+    stamp = WORKSPACE if not (current or named) else by
+    env.update(fields["envelope"])
+    env.pop(smd_owed.SET_BY, None)
+    if stamp:
+        env[smd_owed.SET_BY] = stamp
     conn = smd_owed._connect(db_path)
     try:
         with conn:
@@ -173,4 +178,4 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
     )
 
 
-__all__ = ["QUIET", "SUPPORTS", "VERBS", "quiet_ok", "refresh", "reply_text", "set_matter", "verb"]
+__all__ = ["QUIET", "SUPPORTS", "VERBS", "claim", "quiet_ok", "reply_text", "set_matter", "verb"]

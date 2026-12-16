@@ -30,10 +30,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from .broker_context import BrokerContext
+from typing import Any
 
 #: The ``could_not`` stamp of a reply that promised an answer; it is never the answer.
 PROMISE = "looking_into"
@@ -162,47 +159,29 @@ def _could_not_sent(conn: sqlite3.Connection, since: str) -> frozenset[str]:
     return frozenset(found - {""})
 
 
-def operator_answered_last(conn: sqlite3.Connection, conversation_id: str, ops: Any) -> bool:
-    """Whether the Operator's mailbox's last sent message in the email conversation is later than the firm's last
-    message there and is not a could-not or looking-into reply: the thread is already answered, by whatever path
-    the reply went (a hand reply leaves no audit row; the mailbox is the source of truth). Raises when the mailbox
-    or the ledger cannot be read."""
+def sent_in_thread(conn: sqlite3.Connection, row: Any, ops: Any, message_id: str) -> bool:
+    """Whether ``message_id`` (its Graph id or its RFC 5322 id) is a message the Operator's mailbox sent in the
+    row's email conversation after the row's own request email, and is not a reply stamped could-not or "Let me
+    look into that" (:func:`_could_not_sent`). A hand-sent reply has no audit row and counts. Whether it answers
+    the request is the workspace's judgment; this confirms only the fact. Raises when the mailbox or the ledger
+    cannot be read, or the request email is not in the thread."""
     from . import handover_mail
 
-    if not conversation_id:
+    conversation = str(row["conversation_id"] or "")
+    if not conversation:
         raise LookupError("the conversation is not recorded")
     me = ops.mailbox().strip().lower()
-    messages = handover_mail.thread(ops, conversation_id, "")
-    firm = [m for m in messages if m["sender"] != me]
-    mine = [m for m in messages if m["sender"] == me]
-    if not mine or (firm and mine[-1]["received_at"] <= firm[-1]["received_at"]):
-        return False
-    last = mine[-1]
-    skip = _could_not_sent(conn, firm[-1]["received_at"] if firm else "")
-    return not ({last["graph_message_id"], last.get("internet_message_id") or ""} & skip)
-
-
-def answered_before_opening(broker: BrokerContext, request_ref: str) -> bool:
-    """Whether the request email ``request_ref`` names is already answered in its thread
-    (:func:`operator_answered_last`), read before a no-reply hand-over row is opened for it. False whenever it
-    cannot be read (no mailbox, the email not found, a read that failed): the row then opens as before."""
-    from . import smd_owed
-    from .reply_binding import request_email
-
-    ops, db_path = getattr(broker, "msgraph", None), getattr(broker, "audit_db_path", None)
-    if ops is None or not db_path:
-        return False
-    try:
-        found = request_email(ops, request_ref)
-        if not found or not found.get("conversation_id"):
-            return False
-        conn = smd_owed._connect(str(db_path))
-        try:
-            return operator_answered_last(conn, str(found["conversation_id"]), ops)
-        finally:
-            conn.close()
-    except Exception:  # noqa: BLE001 - could not look opens the row as before, never a crash
-        return False
+    messages = handover_mail.thread(ops, conversation, "")
+    ref = {str(row["request_graph_id"] or ""), str(row["request_ref"] or "")} - {""}
+    asked = [m for m in messages if {m["graph_message_id"], m["internet_message_id"]} & ref]
+    if not asked:
+        raise LookupError("the request email is not in its thread")
+    since = asked[0]["received_at"]
+    for m in messages:
+        if message_id in (m["graph_message_id"], m["internet_message_id"]):
+            ids = {m["graph_message_id"], m["internet_message_id"]} - {""}
+            return m["sender"] == me and m["received_at"] > since and not (ids & _could_not_sent(conn, since))
+    return False
 
 
 __all__ = [
@@ -210,10 +189,9 @@ __all__ = [
     "OWN_KIND",
     "PROMISE",
     "answer",
-    "answered_before_opening",
     "ignored",
     "in_mailbox",
-    "operator_answered_last",
+    "sent_in_thread",
     "since_claim",
     "targets",
 ]

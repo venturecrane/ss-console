@@ -21,7 +21,8 @@ layout). Each subcommand is one broker verb of
   (``handover_mail``); text, for the workspace's job home only;
 * ``deliver``: ``{"owed_id", "form", "files", "answer", "chronology"?, "message"?}`` (a chronology's covered set
   and pages read, which debit the page allowance; ``message``, the workspace's own reply text, sent as given with
-  the sign-off; the form ``already_answered``, the quiet ending, files and sends nothing): first every named file read back by id on the row's
+  the sign-off; the form ``already_answered``, the quiet ending, names in ``answered_by`` the Operator's message
+  that answered, and files and sends nothing): first every named file read back by id on the row's
   matter and its sha256 confirmed (:func:`unproven`: a file not there at that sha ends the row could-not,
   paged, and nothing is recorded or replied), then the delivery recorded and the row closed
   (``handover_deliver``), then the Operator's one reply sent in code by the broker itself
@@ -151,8 +152,8 @@ def _deliver(
     if why:
         return {"ok": False, "error": why}
     keys = ("owed_id", "form", "files", "answer", "chronology")  # a chronology: its debit (handover_return)
-    # ``message`` only when the caller gave one, so an older caller's request is exactly today's.
-    given = {"message": args["message"]} if "message" in args else {}
+    # ``message`` and ``answered_by`` only when the caller gave them, so an older caller's request is today's.
+    given = {k: args[k] for k in ("message", "answered_by") if k in args}
     got = request({"action": "handover_deliver", **{k: args.get(k) for k in keys}, **given})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}

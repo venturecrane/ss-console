@@ -1,6 +1,6 @@
 """What the firm's workspace settles on a hand-over row besides its result (``handover_settle.py``): its own reply
-text, the matter, the quiet ending for a thread already answered, the deadline that moves while the workspace
-reads the row, one delivery covering a claimed second email, and the no-reply row a hand reply now prevents.
+text, the matter, the quiet ending naming the reply that answered, the deadline its first claim sets once, and
+which sibling rows one delivery covers.
 
 Every value is invented.
 """
@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 
 import pytest
 
@@ -19,11 +18,10 @@ from workspace_broker import (
     fixed_wording,
     handover,
     handover_return,
-    handover_settle,
     smd_owed,
 )
 from workspace_broker.handover_return import Refused
-from workspace_broker.tests.test_reply_binding import GRAPH_ID, IMID, MAILBOX, FakeMailbox, _broker
+from workspace_broker.tests.test_reply_binding import GRAPH_ID, IMID, MAILBOX, RECEIVED, FakeMailbox, _broker
 
 SHA = "b" * 64
 FILED = [{"file_id": "F-7", "name": "Memo on venue.docx", "bytes": 4100, "sha256": SHA}]
@@ -70,7 +68,7 @@ def _row(path: str, owed: str) -> dict:
 #: The one statement per column these tests move.
 _SETS = {
     col: f"UPDATE smd_owed SET {col} = ? WHERE id = ?"  # noqa: S608 - a fixed column name from this literal list
-    for col in ("created_at", "claimed_at", "deadline_at", "taker", "matter_number")
+    for col in ("created_at", "claimed_at", "deadline_at", "taker", "matter_number", "envelope_json")
 }
 
 
@@ -172,6 +170,14 @@ def _matter(broker, owed: str, mid: str, number: str = "31-0042") -> dict:
     return broker.handle({"action": "handover_matter", "owed_id": owed, "id": mid, "number": number}, **ROOT)
 
 
+def _owed_for(path: str, ref: str) -> str:
+    conn = sqlite3.connect(path)
+    try:
+        return conn.execute("SELECT id FROM smd_owed WHERE request_ref = ?", (ref,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
 def test_the_workspace_sets_a_matter_on_a_row_with_none_and_may_replace_its_own_until_staged(tmp_path) -> None:
     broker = _broker(tmp_path, FakeMailbox())
     path = broker.audit_db_path
@@ -186,111 +192,168 @@ def test_the_workspace_sets_a_matter_on_a_row_with_none_and_may_replace_its_own_
     assert broker.handle({"action": "handover_matter", "owed_id": owed}, **ROOT) == {"ok": False, "error": "bad_matter"}
 
 
-def test_a_matter_the_operator_set_is_never_replaced(tmp_path, monkeypatch) -> None:
-    """FALSIFIER: drop the ``matter_set_by`` test and the workspace's word replaces the Operator's matter."""
+def test_a_wrong_matter_the_seat_inferred_is_replaced_by_the_workspace(tmp_path) -> None:
+    """A could-not row's matter is the seat's inference (the matter the turn read or the reply cited), not the
+    person's word. FALSIFIER: lock every matter the Operator sent and a wrong inference is never corrected."""
     broker = _broker(tmp_path, FakeMailbox())
     path = broker.audit_db_path
-    ref = "<CAsettled1@mail.firm.example>"
-    assert smd_owed.record_verb(
-        broker, "smd_owed_record",
-        {"kind": smd_owed.KIND_NOT_FULFILLED, "request_ref": ref, "code": "looking_into", "matter": {"id": M_ONE}},
-        0, None,
-    )["smd_told"]  # fmt: skip
-    owed = handover_return.read_row(path, _owed_for(path, ref))["id"]
-    assert _matter(broker, owed, M_TWO) == {"ok": False, "error": "operator_matter"}
+    ref = "<CAinferred1@mail.firm.example>"
+    request = {"kind": smd_owed.KIND_NOT_FULFILLED, "request_ref": ref, "code": "looking_into",
+               "matter": {"id": M_ONE, "number": ""}}  # fmt: skip
+    assert smd_owed.record_verb(broker, "smd_owed_record", request, 0, None)["smd_told"]
+    owed = _owed_for(path, ref)
+    assert _matter(broker, owed, M_TWO, "31-0077") == {"ok": True, "set": True, "matter_id": M_TWO}
+    assert handover_return.read_row(path, owed)["matter_id"] == M_TWO
+    handover_return.stage(path, owed)
+    assert _matter(broker, owed, M_ONE) == {"ok": False, "error": "staged"}
+
+
+def test_a_matter_a_job_settled_is_never_replaced(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: drop the ``matter_set_by`` test and the workspace's word replaces a job's matter."""
+    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"change_to_filed"}))
+    broker = _broker(tmp_path, FakeMailbox())
+    path = broker.audit_db_path
+    env = {"request_ref": "AAMkJOBREQUEST0000001=", "document_class": "legal_memo",
+           "matter": {"id": M_ONE, "number": "31-0042"}}  # fmt: skip
+    assert smd_owed.owe_drafting(path, lambda r: "row", env, "prior_filed_by_smd") is True
+    owed = _owed_for(path, "AAMkJOBREQUEST0000001=")
+    assert _matter(broker, owed, M_TWO, "31-0077") == {"ok": False, "error": "operator_matter"}
     assert _matter(broker, owed, M_ONE) == {"ok": True, "set": False, "matter_id": M_ONE}
     assert handover_return.read_row(path, owed)["matter_id"] == M_ONE
-    # Named only by its number (a job request's envelope): another number is another matter.
-    numbered = _open(path, "AAMkNUMBERED000000001=")
-    _set(path, numbered, matter_number="31-0042")
-    assert _matter(broker, numbered, M_TWO, "31-0099") == {"ok": False, "error": "operator_matter"}
-    assert _matter(broker, numbered, M_TWO, "31-0042")["set"] is True
 
 
-def _owed_for(path: str, ref: str) -> str:
-    conn = sqlite3.connect(path)
-    try:
-        return conn.execute("SELECT id FROM smd_owed WHERE request_ref = ?", (ref,)).fetchone()[0]
-    finally:
-        conn.close()
+def test_a_number_the_row_named_stays_settled_after_the_workspace_matches_it(tmp_path) -> None:
+    """The review's reproduction: a row named only by its number takes the matching id, and is then still that
+    number's. FALSIFIER: stamp the workspace on that first set and the next call puts another matter on it."""
+    broker = _broker(tmp_path, FakeMailbox())
+    path = broker.audit_db_path
+    owed = _open(path, "AAMkNUMBERED000000001=")
+    _set(path, owed, matter_number="31-0042")
+    assert _matter(broker, owed, M_TWO, "31-0099") == {"ok": False, "error": "operator_matter"}
+    assert _matter(broker, owed, M_ONE, "31-0042")["set"] is True
+    assert _matter(broker, owed, M_TWO, "31-0099") == {"ok": False, "error": "operator_matter"}
+    assert handover_return.read_row(path, owed)["matter_id"] == M_ONE
 
 
-# -- 4. one delivery answers a claimed second email of the conversation ------------------------------------
+# -- 4. one delivery covers only the unclaimed emails of its conversation ----------------------------------
 
 
-def test_one_delivery_closes_a_claimed_second_email_but_never_one_after_the_last_refresh(tmp_path) -> None:
-    """FALSIFIER: keep ``claimed_at = ''`` in the cover and the claimed second email's row stays open."""
+def test_of_two_claimed_rows_one_delivers_and_the_other_stays_open(tmp_path) -> None:
+    """A claimed sibling is its own work: it ends by its own delivery or its own quiet ending.
+    FALSIFIER: drop ``claimed_at = ''`` from the cover and the second email's row closes unanswered."""
     path = str(tmp_path / "audit.db")
     now = datetime.now(timezone.utc)
-    first, second, later = (_open(path, f"AAMkCONVMESSAGE{n}00000=", "CONV-5") for n in (1, 2, 3))
+    first, second = (_open(path, f"AAMkCONVMESSAGE{n}00000=", "CONV-5") for n in (1, 2))
     stamp = handover.stamp
     _set(path, first, created_at=stamp(now - timedelta(minutes=40)), claimed_at=stamp(now - timedelta(minutes=5)))
     _set(path, second, created_at=stamp(now - timedelta(minutes=20)), claimed_at=stamp(now - timedelta(minutes=15)))
-    _set(path, later, created_at=stamp(now - timedelta(minutes=2)), claimed_at=stamp(now - timedelta(minutes=1)))
-    assert handover_return.deliver(path, None, first, "answer", [], None, message="Both are done.")["delivered"]
-    assert _row(path, second)["closed_why"] == f"handover_covered:{first}"
-    assert _row(path, later)["closed_at"] is None
+    assert handover_return.deliver(path, None, first, "answer", [], None, message="The first is done.")["delivered"]
+    assert _row(path, second)["closed_at"] is None
+    handover_return.stage(path, second)
+    assert handover_return.deliver(path, None, first, "answer", [], None, message="x")["delivered"] is False
+    assert _row(path, second)["closed_at"] is None  # a staged sibling is never covered either
 
 
-# -- 5. the deadline moves while the workspace reads the row ---------------------------------------------
+# -- 5. the deadline: moved once, at the first claim ------------------------------------------------------
 
 
-def test_each_read_moves_the_deadline_forward_never_back_and_only_for_the_workspaces_row(tmp_path) -> None:
+def test_the_first_claim_gives_the_row_its_working_deadline_once(tmp_path) -> None:
     path = str(tmp_path / "audit.db")
     owed = _open(path)
-    soon = handover.stamp(datetime.now(timezone.utc) + timedelta(minutes=5))
-    _set(path, owed, deadline_at=soon)
+    opened = _row(path, owed)["deadline_at"]
     handover_return.read_row(path, owed)
-    moved = _row(path, owed)["deadline_at"]
-    assert moved > handover.stamp(datetime.now(timezone.utc) + handover.DEADLINE - timedelta(minutes=1))
-    handover_return.stage(path, owed)
-    staged = _row(path, owed)["deadline_at"]
+    claimed = _row(path, owed)["deadline_at"]
+    soon = handover.stamp(datetime.now(timezone.utc) + handover.REQUEST_DEADLINE - timedelta(minutes=1))
+    assert claimed > opened and claimed > soon
+    _set(path, owed, deadline_at=handover.stamp(datetime.now(timezone.utc) + timedelta(minutes=1)))
+    for _ in range(3):  # each retry reads the row first; none moves its deadline (the review's reproduction)
+        handover_return.read_row(path, owed)
+    handover_return.answered(path, owed, reclaim=True)
+    later = datetime.now(timezone.utc) + timedelta(hours=2)
+    assert handover.sweep(path, lambda r: "row", later) == [owed]
+
+
+def test_a_row_past_its_deadline_is_never_revived_by_its_claim(tmp_path) -> None:
+    """FALSIFIER: set the claim's deadline unconditionally and a row the sweep was about to end lives again."""
+    path = str(tmp_path / "audit.db")
+    owed = _open(path)
+    past = handover.stamp(datetime.now(timezone.utc) - timedelta(hours=1))
+    _set(path, owed, deadline_at=past)
     handover_return.read_row(path, owed)
-    assert _row(path, owed)["deadline_at"] >= staged  # a staged row keeps the staged clock, never the shorter one
-    other = _open(path, "AAMkBACKWITHSMD000001=")
-    _set(path, other, deadline_at=soon, taker=handover.TAKER_SMD)
-    handover_settle.refresh(path, other)
-    assert _row(path, other)["deadline_at"] == soon
-    # A workspace that stops reading leaves the clock where it was: the sweep still ends the row.
-    _set(path, owed, deadline_at=handover.stamp(datetime.now(timezone.utc) - timedelta(minutes=1)))
+    assert _row(path, owed)["deadline_at"] == past
     assert handover.sweep(path, lambda r: "row") == [owed]
 
 
-# -- 6. the quiet ending ------------------------------------------------------------------------------
+def test_an_unclaimed_row_still_ends_at_its_short_deadline(tmp_path) -> None:
+    """A workspace that is down never claims: the row ends at the unclaimed deadline and SMD is told."""
+    path = str(tmp_path / "audit.db")
+    owed = _open(path)
+    later = datetime.now(timezone.utc) + handover.DEADLINE + timedelta(minutes=1)
+    assert handover.sweep(path, lambda r: "row", later) == [owed]
 
 
-def test_the_quiet_ending_closes_a_row_the_operators_mailbox_already_answered_and_sends_nothing(tmp_path) -> None:
+# -- 6. the quiet ending: the workspace names the reply that answered --------------------------------------
+
+
+def _received() -> datetime:
+    return datetime.strptime(RECEIVED, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+
+
+def _quiet(broker, owed: str, answered_by: str | None) -> dict:
+    body = {"form": "already_answered", **({"answered_by": answered_by} if answered_by is not None else {})}
+    return _deliver(broker, owed, **body)
+
+
+def test_a_hand_reply_with_no_audit_row_ends_the_row_quietly_and_sends_nothing(tmp_path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     owed = _open(broker.audit_db_path)
-    assert _deliver(broker, owed, form="already_answered") == {"ok": False, "error": "not_answered"}
-    _mail(box, 1, MAILBOX, datetime.now(timezone.utc))  # a hand reply: no audit row anywhere
-    assert _deliver(broker, owed, form="already_answered") == {"ok": True, "delivered": True}
+    reply = _mail(box, 1, MAILBOX, _received() + timedelta(minutes=30))  # sent by hand: no audit row anywhere
+    assert _quiet(broker, owed, reply["id"]) == {"ok": True, "delivered": True}
     assert _row(broker.audit_db_path, owed)["closed_why"] == "handover_already_answered"
     sent = broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
     assert sent["outcome"] == "refused" and box.replies() == []
 
 
-def test_the_quiet_ending_is_refused_when_the_firm_wrote_last_or_the_last_reply_could_not(tmp_path) -> None:
+def test_two_questions_in_one_thread_the_first_reply_never_ends_the_second(tmp_path) -> None:
+    """The first question was answered; the second came after that reply. Its row opens, and naming the
+    first's reply cannot end it. A later email from the firm never blocks a quiet ending: it has its own row."""
+    box = FakeMailbox()
+    broker = _broker(tmp_path, box)
+    path = broker.audit_db_path
+    first = _open(path)
+    answer = _mail(box, 1, MAILBOX, _received() + timedelta(minutes=20))
+    second_mail = _mail(box, 2, "admin@firm.example", _received() + timedelta(minutes=40))
+    second = _open(path, second_mail["id"])
+    assert _quiet(broker, second, answer["id"]) == {"ok": False, "error": "not_answered"}
+    assert _quiet(broker, first, answer["id"]) == {"ok": True, "delivered": True}
+    assert _row(path, second)["closed_at"] is None
+
+
+def test_the_quiet_ending_is_refused_for_what_is_not_the_operators_reply(tmp_path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     owed = _open(broker.audit_db_path)
-    now = datetime.now(timezone.utc)
-    _mail(box, 1, MAILBOX, now - timedelta(minutes=30))
-    _mail(box, 2, "admin@firm.example", now - timedelta(minutes=10))  # the firm wrote again after it
-    assert _deliver(broker, owed, form="already_answered") == {"ok": False, "error": "not_answered"}
-    promise = _mail(box, 3, MAILBOX, now)
+    firm = _mail(box, 1, "admin@firm.example", _received() + timedelta(minutes=10))
+    early = _mail(box, 2, MAILBOX, _received() - timedelta(minutes=10))  # before the request
+    promise = _mail(box, 3, MAILBOX, _received() + timedelta(minutes=20))
     broker.ledger.append({"action_type": "REPLY_SENT", "actor": "operator", "metadata": json.dumps(
-        {"in_reply_to": "AAMkMSG0002=", "could_not": "not_found",
+        {"in_reply_to": GRAPH_ID, "could_not": "looking_into",
          "sent_message_id": promise["internetMessageId"]})})  # fmt: skip
-    assert _deliver(broker, owed, form="already_answered") == {"ok": False, "error": "not_answered"}
-    assert _deliver(broker, owed, form="already_answered", message="x") == {"ok": False, "error": "unworded"}
+    for named in (firm["id"], early["id"], promise["id"], promise["internetMessageId"], "AAMkNOSUCH0000=",
+                  GRAPH_ID):  # fmt: skip
+        assert _quiet(broker, owed, named) == {"ok": False, "error": "not_answered"}, named
+    assert _quiet(broker, owed, None) == {"ok": False, "error": "unworded"}
+    assert _deliver(broker, owed, form="already_answered", answered_by="x", message="x")["error"] == "unworded"
+    late = _mail(box, 4, MAILBOX, _received() + timedelta(minutes=50))
     box.inbox_status = 503  # a fresh broker: the Inbox's id is read again, and Graph is busy
-    assert _deliver(_broker(tmp_path, box), owed, form="already_answered") == {"ok": False, "error": "mailbox_unread"}
+    assert _quiet(_broker(tmp_path, box), owed, late["id"]) == {"ok": False, "error": "mailbox_unread"}
     assert _row(broker.audit_db_path, owed)["closed_at"] is None
+    box.inbox_status = None
+    assert _quiet(_broker(tmp_path, box), owed, late["internetMessageId"]) == {"ok": True, "delivered": True}
 
 
-# -- 6b. a no-reply row is never opened for a thread already answered by hand ------------------------------
+# -- a no-reply row opens as before: whether the thread was answered is the workspace's call ---------------
 
 
 def _no_reply(broker) -> dict:
@@ -299,29 +362,10 @@ def _no_reply(broker) -> dict:
     )
 
 
-def test_a_hand_reply_with_no_audit_row_opens_no_no_reply_row(tmp_path) -> None:
-    """The live case: replies sent by hand are not in the audit log, so the mailbox is read.
-    FALSIFIER: drop ``answered_before_opening`` and a row opens for an answered thread hours later."""
+def test_a_no_reply_row_opens_whatever_the_operator_sent_last(tmp_path) -> None:
+    """A job's question to the attorney, or a hand reply, is not "answered" by time order: the row opens and
+    the workspace ends it quietly, naming the reply, if that reply answered."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
-    _mail(box, 1, MAILBOX, datetime.now(timezone.utc) - timedelta(hours=1))
-    assert _no_reply(broker) == {"ok": True, "smd_told": False, "handed": False, "answered": True}
-    smd_owed._connect(broker.audit_db_path).close()
-    assert not sqlite3.connect(broker.audit_db_path).execute("SELECT 1 FROM smd_owed").fetchall()
-
-
-def test_a_hand_reply_earlier_than_the_firms_last_message_still_opens_the_row(tmp_path) -> None:
-    box = FakeMailbox()
-    broker = _broker(tmp_path, box)
-    now = datetime.now(timezone.utc)
-    _mail(box, 1, MAILBOX, now - timedelta(hours=4))  # before the request itself (received 3 hours ago)
-    assert _no_reply(broker)["handed"] is True
-
-
-def test_a_mailbox_that_cannot_be_read_opens_the_no_reply_row_as_before(tmp_path) -> None:
-    box = FakeMailbox()
-    box.inbox_status = 503
-    broker = _broker(tmp_path, box)
-    _mail(box, 1, MAILBOX, datetime.now(timezone.utc))
-    assert _no_reply(broker)["handed"] is True
-    assert _no_reply(SimpleNamespace(audit_db_path=str(tmp_path / "other.db"), msgraph=None, ledger=None))["handed"]
+    _mail(box, 1, MAILBOX, _received() + timedelta(minutes=30))  # a job's question to the attorney
+    assert _no_reply(broker) == {"ok": True, "smd_told": False, "handed": True}

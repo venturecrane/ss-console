@@ -118,11 +118,9 @@ def owe_reply(action_type: str, metadata: Any, send: Any = None, matter: Any = N
 def hand_over_no_reply(request_ref: Any, send: Any = None, matter: Any = None) -> bool:
     """Ask the broker to hand a request nothing answered to the firm's workspace
     (``workspace_broker/handover.py``, reason ``no_reply``). True only when the
-    broker says its hand-over row is open, or that the thread is already
-    answered from the Operator's mailbox (a hand reply leaves no audit row, so
-    the broker reads the mailbox: no row and no alarm); anything else (no
-    broker, the reason off on this seat, a refusal, a raise) is False, and the
-    caller sends SMD the no-reply alarm as before. ``matter``: the one matter the thread's own replies
+    broker says its hand-over row is open; anything else (no broker, the reason
+    off on this seat, a refusal, a raise) is False, and the caller sends SMD the
+    no-reply alarm as before. ``matter``: the one matter the thread's own replies
     named (``request_answers.thread_matters``), or None. Never raises."""
     ref = str(request_ref or "").strip()
     if not ref:
@@ -136,9 +134,7 @@ def hand_over_no_reply(request_ref: Any, send: Any = None, matter: Any = None) -
             "smd_owed: the no-reply request %s was not handed over", ref[-16:], exc_info=True
         )
         return False
-    if not (isinstance(answer, dict) and answer.get("ok") is True):
-        return False
-    return answer.get("handed") is True or answer.get("answered") is True
+    return isinstance(answer, dict) and answer.get("ok") is True and answer.get("handed") is True
 
 
 def open_page(send: Any = None) -> dict[str, Any]:

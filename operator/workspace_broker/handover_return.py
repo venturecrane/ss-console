@@ -215,21 +215,10 @@ def read_open(db_path: str, owed_id: str) -> sqlite3.Row:
     return row
 
 
-def _claim(db_path: str, owed_id: str) -> None:
-    """The workspace's first read is its claim: the thread it works from ends at this moment."""
-    conn = _connect(db_path)
-    try:
-        with conn:
-            conn.execute("UPDATE smd_owed SET claimed_at = ? WHERE id = ? AND claimed_at = ''", (_iso_utc(), owed_id))
-    finally:
-        conn.close()
-
-
 def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
     """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's."""
     read_open(db_path, owed_id)
-    _claim(db_path, owed_id)
-    handover_settle.refresh(db_path, owed_id)  # a row the workspace reads is live: its deadline moves forward
+    handover_settle.claim(db_path, owed_id)
     row = read_open(db_path, owed_id)
     env = _envelope(row["envelope_json"])
     return {
@@ -263,7 +252,6 @@ def answered(db_path: str, owed_id: str, reclaim: bool = False, ops: Any = None)
             now = _iso_utc()
             with conn:
                 conn.execute("UPDATE smd_owed SET claimed_at = ? WHERE id = ? AND closed_at IS NULL", (now, row["id"]))
-            handover_settle.refresh(db_path, row["id"])
             return {"ok": True, "claimed_at": now}
         try:
             if answered_since.since_claim(conn, row):
@@ -340,10 +328,11 @@ def deliver(
     chronology: Any = None,
     message: Any = None,
     ops: Any = None,
+    answered_by: Any = None,
 ) -> dict[str, Any]:
     """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer.
     ``message``: the workspace's own reply text (``handover_settle.reply_text``); the quiet ending
-    (``handover_settle.QUIET``) is checked against the thread in ``ops``'s mailbox first.
+    (``handover_settle.QUIET``) names the reply that answered (``answered_by``), checked in ``ops``'s mailbox.
 
     A chronology request's document delivery (the row's lane ``medchron``) also records the chronology's page
     debit and covered set (handover_chron ``debit``) in the same transaction; one without them is refused before
@@ -355,7 +344,7 @@ def deliver(
     conn = _connect(db_path)
     try:
         lane = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
-        handover_settle.quiet_ok(conn, lane, form, ops)
+        handover_settle.quiet_ok(conn, lane, form, ops, answered_by)
     finally:
         conn.close()
     chronology_lane = lane is not None and _envelope(lane["envelope_json"]).get("lane") == CHRONOLOGY_LANE
@@ -400,15 +389,14 @@ def deliver(
 
 def _cover(conn: sqlite3.Connection, owed_id: str, now: str) -> None:
     """A later email in the same thread that arrived before the claim was read with the thread and answered by
-    this delivery: its own row, waiting or claimed (one lead works a conversation's emails together), is closed
-    as covered (the design's section 2). One that opened after this row's claim, its last thread refresh, stays:
-    the thread this delivery answered did not hold its email, so it waits its turn."""
+    this delivery: its own row, still waiting, is closed as covered (the design's section 2). One that opened
+    after the claim stays: it waits its turn (the tick offers it once this row has ended)."""
     row = conn.execute("SELECT conversation_id, claimed_at FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
     if row is None or not row["conversation_id"] or not row["claimed_at"]:
         return
     conn.execute(
         "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE conversation_id = ? AND id != ? AND reason != '' "
-        "AND taker = ? AND closed_at IS NULL AND created_at <= ?",
+        "AND taker = ? AND closed_at IS NULL AND claimed_at = '' AND created_at <= ?",
         (
             now,
             f"handover_covered:{owed_id}",
@@ -626,6 +614,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 request.get("chronology"),
                 request.get("message"),
                 broker.msgraph,
+                request.get("answered_by"),
             )
         )
     if action == "handover_end":

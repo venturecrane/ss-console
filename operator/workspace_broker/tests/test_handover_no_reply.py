@@ -142,18 +142,24 @@ def test_the_matter_the_seat_settled_is_on_the_row_and_read_by_the_workspace(led
         assert handover_return.read_row(db, row["id"])["matter_id"] == MATTER["id"]
 
 
-def test_a_malformed_matter_is_refused_and_nothing_is_written(ledger, proofs) -> None:
+def test_a_malformed_matter_opens_the_row_with_no_matter(ledger, proofs) -> None:
+    """The person was already told the Operator will reply in the thread: a matter in a shape the seat cannot
+    use never loses the owed row, it only leaves it without a matter. FALSIFIER: raise on the shape and the
+    row is never written (the review's reproduction)."""
     db, append, _pages = ledger
     proofs(handover.NO_REPLY, handover.COULD_NOT_REPLY)
     broker = SimpleNamespace(audit_db_path=db, ledger=SimpleNamespace(append=append))
     bad = ({"id": ""}, {"id": "x y"}, {"id": "m1", "number": "a/b"}, {"id": "m1", "other": 1}, ["m1"], "m1")
-    for kind in (handover.KIND_NO_REPLY, smd_owed.KIND_NOT_FULFILLED):
-        for matter in bad:
-            request = {"kind": kind, "request_ref": REQUEST, "code": "looking_into", "matter": matter}
-            with pytest.raises(ValueError):
-                smd_owed.record_verb(broker, "smd_owed_record", request, 0, None)
-    smd_owed._connect(db).close()  # the table, so "nothing written" is what is read, not "no table"
-    assert _rows(db) == []
+    for n, matter in enumerate(bad):
+        for kind, ref in (
+            (handover.KIND_NO_REPLY, f"<CAbadshape{n}@mail.firm.example>"),
+            (smd_owed.KIND_NOT_FULFILLED, f"AAMkBADSHAPE{n}="),
+        ):
+            request = {"kind": kind, "request_ref": ref, "code": "looking_into", "matter": matter}
+            smd_owed.record_verb(broker, "smd_owed_record", request, 0, None)
+    rows = _rows(db)
+    assert len(rows) == 2 * len(bad)
+    assert all(handover_return.read_row(db, r["id"])["matter_id"] == "" for r in rows)
 
 
 def test_no_matter_sent_opens_the_row_as_before(ledger, proofs) -> None:

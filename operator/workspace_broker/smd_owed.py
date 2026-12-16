@@ -60,7 +60,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import answered_since, handover
+from . import handover
 from .audit_ledger import _iso_utc, _ulid
 from .broker_context import BrokerContext
 
@@ -523,6 +523,25 @@ def matter_fields(raw: Any) -> dict[str, Any]:
     return {"envelope": {"matter": {"id": mid, "number": number}}, "matter_number": number}
 
 
+#: Who set a hand-over row's matter, beside it in the envelope: the seat inferred it (the matter a reply's turn
+#: read or cited, or the one the thread's replies named), or the workspace set it. Both may be replaced by the
+#: workspace until staging; a matter with no stamp (a job's or intake's) never is.
+SET_BY, INFERRED = "matter_set_by", "inferred"
+
+
+def inferred_matter(raw: Any) -> dict[str, Any]:
+    """:func:`matter_fields` of the matter the overlay inferred for an owed item, stamped :data:`INFERRED`; {} when
+    none was sent or it is malformed: the person was already told the Operator will reply in the thread, so the
+    item is owed all the same, only without a matter."""
+    try:
+        fields = matter_fields(raw)
+    except ValueError:
+        return {}
+    if fields:
+        fields["envelope"][SET_BY] = INFERRED
+    return fields
+
+
 def record_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
@@ -534,14 +553,11 @@ def record_verb(
     ref = str(request.get("request_ref") or "")
     ledger = broker.ledger
     append = ledger.append if ledger is not None else None
-    matter = matter_fields(request.get("matter")) if kind in (KIND_NO_REPLY, KIND_NOT_FULFILLED) else {}
+    matter = inferred_matter(request.get("matter")) if kind in (KIND_NO_REPLY, KIND_NOT_FULFILLED) else {}
     if kind == KIND_NO_REPLY:
         if not _MESSAGE_ID.match(ref):
             raise ValueError("request_ref must be the asking email's message id")
-        # A thread already answered (by hand too: the mailbox, not the audit log, says so) opens no row and is no
-        # alarm. SMD is not told here: ``handed`` False means the ticker sends SMD's alarm card itself.
-        if handover.reason_for(KIND_NO_REPLY, KIND_NO_REPLY) and answered_since.answered_before_opening(broker, ref):
-            return {"ok": True, "smd_told": False, "handed": False, "answered": True}
+        # SMD is not told here: ``handed`` False means the ticker sends SMD's alarm card itself.
         return {"ok": True, "smd_told": False, "handed": hand_over_no_reply(broker.audit_db_path, ref, **matter)}
     if kind == KIND_NOT_FULFILLED:
         # The reply row's ``in_reply_to``: the transport's own id of the email

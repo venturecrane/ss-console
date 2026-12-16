@@ -211,12 +211,21 @@ def test_a_no_reply_request_in_a_thread_naming_two_matters_carries_none(broker, 
     assert (row["reason"], row["matter_id"], row["envelope"]) == ("no_reply", "", {})
 
 
-def test_a_malformed_matter_is_refused_at_the_broker(broker) -> None:
-    """A matter the broker cannot take as {id, number} is refused, never stored as the row's matter."""
-    base = {"kind": "request_no_reply", "request_ref": "<CAbad1@mail.firm.example>"}
-    for bad in ({"id": "has space"}, {"number": "2031-PI-417"}, {"id": M_A, "extra": "x"}, "m-1"):
-        with pytest.raises(ValueError):
-            broker_kit._call(broker, action="smd_owed_record", **base, matter=bad)
-    # Nothing was stored; a well-formed matter through the seat's own client is.
-    assert owed_client.hand_over_no_reply(base["request_ref"], matter=M_A) is True
-    assert _row(broker)["matter_id"] == M_A
+def test_a_malformed_matter_still_opens_the_row_with_no_matter(broker) -> None:
+    """The person was told the Operator will reply: a matter the broker cannot take as {id, number} leaves the
+    row without a matter, never unrecorded."""
+    for n, bad in enumerate(
+        ({"id": "has space"}, {"number": "2031-PI-417"}, {"id": M_A, "extra": "x"}, "m-1")
+    ):
+        ref = f"<CAbad{n}@mail.firm.example>"
+        got = broker_kit._call(
+            broker, action="smd_owed_record", kind="request_no_reply", request_ref=ref, matter=bad
+        )
+        assert got["handed"] is True
+    conn = sqlite3.connect(broker.audit_db_path)
+    try:
+        ids = [r[0] for r in conn.execute("SELECT id FROM smd_owed WHERE reason != ''")]
+    finally:
+        conn.close()
+    assert len(ids) == 4
+    assert all(handover_return.read_row(broker.audit_db_path, i)["matter_id"] == "" for i in ids)

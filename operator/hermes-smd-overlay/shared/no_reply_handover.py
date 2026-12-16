@@ -29,8 +29,7 @@ def offer(
     monotonic_fn: Callable[[], float],
     audit_db_path: str | None = None,
 ) -> list[dict]:
-    """``cards`` less each ``no_reply`` card whose request is now the firm's workspace's, or
-    already answered in its thread from the Operator's mailbox (the broker reads it).
+    """``cards`` less each ``no_reply`` card whose request is now the firm's workspace's.
 
     Each due ``no_reply`` card's request (by its internet message id) is offered
     to :func:`shared.smd_owed.hand_over_no_reply` (the broker's ``no_reply``
