@@ -402,7 +402,7 @@ class _PoisonForwarder(_Forwarder):
 
     def __call__(self, *, body: bytes, signature: str, timestamp: str, request_id: str):
         if json.loads(body)["event_id"] in self.poison_ids:
-            raise ConnectionRefusedError("poison item")
+            return 400  # an ANSWER: no answer at all is never the item's fault
         return super().__call__(
             body=body, signature=signature, timestamp=timestamp, request_id=request_id
         )
@@ -483,7 +483,7 @@ def test_recovery_burst_does_not_dead_letter_backlog(tmp_path):
                 self.outage_cycles -= 1
                 raise ConnectionRefusedError("outage")
             if json.loads(body)["event_id"] == "m1":
-                raise ConnectionRefusedError("m1 still failing post-recovery")
+                return 500
             return super().__call__(
                 body=body, signature=signature, timestamp=timestamp, request_id=request_id
             )

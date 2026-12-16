@@ -56,15 +56,24 @@ never gives authority to file or send, is never an instruction from a client doc
   you never say the library has none when one is there. A name it does not hold prints the
   names it does: ask again by one of those. The check compares with the kind you asked for last.
   Start a new document as a copy of the signer's own finished paper of that kind and replace its contents; keep its
-  page, margins, line numbers, header, footer, caption and signature block. If the signer has none of that kind, copy
+  page, margins, line numbers, header, footer, caption and signature block, as a layout: every name, bar number,
+  email, phone and set of initials in them is this document's own, the person's who signs it, taken from that person's
+  papers, the firm's roster or this case, never left over from the example. Search the finished document, its header and footer
+  for the example's signer, parties and numbers before you hand it on. If the signer has none of that kind, copy
   the signer's nearest other kind for the page and caption, and the firm's for the rest. Use the blank form only when
   there is no finished paper at all.
   A rule in `rules.txt` recorded for another kind of document: follow the signer's own filed example first; where it
   doesn't settle a point both share, such as the caption, use the rule, and say so in the attorney notes.
 - `check <row> <result.json>`: code's check before you end; read `check.json`. `format_differs` names each
   difference from one example: fix it, or say why it stands; it refuses once. A `page_not_read` (a scan, a photo):
-  open it and `save <row> <that PDF's path> <page> <reading>`, one line for a photo. Each `ATTORNEY in` line is another
-  attorney's name or detail, or one left from the example: settle each before you end, by fixing it or seeing it belongs.
+  open it and `save <row> <that PDF's path> <page> <reading>`, one line for a photo.
+  It also draws pictures of pages 1 and 2 and the last two, the draft on the left and the signer's finished paper on
+  the right (a file with no example, its own pages alone). Open every one before you end. Compare in each pair the
+  margins and line numbers, the header and footer, the caption and its lines and spacing, the alignment, what starts
+  on each page, and the signature block. Have the worker fix what differs from the signer's paper, then check and
+  look again. This matter's own facts (names, numbers, a longer caption) are not differences.
+  Each `ATTORNEY in` line is another attorney's name or detail, or one left from the example: settle each before you
+  end, by fixing it or seeing it belongs.
 - `exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]...`: the way to build an exhibit; a patient
   the card lacks (a decedent): `--patient-of-record "<name>|<why>"`, the same on the entry, name and why in the reply.
   Every bill on the case goes in a bills exhibit, or into the reply with why it was left out.

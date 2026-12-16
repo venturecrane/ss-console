@@ -7,6 +7,7 @@ documented recovery path the dead-letter log line points at:
 
     python3 -m shared.msgraph_replay /opt/data/msgraph/dead-letter/<file>.json
     python3 -m shared.msgraph_replay --message-id <graph message id>   # re-wake (ADR 0102)
+    python3 -m shared.msgraph_replay --handled <graph message id | alert id>   # never run it
 
 It re-normalizes ``raw`` exactly as the poller would, rebuilds the byte-exact
 stamped envelope (compact separators — the HMAC is over these bytes), signs
@@ -45,11 +46,12 @@ import sys
 import time
 from collections.abc import Callable
 
-from shared import forward_signature, msgraph_client, rewake_outcome
+from shared import forward_signature, msgraph_client, msgraph_held, rewake_outcome
 from shared.msgraph_poller import (
     EVENT_TYPE,
     SOURCE,
     _post_forward,
+    default_state_path,
 )
 from shared.secrets import get_secret
 
@@ -329,6 +331,31 @@ def replay(
     return 0
 
 
+def mark_handled(message_id_or_file_id: str, *, state_path: str | None = None) -> int:
+    """Somebody has answered this email by hand: the poller must never run it.
+
+    Takes the Graph message id or the 16-character id an alert names. Leaves the
+    ``.json.handled`` file the poller looks for before it forwards anything
+    (``shared/msgraph_held.py``). Takes effect at its next cycle, and for an
+    email it has not seen yet. Nothing is forwarded or sent."""
+    path = msgraph_held.handled_path(state_path or default_state_path(), message_id_or_file_id)
+    try:
+        folder = os.path.dirname(path)
+        os.makedirs(folder, exist_ok=True)
+        with open(path, "a", encoding="utf-8"):
+            pass
+        if os.geteuid() == 0:
+            # A root shell on the seat: the poller must still be able to write here.
+            owner = os.stat(os.path.dirname(folder))
+            for made in (folder, path):
+                os.chown(made, owner.st_uid, owner.st_gid)
+    except OSError as exc:
+        logger.error("handled: could not write %s (%s)", path, exc)
+        return 1
+    logger.info("handled: the Operator will not run this email (%s)", path)
+    return 0
+
+
 def main(
     argv: list[str] | None = None, *, forward_fn: Callable[..., tuple[int, bytes]] | None = None
 ) -> int:
@@ -344,12 +371,20 @@ def main(
         help="re-wake the Operator on an existing inbound email by its Graph id (ADR 0102)",
     )
     parser.add_argument(
+        "--handled",
+        default=None,
+        metavar="ID",
+        help="mark an email as answered by hand, so it is never run: its Graph id, or an alert's id",
+    )
+    parser.add_argument(
         "--mailbox",
         default=None,
         help="operator mailbox for DTO normalization (default: MSGRAPH_MAILBOX)",
     )
     args = parser.parse_args(argv)
 
+    if args.handled:
+        return mark_handled(args.handled)
     mailbox = args.mailbox
     if not mailbox:
         try:
