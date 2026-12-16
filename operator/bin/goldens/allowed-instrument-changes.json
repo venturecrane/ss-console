@@ -213,7 +213,6 @@
     "test_wire_snapshot.direct",
     "reader_frozen.reader_pulls.py",
     "reader_frozen.test_reader_census.py",
-    "reader_frozen.reader_lanes.py",
-    "decisions_frozen.tables.py"
+    "reader_frozen.reader_lanes.py"
   ]
 }
