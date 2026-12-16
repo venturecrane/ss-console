@@ -338,7 +338,7 @@ def test_an_earlier_monitors_row_waits_for_its_running_worker_then_gets_a_lead(t
 def test_the_earlier_monitors_switch_alone_starts_nothing(tmp_path: Path) -> None:
     env = _env(tmp_path, monitor={"enabled": True, "model": "model-x"})
     _request(env)
-    done = subprocess.run([str(BIN / "ops-monitor")], env=env, timeout=30, check=False)  # noqa: S603
+    done = subprocess.run([str(BIN / "ops-monitor")], env=env, timeout=30, check=False)  # noqa: S603 - the script under test, a fixed path
     assert done.returncode == 1  # no monitor.lead named at all: said, never a quiet exit
     assert _lines(tmp_path / "agents") == [] and list((Path(env["HOME"]) / "inbox").glob("monitor-*"))
 
@@ -654,7 +654,7 @@ def test_the_checkout_is_left_alone_while_a_lead_runs(tmp_path: Path) -> None:
     run = subprocess.Popen(["/bin/sh", "-c", "sleep 30"])  # a stand-in for a running lead
     try:
         ps = ["ps", "-o", "lstart=", "-p", str(run.pid)]
-        at = subprocess.run(ps, capture_output=True, text=True, check=True)  # noqa: S603 - a fixed command
+        at = subprocess.run(ps, capture_output=True, text=True, check=True)  # noqa: S603 - a fixed ps command line, no input
         (lead / "pid").write_text(f"{run.pid} {' '.join(at.stdout.split())}\n")
         _tick(env)
         assert _lines(tmp_path / "refreshed") == []
@@ -679,16 +679,16 @@ def test_a_checkout_that_names_no_monitor_lead_is_logged_and_exits_non_zero(tmp_
     """FALSIFIER: read a missing monitor.lead as "off" and every tick exits 0 with nothing said (2026-12-16)."""
     env = _env(tmp_path, monitor={"model": "model-x"})
     _request(env)
-    done = subprocess.run([str(BIN / "ops-monitor")], env=env, timeout=30, check=False)  # noqa: S603
+    done = subprocess.run([str(BIN / "ops-monitor")], env=env, timeout=30, check=False)  # noqa: S603 - the script under test, a fixed path
     assert done.returncode == 1
     log = _lines(Path(env["HOME"]) / "logs" / "monitor.log")
     assert any("names no monitor.lead for hermes-x" in x for x in log)
     off = _env(tmp_path / "off", monitor={"lead": False, "model": "model-x"})
-    assert subprocess.run([str(BIN / "ops-monitor")], env=off, timeout=30, check=False).returncode == 0  # noqa: S603
+    assert subprocess.run([str(BIN / "ops-monitor")], env=off, timeout=30, check=False).returncode == 0  # noqa: S603 - the script under test, a fixed path
 
 
 def test_a_row_with_no_conversation_file_writes_nothing_to_the_log(tmp_path: Path) -> None:
     env = _env(tmp_path)
     _request(env, conv=None)
-    done = subprocess.run([str(BIN / "ops-monitor")], env=env, timeout=30, check=True, capture_output=True, text=True)  # noqa: S603
+    done = subprocess.run([str(BIN / "ops-monitor")], env=env, timeout=30, check=True, capture_output=True, text=True)  # noqa: S603 - the script under test, a fixed path
     assert "conversation: No such file" not in done.stderr
