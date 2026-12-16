@@ -68,7 +68,7 @@ py() {  # py <module> <args...>: an adapter, as the work runner runs it (under o
 unreached() {  # unreached <code>: the seat could not be reached (a restart), or a stage or a hold is mid-way
   case "$1" in
     *seat_unreachable* | *seat_error* | *seat_draining* | *connection_* | *broken_pipe_error* | *timeout_expired* \
-      | *timeout_error* | *finish_held_by_person* | *finish_stage_running* | *stage_busy*) return 0 ;;
+      | *timeout_error* | *finish_held_by_person* | *finish_stage_running* | *stage_busy* | *finish_seat_older*) return 0 ;;
   esac
   return 1
 }

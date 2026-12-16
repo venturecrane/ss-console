@@ -10,8 +10,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
   not count. bin/ops-monitor asks it before staging and before the finish.
 * ``matter <row> <number> <id>``: set the row's matter when the row names none, or replace the workspace's own
   choice before staging (lead_seat ``set_matter``; the seat's refusal is the code).
-* ``list <row>``: every file on the row's matter (``matter_listing``) in ``matter/listing.json``.
-* ``fetch <row> <file id>...``: those files, as the firm has them now, in ``matter/files/`` (``pull_files``).
+* ``list <row>``: every file on the row's matter (``matter_listing``) in ``case-files/listing.json``.
+* ``fetch <row> <file id>...``: those files, as the firm has them now, in ``case-files/files/`` (``pull_files``).
 * ``read <row> <file id> <pages e.g. 3-5,9>``: the pages already saved for that file's bytes (the seat's page store,
   then the workspace's), each in ``pages/<file id>/<n>.txt``; then, for a file ``prepare`` laid out, the rest read
   once and paid on the row (prepare_matter ``read``: saved, so no page of the same bytes is paid twice). A page
@@ -47,6 +47,8 @@ from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
 VERBS = ("thread", "new", "matter", "list", "fetch", "read", "prepare", "library", "related", "check", "prepare-run")
+#: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
+CASE_FILES = "case-files"
 #: prepare's detached reading: its pid and its last line, in the row's home.
 PREPARE_PID, PREPARE_OUT = "prepare.pid", "prepare.out"
 #: The sender of a row's request, as ``thread`` read it: what ``related`` matches on.
@@ -154,14 +156,14 @@ def listing(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     got = seat("matter_listing", {"matter_id": str(row["matter_id"])})
     if not got.get("ok"):
         return f"listing_{got.get('error') or 'unread'}"
-    write_whole(home / "matter" / "listing.json", json.dumps(got.get("files") or [], indent=1))
-    print(home / "matter" / "listing.json")
+    write_whole(home / CASE_FILES / "listing.json", json.dumps(got.get("files") or [], indent=1))
+    print(home / CASE_FILES / "listing.json")
     return str(len(got.get("files") or []))
 
 
 def _listed(home: Path) -> dict[str, dict[str, Any]]:
     try:
-        return {str(f.get("id")): f for f in json.loads((home / "matter" / "listing.json").read_text("utf-8"))}
+        return {str(f.get("id")): f for f in json.loads((home / CASE_FILES / "listing.json").read_text("utf-8"))}
     except (OSError, ValueError):
         return {}
 
@@ -171,7 +173,7 @@ def fetch(seat: SeatCall, home: Path, row: dict[str, Any], ids: list[str]) -> st
         return "no_matter"
     listed = _listed(home)
     names = {i: f"{i} {Path(str((listed.get(i) or {}).get('name') or i)).name}" for i in ids}
-    dest = home / "matter" / "files"
+    dest = home / CASE_FILES / "files"
     dest.mkdir(parents=True, exist_ok=True)
     got = seat("pull_files", {"matter_id": str(row["matter_id"]), "files": names, "dest": str(dest)})
     if not got.get("ok"):
@@ -191,7 +193,7 @@ def read(seat: SeatCall, home: Path, fid: str, pages: list[int]) -> str:
     from workrunner_adapters import order_pages
     from workrunner_adapters.prepare_reads import _SeatStore
 
-    found = sorted((home / "matter" / "files").glob(f"{fid} *"))
+    found = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))
     if not found:
         return "fetch_first"
     sha = hashlib.sha256(found[0].read_bytes()).hexdigest()
