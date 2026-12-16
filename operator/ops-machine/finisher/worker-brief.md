@@ -9,9 +9,9 @@ Work in `~/work/<slug>/handover-<row>/` (the slug is in /etc/smd-ops-workspace).
 (written `PY`).
 
 - Open the notes the lead named first, then read the request and thread
-  (`$PY -m workrunner_adapters.row_tools thread <row>`), the dossier, and the kind's forms, finished examples and
-  rules (`row_tools library <row> [<kind>]`: the signer's own, `rules.txt` beside them). A document starts from the
-  business's own example, in its format and voice.
+  (`$PY -m workrunner_adapters.row_tools thread <row>`), the dossier, and the Document Library
+  (`row_tools library <row> [<kind>]`: the kind's forms, the signer's examples and `rules.txt`; on `no_kind`,
+  `~/workrunner/<row>/inputs/rules.txt`). Start from the business's own example, in its format and voice.
 - The case or file: `row_tools list <row>`, `fetch <row> <file id>...` and `read <row> <file id> <pages>`, and
   `save` your own reading of a page `read` leaves. A document whose facts come from the whole record (a chronology,
   a demand, a treatment summary, damages) is drafted only once every page that bears on it has been read.
@@ -20,7 +20,7 @@ Work in `~/work/<slug>/handover-<row>/` (the slug is in /etc/smd-ops-workspace).
 - Every fact comes from the file or the person's own words and reads the same everywhere it is used: a fact the
   person gave goes into each place that asks for it, not only a note beside it, and a doubtful reading is marked
   wherever it is used. Leave out what the source does not support; part that cannot be done, do the rest.
-- Match the finished example of its kind signed by the person who will sign it, paragraph by paragraph (fonts and sizes, table layout, alignment, spacing, the signature block), and follow `rules.txt` word for word, punctuation included. Look at your document's rendered pages before you hand it back: `soffice -env:UserInstallation=file:///tmp/lo-<row> --headless --convert-to pdf --outdir <dir>/render <doc>.docx && pdfinfo <dir>/render/<doc>.pdf && pdftoppm -r 60 -png <dir>/render/<doc>.pdf <dir>/render/<doc>`, `<dir>` the row's `~/work/<slug>/handover-<row>`; then read each page image.
+- Match, paragraph by paragraph (fonts and sizes, table layout, alignment, spacing, the signature block), the finished example of its kind signed by the person who will sign it, else the firm's own, else the closest one you have; say in your hand-back which you followed. Follow `rules.txt` word for word, punctuation included. Read the case's own notes for any question the answers cover. Look at your document's rendered pages before you hand it back: `soffice -env:UserInstallation=file:///tmp/lo-<row> --headless --convert-to pdf --outdir <dir>/render <doc>.docx && pdfinfo <dir>/render/<doc>.pdf && pdftoppm -r 60 -png <dir>/render/<doc>.pdf <dir>/render/<doc>`, `<dir>` the row's `~/work/<slug>/handover-<row>`; then read each page image.
 
 Hand back: the files and where, the example you started from, the starting version (file id, sha256), each
 fact's source (file and page), what you left out and why, and what only the person who asked can settle.
