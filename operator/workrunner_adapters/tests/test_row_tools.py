@@ -463,6 +463,20 @@ def test_thread_names_every_message_with_its_id_and_whether_we_sent_it(tmp_path:
     ]
 
 
+def test_a_later_emails_link_is_laid_out_with_its_address_and_an_older_seats_words_stand(tmp_path: Path) -> None:
+    """FALSIFIER: lay out the bare words and a file the firm shares by link is a name the lead cannot open."""
+    home = _home(tmp_path)
+    linked = {
+        **_msg("two@firm-invented.law"),
+        "text": "Copy.pdf",
+        "text_with_links": "Copy.pdf <https://files.example/1>",
+    }
+    older = {**_msg("three@firm-invented.law"), "text": "Thanks."}
+    assert row_tools.run("thread", Seat([linked, older], sent=[]), home, ROW, []) == "2"
+    laid = json.loads((home / "thread" / "after-claim.json").read_text())["messages"]
+    assert [m["text"] for m in laid] == ["Copy.pdf <https://files.example/1>", "Thanks."]
+
+
 def test_a_queued_email_whose_job_came_back_to_this_conversation_is_the_leads_to_answer(tmp_path: Path, capsys) -> None:
     """FALSIFIER: leave every queued email out and a request whose own job came back to the workspace, an open row
     of this same conversation, is never answered by anyone."""

@@ -303,3 +303,17 @@ def test_every_thread_read_asks_for_the_one_sign_of_a_list_left_out() -> None:
     """A fake mailbox gives ``hasAttachments`` whether asked or not; Graph gives only what is selected."""
     for select in (handover_mail.SELECT, firm_answer.SELECT, firm_answer.SENT_SELECT):
         assert "hasAttachments" in select.split(",")
+
+
+def test_a_file_shared_as_a_link_reaches_the_workspace_with_its_address(tmp_path) -> None:
+    box = _thread_box("2099-01-01T00:00:00Z")
+    link = '<p>Please file <a href="https://files.example/s/1">Signed copy.pdf</a></p>'
+    for m in (box.thread[0], box.message):
+        m |= {"body": {"contentType": "html", "content": link}, "hasAttachments": False, "attachments": []}
+    broker = _broker(tmp_path, box)
+    owed = _open(broker.audit_db_path, GRAPH_ID)
+    handover_return.read_row(broker.audit_db_path, owed)
+    got = handover_mail.mail(broker.audit_db_path, broker.msgraph, owed)
+    said = "Please file Signed copy.pdf <https://files.example/s/1>"
+    assert got["request"]["text"] == said and got["thread"][0]["text"] == said
+    assert got["request"]["attachments"] == []  # a link is never listed as an attached file
