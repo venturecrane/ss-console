@@ -65,7 +65,7 @@ unreached() {  # unreached <code>: the seat could not be reached (a restart), or
   esac
   return 1
 }
-held() {  # held <row>: a person holds it (workrunner_adapters/still_ours.py); only exit 3 is "not held"
+held_by_person() {  # held_by_person <row>: a person holds it (workrunner_adapters/still_ours.py); only exit 3 is "not held"
   local rc=0
   (cd "$REPO/operator" && OPS_WORKSPACE_SLUG="$SLUG" PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" \
     "$PY" -m workrunner_adapters.still_ours held "$1" --home "$HOME") 2>> "$HOME/logs/monitor.log" < /dev/null || rc=$?
@@ -206,7 +206,7 @@ tend() {  # tend <conversation>
   # shellcheck disable=SC2207 # row ids: no spaces, no globs
   rows=($(rows_of "$key"))
   [ "${#rows[@]}" -gt 0 ] || return 0
-  for r in "${rows[@]}"; do held "$r" && return 0; old_worker "$r" && return 0; done
+  for r in "${rows[@]}"; do held_by_person "$r" && return 0; old_worker "$r" && return 0; done
   mkdir -p "$d"
   alive "$d/pid" && return 0
   CAP=$(cap_of "${rows[@]}")
