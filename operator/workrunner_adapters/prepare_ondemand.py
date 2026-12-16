@@ -101,7 +101,7 @@ def read_pages(row_home: Path, file: str, pages: list[int], *, client: Any = Non
 
 
 def _allowance(row_home: Path) -> float | None:
-    """This worker's read allowance left (bin/ops-monitor-worker writes it at each start), or None."""
+    """This worker's read allowance left (the earlier monitor wrote it at each worker start), or None."""
     try:
         given = json.loads((row_home / ALLOWANCE).read_text(encoding="utf-8"))
         reads = spent_on(row_home, "read-") + unsettled(row_home, "read-")

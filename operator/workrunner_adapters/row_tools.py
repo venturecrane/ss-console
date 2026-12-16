@@ -26,14 +26,20 @@ import hashlib
 import json
 import os
 import sys
+from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import still_ours
 from workrunner_adapters.seat_calls import SeatCall
-from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.seat_home import write_whole as _write_whole
 
 VERBS = ("thread", "new", "list", "fetch", "read", "check")
+
+
+def write_whole(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write_whole(path, text)
 
 
 def own_task(ops_home: Path, rid: str) -> bool:
@@ -52,7 +58,8 @@ def gate(seat: SeatCall, home: Path, rid: str) -> dict[str, Any] | str:
 
 
 def _domain(address: str) -> str:
-    return address.rpartition("@")[2].strip().lower()
+    """The mail domain of an address, written bare or as ``Name <a@b>``."""
+    return parseaddr(address)[1].rpartition("@")[2].strip().lower()
 
 
 def from_firm(got: dict[str, Any]) -> list[dict[str, Any]]:
@@ -86,7 +93,9 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
             name = Path(str(a.get("name") or aid)).name
             dest = files / f"{str(m.get('graph_message_id'))[-12:]}-{name}"
             if aid and not dest.exists():
-                seat("answer_file", {"graph_message_id": m["graph_message_id"], "attachment_id": aid, "dest": str(dest)})
+                seat(
+                    "answer_file", {"graph_message_id": m["graph_message_id"], "attachment_id": aid, "dest": str(dest)}
+                )
     write_whole(out / "after-claim.json", json.dumps({"requester": got.get("requester"), "messages": msgs}, indent=1))
     print(home / "inputs" / "request")
     print(out / "after-claim.json")

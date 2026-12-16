@@ -67,7 +67,7 @@ def _outcome(state: str, marker: str, spent: float = 0.0, code: str | None = Non
 
 
 def spent_on(row_home: Path, prefix: str = "") -> float:
-    """What the row's runs reported spending (bin/ops-monitor-worker's sum: each file's lines that open ``{``)."""
+    """What the row's runs reported spending (the earlier monitor's sum: each file's lines that open ``{``)."""
     total = 0.0
     for p in sorted((row_home / RUNS).glob(f"{prefix}*.json")):
         for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -80,7 +80,7 @@ def spent_on(row_home: Path, prefix: str = "") -> float:
 
 
 def row_spent(row_home: Path) -> float:
-    """Everything the row has spent (bin/ops-monitor-worker's sum): every run's reported spend, and a run's
+    """Everything the row has spent (the earlier monitor's sum): every run's reported spend, and a run's
     whole limit (``<kind>-<n>.given``) where it left no result."""
     return spent_on(row_home) + unsettled(row_home)
 
@@ -115,7 +115,7 @@ def prepare_ceiling(row_home: Path, cap_usd: float) -> float:
 
 def reserve(row_home: Path, kind: str, limit: float) -> Path:
     """Before a run's first paid call: a new worker-runs/<kind>-<n>.given holding its limit, created
-    exclusively, so a run killed before it settles is counted at its whole limit (bin/ops-monitor-worker).
+    exclusively, so a run killed before it settles is counted at its whole limit (the earlier monitor).
     Returns the <kind>-<n>.json that ``settle`` writes."""
     runs = row_home / RUNS
     runs.mkdir(parents=True, exist_ok=True)
