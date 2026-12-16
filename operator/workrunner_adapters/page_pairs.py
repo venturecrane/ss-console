@@ -18,6 +18,7 @@ import shutil
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from workrunner_adapters import result_format
 from workrunner_adapters.result_format import Pair
@@ -84,7 +85,7 @@ def write(folder: Path, pair: Pair, n: int = 1) -> list[Path]:
     return out
 
 
-def _tall(*shown: tuple[Sequence, int | None]) -> float:  # type: ignore[type-arg]
+def _tall(*shown: tuple[Any, int | None]) -> float:
     """The taller of two pages at one width."""
     return max(doc[at].rect.height * WIDE / doc[at].rect.width for doc, at in shown if at is not None)
 

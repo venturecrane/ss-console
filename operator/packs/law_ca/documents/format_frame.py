@@ -281,19 +281,21 @@ def numbering(mine: Measure, theirs: Measure) -> list[Differs]:
     if a is None and b is None:
         return []
     if a is None or b is None or a.kind != b.kind:
-        return [("line numbers", *("none" if x is None else x.say() for x in (a, b)))]  # type: ignore[list-item]
+        return [("line numbers", a.say() if a is not None else "none", b.say() if b is not None else "none")]
     out: list[Differs] = []
     if _moved((a.edge, b.edge), (a.text, b.text)):
         out.append(("line numbers' place", a.place(), b.place()))
     if a.top is not None and b.top is not None and _moved((a.top, b.top), (a.under, b.under)):
-        out.append(("line numbers' start", *(f"{x / 1440:.2f} inches below the page's edge" for x in (a.top, b.top))))  # type: ignore[arg-type]
+        was, want = (f"{x / 1440:.2f} inches below the page's edge" for x in (a.top, b.top))
+        out.append(("line numbers' start", was, want))
     if a.count() != b.count():
         out.append(("line numbers", a.count(), b.count()))
     if a.pitch and b.pitch and abs(a.pitch - b.pitch) > 1:
         out.append(("line numbers' spacing", f"{a.pitch:g} pt apart", f"{b.pitch:g} pt"))
     on_one = [_on_page_one(m.file) for m in (mine, theirs)]
     if a.kind == TYPED and on_one[0] != on_one[1]:
-        out.append(("line numbers on page 1", *("numbered" if x else "none" for x in on_one)))  # type: ignore[arg-type]
+        was, want = ("numbered" if x else "none" for x in on_one)
+        out.append(("line numbers on page 1", was, want))
     return out
 
 
