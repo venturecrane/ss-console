@@ -34,7 +34,6 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
-import re
 import sys
 import time
 from collections.abc import Callable
@@ -90,7 +89,10 @@ FINAL_ENDINGS = ("help_", "failed_", "cancelled_")
 #: The kind's own wall (kind.toml ``[limits] wall_s``): the runner stops taking steps this long before it.
 WALL_S = 3600
 DELIVER_MARGIN_S = 300
-DEFAULT_CAP_USD = 20.0
+#: The runaway stop on one request's lead session, everything in it (the Captain, 2026-12-15: "no one cares about
+#: spend limits. we need a working product first."). A kind's own cap below it is raised to it; above it (the
+#: chronology's) is kept.
+DEFAULT_CAP_USD = 200.0
 STARTED = time.monotonic()
 
 
@@ -99,8 +101,9 @@ def _seen(home: Path, code: str, tried: str) -> None:
     write_whole(home / "could_not.seen", json.dumps({"code": code, "tried": tried, "at": time.time()}))
 
 
-def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]:
-    """The run's inputs, once. ``{"folders", "ok", "delivered", "error"?}``."""
+def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, *, pull: bool = True) -> dict[str, Any]:
+    """The run's inputs, once. ``{"folders", "ok", "delivered", "error"?}``. ``pull=False`` (to_monitor): the matter
+    is not pulled; the lead lists and fetches what it needs (row_tools)."""
     folders = {
         "request": inputs / "request",
         "matter_files": inputs / "matter",
@@ -131,7 +134,7 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     # prepare writes its empty index (prepare_matter's no-matter path), so the work starts from the request.
     pulled = (
         seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
-        if row.get("matter_id")
+        if row.get("matter_id") and pull
         else {"ok": True}
     )
     klass = str(row.get("document_class") or "")
@@ -394,13 +397,14 @@ def run_job(
 
 
 #: Every hand-over row (handover_route.py; a row under way before 2026-12-15 keeps the walled route): no model and
-#: no walled run here. Its inputs are laid out when the row names a matter, its kind's cap is written, and the
-#: claim ends ``to_monitor``: bin/ops-workrunner-run leaves its one task for the monitor agent (bin/ops-monitor).
+#: no walled run here. Its request is laid out, its runaway stop written, and the claim ends ``to_monitor``:
+#: bin/ops-workrunner-run leaves its one task for the conversation's lead (bin/ops-monitor).
 LANE_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
 
 
 def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
-    """The row's kind's own per-job cap (kind.toml ``[cost] cap_micros``), else :data:`DEFAULT_CAP_USD`."""
+    """The row's runaway stop: its kind's own cap (kind.toml ``[cost] cap_micros``) when above
+    :data:`DEFAULT_CAP_USD`, else that."""
     import tomllib
 
     from workrunner_adapters.seat_job import KIND_OF
@@ -411,57 +415,37 @@ def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
         return DEFAULT_CAP_USD
     try:
         cost = tomllib.loads((pack / "kinds" / kind / "kind.toml").read_text(encoding="utf-8")).get("cost") or {}
-        return int(cost["cap_micros"]) / 1_000_000
+        return max(int(cost["cap_micros"]) / 1_000_000, DEFAULT_CAP_USD)
     except (OSError, ValueError, KeyError, TypeError):
         return DEFAULT_CAP_USD
 
 
-#: The prepared matter the monitor's worker reads (workrunner_adapters/prepare_matter.py): never inputs/matter.
-PREPARED = "prepared"
-#: Written last by prepare: only a prepared/ holding it is given to the agent.
-READY = "READY"
-#: A continue's marker from prepare, as the claim keeps it (ops-finisher-claim: a-z0-9_.,- only): the pages and
-#: summaries done, so a sitting that moved on is never three of the same marker. ``prepare.held`` and
-#: ``prepare.unreachable.<what>`` are a wait with nothing paid (still_ours.py): the claim never counts them.
-_PREPARE_MARK = re.compile(r"^prepare\.([0-9]{1,9}\.[0-9]{1,9}|held|unreachable\.[a-z0-9_]{1,40})$")
-#: The endings a failed prepare may give that the tick already knows (bin/ops-workrunner-run's case).
-_ENDING = re.compile(r"^[a-z0-9_.:,-]{1,120}$")
-#: Written when the row names no matter: the task says nothing was prepared (design risk 9).
-NO_MATTER = "prepared.none"
+#: The row's conversation, as the lead for it is keyed (bin/ops-monitor): a safe name for the email conversation
+#: the row's request is in, or for the row itself when the seat has not bound one.
+CONVERSATION = "conversation"
+
+
+def conversation_key(row: dict[str, Any]) -> str:
+    import hashlib
+
+    said = str(row.get("conversation_id") or "") or f"row:{row.get('id')}"
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()[:20]
 
 
 def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
-    """A firm job request: its inputs laid out, its matter PREPARED once (prepare_matter.prepare: the text and
-    summaries the worker reads, at half price), and only then the monitor's task (``to_monitor``). A prepare not
-    done in this sitting ends ``continue:prepare.<pages>.<summaries>`` (offered again next tick, nothing
-    counted); a prepare that failed ends with its own code. A row with no matter still lays out its request and
-    thread and is prepared (an empty index and READY), so it never waits on a READY nothing would write."""
+    """A firm job request handed to the workspace's lead at once: its request, thread, firm rules, library and
+    delivered files laid out, nothing pulled and nothing prepared (the lead lists, fetches and reads what it needs,
+    row_tools), its runaway stop and conversation written. The claim ends ``to_monitor``: a part of the lay-out the
+    seat did not give is read by the lead itself (row_tools ``thread``)."""
     pack = Path(__file__).resolve().parent.parent / "packs" / "law_ca"
-    cap = kind_cap_usd(row, pack)
-    write_whole(home / "cap_usd", f"{cap:.2f}\n")
-    if row.get("matter_id"):
-        (home / NO_MATTER).unlink(missing_ok=True)
-    else:
-        write_whole(home / NO_MATTER, "the row names no matter: its request is laid out, no matter files\n")
-    laid = lay_out(seat, row, home / "inputs")  # the request, its thread, the matter, the firm's examples
-    if not laid.get("pulled"):
-        # The matter not pulled (a seat read that failed): read again next tick, held after three. A request whose
-        # words or examples did not come still goes on, as it always did: the worker reads the thread it has.
-        return "continue:prepare.inputs"
-    if (home / PREPARED / READY).exists():
-        return "to_monitor"
-    prepare_matter = importlib.import_module("workrunner_adapters.prepare_matter")
-    got = prepare_matter.prepare(home, home / "inputs" / "matter", seat, row, cap)
-    state = str(got.get("state") or "")
-    if state == "ready" and (home / PREPARED / READY).exists():
-        return "to_monitor"
-    if state == "continue":
-        marker = str(got.get("marker") or "")
-        return f"continue:{marker}" if _PREPARE_MARK.fullmatch(marker) else "continue:prepare.0.0"
-    code = str(got.get("code") or "")
-    if state == "failed" and _ENDING.fullmatch(code):
-        return code
-    return f"needs_smd:prepare_{state or 'no_outcome'}"  # ready with no READY, or an outcome it never gives
+    write_whole(home / "cap_usd", f"{kind_cap_usd(row, pack):.2f}\n")
+    write_whole(home / CONVERSATION, conversation_key(row) + "\n")
+    lay_out(seat, row, home / "inputs", pull=False)
+    return "to_monitor"
+
+
+#: A matter prepare read (prepare_matter.py, the half-price reading): a chronology's page debit is made from it.
+PREPARED = "prepared"
 
 
 def matter_records(home: Path) -> Path:

@@ -11,7 +11,7 @@ What is held is the check's own bytes (the filing scrub's), never the worker's r
 the only way ``staged/`` is made, so a staged result proves the check passed.
 
 ``result.json``: ``{"form": "new_document" | "revision" | "answer", "files": [{"path", "revises"?}], "answer": [...],
-"claims": [...], "bills"?: [...], "rows"?: [...]}`` (result_check.py says what each is). A new document's name and
+"claims": [...], "bills"?: [...], "rows"?: [...], "message"?: "<the reply the lead wrote>"}`` (result_check.py says what each is). A new document's name and
 folder, and a revision's file id and base sha256, are code's, never the worker's (result_check ``resolve``). Prints
 ``STAGED <row> <ending>``: ``staged_for_check`` is ready for the finish command it wrote into ``staged.json``.
 """
@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import handover_staged, result_check
+from workrunner_adapters.lead_seat import MESSAGE
 from workrunner_adapters.seat_calls import SeatCall
 
 
@@ -91,6 +92,8 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
             keys = ("file_id", "name", "bytes", "sha256")
             files.append({k: got[k] for k in keys} | ({"revises": f["file_id"]} if f.get("file_id") else {}))
         record = {"owed_id": owed_id, "form": result["form"], "files": files, "answer": result.get("answer") or []}
+        if str(result.get(MESSAGE) or "").strip():  # the lead's own reply; with none the seat sends its sentence
+            record[MESSAGE] = str(result[MESSAGE])
         from workrunner_adapters import handover_job
 
         chronology_record = getattr(handover_job, "chronology_record", None)  # the seat's page allowance

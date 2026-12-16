@@ -1,62 +1,33 @@
 #!/bin/bash
-# ops-monitor (cron, every 5 minutes, client workspaces): finishes each firm job request the work runner left this
-# workspace (~/inbox/monitor-<stamp>-<row>.md, bin/ops-workrunner-run to_monitor), by code where code can, and
-# starts the monitor agent only for what needs judgment. Nothing runs when nothing waits (workspaces.json
-# monitor.enabled). One at a time (flock).
+# ops-monitor (cron, every 5 minutes, client workspaces): one LEAD per email conversation finishes each firm job
+# request the work runner left this workspace (~/inbox/monitor-<stamp>-<row>.md, bin/ops-workrunner-run
+# to_monitor), the way SMD's laptop session did by hand: the lead (finisher/lead-brief.md) reads the thread, sets
+# its worker going (a sub-agent of its own, finisher/worker-brief.md), judges the result against the sources,
+# sends it back, and ends with one OUTCOME line. Code does only what follows; any finding or code goes back to the
+# lead. Off unless workspaces.json monitor.lead is true. One tick at a time (flock); the leads run detached.
 #
-# THE FIRST WORKER, by code, no agent: a new request (~/inbox/monitor-*.md) with no worker run yet is claimed and
-# its worker started (ops-monitor-worker); with its matter not prepared (no ~/workrunner/<row>/prepared/READY), or
-# a worker start refused `not_prepared`, it is prepared again instead (twice at most, then setup_fault), never
-# left to the agent. A worker start refused because the row was answered another way or went back to SMD
-# (handover_row_already_delivered / handover_row_not_the_workspaces, from the refresh) closes it. A request a person already holds (an ops-handoff task names it, or ~/work/<slug>/seat/<row>
-# exists) is left to the agent, which judges it.
-#
-# BY CODE, each tick, for each claimed task (~/inbox/task-monitor-<stamp>-<row>.md) whose worker has ended:
-# - the worker ended `OUTCOME: READY TO FILE` with an outbox not yet staged: the result is staged
-#   (workrunner_adapters.handover_from_worker, which checks it in code first and holds every filing, filing
-#   nothing). `check_failed` sends the worker back with check.json's path (ops-monitor-worker), no agent; a
-#   check.json with "repeat": true is a person's (check_repeat). A finding marked "fixable": false is never sent
-#   back: not_prepared prepares the matter again (workrunner_adapters.prepare_matter prepare <row>, detached under
-#   ops-job so no other row waits on it; twice at most, and never past an hour of `continue` answers), and the
-#   result is checked again once it is ready; any other (check_unavailable, no_library_example) is SMD's
-#   (setup_fault). A chronology staged over its page allowance (not_staged:...waiting_allowance, over_ceiling) is a
-#   person's (waiting_allowance); any other chronology refusal (not_staged:chronology:*, e.g. chronology_unread) is
-#   SMD's (setup_fault). No code at all, or a traceback, from staging or the finish is setup_fault.
-#   `handover_row_already_delivered` / `handover_row_not_the_workspaces`: the row was answered another way, or
-#   went back to SMD: closed. A clean stage waits for the agent's judgment.
-# - THE SEAT OUT OF REACH (seat_unreachable and the other codes of seat_errors.UNREACHABLE, or a timeout:
-#   timeout_expired, timeout_error) while staging or
-#   finishing is never an ending: nothing is sent back and no finish try is used; it is tried again next tick,
-#   and SMD is paged once (seat_unreachable) when it has lasted past an hour.
-# - the agent judged it (~/state/monitor/judged-<row>): the one finish runs (workrunner_adapters.seat_job
-#   --finish-from). delivered/already_delivered closes the row. help_filing_cut_short/help_filing_unproven is a
-#   person's (may_have_filed), waiting_allowance* is a person's. reply_* runs again next tick; any other code goes
-#   back to the agent. Those two together get at most FINISH_TRIES per row, then it is a person's (finish_repeat).
-# - a send-back refused for the cap (WORKER <row> cap_spent) is a person's (cap_used). A person's ending leaves
-#   ~/inbox/pending-<stamp>-<row>-person.md, pages once and closes the task.
-#
-# THE AGENT judges a finished worker's result, and what a send-back left. Work waits for it when ~/inbox holds a monitor-*.md, or a claimed task has no outcome in ~/outbox
-# under its own name, no worker running on it (ops-monitor-worker's pid file), was not finished by code this tick,
-# and has no judgment waiting for the finish. The agent is `claude -p --max-budget-usd` under ops-job (the idle
-# stop leaves the Machine up), through the claude shim without OPS_HAND_WORK, so on the firm's API key, with
-# --permission-mode auto (workspace-automode.json). It is not given the lock (9>&-): a worker it leaves running
-# would hold it, and no new request would start until it ended. What it does is in finisher/monitor-brief.md, by
-# judgment. Its limit is the rows' judging reserves summed (each the smaller of $2 and what the row has left,
-# the same reserve ops-monitor-worker keeps out of every worker's limit), never above OPS_MONITOR_CAP_USD ($10); a
-# row whose reserve is gone ends cap_used. Its own spend (its JSON result's total_cost_usd, or its whole limit when
-# it left none) is put on the rows it was given that run, in proportion to their reserves, as ~/workrunner/<row>/worker-runs/monitor-<n>.json, so it comes off
-# each request's one cap and a request the agent keeps going round on ends at its cap.
-#
-# Both models are named, never defaulted: the agent runs on workspaces.json monitor.model (--model), and the
-# workers on monitor.worker_model (ops-monitor-worker). With either absent nothing is started and the
-# workspace's healthchecks.io check is failed ONCE (monitor_no_model) until both are named again. When the agent
-# ends with the same work still waiting, the check is failed ONCE (ids and a code only), and the agent is not
-# started again until the waiting work changes.
-# Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_WORKER.
+# Each tick, for each conversation (~/workrunner/<row>/conversation, else the row alone) with an open task:
+# - a person holds any of its rows (still_ours held: only exit 3 is "not held"), or a worker the earlier monitor
+#   started is still running on one: left alone, nothing started, resumed, staged or filed.
+# - its lead is running: left alone.
+# - what its runs have spent has reached the runaway stop (the largest ~/workrunner/<row>/cap_usd of its rows): a
+#   person's (runaway_stop): one pending task per row, one page, the tasks closed.
+# - no lead yet: one is started, on the firm's key (the claude shim, no OPS_HAND_WORK), `claude -p
+#   --session-id <id> --max-budget-usd <what is left>`. A lead that ended is RESUMED (`--resume <id>`, same stop):
+#   - `OUTCOME: READY TO FILE [<row>]`: the thread is read for a new email FROM THE FIRM since the lead's run
+#     began (row_tools new), then the result is staged and checked (handover_from_worker), the thread read again,
+#     and the one finish run (seat_job --finish-from --unless-held): it files once and replies once, with the
+#     lead's `message`. A new firm email, a finding or any code resumes the lead with it.
+#   - `OUTCOME: ALREADY ANSWERED [<row>]`: the row closed with no reply (lead_seat quiet); a refusal resumes it.
+#   - anything else, a session that died with no outcome included: resumed, to carry on.
+# - a row the seat no longer gives as the workspace's (handover_job refresh) is closed; one still open after the
+#   lead's ending resumes the lead with it. The seat out of reach, a hold met mid-finish, or a stage running is
+#   tried again next tick.
+# Spend: each run's JSON total_cost_usd; a run that left none counts as having spent all it was given.
+# Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_MONITOR_WAIT.
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 ST="$HOME/state/monitor"
-FINISH_TRIES=3
 mkdir -p "$ST" "$HOME/logs" "$HOME/inbox" "$HOME/outbox"
 # shellcheck disable=SC1091
 [ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
@@ -65,362 +36,229 @@ conf() {  # conf <monitor key>: this seat's workspaces.json monitor.<key>, or em
     '[.workspaces[] | select(.seat_app == $s) | .monitor[$k] // empty] | first // empty' \
     "$REPO/operator/ops-machine/workspaces.json" 2>/dev/null
 }
-[ "$(conf enabled)" = true ] || exit 0
+[ "$(conf lead)" = true ] || exit 0
 exec 9>"$ST/lock"
 flock -n 9 || exit 0
 
 ID='[0-9A-HJKMNP-TV-Z]{26}'
 PY="${OPS_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
-WORKER="${OPS_WORKER:-/opt/ops/bin/ops-monitor-worker}"
 SLUG="${OPS_WORKSPACE_SLUG:-$(cat /etc/smd-ops-workspace 2>/dev/null)}"
-DONE=" "  # rows code finished this tick: not the agent's
+FIN="$REPO/operator/ops-machine/finisher"
 now() { date -u +%Y%m%dT%H%M%SZ; }
+iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 page() {
   if [ -z "${OPS_HC_URL:-}" ]; then echo "$(now) no OPS_HC_URL; not paged: $1"; return; fi
   curl -fsS -m 10 --retry 3 --data-raw "$1" "$OPS_HC_URL/fail" >/dev/null || echo "$(now) page failed: $1"
 }
-live() {  # live <row>: a worker on that row is running: its pid's own command line names the row's task (a pid
-  # file a worker left, or a pid reused after a restart, is not a worker)
-  local pid; pid=$(cat "$ST/worker-$1.pid" 2>/dev/null) || return 1
-  ps -o args= -p "$pid" 2>/dev/null | grep -q "task-monitor-[0-9T]*-$1\.md"
-}
-waiting() {
-  local f id
-  for f in "$HOME"/inbox/monitor-*.md "$HOME"/inbox/task-monitor-*.md; do
-    [ -e "$f" ] || continue
-    id=$(basename "$f" .md | grep -oE "$ID\$") || continue
-    case "$(basename "$f")" in
-      task-monitor-*)
-        [ ! -e "$HOME/outbox/$(basename "$f")" ] || continue
-        live "$id" && continue
-        [[ "$DONE" == *" $id "* ]] && continue
-        [ ! -e "$ST/judged-$id" ] || continue ;;
-    esac
-    echo "$id"
-  done | sort -u | tr '\n' ' '
-}
 py() {  # py <module> <args...>: an adapter, as the work runner runs it (under ops-job, so the idle stop never
-  # cuts a filing off halfway); its last line. The client's key is never in this environment, exactly as
-  # bin/ops-workrunner-run runs its driver: prepare's reads reach the API through the walled wrapper, which reads
-  # the key itself as root (workrunner_adapters/wrapper_api.py).
-  (cd "$REPO/operator" && env -u ANTHROPIC_API_KEY FLY_API_TOKEN="${FLY_API_TOKEN:-}" \
+  # cuts a filing off halfway, and with the client's key never in its environment); its last line.
+  (cd "$REPO/operator" && env -u ANTHROPIC_API_KEY FLY_API_TOKEN="${FLY_API_TOKEN:-}" OPS_WORKSPACE_SLUG="$SLUG" \
     PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "${OPS_JOB:-/opt/ops/bin/ops-job}" "$PY" -m "$@" \
-      --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" --home "$HOME/workrunner") 2>> "$HOME/logs/monitor.log" | tail -n 1
+      --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" --home "$HOME/workrunner") 2>> "$HOME/logs/monitor.log" \
+    < /dev/null | tail -n 1
 }
-unreached() {  # unreached <code>: the seat could not be reached (a restart), not an answer
-  # The codes workrunner_adapters/seat_errors.py error_code gives a call that never reached the seat (its
-  # UNREACHABLE set), and a timeout (timeout_expired, timeout_error), as while a release restarts the Machine. A
-  # finish that timed out is safe to run again: it reads back what it began (finish_begun).
+unreached() {  # unreached <code>: the seat could not be reached (a restart), or a stage or a hold is mid-way
   case "$1" in
-    *seat_unreachable* | *seat_error* | *seat_draining* | *connection_error* | *connection_refused_error* \
-      | *connection_reset_error* | *connection_aborted_error* | *broken_pipe_error* | *timeout_expired* \
-      | *timeout_error*) return 0 ;;
+    *seat_unreachable* | *seat_error* | *seat_draining* | *connection_* | *broken_pipe_error* | *timeout_expired* \
+      | *timeout_error* | *finish_held_by_person* | *finish_stage_running* | *stage_busy*) return 0 ;;
   esac
   return 1
 }
-reach_wait() {  # reach_wait <row>: try again next tick, uncounted; page once when it has lasted past an hour
-  local first
-  [ -e "$ST/unreached-$1" ] || date +%s > "$ST/unreached-$1"
-  first=$(cat "$ST/unreached-$1")
-  if [ $(( $(date +%s) - first )) -gt 3600 ] && [ ! -e "$ST/unreached-paged-$1" ]; then
-    : > "$ST/unreached-paged-$1"
-    page "monitor $1 seat_unreachable"
-  fi
-  DONE="$DONE$1 "
-}
-reached() { rm -f "$ST/unreached-$1" "$ST/unreached-paged-$1"; }
-forget() {
-  rm -f "$ST/staged-$1" "$ST/stagecode-$1" "$ST/judged-$1" "$ST/finishcode-$1" "$ST/tries-$1" "$ST/reprepared-$1" \
-    "$ST/preparing-$1" "$ST/prepare-since-$1" "$ST/prepare-$1.out" "$ST/prepare-$1.pid"
-  reached "$1"
-}
-close() {  # close <row> <task> <outbox line>
-  echo "MONITOR $1 $3 at=$(now)" >> "$HOME/outbox/$(basename "$2")"
-  mv "$2" "$HOME/inbox/closed-$(basename "$2" | sed 's/^task-//')"
-  forget "$1"
-  DONE="$DONE$1 "
-}
-person() {  # person <row> <task> <ending>
-  local finish="python -m workrunner_adapters.seat_job $1 --finish-from ~/workrunner/$1/staged --seat-app ${OPS_SEAT_APP:-} --repo ~/dev/ss-console --home ~/workrunner"
-  printf 'Row: %s\nEnding: %s\nWorker outbox: %s\nFinish: %s\n' "$1" "$3" "$HOME/outbox/worker-$1.md" "$finish" \
-    > "$HOME/inbox/pending-$(now)-$1-person.md"
-  page "monitor $1 $3"
-  close "$1" "$2" "person:$3"
-}
-notes() {  # notes <row> <task>: the clean check's notes (check.json "notes": names and numbers that are not
-  # refusals), put in the task under a `Check notes:` heading for the agent's judgment, those marked
-  # only_in_example first; once per stage
-  local check="$HOME/workrunner/$1/check.json" got
-  got=$(jq -r '(.notes // []) | sort_by(if .only_in_example then 0 else 1 end) | .[]
-    | (if .only_in_example then "- only_in_example: " else "- " end) + (tojson)' "$check" 2>/dev/null)
-  [ -n "$got" ] || return 0
-  printf '\nCheck notes (for your judgment, not refusals; %s):\n%s\n' "$check" "$got" >> "$2"
-}
-start_worker() {  # start_worker <row> <task>: a worker on the claimed task, by code
-  local got
-  got=$("$WORKER" "$2" 2>/dev/null)
-  case "$got" in
-    "WORKER $1 cap_spent") person "$1" "$2" cap_used ;;
-    "WORKER $1 seat_unreachable") reach_wait "$1" ;;  # the refresh could not reach the seat: next tick, uncounted
-    "WORKER $1 not_prepared") reprepare "$1" "$2" ;;  # never the agent's: it would be called again every tick
-    "WORKER $1 handover_row_"*) close "$1" "$2" "closed:${got##* }" ;;  # delivered another way, or back with SMD
-    "WORKER $1 "[0-9]*) DONE="$DONE$1 " ;;
-    *) DONE="$DONE$1 "
-       [ -e "$ST/paged-$1" ] || { : > "$ST/paged-$1"; page "monitor $1 worker_${got##* }"; } ;;
-  esac
-}
-send_back() {  # send_back <row> <task> <what>: the worker started again on the task, with what is wrong
-  printf '\nSent back:\n%s\n' "$3" >> "$2"
-  start_worker "$1" "$2"
-}
-held_by_person() {  # held_by_person <row>: an ops-handoff task names it, or a seat folder a person made: the agent's.
-  # One home, the paid gate's own (workrunner_adapters/still_ours.py held_by_person). Only its "not held" (exit 3, a
-  # code Python never exits with by itself) is read as not held: held (0), cannot check (2), a crash or a missing
-  # module (1) and anything else are all a hold.
+held() {  # held <row>: a person holds it (workrunner_adapters/still_ours.py); only exit 3 is "not held"
   local rc=0
   (cd "$REPO/operator" && OPS_WORKSPACE_SLUG="$SLUG" PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" \
     "$PY" -m workrunner_adapters.still_ours held "$1" --home "$HOME") 2>> "$HOME/logs/monitor.log" < /dev/null || rc=$?
-  if [ "$rc" -eq 3 ]; then return 1; fi
-  return 0
+  [ "$rc" -ne 3 ]
 }
-reprepare() {  # reprepare <row> <task>: the matter is not prepared: prepare it again (twice at most), then go on
-  rm -f "$ST/staged-$1" "$ST/stagecode-$1"
-  : > "$ST/preparing-$1"
-  if prep_start "$1"; then DONE="$DONE$1 "; else person "$1" "$2" setup_fault; fi
-}
-first() {  # first <row> <task>: a request with no worker run yet is code's, with no agent run: claimed, then its
-  # first worker started, or, with its matter not prepared, prepared again. One a person may hold is the agent's.
-  local task=$2
-  compgen -G "$HOME/workrunner/$1/worker-runs/worker-*.given" > /dev/null && return 1
-  case "$(basename "$task")" in
-    monitor-*)
-      held_by_person "$1" && return 1
-      task="$HOME/inbox/task-monitor-$(date -u +%Y%m%dT%H%M%S)-$1.md"
-      mv "$2" "$task" 2>/dev/null || return 1
-      touch "$task" ;;
-  esac
-  if [ -e "$HOME/workrunner/$1/prepared/READY" ]; then start_worker "$1" "$task"; else reprepare "$1" "$task"; fi
-}
-tries() {  # tries <row>: one more finish try; false past FINISH_TRIES
-  local n; n=$(( $(cat "$ST/tries-$1" 2>/dev/null || echo 0) + 1 ))
-  echo "$n" > "$ST/tries-$1"
-  [ "$n" -le "$FINISH_TRIES" ]
-}
-started_at() {  # started_at <pid>: when it started, one space between words and none at either end (ps pads it,
-  # and read would strip that padding from the pid file)
-  ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'
-}
-prep_live() {  # prep_live <row>: its prepare is running (the pid file names the pid and when that pid started)
+started_at() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'; }
+alive() {  # alive <pid file>: the pid it names runs, and started when the file says
   local pid at
-  read -r pid at < "$ST/prepare-$1.pid" 2>/dev/null || return 1
+  read -r pid at < "$1" 2>/dev/null || return 1
   [ -n "$pid" ] && [ -n "$at" ] && [ "$(started_at "$pid")" = "$at" ]
 }
-prep_start() {  # prep_start <row> [uncounted]: prepare the row's matter again, detached under ops-job (twice at
-  # most; an uncounted start, after a prepare that paid nothing while it waited, is not one of the two)
-  local again pid
-  if [ "${2:-}" != uncounted ]; then
-    again=$(( $(cat "$ST/reprepared-$1" 2>/dev/null || echo 0) + 1 ))
-    echo "$again" > "$ST/reprepared-$1"
-    [ "$again" -le 2 ] || return 1
+old_worker() {  # old_worker <row>: a worker the earlier monitor (ops-monitor-worker) started is still on the row
+  local pid; pid=$(cat "$ST/worker-$1.pid" 2>/dev/null) || return 1
+  ps -o args= -p "$pid" 2>/dev/null | grep -q "task-monitor-[0-9T]*-$1\.md"
+}
+task_of() { compgen -G "$HOME/inbox/task-monitor-*-$1.md" | head -n 1; }
+conv_of() { tr -cd 'a-z0-9:' < "$HOME/workrunner/$1/conversation" 2>/dev/null | grep . || echo "$1"; }
+rows_of() {  # rows_of <conversation>: its rows with an open task, one per line
+  local t r
+  for t in "$HOME"/inbox/task-monitor-*.md; do
+    [ -e "$t" ] || continue
+    r=$(basename "$t" .md | grep -oE "$ID\$") || continue
+    [ "$(conv_of "$r")" = "$1" ] && echo "$r"
+  done | sort -u
+}
+close() {  # close <row> <outbox line>
+  local t; t=$(task_of "$1") || return 0
+  [ -n "$t" ] || return 0
+  echo "MONITOR $1 $2 at=$(now)" >> "$HOME/outbox/$(basename "$t")"
+  mv "$t" "$HOME/inbox/closed-$(basename "$t" | sed 's/^task-//')"
+}
+gone() {  # gone <row>: the seat no longer gives the row as the workspace's (answered another way, back with SMD)
+  case "$(py workrunner_adapters.handover_job refresh "$1")" in
+    *row_already_delivered* | *row_not_the_workspaces*) return 0 ;;
+  esac
+  return 1
+}
+spent() {  # spent <lead dir>: every run's cost, a run that left no JSON counted at all it was given
+  local d=$1 s=0 g c
+  for g in "$d"/runs/*.given; do
+    [ -e "$g" ] || continue
+    c=$({ grep '^{' "${g%.given}.json" 2>/dev/null || true; } | jq -s 'map(.total_cost_usd // empty) | last // empty' 2>/dev/null)
+    [ -n "$c" ] || c=$(tr -cd '0-9.' < "$g")
+    s=$(awk -v s="$s" -v c="${c:-0}" 'BEGIN { printf "%.4f", s + c }')
+  done
+  echo "$s"
+}
+cap_of() {  # cap_of <rows...>: the largest runaway stop of the conversation's rows
+  local r c m=0
+  for r in "$@"; do
+    c=$(tr -cd '0-9.' < "$HOME/workrunner/$r/cap_usd" 2>/dev/null)
+    m=$(awk -v m="$m" -v c="${c:-0}" 'BEGIN { printf "%.2f", (c > m ? c : m) }')
+  done
+  echo "$m"
+}
+launch() {  # launch <lead dir> <message>: the lead started, or resumed, detached, with what is left of the stop
+  local d=$1 msg=$2 left n sid resume=()
+  left=$(awk -v c="$CAP" -v s="$(spent "$d")" 'BEGIN { printf "%.2f", c - s }')
+  n=1; mkdir -p "$d/runs"
+  until (set -o noclobber; echo "$left" > "$d/runs/$n.given") 2>/dev/null; do n=$((n + 1)); done
+  iso > "$d/runs/$n.since"
+  sid=$(cat "$d/sid" 2>/dev/null)
+  if [ -n "$sid" ] && compgen -G "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/*/$sid.jsonl" > /dev/null; then
+    resume=(--resume "$sid")
+  else
+    [ -n "$sid" ] || sid=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-Z' 'a-z')
+    echo "$sid" > "$d/sid"; resume=(--session-id "$sid")
   fi
-  [ -e "$ST/prepare-since-$1" ] || date +%s > "$ST/prepare-since-$1"
-  rm -f "$ST/prepare-$1.out"
+  rm -f "$d/pending"
   (
     trap '' HUP
-    cd "$REPO/operator" && nohup env -u ANTHROPIC_API_KEY FLY_API_TOKEN="${FLY_API_TOKEN:-}" \
-      PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" "${OPS_JOB:-/opt/ops/bin/ops-job}" "$PY" \
-        -m workrunner_adapters.prepare_matter prepare "$1" --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" \
-        --home "$HOME/workrunner" > "$ST/prepare-$1.out.tmp" 2>> "$HOME/logs/monitor.log" < /dev/null
-    mv "$ST/prepare-$1.out.tmp" "$ST/prepare-$1.out"
-    rm -f "$ST/prepare-$1.pid"
-  ) > /dev/null 2>&1 &
-  pid=$!
-  echo "$pid $(started_at "$pid")" > "$ST/prepare-$1.pid"
+    cd "$HOME" && nohup env -u OPS_HAND_WORK OPS_WORKSPACE_SLUG="$SLUG" "${OPS_JOB:-/opt/ops/bin/ops-job}" \
+      "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p "$msg" "${resume[@]}" --model "$MODEL" \
+      --settings "$FIN/lead-settings.json" --max-budget-usd "$left" --permission-mode auto --output-format json \
+      > "$d/runs/$n.json" 2>> "$HOME/logs/monitor-lead.log" < /dev/null
+    rm -f "$d/pid"
+  ) > /dev/null 2>&1 9>&- &
+  echo "$! $(started_at $!)" > "$d/pid"
+  echo "$(now) lead $(basename "$d") run $n ${resume[0]}" >> "$HOME/logs/monitor.log"
 }
-preparing() {  # preparing <row> <task>: 0 while a re-prepare holds the row (handled), 1 once it is ready
-  local res
-  if prep_live "$1"; then DONE="$DONE$1 "; return 0; fi
-  res=$(tail -n 1 "$ST/prepare-$1.out" 2>/dev/null)
-  case "$res" in
-    # Delivered another way, or back with SMD, while it was prepared (workrunner_adapters/still_ours.py): closed.
-    *failed:already_delivered*|*failed:handover_not_ours*)  # still_ours.refused: the one spelling
-      close "$1" "$2" "closed:${res##*failed:}" ;;
-    *failed*) person "$1" "$2" setup_fault ;;
-    # Nothing paid while a person holds the row or the seat could not be read: never one of the two re-prepares,
-    # and the hour a prepare has to move starts again after it. A held row waits, with no page, for its hold to
-    # lift; an unread seat is prepared again every tick and pages SMD once past an hour (reach_wait), never ended.
-    *continue:prepare.held*)
-      rm -f "$ST/prepare-since-$1"
-      if held_by_person "$1"; then DONE="$DONE$1 "; else prep_start "$1" uncounted; DONE="$DONE$1 "; fi ;;
-    *continue:prepare.unreachable.*)
-      rm -f "$ST/prepare-since-$1"
-      prep_start "$1" uncounted; reach_wait "$1" ;;
-    *continue*)
-      reached "$1"
-      if [ $(( $(date +%s) - $(cat "$ST/prepare-since-$1" 2>/dev/null || date +%s) )) -gt 3600 ]; then
-        person "$1" "$2" setup_fault
-      elif prep_start "$1"; then DONE="$DONE$1 "
-      else person "$1" "$2" setup_fault; fi ;;
-    *ready*) rm -f "$ST/preparing-$1" "$ST/prepare-$1.out" "$ST/staged-$1" "$ST/stagecode-$1"; return 1 ;;
-    *) person "$1" "$2" setup_fault ;;  # no answer, or one prepare never gives: never read as done
+outcome() {  # outcome <lead dir> <run>: the run's last OUTCOME line, from its JSON result
+  { grep '^{' "$1/runs/$2.json" 2>/dev/null || true; } | jq -r '.result // empty' 2>/dev/null \
+    | grep -E '^OUTCOME:' | tail -n 1
+}
+first_brief() {  # the lead's first message: its brief and its rows' tasks
+  local r list=""
+  for r in "$@"; do list="$list $(task_of "$r")"; done
+  echo "You are the lead for one email conversation on this workspace. Read $FIN/lead-brief.md and do what it says. Your request rows, each with its task:$list"
+}
+finish() {  # finish <lead dir> <row>: what the lead's READY TO FILE asks of code: stage, check, file, reply
+  local d=$1 r=$2 since code res
+  since=$(cat "$d/runs/$(cat "$d/handled").since" 2>/dev/null)
+  res="$HOME/work/$SLUG/handover-$r/result.json"
+  [ -f "$res" ] || { echo "resume:no result.json at $res"; return; }
+  code=$(py workrunner_adapters.row_tools new "$r" --since "$since")
+  case "$code" in
+    "NEW $r 0") ;;
+    "NEW $r "[0-9]*) echo "resume:a new email from the firm arrived in this conversation since your run began: read the thread again (row_tools thread $r) and do what the conversation asks now"; return ;;
+    *) echo wait; return ;;
   esac
-  return 0
+  code=$(py workrunner_adapters.handover_from_worker "$r" "$res")
+  code=${code#"STAGED $r "}
+  case "$code" in
+    staged_for_check | finish_begun) ;;
+    *) echo "code:$code"; return ;;
+  esac
+  [ "$(py workrunner_adapters.row_tools new "$r" --since "$since")" = "NEW $r 0" ] \
+    || { echo "resume:a new email from the firm arrived in this conversation while your result was checked: read the thread again (row_tools thread $r)"; return; }
+  code=$(py workrunner_adapters.seat_job "$r" --finish-from "$HOME/workrunner/$r/staged" --unless-held)
+  code=${code#"WORKRUNNER_END $r "}
+  case "$code" in
+    delivered | already_delivered | delivered:*) echo "done:filed" ;;
+    *) echo "code:$code" ;;
+  esac
 }
-tend() {  # tend <task>: what code does for one claimed task whose worker has ended
-  local task=$1 id out sum code
-  id=$(basename "$task" .md | grep -oE "$ID\$") || return
-  [ ! -e "$HOME/outbox/$(basename "$task")" ] || return
-  [[ "$DONE" == *" $id "* ]] && return  # code already handled it this tick
-  # A person took the row over (still_ours.held_by_person: their ops-handoff task names it, or they made its seat
-  # folder; a check that cannot run is a hold): code sends nothing back, starts no worker, files and replies
-  # nothing, pages no one, and leaves it from the agent's work this tick. It carries on once the hold lifts. Their
-  # own finish runs from their task (seat_job --finish-from), never through here.
-  if held_by_person "$id"; then DONE="$DONE$id "; return; fi
-  live "$id" && return
-  if [ -e "$ST/preparing-$id" ]; then preparing "$id" "$task" && return; fi
-  first "$id" "$task" && return
-  out="$HOME/outbox/worker-$id.md"
-  [ "$(grep '^OUTCOME:' "$out" 2>/dev/null | tail -n 1)" = "OUTCOME: READY TO FILE" ] || return
-  sum=$(cksum < "$out")
-  if [ "$sum" != "$(cat "$ST/staged-$id" 2>/dev/null)" ]; then
-    rm -f "$ST/judged-$id" "$ST/finishcode-$id"
-    code=$(py workrunner_adapters.handover_from_worker "$id" "$HOME/work/$SLUG/handover-$id/result.json")
-    case "$code" in
-      "STAGED $id handover_row_already_delivered" | "STAGED $id handover_row_not_the_workspaces") ;;
-      "STAGED $id handover_row_"*) reach_wait "$id"; return ;;  # the seat's read failed
-      "STAGED $id "?*) unreached "${code#"STAGED $id "}" && { reach_wait "$id"; return; } ;;
-      *) person "$id" "$task" setup_fault; return ;;  # no code, or a traceback: our fault, never handed back
-    esac
-    reached "$id"
-    code=${code#"STAGED $id "}
-    echo "$code" > "$ST/stagecode-$id"; echo "$sum" > "$ST/staged-$id"  # staged- last: it marks the stage done
-    case "$code" in
-      check_failed)
-        check="$HOME/workrunner/$id/check.json"
-        fixed=$(jq -r '[.findings[]? | select(.fixable == false) | .code] | unique | join(" ")' "$check" 2>/dev/null)
-        if [ "$fixed" = not_prepared ]; then  # the matter was not prepared: prepare it again, then check again
-          reprepare "$id" "$task"
-        elif [ -n "$fixed" ]; then  # check_unavailable, no_library_example: no worker can fix it
-          person "$id" "$task" setup_fault
-        elif [ "$(jq -r '.repeat // false' "$check" 2>/dev/null)" = true ]; then
-          person "$id" "$task" check_repeat
-        else
-          send_back "$id" "$task" "The code check failed: read $check"
-        fi
-        return ;;
-      not_staged:*waiting_allowance* | *over_ceiling*) person "$id" "$task" waiting_allowance; return ;;
-      not_staged:chronology:*) person "$id" "$task" setup_fault; return ;;  # e.g. chronology_unread: no worker fixes it
-      handover_row_*) close "$id" "$task" "closed:$code"; return ;;  # delivered another way, or back with SMD
-      finish_begun) : > "$ST/judged-$id" ;;  # the finish began before: only the finish is left
-      staged_for_check) notes "$id" "$task" ;;
+act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait, or resume:<what to tell the lead>
+  local d=$1 r=${2#* } got
+  case "$2" in
+    file\ *) got=$(finish "$d" "$r") ;;
+    quiet\ *) got=$(py workrunner_adapters.lead_seat quiet "$r"); got=${got#"QUIET $r "}
+      [ "$got" = ok ] && got="done:closed:already_answered" || got="code:$got" ;;
+  esac
+  case "$got" in
+    code:*)
+      got=${got#code:}
+      if unreached "$got"; then got="wait"
+      elif gone "$r"; then got="done:closed:$got"
+      else got="resume:ending your OUTCOME for $r gave the code $got (a finding is in ~/workrunner/$r/check.json): fix it, or say plainly why not, and end again"; fi ;;
+  esac
+  echo "$got"
+}
+tend() {  # tend <conversation>
+  local key=$1 d="$ST/lead-$1" r n o p got rows open
+  # shellcheck disable=SC2207 # row ids: no spaces, no globs
+  rows=($(rows_of "$key"))
+  [ "${#rows[@]}" -gt 0 ] || return 0
+  for r in "${rows[@]}"; do held "$r" && return 0; old_worker "$r" && return 0; done
+  mkdir -p "$d"
+  alive "$d/pid" && return 0
+  CAP=$(cap_of "${rows[@]}")
+  if awk -v c="$CAP" -v s="$(spent "$d")" 'BEGIN { exit !(c - s < 0.5) }'; then
+    for r in "${rows[@]}"; do
+      printf 'Row: %s\nEnding: runaway_stop\nLead session: %s\n' "$r" "$(cat "$d/sid" 2>/dev/null)" \
+        > "$HOME/inbox/pending-$(now)-$r-person.md"
+      close "$r" "person:runaway_stop"
+    done
+    page "monitor ${rows[*]} runaway_stop"
+    return 0
+  fi
+  n=$(find "$d/runs" -name '*.given' 2>/dev/null | wc -l | tr -d ' ')
+  [ "$n" -gt 0 ] || { launch "$d" "$(first_brief "${rows[@]}")"; return 0; }
+  if [ "$n" != "$(cat "$d/handled" 2>/dev/null)" ]; then  # the lead's newest run ended: read what it asks
+    echo "$n" > "$d/handled"
+    o=$(outcome "$d" "$n")
+    r=$(echo "$o" | grep -oE "$ID\$")
+    [ -n "$r" ] || r=${rows[0]}
+    if ! printf '%s\n' "${rows[@]}" | grep -qx "$r"; then
+      launch "$d" "Your OUTCOME named $r, which is not an open row of this conversation (open: ${rows[*]}). End again."
+      return 0
+    fi
+    case "$o" in
+      "OUTCOME: READY TO FILE"*) echo "file $r" > "$d/pending" ;;
+      "OUTCOME: ALREADY ANSWERED"*) echo "quiet $r" > "$d/pending" ;;
+      *) launch "$d" "Your last run ended with no OUTCOME line this workspace acts on (it may have been stopped). Carry on from where you were, and end with one OUTCOME line as your brief says."; return 0 ;;
     esac
   fi
-  [ -e "$ST/judged-$id" ] || return  # a clean stage waits for the agent's judgment
-  case "$(cat "$ST/stagecode-$id" 2>/dev/null)" in
-    staged_for_check | finish_begun) ;;
-    *) rm -f "$ST/judged-$id"; return ;;  # nothing staged to finish: back to the agent
-  esac
-  # --unless-held: the finish asks the hold again right before it files and right before it replies, as a person
-  # can take the row while it is set up (a person's own finish runs from their task, without it).
-  code=$(py workrunner_adapters.seat_job "$id" --finish-from "$HOME/workrunner/$id/staged" --unless-held)
-  case "$code" in
-    "WORKRUNNER_END $id "?*) code=${code#"WORKRUNNER_END $id "} ;;
-    *) person "$id" "$task" setup_fault; return ;;  # no code, or a traceback: our fault, never handed back
-  esac
-  case "$code" in
-    handover_row_already_delivered | handover_row_not_the_workspaces) close "$id" "$task" "closed:$code"; return ;;
-    handover_row_*) reach_wait "$id"; return ;;
-  esac
-  if unreached "$code"; then reach_wait "$id"; return; fi
-  reached "$id"
-  case "$code" in
-    finish_stage_running) DONE="$DONE$id " ;;  # a stage holds the row's lock: next tick, uncounted, still judged
-    finish_held_by_person) DONE="$DONE$id " ;;  # a person took the row mid-finish: waits, unpaged, still judged
-    delivered | already_delivered | delivered:*) close "$id" "$task" "filed" ;;
-    finish_refused:* | deliver_unproven_on_matter)  # the seat itself ended the row could-not, and paged SMD
-      case "$code" in *:not_paged) page "monitor $id ended_by_seat_not_paged" ;; esac
-      close "$id" "$task" "ended_by_seat:${code%%:not_paged}" ;;
-    deliver_not_the_workspaces | deliver_no_such_row) close "$id" "$task" "closed:$code" ;;
-    help_filing_cut_short | help_filing_unproven) person "$id" "$task" may_have_filed ;;
-    waiting_allowance*) person "$id" "$task" waiting_allowance ;;
-    reply_*) if tries "$id"; then DONE="$DONE$id "; else person "$id" "$task" finish_repeat; fi ;;
-    *) if tries "$id"; then rm -f "$ST/judged-$id"; echo "$code" > "$ST/finishcode-$id"
-       else person "$id" "$task" finish_repeat; fi ;;
-  esac
+  if [ -e "$d/pending" ]; then
+    p=$(cat "$d/pending")
+    got=$(act "$d" "$p")
+    case "$got" in
+      wait) return 0 ;;
+      done:*) rm -f "$d/pending"; close "${p#* }" "${got#done:}" ;;
+      resume:*) launch "$d" "${got#resume:}"; return 0 ;;
+    esac
+  fi
+  open=()
+  for r in $(rows_of "$key"); do if gone "$r"; then close "$r" closed:elsewhere; else open+=("$r"); fi; done
+  [ "${#open[@]}" -eq 0 ] || launch "$d" "Still open in this conversation: ${open[*]}. Finish each, or end ALREADY ANSWERED for one the thread already answers."
 }
 
-for task in "$HOME"/inbox/monitor-*.md; do
-  [ -e "$task" ] || continue
-  id=$(basename "$task" .md | grep -oE "$ID\$") && first "$id" "$task"
+for t in "$HOME"/inbox/monitor-*.md; do  # a new request: claimed, its task named for this monitor
+  [ -e "$t" ] || continue
+  mv "$t" "$HOME/inbox/task-$(basename "$t")" 2>/dev/null
 done
-for task in "$HOME"/inbox/task-monitor-*.md; do
-  [ -e "$task" ] && tend "$task"
-done
-
-work=$(waiting)
-[ -n "$work" ] || { rm -f "$ST/stuck"; exit 0; }
-[ "$work" != "$(cat "$ST/stuck" 2>/dev/null)" ] || exit 0  # paged for exactly this already: wait for a person
-model=$(conf model)
-if [ -z "$model" ] || [ -z "$(conf worker_model)" ]; then
-  [ -e "$ST/no-model" ] || { : > "$ST/no-model"; page "monitor ${work}monitor_no_model"; }
+compgen -G "$HOME/inbox/task-monitor-*.md" > /dev/null || exit 0
+MODEL=$(conf model)
+if [ -z "$MODEL" ]; then
+  [ -e "$ST/no-model" ] || { : > "$ST/no-model"; page "monitor monitor_no_model"; }
   exit 0
 fi
 rm -f "$ST/no-model"
-# The agent's limit is held to the rows' own caps: each row holds back a judging reserve, the smaller of $2 and what
-# it has left (ops-monitor-worker keeps it out of every worker's limit), and the agent gets the sum of its rows'
-# reserves. A row whose reserve is gone ends cap_used. Its share is written to each row as it starts
-# (monitor-<n>.given), so a worker started meanwhile counts it, and replaced by its real cost when it ends
-# (monitor-<n>.json).
-SPEND="${OPS_SPEND:-$(dirname "$0")/ops-monitor-worker}"
-task_of() {  # task_of <row>: its task in ~/inbox, new or claimed
-  local f
-  for f in "$HOME"/inbox/monitor-*-"$1".md "$HOME"/inbox/task-monitor-*-"$1".md; do [ -e "$f" ] && { echo "$f"; return; }; done
-}
-pool=0
-given=()
-held=()
-read -ra rows <<< "$work"
-for id in "${rows[@]}"; do
-  left=$("$SPEND" --left "$id" 2>/dev/null) || continue  # no cap to hold it to: code pages its worker's refusal
-  if awk -v l="$left" 'BEGIN { exit !(l < 0.5) }'; then person "$id" "$(task_of "$id")" cap_used; continue; fi
-  r=$(awk -v l="$left" 'BEGIN { printf "%.4f", (l < 2 ? l : 2) }')
-  pool=$(awk -v p="$pool" -v r="$r" 'BEGIN { printf "%.4f", p + r }')
-  given+=("$id"); held+=("$r")
+for key in $(for t in "$HOME"/inbox/task-monitor-*.md; do
+  r=$(basename "$t" .md | grep -oE "$ID\$") && conv_of "$r"; done | sort -u); do
+  tend "$key"
 done
-work=$(waiting)
-[ -n "$work" ] || exit 0
-# The sum of the reserves, never above OPS_MONITOR_CAP_USD; with no row to hold it to (every cap unreadable: code
-# pages those), $2. Each row is charged its own reserve's part of it.
-cap=$(awk -v c="${OPS_MONITOR_CAP_USD:-10}" -v p="$pool" -v n="${#given[@]}" \
-  'BEGIN { if (n == 0) p = 2; if (p > c) p = c; printf "%.2f", p }')
-slots=()
-i=0
-for id in ${given[@]+"${given[@]}"}; do
-  runs="$HOME/workrunner/$id/worker-runs"; mkdir -p "$runs"
-  share=$(awk -v c="$cap" -v p="$pool" -v r="${held[$i]}" 'BEGIN { printf "%.4f", r * c / p }')
-  n=1
-  until (set -o noclobber; echo "$share" > "$runs/monitor-$n.given") 2>/dev/null; do n=$((n + 1)); done
-  slots+=("$runs/monitor-$n:$share")
-  i=$((i + 1))
-done
-brief="$REPO/operator/ops-machine/finisher/monitor-brief.md"
-echo "$(now) monitor: starting for $work"
-result="$ST/run-$(now).json"
-env -u OPS_HAND_WORK "${OPS_JOB:-/opt/ops/bin/ops-job}" "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p \
-  "You are this workspace's monitor agent. Read $brief and do what it says for the work waiting now: $work" \
-  --model "$model" --settings "$REPO/operator/ops-machine/finisher/monitor-settings.json" \
-  --max-budget-usd "$cap" --permission-mode auto --output-format json \
-  > "$result" 2>> "$HOME/logs/monitor-agent.log" 9>&-
-rc=$?
-cat "$result" >> "$HOME/logs/monitor-agent.log" 2>/dev/null
-cost=$({ grep '^{' "$result" 2>/dev/null || true; } | jq -s 'map(.total_cost_usd // empty) | if length > 0 then add else empty end' 2>/dev/null)
-[ -n "$cost" ] || cost="$cap"  # no result: it spent what it was given
-rm -f "$result"
-for at in ${slots[@]+"${slots[@]}"}; do  # the real cost, split as the shares were
-  awk -v c="$cost" -v cap="$cap" -v s="${at##*:}" 'BEGIN { printf "{\"total_cost_usd\": %.4f}\n", c * s / cap }' > "${at%:*}.json"
-done
-after=$(waiting)
-if [ -n "$after" ] && [ "$after" = "$work" ]; then
-  echo "$work" > "$ST/stuck"
-  page "monitor ${work}agent_ended_work_waiting rc=$rc"
-fi
+[ -z "${OPS_MONITOR_WAIT:-}" ] || wait
+exit 0
