@@ -189,7 +189,7 @@ def _page_texts(files: dict[str, Path], texts: dict[tuple[str, int], str]) -> di
     """Each page's words: its text layer, else the reading saved for it."""
     out = dict(texts)
     for fid, path in files.items():
-        layer = xc.page_texts(path.read_bytes()) if path.suffix.lower() == ".pdf" else None
+        layer = xc.page_texts(path.read_bytes())  # None for what does not open as a PDF, whatever its name
         out |= {(fid, n): t for n, t in enumerate(layer or [], 1) if t.strip() and not out.get((fid, n), "").strip()}
     return out
 

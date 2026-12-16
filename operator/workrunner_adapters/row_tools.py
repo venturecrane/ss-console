@@ -4,7 +4,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
     python -m workrunner_adapters.row_tools <verb> <row> [args] [--seat-app A] [--repo R] [--home ~/workrunner]
 
 * ``thread <row>``: the request and its whole thread laid out again (``inputs/request/``), and every message in
-  the conversation since the claim, with its files, in ``thread/`` (``answer_thread``, ``answer_file``).
+  the conversation since the claim in ``thread/`` (``answer_thread``); the files attached to every message, the
+  request email's and those before the claim included, in ``thread/files/`` (``answer_file``).
 * ``new <row> [--since <ISO UTC>]``: how many emails arrived in the row's conversation since then (by default the newest
   message the lead's last ``thread`` laid out, else the claim), from anyone, the Operator's own and one the seat took as a request
   of its own left out. bin/ops-monitor asks it before staging and before the finish.
@@ -61,7 +62,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import still_ours
+from workrunner_adapters import row_files, still_ours
 from workrunner_adapters.seat_calls import SeatCall, error_code
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
@@ -182,23 +183,11 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     files = out / "files"
     files.mkdir(parents=True, exist_ok=True)
     msgs = [m for m in got.get("messages") or [] if isinstance(m, dict)] if got.get("ok") else []
-    unfetched = []
-    for m in msgs:
-        for a in m.get("attachments") or []:
-            aid = str(a.get("attachment_id") or "")
-            name = Path(str(a.get("name") or aid)).name
-            dest = files / f"{str(m.get('graph_message_id'))[-12:]}-{name}"
-            if aid and not dest.exists():
-                ask = {"graph_message_id": m["graph_message_id"], "attachment_id": aid, "dest": str(dest)}
-                if not (fetched := seat("answer_file", ask)).get("ok"):
-                    unfetched.append(f"{name} {a.get('size') or '-'} bytes {fetched.get('error') or 'refused'}")
     write_whole(out / "after-claim.json", json.dumps({"requester": got.get("requester"), "messages": msgs}, indent=1))
     if parseaddr(str(got.get("requester") or ""))[1]:
         write_whole(home / REQUESTER, parseaddr(str(got["requester"]))[1].lower() + "\n")
     print(home / "inputs" / "request")
     print(out / "after-claim.json")
-    for line in unfetched:  # the lead opens it another way, or says in its reply that it was left out
-        print(f"FILE NOT FETCHED {line}")
     if row.get("inferred_matter_id") and not row.get("matter_id"):  # a guess: nothing reads or files on it
         print(
             f"HINT the Operator's last read was case {row.get('inferred_matter_number') or '-'}"
@@ -221,6 +210,14 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
             who = "unknown" if not isinstance(m.get("ours"), bool) else ("ours" if m["ours"] else "theirs")
             queued = " queued-as-its-own-request" if _queued(m, ours) else ""
             print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}")
+    # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
+    sys.stdout.flush()
+    if not any("attachments" in m or "attachments_unread" in m for m in before):  # an older seat lists none
+        print(row_files.OLD_SEAT_FILES)
+    for line in row_files.fetch_files(
+        seat, files, before + msgs
+    ):  # the lead opens it another way, or says it was left out
+        print(line)
     return str(len(msgs))
 
 

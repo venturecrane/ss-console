@@ -553,7 +553,9 @@ offer reads the requester's thread from the seat (`jobs.handover_seat answers`, 
 `firm_answer_thread`): the first reply from the requester that is not a new request (one the seat took as
 a job, or one that asks for new documents by the seat's own rule) is judged by the declared answer
 (`workrunner_adapters/firm_answer.py`). Usable, it is recorded as the answer and the job goes on from the
-step that asked, with any attached papers laid into the matter's files. Not usable, the job waits
+step that asked, with any attached papers laid into the matter's files. When the question is for papers and the seat could not list
+what the reply has attached, the job keeps waiting and reads the thread again, until the question's one-week
+deadline. Not usable, the job waits
 `needs_smd:<code>`: read the reply in the thread and finish the request by hand. The firm is asked once
 per job; a second question in the same job also waits `needs_smd:<code>`. An example the firm attaches
 instead of adding it to its library is stocked by SMD (`jobs library-stock --example`); no workspace path

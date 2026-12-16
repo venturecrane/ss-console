@@ -224,6 +224,14 @@ def test_a_photo_exhibit_with_another_persons_medical_page_is_refused(home, tmp_
     assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p3:without=2"]) == "3 pages"
 
 
+def test_a_fetched_pdf_whose_listed_name_has_no_ending_is_built(home) -> None:
+    """FALSIFIER (#4733's review): the exhibit took a file's kind from its ending, read none as Word and marked every
+    row of it unbuildable. A fetched file is named as the firm listed it."""
+    _write_pdf(home / row_tools.CASE_FILES / "files" / "F1 Records from clinic", MINE)
+    assert row_tools.run("exhibit", Seat(), home, ROW, ["records", "A", "F1"]) == "4 pages"
+    assert _check(home, _built(home, "A"), "Exhibit A.pdf")["findings"] == []
+
+
 def test_an_other_exhibit_keeps_a_fax_cover_and_a_police_report_and_is_filed(home, capsys) -> None:
     cover = "FAX COVER SHEET\nTo: Records Department\nFrom: Valley Clinic\nPages: 2"
     police = "TRAFFIC COLLISION REPORT\nDriver 2: Jordan Placeholder\nDOB: 07/22/1964\nVehicle 2 northbound."

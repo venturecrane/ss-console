@@ -6,7 +6,10 @@ verb of workspace_broker/firm_answer.py, with the broker's socket named from the
 
 - ``answer_thread``: every message received in the request's thread after the question was asked (``since``),
   with its own words, its file attachments and whether the seat took it as a request of its own;
-- ``answer_file``: one of those attachments, written to ``dest`` here and checked against its sha256.
+- ``answer_file``: one of those attachments, written to ``dest`` here and checked against its sha256. A file
+  larger than one console answer carries (the seat refuses it whole, ``file_in_pieces``) is read in pieces by byte
+  offset, each piece giving the whole file's size and sha256, and the joined bytes are checked against that sha256
+  before anything is written. An older seat refuses it ``file_too_large``, as before; the lead is told either code.
 
 Both only read the seat. Ids and codes in the log; the text and the bytes reach only this job's home.
 """
@@ -15,12 +18,26 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import os
 from pathlib import Path
 from typing import Any
 
 from workrunner_adapters.seat_errors import SeatUnreachable
 
 ANSWER_READS = frozenset({"answer_thread", "answer_file"})
+#: The seat's refusal of a file too large for one answer: read it in pieces (workspace_broker/firm_answer.py).
+IN_PIECES = "file_in_pieces"
+#: The suffix a file has while it is written: never a fetched file.
+PART = ".part"
+
+
+def write_complete(dest: Path, data: bytes) -> None:
+    """The file at ``dest`` whole or not at all: written beside it as ``<name>.part``, then renamed into place, so
+    a write cut short leaves only the ``.part`` (rewritten on the next fetch), never a short file under the name
+    the lead's ``thread`` takes as fetched."""
+    part = dest.with_name(dest.name + PART)
+    part.write_bytes(data)
+    os.replace(part, dest)
 
 
 class AnswerOps:
@@ -55,6 +72,8 @@ class AnswerOps:
 
     def op_answer_file(self, graph_message_id: str, attachment_id: str, dest: str) -> dict[str, Any]:
         got = self._answers("answer-file", graph_message_id, attachment_id)
+        if got.get("error") == IN_PIECES:
+            got = self._pieces(graph_message_id, attachment_id)
         if not got.get("ok"):
             return got
         try:
@@ -64,8 +83,36 @@ class AnswerOps:
         sha = hashlib.sha256(data).hexdigest()
         if sha != got.get("sha256"):
             return {"ok": False, "error": "file_unreadable"}
-        Path(dest).write_bytes(data)
+        write_complete(Path(dest), data)
         return {"ok": True, "name": str(got.get("name") or ""), "sha256": sha, "bytes": len(data)}
 
+    def _pieces(self, graph_message_id: str, attachment_id: str) -> dict[str, Any]:
+        """A file too large for one answer, read piece by piece from byte 0 to its size: the whole file's answer,
+        joined, or the first refusal. Every piece must name the same size and sha256, start where the last
+        ended and carry bytes, or the file is ``file_unreadable``: never a file joined from two versions."""
+        parts: list[bytes] = []
+        first: dict[str, Any] = {}
+        offset = 0
+        while True:
+            got = self._answers("answer-file", graph_message_id, attachment_id, str(offset))
+            if not got.get("ok"):
+                return got
+            first = first or got
+            try:
+                piece = base64.b64decode(str(got.get("b64") or ""), validate=True)
+            except ValueError:
+                return {"ok": False, "error": "file_unreadable"}
+            same = all(got.get(k) == first.get(k) for k in ("size", "sha256"))
+            if not same or got.get("offset") != offset or not piece or type(got.get("size")) is not int:
+                return {"ok": False, "error": "file_unreadable"}
+            parts.append(piece)
+            offset += len(piece)
+            if offset >= got["size"]:
+                break
+        whole = b"".join(parts)
+        if len(whole) != first["size"]:
+            return {"ok": False, "error": "file_unreadable"}
+        return {**first, "b64": base64.b64encode(whole).decode("ascii")}
 
-__all__ = ["ANSWER_READS", "AnswerOps"]
+
+__all__ = ["ANSWER_READS", "IN_PIECES", "PART", "AnswerOps", "write_complete"]

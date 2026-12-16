@@ -34,7 +34,8 @@ The case file (on the workspace, never the repo; every value of a real case is t
 "matter_id", "envelope", "delivered"}, "matters": {"<number>": "<id>"}, "after_as_of": {"<file id>": "absent" |
 "<sha256 as of>"}, "hide_list": "<path>", "hand_answers": ["<path>"], "saved_copies": ["<dir>"], "model": "<id>"}``.
 ``mail.json``: ``{"mailbox", "request": {"id", "sender", "received_at", "subject", "text", "attachments": [{"name",
-"path"}]}, "thread": [...], "later": [...], "promises": ["<id>"]}``. Nothing assumes a document comes out or that
+"path", "inline"?, "content_type"?} or {"name", "type": "item_attachment" | "reference_attachment"}]}, "thread": [...],
+"later": [...], "promises": ["<id>"]}``. Nothing assumes a document comes out or that
 a matter is named.
 """
 
