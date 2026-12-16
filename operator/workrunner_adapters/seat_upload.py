@@ -30,8 +30,18 @@ from workrunner_adapters.seat_scripts import META_SCRIPT, VERSION_SCRIPT
 SEAT_OLDER = "seat_older"
 #: A begun file whose PUT may have landed and reads no bytes yet: the finish tries again later, nothing ended.
 UPLOAD_PENDING = "upload_pending"
-#: A PUT the store answered with a refusal (or never sent): none of its bytes were stored.
+#: A PUT the store answered with a refusal, or that never reached it (a connect error or connect timeout, a DNS
+#: failure among them): none of its bytes were stored.
 UPLOAD_REFUSED = "upload_refused"
+_NOTHING_STORED = ("not_https", "put_http_", "put_ConnectError", "put_ConnectTimeout")
+#: How long a PUT that went out may read no bytes before ours are sent once more, as a version of that same file.
+#: No PUT of ours can still be running then: the finish lock is held across every try.
+RESEND_AFTER_S = 600.0
+#: Sends of one begun file that went out (and, apart, ones the store refused), the first included, before a
+#: file that never reads back ends a failure, not a wait.
+SENDS = 2
+#: That failure: the finish hands it back (finish_from ``file_all``: ``help_filing_unproven``).
+NEVER_READ = "upload_never_read"
 #: Each read or write of the PUT may wait this long; the whole upload has no wall of its own.
 PUT_TIMEOUT_S = 120.0
 _LIMIT_NAME = "_MAX_DOWNLOAD_BYTES"
@@ -53,6 +63,10 @@ def _product(node: ast.expr) -> int:
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
         return _product(node.left) * _product(node.right)
     raise ValueError(f"{_LIMIT_NAME} is not a product of whole numbers")
+
+
+def _now() -> float:
+    return time.time()
 
 
 def put_presigned(url: str, path: Path, size: int) -> None:
@@ -212,8 +226,9 @@ class UploadOps:
     ) -> dict[str, Any]:
         """A begin cut short before it was ended, that same file: its bytes read first, with the read-back's own
         tries. Ours: done. Any other bytes (a firm's edit saved on it since): ``begun_file_changed``, nothing sent.
-        None readable: sent as its first bytes only when no PUT of ours ever started (``sent``); otherwise
-        ``upload_pending``, the open intent left as it is, and read again on the next try."""
+        None readable: ours are sent (a version of that file) when no PUT of ours stored anything, or when one that
+        went out (``sent_at``) still reads nothing ``RESEND_AFTER_S`` later; until then ``upload_pending``, the
+        open intent left as it is. After ``SENDS`` sends that never read back: ``upload_never_read``, no wait."""
         file_id = str(held["file_id"])
         now = self._current(matter_id, file_id)
         if now == sha:  # the PUT landed and its end was lost
@@ -223,12 +238,25 @@ class UploadOps:
             self._end(held.get("write"), "begun_file_changed")
             _write(mark, {**held, "write": None})
             return {"ok": False, "error": "begun_file_changed", "folder_id": held.get("folder_id")}
-        if held.get("sent"):  # a PUT began and nothing reads yet: it may have landed, so never a second one
-            return {"ok": False, "error": UPLOAD_PENDING, "folder_id": held.get("folder_id")}
+        sent_at, sends = held.get("sent_at"), int(held.get("sends") or 0)
+        if sent_at is not None and _now() - float(sent_at) < RESEND_AFTER_S:
+            return {"ok": False, "error": UPLOAD_PENDING, "folder_id": held.get("folder_id")}  # it may yet read
+        if sent_at is not None and sends >= SENDS:
+            self._end(held.get("write"), NEVER_READ)
+            _write(mark, {**held, "write": None})
+            return {"ok": False, "error": NEVER_READ, "folder_id": held.get("folder_id")}
         meta = self._connector(META_SCRIPT, matter_id, file_id)
         if not meta.get("ok") or meta.get("deleted") or meta.get("folder_id") != held.get("folder_id"):
             return {"ok": False, "error": "begun_file_gone"}
-        self._end(held.get("write"), "not_uploaded")  # no PUT ever started: nothing of ours is there
+        if (again := self._remote_sha(matter_id, file_id)) is not None:  # read again just before sending
+            self._end(held.get("write"), None if again == sha else "begun_file_changed")
+            _write(mark, {**held, "write": None})
+            if again == sha:
+                return self._done(held, name, path, mark)
+            return {"ok": False, "error": "begun_file_changed", "folder_id": held.get("folder_id")}
+        # Nothing of ours is there: no PUT ever stored, or one that went out still reads nothing after the wait.
+        self._end(held.get("write"), "not_read_back" if sent_at is not None else "not_uploaded")
+        _write(mark, held := {**held, "write": None})
         got = self._connector(BEGIN_VERSION_SCRIPT, matter_id, file_id, meta["version"], meta["folder_id"],
                               meta["name"], sha)  # fmt: skip
         url = got.pop("url", "")
@@ -254,12 +282,15 @@ class UploadOps:
     def _send(
         self, matter_id: str, url: str, path: str, sha: str, held: dict[str, Any], mark: Path | None, name: str
     ) -> dict[str, Any]:
-        _write(mark, {**held, "sent": True})  # from here our bytes may land: a retry never sends them again
+        went = {"sent_at": _now(), "sends": int(held.get("sends") or 0) + 1}
+        _write(mark, {**held, **went})  # from here our bytes may land: a retry waits for them before sending again
         failed = self._upload(matter_id, str(held["file_id"]), url, held.get("write"), path, sha)
         if failed:
-            # ended; a later try completes the same file, and sends again only if this PUT was refused whole
-            _write(mark, {**held, "write": None, "sent": failed != UPLOAD_REFUSED})
-            return {"ok": False, "error": failed, "folder_id": held.get("folder_id")}
+            # ended; a later try completes the same file: at once if nothing was stored, else after the wait
+            refused = int(held.get("refused") or 0) + (failed == UPLOAD_REFUSED)
+            _write(mark, {**held, "write": None, "refused": refused} | ({} if failed == UPLOAD_REFUSED else went))
+            again = mark is not None and refused < SENDS  # a begin recorded: the next try is this same file
+            return {"ok": False, "error": UPLOAD_PENDING if again else failed, "folder_id": held.get("folder_id")}
         return self._done(held, name, path, mark)
 
     def _version_direct(self, matter_id: str, file_id: str, meta: dict[str, Any], path: str, sha: str) -> str | None:
@@ -279,7 +310,7 @@ class UploadOps:
             put_presigned(url, Path(path), Path(path).stat().st_size)
         except (ValueError, RuntimeError) as exc:  # our own codes only: put_presigned never words the URL
             self._end(write, str(exc) or type(exc).__name__)
-            refused = str(exc) == "not_https" or str(exc).startswith("put_http_")  # answered: nothing stored
+            refused = str(exc).startswith(_NOTHING_STORED)  # answered, or never reached: nothing stored
             return UPLOAD_REFUSED if refused else "upload_failed"
         except OSError as exc:
             self._end(write, type(exc).__name__)
