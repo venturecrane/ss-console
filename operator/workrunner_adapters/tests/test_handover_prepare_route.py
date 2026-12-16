@@ -53,6 +53,17 @@ def test_a_request_is_handed_to_its_lead_at_once_with_nothing_pulled_or_prepared
     assert key == handover_job.conversation_key({"conversation_id": "conv-invented-1"}) and len(key) == 20
 
 
+def test_a_row_whose_conversation_was_not_named_at_the_claim_joins_it_on_the_next_refresh(tmp_path) -> None:
+    """FALSIFIER: key the row once at the claim and it keeps a lead of its own beside its conversation's lead."""
+    home = tmp_path / OWED
+    home.mkdir()
+    handover_job.to_monitor(Seat(pulled=False), home, _row())
+    alone = (home / handover_job.CONVERSATION).read_text().strip()
+    handover_job.refresh(Seat(pulled=False), home, _row(conversation_id="conv-invented-3"))
+    joined = (home / handover_job.CONVERSATION).read_text().strip()
+    assert joined != alone and joined == handover_job.conversation_key({"conversation_id": "conv-invented-3"})
+
+
 def test_two_rows_of_one_conversation_share_its_key_and_a_row_with_none_has_its_own() -> None:
     one, two = ({"id": i, "conversation_id": "conv-invented-2"} for i in ("r1", "r2"))
     assert handover_job.conversation_key(one) == handover_job.conversation_key(two)
@@ -110,26 +121,48 @@ def test_a_chronologys_record_is_its_covered_set_and_pages_read(tmp_path) -> Non
     assert handover_job.chronology_record(home, _row()) == {}  # not a chronology: no debit
     # Nothing read by either route: the lead is told, never a chronology filed with no pages behind it.
     assert handover_job.chronology_record(tmp_path / "none", _row(envelope={"lane": "medchron"})) == (
-        "chronology_nothing_read"
+        "chronology_no_file_read_whole"
     )
     # An answer files no chronology document: no debit, whatever was read.
     assert handover_job.chronology_record(home, _row(envelope={"lane": "medchron"}), filed=False) == {}
 
 
+def _pdf(pages: int) -> bytes:
+    """A real PDF of ``pages`` blank pages, its cross-reference table at true offsets, so any reader counts them."""
+    kids = " ".join(f"{3 + i} 0 R" for i in range(pages))
+    objs = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {pages} >>"]
+    objs += ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"] * pages
+    out, offsets = b"%PDF-1.4\n", []
+    for n, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{n} 0 obj\n{body}\nendobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    return out + f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+
+
 def test_a_chronologys_record_counts_the_pages_the_lead_read_itself(tmp_path) -> None:
-    """No prepare: the pages ``row_tools read`` saved are the debit, the matter listing the rest uncovered.
-    FALSIFIER: build the record from prepared/ alone and this row has nothing read, so it could never be filed."""
+    """No prepare: the pages ``row_tools read`` saved are the debit, the matter listing the rest uncovered, and a
+    file is covered only when every page of it was read.
+    FALSIFIER: count a file read on any page as covered and a chronology from pages 1 and 3 of a three-page file
+    is filed as covering it."""
     home = tmp_path / OWED
-    for n in (1, 3):
-        (home / "pages" / "f-7").mkdir(parents=True, exist_ok=True)
-        (home / "pages" / "f-7" / f"{n}.txt").write_text(f"=== Clinic Notes.pdf | page {n} ===\ninvented\n")
-    (home / row_tools.CASE_FILES).mkdir()
+    (home / row_tools.CASE_FILES / "files").mkdir(parents=True)
+    (home / row_tools.CASE_FILES / "files" / "f-7 Clinic Notes.pdf").write_bytes(_pdf(3))
+    (home / row_tools.CASE_FILES / "files" / "f-8 Bill.pdf").write_bytes(_pdf(1))
+    for fid, n in (("f-7", 1), ("f-7", 3), ("f-8", 1)):
+        (home / "pages" / fid).mkdir(parents=True, exist_ok=True)
+        (home / "pages" / fid / f"{n}.txt").write_text(f"=== {fid}.pdf | page {n} ===\ninvented\n")
     listing = [{"id": "f-7", "name": "Clinic Notes.pdf"}, {"id": "f-8", "name": "Bill.pdf"},
                {"id": "f-9", "name": "Old.pdf", "deleted": True}]  # fmt: skip
     (home / row_tools.CASE_FILES / "listing.json").write_text(json.dumps(listing))
     got = handover_job.chronology_record(home, _row(envelope={"lane": "medchron"}))
-    assert got == {"chronology": {"covered": {"covered": ["f-7"], "uncovered": ["f-8"], "pulled": 2},
-                                  "read": [{"file_id": "f-7", "pages": [1, 3]}]}}  # fmt: skip
+    assert got == {"chronology": {"covered": {"covered": ["f-8"], "uncovered": ["f-7"], "pulled": 2},
+                                  "read": [{"file_id": "f-7", "pages": [1, 3]}, {"file_id": "f-8", "pages": [1]}]}}  # fmt: skip
+    (home / "pages" / "f-7" / "2.txt").write_text("=== f-7.pdf | page 2 ===\ninvented\n")
+    got = handover_job.chronology_record(home, _row(envelope={"lane": "medchron"}))
+    assert isinstance(got, dict) and got["chronology"]["covered"]["covered"] == ["f-7", "f-8"]
 
 
 class LibrarySeat(Seat):
