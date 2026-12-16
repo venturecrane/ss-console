@@ -95,7 +95,7 @@ from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_a
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
-     "kept_envelope"}
+     "lead_attorney", "kept_envelope"}
 ) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS | MATTER_RECORD_READS  # fmt: skip
 #: The envelope reads of every queue: a job-dir copy is read in their place only in a dry sitting.
 ENVELOPE_OPS = frozenset({"envelope", "chron_envelope", "demand_envelope", "records_envelope", "negotiation_envelope",

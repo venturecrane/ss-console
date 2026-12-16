@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from workrunner_adapters import firm_rules
 
 WORDING = {
@@ -152,7 +154,83 @@ def test_the_seat_reads_the_roster_and_writes_the_requesters_rules(monkeypatch: 
 
 
 def test_a_discovery_response_is_written_for_opposing_counsel() -> None:
-    import pytest
-
     pytest.importorskip("operator_connector_sdk.library.readers", reason="the registry is the jobs venv's")
     assert firm_rules.reader_of("discovery_response") == "opposing_counsel"
+
+
+# -- the lead's rules: this kind's, then the other kinds', and never a silent miss ------------------------------
+
+CAPTION = {"rule_id": "w9", "text": "Two blank lines above the court. Bold the title.", "wording": ["x"],
+           "doc_kinds": ["mediation_brief"], "attorney": "Pat Asker"}  # fmt: skip
+HIS = {"rule_id": "w8", "text": "Another's own caption.", "wording": ["x"], "doc_kinds": ["mediation_brief"],
+       "attorney": "Lee Other"}  # fmt: skip
+MANY = {"rule_id": "l9", "doc_classes": ["mediation_brief"], "prose": [{"text": "Cite the code."}],
+        "compiled": [{"text": "Single space the caption."}, {"text": "One blank line after it."}]}  # fmt: skip
+#: A layout rule names no attorney; the wording rule of the same id says it is another attorney's.
+HIS_LAYOUT = {"rule_id": "w8", "doc_classes": [], "compiled": [{"text": "Another's spacing."}], "prose": []}
+MINE = {"rule_id": "w1", "text": "Number every page.", "wording": ["x"], "doc_kinds": ["discovery_response"]}
+
+
+def _store(*rules: dict[str, object]) -> bytes:
+    return json.dumps({"rules": list(rules)}).encode()
+
+
+def _lead(kind: str, wording: bytes | None, layout: bytes | None, reader: str | None = None):  # type: ignore[no-untyped-def]
+    return firm_rules.for_lead(kind, {"wording": wording, "layout": layout}, "pat asker", reader)
+
+
+def test_a_rule_recorded_for_one_pleading_reaches_another_under_the_second_heading() -> None:
+    """FALSIFIER: give the kind's own rules alone and the attorney's caption rule is never seen on his responses."""
+    text, told = _lead("discovery_response", _store(MINE, CAPTION, HIS), _store(MANY, HIS_LAYOUT))
+    first, second = text.split(firm_rules.OTHER_KINDS)
+    assert first.splitlines()[2:3] == ["1. [wording] Number every page."]
+    assert second.split("\n") == [
+        "", "", "2. [wording] (recorded for mediation_brief) Two blank lines above the court. Bold the title.",
+        "3. [layout] (recorded for mediation_brief)", "   3a. Single space the caption.",
+        "   3b. One blank line after it.", "   3c. Cite the code.", "",
+    ]  # fmt: skip
+    assert "Another's" not in text  # neither part, nor by the layout store that names nobody
+    assert told == {"rules": 1, "recorded": ["mediation_brief"], "hidden": 1, "unread": []}
+    assert firm_rules.said("discovery_response", {"ok": True, **told}) == []
+
+
+def test_a_rule_for_a_reader_the_kind_is_not_written_for_stays_out_of_both_parts() -> None:
+    scoped = [{**CAPTION, "reader": "client"}, {**MINE, "reader": "client"}]
+    text, told = _lead("discovery_response", _store(*scoped), None, "opposing_counsel")
+    assert "blank lines" not in text and "every page" not in text and told["hidden"] == 1
+    assert "blank lines" in _lead("discovery_response", _store(*scoped), None, "client")[0]
+
+
+def test_a_kind_with_no_rules_says_so_by_name_and_lists_the_kinds_that_have_some() -> None:
+    text, told = _lead("memo", _store(MINE, CAPTION), _store(MANY))
+    assert text.startswith("No rule is recorded for this kind of document (memo).")
+    assert firm_rules.said("memo", {"ok": True, **told}) == [
+        "NO RULES recorded for memo; recorded: discovery_response, mediation_brief"
+    ]
+    told = _lead("mediation_brief", _store(HIS), None)[1]
+    assert firm_rules.said("mediation_brief", {"ok": True, **told}) == [
+        "NO RULES recorded for mediation_brief; recorded: none; 1 recorded for another attorney or another reader"
+    ]
+    assert firm_rules.said("memo", {"ok": True, **_lead("memo", None, None)[1]}) == [
+        "NO RULES recorded for memo; recorded: none"  # no store on the seat: nothing recorded, and said
+    ]
+
+
+@pytest.mark.parametrize(
+    "broken", [b"", b"{not json", b"[]", b'{"rules": {}}', b'{"rules": [{"rule_id": "x"}]}', b"\xff\xfe"]
+)
+def test_a_store_that_cannot_be_read_never_reads_as_none_recorded(broken: bytes) -> None:
+    """FALSIFIER: read a broken store as an empty one and the lead is told the firm has no rules."""
+    text, told = _lead("memo", _store(MINE), broken)
+    assert "COULD BE READ (layout): ask again" in text and "No rule is recorded" not in text
+    assert "Number every page." in text  # what was read is still given
+    assert firm_rules.said("memo", {"ok": True, **told}) == ["THE RULES COULD NOT BE READ (layout): ask again"]
+    assert firm_rules.said("memo", {"ok": False, "error": "x"}) == ["THE RULES COULD NOT BE READ: ask again"]
+
+
+def test_the_other_routes_rules_keep_their_content_with_each_stored_clause_on_its_own_line() -> None:
+    text, count = firm_rules.compose("mediation_brief", _store(CAPTION, MINE), _store(MANY), "Pat Asker")
+    assert count == 2 and text == firm_rules.HEAD + (
+        "1. [wording] Two blank lines above the court. Bold the title.\n"  # one text, whole, as he wrote it
+        "2. [layout]\n   2a. Single space the caption.\n   2b. One blank line after it.\n   2c. Cite the code.\n"
+    )
