@@ -37,6 +37,7 @@ Codes, file ids and page numbers only, never a name or a date.
 from __future__ import annotations
 
 import functools
+import hashlib
 import importlib.util
 import io
 import json
@@ -69,6 +70,8 @@ _CARER = re.compile(r"(?i)\b(?:guardian|responsible\s+party|conservator|legal\s+
 _LABEL_TAIL = re.compile(r"(?i)\s+(?:d\.?o\.?b\.?|date|mrn|acct|account|sex|age|id)\b.*$")
 #: "Avery Testerman's" in a lead's reading names Avery Testerman.
 _POSSESSIVE = re.compile(r"['\u2019]s\b")
+#: Two pieces of text are one printed line when their baselines are within this share of the font size.
+_SAME_LINE = 0.3
 _JOBS = Path(__file__).resolve().parents[1] / "runners" / "jobs" / "jobs"
 
 
@@ -156,13 +159,67 @@ def foreign(text: str, people: list[dict[str, Any]], today: date | None = None) 
 
 
 def page_texts(data: bytes) -> list[str] | None:
-    """Each page's text layer; None when it is no PDF code can open."""
+    """Each page's text layer, read by MuPDF (the jobs venv's ``pymupdf``; pypdf, read page by page in Python, took
+    ten times as long on a long exhibit and stalled a check); by pypdf when MuPDF is not installed or does not open
+    the file; None when it is no PDF code can open."""
+    got = _mupdf_texts(data)
+    return got if got is not None else _pypdf_texts(data)
+
+
+def _mupdf_texts(data: bytes) -> list[str] | None:
+    try:
+        import pymupdf  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
+
+        pymupdf.TOOLS.mupdf_display_errors(False)  # a damaged file is a fallback here, never stderr noise
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            return [_lines(page.get_text("dict")) for page in doc]
+    except Exception:  # noqa: BLE001 - ImportError, or a file MuPDF does not open: pypdf is asked next
+        return None
+
+
+def _lines(layout: dict[str, Any]) -> str:
+    """A page's text with each printed line on one line, as pypdf gives it: text set on the same baseline as the text
+    before it (a form's label and its value, set as two pieces) joins it with a space, so "Patient Name:" and the
+    name beside it, or "DOB:" and the date beside it, are read as one label line, whichever reader read the page."""
+    out: list[str] = []
+    last: float | None = None
+    for block in layout.get("blocks") or []:
+        for line in block.get("lines") or []:
+            spans = line.get("spans") or []
+            text = "".join(str(s.get("text") or "") for s in spans).strip()
+            if not text:
+                continue
+            base = float(spans[0]["origin"][1])
+            size = max(float(s.get("size") or 0) for s in spans)
+            if out and last is not None and abs(base - last) <= size * _SAME_LINE:
+                out[-1] += " " + text
+            else:
+                out.append(text)
+            last = base
+    return "\n".join(out)
+
+
+def _pypdf_texts(data: bytes) -> list[str] | None:
     try:
         from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
 
         return [p.extract_text() or "" for p in PdfReader(io.BytesIO(data)).pages]
     except Exception:  # noqa: BLE001 - a file that does not open has no page to read
         return None
+
+
+class Texts:
+    """One check run's page texts: each file's bytes read once, kept by their sha256 for that run only, so a file
+    read by more than one rule (the identity check, the number check) or filed twice is read one time."""
+
+    def __init__(self) -> None:
+        self._got: dict[str, list[str] | None] = {}
+
+    def of(self, data: bytes) -> list[str] | None:
+        key = hashlib.sha256(data).hexdigest()
+        if key not in self._got:
+            self._got[key] = page_texts(data)
+        return self._got[key]
 
 
 def bill(row: dict[str, Any], home: Path | None = None) -> bool:
@@ -190,7 +247,7 @@ def of_record(entry: dict[str, Any], name: str, message: str) -> tuple[dict[str,
     return {"name": full, "birth_date": None, "other_names": []}, found
 
 
-def _pages(name: str, data: bytes, saved: Any, src: str = "") -> list[str] | None:
+def _pages(name: str, data: bytes, saved: Any, src: str = "", texts: Texts | None = None) -> list[str] | None:
     """A filed file's pages: a PDF's text layer, a blank page by the reading saved under the name it is filed as or
     its file's own name (``row_tools save <row> <pdf> <page> <reading>``); a Word file as one page."""
     if name.lower().endswith(".docx"):
@@ -198,15 +255,18 @@ def _pages(name: str, data: bytes, saved: Any, src: str = "") -> list[str] | Non
             return [wordxml.text_of(wordxml.read_xml(data))]
         except wordxml.WordError:
             return [""]  # the Word checks refuse a file that does not open
-    texts = page_texts(data)
-    if texts is None:
+    layer = (texts or Texts()).of(data)
+    if layer is None:
         return None
     read = saved.pages(name) or saved.pages(Path(src).name)
-    return [t if t.strip() or n >= len(read) else read[n] for n, t in enumerate(texts)]
+    return [t if t.strip() or n >= len(read) else read[n] for n, t in enumerate(layer)]
 
 
-def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any) -> tuple[list[Any], list[Any]]:
-    """Every filed PDF and Word file (result_check ``File``s, each with the lead's entry by its path)."""
+def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any,
+          texts: Texts | None = None) -> tuple[list[Any], list[Any]]:  # fmt: skip
+    """Every filed PDF and Word file (result_check ``File``s, each with the lead's entry by its path), each PDF's
+    pages read once in the run (``texts``)."""
+    texts = texts or Texts()
     entries = {str(Path(str(e.get("path")))): e for e in result.get("files") or [] if isinstance(e, dict)}
     message = str(result.get(MESSAGE) or "")
     findings: list[dict[str, Any]] = []
@@ -219,7 +279,7 @@ def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any) -> t
         findings += found
         if por is not None:
             notes.append({"code": "patient_of_record", "file": f.name, "claim": str(entry["patient_of_record"]["why"])})
-        pages = _pages(f.name, f.data, saved, str(f.src))
+        pages = _pages(f.name, f.data, saved, str(f.src), texts)
         if pages is None:
             findings.append({"code": "pdf_does_not_open", "file": f.name})
             continue
@@ -283,5 +343,5 @@ def _theirs(pages: list[str], read: list[str], people: list[dict[str, Any]]) -> 
     return by_name, by_dob - cleared, after
 
 
-__all__ = ["BILLS", "CLIENTS", "EXHIBITS", "LISTING", "OTHER_KIND", "RECORDS", "SCOPE", "bill", "check", "clients",
+__all__ = ["BILLS", "CLIENTS", "EXHIBITS", "LISTING", "OTHER_KIND", "RECORDS", "SCOPE", "Texts", "bill", "check", "clients",
            "foreign", "jobs_module", "load", "page_texts", "printed"]  # fmt: skip
