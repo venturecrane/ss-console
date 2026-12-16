@@ -72,7 +72,7 @@ from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import cited, code_checks
 from workrunner_adapters import result_sweep as rs
-from workrunner_adapters.handover_job import CASE_FILES
+from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole

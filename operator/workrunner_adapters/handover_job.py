@@ -459,11 +459,6 @@ def matter_records(home: Path) -> Path:
         return home.parent / ".matter" / home.name / "records"
 
 
-#: The folder ``row_tools`` lists and fetches the matter into (``listing.json``, ``files/``); never ``<home>/matter``,
-#: the matter-number file the hand-work task reads.
-CASE_FILES = "case-files"
-
-
 def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) -> dict[str, Any] | str:
     """The chronology's debit for a hand-over delivery that files a chronology document: the covered set and the
     pages read of each covered matter file, as the seat records it (handover_return). ``{}`` for a row that is not
@@ -549,6 +544,8 @@ def _tool_reads(home: Path) -> dict[str, set[int]]:
 
 def _listed_ids(home: Path) -> set[str]:
     """Every file on the matter as ``row_tools list`` read it (case-files/listing.json); none before it was listed."""
+    from workrunner_adapters.row_tools import CASE_FILES
+
     try:
         listed = json.loads((home / CASE_FILES / "listing.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
