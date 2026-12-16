@@ -46,7 +46,8 @@ LINKS = ("dev/ss-console", "dev/engagements", ".venvs", ".config/gh", ".ops-secr
 REAL_DIRS = ("workrunner", "work", "outbox", "inbox", "archive", "cases", "state", "ledger")
 OPERATOR = Path(__file__).resolve().parents[1]
 UNREACHED = ("seat_unreachable", "seat_error", "seat_draining", "connection_", "broken_pipe_error",
-             "timeout_expired", "timeout_error", "finish_held_by_person", "finish_stage_running", "stage_busy")  # fmt: skip
+             "timeout_expired", "timeout_error", "finish_held_by_person", "finish_stage_running", "stage_busy",
+             "finish_seat_older")  # fmt: skip
 
 
 class Case:
@@ -259,11 +260,16 @@ def finish(c: Case) -> str:
 
 
 def act(c: Case, said: str) -> str:
-    named = said.split()[-1] if said else ""
+    words = said.split()
+    named = (
+        words[4] if said.startswith("OUTCOME: READY TO FILE") and len(words) > 4 else words[3] if len(words) > 3 else ""
+    )
     if said.startswith("OUTCOME: READY TO FILE") and named == c.id:
         got = finish(c)
     elif said.startswith("OUTCOME: ALREADY ANSWERED") and named == c.id:
-        q = py(c, "workrunner_adapters.lead_seat", "quiet", c.id).removeprefix(f"QUIET {c.id} ")
+        if len(words) < 5:  # bin/ops-monitor's own words for an ALREADY ANSWERED that names no message
+            return f"resume:Your ALREADY ANSWERED for {c.id} names no message: end OUTCOME: ALREADY ANSWERED {c.id} <message id>, the id of the sent message that answers what this email asks (row_tools thread {c.id} lists each message's id)."  # fmt: skip
+        q = py(c, "workrunner_adapters.lead_seat", "quiet", c.id, words[4]).removeprefix(f"QUIET {c.id} ")
         got = "done:closed:already_answered" if q == "ok" else f"code:{q}"
     elif said.startswith("OUTCOME:"):
         return f"resume:Your OUTCOME named {named}, which is not an open row of this conversation (open: {c.id}). End again."

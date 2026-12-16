@@ -27,7 +27,7 @@ import os
 import re
 import shutil
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +40,7 @@ LIVE_READS = frozenset(
      "drafting_levers"}
 )  # fmt: skip
 QUIET = "already_answered"
-SUPPORTS = ("message", "handover_matter", QUIET)
+SUPPORTS = ("message", "handover_matter", QUIET, "sent")
 DATED = ("accepted_at", "recorded_at", "created_at", "added_at", "at")
 SSN = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 _NEVER = datetime.max.replace(tzinfo=timezone.utc)
@@ -171,9 +171,11 @@ class ReplaySeat:
             "conversation_id": f"rehearsal-{self.id}", "claimed_at": st["claimed_at"], "deadline_at": "",
             "envelope": dict(given.get("envelope") or {}), "delivered": list(given.get("delivered") or []),
             "matter_id": str(st.get("matter_id", given.get("matter_id") or "")),
+            **{k: "" if st.get("matter_id") else str(given.get(k) or "") for k in ("inferred_matter_id", "inferred_matter_number")},
         }  # fmt: skip
 
     def rh_handover_row(self, owed_id: str) -> dict[str, Any]:
+        """The row; a case the Operator only guessed is shown as inferred, never its matter until set."""
         if (bad := self._ours(owed_id)) or (bad := self._closed()):
             return bad
         return {"ok": True, "row": self.row(), "supports": list(SUPPORTS)}
@@ -238,7 +240,11 @@ class ReplaySeat:
         mid = str(m.get("id"))
         return {"graph_message_id": mid, "internet_message_id": mid, "sender": str(m.get("sender") or ""),
                 "received_at": str(m.get("received_at") or ""), "subject": str(m.get("subject") or ""),
-                "text": str(m.get("text") or "")}  # fmt: skip
+                "text": str(m.get("text") or ""), "ours": not self._firm(m)}  # fmt: skip
+
+    def _files(self, m: dict[str, Any]) -> list[dict[str, str]]:
+        return [{"attachment_id": str(i), "name": Path(str(a.get("name") or a["path"])).name}
+                for i, a in enumerate(m.get("attachments") or [])]  # fmt: skip
 
     def rh_handover_mail(self, owed_id: str) -> dict[str, Any]:
         if (bad := self._ours(owed_id)) or (bad := self._closed()):
@@ -256,13 +262,14 @@ class ReplaySeat:
         if str(request_ref) != str(self.mail["request"]["id"]) or not since:
             return {"ok": False, "error": "request_not_found"}
         after = when(since) or _NEVER
-        msgs = [
-            {**self._out(m), "attachments": [{"attachment_id": str(i), "name": Path(str(a.get("name") or a["path"])).name}
-                                             for i, a in enumerate(m.get("attachments") or [])], "queued": False}
-            for m in self.visible()
-            if self._firm(m) and m.get("id") != self.mail["request"]["id"] and (when(m.get("received_at")) or _NEVER) > after
-        ]  # fmt: skip
-        return {"ok": True, "requester": str(self.mail["request"]["sender"]).lower(), "messages": msgs}
+        later = [m for m in self.visible()
+                 if m.get("id") != self.mail["request"]["id"] and (when(m.get("received_at")) or _NEVER) > after]  # fmt: skip
+        msgs = [{**self._out(m), "attachments": self._files(m), "queued": False} for m in later if self._firm(m)]  # sent: ours, apart
+        got = {"ok": True, "requester": str(self.mail["request"]["sender"]).lower(), "messages": msgs}
+        sent = [] if self.case.get("sent_unreadable") else [{k: v for k, v in self._out(m).items() if k not in ("subject", "ours")}
+                | {"recipients": list(m.get("recipients") or []), "attachments": self._files(m)}
+                for m in later if not self._firm(m)]  # fmt: skip
+        return got if self.case.get("sent_unreadable") else {**got, "sent": sent}
 
     def rh_request_mail(self, ref: str) -> dict[str, Any]:
         req = self.mail["request"]
@@ -389,9 +396,10 @@ class ReplaySeat:
         (sent / "delivery.json").write_text(json.dumps({"form": form, "files": files}, indent=1), encoding="utf-8")
         st = self.state()
         st["closed"] = {"why": "handover_delivered", "form": form, "files": len(files)}
-        st["sent"].append(
-            {"id": f"rh-sent-{len(st['sent']) + 1}", "sender": self.mailbox, "received_at": self.case["as_of"]}
-        )
+        n = len(st["sent"]) + 1  # sent after the claim, a second apart, so a later read sees it
+        at = (self.as_of + timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        st["sent"].append({"id": f"rh-sent-{n}", "sender": self.mailbox, "received_at": at, "recipients": [
+            str(self.mail["request"]["sender"]).lower()], "text": message if isinstance(message, str) else ""})  # fmt: skip
         self.save(st)
         return {"ok": True, "delivered": True, "already": False, "reply": "sent"}
 
