@@ -47,6 +47,13 @@ def set_call_deadline(monotonic_deadline: float) -> None:
     _rule().set_call_deadline(monotonic_deadline)
 
 
+def case_turns() -> Any:
+    """The whole-case listings' turns (``jobs.case_turn``)."""
+    from jobs import case_turn  # as ``_rule``: never at load
+
+    return case_turn
+
+
 def workspace_mark() -> str:
     """The mark a client workspace's seat calls carry (``seat_bound.WORKSPACE_MARK``)."""
     return str(_rule().WORKSPACE_MARK)

@@ -136,7 +136,7 @@ A chronology is held, with the one "[SMD Ops] Finisher held" email, when a run f
 
 To switch a chronology kind off, remove it from `enabled_kinds` in a merged change. A chronology already started in the workspace still finishes there; new requests of that kind wait on the seat until someone finishes them by hand or the seat's older route is reopened.
 
-**Two reads of the Operator at once.** Everything a client's workspace runs shares two places for reading through that client's live Operator, so several jobs together cannot stall it. A rehearsal uses one place at most and stands back while firm work waits. Filing and replying never wait. A read that finds both places taken for 15 minutes ends as "seat out of reach" and is asked again later.
+**Listing a very large case.** Listing every file of a case with tens of thousands of files takes the client's live Operator minutes. When two such listings are already running from a workspace, a third that can wait does, for up to four minutes, then runs anyway. Filing and replying never wait.
 
 ## The Claude accounts, and what happens at a usage limit
 

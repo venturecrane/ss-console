@@ -24,7 +24,6 @@ import time
 from typing import Any
 
 from workrunner_adapters.seat_errors import run_call, seat_command
-from workrunner_adapters.seat_lane import slot_for
 from workrunner_adapters.seat_take import DONE, TAKE_VERBS, Lane, TakeOps, answer_of, dry_unknown, take_argv
 
 #: The longest stage note a litigation row carries (jobs/litigation/workspace_job.py ``MARKER_MAX``).
@@ -117,7 +116,6 @@ class LitigationOps(TakeOps):
             done = run_call(
                 ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", command],  # type: ignore[attr-defined]
                 TEXTCACHE_TIMEOUT_S,
-                slot=slot_for(self.slug, getattr(self, "mark", None)),  # type: ignore[attr-defined]
                 run=subprocess.run,
                 sleep=time.sleep,
                 clock=time.monotonic,

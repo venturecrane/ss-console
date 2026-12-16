@@ -78,15 +78,22 @@ from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import firm_rules, form_sets, library_choice, rehearse_seat, seat_lane
+from workrunner_adapters import firm_rules, form_sets, library_choice, rehearse_seat
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
-from workrunner_adapters.seat_kept import KEPT_READS, RECORD_READS, KeptOps
+from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable, error_code as error_code
-from workrunner_adapters.seat_errors import probe_env, reached_nothing, run_call, seat_command, workspace_mark
+from workrunner_adapters.seat_errors import (
+    case_turns,
+    probe_env,
+    reached_nothing,
+    run_call,
+    seat_command,
+    workspace_mark,
+)
 from workrunner_adapters.seat_errors import logged_run, shown_name, transient as transient, why_not_read
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
@@ -122,9 +129,6 @@ READS = (
     | ORDER_READS
     | MATTER_RECORD_READS
 )
-#: The ops whose calls take one of the workspace's two slots (seat_lane.py): every read. Any other op goes straight
-#: through: a filing, a reply, a take. So does ``note_preview``, the first half of a reply.
-QUEUED = (READS | KEPT_READS | RECORD_READS | {"kept_envelope"}) - {"note_preview"}
 READ_TRIES = 3
 READ_PAUSE_S = 10.0
 #: THE SEAT-RESTART PATIENCE. A call that never reached the seat (``seat_errors.reached_nothing``: no answer at
@@ -167,8 +171,8 @@ def again(op: str, exc: BaseException, n: int, restart: Restart, tried_at: float
     out, and the next try meets the seat restarting (2026-12-14: two timeouts, then an unreachable try, then
     given up). A take write that timed out never does: it may have run there. Any other read whose connection
     failed is asked READ_TRIES times, READ_PAUSE_S apart, as before."""
-    if op not in READS and op not in TAKE_WRITES or getattr(exc, "slots_busy", False):
-        return None  # no slot in time: the wait was the op's whole patience, and its caller asks again
+    if op not in READS and op not in TAKE_WRITES:
+        return None
     floor = READ_PAUSE_S if op in READS and n < READ_TRIES and transient(exc) else None  # never fewer than before
     if not (reached_nothing(exc) or (op in READS and restart.since is not None and transient(exc))):
         return floor
@@ -264,15 +268,14 @@ class RealSeat(
         restart, n = Restart(), 0
         while True:
             n += 1
-            tried_at, queued_s = time.monotonic(), seat_lane.waited()
+            tried_at, before = time.monotonic(), case_turns().waited()
             try:
-                with seat_lane.lane(reads=op in QUEUED):
-                    out = handler(**args)
+                out = handler(**args)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                 out = {"ok": False, "error": error_code(exc)}
-                queued_s = seat_lane.waited() - queued_s  # a wait for a slot is no part of a wait for a restart
-                restart.since = None if restart.since is None else restart.since + queued_s
-                pause = again(op, exc, n, restart, tried_at + queued_s, time.monotonic())
+                queued = case_turns().waited() - before  # a listing's turn is no part of a restart's wait
+                restart.since = None if restart.since is None else restart.since + queued
+                pause = again(op, exc, n, restart, tried_at + queued, time.monotonic())
                 if pause is not None:
                     self.log(f"seat {op}: {out['error']}, try {n}, again in {pause:.0f} s")
                     time.sleep(pause)
@@ -291,7 +294,6 @@ class RealSeat(
         return run_call(
             ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, TIMEOUT_S, self.mark)],
             TIMEOUT_S,
-            slot=seat_lane.slot_for(self.slug, self.mark),
             run=logged_run(self.log),
             sleep=time.sleep,
             clock=time.monotonic,
@@ -495,7 +497,6 @@ class RealSeat(
         done = run_call(
             [str(self.probe), self.slug, CONNECTOR_PYTHON, "-c", code],
             TIMEOUT_S,
-            slot=seat_lane.slot_for(self.slug, self.mark),
             run=subprocess.run,
             sleep=time.sleep,
             clock=time.monotonic,

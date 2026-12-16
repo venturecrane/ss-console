@@ -37,7 +37,6 @@ from workrunner_adapters.handover_finish import STAGE_LOCK  # the finish's own n
 from workrunner_adapters.lead_seat import MESSAGE
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import write_whole
-from workrunner_adapters.seat_lane import files_or_replies
 
 
 CHECK_FAILED = "check_failed"
@@ -144,7 +143,6 @@ def restage_message(home: Path, result: dict[str, Any]) -> str:
     return handover_staged.ENDING
 
 
-@files_or_replies
 def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.seat_calls import RealSeat
 

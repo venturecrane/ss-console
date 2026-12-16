@@ -55,7 +55,6 @@ from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_doorway import NOTHING_SENT
 from workrunner_adapters.seat_home import keep_as_delivered, write_whole
 from workrunner_adapters.seat_upload import UPLOAD_PENDING
-from workrunner_adapters.seat_lane import files_or_replies
 
 #: A sitting's receipts (seat_doorway.py, chron_doorway.py): a finish never files over them.
 FILED = "filed.json"
@@ -459,7 +458,6 @@ def _hold(a: argparse.Namespace) -> Callable[[], bool] | None:
     return held
 
 
-@files_or_replies
 def main(argv: list[str]) -> int:
     from workrunner_adapters.seat_calls import RealSeat
     from workrunner_adapters.lane_python import refused_here
