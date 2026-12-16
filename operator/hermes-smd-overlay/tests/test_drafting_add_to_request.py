@@ -451,3 +451,15 @@ def test_a_broker_that_does_not_answer_says_not_added(seat, monkeypatch) -> None
     monkeypatch.setattr(mod, "JobsBrokerClient", lambda **_: _Down())
     out = _ask(mod)
     assert out["result"] == "not_confirmed" and out["say"] == LOOK_INTO
+
+
+def test_a_submit_handed_to_the_workspace_carries_nothing_to_the_running_draft(seat) -> None:
+    """A memo on a matter with a memo running, passed to the workspace (job_intake, 2026-12-15): the broker's
+    handed answer names no running job, so the email's words are never added to it and nothing is said."""
+    mod, client = seat
+    client.submit_answer = {"ok": True, "accepted": False, "code": "handed_to_workspace",
+                            "handed_to_workspace": True, "smd_told": False}  # fmt: skip
+    _indexed()
+    _email()
+    out = json.loads(mod.drafting_job_submit(MATTER, session_id=SESSION))
+    assert client.calls == [] and out["say"] == mod.SAY_NONE and out["accepted"] is False

@@ -6,31 +6,40 @@
    (``check.json``) did not pass exactly those files, or the row is no longer open and the workspace's, or names another matter, or a
    delivered file a new version replaces changed since (``before_filing``: no finish is begun, so the worker
    can be sent back).
-2. THE REPLY NAMES ONLY WHAT IS PROVEN. Before anything is filed, every document the record names must be either
+2. NOTHING IS FILED BESIDE A REPLY THE WORK NEVER SAW. Before anything is filed or sent the seat is asked whether a
+   reply went out in the row's thread after its claim (``handover_answered``: a person answering by hand while
+   the job runner's agent worked). When one did, nothing is filed or sent: the claim moves to now, the request
+   and its thread are laid out again with that reply in it, and the finish ends ``finish_answered_since``, the
+   agent's to read again and say what is left. A second such reply ends the row could-not
+   (``work_not_finished``), paged. A seat that cannot answer, or does not know the verb (an Operator not yet
+   released with it), holds the finish (``handover_row_answered_unread``): nothing is filed or sent, and it is
+   tried again on the next tick.
+3. THE REPLY NAMES ONLY WHAT IS PROVEN. Before anything is filed, every document the record names must be either
    a filing the manifest holds (filed now, below) or already on the matter at that sha256 (read back by id, now).
    A held filing the record does not name, or a named document that is neither, is refused and the row ends
    could-not (``work_not_finished``), paged: nothing is filed and nothing is sent.
-3. Each held document filed once, its intent written before it is sent and read back by sha256 (finish_from
+4. Each held document filed once, its intent written before it is sent and read back by sha256 (finish_from
    ``file_all``, receipts in ``<home>/finish/``), and the record's held ids replaced by the real ones.
-4. The record the finish sends is kept (``<home>/finish/record-sent.json``) before the seat's delivery is asked,
+5. The record the finish sends is kept (``<home>/finish/record-sent.json``) before the seat's delivery is asked,
    once, which records it, closes the row and sends the Operator's one reply. A reply that did not go leaves the
    row closed and the record kept: run the finish again and it asks the seat once more with that same record.
    The seat's delivery of a row already delivered asks for the reply again (jobs/handover_seat.py ``_deliver``),
    and the reply is sent once per row (``handover_deliveries.reply_sent_at``), so it can never go twice.
-5. Delivered: the row's home is marked delivered and its waiting task set aside.
+6. Delivered: the row's home is marked delivered and its waiting task set aside.
 """
 
 from __future__ import annotations
 
 import contextlib
 import fcntl
+import importlib
 import json
 import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import finish_from, hand_closed
+from workrunner_adapters import finish_from, hand_closed, handover_route
 from workrunner_adapters.handover_staged import FINISH_HOME, inbox_dir, named_filings
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import keep_as_delivered, write_whole
@@ -99,7 +108,9 @@ def _begin(seat: SeatCall, home: Path, owed_id: str, out: Path, m: dict[str, Any
     row = seat("handover_row", {"owed_id": owed_id})
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"  # delivered another way, or no longer ours
-    if row["row"].get("reason") == REQUEST and not checked(home, m):
+    if since := answered_since(seat, home, row["row"]):
+        return since  # a reply went out in the thread after the claim: nothing is filed or sent
+    if handover_route.four_step(home, str(row["row"].get("reason") or "")) and not checked(home, m):
         return "finish_not_checked"  # code's check did not pass these very files: nothing is filed
     if str(row["row"].get("matter_id") or "") != str(m["matter_id"]):
         return "finish_other_matter"
@@ -118,9 +129,8 @@ def _begin(seat: SeatCall, home: Path, owed_id: str, out: Path, m: dict[str, Any
     return record, first
 
 
-#: The reason of a firm's job request (workspace_broker/handover.py ``REQUEST``): the four-step route, whose
-#: result code checks before it is staged. The other reasons stage through handover_staged.stage, unchecked.
-REQUEST = "request"
+#: A row on the four-step route (handover_route.py: every row since 2026-12-15) has its result checked by code
+#: before it is staged. A row still on the walled route it started on stages through handover_staged.stage.
 #: What code's check of the staged result wrote (workrunner_adapters/result_check.py): ``ok`` and the sorted
 #: sha256s of the files it checked.
 CHECK_JSON = "check.json"
@@ -134,6 +144,39 @@ def checked(home: Path, m: dict[str, Any]) -> bool:
         return False
     staged = sorted(str(f["sha256"]) for f in m["filings"])
     return isinstance(got, dict) and got.get("ok") is True and sorted(map(str, got.get("sha256") or [])) == staged
+
+
+#: The row's home's mark that a reply after its claim sent the work back once (``pending`` until the claim moved
+#: and the thread was laid out again, then ``laid``).
+REQUEUED = "answered-since"
+PENDING, LAID = "pending", "laid"
+#: The finish held, nothing filed or sent: the seat could not say whether a reply went out after the claim.
+UNREAD = "handover_row_answered_unread"
+ANSWERED = "finish_answered_since"
+
+
+def answered_since(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
+    """ "" when no reply went out in ``row``'s thread after its claim; else the ending, nothing filed or sent."""
+    mark = home / REQUEUED
+    state = mark.read_text(encoding="utf-8").strip() if mark.is_file() else ""
+    owed = str(row.get("id") or "")
+    if state != PENDING:
+        got = seat("handover_answered", {"owed_id": owed})
+        if not got.get("ok") or not isinstance(got.get("answered"), bool):
+            return UNREAD  # unknown verb, a refusal or no answer: fail closed
+        if not got["answered"]:
+            return ""
+        if state == LAID:  # sent back once already: a second reply meanwhile is a person's
+            end = seat("handover_end", {"owed_id": owed, "code": "work_not_finished"})
+            return "finish_refused:answered_again" + ("" if end.get("ok") else ":not_paged")
+        write_whole(mark, PENDING + "\n")
+    if not seat("handover_answered", {"owed_id": owed, "reclaim": True}).get("ok"):
+        return UNREAD
+    relay = importlib.import_module("workrunner_adapters.handover_job").lay_out_request_again
+    if not relay(seat, row, home / "inputs" / "request"):
+        return UNREAD
+    write_whole(mark, LAID + "\n")
+    return ANSWERED
 
 
 def _unproven(seat: SeatCall, record: dict[str, Any], m: dict[str, Any]) -> str:
@@ -163,4 +206,14 @@ def _deliver(seat: SeatCall, home: Path, owed_id: str, out: Path, record: dict[s
     return "delivered" if got.get("reply") == "sent" else "already_delivered"
 
 
-__all__ = ["CHECK_JSON", "STAGE_LOCK", "REPLY_WENT", "checked", "finish_handover"]
+__all__ = [
+    "ANSWERED",
+    "CHECK_JSON",
+    "REQUEUED",
+    "STAGE_LOCK",
+    "REPLY_WENT",
+    "UNREAD",
+    "answered_since",
+    "checked",
+    "finish_handover",
+]

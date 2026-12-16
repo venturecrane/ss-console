@@ -9,6 +9,9 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
   words, as the refused job's envelope holds them) and the documents the thread's jobs delivered
   (``DraftingLedger.proven_files``), and the request's Graph id and thread (``handover_mail``). The first
   read is the workspace's claim (``claimed_at``). A row not open, or not the workspace's, is refused.
+* ``handover_answered``: whether a reply went out in the row's thread after its claim (``answered_since.py``),
+  asked by the workspace's finish before anything is filed or sent; with ``reclaim`` the claim moves to now,
+  so the thread the work is read again with holds that reply. Nothing is closed: the agent judges what is left.
 * ``handover_mail``: the request email and its thread, read by id from the Operator's mailbox up to the
   claim (``handover_mail.py``), for the workspace only;
 * ``handover_deliver``: the row delivered (recorded in ``handover_deliveries``, no audit row of its own:
@@ -43,7 +46,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import handover, handover_chron, handover_reply
+from . import answered_since, handover, handover_chron, handover_reply
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 
@@ -62,6 +65,7 @@ VERBS: tuple[str, ...] = (
     "handover_end",
     "handover_stage",
     "handover_stop_open",
+    "handover_answered",
 )
 
 
@@ -244,6 +248,34 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "matter_id": _matter_id(db_path, env),
         "delivered": _delivered_files(db_path, env, str(row["document_class"] or ""), str(row["id"])),
     }
+
+
+def answered(db_path: str, owed_id: str, reclaim: bool = False, ops: Any = None) -> dict[str, Any]:
+    """Whether a reply went out in the open row's thread after its claim (a read: the audit log, then the
+    Operator's mailbox, ``answered_since.py``). With ``reclaim`` the claim moves to now instead, so the thread
+    the work is read again with holds that reply. Refused unless open and the workspace's, and when the ledger or
+    the mailbox cannot be read (the caller files and sends nothing, and waits)."""
+    row = read_open(db_path, owed_id)
+    conn = _connect(db_path)
+    try:
+        if reclaim:
+            now = _iso_utc()
+            with conn:
+                conn.execute("UPDATE smd_owed SET claimed_at = ? WHERE id = ? AND closed_at IS NULL", (now, row["id"]))
+            return {"ok": True, "claimed_at": now}
+        try:
+            if answered_since.since_claim(conn, row):
+                return {"ok": True, "answered": True}
+        except sqlite3.Error as exc:
+            raise Refused("ledger_unread", "the audit log could not be read") from exc
+        if ops is None:
+            raise Refused("no_mailbox", "no mailbox to read the thread from")
+        try:
+            return {"ok": True, "answered": answered_since.in_mailbox(conn, row, ops)}
+        except Exception as exc:
+            raise Refused("mailbox_unread", "the request's thread could not be read") from exc
+    finally:
+        conn.close()
 
 
 def stage(db_path: str, owed_id: str) -> dict[str, Any]:
@@ -603,6 +635,9 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
         )
     if action == "handover_stage":
         return _answer(lambda: stage(db, str(request.get("owed_id") or "")))
+    if action == "handover_answered":
+        owed, reclaim = str(request.get("owed_id") or ""), request.get("reclaim") is True
+        return _answer(lambda: answered(db, owed, reclaim, broker.msgraph))
     if action == "handover_stop_open":
         opened = open_stop(
             db,

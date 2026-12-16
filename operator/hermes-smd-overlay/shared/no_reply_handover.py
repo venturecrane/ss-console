@@ -5,6 +5,8 @@ after :data:`shared.request_cards.NO_REPLY_AFTER`) was built before the
 workspace hand-over existed, and so ended with a person at SMD. Each due
 ``no_reply`` card's request is first offered to the broker's hand-over (reason
 ``no_reply``, ``workspace_broker/handover.py``); a card handed over is not sent.
+A request whose reply was held (2026-12-15) is offered too: the shortfall alert
+that held reply raised went to a person, and nothing started the request's work.
 
 Never raises.
 """
@@ -33,8 +35,10 @@ def offer(
     ``store`` (a :class:`shared.request_cards.CardStore`) and not POSTed: the
     workspace answers it, and SMD hears only if it cannot. Not handed over (the
     reason off, no broker, no message id, a refusal or a raise), the alarm goes
-    to SMD as before. Offers stop at half the tick's budget (a slow broker): the
-    cards left go to SMD as alarms."""
+    to SMD as before, unless the card is ``held``: one of its replies was held,
+    so SMD already has the shortfall alert, and the card is dropped unmarked so
+    the next tick offers the request again. Offers stop at half the tick's
+    budget (a slow broker): the cards left go to SMD as alarms, held ones aside."""
     from shared import request_cards as rc  # imports this module: read at call time
     from shared import smd_owed
 
@@ -56,8 +60,10 @@ def offer(
             handed = False
         if handed:
             store.mark_done(card["card_key"], now_s)
-        else:
+        elif not card.get("held"):
             out.append(card)
+        # A held card not handed over is dropped and left unmarked: SMD already
+        # has the shortfall alert, and the next tick offers it again.
     return out
 
 

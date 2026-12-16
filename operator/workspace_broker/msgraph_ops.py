@@ -846,6 +846,8 @@ class MsGraphOps:
             # that is not on the message. The reconciler reads a blank token as
             # "no exact join available here", which is true.
             "audit_row_token": audit_token if stamped else "",
+            # The thread this reply went out in (transmit_verbs._OPS_AUDIT_KEYS), as the source message gave it.
+            "conversation_id": conversation_id,
             **located,
             # ss#2497. The broker is the ONLY party that knows who this answered:
             # it fetched the source message itself precisely because a caller
@@ -853,6 +855,8 @@ class MsGraphOps:
             # INBOUND_RECEIVED row is minted here, from the verified sender, and
             # hashed because the ledger must not hold an address.
             "sender_key": sender_key(sender),
+            # The email this reply answered, by the id it was fetched under (transmit_verbs._OPS_AUDIT_KEYS).
+            "in_reply_to": message_id,
         }
 
     @staticmethod

@@ -1,0 +1,59 @@
+"""still_ours.held_by_person gives the answer bin/ops-monitor's ``held_by_person`` gives, case by case, so the paid
+gate and the monitor never disagree about whether a person holds a row. The shell function is run as written in
+bin/ops-monitor; every value is invented."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from workrunner_adapters import still_ours
+
+MONITOR = Path(__file__).resolve().parents[2] / "ops-machine" / "bin" / "ops-monitor"
+ROW, OTHER, SLUG = "01JINVENTEDROW00000000000A", "01JINVENTEDROW00000000000B", "invented-workspace"
+
+
+def _shell(home: Path, row: str) -> bool:
+    text = MONITOR.read_text(encoding="utf-8")
+    start = text.index("held_by_person() {")
+    body = text[start : text.index("\n}\n", start) + 3]
+    got = subprocess.run(  # noqa: S603 - a fixed bash over this repo's own function
+        ["bash", "-c", f'{body}\nheld_by_person "$1"', "_", row],
+        env={"HOME": str(home), "SLUG": SLUG, "PATH": "/usr/bin:/bin"},
+        check=False,
+    )
+    return got.returncode == 0
+
+
+CASES = {
+    "nothing": {},
+    "a_hand_task_names_it": {"inbox/task-20261215T220000-x.md": f"Invented hand work on {ROW}."},
+    "only_the_monitors_task_names_it": {f"inbox/task-monitor-20261215T220000-{ROW}.md": f"Monitor of {ROW}."},
+    "a_task_for_another_row": {"inbox/task-20261215T220000-y.md": f"Invented hand work on {OTHER}."},
+    "a_pending_task_names_it": {f"inbox/pending-20261215T220000-{ROW}.md": f"Not yet taken: {ROW}."},
+    "a_seat_folder": {f"work/{SLUG}/seat/{ROW}/": ""},
+    "another_rows_seat_folder": {f"work/{SLUG}/seat/{OTHER}/": ""},
+}
+
+
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_the_paid_gate_and_the_monitor_read_a_persons_hold_alike(tmp_path: Path, case: str) -> None:
+    for rel, text in CASES[case].items():
+        path = tmp_path / rel
+        if rel.endswith("/"):
+            path.mkdir(parents=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+    assert still_ours.held_by_person(tmp_path, ROW, SLUG) is _shell(tmp_path, ROW)
+
+
+def test_a_hand_task_and_a_seat_folder_are_holds_and_the_monitors_own_task_is_not(tmp_path: Path) -> None:
+    """The answers themselves, so a change to both copies at once is still seen."""
+    (tmp_path / "inbox").mkdir()
+    (tmp_path / "inbox" / f"task-monitor-20261215T220000-{ROW}.md").write_text(ROW)
+    assert still_ours.held_by_person(tmp_path, ROW, SLUG) is False
+    (tmp_path / "work" / SLUG / "seat" / ROW).mkdir(parents=True)
+    assert still_ours.held_by_person(tmp_path, ROW, SLUG) is True

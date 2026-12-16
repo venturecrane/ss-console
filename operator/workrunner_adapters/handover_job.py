@@ -221,6 +221,21 @@ def _message(m: dict[str, Any]) -> str:
     return f"{head}\n\n{str(m.get('text') or '').strip()}"
 
 
+def lay_out_request_again(seat: SeatCall, row: dict[str, Any], request_dir: Path) -> bool:
+    """The request and its thread laid out again from the mailbox, up to the row's claim as it is now (the finish,
+    after a reply went out in the thread meanwhile: handover_finish ``answered_since``). False, writing nothing,
+    when the mailbox cannot give them."""
+    got = seat("handover_mail", {"owed_id": str(row["id"])})
+    if not (got.get("ok") and isinstance(got.get("request"), dict)):
+        return False
+    asked, threaded, _held = flow.REQUEST_FILES
+    request_dir.mkdir(parents=True, exist_ok=True)
+    thread = [m for m in got.get("thread") or [] if isinstance(m, dict)]
+    write_whole(request_dir / asked, _message(got["request"]) + "\n")
+    write_whole(request_dir / threaded, "\n\n---\n\n".join(_message(m) for m in thread) + "\n")
+    return True
+
+
 def read_request(seat: SeatCall, row: dict[str, Any]) -> tuple[str, str]:
     """(the request email, its thread up to the claim), read by id from the Operator's mailbox on the seat
     (seat_handover ``handover_mail``); text kept in this job's home only. When the mailbox cannot give it,
@@ -327,8 +342,11 @@ def run_job(
         return "already_delivered"
     # STAGED (handover_staged.py, workspaces.json handover.file): every step runs, every filing is held and the
     # delivery that sends the reply is never called; the hand process checks the result and files it.
-    from workrunner_adapters import handover_staged
+    from workrunner_adapters import handover_route, handover_staged
 
+    # A row's route is read before its file-mode pin is first written (handover_route: a row pinned before every
+    # reason took four steps keeps the walled route it started on).
+    started = (home / handover_staged.PIN).exists()
     staging = (
         handover_staged.pinned_mode(home, file_mode) != handover_staged.LIVE
     )  # the row's mode, never the switch's now
@@ -345,7 +363,10 @@ def run_job(
     row = got["row"]
     # The matter's number, for the hand-work task bin/ops-workrunner-run leaves when this ends could-not.
     write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
-    if row.get("reason") == REQUEST:
+    # The route comes before any matter check: a row of any reason that names no matter goes to the job runner's
+    # agent with its request laid out (to_monitor's no-matter path), never ``matter_not_settled``.
+    matter = bool(row.get("matter_id"))
+    if handover_route.route(home, str(row.get("reason") or ""), started, matter) == handover_route.FOUR_STEP:
         return to_monitor(seat, home, row)
     if not row.get("matter_id"):
         return could_not(seat, home, owed_id, "matter_not_settled", "the row names no matter")
@@ -375,10 +396,9 @@ def run_job(
     return end
 
 
-#: A firm person's job request passed to the workspace at intake (workspace_broker/job_intake.py): no model and
+#: Every hand-over row (handover_route.py; a row under way before 2026-12-15 keeps the walled route): no model and
 #: no walled run here. Its inputs are laid out when the row names a matter, its kind's cap is written, and the
 #: claim ends ``to_monitor``: bin/ops-workrunner-run leaves its one task for the monitor agent (bin/ops-monitor).
-REQUEST = "request"
 LANE_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
 
 

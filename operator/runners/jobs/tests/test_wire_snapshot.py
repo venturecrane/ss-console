@@ -41,6 +41,7 @@ DIRECT = (
     "drafting_job_resume",
     "firm_answer_file",
     "firm_answer_thread",
+    "handover_answered",
     "handover_deliver",
     "handover_end",
     "handover_mail",

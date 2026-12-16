@@ -19,7 +19,14 @@ import pytest
 
 from packs.law_ca import wordxml
 from packs.law_ca.tests import revise_support as docs
-from workrunner_adapters import handover_from_worker, handover_job, handover_staged, result_check, result_transcript
+from workrunner_adapters import (
+    handover_from_worker,
+    handover_job,
+    handover_route,
+    handover_staged,
+    result_check,
+    result_transcript,
+)
 
 MATTER = "matter-0417-invented"
 RECORDS = "Harbor Urgent Care records.pdf"
@@ -374,6 +381,7 @@ def test_a_words_revision_is_swept_only_on_its_changed_lines(tmp_path, monkeypat
 
 def test_a_row_with_no_prepared_matter_runs_the_file_checks_only(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path, prepared=False)
+    (home / handover_route.ROUTE).write_text(handover_route.WALLED + "\n")  # a row still on its walled route
     row = {**_row(), "reason": "stopped_job"}
     end, _seat = _stage(tmp_path, home, row, _new(tmp_path, _brief(*GOOD_TEXT)), monkeypatch)
     assert end == handover_staged.ENDING
