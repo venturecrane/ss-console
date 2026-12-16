@@ -18,7 +18,8 @@ page numbers and codes), each page still to read, and for a bills exhibit each b
 
 ``other`` (2026-12-16): any other exhibit, such as scene photographs or documents, through the same code. It keeps
 every page given: a page with no text (a photograph) is kept for the lead to open and list in ``client_pages``, and a
-page of another patient refuses the build (``other_persons_page``) until it is left out with ``:without=``.
+page of another patient (by its patient label, exhibit_check ``foreign``) refuses the build (``other_persons_page``) until it
+is left out with ``:without=``; any page the lane's rules would leave out (a fax cover) is kept for the lead to settle.
 """
 
 from __future__ import annotations
@@ -136,35 +137,62 @@ def exhibit(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
     (out / "data").mkdir(parents=True)
     files = {i: fetched[i] for i in ids}
     _lay_out(out / "data", kind, letter, files)
-    rows = _rows(out / "data", xc.clients(home), _texts(home, files))
-    if kind == xc.OTHER_KIND and (held := _other(rows, without)):
+    texts = _texts(home, files)
+    rows = _rows(out / "data", xc.clients(home), texts)
+    if kind == xc.OTHER_KIND and (held := _other(rows, without, _page_texts(files, texts), xc.clients(home))):
         return held
     report = _report(rows, without)
+    if kind == xc.OTHER_KIND and (held := _emptied(rows)):
+        return held
     X.write_map(out / "data", rows)
     for k, label in (("left_out", "LEFT OUT"), ("review", "REVIEW"), ("read", "READ FIRST")):
         for x in report[k]:
             print(f"{label} {x['id']} pages {x['pages']} {x['why']}")
     if report["read"]:
         return f"needs_read {len(report['read'])}"  # read and save those pages, then build again
-    return _built(home, out, kind, X.build(out / "data", out), rows, report)
+    try:
+        built = X.build(out / "data", out)
+    except Exception as exc:  # noqa: BLE001 - a build that fails is a plain line for the lead, never a crash
+        return f"build_failed {type(exc).__name__}"
+    return _built(home, out, kind, built, rows, report)
 
 
-def _other(rows: list[dict[str, Any]], without: dict[str, set[int]]) -> str | None:
+def _page_texts(files: dict[str, Path], texts: dict[tuple[str, int], str]) -> dict[tuple[str, int], str]:
+    """Each page's words: its text layer, else the reading saved for it."""
+    out = dict(texts)
+    for fid, path in files.items():
+        layer = xc.page_texts(path.read_bytes()) if path.suffix.lower() == ".pdf" else None
+        out |= {(fid, n): t for n, t in enumerate(layer or [], 1) if t.strip() and not out.get((fid, n), "").strip()}
+    return out
+
+
+def _other(rows: list[dict[str, Any]], without: dict[str, set[int]], words: dict[tuple[str, int], str],
+           people: list[dict[str, Any]]) -> str | None:  # fmt: skip
     """Any other exhibit (photographs, documents) keeps every page it is given: a page no code can read (a photograph)
-    is kept for the lead to open and list in ``client_pages``. Another patient's page is never in one: refused, to
-    leave out with ``:without=`` (or the file), never kept and never quietly dropped."""
+    or one the lane's rules would leave out (a fax cover, an authorization) is kept, for the lead to open and settle.
+    Only a page whose patient label is sure to be another person's refuses the build, to leave out with
+    ``:without=``; another name or birth date with no patient label is kept for the lead to settle."""
     foreign: dict[str, list[int]] = {}
     for r in rows:
         if r["page"] in without.get(r["id"], set()):
             continue
-        if r["whose"] == "other":
+        if xc.foreign(words.get((r["id"], r["page"]), ""), people):
             foreign.setdefault(r["id"], []).append(r["page"])
-        elif r["decision"] == "needs_read":
-            r["decision"] = "keep_named"  # the check names it ``page_unreadable`` until the lead lists it
-            print(f"OPEN {r['id']} page {r['page']}: no text; open it, then list it in client_pages")
+        elif r["decision"] not in ("keep", "keep_named"):
+            r["decision"] = "keep_named"  # the check names it until the lead settles it
+            print(f"OPEN {r['id']} page {r['page']}: kept for you to open and settle in client_pages")
     for fid, pages in foreign.items():
         print(f"OTHER PERSON {fid} pages {','.join(map(str, pages))}: leave them out with :without=")
     return f"other_persons_page {sum(map(len, foreign.values()))}" if foreign else None
+
+
+def _emptied(rows: list[dict[str, Any]]) -> str | None:
+    """A document given whose every page is left out: a plain refusal, to take it off the exhibit."""
+    from jobs.drafting import exhibits as X  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    kept = {r["id"] for r in rows if r["decision"] in X.KEPT}
+    gone = sorted({r["id"] for r in rows} - kept)
+    return f"nothing_kept {','.join(gone)}: every page left out; take it off the exhibit" if gone else None
 
 
 def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: list[dict[str, Any]],
