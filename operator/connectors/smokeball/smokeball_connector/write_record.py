@@ -218,6 +218,21 @@ class WriteRecord:
                 "write could not be written. Nothing was sent to Smokeball."
             ) from exc
 
+    def state(self) -> dict[str, Any]:
+        """This write's identity (its ``write_id``, method, path, matter, digest and, once begun, its actor), for a
+        :meth:`resume` in another process: an upload begun on the seat and ended after its bytes went elsewhere."""
+        return {**self.base, "active": self.active}
+
+    @classmethod
+    def resume(cls, state: dict[str, Any]) -> WriteRecord:
+        """The write :meth:`state` described, ready to :meth:`finish` on its own ``write_id``: one pair, never a
+        second intent. A state not begun here (no actor) finishes as nothing, as an unbegun write does."""
+        record = cls.__new__(cls)
+        record.socket_path = socket_path()
+        record.active = bool(state.get("active")) and bool(record.socket_path)
+        record.base = {k: v for k, v in state.items() if k != "active"}
+        return record
+
     def finish(self, status: int | None, result: Any = None, error: str | None = None) -> None:
         """Record the outcome. Never raises: the write has already happened."""
         if not self.active or "actor" not in self.base:
