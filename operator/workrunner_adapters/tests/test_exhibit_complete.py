@@ -20,7 +20,7 @@ pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs ven
 pytest.importorskip("jobs.drafting.exhibits", reason="the jobs runner is the jobs venv's")
 pillow_heif = pytest.importorskip("pillow_heif", reason="the HEIC reader is the jobs venv's")
 
-from PIL import Image, ImageDraw  # noqa: E402 - the jobs venv's, imported after the skips
+from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat  # noqa: E402 - the jobs venv's, imported after the skips
 
 from workrunner_adapters import drafting_levers, exhibit_check as xc, exhibit_names, row_tools  # noqa: E402 - imported after the skips
 from workrunner_adapters.tests import test_exhibit_tool as kit  # noqa: E402 - imported after the skips
@@ -202,8 +202,8 @@ def test_every_page_of_a_tiff_pillow_cannot_read_still_comes(home, capsys) -> No
     assert grays == pytest.approx([234, 117, 39], abs=2)
 
 
-def test_one_damaged_page_of_a_tiff_is_named_and_the_next_still_comes(home, capsys) -> None:
-    path = _files(home) / "t-1 Scanned.tif"
+def _tiff_with_a_damaged_page(path: Path) -> None:
+    """Three pages, the second one's picture unreadable."""
     three = [_photo((800, 1000), k) for k in (0, 50, 90)]
     three[0].save(path, save_all=True, append_images=three[1:], compression="jpeg")
     with Image.open(path) as im:
@@ -212,11 +212,35 @@ def test_one_damaged_page_of_a_tiff_is_named_and_the_next_still_comes(home, caps
     raw = bytearray(path.read_bytes())
     raw[at : at + 400] = bytes(400)
     path.write_bytes(raw)
+
+
+def test_one_damaged_page_of_a_tiff_is_named_and_the_next_still_comes(home, capsys) -> None:
+    _tiff_with_a_damaged_page(_files(home) / "t-1 Scanned.tif")
     assert _run(home, "other", "D", "t-1") == "3 pages"
     said = capsys.readouterr().out
     assert "LEFT OUT t-1 pages 2 damaged" in said
     assert "PAGES t-1: 3 in the file, 2 in the exhibit, 1 left out" in said
     assert _page(_built(home, "D"), 3)[1].pixel(300, 400)[2] == pytest.approx(110, abs=3)  # the third, not the second
+
+
+def _damaged(message: str, home: Path, pdf: Path) -> list[tuple[str, int]]:
+    found = kit._check(home, pdf, "Exhibit D.pdf", message)["findings"]
+    return [(f["reference"], f["page"]) for f in found if f["code"] == "damaged_page_left_out"]
+
+
+def test_a_page_left_out_as_damaged_is_a_finding_until_the_reply_names_its_file(home, tmp_path) -> None:
+    """FALSIFIER (7f15dc5ee): it was only printed at the build, and the exhibit was filed a page short unsaid."""
+    path = _files(home) / "t-1 Scanned.tif"
+    _tiff_with_a_damaged_page(path)
+    assert _run(home, "other", "D", "t-1") == "3 pages"
+    filed = tmp_path / "Exhibit D.pdf"  # the lead may file a copy from another folder
+    shutil.copy(_built(home, "D"), filed)
+    assert _damaged("", home, filed) == _damaged("Exhibit D is attached.", home, filed) == [("Scanned.tif", 2)]
+    assert _damaged("Exhibit D is attached. Page 2 of Scanned.tif is damaged and not in it.", home, filed) == []
+    _photo().save(_files(home) / "p-1 Scene.jpg")
+    assert _run(home, "other", "D", "p-1") == "2 pages"
+    assert _damaged("Exhibit D is attached.", home, _built(home, "D")) == []  # nothing is missing from this one
+    assert _damaged("Exhibit D is attached.", home, filed) == [("Scanned.tif", 2)]  # the earlier build, filed
 
 
 def test_an_exhibit_whose_pages_do_not_add_up_is_not_built(home, monkeypatch) -> None:
@@ -704,3 +728,75 @@ def test_each_place_is_its_own_piece_of_text_once_with_its_count() -> None:
 def test_another_persons_page_still_refuses_beside_a_copy(home) -> None:
     _write_pdf(_files(home) / "o-1 Mixed.pdf", [MINE[0], THEIRS[0], THEIRS[0]])
     assert _run(home, "other", "D", "f-r1", "o-1") == "other_persons_page 2"
+
+
+#: How an upright picture is stored so that each turn mark (EXIF and TIFF tag 274) shows it upright again.
+_STORED = {
+    1: None,
+    2: Image.Transpose.FLIP_LEFT_RIGHT,
+    3: Image.Transpose.ROTATE_180,
+    4: Image.Transpose.FLIP_TOP_BOTTOM,
+    5: Image.Transpose.TRANSPOSE,
+    6: Image.Transpose.ROTATE_90,
+    7: Image.Transpose.TRANSVERSE,
+    8: Image.Transpose.ROTATE_270,
+}
+
+
+def _marked(path: Path, upright: Image.Image, kind: str, mark: int, **how: Any) -> None:
+    """``upright`` saved turned, with the mark that turns it back."""
+    how |= {"quality": 95} if kind == "JPEG" else {}
+    if kind == "TIFF":
+        how["tiffinfo"] = {0x0112: mark}
+    else:
+        exif = Image.Exif()
+        exif[0x0112] = mark
+        how["exif"] = exif
+    turned = upright if _STORED[mark] is None else upright.transpose(_STORED[mark])
+    turned.save(path, kind, **how)
+
+
+def _drawn(pdf: Path) -> list[Image.Image]:
+    with pymupdf.open(str(pdf)) as doc:
+        shots = [page.get_pixmap(dpi=50) for page in doc][1:]  # the cover aside
+    return [Image.frombytes("RGB", (s.width, s.height), bytes(s.samples)) for s in shots]
+
+
+def _same_picture(one: list[Image.Image], two: list[Image.Image]) -> bool:
+    return [p.size for p in one] == [p.size for p in two] and all(
+        max(ImageStat.Stat(ImageChops.difference(a, b)).mean) < 3 for a, b in zip(one, two, strict=True)
+    )
+
+
+@pytest.mark.parametrize("size", [(800, 600), (300, 2400), (2400, 300)], ids=["ordinary", "tall", "wide"])
+@pytest.mark.parametrize("kind", ["JPEG", "PNG", "TIFF"])
+def test_a_picture_is_upright_and_unstretched_whatever_its_turn_mark(home, kind, size) -> None:
+    """FALSIFIER (7f15dc5ee): Pillow gives a TIFF's size already turned and it was turned again, so a TIFF marked 5 to
+    8 came out stretched, or cut into a smear with black blocks."""
+    w, h = size
+    upright = Image.new("RGB", size, "white")
+    draw = ImageDraw.Draw(upright)
+    draw.rectangle((0, 0, w // 3, h // 4), fill=(220, 0, 0))
+    draw.rectangle((2 * w // 3, 0, w, h // 4), fill=(0, 160, 0))
+    draw.ellipse((w // 4, h // 2, w // 2, 3 * h // 4), fill=(0, 0, 220))
+    files = _files(home)
+    upright.save(files / "u-1 Upright.png")
+    count = _run(home, "other", "U", "u-1")
+    want = _drawn(kit._built(home, "U"))
+    for mark in _STORED:
+        _marked(files / f"m-{mark} Marked.{kind.lower()}", upright, kind, mark)
+        assert _run(home, "other", "M", f"m-{mark}") == count, mark
+        assert _same_picture(_drawn(kit._built(home, "M")), want), mark
+
+
+@pytest.mark.parametrize("mark", [1, 6])
+def test_a_fax_tiff_with_uneven_dots_keeps_its_shape_when_turned(home, mark) -> None:
+    """A fax has twice the dots across than down; on its side the two swap with the picture."""
+    files = _files(home)
+    page = Image.new("RGB", (1700, 1100), "white")  # a letter page, 200 dots across and 100 down
+    ImageDraw.Draw(page).rectangle((200, 100, 600, 300), fill="black")  # two inches square
+    _marked(files / f"x-{mark} Fax.tif", page, "TIFF", mark, dpi=(200, 100) if mark == 1 else (100, 200))
+    assert _run(home, "other", "F", f"x-{mark}") == "2 pages"
+    (shot,) = _drawn(kit._built(home, "F"))
+    left, top, right, bottom = ImageOps.invert(shot.convert("L")).point(lambda v: 255 if v > 128 else 0).getbbox()
+    assert abs((right - left) - (bottom - top)) <= 2

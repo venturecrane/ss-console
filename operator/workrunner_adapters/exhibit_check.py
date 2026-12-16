@@ -30,6 +30,8 @@ or prepare saved for that file, when there is one); a Word file is one page (pac
 * ``page_not_read``: a PDF page with no text layer and no saved reading (a scan, a photograph, a signature). The lead
   reads it and saves the reading for that PDF's own bytes and page (``row_tools save <row> <pdf> <page> <reading>``, a
   one-line reading for a photograph), and the one rule above runs on that text.
+* ``damaged_page_left_out``: a page of a file given to ``row_tools exhibit`` that could not be drawn, so the exhibit
+  filed is without it. The lead gets a good copy and builds again, or names the file in full in the reply.
 
 Codes, file ids and page numbers only, never a name or a date.
 """
@@ -55,6 +57,9 @@ from workrunner_adapters.row_tools import CASE_FILES
 EXHIBITS, CLIENTS, LISTING = "exhibits", "clients.json", "listing.json"
 #: The seat's own response_scope patterns (its drafting settings), beside the listing: the bill rule it uses.
 SCOPE = "scope.json"
+#: The pages an exhibit was built without because they could not be drawn, by the built PDF's sha256: {sha: [[file
+#: name, page]]}. Kept through a rebuild: a copy of an earlier build may be the one filed.
+DAMAGED = "damaged.json"
 #: The kinds ``row_tools exhibit`` builds: medical records, medical bills, and any other exhibit.
 BILLS, RECORDS, OTHER_KIND = "bills", "records", "other"
 #: Where a field label stands: a line's start, or after a delimiter (a bar, a semicolon, a tab, two spaces), so a
@@ -133,6 +138,16 @@ def load(path: Path) -> Any:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def damaged(home: Path, name: str, data: bytes, message: str) -> list[dict[str, Any]]:
+    """Each damaged page the filed PDF was built without whose file the reply does not name."""
+    pages = (load(home / EXHIBITS / DAMAGED) or {}).get(hashlib.sha256(data).hexdigest(), [])
+    said = " ".join(message.split()).lower()
+    return [{"code": "damaged_page_left_out", "file": name, "reference": source, "page": n,
+             "say": f"Page {n} of {source} could not be read, so it is not in {name}. Get a good copy and build again,"
+                    f" or say so in the reply, naming {source}."}
+            for source, n in pages if " ".join(source.split()).lower() not in said]  # fmt: skip
 
 
 def clients(home: Path) -> list[dict[str, Any]]:
@@ -289,6 +304,7 @@ def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any,
         if f.name.lower().endswith(".pdf"):  # a scan or photograph no one read: whose it is cannot be known
             findings += [{"code": "page_not_read", "file": f.name, "page": n} for n, t in enumerate(pages, 1)
                          if not t.strip()]  # fmt: skip
+            findings += damaged(home, f.name, f.data, message)
         people = clients(home) + ([por] if por else [])
         if any(printed(t, None)["patients"] for t in pages) and not people:
             findings.append({"code": "client_identity_unread", "file": f.name})

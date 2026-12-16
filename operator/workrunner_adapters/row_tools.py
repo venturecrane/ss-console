@@ -24,7 +24,7 @@ sends or ends a row (the finish does, bin/ops-monitor).
   named: open it yourself and ``save`` your reading.
 * ``save <row> <file id> <page> <reading file>``: the lead's own reading of a page it opened, counted as read; with
   the path of a PDF it will file in place of the file id, for that PDF's bytes and page (result_check reads it): a
-  PDF made again, or another put in its place, is read again.
+  PDF made again, or another put in its place, is read again. A reading saved under a case file's id is never lost.
 * ``prepare <row>``: the half-price reading of the whole matter (prepare_matter), started detached; the lead never
   waits on it. Prints ``started``, ``running``, ``ready`` (``prepared/index.json``) or the last code; slow, refused
   or failed means carry on without it. ``prepare-run`` is that detached run: the matter pulled, then prepared.

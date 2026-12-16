@@ -74,7 +74,8 @@ def _measured(im: Any) -> Frame:
     ratio = float(across) / float(down) if across and down else 1.0
     w, h = im.size
     if int(im.getexif().get(0x0112) or 1) >= 5:  # shown on its side
-        w, h, ratio = h, w, 1 / ratio
+        w, h = (w, h) if im.format == "TIFF" else (h, w)  # Pillow gives a TIFF's size already turned, its dots not
+        ratio = 1 / ratio
     return Frame(w, h, h * (ratio if 0.25 <= ratio <= 4 else 1.0))
 
 

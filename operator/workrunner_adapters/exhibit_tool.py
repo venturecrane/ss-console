@@ -306,6 +306,7 @@ def _decided(home: Path, out: Path, kind: str, files: dict[str, Path], copies: d
     end = _built(home, out, kind, built, rows, words, set(copies))
     if end[:1].isdigit():
         _elsewhere(out, built[0], pages)
+        _damaged(home, Path(built[0]["path"]), kept, rows)
     return end
 
 
@@ -336,6 +337,15 @@ def _add_up(files: dict[str, Path], pages: exhibit_copies.Pages, rows: list[dict
             return f"pages_do_not_add_up {fid}: {count} in the file, {len(inside)} in the exhibit, {len(left)} left out"
         print(f"PAGES {fid}: {count} in the file, {len(inside)} in the exhibit, {len(left)} left out")
     return None
+
+
+def _damaged(home: Path, pdf: Path, files: dict[str, Path], rows: list[dict[str, Any]]) -> None:
+    """The pages the exhibit is without because they could not be drawn, kept for the check (exhibit_check)."""
+    lost = [[files[r["id"]].name.partition(" ")[2], r["page"]] for r in rows if r.get("missing_part") == "lost"]
+    if lost:
+        known = xc.load(home / xc.EXHIBITS / xc.DAMAGED) or {}
+        known[hashlib.sha256(pdf.read_bytes()).hexdigest()] = lost
+        write_whole(home / xc.EXHIBITS / xc.DAMAGED, json.dumps(known))
 
 
 def _elsewhere(out: Path, built: dict[str, Any], pages: exhibit_copies.Pages) -> None:
