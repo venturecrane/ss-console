@@ -172,26 +172,29 @@ def _mupdf_texts(data: bytes) -> list[str] | None:
 
         pymupdf.TOOLS.mupdf_display_errors(False)  # a damaged file is a fallback here, never stderr noise
         with pymupdf.open(stream=data, filetype="pdf") as doc:
-            return [_lines(page.get_text("dict")) for page in doc]
+            return [_lines(page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)) for page in doc]  # no image re-encoded
     except Exception:  # noqa: BLE001 - ImportError, or a file MuPDF does not open: pypdf is asked next
         return None
 
 
 def _lines(layout: dict[str, Any]) -> str:
-    """A page's text with each printed line on one line, as pypdf gives it: text set on the same baseline as the text
-    before it (a form's label and its value, set as two pieces) joins it with a space, so "Patient Name:" and the
-    name beside it, or "DOB:" and the date beside it, are read as one label line, whichever reader read the page."""
+    """A page's text with each printed line on one line, as pypdf gives it: text set in the same direction and on the
+    same baseline as the text before it, measured across that direction (a page turned 90 or 270 degrees too), joins
+    it with a space. A form's label and its value set as two pieces ("Patient Name:" and the name beside it, "DOB:"
+    and the date beside it) are read as one label line, whichever reader read the page."""
     out: list[str] = []
-    last: float | None = None
+    last: tuple[float, float, float] | None = None
     for block in layout.get("blocks") or []:
         for line in block.get("lines") or []:
             spans = line.get("spans") or []
             text = "".join(str(s.get("text") or "") for s in spans).strip()
             if not text:
                 continue
-            base = float(spans[0]["origin"][1])
+            dx, dy = (round(float(v), 2) for v in line.get("dir") or (1, 0))
+            ox, oy = (float(v) for v in spans[0]["origin"])
+            base = (dx, dy, oy * dx - ox * dy)  # the writing direction, and the distance across it (rotated text too)
             size = max(float(s.get("size") or 0) for s in spans)
-            if out and last is not None and abs(base - last) <= size * _SAME_LINE:
+            if out and last is not None and last[:2] == base[:2] and abs(base[2] - last[2]) <= size * _SAME_LINE:
                 out[-1] += " " + text
             else:
                 out.append(text)
