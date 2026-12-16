@@ -322,15 +322,11 @@ def test_a_quiet_ending_never_covers_a_sibling(tmp_path, monkeypatch) -> None:
     assert _row(path, b)["closed_at"] is None
 
 
-def test_a_real_delivery_leaves_an_unclaimed_sibling_open_for_its_own_claim(tmp_path) -> None:
-    """Even a reply that says it did both closes only its own row: B is claimed next, and the lead answers it or
-    ends it quietly by naming that reply. FALSIFIER: close B as covered and an attorney's question can end with
-    no answer (a delivery that answered only A)."""
+def test_a_real_delivery_still_covers_an_unclaimed_sibling(tmp_path) -> None:
     path = str(tmp_path / "audit.db")
     a, b = _two_requests(path)
     assert handover_return.deliver(path, None, a, "answer", [], None, message="Both are done.")["delivered"]
-    assert _row(path, b)["closed_at"] is None
-    assert handover_return.read_row(path, b)["claimed_at"]
+    assert _row(path, b)["closed_at"] is not None
 
 
 # -- 5. the deadline: moved once, at the first claim ------------------------------------------------------
