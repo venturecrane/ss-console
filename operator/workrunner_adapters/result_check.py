@@ -61,7 +61,6 @@ from pathlib import Path
 from typing import Any
 
 from records_contract import filing_check
-from records_contract.order import on_page
 
 from packs.general.handover import conform, flow
 from packs.law_ca import wordxml
@@ -72,6 +71,7 @@ from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import cited, code_checks
 from workrunner_adapters import result_sweep as rs
+from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
 from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
@@ -88,7 +88,6 @@ PACK_KIND = {"discovery_response": "discovery_responses", "memo": "legal_memo"}
 #: Only where the firm's library example gives none: the chronology's header and each lane's document title.
 CHRON_COLUMNS = ["Date", "Provider", "Summary", "Source"]
 LANE_TITLES = {DEMAND_LANE: "Demand Letter", CHRONOLOGY_LANE: "Medical Chronology"}
-_HEAD = re.compile(r"^=== (?P<name>.*) \| page (?P<page>\d+) ===[ \t]*$", re.M)
 _KEYS = ("code", "class", "file", "part", "paragraph", "claim", "bill", "row", "answer", "page")
 _RECORD = {
     "claim_number": re.compile(r"(?i)claim\s*(?:no\.?|number|#)\s*:?\s*([A-Z0-9-]*\d[A-Z0-9-]*)"),
@@ -195,88 +194,6 @@ def prepared(home: Path) -> Prepared | None:
 
 
 # -- what is cited: claims, bills, rows ------------------------------------------------------------------
-
-
-class Saved:
-    """Every page text code can check a quote on: prepare's (prepared/, when it ran) and the pages ``row_tools
-    read`` saved (``pages/<file id>/<n>.txt``, its header naming the file), by file name or file id."""
-
-    def __init__(self, home: Path, prep: Prepared | None) -> None:
-        self.prep = prep
-        self.read: dict[str, dict[int, str]] = {}
-        for p in sorted((home / "pages").glob("*/*.txt")) if (home / "pages").is_dir() else []:
-            if not p.stem.isdigit():
-                continue
-            text = p.read_text(encoding="utf-8", errors="replace")
-            head = _HEAD.match(text)
-            body = text[head.end() :] if head else text
-            for key in {p.parent.name, *([head.group("name").strip()] if head else [])}:
-                self.read.setdefault(key, {})[int(p.stem)] = body
-
-    def walled(self, name: str) -> bool:
-        return self.prep is not None and self.prep.walled(name)
-
-    def out_of_range(self, name: str, page: Any) -> bool:
-        """A page prepare knows the file has no such page of (never a file only the lead read)."""
-        return self.prep is not None and name in self.prep.files and not self.prep.has_page(name, page)
-
-    def pages(self, name: str) -> list[str]:
-        """The file's page texts, index n-1 for page n; "" for a page no route saved."""
-        known = self.prep.pages(name) if self.prep is not None and name in self.prep.files else []
-        read = self.read.get(name, {})
-        return [(known[n - 1] if n <= len(known) else "") or read.get(n, "")
-                for n in range(1, max([len(known), *read]) + 1)]  # fmt: skip
-
-    def saved(self, name: str, page: Any) -> bool:
-        pages = self.pages(name)
-        return type(page) is int and 1 <= page <= len(pages) and bool(pages[page - 1].strip())
-
-
-#: Codes a cited item may carry that are notes for the lead, never refusals: a quote on a page no route saved.
-UNCHECKED = "quote_unchecked"
-
-
-def _cite_codes(item: Any, saved: Saved, value: str) -> list[str]:
-    """A cited item's codes: not walled, on a page its file has, its quote on that page where a page text was saved
-    (else ``quote_unchecked``, a note), ``value`` in the quote (an amount compared in cents, $ optional)."""
-    if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("file", "quote", value)):
-        return ["malformed"]
-    if saved.out_of_range(item["file"], item.get("page")):
-        return ["cite_not_in_index"]
-    if saved.walled(item["file"]):
-        return ["cite_walled"]
-    if not saved.saved(item["file"], item.get("page")):
-        out = [UNCHECKED]
-    else:
-        out = [] if on_page(saved.pages(item["file"]), item["page"], item["quote"]) else ["quote_not_on_page"]
-    if value == "amount":
-        held = rs.cents(item[value] if "$" in item[value] else "$" + item[value])
-        holds = len(held) == 1 and held <= rs.cents(item["quote"])
-    else:
-        holds = cited.holds(str(item[value]), item["quote"])
-    return out if holds else [*out, "value_not_in_quote"]
-
-
-def cite_findings(
-    items: Any, saved: Saved, kind: str, value: str
-) -> tuple[list[dict[str, Any]], list[Any], list[dict[str, Any]]]:
-    """(the findings on a list of cited items, the items that passed, the notes); ``kind`` names the index key."""
-    if not isinstance(items, list):
-        return [{"code": f"{kind}s_malformed"}], [], []
-    out, good, notes, seen = [], [], [], set()
-    for i, c in enumerate(items):
-        codes = [f"{kind}_malformed" if x == "malformed" else x for x in _cite_codes(c, saved, value)]
-        where = {k: c[k] for k in ("file", "page") if isinstance(c, dict) and c.get(k) is not None}
-        notes += [{"code": UNCHECKED, kind: i, **where}] if UNCHECKED in codes else []
-        codes = [x for x in codes if x != UNCHECKED]
-        if not codes and kind == "bill":
-            key = (c["file"], c["page"], tuple(sorted(rs.cents("$" + c["amount"].lstrip("$")))))
-            codes = ["bill_duplicate"] if key in seen else []
-            seen.add(key)
-        out += [{"code": code, kind: i, **where} for code in codes]
-        if not codes:
-            good.append(c)
-    return out, good, notes
 
 
 # -- the files, named and resolved by code ---------------------------------------------------------------

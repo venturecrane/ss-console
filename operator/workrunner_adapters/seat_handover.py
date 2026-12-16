@@ -84,6 +84,13 @@ class HandoverOps:
             return {"ok": False, "error": "bad_id"}
         return self._placed_call("deliver", owed, record)
 
+    def op_handover_matter(self, owed_id: str, number: str, id: str) -> dict[str, Any]:
+        """The matter a lead found for a row with none (lead_seat ``set_matter``): the seat matches the number to
+        the id itself and refuses any other (``jobs.handover_seat matter``); the seat's own keys."""
+        if not _ID.match(owed_id):
+            return {"ok": False, "error": "bad_id"}
+        return self._placed_call("matter", f"matter-{owed_id}", {"owed_id": owed_id, "number": number, "id": id})
+
     def op_handover_stop_open(self, record: dict[str, Any]) -> dict[str, Any]:
         job = str(record.get("job_id") or "")
         if not _ID.match(job):
