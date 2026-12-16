@@ -102,3 +102,17 @@ def test_the_hold_cli_says_not_held_with_its_own_code_and_held_with_zero(tmp_pat
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("OPS_WORKSPACE_SLUG", SLUG)
         assert still_ours.main(["held", ROW, "--home", str(tmp_path)]) == 0
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        ("already_delivered", "already_delivered"),
+        ("not_the_workspaces", "handover_not_ours"),
+        ("no_such_row", "handover_row_no_such_row"),
+        ("", "handover_row_unread"),
+    ],
+)
+def test_a_refused_row_read_has_one_spelling_wherever_it_is_read_first(error: str, code: str) -> None:
+    """FALSIFIER: spell a closed row's refusal raw in one reader and ops-monitor misses it there."""
+    assert still_ours.refused(error) == code

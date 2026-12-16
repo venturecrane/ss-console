@@ -349,8 +349,8 @@ def again(row_home: Path, seat_app: str, repo: Path) -> str:
         got = asked(seat, "handover_row", {"owed_id": row_home.name}, "handover_row")
     except Unreachable:  # the row is prepared on the next call
         return "continue:prepare.unreachable.handover_row"
-    if not got.get("ok"):
-        return f"failed:handover_row_{got.get('error') or 'unread'}"
+    if not got.get("ok"):  # a closed row in the spelling every closed code reaches ops-monitor in
+        return f"failed:{still_ours.refused(str(got.get('error') or ''))}"
     try:
         cap = float((row_home / "cap_usd").read_text().strip())
     except (OSError, ValueError):

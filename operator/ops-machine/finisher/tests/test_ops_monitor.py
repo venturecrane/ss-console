@@ -362,6 +362,94 @@ def test_a_judged_result_is_finished_by_code(tmp_path: Path) -> None:
     assert len(_lines(tmp_path / "agents")) == 1 and _lines(tmp_path / "pages") == []
 
 
+def _take_over(env: dict) -> Path:
+    """A person takes the row over: their ops-handoff task, claimed in their pane (ops-start), names it."""
+    task = Path(env["HOME"]) / "inbox" / "task-20261215T010000-4242.md"
+    task.write_text(f"Invented hand work on request {ROW}.\n")
+    return task
+
+
+def _files(tmp_path: Path) -> list[str]:
+    return [c for c in _lines(tmp_path / "py") if "seat_job" in c or "handover_from_worker" in c]
+
+
+def test_a_judged_row_a_person_then_takes_over_files_nothing_sends_nothing_and_starts_no_worker(
+    tmp_path: Path,
+) -> None:
+    """FALSIFIER: drop the hold check from tend() and the finish files and replies on a row a person is doing by
+    hand, the job runner and the person both finishing it."""
+    env = _monitor(tmp_path, agent=f"touch {tmp_path}/home/state/monitor/judged-{ROW}")
+    _ended(env)
+    _run(env)  # staged and judged
+    assert [c for c in _lines(tmp_path / "py") if "seat_job" in c] == []
+    agents = len(_lines(tmp_path / "agents"))
+    hand = _take_over(env)
+    for _ in range(2):
+        _run(env)
+    assert [c for c in _lines(tmp_path / "py") if "seat_job" in c] == [] and _lines(tmp_path / "workers") == []
+    assert len(_lines(tmp_path / "agents")) == agents and _lines(tmp_path / "pages") == []
+    assert f"task-monitor-20261215T000000-{ROW}.md" in _closed(env)
+    hand.unlink()  # the hold lifts: it carries on to the finish
+    _run(env)
+    assert len([c for c in _lines(tmp_path / "py") if "seat_job" in c]) == 1
+    assert f"closed-monitor-20261215T000000-{ROW}.md" in _closed(env)
+
+
+def test_a_failed_check_on_a_row_a_person_holds_is_not_sent_back(tmp_path: Path) -> None:
+    """FALSIFIER: send it back and a paid worker runs on a row a person is doing by hand."""
+    env = _monitor(tmp_path) | {"FAKE_STAGE": "check_failed"}
+    task = _ended(env, {"ok": False, "findings": [{"code": "quote_not_on_page", "claim": 0}]})
+    hand = _take_over(env)
+    _run(env)
+    assert _files(tmp_path) == [] and _lines(tmp_path / "workers") == [] and _lines(tmp_path / "agents") == []
+    assert "Sent back:" not in task.read_text() and _lines(tmp_path / "pages") == []
+    hand.unlink()
+    _run(env)
+    assert _lines(tmp_path / "workers") == [str(task)] and "Sent back:" in task.read_text()
+
+
+def test_a_claimed_row_whose_hold_cannot_be_checked_is_held(tmp_path: Path) -> None:
+    """The hold check's module cannot be imported: nothing is staged, filed, sent back or paged.
+    FALSIFIER: read the failed check as not held and code runs on a row a person may be doing by hand."""
+    env = _monitor(tmp_path, agent=f"touch {tmp_path}/home/state/monitor/judged-{ROW}") | {"FAKE_HOLD_BROKEN": "1"}
+    _ended(env)
+    for _ in range(2):
+        _run(env)
+    assert _files(tmp_path) == [] and _lines(tmp_path / "workers") == [] and _lines(tmp_path / "agents") == []
+    assert _lines(tmp_path / "pages") == []
+
+
+def test_a_row_the_seat_says_is_closed_at_re_prepare_is_closed_in_again_s_own_spelling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """prepare_matter.again()'s first read of a delivered or taken-back row, as bin/ops-monitor reads its line.
+    FALSIFIER: print the seat's raw refusal (failed:handover_row_already_delivered) and the row is a person's
+    setup_fault."""
+    from workrunner_adapters import prepare_matter, seat_calls
+
+    for error in ("already_delivered", "not_the_workspaces"):
+
+        class Refusing:
+            def __init__(self, *_a: object, **_k: object) -> None:
+                pass
+
+            def __call__(self, op: str, _args: dict, why: str = error) -> dict:
+                return {"ok": False, "error": why}
+
+        monkeypatch.setattr(seat_calls, "RealSeat", Refusing)
+        base = tmp_path / error
+        (base / "row" / ROW).mkdir(parents=True)
+        line = prepare_matter.again(base / "row" / ROW, "hermes-x", base)
+        env = dict(_monitor(base), FAKE_STAGE="check_failed", FAKE_PREPARE=line)
+        _ended(env, {"ok": False, "findings": [{"code": "not_prepared", "fixable": False}]})
+        _run(env)
+        _prepared(env)
+        _run(env)
+        names = _closed(env)
+        assert f"closed-monitor-20261215T000000-{ROW}.md" in names, line
+        assert not any(n.startswith("pending-") for n in names) and _lines(base / "pages") == []
+
+
 def test_the_finish_endings_code_gives_a_person(tmp_path: Path) -> None:
     """may_have_filed at once; a reply that will not go, after three tries (finish_repeat). FALSIFIER: no bound
     and a finish that never succeeds runs every five minutes for ever."""

@@ -80,6 +80,12 @@ def held_by_person(ops_home: Path, row_id: str, workspace: str | None = None) ->
     return (ops_home / "work" / (slug() if workspace is None else workspace) / "seat" / row_id).is_dir()
 
 
+def refused(error: str) -> str:
+    """The one spelling a refused ``handover_row`` read ends with, wherever it is read first: a closed row's
+    CLOSED code (``already_delivered``, ``handover_not_ours``), else ``handover_row_<why>``."""
+    return CLOSED.get(error, f"handover_row_{error or 'unread'}")
+
+
 def read(seat: Callable[[str, dict[str, Any]], dict[str, Any]], owed_id: str) -> dict[str, Any] | str:
     """The row from the seat's own read (``handover_row``), or ``handover_row_<why>`` when it is not given."""
     got = seat("handover_row", {"owed_id": owed_id})

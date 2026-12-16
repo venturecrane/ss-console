@@ -342,7 +342,7 @@ def run_job(
         return "already_delivered"
     # STAGED (handover_staged.py, workspaces.json handover.file): every step runs, every filing is held and the
     # delivery that sends the reply is never called; the hand process checks the result and files it.
-    from workrunner_adapters import handover_route, handover_staged
+    from workrunner_adapters import handover_route, handover_staged, still_ours
 
     # A row's route is read before its file-mode pin is first written (handover_route: a row pinned before every
     # reason took four steps keeps the walled route it started on).
@@ -356,10 +356,7 @@ def run_job(
         seat = handover_staged.hold(seat, home)
     got = seat("handover_row", {"owed_id": owed_id})
     if not got.get("ok"):
-        error = str(got.get("error") or "unread")
-        return {"already_delivered": "already_delivered", "not_the_workspaces": "handover_not_ours"}.get(
-            error, f"handover_row_{error}"
-        )
+        return still_ours.refused(str(got.get("error") or ""))
     row = got["row"]
     # The matter's number, for the hand-work task bin/ops-workrunner-run leaves when this ends could-not.
     write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))

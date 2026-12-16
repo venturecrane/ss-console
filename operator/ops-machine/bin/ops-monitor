@@ -243,7 +243,7 @@ preparing() {  # preparing <row> <task>: 0 while a re-prepare holds the row (han
   res=$(tail -n 1 "$ST/prepare-$1.out" 2>/dev/null)
   case "$res" in
     # Delivered another way, or back with SMD, while it was prepared (workrunner_adapters/still_ours.py): closed.
-    *failed:already_delivered*|*failed:handover_not_ours*|*failed:handover_row_not_the_workspaces*)
+    *failed:already_delivered*|*failed:handover_not_ours*)  # still_ours.refused: the one spelling
       close "$1" "$2" "closed:${res##*failed:}" ;;
     *failed*) person "$1" "$2" setup_fault ;;
     # Nothing paid while a person holds the row or the seat could not be read: never one of the two re-prepares,
@@ -271,6 +271,11 @@ tend() {  # tend <task>: what code does for one claimed task whose worker has en
   id=$(basename "$task" .md | grep -oE "$ID\$") || return
   [ ! -e "$HOME/outbox/$(basename "$task")" ] || return
   [[ "$DONE" == *" $id "* ]] && return  # code already handled it this tick
+  # A person took the row over (still_ours.held_by_person: their ops-handoff task names it, or they made its seat
+  # folder; a check that cannot run is a hold): code sends nothing back, starts no worker, files and replies
+  # nothing, pages no one, and leaves it from the agent's work this tick. It carries on once the hold lifts. Their
+  # own finish runs from their task (seat_job --finish-from), never through here.
+  if held_by_person "$id"; then DONE="$DONE$id "; return; fi
   live "$id" && return
   if [ -e "$ST/preparing-$id" ]; then preparing "$id" "$task" && return; fi
   first "$id" "$task" && return
