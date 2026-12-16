@@ -33,6 +33,8 @@ class RowSeat(FakeSeat):
             return {"ok": True, "sha256": self.base, "folder_id": "fo-1"}
         if op == "handover_answered":  # no reply went out in the thread after the claim
             return {"ok": True, "answered": False}
+        if op == "answer_thread":  # no new email from the firm since the reply was staged
+            return {"ok": True, "requester": "a@firm.example", "messages": []}
         if op == "handover_stage":
             self.ops.append(op)
             self.staged += 1
