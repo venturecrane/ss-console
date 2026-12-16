@@ -465,11 +465,21 @@ def read_request(
 def read_thread_message_ids(thread_ref: str, *, path: str | None = None) -> list[str]:
     """The internetMessageIds of every indexed request in one email thread,
     READ-ONLY. Ids only; the same "could not look" contract."""
+    return [
+        r["internet_message_id"]
+        for r in read_thread(thread_ref, path=path)
+        if r["internet_message_id"]
+    ]
+
+
+def read_thread(thread_ref: str, *, path: str | None = None) -> list[dict]:
+    """Every indexed request in one email thread, oldest first, READ-ONLY. Every
+    row is a firm person's own message (only internal senders are indexed). The
+    same "could not look" contract."""
     target = path or db_path()
     if not thread_ref or not os.path.exists(target):
         return []
-    rows = _read_rows(target, ("internet_message_id",), "thread_ref = ?", (thread_ref,))
-    return [r["internet_message_id"] for r in rows if r["internet_message_id"]]
+    return _read_rows(target, _READ_COLUMNS, "thread_ref = ?", (thread_ref,))
 
 
 def read_requests(since: float, *, path: str | None = None) -> list[dict]:
@@ -600,7 +610,9 @@ __all__ = [
     "message_text",
     "read_reply_openings",
     "read_reply_texts",
+    "read_request",
     "read_requests",
+    "read_thread",
     "record_inbound",
     "record_reply_opening",
     "reply_opening",
