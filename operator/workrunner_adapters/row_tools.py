@@ -178,23 +178,11 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     files = out / "files"
     files.mkdir(parents=True, exist_ok=True)
     msgs = [m for m in got.get("messages") or [] if isinstance(m, dict)] if got.get("ok") else []
-    unfetched = []
-    for m in msgs:
-        for a in m.get("attachments") or []:
-            aid = str(a.get("attachment_id") or "")
-            name = Path(str(a.get("name") or aid)).name
-            dest = files / f"{str(m.get('graph_message_id'))[-12:]}-{name}"
-            if aid and not dest.exists():
-                ask = {"graph_message_id": m["graph_message_id"], "attachment_id": aid, "dest": str(dest)}
-                if not (fetched := seat("answer_file", ask)).get("ok"):
-                    unfetched.append(f"{name} {a.get('size') or '-'} bytes {fetched.get('error') or 'refused'}")
     write_whole(out / "after-claim.json", json.dumps({"requester": got.get("requester"), "messages": msgs}, indent=1))
     if parseaddr(str(got.get("requester") or ""))[1]:
         write_whole(home / REQUESTER, parseaddr(str(got["requester"]))[1].lower() + "\n")
     print(home / "inputs" / "request")
     print(out / "after-claim.json")
-    for line in unfetched:  # the lead opens it another way, or says in its reply that it was left out
-        print(f"FILE NOT FETCHED {line}")
     if row.get("inferred_matter_id") and not row.get("matter_id"):  # a guess: nothing reads or files on it
         print(
             f"HINT the Operator's last read was case {row.get('inferred_matter_number') or '-'}"
@@ -217,7 +205,34 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
             who = "unknown" if not isinstance(m.get("ours"), bool) else ("ours" if m["ours"] else "theirs")
             queued = " queued-as-its-own-request" if _queued(m, ours) else ""
             print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}")
+    # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
+    sys.stdout.flush()
+    for line in fetch_files(seat, files, msgs):  # the lead opens it another way, or says it was left out
+        print(line)
     return str(len(msgs))
+
+
+def fetch_files(seat: SeatCall, files: Path, messages: list[dict[str, Any]]) -> list[str]:
+    """Every file attachment the seat lists on these messages, once per message, fetched into ``files`` by the one
+    file read (``answer_file``, which writes a file whole or not at all, so one there is fetched). The lines the lead
+    is shown for what is not there: a file not fetched, by name, size and code."""
+    lines: list[str] = []
+    seen: set[str] = set()
+    for m in messages:
+        gid = str(m.get("graph_message_id") or "")
+        if not gid or gid in seen:
+            continue
+        seen.add(gid)
+        for a in m.get("attachments") or []:
+            aid = str(a.get("attachment_id") or "")
+            name = Path(str(a.get("name") or aid)).name
+            dest = files / f"{gid[-12:]}-{name}"
+            if aid and not dest.exists():
+                ask = {"graph_message_id": gid, "attachment_id": aid, "dest": str(dest)}
+                if not (fetched := seat("answer_file", ask)).get("ok"):
+                    code = fetched.get("error") or "refused"
+                    lines.append(f"FILE NOT FETCHED {name} {a.get('size') or '-'} bytes {code}")
+    return lines
 
 
 def _address(m: dict[str, Any]) -> str:

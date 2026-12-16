@@ -4,6 +4,8 @@ and a delivery always asks the broker to send its one reply in code. Every value
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 
 from jobs import handover_seat
 
@@ -171,6 +173,21 @@ def test_the_firms_answer_is_read_by_two_verbs() -> None:
     ]
 
 
+def test_a_file_larger_than_one_answer_is_asked_for_piece_by_piece_by_byte_offset() -> None:
+    """A whole number of bytes is the only offset passed: anything else is the usage refusal, never a broker ask."""
+    request, calls = _broker({})
+    handover_seat.run(["answer-file", "AAMkREPLY1=", "ATT-1", "8388608"], request)
+    assert calls == [
+        {"action": "firm_answer_file", "graph_message_id": "AAMkREPLY1=", "attachment_id": "ATT-1", "offset": 8388608}
+    ]
+    for bad in ("-1", "8e6", ""):
+        assert handover_seat.run(["answer-file", "AAMkREPLY1=", "ATT-1", bad], request) == {
+            "ok": False,
+            "error": "usage",
+        }
+    assert len(calls) == 1
+
+
 def test_request_reads_the_request_emails_own_words_through_the_thread_verb() -> None:
     sent: list[dict] = []
 
@@ -252,3 +269,25 @@ def test_the_matter_is_set_only_as_the_seats_connector_reads_the_number(tmp_path
     request, calls = _broker({})
     got = handover_seat.run(["matter", _matter_request(tmp_path, "31-0042", "mat-42")], request, matter_of=broken)
     assert got == {"ok": False, "error": "no_matter_read"} and calls == []
+
+
+def test_a_file_piece_waits_longer_on_the_broker_than_any_other_verb_and_inside_the_seat_call(monkeypatch) -> None:
+    """FALSIFIER: one 120 s client for every verb and a piece from a slow mailbox fails before the mailbox answers;
+    a wait past the workspace's own bound on one seat call and the console is cut first."""
+    seen: list[float] = []
+
+    class Client:
+        def __init__(self, _path: str, timeout: float) -> None:
+            seen.append(timeout)
+
+        def _request(self, payload: dict) -> dict:
+            return {"ok": True}
+
+    monkeypatch.setattr(handover_seat, "BrokerClient", Client)
+    monkeypatch.setenv(handover_seat.SOCKET_ENV, "/invented/broker.sock")
+    handover_seat.main(["answer-file", "AAMkREPLY1=", "ATT-1", "0"], euid=lambda: 0)
+    handover_seat.main(["answers", "<req-1@firm.example>", "2026-01-01T00:00:00Z"], euid=lambda: 0)
+    assert seen == [handover_seat.FILE_TIMEOUT_S, handover_seat.BROKER_TIMEOUT_S] == [600.0, 120.0]
+    calls = Path(__file__).resolve().parents[3] / "workrunner_adapters" / "seat_calls.py"
+    bound = int(re.search(r"^TIMEOUT_S = (\d+)$", calls.read_text(encoding="utf-8"), re.M).group(1))
+    assert handover_seat.FILE_TIMEOUT_S < bound
