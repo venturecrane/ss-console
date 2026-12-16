@@ -41,6 +41,16 @@ def reply_rows(conn: sqlite3.Connection, horizon: str) -> list[dict]:
     return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
+def queued_for_release(replies: list[dict], message_id: str) -> bool:
+    """Whether a reply to this request is held and queued for automatic release."""
+    return any(
+        row["message_id"] == message_id
+        and row["action_type"] == "REPLY_HELD"
+        and row["hfr"] in (1, True)
+        for row in replies
+    )
+
+
 def by_request(replies: list[dict]) -> tuple[dict[str, list[dict]], set[str]]:
     """The sent replies per request answered (``in_reply_to``), and the requests
     with a reply held or failed."""
@@ -110,4 +120,4 @@ def thread_matters(
     return found
 
 
-__all__ = ["broker_answered", "by_request", "reply_rows", "thread_matters"]
+__all__ = ["broker_answered", "by_request", "queued_for_release", "reply_rows", "thread_matters"]
