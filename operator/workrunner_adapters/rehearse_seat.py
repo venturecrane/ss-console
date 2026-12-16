@@ -265,14 +265,10 @@ class ReplaySeat:
         self.save(st)
         return st["released"]
 
-    def latest(self) -> str:
-        """The case's "now": its as-of time, or the last message that reached the thread, if later."""
-        return max([str(self.case["as_of"]), *(self.arrived(m) for m in self.visible())])
-
     def _out(self, m: dict[str, Any]) -> dict[str, Any]:
         mid = str(m.get("id"))
         return {"graph_message_id": mid, "internet_message_id": mid, "sender": str(m.get("sender") or ""),
-                "received_at": str(m.get("received_at") or ""), "subject": str(m.get("subject") or ""),
+                "received_at": self.arrived(m), "subject": str(m.get("subject") or ""),
                 "text": str(m.get("text") or ""), "ours": not self._firm(m)}  # fmt: skip
 
     def _files(self, m: dict[str, Any]) -> list[dict[str, str]]:

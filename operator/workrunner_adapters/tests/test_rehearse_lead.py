@@ -582,7 +582,10 @@ def test_a_case_with_a_later_email_resumes_the_lead_once_through_setup_step_and_
     assert "released 1 of 1" in _steps(c, capsys, "--release", "1")
     _end(c, f"OUTCOME: READY TO FILE {c.id}")
     out = _steps(c, capsys)
-    assert "a new email from the firm arrived" in out and f"STEP {c.id} resume" in out
+    assert "a new email arrived" in out and f"STEP {c.id} resume" in out
+    from workrunner_adapters import row_tools
+
+    assert row_tools.run("thread", c.seat(), c.row_home, c.id, []) == "1"  # the lead reads the thread again
     _answer(c, "Here is the answer, and the one more thing.")
     _end(c, f"Read it again.\nOUTCOME: READY TO FILE {c.id}")
     assert f"STEP {c.id} done:filed" in _steps(c, capsys)

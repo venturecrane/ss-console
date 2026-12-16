@@ -10,8 +10,6 @@
 # - a person holds any of its rows (still_ours held: only exit 3 is "not held"), or a worker the earlier monitor
 #   started is still running on one: left alone, nothing started, resumed, staged or filed.
 # - its lead is running: left alone.
-# - what its runs have spent has reached the runaway stop (the largest ~/workrunner/<row>/cap_usd of its rows): a
-#   person's (runaway_stop): one pending task per row, one page, the tasks closed.
 # - no lead yet: one is started, on the firm's key (the claude shim, no OPS_HAND_WORK), `claude -p
 #   --session-id <id> --max-budget-usd <what is left>`. A lead that ended is RESUMED (`--resume <id>`, same stop):
 #   - `OUTCOME: READY TO FILE [<row>]`: the thread is read for a new email FROM THE FIRM since the lead's run
@@ -21,12 +19,20 @@
 #   - `OUTCOME: ALREADY ANSWERED <row> <message id>`: the row closed with no reply, naming the sent message that
 #     answered it (lead_seat quiet); a refusal resumes it. A delivery closes only its own row: another row of the
 #     conversation still open resumes the lead, which ends it itself (one reply can answer several emails).
-#   - anything else, a session that died with no outcome included: resumed, to carry on.
+#   - anything else, a session that died with no outcome included: resumed, to carry on (three in a row page SMD
+#     once). A pending ending is acted on before anything else, and one waiting over an hour pages SMD once.
+#   - a filed row whose reply did not go (a `reply_*` code) is finished again next tick, paged once if it keeps
+#     coming back. A row the seat no longer gives after a pending file was filed and replied: delivered.
+# - before the lead is started or resumed: what its runs have spent has reached the runaway stop (the largest
+#   ~/workrunner/<row>/cap_usd of its rows): a person's (runaway_stop), one pending task per row, one page, the
+#   tasks closed.
 # - a row the seat no longer gives as the workspace's (handover_job refresh) is closed; one still open after the
 #   lead's ending resumes the lead with it. The seat out of reach, a hold met mid-finish, or a stage running is
 #   tried again next tick.
-# Spend: counted from the conversation's last delivery; each run's JSON total_cost_usd, or for a run that left none
-# what its transcript shows it spent (lead_spend), else all it was given. Each run is given all that is left.
+# Spend: counted from the conversation's last delivery, or from when its last open row closed, however it closed:
+# what the session's transcript shows since then (lead_spend, one read: a resumed run's JSON total_cost_usd is the
+# whole session's), else all its runs were given. Each run is given all that is left. The lead runs with no
+# FLY_API_TOKEN in its environment (row_tools reads the seat token itself).
 # The same ending coming back with nothing changed pages SMD once; the lead is resumed as always.
 # Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_MONITOR_WAIT.
 set -uo pipefail
@@ -111,23 +117,22 @@ gone() {  # gone <row>: the seat no longer gives the row as the workspace's (ans
   return 1
 }
 spent() {  # spent <lead dir> [<row home>...]: what the conversation's runs since its last delivery cost (runs/base names the last
-  # run before it). A run's own JSON total_cost_usd; a run that left none, what its transcript's usage shows it spent
-  # (lead_spend, kept in runs/<n>.cost), else all it was given.
-  local d=$1 s=0 g c n base
+  # run before it): the session's transcript since the first of them, one read (lead_spend; a resumed run's JSON
+  # total_cost_usd is the whole session's, so it is never added up), else all they were given; and the rows' reads.
+  local d=$1 s=0 g n base first
   base=$(tr -cd '0-9' < "$d/base" 2>/dev/null); base=${base:-0}
   for g in "$d"/runs/*.given; do
     [ -e "$g" ] || continue
     n=$(basename "$g" .given); [ "$n" -gt "$base" ] || continue
-    c=$({ grep '^{' "${g%.given}.json" 2>/dev/null || true; } | jq -s 'map(.total_cost_usd // empty) | last // empty' 2>/dev/null)
-    [ -n "$c" ] || c=$(cat "${g%.given}.cost" 2>/dev/null)
-    if [ -z "$c" ]; then
-      c=$(py_plain workrunner_adapters.lead_spend run "$(cat "$d/sid" 2>/dev/null)" --since "$(cat "${g%.given}.since" 2>/dev/null)")
-      case "$c" in [0-9]*) echo "$c" > "${g%.given}.cost" ;; *) c=$(tr -cd '0-9.' < "$g") ;; esac
-    fi
-    s=$(awk -v s="$s" -v c="${c:-0}" 'BEGIN { printf "%.4f", s + c }')
+    s=$(awk -v s="$s" -v c="$(tr -cd '0-9.' < "$g")" 'BEGIN { printf "%.4f", s + c }')
+    { [ -n "${first:-}" ] && [ "$first" -le "$n" ]; } || first=$n
   done
-  c=$(py_plain workrunner_adapters.lead_spend rows "${@:2}")  # the open rows' own paid reads (row_tools)
-  case "$c" in [0-9]*) s=$(awk -v s="$s" -v c="$c" 'BEGIN { printf "%.4f", s + c }') ;; esac
+  if [ -n "${first:-}" ]; then
+    g=$(py_plain workrunner_adapters.lead_spend run "$(cat "$d/sid" 2>/dev/null)" --since "$(cat "$d/runs/$first.since" 2>/dev/null)")
+    case "$g" in [0-9]*) s=$g ;; esac
+  fi
+  g=$(py_plain workrunner_adapters.lead_spend rows "${@:2}")  # the open rows' own paid reads (row_tools)
+  case "$g" in [0-9]*) s=$(awk -v s="$s" -v c="$g" 'BEGIN { printf "%.4f", s + c }') ;; esac
   echo "$s"
 }
 delivered() {  # delivered <lead dir>: the conversation's request was answered; its spend counts afresh from here
@@ -154,12 +159,12 @@ launch() {  # launch <lead dir> <message>: the lead started, or resumed, detache
     [ -n "$sid" ] || sid=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr '[:upper:]' '[:lower:]')
     echo "$sid" > "$d/sid"; resume=(--session-id "$sid")
   fi
-  rm -f "$d/pending"
+  rm -f "$d/pending" "$d/pending.paged"
   # From the repo, as the hand sessions that do this work run: Claude Code loads its CLAUDE.md and that project's
   # notes, and finds the session again on resume (a session is looked up by the directory it ran in).
   (
     trap '' HUP
-    cd "$REPO" && nohup env -u OPS_HAND_WORK OPS_WORKSPACE_SLUG="$SLUG" "${OPS_JOB:-/opt/ops/bin/ops-job}" \
+    cd "$REPO" && nohup env -u OPS_HAND_WORK -u FLY_API_TOKEN OPS_LEAD=1 OPS_WORKSPACE_SLUG="$SLUG" "${OPS_JOB:-/opt/ops/bin/ops-job}" \
       "${OPS_CLAUDE_SHIM:-/opt/ops/bin/claude}" -p "$msg" "${resume[@]}" --model "$MODEL" \
       --settings "${OPS_LEAD_SETTINGS:-$FIN/lead-settings.json}" --max-budget-usd "$left" --permission-mode auto --output-format json \
       > "$d/runs/$n.json" 2>> "$HOME/logs/monitor-lead.log" < /dev/null
@@ -178,15 +183,14 @@ first_brief() {  # the lead's first message: its brief and its rows' tasks
   echo "You are the lead for one email conversation on this workspace. Read $FIN/lead-brief.md and do what it says. Your request rows, each with its task:$list"
 }
 finish() {  # finish <lead dir> <row>: what the lead's READY TO FILE asks of code: stage, check, file, reply
-  local d=$1 r=$2 since code res
-  since=$(cat "$d/runs/$(cat "$d/handled").since" 2>/dev/null)
+  local d=$1 r=$2 code res
   res="$HOME/work/$SLUG/handover-$r/result.json"
   [ -f "$res" ] || { echo "resume:no result.json at $res"; return; }
-  code=$(py workrunner_adapters.row_tools new "$r" --since "$since")
+  code=$(py workrunner_adapters.row_tools new "$r")  # since the lead last read the thread (row_tools read_since)
   case "$code" in
     "NEW $r 0") ;;
-    "NEW $r "[0-9]*) echo "resume:a new email from the firm arrived in this conversation since your run began: read the thread again (row_tools thread $r) and do what the conversation asks now"; return ;;
-    *) echo wait; return ;;
+    "NEW $r "[0-9]*) echo "resume:a new email arrived in this conversation since you last read the thread: read it again (row_tools thread $r) and do what the conversation asks now"; return ;;
+    *) echo "code:${code##* }"; return ;;
   esac
   code=$(py workrunner_adapters.handover_from_worker "$r" "$res")
   code=${code#"STAGED $r "}
@@ -194,8 +198,12 @@ finish() {  # finish <lead dir> <row>: what the lead's READY TO FILE asks of cod
     staged_for_check | finish_begun) ;;
     *) echo "code:$code"; return ;;
   esac
-  [ "$(py workrunner_adapters.row_tools new "$r" --since "$since")" = "NEW $r 0" ] \
-    || { echo "resume:a new email from the firm arrived in this conversation while your result was checked: read the thread again (row_tools thread $r)"; return; }
+  code=$(py workrunner_adapters.row_tools new "$r")
+  case "$code" in
+    "NEW $r 0") ;;
+    "NEW $r "[0-9]*) echo "resume:a new email arrived in this conversation while your result was checked: read the thread again (row_tools thread $r)"; return ;;
+    *) echo "code:${code##* }"; return ;;
+  esac
   code=$(py workrunner_adapters.seat_job "$r" --finish-from "$HOME/workrunner/$r/staged" --unless-held)
   code=${code#"WORKRUNNER_END $r "}
   case "$code" in
@@ -215,7 +223,10 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait, or resume:
     code:*)
       got=${got#code:}
       if unreached "$got"; then got="wait"
-      elif gone "$r"; then got="done:closed:$got"
+      elif [ "${got#reply_}" != "$got" ]; then  # filed, its reply not sent: the finish sends it next tick
+        again "$d" "monitor $r $got"; got="wait"
+      elif gone "$r"; then  # after a pending file the row is the seat's no more: it was filed and replied
+        case "$2" in file\ *) got="done:filed" ;; *) got="done:closed:$got" ;; esac
       else got="resume:ending your OUTCOME for $r gave the code $got (a finding is in ~/workrunner/$r/check.json): fix it, or say plainly why not, and end again"; fi ;;
   esac
   echo "$got"
@@ -231,64 +242,88 @@ repeated() {  # repeated <lead dir> <row> <what code tells the lead>: the same e
     echo "$mark" > "$d/repeat"
   fi
 }
-tend() {  # tend <conversation>
-  local key=$1 d="$ST/lead-$1" r m n o p got rows open
-  # shellcheck disable=SC2207 # row ids: no spaces, no globs
-  rows=($(rows_of "$key"))
-  [ "${#rows[@]}" -gt 0 ] || return 0
-  for r in "${rows[@]}"; do held_by_person "$r" && return 0; old_worker "$r" && return 0; done
-  mkdir -p "$d"
-  alive "$d/pid" && return 0
-  CAP=$(cap_of "${rows[@]}")
-  HOMES=(); for r in "${rows[@]}"; do HOMES+=("$HOME/workrunner/$r"); done
+again() {  # again <lead dir> <page text>: the same thing come back once more; SMD paged once, the third time
+  local f="$1/again" n=1
+  [ "$(sed -n 1p "$f" 2>/dev/null)" = "$2" ] && n=$(($(sed -n 2p "$f") + 1))
+  printf '%s\n%s\n' "$2" "$n" > "$f"
+  [ "$n" -ne 3 ] || page "$2"
+}
+start() {  # start <lead dir> <message>: the lead started or resumed, unless the runs reached the runaway stop: then
+  # a person's (runaway_stop), one pending task per row, one page, the rows closed
+  local d=$1 r
   if awk -v c="$CAP" -v s="$(spent "$d" "${HOMES[@]}")" 'BEGIN { exit !(c - s < 0.5) }'; then
-    for r in "${rows[@]}"; do
+    for r in "${ROWS[@]}"; do
       printf 'Row: %s\nEnding: runaway_stop\nLead session: %s\n' "$r" "$(cat "$d/sid" 2>/dev/null)" \
         > "$HOME/inbox/pending-$(now)-$r-person.md"
       close "$r" "person:runaway_stop"
     done
-    page "monitor ${rows[*]} runaway_stop"
+    page "monitor ${ROWS[*]} runaway_stop"
+    delivered "$d"  # the conversation's last row closed: a later request in it starts afresh
     return 0
   fi
+  launch "$d" "$2"
+}
+tend() {  # tend <conversation>
+  local key=$1 d="$ST/lead-$1" r m n o p got open
+  # shellcheck disable=SC2207 # row ids: no spaces, no globs
+  ROWS=($(rows_of "$key"))
+  [ "${#ROWS[@]}" -gt 0 ] || return 0
+  for r in "${ROWS[@]}"; do held_by_person "$r" && return 0; old_worker "$r" && return 0; done
+  mkdir -p "$d"
+  alive "$d/pid" && return 0
+  CAP=$(cap_of "${ROWS[@]}")
+  HOMES=(); for r in "${ROWS[@]}"; do HOMES+=("$HOME/workrunner/$r"); done
   n=$(find "$d/runs" -name '*.given' 2>/dev/null | wc -l | tr -d ' ')
-  [ "$n" -gt 0 ] || { launch "$d" "$(first_brief "${rows[@]}")"; return 0; }
+  [ "$n" -gt 0 ] || { start "$d" "$(first_brief "${ROWS[@]}")"; return 0; }
   if [ "$n" != "$(cat "$d/handled" 2>/dev/null)" ]; then  # the lead's newest run ended: read what it asks
     echo "$n" > "$d/handled"
     o=$(outcome "$d" "$n")
     r=$(echo "$o" | grep -oE "(FILE|ANSWERED) $ID" | grep -oE "$ID")
-    [ -n "$r" ] || r=${rows[0]}
-    if ! printf '%s\n' "${rows[@]}" | grep -qx "$r"; then
-      launch "$d" "Your OUTCOME named $r, which is not an open row of this conversation (open: ${rows[*]}). End again."
+    [ -n "$r" ] || r=${ROWS[0]}
+    if ! printf '%s\n' "${ROWS[@]}" | grep -qx "$r"; then
+      start "$d" "Your OUTCOME named $r, which is not an open row of this conversation (open: ${ROWS[*]}). End again."
       return 0
     fi
     case "$o" in
-      "OUTCOME: READY TO FILE"*) echo "file $r" > "$d/pending" ;;
+      "OUTCOME: READY TO FILE"*) rm -f "$d/again"; echo "file $r" > "$d/pending" ;;
       "OUTCOME: ALREADY ANSWERED"*)
+        rm -f "$d/again"
         m=$(echo "$o" | awk '{ print $5 }')
         if [ -z "$m" ]; then
-          launch "$d" "Your ALREADY ANSWERED for $r names no message: end OUTCOME: ALREADY ANSWERED $r <message id>, the id of the sent message that answers what this email asks (row_tools thread $r lists each message's id)."
+          start "$d" "Your ALREADY ANSWERED for $r names no message: end OUTCOME: ALREADY ANSWERED $r <message id>, the id of the sent message that answers what this email asks (row_tools thread $r lists each message's id)."
           return 0
         fi
         echo "quiet $r $m" > "$d/pending" ;;
-      *) launch "$d" "Your last run ended with no OUTCOME line this workspace acts on (it may have been stopped). Carry on from where you were, and end with one OUTCOME line as your brief says."; return 0 ;;
+      *) again "$d" "monitor ${ROWS[*]} no_outcome_again"
+        start "$d" "Your last run ended with no OUTCOME line this workspace acts on (it may have been stopped). Carry on from where you were, and end with one OUTCOME line as your brief says."; return 0 ;;
     esac
   fi
   if [ -e "$d/pending" ]; then
     p=$(cat "$d/pending")
     got=$(act "$d" "$p")
+    r=$(echo "$p" | awk '{ print $2 }')
     case "$got" in
-      wait) return 0 ;;
-      done:*) r=$(echo "$p" | awk '{ print $2 }'); rm -f "$d/pending" "$d/repeat"; close "$r" "${got#done:}"
+      wait)
+        if [ -n "$(find "$d/pending" -mmin +60 2>/dev/null)" ] && [ ! -e "$d/pending.paged" ]; then
+          page "monitor $r pending_over_an_hour"; : > "$d/pending.paged"
+        fi
+        return 0 ;;
+      done:*) rm -f "$d/pending" "$d/pending.paged" "$d/repeat" "$d/again"; close "$r" "${got#done:}"
         if [ "$got" = done:filed ]; then
           delivered "$d"
           echo "$(now) delivered $r" >> "$HOME/logs/monitor.log"
         fi ;;
-      resume:*) r=$(echo "$p" | awk '{ print $2 }'); repeated "$d" "$r" "${got#resume:}"; launch "$d" "${got#resume:}"; return 0 ;;
+      resume:*) repeated "$d" "$r" "${got#resume:}"; start "$d" "${got#resume:}"; return 0 ;;
     esac
   fi
   open=()
   for r in $(rows_of "$key"); do if gone "$r"; then close "$r" closed:elsewhere; else open+=("$r"); fi; done
-  [ "${#open[@]}" -eq 0 ] || launch "$d" "Still open in this conversation: ${open[*]}. Finish each. For one a sent message already answers (our reply just now included), end OUTCOME: ALREADY ANSWERED <row> <message id>, with that message's id from row_tools thread <row>."
+  if [ "${#open[@]}" -eq 0 ]; then
+    delivered "$d"  # the conversation's last row closed, however: a later request in it starts afresh
+    return 0
+  fi
+  ROWS=("${open[@]}")
+  start "$d" "Still open in this conversation: ${open[*]}. Finish each. For one a sent message already answers (our reply just now included), end OUTCOME: ALREADY ANSWERED <row> <message id>, with that message's id from row_tools thread <row>; whether it answers is yours to judge, the seat confirms only that the Operator sent it in this row's thread after its request email."
 }
 
 for t in "$HOME"/inbox/monitor-*.md; do  # a new request: claimed, its task named for this monitor
