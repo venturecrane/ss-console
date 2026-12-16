@@ -670,13 +670,21 @@ def test_thread_lays_out_the_request_emails_own_files_and_those_before_the_claim
 
 def test_an_older_seat_that_lists_no_files_before_the_claim_reads_as_today(tmp_path: Path, capsys) -> None:
     """A mixed release: the seat's handover_mail has no attachment list, so nothing before the claim is fetched
-    and nothing fails; the mail after the claim is fetched as before."""
+    and nothing fails; the mail after the claim is fetched as before, and the lead is told once what was not."""
     home = _home(tmp_path)
     later = {**_msg("two@firm-invented.law"), "attachments": [{"attachment_id": "a1", "name": "Late.pdf"}]}
     seat = FilesSeat({}, listed=False, messages=[later], sent=[])
     assert row_tools.run("thread", seat, home, ROW, []) == "1"
     assert [a["attachment_id"] for op, a in seat.calls if op == "answer_file"] == ["a1"]
-    assert "NOT" not in capsys.readouterr().out
+    out = capsys.readouterr().out.splitlines()
+    assert out.count(row_tools.OLD_SEAT_FILES) == 1  # said once, never silent
+    assert not [x for x in out if x.startswith(("FILE NOT FETCHED", "FILES NOT LISTED"))]
+
+
+def test_a_seat_that_lists_files_never_says_it_cannot(tmp_path: Path, capsys) -> None:
+    home = _home(tmp_path)
+    row_tools.run("thread", FilesSeat({}, messages=[], sent=[]), home, ROW, [])
+    assert row_tools.OLD_SEAT_FILES not in capsys.readouterr().out.splitlines()
 
 
 def test_a_message_whose_files_the_seat_could_not_list_is_named(tmp_path: Path, capsys) -> None:

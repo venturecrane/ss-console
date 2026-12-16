@@ -208,9 +208,19 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
             print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}")
     # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
     sys.stdout.flush()
+    if not any("attachments" in m or "attachments_unread" in m for m in before):  # an older seat lists none
+        print(OLD_SEAT_FILES)
     for line in fetch_files(seat, files, before + msgs):  # the lead opens it another way, or says it was left out
         print(line)
     return str(len(msgs))
+
+
+#: What the lead is told when the seat's mail answer lists no file of any message (a seat older than the list):
+#: nothing on the request email or before the claim was fetched, so a file there is not silently missing.
+OLD_SEAT_FILES = (
+    "FILES BEFORE THE CLAIM NOT LISTED: this seat does not list the files of the request email and earlier mail,"
+    " so none of them were fetched"
+)
 
 
 def fetch_files(seat: SeatCall, files: Path, messages: list[dict[str, Any]]) -> list[str]:
