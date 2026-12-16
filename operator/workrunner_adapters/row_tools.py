@@ -369,20 +369,40 @@ def cases(seat: SeatCall, home: Path, rest: list[str]) -> str:
     return str(len(found))
 
 
+def _whose(seat: SeatCall, home: Path, row: dict[str, Any]) -> dict[str, Any] | None:
+    """Whose finished examples and rules the row's document takes, as the recipe route asks it (seat_job.lay_out,
+    library_choice.decide): the matter's attorney, or one the request names. None (no case set, not read, or held):
+    every attorney's examples and the firm-wide rules, as before."""
+    if not row.get("matter_id"):
+        return None
+    asked = home / "inputs" / "request" / "request.txt"  # flow.REQUEST_FILES[0], laid out at the claim
+    text = asked.read_text(encoding="utf-8") if asked.is_file() else ""
+    got = seat("matter_attorney", {"matter_id": str(row["matter_id"]), "request": text})
+    whose = got.get("whose") if got.get("ok") else None
+    return dict(whose) if isinstance(whose, dict) and not whose.get("hold") else None
+
+
 def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str]) -> str:
+    """The kind's forms and finished examples, the signer's own where the library holds them (the ones the format
+    check in ``check`` then reads, result_check.examples_dir), and that signer's rules in ``rules.txt`` beside them."""
     from workrunner_adapters.handover_job import library_slots
 
     slots = [(rest[0], rest[0])] if rest else [(k, sub or k) for k, sub in library_slots(row)]
     if not slots:
         return "no_kind"
+    whose = _whose(seat, home, row)
     n = 0
     for kind, sub in slots:
         base, examples = home / "library" / sub / "base", home / "library" / sub / "examples"
         base.mkdir(parents=True, exist_ok=True)
         examples.mkdir(parents=True, exist_ok=True)
-        got = seat("library", {"kind": kind, "base_dir": str(base), "examples_dir": str(examples)})
+        args: dict[str, Any] = {"kind": kind, "base_dir": str(base), "examples_dir": str(examples)}
+        got = seat("library", args | ({"whose": whose} if whose else {}))
         if not got.get("ok"):
             return f"library_{got.get('error') or 'unread'}"
+        rules = home / "library" / sub / "rules.txt"
+        if seat("rules", {"kind": kind, "dest": str(rules), "whose": whose}).get("ok") and rules.is_file():
+            print(rules)
         for f in sorted(base.iterdir()) + sorted(examples.iterdir()):
             print(f)
             n += 1
