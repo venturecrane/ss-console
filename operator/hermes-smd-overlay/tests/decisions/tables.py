@@ -232,6 +232,13 @@ RELAY = Decision(
             "tests/test_rule_confirm_live_path.py",
         ),
         (
+            "firm_captions.quotable",
+            "adds the captions the firm wrote in the email the reply answers (2026-12-15); "
+            "it returns the register's captions unchanged in every case but those of "
+            "tests/test_firm_captions.py, the only ones that index a firm request, and its "
+            "result reaches the recorded relay.gate_body as its allowed_case_names argument",
+        ),
+        (
             "outbound_gate.gate_kwargs",
             "reads this session's own verified rule sentences for the citation exemption "
             "(R2.4, 2026-11-19); {} in every case, and its effect reaches the recorded "
@@ -386,6 +393,7 @@ SELECTION: tuple[str, ...] = (
     "tests/test_couples_email.py",
     "tests/test_device_senders.py",
     "tests/test_event_deletion_act.py",
+    "tests/test_firm_captions.py",
     "tests/test_job_reply_sent_by_seat.py",
     "tests/test_matter_file_facts.py",
     "tests/test_matter_file_reply.py",

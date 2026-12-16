@@ -34,6 +34,7 @@ from shared import (
     advertising_gate,
     champion,
     champion_audience,
+    firm_captions,
     inbound,
     matter_file_facts,
     matter_file_reply,
@@ -616,7 +617,7 @@ def _content_floor(
         # floor even for a colleague: the recipient is pinned, but the
         # body may carry what the turn read, and no inbound fence wrapped it.
         internal = False
-    allowed_captions, allowed_money = _provenance(session_id)
+    allowed_captions, allowed_money = _provenance(session_id, origin)
     gate = relay.gate_body(
         scan_text,
         vertical=vertical,
@@ -634,8 +635,9 @@ def _content_floor(
     return recipient_class, internal
 
 
-def _provenance(session_id: str) -> tuple[Any, Any]:
-    """``(allowed_captions, allowed_money)``: what this session read off its records."""
+def _provenance(session_id: str, origin: Any) -> tuple[Any, Any]:
+    """``(allowed_captions, allowed_money)``: what this session read off its
+    records, and the captions the firm wrote in the email this reply answers."""
     # Provenance exemption — the SAME one the drafting path applies
     # (hermes-smd-trust/outbound.py). Case captions the agent READ from a
     # system of record this session are quotable; without them the two
@@ -663,6 +665,9 @@ def _provenance(session_id: str) -> tuple[Any, Any]:
         )
         allowed_captions = frozenset()
         allowed_money = frozenset()
+    # The firm's own caption, in the email this reply answers (its subject,
+    # body, quoted thread): not a fabrication (2026-12-15, shared.firm_captions).
+    allowed_captions = firm_captions.quotable(allowed_captions, session_id, origin.message_id)
     return allowed_captions, allowed_money
 
 

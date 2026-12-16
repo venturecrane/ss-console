@@ -268,6 +268,21 @@ def _residual_after_allowlist(hit_text: str, allow: tuple[re.Pattern[str], ...])
     return s
 
 
+def _case_left_in_hit(hit_text: str, tail: str, allow: tuple[re.Pattern[str], ...]) -> bool:
+    """Whether a case name other than an allowed caption STARTS inside this hit.
+
+    The leftover is read to the end of the text (``tail`` begins at the hit),
+    because the regex can swallow the first party of the next case name:
+    "Alvarez v. Draper follows Cobb" is the hit and " v. Dunmore" is never a hit
+    of its own. Only a case name that starts inside the hit's own leftover
+    counts; one in a later sentence is a hit of its own, and the allowed
+    caption beside it stays exempt.
+    """
+    own = _residual_after_allowlist(hit_text, allow)
+    rest = _residual_after_allowlist(tail, allow)
+    return any(c.start() < len(own) for c in CASE_NAME_RE.finditer(rest))
+
+
 def scan(text: str, allowed_case_names: Iterable[str] | None = None) -> list[Hit]:
     """Return every citation-shaped hit in `text`. Empty list = clean.
 
@@ -295,8 +310,8 @@ def scan(text: str, allowed_case_names: Iterable[str] | None = None) -> list[Hit
             for m in pat.finditer(source_text):
                 if label == "case-name" and allow:
                     canon_hit = canonical_caption(m.group(0))
-                    if any(p.search(canon_hit) for p in allow) and not CASE_NAME_RE.search(
-                        _residual_after_allowlist(m.group(0), allow)
+                    if any(p.search(canon_hit) for p in allow) and not _case_left_in_hit(
+                        m.group(0), source_text[m.start() :], allow
                     ):
                         continue
                 key = (label, m.group(0))

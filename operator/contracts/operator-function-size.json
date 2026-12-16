@@ -50,7 +50,7 @@
     "hermes-smd-overlay/plugins/hermes-smd-trust/enforce.py::enforce": 99,
     "hermes-smd-overlay/plugins/hermes-smd-trust/outbound.py::_check_checklist": 82,
     "hermes-smd-overlay/plugins/hermes-smd-trust/outbound.py::_check_identifiers": 108,
-    "hermes-smd-overlay/plugins/hermes-smd-trust/outbound.py::check_outbound_draft": 104,
+    "hermes-smd-overlay/plugins/hermes-smd-trust/outbound.py::check_outbound_draft": 103,
     "hermes-smd-overlay/plugins/hermes-smd-trust/send_as.py::propose": 87,
     "hermes-smd-overlay/plugins/hermes-smd-webhook-router/__init__.py::_dispatch": 226,
     "hermes-smd-overlay/shared/escalation_ledger.py::validate_append": 97,

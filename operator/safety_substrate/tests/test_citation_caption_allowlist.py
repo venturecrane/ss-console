@@ -137,3 +137,19 @@ def test_every_separator_spelling_canonicalizes_the_same() -> None:
         "SMITH VERSUS JONES",
     ):
         assert canonical_caption(spelling) == canon, spelling
+
+
+def test_a_case_name_whose_first_party_the_hit_swallowed_still_blocks() -> None:
+    """The regex can swallow the first party of the next case name into the
+    allowlisted caption's hit ("... Draper follows Cobb"), leaving " v. Dunmore"
+    no hit of its own; the leftover is read to the end of the text."""
+    body = "The memo on Alvarez v. Draper follows Cobb v. Dunmore."
+    assert contains_citation(body, allowed_case_names=[CAPTION])
+
+
+def test_a_case_name_in_a_later_sentence_blocks_on_its_own() -> None:
+    body = "Alvarez v. Draper is our matter. Next, compare Cobb v. Dunmore."
+    assert contains_citation(body, allowed_case_names=[CAPTION])
+    hits = scan(body, allowed_case_names=[CAPTION])
+    assert any("Cobb" in h.match for h in hits)
+    assert not any("Alvarez" in h.match and h.pattern == "case-name" for h in hits)

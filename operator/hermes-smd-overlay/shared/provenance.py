@@ -756,23 +756,36 @@ def _record_captions(reg: ProvenanceRegister, text: str) -> None:
     to the "v." form, so the read registers the same caption either way.
     Best-effort by construction of the caller.
     """
+    for caption in harvest_captions(text):
+        reg.add_caption(caption)
+
+
+def harvest_captions(text: str) -> list[str]:
+    """Every canonical caption form :func:`_record_captions` registers for ``text``.
+
+    The one harvest, read by the citation filter's own case-name patterns: a
+    read of the firm's record (above) and the firm's own email
+    (``shared.firm_captions``) both go through it, so a caption is exempt by the
+    same rule whichever of the two the firm wrote it in."""
     from shared.citation_filter import (
         CASE_NAME_RE,
         CASE_NAME_VERSUS_RE,
         canonical_caption,
     )
 
+    out: list[str] = []
     matches = list(CASE_NAME_RE.finditer(text)) + list(CASE_NAME_VERSUS_RE.finditer(text))
     for m in matches:
         canon = canonical_caption(m.group(0))
         if " v. " not in canon:
-            reg.add_caption(canon)  # "in re ..." — register the whole form
+            out.append(canon)  # "in re ..." — register the whole form
             continue
         left, right = canon.split(" v. ", 1)
         ltoks, rtoks = left.split(), right.split()
         for i in range(len(ltoks)):
             for j in range(1, len(rtoks) + 1):
-                reg.add_caption(" ".join(ltoks[i:]) + " v. " + " ".join(rtoks[:j]))
+                out.append(" ".join(ltoks[i:]) + " v. " + " ".join(rtoks[:j]))
+    return out
 
 
 def register_for(session_id: str) -> ProvenanceRegister:

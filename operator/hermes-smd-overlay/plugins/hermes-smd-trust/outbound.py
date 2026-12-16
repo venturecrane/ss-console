@@ -36,6 +36,7 @@ from typing import Any
 
 from shared import (
     advertising_gate,
+    firm_captions,
     identifier_filter,
     output_checklist,
     policy_profile,
@@ -978,12 +979,13 @@ def _evaluate(
     captions and money it read (ss #1758, ss-console#2258), and the firm's own
     rule sentences it rendered from the broker's row (2026-11-19), exempt from
     the citation scan alone and only as written. None of either: the gate as it
-    was."""
+    was. The captions also take those the firm wrote in the email the session
+    answers (2026-12-15, ``shared.firm_captions``)."""
     return evaluate(
         body,
         cohort,
         vertical,
-        allowed_case_names=register.captions(),
+        allowed_case_names=firm_captions.quotable(register.captions(), session_id),
         allowed_money=register.money(),
         firm_sentences=firm_sentences_for(session_id),
     )
@@ -1080,8 +1082,7 @@ def check_outbound_draft(
     # Provenance-verified MONEY (ss-console#2258): same shape, same fail-closed
     # default. The skill authorizes a figure that exists in an authored source on
     # the matter; without this the gate refused what the skill permitted.
-    _register = provenance.register_for(session_id)
-    decision = _evaluate(body, cohort, vertical, _register, session_id)
+    decision = _evaluate(body, cohort, vertical, provenance.register_for(session_id), session_id)
     if decision.allowed:
         # A1 identifier gate: refuse any identifier not traceable to a source
         # read this session (ss #2171). Scans the concatenated draft surface

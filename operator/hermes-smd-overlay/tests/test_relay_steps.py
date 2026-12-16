@@ -245,7 +245,7 @@ def test_provenance_degrades_to_no_exemption(mod: Any, monkeypatch) -> None:
         raise RuntimeError("register unreadable")
 
     monkeypatch.setattr(provenance, "resolve_session", boom)
-    assert mod.relay_checks._provenance("s1") == (frozenset(), frozenset())
+    assert mod.relay_checks._provenance("s1", _origin()) == (frozenset(), frozenset())
 
 
 def test_content_floor_floors_an_unclassifiable_recipient(mod: Any, monkeypatch) -> None:
