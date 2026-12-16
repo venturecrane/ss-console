@@ -507,7 +507,8 @@ def check(home: Path, row: dict[str, Any], result: Path) -> str:
     from workrunner_adapters import result_check
 
     done = result_check.run(home, row, json.loads(result.read_text(encoding="utf-8")), owed=str(row.get("id") or ""))
-    print(home / result_check.CHECK_JSON)
+    for line in [str(home / result_check.CHECK_JSON), *done.lines]:
+        print(line)
     return "ok" if done.ok else f"failed {len(done.findings)}"
 
 
