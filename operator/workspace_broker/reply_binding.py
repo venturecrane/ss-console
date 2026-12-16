@@ -476,9 +476,19 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
         raise BindingRefused(refused)
     if kind in JOB_KINDS:
         row = since_request(row, found.get("received_at"))
-        answered = after_finish(ops, _NOUN[kind], kind, ident, row, found["conversation_id"])
+        email = found["graph_message_id"]
+        answered = after_finish(
+            ops, _NOUN[kind], kind, ident, row, found["conversation_id"], email=email, db_path=db_path
+        )
         if answered:
             raise _job_refused(answered, "thread_answered")
+        if kind not in ("handover_job", "note_job") and bound_replies.claimed_by_kind(db_path, email, "handover_job"):
+            # The workspace finished this request while the job still ran (2026-12-16).
+            raise _job_refused(
+                f"the email that asked for {_NOUN[kind]} job {ident} was already answered by the workspace; a second "
+                "reply is refused and nothing was sent. What the job filed is on its ledger.",
+                "workspace_answered",
+            )
     else:
         key = _verify_bare_message(ops, db_path, found, now)
         imid, kind = found["internet_message_id"], "message"

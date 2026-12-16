@@ -175,7 +175,7 @@ def new_mail(seat: SeatCall, row: dict[str, Any], since: str, home: Path | None 
 def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     """The request and its thread laid out, and one line printed per message: its id, time, sender and who sent
     it (``ours``: this mailbox sent it, by the Operator or by hand; ``theirs``; ``unknown`` when the seat does not
-    say). After the claim the seat gives the received mail and, apart, what this mailbox sent (``sent``); with no
+    say). One of ours names the email it answered (``answers <id>``). After the claim the seat gives the received mail and, apart, what this mailbox sent (``sent``); with no
     ``sent`` it says so plainly. The id of a sent reply is what ``ALREADY ANSWERED`` names."""
     from workrunner_adapters.handover_job import lay_out_request_again
 
@@ -214,7 +214,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
             seen.add(mid)
             who = "unknown" if not isinstance(m.get("ours"), bool) else ("ours" if m["ours"] else "theirs")
             queued = " queued-as-its-own-request" if _queued(m, ours) else ""
-            print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}")
+            print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}{_answered(m)}")
     # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
     sys.stdout.flush()
     if not any("attachments" in m or "attachments_unread" in m for m in before):  # an older seat lists none
@@ -224,6 +224,13 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     ):  # the lead opens it another way, or says it was left out
         print(line)
     return str(len(msgs))
+
+
+def _answered(m: dict[str, Any]) -> str:
+    """Which email one of our messages answered, as the seat recorded it; nothing from a seat that does not say."""
+    if m.get("ours") is not True or "answers" not in m:
+        return ""
+    return f" answers {m['answers']}" if m["answers"] else " answers-which-email-unknown"
 
 
 def _address(m: dict[str, Any]) -> str:

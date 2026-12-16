@@ -73,6 +73,16 @@ def claimed_for_graph_id(db_path: str, graph_message_id: str) -> bool:
         conn.close()
 
 
+def claimed_by_kind(db_path: str, graph_message_id: str, kind: str) -> bool:
+    """Whether this email has had its bound reply under a binding of ``kind``."""
+    conn = _connect(db_path)
+    try:
+        keys = conn.execute("SELECT binding_key FROM bound_replies WHERE graph_message_id=?", (graph_message_id,))
+        return any(str(k).startswith(f"{kind}:") for (k,) in keys.fetchall())
+    finally:
+        conn.close()
+
+
 def claim(db_path: str, key: str, graph_message_id: str, internet_message_id: str, session_id: str) -> bool:
     """True exactly once per key: the PRIMARY KEY is the compare-and-set."""
     conn = _connect(db_path)

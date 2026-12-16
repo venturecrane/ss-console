@@ -348,6 +348,15 @@ def sent_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str
     return bool(found) or not complete
 
 
+def sent_ids_in_conversation_since(ops: MsGraphOps, conversation_id: str, since: str) -> frozenset[str] | None:
+    """The ids of what this mailbox SENT in this conversation at or after ``since``, or None when that
+    cannot be told (as :func:`sent_in_conversation_since` counts as answered)."""
+    if not conversation_id or not since:
+        return None
+    found, complete = _sent_in_conversation(ops, conversation_id, since)
+    return frozenset(str(m.get("id") or "") for m in found) if complete else None
+
+
 def sent_file_names_in_conversation(
     ops: MsGraphOps, conversation_id: str, since: str, *, skip: frozenset[str] = frozenset()
 ) -> set[str]:

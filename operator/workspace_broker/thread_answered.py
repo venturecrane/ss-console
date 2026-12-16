@@ -15,6 +15,7 @@ runner's status read (``hand_reply.thread_status``) share one rule.
 
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 from . import msgraph_lookup
@@ -22,20 +23,85 @@ from .msgraph_ops import MsGraphOps
 
 
 def after_finish(
-    ops: MsGraphOps, noun: str, kind: str, ident: str, row: dict[str, Any] | None, conversation_id: str
+    ops: MsGraphOps,
+    noun: str,
+    kind: str,
+    ident: str,
+    row: dict[str, Any] | None,
+    conversation_id: str,
+    *,
+    email: str = "",
+    db_path: str = "",
 ) -> str:
     """The refusal sentence when job ``ident``'s thread holds a reply this
     mailbox sent after the job finished, else "". An SMD note is SMD's own
-    words, recorded once, and never checked here."""
+    words, recorded once, and never checked here.
+
+    A hand-over of a request nothing answered (``since_request``) is refused only by
+    a message that answered ``email``, that request's own Graph id, or that this
+    broker cannot place (:func:`_answers`): two emails in one conversation are two
+    requests, and an answer to one used to refuse the other's for good (2026-12-16)."""
     finished = str((row or {}).get("updated_at") or "")
     if kind == "note_job" or not finished:
         return ""
-    if not msgraph_lookup.sent_in_conversation_since(ops, conversation_id, finished):
+    if (row or {}).get("since_request"):
+        if not _answers(db_path, msgraph_lookup.sent_ids_in_conversation_since(ops, conversation_id, finished), email):
+            return ""
+    elif not msgraph_lookup.sent_in_conversation_since(ops, conversation_id, finished):
         return ""
     return (
         f"{noun} job {ident}'s thread already holds a reply sent from this mailbox after the job finished "
         "(an SMD hand reply counts); a second completion reply is refused and nothing was sent."
     )
+
+
+def answered_by_message(db_path: str) -> dict[str, str]:
+    """Sent message id -> the email it answered, for every reply this broker put on the wire and found
+    in Sent Items. Raises ``sqlite3.Error`` when the ledger cannot be read."""
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+    try:
+        rows = conn.execute(
+            "SELECT json_extract(metadata,'$.graph_message_id'), json_extract(metadata,'$.in_reply_to') "
+            "FROM audit_log WHERE action_type = 'CONFIRM_SEND_DISPATCHED' "
+            "AND json_extract(metadata,'$.outcome') = 'sent'"
+        ).fetchall()
+    finally:
+        conn.close()
+    return {str(sent): str(email) for sent, email in rows if sent and email}
+
+
+def say_what_each_answered(db_path: str, messages: list[dict[str, Any]], *, ours: bool = False) -> None:
+    """Put ``answers`` on each message this mailbox sent (every one, with ``ours``): the email it
+    answered, "" when nothing says which. Left off altogether when the ledger cannot be read."""
+    try:
+        placed = answered_by_message(db_path)
+    except sqlite3.Error:
+        return
+    for m in messages:
+        if ours or m.get("ours") is True:
+            m["answers"] = placed.get(str(m.get("graph_message_id") or ""), "")
+
+
+def _answers(db_path: str, sent: frozenset[str] | None, email: str) -> bool:
+    """Whether any of the ``sent`` messages answered ``email``, as far as can be told.
+
+    This broker writes the email each of its replies answered beside the message it
+    became (``CONFIRM_SEND_DISPATCHED`` ``in_reply_to`` and ``graph_message_id``). A
+    message with no such row (Outlook, a reply from before the row said so, one it
+    could not find in Sent Items), one that names ``email``, and a thread or a ledger
+    that could not be read all count as the answer: a refusal pages SMD, a second
+    reply reaches the client. A message that answered ANOTHER email does not count.
+    Whether its words cover this one too is the workspace's to judge, which reads
+    the thread."""
+    if not sent:
+        return sent is None
+    if not email:
+        return True
+    try:
+        placed = answered_by_message(db_path)
+    except sqlite3.Error:
+        return True
+    return any(placed.get(m) in (None, "", email) for m in sent)
 
 
 def since_request(row: dict[str, Any] | None, received_at: Any) -> dict[str, Any] | None:
@@ -47,4 +113,4 @@ def since_request(row: dict[str, Any] | None, received_at: Any) -> dict[str, Any
     return {**row, "updated_at": str(received_at or "") or str(row.get("updated_at") or "")}
 
 
-__all__ = ["after_finish", "since_request"]
+__all__ = ["after_finish", "answered_by_message", "say_what_each_answered", "since_request"]
