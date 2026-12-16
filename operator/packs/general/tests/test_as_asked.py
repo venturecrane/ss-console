@@ -173,12 +173,87 @@ def test_a_restyle_that_moves_a_word_or_anything_but_formatting_is_refused(make,
         conform.prove_conform(_single_spaced(), make(docs.responses()), _double_spacing_check)
 
 
-def test_a_restyle_the_format_check_still_fails_or_never_needed_is_refused() -> None:
+def test_a_restyle_the_format_check_still_fails_is_refused() -> None:
     with pytest.raises(conform.Unconformed, match="format_still_fails"):
         conform.prove_conform(_single_spaced(), _swap(docs.responses(), docs.DOUBLE, SINGLE), _double_spacing_check)
-    with pytest.raises(conform.Unconformed, match="format_passed_before"):
-        conform.prove_conform(docs.responses(), _swap(docs.responses(), docs.BOLD, "<w:rPr><w:i/></w:rPr>"),
-                              _double_spacing_check)  # fmt: skip
+
+
+SMALLER = docs.PLAIN.replace('w:val="24"', 'w:val="18"')
+
+
+def _written_again(data: bytes) -> bytes:
+    """The same file as a program that opens and saves it writes it: every part's XML again, its declaration in other
+    quotes, the package's lists in another order and without the types of files it does not hold."""
+    out = {n: zipfile.ZipFile(io.BytesIO(data)).read(n).decode() for n in zipfile.ZipFile(io.BytesIO(data)).namelist()}
+    for name, xml in out.items():
+        head, _, rest = xml.partition("?>")
+        out[name] = (
+            head.replace('"', "'") + "?>\n" + rest.replace("/>", " />").replace("PLAINTIFF'S", "PLAINTIFF&apos;S")
+        )
+    types = out["[Content_Types].xml"]
+    unused = '<Default Extension="png" ContentType="image/png"/>'
+    first = types.index("<Default")
+    cut = types.index("<Override")
+    out["[Content_Types].xml"] = types[:first] + types[cut:].replace("</Types>", types[first:cut] + "</Types>")
+    assert unused not in out["[Content_Types].xml"]
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as z:
+        for name, xml in out.items():
+            z.writestr(name, xml)
+    return buffer.getvalue()
+
+
+def _holding(data: bytes) -> bytes:
+    """``data`` whose list of types names one more kind of file than it holds, as a firm's own files do."""
+    old = zipfile.ZipFile(io.BytesIO(data)).read("[Content_Types].xml")
+    return _with_part(
+        data,
+        "[Content_Types].xml",
+        old.replace(b"<Override", b'<Default Extension="png" ContentType="image/png"/><Override', 1),
+    )
+
+
+def test_a_look_the_firm_asked_for_is_proven_whatever_the_format_check_thought_of_the_file() -> None:
+    """FALSIFIER: ask that the check failed before, and "make the table text smaller" on a file it finds nothing wrong
+    with is refused every time."""
+    live = docs.responses()
+    assert _double_spacing_check(live) == []
+    conform.prove_conform(live, _swap(live, docs.PLAIN, SMALLER), _double_spacing_check)
+
+
+def test_the_same_parts_written_another_way_are_no_change_and_a_changed_one_still_is() -> None:
+    """Unseen: the restyled file saved by a program that writes the whole package again. FALSIFIER: compare bytes and
+    every file so saved is refused for parts nobody changed."""
+    live = _holding(docs.responses())
+    new = _written_again(_swap(live, docs.PLAIN, SMALLER))
+    conform.prove_conform(live, new, _double_spacing_check)
+    style = zipfile.ZipFile(io.BytesIO(new)).read("word/styles.xml").replace(b"<w:b />", b"<w:i />")
+    assert b"<w:i />" in style
+    types = (
+        zipfile.ZipFile(io.BytesIO(new)).read("[Content_Types].xml").replace(b"document.main+xml", b"template.main+xml")
+    )
+    rels = zipfile.ZipFile(io.BytesIO(new)).read("_rels/.rels").replace(b"word/document.xml", b"word/styles.xml")
+    for name, part in (("word/styles.xml", style), ("[Content_Types].xml", types), ("_rels/.rels", rels)):
+        with pytest.raises(conform.Unconformed, match="part_changed"):
+            conform.prove_conform(live, _with_part(new, name, part), _double_spacing_check)
+    with pytest.raises(conform.Unconformed, match="words_moved"):
+        conform.prove_conform(live, _swap(new, "Mesa Clinic", "Mesa Klinic"), _double_spacing_check)
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda d: d,
+        _written_again,
+        lambda d: _swap(d, docs.BOLD, docs.BOLD.replace("<w:b/>", '<w:b/><w:lang w:val="en-US"/><w:noProof/>')),
+        lambda d: _swap(d, "<w:pPr/>", "<w:pPr><w:rPr/></w:pPr>"),
+    ],
+)
+def test_a_file_in_which_nothing_a_reader_sees_changed_is_refused(make) -> None:
+    """The live file itself, saved again, or with only a language or an empty property added."""
+    live = docs.responses()
+    with pytest.raises(conform.Unconformed, match="nothing_restyled"):
+        conform.prove_conform(live, make(live), lambda _d: [])
 
 
 # -- the answer: every quote found by code on its page --------------------------------------------------
