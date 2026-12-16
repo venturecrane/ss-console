@@ -40,7 +40,8 @@ layout). Each subcommand is one broker verb of
 * ``answers``: every message received in a job's request thread after its one fixed question was asked,
   for the firm's workspace to read the firm's answer from (``firm_answer_thread``,
   ``workspace_broker/firm_answer.py``); text, for the workspace's job home only;
-* ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``).
+* ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``); with a byte offset, the
+  piece of a larger file from there.
 
 Prints one line, ``@@SEAT@@<json>``, and exits 0 when the broker answered: ids and codes only, but for ``answers``
 and ``answer-file``, whose text and bytes go to the workspace job home that asked for them.
@@ -194,6 +195,10 @@ def run(
         return request({"action": "firm_answer_thread", "request_ref": argv[1], "since": NEVER, "with_request": True})
     if len(argv) == 3 and argv[0] == "answer-file":
         return request({"action": "firm_answer_file", "graph_message_id": argv[1], "attachment_id": argv[2]})
+    if len(argv) == 4 and argv[0] == "answer-file" and argv[3].isdigit():
+        # One piece of a file larger than one answer, from this byte on (firm_answer ``file_in_pieces``).
+        ask = {"graph_message_id": argv[1], "attachment_id": argv[2], "offset": int(argv[3])}
+        return request({"action": "firm_answer_file", **ask})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
     if len(argv) == 2 and argv[0] in ("deliver", "stop-open", "matter"):

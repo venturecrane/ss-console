@@ -171,6 +171,21 @@ def test_the_firms_answer_is_read_by_two_verbs() -> None:
     ]
 
 
+def test_a_file_larger_than_one_answer_is_asked_for_piece_by_piece_by_byte_offset() -> None:
+    """A whole number of bytes is the only offset passed: anything else is the usage refusal, never a broker ask."""
+    request, calls = _broker({})
+    handover_seat.run(["answer-file", "AAMkREPLY1=", "ATT-1", "8388608"], request)
+    assert calls == [
+        {"action": "firm_answer_file", "graph_message_id": "AAMkREPLY1=", "attachment_id": "ATT-1", "offset": 8388608}
+    ]
+    for bad in ("-1", "8e6", ""):
+        assert handover_seat.run(["answer-file", "AAMkREPLY1=", "ATT-1", bad], request) == {
+            "ok": False,
+            "error": "usage",
+        }
+    assert len(calls) == 1
+
+
 def test_request_reads_the_request_emails_own_words_through_the_thread_verb() -> None:
     sent: list[dict] = []
 
