@@ -80,6 +80,10 @@ change, find, compare, explain, calculate, organize, check, follow up, remember,
 - Already answered? Only when a sent message (`row_tools thread` marks ours) really answers what this email asks; a
   reply to another question, a question of ours or "looking into it" is not an answer. Then end `ALREADY ANSWERED`
   naming it. If the seat refuses that as `not_answered`, do the work.
+- Nothing asked? An email that asks for nothing and needs no answer from a colleague (thanks, "got it", "looks good"):
+  end `NOTHING ASKED`, and nothing is sent. If it corrects, adds to or questions anything, says how the business wants
+  something done, or carries a file, it is a request. Read every line: code cannot tell "thanks, and please add the
+  invoice" from thanks. In doubt, it is a request.
 - Unclear: as a sensible colleague would, take the likeliest reading, say in one line what you assumed, and
   deliver. Ask only when a wrong guess would cost the person something real and nothing in the file settles it,
   and do all that does not depend on the answer. Part cannot be done: do the rest; say what is missing and why.
@@ -136,6 +140,7 @@ LAST line of your final message, exactly one of:
 
     OUTCOME: READY TO FILE <row>
     OUTCOME: ALREADY ANSWERED <row> <message id>
+    OUTCOME: NOTHING ASKED <row>
 
 ## Before you end, a note
 

@@ -593,6 +593,23 @@ def test_a_case_ends_quietly_naming_the_reply_that_answered_it(
     assert not (c.folder / "filed").exists() and not (c.folder / "sent").exists()
 
 
+def test_a_thank_you_case_ends_with_nothing_sent_and_the_seats_facts_hold_in_a_rehearsal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ours = {"id": "m-ours", "sender": BOX, "received_at": "2031-03-04T15:00:00Z", "text": "The memo is filed."}
+    row = {"kind": "request_no_reply", "reason": "no_reply", "matter_id": "", "envelope": {}}
+    c = _set_up(tmp_path, monkeypatch, thread=[ours], row=row)
+    ending = f"OUTCOME: NOTHING ASKED {c.id}"
+    mail = json.loads((tmp_path / "mail.json").read_text())
+    told = rehearse_lead.act(c, ending)  # the case's email has a file attached
+    assert told.startswith("resume:the seat did not close") and "carries_a_file" in told
+    mail["request"] |= {"attachments": [], "text": "Thanks!"}
+    (tmp_path / "mail.json").write_text(json.dumps(mail))
+    assert rehearse_lead.act(c, ending) == "done:closed:nothing_asked"
+    assert c.seat().state()["closed"] == {"why": "handover_nothing_asked", "form": "nothing_asked"}
+    assert not (c.folder / "filed").exists() and not (c.folder / "sent").exists()
+
+
 # -- the second checkout, and three cases through setup, step and report ----------------------------------
 
 
