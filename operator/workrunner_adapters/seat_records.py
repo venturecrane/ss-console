@@ -24,7 +24,7 @@ import json
 import re
 from typing import Any
 
-from workrunner_adapters.seat_errors import SeatUnreachable
+from workrunner_adapters.seat_errors import SeatUnreachable, case_turns
 from workrunner_adapters.seat_take import (
     DONE,
     TAKE_VERBS,
@@ -95,10 +95,11 @@ class RecordsOps(TakeOps):
         replay rebuilt for a job the seat no longer keeps, handed to that one read on its stdin: the request's
         words are never written to the seat's disk)."""
         argv = [*plan_argv(self.layout, job), *(["--dry"] if dry else [])]
-        if dry and envelope is not None:
-            done = self._root([*argv, "--envelope-stdin"], stdin=json.dumps(envelope).encode())  # type: ignore[attr-defined]
-        else:
-            done = self._root(argv)  # type: ignore[attr-defined]
+        with case_turns().turn(getattr(self, "mark", None)):  # the plan lists the whole case, on the seat
+            if dry and envelope is not None:
+                done = self._root([*argv, "--envelope-stdin"], stdin=json.dumps(envelope).encode())  # type: ignore[attr-defined]
+            else:
+                done = self._root(argv)  # type: ignore[attr-defined]
         if dry and (unknown := dry_unknown(done)) is not None:
             return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
         got = answer_of(done)

@@ -27,7 +27,7 @@ import re
 import subprocess
 from typing import Any
 
-from workrunner_adapters.seat_errors import SeatUnreachable
+from workrunner_adapters.seat_errors import SeatUnreachable, case_turns
 from workrunner_adapters.seat_take import (
     DONE,
     TAKE_VERBS,
@@ -149,7 +149,8 @@ class NegotiationOps(TakeOps):
         budget = plan_budget_s(TIMEOUT_S) if files is None and not held and not dry else None
         kept = -1
         for _ in range(PLAN_RESUMES):
-            done = self._root(plan_argv(self.layout, job, files, held, dry, budget))  # type: ignore[attr-defined]
+            with case_turns().turn(getattr(self, "mark", None)):  # the plan lists whole cases, on the seat
+                done = self._root(plan_argv(self.layout, job, files, held, dry, budget))  # type: ignore[attr-defined]
             got = answer_of(done)
             # The read stopped on its own budget and kept more than its last try: asked again at once, it goes on
             # from what it kept (runners/jobs/jobs/negotiation/plan_budget.py). One that kept nothing new stops.

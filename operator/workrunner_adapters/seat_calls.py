@@ -86,7 +86,14 @@ from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
 from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable, error_code as error_code
-from workrunner_adapters.seat_errors import probe_env, reached_nothing, run_call, seat_command, workspace_mark
+from workrunner_adapters.seat_errors import (
+    case_turns,
+    probe_env,
+    reached_nothing,
+    run_call,
+    seat_command,
+    workspace_mark,
+)
 from workrunner_adapters.seat_errors import logged_run, shown_name, transient as transient, why_not_read
 from workrunner_adapters.seat_handover import HANDOVER_READS, HandoverOps
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, NegotiationOps
@@ -263,12 +270,14 @@ class RealSeat(
         restart, n = Restart(), 0
         while True:
             n += 1
-            tried_at = time.monotonic()
+            tried_at, before = time.monotonic(), case_turns().waited()
             try:
                 out = handler(**args)
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                 out = {"ok": False, "error": error_code(exc)}
-                pause = again(op, exc, n, restart, tried_at, time.monotonic())
+                queued = case_turns().waited() - before  # a listing's turn is no part of a restart's wait
+                restart.since = None if restart.since is None else restart.since + queued
+                pause = again(op, exc, n, restart, tried_at + queued, time.monotonic())
                 if pause is not None:
                     self.log(f"seat {op}: {out['error']}, try {n}, again in {pause:.0f} s")
                     time.sleep(pause)

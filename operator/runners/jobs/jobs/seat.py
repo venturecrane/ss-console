@@ -36,7 +36,7 @@ from typing import Any, Protocol
 
 import httpx
 
-from . import seat_bound
+from . import case_turn, seat_bound
 
 SEAT_ENV = "JOBS_SEAT"
 SEAT_PROBE_ENV = "JOBS_SEAT_PROBE"
@@ -324,11 +324,13 @@ class SshSeat:
         return json.loads(proc.stdout.split(SENTINEL, 1)[1])
 
     def list_files(self, matter_id: str) -> list[dict[str, Any]]:
-        raw = self._call("list", matter_id)["documents"]
+        with case_turn.turn(self.mark):
+            raw = self._call("list", matter_id)["documents"]
         return [row for row in (normalize_file(d) for d in raw) if row]
 
     def folder_tree(self, matter_id: str) -> list[dict[str, Any]]:
-        return self._call("folders", matter_id)["folders"]
+        with case_turn.turn(self.mark):
+            return self._call("folders", matter_id)["folders"]
 
     def mint(self, matter_id: str, file_ids: list[str]) -> list[dict[str, Any]]:
         return self._call("mint", matter_id, ",".join(file_ids))["files"]
