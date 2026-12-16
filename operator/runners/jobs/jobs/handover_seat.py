@@ -3,6 +3,7 @@
     python -m jobs.handover_seat row <owed id>
     python -m jobs.handover_seat mail <owed id>
     python -m jobs.handover_seat deliver <request.json>
+    python -m jobs.handover_seat matter <request.json>
     python -m jobs.handover_seat end <owed id> <could-not code>
     python -m jobs.handover_seat answered <owed id> [reclaim]
     python -m jobs.handover_seat stage <owed id>
@@ -18,13 +19,18 @@ layout). Each subcommand is one broker verb of
 * ``row``: the open hand-over row the workspace works from (``handover_row``);
 * ``mail``: the request email and its thread up to the claim, read by id from the Operator's mailbox
   (``handover_mail``); text, for the workspace's job home only;
-* ``deliver``: ``{"owed_id", "form", "files", "answer", "chronology"?}`` (a chronology's covered set and pages
-  read, which debit the page allowance): first every named file read back by id on the row's
+* ``deliver``: ``{"owed_id", "form", "files", "answer", "chronology"?, "message"?}`` (a chronology's covered set
+  and pages read, which debit the page allowance; ``message``, the workspace's own reply text, sent as given with
+  the sign-off; the form ``already_answered``, the quiet ending, names in ``answered_by`` the Operator's message
+  that answered, and files and sends nothing): first every named file read back by id on the row's
   matter and its sha256 confirmed (:func:`unproven`: a file not there at that sha ends the row could-not,
   paged, and nothing is recorded or replied), then the delivery recorded and the row closed
   (``handover_deliver``), then the Operator's one reply sent in code by the broker itself
   (``job_note_send``, kind ``handover_job``): no model, no gateway turn, once per hand-over. A row
   already delivered still asks for its reply, which answers ``already_sent`` when it went;
+* ``matter``: ``{"owed_id", "number", "id"}``, the workspace's matter for a row with none: the number is looked
+  up through the seat's own connector (:func:`matter_lookup`) and an id that is not that number's is refused
+  (``matter_mismatch``) before the broker is asked (``handover_matter``);
 * ``end``: the row ended could-not with one code of the closed list, back to SMD, paged (``handover_end``);
 * ``answered``: whether a reply went out in the row's thread after its claim, read before the finish files or
   sends anything; ``answered <row> reclaim`` moves the claim to now (``handover_answered``);
@@ -52,6 +58,9 @@ from .broker_client import BrokerClient, BrokerError
 from .daemon import SOCKET_ENV
 
 SENTINEL = "@@SEAT@@"
+
+#: The quiet ending's form (``workspace_broker/handover_settle.QUIET``): nothing filed, nothing sent.
+QUIET = "already_answered"
 
 
 #: One file's sha256 on a matter as Smokeball serves it now, by id (None: it could not be read).
@@ -96,6 +105,46 @@ def unproven(
     return ""
 
 
+#: A matter number's id on the seat's connector (None: no such matter). Raises when it could not look.
+MatterOf = Callable[[str], "str | None"]
+
+
+def matter_lookup() -> MatterOf:
+    """The seat's own lookup of a matter number (``smokeball_connector.library.lookup_matter``)."""
+    from smokeball_connector.library import lookup_matter
+
+    from .seat import ClientSeat
+
+    client = ClientSeat().client
+
+    def find(number: str) -> str | None:
+        found = lookup_matter(client, number=number)
+        if found.failed:
+            raise LookupError("the matter lookup failed")
+        return str(found.matter_id) if found.found and found.matter_id else None
+
+    return find
+
+
+def _matter(
+    request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any], matter_of: Callable[[], MatterOf]
+) -> dict[str, Any]:
+    """The workspace's matter on its row, only as the connector's own pair: THE NUMBER-TO-ID CHECK is here, on
+    the seat, whatever the caller says the id is."""
+    number, claimed = " ".join(str(args.get("number") or "").split()), str(args.get("id") or "").strip()
+    if not number or not claimed:
+        return {"ok": False, "error": "bad_matter"}
+    try:
+        found = matter_of()(number)
+    except Exception:  # noqa: BLE001 - could not look is never "that matter": refused, nothing set
+        return {"ok": False, "error": "no_matter_read"}
+    if found is None:
+        return {"ok": False, "error": "matter_not_found"}
+    if found != claimed:
+        return {"ok": False, "error": "matter_mismatch"}
+    return request({"action": "handover_matter", "owed_id": args.get("owed_id"), "id": found, "number": number})
+
+
 def _deliver(
     request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any], sha_of: Callable[[], ShaOf] = matter_sha
 ) -> dict[str, Any]:
@@ -103,9 +152,13 @@ def _deliver(
     if why:
         return {"ok": False, "error": why}
     keys = ("owed_id", "form", "files", "answer", "chronology")  # a chronology: its debit (handover_return)
-    got = request({"action": "handover_deliver", **{k: args.get(k) for k in keys}})
+    # ``message`` and ``answered_by`` only when the caller gave them, so an older caller's request is today's.
+    given = {k: args[k] for k in ("message", "answered_by") if k in args}
+    got = request({"action": "handover_deliver", **{k: args.get(k) for k in keys}, **given})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}
+    if args.get("form") == QUIET:
+        return {"ok": True, "delivered": got.get("delivered") is True, "already": False, "reply": "none"}
     sent = request({"action": "job_note_send", "kind": "handover_job", "job_id": str(args.get("owed_id") or "")})
     return {
         "ok": True,
@@ -120,7 +173,10 @@ NEVER = "9999-12-31T23:59:59Z"
 
 
 def run(
-    argv: list[str], request: Callable[[dict[str, Any]], dict[str, Any]], sha_of: Callable[[], ShaOf] = matter_sha
+    argv: list[str],
+    request: Callable[[dict[str, Any]], dict[str, Any]],
+    sha_of: Callable[[], ShaOf] = matter_sha,
+    matter_of: Callable[[], MatterOf] = matter_lookup,
 ) -> dict[str, Any]:
     """One subcommand against the broker's ``request``; the answer printed."""
     if len(argv) == 2 and argv[0] == "row":
@@ -140,12 +196,14 @@ def run(
         return request({"action": "firm_answer_file", "graph_message_id": argv[1], "attachment_id": argv[2]})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
-    if len(argv) == 2 and argv[0] in ("deliver", "stop-open"):
+    if len(argv) == 2 and argv[0] in ("deliver", "stop-open", "matter"):
         args = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         if not isinstance(args, dict):
             return {"ok": False, "error": "not_an_object"}
         if argv[0] == "deliver":
             return _deliver(request, args, sha_of)
+        if argv[0] == "matter":
+            return _matter(request, args, matter_of)
         return request({"action": "handover_stop_open", **args})
     return {"ok": False, "error": "usage"}
 

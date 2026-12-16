@@ -920,8 +920,11 @@ def _matter_gate(
     # The verdict's own cited-and-resolved tokens are better evidence of what
     # this reply is ABOUT than the session's read set, so from here down the
     # rows carry the matter the body actually names (ss-console#2497). Still
-    # ``None`` when the body cites two matters — see ``matter_ref_for``.
-    cited_matter_ref = matter_gate.matter_ref_for(session_id, matter_verdict.matters)
+    # ``None`` when the body cites two matters — see ``matter_ref_for``. A
+    # recipient the gate does not check (firm staff) gets no citations in the
+    # verdict, so they are read from the body here (``cited_in``).
+    cited = matter_verdict.matters or matter_gate.cited_in(session_id, scan_text)
+    cited_matter_ref = matter_gate.matter_ref_for(session_id, cited)
     if matter_verdict.should_withhold and matter_gate.mode() == "block":
         _plugin._held(
             "matter_mismatch",

@@ -9403,6 +9403,27 @@
         }
       }
     ],
+    "handover_matter": [
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_matter"
+        }
+      },
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_matter",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "handover_row": [
       {
         "reply": {
@@ -10714,6 +10735,23 @@
       ]
     },
     "handover_mail": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "handover_matter": {
       "replies": [
         {
           "error": "str",

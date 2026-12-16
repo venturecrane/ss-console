@@ -555,6 +555,25 @@ def content_read_refusal(session_id: str, tool_name: str, args: Any) -> str | No
 # ---------------------------------------------------------------------------
 
 
+def cited_in(session_id: object, body: object) -> tuple[str, ...]:
+    """The matter identifiers ``body`` cites, found as :func:`evaluate` finds them (this
+    session's own number aliases included), for :func:`matter_ref_for`.
+
+    The gate's verdict carries no citations for a recipient it does not check (firm
+    staff, a records vendor: ``recipient_is_exempt``), yet a reply to firm staff names
+    its matter all the same, and the rows it writes, the owed row the workspace takes
+    included, carry that matter (2026-12-15). ``()`` on no session and on any fault."""
+    try:
+        sid = str(session_id or "").strip()
+        if not sid or not isinstance(body, str) or not body:
+            return ()
+        known = matter_binding.membership_for(sid).known_numbers()
+        return tuple(sorted(cited_matters(body, known)))
+    except Exception:  # noqa: BLE001 - an audit enrichment must never break a send
+        logger.debug("matter_gate: citation read failed", exc_info=True)
+        return ()
+
+
 def matter_ref_for(session_id: object, cited: Iterable[str] = ()) -> str | None:
     """The ONE matter id an outbound row's ``matter_ref`` column should carry.
 
@@ -610,6 +629,7 @@ __all__ = [
     "MatterVerdict",
     "evaluate",
     "cited_matters",
+    "cited_in",
     "matter_ref_for",
     "mode",
     "multi_matter_mode",
