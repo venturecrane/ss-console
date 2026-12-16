@@ -380,18 +380,25 @@ def fetch_all(
         return until is not None and time.monotonic() + wait >= until
 
     rows.update(pull_rows(seat, matter_id, todo, raw, seen, log_path, log, moved, at_once=at_once, until=until))
+    owed = False  # a retry the deadline took the time of: the next call's, never a file given up on
     for n in range(1, RETRY_PASSES + 1):
         again = [t for t in todo if retryable(rows.get(t["id"]) or {})]
-        if not again or late(RETRY_PAUSE_SECONDS):
+        if not again:
+            break
+        if late(RETRY_PAUSE_SECONDS):
+            owed = True
             break
         log(
             f"{len(again)} not pulled for a reason a retry can fix; retry {n} of {RETRY_PASSES} in {RETRY_PAUSE_SECONDS:.0f}s"
         )
         time.sleep(RETRY_PAUSE_SECONDS)
-        rows.update(pull_rows(seat, matter_id, again, raw, seen, log_path, log, at_once=at_once, until=until))
+        tried = pull_rows(seat, matter_id, again, raw, seen, log_path, log, at_once=at_once, until=until)
+        owed = len(tried) < len(again)  # a pass the deadline cut short owes the rest theirs
+        rows.update(tried)
+        if owed:
+            break
     if until is None:
         return [rows[t["id"]] for t in targets]
-    owed = late()  # a retry the deadline left owed is the next call's, never a file given up on
 
     def finished(t: dict[str, Any]) -> dict[str, Any]:
         r = rows.get(t["id"])

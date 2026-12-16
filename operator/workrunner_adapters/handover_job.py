@@ -434,7 +434,7 @@ _ENDING = re.compile(r"^[a-z0-9_.:,-]{1,120}$")
 NO_MATTER = "prepared.none"
 
 
-def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any], until: float | None = None) -> str:
+def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any], deadline: float | None = None) -> str:
     """A firm job request: its inputs laid out, its matter PREPARED once (prepare_matter.prepare: the text and
     summaries the worker reads, at half price), and only then the monitor's task (``to_monitor``). A prepare not
     done in this sitting ends ``continue:prepare.<pages>.<summaries>`` (offered again next tick, nothing
@@ -442,7 +442,8 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any], until: float | N
     thread and is prepared (an empty index and READY), so it never waits on a READY nothing would write.
 
     The matter is copied into its own resumable copy (pull_cache ``matter_copy``), so a second request on it copies
-    only what changed. A copy ``until`` (monotonic; the sitting's deadline less ``COPY_MARGIN_S``) cut short ends
+    only what changed. ``deadline`` (monotonic): the sitting's, which prepare waits on its batches to, and a batch
+    still out then is resumed next tick, never paid twice. A copy cut short at the deadline less ``COPY_MARGIN_S`` ends
     ``continue:prepare.0.<files copied>``: inside the marker form the claim keeps, a count that grows while the copy
     moves, and the same count three times (no file copied) held by the claim as no progress, as any stalled
     prepare is. Prepare's own markers never read ``prepare.0.<n>`` with n above 0 (a summary needs a page read)."""
@@ -454,8 +455,8 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any], until: float | N
     else:
         write_whole(home / NO_MATTER, "the row names no matter: its request is laid out, no matter files\n")
     copy = pull_cache_copy(home, row)
-    until = STARTED + WALL_S - DELIVER_MARGIN_S - COPY_MARGIN_S if until is None else until
-    laid = lay_out(seat, row, home / "inputs", copy, until)  # the request, its thread, the matter, the examples
+    deadline = STARTED + WALL_S - DELIVER_MARGIN_S if deadline is None else deadline
+    laid = lay_out(seat, row, home / "inputs", copy, deadline - COPY_MARGIN_S)  # the request, thread, matter, examples
     if "copied" in laid:
         return f"continue:prepare.0.{laid['copied']}"
     if not laid.get("pulled"):
@@ -465,7 +466,7 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any], until: float | N
     if (home / PREPARED / READY).exists():
         return "to_monitor"
     prepare_matter = importlib.import_module("workrunner_adapters.prepare_matter")
-    got = prepare_matter.prepare(home, home / "inputs" / "matter", seat, row, cap)
+    got = prepare_matter.prepare(home, home / "inputs" / "matter", seat, row, cap, deadline=deadline)
     state = str(got.get("state") or "")
     if state == "ready" and (home / PREPARED / READY).exists():
         return "to_monitor"

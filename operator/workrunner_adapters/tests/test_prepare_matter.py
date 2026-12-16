@@ -498,18 +498,41 @@ def test_an_unreachable_seat_leaves_no_ready_and_no_walled_index(tmp_path: Path)
 
 
 def test_a_cancelled_batchs_cost_is_on_the_row(tmp_path: Path, monkeypatch: Any) -> None:
+    """A batch not back within its own window is cancelled, its pages listed for the worker, its cost billed."""
+    monkeypatch.setattr(PM, "MIN_WINDOW_S", 0.0)
+    monkeypatch.setattr(PR, "BATCH_WINDOW_S", 0.3)
+    monkeypatch.setattr(PR.Reader, "poll_s", 0.05)
+    client = FakeClient()
+    type(client.messages.batches).retrieve = lambda self, bid: SimpleNamespace(id=bid, processing_status="in_progress")
+    home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("")})
+    end = _go(home, client)
+    assert end["state"] == "ready"  # the batch's own window ran out: the page is the worker's to read
+    assert _file(home, "Scan.pdf")["no_text"] == [1] and not list((home.parent / "prepared-cache").rglob("batch-*"))
+    assert end["spent_usd"] > 0
+    assert PR.spent_on(home, "prepare-") == pytest.approx(end["spent_usd"])
+
+
+def test_a_batch_the_sittings_deadline_stopped_waiting_on_is_resumed_next_sitting_not_paid_again(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """A request's matter copy finished late: its sitting has less time left than its page batch takes. The
+    prepare ends continue with the batch kept, and the next sitting collects that same batch. FALSIFIER: cancel the
+    batch at the sitting's deadline and the next sitting submits and pays for the same pages again."""
     import time
 
     monkeypatch.setattr(PM, "MIN_WINDOW_S", 0.0)
     monkeypatch.setattr(PR.Reader, "poll_s", 0.05)
     client = FakeClient()
-    type(client.messages.batches).retrieve = lambda self, bid: SimpleNamespace(id=bid, processing_status="in_progress")
+    status = {"now": "in_progress"}
+    type(client.messages.batches).retrieve = lambda self, bid: SimpleNamespace(id=bid, processing_status=status["now"])
     home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("")})
     end = _go(home, client, deadline=time.monotonic() + 0.3)
-    assert end["state"] == "continue" and not (home / "prepared" / "READY").exists()  # the wall reached
-    assert _file(home, "Scan.pdf")["no_text"] == [1] and not list((home.parent / "prepared-cache").rglob("batch-*"))
-    assert end["spent_usd"] > 0
-    assert PR.spent_on(home, "prepare-") == pytest.approx(end["spent_usd"])
+    assert end["state"] == "continue" and not (home / "prepared" / "READY").exists()
+    assert list((home.parent / "prepared-cache").rglob("batch-*"))  # the batch kept for the next sitting
+    status["now"] = "ended"
+    again = _go(home, client, deadline=time.monotonic() + 30.0)
+    assert again["state"] == "ready" and _file(home, "Scan.pdf")["no_text"] == []
+    assert len(client.messages.batches.held) == 1  # the same batch, submitted once
 
 
 PRINTED = ("From: Counsel <a@firm.example>\nSent: Monday\nTo: Robin <robin@mail.example>\n"
@@ -607,7 +630,8 @@ def test_every_group_is_submitted_before_one_wait(tmp_path: Path, monkeypatch: A
     end = _go(home, client, deadline=start + 0.5)
     assert len(client.messages.batches.held) == 3 and time.monotonic() - start < 2.0
     assert set(asked) == {"b1", "b2", "b3"}  # every group submitted, each looked at without a wait, then one wait
-    assert end["spent_usd"] > 0 and _file(home, "Scan.pdf")["no_text"] == [1, 2, 3]  # cancelled, and charged
+    assert end["state"] == "continue" and _file(home, "Scan.pdf")["no_text"] == [1, 2, 3]
+    assert len(list((home.parent / "prepared-cache").rglob("batch-*"))) == 3  # all three kept for the next sitting
 
 
 def test_the_same_page_twice_is_one_request(tmp_path: Path) -> None:

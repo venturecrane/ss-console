@@ -352,11 +352,16 @@ class Reader:
 
     def window(self, stage: str, deadline: float | None) -> float:
         """How long the stage's batch may be waited on: to the wall, and no claim past BATCH_WINDOW_S."""
+        left = BATCH_WINDOW_S if deadline is None else deadline - time.monotonic()
+        return min(left, self.batch_left(stage))
+
+    def batch_left(self, stage: str) -> float:
+        """How much of BATCH_WINDOW_S the stage's oldest claimed batch has left: above zero, a batch the sitting's
+        own deadline stopped waiting on is kept for the next sitting, never cancelled and paid for again."""
         from jobs.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the jobs runner
 
-        left = BATCH_WINDOW_S if deadline is None else deadline - time.monotonic()
         ages = [time.time() - _stamp(rec.get("submitted_ts")) for rec in batch_files(self.batch_dir, stage).values()]
-        return min(left, BATCH_WINDOW_S - max(ages, default=0.0))
+        return BATCH_WINDOW_S - max(ages, default=0.0)
 
     def claimed(self, stage: str) -> bool:
         from jobs.batch_files import batch_files  # pyright: ignore[reportMissingImports] - the jobs runner
