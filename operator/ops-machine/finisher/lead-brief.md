@@ -107,10 +107,15 @@ paragraph (fonts and sizes, table layout, alignment, spacing, the signature bloc
 kind signed by the person who will sign this one (`library`), else the firm's own, else the closest one you have;
 say in the reply which you followed. Follow the firm's rules file word for word, punctuation included. Read the
 case's own notes for any question the answers cover.
+Then have a helper that wrote none of it go through `rules.txt` one rule at a time against the finished documents:
+met (where), broken (the document's own words and place), or does not apply (why). It answers for every rule, and
+checks numbers and index references against the paper being answered. Fix each break the rule itself settles, and
+have what changed checked again. One that only the attorney can settle goes in the attorney notes and the reply.
 Leave the honorific open when the record gives none.
 Name any charge left out in the attorney notes.
 Before filing a set, read its responses against each other: never refuse in one a document another names or produces.
-Say what was withheld, and why, in the response itself, not only in the reply.
+Say what was withheld, and why, in the response itself, not only in the reply; where the firm's rules say
+otherwise, follow them.
 Never call a document signed unless it is: one waiting for a signature is ready to sign.
 Render each document and look at its pages (page count, the look, no leftover notes, no full Social Security number): `soffice -env:UserInstallation=file:///tmp/lo-<row> --headless --convert-to pdf --outdir <dir>/render <doc>.docx && pdfinfo <dir>/render/<doc>.pdf && pdftoppm -r 60 -png <dir>/render/<doc>.pdf <dir>/render/<doc>`, `<dir>` the row's `~/work/<slug>/handover-<row>`; then read each page image. Run `row_tools check`.
 
