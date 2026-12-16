@@ -299,10 +299,13 @@ def _single(data: bytes) -> bytes:
     return wordxml.with_xml(data, wordxml.read_xml(data).replace(docs.DOUBLE, SINGLE))
 
 
-def test_a_format_only_revision_is_proven_by_conform_and_code_names_its_base(tmp_path, monkeypatch) -> None:
+def test_a_format_only_revision_is_told_once_then_staged_and_code_names_its_base(tmp_path, monkeypatch) -> None:
     good = _brief(*GOOD_TEXT)
     home, result = _revision(tmp_path, _single(good), good)  # single spaced restyled to the firm's double
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
+    _refused(end, seat, home)
+    assert _codes(home) == {"body_words_unchanged"}
+    end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)  # the lead's word that it is what was asked
     assert end == handover_staged.ENDING, _check(home)
     entry = _held(home)
     assert entry["file_id"] == LIVE_ID and entry["base_sha256"] == hashlib.sha256(_single(good)).hexdigest()
@@ -311,29 +314,6 @@ def test_a_format_only_revision_is_proven_by_conform_and_code_names_its_base(tmp
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
     _refused(end, seat, home)
     assert _codes(home) == {"revise_base_not_fetched"}
-
-
-def test_a_format_only_revision_that_restyles_nothing_the_firm_asked_for_is_refused(tmp_path, monkeypatch) -> None:
-    """FALSIFIER: without conform's proof, a same-words copy whose format was already the firm's would be filed."""
-    good = _brief(*GOOD_TEXT)
-    restyled = wordxml.with_xml(good, wordxml.read_xml(good).replace(docs.PLAIN, docs.BOLD))
-    home, result = _revision(tmp_path, good, restyled)
-    end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
-    _refused(end, seat, home)
-    assert "conform_format_passed_before" in _codes(home)
-
-
-def test_a_format_only_revision_still_off_is_refused_once_and_then_the_leads_to_judge(tmp_path, monkeypatch) -> None:
-    """FALSIFIER: keep the proof's own "still off" as a second finding and the revision never passes, though its
-    ``format_differs`` is the lead's to judge the second time."""
-    base = _single(_brief(*GOOD_TEXT))
-    after = wordxml.with_xml(base, wordxml.read_xml(base).replace('<w:sz w:val="24"/>', '<w:b/><w:sz w:val="24"/>'))
-    home, result = _revision(tmp_path, base, after)
-    end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
-    _refused(end, seat, home)
-    assert _codes(home) == {"format_differs"}
-    end, _seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
 
 
 def test_a_words_revision_is_swept_only_on_its_changed_lines(tmp_path, monkeypatch) -> None:
@@ -454,8 +434,8 @@ def test_a_revision_made_from_a_copy_that_is_not_the_live_one_is_refused(tmp_pat
     assert _check(home)["findings"] == [{"code": "base_not_live", "file": "Brief.docx", "fixable": True}]
 
 
-def test_a_format_only_revision_is_proven_on_the_bytes_that_are_held(tmp_path, monkeypatch) -> None:
-    """The filing scrub's bytes are what conform proves: a scrub that undoes the restyle is refused."""
+def test_a_format_only_revision_is_read_on_the_bytes_that_are_held(tmp_path, monkeypatch) -> None:
+    """The filing scrub's bytes are compared with the live file: a scrub that undoes the restyle leaves nothing to file."""
     good = _brief(*GOOD_TEXT)
     home, result = _revision(tmp_path, _single(good), good)
     real = result_check.flow.checks_for
@@ -466,7 +446,7 @@ def test_a_format_only_revision_is_proven_on_the_bytes_that_are_held(tmp_path, m
     monkeypatch.setattr(result_check.flow, "checks_for", undoing)
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
     _refused(end, seat, home)
-    assert any(c.startswith("conform_") for c in _codes(home))
+    assert _codes(home) >= {"conform_nothing_restyled"}
 
 
 def test_a_revision_of_the_live_file_the_lead_names_is_filed_whatever_the_request_calls_it(
@@ -678,6 +658,7 @@ def test_a_renamed_attorney_copy_is_revised_by_its_file_id(tmp_path, monkeypatch
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(good)
     result = {"form": "revision", "files": [{"path": str(path), "file_id": "f-renamed-1"}], "claims": []}
+    _stage(tmp_path, home, _row(), result, monkeypatch)  # only the look changed: told once
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
     entry = _held(home)
