@@ -330,13 +330,14 @@ def test_a_look_the_firm_asked_for_on_a_file_the_check_passes_is_filed_and_the_l
     assert _codes(home) == {"conform_nothing_restyled"}
 
 
-def test_narrower_margins_alone_are_filed(tmp_path, monkeypatch) -> None:
-    """A look-only request for what is no paragraph's and no run's, through the whole check."""
+def test_narrower_margins_alone_pass_the_look_only_proof(tmp_path, monkeypatch) -> None:
+    """A look-only request for what is no paragraph's and no run's, through the whole check. Margins unlike the firm's
+    example may still be named to the lead (``format_differs``), never refused as no change of look."""
     live = _brief(*GOOD_TEXT)
     narrow = wordxml.with_xml(live, wordxml.read_xml(live).replace('w:left="1440"', 'w:left="1080"'))
     home, result = _revision(tmp_path, live, narrow)
-    end, _seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    _stage(tmp_path, home, _asked(), result, monkeypatch)
+    assert _codes(home) <= {"format_differs"}, _check(home)
 
 
 def test_a_words_revision_is_swept_only_on_its_changed_lines(tmp_path, monkeypatch) -> None:
