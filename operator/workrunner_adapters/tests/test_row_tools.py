@@ -262,10 +262,15 @@ def test_thread_says_plainly_when_the_sent_messages_could_not_be_read(tmp_path: 
 def test_a_matter_the_operator_only_guessed_is_a_hint_and_nothing_reads_on_it(tmp_path: Path, capsys) -> None:
     """FALSIFIER: treat inferred_matter_id as the row's matter and a guessed case is read, prepared and filed on."""
     home = _home(tmp_path)
-    row = {k: v for k, v in ROW_DATA.items() if k != "matter_id"} | {"inferred_matter_id": "m-guess"}
+    row = {k: v for k, v in ROW_DATA.items() if k != "matter_id"} | {
+        "inferred_matter_id": "m-guess",
+        "inferred_matter_number": "2026-0009",
+    }
     seat = Seat(row=row, sent=[])
     assert row_tools.run("thread", seat, home, ROW, []) == "0"
-    assert any(x.startswith("HINT ") and "m-guess" in x for x in capsys.readouterr().out.splitlines())
+    assert any(
+        x.startswith("HINT ") and "2026-0009" in x and "m-guess" in x for x in capsys.readouterr().out.splitlines()
+    )
     assert row_tools.run("list", seat, home, ROW, []) == "no_matter"
     assert row_tools.run("fetch", seat, home, ROW, ["f1"]) == "no_matter"
     assert row_tools.run("prepare-run", seat, home, ROW, [], seat_app="hermes-x", repo="/r") == "failed:no_matter"
