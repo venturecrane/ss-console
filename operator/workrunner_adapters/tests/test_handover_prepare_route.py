@@ -1,14 +1,10 @@
-"""A firm job request's route on the workspace (handover_job ``to_monitor``): the matter is PREPARED once before the
-monitor's task is left, a prepare not done in its sitting ends ``continue:prepare.<pages>.<summaries>``, a failed
-one ends with its own code; and a chronology's delivery carries its page debit (``chronology_record``). The
-prepare here is a stand-in with the fixed interface (design.md, prepare_matter API); the real one is exercised by
-test_four_steps.py. Every value is invented."""
+"""A firm job request's route on the workspace (handover_job ``to_monitor``): handed to its conversation's lead at
+once, its request laid out and nothing pulled or prepared; its runaway stop and conversation written; and a
+chronology's delivery carries its page debit (``chronology_record``). Every value is invented."""
 
 from __future__ import annotations
 
 import json
-import sys
-import types
 from pathlib import Path
 from typing import Any
 
@@ -43,99 +39,40 @@ def _row(**kw: Any) -> dict[str, Any]:
             "document_class": "mediation_brief", "envelope": {"lane": "drafting"}, **kw}  # fmt: skip
 
 
-@pytest.fixture
-def prepare(monkeypatch):
-    """The stand-in prepare_matter: each call answers the next scripted outcome and records its arguments."""
-    calls: list[dict[str, Any]] = []
-    script: list[dict[str, Any]] = []
-
-    def run(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], cap_usd: float) -> dict[str, Any]:
-        calls.append({"home": row_home, "matter": matter_dir, "cap": cap_usd})
-        got = script.pop(0)
-        if got["state"] == "ready":
-            (row_home / "prepared").mkdir(parents=True, exist_ok=True)
-            (row_home / "prepared" / "READY").write_text("")
-        return got
-
-    module = types.ModuleType("workrunner_adapters.prepare_matter")
-    module.prepare = run  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "workrunner_adapters.prepare_matter", module)
-    import workrunner_adapters
-
-    monkeypatch.setattr(workrunner_adapters, "prepare_matter", module, raising=False)
-    return calls, script
-
-
-def test_the_task_is_left_only_once_the_matter_is_prepared(tmp_path, prepare) -> None:
-    """FALSIFIER: return to_monitor before prepare and the worker is handed the raw matter."""
-    calls, script = prepare
-    script += [
-        {"state": "continue", "marker": "prepare.40.0", "spent_usd": 1.0, "code": None},
-        {"state": "continue", "marker": "prepare.80.2", "spent_usd": 1.0, "code": None},
-        {"state": "ready", "marker": "", "spent_usd": 0.5, "code": None},
-    ]
+def test_a_request_is_handed_to_its_lead_at_once_with_nothing_pulled_or_prepared(tmp_path) -> None:
+    """FALSIFIER (origin/main): pull and prepare the whole matter first and the request waits on a matter copy the
+    lead may not need, and is held when the copy fails."""
     home = tmp_path / OWED
     home.mkdir()
-    seat = Seat()
-    assert handover_job.to_monitor(seat, home, _row()) == "continue:prepare.40.0"
-    assert handover_job.to_monitor(seat, home, _row()) == "continue:prepare.80.2"
-    assert handover_job.to_monitor(seat, home, _row()) == "to_monitor"
-    assert seat.ops.count("pull_matter") == 1  # laid out once; each sitting resumes the prepare
-    assert [c["matter"] for c in calls] == [home / "inputs" / "matter"] * 3
-    assert calls[0]["cap"] == 20.0  # the row's kind's cap; prepare keeps to half of it
-    assert handover_job.to_monitor(seat, home, _row()) == "to_monitor" and len(calls) == 3  # READY: never again
+    seat = Seat(pulled=False)
+    assert handover_job.to_monitor(seat, home, _row(conversation_id="conv-invented-1")) == "to_monitor"
+    assert "pull_matter" not in seat.ops and not (home / "prepared").exists()
+    assert "mediation brief" in (home / "inputs" / "request" / handover_job.flow.REQUEST_FILES[0]).read_text()
+    assert (home / "cap_usd").read_text().strip() == f"{handover_job.DEFAULT_CAP_USD:.2f}"
+    key = (home / handover_job.CONVERSATION).read_text().strip()
+    assert key == handover_job.conversation_key({"conversation_id": "conv-invented-1"}) and len(key) == 20
 
 
-def test_a_failed_prepare_ends_with_its_code(tmp_path, prepare) -> None:
-    _calls, script = prepare
-    script += [
-        {"state": "failed", "marker": "", "spent_usd": 0, "code": "needs_smd:workrunner_no_client_key"},
-        {"state": "failed", "marker": "", "spent_usd": 0, "code": "Not A Code!"},
-        {"state": "continue", "marker": "pages 3", "spent_usd": 0, "code": None},
-        {"state": "ready", "marker": "", "spent_usd": 0, "code": None},
-    ]
-    homes = [tmp_path / str(i) for i in range(4)]
-    for h in homes:
-        h.mkdir()
-    ends = [handover_job.to_monitor(Seat(), h, _row()) for h in homes]
-    assert ends == ["needs_smd:workrunner_no_client_key", "needs_smd:prepare_failed", "continue:prepare.0.0",
-                    "to_monitor"]  # fmt: skip
+def test_two_rows_of_one_conversation_share_its_key_and_a_row_with_none_has_its_own() -> None:
+    one, two = ({"id": i, "conversation_id": "conv-invented-2"} for i in ("r1", "r2"))
+    assert handover_job.conversation_key(one) == handover_job.conversation_key(two)
+    assert handover_job.conversation_key({"id": "r3"}) != handover_job.conversation_key({"id": "r4"})
 
 
-def test_a_prepare_that_waited_keeps_its_wait_marker_so_the_claim_never_counts_it(tmp_path, prepare) -> None:
-    """FALSIFIER: fold the wait markers into prepare.0.0 and a row a person holds reads to bin/ops-finisher-claim
-    as a prepare that stopped moving, and is held workrunner_no_progress."""
-    _calls, script = prepare
-    marks = ["prepare.held", "prepare.unreachable.still_ours", "prepare.unreachable.Not A Code!"]
-    script += [{"state": "continue", "marker": m, "spent_usd": 0, "code": None} for m in marks]
-    homes = [tmp_path / str(i) for i in range(3)]
-    for h in homes:
-        h.mkdir()
-    ends = [handover_job.to_monitor(Seat(), h, _row()) for h in homes]
-    assert ends == ["continue:prepare.held", "continue:prepare.unreachable.still_ours", "continue:prepare.0.0"]
+def test_the_runaway_stop_raises_lower_kind_caps_and_keeps_the_chronologys(tmp_path) -> None:
+    pack = Path(handover_job.__file__).resolve().parents[1] / "packs" / "law_ca"
+    assert handover_job.kind_cap_usd(_row(), pack) == handover_job.DEFAULT_CAP_USD == 200.0
+    assert handover_job.kind_cap_usd(_row(envelope={"lane": "medchron"}), pack) == 450.0
+    assert handover_job.kind_cap_usd({"envelope": {"lane": "an_invented_lane"}}, pack) == 200.0
 
 
-def test_a_row_with_no_matter_lays_out_its_request_and_is_prepared(tmp_path, prepare) -> None:
-    """FALSIFIER: return before lay_out and prepare and the row has no request on disk and no READY: the run
-    never leaves its task and the row loops."""
-    calls, script = prepare
-    script.append({"state": "ready", "marker": "", "spent_usd": 0.0, "code": None})
+def test_a_row_with_no_matter_lays_out_its_request(tmp_path) -> None:
     home = tmp_path / OWED
     home.mkdir()
     seat = Seat()
     assert handover_job.to_monitor(seat, home, _row(matter_id="")) == "to_monitor"
-    assert len(calls) == 1 and (home / "prepared" / "READY").exists()
     asked = home / "inputs" / "request" / handover_job.flow.REQUEST_FILES[0]
     assert "mediation brief" in asked.read_text() and "pull_matter" not in seat.ops
-    assert (home / handover_job.NO_MATTER).exists()
-
-
-def test_a_matter_not_laid_out_is_read_again_and_never_prepared_raw(tmp_path, prepare) -> None:
-    calls, _script = prepare
-    home = tmp_path / OWED
-    home.mkdir()
-    assert handover_job.to_monitor(Seat(pulled=False), home, _row()) == "continue:prepare.inputs"
-    assert calls == []
 
 
 def _prepared(home: Path, files: list[dict[str, Any]], manifest: list[dict[str, Any]]) -> None:
@@ -317,14 +254,10 @@ def test_a_row_pinned_staged_before_the_change_keeps_its_staged_walled_route(tmp
 
 
 @pytest.mark.parametrize("pinned", [False, True], ids=["new_row", "pinned_before_the_change"])
-def test_a_could_not_reply_row_with_no_matter_goes_to_the_monitor_with_its_request_laid_out(
-    tmp_path, prepare, pinned
-) -> None:
+def test_a_could_not_reply_row_with_no_matter_goes_to_the_monitor_with_its_request_laid_out(tmp_path, pinned) -> None:
     """The live case: a could_not_reply row naming no matter ended ``matter_not_settled`` in seconds, nothing at the
     workspace. The route comes before any matter check, for a row pinned before the change too.
     FALSIFIER (origin/main): check the matter before choosing the route and it ends ``matter_not_settled``."""
-    _calls, script = prepare
-    script.append({"state": "ready", "marker": "", "spent_usd": 0.0, "code": None})
     home = tmp_path / OWED
     if pinned:
         home.mkdir()
@@ -338,4 +271,3 @@ def test_a_could_not_reply_row_with_no_matter_goes_to_the_monitor_with_its_reque
     assert end == "to_monitor"
     assert "handover_end" not in seat.ops and not (home / "could_not.seen").exists()
     assert "Please draft the mediation brief." in (home / "inputs" / "request" / "request.txt").read_text()
-    assert (home / handover_job.NO_MATTER).exists() and (home / handover_job.PREPARED / handover_job.READY).exists()

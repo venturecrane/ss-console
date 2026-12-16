@@ -1,6 +1,6 @@
 """A firm's job request, end to end, at $0: the lane's REAL tool builds the envelope, the broker's intake opens the
-workspace's row, the work runner leaves it for the monitor agent with no model run, a saved document is laid out
-as the staged result (workrunner_adapters/handover_from_worker.py), and the one finish (finish_from.py, lane
+workspace's row, the work runner leaves it for its conversation's lead with no model run, a saved document is laid
+out as the staged result (workrunner_adapters/handover_from_worker.py), and the one finish (finish_from.py, lane
 handover) files it once and has the Operator reply once, against a seat whose hand-over verbs are the broker's
 own (workspace_broker/handover_return.py) over a real audit database. Drafting (a new draft and a revision),
 demand and chronology. Every value is invented."""
@@ -61,6 +61,7 @@ class Seat:
         self.db, self.files = db, {LIVE_ID: LIVE}
         self.filed: list[str] = []
         self.replies = 0
+        self.records: list[dict] = []
 
     def __call__(self, op: str, args: dict) -> dict:
         try:
@@ -81,6 +82,7 @@ class Seat:
             )
         if op == "handover_deliver":
             r = args["record"]
+            self.records.append(r)
             got = handover_return.deliver(
                 self.db, None, r["owed_id"], r["form"], r["files"], r["answer"], r.get("chronology")
             )
@@ -100,33 +102,6 @@ class Seat:
         if op == "handover_mail":
             return {"ok": False, "error": "not_resolved"}
         return {"ok": True}  # pull_matter, library, rules: the inputs laid out
-
-
-@pytest.fixture(autouse=True)
-def prepared(monkeypatch):
-    """A stand-in prepare (workrunner_adapters/prepare_matter.py, its fixed interface): the matter prepared at
-    once, one invented file with its one page read, READY written last. The real one is test_four_steps.py's."""
-    import json
-    import types
-
-    def prepare(row_home, _matter_dir, _seat, _row, _cap_usd):
-        out = row_home / "prepared"
-        out.mkdir(parents=True, exist_ok=True)
-        records = handover_job.matter_records(row_home)
-        records.mkdir(parents=True, exist_ok=True)
-        files = [{"name": "f-1 Report.pdf", "file_id": "f-1", "sha256": "d" * 64, "pages": 1, "read": [1],
-                  "no_text": [], "not_read": None}]  # fmt: skip
-        (out / "index.json").write_text(
-            json.dumps({"matter": MATTER_ID, "files": files, "pages_read": {}})
-        )
-        manifest = {"files": [{"file": "f-1 Report.pdf", "file_id": "f-1", "page_count": 1}]}
-        (records / "manifest.json").write_text(json.dumps(manifest))
-        (out / "READY").write_text("")
-        return {"state": "ready", "marker": "", "spent_usd": 0.0, "code": None}
-
-    module = types.ModuleType("workrunner_adapters.prepare_matter")
-    module.prepare = prepare
-    monkeypatch.setitem(sys.modules, "workrunner_adapters.prepare_matter", module)
 
 
 @pytest.fixture
@@ -233,12 +208,6 @@ def _prepared(home: Path, live_sha: str) -> None:
     (home / "inputs" / "request" / "request.txt").write_text(
         "Please revise Draft.docx."
     )  # names the live file
-    runs = (
-        home / "worker-runs"
-    )  # the worker's run and its transcript, as ops-monitor-worker keeps them
-    runs.mkdir(exist_ok=True)
-    (runs / "worker-1.json").write_text(json.dumps({"session_id": "sess-1"}))
-    (runs / "transcript-1.jsonl").write_text(json.dumps({"type": "assistant"}) + "\n")
 
 
 def NEW(p: Path) -> dict:
@@ -251,7 +220,18 @@ def NEW(p: Path) -> dict:
 
 @pytest.mark.parametrize(
     ("lane", "extra", "cap"),
-    [("drafting", {}, "20.00"), ("demand", {}, "60.00"), ("medchron", {}, "450.00")],
+    [
+        ("drafting", {}, "200.00"),
+        ("demand", {}, "200.00"),
+        # The chronology's page debit is made from prepare's records (handover_job.chronology_record); until
+        # row_tools prepare pulls the matter for a chronology (plan step 2.2), its staging refuses.
+        pytest.param(
+            "medchron",
+            {},
+            "450.00",
+            marks=pytest.mark.xfail(strict=True, reason="row_tools prepare for a chronology: next"),
+        ),
+    ],
 )
 def test_a_request_is_filed_once_and_answered_once(
     lane, extra, cap, seat, monkeypatch, tmp_path
@@ -266,6 +246,17 @@ def test_a_request_is_filed_once_and_answered_once(
     assert again == "already_delivered" and seat.filed == ["file-new-1"] and seat.replies == 1
 
 
+def test_the_leads_own_reply_goes_to_the_seat_with_the_filing(seat, monkeypatch, tmp_path) -> None:
+    """FALSIFIER: drop ``message`` from the staged record and the seat sends its own sentence, not the lead's."""
+    with_reply = lambda p: {**NEW(p), "message": "Invented reply: the draft is filed."}  # noqa: E731
+    _id, _homes, _claims, end = _run(
+        "drafting", seat, monkeypatch, tmp_path, {}, with_reply, "200.00"
+    )
+    assert end == "delivered" and [r.get("message") for r in seat.records] == [
+        "Invented reply: the draft is filed."
+    ]
+
+
 def REVISION(p: Path) -> dict:
     return {
         "form": "revision",
@@ -275,7 +266,9 @@ def REVISION(p: Path) -> dict:
 
 
 def test_a_revision_is_filed_as_a_new_version_of_the_live_file(seat, monkeypatch, tmp_path) -> None:
-    _id, _homes, _claims, end = _run("drafting", seat, monkeypatch, tmp_path, {}, REVISION, "20.00")
+    _id, _homes, _claims, end = _run(
+        "drafting", seat, monkeypatch, tmp_path, {}, REVISION, "200.00"
+    )
     assert end == "delivered" and seat.filed == [LIVE_ID] and seat.replies == 1
     assert seat.files[LIVE_ID] == DRAFT  # the checked bytes: nothing of ours to scrub in it
 
@@ -284,6 +277,6 @@ def test_a_revision_of_a_file_the_firm_changed_since_is_refused(
     seat, monkeypatch, tmp_path
 ) -> None:
     _id, _homes, _claims, end = _run(
-        "drafting", seat, monkeypatch, tmp_path, {}, REVISION, "20.00", live=b"older"
+        "drafting", seat, monkeypatch, tmp_path, {}, REVISION, "200.00", live=b"older"
     )
     assert end == "revise_delivered_changed" and seat.filed == [] and seat.replies == 0

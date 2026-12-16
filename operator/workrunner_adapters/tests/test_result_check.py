@@ -9,7 +9,6 @@ import fcntl
 import hashlib
 import io
 import json
-import shutil
 import time
 import zipfile
 from pathlib import Path
@@ -25,7 +24,6 @@ from workrunner_adapters import (
     handover_route,
     handover_staged,
     result_check,
-    result_transcript,
 )
 
 MATTER = "matter-0417-invented"
@@ -79,7 +77,7 @@ def _home(
     home = tmp_path / "workrunner" / "owed-1"
     (home / "inputs" / "examples").mkdir(parents=True)
     (home / "inputs" / "examples" / "Mediation Brief.docx").write_bytes(EXAMPLE)
-    if runs:  # the worker's run, and its transcript as ops-monitor-worker copies it beside the run
+    if runs:  # an earlier worker's run, as the earlier monitor kept it: nothing reads it now
         (home / "worker-runs").mkdir()
         (home / "worker-runs" / f"worker-{RUN}.json").write_text(json.dumps({"session_id": "sess-0417"}))
         (home / "worker-runs" / f"transcript-{RUN}.jsonl").write_text(CLEAN_TALK + "\n")
@@ -115,7 +113,6 @@ def _new(tmp_path: Path, data: bytes, claims: list[dict[str, Any]] | None = None
 
 def _stage(tmp_path: Path, home: Path, row: dict[str, Any], result: dict[str, Any], monkeypatch) -> tuple[str, Seat]:
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
-    monkeypatch.setenv(result_transcript.PROJECTS_ENV, str(tmp_path / "projects"))
     seat = Seat(row)
     return handover_from_worker.stage_result(seat, home, "owed-1", result), seat
 
@@ -232,20 +229,12 @@ def test_a_file_named_docx_that_is_no_word_file_fails(tmp_path, monkeypatch) -> 
     assert "not_a_word_file" in _codes(home)
 
 
-def test_setup_faults_are_marked_not_fixable(tmp_path, monkeypatch) -> None:
+def test_a_document_with_no_library_example_or_no_claims_is_the_leads_to_judge(tmp_path, monkeypatch) -> None:
+    """The lead judges what it starts from and what it cites; code refuses neither (plan step 2.4)."""
     home = _home(tmp_path)
     (home / "inputs" / "examples" / "Mediation Brief.docx").unlink()
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT[1:]), CLAIMS), monkeypatch)
-    _refused(end, seat, home)
-    assert _check(home)["findings"] == [{"code": "no_library_example", "file": _check(home)["findings"][0]["file"],
-                                         "fixable": False}]  # fmt: skip
-
-
-def test_zero_claims_on_a_new_document_fails(tmp_path, monkeypatch) -> None:
-    home = _home(tmp_path)
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(GOOD_TEXT[0]), []), monkeypatch)
-    _refused(end, seat, home)
-    assert _codes(home) == {"no_claims"}
+    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(GOOD_TEXT[0]), []), monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
 
 
 def test_a_demand_amount_not_admitted_fails(tmp_path, monkeypatch) -> None:
@@ -388,11 +377,10 @@ def test_a_row_with_no_prepared_matter_runs_the_file_checks_only(tmp_path, monke
     assert _check(home)["ok"] is True and _check(home)["skipped"] == ["claims"]
 
 
-def test_a_request_on_a_matter_with_no_prepared_pages_fails_unfixable(tmp_path, monkeypatch) -> None:
-    home = _home(tmp_path, prepared=False)
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    _refused(end, seat, home)
-    assert _check(home)["findings"] == [{"code": "not_prepared", "fixable": False}]
+def test_a_request_on_a_matter_nothing_prepared_is_checked_on_its_files(tmp_path, monkeypatch) -> None:
+    home = _home(tmp_path, prepared=False, runs=False)
+    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
+    assert end == handover_staged.ENDING and _check(home)["skipped"] == ["claims"]
 
 
 def test_a_failed_check_clears_the_last_staged_result(tmp_path, monkeypatch) -> None:
@@ -400,7 +388,7 @@ def test_a_failed_check_clears_the_last_staged_result(tmp_path, monkeypatch) -> 
     home = _home(tmp_path)
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
     assert end == handover_staged.ENDING and (home / "staged").exists()
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(GOOD_TEXT[0]), []), monkeypatch)
+    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*DIGIT_TEXT), CLAIMS), monkeypatch)
     _refused(end, seat, home)
 
 
@@ -413,29 +401,10 @@ def test_the_same_findings_twice_are_marked_repeat(tmp_path, monkeypatch) -> Non
     assert _check(home)["repeat"] is True
 
 
-def test_a_page_read_as_a_picture_fails(tmp_path, monkeypatch) -> None:
-    home = _home(tmp_path)
-    (home / "worker-runs" / "prepare-1.json").write_text(json.dumps({"total_cost_usd": 0.5}))
-    (home / "worker-runs" / "read-1.given").write_text("not the worker's run")
-    (home / "worker-runs" / "monitor-1.given").write_text("not the worker's run")
-    talk = home / "worker-runs" / f"transcript-{RUN}.jsonl"
-    image = {"type": "image", "source": {"type": "base64", "data": "AAAA"}}
-    pdf = {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": "AAAA"}}
-    for block in (image, pdf):
-        talk.write_text(CLEAN_TALK + "\n" + json.dumps({"message": {"content": [{"type": "tool_result",
-                                                                                  "content": [block]}]}}) + "\n")  # fmt: skip
-        end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-        _refused(end, seat, home)
-        assert _codes(home) == {"image_read"}
-    talk.write_text(CLEAN_TALK + "\n")
-    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
-
-
 def test_the_cli_prints_check_failed_and_exits_nonzero(tmp_path, monkeypatch, capsys) -> None:
     home = _home(tmp_path)
     result = tmp_path / "result.json"
-    result.write_text(json.dumps(_new(tmp_path, _brief(GOOD_TEXT[0]), [])))
+    result.write_text(json.dumps(_new(tmp_path, _brief(*DIGIT_TEXT), CLAIMS)))
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
     seat = Seat(_row())
     import workrunner_adapters.seat_calls as seat_calls
@@ -556,45 +525,6 @@ def test_two_live_files_of_one_name_are_never_guessed_between(tmp_path, monkeypa
     assert _codes(home) == {"ambiguous_revise_target"}
 
 
-def test_claude_codes_own_transcript_is_read_when_no_copy_was_kept(tmp_path, monkeypatch) -> None:
-    home = _home(tmp_path)
-    (home / "worker-runs" / f"transcript-{RUN}.jsonl").unlink()
-    talk = tmp_path / "projects" / "-home-ops" / "sess-0417.jsonl"
-    talk.parent.mkdir(parents=True)
-    talk.write_text(json.dumps({"message": {"content": [{"type": "image", "source": {}}]}}) + "\n")
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    _refused(end, seat, home)
-    assert _codes(home) == {"image_read"}
-
-
-@pytest.mark.parametrize("cut", ["no runs", "no session", "no transcript"])
-def test_a_request_whose_latest_run_cannot_be_read_fails_unfixable(tmp_path, monkeypatch, cut) -> None:
-    home = _home(tmp_path)
-    runs = home / "worker-runs"
-    if cut == "no runs":
-        shutil.rmtree(runs)
-    elif cut == "no session":
-        (runs / f"transcript-{RUN}.jsonl").unlink()
-        (runs / f"worker-{RUN}.json").write_text(json.dumps({"total_cost_usd": 1}))
-    else:
-        (runs / f"transcript-{RUN}.jsonl").unlink()
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    _refused(end, seat, home)
-    assert _check(home)["findings"] == [{"code": "transcript_unread", "fixable": False}]
-
-
-def test_an_earlier_run_cut_off_is_a_note_and_the_latest_decides(tmp_path, monkeypatch) -> None:
-    home = _home(tmp_path)
-    (home / "worker-runs" / "worker-1.given").write_text("the brief, invented")  # cut off: no record
-    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
-    assert _check(home)["notes"] == [{"code": "earlier_run_unread"}]
-    (home / "worker-runs" / f"transcript-{RUN}.jsonl").unlink()
-    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    _refused(end, seat, home)
-    assert _codes(home) == {"transcript_unread"}
-
-
 def test_a_crash_in_the_check_leaves_check_json_failed_and_nothing_staged(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path)
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
@@ -618,8 +548,8 @@ def test_a_stage_never_runs_while_the_finish_holds_the_rows_lock(tmp_path, monke
     assert end == "stage_busy" and seat.ops == [] and not (home / result_check.CHECK_JSON).exists()
 
 
-@pytest.mark.parametrize(("form", "code"), [("draft", "form_unknown"), ("answer", "answer_has_files")])
-def test_a_result_of_no_known_form_or_an_answer_with_files_fails(tmp_path, monkeypatch, form, code) -> None:
+@pytest.mark.parametrize(("form", "code"), [("draft", "form_unknown")])
+def test_a_result_of_no_known_form_fails(tmp_path, monkeypatch, form, code) -> None:
     home = _home(tmp_path)
     result = {**_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), "form": form}
     end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)

@@ -23,7 +23,8 @@
 # - a row the seat no longer gives as the workspace's (handover_job refresh) is closed; one still open after the
 #   lead's ending resumes the lead with it. The seat out of reach, a hold met mid-finish, or a stage running is
 #   tried again next tick.
-# Spend: each run's JSON total_cost_usd; a run that left none counts as having spent all it was given.
+# Spend: each run's JSON total_cost_usd; a run that left none counts as having spent all it was given, a quarter
+# of the stop at most (each run's own --max-budget-usd).
 # Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_MONITOR_WAIT.
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
@@ -122,7 +123,9 @@ cap_of() {  # cap_of <rows...>: the largest runaway stop of the conversation's r
 }
 launch() {  # launch <lead dir> <message>: the lead started, or resumed, detached, with what is left of the stop
   local d=$1 msg=$2 left n sid resume=()
-  left=$(awk -v c="$CAP" -v s="$(spent "$d")" 'BEGIN { printf "%.2f", c - s }')
+  # Each run gets a quarter of the stop at most, so a run killed with nothing recorded (a restart) costs a quarter,
+  # never the whole stop; a run that reaches it is resumed like any other.
+  left=$(awk -v c="$CAP" -v s="$(spent "$d")" 'BEGIN { l = c - s; if (l > c / 4) l = c / 4; printf "%.2f", l }')
   n=1; mkdir -p "$d/runs"
   until (set -o noclobber; echo "$left" > "$d/runs/$n.given") 2>/dev/null; do n=$((n + 1)); done
   iso > "$d/runs/$n.since"

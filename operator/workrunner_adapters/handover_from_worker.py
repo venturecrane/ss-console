@@ -1,5 +1,6 @@
 """A worker's finished files, checked by code and laid out as a staged hand-over for the one finish
-(handover_staged.py, its ``StagedSeat`` and ``stage``). The monitor agent's brief calls it.
+(handover_staged.py, its ``StagedSeat`` and ``stage``). bin/ops-monitor calls it on the
+lead's result.
 
     python -m workrunner_adapters.handover_from_worker <row id> <result.json> --seat-app hermes-<slug>
         --repo <checkout> [--home ~/workrunner] [--pack law_ca]
