@@ -5,6 +5,8 @@ invented."""
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +28,15 @@ class Seat:
             return {"ok": True, "row": self.row} if self.row else {"ok": False, "error": "already_delivered"}
         if op == "answer_thread":
             return {"ok": True, "requester": "Attorney One <one@firm-invented.law>", "messages": self.messages}
+        if op == "handover_mail":
+            req = {
+                "graph_message_id": "g-req",
+                "sender": "one@firm-invented.law",
+                "received_at": "2026-12-15T09:00:00Z",
+            }
+            ours = {"graph_message_id": "g-hand", "sender": "ops@operator-invented.example", "ours": True,
+                    "received_at": "2026-12-15T09:30:00Z"}  # fmt: skip
+            return {"ok": True, "request": {**req, "subject": "s", "text": "t"}, "thread": [ours]}
         if op == "matter_listing":
             return {"ok": True, "files": [{"id": "f1", "name": "Records.pdf"}]}
         if op == "pull_files":
@@ -35,6 +46,9 @@ class Seat:
                 (dest / name).write_bytes(b"invented bytes " + fid.encode())
                 out[fid] = hashlib.sha256((dest / name).read_bytes()).hexdigest()
             return {"ok": True, "sha256": out}
+        if op == "pull_matter":
+            (Path(args["dest"]) / "Records.pdf").write_bytes(b"invented")
+            return {"ok": True}
         if op == "page_readings":
             return {"ok": True, "pages": {"2": "Page two, invented."}}
         return {"ok": False, "error": "unknown_op"}
@@ -124,3 +138,107 @@ def test_related_lists_this_senders_other_requests_and_how_each_ended(tmp_path: 
     assert row_tools.run("related", Seat(), home, ROW, []) == "1"
     (line,) = capsys.readouterr().out.strip().splitlines()
     assert line.startswith("01HAAAAAAAAAAAAAAAAAAAAAAA filed ")
+
+
+def test_matter_sets_the_rows_matter_through_the_seat_and_names_its_refusal(tmp_path: Path, monkeypatch) -> None:
+    from workrunner_adapters import lead_seat
+
+    home = _home(tmp_path)
+    asked: list[tuple[str, str, str]] = []
+
+    def set_matter(_seat: Any, rid: str, number: str, mid: str) -> dict[str, Any]:
+        asked.append((rid, number, mid))
+        return (
+            {"ok": True, "set": True, "matter_id": mid}
+            if number == "2026-0001"
+            else {"ok": False, "error": "matter_mismatch"}
+        )
+
+    monkeypatch.setattr(lead_seat, "set_matter", set_matter, raising=False)
+    assert row_tools.run("matter", Seat(), home, ROW, ["2026-0001", "m-9"]) == "ok m-9"
+    assert row_tools.run("matter", Seat(), home, ROW, ["2026-0002", "m-9"]) == "matter_mismatch"
+    assert asked == [(ROW, "2026-0001", "m-9"), (ROW, "2026-0002", "m-9")]
+
+
+def test_library_lays_out_the_kind_asked_for(tmp_path: Path, capsys) -> None:
+    home = _home(tmp_path)
+
+    class LibSeat(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "library":
+                (Path(args["examples_dir"]) / f"{args['kind']} example.docx").write_bytes(b"invented")
+                return {"ok": True}
+            return super().__call__(op, args)
+
+    assert row_tools.run("library", LibSeat(), home, ROW, ["motion_invented"]) == "1"
+    assert (home / "library" / "motion_invented" / "examples" / "motion_invented example.docx").exists()
+
+
+def test_a_page_not_saved_is_read_once_and_paid_on_the_row_when_prepared(tmp_path: Path, monkeypatch, capsys) -> None:
+    """FALSIFIER: stop at the saved pages and a prepared file's unsaved page is never read by the job runner."""
+    from workrunner_adapters import prepare_ondemand
+
+    home = _home(tmp_path)
+    seat = Seat()
+    row_tools.run("fetch", seat, home, ROW, ["f1"])
+    (home / "cap_usd").write_text("200.00\n")
+    (home / "prepared").mkdir()
+    (home / "prepared" / "index.json").write_text("{}")
+    asked: list[Any] = []
+
+    def read_pages(row_home: Path, fid: str, pages: list[int]) -> dict[str, Any]:
+        asked.append((fid, pages, json.loads((row_home / "read_allowance_usd").read_text())["allowance_usd"]))
+        return {"ok": True, "text": str(row_home / "prepared" / "text" / "f.txt"), "read": [3]}
+
+    monkeypatch.setattr(prepare_ondemand, "read_pages", read_pages)
+    assert row_tools.run("read", seat, home, ROW, ["f1", "2-4"]) == "saved 1 unsaved 1"
+    assert asked == [("f1", [3, 4], 200.0)]
+
+
+def test_prepare_starts_once_detached_and_never_waits(tmp_path: Path, monkeypatch) -> None:
+    import subprocess
+
+    home = _home(tmp_path)
+    started: list[list[str]] = []
+
+    class Child:
+        pid = os.getpid()  # a live pid: the run is still going
+
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **_k: started.append(argv) or Child())
+    assert row_tools.run("prepare", Seat(), home, ROW, []) == "started"
+    assert row_tools.run("prepare", Seat(), home, ROW, []) == "running" and len(started) == 1
+    assert started[0][1:5] == ["-m", "workrunner_adapters.row_tools", "prepare-run", ROW]
+    (home / row_tools.PREPARE_PID).write_text("999999999\n")
+    (home / row_tools.PREPARE_OUT).write_text("failed:over_ceiling\n")
+    assert row_tools.run("prepare", Seat(), home, ROW, []) == "failed:over_ceiling"  # carry on without it
+    (home / "prepared").mkdir()
+    (home / "prepared" / "READY").write_text("")
+    assert row_tools.run("prepare", Seat(), home, ROW, []) == "ready"
+
+
+def test_the_detached_prepare_pulls_the_matter_first(tmp_path: Path, monkeypatch) -> None:
+    from workrunner_adapters import prepare_matter
+
+    home = _home(tmp_path)
+    seat = Seat()
+    monkeypatch.setattr(prepare_matter, "again", lambda h, app, repo: "ready")
+    assert row_tools.run("prepare-run", seat, home, ROW, [], seat_app="hermes-x", repo="/r") == "ready"
+    assert [op for op, _a in seat.calls if op == "pull_matter"] == ["pull_matter"]
+
+
+def test_thread_names_every_message_with_its_id_and_whether_we_sent_it(tmp_path: Path, capsys) -> None:
+    """The id a lead's ALREADY ANSWERED names: a hand-sent reply before the claim and our reply after it both show
+    as ours; a seat that does not say who sent a message shows unknown, never a guess."""
+    home = _home(tmp_path)
+    after = [
+        {**_msg("ops@operator-invented.example"), "ours": True, "received_at": "2026-12-15T12:00:00Z"},
+        {**_msg("two@firm-invented.law"), "received_at": "2026-12-15T13:00:00Z"},
+    ]
+    assert row_tools.run("thread", Seat(after), home, ROW, []) == "2"
+    lines = [x for x in capsys.readouterr().out.splitlines() if x.startswith("MESSAGE ")]
+    assert lines == [
+        "MESSAGE g-req 2026-12-15T09:00:00Z one@firm-invented.law unknown",
+        "MESSAGE g-hand 2026-12-15T09:30:00Z ops@operator-invented.example ours",
+        "MESSAGE g-ops@operator-invented.example 2026-12-15T12:00:00Z ops@operator-invented.example ours",
+        "MESSAGE g-two@firm-invented.law 2026-12-15T13:00:00Z two@firm-invented.law unknown",
+    ]

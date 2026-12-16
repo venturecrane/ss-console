@@ -224,11 +224,13 @@ def _message(m: dict[str, Any]) -> str:
     return f"{head}\n\n{str(m.get('text') or '').strip()}"
 
 
-def lay_out_request_again(seat: SeatCall, row: dict[str, Any], request_dir: Path) -> bool:
+def lay_out_request_again(
+    seat: SeatCall, row: dict[str, Any], request_dir: Path, got: dict[str, Any] | None = None
+) -> bool:
     """The request and its thread laid out again from the mailbox, up to the row's claim as it is now (the finish,
     after a reply went out in the thread meanwhile: handover_finish ``answered_since``). False, writing nothing,
-    when the mailbox cannot give them."""
-    got = seat("handover_mail", {"owed_id": str(row["id"])})
+    when the mailbox cannot give them. ``got``: the seat's ``handover_mail`` answer, when the caller read it."""
+    got = seat("handover_mail", {"owed_id": str(row["id"])}) if got is None else got
     if not (got.get("ok") and isinstance(got.get("request"), dict)):
         return False
     asked, threaded, _held = flow.REQUEST_FILES
