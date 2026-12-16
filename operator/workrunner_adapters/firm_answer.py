@@ -19,8 +19,10 @@ seat (seat_answers.py ``answer_thread``: every message received after the questi
      "both") is taken, and the order's planner reads it with the request (packs/law_ca/documents/planned.py);
    - ``choice``: the reply names one (``pick = "one"``) or at least one (``"some"``) of ``choices``, read by
      the one grammar of set names (records_contract/set_names.py ``filed``);
-   - ``attachment_or_text``: the files attached (a PDF or a Word file, not an inline picture) laid into the
-     job's matter files, or else words saying where, with the matter's files pulled again;
+   - ``attachment_or_text``: the files attached (a PDF or a Word file, inline or not, never a picture) laid into the
+     job's matter files, or else words saying where, with the matter's files pulled again. A reply whose
+     attachments the seat could not list (``attachments_unread``) is not judged yet: the job keeps waiting and
+     the thread is read again on each offer, until the question's own deadline;
    - ``library``: the firm's Document Library holding it (seat_job.py ``example_arrived`` runs first). A
      reply while it still holds none is not usable: a file attached as the example goes into the library
      only by SMD's stocking (jobs library-stock and the root writer), which no workspace path reaches.
@@ -115,6 +117,8 @@ class Reply:
     graph_message_id: str
     words: str
     files: list[dict[str, Any]]
+    #: The seat could not list what is attached (``attachments_unread``): never the same as nothing attached.
+    files_unread: bool = False
 
 
 def take(thread: dict[str, Any]) -> Reply | None:
@@ -130,9 +134,9 @@ def take(thread: dict[str, Any]) -> Reply | None:
         files = [
             a
             for a in m.get("attachments") or []
-            if isinstance(a, dict) and not a.get("inline") and str(a.get("name") or "").lower().endswith(FILE_TYPES)
+            if isinstance(a, dict) and str(a.get("name") or "").lower().endswith(FILE_TYPES)
         ]
-        return Reply(str(m.get("graph_message_id") or ""), words, files)
+        return Reply(str(m.get("graph_message_id") or ""), words, files, m.get("attachments_unread") is True)
     return None
 
 
@@ -254,6 +258,10 @@ def from_thread(
         return waiting(code, shape)  # could not read: read again on the next offer
     reply = take(thread)
     if reply is None:
+        return waiting(code, shape)
+    if reply.files_unread and shape == "attachment_or_text":
+        # The papers may be attached: read again on the next offer, until the question's own deadline (seat_job.py
+        # ``picked_up``). Any other question is answered by the reply's words alone, so it does not wait on them.
         return waiting(code, shape)
     judged = judge(seat, spec, reply, job, home / "inputs")
     said = {"message": reply.graph_message_id, "used": judged.value is not None, "at": time.time()}
