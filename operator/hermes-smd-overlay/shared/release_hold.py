@@ -10,6 +10,8 @@ nothing while either file in the jobs run dir says the gateway is going:
   restart, and takes its idle answer from a probe made after the flag stood
   (``operator/bin/lib/fleet/busy.py`` ``_hold_workspace``). A marker WITHOUT the
   flag is a release waiting on a busy seat, for up to an hour: mail goes through.
+  So is one that adds ``"restarted": true``: the release is checking the seat it
+  has already restarted, which takes up to half an hour more.
 * ``gateway-stopping``, written by the supervisor when the Machine is stopping
   for any reason (``operator/runners/supervisor/entrypoint-supervisor.sh``). It
   is its own file because the supervisor leaves another writer's live quiesce
@@ -67,7 +69,8 @@ def active(*, run_dir: str = seat_layout.JOBS_RUN, now: float | None = None) -> 
     at = time.time() if now is None else now
     if _live(os.path.join(run_dir, STOPPING), at):
         return True
-    return _live(os.path.join(run_dir, QUIESCE), at).get("workspace") is True
+    marker = _live(os.path.join(run_dir, QUIESCE), at)
+    return marker.get("workspace") is True and marker.get("restarted") is not True
 
 
 class Waiting(Exception):

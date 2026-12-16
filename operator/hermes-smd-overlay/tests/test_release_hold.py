@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,8 @@ def test_only_a_live_marker_with_the_flag_holds_mail(tmp_path) -> None:
     assert not _active(tmp_path)
     _marker(tmp_path, workspace=True)
     assert _active(tmp_path)
+    _marker(tmp_path, workspace=True, restarted=True)  # checking the seat it has restarted
+    assert not _active(tmp_path)
     _marker(tmp_path, workspace=True, seconds=-1)
     assert not _active(tmp_path)
     for junk in ("", "{", "[]", '{"workspace": true}', '{"until": null, "workspace": true}'):
@@ -77,20 +80,32 @@ def test_the_stop_says_so_before_it_waits_for_anything(tmp_path) -> None:
 def test_mail_waits_uncounted_and_is_delivered_after_the_boot(seat: _Seat) -> None:  # noqa: F811
     client = _Client(_mail("m1", NOW), _mail("m2", NOW), _mail("m3", NOW))
     poller = seat.poller(client)
-    answers = iter([False, True])  # the flag goes up after the first email
+    answers = iter([False, True, True])  # the flag goes up after the first email
     poller._forwarding._is_active = lambda: next(answers)
     assert poller.poll_once() == 1
     poller._forwarding._is_active = lambda: True
     assert poller.poll_once() == 0
     saved = json.loads(seat.state_path.read_text())
     assert saved["seen_ids"] == ["m1"] and saved["delta_link"] is None
-    assert (
-        saved["failures"] == {} and saved["poison_counts"] == {} and saved["held"]["entries"] == {}
-    )
+    assert saved["failures"] == {} and saved["poison_counts"] == {}
+    assert sorted(saved["held"]["entries"]) == ["m2", "m3"]  # so a long wait is alerted
 
     after = seat.poller(client)
     assert after.poll_once() == 2
     assert [json.loads(p["body"])["event_id"] for p in seat.forward.posts] == ["m1", "m2", "m3"]
+
+
+def test_a_wait_that_goes_on_is_alerted_and_ends_when_the_mail_goes_in(seat: _Seat) -> None:  # noqa: F811
+    poller = seat.poller(_Client(_mail("m1", NOW), _mail("m2", NOW)))
+    poller._forwarding._is_active = lambda: True
+    for minute, due in ((0, 0), (10, 0), (21, 1), (40, 1)):
+        seat.now = NOW + timedelta(minutes=minute)
+        poller.poll_once()
+        assert len(seat.cards()) == due, minute
+    assert "2 emails" in seat.cards()[0]["request_text"]
+    poller._forwarding._is_active = lambda: False
+    assert poller.poll_once() == 2
+    assert seat.cards() == []
 
 
 def test_an_email_already_held_is_neither_lost_nor_counted_while_mail_waits(

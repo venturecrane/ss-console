@@ -559,8 +559,9 @@ class MsGraphPoller:
         cycle_received: list[str],
     ) -> tuple[int, list[tuple[Any, str, Exception]], int]:
         """Forward what is new in one delta batch. ``(forwarded, failures,
-        waiting)``: ``waiting`` is 1 when the gateway is about to stop and the
-        rest of the batch was left for after the boot, uncounted."""
+        waiting)``: ``waiting`` is how many wait in the mailbox because the gateway
+        is about to stop. They are held, so a wait that goes on is alerted, and
+        never counted as a failure."""
         forwarded = 0
         watermark_skipped = 0
         failures: list[tuple[Any, str, Exception]] = []
@@ -576,11 +577,8 @@ class MsGraphPoller:
                 ):
                     forwarded += 1
             except release_hold.Waiting:
-                # The gateway is about to stop: the rest of the batch waits in the
-                # mailbox behind the held cursor, uncounted.
-                waiting = 1
-                logger.info("msgraph poller: the gateway is about to stop; mail waits")
-                break
+                waiting += 1
+                state.held.hold(msgraph_held.raw_id(raw), raw, time.time())
             except Exception as exc:  # noqa: BLE001 — one bad item must not drop the rest
                 message_id = msgraph_held.raw_id(raw)
                 if not message_id:

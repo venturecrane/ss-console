@@ -420,6 +420,9 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   `operator/runners/supervisor/entrypoint-supervisor.sh`), the mail poller forwards nothing; the
   mail stays in the mailbox and goes through after the boot. An email already being handed over
   when the flag goes up counts as busy for up to a minute, so a release never starts over one.
+  Once the restart is over the marker also says `"restarted": true` and mail goes through, while
+  jobs and the workspace's calls wait for the checks to finish; a rollback makes mail wait again.
+  Mail waiting this way counts as not taken in, so a wait that goes on is emailed to SMD.
   Mail a broken gateway keeps refusing does not count, so it never holds the release or rollback
   that repairs it. A
   marker without the flag, or an expired one, holds no mail

@@ -43,6 +43,9 @@ def set_marker():
         # The client workspace's new seat calls are refused while this stands (jobs/seat_bound.py GUARD);
         # the seat's lanes ignore the key.
         body["workspace"] = True
+    if ARGS.get("restarted") is True:
+        # The restart is over, so mail no longer waits on this marker (the overlay's shared/release_hold.py).
+        body["restarted"] = True
     tmp = RUN + "/.quiesce.tmp"
     with open(tmp, "w") as fh:
         json.dump(body, fh)
