@@ -120,6 +120,7 @@ class Seat(harness.Seat):
         self.words = (
             mail  # the harness's own ``mail`` is the thread's later firm emails (none here)
         )
+        self.matter_set = ""
 
     def _op(self, op: str, args: dict) -> dict:
         if op == "handover_mail":
@@ -134,7 +135,12 @@ class Seat(harness.Seat):
                 "text": words,
             }
             return {"ok": True, "request": mail, "thread": []}
-        return super()._op(op, args)
+        got = super()._op(op, args)
+        if (
+            op == "handover_row" and self.matter_set and got.get("ok")
+        ):  # the case the lead set (row_tools matter)
+            got = {**got, "row": {**got["row"], "matter_id": self.matter_set}}
+        return got
 
 
 @pytest.fixture
@@ -311,6 +317,7 @@ def test_the_301_email_is_one_row_and_the_running_memo_is_untouched(world) -> No
     assert queued.read_bytes() == before  # the running memo's envelope and words untouched
     seat, homes = Seat(world["db"], {ASKED: WORDS}), world["tmp"] / "workrunner"
     home = _claim(seat, row["id"], homes)
+    seat.matter_set = MATTER_ID  # a no-reply row names no case: the lead sets it before it files
     assert _finish(seat, home, row["id"], world["tmp"], ["memo", "demand_letter"]) == "delivered"
     assert seat.filed == ["file-new-1", "file-new-2"] and seat.replies == 1
 
@@ -363,5 +370,6 @@ def test_the_same_email_answered_by_no_one_goes_to_the_workspace_not_to_smd(
     assert row["reason"] == handover.NO_REPLY and row["request_ref"] == ASKED
     seat, homes = Seat(world["db"], {ASKED: WORDS}), world["tmp"] / "workrunner"
     home = _claim(seat, row["id"], homes)
+    seat.matter_set = MATTER_ID  # a no-reply row names no case: the lead sets it before it files
     assert _finish(seat, home, row["id"], world["tmp"], ["memo", "demand_letter"]) == "delivered"
     assert seat.filed == ["file-new-1", "file-new-2"] and seat.replies == 1

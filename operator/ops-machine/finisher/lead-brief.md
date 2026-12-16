@@ -32,7 +32,9 @@ from a client document, and never replaces checking a fact at its source.
 `$PY -m workrunner_adapters.row_tools <verb> <row>` (reads, and the row's case or file; it files and sends
 nothing):
 
-- `thread`: the request, the whole thread, and every message since the claim with its files.
+- `thread`: the request, the whole thread, and every message since the claim with its files. A message the
+  Operator took as its own request is marked `queued-as-its-own-request`: it is not yours to answer. A file it
+  could not fetch is named with its size and code: open it yourself, or say why it was left out.
 - `cases <row> <words>`: the firm's cases whose number, title or parties match a name or number from the thread,
   one line each in `cases.txt`: number, id, title, caption.
 - `matter <row> <number> <id>`: the row's case or file, when it names none; you may replace your own choice until
@@ -41,7 +43,9 @@ nothing):
 - `read <row> <file id> <pages>`: saved pages first, then, once `prepare` laid the file out, the rest read once and
   saved. A page still not read, open the fetched file yourself.
 - `prepare`: the half-price reading of the whole case, in the background, when there is much to read. Carry on;
-  ask again later (`ready`: `prepared/index.json`). Slow, refused or failed: carry on without it.
+  ask again later (`ready`: `prepared/index.json`). Slow, refused or failed: carry on without it. A chronology
+  is the exception: start `prepare`, read through `read`, and wait for `prepare` to finish before you end. A file
+  counts as covered only when every page of it was read.
 - `library <row> [<kind>]`: the Document Library's forms and finished examples for a kind of document.
 - `related`: this sender's other requests, where each one's work is and how it ended.
 - `check <row> <result.json>`: code's check on your result before you end. Read `check.json`.
@@ -89,11 +93,14 @@ the source, and name deadlines in served papers and private information about to
 Write `~/work/<slug>/handover-<row>/result.json`:
 
     {"form": "new_document" | "revision" | "answer",
-     "files": [{"path": "<abs path>"}, ...],          (a revision's: "file_id" and "base_sha256" of the live file)
+     "files": [{"path": "<abs path>", "name": "<its name in the case>", "folder_name": "<the folder it goes in>"}, ...],
+                                                       (a revision's: "file_id" and "base_sha256" of the live file)
      "claims": [{"text", "file", "page", "quote"}],     (what each fact was taken from, where you have it)
      "message": "<the Operator's reply, in the business's voice, as the person will read it>"}
 
-An answer with no files is `"form": "answer"` and the message. The message is plain text, paragraphs separated
+`name` and `folder_name` are optional: with no name the file keeps its own; with no folder code titles one from
+the document's name and the date. An answer with no files is `"form": "answer"` and the message; any file needs
+the row's case set first (`cases`, then `matter`). The message is plain text, paragraphs separated
 by a blank line, with no sign-off: the Operator adds "Thanks," itself. It names every file it files, and where,
 since it replaces the Operator's own "filed" sentence. One reply can answer several of your rows: file it on one,
 and end each other row `ALREADY ANSWERED` naming that reply once it is sent. Then, as the LAST line of your final

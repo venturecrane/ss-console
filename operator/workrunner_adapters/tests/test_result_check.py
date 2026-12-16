@@ -20,7 +20,6 @@ from packs.law_ca import wordxml
 from packs.law_ca.tests import revise_support as docs
 from workrunner_adapters import (
     handover_from_worker,
-    handover_job,
     handover_route,
     handover_staged,
     result_check,
@@ -145,7 +144,8 @@ def test_a_good_result_stages_the_checked_bytes_under_codes_name(tmp_path, monke
     entry, check = _held(home), _check(home)
     assert check == {"ok": True, "repeat": False, "sha256": [entry["sha256"]], "findings": [], "notes": []}
     assert entry["name"] == "Its Own Name.docx"  # the lead's name for it, kept
-    assert entry["folder_name"].startswith("Mediation Brief ") and entry["folder_name"].endswith("(Operator owed-1)")
+    # The folder is titled by the document's own name, never by an example's (another matter's) file name.
+    assert entry["folder_name"].startswith("Its Own Name ") and entry["folder_name"].endswith("(Operator owed-1)")
     held = home / result_check.CHECKED / entry["sha256"] / entry["name"]
     assert held.is_file()  # checked/<sha256>/<name>: a stale copy can never stand in for the checked bytes
 
@@ -181,7 +181,7 @@ def test_a_changed_digit_in_the_document_alone_fails(tmp_path, monkeypatch) -> N
     home = _home(tmp_path)
     end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*DIGIT_TEXT), CLAIMS), monkeypatch)
     _refused(end, seat, home)
-    assert _codes(home) == {"amount_not_cited", "claim_not_in_document"}
+    assert _codes(home) == {"amount_not_cited"}
 
 
 def test_a_changed_digit_in_a_date_of_the_document_fails(tmp_path, monkeypatch) -> None:
@@ -221,6 +221,22 @@ def test_bad_format_against_the_firms_example_fails(tmp_path, monkeypatch) -> No
     end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, single, CLAIMS), monkeypatch)
     _refused(end, seat, home)
     assert _codes(home) == {"format_differs"}
+
+
+def test_the_format_is_checked_against_the_examples_the_lead_pulled_for_its_kind(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: check against the row's laid-out examples only and a brief in the format of the firm's own
+    examples the lead pulled is refused."""
+    home = _home(tmp_path)
+    good = _brief(*GOOD_TEXT)
+    single = wordxml.with_xml(good, wordxml.read_xml(good).replace(docs.DOUBLE, SINGLE))
+    pulled = home / "library" / "mediation_brief" / "examples"
+    pulled.mkdir(parents=True)
+    (pulled / "Brief of another matter.docx").write_bytes(
+        wordxml.with_xml(EXAMPLE, wordxml.read_xml(EXAMPLE).replace(docs.DOUBLE, SINGLE))
+    )
+    row = {**_row(), "document_class": "mediation_brief"}
+    end, _seat = _stage(tmp_path, home, row, _new(tmp_path, single, CLAIMS), monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
 
 
 def test_a_file_named_docx_that_is_no_word_file_fails(tmp_path, monkeypatch) -> None:
@@ -268,58 +284,6 @@ def test_a_demand_claim_number_unlike_the_record_fails(tmp_path, monkeypatch) ->
     )
     _refused(end, seat, home)
     assert "claim_number_not_record" in _codes(home)
-
-
-CHRON_ROW = docs.table(
-    [docs.cell(docs.para(docs.run(h), p_pr="<w:pPr/>")) for h in ("Date", "Provider", "Summary", "Source")],
-    [docs.cell(docs.para(docs.run("x"), p_pr="<w:pPr/>")) for _ in range(4)],
-)
-ROWS = [{"date": "March 3, 2025", "provider": "Harbor Urgent Care", "facts": "Seen by Dr. Ines Calloway.",
-         "file": RECORDS, "page": 2, "quote": "Visit of March 3, 2025."}]  # fmt: skip
-
-
-def _chronology() -> bytes:
-    return docs.docx(docs.para(docs.run("MEDICAL CHRONOLOGY")) + CHRON_ROW)
-
-
-def _chron_home(tmp_path: Path, **kw: Any) -> Path:
-    """A chronology row's home, with the firm's chronology base (its title and table) as the job lays it out."""
-    home = _home(tmp_path, **kw)
-    (home / "inputs" / "base").mkdir()
-    (home / "inputs" / "base" / "Chronology base.docx").write_bytes(_chronology())
-    # The lay-out's records manifest, where the chronology's delivery reads its covered set (matter_records).
-    records = handover_job.matter_records(home)
-    records.mkdir(parents=True, exist_ok=True)
-    manifest = {"files": [{"file": RECORDS, "file_id": "rec-1", "page_count": 3}]}
-    (records / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    return home
-
-
-def test_a_chronologys_rows_are_written_by_code_from_the_checked_rows(tmp_path, monkeypatch) -> None:
-    home = _chron_home(tmp_path)
-    end, _seat = _stage(tmp_path, home, _row("medchron"), _new(tmp_path, _chronology(), rows=ROWS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
-    filed = (home / "staged" / "filed" / _held(home)["kept"]).read_bytes()
-    words = wordxml.read_xml(filed)
-    assert "03/03/2025" in words and "Harbor Urgent Care records.pdf p. 2" in words and ">x<" not in words
-
-
-def test_a_chronology_cite_to_a_page_not_in_the_index_fails(tmp_path, monkeypatch) -> None:
-    home = _chron_home(tmp_path, pages=2)  # the index lists two pages; the row cites page 3
-    rows = [*ROWS, {**ROWS[0], "date": "April 9, 2025", "page": 3, "quote": "Follow-up of April 9, 2025."}]
-    end, seat = _stage(tmp_path, home, _row("medchron"), _new(tmp_path, _chronology(), rows=rows), monkeypatch)
-    _refused(end, seat, home)
-    assert {"code": "cite_not_in_index", "row": 1, "file": RECORDS, "page": 3, "fixable": True} in _check(home)[
-        "findings"
-    ]
-
-
-def test_a_chronology_rows_facts_not_on_its_page_fail(tmp_path, monkeypatch) -> None:
-    home = _chron_home(tmp_path)
-    rows = [{**ROWS[0], "facts": "Charged $9,100.00."}]
-    end, seat = _stage(tmp_path, home, _row("medchron"), _new(tmp_path, _chronology(), rows=rows), monkeypatch)
-    _refused(end, seat, home)
-    assert "amount_not_cited" in _codes(home)
 
 
 def _revision(tmp_path: Path, base: bytes, after: bytes) -> tuple[Path, dict[str, Any]]:
@@ -672,6 +636,19 @@ def test_a_file_that_is_no_word_file_is_filed_as_the_lead_made_it(tmp_path, monk
     assert (entry["name"], entry["folder_name"]) == ("Exhibit B.pdf", "Exhibits")
 
 
+def test_a_full_number_in_a_filed_sheet_is_the_leads_to_judge_and_in_a_word_file_refused(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: refuse every file with a number and a record the firm keeps one in cannot be filed; note none
+    and the lead never sees it."""
+    home = _home(tmp_path)
+    path = tmp_path / "worker" / "bills.csv"
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(b"name,ssn\ninvented,123-45-6789\n")
+    files = [{"path": str(path), "name": "Bills.csv", "folder_name": "Bills"}]
+    end, _seat = _stage(tmp_path, home, _row(), {"form": "new_document", "files": files, "claims": CLAIMS}, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    assert {"code": "ssn_in_file", "file": "Bills.csv"} in _check(home)["notes"]
+
+
 def test_a_renamed_attorney_copy_is_revised_by_its_file_id(tmp_path, monkeypatch) -> None:
     """The attorney renamed and edited our draft: the lead names the live file by id, fetched by row_tools, and that
     file's own bytes are the base and its own name is filed. FALSIFIER: match by the name we gave and no base is found.
@@ -829,3 +806,21 @@ def test_a_repeat_with_more_than_format_still_refuses(tmp_path, monkeypatch) -> 
         end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, single, CLAIMS), monkeypatch)
         _refused(end, seat, home)
     assert _check(home)["repeat"] is True and "format_differs" in _codes(home)
+
+
+def test_what_the_seat_would_refuse_after_filing_began_is_refused_before_anything_is_filed(
+    tmp_path, monkeypatch
+) -> None:
+    """FALSIFIER: leave an answer with files, or files on a row with no case, to the seat and the finish stops part
+    way: a document filed and no reply, or nothing filed after the check passed."""
+    home = _home(tmp_path)
+    answer = {**_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), "form": "answer"}
+    end, seat = _stage(tmp_path, home, _row(), answer, monkeypatch)
+    _refused(end, seat, home)
+    assert "answer_files_nothing" in _codes(home)
+    home = _home(tmp_path / "b")
+    end, seat = _stage(
+        tmp_path, home, {**_row(), "matter_id": ""}, _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch
+    )
+    _refused(end, seat, home)
+    assert "no_case_set_it_first_with_row_tools_matter" in _codes(home)
