@@ -796,7 +796,7 @@ def test_a_prepare_that_waited_with_nothing_paid_is_never_held_for_no_progress(t
         assert out.split() == ["ENDED", ROW, "continue", wait]
         assert "(continue)" in _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 15 + i * 4000)
     rec = json.loads((tmp_path / "finisher" / "claims" / f"{ROW}.json").read_text())
-    assert "stalls" not in rec and "progress" not in rec
+    assert not {"stalls", "progress", "progress_since"} & rec.keys()
 
 
 def _new_prepared_request(env: dict, cap: str, prepare_spend: str) -> Path:
