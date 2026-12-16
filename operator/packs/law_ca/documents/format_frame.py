@@ -1,8 +1,11 @@
 """What stands round the text on every page of a Word file: its line numbers, its headers and its footers.
 
+WHY (2026-12-16). An attorney compared the pages of a delivered discovery set in which nothing was named: its line
+numbers stood in another place than his, and its footer had no title.
+
 Line numbers are Word's own (a section's lnNumType) or a column of rising figures in the header, typed or numbered
 by Word, in a text box of either drawing format, a paragraph frame or the header's own text. A footer is the order
-of what it holds: a page number, a line drawn across, a title line. No word of either document is returned.
+of what it holds: a page number, a line drawn across, a line of text. No word of either document is returned.
 """
 
 from __future__ import annotations
@@ -13,7 +16,8 @@ from dataclasses import dataclass
 
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents import rendered
-from packs.law_ca.documents.format_measure import Element, File, Measure, live, on, shown, usual
+from packs.law_ca.documents.format_measure import Element, File, Measure, on, shown, usual
+from packs.law_ca.documents.format_measure import _live as live
 
 _W = fc.W
 _WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
@@ -21,6 +25,7 @@ _WPS = "{http://schemas.microsoft.com/office/word/2010/wordprocessingShape}"
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _V = "{urn:schemas-microsoft-com:vml}"
 BOX = f"{_W}txbxContent"
+NATURAL = 1.15  # a font's own line, as a share of its size
 EMU = 635  # in a twentieth of a point
 INSET = 144  # a text box's own margin where it names none, in twentieths of a point
 #: The fewest rising figures that number a page's lines.
@@ -28,10 +33,10 @@ FEWEST = 5
 #: How far two sets of line numbers may stand from each other, in twentieths of a point, and be in one place.
 PLACE = 100
 OWN, TYPED = "Word's own line numbering", "a column of numbers in the header"
-NUMBER, RULE, TITLE, PICTURE = "a page number", "a line across", "a title line", "a picture"
-BESIDE = "a page number with a title beside it"
+NUMBER, RULE, TEXT, PICTURE = "a page number", "a line across", "a line of text", "a picture"
+BESIDE = "a page number with text beside it"
 NOTHING = "nothing"
-Found = tuple[list[str], list[str]]  # the differences, and what could not be measured
+Differs = tuple[str, str, str]  # (what, as it is in the draft, as it is in the example)
 
 
 # -- line numbers -----------------------------------------------------------------------------------------------
@@ -46,6 +51,8 @@ class Numbers:
     last: int | None  # None for Word's own: as many as the page has lines
     step: int
     pitch: float | None  # points from one to the next, None for Word's own: the text's
+    top: int | None = None  # from the page's top edge to the first, where the file says it
+    under: int | None = None  # from the top margin to it
 
     def place(self) -> str:
         if self.edge is None or self.text is None:
@@ -60,13 +67,19 @@ class Numbers:
         return ", ".join(x for x in (self.kind, self.count(), self.place()) if x)
 
 
-def numbers(file: File, margin: int) -> Numbers | None:
+def numbers(m: Measure) -> Numbers | None:
     """The line numbers on the pages after the first, or on page 1 when only it has any."""
+    file, margin = m.file, m.page.get("left margin", 0)
     for kind in ("default", "first") if file.own_first() else ("default",):
         root = file.corner("header", kind)
         found = next(_columns(file, root), None) if root is not None else None
         if root is not None and found is not None:
-            return _typed(file, root, *found, margin)
+            out = _typed(file, root, *found, margin)
+            down, above = _down(root, *found[:2]), m.page.get("top margin", 0)
+            if down is not None:
+                out.top = down[0] + (above if down[1] else 0)
+                out.under = out.top - above
+            return out
     for el in file.root.iter(f"{_W}lnNumType"):
         step = _int(el.get(f"{_W}countBy"))
         if step > 0:
@@ -95,11 +108,64 @@ def _columns(file: File, root: Element) -> Iterator[tuple[Element, list[Element]
 def _typed(file: File, root: Element, box: Element, paras: list[Element], figures: list[int], margin: int) -> Numbers:
     skip = {id(b) for b in live(root, BOX) if b is not box}
     full = [p for p in paras if shown(p, skip).strip()] or paras
-    lines = [file.lines(p)[0] for p in full]
-    apart = usual([round(x.pitch + (x.before + x.after if len(full) > 1 else 0), 1) for x in lines])
-    edge = _edge(file, root, box, full[0], lines[0].align, lines[0].size or file.mark_size(full[0]), margin)
+    line = file.lines(full[0])[0]
+    size = line.size or _mark_size(file, full[0])
+    apart = usual([_pitch(file, p, size, len(full) > 1) for p in full])
+    edge = _edge(file, root, box, full[0], line.align, size, margin)
     return Numbers(TYPED, edge, None if edge is None else margin - edge, figures[0], figures[-1],
                    figures[1] - figures[0], apart)  # fmt: skip
+
+
+def _mark_size(file: File, p: Element) -> float:
+    """The size of a paragraph's own mark: how tall it stands when it holds no words."""
+    size = file.run_value([p.find(f"{_W}pPr/{_W}rPr"), *fc.run_layers(p, p, file.styles)[1:]], "sz") or "20"
+    return _int(size) / 2
+
+
+def _pitch(file: File, p: Element, size: float, alone: bool) -> float:
+    """How far a paragraph's line stands from the next, in points; ``alone``: its own space stands between them."""
+    layout = fc.layout_of(p, file.styles)
+    line, rule, space = _int(layout["line"]), layout["lineRule"], _int(layout["before"]) + _int(layout["after"])
+    own = NATURAL * size
+    high = line / fc.SINGLE * own if rule == "auto" else abs(line) / 20 if rule == "exact" else max(line / 20, own)
+    return round(high + (space / 20 if alone else 0), 1)
+
+
+def _down(root: Element, box: Element, paras: list[Element]) -> tuple[int, bool] | None:
+    """(how far down the numbers' box begins, its own top margin with it; whether from the top margin and not the
+    page's edge), read off the file; None where it names another start."""
+    if box is root:
+        frame = paras[0].find(f"{_W}pPr/{_W}framePr")
+        anchor = frame.get(f"{_W}vAnchor") if frame is not None else None
+        return (_int(frame.get(f"{_W}y")), anchor == "margin") if frame is not None and anchor in MARGINS else None
+    shape = _shape_of(root, box)
+    if (
+        shape is None
+        or shape.tag in (f"{_V}group", f"{_WP}inline")
+        or any(x.tag.endswith("}wgp") for x in shape.iter())
+    ):
+        return None
+    if shape.tag == f"{_WP}anchor":
+        at, body = shape.find(f"{_WP}positionV"), next(shape.iter(f"{_WPS}bodyPr"), None)
+        offset, relative = (at.findtext(f"{_WP}posOffset"), at.get("relativeFrom")) if at is not None else (None, None)
+        inset = body.get("tIns") if body is not None else None
+        by = _int(offset.strip()) // EMU if offset is not None else None
+        own = _int(inset) // EMU if inset is not None else INSET // 2
+    else:
+        style = _style(shape)
+        relative, by = style.get("mso-position-vertical-relative"), _length(style.get("margin-top") or style.get("top"))
+        words = shape.find(f"{_V}textbox")
+        inset = ((words.get("inset") if words is not None else None) or "").split(",") + [""]
+        own = _length(inset[1]) if inset[1].strip() else INSET // 2
+        by = None if style.get("mso-position-vertical") not in (None, "absolute") else by
+    return (by + (own or 0), relative == "margin") if by is not None and relative in MARGINS else None
+
+
+MARGINS = ("page", "margin")
+
+
+def _style(shape: Element) -> dict[str, str]:
+    return {k.strip(): v.strip() for k, _c, v in (x.partition(":") for x in (shape.get("style") or "").split(";"))}
 
 
 def _edge(file: File, root: Element, box: Element, p: Element, align: str, size: float, margin: int) -> int | None:
@@ -165,7 +231,7 @@ def _box(shape: Element | None, margin: int) -> tuple[int, int | None, int, int]
         zero = _from(relative, margin)
         left = start if offset is None else None if zero is None else zero + _int(offset.strip()) // EMU
         return None if left is None else (left, width, own[0], own[1])
-    style = {k.strip(): v.strip() for k, _c, v in (x.partition(":") for x in (shape.get("style") or "").split(";"))}
+    style = _style(shape)
     width, relative = _length(style.get("width")), style.get("mso-position-horizontal-relative") or "text"
     if width is None:
         return None
@@ -210,28 +276,31 @@ def _length(value: str | None) -> int | None:
         return None
 
 
-def numbering(mine: Measure, theirs: Measure) -> Found:
-    a, b = (numbers(m.file, m.page.get("left margin", 0)) for m in (mine, theirs))
+def numbering(mine: Measure, theirs: Measure) -> list[Differs]:
+    a, b = numbers(mine), numbers(theirs)
     if a is None and b is None:
-        return [], []
+        return []
     if a is None or b is None or a.kind != b.kind:
-        was, want = ("none" if x is None else x.say() for x in (a, b))
-        return [f"line numbers: {was} here; {want} in the example"], []
-    out = []
-    unknown = a.place() == "" or b.place() == ""
-    # A wrong margin moves one of the two distances by itself: the margin is named, and the numbers only when both
-    # are off.
-    if not unknown and all(abs((x or 0) - (y or 0)) > PLACE for x, y in ((a.edge, b.edge), (a.text, b.text))):
-        out.append(f"line numbers' place: {a.place()} here; {b.place()} in the example")
+        return [("line numbers", *("none" if x is None else x.say() for x in (a, b)))]  # type: ignore[list-item]
+    out: list[Differs] = []
+    if _moved((a.edge, b.edge), (a.text, b.text)):
+        out.append(("line numbers' place", a.place(), b.place()))
+    if a.top is not None and b.top is not None and _moved((a.top, b.top), (a.under, b.under)):
+        out.append(("line numbers' start", *(f"{x / 1440:.2f} inches below the page's edge" for x in (a.top, b.top))))  # type: ignore[arg-type]
     if a.count() != b.count():
-        out.append(f"line numbers: {a.count()} here; {b.count()} in the example")
+        out.append(("line numbers", a.count(), b.count()))
     if a.pitch and b.pitch and abs(a.pitch - b.pitch) > 1:
-        out.append(f"line numbers' spacing: {a.pitch:g} pt apart here; {b.pitch:g} pt in the example")
+        out.append(("line numbers' spacing", f"{a.pitch:g} pt apart", f"{b.pitch:g} pt"))
     on_one = [_on_page_one(m.file) for m in (mine, theirs)]
     if a.kind == TYPED and on_one[0] != on_one[1]:
-        was, want = ("numbered" if x else "none" for x in on_one)
-        out.append(f"line numbers on page 1: {was} here; {want} in the example")
-    return out, ["where the line numbers stand"] if unknown else []
+        out.append(("line numbers on page 1", *("numbered" if x else "none" for x in on_one)))  # type: ignore[arg-type]
+    return out
+
+
+def _moved(*distances: tuple[int | None, int | None]) -> bool:
+    """Whether the numbers stand elsewhere, by their distance from the page's edge and from the margin. A wrong margin
+    changes one of the two by itself, and is named itself; a distance the file does not say is not guessed."""
+    return all(x is not None and y is not None and abs(x - y) > PLACE for x, y in distances)
 
 
 def _on_page_one(file: File) -> bool:
@@ -244,14 +313,14 @@ def _on_page_one(file: File) -> bool:
 
 def corners(file: File) -> dict[str, str]:
     """What each header and footer holds, by "first page header", "header", "first page footer" and "footer"; and
-    how a footer's title is aligned, by "footer title alignment"."""
+    how a footer's text is aligned, by "footer text alignment"."""
     out: dict[str, str] = {}
     for part, held in (("header", _header), ("footer", _footer)):
         rest = file.corner(part, "default")
         first = file.corner(part, "first") if file.own_first() else rest
         out[f"first page {part}"], out[part] = held(file, first), held(file, rest)
-        if part == "footer" and (TITLE in out[part] or BESIDE in out[part]) and rest is not None:
-            out["footer title alignment"] = _titled(file, rest)
+        if part == "footer" and (TEXT in out[part] or BESIDE in out[part]) and rest is not None:
+            out["footer text alignment"] = _text_align(file, rest)
     return out
 
 
@@ -305,9 +374,9 @@ def _items(file: File, p: Element) -> list[str]:
     if words and all(set(w) <= set("_-—–") for w in words) and len("".join(words)) >= 10:
         out.append(RULE)
     elif "PAGE" in fields:
-        out.append(BESIDE if spoken > 2 else NUMBER)  # "Page 3 of 9" is the number
+        out.append(BESIDE if spoken else NUMBER)
     elif spoken:
-        out.append(TITLE)
+        out.append(TEXT)
     return out + ([RULE] if _border(file, p, "bottom") else [])
 
 
@@ -354,21 +423,21 @@ def _across(el: Element) -> bool:
     return False
 
 
-def _titled(file: File, root: Element) -> str:
-    found = (p for p in live(root, f"{_W}p") if {TITLE, BESIDE} & set(_items(file, p)))
+def _text_align(file: File, root: Element) -> str:
+    found = (p for p in live(root, f"{_W}p") if {TEXT, BESIDE} & set(_items(file, p)))
     p = next(found, None)
     return file.align(p, []) if p is not None else "left"
 
 
-def around(mine: Measure, theirs: Measure) -> list[str]:
+def around(mine: Measure, theirs: Measure) -> list[Differs]:
     """The headers' and footers' differences; one that page 1 shares with the pages after it is said once."""
     a, b = corners(mine.file), corners(theirs.file)
-    out = []
+    out: list[Differs] = []
     for where, want in b.items():
         was, rest = a.get(where), where.removeprefix("first page ")
         if was is None or was == want or (rest != where and (was, want) == (a[rest], b[rest])):
             continue
-        out.append(f"{where}: {was} here; {want} in the example")
+        out.append((where, was, want))
     return out
 
 
@@ -379,4 +448,4 @@ def _int(value: str | None) -> int:
         return 0
 
 
-__all__ = ["Found", "Numbers", "around", "corners", "numbering", "numbers"]
+__all__ = ["Numbers", "around", "corners", "numbering", "numbers"]

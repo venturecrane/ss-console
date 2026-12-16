@@ -4,8 +4,8 @@ Nothing here knows a kind of document, a section's title or a phrase. A paragrap
 not wholly in bold, underline or capitals and not in a table, is body text; what stands before the first one is
 the opening block, after the last one the closing block; a short wholly emphasised paragraph between them is a
 heading. Each value is the effective one, as format_check.py resolves it (the run, its character style, the
-paragraph style, a table's own style, the defaults). A line is its position, its emphasis and its shape, never its
-words; ``Measure.file`` is the open file, for format_frame.py, format_caption.py and format_page_one.py. The standard library only, as format_check.py.
+paragraph style, a table's own style, the defaults). No words leave this module but by
+``Measure.file``, for format_frame.py: a line is its position, its emphasis and its shape. The standard library only, as format_check.py.
 """
 
 from __future__ import annotations
@@ -37,8 +37,6 @@ LINE_PT = 12.0
 NONE, PART, ALL = "none", "part", "all"
 EMPHASIS = ("bold", "italic", "underline", "capitals")
 BLANK, SPACE = "blank lines", "paragraph spacing"
-#: A font's own line, as a share of its size.
-NATURAL = 1.15
 #: How the names of Word's picture fonts begin: a letter typed in one is a mark on the page, not that letter.
 PICTURES = ("symbol", "wingdings", "webdings")
 OFF = ("0", "false", "off", "none")
@@ -62,12 +60,10 @@ class Line:
     digits: bool = False
     level: bool = False  # a heading by its style or outline level
     table: bool = False  # stands for a whole table
-    pitch: float = 0.0  # from this line to the next of its paragraph, in points
-    caption: bool = False  # stands in a caption set with tabs (format_caption.py): never body text, however long
 
     @property
     def body(self) -> bool:
-        return self.words >= BODY_WORDS and not (self.table or self.level or self.emphatic or self.caption)
+        return self.words >= BODY_WORDS and not self.table and not self.level and not self.emphatic
 
     @property
     def emphatic(self) -> bool:
@@ -100,8 +96,7 @@ class Measure:
     page: dict[str, int]
     lines: list[Line]  # every line in order, blank ones and tables included
     tables: list[Table]
-    file: File
-    blocks: list[tuple[Element, list[Line]]]  # the body's paragraphs and tables, each with its lines of ``lines``
+    file: File  # the open file, for format_frame.py
 
 
 def usual(values: list[Any]) -> Any:
@@ -148,11 +143,6 @@ class File:
         themed = next((w for w in self.theme if font.startswith(w)), None)
         return marks, (int(size) / 2 if size.isdigit() else 0.0), (self.theme[themed] if themed else font)
 
-    def mark_size(self, p: Element) -> float:
-        """The size of a paragraph's own mark: how tall it stands when it holds no words."""
-        size = self.run_value([p.find(f"{_W}pPr/{_W}rPr"), *fc.run_layers(p, p, self.styles)[1:]], "sz") or "20"
-        return int(size) / 2 if size.isdigit() else 0.0
-
     def align(self, p: Element, table: Layers) -> str:
         layers = fc._p_layers(p, self.styles)
         layers[-1:-1] = table
@@ -165,7 +155,7 @@ class File:
         """A paragraph's lines: one, or one more for each line break typed in it."""
         layout = fc.layout_of(p, self.styles)
         pieces: list[list[tuple[Element, str]]] = [[]]
-        for r in live(p, f"{_W}r"):
+        for r in _live(p, f"{_W}r"):
             for child in r:
                 if (
                     child.tag == f"{_W}br"
@@ -176,9 +166,7 @@ class File:
                 elif (text := _text(child)) is not None:
                     pieces[-1].append((r, text))
         out = [self._line(p, piece, layout, r_table or []) for piece in pieces]
-        mark = self.mark_size(p)
         for line in out:
-            line.pitch = pitch(layout, line.size or mark)
             line.align = self.align(p, table or [])
             line.spacing = fc.spacing_of(p, self.styles)
             line.level = fc._level(p, self.styles) is not None
@@ -224,13 +212,13 @@ class File:
         for n, row in enumerate(table_rows(tbl)):
             first = [f for s in chain for f in s.findall(f"{_W}tblStylePr") if f.get(f"{_W}type") == "firstRow"]
             styled = [*(first if n == 0 and heads else []), *chain]
-            rows.append([self._cell(tc, styled) for tc in live(row, f"{_W}tc", into=False)])
+            rows.append([self._cell(tc, styled) for tc in _live(row, f"{_W}tc", into=False)])
         return Table(rows, lines)
 
     def _cell(self, tc: Element, styled: list[Element]) -> Cell:
         p_table = [s.find(f"{_W}pPr") for s in styled]
         r_table = [s.find(f"{_W}rPr") for s in styled]
-        lines = [x for p in live(tc, f"{_W}p") for x in self.lines(p, p_table, r_table) if x.words]
+        lines = [x for p in _live(tc, f"{_W}p") for x in self.lines(p, p_table, r_table) if x.words]
         own = tc.find(f"{_W}tcPr")
         fill = self.run_value([own, *(s.find(f"{_W}tcPr") for s in styled)], "shd", "fill") or ""
         sides = {side: None if (v := _side([own], "tcBorders", side)) is None else on(v) for side in SIDES}
@@ -255,28 +243,18 @@ class File:
         """The header or footer part the first section to name one of ``kind`` ("first", "default") names."""
         rels = fc.parse(fc.part(self.parts, "word/_rels/document.xml.rels"))
         targets = {r.get("Id"): r.get("Target") or "" for r in rels} if rels is not None else {}
-        for section in self.root.iter(f"{_W}sectPr"):
-            for ref in section.findall(f"{_W}{part}Reference"):
-                if ref.get(f"{_W}type") == kind:
-                    name = targets.get(ref.get(f"{_R}id")) or ""
-                    return fc.parse(fc.part(self.parts, name.lstrip("/") if name.startswith("/") else f"word/{name}"))
+        for ref in (r for s in self.root.iter(f"{_W}sectPr") for r in s.findall(f"{_W}{part}Reference")):
+            if ref.get(f"{_W}type") == kind:
+                name = targets.get(ref.get(f"{_R}id")) or ""
+                return fc.parse(fc.part(self.parts, name.lstrip("/") if name.startswith("/") else f"word/{name}"))
         return None
 
     def own_first(self) -> bool:
         """Whether page 1 has a header and a footer of its own."""
-        section = next(self.root.iter(f"{_W}sectPr"), None)
-        return on(self.run_value([section], "titlePg"))
+        return on(self.run_value([next(self.root.iter(f"{_W}sectPr"), None)], "titlePg"))
 
 
 SIDES = ("top", "bottom", "left", "right")
-
-
-def pitch(layout: dict[str, str], size: float) -> float:
-    """How far a line stands from the next, in points. A font's own line is taken as 1.15 of its size."""
-    line, rule = _int(layout["line"]), layout["lineRule"]
-    if rule == "auto":
-        return line / fc.SINGLE * NATURAL * size
-    return abs(line) / 20 if rule == "exact" or line < 0 else max(line / 20, NATURAL * size)
 
 
 def _side(layers: Layers, tag: str, side: str) -> str | None:
@@ -291,7 +269,7 @@ def _side(layers: Layers, tag: str, side: str) -> str | None:
     return None
 
 
-def live(el: Element, tag: str, into: bool = True) -> Iterator[Element]:
+def _live(el: Element, tag: str, into: bool = True) -> Iterator[Element]:
     """Every ``tag`` under ``el`` as Word shows it: not a second copy kept for an older Word, not a tracked deletion;
     ``into``: whether one inside another is given too."""
     for child in el:
@@ -301,12 +279,12 @@ def live(el: Element, tag: str, into: bool = True) -> Iterator[Element]:
             yield child
             if not into:
                 continue
-        yield from live(child, tag, into)
+        yield from _live(child, tag, into)
 
 
 def table_rows(tbl: Element) -> list[Element]:
     """A table's own rows, never those of a table inside a cell."""
-    return list(live(tbl, f"{_W}tr", into=False))
+    return list(_live(tbl, f"{_W}tr", into=False))
 
 
 def blocks(root: Element) -> Iterator[Element]:
@@ -353,7 +331,7 @@ def shown(el: Element, skip: Collection[int] = ()) -> str:
         return ""
     out = []
     for child in el:
-        if child.tag in (_FALLBACK, f"{_W}del", f"{_W}pPr"):  # a tab stop is no tab
+        if child.tag in (_FALLBACK, f"{_W}del"):
             continue
         text = " " if child.tag in (f"{_W}br", f"{_W}cr") or id(child) in skip else _text(child)
         out.append(shown(child, skip) if text is None else text)
@@ -407,16 +385,16 @@ def measure(data: bytes) -> Measure | None:
         return None
     file = File(*read)
     body = read[1].find(f"{_W}body")
+    lines: list[Line] = []
     tables: list[Table] = []
-    held: list[tuple[Element, list[Line]]] = []
     for el in blocks(body) if body is not None else ():
         if el.tag == f"{_W}tbl":
             tables.append(file.table(el))
-            held.append((el, [Line(words=1, emphasis=dict.fromkeys(EMPHASIS, NONE), table=True)]))
+            lines.append(Line(words=1, emphasis=dict.fromkeys(EMPHASIS, NONE), table=True))
         else:
-            held.append((el, file.lines(el)))
-    return Measure(file.page(), [x for _el, lines in held for x in lines], tables, file, held)
+            lines += file.lines(el)
+    return Measure(file.page(), lines, tables, file)
 
 
 __all__ = ["ALL", "BLANK", "EMPHASIS", "GAP_PT", "LINE_PT", "NONE", "PART", "SPACE", "Cell", "File", "Line", "Measure",
-           "Table", "blocks", "live", "measure", "on", "opened", "shown", "table_rows", "unsure", "usual"]  # fmt: skip
+           "Table", "blocks", "measure", "opened", "shown", "table_rows", "unsure", "usual"]  # fmt: skip

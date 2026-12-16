@@ -3,32 +3,31 @@
 WHY (2026-12-16). A demand letter rehearsed on the workspace was right on substance and differed from its
 attorney's own signed demand in 12 ways. The two checks (format_check.py, format_strict.py) answer only that
 something differs, and the strict one also fires between two of the firm's own finals, so the agent that had to
-fix it was told nothing it could act on. This says what differs: the page, the headers and footers, the body
-text, the headings, the tables, and the opening and closing blocks, each by its place and its property. The same
-day an attorney compared the pages of a delivered discovery set that differed in nothing named here: so the line
-numbers and the footer's title and rule (format_frame.py), the caption and the signature block (format_caption.py)
-and the gap above each group of lines in the opening block are measured too. Where the words fall on page 1 needs
-the rendered pages: format_page_one.py, which workrunner_adapters/result_format.py runs.
+fix it was told nothing it could act on. This says what differs: the page, its line numbers, the headers and
+footers (format_frame.py), the body text, the headings, the tables, and the opening and closing blocks, each by its place and its property.
 
 It measures structure only (format_measure.py): no kind of document, section title or phrase is named here, and
-no word of either document is in what it returns. It decides nothing: the caller passes the list on.
+no word of either document is in what it returns. It decides nothing: the caller passes the list on. Which part of a
+page is the caption or the signature block it never guesses: the lead looks at the pages (workrunner_adapters/
+page_pairs.py).
 
     python -m packs.law_ca.documents.format_named <draft.docx> <reference.docx>
 
-prints one difference a line and their count, in the order a reader meets them.
+prints one difference a line and their count.
 """
 
 from __future__ import annotations
 
 import sys
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.documents import format_caption, format_frame
+from packs.law_ca.documents import format_frame
 from packs.law_ca.documents.format_measure import (
-    ALL, BLANK, EMPHASIS, GAP_PT, LINE_PT, NATURAL, NONE, PART, SPACE, Cell, Line, Measure, Table, measure, usual,
+    ALL, BLANK, EMPHASIS, GAP_PT, LINE_PT, NONE, PART, SPACE, Cell, Line, Measure, Table, measure, usual,
 )  # fmt: skip
 
 #: Two lengths this close, in twentieths of a point, are the same (a hundredth of an inch and a half).
@@ -39,6 +38,33 @@ HEADING_WORDS = 20
 LEFT_OUT = 1.6
 
 
+class Named(str):
+    """A difference, with the measurement it states: what it is of, by the example's own part, and the two values,
+    without where in the draft it stands or how many parts the draft has."""
+
+    measured: tuple[Any, ...]
+
+    @classmethod
+    def of(cls, where: str, said: str, *part: Any) -> Named:
+        out = cls(f"{where}{said}")
+        out.measured = (*part, said)
+        return out
+
+
+def added(now: list[str], before: list[str]) -> list[str]:
+    """The differences of a new version that its live version did not have, by what was measured: a line added above a
+    part moves its number in the sentence and changes nothing in it."""
+    had = Counter(getattr(d, "measured", d) for d in before)
+    out = []
+    for d in now:
+        key = getattr(d, "measured", d)
+        if had[key]:
+            had[key] -= 1
+        else:
+            out.append(d)
+    return out
+
+
 def differences(draft: bytes, reference: bytes) -> list[str]:
     """Every named difference of ``draft`` from ``reference``, both Word files' bytes; [] when there is none, or
     when either cannot be read (``measure`` tells which)."""
@@ -46,49 +72,14 @@ def differences(draft: bytes, reference: bytes) -> list[str]:
     return [] if mine is None or theirs is None else compared(mine, theirs)
 
 
-def compared(mine: Measure, theirs: Measure, page_one: Sequence[str] = ()) -> list[str]:
-    """The differences, in the order a reader meets them; ``page_one``: what the rendered pages showed of page 1."""
-    return told(mine, theirs, page_one)[0]
-
-
-def told(mine: Measure, theirs: Measure, page_one: Sequence[str] = ()) -> format_frame.Found:
-    """(``compared``, what of these parts could not be measured in these two files)."""
+def compared(mine: Measure, theirs: Measure) -> list[str]:
     out = _page(mine, theirs)
-    numbered, unsure_numbers = format_frame.numbering(mine, theirs)
-    out += numbered + format_frame.around(mine, theirs)
-    cap, their_cap = format_caption.caption(mine), format_caption.caption(theirs)
-    sign, their_sign = format_caption.signature(mine), format_caption.signature(theirs)
     (head, body, tail), (their_head, their_body, their_tail) = _parts(mine.lines), _parts(theirs.lines)
     if body and their_body:
         out += _block("opening block", head, their_head)
-    captions, unsure_caption = format_caption.captions(mine, theirs, cap, their_cap)
-    if their_cap is not None and their_cap.table and any(x.startswith("caption: ") for x in captions):
-        out = [x for x in out if not (x.startswith("opening block") and "(a table) is missing here" in x)]  # said once
-    out += [*captions, *page_one]
-    if body and their_body:
         out += _body(body, their_body) + _headings(body, their_body)
-    # The caption's and the signature block's tables are held to their own counterparts: their widths and lines
-    # above, and never as a table of figures.
-    kept = [[t for t in (_place(m, c), s.table if s is not None else None) if t is not None]
-            for m, c, s in ((mine, cap, sign), (theirs, their_cap, their_sign))]  # fmt: skip
-    out += _tables(mine.tables, theirs.tables, *kept)
-    if cap is not None and their_cap is not None and cap.table and their_cap.table:
-        out += _all_cells("caption", mine.tables[_place(mine, cap) or 0], theirs.tables[_place(theirs, their_cap) or 0])
-    signed = format_caption.signatures(sign, their_sign)
-    closing = _block("closing block", tail, their_tail) if body and their_body else []
-    ends = len(theirs.tables) - sum(x.table for x in their_tail)
-    if their_sign is not None and their_sign.table is not None and their_sign.table >= ends:
-        # That table is held to the draft's own signature block, wherever it stands: never said to be missing too.
-        gone = next((x for x in closing if "(a table) is missing here" in x), None)
-        closing = [x for x in closing if x != gone]
-    return out + signed + closing, unsure_numbers + unsure_caption
-
-
-def _place(m: Measure, c: format_caption.Caption | None) -> int | None:
-    """A caption's place among a document's tables."""
-    if c is None or not c.table:
-        return None
-    return next(n for n, (el, _x) in enumerate(b for b in m.blocks if b[1] and b[1][0].table) if el is c.el[0])
+        out += _block("closing block", tail, their_tail)
+    return out + _tables(mine.tables, theirs.tables)
 
 
 def _is(where: str, mine: str, theirs: str) -> str:
@@ -116,8 +107,10 @@ def _count(value: float) -> str:
 
 
 def _page(mine: Measure, theirs: Measure) -> list[str]:
-    return [_is(k, _inches(mine.page[k]), _inches(v)) for k, v in theirs.page.items()
-            if k in mine.page and abs(mine.page[k] - v) > LENGTH]  # fmt: skip
+    out = [_is(k, _inches(mine.page[k]), _inches(v)) for k, v in theirs.page.items()
+           if k in mine.page and abs(mine.page[k] - v) > LENGTH]  # fmt: skip
+    out += [_is(*d) for d in format_frame.numbering(mine, theirs)]
+    return out + [_is(*d) for d in format_frame.around(mine, theirs)]
 
 
 # -- the parts of a document ------------------------------------------------------------------------------------
@@ -133,7 +126,6 @@ def _parts(lines: list[Line]) -> tuple[list[Line], list[Line], list[Line]]:
 class Gap:
     blanks: int = 0
     space: float = 0.0
-    tall: float = 0.0  # in points, its blank lines at their own height and a line's own leading with it
 
     @property
     def lines(self) -> float:
@@ -148,13 +140,13 @@ def _spaced(lines: list[Line]) -> list[tuple[Line, Gap]]:
     """Each line that says something, with the gap above it: the blank lines, and the space after the paragraph
     above and before this one."""
     out: list[tuple[Line, Gap]] = []
-    blanks, after, tall = 0, 0.0, 0.0
+    blanks, after = 0, 0.0
     for x in lines:
         if not x.words:
-            blanks, after, tall = blanks + 1, max(after, x.before + x.after), tall + x.pitch + x.before + x.after
+            blanks, after = blanks + 1, max(after, x.before + x.after)
             continue
-        out.append((x, Gap(blanks, after + x.before, tall + x.before + max(x.pitch - NATURAL * x.size, 0.0))))
-        blanks, after, tall = 0, x.after, x.after
+        out.append((x, Gap(blanks, after + x.before)))
+        blanks, after = 0, x.after
     return out
 
 
@@ -185,15 +177,15 @@ def _between(lines: list[Line]) -> list[Gap]:
     return [gap for (above, _g), (x, gap) in zip(spaced, spaced[1:], strict=False) if above.body and x.body]
 
 
-def _method(where: str, mine: list[Gap], theirs: list[Gap], kind_only: bool = False) -> list[str]:
-    """How a part is spaced: by blank lines or by paragraph spacing, else how much (``kind_only``: not said)."""
+def _method(where: str, mine: list[Gap], theirs: list[Gap]) -> list[str]:
+    """How a part is spaced: by blank lines or by paragraph spacing, else how much."""
     was, want = usual([g.kind for g in mine]), usual([g.kind for g in theirs])
     if was != want and mine and theirs:
         return [
             _is(f"{where} spacing", was or "nothing between its paragraphs", want or "nothing between its paragraphs")
         ]
     size = [usual([round(g.lines * 2) / 2 for g in gaps if g.kind == want]) for gaps in (mine, theirs)]
-    if want and not kind_only and None not in size and size[0] != size[1]:
+    if want and None not in size and size[0] != size[1]:
         return [_is(f"{where} spacing", _count(size[0]), _count(size[1]))]
     return []
 
@@ -227,7 +219,9 @@ def _headings(mine: list[Line], theirs: list[Line]) -> list[str]:
         return [_is("headings", "none", f"{len(b)}, {_looks([x for x, _g in b])}")]
     known = {Look.of(x) for x, _g in b}
     other = [x for x, _g in a if Look.of(x) not in known]
-    out = [_is("headings", f"{len(other)} of {len(a)} {_looks(other)}", _looks([x for x, _g in b]))] if other else []
+    want = _looks([x for x, _g in b])
+    count = f"headings: {len(other)} of {len(a)} "
+    out: list[str] = [Named.of(count, f"{_looks(other)} here; {want} in the example", "headings")] if other else []
     for name, value, said in (("size", lambda x: x.size, _points), ("font", lambda x: x.font, _font)):
         was, want = usual([value(x) for x, _g in a]), usual([value(x) for x, _g in b])
         if was != want:
@@ -260,8 +254,6 @@ class Group:
     """Lines standing together, with no gap between them."""
 
     lines: list[Line] = field(default_factory=list)
-    above: float = 0.0  # the gap above it, in points
-    top: float | None = 0.0  # from the top of the text to its first line, in points; None below a table
 
     def mark(self, key: str) -> str:
         seen = {x.emphasis.get(key, NONE) for x in self.lines}
@@ -293,12 +285,10 @@ class Group:
 
 def _groups(lines: list[Line]) -> list[Group]:
     out: list[Group] = []
-    at: float | None = 0.0
     for x, gap in _spaced(lines):
         if not out or gap.kind is not None or x.table or out[-1].table:
-            out.append(Group(above=gap.tall, top=None if at is None else at + gap.tall))
+            out.append(Group())
         out[-1].lines.append(x)
-        at = None if at is None or x.table else at + gap.tall + min(x.pitch, NATURAL * x.size)
     return out
 
 
@@ -335,43 +325,23 @@ def _block(where: str, mine: list[Line], theirs: list[Line]) -> list[str]:
     a, b = _groups(mine), _groups(theirs)
     if not b:
         return []
-    out = _method(where, _inner(mine), _inner(theirs), kind_only=where.startswith("opening"))
+    out = _method(where, _inner(mine), _inner(theirs))
     for prop, value, said in (("size", lambda x: x.size, _points), ("font", lambda x: x.font, _font)):
         was = usual([value(x) for x in mine if x.words and not x.table])
         want = usual([value(x) for x in theirs if x.words and not x.table])
         if None not in (was, want) and was != want:
             out.append(_is(f"{where} {prop}", said(was), said(want)))
     shapes = {s for g in a for s in g.shapes}
-    pairs = _pair(a, b)
-    if where.startswith("opening"):
-        out += _gaps(where, a, b, pairs)
-    for i, j in pairs:
+    for i, j in _pair(a, b):
         if j is None:
             continue  # a group only the draft has is the request's, never the format's
         theirs_at = f"{where}, group {j + 1} of the example's {len(b)}"
         if i is None:
             out.append(f"{theirs_at} ({b[j].say()}) is missing here")
             continue
-        out += _group(f"{where}, group {i + 1} of {len(a)}", a[i], b[j])
+        out += [Named.of(f"{where}, group {i + 1} of {len(a)}", d, where, j) for d in _group("", a[i], b[j])]
         out += [f"{theirs_at} has a line that is {s}; none here" for s in sorted(b[j].shapes - shapes)]
     return out
-
-
-def _gaps(where: str, a: list[Group], b: list[Group], pairs: list[tuple[int | None, int | None]]) -> list[str]:
-    """The gap above each group that has a counterpart, and so has the one above it. A group held to one place on the
-    page (a court's name on its line, however long what stands above it) differs in nothing though its gap does."""
-    off = []
-    for (i, j), above in zip(pairs, [(-1, -1), *pairs], strict=False):
-        if i is None or j is None or above != (i - 1, j - 1):
-            continue
-        x, y = a[i], b[j]
-        held = x.top is not None and y.top is not None and abs(x.top - y.top) < GAP_PT
-        if abs(x.above - y.above) >= GAP_PT and not held:
-            off.append((i, x.above, y.above))
-    if len(off) > 2 and len({(round(x), round(y)) for _i, x, y in off}) == 1:  # one cause: the block's spacing
-        return [_is(f"{where}, space between its groups", _points(round(off[0][1])), _points(round(off[0][2])))]
-    return [_is(f"{where}, space above group {i + 1} of {len(a)} ({a[i].say()})", _points(round(x)), _points(round(y)))
-            for i, x, y in off]  # fmt: skip
 
 
 def _inner(lines: list[Line]) -> list[Gap]:
@@ -395,24 +365,16 @@ def _group(where: str, mine: Group, theirs: Group) -> list[str]:
 # -- tables -----------------------------------------------------------------------------------------------------
 
 
-def _tables(
-    mine: list[Table], theirs: list[Table], kept: Sequence[int] = (), their_kept: Sequence[int] = ()
-) -> list[str]:
-    """Each table against the example's, but for those ``kept`` apart: the caption's and the signature block's."""
-    others = [t for n, t in enumerate(theirs) if n not in their_kept]
-    if not others:
+def _tables(mine: list[Table], theirs: list[Table]) -> list[str]:
+    if not theirs:
         return []
-    out = []
-    for at, (n, table) in enumerate((n, t) for n, t in enumerate(mine) if n not in kept):
-        same = [t for t in others if t.columns == table.columns]
-        ref = others[at] if at < len(others) and others[at] in same else (same or [others[min(at, len(others) - 1)]])[0]
-        out += _table(f"table {n + 1}", table, ref)
+    out: list[str] = []
+    for n, table in enumerate(mine):
+        same = [t for t in theirs if t.columns == table.columns]
+        ref = theirs[n] if n < len(theirs) and theirs[n] in same else (same or [theirs[min(n, len(theirs) - 1)]])[0]
+        at = next(i for i, t in enumerate(theirs) if t is ref)
+        out += [Named.of(f"table {n + 1}", d, "table", at) for d in _table("", table, ref)]
     return out
-
-
-def _all_cells(where: str, mine: Table, theirs: Table) -> list[str]:
-    cells, want = ([c for r in t.rows for c in r if not c.empty] for t in (mine, theirs))
-    return _cells(where, cells, want) if cells and want else []
 
 
 def _table(where: str, mine: Table, theirs: Table) -> list[str]:
@@ -506,4 +468,4 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["compared", "differences", "told"]
+__all__ = ["added", "compared", "differences"]

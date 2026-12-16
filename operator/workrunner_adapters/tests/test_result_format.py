@@ -11,7 +11,6 @@ from typing import Any
 import pytest
 
 from packs.general.handover import flow
-from packs.law_ca.tests import paper_support as paper
 from packs.law_ca.tests import test_format_named as docs
 from workrunner_adapters import result_check, result_format
 
@@ -122,8 +121,8 @@ def test_a_new_version_answers_only_for_what_its_live_file_did_not_differ_in(tmp
     folders = [_home(tmp_path) / "inputs" / "examples" / "litigation"]
     worse = docs.made(docs.letter(mail="", typist=""))
     new = result_format.nearest(folders, worse, base)
-    assert new is not None and len(new.lines) == 1 and new.lines[0].startswith("closing block")
-    assert result_format.nearest(folders, base, base) == ("litigation/example 1.docx", [], [])
+    assert new is not None and len(new[1]) == 1 and new[1][0].startswith("closing block")
+    assert result_format.nearest(folders, base, base) == ("litigation/example 1.docx", [], docs.REFERENCE)
 
 
 def _said(rows: int, table: int = 1) -> str:
@@ -410,63 +409,22 @@ def test_a_format_finding_passes_the_second_time_beside_a_finding_that_does_not(
         assert "format_differs" in {n["code"] for n in got["notes"]}
 
 
-# -- the page itself ----------------------------------------------------------------------------------------------
-
-
-def _named(data: bytes, example: bytes, tmp_path: Path, base: bytes | None = None) -> tuple[list[str], list[str]]:
-    (tmp_path / "library").mkdir()
-    (tmp_path / "library" / "example.docx").write_bytes(example)
-    got = result_format.nearest([tmp_path / "library"], data, base)
-    assert got is not None
-    return got.lines, got.unmeasured
-
-
-def test_page_one_that_was_not_rendered_is_one_note_and_never_a_refusal(tmp_path: Path, monkeypatch) -> None:
-    """FALSIFIER: say nothing and a pass reads as page 1 looked at; say it of a letter and it is not true."""
-    monkeypatch.setattr(result_format, "pdf_of", lambda _d: None)
-    home = _home(tmp_path, example=paper.paper())
-    got = _run(home, paper.paper(case=paper.caption(4)))
-    assert got["ok"] is True and [n["code"] for n in got["notes"]] == ["format_not_measured"]
-    assert got["notes"][0]["say"].startswith(f"not measured: {result_format.PAGE_ONE}.")
-    _found, notes = result_format.named(_home(tmp_path / "letter"), DEMAND, [("L.docx", docs.REFERENCE, None)], [])
-    assert notes == []
-
-
-def test_a_caption_code_cannot_lay_out_is_said_to_be_unmeasured(tmp_path: Path) -> None:
+@pytest.mark.parametrize("example", [True, False])
+def test_a_pleadings_caption_is_said_to_be_unchecked_and_never_refused(tmp_path: Path, example: bool) -> None:
+    """FALSIFIER: say nothing and a pass reads as the caption checked too; say it of a letter and it is not true."""
     from packs.law_ca.tests import revise_support
 
-    assert _named(revise_support.brief(), revise_support.brief(), tmp_path) == ([], [result_format.NO_LAYOUT])
-
-
-@pytest.mark.skipif(not shutil.which("soffice"), reason="no LibreOffice on this machine")
-def test_page_one_as_rendered(tmp_path: Path) -> None:
-    """Body text run onto page 1 is named beside the caption; a caption four times as long, or one the file itself
-    starts the text after, is not."""
-    pytest.importorskip("pymupdf")
-    example = paper.paper()
-    for n, case in enumerate((paper.caption(12), paper.tabbed(many=12))):
-        (tmp_path / str(n)).mkdir()
-        short = paper.paper(case=paper.tabbed()) if n else example
-        assert _named(paper.paper(case=case), short, tmp_path / str(n)) == ([], [])
-    (tmp_path / "run").mkdir()
-    ran = paper.paper(starts="", footer=paper.NUMBERED)
-    lines, unread = _named(ran, example, tmp_path / "run")
-    assert unread == [] and lines[-1] == "page 1: body text starts on it here; after it in the example"
-    assert len(lines) == 2 and lines[0].startswith("footer: ")
-    (tmp_path / "base").mkdir()  # the live file already ran on: a new version of it does not answer for that
-    assert _named(ran, example, tmp_path / "base", base=ran) == ([], [])
-
-
-def test_the_command_prints_what_the_lead_would_read(tmp_path: Path, monkeypatch, capsys) -> None:
-    monkeypatch.setattr(result_format, "pdf_of", lambda _d: None)
-    a, b = tmp_path / "a.docx", tmp_path / "b.docx"
-    a.write_bytes(paper.paper(left=2160))
-    b.write_bytes(paper.paper())
-    assert result_format.main([str(a), str(b)]) == 0
-    assert capsys.readouterr().out.splitlines() == [
-        "left margin: 1.5 inches here; 1 inches in the example",
-        f"not measured: {result_format.PAGE_ONE}",
-        "DIFFERENCES 1",
-    ]
-    a.write_bytes(b"not a word file")
-    assert result_format.main([str(a), str(b)]) == 2
+    home = _home(tmp_path, "osc_response", revise_support.brief())
+    if not example:
+        shutil.rmtree(home / "inputs")
+    row = {"id": "owed-1", "matter_id": "m-1", "document_class": "osc_response"}
+    (home / "library" / "osc_response" / "examples").mkdir(parents=True)
+    if example:
+        (home / "library" / "osc_response" / "examples" / "example.docx").write_bytes(revise_support.brief())
+    got = _run(home, revise_support.brief(), row)
+    note = {"code": "caption_not_checked", "file": "Letter.docx", "say": result_format.CAPTION_SAY}
+    assert got["notes"].count(note) == 1 and note["code"] not in {f["code"] for f in got["findings"]}
+    assert ("no_example_compared" in {n["code"] for n in got["notes"]}) is not example
+    made = [("Letter.docx", docs.REFERENCE, None), ("Pleading.docx", revise_support.brief(), None)]
+    _found, notes = result_format.named(home, row, made, [])
+    assert [n["file"] for n in notes if n["code"] == "caption_not_checked"] == ["Pleading.docx"]

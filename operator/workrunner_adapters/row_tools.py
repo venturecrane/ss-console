@@ -45,7 +45,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
   records the sender.
 * ``exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]... [--patient-of-record "<name>|<why>"]``:
   an exhibit built from the fetched files and saved pages by the drafting lane's exhibit code (exhibit_tool.py).
-* ``check <row> <result.json>``: code's check (result_check.run) on a result before it is ended, ``check.json``.
+* ``check <row> <result.json>``: code's check (result_check.run) on a result before it is ended, ``check.json``,
+  and each Word file's pages beside its example's as pictures to open (page_pairs.py).
 
 Each verb works only on a row this workspace holds a task for (``~/inbox/[task-]monitor-*-<row>.md``), that no
 person holds (still_ours.held_by_person) and that the seat still gives as the workspace's. Prints file paths,
@@ -495,10 +496,13 @@ def _paid(home: Path, fid: str, pages: list[int]) -> list[int]:
 
 
 def check(home: Path, row: dict[str, Any], result: Path) -> str:
-    from workrunner_adapters import result_check
+    from workrunner_adapters import page_pairs, result_check, result_format
 
-    done = result_check.run(home, row, json.loads(result.read_text(encoding="utf-8")), owed=str(row.get("id") or ""))
+    pairs: list[result_format.Pair] = []
+    done = result_check.run(home, row, json.loads(result.read_text(encoding="utf-8")), owed=str(row.get("id") or ""),
+                            pairs=pairs)  # fmt: skip
     print(home / result_check.CHECK_JSON)
+    print("\n".join(page_pairs.told(home, pairs)), end="\n" if pairs else "")
     return "ok" if done.ok else f"failed {len(done.findings)}"
 
 

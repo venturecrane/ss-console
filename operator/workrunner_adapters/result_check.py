@@ -390,7 +390,7 @@ def _cited(
 
 
 def _file_checks(
-    files: list[File], row: dict[str, Any], pack: str, home: Path
+    files: list[File], row: dict[str, Any], pack: str, home: Path, pairs: list[result_format.Pair] | None = None
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[File]]:
     """The shared check on every file, and the Word checks on its ready bytes, what differs from the firm's example
     named and its tables read off the rendered pages (result_format.py): (findings, notes, the files as held)."""
@@ -408,13 +408,14 @@ def _file_checks(
             out += _word_findings(f.name, kept.data)
         held.append(kept)
     made = [(f.name, f.data, f.base) for f in held if word(f.name)]
-    out, notes = result_format.named(home, row, made, out)
+    out, notes = result_format.named(home, row, made, out, pairs=pairs)
     return out, notes, held
 
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
-        replay: bool = False) -> Checked:  # fmt: skip
-    """Every check on ``result``; ``check.json`` written whatever the answer."""
+        replay: bool = False, pairs: list[result_format.Pair] | None = None) -> Checked:  # fmt: skip
+    """Every check on ``result``; ``check.json`` written whatever the answer. ``pairs``: where the lead's own check asks
+    for each Word file beside its example (page_pairs.py); filing's does not."""
     prep, skipped = prepared(home), []
     findings: list[dict[str, Any]] = []
     form = result.get("form")
@@ -438,7 +439,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     more, noted = exhibit_check.check(home, files, result, saved, texts)
     findings, notes = findings + more, notes + noted
     findings += found + message_findings(str(result.get(MESSAGE) or ""), [f.name for f in files])
-    more, noted, files = _file_checks(files, row, pack, home)
+    more, noted, files = _file_checks(files, row, pack, home, pairs)
     findings, notes = findings + more, notes + noted
     # A full number in a Word file is refused; in a PDF, sheet or text the lead filed as it is (a record may carry
     # one the firm keeps), it is noted for the lead to judge.
