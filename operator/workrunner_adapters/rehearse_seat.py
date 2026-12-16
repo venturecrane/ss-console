@@ -233,8 +233,31 @@ class ReplaySeat:
         """The thread as the seat would read it now: up to as-of, the later messages released, the replies sent."""
         st = self.state()
         cut = [m for m in self.mail.get("thread") or [] if (when(m.get("received_at")) or _NEVER) <= self.as_of]
-        return sorted(cut + list(self.mail.get("later") or [])[: int(st.get("released") or 0)] + st["sent"],
-                      key=lambda m: str(m.get("received_at")))  # fmt: skip
+        stamps = list(st.get("arrived") or [])
+        came = [m | ({"arrived": stamps[i]} if i < len(stamps) else {})
+                for i, m in enumerate(list(self.mail.get("later") or [])[: int(st.get("released") or 0)])]  # fmt: skip
+        return sorted(cut + came + st["sent"], key=lambda m: str(m.get("received_at")))
+
+    @staticmethod
+    def arrived(m: dict[str, Any]) -> str:
+        """When a message reached the mailbox in this run: a released one when it was released (the run's own
+        clock, which code's finish reads the thread against), any other at its own time."""
+        return str(m.get("arrived") or m.get("received_at") or "")
+
+    def release(self, n: int) -> int:
+        """Let the next ``n`` later emails arrive, now; how many have."""
+        st = self.state()
+        later = list(self.mail.get("later") or [])
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for m in later[int(st.get("released") or 0) : int(st.get("released") or 0) + n]:
+            st.setdefault("arrived", []).append(max(now, str(m.get("received_at") or "")))
+        st["released"] = min(len(later), int(st.get("released") or 0) + n)
+        self.save(st)
+        return st["released"]
+
+    def latest(self) -> str:
+        """The case's "now": its as-of time, or the last message that reached the thread, if later."""
+        return max([str(self.case["as_of"]), *(self.arrived(m) for m in self.visible())])
 
     def _out(self, m: dict[str, Any]) -> dict[str, Any]:
         mid = str(m.get("id"))
@@ -263,7 +286,7 @@ class ReplaySeat:
             return {"ok": False, "error": "request_not_found"}
         after = when(since) or _NEVER
         later = [m for m in self.visible()
-                 if m.get("id") != self.mail["request"]["id"] and (when(m.get("received_at")) or _NEVER) > after]  # fmt: skip
+                 if m.get("id") != self.mail["request"]["id"] and (when(self.arrived(m)) or _NEVER) > after]  # fmt: skip
         msgs = [
             {**self._out(m), "attachments": self._files(m), "queued": False} for m in later if self._firm(m)
         ]  # sent: ours, apart
@@ -291,7 +314,7 @@ class ReplaySeat:
             return bad
         st = self.state()
         if reclaim:
-            st["claimed_at"] = max([st["claimed_at"], *(str(m.get("received_at")) for m in self.visible())])
+            st["claimed_at"] = max([st["claimed_at"], *(self.arrived(m) for m in self.visible())])
             self.save(st)
             return {"ok": True, "claimed_at": st["claimed_at"]}
         claim, ours = when(st["claimed_at"]) or _NEVER, {str(m.get("id")) for m in st["sent"]}
