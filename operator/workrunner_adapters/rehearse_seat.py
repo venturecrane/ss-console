@@ -82,18 +82,17 @@ def _cwd() -> Path | None:
 
 
 def door(cls: type, *args: Any, **kwargs: Any) -> Any:
-    """``RealSeat.__new__``: the live seat (unset), else the case's replay seat, else :class:`Refused`."""
-    return _door(cls, *args, **kwargs)
-
-
-def _door(cls: type, seat_app: str, repo: Path, log: Any = print, scratch: Path | None = None) -> Any:
+    """``RealSeat.__new__``: the live seat (unset), else the case's replay seat, else :class:`Refused`. It reads
+    only ``scratch`` and ``log`` (RealSeat's 4th and 3rd), so a subclass with its own arguments is made as before."""
+    given = kwargs.get("scratch", args[3] if len(args) > 3 else None)
+    scratch = Path(given) if isinstance(given, (str, os.PathLike)) else None
     home = os.environ.get(ENV, "")
     if not home:
         names = scratch.parts if scratch is not None else ()
         if any(CASE_ID.match(n) for n in names) or _case_home_of(scratch) or _case_home_of(_cwd()):
             raise Refused("a case home or case id with the rehearsal switch unset: nothing is run")
         return object.__new__(cls)
-    return ReplaySeat.open(Path(home), scratch, log)
+    return ReplaySeat.open(Path(home), scratch, kwargs.get("log", args[2] if len(args) > 2 else print))
 
 
 def load_case(path: Path) -> dict[str, Any]:
