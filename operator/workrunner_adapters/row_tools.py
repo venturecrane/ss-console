@@ -18,8 +18,9 @@ sends or ends a row (the finish does, bin/ops-monitor).
 * ``read <row> <file id> <pages e.g. 3-5,9>``: the pages already saved for that file's bytes (the seat's page store,
   then the workspace's), each in ``pages/<file id>/<n>.txt``; then, for a file ``prepare`` laid out, the rest read
   once and paid on the row (prepare_matter ``read``: saved, so no page of the same bytes is paid twice); with no
-  prepare, laid out from the fetched file itself (its text layer, a page with none saved as blank to look at). A page
-  still not read is named: open the file yourself.
+  prepare, each page's text layer laid out from the fetched file. A page still not read (a scan, an image) is
+  named: open it yourself and ``save`` your reading.
+* ``save <row> <file id> <page> <reading file>``: the lead's own reading of a page it opened, counted as read.
 * ``prepare <row>``: the half-price reading of the whole matter (prepare_matter), started detached; the lead never
   waits on it. Prints ``started``, ``running``, ``ready`` (``prepared/index.json``) or the last code; slow, refused
   or failed means carry on without it. ``prepare-run`` is that detached run: the matter pulled, then prepared.
@@ -59,6 +60,7 @@ VERBS = (
     "list",
     "fetch",
     "read",
+    "save",
     "prepare",
     "library",
     "related",
@@ -268,33 +270,50 @@ def read(seat: SeatCall, home: Path, fid: str, pages: list[int]) -> str:
     if unsaved and not (home / PREPARED / INDEX).exists():
         unsaved = _by_hand(home, fid, found[0], unsaved)
     if unsaved:
-        print(f"not saved, open {found[0]} yourself: pages {','.join(map(str, unsaved))}")
+        print(f"not saved, open {found[0]} yourself and save your reading of each: pages {','.join(map(str, unsaved))}")
     return f"saved {len(got)} unsaved {len(unsaved)}"
 
 
 def _by_hand(home: Path, fid: str, path: Path, pages: list[int]) -> list[int]:
-    """No prepare (failed, refused or not started): the pages laid out from the fetched file itself, each PDF page's
-    text layer, an image file its one page. A page with no text is saved as read and blank, with where to look at it:
-    the lead reads it itself. The pages that are not in the file."""
-    from workrunner_adapters.chron_records import IMAGES
+    """No prepare (failed, refused or not started): each PDF page's text layer laid out from the fetched file. A page
+    with no text (a scan, an image file) is never laid out as read: its reading is the paid read's, else the lead's
+    own (``save``). The pages still not read."""
     from workrunner_adapters.records_rehearsal import page_count
 
-    count = 1 if path.suffix.lower() in IMAGES else page_count(path)
-    texts: dict[int, str] = {}
     try:
         from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
 
-        sheets = PdfReader(str(path)).pages if count and path.suffix.lower() not in IMAGES else []
-        texts = {n: sheets[n - 1].extract_text() or "" for n in pages if 1 <= n <= len(sheets)}
-    except Exception:  # noqa: BLE001 - ImportError or an unreadable PDF: no text layer is read, the pages still are
+        sheets = PdfReader(str(path)).pages if page_count(path) else []
+        texts = {n: (sheets[n - 1].extract_text() or "").strip() for n in pages if 1 <= n <= len(sheets)}
+    except Exception:  # noqa: BLE001 - ImportError, an image or an unreadable PDF: no text layer is read
         texts = {}
-    name, done = path.name.partition(" ")[2], []
-    for n in [n for n in pages if count and 1 <= n <= count]:
-        text = texts.get(n, "").strip() or f"(no text on this page: open {path} page {n} and read it yourself)"
+    name = path.name.partition(" ")[2]
+    for n, text in sorted((n, t) for n, t in texts.items() if t):
         write_whole(home / "pages" / fid / f"{n}.txt", f"=== {name} | page {n} ===\n{text}\n")
         print(home / "pages" / fid / f"{n}.txt")
-        done.append(n)
-    return [n for n in pages if n not in done]
+    return [n for n in pages if not texts.get(n)]
+
+
+def save(home: Path, fid: str, page: str, reading: Path) -> str:
+    """The lead's own reading of one page it opened itself, when no read gave one (a scan, an image, the paid read
+    refused): saved as that page's, so it counts as read. Only a page of a fetched file."""
+    from workrunner_adapters.handover_job import _page_count
+
+    found = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))
+    if not found:
+        return "fetch_first"
+    count = _page_count(home, fid)
+    if not page.isdigit() or not count or not 1 <= int(page) <= count:
+        return "no_such_page"
+    try:
+        text = reading.read_text(encoding="utf-8").strip()
+    except OSError:
+        return "reading_unread"
+    out = home / "pages" / fid / f"{int(page)}.txt"
+    name = found[0].name.partition(" ")[2]
+    write_whole(out, f"=== {name} | page {int(page)} | read by the lead ===\n{text or '(blank page)'}\n")
+    print(out)
+    return "saved 1"
 
 
 def _ending(ops_home: Path, rid: str) -> str:
@@ -477,6 +496,8 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return library(seat, home, row, rest)
     if verb == "read":
         return read(seat, home, rest[0], _pages(rest[1])) if len(rest) == 2 else "usage"
+    if verb == "save":
+        return save(home, rest[0], rest[1], Path(rest[2])) if len(rest) == 3 else "usage"
     if verb == "prepare":
         flags = {"seat_app": "--seat-app", "repo": "--repo", "home_root": "--home"}
         return prepare(home, rid, [f"{flags[k]}={v}" for k, v in where.items() if k in flags])

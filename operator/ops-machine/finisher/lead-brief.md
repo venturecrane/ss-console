@@ -43,11 +43,12 @@ nothing):
   the result is staged. A refusal is its code (`operator_matter`: the Operator set another; keep it, and say so).
 - `list`: every file on the case. `fetch <row> <file id>...`: those files as they are now.
 - `read <row> <file id> <pages>`: saved pages first, then, once `prepare` laid the file out, the rest read once and
-  saved. A page still not read, open the fetched file yourself.
+  saved; with no `prepare`, each page's text layer. A page still not read (a scan, an image), open the fetched file
+  yourself and save what it says: `save <row> <file id> <page> <your reading in a file>`.
 - `prepare`: the half-price reading of the whole case, in the background, when there is much to read. Carry on;
   ask again later (`ready`: `prepared/index.json`). Slow, refused or failed: carry on without it. A chronology
   is the exception: start `prepare`, read through `read`, and wait for `prepare` to finish before you end. If
-  prepare fails, read the remaining pages yourself (`read` lays them out from the fetched file). A file counts as
+  prepare fails, read the remaining pages yourself (`read`, then `save` for a page it could not read). A file counts as
   covered only when every page of it was read.
 - `library <row> [<kind>]`: the Document Library's forms and finished examples for a kind of document.
 - `related`: this sender's other requests, where each one's work is and how it ended.

@@ -165,24 +165,34 @@ def test_a_chronologys_record_counts_the_pages_the_lead_read_itself(tmp_path) ->
     assert isinstance(got, dict) and got["chronology"]["covered"]["covered"] == ["f-7", "f-8"]
 
 
-def test_a_chronology_whose_prepare_failed_is_finished_from_pages_the_lead_read_itself(tmp_path, capsys) -> None:
-    """prepare failed: ``row_tools read`` lays the pages out from the fetched files themselves, a blank page saved as
-    read (to look at) and an image file as its one page, and the chronology's record covers both files.
-    FALSIFIER: read only through prepare, or count a blank page or an image as unread, and the chronology can only
-    end as an answer."""
+def test_a_chronology_whose_prepare_failed_counts_a_scan_only_once_it_was_read(tmp_path, capsys) -> None:
+    """prepare failed: ``row_tools read`` lays out a page's text layer only; a scanned page and an image file, never
+    opened, stay unread and the file uncovered. Once the lead opened them and saved its reading (``save``), a blank
+    page included, they are read and the chronology covers both files.
+    FALSIFIER: count a page with no text as read because it was laid out, and a scan nobody opened is reported as
+    covered."""
     home = tmp_path / OWED
     files = home / row_tools.CASE_FILES / "files"
     files.mkdir(parents=True)
-    (files / "f-7 Clinic Notes.pdf").write_bytes(_pdf(2))  # blank pages: no text layer
+    (files / "f-7 Clinic Notes.pdf").write_bytes(_pdf(2))  # scanned pages: no text layer
     (files / "f-8 Wound Photo.jpg").write_bytes(b"\xff\xd8\xff invented")
     (home / "prepare.out").write_text("prepare_failed\n")
     listing = [{"id": "f-7", "name": "Clinic Notes.pdf"}, {"id": "f-8", "name": "Wound Photo.jpg"}]
     (home / row_tools.CASE_FILES / "listing.json").write_text(json.dumps(listing))
     refused = lambda op, args: {"ok": False, "error": "refused"}  # noqa: E731 - the seat's store holds nothing
-    assert row_tools.read(refused, home, "f-7", [1, 2, 3]) == "saved 0 unsaved 1"  # page 3 is not in the file
-    assert row_tools.read(refused, home, "f-8", [1]) == "saved 0 unsaved 0"
-    assert "read it yourself" in (home / "pages" / "f-7" / "2.txt").read_text()
-    got = handover_job.chronology_record(home, _row(envelope={"lane": "medchron"}))
+    medchron = _row(envelope={"lane": "medchron"})
+    assert row_tools.read(refused, home, "f-7", [1, 2]) == "saved 0 unsaved 2"
+    assert row_tools.read(refused, home, "f-8", [1]) == "saved 0 unsaved 1"
+    assert "save your reading" in capsys.readouterr().out
+    assert handover_job.chronology_record(home, medchron) == "chronology_no_file_read_whole"
+    (tmp_path / "said.txt").write_text("Invented visit note, page one.\n")
+    (tmp_path / "blank.txt").write_text("")
+    assert row_tools.save(home, "f-7", "1", tmp_path / "said.txt") == "saved 1"
+    assert handover_job.chronology_record(home, medchron) == "chronology_no_file_read_whole"  # page 2 unread
+    assert row_tools.save(home, "f-7", "2", tmp_path / "blank.txt") == "saved 1"  # read, and blank
+    assert row_tools.save(home, "f-8", "1", tmp_path / "said.txt") == "saved 1"
+    assert row_tools.save(home, "f-8", "2", tmp_path / "said.txt") == "no_such_page"  # an image is one page
+    got = handover_job.chronology_record(home, medchron)
     assert isinstance(got, dict) and got["chronology"]["covered"] == {
         "covered": ["f-7", "f-8"],
         "uncovered": [],
