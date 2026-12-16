@@ -6,11 +6,17 @@ signed demand in 12 ways and had lost all but one row of a table when rendered. 
 than one library slot (a demand's) lie in a folder each, and the check read only the folder above them; the kind
 came only from a document class, which a row handed over by its lane has none of; the finding said no more than
 "format"; and nothing read the pages. So: the examples are the slots' own folders, no example compared is said
-in a note, each finding names what differs (packs/law_ca/documents/format_named.py), and the pages are read.
+in a note, each finding names what differs (packs/law_ca/documents/format_named.py), and the pages are read: the
+tables' rows, and, for a document with a caption, where its caption and its body text fall on page 1
+(format_page_one.py). What of that could not be measured in the two files is one note.
 
 What is off is the lead's to fix or explain: result_check refuses it once and passes it the second time, missing
 table rows included. Nothing here refuses a document for good, and an error is a note. No word of either document
 is said.
+
+    PYTHONPATH=.:runners/jobs python -m workrunner_adapters.result_format <draft.docx> <example.docx>
+
+prints what the lead would be told of two files, page 1 rendered, one line each.
 """
 
 from __future__ import annotations
@@ -22,14 +28,17 @@ import sys
 import tempfile
 import unicodedata
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from packs.law_ca.discovery import companion
-from packs.law_ca.documents import format_check, format_measure, format_strict, format_tie, reference
+from packs.law_ca.documents import (
+    format_caption, format_check, format_measure, format_page_one, format_strict, format_tie, reference,
+)  # fmt: skip
 from packs.law_ca.documents.chosen import CHOICE
-from packs.law_ca.documents.format_named import compared
+from packs.law_ca.documents.format_named import compared, told
 from packs.law_ca.documents.revise import formatting
 from workrunner_adapters import exhibit_check
 
@@ -42,11 +51,9 @@ NO_EXAMPLE_SAY = (
     "row_tools library "
     "with the kind's name, or compare it yourself with the closest document the business has."
 )
-CAPTION_UNCHECKED = "caption_not_checked"
-CAPTION_SAY = (
-    "Caption not checked: compare it yourself with the signer's filed example. The space around the court's name and "
-    "where the caption's lines end are not measured."
-)
+UNMEASURED = "format_not_measured"
+PAGE_ONE = "where the caption ends and the body text starts on page 1"
+NO_LAYOUT = "the caption, whose layout code did not find in the example"
 DIFFERS_SAY = (
     "Fix each of these, or say why it stands. They are measured against one finished example of the kind this job "
     "makes: a file that is not that kind of document (notes, an index, a list) is left as it is, and you say so."
@@ -62,6 +69,15 @@ _W = format_check.W
 Finding = dict[str, Any]
 #: A Word file's bytes -> its rendered pages as text, None when they were not read.
 Render = Callable[[bytes], list[str] | None]
+
+
+class Near(NamedTuple):
+    """The example a document was compared with, by its slot's folder and name; what differs from it; and what of its
+    page could not be measured."""
+
+    name: str
+    lines: list[str]
+    unmeasured: list[str]
 
 
 # -- the examples -----------------------------------------------------------------------------------------------
@@ -117,12 +133,13 @@ def one_of(examples: list[bytes], data: bytes) -> bytes | None:
     return max(enumerate(pool), key=lambda x: (format_tie.dated(x[1]), x[0]))[1] if pool else None
 
 
-def nearest(folders: list[Path], data: bytes, base: bytes | None) -> tuple[str, list[str]] | None:
-    """(the example compared, by its slot's folder and name; what differs from it), for the slot whose example the
-    document is nearest to, since which variant of a kind a letter is is the lead's. A new version of a live file
-    answers only for what its base did not already differ in. None: no example code can read."""
-    made, before = format_measure.measure(data), format_measure.measure(base) if base is not None else None
-    found: list[tuple[str, list[str]]] = []
+def nearest(folders: list[Path], data: bytes, base: bytes | None) -> Near | None:
+    """The one example compared, and what differs from it, for the slot whose example the document is nearest to,
+    since which variant of a kind a letter is is the lead's. A new version of a live file answers only for what its
+    base did not already differ in. None: no example code can read."""
+    made = format_measure.measure(data)
+    before = format_measure.measure(base) if base is not None else None
+    found: list[tuple[str, list[str], format_measure.Measure, bytes]] = []
     for folder in folders if made is not None else []:
         example = one_of(format_check.references(folder), data)
         theirs = format_measure.measure(example) if example is not None else None
@@ -130,13 +147,39 @@ def nearest(folders: list[Path], data: bytes, base: bytes | None) -> tuple[str, 
             continue
         was = set(compared(before, theirs)) if before is not None else set()
         name = next((p.name for p in _docx(folder) if _sha(p.read_bytes()) == _sha(example)), "")
-        found.append(
-            (
-                f"{folder.parent.name if folder.name == 'examples' else folder.name}/{name}",
-                [d for d in compared(made, theirs) if d not in was],
-            )
-        )
-    return min(found, key=lambda x: len(x[1])) if found else None
+        slot = folder.parent.name if folder.name == "examples" else folder.name
+        found.append((f"{slot}/{name}", [d for d in compared(made, theirs) if d not in was], theirs, example))
+    if made is None or not found:
+        return None
+    name, lines, theirs, example = min(found, key=lambda x: len(x[1]))
+    page_one, unread = _page_one(made, theirs, data, example, lines)
+    if page_one and before is not None and base is not None:
+        own = {d.partition(":")[0] for d in _page_one(before, theirs, base, example, [])[0]}
+        page_one = [d for d in page_one if d.partition(":")[0] not in own]
+    if page_one:
+        kept = {*lines, *page_one}
+        lines = [d for d in compared(made, theirs, page_one) if d in kept]
+    return Near(name, lines, [*told(made, theirs)[1], *unread])
+
+
+#: How a difference begins that is itself why a caption ends somewhere else on page 1.
+MOVES = ("top margin", "opening block", "caption", "space between the caption")
+
+
+def _page_one(made: format_measure.Measure, theirs: format_measure.Measure, data: bytes, example: bytes,
+              lines: list[str]) -> tuple[list[str], list[str]]:  # fmt: skip
+    """What differs on page 1 as rendered, for two documents with a caption: (the differences, what was not read)."""
+    if format_caption.caption(theirs) is None:
+        return [], [NO_LAYOUT] if _has_caption(data) or _has_caption(example) else []
+    if format_caption.caption(made) is None:
+        return [], []  # named as a difference
+    pages = []
+    for m, whole in ((made, data), (theirs, example)):
+        pdf = _tried(lambda w=whole: pdf_of(w))
+        pages.append(_tried(lambda p=pdf, of=m: format_page_one.read(p, of)) if pdf else None)
+    if None in pages:
+        return [], [PAGE_ONE]
+    return format_page_one.differences(*pages, named=any(d.startswith(MOVES) for d in lines)), []
 
 
 def _sha(data: bytes) -> str:
@@ -162,8 +205,9 @@ def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | 
                 notes += [{"code": NO_EXAMPLE, "file": name, "say": NO_EXAMPLE_SAY}] if _is_word(data) else []
             elif got[1]:
                 finding["reference"], lines, says = got[0], got[1], [DIFFERS_SAY]
-            if _has_caption(data):
-                notes.append({"code": CAPTION_UNCHECKED, "file": name, "say": CAPTION_SAY})
+            if got is not None and got[2]:
+                say = f"not measured: {'; '.join(got[2])}. Look at it yourself beside the example."
+                notes.append({"code": UNMEASURED, "file": name, "say": say})
         lost = _tried(lambda d=data, b=base: off_the_pages(d, b, pages_of or render))
         if lost is None:
             notes.append({"code": RENDER_UNCHECKED, "file": name, "say": UNCHECKED_SAY})
@@ -184,18 +228,18 @@ def _tried(work: Callable[[], Any]) -> Any:
 
 
 def _has_caption(data: bytes) -> bool:
-    """Whether the Word file has a court's caption (a court's line or a case number, revise/formatting.py)."""
-    return _is_word(data) and bool((_tried(lambda: formatting.caption_evidence(data)) or (False,))[0])
+    """Whether a Word file has a court's caption (a court's line or a case number, revise/formatting.py)."""
+    return bool((_tried(lambda: formatting.caption_evidence(data)) or (False,))[0])
 
 
 def _is_word(data: bytes) -> bool:
     return bool(_tried(lambda: format_measure.opened(data) is not None))
 
 
-def _compared(folders: list[Path], data: bytes, base: bytes | None, off: bool) -> tuple[str, list[str]] | None:
+def _compared(folders: list[Path], data: bytes, base: bytes | None, off: bool) -> Near | None:
     """``nearest``, and for a file the pack's own rules find ``off`` in nothing named, the places they do."""
     got = nearest(folders, data, base)
-    return (got[0], _places(folders, data)) if got is not None and off and not got[1] else got
+    return got._replace(lines=_places(folders, data)) if got is not None and off and not got.lines else got
 
 
 def _places(folders: list[Path], data: bytes) -> list[str]:
@@ -269,15 +313,22 @@ def _gone(row: Counter[str], short: Counter[str]) -> float:
 
 
 def render(data: bytes) -> list[str] | None:
-    """The document's pages as text, by the drafting lane's own converter (jobs/drafting/page_limits.py
-    ``convert``); None when this machine has none or it failed."""
+    """The document's pages as text; None when this machine cannot render them or it failed."""
+    pdf = pdf_of(data)
+    return exhibit_check.page_texts(pdf) if pdf is not None else None
+
+
+@lru_cache(maxsize=4)  # the same file is asked for its tables and for page 1
+def pdf_of(data: bytes) -> bytes | None:
+    """The document's pages, by the drafting lane's own converter (jobs/drafting/page_limits.py ``convert``); None
+    when this machine has none or it failed."""
     from jobs.drafting import page_limits as limits  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
 
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "document.docx"
         path.write_bytes(data)
         try:
-            return exhibit_check.page_texts(limits.convert(path, Path(tmp)).read_bytes())
+            return limits.convert(path, Path(tmp)).read_bytes()
         except (limits.Unmeasured, OSError):
             return None
 
@@ -313,6 +364,26 @@ def _lost(data: bytes, base: bytes | None, pages_of: Render) -> list[Row] | None
         else:
             left.append(row)
     return left[sum(theirs.values()) :]  # it lost these too, reworded since
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 2:
+        print("usage: python -m workrunner_adapters.result_format <draft.docx> <example.docx>")
+        return 2
+    data, example = (Path(a).read_bytes() for a in args)
+    made, theirs = format_measure.measure(data), format_measure.measure(example)
+    if made is None or theirs is None:
+        print("one of the two is no Word file code can read")
+        return 2
+    page_one, unread = _page_one(made, theirs, data, example, compared(made, theirs))
+    lines, unmeasured = told(made, theirs, page_one)
+    print("\n".join([*lines, *(f"not measured: {x}" for x in [*unmeasured, *unread]), f"DIFFERENCES {len(lines)}"]))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
 
 
 __all__ = ["examples", "examples_dirs", "lost_rows", "named", "nearest", "record_asked", "off_the_pages", "render"]
