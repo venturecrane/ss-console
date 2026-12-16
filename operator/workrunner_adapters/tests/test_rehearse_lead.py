@@ -604,6 +604,9 @@ def test_a_thank_you_case_ends_with_nothing_sent_and_the_seats_facts_hold_in_a_r
     told = rehearse_lead.act(c, ending)  # the case's email has a file attached
     assert told.startswith("resume:the seat did not close") and "carries_a_file" in told
     mail["request"] |= {"attachments": [], "text": "Thanks!"}
+    asked = {"id": "m-ours", "sender": BOX, "received_at": "2031-03-04T15:30:00Z", "text": "Which date should I use?"}
+    (tmp_path / "mail.json").write_text(json.dumps(mail | {"thread": [asked]}))
+    assert "answers_our_question" in rehearse_lead.act(c, ending)
     (tmp_path / "mail.json").write_text(json.dumps(mail))
     assert rehearse_lead.act(c, ending) == "done:closed:nothing_asked"
     assert c.seat().state()["closed"] == {"why": "handover_nothing_asked", "form": "nothing_asked"}

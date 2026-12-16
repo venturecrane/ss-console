@@ -36,12 +36,16 @@ def _mail(n: int, sender: str, minutes: int, **over: Any) -> dict[str, Any]:
             "attachments": [], **over}  # fmt: skip
 
 
-def _box(words: str, quoted: str = "", **over: Any) -> FakeMailbox:
-    """The firm's email ``words`` above the quoted thread, after one message of ours."""
-    body = {"contentType": "text", "content": f"{words}\n\nFrom: Operator\n{quoted}"}
-    unique = {"contentType": "text", "content": words}
-    box = FakeMailbox(**{"body": body, "uniqueBody": unique, "hasAttachments": False, "attachments": [], **over})
-    box.thread = [_mail(1, MAILBOX, -60)]
+def _text(content: str, kind: str = "text") -> dict[str, str]:
+    return {"contentType": kind, "content": content}
+
+
+def _box(words: str, quoted: str = "", ours: str = "The memo is filed.", **over: Any) -> FakeMailbox:
+    """The firm's email ``words`` above the quoted thread, after one message of ours, its words ``ours``."""
+    email = {"subject": "RE: Venue memo", "body": _text(f"{words}\n\nFrom: Operator\n{quoted}"),
+             "uniqueBody": _text(words), "hasAttachments": False, "attachments": []}  # fmt: skip
+    box = FakeMailbox(**{**email, **over})
+    box.thread = [_mail(1, MAILBOX, -60, subject="Venue memo", uniqueBody=_text(ours), body=_text(ours))]
     return box
 
 
@@ -88,9 +92,7 @@ def _closes(tmp_path: Path, box: FakeMailbox) -> str:
 
 
 def test_a_thank_you_closes_its_row_and_nobody_is_written_to_or_paged(tmp_path: Path) -> None:
-    box = _box(
-        "Thanks, this looks good.", quoted="Is the venue right? Let me know."
-    )  # our question, quoted: not theirs
+    box = _box("Thanks, this looks good.", quoted="Is the venue right? Let me know.")  # an older question, quoted
     broker = _broker(tmp_path, box)
     owed = _unanswered(broker)
     assert _end(broker, owed) == {"ok": True, "delivered": True}
@@ -103,16 +105,57 @@ def test_a_thank_you_closes_its_row_and_nobody_is_written_to_or_paged(tmp_path: 
     assert _end(broker, owed)["delivered"] is False  # asked again: already closed, the same
 
 
-def test_what_the_seats_facts_do_not_catch_is_a_plain_request_the_lead_misread(tmp_path: Path) -> None:
-    """THE LIMIT, said plainly: "thanks, and please add the invoice" has no question mark and no file, so when the
-    lead misreads it the row closes and nobody is told. Only the lead's reading stands in its way."""
-    assert _closes(tmp_path, _box("Thanks, and please add the invoice.")) == ""
+@pytest.mark.parametrize(
+    ("ours", "words"),
+    [("The memo is filed.", "Thanks, and please add the invoice."), ("I'll file it once you confirm.", "Ok."),
+     ("The memo is filed.", "Thanks. We sign these as Invented and Made, PC.")],
+)  # fmt: skip
+def test_what_the_seats_facts_do_not_catch_is_the_leads_to_judge(tmp_path: Path, ours: str, words: str) -> None:
+    """THE LIMIT, said plainly: a request in plain words, an approval of what we proposed without asking, a rule
+    stated plainly. Misread by the lead, each closes and nobody is told: only the lead's reading stands in its way."""
+    assert _closes(tmp_path, _box(words, ours=ours)) == ""
+
+
+@pytest.mark.parametrize("words", ["Yes.", "The 14th.", "Go ahead.", "Looks good.", "Thanks!"])
+def test_an_answer_to_our_question_is_never_nothing_asked(tmp_path: Path, words: str) -> None:
+    """FALSIFIER: check only that we wrote before, and the firm's answer to what we asked is closed in silence."""
+    assert _closes(tmp_path, _box(words, ours="Which date should I use?")) == "answers_our_question"
+
+
+def test_only_our_latest_message_and_only_its_own_words_count_as_our_question(tmp_path: Path) -> None:
+    box = _box("Thanks.")
+    box.thread.insert(0, _mail(8, MAILBOX, -120, uniqueBody=_text("Which date?"), body=_text("Which date?")))
+    box.thread[1]["body"] = _text("The memo is filed.\n\nFrom: A. Partner\nCan you draft it?")  # theirs, quoted
+    assert _closes(tmp_path, box) == ""
+
+
+def test_a_last_message_of_ours_that_cannot_be_read_closes_nothing(tmp_path: Path) -> None:
+    assert _closes(tmp_path, _box("Thanks.", ours="")) == "words_unread"
+
+
+def test_an_empty_own_words_part_is_read_from_the_whole_email_and_none_at_all_is_refused(tmp_path: Path) -> None:
+    """FALSIFIER: take an empty read as an email that says nothing, and any request under it closes."""
+    cases = [(_text(""), _text("Could you add the invoice?"), "asks_a_question"),
+             (_text("<div></div>", "html"), _text("<p>Can it wait?</p>", "html"), "asks_a_question"),
+             (_text(" "), _text(""), "words_unread"), (None, None, "words_unread")]  # fmt: skip
+    for n, (unique, body, code) in enumerate(cases):
+        (tmp_path / str(n)).mkdir()
+        assert _closes(tmp_path / str(n), _box("x", uniqueBody=unique, body=body)) == code
+
+
+def test_a_question_in_a_subject_of_its_own_is_refused_and_one_in_the_subject_replied_to_is_not(tmp_path: Path) -> None:
+    assert _closes(tmp_path, _box("Thanks.", subject="Can you send the memo?")) == "asks_a_question"
+    (tmp_path / "b").mkdir()
+    box = _box("Thanks.", subject="AW: Re: Venue memo ready?")
+    box.thread[0]["subject"] = "RE: Venue memo ready?"
+    assert _closes(tmp_path / "b", box) == ""
 
 
 @pytest.mark.parametrize(
     "words",
     ["Thanks. Could you add the invoice?", "Thanks!\n\nAlso, when is it due ?", "Merci？",
-     "Thanks. Did you see https://firm.example/doc?"],
+     "Thanks. Did you see https://firm.example/doc?", "See https://firm.example/x?Can you send it", "Thanks \u00bfPuede", "\u03cc\u03c4\u03b5;", "Thanks\u037e",
+     "Thanks \u2047", "Thanks \u055e", "Thanks. " + "word " * 5000 + "Yes?"],
 )  # fmt: skip
 def test_a_question_in_the_emails_own_words_is_refused(tmp_path: Path, words: str) -> None:
     assert _closes(tmp_path, _box(words)) == "asks_a_question"
@@ -144,6 +187,16 @@ def test_the_picture_of_a_signature_seen_before_is_not_a_file(tmp_path: Path) ->
     (tmp_path / "b").mkdir()
     box.message["attachments"] = [LOGO, INVOICE]
     assert _closes(tmp_path / "b", box) == "carries_a_file"
+
+
+def test_a_picture_the_email_shows_and_the_mailbox_did_not_list_is_a_file(tmp_path: Path) -> None:
+    """FALSIFIER: trust the list alone and a photographed page Graph left out of it closes unseen."""
+    photo = _text('<p>Thanks</p><img src="cid:photo1"><img src="cid:photo1">', "html")
+    assert _closes(tmp_path, _box("x", uniqueBody=photo)) == "carries_a_file"
+    (tmp_path / "b").mkdir()
+    box = _box("x", uniqueBody=photo, attachments=[{**LOGO, "id": "ATT-L2"}])  # listed, and the signature's
+    box.thread.append(_mail(2, ADMIN, -90, attachments=[LOGO]))
+    assert _closes(tmp_path / "b", box) == ""
 
 
 def test_an_email_with_nothing_of_ours_before_it_is_refused(tmp_path: Path) -> None:

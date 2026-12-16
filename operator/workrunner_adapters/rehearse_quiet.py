@@ -9,18 +9,25 @@ NOTHING_ASKED = "nothing_asked"
 
 
 def _refusal(seat: Any) -> str:
-    """The row's reason, a message of ours before its email, the email's files, a question mark in its words."""
+    """The row's reason, a message of ours before its email and whether the last asked anything, the email's files, a
+    question mark in its words."""
     from workspace_broker import handover, nothing_asked
 
     email = seat.mail["request"]
     at = str(email.get("received_at") or "")
     if str(seat.row().get("reason") or "") != handover.NO_REPLY:
         return nothing_asked.A_REQUEST
-    if not any(not seat._firm(m) and str(m.get("received_at")) < at for m in seat.visible()):
+    ours = [m for m in seat.visible() if not seat._firm(m) and str(m.get("received_at")) < at]
+    if not ours:
         return nothing_asked.NO_EARLIER
     if email.get("attachments"):
         return nothing_asked.A_FILE
-    return nothing_asked.A_QUESTION if nothing_asked.asks(str(email.get("text") or "")) else ""
+    if not (words := str(email.get("text") or "").strip()):
+        return nothing_asked.NO_WORDS
+    if nothing_asked.questions(words, str(email.get("subject") or ""), [str(m.get("subject") or "") for m in ours]):
+        return nothing_asked.A_QUESTION
+    last = max(ours, key=lambda m: str(m.get("received_at")))
+    return nothing_asked.OUR_QUESTION if nothing_asked.asks(str(last.get("text") or "")) else ""
 
 
 def close(seat: Any, files: list[Any], message: Any) -> dict[str, Any]:
