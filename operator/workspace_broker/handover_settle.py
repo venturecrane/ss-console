@@ -22,6 +22,10 @@ through the seat, each in one place here:
   then, so a long job is not ended at the unclaimed row's three hours. No later read, reclaim or retry moves it,
   and a row already past its deadline is never revived.
 
+* ``direct_upload``: this seat's connector files in two halves (``begin_add_file`` / ``begin_add_file_version``,
+  then ``end_upload``, ``smokeball_connector/uploads.py``), so a workspace may PUT bytes it holds to the URL the
+  seat minted, for a file too large to go through the seat.
+
 :data:`SUPPORTS` is on every ``handover_row`` answer, so a workspace asks the seat before it relies on any of
 these, and an older seat (no such key) is waited for.
 
@@ -43,7 +47,7 @@ from .note_identifiers import _SSN_RE
 #: The quiet ending's form: the thread was already answered, so nothing is filed or sent.
 QUIET = "already_answered"
 #: What this seat takes from the workspace beyond the fixed sentences (read from ``handover_row``'s answer).
-SUPPORTS = ("message", "handover_matter", QUIET, "sent")
+SUPPORTS = ("message", "handover_matter", QUIET, "sent", "direct_upload")
 #: Who set a row's matter, kept in its envelope beside the matter (``smd_owed.SET_BY``): the workspace's and the
 #: seat's inferred one may be replaced.
 WORKSPACE = "workspace"

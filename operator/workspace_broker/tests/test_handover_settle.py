@@ -7,9 +7,11 @@ Every value is invented.
 
 from __future__ import annotations
 
+import ast
 import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -161,7 +163,15 @@ def test_the_row_read_says_what_this_seat_supports(tmp_path) -> None:
     broker = _broker(tmp_path, FakeMailbox())
     owed = _open(broker.audit_db_path)
     got = broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)
-    assert got["supports"] == ["message", "handover_matter", "already_answered", "sent"]
+    assert got["supports"] == ["message", "handover_matter", "already_answered", "sent", "direct_upload"]
+
+
+def test_the_seat_says_direct_upload_only_because_its_connector_has_the_halves() -> None:
+    """FALSIFIER: remove or rename a half in the connector and this seat would promise an upload it cannot end."""
+    src = Path(__file__).resolve().parents[2] / "connectors/smokeball/smokeball_connector/uploads.py"
+    defined = {n.name for n in ast.walk(ast.parse(src.read_text())) if isinstance(n, ast.FunctionDef)}
+    assert "direct_upload" in handover_settle.SUPPORTS
+    assert {"begin_add_file", "begin_add_file_version", "end_upload"} <= defined
 
 
 # -- 2. the matter -------------------------------------------------------------------------------------
@@ -312,11 +322,15 @@ def test_a_quiet_ending_never_covers_a_sibling(tmp_path, monkeypatch) -> None:
     assert _row(path, b)["closed_at"] is None
 
 
-def test_a_real_delivery_still_covers_an_unclaimed_sibling(tmp_path) -> None:
+def test_a_real_delivery_leaves_an_unclaimed_sibling_open_for_its_own_claim(tmp_path) -> None:
+    """Even a reply that says it did both closes only its own row: B is claimed next, and the lead answers it or
+    ends it quietly by naming that reply. FALSIFIER: close B as covered and an attorney's question can end with
+    no answer (a delivery that answered only A)."""
     path = str(tmp_path / "audit.db")
     a, b = _two_requests(path)
     assert handover_return.deliver(path, None, a, "answer", [], None, message="Both are done.")["delivered"]
-    assert _row(path, b)["closed_at"] is not None
+    assert _row(path, b)["closed_at"] is None
+    assert handover_return.read_row(path, b)["claimed_at"]
 
 
 # -- 5. the deadline: moved once, at the first claim ------------------------------------------------------

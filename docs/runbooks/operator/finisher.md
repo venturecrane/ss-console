@@ -368,8 +368,9 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 - The row carries its request email's Graph id and its thread's conversation id (ids only), filled by the
   seat's sweep from the Operator's mailbox (`workspace_broker/handover_mail.py`). The workspace reads the
   request and the thread by those ids, up to its claim, into the job's home only. A later email in the
-  same thread before the claim is covered by the row's delivery; after the claim its own row waits until
-  the one ahead has ended. A row whose thread is not resolved yet is not offered.
+  same thread keeps its own row, before the claim or after it: a delivery closes only its own row, and the
+  later one is claimed once the one ahead has ended, then answered or ended quietly by naming the reply that
+  answered it. A row whose thread is not resolved yet is not offered.
 - The claim's kind is `as_asked`, the general kind (`operator/packs/general/kinds/as_asked`), carried by
   `workrunner_adapters/handover_job.py` under the kind's own wall (`[limits] wall_s`, one hour). It waits
   while another live hand-over is on the same matter or thread (the candidate line's keys, hashes of the
