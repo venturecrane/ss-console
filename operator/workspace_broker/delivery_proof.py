@@ -263,7 +263,8 @@ def reply_status_verb(
         "expected_key": _expected_key(broker, kind, ident),
         "channel": "msgraph" if broker.msgraph is not None else "agentmail",
         "holds": holds_for(str(broker.audit_db_path), kind, ident, str(request.get("since") or "")),
-        "workspace_answered": _workspace_answered(broker, kind, ident),
+        # Named only when it is so: every other job's answer reads as it always has.
+        **({"workspace_answered": True} if _workspace_answered(broker, kind, ident) else {}),
     }
     if request.get("thread") is True and out["channel"] == "msgraph":
         # Asked by ``jobs rewake`` and the drafting DELIVER wake before they
