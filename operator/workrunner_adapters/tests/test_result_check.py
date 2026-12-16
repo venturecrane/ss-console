@@ -330,6 +330,15 @@ def test_a_look_the_firm_asked_for_on_a_file_the_check_passes_is_filed_and_the_l
     assert _codes(home) == {"conform_nothing_restyled"}
 
 
+def test_narrower_margins_alone_are_filed(tmp_path, monkeypatch) -> None:
+    """A look-only request for what is no paragraph's and no run's, through the whole check."""
+    live = _brief(*GOOD_TEXT)
+    narrow = wordxml.with_xml(live, wordxml.read_xml(live).replace('w:left="1440"', 'w:left="1080"'))
+    home, result = _revision(tmp_path, live, narrow)
+    end, _seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+
+
 def test_a_words_revision_is_swept_only_on_its_changed_lines(tmp_path, monkeypatch) -> None:
     base = _brief(*GOOD_TEXT, "Treated by Dr. Ines Calloway on March 3, 2025.")  # not claimed: the firm's own words
     home, result = _revision(tmp_path, base, _brief(*GOOD_TEXT, "Treated by Dr. Ines Calloway on March 3, 2025.",

@@ -163,12 +163,11 @@ def _with_part(data: bytes, name: str, content: bytes) -> bytes:
     [
         (lambda d: _swap(d, "Mesa Clinic", "Mesa Klinic"), "words_moved"),
         (lambda d: _swap(d, "State whether fact number 1", "State whether fact number one"), "words_moved"),
-        (lambda d: _with_part(d, "word/styles.xml", b"<w:styles/>"), "part_changed"),
-        (lambda d: _swap(d, '<w:tblStyle w:val="TableGrid"/>', '<w:tblStyle w:val="Plain"/>'), "not_only_formatting"),
+        (lambda d: _with_part(d, "word/styles.xml", b"not a style sheet"), "unreadable"),
     ],
 )
-def test_a_restyle_that_moves_a_word_or_anything_but_formatting_is_refused(make, code) -> None:
-    """FALSIFIER: compare only text and a changed word, style part or table slips through as formatting."""
+def test_a_restyle_that_moves_a_word_or_leaves_a_part_unreadable_is_refused(make, code) -> None:
+    """FALSIFIER: compare only the look and a changed word slips through as formatting (test_look_only.py: the rest)."""
     with pytest.raises(conform.Unconformed, match=code):
         conform.prove_conform(_single_spaced(), make(docs.responses()), _double_spacing_check)
 
@@ -227,13 +226,11 @@ def test_the_same_parts_written_another_way_are_no_change_and_a_changed_one_stil
     live = _holding(docs.responses())
     new = _written_again(_swap(live, docs.PLAIN, SMALLER))
     conform.prove_conform(live, new, _double_spacing_check)
-    style = zipfile.ZipFile(io.BytesIO(new)).read("word/styles.xml").replace(b"<w:b />", b"<w:i />")
-    assert b"<w:i />" in style
     types = (
         zipfile.ZipFile(io.BytesIO(new)).read("[Content_Types].xml").replace(b"document.main+xml", b"template.main+xml")
     )
     rels = zipfile.ZipFile(io.BytesIO(new)).read("_rels/.rels").replace(b"word/document.xml", b"word/styles.xml")
-    for name, part in (("word/styles.xml", style), ("[Content_Types].xml", types), ("_rels/.rels", rels)):
+    for name, part in (("[Content_Types].xml", types), ("_rels/.rels", rels)):
         with pytest.raises(conform.Unconformed, match="part_changed"):
             conform.prove_conform(live, _with_part(new, name, part), _double_spacing_check)
     with pytest.raises(conform.Unconformed, match="words_moved"):
