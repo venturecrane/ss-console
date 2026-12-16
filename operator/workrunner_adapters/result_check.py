@@ -227,12 +227,13 @@ def _folder_module() -> Any:
 
 def examples_dir(home: Path, row: dict[str, Any]) -> Path:
     """The firm's examples the format check reads: those the lead pulled for the kind it made (``row_tools library``,
-    ``library/<kind>/examples``) when it pulled any, else the ones laid out with the row."""
+    ``library/<kind>/examples``) when that folder holds a Word example, else the ones laid out with the row (a folder
+    holding only a choice record would check against no example)."""
     from workrunner_adapters.handover_job import library_slots
 
     for kind, sub in library_slots(row):
         pulled = home / "library" / (sub or kind) / "examples"
-        if pulled.is_dir() and any(pulled.iterdir()):
+        if pulled.is_dir() and any(p.suffix.lower() == ".docx" for p in pulled.iterdir()):
             return pulled
     return home / "inputs" / "examples"
 
