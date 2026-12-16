@@ -171,7 +171,7 @@ def test_every_message_lists_its_files_in_the_threads_own_read_the_request_email
         attachments=[_file("ATT-R", "Invented request scan.pdf", 9_500_000, inline=True)],
         body={"contentType": "text", "content": "Please see the attached."},
     )
-    box.thread = [_earlier(hasAttachments=True, attachments=[])]
+    box.thread = [_earlier(hasAttachments=False, attachments=[])]
     got = _mail(tmp_path, box)
     assert [(a["attachment_id"], a["size"], a["inline"]) for a in got["request"]["attachments"]] == [
         ("ATT-R", 9_500_000, True)
@@ -243,3 +243,21 @@ def test_a_long_attachment_list_is_read_to_its_end_or_marked_unread(tmp_path) ->
     (tmp_path / "again").mkdir()
     part = _mail(tmp_path / "again", _LongList(**over))["request"]
     assert part.get("attachments_unread") is True and "attachments" not in part
+
+
+def test_an_attachment_with_no_type_is_listed_to_fetch_or_named_never_dropped(tmp_path) -> None:
+    """Graph need not return ``@odata.type`` beside a ``$select``. FALSIFIER: keep only what is typed a file and it
+    is gone with nobody told."""
+    untyped = {k: v for k, v in _file("ATT-U", "Invented untyped.pdf", 70).items() if k != "@odata.type"}
+    nameless = {"name": "Invented no id.pdf"}
+    got = _mail(tmp_path, FakeMailbox(attachments=[untyped, nameless]))["request"]
+    assert [a["attachment_id"] for a in got["attachments"]] == ["ATT-U"]
+    assert got["attachments_skipped"] == [{"name": "Invented no id.pdf", "type": "other_attachment"}]
+
+
+@pytest.mark.parametrize("listed", [{}, {"attachments": []}])
+def test_a_message_with_attachments_and_no_list_or_an_empty_one_is_unread(tmp_path, listed) -> None:
+    """A query Graph does not honour can fail with no error. FALSIFIER: read either as "no files" and the firm's
+    file is missed silently."""
+    got = _mail(tmp_path, FakeMailbox(hasAttachments=True, **listed))["request"]
+    assert got.get("attachments_unread") is True and "attachments" not in got

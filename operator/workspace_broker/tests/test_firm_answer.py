@@ -254,3 +254,21 @@ def test_a_thread_graph_will_not_expand_is_read_plainly_and_its_files_by_message
     got = _asked(tmp_path, box, "2026-03-02T10:00:00Z")
     assert [[a["attachment_id"] for a in m["attachments"]] for m in got["messages"]] == [["ATT-1"], []]
     assert [m["attachments"] for m in got["sent"]] == [[]]
+
+
+def test_an_empty_list_on_a_message_with_attachments_is_read_again_then_marked_unread(tmp_path) -> None:
+    """After the claim: the thread's read listed nothing though Graph says the message has attachments. Its own
+    read gives them; when that lists nothing either, the message is marked, never "no files"."""
+    box = _mailbox()
+    box.thread[1]["attachments"] = []
+    box.thread[2] |= {"attachments": [], "hasAttachments": True}  # its own read is empty too
+    reply, new = _asked(tmp_path, box, "2026-03-02T10:00:00Z")["messages"]
+    assert [a["attachment_id"] for a in reply["attachments"]] == ["ATT-1"] and "attachments_unread" not in reply
+    assert new["attachments_unread"] is True and "attachments" not in new
+
+
+def test_an_attachment_with_no_type_after_the_claim_is_a_file_to_fetch(tmp_path) -> None:
+    box = _mailbox()
+    box.thread[1]["attachments"] = [{k: v for k, v in FILES[0].items() if k != "@odata.type"}]
+    got = _asked(tmp_path, box, "2026-03-02T10:00:00Z")
+    assert [a["attachment_id"] for a in got["messages"][0]["attachments"]] == ["ATT-1"]

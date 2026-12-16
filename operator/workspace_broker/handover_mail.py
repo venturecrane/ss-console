@@ -15,7 +15,8 @@ the moment the workspace claimed the row (``claimed_at``), oldest first, as plai
 judges from the whole thread what is left to do. Each message carries ``attachments``: its file attachments by id,
 name, type and size (``firm_answer.attachments``), the request email's own included, so the workspace fetches
 every one by the firm-answer file read (``firm_answer_file``); an attachment that is not a file (a forwarded
-email, a cloud link) is named in ``attachments_skipped``; a message Graph gave no list for says so
+email, a cloud link) is named in ``attachments_skipped``; a message Graph gave no list for, or an
+empty one though it has attachments, says so
 (``attachments_unread``), never an empty list that reads as "no files". The lists come in the thread's own read
 (``$expand``), so a long thread costs no read per message.
 A later email after the claim is not part of this row: it goes through the seat's routing, and its own row
@@ -33,7 +34,10 @@ from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps
 
 #: What a thread's messages are read with: who, when, what they said.
-SELECT = "id,subject,body,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,internetMessageId"
+SELECT = (
+    "id,subject,body,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,internetMessageId,"
+    "hasAttachments"
+)
 MAX_PAGES = 5
 #: The most of one message's text the workspace is given (a reply chain quoted whole is cut, never the start).
 TEXT_MAX = 20000

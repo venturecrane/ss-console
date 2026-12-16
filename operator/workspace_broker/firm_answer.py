@@ -44,9 +44,13 @@ from .broker_context import BrokerContext
 from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps, MsGraphTransportError
 
-SELECT = "id,internetMessageId,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,body,uniqueBody"
+SELECT = (
+    "id,internetMessageId,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,hasAttachments,"
+    "body,uniqueBody"
+)
 SENT_SELECT = (
-    "id,internetMessageId,from,sender,sentDateTime,isDraft,conversationId,toRecipients,ccRecipients,body,uniqueBody"
+    "id,internetMessageId,from,sender,sentDateTime,isDraft,conversationId,hasAttachments,toRecipients,"
+    "ccRecipients,body,uniqueBody"
 )
 #: The earliest time Graph is asked from when the caller gives none.
 EPOCH = "1970-01-01T00:00:00Z"
@@ -131,13 +135,18 @@ def queued_refs(db_path: str) -> frozenset[str]:
 
 def attachments(ops: MsGraphOps, graph_message_id: str) -> list[dict[str, Any]]:
     """The message's file attachments (an item or a link is not a file): id, name, type, size, inline."""
+    return [e for a in _listed(ops, graph_message_id) if (e := file_entry(a)) is not None]
+
+
+def _listed(ops: MsGraphOps, graph_message_id: str) -> list[Any]:
+    """Graph's whole attachment list on one message, by a read of its own."""
     from .msgraph_lookup import _read
 
     page = _read(ops, ops._mail_path("messages", graph_message_id, "attachments") + f"?$select={ATTACHMENT_SELECT}")
     listed = _whole_list(ops, page.get("value"), page.get("@odata.nextLink"))
     if listed is None:
         raise Refused("attachments_unread", "the message's attachment list could not be read whole")
-    return [e for a in listed if (e := file_entry(a)) is not None]
+    return listed
 
 
 def _whole_list(ops: MsGraphOps, listed: Any, nxt: Any) -> list[Any] | None:
@@ -163,21 +172,28 @@ def _whole_list(ops: MsGraphOps, listed: Any, nxt: Any) -> list[Any] | None:
 
 
 def expanded(ops: MsGraphOps, m: dict[str, Any]) -> list[Any] | None:
-    """Graph's whole attachment list on a message read with :data:`EXPAND_FILES`; None when it gave none."""
-    return _whole_list(ops, m.get("attachments"), m.get("attachments@odata.nextLink"))
+    """Graph's whole attachment list on a message read with :data:`EXPAND_FILES`; None when it gave none, or an
+    empty one for a message it says has attachments: a query Graph does not honour can fail without an error."""
+    listed = _whole_list(ops, m.get("attachments"), m.get("attachments@odata.nextLink"))
+    return None if listed == [] and m.get("hasAttachments") is True else listed
 
 
-def _files(ops: MsGraphOps, m: dict[str, Any]) -> list[dict[str, Any]]:
-    """The message's files from its own read, else (Graph gave no list with it) by a read of its own."""
+def _files(ops: MsGraphOps, m: dict[str, Any]) -> dict[str, Any]:
+    """The message's files (``attachments``) as the thread's read listed them, else (it gave no list) by a read of
+    the message's own. ``attachments_unread`` in their place when that read too lists nothing at all on a message
+    Graph says has attachments."""
     listed = expanded(ops, m)
     if listed is None:
-        return attachments(ops, str(m["id"]))
-    return [e for a in listed if (e := file_entry(a)) is not None]
+        listed = _listed(ops, str(m["id"]))
+        if not listed and m.get("hasAttachments") is True:
+            return {"attachments_unread": True}
+    return {"attachments": [e for a in listed if (e := file_entry(a)) is not None]}
 
 
 def file_entry(a: Any) -> dict[str, Any] | None:
-    """One Graph attachment as the workspace fetches it, or None when it is not a file (an item or a link)."""
-    if not isinstance(a, dict) or a.get("@odata.type") != FILE_ATTACHMENT or not a.get("id"):
+    """One Graph attachment as the workspace fetches it, or None when it is not a file (an item or a link). One
+    Graph gave no type for is taken as a file: fetching it settles what it is, and a failure is told to the lead."""
+    if not isinstance(a, dict) or (a.get("@odata.type") or FILE_ATTACHMENT) != FILE_ATTACHMENT or not a.get("id"):
         return None
     size = a.get("size")
     return {
@@ -196,8 +212,9 @@ NOT_FILES = {"#microsoft.graph.itemAttachment": "item_attachment",
 
 
 def skipped_entry(a: Any) -> dict[str, str] | None:
-    """An attachment that is not a file, ``{name, type}`` (:data:`NOT_FILES`); None for a file or no attachment."""
-    if not isinstance(a, dict) or a.get("@odata.type") == FILE_ATTACHMENT:
+    """An attachment that is not a file, ``{name, type}`` (:data:`NOT_FILES`); None only for one
+    :func:`file_entry` gives, so every attachment Graph lists is fetched or named."""
+    if not isinstance(a, dict) or file_entry(a) is not None:
         return None
     kind = NOT_FILES.get(str(a.get("@odata.type") or ""), "other_attachment")
     return {"name": str(a.get("name") or ""), "type": kind}
@@ -277,7 +294,7 @@ def sent_after(ops: MsGraphOps, conversation: str, since: str) -> list[dict[str,
                     "received_at": at,
                     "recipients": _addresses(m),
                     "text": _text(m.get("uniqueBody")) or _text(m.get("body")),
-                    "attachments": _files(ops, m),
+                    **_files(ops, m),
                 }
             )
     except Exception:  # noqa: BLE001 - an unread Sent Items leaves ``sent`` absent, never empty
@@ -321,7 +338,7 @@ def thread_after(
                 "sender": sender,
                 "received_at": at,
                 "text": _text(m.get("uniqueBody")) or _text(m.get("body")),
-                "attachments": _files(ops, m),
+                **_files(ops, m),
                 "queued": _ref(m.get("internetMessageId")) in queued,
             }
         )
