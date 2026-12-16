@@ -334,7 +334,8 @@ def _conform_findings(f: File, checks: filing_check.Checks) -> list[dict[str, An
     if f.base is None:
         return []
     try:
-        if conform.words_by_paragraph(wordxml.read_xml(f.base)) != conform.words_by_paragraph(wordxml.read_xml(f.data)):
+        was, now = (conform.body_words(wordxml.read_xml(d).encode("utf-8")) for d in (f.base, f.data))
+        if was != now:
             return []  # a words revision: the shared check holds its format, the sweep its new words
     except wordxml.WordError:
         return []

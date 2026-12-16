@@ -43,8 +43,8 @@ Write {out_dir}/result.json with exactly these keys and nothing else:
   changes (revision): [{quote, file, target, part, kind, text}]: quote is the email's own words this change
     answers, file the delivered file's name, target and part the unit of that file, kind one of replace,
     shorten, add_sentence, caption_field, append_item, or conform_format (then leave a restyled copy of the
-    delivered file under its own name in {out_dir}, changing paragraph and run formatting only, toward the
-    firm's examples; never a word).
+    delivered file under its own name in {out_dir}, changing its look only, toward the firm's examples: never a
+    word, a list's number, a picture, a link, a comment or a tracked change).
   documents (new_document): [{path, library_class}]: a Word file you left in {out_dir}, built on the firm's base.
   answer (answer): [{sentence, quote, file, page}]: each sentence a plain statement, beside the exact words
     of the file it rests on, the file's name and the page.
