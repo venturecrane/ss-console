@@ -261,3 +261,46 @@ def test_a_declared_answer_is_checked_and_every_asked_question_declares_one() ->
         decl = registry.get(kind).decl  # type: ignore[union-attr]
         asked = {c for s in decl.steps for c in s.asks}
         assert asked <= set(decl.answers), (kind, asked - set(decl.answers))
+
+
+def _unread(text: str) -> dict[str, Any]:
+    reply = _reply(text, attachments_unread=True)
+    del reply["attachments"]
+    return reply
+
+
+def test_a_reply_whose_attachments_could_not_be_listed_waits_and_is_read_again(tmp_path: Path) -> None:
+    """FALSIFIER: read the missing list as nothing attached and the papers the firm sent end the job needs_smd for
+    good."""
+    _asked(tmp_path, "served")
+    later = AnsweringSeat([_unread("Thanks, see attached.")])
+    assert _run(tmp_path, later, "served") == "awaiting_firm:served_missing"
+    assert _answers(tmp_path) == [] and "pull_matter" not in later.ops
+    papers = [{"attachment_id": "A1", "name": "Served RFAs.pdf", "inline": True}]  # sent inline from a phone
+    again = AnsweringSeat([_reply("Thanks, see attached.", attachments=papers)])
+    again.files["A1"] = b"%PDF served, invented"
+    assert _run(tmp_path, again, "served") == "delivered"
+    assert [p.name for p in again.laid] == ["Served RFAs.pdf"]
+
+
+def test_a_reply_never_listed_stops_waiting_at_the_questions_own_deadline(tmp_path: Path) -> None:
+    """FALSIFIER: wait on the unread list past the deadline and the job never ends."""
+    _asked(tmp_path, "served")
+    db = sqlite3.connect(tmp_path / "workrunner" / JOB / "state" / "state.db")
+    with db:
+        db.execute("UPDATE waits SET deadline = 1.0 WHERE state = 'open'")
+    db.close()
+    later = AnsweringSeat([_unread("Thanks, see attached.")])
+    ended = _run(tmp_path, later, "served")
+    assert "question_unanswered" in ended and "answer_thread" not in later.ops
+
+
+def test_a_question_answered_in_words_does_not_wait_on_an_unread_list(tmp_path: Path) -> None:
+    _asked(tmp_path, "which")
+    assert _run(tmp_path, AnsweringSeat([_unread("The requests for admission.")]), "which") == "delivered"
+
+
+def test_an_inline_picture_is_never_the_papers_asked_for() -> None:
+    logo = {"attachment_id": "L1", "name": "image001.png", "inline": True}
+    got = firm_answer.take({"requester": REQUESTER, "messages": [_reply("Thanks.", attachments=[logo])]})
+    assert got is not None and got.files == [] and got.files_unread is False
