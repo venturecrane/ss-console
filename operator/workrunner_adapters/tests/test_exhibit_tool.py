@@ -229,6 +229,11 @@ def test_an_other_exhibit_keeps_a_fax_cover_and_a_police_report_and_is_filed(hom
     police = "TRAFFIC COLLISION REPORT\nDriver 2: Jordan Placeholder\nDOB: 07/22/1964\nVehicle 2 northbound."
     _write_pdf(home / row_tools.CASE_FILES / "files" / "f-x1 Collision Report.pdf", [cover, police])
     assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "E", "f-x1"]) == "3 pages", capsys.readouterr().out
+    got = _check(home, _built(home, "E"), "Exhibit E.pdf")["findings"]
+    assert [(f["code"], f["page"]) for f in got] == [("other_birth_date_page", 3)]  # the other driver's birth date
+    note = home / "reading.txt"
+    note.write_text("Avery Testerman's collision report: the other driver's details.")
+    assert row_tools.save(home, str(_built(home, "E")), "3", note) == "saved 1"
     assert _check(home, _built(home, "E"), "Exhibit E.pdf")["findings"] == []
 
 
