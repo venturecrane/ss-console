@@ -37,7 +37,14 @@
 # whole session's), else all its runs were given. Each run is given all that is left. The lead runs with no
 # FLY_API_TOKEN in its environment (row_tools reads the seat token itself).
 # The same ending coming back with nothing changed pages SMD once; the lead is resumed as always.
-# Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_MONITOR_WAIT.
+# The checkout: with no lead running, each tick first brings it to main's newest (ops-checkout-lib.sh
+# checkout_to_main, the call bin/ops-workrunner-run makes before a job), so a merged brief or row_tools change
+# is live without waiting for a job (2026-12-16: an image installed on an old checkout had no monitor.lead,
+# and every tick exited quietly until the checkout was pulled by hand). Never while a lead runs: it reads its
+# briefs and row_tools from that tree. A refresh that fails is logged and the tick runs on the tree it has. A
+# checkout whose workspaces.json still names no monitor.lead for this seat is logged and the tick exits 1.
+# Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_MONITOR_WAIT,
+# OPS_CHECKOUT_LIB.
 set -uo pipefail
 REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 ST="$HOME/state/monitor"
@@ -49,7 +56,10 @@ conf() {  # conf <monitor key>: this seat's workspaces.json monitor.<key>, or em
     '[.workspaces[] | select(.seat_app == $s) | .monitor[$k] // empty] | first // empty' \
     "$REPO/operator/ops-machine/workspaces.json" 2>/dev/null
 }
-[ "$(conf lead)" = true ] || exit 0
+names_lead() {  # names_lead: this checkout's workspaces.json has a monitor.lead (true or false) for this seat
+  jq -e --arg s "${OPS_SEAT_APP:-}" '[.workspaces[] | select(.seat_app == $s) | (.monitor // {}) | has("lead")] | any' \
+    "$REPO/operator/ops-machine/workspaces.json" > /dev/null 2>&1
+}
 exec 9>"$ST/lock"
 flock -n 9 || exit 0
 
@@ -99,7 +109,10 @@ old_worker() {  # old_worker <row>: a worker the earlier monitor (ops-monitor-wo
   ps -o args= -p "$pid" 2>/dev/null | grep -q "task-monitor-[0-9T]*-$1\.md"
 }
 task_of() { compgen -G "$HOME/inbox/task-monitor-*-$1.md" | head -n 1; }
-conv_of() { tr -cd 'a-z0-9:' < "$HOME/workrunner/$1/conversation" 2>/dev/null | grep . || echo "$1"; }
+conv_of() {  # a row with no conversation file is its own: no read, so nothing is written to the log
+  local f="$HOME/workrunner/$1/conversation"
+  { [ -f "$f" ] && tr -cd 'a-z0-9:' < "$f"; } | grep . || echo "$1"
+}
 rows_of() {  # rows_of <conversation>: its rows with an open task, one per line
   local t r
   for t in "$HOME"/inbox/task-monitor-*.md; do
@@ -357,6 +370,23 @@ tend() {  # tend <conversation>
   moved && return 0
   start "$d" "Still open in this conversation: ${open[*]}. Finish each. For one a sent message already answers (our reply just now included), end OUTCOME: ALREADY ANSWERED <row> <message id>, with that message's id from row_tools thread <row>; whether it answers is yours to judge, the seat confirms only that the Operator sent it in this row's thread after its request email."
 }
+
+lead_running() { local p; for p in "$ST"/lead-*/pid; do [ -e "$p" ] && alive "$p" && return 0; done; return 1; }
+refresh() {  # the checkout to main's newest; a refresh that fails is logged and the tick runs on what it has
+  # shellcheck source=ops-checkout-lib.sh
+  . "${OPS_CHECKOUT_LIB:-$(cd "$(dirname "$0")" && pwd)/ops-checkout-lib.sh}"
+  # shellcheck disable=SC2034 # read by checkout_to_main, in the file sourced above
+  CHECKOUT_REPO="$REPO" CHECKOUT_FETCH_S="${OPS_WORKRUNNER_FETCH_SECONDS:-300}"
+  # shellcheck disable=SC2034 # read by checkout_to_main
+  CHECKOUT_LOG="$HOME/logs/monitor.log" CHECKOUT_ERR="$HOME/logs/monitor-checkout.log"
+  checkout_to_main || echo "$(now) checkout not refreshed (${CHECKOUT_WHY:-unknown}), running on it as it is" >> "$HOME/logs/monitor.log"
+}
+lead_running || refresh
+if ! names_lead; then
+  echo "$(now) this checkout's workspaces.json names no monitor.lead for ${OPS_SEAT_APP:-no seat}: the monitor cannot run" >> "$HOME/logs/monitor.log"
+  exit 1
+fi
+[ "$(conf lead)" = true ] || exit 0
 
 for t in "$HOME"/inbox/monitor-*.md; do  # a new request: claimed, its task named for this monitor
   [ -e "$t" ] || continue
