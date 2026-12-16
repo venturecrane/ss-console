@@ -15,6 +15,10 @@ back; the workspace decides whether it answers the question (``workrunner_adapte
   binds to, and the requester is its sender.
   With ``with_request`` it also gives the request email's own subject and words: a readiness replay of a past job
   rebuilds its envelope from them once the request index has nulled its copy (7 days), never written anywhere.
+  It also gives ``sent``, apart from ``messages``: every message this mailbox SENT in the thread after
+  ``since`` (Sent Items, so a reply sent by hand with no audit row is there too), each with its recipients, so
+  the workspace can name the reply that answered a request (the quiet ending, ``handover_settle.py``). When
+  Sent Items could not be read in full, ``sent`` is absent, never an empty list that reads as "nothing sent".
 * ``firm_answer_file``: one file attachment's bytes, by message and attachment id, base64, with its sha256;
   a file larger than ``MAX_FILE_BYTES`` or an attachment that is not a file is refused by code.
 
@@ -38,6 +42,12 @@ SELECT = (
     "id,internetMessageId,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,hasAttachments,"
     "body,uniqueBody"
 )
+SENT_SELECT = (
+    "id,internetMessageId,from,sender,sentDateTime,isDraft,conversationId,hasAttachments,toRecipients,"
+    "ccRecipients,body,uniqueBody"
+)
+#: The earliest time Graph is asked from when the caller gives none.
+EPOCH = "1970-01-01T00:00:00Z"
 ATTACHMENT_SELECT = "id,name,contentType,size,isInline"
 FILE_ATTACHMENT = "#microsoft.graph.fileAttachment"
 MAX_PAGES = 5
@@ -141,6 +151,64 @@ def _request_words(ops: MsGraphOps, graph_message_id: str) -> dict[str, str]:
     return {"subject": str((m or {}).get("subject") or "")[:SUBJECT_MAX], "text": text}
 
 
+def _addresses(m: dict[str, Any]) -> list[str]:
+    out = []
+    for key in ("toRecipients", "ccRecipients"):
+        for r in m.get(key) or []:
+            address = (r.get("emailAddress") or {}).get("address") if isinstance(r, dict) else None
+            if isinstance(address, str) and address.strip():
+                out.append(address.strip().lower())
+    return out
+
+
+def sent_after(ops: MsGraphOps, conversation: str, since: str) -> list[dict[str, Any]] | None:
+    """Every message this mailbox sent in ``conversation`` after ``since``, oldest first, shaped as a received
+    one with its ``recipients``; None when Sent Items could not be read in full (an error, or more pages than
+    :data:`MAX_PAGES`): an unread folder is never "nothing was sent"."""
+    from .msgraph_lookup import _quoted, _read
+    from .msgraph_ops import SENT_ITEMS_FOLDER
+
+    path = (
+        ops._mail_path("mailFolders", SENT_ITEMS_FOLDER, "messages")
+        + f"?$select={SENT_SELECT}&$top=50&$orderby="
+        + urllib.parse.quote("sentDateTime desc", safe="")
+        + "&$filter="
+        + urllib.parse.quote(
+            f"sentDateTime ge {since or EPOCH} and conversationId eq '{_quoted(conversation)}'", safe=""
+        )
+    )
+    out: list[dict[str, Any]] = []
+    try:
+        for _page in range(MAX_PAGES):
+            page = _read(ops, path)
+            for m in page.get("value") or []:
+                if not isinstance(m, dict) or str(m.get("conversationId") or "") != conversation:
+                    continue
+                gid, at = str(m.get("id") or ""), str(m.get("sentDateTime") or "")
+                if not gid or m.get("isDraft") is True or (since and at <= since):
+                    continue
+                out.append(
+                    {
+                        "graph_message_id": gid,
+                        "internet_message_id": str(m.get("internetMessageId") or ""),
+                        "sender": ops.mailbox().strip().lower(),
+                        "received_at": at,
+                        "recipients": _addresses(m),
+                        "text": _text(m.get("uniqueBody")) or _text(m.get("body")),
+                        "attachments": attachments(ops, gid) if m.get("hasAttachments") is True else [],
+                    }
+                )
+            nxt = page.get("@odata.nextLink")
+            if not (isinstance(nxt, str) and nxt):
+                return sorted(out, key=lambda m: (m["received_at"], m["graph_message_id"]))
+            if not nxt.startswith(ops._graph_base + "/"):
+                return None
+            path = nxt[len(ops._graph_base) :]
+    except Exception:  # noqa: BLE001 - an unread Sent Items leaves ``sent`` absent, never empty
+        return None
+    return None
+
+
 def thread_after(
     ops: MsGraphOps, request_ref: str, since: str, queued: frozenset[str], with_request: bool = False
 ) -> dict[str, Any]:
@@ -189,6 +257,9 @@ def thread_after(
         path = nxt[len(ops._graph_base) :]
     out.sort(key=lambda m: (m["received_at"], m["graph_message_id"]))
     got: dict[str, Any] = {"ok": True, "requester": str(found.get("sender") or "").lower(), "messages": out}
+    sent = sent_after(ops, conversation, since)
+    if sent is not None:
+        got["sent"] = sent
     return {**got, "request": words} if words is not None else got
 
 
@@ -235,4 +306,14 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
     raise ValueError(f"unknown firm answer verb {action}")
 
 
-__all__ = ["MAX_FILE_BYTES", "VERBS", "Refused", "attachments", "file", "queued_refs", "thread_after", "verb"]
+__all__ = [
+    "MAX_FILE_BYTES",
+    "VERBS",
+    "Refused",
+    "attachments",
+    "file",
+    "queued_refs",
+    "sent_after",
+    "thread_after",
+    "verb",
+]

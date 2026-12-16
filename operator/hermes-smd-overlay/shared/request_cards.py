@@ -1146,7 +1146,7 @@ def send_due_cards(
             conn.close()
         if not _seat_carries_text():
             cards = [withhold_text(card) for card in cards]
-        cards = no_reply_handover.offer(cards, requests, store, now_s, monotonic_fn)
+        cards = no_reply_handover.offer(cards, requests, store, now_s, monotonic_fn, audit_db_path)
         started, sent_this_tick = monotonic_fn(), 0
         for card in cards:
             if sent_this_tick >= MAX_CARDS_PER_TICK:
