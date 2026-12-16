@@ -224,7 +224,7 @@ def last_ending(c: Case) -> tuple[str, str]:
 
 def py(c: Case, module: str, *args: str) -> str:
     """An adapter as bin/ops-monitor runs it (its key never in the environment), in the case home; its last line."""
-    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ANTHROPIC_")}  # no key reaches them
     op = c.repo / "operator"
     env |= {"HOME": str(c.home), "OPS_WORKSPACE_SLUG": c.slug, "PYTHONPATH": f"{op}:{op / 'runners' / 'jobs'}"}
     argv = [sys.executable, "-m", module, *args, "--seat-app", str(c.case["seat_app"]), "--repo", str(c.repo),
