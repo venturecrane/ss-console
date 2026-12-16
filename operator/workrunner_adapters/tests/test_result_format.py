@@ -122,7 +122,7 @@ def test_a_new_version_answers_only_for_what_its_live_file_did_not_differ_in(tmp
     worse = docs.made(docs.letter(mail="", typist=""))
     new = result_format.nearest(folders, worse, base)
     assert new is not None and len(new[1]) == 1 and new[1][0].startswith("closing block")
-    assert result_format.nearest(folders, base, base) == ("litigation/example 1.docx", [])
+    assert result_format.nearest(folders, base, base) == ("litigation/example 1.docx", [], docs.REFERENCE)
 
 
 def _said(rows: int, table: int = 1) -> str:

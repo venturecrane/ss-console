@@ -104,8 +104,8 @@ def soffice() -> str | None:
     return shutil.which("soffice") or shutil.which("libreoffice")
 
 
-def convert(docx: Path, out_dir: Path) -> Path:
-    """The rendered file as PDF, by headless LibreOffice in a private profile."""
+def convert(docx: Path, out_dir: Path, timeout: float = CONVERT_TIMEOUT_S) -> Path:
+    """The rendered file as PDF, by headless LibreOffice in a private profile, in ``timeout`` seconds."""
     exe = soffice()
     if exe is None:
         raise Unmeasured("no PDF converter (LibreOffice) on this machine")
@@ -125,7 +125,7 @@ def convert(docx: Path, out_dir: Path) -> Path:
         # The jobs uid has no home: LibreOffice gets the temp dir as one.
         env = {**os.environ, "HOME": str(out_dir)}
         subprocess.run(  # noqa: S603 - argv is soffice from PATH, fixed flags and the job's own rendered file; no shell
-            cmd, check=True, capture_output=True, timeout=CONVERT_TIMEOUT_S, env=env
+            cmd, check=True, capture_output=True, timeout=timeout, env=env
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise Unmeasured(f"the PDF conversion failed ({type(exc).__name__})") from exc
