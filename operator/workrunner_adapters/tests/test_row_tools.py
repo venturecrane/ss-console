@@ -201,7 +201,7 @@ def test_library_lays_out_the_kind_asked_for(tmp_path: Path, capsys) -> None:
 
     class LibSeat(Seat):
         def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-            if op == "matter_attorney":
+            if op == "lead_attorney":
                 return {"ok": True, "whose": {}}
             if op == "library":
                 (Path(args["examples_dir"]) / f"{args['kind']} example.docx").write_bytes(b"invented")
@@ -219,7 +219,7 @@ class _SlotSeat(Seat):
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op != "library":
-            return {"ok": True} if op in ("rules", "matter_attorney") else super().__call__(op, args)
+            return {"ok": True} if op in ("rules", "lead_attorney") else super().__call__(op, args)
         self.calls.append((op, args))
         if args["kind"] not in self.HELD:
             return {"ok": True, "base": 0, "examples": 0, "kinds": list(self.HELD)}
@@ -289,8 +289,8 @@ def test_one_slot_that_was_not_read_is_said_though_the_other_was(tmp_path: Path)
 @pytest.mark.parametrize(
     ("op", "answer", "end", "code"),
     [
-        ("matter_attorney", {"ok": False, "error": "no_payload"}, "2 signer_unread", 0),
-        ("matter_attorney", KeyError("invented"), "library_failed key_error", 1),
+        ("lead_attorney", {"ok": False, "error": "no_payload"}, "2 signer_unread", 0),
+        ("lead_attorney", KeyError("invented"), "library_failed key_error", 1),
         ("library", {"ok": False, "error": "no_payload"}, "library_no_payload", 1),
         ("rules", AttributeError("invented"), "library_failed attribute_error", 1),
     ],
@@ -333,7 +333,7 @@ def test_library_lays_out_the_signers_own_examples_and_rules_the_check_then_read
             self.whose = whose
 
         def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-            if op == "matter_attorney":
+            if op == "lead_attorney":
                 self.calls.append((op, args))
                 return {"ok": True, "whose": self.whose}
             if op == "library":
@@ -349,7 +349,9 @@ def test_library_lays_out_the_signers_own_examples_and_rules_the_check_then_read
     seat = LibSeat(signer)
     assert row_tools.run("library", seat, home, ROW, ["letter_invented"]) == "1"
     asked = dict(seat.calls)
-    assert asked["matter_attorney"] == {"matter_id": "m-1", "request": "Invented request for a letter.\n", "sender": ""}
+    assert asked["lead_attorney"] == {
+        "matter_id": "m-1", "request": "Invented request for a letter.\n", "sender": "", "signer": "", "thread": ""
+    }  # fmt: skip
     assert asked["library"]["whose"] == signer and asked["rules"]["whose"] == signer
     assert (home / "library" / "letter_invented" / "rules.txt").is_file()
     row = {**ROW_DATA, "document_class": "letter_invented"}
@@ -676,7 +678,7 @@ class _ByAttorneySeat(Seat):
         self.whose, self.own = whose, own
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op == "matter_attorney":
+        if op == "lead_attorney":
             return {"ok": True, "whose": self.whose}
         if op == "library":
             self.calls.append((op, args))
@@ -711,20 +713,23 @@ def test_library_empties_the_kind_before_laying_it_out_again(tmp_path: Path) -> 
     assert not (examples / "choice.json").exists()  # the firm's own (no attorney): every attorney's, no stale record
 
 
-def test_the_check_never_reads_a_folder_that_holds_only_the_choice_record(tmp_path: Path) -> None:
-    """FALSIFIER: count the choice record as a file and pick a folder that holds only it, and the format check runs
-    against no example while the row has one."""
+def test_once_library_has_answered_the_check_never_falls_back_to_the_rows_own_files(tmp_path: Path) -> None:
+    """The row's own files hold every attorney's. FALSIFIER: fall back when the answer was nothing, and a colleague's
+    document is the reference all the same."""
     from workrunner_adapters import result_format
 
     home = _home(tmp_path)
-    seat = _ByAttorneySeat({"key": "two-invented", "name": "Attorney Two Invented", "source": "matter"}, {})
-    row_tools.run("library", seat, home, ROW, ["kind_invented"])
-    assert [bool(a.get("whose")) for op, a in seat.calls if op == "library"] == [True]  # never asked again for all
+    row = {**ROW_DATA, "document_class": "kind_invented"}
     laid = home / "inputs" / "examples"
     laid.mkdir(parents=True)
     (laid / "example.docx").write_bytes(b"invented")
-    assert (home / "library" / "kind_invented" / "examples" / "choice.json").is_file()
-    assert result_format.examples_dirs(home, {**ROW_DATA, "document_class": "kind_invented"}) == [laid]
+    assert result_format.examples_dirs(home, row) == [laid]  # never asked: as before
+    seat = _ByAttorneySeat({"key": "two-invented", "name": "Attorney Two Invented", "source": "matter"}, {})
+    row_tools.run("library", seat, home, ROW, ["other_invented"])
+    assert result_format.examples_dirs(home, row) == [laid]  # asked for another kind only
+    row_tools.run("library", seat, home, ROW, ["kind_invented"])
+    assert [bool(a.get("whose")) for op, a in seat.calls if op == "library"] == [True, True]
+    assert result_format.examples_dirs(home, row) == []
 
 
 class FilesSeat(Seat):

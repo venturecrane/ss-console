@@ -79,7 +79,7 @@ from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import firm_rules, form_sets, library_choice, library_lead, rehearse_seat
+from workrunner_adapters import firm_rules, form_sets, library_choice, library_lead, library_who, rehearse_seat
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
@@ -110,7 +110,9 @@ SeatCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 #: The ops that only read the seat, asked again READ_TRIES times READ_PAUSE_S apart when the connection fails (a
 #: first read failed once on the twin, 2026-12-06). A write (file, stop, deliver, ask) is asked once: it may have landed.
 READS = (
-    frozenset("envelope pull_files pull_matter library rules read_sha matter_attorney voice drafting_levers".split())
+    frozenset(
+        "envelope pull_files pull_matter library rules read_sha matter_attorney lead_attorney voice drafting_levers".split()
+    )
     | CHRON_READS
     | NEGOTIATION_READS
     | DEMAND_READS
@@ -341,16 +343,30 @@ class RealSeat(
             return {"ok": False, "error": "not_queued"}
         return {"ok": True, "job": json.loads(data)}
 
-    def op_matter_attorney(self, matter_id: str, request: str, sender: str = "", signer: str = "") -> dict[str, Any]:
-        """Whose examples, base and rules the job takes (library_choice.decide): the attorney named as the
-        signer, else the one who sent the request (``sender``, an address), else the matter's responsible attorney,
-        read on the seat the drafting lane's way. No matter: the first two alone."""
+    def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:
+        """Whose examples, base and rules the job takes (library_choice.decide): the matter's responsible
+        attorney, read on the seat the drafting lane's way, checked against the seat's roster, unless the
+        request names one of the firm's attorneys."""
+        got = self._connector(ATTORNEY_SCRIPT, matter_id)
+        if not got.get("ok"):
+            return {"ok": False, "error": str(got.get("error") or "attorney_not_read")}
+        roster = self._read_file(firm_rules.roster_path()) or b""
+        whose = library_choice.decide(got.get("responsible_attorney"), request, roster)
+        return {"ok": True, "whose": whose.to_json()}
+
+    def op_lead_attorney(
+        self, matter_id: str, request: str, sender: str = "", signer: str = "", thread: str = ""
+    ) -> dict[str, Any]:
+        """Whose examples and rules the lead is given, and who else is named (library_who.py ``decide``): the same two
+        reads of the seat as ``matter_attorney``, the matter's only where there is one."""
         got: dict[str, Any] = self._connector(ATTORNEY_SCRIPT, matter_id) if matter_id else {"ok": True}
         if not got.get("ok"):
             return {"ok": False, "error": str(got.get("error") or "attorney_not_read")}
         roster = self._read_file(firm_rules.roster_path()) or b""
-        whose = library_choice.decide(got.get("responsible_attorney"), request, roster, sender, signer)
-        return {"ok": True, "whose": whose.to_json()}
+        return {
+            "ok": True,
+            **library_who.decide(got.get("responsible_attorney"), request, roster, sender, signer, thread),
+        }
 
     def op_library(
         self,

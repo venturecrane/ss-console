@@ -52,7 +52,7 @@ class _Seat(RealSeat):
         if op == "handover_row":
             row = {"id": ROW, "matter_id": "m-1", "claimed_at": "2026-12-15T10:00:00Z", "document_class": self.kind}
             return {"ok": True, "row": row}
-        if op == "matter_attorney":
+        if op == "lead_attorney":
             return {"ok": True, "whose": self.whose}
         if op == "rules":
             self.ruled = args["whose"]
@@ -76,7 +76,7 @@ class _Firm(_Seat):
         return ROSTER if path.endswith("attorneys.json") else None
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        return self.op_matter_attorney(**args) if op == "matter_attorney" else super().__call__(op, args)
+        return self.op_lead_attorney(**args) if op == "lead_attorney" else super().__call__(op, args)
 
 
 def _asks(tmp: Path, sender: str, words: str) -> None:
@@ -121,7 +121,7 @@ def test_a_signer_with_no_example_gets_the_firms_once_and_every_other_attorneys_
     nothing to say that another attorney has the right kind."""
     end, out, folder, examples, others = _run(tmp_path, _Seat(ANN, SHAPE), capsys)
     (name,) = examples
-    assert examples[name] == b"PK frog" and end == "8"  # the base taken from it, the one example, six others
+    assert examples[name] == b"PK frog" and end == "7"  # the one example and six others
     assert _choice(folder) == [
         (name, FROG, "firm"), (name, RFA, "other_set_type"), (name, RFP, "other_set_type"), (name, SROG, "other_set_type")
     ]  # fmt: skip
@@ -170,7 +170,7 @@ def test_the_signers_own_copy_of_the_firms_bytes_is_laid_out_as_the_signers(tmp_
 
 def test_no_attorney_on_the_case_lays_out_every_file_once(tmp_path: Path, capsys) -> None:
     end, out, folder, examples, others = _run(tmp_path, _Seat({"key": None, "source": "none"}, SHAPE), capsys)
-    assert len(examples) == 7 and others == {} and end == "8"
+    assert len(examples) == 7 and others == {} and end == "7"
     assert len(_choice(folder)) == 8  # both who hold the one file
     assert not [x for x in out if x.startswith(("NO ", "OTHER"))]
 
@@ -217,8 +217,8 @@ def test_a_signer_who_has_every_kind_gets_his_own_and_nothing_more_is_said(tmp_p
     assert {t for _n, _s, t in _choice(folder)} == {"attorney"}
     assert out == [
         "CHOSEN FOR Lee Park: the matter's responsible attorney",
-        str(folder / "base" / "base - firm - 1.docx"),
-        *(str(folder / "examples" / n) for n in sorted(examples)),
+        *(str(folder / "examples" / n) for n in sorted(examples)),  # the finished papers first
+        f"BLANK FORM, only where there is no finished paper: {folder / 'base' / 'base - firm - 1.docx'}",
     ]
 
 
@@ -247,7 +247,7 @@ def test_an_earlier_calls_others_are_gone_once_the_signer_has_his_own(tmp_path: 
     end, out, _folder, examples, others = _run(
         tmp_path, _Seat(ANN, [*entries, _e(b"ann", None, "ann roe")], kind="memo"), capsys
     )
-    assert others == {} and list(examples.values()) == [b"PK ann"] and end == "2"
+    assert others == {} and list(examples.values()) == [b"PK ann"] and end == "1"
     assert not [x for x in out if x.startswith(("NO ", "OTHER"))]
 
 
@@ -272,6 +272,7 @@ def test_an_attorney_who_writes_about_a_colleagues_matter_gets_their_own_example
     _asks(tmp_path, "ann@firm.example", "Please prepare this on Lee Park's matter.\n\nAnn Roe")
     _end, out, folder, examples, others = _run(tmp_path, seat, capsys)
     assert out[0] == "CHOSEN FOR Ann Roe: the attorney who sent the request"
+    assert out[1] == 'ALSO NAMED: Lee Park. If one of them signs this document, ask again with --for "Lee Park".'
     assert len(examples) == len(types) and others == {} and not [x for x in out if x.startswith("NO ")]
     assert seat.ruled["name"] == "Ann Roe"  # the rules are the same person's
     assert json.loads((folder / "examples" / lc.CHOICE).read_text())["attorney"]["source"] == "sender"
@@ -295,7 +296,7 @@ MIXED = [
     ("sender", "words", "why"),
     [
         ("ann@firm.example", "Please prepare the responses on Lee Park's matter.", "the attorney who sent the request"),
-        ("pat@firm.example", "Please prepare the responses for Ann Roe.", "named as the signer"),
+        ("pat@firm.example", "Please prepare the responses for Ann Roe.", "the one attorney the request names"),
     ],
 )
 def test_the_attorneys_own_is_used_where_it_exists_and_a_colleagues_only_for_the_rest(
@@ -313,13 +314,54 @@ def test_the_attorneys_own_is_used_where_it_exists_and_a_colleagues_only_for_the
     assert len(told) == 2 and all("by Lee Park;" in x and "follow Ann Roe's own" in x for x in told)
 
 
-def test_the_lead_can_name_who_signs(tmp_path: Path, capsys) -> None:
+def test_the_lead_names_who_signs_and_a_name_that_fits_nobody_lists_the_attorneys(tmp_path: Path, capsys) -> None:
     _asks(tmp_path, "ann@firm.example", "Please prepare the responses.")
-    _end, out, _folder, examples, _others = _run(tmp_path, _Firm("Ann Roe", MIXED), capsys, signer="Lee Park")
-    assert out[0] == "CHOSEN FOR Lee Park: named as the signer" and all(
-        b.startswith(b"PK lee") for b in examples.values()
-    )
-    assert _run(tmp_path, _Firm("Ann Roe", MIXED), capsys, signer="Nobody Here")[0] == "attorney_refused"
+    _end, out, _folder, examples, _others = _run(tmp_path, _Firm("Ann Roe", MIXED), capsys, signer="Ms. Park")
+    assert out[0] == "CHOSEN FOR Lee Park: named with --for"
+    assert b"PK lee " + RFA.encode() in examples.values() and not [
+        b for b in examples.values() if b.startswith(b"PK ann")
+    ]
+    end, out, *_rest = _run(tmp_path, _Firm("Ann Roe", MIXED), capsys, signer="Nobody Here")
+    assert end == "signer_not_one_attorney"
+    assert out == ["--for FITS NO ONE ATTORNEY; the firm's attorneys: Lee Park, Ann Roe"]
+
+
+def test_a_revision_keeps_the_live_documents_signer_unless_the_lead_says(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: say nothing and a revision of a colleague's document is laid in the sender's format."""
+
+    class Revised(_Firm):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            got = super().__call__(op, args)
+            if op == "handover_row":
+                got["row"]["delivered"] = [{"file_id": "f-1", "name": "Invented.docx"}]
+            return got
+
+    _asks(tmp_path, "ann@firm.example", "Please change the second response.")
+    out = _run(tmp_path, Revised("Lee Park", MIXED), capsys)[1]
+    assert out[1] == ("A REVISION: keep the signer of the live document; if that isn't Ann Roe, ask again with --for.")
+    assert not [x for x in _run(tmp_path, _Firm("Lee Park", MIXED), capsys)[1] if x.startswith("A REVISION")]
+
+
+@pytest.mark.parametrize("head", ["Ann Roe", "", None])
+def test_a_from_line_with_no_address_falls_back_to_the_rows_recorded_sender(
+    tmp_path: Path, capsys, head: str | None
+) -> None:
+    class Recorded(_Firm):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            got = super().__call__(op, args)
+            if op == "handover_row":
+                got["row"]["envelope"] = {"requested_by": "Ann Roe <ann@firm.example>"}
+            return got
+
+    if head is not None:
+        _asks(tmp_path, head, "Please prepare the responses.")
+    assert _run(tmp_path, Recorded("Lee Park", MIXED), capsys)[1][0].startswith("CHOSEN FOR Ann Roe: ")
+
+
+def test_a_signer_with_examples_of_named_sets_is_not_told_he_lacks_one_that_names_none(tmp_path: Path, capsys) -> None:
+    entries = [_e(b"ann", RFA, "ann roe"), _e(b"no set", None, "lee park")]
+    _end, out, _folder, _examples, others = _run(tmp_path, _Seat(ANN, entries), capsys)
+    assert not [x for x in out if x.startswith(("NO EXAMPLE", "OTHER ATTORNEY"))] and others == {}
 
 
 def test_who_it_was_chosen_for_and_each_files_tier_are_in_the_jobs_record(tmp_path: Path, capsys) -> None:

@@ -3,48 +3,55 @@ and the lines the lead is shown. Reads only."""
 
 from __future__ import annotations
 
+import json
 import shutil
 from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import firm_rules, library_choice
+from workrunner_adapters import firm_rules, library_who
 from workrunner_adapters.library_lead import OTHERS, said
 from workrunner_adapters.seat_calls import SeatCall
+
+#: A stocked form has not the firm's page: its margins and caption are the finished papers' (measured 2026-12-16).
+BLANK_FORM = "BLANK FORM, only where there is no finished paper:"
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
+def _address(value: Any) -> str:
+    found = parseaddr(str(value or ""))[1]
+    return found if "@" in found else ""
 
 
 def _sender(home: Path, row: dict[str, Any], text: str) -> str:
     """The address the request came from: the request email as laid out (handover_job ``_message``), else the row's own
-    record of it."""
+    record of it, else the thread's."""
     lines = text.splitlines()
-    if len(lines) > 1 and lines[0].startswith("From: ") and lines[1].startswith("Received: "):
-        return parseaddr(lines[0][len("From: ") :])[1]
+    laid = len(lines) > 1 and lines[0].startswith("From: ") and lines[1].startswith("Received: ")
     envelope = row.get("envelope") or {}
-    return parseaddr(str(envelope.get("requested_by") or envelope.get("requester") or ""))[1]
+    found = (_address(v) for v in (lines[0][len("From: ") :] if laid else "", envelope.get("requested_by"),
+                                   envelope.get("requester"), _read(home / "requester")))  # fmt: skip
+    return next((a for a in found if a), "")
 
 
 def _whose(seat: SeatCall, home: Path, row: dict[str, Any], signer: str) -> tuple[dict[str, Any], bool]:
-    """Whose finished examples and rules the row's document takes, as the recipe route asks it (seat_job.lay_out,
-    library_choice.decide); {} when not read. And whether the read failed, so it is said."""
-    asked = home / "inputs" / "request" / "request.txt"  # flow.REQUEST_FILES[0], laid out at the claim
-    text = asked.read_text(encoding="utf-8") if asked.is_file() else ""
+    """Whose finished examples and rules the row's document takes and who else is named (library_who.decide); {} when
+    there is nothing to choose from or it was not read. And whether the read failed, so it is said."""
+    folder = home / "inputs" / "request"  # flow.REQUEST_FILES, laid out at the claim
+    text = _read(folder / "request.txt")
+    later = _read(home / "thread" / "after-claim.json")
     args = {"matter_id": str(row.get("matter_id") or ""), "request": text, "sender": _sender(home, row, text)}
     if not any((args["matter_id"], args["sender"], signer)):
         return {}, False
-    got = seat("matter_attorney", args | ({"signer": signer} if signer else {}))
-    whose = got.get("whose") if got.get("ok") else None
-    return dict(whose) if isinstance(whose, dict) else {}, not got.get("ok")
-
-
-def _chosen_line(whose: dict[str, Any]) -> str:
-    """Who the examples and rules were chosen for, and why."""
-    if whose.get("hold"):
-        return f"CHOSEN FOR nobody ({whose['hold']}): every attorney's examples and the firm's rules"
-    source = str(whose.get("source") or library_choice.NOBODY)
-    name = whose.get("name") or whose.get("key")
-    if not name:
-        return f"CHOSEN FOR the firm: {library_choice.WHY[library_choice.NOBODY]}; every attorney's examples"
-    return f"CHOSEN FOR {name}: {library_choice.WHY.get(source, source)}"
+    try:
+        said = [str(m.get("text") or "") for m in json.loads(later or "{}").get("messages") or []]
+    except (ValueError, AttributeError):
+        said = []
+    got = seat("lead_attorney", {**args, "signer": signer, "thread": "\n".join([_read(folder / "thread.txt"), *said])})
+    return got if got.get("ok") else {}, not got.get("ok")
 
 
 def _lay_library(seat: SeatCall, folder: Path, kind: str, whose: dict[str, Any] | None) -> dict[str, Any]:
@@ -67,7 +74,7 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
     """The kind's forms and finished examples, the signer's own where the library holds them (the ones the format
     check in ``check`` then reads, result_format.examples_dirs), and that signer's rules in ``rules.txt`` beside them.
     What neither the signer nor the firm has is named, with the other attorneys' of it apart (library_lead.py).
-    ``signer``: the attorney who will sign, when the lead knows it is someone else."""
+    ``signer``: the attorney the lead says signs (``--for``)."""
     from workrunner_adapters.handover_job import library_slots, named_slots
     from workrunner_adapters.result_format import record_asked
 
@@ -75,13 +82,16 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
     if not slots:
         return "no_kind"
     record_asked(home, slots)  # the ones the check compares with
-    chosen, unread = _whose(seat, home, row, signer)
+    got, unread = _whose(seat, home, row, signer)
+    chosen = got.get("whose") or {}
     if signer and (unread or chosen.get("hold")):
+        if got.get("roster"):
+            print(f"--for FITS NO ONE ATTORNEY; the firm's attorneys: {', '.join(got['roster'])}")
         return "signer_unread" if unread else str(chosen["hold"])
     # No attorney, or a hold: every attorney's examples and the firm-wide rules.
     whose = chosen if chosen.get("key") and not chosen.get("hold") else None
-    if not unread:
-        print(_chosen_line(chosen))
+    for line in library_who.said(got, bool(row.get("delivered"))) if not unread else []:
+        print(line)
     n, held = 0, set[str]()
     for kind, sub in slots:
         folder = home / "library" / (sub or kind)
@@ -90,7 +100,7 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
         got = _lay_library(seat, folder, kind, whose)
         if not got.get("ok"):
             return f"library_{got.get('error') or 'unread'}"
-        laid = _docx(folder / "base") + _docx(folder / "examples")  # Word files only: a choice record is none
+        laid = _docx(folder / "examples") + _docx(folder / "base")  # Word files only: a choice record is none
         if (
             not laid and not _docx(folder / OTHERS) and not got.get("kinds")
         ):  # nothing, and no name of anything else: not read, never empty
@@ -100,8 +110,8 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
         ruled = seat("rules", {"kind": kind, "dest": str(rules), "whose": whose, "every": True})
         for line in [*([str(rules)] if ruled.get("ok") and rules.is_file() else []), *firm_rules.said(kind, ruled)]:
             print(line)
-        for f in laid:
-            print(f)
+        for f in laid:  # the finished papers first: a new document starts as a copy of one
+            print(f if f.parent.name == "examples" else f"{BLANK_FORM} {f}")
         others = _docx(folder / OTHERS)
         n += len(laid) + len(others)
         signer = str((whose or {}).get("name") or (whose or {}).get("key") or "")

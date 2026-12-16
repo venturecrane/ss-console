@@ -55,58 +55,6 @@ def test_no_roster_takes_the_matters_attorney_unchecked_and_no_attorney_takes_th
     assert lc.decide(None, PARALEGAL_ASK, ROSTER) == lc.Whose()
 
 
-LEE, ANN = "lee@firm.example", "ann@firm.example"
-
-
-def test_an_attorney_who_writes_about_a_colleagues_matter_is_the_one_chosen() -> None:
-    """FALSIFIER: take the matter's attorney and the sender, who signs, is given a colleague's examples and rules."""
-    mine = lc.Whose("ann roe", "Ann Roe", lc.FROM_SENDER)
-    assert lc.decide("Lee Park", "Please draft the responses.", ROSTER, " Ann@Firm.example ") == mine
-    # Naming the colleague is not naming a signer, with or without the sender's own signature.
-    for ask in ("Please draft the responses on Lee Park's matter.", "It is Lee Park's case.\n\nAnn Roe\nAttorney"):
-        assert lc.decide("Lee Park", ask, ROSTER, ANN) == mine
-    assert lc.decide(None, "Please draft it.", ROSTER, ANN) == mine  # no attorney on the case
-    assert lc.decide("Pat Para", "Please draft it.", ROSTER, ANN) == mine  # nor one the roster lists: not whose it is
-
-
-@pytest.mark.parametrize(
-    "ask",
-    [
-        "Lee Park will sign this one. Thanks, Ann Roe",
-        "Please prepare it for Lee Park's signature.\n\nAnn Roe",
-        "Signing attorney: Lee Park",
-        "To be signed by Lee Park, please.",
-        "Lee Park is the signer.",
-    ],
-)
-def test_a_signer_the_request_names_comes_before_the_attorney_who_sent_it(ask: str) -> None:
-    assert lc.decide("Ann Roe", ask, ROSTER, ANN) == lc.Whose("lee park", "Lee Park", lc.FROM_REQUEST)
-
-
-def test_two_said_to_sign_or_one_said_not_to_leaves_it_with_the_sender() -> None:
-    for ask in ("Lee Park will sign or Ann Roe will sign.", "Not signed by Lee Park.", "Lee Park will not sign it."):
-        assert lc.decide("Lee Park", ask, ROSTER, ANN).source == lc.FROM_SENDER
-
-
-def test_a_paralegal_or_a_sender_the_roster_does_not_list_takes_the_matters_attorney() -> None:
-    for sender in ("pat@firm.example", "someone@elsewhere.example", ""):
-        got = lc.decide("Lee Park", PARALEGAL_ASK, ROSTER, sender)
-        assert got == lc.Whose("lee park", "Lee Park", lc.FROM_MATTER)
-    # A name typed in the address line is never the match: only the address the roster records.
-    assert lc.decide("Lee Park", PARALEGAL_ASK, ROSTER, "Ann Roe").source == lc.FROM_MATTER
-    assert lc.decide("Pat Para", PARALEGAL_ASK, ROSTER, "pat@firm.example").hold == "attorney_not_rostered"
-
-
-def test_no_roster_takes_the_matters_attorney_whoever_sent_it() -> None:
-    assert lc.decide("Lee Park", "Ann Roe will sign.", b"", ANN) == lc.Whose("lee park", "Lee Park", lc.FROM_MATTER)
-    assert lc.decide("Lee Park", "x", b"{not json", ANN).hold == "roster_unreadable"
-
-
-def test_a_signer_named_to_the_call_is_taken_when_the_roster_lists_them() -> None:
-    assert lc.decide("Lee Park", "x", ROSTER, LEE, "ann roe") == lc.Whose("ann roe", "Ann Roe", lc.FROM_REQUEST)
-    assert lc.decide("Lee Park", "x", ROSTER, LEE, "Nobody Here").hold == "attorney_refused"
-
-
 # -- (2) the files: each kind of set's own for the attorney, else the firm's -----------------------------------
 
 UNDER, BOLD = '<w:rPr><w:u w:val="single"/></w:rPr>', "<w:rPr><w:b/></w:rPr>"

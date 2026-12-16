@@ -23,7 +23,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import library_choice
+from workrunner_adapters import library_choice, library_who
 
 Entry = dict[str, Any]
 #: The folder beside a kind's ``base`` and ``examples`` that the other attorneys' files go in.
@@ -92,15 +92,12 @@ def lay_out(
             (folder / file).write_bytes(_bytes(entry))
             kept[key] += [{"name": file, "set_type": s, "tier": tier} for s, tier in stands]
         if who is not None:
-            none = [s for s, tier, _found in sets if not _of_its_kind(s, tier)]
+            # A signer with examples of named kinds of set lacks nothing for want of one that names none.
+            named = any(e.get("attorney") == who.key and e.get("set_type") is not None for e in entries)
+            none = [s for s, tier, _found in sets if not _of_its_kind(s, tier) and not (s is None and named)]
             missing += [{"what": key, "set_type": s, "found": _others(entries, s, who.key)} for s in none]
-    if not kept["base"] and files["examples"]:  # no accepted base: the newest example is it, as op_library has it
-        newest = max(files["examples"], key=lambda e: str(e.get("accepted_at") or ""))
-        file = name("base", 1, newest)
-        (folders[0] / file).write_bytes(_bytes(newest))
-        files["base"].append(newest)
-        kept["base"].append({"name": file, "set_type": newest.get("set_type"), "tier": "example"})
-    missing = [m for m in missing if m["what"] == "examples" or not files["base"]]
+    # A form matters only where there is no finished paper, so one is missed only there.
+    missing = [m for m in missing if m["what"] == "examples" or not (files["base"] or files["examples"])]
     n = 0
     for m in missing:
         laid = []
@@ -152,7 +149,7 @@ def record(home: Path) -> list[dict[str, Any]]:
             got = json.loads(path.read_text(encoding="utf-8"))
             who = got.get("attorney") or {}
             source = str(who.get("source") or library_choice.NOBODY)
-            named = {library_choice.FROM_REQUEST: "named", library_choice.NOBODY: "firm"}.get(source, source)
+            named = library_who.KEPT.get(source, source)
             files = {k: got[k] for k in ("base", "examples", OTHERS) if got.get(k)}
             out.append({"kind": path.parent.parent.name, "chosen_for": who.get("name"), "why": named, **files})
         except (OSError, ValueError, AttributeError):

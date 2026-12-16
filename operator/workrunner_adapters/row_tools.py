@@ -36,10 +36,10 @@ sends or ends a row (the finish does, bin/ops-monitor).
   lane's (``demand``), the kind's, or one slot's own (``demand_letter.litigation``). With nothing under the name, the
   names the library does hold, ending ``0 empty_slot`` for a kind code knows and ``no_such_name`` for any other;
   ``library_unread`` when no name came back, and ``<n> signer_unread`` when whose examples to take was not read.
-  The signer is the attorney the request says signs, else the one who sent it, else the matter's (``CHOSEN FOR`` says
-  who and why, library_choice ``decide``); ``--for`` names another. What neither the signer nor the firm has an example
-  of is named, and the other attorneys' examples of it are in ``library/<kind>/others``, for content and structure only
-  (library_lead.py).
+  Who signs is the lead's to decide: code starts from the sender, when the roster lists them as an attorney, else the
+  matter's (library_who.py), prints who was chosen, why and who else is named, and takes another with ``--for``. What
+  neither the signer nor the firm has an example of is named, and the other attorneys' examples of it are in
+  ``library/<kind>/others``, for content and structure only (library_lead.py). The finished papers are printed first.
 * ``related <row>``: this sender's other requests the workspace has had, newest first, each with where its request,
   its thread and its work are, and how it ended (the monitor's line in ``~/outbox``). Needs ``thread`` first, which
   records the sender.
@@ -581,7 +581,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("row")
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--since", default="")
-    ap.add_argument("--for", dest="signer", default="", help="library: the attorney who signs, when not the one chosen")
+    ap.add_argument("--for", dest="signer", default="", help="library: the attorney who signs")
     ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
     ap.add_argument("--repo", default=str(Path.home() / "dev" / "ss-console"))
     ap.add_argument("--home", default=str(Path.home() / "workrunner"))

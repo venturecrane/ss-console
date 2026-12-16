@@ -28,6 +28,7 @@ from typing import Any, NamedTuple
 
 from packs.law_ca.discovery import companion
 from packs.law_ca.documents import format_check, format_measure, format_strict, format_tie, reference
+from packs.law_ca.documents.chosen import CHOICE
 from packs.law_ca.documents.format_named import compared
 from packs.law_ca.documents.revise import formatting
 from workrunner_adapters import exhibit_check
@@ -86,11 +87,9 @@ def _asked(home: Path) -> list[tuple[str, str]]:
 def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
     """The folders of the firm's examples the format check reads, one for each library slot that holds a Word
     example: those the lead last asked for among the row's own slots (any, for a row that names none), else every one
-    it pulled of the row's, else the ones laid out with the row. Never another attorney's (library_lead.py): not
-    ``others/``, and, for a slot whose examples are only there, not the ones laid out with the row, which hold
-    every attorney's."""
+    it pulled of the row's, else, for a slot ``library`` was never asked for, the ones laid out with the row, which
+    hold every attorney's. Never ``others/`` (library_lead.py)."""
     from workrunner_adapters.handover_job import library_slots
-    from workrunner_adapters.library_lead import OTHERS
 
     slots, asked = library_slots(row), _asked(home)
     for wanted in ([s for s in asked if not slots or s in slots], slots):
@@ -98,11 +97,11 @@ def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
         if held := [p for p in pulled if _docx(p)]:
             return held
     laid = home / "inputs" / "examples"
-    theirs = {
-        sub for kind, sub in [*slots, *([] if slots else asked)] if _docx(home / "library" / (sub or kind) / OTHERS)
-    }
+    # Once ``library`` has answered for a slot, what it gave is the answer, nothing included.
+    given = {sub for kind, sub in [*slots, *([] if slots else asked)]
+             if (home / "library" / (sub or kind) / "examples" / CHOICE).is_file()}  # fmt: skip
     return [
-        laid / sub for sub in dict.fromkeys(["", *(s for _kind, s in slots)]) if sub not in theirs and _docx(laid / sub)
+        laid / sub for sub in dict.fromkeys(["", *(s for _kind, s in slots)]) if sub not in given and _docx(laid / sub)
     ]
 
 
