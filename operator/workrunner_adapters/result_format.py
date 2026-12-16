@@ -111,7 +111,12 @@ def nearest(folders: list[Path], data: bytes, base: bytes | None) -> tuple[str, 
             continue
         was = set(compared(before, theirs)) if before is not None else set()
         name = next((p.name for p in _docx(folder) if _sha(p.read_bytes()) == _sha(example)), "")
-        found.append((f"{folder.parent.name}/{name}", [d for d in compared(made, theirs) if d not in was]))
+        found.append(
+            (
+                f"{folder.parent.name if folder.name == 'examples' else folder.name}/{name}",
+                [d for d in compared(made, theirs) if d not in was],
+            )
+        )
     return min(found, key=lambda x: len(x[1])) if found else None
 
 

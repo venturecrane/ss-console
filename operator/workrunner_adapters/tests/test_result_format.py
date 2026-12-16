@@ -61,7 +61,7 @@ def test_a_lanes_row_is_checked_as_its_kind_against_its_slots_example_and_told_w
     got = _run(home, draft)
     assert asked[0][1:] == ([home / "inputs" / "examples" / "litigation"], "demand_letter")
     (found,) = [f for f in got["findings"] if f["code"] == "format_differs"]
-    assert found["reference"] == "litigation/example 1.docx" or found["reference"].endswith("/example 1.docx")
+    assert found["reference"] == "litigation/example 1.docx"
     assert len(found["differences"]) == 2 and all("missing here" in d for d in found["differences"])
     # Named once, then the lead's to judge, on every later run: its own check and the one before filing.
     for _ in range(3):
@@ -121,7 +121,7 @@ def test_a_new_version_answers_only_for_what_its_live_file_did_not_differ_in(tmp
     worse = docs.made(docs.letter(mail="", typist=""))
     new = result_format.nearest(folders, worse, base)
     assert new is not None and len(new[1]) == 1 and new[1][0].startswith("closing block")
-    assert result_format.nearest(folders, base, base) == ("examples/example 1.docx", [])
+    assert result_format.nearest(folders, base, base) == ("litigation/example 1.docx", [])
 
 
 def _lost(table: str, gone: list[str]) -> list[dict[str, Any]]:
