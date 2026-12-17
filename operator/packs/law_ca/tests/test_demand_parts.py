@@ -288,3 +288,18 @@ def test_the_demand_figure_passes_even_when_a_disputed_charge_was_read_at_the_sa
     # The disputed amount as a charge still holds the letter.
     held = checks.amount_findings("L", text + " Example Spine billed $15,040.00.", charges, "$15,000.00", [])
     assert [f["code"] for f in held] == [checks.AMOUNT_NOT_ADMITTED]
+
+
+def test_a_callers_sum_of_one_sources_bills_passes_and_a_disputed_amount_still_holds() -> None:
+    """``sums`` admits a caller's own sum of bills that share one source; it never admits a disputed amount, and
+    with none given the demand lane's rule is as before."""
+    charges = bills.agree(
+        [_row("Example PT", "$40.00"), _row("Example Spine", "$70.00", "02/01/2026")],
+        [_row("Example PT", "$40.00"), _row("Example Spine", "$72.50", "02/01/2026")],
+    )
+    text = "Example PT billed $40.00. Total $40.00. Its visits came to $95.25."
+    assert [f["code"] for f in checks.amount_findings("L", text, charges, "x", [])] == [checks.AMOUNT_NOT_ADMITTED]
+    assert checks.amount_findings("L", text, charges, "x", [], sums={9525}) == []
+    disputed = "Example PT billed $40.00. Total $40.00. Spine billed $72.50."
+    held = checks.amount_findings("L", disputed, charges, "x", [], sums={7250})
+    assert [f["code"] for f in held] == [checks.AMOUNT_NOT_ADMITTED]

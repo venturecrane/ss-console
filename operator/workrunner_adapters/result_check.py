@@ -41,8 +41,8 @@ Each check is an existing one, never a copy:
 * a revision whose body's words are the live file's (look_only.py): refused when nothing in it differs; else the lead
   is told once, in a line, what differs beyond the look, and the same version sent again passes.
 * demand: the bills checked like claims, none twice; code's total in the letter and every amount the letter states
-  one of theirs or a quoted one (``amount_findings``); the claim number, insurer and date of loss equal
-  prepared/record.json's.
+  one of theirs, a quoted one or one file's bills added up (``amount_findings``); the claim number, insurer and
+  date of loss equal prepared/record.json's, or where the record has none, stated in a document the wall kept.
 * every Word file, for another attorney's full name, bar number or email, and the phone or initials an example it could
   have been copied from has as theirs (attorney_marks.py): one note for each attorney, for the lead to judge.
 * every PDF and Word file, page by page: no labelled page of another person, and a patient of record the lead named
@@ -354,23 +354,41 @@ def _changed(f: File) -> tuple[list[rs.Paragraph], list[dict[str, Any]]]:
     return [p for p in now if (p.part, _flat(p.text)) not in had], dropped
 
 
+def _stated(key: str, got: str, texts: list[str]) -> bool:
+    """Whether a kept document states the letter's value for ``key``: a date among its dates, any other value as
+    whole words of its flattened text."""
+    if key == "date_of_loss":
+        first = values.dates_listed(got)[:1]
+        return bool(first) and any(set(first) <= values.dates_in(t) for t in texts)
+    words = _flat(got)
+    if not words:
+        return False
+    whole = re.compile(rf"(?<![a-z0-9-]){re.escape(words)}(?![a-z0-9-])")
+    return any(whole.search(_flat(t)) for t in texts)
+
+
 def _record_findings(name: str, letter: str, prep: Prepared) -> list[dict[str, Any]]:
-    """The claim number, insurer and date of loss the letter states, each equal to the matter record's."""
+    """The claim number, insurer and date of loss the letter states, each equal to the matter record's; where the
+    record has no value for one, the letter's must be stated in a document the wall kept (an insurer's own email
+    gives the claim number the record lacks), and a value in neither is refused."""
     try:
         record = json.loads((prep.folder / "record.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         record = {}
-    out = []
+    out, kept = [], None
     for key, pattern in _RECORD.items():
         said = pattern.search(letter)
         if said is None:
             continue
         want, got = (str(record.get(key) or "") if isinstance(record, dict) else ""), said.group(1)
-        if key == "date_of_loss":
+        if not _flat(want):
+            kept = prep.kept_text() if kept is None else kept
+            same = _stated(key, got, kept)
+        elif key == "date_of_loss":
             first = values.dates_listed(got)[:1]
             same = bool(first) and set(first) == values.dates_in(want)
         else:
-            same = bool(_flat(want)) and (_flat(want) in _flat(got) or _flat(got) in _flat(want))
+            same = _flat(want) in _flat(got) or _flat(got) in _flat(want)
         if not same:
             out.append({"code": f"{key}_not_record", "file": name})
     return out
@@ -527,7 +545,7 @@ def _document_findings(
                 {"amount": min(c), "agreed": True} for b in bill_list if (c := rs.cents("$" + b["amount"].lstrip("$")))
             ]
             found = demand_checks.amount_findings(
-                f.name, letter, charges, "", [*[str(c["quote"]) for c in claims], *request]
+                f.name, letter, charges, "", [*[str(c["quote"]) for c in claims], *request], sums=_file_sums(bill_list)
             )
             out += [{"code": str(x["code"]), "file": f.name} for x in found] + _record_findings(f.name, letter, prep)
     said = [str(a) for a in result.get("answer") or [] if isinstance(a, str)]
@@ -538,6 +556,17 @@ def _document_findings(
     out += [{"code": "answer_not_cited", "answer": x["paragraph"] - 1} for x in found]
     notes += [{"code": n["code"], "class": n.get("class"), "answer": n["paragraph"] - 1} for n in noted]
     return out, notes + ([{"code": "date_written_unchecked"}] if src.today is None else [])
+
+
+def _file_sums(bill_list: list[dict[str, Any]]) -> set[int]:
+    """Each file's admitted bills added up, in cents, where the file holds more than one: a provider's ledger whose
+    pages each print a charge has its total in the letter. By the file each bill was checked on, never the lead's
+    own label, and never another subset."""
+    by_file: dict[str, list[int]] = {}
+    for b in bill_list:
+        if c := rs.cents("$" + str(b["amount"]).lstrip("$")):
+            by_file.setdefault(str(b["file"]), []).append(min(c))
+    return {sum(v) for v in by_file.values() if len(v) > 1}
 
 
 def message_findings(message: str, filed: list[str]) -> list[dict[str, Any]]:
