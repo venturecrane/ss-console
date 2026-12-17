@@ -242,6 +242,10 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
         # would leave the firm a chronology silently short of its records (coverage.py, 2026-12-16).
         ctx.save({"unaccounted": lost})
         return NeedHelp(coverage.STOP, tried=coverage.reason(lost))
+    rows, visits = coverage.undated(ctx.result_of("cite"))
+    if rows or visits:
+        # Nothing is filed: an entry under "Date not stated", or a visit never written, is a chronology not done.
+        return NeedHelp(coverage.UNDATED, tried=coverage.undated_reason(rows, visits))
     held = _exhibits_held(ctx, data, revising)
     if held:
         # Nothing is filed: a chronology whose exhibits are missing is not one the firm can use (2026-12-10).

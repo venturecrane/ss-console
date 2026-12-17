@@ -13,10 +13,12 @@ THE CHECK, before anything is filed. Each page ``whose`` judged the client's mus
 * a named line in the review notes: a page left out with its reason (a failed transcription, a non-record or
   undated page no visit holds, part of a page no visit holds), a page whose picture could not be made, a page
   the readers did not report but the job kept, or a page of a visit the notes name as not written;
-* billing material: every page the cut called billing (a bill file's pages are cut too, and a page of one that
-  holds care is not billing), and every page with a billed line (read, or kept apart as unread): each is on the
-  worksheet, or the notes name it as a bill page left out of the entries (``billing_left_out``). Being in a file
-  the sorter called a bill is not enough: a care page of one that lands nowhere still holds (review, 2026-12-16).
+* billing material, as the cut treats it (``billing_pages``): every page the cut called billing, every page with
+  a billed line (read, or kept apart as unread), and every page of a bill-sorted file the cut never took. Each is
+  on the worksheet, or the notes name it as a bill page left out of the entries (``billing_left_out``).
+
+A second hold (``entries_undated``): a row filed under no visit date, or a visit the notes name as not written,
+means the chronology is not done; it goes to the workspace with the counts.
 
 A page set aside as a duplicate, as another person's or a co-client's, or in a file not read is never the
 client's read page, so it is never counted here. Any page in none of the four holds the job, naming how many
@@ -84,11 +86,18 @@ def accounted(results: dict[str, Any], notes_left_out: list[dict[str, Any]]) -> 
 
 
 def billing_pages(results: dict[str, Any]) -> set[str]:
-    """Every page of billing material: a page the cut called billing, and a page with a billed line, read or
-    unread. Each is on the worksheet or named in the notes (``billing_left_out``), so none of them holds the job:
-    a bill of payments alone is not care left out. A page is never billing for its file alone."""
-    held, cut, cite = (results[k] for k in ("whose", "visits", "cite"))
-    out = {pages.key(f, p) for f, p, why in cut.get("residual") or [] if why == "billing"}
+    """Every page of billing material, as the cut treats it: a page the cut called billing, a page with a billed
+    line (read or unread), and a page of a file the sorter called a bill that the cut never took (a cut that does
+    not cut bill files leaves every page of one to the worksheet). A bill file's page the cut did take is judged
+    by the cut: in a visit, or residual for its own reason. Each is on the worksheet or named in the notes
+    (``billing_left_out``), so none of them holds the job."""
+    planned, held, cut, cite = (results[k] for k in ("pages", "whose", "visits", "cite"))
+    residual = cut.get("residual") or []
+    taken = _keys([p for v in cut.get("visits") or [] for p in v.get("pages") or []]) | _keys(residual)
+    bills = set(planned.get("bills") or [])
+    out = {k for f in planned["files"] if f["file"] in bills
+           for p in f["pages"] if (k := pages.key(f["file"], p["page"])) not in taken}  # fmt: skip
+    out |= {pages.key(f, p) for f, p, why in residual if why == "billing"}
     return out | _keys(cite.get("billing") or []) | _keys(held.get("unread_billing") or [])
 
 
@@ -111,10 +120,37 @@ def unaccounted(results: dict[str, Any], notes_left_out: list[dict[str, Any]]) -
     return [{"file": f, "page": p} for f, p in order if pages.key(f, p) in lost]
 
 
+#: The stop of a chronology with an entry no visit date dates, or a visit the notes name as not written.
+UNDATED = "entries_undated"
+
+
+def undated(cite: dict[str, Any]) -> tuple[int, int]:
+    """(rows filed under no visit date, visits named as not written): a chronology with either is not done
+    (2026-12-16: a real chronology carried entries under "Date not stated" and visits it never wrote)."""
+    rows = sum(1 for r in cite.get("rows") or [] if not r.get("date"))
+    return rows, len(cite.get("not_written") or [])
+
+
+def undated_reason(rows: int, visits: int) -> str:
+    """The hold's reason: counts only."""
+    return f"{rows} entries have no visit date and {visits} visits were not written"
+
+
 def reason(lost: list[dict[str, Any]]) -> str:
     """The hold's reason: counts only."""
     files = len({x["file"] for x in lost})
     return f"{len(lost)} pages of {files} files read as the client's are in no entry, exhibit, review note or worksheet"
 
 
-__all__ = ["STOP", "accounted", "billing_left_out", "billing_pages", "reason", "unaccounted", "visit_ids"]
+__all__ = [
+    "STOP",
+    "UNDATED",
+    "accounted",
+    "billing_left_out",
+    "billing_pages",
+    "reason",
+    "unaccounted",
+    "undated",
+    "undated_reason",
+    "visit_ids",
+]

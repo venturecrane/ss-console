@@ -21,9 +21,11 @@ def test_a_page_whose_transcription_failed_is_listed_in_the_notes(tmp_path: Path
     ctx.over["transcribe:"] = {"transcripts.json": {"pages": []}}  # the picture page comes back unread
     vs.measure_passes(ctx)  # the stand-in fact reader still states that page's facts; no real one would
     step, outcome = cs.run(ctx)
-    assert step == "file" and isinstance(outcome, Done), (step, outcome)
-    notes = cs.text_of(cs.filed(ctx, NOTES))
-    assert f"{vs.PT} p. 2 has no text layer and could not be read from its image" in notes
+    # The page left out makes an entry no visit date dates: the chronology holds as not done (2026-12-16), and
+    # the page is in the notes' list of pages left out with its reason.
+    assert step == "file" and getattr(outcome, "stop_code", None) == "entries_undated", (step, outcome)
+    said = paper.review_notes(cs.load_words(), {"left_out": visit_steps.left_out(ctx)})
+    assert f"{vs.PT} p. 2 has no text layer and could not be read from its image" in cs.text_of(said)
 
 
 class _Refused(vs.Ctx):

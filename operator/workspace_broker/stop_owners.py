@@ -29,6 +29,7 @@ WORKSPACE_STOPS: frozenset[str] = frozenset(
         "coverage_disputed",
         "deliverable_missing",
         "draft_check_failed",
+        "entries_undated",
         "format_differs",
         "gap_contradicts_bills",
         "markup_in_text",

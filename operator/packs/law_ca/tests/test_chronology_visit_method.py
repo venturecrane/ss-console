@@ -181,9 +181,10 @@ def test_care_no_visit_took_is_read_as_an_undated_entry_filed_last_with_no_date_
     monkeypatch.setattr(vs, "PICTURE_TEXT", alone)  # a document of its own that prints no date
     ctx = vs.Ctx(tmp_path)
     step, outcome = cs.run(ctx)
-    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    # An entry with no visit date is a chronology not done: it goes to the workspace, filed nowhere (2026-12-16).
+    assert (step, outcome) == ("file", NeedHelp("entries_undated", tried="1 entries have no visit date and 0 visits were not written"))  # fmt: skip
     assert [(v["vid"], v["date"]) for v in ctx.results["visits"]["visits"]][-1] == ("u001", None)
-    rows = vs.rows_filed(ctx)
+    rows = [r["cells"] for r in ctx.results["cite"]["rows"]]
     assert [r[0] for r in rows] == ["03/04/2025", "04/02/2025", "04/09/2025", "Date not stated"]
     assert "range of motion improved by 10 degrees" in rows[-1][2]
     assert ctx.results["cite"]["rows"][-1]["cells"][3] == f"{vs.PT} p. 2"
@@ -269,8 +270,9 @@ def test_a_prose_answer_with_no_entry_lists_the_visit_as_holding_no_fact(
     ctx = vs.Ctx(tmp_path)
     ctx.over["prose:"] = {"map.md": b"## ENTRIES\nnone in this chunk\n\n## INDEX\n"}
     step, outcome = cs.run(ctx)
-    assert step == "file" and isinstance(outcome, Done), (step, outcome)
-    assert [r[0] for r in vs.rows_filed(ctx)] == ["04/02/2025", "04/09/2025"]
+    # A visit never written is a chronology not done: it goes to the workspace, filed nowhere (2026-12-16).
+    assert (step, outcome) == ("file", NeedHelp("entries_undated", tried="0 entries have no visit date and 1 visits were not written"))  # fmt: skip
+    assert [r["cells"][0] for r in ctx.results["cite"]["rows"]] == ["04/02/2025", "04/09/2025"]
     assert ctx.results["write"]["no_row"] == [{"date": "2025-03-04", "provider": vs.NORTHGATE, "why": "no_fact"}]
 
 

@@ -315,15 +315,36 @@ def test_spinal_levels_sequences_intervals_and_an_undotted_code_without_an_icd_l
 # -- second review: never more aggressive than before when a rule is unsure ------------------------------------
 
 
-def test_a_page_of_a_bill_file_is_billing_only_when_the_cut_or_a_line_says_so() -> None:
-    # statement.pdf was sorted as a bill, but its page holds care no visit took: it still holds.
-    care = _results(pages={"bills": ["statement.pdf"]})
-    assert coverage.unaccounted(care, []) == [{"file": "statement.pdf", "page": 1}]
-    assert coverage.billing_left_out(care) == []
-    # The same page cut as billing (a page of payments) is named as billing instead.
-    paid = _results(pages={"bills": ["statement.pdf"]}, visits={"residual": [["statement.pdf", 1, "billing"]]})
-    assert coverage.unaccounted(paid, []) == []
-    assert coverage.billing_left_out(paid) == [{"file": "statement.pdf", "page": 1, "code": "billing"}]
+def test_a_bill_file_the_cut_never_took_is_billing_and_one_it_took_is_judged_by_the_cut() -> None:
+    # Main's cut never cuts a bill-sorted file: every page of it is the worksheet's, named in the notes as billing.
+    uncut = _results(pages={"bills": ["statement.pdf"]})
+    assert coverage.unaccounted(uncut, []) == []
+    assert coverage.billing_left_out(uncut) == [{"file": "statement.pdf", "page": 1, "code": "billing"}]
+    # A cut that took the page into a visit judges it as care: a visit with no entry and no note line still holds.
+    taken = _results(pages={"bills": ["statement.pdf"]})
+    taken["visits"]["visits"].append({"vid": "v002", "date": "2024-12-02", "facility": "Clinic",
+                                      "pages": [["statement.pdf", 1]], "cited": [], "kept_pages": []})  # fmt: skip
+    assert coverage.unaccounted(taken, []) == [{"file": "statement.pdf", "page": 1}]
+    assert coverage.billing_left_out(taken) == []
+
+
+def test_an_undated_row_or_a_visit_not_written_is_counted_for_the_hold() -> None:
+    cite = {"rows": [{"date": "2024-11-05"}, {"date": None}, {"date": None}], "not_written": [{"date": None}]}
+    assert coverage.undated(cite) == (2, 1)
+    assert coverage.undated({"rows": [{"date": "2024-11-05"}], "not_written": []}) == (0, 0)
+    assert coverage.undated_reason(2, 1) == "2 entries have no visit date and 1 visits were not written"
+
+
+def test_a_chronology_with_an_entry_under_no_date_holds_for_the_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two pages of care printing no date, standing alone: the cut makes an undated visit of them.
+    alone = vs.PICTURE_TEXT.replace("Daily Treatment Notes (continued)", "HOME CARE INSTRUCTIONS")
+    monkeypatch.setattr(vs, "PICTURE_TEXT", alone)
+    ctx = vs.Ctx(tmp_path)
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, NeedHelp) and outcome.stop_code == coverage.UNDATED
+    assert ctx.effects == [] and vs.PT not in outcome.tried
 
 
 @pytest.mark.parametrize(
