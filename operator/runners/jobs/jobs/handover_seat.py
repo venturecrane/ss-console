@@ -56,7 +56,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .broker_client import BrokerClient, BrokerError
-from .daemon import SOCKET_ENV
+from .daemon import CHILD_ENV_PASS, SOCKET_ENV
 
 SENTINEL = "@@SEAT@@"
 
@@ -68,6 +68,48 @@ QUIETS = ("already_answered", "nothing_asked")
 ShaOf = Callable[[str, str], "str | None"]
 
 
+#: The connector's own settings (``smokeball_connector.client.build_client_from_env``): the names a matter read
+#: needs (the daemon's own list for its lanes), and nothing else, taken from the gateway when this root command has none (:func:`connector_env`).
+CONNECTOR_NAMES = tuple(n for n in CHILD_ENV_PASS if n.startswith("SMOKEBALL_"))
+#: The agent's user, whose gateway holds the connector's settings (``bin/seat-probe.sh`` reads the same process).
+GATEWAY_USER = "hermes"
+
+
+def _gateway_environ(proc: Path, uid: int) -> dict[str, str]:
+    """The environment of the agent user's running gateway (``hermes ... gateway run``), {} when none runs."""
+    for pid in sorted(p for p in proc.iterdir() if p.name.isdigit()):
+        try:
+            if pid.stat().st_uid != uid:
+                continue
+            args = (pid / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+            if "hermes" not in args or "gateway run" not in args:
+                continue
+            raw = (pid / "environ").read_bytes()
+        except OSError:  # a process that ended while it was read
+            continue
+        pairs = (item.split("=", 1) for item in raw.decode(errors="replace").split("\0") if "=" in item)
+        return {k: v for k, v in pairs}
+    return {}
+
+
+def connector_env(environ: Any = os.environ, proc: Path = Path("/proc"), uid: int | None = None) -> None:
+    """THE SEAT'S CONNECTOR SETTINGS for this command. The workspace runs root's commands from an empty
+    environment (``seat_bound.seat_command``), so a matter read here had no Smokeball settings and every
+    delivery naming files was refused as unread. The names the connector reads (:data:`CONNECTOR_NAMES`) are
+    taken from the gateway the connector itself runs under, only where this command has none: one already set
+    is kept, and no other variable of the gateway's is copied."""
+    if all(environ.get(name) for name in CONNECTOR_NAMES):
+        return
+    if uid is None:
+        import pwd
+
+        uid = pwd.getpwnam(GATEWAY_USER).pw_uid
+    gateway = _gateway_environ(proc, uid)
+    for name in CONNECTOR_NAMES:
+        if name in gateway and not environ.get(name):
+            environ[name] = gateway[name]
+
+
 def matter_sha() -> ShaOf:
     """The seat's own read-back of a file by id (``proof.readback.remote_sha_settled``), as every filing's is."""
     import tempfile
@@ -75,6 +117,7 @@ def matter_sha() -> ShaOf:
     from .proof.readback import remote_sha_settled
     from .seat import ClientSeat
 
+    connector_env()
     seat = ClientSeat()
     scratch = Path(tempfile.mkdtemp(prefix="handover-readback-"))
     return lambda matter_id, file_id: remote_sha_settled(seat, matter_id, file_id, scratch)
@@ -116,6 +159,7 @@ def matter_lookup() -> MatterOf:
 
     from .seat import ClientSeat
 
+    connector_env()
     client = ClientSeat().client
 
     def find(number: str) -> str | None:
