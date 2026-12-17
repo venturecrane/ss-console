@@ -56,6 +56,9 @@ JOB_TIMES = ("created_at", "submitted_at", "updated_at")
 #: tests/ops-requests.test.ts fails when the Operator code creates one this
 #: map lacks.
 JOB_QUERIES = {
+    # casefile_jobs: a lane since removed from the code whose table stays on the A&P seat (its last job
+    # is from 2026-10-28). Read, so every digest stops printing it as NOT READ.
+    "casefile_jobs": "select * from casefile_jobs",
     "demand_jobs": "select * from demand_jobs",
     "drafting_jobs": "select * from drafting_jobs",
     "library_setup_jobs": "select * from library_setup_jobs",
@@ -146,7 +149,23 @@ def replies_for(con, row, cols):
     return sorted(found.values(), key=lambda s: s["sent_at"])
 
 
-def print_requests(con, start, end):
+def notes_for(audit, row):
+    """The SMD notes that answered this request (note_jobs.request_ref is the request's vendor_message_id).
+    A request answered by hand goes out as an SMD note, which the replies table never records, so without
+    this the digest printed NONE YET for requests that had been answered (2026-12-16: all 13 that day)."""
+    if audit is None or not row["vendor_message_id"]:
+        return []
+    try:
+        if "note_jobs" not in [r[0] for r in audit.execute("select name from sqlite_master where type='table'")]:
+            return []
+        return audit.execute(
+            "select * from note_jobs where request_ref=? order by created_at", (row["vendor_message_id"],)
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+
+
+def print_requests(con, start, end, audit=None):
     cols = columns(con, "requests")
     rows = con.execute(
         "select * from requests where received_at>=? and received_at<? order by received_at",
@@ -163,6 +182,13 @@ def print_requests(con, start, end):
         print("   Asked:   %s" % (clip(asked) or "(text not kept)"))
         sent = replies_for(con, r, cols)
         first = (r["reply_text"] if "reply_text" in cols else None) or r["reply_opening"]
+        notes = notes_for(audit, r)
+        for n in notes:
+            at = parse_time(n["reply_sent_at"]) if "reply_sent_at" in n.keys() else None
+            when = clock(at) if at else "NOT SENT, state=%s" % n["state"]
+            print("   SMD note %s: %s" % (when, clip(n["text"])))
+        if not sent and not first and notes:
+            continue
         if not sent and not first:
             print("   Reply:   NONE YET")
             continue
@@ -298,8 +324,9 @@ def main(argv):
             % (day.isoformat(), stamp(dt.datetime.now(PHOENIX).timestamp()))
         )
         print()
-        print_requests(con, start, end)
-        print_jobs(open_ro(AUDIT_DB), start, end)
+        audit = open_ro(AUDIT_DB)
+        print_requests(con, start, end, audit)
+        print_jobs(audit, start, end)
         print()
         print(
             "READ CHECK: %d requests in the index in all; newest of any date %s; "
