@@ -104,6 +104,11 @@ def test_any_reply_since_the_request_arrived_refuses_the_workspaces_answer(ledge
     monkeypatch.setattr(
         thread_answered.msgraph_lookup, "sent_in_conversation_since", lambda _ops, _conv, since: since <= REPLIED
     )
+    monkeypatch.setattr(
+        thread_answered.msgraph_lookup,
+        "sent_ids_in_conversation_since",
+        lambda _ops, _conv, since: frozenset({"HAND"} if since <= REPLIED else ()),
+    )
     counted = thread_answered.since_request(no_reply, RECEIVED)
     assert counted is not None and counted["updated_at"] == RECEIVED
     refused = thread_answered.after_finish(None, "Hand-over", "handover_job", no_reply["id"], counted, "conv-1")

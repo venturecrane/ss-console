@@ -75,7 +75,8 @@ CREATE TABLE IF NOT EXISTS requests (
   request_opening     TEXT,
   request_text        TEXT,
   reply_text          TEXT,
-  turn_lost_at        REAL
+  turn_lost_at        REAL,
+  turn_ended_at       REAL
 )
 """
 _CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_requests_received ON requests(received_at)"
@@ -110,6 +111,8 @@ _ADDED_COLUMNS = (
     ("reply_text", "TEXT"),
     # 2026-12-16: when the request's turn was found killed (shared.lost_turns).
     ("turn_lost_at", "REAL"),
+    # ... and when its turn last ended (hermes-smd-reply turn_over).
+    ("turn_ended_at", "REAL"),
 )
 #: The same for the ``replies`` table (2026-10-27: the whole text of each reply).
 _ADDED_REPLY_COLUMNS = (("text", "TEXT"),)
@@ -129,6 +132,7 @@ _READ_COLUMNS = (
     "request_text",
     "reply_text",
     "turn_lost_at",
+    "turn_ended_at",
 )
 #: The text columns custody nulls after TEXT_RETENTION_DAYS.
 _TEXT_COLUMNS = (
@@ -356,22 +360,33 @@ def mark_turns_lost(vendor_message_ids: list[str], *, path: str | None = None) -
     """Record that these requests' turns were killed (``shared.lost_turns``).
     First write wins; an id that is not listed is not one anybody waits on.
     Returns how many were newly marked; never raises."""
+    return _mark(
+        "UPDATE requests SET turn_lost_at=? WHERE vendor_message_id=? AND turn_lost_at IS NULL",
+        vendor_message_ids,
+        path,
+    )
+
+
+def mark_turn_ended(vendor_message_id: str, *, path: str | None = None) -> int:
+    """Record that this request's turn is over (hermes-smd-reply ``turn_over``).
+    The last write wins, so a second turn on the email starts the wait again."""
+    return _mark(
+        "UPDATE requests SET turn_ended_at=? WHERE vendor_message_id=?", [vendor_message_id], path
+    )
+
+
+def _mark(sql: str, vendor_message_ids: list[str], path: str | None) -> int:
     try:
         conn = _connect(path or db_path())
         try:
             with conn:
                 return sum(
-                    conn.execute(
-                        "UPDATE requests SET turn_lost_at=? "
-                        "WHERE vendor_message_id=? AND turn_lost_at IS NULL",
-                        (time.time(), vid),
-                    ).rowcount
-                    for vid in vendor_message_ids
+                    conn.execute(sql, (time.time(), vid)).rowcount for vid in vendor_message_ids
                 )
         finally:
             conn.close()
     except Exception:  # noqa: BLE001 — the half-hour check still finds them
-        logger.error("request_index: mark_turns_lost failed", exc_info=True)
+        logger.error("request_index: a turn's end was not recorded", exc_info=True)
         return 0
 
 
@@ -650,6 +665,7 @@ __all__ = [
     "ROW_RETENTION_DAYS",
     "TEXT_RETENTION_DAYS",
     "db_path",
+    "mark_turn_ended",
     "mark_turns_lost",
     "message_text",
     "read_replies",

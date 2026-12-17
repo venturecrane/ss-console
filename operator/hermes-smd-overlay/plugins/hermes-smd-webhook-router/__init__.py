@@ -469,6 +469,13 @@ def _delivery_id(kwargs: dict[str, Any]) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _delivery_key(kwargs: dict[str, Any]) -> str:
+    """What the delivery's own turn finds this router's mark under
+    (``inbound.delivery_of_turn``): Hermes' chat id for it."""
+    chat_id = getattr(getattr(kwargs.get("event"), "source", None), "chat_id", None)
+    return str(chat_id or kwargs.get("session_id") or "")
+
+
 def _verification_failure(kwargs: dict[str, Any], payload: Any) -> str | None:
     """Return a human-readable reason the inbound webhook is unverified,
     or ``None`` when it verifies. Routing proceeds only on ``None``.
@@ -588,11 +595,8 @@ def _quarantine_unverified(kwargs: dict[str, Any], payload: Any, source: str) ->
             verification=inbound.VERIFICATION_UNVERIFIED,
             trust_class=inbound.TRUST_CLASS_UNKNOWN_EXTERNAL,
         )
-        session_id = kwargs.get("session_id")
-        if not isinstance(session_id, str):
-            session_id = ""
         inbound.PENDING.enqueue(
-            inbound.InboundItem(session_id=session_id, content=content, envelope=envelope)
+            inbound.InboundItem(_delivery_key(kwargs), content=content, envelope=envelope)
         )
     except Exception as exc:  # noqa: BLE001 — provenance must not break dispatch
         logger.warning("hermes-smd-webhook-router: unverified inbound quarantine failed (%s)", exc)
@@ -620,11 +624,8 @@ def _quarantine_inbound_mcp(kwargs: dict[str, Any], payload: Any) -> None:
             verification="verified",
             trust_class=inbound.TRUST_CLASS_UNKNOWN_EXTERNAL,
         )
-        session_id = kwargs.get("session_id")
-        if not isinstance(session_id, str):
-            session_id = ""
         inbound.PENDING.enqueue(
-            inbound.InboundItem(session_id=session_id, content=content, envelope=envelope)
+            inbound.InboundItem(_delivery_key(kwargs), content=content, envelope=envelope)
         )
     except Exception as exc:  # noqa: BLE001 — provenance must not break dispatch
         logger.warning(
@@ -1052,12 +1053,10 @@ def _dispatch(**kwargs: Any) -> dict | None:
         # chokepoint to fence + taint. Internal (rostered-colleague) mail is
         # NOT enqueued: fencing the firm's own requests behind "never act
         # BECAUSE of it" would contradict routing them to a skill to act on.
-        # Keyed by the dispatch session when present; the live email path
-        # carries NONE (observed 2026-07-15), so the chokepoint also drains
-        # the fresh unkeyed bucket and taints the turn the dispatch produced.
+        # Keyed by the delivery, so only its own turn takes the mark.
         if trust_class != inbound.TRUST_CLASS_INTERNAL:
             inbound.PENDING.enqueue(
-                inbound.InboundItem(session_id=session_id, content=content, envelope=envelope)
+                inbound.InboundItem(_delivery_key(kwargs), content=content, envelope=envelope)
             )
             logger.info(
                 "hermes-smd-webhook-router: quarantined inbound for fence+taint "

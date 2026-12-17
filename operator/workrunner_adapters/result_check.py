@@ -221,6 +221,7 @@ class Look(NamedTuple):
     name: str
     data: bytes
     example: bytes | None
+    against: str = ""  # that example's name, by its slot
 
 
 def _folder_module() -> Any:
@@ -398,7 +399,11 @@ def _cited(
 
 
 def _file_checks(
-    files: list[File], row: dict[str, Any], pack: str, home: Path, examples: dict[bytes, bytes] | None = None
+    files: list[File],
+    row: dict[str, Any],
+    pack: str,
+    home: Path,
+    examples: dict[bytes, result_format.Near] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[File]]:
     """The shared check on every file, and the Word checks on its ready bytes, what differs from the firm's example
     named and its tables read off the rendered pages (result_format.py): (findings, notes, the files as held)."""
@@ -450,10 +455,12 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     more, noted = exhibit_check.check(home, files, result, saved, texts)
     findings, notes = findings + more, notes + noted
     findings += found + message_findings(str(result.get(MESSAGE) or ""), [f.name for f in files])
-    examples: dict[bytes, bytes] = {}
+    examples: dict[bytes, result_format.Near] = {}
     more, noted, files = _file_checks(files, row, pack, home, examples)
     if looks is not None:
-        looks += [Look(f.name, f.data, examples.get(f.data)) for f in files]
+        for f in files:
+            near = examples.get(f.data)
+            looks.append(Look(f.name, f.data, near.example, near.name) if near else Look(f.name, f.data, None))
     findings, notes = findings + more, notes + noted
     # A full number in a Word file is refused; in a PDF, sheet or text the lead filed as it is (a record may carry
     # one the firm keeps), it is noted for the lead to judge.

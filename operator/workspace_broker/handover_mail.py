@@ -20,6 +20,8 @@ empty one though it has attachments, says so
 (``attachments_unread``), never an empty list that reads as "no files". The lists come in the thread's own read
 (``$expand``), so a long thread costs no read per message; only the request email's own, when that read gave none,
 is read once more.
+Each message this mailbox sent says which email it answered (``answers``, the broker's own record; "" when
+nothing says), so an answer to one email of the thread is never read as the answer to another.
 A later email after the claim is not part of this row: it goes through the seat's routing, and its own row
 waits behind this one (``candidates.py``). Nothing here writes the text anywhere: no audit row, no log.
 """
@@ -150,6 +152,7 @@ def mail(db_path: str, ops: MsGraphOps, owed_id: str) -> dict[str, Any]:
     """The request email and its thread for an open hand-over row the workspace has claimed."""
     from .firm_answer import own_list
     from .handover_return import Refused, read_open
+    from .thread_answered import say_what_each_answered
 
     row = read_open(db_path, owed_id)
     if not row["conversation_id"]:
@@ -167,6 +170,7 @@ def mail(db_path: str, ops: MsGraphOps, owed_id: str) -> dict[str, Any]:
         request["graph_attachments"] = own_list(ops, own)
     for m in messages:
         _with_files(m)
+    say_what_each_answered(db_path, messages)
     return {"ok": True, "request": request, "thread": messages}
 
 

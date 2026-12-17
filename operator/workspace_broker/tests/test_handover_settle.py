@@ -163,7 +163,14 @@ def test_the_row_read_says_what_this_seat_supports(tmp_path) -> None:
     broker = _broker(tmp_path, FakeMailbox())
     owed = _open(broker.audit_db_path)
     got = broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)
-    assert got["supports"] == ["message", "handover_matter", "already_answered", "sent", "direct_upload"]
+    assert got["supports"] == [
+        "message",
+        "handover_matter",
+        "already_answered",
+        "sent",
+        "direct_upload",
+        "nothing_asked",
+    ]
 
 
 def test_the_seat_says_direct_upload_only_because_its_connector_has_the_halves() -> None:

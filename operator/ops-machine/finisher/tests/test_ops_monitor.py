@@ -411,6 +411,71 @@ def test_an_already_answered_that_names_no_message_is_sent_back_to_name_it(tmp_p
     assert "names no message" in _lines(tmp_path / "agents")[1]
 
 
+def test_an_email_that_asks_nothing_closes_with_no_reply_and_no_page(tmp_path: Path) -> None:
+    """FALSIFIER: drop the ending and a thank-you is answered, or paged, as the lead's only ways out."""
+    env = _env(tmp_path)
+    _request(env, result=False)
+    _say(tmp_path, f"OUTCOME: NOTHING ASKED {ROW}")
+    _tick(env)
+    _tick(env)
+    assert _lines(tmp_path / "py") == [f"workrunner_adapters.lead_seat nothing-asked {ROW} --seat-app"]
+    assert any("closed:nothing_asked" in x for x in _closed(env))
+    assert _lines(tmp_path / "pages") == [] and len(_lines(tmp_path / "agents")) == 1
+
+
+def test_of_two_rows_only_the_one_named_closes_and_a_bare_ending_closes_neither(tmp_path: Path) -> None:
+    """FALSIFIER: take the first row when the ending names none and a real request closes unanswered."""
+    env = _env(tmp_path)
+    _request(env)
+    _request(env, row=ROW2)
+    _say(tmp_path, "OUTCOME: NOTHING ASKED")
+    _tick(env)
+    _tick(env)
+    assert _closed(env) == [] and _closed(env, ROW2) == [] and _lines(tmp_path / "py") == []
+    assert "names no row" in _lines(tmp_path / "agents")[1]
+    _say(tmp_path, f"OUTCOME: NOTHING ASKED {ROW2}")
+    _tick(env)
+    _tick(env)
+    assert any("nothing_asked" in x for x in _closed(env, ROW2)) and _closed(env) == []
+    assert f"Still open in this conversation: {ROW}." in _lines(tmp_path / "agents")[-1]
+
+
+def test_a_nothing_asked_the_seat_refuses_or_does_not_know_goes_back_to_be_answered(tmp_path: Path) -> None:
+    """A refusal on the seat's facts, then a seat on an older release: the lead is told to answer it as a request, and
+    the ending it gives next is acted on. The same ending again pages SMD once, as every other does."""
+    for code in ("asks_a_question", "nothing_asked_not_taken"):
+        t = tmp_path / code
+        t.mkdir()
+        env = _env(t)
+        _request(env)
+        _say(t, f"OUTCOME: NOTHING ASKED {ROW}")
+        _answers(t, "quiet", *[code] * 4)
+        _tick(env)
+        _tick(env)
+        told = _lines(t / "agents")[1]
+        assert code in told and "take the email as a request" in told and _closed(env) == []
+        _tick(env)
+        _tick(env)
+        assert len(_lines(t / "pages")) == 1
+        _say(t, f"OUTCOME: READY TO FILE {ROW}")
+        _tick(env)
+        _tick(env)
+        assert any("filed" in x for x in _closed(env))
+
+
+def test_a_nothing_asked_the_seat_could_not_check_now_waits_and_writes_to_nobody(tmp_path: Path) -> None:
+    """FALSIFIER: hand a busy mailbox back to the lead as a refusal and the thank-you gets a reply after all."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: NOTHING ASKED {ROW}")
+    _answers(tmp_path, "quiet", "mailbox_unread", "seat_unreachable", "ok")
+    for _ in range(3):
+        _tick(env)
+    assert _closed(env) == [] and len(_lines(tmp_path / "agents")) == 1
+    _tick(env)
+    assert any("nothing_asked" in x for x in _closed(env)) and len(_lines(tmp_path / "agents")) == 1
+
+
 def test_a_delivery_closes_only_its_row_and_the_lead_ends_the_other_naming_the_reply(tmp_path: Path) -> None:
     """FALSIFIER: close every claimed row of the conversation on one delivery and a second email's own ask is
     closed unanswered."""

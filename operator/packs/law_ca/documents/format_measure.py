@@ -60,6 +60,7 @@ class Line:
     digits: bool = False
     level: bool = False  # a heading by its style or outline level
     table: bool = False  # stands for a whole table
+    number: int = 0  # its paragraph's, from 1, every one outside tables counted, blank ones too
 
     @property
     def body(self) -> bool:
@@ -393,12 +394,16 @@ def measure(data: bytes) -> Measure | None:
     body = read[1].find(f"{_W}body")
     lines: list[Line] = []
     tables: list[Table] = []
+    number = 0
     for el in blocks(body) if body is not None else ():
         if el.tag == f"{_W}tbl":
             tables.append(file.table(el))
             lines.append(Line(words=1, emphasis=dict.fromkeys(EMPHASIS, NONE), table=True))
         else:
-            lines += file.lines(el)
+            number += 1
+            for line in (made := file.lines(el)):
+                line.number = number
+            lines += made
     page, header = file.page()
     return Measure(page, header, lines, tables)
 
