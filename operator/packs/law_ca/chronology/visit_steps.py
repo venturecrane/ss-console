@@ -258,4 +258,6 @@ def visits_step(ctx: Ctx) -> Outcome:
         [f, p, "partial"] for (f, p), t in got.residual_text.items() if (f, p) not in got.residual and t.strip()
     ]
     done = {"method": common.VISIT_FACTS, "visits": visits, "packets": common.ref(packets, "packets.json")}
-    return Done({**done, "near": near, "residual": residual})
+    # Each residual page set aside as a copy of another, with its cover: coverage reads the copy where its cover is.
+    copies = [[f, p, cf, cp] for (f, p), (cf, cp) in got.copies.items()]
+    return Done({**done, "near": near, "residual": residual, "copies": copies})

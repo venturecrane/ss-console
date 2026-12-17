@@ -93,7 +93,7 @@ def _unshown(said: dict[str, str], f: dict[str, Any]) -> str:
     if not f.get("reason"):
         return said["unshown_line"].format(where=where)
     line = "unshown_text_checked_line" if f.get("text_checked") else "unshown_not_read_line"
-    return said[line].format(where=where, reason=f["reason"])
+    return said[line].format(where=where, reason=said[f"unshown_reason_{f['reason']}"])
 
 
 def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:

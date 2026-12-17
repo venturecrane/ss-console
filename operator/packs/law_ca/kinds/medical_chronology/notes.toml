@@ -64,6 +64,8 @@ heading_unshown = "Pages not checked against their picture"
 unshown_line = "{where} could not be opened as a picture, so its entries were not checked against the page image."
 unshown_text_checked_line = "{where} could not be opened as a picture ({reason}); its text was checked, but its visit date and amounts were not confirmed."
 unshown_not_read_line = "{where} could not be opened as a picture ({reason}); it was not read."
+unshown_reason_unrenderable = "the page could not be rendered"
+unshown_reason_other = "the page could not be made into a picture"
 
 left_out_transcription_failed = "{where} has no text layer and could not be read from its image, so it is in no entry. Read it by hand."
 left_out_nonrecord = "{where} is not a medical record page (one of the firm's non-record pages, such as a cover sheet), so it is in no entry."

@@ -79,7 +79,9 @@ def accounted(results: dict[str, Any], notes_left_out: list[dict[str, Any]]) -> 
     out |= {pages.key(f["file"], p["page"]) for f in planned["files"] if f["file"] in too_large for p in f["pages"]}
     out |= _keys(notes_left_out) | _keys(held.get("left_out") or []) | _keys(held.get("unreported_kept") or [])
     out |= _keys(planned.get("unshown") or []) | _keys(cite.get("unshown") or [])
-    return out | billing_pages(results)
+    out |= billing_pages(results)
+    # A residual page set aside as a copy of another (the cut's window copies) is where its cover is.
+    return out | {pages.key(f, p) for f, p, cf, cp in cut.get("copies") or [] if pages.key(cf, cp) in out}
 
 
 def billing_pages(results: dict[str, Any]) -> set[str]:

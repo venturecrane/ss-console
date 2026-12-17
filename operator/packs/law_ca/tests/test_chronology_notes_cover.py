@@ -215,3 +215,50 @@ def test_a_bill_file_the_cut_never_took_is_billing_and_one_it_took_is_judged_by_
                                       "pages": [["statement.pdf", 1]], "cited": [], "kept_pages": []})  # fmt: skip
     assert coverage.unaccounted(taken, []) == [{"file": "statement.pdf", "page": 1}]
     assert coverage.billing_left_out(taken) == []
+
+
+# -- a residual page set aside as a copy of another is where its cover is (review, 2026-12-16) -----------------
+
+FAX = (
+    "FACSIMILE TRANSMITTAL SHEET\n{banner}\nTo: Records Department at the requesting law office\n"
+    "From: Health Information Management, Mesa Ridge Clinic\nPages including this cover sheet will follow by fax\n"
+    "This message contains confidential health information intended only for the named recipient\n"
+)
+RELEASE = (
+    "AUTHORIZATION FOR RELEASE OF PROTECTED HEALTH INFORMATION\n{banner}\n"
+    "I authorize the release of my complete medical records to the attorney named below for my claim\n"
+    "This authorization expires one year from the date it is signed unless I revoke it in writing\n"
+    "A copy of this authorization is as valid as the original signed form\n"
+)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {("Fax_Covers.pdf", 1): FAX, ("Fax_Covers.pdf", 2): FAX},  # a fax cover printed on two pages of one file
+        {("Release_A.pdf", 1): RELEASE, ("Release_B.pdf", 1): RELEASE},  # the same release alone in two files
+    ],
+    ids=["one_file", "two_files"],
+)
+def test_a_residual_page_copied_in_a_file_no_visit_cites_is_accounted_where_its_cover_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: dict[tuple[str, int], str]
+) -> None:
+    pages = {k: v.format(banner=vs.BANNER) for k, v in extra.items()}
+    monkeypatch.setattr(vs, "TEXTS", {**vs.TEXTS, **pages})
+    ctx = vs.Ctx(tmp_path)
+    vs.measure_passes(ctx)
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    (first, _p1), (second, p2) = sorted(pages)
+    assert [second, p2, first, 1] in ctx.results["visits"]["copies"]
+
+
+def test_a_copy_whose_cover_lands_nowhere_is_unaccounted_with_it() -> None:
+    results = _results(visits={"copies": [["statement.pdf", 1, "clinic.pdf", 2]]})
+    results["exhibits"]["exhibits"] = [{"pages": [["clinic.pdf", 1]]}]
+    assert coverage.unaccounted(results, []) == [
+        {"file": "clinic.pdf", "page": 2},
+        {"file": "statement.pdf", "page": 1},
+    ]
+    noted = [{"file": "clinic.pdf", "page": 2, "code": "nonrecord"}]
+    assert coverage.unaccounted(results, noted) == []

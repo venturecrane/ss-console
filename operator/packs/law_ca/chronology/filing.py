@@ -104,8 +104,17 @@ def _unshown(ctx: Ctx) -> list[dict[str, Any]]:
     for step in ("cite", "check"):
         for u in ctx.result_of(step).get("unshown") or []:
             if all(_where(o) != _where(u) for o in out):
-                out.append({**_where(u), **{k: u[k] for k in ("reason", "text_checked") if k in u}})
+                out.append({**_where(u), **{k: u[k] for k in ("text_checked",) if k in u}} | _why_unshown(u))
     return out
+
+
+def _why_unshown(u: dict[str, Any]) -> dict[str, str]:
+    """The kind of the seat's refusal, for the notes' plain sentence; the seat's own words stay in the step's
+    saved result only, never in what the firm reads (review, 2026-12-16: "pdftoppm exit 1" reached the notes)."""
+    raw = str(u.get("reason") or "")
+    if not raw:
+        return {}
+    return {"reason": "unrenderable" if pages.UNRENDERABLE in raw else "other"}
 
 
 def _visit(m: dict[str, Any], words: dict[str, str]) -> dict[str, str]:
