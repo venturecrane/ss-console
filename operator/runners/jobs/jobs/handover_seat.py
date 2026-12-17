@@ -56,7 +56,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .broker_client import BrokerClient, BrokerError
-from .daemon import SOCKET_ENV
+from .daemon import CHILD_ENV_PASS, SOCKET_ENV
 
 SENTINEL = "@@SEAT@@"
 
@@ -69,17 +69,8 @@ ShaOf = Callable[[str, str], "str | None"]
 
 
 #: The connector's own settings (``smokeball_connector.client.build_client_from_env``): the names a matter read
-#: needs, and nothing else, taken from the gateway when this root command has none (:func:`connector_env`).
-CONNECTOR_NAMES = (
-    "SMOKEBALL_REGION",
-    "SMOKEBALL_ENVIRONMENT",
-    "SMOKEBALL_CLIENT_ID",
-    "SMOKEBALL_CLIENT_SECRET",
-    "SMOKEBALL_API_KEY",
-    "SMOKEBALL_AUTH_MODE",
-    "SMOKEBALL_ACCOUNT_ID",
-    "SMOKEBALL_REFRESH_TOKEN_FILE",
-)
+#: needs (the daemon's own list for its lanes), and nothing else, taken from the gateway when this root command has none (:func:`connector_env`).
+CONNECTOR_NAMES = tuple(n for n in CHILD_ENV_PASS if n.startswith("SMOKEBALL_"))
 #: The agent's user, whose gateway holds the connector's settings (``bin/seat-probe.sh`` reads the same process).
 GATEWAY_USER = "hermes"
 
