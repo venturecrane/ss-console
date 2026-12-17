@@ -40,6 +40,7 @@ inventory and purge.
 from __future__ import annotations
 
 import argparse
+import contextvars
 import hashlib
 import hmac
 import json
@@ -50,6 +51,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import yaml
@@ -300,7 +302,17 @@ class Rehearsal:
             },
         }
 
-    def _deliver(self, payload: dict[str, Any], event_id: str) -> Any:
+    @staticmethod
+    def email_event(delivery_id: str) -> Any:
+        """What the pinned adapter dispatches for one AgentMail delivery: its id, and the
+        chat id it makes from it."""
+        from gateway.platforms.webhook import _WebhookDeliveryIdentity
+
+        identity = _WebhookDeliveryIdentity.from_parts(None, "agentmail", delivery_id)
+        source = SimpleNamespace(chat_id=identity.session_chat_id)
+        return SimpleNamespace(message_id=delivery_id, source=source)
+
+    def _deliver(self, payload: dict[str, Any], event: Any) -> Any:
         """The router's own intake, header-bearing so the signature is checked,
         with the EMPTY dispatch session the live email path carries."""
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -312,11 +324,28 @@ class Rehearsal:
         headers = {
             "X-Webhook-Signature-V2": signature,
             "X-Webhook-Timestamp": timestamp,
-            "X-Webhook-Id": event_id,
+            "X-Webhook-Id": event.message_id,
         }
         return self.router.on_pre_gateway_dispatch(
-            payload=payload, raw_body=raw, headers=headers, session_id=""
+            event=event, payload=payload, raw_body=raw, headers=headers, session_id=""
         )
+
+    def _as_the_gateway_runs_it(self, prompt: str, event: Any) -> Any:
+        """The turn, with the session values the gateway binds around a webhook
+        turn: the delivery's own chat id and the event that began it."""
+        from gateway.session_context import set_session_vars
+
+        def bound() -> Any:
+            set_session_vars(
+                platform="webhook",
+                chat_id=event.source.chat_id,
+                user_id="webhook:agentmail",
+                session_id=self.agent.session_id,
+                turn_event=event,
+            )
+            return self.agent.run_conversation(prompt)
+
+        return contextvars.copy_context().run(bound)
 
     def turn(
         self,
@@ -344,10 +373,12 @@ class Rehearsal:
         hook_mark = self.hooks.mark()
         broker_mark = self.broker.mark()
         verdict: Any = None
+        event: Any = None
         if sender is not None:
             mid = f"<{uuid.uuid4().hex}@mail.example.test>"
             payload = self._payload(sender, mid, f"{body} {marker}", subject=subject, own=own)
-            verdict = self._deliver(payload, event_id=mid)
+            event = self.email_event(mid)
+            verdict = self._deliver(payload, event)
             from bootstrap.translate import _INBOUND_EMAIL_PROMPT
 
             prompt = hermes_render(_INBOUND_EMAIL_PROMPT, payload)
@@ -360,7 +391,10 @@ class Rehearsal:
             record["replies"] = self._replies_since(broker_mark, wait=False)
             self.turns.append(record)
             return record
-        result = self.agent.run_conversation(prompt)
+        if event is None:
+            result = self.agent.run_conversation(prompt)
+        else:
+            result = self._as_the_gateway_runs_it(prompt, event)
         offered = sorted({t for r in self.script.requests for t in r.tools})
         record = {
             "label": label,

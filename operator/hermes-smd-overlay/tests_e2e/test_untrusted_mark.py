@@ -6,14 +6,16 @@ The pinned Hermes gateway and the real poller, on ``test_email_exactly_once.py``
 
 from __future__ import annotations
 
+import http.client
 import json
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
-from shared import msgraph_poller
-from tests_e2e.test_email_exactly_once import ADMIN, STAFF, _Rig
+from shared import forward_signature, msgraph_poller
+from tests_e2e.test_email_exactly_once import ADMIN, SECRET, STAFF, _Rig
+from webhook_gate import _stamp_source
 
 STRANGER = "someone@elsewhere.example"
 
@@ -64,3 +66,44 @@ def test_a_stranger_that_waited_hours_for_its_turn_is_still_marked(rig: Watched)
     assert rig.poller.poll_once() == 2
     rig.settled(2)
     assert _marked(rig) == {"stranger": (True, True), "colleague": (False, False)}
+
+
+def _agentmail(rig: Watched, name: str, sender: str, dmarc: str = "pass") -> None:
+    """The gate's forward of one AgentMail webhook, signed as it signs it."""
+    domain = sender.rpartition("@")[2]
+    message = {
+        "message_id": f"<{name}@mail.example>",
+        "inbox_id": "seat@agentmail.example",
+        "thread_id": f"conv-{name}",
+        "from": sender,
+        "subject": f"Request {name}",
+        "text": f"Please handle {name}.",
+        "authentication_results": {"dmarc": dmarc, "dmarc_domain": domain},
+    }
+    payload = {"event_type": "message.received", "message": message}
+    delivery = f"msg_{name}"
+    body = _stamp_source(json.dumps(payload).encode(), "agentmail", event_id=delivery)
+    conn = http.client.HTTPConnection("127.0.0.1", rig.port, timeout=30)
+    headers = forward_signature.forward_headers(body, SECRET, request_id=delivery)
+    conn.request("POST", "/webhooks/agentmail", body=body, headers=headers)
+    assert conn.getresponse().status == 202
+    conn.close()
+
+
+def test_agentmail_turns_keep_their_own_standing(rig: Watched) -> None:
+    """The other mail route, whose delivery id is the vendor's own: a colleague still
+    has a name to reply to, and one who only claims a colleague's address has none."""
+    rig.start()
+    for name, sender, dmarc in (
+        ("colleague", STAFF, "pass"),
+        ("stranger", STRANGER, "pass"),
+        ("forged", ADMIN, "fail"),
+    ):
+        _agentmail(rig, name, sender, dmarc)
+    rig.settled(3)
+    stands = {n: (t["sender"], t["tainted"], t["fenced"]) for n, t in rig.known().items()}
+    assert stands == {
+        "colleague": (STAFF, False, False),
+        "stranger": (STRANGER, True, True),
+        "forged": (None, True, True),
+    }
