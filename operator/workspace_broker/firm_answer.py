@@ -44,6 +44,7 @@ from typing import Any
 from .broker_context import BrokerContext
 from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps, MsGraphTransportError
+from .thread_answered import say_what_each_answered
 
 SELECT = (
     "id,internetMessageId,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,hasAttachments,"
@@ -419,10 +420,12 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
             if not broker.audit_db_path:
                 return {"ok": False, "error": "no_ledger"}
             queued = queued_refs(str(broker.audit_db_path))
-            return thread_after(
+            got = thread_after(
                 broker.msgraph, str(request.get("request_ref") or ""), str(request.get("since") or ""), queued,
                 with_request=request.get("with_request") is True,
             )  # fmt: skip
+            say_what_each_answered(str(broker.audit_db_path), got.get("sent") or [], ours=True)
+            return got
         if action == "firm_answer_file":
             return file(
                 broker.msgraph,

@@ -434,6 +434,17 @@ def check_reply_watches(d: Any) -> None:
             w.update(done=True, outcome="unlocated")
             d._write_state(job_id, reply_watch=w)
             continue
+        if resp.get("workspace_answered") is True:
+            alert(
+                d,
+                job_id,
+                "reply_unproven",
+                "the workspace had already answered this request, so the job's own reply was refused; what the "
+                "job filed is filed. Check that the workspace's answer covers it",
+            )
+            w.update(done=True, outcome="workspace_answered")
+            d._write_state(job_id, reply_watch=w)
+            continue
         armed = float(w.get("due") or 0) - REPLY_DEADLINE_SECONDS
         if int(resp.get("holds") or 0) > 0 and d.clock() >= armed + HELD_GRACE_SECONDS:
             # The send check held the turn's reply and nothing followed within

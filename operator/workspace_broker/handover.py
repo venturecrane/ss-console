@@ -35,7 +35,7 @@ reply and no job after 30 minutes (``shared/request_cards.py``). With ``no_reply
 asks the broker (verb ``smd_owed_record``, kind ``request_no_reply``) to open a hand-over row for that
 email instead of sending SMD the alarm; only a row opened (or already open) stops the alarm. Its opening
 pages nobody; its could-not and its deadline page, as every row's do. Two answers are refused both ways:
-any reply this mailbox sent in the thread since the request arrived refuses the workspace's at send
+any reply to that email since it arrived, or one nobody can place, refuses the workspace's at send
 (``handover_return.HandoverLedger`` ``since_request``, through ``thread_answered``), and once the
 workspace's bound reply is out, a late plain reply of the seat's to the same email is refused by the
 broker (``transmit_verbs.msgraph`` ``reply_unless_bound``).

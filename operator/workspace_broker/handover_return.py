@@ -547,7 +547,7 @@ class HandoverLedger:
             # (thread_answered.after_finish): a person already answered. A request handed over because
             # nothing answered it counts from the request's own arrival (``since_request``: the binding
             # puts the email's received time here), so any reply to it, the seat's late one or a hand reply,
-            # refuses the workspace's; the row's opening stands in when that time cannot be read.
+            # refuses the workspace's, and a reply to another email of the thread does not; the row's opening stands in when that time cannot be read.
             "updated_at": (row["created_at"] if row["reason"] == handover.NO_REPLY else row["delivered_at"]) or "",
             "since_request": row["reason"] == handover.NO_REPLY,
         }

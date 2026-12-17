@@ -463,6 +463,18 @@ def test_thread_names_every_message_with_its_id_and_whether_we_sent_it(tmp_path:
     ]
 
 
+def test_thread_says_which_email_each_of_ours_answered(tmp_path: Path, capsys) -> None:
+    """ "Any update?" was answered; the email before it was not, and the line says so."""
+    home = _home(tmp_path)
+    sent = [
+        {**_msg("ops@operator-invented.example"), "received_at": "2026-12-15T12:00:00Z", "answers": "g-any-update"},
+        {**_msg("hand@operator-invented.example"), "received_at": "2026-12-15T12:30:00Z", "answers": ""},
+    ]
+    assert row_tools.run("thread", Seat([], sent=sent), home, ROW, []) == "0"
+    ours = [x.split(" ours", 1)[1] for x in capsys.readouterr().out.splitlines() if " ours" in x]
+    assert ours == ["", " answers g-any-update", " answers-which-email-unknown"]  # the first: an older seat
+
+
 def test_a_queued_email_whose_job_came_back_to_this_conversation_is_the_leads_to_answer(tmp_path: Path, capsys) -> None:
     """FALSIFIER: leave every queued email out and a request whose own job came back to the workspace, an open row
     of this same conversation, is never answered by anyone."""
