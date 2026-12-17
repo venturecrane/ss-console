@@ -190,9 +190,9 @@ def test_scans_are_filed_and_a_labelled_text_page_of_another_person_is_refused(h
     assert _refused(_check(home, mixed, "Treatment Summary.pdf")) == [3]
 
 
-def _photo(path: Path) -> Path:
+def _photo(path: Path, gray: int = 90) -> Path:
     pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 60, 40), 0)
-    pix.clear_with(90)
+    pix.clear_with(gray)
     path.parent.mkdir(parents=True, exist_ok=True)
     pix.save(str(path))
     return path
@@ -270,7 +270,7 @@ def test_a_rebuilt_exhibits_pages_are_never_read_by_what_stood_there_before(home
     same letter, and the check passed."""
     files = home / row_tools.CASE_FILES / "files"
     for n in (1, 2):
-        _photo(files / f"f-p{n} Scene Photo {n}.png")
+        _photo(files / f"f-p{n} Scene Photo {n}.png", 60 + n)
     _scan_pdf(files / "f-o1 Scan.pdf", [None, None])  # no one has read it
     assert row_tools.run("exhibit", Seat(), home, ROW, ["other", "D", "f-p1", "f-p2"]) == "3 pages"
     (home / "r.txt").write_text("A photograph of the scene.")

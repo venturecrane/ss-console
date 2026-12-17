@@ -35,4 +35,5 @@ Hand back: the files and where, the example you started from, the starting versi
 fact's source (file and page), what you left out and why, and what only the person who asked can settle.
 
 You file nothing and send nothing. Never work around a refusal: tell the lead. Never print client text in logs
-or outbox files. An exhibit is built with `row_tools exhibit`, never by hand.
+or outbox files. An exhibit is built with `row_tools exhibit`, never by hand. Keep every page it keeps:
+one that seems not to belong is named in your hand-back (file, page, what it is), never left out.
