@@ -12,10 +12,13 @@ Code finds each date on the page's own lines, so the reader quotes none. A date 
 of these hold:
 
 * its role is service, performed or collected (``KEYING_ROLES``);
-* the chronology's date reader finds it on a line of the page after ``signals.clean``;
-* at least one line printing it matches none of ``signals.NEVER``, ``signals.FAX_HEADER`` or
-  ``REFUSED_LINE`` (a date of loss, injury or accident, a print date, a "From:" line, an "Updated by"
-  line);
+* the chronology's date reader finds it on a line of the page after ``signals.unstamped`` (stamps, fax
+  header and print lines out; the patient banner kept, since a banner may print the date of service);
+* at least one line printing it is no signature line (``signals.SIGNED``), fax header or "From:" header
+  line (``HEADER_LINE``), and the words labelling it there (``signals.own_words``) name it as no other
+  visit's or the birth date (``signals.OTHER_DATE``) and as no date of loss, injury or accident, print or
+  update (``REFUSED_WORDS``). A word labelling another date on the same line refuses only that date:
+  "Visit Date: 05/06/2024  DOB: 02/03/1975" keys to the visit date;
 * it is not the client's date of birth (read in either century);
 * inside a stay (the page states an admit date), it falls within admit through discharge.
 
@@ -39,9 +42,12 @@ from typing import Any
 from packs.law_ca.chronology.cut import sessions as SN, signals as S, stay as ST
 
 KEYING_ROLES = frozenset({"service", "performed", "collected"})
-#: A line naming one of these dates never keys a page by any date it prints.
+#: Words naming a date as a date of loss, injury or accident, a print date or an update: they refuse the
+#: date they label (``signals.own_words``).
 _LOSS = r"date\s+of\s+(?:loss|injury|accident|incident|bite)|(?:loss|injury|accident|incident)\s+date|d\.?o\.?[il]\b"
-REFUSED_LINE = re.compile(rf"(?i)\b(?:{_LOSS}|printed|from\s*:|updated\s+by)")
+REFUSED_WORDS = re.compile(rf"(?i)\b(?:{_LOSS}|printed|updated\s+by)")
+#: A message header line ("From: ..."): none of its dates keys a page.
+HEADER_LINE = re.compile(r"(?i)\bfrom\s*:")
 
 
 @dataclass(frozen=True)
@@ -83,16 +89,23 @@ def is_birth(date: str, dob: str) -> bool:
     return date[4:] == dob[4:] and date[2:4] == dob[2:4]
 
 
-def refused(line: str) -> bool:
-    return bool(S.NEVER.search(line) or S.FAX_HEADER.search(line) or REFUSED_LINE.search(line))
+def keys(line: str, date: str) -> bool:
+    """`line` prints `date` and may key a page by it: not a signature, fax header or "From:" line, and the
+    words labelling the date there name it as no other date (the module's rules)."""
+    if S.SIGNED.search(line) or S.FAX_HEADER.search(line) or HEADER_LINE.search(line):
+        return False
+    return any(
+        iso == date and not (S.OTHER_DATE.search(own) or REFUSED_WORDS.search(own))
+        for start, end, iso in S.date_spans(line)
+        for own in (S.own_words(line, start, end),)
+    )
 
 
 def acceptable(date: str, text: str, dob: str | None, stay: tuple[str | None, str | None] | None) -> bool:
     """`date` may key the page whose text is `text` (the module's rules, role aside)."""
     if dob and is_birth(date, dob):
         return False
-    lines = [ln for ln in S.clean(text).splitlines() if date in S.dates_in(ln)]
-    if not any(not refused(ln) for ln in lines):
+    if not any(keys(ln, date) for ln in S.unstamped(text).splitlines()):
         return False
     if stay is not None:
         admit, discharge = stay
@@ -103,11 +116,11 @@ def acceptable(date: str, text: str, dob: str | None, stay: tuple[str | None, st
 
 def session_dates(text: str, dob: str | None, stay: ST.Stay | None) -> tuple[str, ...]:
     """The dates of the page's session headings (``sessions.heading``) that pass the checks a reader's
-    date passes, on the heading itself: not a refused line, not the date of birth, inside the stay."""
+    date passes, on the heading itself (``keys``): not the date of birth, inside the stay."""
     out: set[str] = set()
     for ln in S.clean(text).splitlines():
         got = SN.heading(ln)
-        if got is None or refused(got[1]) or (dob and is_birth(got[0], dob)):
+        if got is None or not keys(got[1], got[0]) or (dob and is_birth(got[0], dob)):
             continue
         if stay is not None and ((stay[0] and got[0] < stay[0]) or (stay[1] and got[0] > stay[1])):
             continue

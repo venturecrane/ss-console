@@ -59,9 +59,9 @@ def test_a_picture_page_the_seat_cannot_render_is_never_sent_to_transcribe_and_i
 class _Held:
     """The results ``left_out`` reads, as a job of the method holds them."""
 
-    def __init__(self, method: str, failed: list[str], residual: list[list[Any]]) -> None:
+    def __init__(self, method: str, failed: list[str], residual: list[list[Any]], bills: list[str]) -> None:
         self.results = {
-            "pages": {"method": method},
+            "pages": {"method": method, "bills": bills},
             "labels": {"failed_pages": failed},
             "visits": {"residual": residual, "visits": []},
         }
@@ -71,16 +71,17 @@ class _Held:
 
 
 RESIDUAL = [["a.pdf", 1, "billing"], ["a.pdf", 2, "nonrecord"], ["a.pdf", 3, "undated"], ["a.pdf", 4, "partial"],
-            ["b.pdf", 1, "undated"]]  # fmt: skip
+            ["b.pdf", 1, "undated"], ["b.pdf", 2, "billing"]]  # fmt: skip
 
 
-def test_the_cuts_residual_pages_but_bills_and_failed_transcriptions_are_the_methods_left_out_pages() -> None:
-    held = _Held(common.VISIT_FACTS, ["b.pdf#1"], RESIDUAL)
+def test_the_cuts_residual_pages_but_a_bills_bill_pages_and_failed_transcriptions_are_the_left_out_pages() -> None:
+    held = _Held(common.VISIT_FACTS, ["b.pdf#1"], RESIDUAL, bills=["a.pdf"])  # a.pdf was sorted as a bill
     assert visit_steps.left_out(held) == [
         {"file": "b.pdf", "page": 1, "code": "transcription_failed"},
         {"file": "a.pdf", "page": 2, "code": "nonrecord"},
         {"file": "a.pdf", "page": 3, "code": "undated"},
         {"file": "a.pdf", "page": 4, "code": "partial"},
+        {"file": "b.pdf", "page": 2, "code": "billing"},  # a record's page read as a bill is named
     ]
 
 
@@ -88,12 +89,13 @@ def test_each_left_out_reason_has_its_line_and_an_undated_visit_reads_as_one() -
     said = common.words(cs.KIND)
     found = {
         "left_out": [{"file": "a.pdf", "page": n, "code": c} for n, c in
-                     enumerate(("transcription_failed", "nonrecord", "undated", "partial"), 1)],
+                     enumerate(("transcription_failed", "nonrecord", "undated", "partial", "billing"), 1)],
         "not_written": [{"date": "", "provider": said["no_facility"]}, {"date": "03/04/2025", "provider": "Clinic"}],
     }  # fmt: skip
     notes = cs.text_of(paper.review_notes(said, found))
     assert "a.pdf p. 1 has no text layer" in notes and "a.pdf p. 2 is not a medical record page" in notes
     assert "a.pdf p. 3 names no date of service" in notes and "a.pdf p. 4: some of its lines" in notes
+    assert "a.pdf p. 5 reads as a bill" in notes
     assert "A visit with no date of service (no facility named) was read" in notes
     assert "A visit of 03/04/2025 (Clinic) was read" in notes and "A visit of  (" not in notes
 

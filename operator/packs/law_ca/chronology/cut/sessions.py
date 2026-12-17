@@ -6,7 +6,9 @@ A cumulative therapy note reprints its earlier sessions on one page; the reader 
 dates and the page keys to no one date. When code finds two or more of those dates on heading-shaped
 session lines ("Therapy session 07/01/2024", "Visit 5, 04/02/2025", "Treatment 3 - 07/08/2024"): a
 session, visit, treatment or encounter word at the line's start (up to three words before it) with the
-date right after it, never a line naming another visit or a signature (``signals.NEVER``), the page is
+date right after it, never a signature line (``signals.SIGNED``) and never a date its own words name as
+another visit's or the birth date (``signals.own_words``, ``signals.OTHER_DATE``: a DOB printed on the
+same heading line refuses only the birth date), the page is
 cut by line at those headings, each line range keyed to its own date and cited to the same page. Every
 heading date code accepts counts (``labels.session_dates``), whether or not the reader listed it. The
 lines above the first heading continue the running section, else go with the first heading.
@@ -43,7 +45,9 @@ def heading(line: str) -> tuple[str, str] | None:
     head = t[: colon.end()] if colon else t
     if not colon and (len(t) > HEAD_MAX or t.endswith((".", ",", ";"))):
         return None
-    return (iso, head) if HEAD.fullmatch(t[:start]) and not S.NEVER.search(head) else None
+    if S.SIGNED.search(head) or S.OTHER_DATE.search(S.own_words(t, start, end)):
+        return None  # a signature line, or a date its own words name as another visit's or the birth date
+    return (iso, head) if HEAD.fullmatch(t[:start]) else None
 
 
 def heading_date(line: str) -> str | None:

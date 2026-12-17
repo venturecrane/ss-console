@@ -3,7 +3,9 @@
 ``visits(pages, labels, born)`` takes:
 
 * ``pages``: every page of the client's records to cut, as ``{"file": str, "page": int, "text": str}``
-  (``text`` the page's text layer; a page without one is given its image read's text, or "").
+  (``text`` the page's text layer; a page without one is given its image read's text, or ""), and
+  ``"bill": true`` on the pages of a file the sorter called a bill (each of its pages is billing unless it
+  holds care, ``signals.residual_page``).
   Grouped by file in the order first seen, each file's pages in page order. Pages left out (a
   co-client's, by ``whose``) are simply not given.
 * ``labels``: the reader's answer per page, ``{"file#page": row}`` (``pages.key``), each row as
@@ -153,10 +155,14 @@ def _undated(sec: Section, n: int, order: dict[str, int]) -> Visit:
 
 
 def _files(pages: Iterable[Mapping[str, Any]]) -> list[tuple[dict[str, Any], list[Page]]]:
+    """Each file's pages in order; a file is a bill (``bill``) when its pages say so."""
     by: dict[str, list[Page]] = {}
+    bills: set[str] = set()
     for pg in pages:
         by.setdefault(str(pg["file"]), []).append(Page(int(pg["page"]), str(pg.get("text") or "")))
-    return [({"id": f, "name": f}, sorted(ps, key=lambda p: p.number)) for f, ps in by.items()]
+        if pg.get("bill"):
+            bills.add(str(pg["file"]))
+    return [({"id": f, "name": f, "bill": f in bills}, sorted(ps, key=lambda p: p.number)) for f, ps in by.items()]
 
 
 def _labeller(rows: Mapping[str, Mapping[str, Any]], born: str | None) -> Any:

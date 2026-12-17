@@ -21,8 +21,9 @@ what ``cut.visits`` takes. The pages whose transcription failed are listed (``fa
 ``visits`` (code) is the cut (``cut.cut_records``): the client's visits, each with its pages and its packet,
 then the runs of undated care pages no visit took, each a visit with no date; and the residual pages: each
 page no visit holds whole, with why ("billing", "nonrecord", "undated"), and each page some of whose lines no
-visit holds ("partial"). ``left_out`` gives the review notes every one but a billing page (the bills are read
-for the worksheet), and every page whose transcription failed.
+visit holds ("partial"). ``left_out`` gives the review notes every one but a billing page of a file sorted as
+a bill (the bills are read for the worksheet), and every page whose transcription failed. A file sorted as a
+bill is cut page by page like a record: a page of it holding care is a visit, every other page billing.
 """
 
 from __future__ import annotations
@@ -49,13 +50,17 @@ def _matter(ctx: Ctx) -> dict[str, Any]:
 
 
 def client_pages(planned: dict[str, Any], held: dict[str, Any]) -> list[pages.Page]:
-    """The pages ``whose`` gave the client, in file and page order, but a bill's (``pages``' ``bills``: a file
-    the sorter called a medical bill is read for its billed lines only, never cut into visits)."""
+    """The pages ``whose`` gave the client, in file and page order, a bill's included: the sorter judges a file
+    by its first pages, and a file it called a bill may hold care. A bill's page that holds no care is a
+    billing page, never labelled or cut into a visit (``bills``, ``cut.signals.residual_page``)."""
     mine = {k for k, v in held["verdicts"].items() if v["verdict"] == "client"}
-    bills = set(planned.get("bills") or [])
-    return [
-        p for f in planned["files"] if f["file"] not in bills for p in map(pages.from_json, f["pages"]) if p.key in mine
-    ]
+    return [p for f in planned["files"] for p in map(pages.from_json, f["pages"]) if p.key in mine]
+
+
+def bills(planned: dict[str, Any]) -> set[str]:
+    """The files the sorter called a bill (``pages``' ``bills``): each of their pages is billing unless it holds
+    care, so no account or insurance line of a bill reaches a visit."""
+    return set(planned.get("bills") or [])
 
 
 def _transcribed(raw: dict[str, Any]) -> str:
@@ -139,8 +144,10 @@ def _valid_labels(data: Any, _attempt: int) -> dict[int, dict[str, Any]] | None:
     return out
 
 
-def _label(ctx: Ctx, runs: Runs, mine: list[pages.Page], texts: dict[str, str]) -> dict[str, dict[str, Any]]:
-    record = [p for p in mine if not CS.residual_page(texts[p.key], ())]
+def _label(
+    ctx: Ctx, runs: Runs, mine: list[pages.Page], texts: dict[str, str], bill: set[str]
+) -> dict[str, dict[str, Any]]:
+    record = [p for p in mine if not CS.residual_page(texts[p.key], (), p.file in bill)]
     brief = common.brief("labels", runs.version)
     out: dict[str, dict[str, Any]] = {}
     batches = _batches(record)
@@ -178,7 +185,7 @@ def labels_step(ctx: Ctx) -> Outcome:
     texts |= stored
     try:
         texts |= _transcribe(ctx, runs, folder, [p for p in mine if not p.has_text and p.key not in stored])
-        labels = _label(ctx, runs, mine, texts)
+        labels = _label(ctx, runs, mine, texts, bills(planned))
     except _Pause:
         return Retry()
     except Failed as exc:
@@ -209,12 +216,14 @@ def _stored(ctx: Ctx, images: list[pages.Page]) -> dict[str, str]:
 def left_out(ctx: Ctx) -> list[dict[str, Any]]:
     """The client's pages the method's chronology does not hold, for the review notes' "Pages left out", each
     {"file", "page", "code"}: a page whose transcription failed, then the cut's residual pages (a non-record or
-    undated page no visit holds, a page with lines no visit holds), never a billing page."""
+    undated page no visit holds, a page with lines no visit holds, a billing page of a file sorted as a
+    record), never a billing page of a file sorted as a bill (the bills are read for the worksheet)."""
     failed = list(ctx.result_of("labels").get("failed_pages") or [])
+    bill = bills(ctx.result_of("pages"))
     out = [{"file": k.rpartition("#")[0], "page": int(k.rpartition("#")[2]), "code": "transcription_failed"}
            for k in failed]  # fmt: skip
     out += [{"file": f, "page": p, "code": why} for f, p, why in ctx.result_of("visits")["residual"]
-            if why != "billing" and f"{f}#{p}" not in failed]  # fmt: skip
+            if not (why == "billing" and f in bill) and f"{f}#{p}" not in failed]  # fmt: skip
     return out
 
 
@@ -245,7 +254,8 @@ def visits_step(ctx: Ctx) -> Outcome:
     planned, labelled = ctx.result_of("pages"), ctx.result_of("labels")
     texts = texts_of(ctx, labelled)
     mine = client_pages(planned, ctx.result_of("whose"))
-    given = [{"file": p.file, "page": p.page, "text": texts[p.key]} for p in mine]
+    bill = bills(planned)
+    given = [{"file": p.file, "page": p.page, "text": texts[p.key], "bill": p.file in bill} for p in mine]
     try:
         got = CUT.cut_records(given, labelled["labels"], ctx.inputs().get("client_birth_date"))
     except CUT.PartitionError as exc:

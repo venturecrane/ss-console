@@ -11,7 +11,9 @@ running section's (an EMR prints its note header, date and all, on every page) o
 letterhead names another facility.
 
 Every line of the file lands in exactly one place: a section, or a residual page (a billing page, a
-non-record page such as a fax cover, or a page no date keys). The lines above a page's first heading ride
+non-record page such as a fax cover, or a page no date keys). A file the sorter called a bill (its
+``bill`` key) is cut page by page like any other: a page of it is billing unless it holds care
+(``signals.residual_page``). The lines above a page's first heading ride
 with that heading's section when no section is running; a later heading takes the heading lines above it
 at the top of its page (a letterhead, a stay banner, "Progress Note").
 """
@@ -142,7 +144,8 @@ def cut_file(
     """The file's pages cut into sections and residual pages: a page with an opening line
     (``signals.opening``) by its lines, else by its label (``_by_label``), else by its page title
     (``heads.new_document``)."""
-    record = [pg for pg in pages if not S.residual_page(pg.text, classes)]
+    bill = bool(f.get("bill"))  # the file was sorted as a bill: a page of it is billing unless it holds care
+    record = [pg for pg in pages if not S.residual_page(pg.text, classes, bill)]
     page_labels = labels(f, record, canon) if labels is not None and record else {}
     run = _Run(file_index, f, canon)
     every: list[Addr] = []
@@ -150,7 +153,7 @@ def cut_file(
     for pg in pages:
         numbered = list(enumerate(pg.text.splitlines()))
         every.extend((pg.number, n) for n, _ in numbered)
-        if why := S.residual_page(pg.text, classes):
+        if why := S.residual_page(pg.text, classes, bill):
             run.whole[pg.number] = why
             run.held[pg.number] = [(pg.number, n, ln) for n, ln in numbered]
             continue

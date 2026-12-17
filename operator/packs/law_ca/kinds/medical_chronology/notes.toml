@@ -62,6 +62,7 @@ left_out_transcription_failed = "{where} has no text layer and could not be read
 left_out_nonrecord = "{where} is not a medical record page (one of the firm's non-record pages, such as a cover sheet), so it is in no entry."
 left_out_undated = "{where} names no date of service and no visit took it, so it is in no entry. Check whether it belongs."
 left_out_partial = "{where}: some of its lines belong to no visit, so they are in no entry. Check whether they belong."
+left_out_billing = "{where} reads as a bill (charges with no care written on it), so it is in no entry. Check whether it holds care."
 
 heading_unnamed_files = "No patient name printed"
 unnamed_file_line = "{file} prints no patient name on any page; it was read as the client's records. Confirm it is hers."

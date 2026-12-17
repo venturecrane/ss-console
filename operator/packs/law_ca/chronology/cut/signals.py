@@ -6,8 +6,8 @@ dates are read by the chronology's one date reader (``chronology.values``: ``dat
 * dates in every spelling a record prints them, each as ISO ``YYYY-MM-DD``;
 * the line that opens a section (``opening``): a date-of-service or author heading, an exam, study,
   collected, procedure or report date line, or an enumerated session line ("Visit 5, 04/02/2025",
-  "Session 3"), never a signature, a next, last, return, follow-up, prior, previous or scheduled line,
-  never "(continued)", never a stay banner ("Admission Date", "Admit", "Discharge Date": it names the
+  "Session 3"), never a signature line or "(continued)", never a date its own words name as another
+  (``own_words``: next, last, return, follow-up, prior, previous, scheduled, due, birth), never a stay banner ("Admission Date", "Admit", "Discharge Date": it names the
   stay), never mid-sentence;
 * the facility a page is from, read off its letterhead: the firm's facility names (``canon``) first,
   else the first letterhead line carrying a facility word;
@@ -51,12 +51,18 @@ BANNER = re.compile(
 )
 DISCHARGE = re.compile(r"(?i)^\s*(?:discharge\s+date|date\s+of\s+discharge)\s*[:#-]")
 DISCHARGE_SUMMARY = re.compile(r"(?i)\bdischarge\s+summary\b")
-#: A line carrying any of these never opens a section: it names another visit (next, last, prior,
-#: follow-up), a signature, or a continued note.
-NEVER = re.compile(
-    r"(?i)\b(?:signed\s+by|dictated\s+by|electronically\s+signed|signed\s+on|next|last|return(?:ing|s)?|"
-    r"follow[\s-]?up|prior|previous|scheduled|continued|due|birth|dob)\b"
-)
+#: A line carrying any of these is a signature line or a continued note's header: it never opens a section,
+#: and none of its dates keys a page.
+_SIGNED = r"signed\s+by|dictated\s+by|electronically\s+signed|signed\s+on|continued"
+SIGNED = re.compile(rf"(?i)\b(?:{_SIGNED})\b")
+#: Words naming a date as another visit's or the patient's (next, last, prior, follow-up, a birth date):
+#: they refuse only the date they label (``own_words``), never another date on their line.
+_OTHER_DATE = r"next|last|return(?:ing|s)?|follow[\s-]?up|prior|previous|scheduled|due|birth|dob"
+OTHER_DATE = re.compile(rf"(?i)\b(?:{_OTHER_DATE})\b")
+#: Either: a heading carrying one of these anywhere names no note of its own (``sessions.heading``).
+NEVER = re.compile(rf"(?i)\b(?:{_SIGNED}|{_OTHER_DATE})\b")
+#: Where one field of a printed line ends and the next begins: two or more spaces, a tab, a bar, a semicolon.
+FIELD_BREAK = re.compile(r" {2,}|\t|\||;")
 PRIMARY_KIND, SECONDARY_KIND, SESSION_KIND, DISCHARGE_KIND = "own", "study", "session", "discharge"
 
 
@@ -77,12 +83,14 @@ def _mid_sentence(line: str, before: str) -> bool:
 def opening(line: str, before: str = "", *, top: bool = False, summary: bool = False) -> Opening | None:
     """The opening `line` states, or None. `before` is the inked line above it on the page; `top` is
     whether it sits in the page's top share (a study date opens only there); `summary` is whether the page
-    is a discharge summary."""
-    if NEVER.search(line) or _mid_sentence(line, before):
+    is a discharge summary. The heading's date is the line's first, and its own words (``own_words``) must
+    not name it as another visit's or the birth date; another date on the line does not matter."""
+    if SIGNED.search(line) or _mid_sentence(line, before):
         return None
-    dates = dates_in(line)
-    if not dates:
+    spans = date_spans(line)
+    if not spans or OTHER_DATE.search(own_words(line, spans[0][0], spans[0][1])):
         return None
+    dates = [spans[0][2]]
     if summary and DISCHARGE.match(line):
         return Opening(dates[0], DISCHARGE_KIND)
     if BANNER.search(line):
@@ -94,6 +102,23 @@ def opening(line: str, before: str = "", *, top: bool = False, summary: bool = F
     if top and SECONDARY.match(line):
         return Opening(dates[0], SECONDARY_KIND)
     return None
+
+
+def own_words(line: str, start: int, end: int) -> str:
+    """The words that label the date printed at ``line[start:end]``: its field's words before it (back to the
+    date before it or a field break, ``FIELD_BREAK``) and its field's words after it, unless they run on
+    into a later date's (then they label that date). "Visit Date: 05/06/2024 DOB 02/03/1975" labels the
+    first date "Visit Date:" and the second "DOB"."""
+    others = [(s, e) for s, e, _ in date_spans(line) if e <= start or s >= end]
+    left = max((e for _, e in others if e <= start), default=0)
+    before = FIELD_BREAK.split(line[left:start])[-1]
+    nxt = min((s for s, _ in others if s >= end), default=len(line))
+    after, brk = line[end:nxt], FIELD_BREAK.search(line, end, nxt)
+    if brk is not None:
+        after = line[end : brk.start()]
+    elif nxt < len(line):
+        after = ""
+    return f"{before} {after}"
 
 
 #: An encounter number a record prints (CSN, FIN, encounter, visit or accession number). It always holds
@@ -126,9 +151,15 @@ def shingles(text: str | None) -> set[str]:
     return {" ".join(toks[i : i + SHINGLE]) for i in range(max(0, len(toks) - SHINGLE + 1))}
 
 
+def unstamped(text: str) -> str:
+    """A page's words without its stamps, fax header and print lines; its patient banner kept (a banner may
+    print the date of service beside the name and birth date)."""
+    return FAX_HEADER.sub("", without_furniture(strip_stamps(text or "")))
+
+
 def clean(text: str) -> str:
     """A section's words without the furniture two prints differ in."""
-    return PATIENT_BANNER.sub("", FAX_HEADER.sub("", without_furniture(strip_stamps(text or ""))))
+    return PATIENT_BANNER.sub("", unstamped(text))
 
 
 LETTERHEAD_LINES = 4
@@ -208,9 +239,10 @@ def nonrecord(text: str, classes: Any) -> bool:
     return False
 
 
-def residual_page(text: str, classes: Any) -> str | None:
-    """Why a page stays residual whole ("billing", "nonrecord"), or None."""
-    if billing.is_billing(text):
+def residual_page(text: str, classes: Any, bill: bool = False) -> str | None:
+    """Why a page stays residual whole ("billing", "nonrecord"), or None. `bill` is whether the page's file
+    was sorted as a bill: there a page is billing unless it holds care (``billing.clinical``)."""
+    if billing.is_billing(text) or (bill and not billing.clinical(text)):
         return "billing"
     if nonrecord(text, classes):
         return "nonrecord"
