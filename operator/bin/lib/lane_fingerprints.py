@@ -75,7 +75,7 @@ SHARED_TREES = (
 #: Modules that load a file by path from outside the runner package, from the IMAGE
 #: (e.g. /opt/smd/operator/templates/drafting/), which no fingerprint covers; so only a
 #: bundle-only release may pause a job (fleet ImageRollout._set_target).
-FILE_LOADERS = frozenset({"jobs.drafting.evidence.verify", "jobs.demand.quotefix"})
+FILE_LOADERS = frozenset({"jobs.drafting.evidence.verify"})
 _SKIP_DIRS = frozenset({"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".venv", "build", "dist"})
 _MODNAME = re.compile(r"^jobs(\.[A-Za-z_][A-Za-z0-9_]*)+$")
 _DYNAMIC = frozenset({"import_module", "__import__"})

@@ -4,8 +4,7 @@ Measured before this change: $126 for one status-list run, $417 for five, single
 runs $42 to $191. Three causes: the three passes over a matter shared no cached
 prefix (each began with its own instructions and today's date), the breakdown's
 verify and audit re-sent every chunk in full and one new paper re-read every
-chunk of its case, and the audit ran with no limits of its own. A held
-negotiation document was also read again on each of its three retries.
+chunk of its case, and the audit ran with no limits of its own.
 
 Every name, number and date here is invented. No model is called: the clients
 are scripted fakes.
@@ -315,49 +314,3 @@ def test_a_sample_case_sends_fewer_calls_and_characters_than_before(tmp_path, mo
     print(f"sample case, one new paper: calls {before[2]} -> {after[2]}, characters {before[3]} -> {after[3]}")
     assert after[:2] == before[:2]  # a first list reads every part either way
     assert after[2] <= before[2] // 3 and after[3] <= before[3] // 2  # one part of three is read again
-
-
-# ---- f: a held negotiation document --------------------------------------------------------------
-def test_an_unchanged_held_negotiation_document_is_read_once(tmp_path, monkeypatch):
-    """A row held by the pre-write review keeps its letter new for two more
-    tries. The letter is read on the first try only; the retries plan from that
-    read (and the review still checks every row). Its kept read goes when the
-    last try ends."""
-    from jobs.negotiation import state as state_mod
-
-    calls: list[str] = []
-    got = _held_runs(tmp_path, monkeypatch, calls, text_changes=False)
-    assert calls == ["read"], "read on the first try only; the two retries reuse it"
-    assert [len(v["notices"]) for v in got] == [1, 0, 0]
-    assert json.loads((tmp_path / "state" / state_mod.READ_KEPT).read_text()) == {}
-
-
-def test_a_held_negotiation_document_whose_text_changed_is_read_again(tmp_path, monkeypatch):
-    calls: list[str] = []
-    _held_runs(tmp_path, monkeypatch, calls, text_changes=True)
-    assert calls == ["read", "read", "read"]
-
-
-def _held_runs(root: Path, monkeypatch: Any, calls: list[str], text_changes: bool) -> list[dict[str, Any]]:
-    from test_negotiation import FILES, M1 as NM1, _offer
-    from test_negotiation_proof import _run
-    from test_negotiation_retry import RETRY_DEMAND, RETRY_HOLD, RETRY_TEXT, Tab
-
-    from jobs import arrivals
-    from jobs.negotiation import run as run_mod
-
-    layout = Tab()
-    out = []
-    for attempt in (1, 2, 3):
-        d = root / f"r{attempt}"
-        d.mkdir()
-        text = RETRY_TEXT + (f" Copy {attempt}." if text_changes else "")
-        r, _, _ = _run(d, monkeypatch, [], text=text, answer=RETRY_HOLD, layout=layout)
-        monkeypatch.setattr(
-            run_mod.read_mod, "read_document", lambda *a, **k: calls.append("read") or [RETRY_DEMAND, _offer()]
-        )
-        r.state = root / "state"
-        if attempt == 1:
-            arrivals.commit("negotiation", NM1, FILES, data=r.state)
-        out.append(r.run())
-    return out

@@ -15,19 +15,11 @@ from __future__ import annotations
 import ast
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
-import pytest
-
 from jobs import firm_wording, wording_rules_store
-from jobs.drafting import finish, outcome, rules_uncoded, served
-from jobs.drafting.forms import lane_hook
-from jobs.drafting.rulebook import reading, stage
-from jobs.drafting.rulebook.types import Clause
-from test_drafting_rulebook_stage import MD, Model, _doc, _job
-from test_drafting_served import _set
-from test_drafting_uncoded_rule_stop import REASON, _checker, _run, _stopped, pricing
+from jobs.drafting import rules_uncoded
+from test_drafting_uncoded_rule_stop import _checker, pricing
 
 __all__ = ["_checker", "pricing"]  # the fixtures, used by name
 
@@ -59,53 +51,6 @@ def _freeze(data: Path, rules: list[dict[str, Any]], kind: str = RESPONSE) -> Pa
     return data
 
 
-# ---- Example 1: the narrower restatement reaches only the sets it names ----------------------------
-
-
-def test_example_1_a_form_only_rule_reaches_a_form_set_and_not_a_production_set(tmp_path):
-    """The re-recorded rule names form interrogatories and carries the wider
-    rule's id as an alias. FALSIFIER: ``block_for`` ignoring ``set_types``
-    hands the production response the rule too."""
-    narrow = _rule(NARROW, "Never restate the request.", set_types=[FORM], aliases=[WIDE])
-    data = _freeze(tmp_path, [narrow])
-    assert firm_wording.block_for(data, PROD) == ""
-    assert f"[rule {NARROW}] Never restate the request." in firm_wording.block_for(data, FORM)
-    assert [r["rule_id"] for r in lane_hook._frozen_rules(data)] == [NARROW]  # the form lane reads the same filter
-    assert firm_wording.block_for(data, None) == ""  # a set that cannot say its type: never a scoped rule
-
-
-def test_example_1_end_to_end_each_set_is_composed_with_only_its_own_rules(tmp_path, pricing):
-    """Through the real response lane: a special interrogatory set and a
-    production set in one job, one rule scoped to special interrogatories and
-    one for every set. The special set's compose prompt carries both; the
-    production set's only the unscoped one. FALSIFIER: attach the job's whole
-    block to every drafter (the code before this step)."""
-    scoped = _rule("c1c1c1c1", "Answer each special interrogatory in one sentence.", set_types=[SPECIAL])
-    every = _rule("d2d2d2d2", "Use the responding party's full name.")
-    r, _seat, client = _run(tmp_path, pricing, [_set(SPECIAL, 2, "operator"), _set(PROD, 2, "operator")], None, [])
-    _freeze(r.data, [scoped, every])
-    v = r.run()
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    composed = _composed(client)
-    assert set(composed) == {"Special Interrogatories", "Requests for Production"}, composed.keys()
-    assert all("[rule c1c1c1c1]" in s and "[rule d2d2d2d2]" in s for s in composed["Special Interrogatories"])
-    assert all("[rule d2d2d2d2]" in s for s in composed["Requests for Production"])
-    assert not any("[rule c1c1c1c1]" in s for s in composed["Requests for Production"])
-
-
-def _composed(client: Any) -> dict[str, list[str]]:
-    """Each set's compose calls' system prompts, by the set the call drafts."""
-    out: dict[str, list[str]] = {}
-    for c in client.calls:
-        system, user = json.dumps(c.get("system")), json.dumps(c.get("messages"))
-        if "COMPOSE-PROMPT" not in system or "REPAIR-PROMPT" in system:
-            continue
-        for label in ("Special Interrogatories", "Requests for Production"):
-            if f"draft ONLY the Responses to {label}," in user:
-                out.setdefault(label, []).append(system)
-    return out
-
-
 # ---- Example 7 and the resumed job: no set types, the bytes of today ------------------------------
 
 
@@ -127,19 +72,6 @@ def test_example_7_no_rules_and_unscoped_rules_send_exactly_todays_block(tmp_pat
         assert firm_wording.block_for(data, t) == today
 
 
-def test_example_7_end_to_end_unscoped_rules_reach_every_set_as_before(tmp_path, pricing):
-    """Through the real lane: with rules that name no set types every set's
-    compose prompt carries the job's whole block, as it did before."""
-    rules = [_rule("e1e1e1e1", "First rule."), _rule("f2f2f2f2", "Second rule.")]
-    r, _seat, client = _run(tmp_path, pricing, [_set(SPECIAL, 2, "operator"), _set(PROD, 2, "operator")], None, [])
-    _freeze(r.data, rules)
-    v = r.run()
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    block = json.dumps(wording_rules_store.block(rules))[1:-1]
-    composed = _composed(client)
-    assert len(composed) == 2 and all(block in s for systems in composed.values() for s in systems)
-
-
 def test_mixed_kinds_the_scope_binds_only_the_set_kinds(tmp_path):
     """A rule recorded for responses and memos with a set-type scope binds the
     scope on responses only: a memo job carries it. FALSIFIER: apply the scope
@@ -149,59 +81,6 @@ def test_mixed_kinds_the_scope_binds_only_the_set_kinds(tmp_path):
     assert "[rule a9a9a9a9]" in firm_wording.block_for(memo)
     resp = _freeze(tmp_path / "resp", [rule])
     assert firm_wording.block_for(resp, PROD) == ""
-
-
-def test_a_propounded_job_keeps_a_scoped_rule_on_every_unit_even_one_of_no_known_type(tmp_path):
-    """The contract scopes discovery responses only: a propounded set's plan is
-    made after spend and may hold a unit of variant None, so a scoped rule on a
-    ``discovery_set`` job binds every unit, and nothing stops. FALSIFIER: a
-    ``discovery_set`` in ``SET_KINDS`` drops the rule from the None unit."""
-    rule = _rule("b8b8b8b8", "Number every request.", set_types=[FORM], doc_kinds=["discovery_set"])
-    data = _freeze(tmp_path, [rule], kind="discovery_set")
-    for variant in (None, "requests_for_admission", PROD, SPECIAL):
-        assert "[rule b8b8b8b8]" in firm_wording.block_for(data, variant), variant
-    assert firm_wording.scoped_ids(data) == []
-    rules_uncoded.before_spend(_stub(data, ["requests_for_admission", None]))  # no stop
-
-
-def test_compose_and_the_stage_both_choose_rules_by_the_plans_set_type(tmp_path):
-    """A unit the plan typed as special interrogatories whose headings read as
-    production: compose (``block_for`` with the unit's variant) and the rules
-    stage (the document's ``hint``, the plan's) take the special rule and not
-    the production one. FALSIFIER: the stage choosing by the headings' type."""
-    from test_drafting_rulebook_stage import RULES
-
-    special = [{**r, "wording": [r["text"]], "set_types": [SPECIAL]} for r in RULES]
-    _freeze(tmp_path / "special", special)
-    data = tmp_path / "special"
-    assert "[rule r1]" in firm_wording.block_for(data, SPECIAL) and firm_wording.block_for(data, PROD) == ""
-    planned = stage.StageDoc(key="00", md=MD, doc_type=SPECIAL, hint=SPECIAL)  # MD's headings read as production
-    model = Model()
-    job = _job(tmp_path / "special", model, rules=None)
-    assert stage.plan_chars(job, [planned]) > 0
-    assert stage.run(job, planned).md != MD and model.calls  # the special rules applied
-    prod_only = _freeze(tmp_path / "prod", [{**r, "set_types": [PROD]} for r in RULES])
-    model2 = Model()
-    job2 = _job(prod_only, model2, rules=None)
-    assert stage.run(job2, planned).md == MD and model2.calls == []
-    assert stage.plan_chars(job2, [planned]) == 0
-
-
-def test_a_rule_replaced_mid_run_leaves_the_job_on_its_frozen_copy(tmp_path, monkeypatch):
-    """The store drops the wide rule for the narrow one after the job froze:
-    the job keeps writing by what it froze. FALSIFIER: re-read the store."""
-    from test_firm_wording import _store, _switch
-
-    spec = tmp_path / "spec"
-    monkeypatch.setenv(firm_wording.ENV_DIR, str(spec))
-    _switch(tmp_path, monkeypatch, True)
-    _store(spec, [_rule(WIDE, "Never restate the request.")])
-    data = tmp_path / "job"
-    data.mkdir()
-    firm_wording.freeze(data, RESPONSE, None)
-    _store(spec, [_rule(NARROW, "Never restate the request.", set_types=[FORM], aliases=[WIDE])])
-    firm_wording.freeze(data, RESPONSE, None)
-    assert f"[rule {WIDE}]" in firm_wording.block_for(data, PROD)
 
 
 # ---- the fold ------------------------------------------------------------------------------------
@@ -248,95 +127,6 @@ def test_a_hand_listed_id_whose_rule_was_replaced_stops_only_the_sets_the_new_ru
     assert rules_uncoded.carried(listed, frozen, [PROD, FORM], RESPONSE) == [(WIDE, FORM)]
     wide = _rule(WIDE, "Index every exhibit.")
     assert rules_uncoded.carried(listed, {WIDE: [wide]}, [PROD, FORM], RESPONSE) == [(WIDE, PROD), (WIDE, FORM)]
-
-
-# ---- the stop before spend for a set of no known type ----------------------------------------------
-
-
-def _stub(data: Path, variants: list[str | None]) -> Any:
-    units = [finish.Unit(f"set-{i}", "x", v, None, data) for i, v in enumerate(variants, 1)]
-    return SimpleNamespace(data=data, firm=SimpleNamespace(data={}), units=lambda: units)
-
-
-def test_a_scoped_rule_and_a_set_of_no_known_type_stops_before_spend(tmp_path):
-    """FALSIFIER: without the stop the scoped rule is silently left off that set."""
-    data = _freeze(tmp_path, [_rule(NARROW, "Never restate.", set_types=[FORM])])
-    with pytest.raises(outcome.DraftingFailed) as got:
-        rules_uncoded.before_spend(_stub(data, [PROD, None]))
-    reason = str(got.value)
-    assert outcome.REASON.match(reason) and reason.startswith(f"{REASON}: ") and NARROW in reason
-    assert "Never restate" not in reason  # ids only, never rule text
-
-
-@pytest.mark.parametrize(
-    "rules, variants",
-    [
-        ([_rule(WIDE, "Never restate.")], [PROD, None]),  # no scoped rule: nothing to leave off
-        ([_rule(NARROW, "Never restate.", set_types=[FORM])], [PROD, FORM]),  # every set known
-        ([], [None]),  # no rules at all
-    ],
-    ids=["unscoped", "known", "none"],
-)
-def test_no_scoped_rule_or_every_set_known_stops_nothing(tmp_path, rules, variants):
-    rules_uncoded.before_spend(_stub(_freeze(tmp_path, rules), variants))
-
-
-def test_the_stop_ends_the_real_job_failed_before_any_call_with_smds_note(tmp_path, pricing, monkeypatch):
-    """Through the real response lane's plan: a planned set code cannot type,
-    a scoped rule frozen. Failed ``rule_uncoded``, nothing paid or filed, and
-    SMD's note carries the whole frozen record. FALSIFIER: the lane pays and
-    drafts that set without the rule."""
-    r, seat, client = _run(tmp_path, pricing, [_set(PROD, 2, "operator")], None, [])
-    rules = [_rule(NARROW, "Never restate.", set_types=[FORM])]
-    _freeze(r.data, rules)
-    real = finish.Finish.units
-
-    def units(self: Any) -> list[Any]:
-        got = real(self)
-        return [finish.Unit(u.key, u.label, None, u.instruction, u.data, u.party) for u in got]
-
-    monkeypatch.setattr(finish.Finish, "units", units)
-    v = r.run()
-    _stopped(v, client, seat)
-    note = json.loads((r.job.job_dir / served.STOP_NOTE).read_text())
-    assert note["code"] == REASON and note["wording_rules"]["rules"] == rules and "write" not in note
-
-
-# ---- the rules stage filters every read ------------------------------------------------------------
-
-
-def test_the_rules_stage_reads_and_applies_only_the_documents_set_types_rules(tmp_path):
-    """A production response with one rule scoped to special interrogatories:
-    unchanged, nothing asked, nothing estimated. Scoped to production: the
-    stage reads it. FALSIFIER: the stage reading every frozen rule asks the model."""
-    from test_drafting_rulebook_stage import RULES
-
-    elsewhere = [{**r, "set_types": [SPECIAL]} for r in RULES]
-    model = Model()
-    job = _job(tmp_path / "other", model, rules=None)
-    _freeze(Path(job.data), elsewhere)
-    res = stage.run(job, _doc())
-    assert res.md == MD and model.calls == []
-    assert stage.plan_chars(job, [_doc()]) == 0
-    here = [{**r, "set_types": [PROD]} for r in RULES]
-    job2 = _job(tmp_path / "here", Model(), rules=None)
-    _freeze(Path(job2.data), here)
-    assert stage.plan_chars(job2, [_doc()]) > len(MD)
-    assert stage.run(job2, _doc()).md != MD
-
-
-def test_the_estimate_with_unscoped_rules_is_todays(tmp_path):
-    """The stage's estimate for rules that name no set types is the number it
-    was: the read of every rule plus each document's grid."""
-    from test_drafting_rulebook_stage import RULES
-
-    job = _job(tmp_path, None, rules=None)
-    _freeze(Path(job.data), RULES)
-    book = stage.book_mod.load(job.firm) or stage.Book()
-    base = stage.tg.read(MD, PROD)
-    stand_in = [Clause(str(r["rule_id"]), 1, reading.rule_text(r), True, (), "add_objection") for r in RULES]
-    today = reading.plan_chars(RULES, book, Path(job.data)) + stage.grid.plan_chars(stand_in, base, book)
-    assert stage.plan_chars(job, [_doc()]) == today
 
 
 # ---- every reader of the frozen file goes through a helper -----------------------------------------
@@ -401,19 +191,3 @@ def test_the_reader_check_can_fail():
     assert _names_file(ast.parse('p = data / "wording-rules.json"\n'))
     assert _reads_unfiltered(ast.parse("rules = firm_wording.frozen(data)\n"))
     assert not _names_file(ast.parse('"""Reads ``wording-rules.json`` in its docstring."""\n'))
-
-
-# ---- item 4: the date the firm reads ----------------------------------------------------------------
-
-
-def test_the_meet_and_confer_memo_names_the_firms_date(tmp_path):
-    from jobs.drafting.meetconfer import memo
-
-    applied = {"applied": [{"source": f"rule:{NARROW}", "item": "1"}, {"source": f"rule:{WIDE}", "item": "1"}]}
-    (tmp_path / "rulebook").mkdir()
-    (tmp_path / "rulebook" / "set-1.json").write_text(json.dumps(applied), encoding="utf-8")
-    rules = [_rule(NARROW, "Never restate.", stated_on="November 30, 2026"), _rule(WIDE, "Always cite.")]
-    assert memo.governing(tmp_path, "set-1", "1", rules) == [
-        '"Never restate." (stated November 30, 2026)',
-        '"Always cite." (stated 2026-12-01)',
-    ]

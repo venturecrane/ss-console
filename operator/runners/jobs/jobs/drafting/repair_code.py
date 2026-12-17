@@ -37,7 +37,7 @@ import difflib
 import re
 from typing import Any, Mapping
 
-from . import compose, review
+from . import review
 
 #: The verdict an audit row settled by code carries: never a finding verdict
 #: (``compose.FINDING``), so no count, repair or ending reads it.
@@ -187,38 +187,4 @@ def restated_off(doc: str, served: Mapping[str, Any] | None) -> list[int]:
     return sorted(n for n, ok in same.items() if n in want and not ok)
 
 
-def _settled(n: int | None, kind: str, facts: tuple[dict[int, bool], set[int], bool], want: set[int]) -> bool:
-    same, answered, restates = facts
-    if kind == "NOT_VERBATIM":
-        if n is None:
-            return restates and all(same.get(k) for k in want)
-        return bool(same.get(n))
-    if n is None:
-        return want <= answered
-    return n in answered and (not restates or n in same)
-
-
-def settle(audit_md: str, doc: str, served: Mapping[str, Any] | None) -> tuple[str, list[tuple[str, int | None]]]:
-    """``audit_md`` with each NOT_VERBATIM or MISSING_ITEM row that code
-    finds untrue of ``doc`` marked ``SETTLED``; what was settled, by kind and
-    request number."""
-    if not applies(served):
-        return audit_md, []
-    # An amended set answers only its challenged numbers (``served.review_map``).
-    want = {int(x) for x in served.get("numbers") or []} or set(_requests(served))  # type: ignore[union-attr, arg-type]
-    facts = _verbatim(doc, served)  # type: ignore[arg-type]
-    out, done = [], []
-    for ln in audit_md.splitlines(keepends=True):
-        kind = compose.row_verdict(ln)
-        if kind in CODE_KINDS:
-            n = compose.row_item(ln)
-            if _settled(n, kind, facts, want):
-                m = compose.FINDING.search(ln)
-                assert m is not None  # row_verdict found it
-                ln = ln[: m.start()] + f"| {SETTLED} ({kind}) |" + ln[m.end() :]
-                done.append((kind, n))
-        out.append(ln)
-    return "".join(out), done
-
-
-__all__ = ["CODE_KINDS", "SETTLED", "answered", "applies", "restated_off", "restore", "scan", "settle"]
+__all__ = ["CODE_KINDS", "SETTLED", "answered", "applies", "restated_off", "restore", "scan"]

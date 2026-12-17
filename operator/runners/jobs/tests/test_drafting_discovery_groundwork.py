@@ -10,15 +10,13 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 import yaml
 from drafting_testkit import make_inputs
 
-from jobs.drafting import counts, firm as firm_mod, meetconfer
-from jobs.drafting.rulebook import book, hook, parts, stage
-from jobs.drafting.rulebook.types import StageDoc, StageJob
+from jobs.drafting import counts, firm as firm_mod
+from jobs.drafting.rulebook import book
 
 BOOK = [
     {
@@ -119,40 +117,6 @@ def test_the_2033_declaration_attachment_is_accepted_when_pinned_and_refused_whe
     assert "attachments.decl_2033_050: decl-2033-050.md is not pinned in inputs" in _errors(bad)
 
 
-def test_the_stage_returns_the_document_unchanged_and_sends_nothing(tmp_path):
-    job = StageJob(data=tmp_path, firm=None, ask=None, log=print, request_text="invented", mode="revise")
-    doc = StageDoc(key="", md="RESPONSE TO REQUEST NO. 1:\n\nInvented.", doc_type="rfp_response")
-    res = stage.run(job, doc)
-    assert res.md == doc.md and not (res.applied or res.left or res.findings or res.notes)
-    assert stage.plan_chars(job, [doc]) == 0 and not stage.fresh(tmp_path, "discovery_response", {}).moved
-    assert parts.read(doc.md, "rfp_response").items == {}
-
-
-def _run(firm_data: dict) -> SimpleNamespace:
-    return SimpleNamespace(
-        firm=SimpleNamespace(data=firm_data),
-        log=print,
-        cls="discovery_response",
-        data=Path("/nonexistent"),
-        job=SimpleNamespace(request_text="invented"),
-    )
-
-
-@pytest.mark.parametrize("stages", [None, ["revise"], ["first_draft"], ["first_draft", "revise"]])
-def test_the_hooks_return_what_they_were_given_on_or_off(stages):
-    data = {} if stages is None else {"phrase_book": {"path": "p.json", "stages": stages}}
-    unit = SimpleNamespace(key="set-1", variant="requests_for_production", data=Path("/nonexistent"))
-    md = "REQUEST FOR PRODUCTION NO. 1:\n\nInvented."
-    assert hook.at_gate(_run(data), unit, md) == md
-    assert hook.at_revise(_run(data), 0, md, "requests_for_production") == md
-    assert hook.enabled(_run(data).firm, "revise") is bool(stages and "revise" in stages)
-
-
 def test_the_counts_interfaces_answer_with_nothing_recorded():
     assert counts.facts(object()) is None
     assert counts.declaration("requests_for_admission", 40) == "decl_2033_050"
-
-
-def test_a_challenge_carries_the_letters_own_words():
-    c = meetconfer.Challenge("special_interrogatories", (4, 7), "Nos. 4 and 7 are evasive", "letter.pdf", 2)
-    assert c.numbers == (4, 7) and not c.general

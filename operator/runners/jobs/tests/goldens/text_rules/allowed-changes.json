@@ -1,5 +1,5 @@
 {
-  "_why": "Dotted paths (<checker>.<input index>.out...) that may differ from the captured text-rule goldens, per target module, plus the sample deliverable. Captured on origin/main 4413e23e9 before wave 2 gives the text rules one home. Every list is empty: any different answer fails. An intended change adds its path here, in the PR that makes it. 2026-12-12: jobs.stages.extract (the seat's old chronology extraction) is removed with that run, so its checkers and golden go.",
+  "_why": "Dotted paths (<checker>.<input index>.out...) that may differ from the captured text-rule goldens, per target module, plus the sample deliverable. Captured on origin/main 4413e23e9 before wave 2 gives the text rules one home. Every list is empty: any different answer fails. An intended change adds its path here, in the PR that makes it. 2026-12-12: jobs.stages.extract (the seat's old chronology extraction) is removed with that run, so its checkers and golden go. 2026-12-14: jobs.stages.review (the seat's old chronology review) and jobs.wording (the old chronology prompts' wording) are removed with the seat's closed routes, so their checkers, their goldens and their sample-deliverable answers go.",
   "jobs.demand.gapaudit": [],
   "jobs.demand.review": [],
   "jobs.drafting.citations": [],
@@ -8,8 +8,8 @@
   "jobs.proof.checks": [],
   "jobs.proof.review": [],
   "jobs.stages.extract": ["<file>"],
-  "jobs.stages.review": [],
-  "jobs.wording": [],
+  "jobs.stages.review": ["<file>"],
+  "jobs.wording": ["<file>"],
   "synthetic": [
     "jobs.stages.extract._ocr_tells(garbled)",
     "jobs.stages.extract._ocr_tells(letter)",
@@ -22,6 +22,19 @@
     "jobs.stages.extract.not_english(letter)",
     "jobs.stages.extract.pdf_text(pdf)",
     "jobs.stages.extract.thin(garbled)",
-    "jobs.stages.extract.thin(letter)"
+    "jobs.stages.extract.thin(letter)",
+    "jobs.stages.review._as_date",
+    "jobs.stages.review._date_forms",
+    "jobs.stages.review._system_findings(letter)",
+    "jobs.stages.review.docx_text(docx)",
+    "jobs.stages.review.entries(docx)",
+    "jobs.stages.review.entry_bodies(docx)",
+    "jobs.stages.review.heading_findings(entries)",
+    "jobs.wording.fill(garbled)",
+    "jobs.wording.fill(letter)",
+    "jobs.wording.names_records_differ(garbled)",
+    "jobs.wording.names_records_differ(letter)",
+    "jobs.wording.subjects(garbled)",
+    "jobs.wording.subjects(letter)"
   ]
 }

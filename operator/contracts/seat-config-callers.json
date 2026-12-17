@@ -5,7 +5,6 @@
    "census": "broker-socket-clients",
    "fail_open": [],
    "files": [
-    "operator/bin/medchron-backfill-covered.py",
     "operator/connectors/smokeball/smokeball_connector/write_record.py",
     "operator/hermes-smd-overlay/plugins/hermes-smd-corrections/__init__.py",
     "operator/hermes-smd-overlay/plugins/hermes-smd-escalation/__init__.py",
@@ -40,73 +39,6 @@
    ],
    "files_without_sites": [],
    "rows": [
-    {
-     "behaviour": {
-      "empty-reply/ascii": "raise JSONDecodeError connects=1",
-      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
-      "no-socket/ascii": "raise FileNotFoundError connects=1",
-      "non-json/ascii": "raise JSONDecodeError connects=1",
-      "not-ok/ascii": "raise RuntimeError connects=1",
-      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise ConnectionRefusedError connects=1"
-     },
-     "calls": [
-      "operator/bin/medchron-backfill-covered.py:463 broker_socket.send_frame(sock_path, raw, timeout=30.0)"
-     ],
-     "file": "operator/bin/medchron-backfill-covered.py",
-     "kind": "function",
-     "modes": [
-      "raises-ConnectionRefusedError-on-refused",
-      "raises-FileNotFoundError-on-no-socket",
-      "raises-JSONDecodeError-on-empty-reply",
-      "raises-JSONDecodeError-on-fault-after-send",
-      "raises-JSONDecodeError-on-non-json",
-      "raises-RuntimeError-on-not-ok",
-      "wire-utf8"
-     ],
-     "status": "executable",
-     "symbol": "_broker",
-     "tree": "bin",
-     "wire": {
-      "empty-reply/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "fault-after-send/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "non-json/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "not-ok/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "ok/ascii": [
-       {
-        "bytes": "{\"n\":1,\"verb\":\"ping\"}\n",
-        "len": 22
-       }
-      ],
-      "ok/non-ascii": [
-       {
-        "bytes": "{\"text\":\"café naïve 日本 ±\",\"verb\":\"note\"}\n",
-        "len": 48
-       }
-      ]
-     }
-    },
     {
      "behaviour": {
       "empty-reply/ascii": "raise JSONDecodeError connects=1",
@@ -320,7 +252,7 @@
       "refused/ascii": "raise ConnectionRefusedError connects=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py:1851 broker_socket.request(\n        socket_path, payload, timeout=_TIMEOUT_SECONDS, lone_surrogates=\"raise\"\n    )"
+      "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py:1835 broker_socket.request(\n        socket_path, payload, timeout=_TIMEOUT_SECONDS, lone_surrogates=\"raise\"\n    )"
      ],
      "file": "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py",
      "kind": "function",
@@ -454,8 +386,8 @@
       "refused/ascii": "raise _BrokerUnreachable connects=1"
      },
      "calls": [
-      "operator/hermes-smd-overlay/shared/audit_client.py:508 broker_socket.unix_stream(timeout=None)",
-      "operator/hermes-smd-overlay/shared/audit_client.py:516 client.connect(self._socket_path)"
+      "operator/hermes-smd-overlay/shared/audit_client.py:686 broker_socket.unix_stream(timeout=None)",
+      "operator/hermes-smd-overlay/shared/audit_client.py:696 client.connect(self._socket_path)"
      ],
      "file": "operator/hermes-smd-overlay/shared/audit_client.py",
      "kind": "function",
@@ -3722,7 +3654,7 @@
       "yaml-syntax-error": "return empty:dict fd0eecc3dff2f4d8 reads=1"
      },
      "calls": [
-      "operator/bin/work-health.py:101 seat_config.load(CUSTOMERS / slug / \"customer.yaml\", encoding=\"utf-8\", on_missing=\"raise\")"
+      "operator/bin/work-health.py:102 seat_config.load(CUSTOMERS / slug / \"customer.yaml\", encoding=\"utf-8\", on_missing=\"raise\")"
      ],
      "file": "operator/bin/work-health.py",
      "kind": "function",
@@ -5986,7 +5918,7 @@
       "yaml-syntax-error": "raise ConfigError"
      },
      "calls": [
-      "operator/runners/jobs/jobs/medchron/config.py:514 yaml.safe_load(path.read_text(encoding=\"utf-8\"))"
+      "operator/runners/jobs/jobs/medchron/config.py:529 yaml.safe_load(path.read_text(encoding=\"utf-8\"))"
      ],
      "file": "operator/runners/jobs/jobs/medchron/config.py",
      "kind": "function",
@@ -8717,7 +8649,7 @@
       "name": "CUSTOMER_SLUG"
      },
      "calls": [
-      "operator/runners/jobs/jobs/daemon.py:689 _require(\"CUSTOMER_SLUG\")"
+      "operator/runners/jobs/jobs/daemon.py:688 _require(\"CUSTOMER_SLUG\")"
      ],
      "file": "operator/runners/jobs/jobs/daemon.py",
      "kind": "function",
@@ -9288,10 +9220,9 @@
  "summary": {
   "broker-socket": {
    "by_status": {
-    "executable": 33
+    "executable": 32
    },
    "by_tree": {
-    "bin": 1,
     "broker": 2,
     "connector": 1,
     "overlay": 15,
@@ -9301,8 +9232,8 @@
     "templates": 1
    },
    "fail_open": 0,
-   "files": 32,
-   "sites": 33
+   "files": 31,
+   "sites": 32
   },
   "customer-yaml": {
    "by_status": {

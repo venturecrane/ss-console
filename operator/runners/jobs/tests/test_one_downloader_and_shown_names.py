@@ -1,6 +1,6 @@
 """Wave 5 PR P: one downloader for every lane, and displayed names never doubled.
 
-Three things this file holds, each with the falsifier that turns it red:
+Three things this file holds:
 
 * **The mint policies are declared, not merged.** The chronology retries once
   after five seconds and puts the second failure's reason on every row; the
@@ -10,13 +10,10 @@ Three things this file holds, each with the falsifier that turns it red:
   pull already did, and still refuses the storage service's error document.
   FALSIFIER: drop ``refuse_error_body`` in ``fetch_one`` and the NoSuchKey body
   is returned as the file.
-* **Keys stay, display changes** (D1). The two files that collide once
-  de-doubled (``x.pdf`` emailed, keyed ``x.pdf.pdf``; ``x`` + ``.pdf`` filed,
-  keyed ``x.pdf``) stay two keys everywhere a file is matched: the coverage
-  gate, the chunk header the composer echoes back, and the citation resolver.
-  Only what a firm reads (a hold line, Records Reviewed, the build log) is
-  shown de-doubled. FALSIFIER: route ``chunking.build_chunks``'s header through
-  ``filing.shown`` and the collision test sees one name for two files.
+* **One display rule** (D1). A file shown to a firm (a hold line, Records
+  Reviewed, the build log) is shown de-doubled (``x.pdf`` emailed, keyed
+  ``x.pdf.pdf``, reads ``x.pdf``), and the rule agrees with ``full_name`` on
+  every pulled row.
 """
 
 from __future__ import annotations
@@ -105,23 +102,3 @@ def test_one_display_rule(joined: str, shown: str) -> None:
 def test_the_display_rule_agrees_with_full_name_on_every_pulled_row() -> None:
     for row in (EMAILED, FILED, {"name": "Scan.PDF", "ext": ".PDF"}, {"name": "x.PDF", "ext": ".pdf"}):
         assert filing.shown(f"{row['name']}{row['ext']}") == filing.full_name(row)
-
-
-def test_the_two_files_that_collide_once_shown_stay_two_keys(tmp_path: Path) -> None:
-    from jobs.stages import assemble, chunking, coverage
-
-    rows = [dict(EMAILED), dict(FILED)]
-    keys = [coverage.file_key(r) for r in rows]
-    assert keys == ["x.pdf.pdf", "x.pdf"]
-    assert filing.shown(keys[0]) == filing.shown(keys[1])  # the collision display would make
-    for r in rows:
-        p = tmp_path / f"{r['id']}.txt"
-        p.write_text(f"[p.1]\nthe text of {r['id']}", encoding="utf-8")
-        r["text_path"] = str(p)
-    heads = [line for c in chunking.build_chunks(rows, 10_000) for line in c.splitlines() if "=== FILE:" in line]
-    assert heads == [
-        "=== FILE: x.pdf.pdf (fileId n-emailed) ===",
-        "=== FILE: x.pdf (fileId n-filed) ===",
-    ]
-    resolve = assemble.Resolver(keys, {r["id"]: k for r, k in zip(rows, keys)})
-    assert [resolve("x.pdf.pdf"), resolve("x.pdf")] == keys

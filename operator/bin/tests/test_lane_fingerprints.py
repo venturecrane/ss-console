@@ -59,7 +59,9 @@ def _table(tree: Path, reaches: dict[str, lf.Reach], units: dict[str, str]) -> s
     return "reachability:\n" + lf.table(reaches, units, list(lf.module_index(tree / lf.PKG)))
 
 
-@pytest.mark.parametrize("rel", ["drafting/run.py", "drafting/firm.py", "drafting/forms/disc001-rev-2024-01-01.json"])
+@pytest.mark.parametrize(
+    "rel", ["drafting/outcome.py", "drafting/firm.py", "drafting/forms/disc001-rev-2024-01-01.json"]
+)
 def test_a_drafting_change_moves_drafting_and_only_the_lanes_that_run_it(base, tmp_path: Path, rel: str) -> None:
     """FALSIFIER: hash the whole package for every lane and a drafting fix keeps
     every running chronology from resuming; leave a reached module out and a
@@ -73,12 +75,13 @@ def test_a_drafting_change_moves_drafting_and_only_the_lanes_that_run_it(base, t
     assert moved["drafting"]
 
 
-def test_a_drafting_run_fix_leaves_the_chronology_resumable(base, tmp_path: Path) -> None:
-    """The common case: a fix to the drafting job's own run lands while a
-    chronology runs. FALSIFIER: whole-package hashing moves medchron here."""
+def test_a_drafting_fix_leaves_the_chronology_resumable(base, tmp_path: Path) -> None:
+    """The common case: a fix to the drafting job's own code (its verdict,
+    ``drafting/outcome.py``) lands while a chronology runs. FALSIFIER:
+    whole-package hashing moves medchron here."""
     tree, before, reaches, units = base
-    assert "jobs.drafting.run" not in reaches["medchron"].modules, _table(tree, reaches, units)
-    after = _mutated(tree, tmp_path, f"{lf.PKG}/drafting/run.py")
+    assert "jobs.drafting.outcome" not in reaches["medchron"].modules, _table(tree, reaches, units)
+    after = _mutated(tree, tmp_path, f"{lf.PKG}/drafting/outcome.py")
     assert after["medchron"] == before["medchron"], _table(tree, reaches, units)
 
 
@@ -151,8 +154,8 @@ def test_an_unresolved_string_import_hashes_the_whole_package(base, tmp_path: Pa
     tree, _before, _reaches, _units = base
     copy = tmp_path / "tree"
     shutil.copytree(tree, copy)
-    run = copy / lf.PKG / "drafting" / "run.py"
-    run.write_text(run.read_text(encoding="utf-8") + "\n\ndef _x(n):\n    return importlib.import_module(n)\n")
+    mod = copy / lf.PKG / "drafting" / "outcome.py"
+    mod.write_text(mod.read_text(encoding="utf-8") + "\n\ndef _x(n):\n    return importlib.import_module(n)\n")
     pkg = copy / lf.PKG
     index = lf.module_index(pkg)
     units = lf.owned_units(tuple(job_lanes.JOB_LANES))

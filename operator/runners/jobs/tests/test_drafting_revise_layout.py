@@ -13,37 +13,23 @@ test makes a model call: the doorways are scripted.
 from __future__ import annotations
 
 import copy
-import hashlib
-import io
-import json
-import zipfile
 from pathlib import Path
 from typing import Any
 
 import docx
 import pytest
 from docx.oxml.ns import qn
-
 from jobs.drafting import pleading, render
-from jobs.drafting.revise import checklist as ck, checks, core, prior, sections as sec
-from test_drafting_revise import BRIEF, KEY, REQUEST, REVISE, RunClient, RunSeat, scripted_edit, scripted_read
+from jobs.drafting.revise import prior
+from test_drafting_revise import BRIEF
 
 CLS = "mediation_brief"
 CHART_LOOK = {"table_header_fill": "D9E2F3", "table_border_pt": 1}
 
 
-def _lay() -> Any:
-    """The module under test, imported per test so each test fails on its own
-    where it does not exist yet."""
-    from jobs.drafting.revise import layout
-
-    return layout
-
-
 @pytest.fixture
 def fmt(tmp_path: Path) -> dict[str, Any]:
     from drafting_testkit import make_inputs
-
     from jobs.drafting import firm as firm_mod
 
     return firm_mod.load(str(make_inputs(tmp_path / "inputs"))).data["format"]
@@ -93,7 +79,6 @@ def accepted_chart(path: Path) -> Path:
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.oxml import parse_xml
     from docx.shared import RGBColor
-
     from jobs.drafting.revise import charts
 
     d = docx.Document(str(path))
@@ -130,19 +115,7 @@ def accepted_chart(path: Path) -> Path:
     return path
 
 
-def _heads(path: Path) -> list[tuple[int, str]]:
-    return _lay().read(path)["headings"]
-
-
 # ---- D1 + D4: a firm-styled filed brief reads back with its headings ------------------------
-def test_a_firm_styled_brief_reads_back_with_its_sections(tmp_path, fmt) -> None:
-    """FALSIFIER (D1): read only "Document Heading" and a "Brief Heading" brief has
-    no sections, so every section edit is refused."""
-    filed = firm_styled(_render(BRIEF, tmp_path / "filed.docx", fmt))
-    md = prior.docx_to_md(filed)
-    titles = [s.title for s in sec.split(md) if s.heading]
-    assert titles == [s.title for s in sec.split(BRIEF) if s.heading]
-    ck.validate(KEY, REQUEST, sec.split(md))  # every item's target is a section again
 
 
 def test_a_headings_bold_from_its_style_is_bold(tmp_path, fmt) -> None:
@@ -198,197 +171,7 @@ V7_KEYS = {
 }
 
 
-@pytest.mark.parametrize(
-    "key", ["front_court_gap_lines", "caption_rule_below", "signature_single_spaced", "signature_gap_lines"]
-)
-def test_a_first_page_ask_is_a_checklist_item_and_checked_in_the_file(tmp_path, fmt, key) -> None:
-    """FALSIFIER (D3): the key is refused by the checklist, and once allowed,
-    nothing reads it in the file, so an unmet ask reads met."""
-    ask = {"signature_date_beside": True, key: V7_KEYS[key]} if key.startswith("signature") else {key: V7_KEYS[key]}
-    item = {"id": "c1", "quote": "Double space the whole brief", "kind": "formatting", "target": "document"}
-    ck.validate({"items": [{**item, "params": {"layout": ask}}]}, REQUEST, sec.split(BRIEF))
-    laid = _render(FULL, tmp_path / "laid.docx", fmt, **ask)
-    assert checks.check_docx(laid, ask, 12, 1) == []
-    control = _render(FULL, tmp_path / "control.docx", fmt)
-    assert checks.check_docx(control, {key: V7_KEYS[key]}, 12, 1), f"{key} reads met on a file that lacks it"
-
-
-def test_heading_space_and_total_fill_are_read_in_the_word_xml(tmp_path, fmt) -> None:
-    """FALSIFIER (D2): ``check_docx`` never read these keys, so they were met on trust."""
-    md = BRIEF.replace(
-        "| Dr. Rowe | $8,100.00 | $3,000.00 |",
-        "| Dr. Rowe | $8,100.00 | $3,000.00 |\n| Total | $49,300.00 | $15,000.00 |",
-    )
-    asks = {"heading_space_before_pt": 18, "table_total_fill": "FFF2CC"}
-    assert checks.check_docx(_render(md, tmp_path / "met.docx", fmt, **asks), asks, 12, 1) == []
-    plain = _render(md, tmp_path / "plain.docx", fmt)
-    for k, v in asks.items():
-        assert checks.check_docx(plain, {k: v}, 12, 1), f"{k} reads met on a file that lacks it"
-
-
-# ---- D6: a filled section is the attorney's ---------------------------------------------------
-FILLED = BRIEF.replace(
-    "{{ATTORNEY: settlement authority, the target figure, and any bracket}}",
-    "Plaintiff's settlement range at mediation is $250,000.00 to $300,000.00.",
-)
-
-
-def test_a_section_the_attorney_filled_gets_no_marker_back() -> None:
-    """FALSIFIER (D6): the drafting render's reservation, run over a revision,
-    strips the attorney's own figures and puts the marker back."""
-    assert "{{ATTORNEY" in render.reserve_judgment(FILLED, CLS)[0]  # the control: the drafting rule would
-    assert core.reserve(FILLED, FILLED, CLS) == FILLED
-    # A section still carrying its marker keeps the drafting rule.
-    assert core.reserve(BRIEF, BRIEF, CLS) == render.reserve_judgment(BRIEF, CLS)[0]
-
-
-# ---- the estimate counts the section plan -----------------------------------------------------
-def test_the_estimate_counts_every_section_a_document_wide_edit_makes() -> None:
-    """FALSIFIER: a flat eight reads under-prices a whole-brief "other" edit."""
-    items = [ck.Item("c1", "Make it more persuasive", "other", "document", {})]
-    plan = core.plan_reads(BRIEF, REQUEST, items)
-    headed = len([s for s in sec.split(BRIEF) if s.heading])
-    assert plan["sections"] == headed and plan["calls"] == 2 + 4 * headed
-    assert plan["characters"] > 8 * (len(BRIEF) + len(REQUEST))
-
-
-# ---- the whole job: the filed layout survives a revision --------------------------------------
-def _run(
-    tmp_path: Path,
-    filed: bytes,
-    key: dict,
-    request: str = REQUEST,
-    edits: dict | None = None,
-    notes_md: str = "# Attorney notes\n\nThe filed notes.\n",
-):
-    from demand_testkit import MATTER
-    from drafting_testkit import envelope
-    from jobs_testkit import PRICING
-
-    from jobs.demand import deliver
-    from jobs.drafting.revise.run import ReviseRun
-
-    notes = deliver.render_plain(notes_md, tmp_path, "n.docx", "Example").read_bytes()
-    seat = RunSeat({"draft-0001": filed, "notes-0001": notes})
-    files = [
-        {"role": r, "file_id": f, "name": n, "size": len(b), "sha256": hashlib.sha256(b).hexdigest()}
-        for r, f, n, b in (
-            ("draft", "draft-0001", "Brief.docx", filed),
-            ("attorney_notes", "notes-0001", "Brief - attorney notes.docx", notes),
-        )
-    ]
-    jd = tmp_path / "jobs" / "01JBBBBBBBBBBBBBBBBBBBBBBB"
-    jd.mkdir(parents=True)
-    env = {
-        **envelope(job_id=jd.name),
-        "request_text": request,
-        "slug": "example",
-        "month_cents_used": 0,
-        "allowance_remaining": 0,
-        "revise": {**REVISE, "files": files},
-    }
-    assert env["matter_id"] == MATTER
-    (jd / "job.json").write_text(json.dumps(env))
-    (tmp_path / "pricing.json").write_text(json.dumps(PRICING))
-    run = ReviseRun(
-        jd,
-        inputs_dir=str(tmp_path / "inputs"),
-        pricing=str(tmp_path / "pricing.json"),
-        seat_factory=lambda: seat,
-        client=RunClient(scripted_edit(edits), scripted_read(), key),
-        log=lambda m: None,
-    )
-    return run.run(), seat, jd
-
-
-def _header_fill(path_or_blob: Any, table: int) -> str:
-    d = docx.Document(io.BytesIO(path_or_blob) if isinstance(path_or_blob, bytes) else str(path_or_blob))
-    shd = d.tables[table].rows[0].cells[0]._tc.tcPr.find(qn("w:shd"))
-    return shd.get(qn("w:fill")) if shd is not None else ""
-
-
-def test_a_revision_keeps_the_filed_paper_chart_look_and_filled_sections(tmp_path, fmt) -> None:
-    """FALSIFIER (D5, D6): the revision is rendered from the firm's config
-    alone, so pleading paper and the accepted chart look are dropped and the
-    attorney's case-value text gets a marker back."""
-    filed = accepted_chart(firm_styled(_render(FILLED, tmp_path / "filed.docx", fmt, "pleading", **CHART_LOOK)))
-    key = {"items": [i for i in KEY["items"] if i["kind"] != "formatting"]}
-    v, seat, jd = _run(tmp_path, filed.read_bytes(), key)
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    out = tmp_path / "out.docx"
-    out.write_bytes(seat.files["draft-0001"][-1])
-    got = _lay().read(out)
-    assert got["paper"] == "pleading"
-    assert _header_fill(out, 1) == NAVY == _header_fill(filed, 1)
-    # N3: the whole accepted look, not just the fill: rules, widths, margins,
-    # alignment, keep-with-next and the header's white text.
-    assert got["tables"] == _lay().read(filed)["tables"]
-    # N4: the firm's style names, not SMD's.
-    names = {p.style.name for p in docx.Document(str(out)).paragraphs if p.text.strip()}
-    assert {"Brief Heading", "Brief Body"} <= names and not {n for n in names if n.startswith("Document Heading")}
-    assert len(got["headings"]) >= len(_heads(filed))
-    text = "\n".join(p.text for p in docx.Document(str(out)).paragraphs)
-    assert "$250,000.00 to $300,000.00" in text and "{{ATTORNEY" not in text
-    est = json.loads((jd / "data" / "revise-estimate.json").read_text())
-    assert est["calls"] >= 2 and est["sections"] >= 1
-
-
-def test_a_heading_space_ask_on_pleading_paper_never_delivers_without_its_headings(tmp_path, fmt) -> None:
-    """FALSIFIER (D2, the harm): a firm-styled brief on pleading paper, asked
-    for space before its headings. Before: the base read as headless proved,
-    the ask read met, and the brief was refiled flat, on plain paper."""
-    filed = firm_styled(_render(BRIEF, tmp_path / "filed.docx", fmt, "pleading"))
-    req = "Please put 12 points of space before each heading."
-    key = {
-        "items": [
-            {
-                "id": "c1",
-                "quote": "put 12 points of space before each heading",
-                "kind": "formatting",
-                "target": "document",
-                "params": {"layout": {"heading_space_before_pt": 12}},
-            }
-        ]
-    }
-    v, seat, _jd = _run(tmp_path, filed.read_bytes(), key, req)
-    if v.outcome == "delivered":
-        blob = seat.files["draft-0001"][-1]
-        heads = [p.text for p in docx.Document(io.BytesIO(blob)).paragraphs if "Heading" in p.style.name]
-        assert heads == [s.title for s in sec.split(BRIEF) if s.heading], "delivered with its headings lost"
-        z = zipfile.ZipFile(io.BytesIO(blob))
-        headers = b"".join(z.read(n) for n in z.namelist() if n.startswith("word/header"))
-        assert b"txbxContent" in headers, "delivered off its pleading paper"
-    else:
-        # The base proved (headings and paper read); the ask is what code refused.
-        assert v.stage == "revise-render", v.reason  # off the pleading pitch, or the ask unmet: a stop
-        assert seat.sent == [], "a refused revision filed something"
-
-
 # ---- the second rehearsal: N1..N6 ---------------------------------------------------------------
-def test_n1_a_caption_rule_ask_is_laid_and_not_copied_back(tmp_path, fmt) -> None:
-    """FALSIFIER (N1): the caption table was carried and compared like a chart,
-    so an ask to end the caption's rule at its vertical line was laid, then the
-    filed whole-width rule was copied back: the format check refused it and the
-    tables facet refused the change."""
-    from jobs.drafting import briefpage
-
-    filed = _render(FULL, tmp_path / "filed.docx", fmt, caption_rule_below=True, signature_date_beside=True)
-    req = "Please end the solid line under the caption at the vertical line."
-    key = {
-        "items": [
-            {
-                "id": "c1",
-                "quote": "end the solid line under the caption at the vertical line",
-                "kind": "formatting",
-                "target": "document",
-                "params": {"layout": {"caption_rule_below": "left"}},
-            }
-        ]
-    }
-    v, seat, _jd = _run(tmp_path, filed.read_bytes(), key, req)
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    d = docx.Document(io.BytesIO(seat.files["draft-0001"][-1]))
-    assert briefpage._check_rule(briefpage._caption_table(d), "left") == []
 
 
 def test_n2_the_revise_stops_are_known_reason_codes() -> None:
@@ -432,67 +215,5 @@ def test_n5_a_border_ask_writes_tblborders_in_schema_order(tmp_path, fmt) -> Non
         assert "tblBorders" in seen and seen == sorted(seen, key=order.index), tags
 
 
-def _canon_body(blob: bytes) -> list[str]:
-    from lxml import etree
-
-    body = docx.Document(io.BytesIO(blob)).element.body
-    return [etree.tostring(el, method="c14n").decode() for el in body]
-
-
-def _canon_parts(blob: bytes) -> dict[str, bytes]:
-    z = zipfile.ZipFile(io.BytesIO(blob))
-    return {n: z.read(n) for n in z.namelist() if n != "word/document.xml" and not n.startswith("docProps/")}
-
-
-def test_the_revision_is_his_file_with_only_the_asked_paragraph_changed(tmp_path, fmt) -> None:
-    """FALSIFIER (the design): a revision re-rendered from markdown and given
-    its formatting back loses what no list of carried facets names. Made in
-    place, every element but the one the ask names is his XML, and so are
-    his styles, numbering, section and headers: a navy header in white,
-    2:1 columns, a right-aligned amount column, "Brief Heading/Body"."""
-    filed = accepted_chart(firm_styled(_render(BRIEF, tmp_path / "filed.docx", fmt, "pleading", **CHART_LOOK)))
-    key = {"items": [i for i in KEY["items"] if i["id"] == "c7"]}  # the conclusion's words, made by code
-    v, seat, _jd = _run(tmp_path, filed.read_bytes(), key)
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    before, after = filed.read_bytes(), seat.files["draft-0001"][-1]
-    a, b = _canon_body(before), _canon_body(after)
-    changed = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
-    assert len(a) == len(b) and len(changed) == 1, changed
-    para = docx.Document(io.BytesIO(after)).element.body[changed[0]]
-    assert "".join(para.itertext()).endswith("value her case fairly.")
-    assert _canon_parts(before) == _canon_parts(after)
-
-
 def _format_key(quote: str, **params) -> dict:
     return {"items": [{"id": "c1", "quote": quote, "kind": "formatting", "target": "document", "params": params}]}
-
-
-def test_n6_an_ask_the_filed_brief_already_meets_files_nothing(tmp_path, fmt) -> None:
-    """FALSIFIER (N6): an ask already met was filed as a new, identical version."""
-    filed = _render(BRIEF, tmp_path / "filed.docx", fmt, table_font_pt=10)
-    key = _format_key("Make the table font 10 point", layout={"table_font_pt": 10})
-    v, seat, _jd = _run(tmp_path, filed.read_bytes(), key, "Make the table font 10 point please.")
-    assert v.outcome == "held" and str(v.reason).startswith("revise_unchanged:"), (v.outcome, v.reason)
-    assert "already how the filed brief reads" in str(v.reason) and seat.sent == []
-
-
-def test_n6_a_relative_ask_that_goes_no_further_than_the_filed_value_files_nothing(tmp_path, fmt) -> None:
-    """FALSIFIER (N6): "more space" was laid at a value below the filed one,
-    which would have filed LESS space as the change he asked for."""
-    filed = _render(BRIEF, tmp_path / "filed.docx", fmt, heading_space_before_pt=18)
-    req = "Put more space before the headings."
-    key = _format_key("more space before the headings", layout={"heading_space_before_pt": 12}, relative="more")
-    v, seat, _jd = _run(tmp_path, filed.read_bytes(), key, req)
-    assert v.outcome == "held" and str(v.reason).startswith("revise_unchanged:"), (v.outcome, v.reason)
-    assert "18" in str(v.reason) and seat.sent == []
-
-
-def test_n6_other_asks_none_made_file_nothing(tmp_path, fmt) -> None:
-    """FALSIFIER (N6): every ask was "other" and none could be made, and the
-    unchanged brief was still filed as a new version."""
-    filed = _render(BRIEF, tmp_path / "filed.docx", fmt)
-    liability = next(s.text for s in sec.split(BRIEF) if s.title == "V. LIABILITY")
-    key = {"items": [i for i in KEY["items"] if i["id"] == "c9"]}
-    v, seat, _jd = _run(tmp_path, filed.read_bytes(), key, edits={"V. LIABILITY": liability})
-    assert v.outcome == "held" and str(v.reason).startswith("revise_unchanged:"), (v.outcome, v.reason)
-    assert "could not be made" in str(v.reason) and seat.sent == []

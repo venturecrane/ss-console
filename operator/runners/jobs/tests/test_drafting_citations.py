@@ -12,13 +12,12 @@ the finished brief on pleading paper."
 from __future__ import annotations
 
 import copy
-from types import SimpleNamespace
 
 import docx
 import pytest
 
 from drafting_testkit import COURT, SECTIONS, firm_data
-from jobs.drafting import citations, finish, firm, format_check, frontpage, pleading, render
+from jobs.drafting import citations, firm, format_check, frontpage, pleading, render
 
 POLICY = {
     "mediation_brief": {
@@ -133,20 +132,6 @@ def test_the_first_page_gaps_are_rendered_and_checked(tmp_path):
     plain, _ = render.render(_brief(), "mediation_brief", tmp_path / "p.docx", firm_data()["format"])
     fails = frontpage.check(docx.Document(str(plain)), gap, "mediation_brief")
     assert len(fails) == 2, fails
-
-
-def test_the_firm_can_file_a_class_on_pleading_paper_by_default():
-    f = copy.deepcopy(firm_data()["format"])
-    f["pleading"] = {"lines": 28, "line_pitch_pt": 24, "margins_in": [0.5, 0.5, 0.69, 1.5]}
-    f["pleading_classes"] = ["mediation_brief"]
-    run = SimpleNamespace(
-        firm=SimpleNamespace(data={"format": f}), job=SimpleNamespace(request_text="Draft the brief.")
-    )
-    assert finish.Finish.paper(SimpleNamespace(**vars(run), cls="mediation_brief")) == "pleading"
-    assert finish.Finish.paper(SimpleNamespace(**vars(run), cls="memo")) == "plain"
-    assert not [e for e in firm._format(f) if "pleading_classes" in e]
-    del f["pleading"]
-    assert [e for e in firm._format(f) if "pleading_classes" in e]
 
 
 def test_a_briefs_pleading_footer_carries_the_firms_title_never_body_prose(tmp_path):

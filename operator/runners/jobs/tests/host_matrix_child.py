@@ -92,23 +92,6 @@ def _state(ending: str) -> str:
 # -- the verdicts, by each lane's real verdict class ---------------------------------
 
 
-def _medchron(job_dir: Path) -> list[Any]:
-    from jobs.medchron.driver import Outcome
-
-    s = _state(ENDING)
-    if s == "delivered":
-        return [
-            Outcome(
-                unit="alpha", outcome="delivered", reason=None, stage=None, dollars=5.0, pages=30, documents=4,
-                folder_id="folder-9", files=[{"name": "A.docx", "sha256": "ab", "bytes": 10, "confirmed": True}],
-                proof=dict(PROOF),
-            )
-        ]  # fmt: skip
-    stage = "classify" if s == "held" else "extract"
-    reason = "decision: two files could not be placed" if s == "held" else "extract: a stage failed"
-    return [Outcome(unit="alpha", outcome=s, reason=reason, stage=stage, dollars=5.0, pages=30, documents=4)]
-
-
 def _verdict_class(module: str) -> Any:
     """The lane's own verdict class, from a fixed table."""
     if module == "demand":
@@ -133,17 +116,6 @@ def _one_object(module: str, **delivered: Any) -> Any:
     if s == "held":
         return Verdict("held", stage="read", cents=500, reason="limit_held: the per-job cap was reached")
     return Verdict("failed", stage="read", cents=500, reason="unexpected: a stage failed")
-
-
-def _negotiation() -> dict[str, Any]:
-    s = _state(ENDING)
-    if s == "delivered":
-        return {
-            "verdict": "delivered", "stage": "report", "cents": 500, "matters_total": 9, "matters_seeded": 0,
-            "docs_read": 2, "docs_failed": 0, "notices": [],
-            "proof": {"readback": "confirmed", "rows": 1, "review": "code_only", "review_cents": 0},
-        }  # fmt: skip
-    return {"verdict": "failed", "stage": "read", "cents": 500, "reason": "unexpected: a stage failed"}
 
 
 class _Run:
@@ -173,18 +145,10 @@ def _patch(sub: str) -> None:
     def run_class(lane: str, make: Any) -> type:
         return type(f"Matrix{lane.title()}Run", (_Run,), {"lane": lane, "make": staticmethod(make)})
 
-    if sub == "run":
-        from jobs.medchron import driver
-
-        driver.Driver = run_class("medchron", _medchron)
-    elif sub == "litigate":
+    if sub == "litigate":
         from jobs.litigation import run
 
         run.LitigationRun = run_class("litigation", lambda jd: _one_object("litigation", matters_total=9))
-    elif sub == "negotiate":
-        from jobs.negotiation import run
-
-        run.NegotiationRun = run_class("negotiation", lambda jd: _negotiation())
     elif sub == "library-setup":
         from jobs.library_setup import job as setup_job
 

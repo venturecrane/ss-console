@@ -1,6 +1,6 @@
 """Every way of filing work into a firm's Smokeball, recorded from today's code.
 
-``goldens/filing/cells.json`` is the committed matrix: eight lanes (the filing
+``goldens/filing/cells.json`` is the committed matrix: two lanes (the filing
 call each lane makes, ``filing_scenes.py``) by the endings below, each cell
 either recorded in ``goldens/filing/<lane>/<ending>.json`` or declared not
 applicable there with its reason. A cell missing from either side fails
@@ -39,7 +39,7 @@ import pytest
 
 import goldens_kit as gk
 from filing_kit import Killed, RecordingSeat, normal
-from filing_scenes import CHRON_FILES, LANES, UP_EX2, UP_NEW, Scene
+from filing_scenes import LANES, Scene
 from jobs_testkit import doc_row
 
 ROOT = gk.GOLDENS / "filing"
@@ -212,9 +212,6 @@ def _frozen_scene(state: str, root: Path, mp: Any) -> Scene:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(record, indent=1), encoding="utf-8")
     seat = sc.seat
-    if spec["lane"] == "revise":
-        seat.land_version("draft-1", (target.parent / "new-draft").read_bytes())
-        return sc
     local = _local_bytes(spec["lane"], target.parent)
     rows = record.get("files") if "files" in record else [record]
     for i, row in enumerate(rows):
@@ -238,17 +235,10 @@ def _named(record: str) -> set[str]:
     doc = json.loads((ROOT / f"frozen-{record}.json").read_text(encoding="utf-8"))
     if "files" in doc:
         return {str(f["name"]) for f in doc["files"]}
-    if "name" in doc:
-        return {str(doc["name"])}
-    ids = {"draft": "draft-1", "attorney_notes": "notes-1"}  # filing_scenes.revise
-    return {ids[role] for role, r in doc.items() if r.get("sent")}
+    return {str(doc["name"])}
 
 
 def _local_bytes(lane: str, record_dir: Path) -> dict[str, bytes]:
-    if lane == "chronology":
-        return dict(CHRON_FILES)
-    if lane == "update":
-        return {UP_NEW: b"new chronology bytes", UP_EX2: b"%PDF new exhibit"}
     return {p.name: p.read_bytes() for p in (record_dir / "out").iterdir()}
 
 
@@ -321,24 +311,9 @@ def _first_list_after_last(method: str) -> Any:
 
 #: record -> (lane, where the run is killed, the ending it runs under).
 CAPTURE: dict[str, tuple[str, Any, str]] = {
-    "dated-pending": ("chronology", _after_nth("add_file"), "clean"),
-    "dated-sent": ("chronology", _first_list_after_last("add_file"), "clean"),
-    "dated-confirmed": ("chronology", _after_nth("mint"), "clean"),
-    "dated-proven": ("chronology", None, "clean"),
     "standing-pending": ("litigation", _after_nth("add_file"), "clean"),
     "standing-sent": ("litigation", lambda calls, i: i > 0 and calls[i - 1]["call"] == "add_file", "clean"),
     "standing-confirmed": ("litigation", None, "clean"),
-    "update-proven": ("update", "delete_file", "clean"),
-    "update-retired": ("update", None, "clean"),
-    "versions-sent": ("revise", _after_nth("add_file_version"), "clean"),
-}
-#: The states only the one rule for a send that raises writes (wave 3): a row
-#: marked sent once its raised send read back by hash, and an update whose
-#: files are proven but left unretired because a send raised. Captured only
-#: under ``JOBS_WRITE_FILING_FROZEN=new``.
-CAPTURE_RAISED: dict[str, tuple[str, Any, str]] = {
-    "dated-raised-sent": ("chronology", _after_nth("add_file", 2), "send_raises_landed"),
-    "update-raised-proven": ("update", None, "send_raises_landed"),
 }
 
 
@@ -346,13 +321,13 @@ CAPTURE_RAISED: dict[str, tuple[str, Any, str]] = {
 def test_planted_frozen_records_are_recaptured_from_this_code(tmp_path, monkeypatch):
     """Writes ``frozen-<record>.json``: the record each state's run leaves on
     disk, killed after the picked call, on entry to the named method, or run
-    to the end. ``dated-pre-flag`` is ``dated-confirmed`` with its ``sent`` and
-    ``pending`` keys removed: the shape the code wrote before ss#2901 and still
-    reads. ``JOBS_WRITE_FILING_FROZEN=new`` writes ``frozen-new-<record>.json``
-    instead, and the raised-send states too: the records a change writes, which
-    the integrity job then loads with the merge-base's code (the rollback)."""
+    to the end. ``JOBS_WRITE_FILING_FROZEN=new`` writes ``frozen-new-<record>.json``
+    instead: the records a change writes, which the integrity job then loads with
+    the merge-base's code (the rollback). (The dated, update and versions records
+    went with the seat's own chronology, demand, drafting and revision filings,
+    2026-12-14.)"""
     new = os.environ.get(CAPTURE_ENV) == "new"
-    for record, (lane, pick, ending) in {**CAPTURE, **(CAPTURE_RAISED if new else {})}.items():
+    for record, (lane, pick, ending) in CAPTURE.items():
         sc = LANES[lane](tmp_path / record, ending, monkeypatch)
         _fault(sc, ending)
         if isinstance(pick, str):
@@ -362,6 +337,3 @@ def test_planted_frozen_records_are_recaptured_from_this_code(tmp_path, monkeypa
         _run(sc)
         doc = json.loads(sc.seat.watch[0].read_text(encoding="utf-8"))
         (ROOT / f"frozen-{'new-' if new else ''}{record}.json").write_text(gk.dump(doc), encoding="utf-8")
-        if record == "dated-confirmed" and not new:
-            pre = {**doc, "files": [{k: v for k, v in f.items() if k not in ("sent", "pending")} for f in doc["files"]]}
-            (ROOT / "frozen-dated-pre-flag.json").write_text(gk.dump(pre), encoding="utf-8")

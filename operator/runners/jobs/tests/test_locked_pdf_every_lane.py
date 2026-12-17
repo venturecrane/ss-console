@@ -21,7 +21,6 @@ import pytest
 
 from jobs import unopened
 from jobs.demand import preflight
-from jobs.drafting import caption_read
 from jobs.litigation import extract as lit
 from jobs.negotiation import text as neg
 from jobs.stages import vision as V
@@ -103,16 +102,6 @@ def test_demand_a_locked_file_is_unreadable_for_the_password_reason(tmp_path: Pa
     # The same file unlocked reads normally (the check is not over-broad).
     p.write_bytes(make_pdf(["STATEMENT OF CHARGES for services rendered on 01/02/2026 at the clinic"]))
     assert "unextractable" not in preflight.extract_one(row, tmp_path / "text")
-
-
-# ---- drafting caption read ----------------------------------------------------------------
-def test_drafting_a_locked_court_paper_leaves_the_caption_unread_for_the_password_reason(tmp_path: Path) -> None:
-    p = tmp_path / "Complaint.pdf"
-    p.write_bytes(make_locked_pdf(["SUPERIOR COURT OF THE STATE"]))
-    doorway = SimpleNamespace(call=lambda *a, **k: pytest.fail("no model call for a file that cannot be opened"))
-    with pytest.raises(caption_read.Unread) as got:
-        caption_read.read(doorway, "m", {"name": "Complaint", "source_path": str(p)}, lambda _m: None)
-    assert str(got.value) == unopened.REASON
 
 
 # ---- chronology vision pass ---------------------------------------------------------------

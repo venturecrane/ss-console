@@ -14,9 +14,10 @@ from pathlib import Path
 
 import docx
 import pytest
-
 from jobs.drafting import firm_frame as F
-from jobs.library_setup import frame_lines as L, frame_make as FM, stock as ST
+from jobs.library_setup import frame_lines as L
+from jobs.library_setup import frame_make as FM
+from jobs.library_setup import stock as ST
 from jobs.library_setup.make import Unusable
 
 FIRM = "Example & Example, LLP"
@@ -209,20 +210,6 @@ def _with_footer_line(blob: bytes, line: str) -> bytes:
     return buf.getvalue()
 
 
-def test_the_drafts_title_replaces_the_footer_title_when_rendered(tmp_path, monkeypatch):
-    from jobs.drafting import base_lay, library_pick
-
-    footer = (f"PLAINTIFF {CLIENT}'S RESPONSES TO SPECIAL INTERROGATORIES, SET ONE",)
-    blob = FM.make_frame("discovery_response", _paper(footer=footer), IDENTITY, BLOCKS).data
-    run = _real_run(tmp_path, monkeypatch, blob)
-    path, _r, _l, _c = base_lay.lay_out(
-        DRAFT, tmp_path / "out.docx", "discovery_response", run.firm.data["format"], "plain", None, None,
-        styles=library_pick.pick_base(run).styles,
-    )  # fmt: skip
-    printed = "\n".join(p.text for s in docx.Document(str(path)).sections for p in s.footer.paragraphs)
-    assert CLIENT not in printed and "[[" not in printed
-
-
 def test_party_names_from_the_caption_and_their_short_forms_become_marked_places():
     prelim = (
         "Plaintiff hereby responds to the Special Interrogatories, Set ONE. EXAMPLAR reserves the right to "
@@ -365,21 +352,6 @@ def test_a_frame_from_one_kind_of_response_serves_another_worded_for_it():
     assert "special_interrogatories paper, worded for this requests_for_production set" in notes[0]
 
 
-def test_a_shared_frame_is_recorded_in_the_library_resolution(tmp_path, monkeypatch):
-    from jobs.drafting.finish import Unit
-
-    run = _real_run(tmp_path, monkeypatch, FM.make_frame("discovery_response", _paper(), IDENTITY, BLOCKS).data)
-    for variant in ("requests_for_production", "requests_for_admission"):
-        F.at_gate(run, Unit("", "", variant, None, run.data), DRAFT)
-    rec = json.loads((run.data / "library-resolution.json").read_text())
-    assert rec["frame"] == {
-        "frame_from": "special_interrogatories",
-        "used_for": ["requests_for_admission", "requests_for_production"],
-        # this job carries no authored attorney block, so no signer: the draft's own closing stays
-        "closing_from": "draft",
-    }
-
-
 def test_a_styles_file_with_no_frame_reads_as_none():
     from jobs.library_setup.styles_make import make_styles
 
@@ -411,7 +383,8 @@ class _NoLibrary:
 def test_a_stocked_entry_resolves_from_the_seats_copy_without_asking_the_library(tmp_path):
     import hashlib
 
-    from operator_connector_sdk.library import copies, resolver as R
+    from operator_connector_sdk.library import copies
+    from operator_connector_sdk.library import resolver as R
 
     data = FM.make_frame("discovery_response", _paper(), IDENTITY, BLOCKS).data
     digest = hashlib.sha256(data).hexdigest()
@@ -436,43 +409,6 @@ def test_the_root_writers_prefix_is_the_resolvers():
     from operator_connector_sdk.library.resolver import SMD_STOCKED
 
     assert library_stock.SMD_STOCKED == SMD_STOCKED
-
-
-def _real_run(tmp_path, monkeypatch, blob: bytes):
-    """The real ``DraftingRun`` with ``blob`` pinned as its styles file."""
-    from test_drafting_styles_base import CHECKER, _run
-
-    from jobs.drafting import firm_rules
-
-    monkeypatch.setenv("SMD_DRAFTING_GATE_CHECK", str(CHECKER))
-    (tmp_path / "specs").mkdir()
-    monkeypatch.setenv(firm_rules.ENV_DIR, str(tmp_path / "specs"))
-    return _run(tmp_path / "r", "discovery_response", blob)
-
-
-def test_the_drafting_job_puts_the_firms_words_in_at_its_gate_and_prints_no_marked_place(tmp_path, monkeypatch):
-    from jobs.drafting import base_lay, library_pick
-    from jobs.drafting.finish import Unit
-
-    blob = FM.make_frame("discovery_response", _paper(), IDENTITY, BLOCKS).data
-    run = _real_run(tmp_path, monkeypatch, blob)
-    out = F.at_gate(run, Unit("", "", "special_interrogatories", None, run.data), DRAFT)
-    assert "hereby responds" in out and "The model's own opening words." not in out
-    made_in = library_pick.pick_base(run)
-    path, _r, _l, _c = base_lay.lay_out(
-        out, tmp_path / "out.docx", "discovery_response", run.firm.data["format"], "plain", None, None,
-        styles=made_in.styles,
-    )  # fmt: skip
-    printed = "\n".join(p.text for p in docx.Document(str(path)).paragraphs)
-    assert "[[" not in printed and "hereby responds" in printed and "State every fact." in printed
-
-
-def test_a_draft_made_on_a_file_with_no_frame_is_unchanged(tmp_path, monkeypatch):
-    from jobs.drafting.finish import Unit
-    from jobs.library_setup.styles_make import make_styles
-
-    run = _real_run(tmp_path, monkeypatch, make_styles("discovery_response", _paper(), IDENTITY).data)
-    assert F.at_gate(run, Unit("", "", "special_interrogatories", None, run.data), DRAFT) == DRAFT
 
 
 # ---- the second rerun on real papers, 2026-11-25: each cause, invented ----
@@ -688,31 +624,6 @@ def test_an_attorneys_for_line_that_does_not_mark_cleanly_keeps_its_role():
     made = FM.make_frame("discovery_response", _paper_with(closing=closing), IDENTITY, BLOCKS)
     assert _closing(made)[4] == "Attorneys for Plaintiff" and made.counts["closing_refused"] == 0
     _clean(made)
-
-
-def _no_closing() -> bytes:
-    d = docx.Document(io.BytesIO(_paper()))
-    paras = d.paragraphs
-    start = next(i for i, p in enumerate(paras) if p.text.startswith("DATED"))
-    end = next(i for i, p in enumerate(paras) if p.text == "PROOF OF SERVICE")
-    for p in paras[start:end]:
-        p._element.getparent().remove(p._element)
-    buf = io.BytesIO()
-    d.save(buf)
-    return buf.getvalue()
-
-
-def test_a_frame_with_no_closing_is_stocked_and_the_draft_keeps_its_own(tmp_path, monkeypatch):
-    from jobs.drafting.finish import Unit
-
-    made, answer = ST.made_for("discovery_response", _no_closing(), IDENTITY, BLOCKS)
-    assert made is not None and answer["closing"] == "none" and made.counts["kept_closing"] == 0
-    run = _real_run(tmp_path, monkeypatch, made.data)
-    out = F.at_gate(run, Unit("", "", "special_interrogatories", None, run.data), DRAFT)
-    assert "hereby responds" in out and "The model's own signature block." in out
-    assert "The model's own verification." in out
-    rec = json.loads((run.data / "library-resolution.json").read_text())
-    assert rec["frame"]["closing_from"] == "draft"
 
 
 def test_a_paper_whose_front_keeps_nothing_is_refused():

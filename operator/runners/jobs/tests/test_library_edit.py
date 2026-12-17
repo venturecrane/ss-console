@@ -25,13 +25,11 @@ from types import SimpleNamespace
 import docx
 import pytest
 
-import library_testkit as lt
 from operator_connector_sdk.library import MARKED, STYLES, MemoryLibrary
-from operator_connector_sdk.library.caller import record_problems
 from jobs import library_edit as E
 from jobs.library_edit import check as C, handoff as H
 from test_drafting_brief_base import _job_brief, accepted, tmpl  # noqa: F401 - pytest fixtures used by name
-from test_drafting_library_pick import _accept, _env, _filed, _run, laid, spec  # noqa: F401 - fixtures used by name
+from test_drafting_library_pick import _accept, _env, laid, spec  # noqa: F401 - fixtures used by name
 from test_library_setup_accept import firm_brief  # noqa: F401 - the fixture, used by name
 
 CLS = "mediation_brief"
@@ -209,102 +207,6 @@ def test_a_prototypes_file_is_not_checkable_here():
 
 
 FONT = "Example Serif"
-
-
-def _fonts(blob: bytes) -> set[str]:
-    return set(re.findall(rb'w:ascii="([^"]*)"', _member(blob, "word/styles.xml")))
-
-
-def test_a_saved_font_is_in_the_next_draft_with_no_release_and_no_person(spec, tmp_path, monkeypatch, tmpl, laid):
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    r1, v1, log = _run(tmp_path / "one", base=tmpl.bytes, draft=_job_brief())
-    assert v1.outcome == "delivered", (v1.stage, v1.reason, log[-5:])
-    assert laid == [tmpl.bytes] and "firm_edit" not in lt.record(r1.data)
-    assert not (r1.data / E.EDIT_JSON).exists()
-    assert FONT.encode() not in _fonts(_filed(r1))
-    saved = word_save(tmpl.bytes, left=None, font=FONT)
-    new_version = lib.save("acc-1", saved)  # the firm's save: no release, no person at SMD
-    r2, v2, log = _run(tmp_path / "two", base=tmpl.bytes, draft=_job_brief())
-    assert v2.outcome == "delivered", (v2.stage, v2.reason, log[-5:])
-    kept = C.clean(saved)
-    assert laid[-1] == kept and _fonts(kept) == {FONT.encode()}
-    assert FONT.encode() in _fonts(_filed(r2))
-    rec = lt.record(r2.data)
-    assert record_problems(rec) == []
-    assert rec["firm_edit"]["status"] == "used" and rec["firm_edit"]["install"] == E.PENDING
-    assert rec["firm_edit"]["version"] == new_version and rec["firm_edit"]["replaces_version"] == "acc-1-v1"
-    f = rec["resolution"]["file"]
-    assert (f["version"], f["sha256"], f["accepted_by"]) == (new_version, hashlib.sha256(kept).hexdigest(), "firm_made")
-    assert rec["base"]["sha256"] == hashlib.sha256(kept).hexdigest()
-
-
-def test_a_saved_margin_is_what_the_draft_is_made_in_and_the_document_delivers(spec, tmp_path, monkeypatch, tmpl, laid):
-    """INVERTED by piece 5 (``drafting/layout_precedence``). Until then the firm's
-    authored pleading margins judged a page made in the firm's own later margin
-    and stopped the job for SMD. The firm's save is the firm's later word: the
-    draft is made in its margin, the format check measures the page against that
-    margin, and the document delivers; the record names the edit as the winner."""
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    v2 = lib.save("acc-1", word_save(tmpl.bytes, left="2333"))
-    r, v, log = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert _left(laid[-1]) == "2333" and lt.record(r.data)["firm_edit"]["status"] == "used"
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    assert _left(_filed(r)) == "2333"
-    won = lt.record(r.data)["layout_precedence"]["winners"]["page_margins"]
-    assert (won["winner"], won["version"], round(won["value"][3], 3)) == ("firm_edit", v2, round(2333 / 1440, 3))
-
-
-def test_the_acceptance_records_the_version_the_firm_saved_and_the_bytes_kept(spec, tmp_path, monkeypatch, tmpl):
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    saved = word_save(tmpl.bytes)
-    v2 = lib.save("acc-1", saved)
-    r, v, _ = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    doc = json.loads((r.data / E.EDIT_JSON).read_text())
-    acc = doc["acceptance"]
-    kept = (r.data / E.EDIT_DOCX).read_bytes()
-    assert (
-        acc["version"] == v2
-        and acc["sha256"] == hashlib.sha256(kept).hexdigest() == hashlib.sha256(C.clean(saved)).hexdigest()
-    )
-    assert acc["replaces"] == {
-        "file_id": "acc-1",
-        "version": "acc-1-v1",
-        "sha256": hashlib.sha256(tmpl.bytes).hexdigest(),
-    }
-    assert (acc["accepted_by"], acc["contract"], acc["attorney"], acc["kind"]) == ("firm_made", "marked", None, CLS)
-    assert set(acc["fixed_strings"]) == set(C.fixed_of(tmpl.bytes))
-
-
-def test_a_changed_fixed_word_makes_the_draft_in_the_accepted_copy(spec, tmp_path, monkeypatch, tmpl, laid):
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    word = _header_word(tmpl.bytes)
-    lib.save("acc-1", word_save(tmpl.bytes, header=(word, word + "x")))
-    r, v, log = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    assert laid == [tmpl.bytes]
-    rec = lt.record(r.data)
-    assert rec["firm_edit"]["status"] == "refused" and "words_changed" in rec["firm_edit"]["code"]
-    assert (
-        rec["resolution"]["file"]["version"] == "acc-1-v1" and rec["resolution"]["file"]["accepted_by"] != "firm_made"
-    )
-    assert not (r.data / E.EDIT_DOCX).exists()
-    assert H.delivery_note(r.data) == {"used": False, "code": rec["firm_edit"]["code"]}
-
-
-def test_with_nothing_accepted_no_firm_edit_is_considered_and_nothing_is_left(spec, tmp_path):
-    r, v, _ = _run(tmp_path / "job")
-    assert v.outcome == "delivered"
-    assert "firm_edit" not in lt.record(r.data) and not (r.data / E.EDIT_JSON).exists()
-    assert H.delivery_note(r.data) is None
-
-
-def test_the_firms_edit_is_read_only_on_the_case_system(spec, tmp_path, monkeypatch, tmpl):
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    lib.save("acc-1", word_save(tmpl.bytes))
-    filed = []
-    monkeypatch.setattr(lib, "file_new_version", lambda *a, **k: filed.append(a))
-    _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert filed == [] and len(lib.list_versions("acc-1").versions) == 2
 
 
 # ---- the root daemon, after the child ---------------------------------------------------------

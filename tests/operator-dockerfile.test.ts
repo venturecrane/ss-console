@@ -496,13 +496,11 @@ describe('Operator Machine Python is pinned and hash-checked', () => {
     }
   })
 
-  it('imports the negotiation lane and its run at build', () => {
-    // FALSIFIER: drop either module from the build-time import smoke and an
-    // image whose negotiation lane cannot import boots. (The SMD note lane and
-    // its command were removed 2026-12-12: the broker sends a note itself.)
-    expect(IMAGE_BUILD_CODE).toContain(
-      'jobs.negotiation_lane, jobs.negotiation.run, jobs.litigation_lane'
-    )
+  it('imports the negotiation lane at build', () => {
+    // FALSIFIER: drop the module from the build-time import smoke and an
+    // image whose negotiation lane cannot import boots. (The seat's own
+    // negotiation run went 2026-12-14: the firm's workspace runs the watch.)
+    expect(IMAGE_BUILD_CODE).toContain('jobs.negotiation_lane, jobs.litigation_lane')
   })
 
   it('ships what the litigation status job reads court papers with, and asserts it at build', () => {

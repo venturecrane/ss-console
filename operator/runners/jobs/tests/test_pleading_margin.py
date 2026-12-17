@@ -7,7 +7,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from jobs.drafting import quote_end
 from jobs.stages import pleading_margin as pm
 
 BODY = [
@@ -145,19 +144,3 @@ def test_a_cached_litigation_text_is_read_without_its_margin_numbers(tmp_path: P
     assert cache.put_text("ab" * 32, "===== page 1 =====\n" + _leading(BODY), scanned_pages=0, matter_id="m1")
     rec = lit.extract_cached(tmp_path / "m2", {"id": "f1", "sha256": "ab" * 32, "path": "x.pdf"}, None, cache)
     assert QUOTES[0] in _flat(Path(rec["text_path"]).read_text(encoding="utf-8"))
-
-
-def test_a_quote_never_ends_on_a_dangling_comma() -> None:
-    doc = (
-        'Admit that YOU "held the lease,".\n'
-        'Admit that "there was no unreasonable risk," (Answer, p. 2).\n'
-        'Admit that "the lease," "the premises," and "the stairs" were YOURS.\n'
-        'Admit that YOU denied "negligence,"\n'
-    )
-    out, notes = quote_end.trim(doc)
-    assert 'YOU "held the lease".' in out
-    assert '"there was no unreasonable risk" (Answer' in out
-    assert '"the lease," "the premises," and' in out  # a series keeps its commas
-    assert 'denied "negligence"\n' in out
-    assert notes and "3" in notes[0]
-    assert quote_end.trim(out) == (out, [])

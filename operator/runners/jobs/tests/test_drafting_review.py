@@ -16,11 +16,10 @@ import json
 from pathlib import Path
 
 import pytest
-
-from drafting_testkit import ScriptedClient, make_inputs, make_job, seat_with, standard_docs
+from drafting_testkit import ScriptedClient, standard_docs
+from jobs.drafting import firm as firm_mod
+from jobs.drafting import pleading, render, review, sets
 from jobs_testkit import PRICING, make_pdf
-from jobs.drafting import firm as firm_mod, pleading, render, review, sets
-from jobs.drafting.run import DraftingRun
 
 CHECKER = Path(__file__).resolve().parents[3] / "templates" / "drafting" / "drafting_gate_check.py"
 REQUEST = (
@@ -103,27 +102,6 @@ def docs_with_note():
     ]
 
 
-def _run(tmp_path, pricing, client, request=REQUEST, inputs_over=None, seat=None):
-    inputs = tmp_path / "inputs"
-    if not inputs.is_dir():
-        make_inputs(inputs, **(inputs_over or {}))
-    jd = make_job(tmp_path / "job", cls="discovery_set")
-    doc = json.loads((jd / "job.json").read_text())
-    doc["request_text"] = request
-    (jd / "job.json").write_text(json.dumps(doc))
-    seat = seat or seat_with(docs_with_note())
-    r = DraftingRun(
-        jd,
-        inputs_dir=str(inputs),
-        pricing=str(pricing),
-        seat_factory=lambda: seat,
-        client=client,
-        log=lambda _m: None,
-        readback_pause=0.0,
-    )
-    return r, r.run(), seat
-
-
 def _docx(path: Path):
     import docx
 
@@ -162,64 +140,6 @@ def test_every_short_form_of_production_requests_is_a_set(abbrev):
 )
 def test_a_pleading_request_is_read_from_the_words(text, wants):
     assert pleading.wants_pleading(text) is wants
-
-
-# ---- end to end: the incident's request -----------------------------------------------------
-
-
-def test_three_sets_become_three_documents_each_with_one_proof_of_service_on_pleading_paper(tmp_path, pricing):
-    client = Client(drafts={label: one_set(label, 35 if label.startswith("Special") else 4) for label in KINDS})
-    r, v, seat = _run(tmp_path, pricing, client)
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    roles = [f["role"] for f in v.files]
-    assert roles == ["draft", "draft", "draft", "attorney_notes"]
-    from jobs.demand import deliver
-    from jobs.drafting import format_check
-
-    spec = pleading.spec_for(r.firm.data["format"])
-    for f in v.files[:3]:
-        path = deliver.out_dir(r.data) / f["name"]
-        d = _docx(path)
-        text = format_check.doc_text(d)
-        assert text.upper().count("PROOF OF SERVICE") == 1, f["name"]
-        assert len(sets.kinds_in(text)) == 1, f["name"]
-        # 35 special interrogatories and a matter note about the other side's discovery: no declaration
-        assert "DECLARATION" not in text.upper(), f["name"]
-        assert pleading.check(d, path.read_bytes(), spec) == [], f["name"]
-    # the composes each drafted ONE set, told so by the job
-    assert client.count("COMPOSE-PROMPT") >= 3
-    # defined terms in capitals: "premises" and "incident" in the interrogatories were lower case
-    sr = next(f for f in v.files if "Special Interrogatories" in f["name"])
-    text = format_check.doc_text(_docx(deliver.out_dir(r.data) / sr["name"]))
-    assert "the PREMISES before the INCIDENT" in text
-    notes = (r.data / "notes-final.md").read_text(encoding="utf-8")
-    assert "is a note about discovery, not a served set, so paragraph 4 does not count it" in notes
-    assert "## Request basis, record gaps and your decisions" in notes
-    assert "Left for the attorney by the auditor" not in notes
-    assert json.loads((r.data / "review.json").read_text())["must_fix"] == 0
-
-
-def test_a_review_must_fix_holds_the_job_for_smd_and_files_nothing(tmp_path, pricing):
-    bad = "| MUST-FIX | 1 statements | The declaration swears the set exceeds 35; it has 35. | Document 3, para 3 |\nVERDICT: 1 MUST-FIX, 0 SHOULD-FIX, 0 NOTE"
-    client = Client(drafts={label: one_set(label) for label in KINDS}, review=bad)
-    r, v, seat = _run(tmp_path, pricing, client)
-    assert v.outcome == "failed" and v.reason.startswith("review_held: ") and v.stage == "review"
-    assert seat.created == [] and seat.sent == []
-    paid = client.count("INDEPENDENT PRE-DELIVERY REVIEW")
-    _r, v2, _ = _run(tmp_path, pricing, client, seat=seat)  # a resume holds again, paying nothing twice
-    assert v2.outcome == "failed" and v2.reason.startswith("review_held: ")
-    assert client.count("INDEPENDENT PRE-DELIVERY REVIEW") == paid
-    assert seat.created == []
-
-
-def test_the_audit_and_the_review_ask_for_high_effort(tmp_path, pricing):
-    """claude-opus-5-5 defaults to medium effort; the drafter's audit (the gate
-    that passed the false declaration) and the review state high explicitly."""
-    client = Client(draft=one_set("Special Interrogatories"))
-    _run(tmp_path, pricing, client, request="Please draft special interrogatories, set one.")
-    for marker in ("AUDIT-PROMPT", "INDEPENDENT PRE-DELIVERY REVIEW"):
-        calls = [c for c in client.calls if marker in json.dumps(c.get("system"))]
-        assert calls and all((c.get("output_config") or {}).get("effort") == "high" for c in calls), marker
 
 
 # ---- the review of the corrected 2026-10-12 run: assembly and wording defects -------------
@@ -298,45 +218,6 @@ def test_the_notes_prompt_and_the_review_prompt_carry_the_three_wording_rules():
 def test_a_must_fix_without_a_citation_is_graded_should_fix():
     rows = review._rows("| MUST-FIX | 2 request | Something seems off. |  |\nVERDICT: 0 MUST-FIX")
     assert [f.grade for f in rows] == [review.SHOULD]
-
-
-def test_a_review_that_never_finishes_fails_without_filing(tmp_path, pricing):
-    client = Client(drafts={label: one_set(label) for label in KINDS}, review="| NOTE | x | y | z |")
-    r, v, seat = _run(tmp_path, pricing, client)
-    assert v.outcome == "failed" and "review did not complete" in v.reason
-    assert seat.created == []
-
-
-def test_two_kinds_of_set_in_one_document_is_held(tmp_path, pricing):
-    combined = one_set("Special Interrogatories").split("Dated:")[0] + one_set("Requests for Admission")
-    client = Client(draft=combined)
-    r, v, seat = _run(tmp_path, pricing, client, request="Please draft special interrogatories, set one.")
-    assert v.outcome == "failed" and v.reason.startswith("review_held: ")
-    assert "kinds of set in one file" in v.reason
-    assert seat.created == []
-
-
-def test_a_pleading_request_the_firm_cannot_honor_is_held(tmp_path, pricing):
-    from drafting_testkit import firm_data
-
-    fmt = dict(firm_data()["format"])
-    fmt.pop("pleading")
-    client = Client(drafts={label: one_set(label) for label in KINDS})
-    r, v, seat = _run(tmp_path, pricing, client, inputs_over={"format": fmt})
-    assert v.outcome == "failed" and "pleading paper" in v.reason
-    assert seat.created == []
-
-
-def test_a_request_without_pleading_words_stays_on_plain_paper(tmp_path, pricing):
-    from jobs.demand import deliver
-
-    client = Client(draft=one_set("Special Interrogatories"))
-    r, v, _ = _run(tmp_path, pricing, client, request="Please draft special interrogatories, set one.")
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    assert [f["role"] for f in v.files] == ["draft", "attorney_notes"]
-    d = _docx(deliver.out_dir(r.data) / v.files[0]["name"])
-    assert "Pleading" not in "".join(p.text for p in d.sections[0].header.paragraphs)
-    assert pleading.check(d, (deliver.out_dir(r.data) / v.files[0]["name"]).read_bytes(), pleading.Spec()) != []
 
 
 # ---- the code checks, directly ----------------------------------------------------------------

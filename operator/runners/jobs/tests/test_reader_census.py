@@ -37,41 +37,20 @@ _MOVES = "a whole-PDF reader of a firm's file; wave 5 PR R moves it onto jobs/ma
 SITES: dict[str, str] = {
     # ---- recorded by a reader cell -----------------------------------------------
     "text jobs/litigation/extract.py::pdf_text": "cell: lanes/litigation",
-    "text jobs/negotiation/text.py::pdf_text": "cell: lanes/negotiation",
+    "text jobs/negotiation/text.py::pdf_text": "cell: lanes/negotiation_workspace",
     "text jobs/demand/preflight.py::_pdf_pages": "cell: lanes/demand",
-    "fetch jobs/stages/update_base.py::_pull": "cell: pulls/update_base",
     "fetch jobs/demand/pull.py::_fetch_one": "cell: pulls/demand_pull",
-    "fetch jobs/drafting/revise/run.py::_download": "cell: pulls/revise_download",
     "fetch jobs/proof/readback.py::remote_sha": "cell: pulls/readback",
     # ---- exempt, each for its reason ---------------------------------------------
     "text jobs/litigation/extract.py::extract_cached": (
         "TextCache.get_text, the litigation store's own method by that name; it reads no PDF"
     ),
-    "text jobs/drafting/compose.py::exemplar_text": _MOVES,
     "text jobs/medchron/gates/foreign_identity.py::pdf_text": _MOVES,
-    "text jobs/stages/billing_chart.py::text": _MOVES,
-    "text jobs/stages/review_evidence.py::text": _MOVES,
-    "text jobs/medchron/update/select.py::pdf_pages": _MOVES,
-    "text jobs/stages/exhibit_merge.py::__init__": (
-        "a page signature for matching an exhibit's pages, not text read for its words; stays where it is"
-    ),
-    "text jobs/stages/strip.py::page_match": "a page-equality signature for stripping a repeated record, not a read",
-    "text jobs/stages/strip.py::identical": "a page-equality signature for stripping a repeated record, not a read",
-    "text jobs/stages/strip.py::_same_doc": "a page-equality signature for stripping a repeated record, not a read",
-    "text jobs/drafting/caption_read.py::page_one": (
-        "the caption read's first page of a court paper, read once for its caption block; not a corpus reader"
-    ),
     "text jobs/drafting/page_limits.py::_page_lines": "measures the draft SMD rendered against a page limit; not a firm's file",
     "text jobs/litigation/printout.py::_lay": "lays out the printout SMD builds; not a firm's file",
     "text jobs/litigation/printout.py::text_of": "reads back the printout SMD built; not a firm's file",
     "text jobs/medchron/audit/page_text.py::page_traits": (
         "the audit's traits of an exhibit page SMD assembled (its marks and layout), read after the chronology"
-    ),
-    "text jobs/medchron/audit/retired.py::_first_page_text": (
-        "the retired audit's first-page probe of an exhibit SMD built; kept for its tests"
-    ),
-    "text jobs/stages/classify.py::run_nonrecord": (
-        "the non-record classifier's first-page look at a file already read; it decides a kind, not the text"
     ),
 }
 

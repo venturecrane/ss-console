@@ -1,98 +1,10 @@
-"""The drafting final pass (drafting/settle.py) and the billing read's
+"""The billing read's
 selection and provider spine (drafting/howell.py). Fictional fixtures."""
 
 from __future__ import annotations
 
 import pytest
-
-from jobs.demand import finalpass
-from jobs.drafting import howell, settle
-
-DRAFT = """# VIII. STATEMENT OF INSURANCE COVERAGE
-
-The responses to Form Interrogatory No. 4.1 state coverage of "A 1,000,000/1,000,000/1,000,000" for both. The umbrella policy is $3 Million. Defendant has stated no reservation of rights.
-
-# IX. STATEMENT OF PRIOR NEGOTIATIONS
-
-Plaintiff demanded the policy limits. Defense counsel wrote that the carrier would continue evaluating claims.
-
-# XI. CONCLUSION
-
-Plaintiff attends this mediation in good faith and hopes to resolve the case.
-"""
-
-
-def _audit(rows: dict[str, list[str]]) -> str:
-    out = ["# Audit v3", ""]
-    for head, lines in rows.items():
-        out += [f"## AUDIT: {head}", "", *lines, "SUPPORTED=1 DRIFTS=0 INVENTED=1 ARITHMETIC=0", ""]
-    return "\n".join(out)
-
-
-VIII = "VIII. STATEMENT OF INSURANCE COVERAGE"
-IX = "IX. STATEMENT OF PRIOR NEGOTIATIONS"
-XI = "XI. CONCLUSION"
-
-
-def test_a_paraphrased_claim_is_placed_by_its_quoted_span():
-    au = _audit(
-        {VIII: ['- Primary limits "A 1,000,000/1,000,000/1,000,000" disclosed by each defendant | INVENTED | no cite']}
-    )
-    with pytest.raises(finalpass.Unlocated):  # the demand pass cannot place it (the 2026-10-07 failure)
-        finalpass.settle(DRAFT, au)
-    md, notes = settle.settle(DRAFT, au)
-    assert "A 1,000,000/1,000,000/1,000,000" not in md
-    assert "{{NOT IN RECORD: a statement here was removed, the file does not bear it out (no cite)" in md
-    assert any("removed" in n for n in notes)
-
-
-def test_a_claim_the_same_audit_supports_elsewhere_is_kept_and_marked():
-    au = _audit(
-        {
-            VIII: ["- Umbrella $3 Million disclosed by each defendant | INVENTED | no cite in digest"],
-            IX: ["- Umbrella limits of $3 Million disclosed in verified discovery | SUPPORTED | Form Interrog. 4.1"],
-        }
-    )
-    md, notes = settle.settle(DRAFT, au)
-    assert "The umbrella policy is $3 Million." in md  # kept
-    assert "two readings of the file disagree on the next statement" in md
-    assert any("two readings of the file disagree" in n for n in notes)
-
-
-def test_an_unplaceable_claim_is_marked_at_the_section_top_not_fatal():
-    au = _audit({XI: ["- looks forward to the mediator's assistance | INVENTED | no cite"]})
-    md, notes = settle.settle(DRAFT, au)
-    head, rest = md.split("# XI. CONCLUSION", 1)
-    assert rest.lstrip().startswith("{{ATTORNEY: a statement or figure in this section is not borne out")
-    assert any("not located" in n for n in notes)
-
-
-def test_too_many_unplaceable_claims_still_fail_the_job():
-    lines = [f"- nothing like this {i} | INVENTED | no cite" for i in range(settle.MAX_UNPLACED_PER_SECTION + 1)]
-    with pytest.raises(finalpass.Unlocated):
-        settle.settle(DRAFT, _audit({XI: lines}))
-
-
-def test_a_second_finding_on_a_removed_sentence_is_already_settled():
-    au = _audit(
-        {
-            VIII: [
-                '- limits "A 1,000,000/1,000,000/1,000,000" | INVENTED | no cite',
-                '- primary limits "A 1,000,000/1,000,000/1,000,000" again | INVENTED | no cite',
-            ]
-        }
-    )
-    md, notes = settle.settle(DRAFT, au)
-    assert md.count("{{NOT IN RECORD") == 1
-    assert not any("not located" in n for n in notes)
-
-
-def test_new_markers_pass_the_reserved_check_shape():
-    # Every marker the pass writes is a {{...}} marker with no unbalanced braces.
-    au = _audit({XI: ["- looks forward to the mediator's assistance | INVENTED | no cite"]})
-    md, _ = settle.settle(DRAFT, au)
-    assert md.count("{{") == md.count("}}")
-
+from jobs.drafting import howell
 
 # ---- billing selection --------------------------------------------------------
 
@@ -178,48 +90,6 @@ def test_without_a_medicals_tab_every_provider_is_its_own_row():
 
 
 # ---- review falsifiers (PR #3098) ------------------------------------------------
-
-TWO = """# VI. DAMAGES
-
-Northgate billed $1,200.00 for the first visit. The plan paid $1,200.00 toward a later balance. Treatment ended in 2025.
-"""
-
-
-def test_two_different_claims_sharing_a_figure_are_both_settled():
-    au = _audit(
-        {
-            "VI. DAMAGES": [
-                "- Northgate billed $1,200.00 for the first visit | INVENTED | no bill",
-                "- The plan paid $1,200.00 toward a later balance | INVENTED | no EOB",
-            ]
-        }
-    )
-    md, _ = settle.settle(TWO, au)
-    assert md.count("{{NOT IN RECORD") == 2
-    assert "first visit" not in md and "later balance" not in md
-
-
-def test_a_figure_matches_only_as_a_whole_number():
-    assert settle._has("billed $13,550.00", "3,550") is False
-    assert settle._has("billed $3,550.00 in all", "$3,550.00") is True
-
-
-def test_two_sections_with_one_heading_both_survive():
-    md = "# A. Treatment\n\nFirst provider text.\n\n# A. Treatment\n\nSecond provider text.\n"
-    out, _ = settle.settle(md, "# Audit v1\n\n## AUDIT: A. Treatment\n\nSUPPORTED=1 DRIFTS=0 INVENTED=0 ARITHMETIC=0\n")
-    assert "First provider text." in out and "Second provider text." in out
-
-
-def test_a_finding_for_a_missing_section_still_reaches_the_draft():
-    au = _audit({"XII. NO SUCH SECTION": ["- something | INVENTED | no cite"]})
-    md, _ = settle.settle(DRAFT, au)
-    assert "in a section the draft lacks (XII. NO SUCH SECTION)" in md
-
-
-def test_an_arithmetic_flag_never_lands_inside_a_date():
-    au = _audit({"VI. DAMAGES": ["- total of 2 visits | ARITHMETIC | should be 3"]})
-    md, _ = settle.settle(TWO, au)
-    assert "2025" in md
 
 
 def test_a_truncated_answer_is_not_read_as_its_inner_array():

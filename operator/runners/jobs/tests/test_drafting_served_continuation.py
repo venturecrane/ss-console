@@ -18,21 +18,19 @@ import json
 from dataclasses import asdict
 
 import pytest
-
-from jobs.drafting import amended, review as review_mod, served, served_cli
+from jobs.drafting import served, served_cli
 from jobs.drafting.outcome import DraftingFailed
 from jobs.drafting.paper import target as rs
-from test_drafting_served import _Broker, _cli_job, _response_run, _set, _write_served, pricing  # noqa: F401 - pricing is a pytest fixture, used by name
-from test_drafting_served_find import CLIENT, END, Fake, head, matter, run, stop_of, values
+from test_drafting_served import (  # noqa: F401 - pricing is a pytest fixture, used by name
+    _Broker,
+    _cli_job,
+    _set,
+    _write_served,
+    pricing,
+)
+from test_drafting_served_find import CLIENT
 
 JID = "01DRAFTJ0B000000000000000A"
-
-
-def _continued(first: int, n: int) -> str:
-    """Set Two's page: definitions numbered from 1, then the bare requests from ``first``."""
-    defs = "DEFINITIONS\n1. YOU means the responding party.\n2. INCIDENT means the collision.\n"
-    items = "\n".join(f"{i}. State example fact {i}.\nRESPONSE:\n" for i in range(first, first + n))
-    return f"{defs}SPECIAL INTERROGATORIES\n{items}"
 
 
 def _set_two(first: int = 26, n: int = 25, numbers: list[int] | None = None) -> dict:
@@ -43,40 +41,6 @@ def _set_two(first: int = 26, n: int = 25, numbers: list[int] | None = None) -> 
 
 
 # ---- the finder ----------------------------------------------------------------------------
-
-
-def test_a_set_two_numbered_26_to_50_is_found_frozen_and_drafted_under_its_printed_numbers(tmp_path):
-    pages = [head("SPECIAL INTERROGATORIES", set_word="TWO"), _continued(26, 25), END]
-    data, jd = matter(tmp_path, [{"id": "s2", "name": "Def SROGs Set Two.pdf", "pages": pages}])
-    run(data, jd, Fake({"SPECIAL": values("special_interrogatories", 25, set_number=2)}))
-    got = served.read(jd, [CLIENT])  # the plan's own validator reads what the finder wrote
-    assert [(s.set_number, s.request_count, s.first_number) for s in got] == [(2, 25, 26)]
-    assert served.numbering(got[0].request_text) == list(range(26, 51))  # past DEFINITIONS' own 1., 2.
-    assert json.loads((jd / served.FILE).read_text())["sets"][0]["first_number"] == 26
-    s = served.frozen(data, jd)[0]
-    assert s.first_number == 26 and s.numbers == list(range(26, 51))
-    assert json.loads((data / served.PLAN).read_text())["sets"][0]["first_number"] == 26
-    said = served.instruction(s, [])
-    assert "exactly 25 responses, numbered as served from 26 to 50" in said
-
-
-def test_a_continued_set_with_a_gap_still_stops_served_unnumbered(tmp_path):
-    body = _continued(26, 25).replace("28. State", "29. State", 1)  # 26, 27, 29, 29, 30 ...
-    pages = [head("SPECIAL INTERROGATORIES", set_word="TWO"), body, END]
-    data, jd = matter(tmp_path, [{"id": "s2", "name": "s.pdf", "pages": pages}])
-    fake = Fake({"SPECIAL": values("special_interrogatories", 25, set_number=2)})
-    assert stop_of(lambda: run(data, jd, fake)) == "served_unnumbered"
-    assert not (jd / served.FILE).exists()
-
-
-def test_a_set_one_missing_its_first_requests_still_stops_served_unnumbered(tmp_path):
-    # Set One's text numbers 4 to 25 (22 requests, the read counts 22): Nos. 1 to 3
-    # are missing from the text, so it is not a continuation and must not draft.
-    pages = [head("SPECIAL INTERROGATORIES"), _continued(4, 22), END]
-    data, jd = matter(tmp_path, [{"id": "s1", "name": "Def SROGs Set One.pdf", "pages": pages}])
-    fake = Fake({"SPECIAL": values("special_interrogatories", 22, set_number=1)})
-    assert stop_of(lambda: run(data, jd, fake)) == "served_unnumbered"
-    assert not (jd / served.FILE).exists()
 
 
 @pytest.mark.parametrize(
@@ -180,23 +144,6 @@ def test_an_old_plan_without_the_field_loads_as_first_1(tmp_path):
     assert s.first_number == 1 and s.numbers == [1, 2, 3]
 
 
-def test_a_set_numbered_from_1_writes_and_says_exactly_what_it_did_before(tmp_path):
-    got = served.parse(json.dumps({"sets": [_set("special_interrogatories", 25, "operator")]}).encode(), tmp_path)
-    s = got[0]
-    assert s.first_number == 1
-    # the frozen plan, byte for byte the pre-field shape
-    before = [{k: v for k, v in asdict(x).items() if k != "first_number"} for x in got]
-    assert served.plan_text(got) == json.dumps({"sets": before}, indent=1)
-    assert "first_number" not in served.to_file(got)
-    assert "numbered as served from 1 to 25, one to each request" in served.instruction(s, [])
-    plan = served.plan_units(got)
-    assert "numbers" not in served.review_map(got, plan)["set-1"]
-    assert amended.served_numbers(s) == tuple(str(n) for n in range(1, 26))
-    assert served_cli.summary(got) == [
-        "Responses to Special Interrogatories, Set One: 25 requests, the Operator drafts it"
-    ]
-
-
 # ---- the consumers: review, amended, revise ---------------------------------------------------
 
 
@@ -206,18 +153,6 @@ def _responses(numbers: list[int]) -> str:
         "Responding party responds as follows."
         for n in numbers
     )
-
-
-def test_the_review_checks_a_continued_set_against_26_to_50(tmp_path):
-    got = served.parse(json.dumps({"sets": [_set_two()]}).encode(), tmp_path)
-    smap = served.review_map(got, served.plan_units(got))
-    assert smap["set-1"]["numbers"] == list(range(26, 51))
-    paper = review_mod.Paper("set-1", got[0].label, _responses(list(range(26, 51))), "plain")
-    assert review_mod.response_findings([paper], smap) == []
-    wrong = review_mod.Paper("set-1", got[0].label, _responses(list(range(1, 26))), "plain")
-    found = [f.finding for f in review_mod.response_findings([wrong], smap)]
-    assert any("no response to number 26" in f for f in found), found
-    assert amended.served_numbers(got[0]) == tuple(str(n) for n in range(26, 51))
 
 
 def test_a_revision_pins_a_continued_set_only_from_its_served_record():
@@ -230,12 +165,3 @@ def test_a_revision_pins_a_continued_set_only_from_its_served_record():
     two_on = rs.read(_responses(list(range(2, 26))), "special_interrogatories")
     assert rs.numbered_as_served(two_on, None) != []
     assert rs.numbered_as_served(rs.read(_responses(list(range(1, 25))), "special_interrogatories"), None) == []
-
-
-def test_a_continued_hand_file_plans_and_instructs_compose_with_26_to_50(tmp_path, pricing):
-    r = _response_run(tmp_path, pricing)
-    _write_served(r.job.job_dir, [_set_two()])
-    units = r.units()
-    assert [u.label for u in units] == ["Responses to Special Interrogatories, Set Two"]
-    assert "exactly 25 responses, numbered as served from 26 to 50" in units[0].instruction
-    assert json.loads((r.data / served.PLAN).read_text())["sets"][0]["first_number"] == 26

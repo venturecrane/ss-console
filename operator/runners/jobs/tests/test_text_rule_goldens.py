@@ -100,7 +100,6 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     from jobs.drafting.citations import Policy
     from jobs.litigation import extract as lit
     from jobs.negotiation import text as neg
-    from jobs.stages import review as st_review
 
     docx_path = _docx(tmp)
     docx_bytes = docx_path.read_bytes()
@@ -126,9 +125,6 @@ def synthetic(tmp: Path) -> dict[str, Any]:
         ("jobs.demand.review", "firm_banned"),
         ("jobs.demand.review", "malformed_markers"),
         ("jobs.litigation.extract", "garbled"),
-        ("jobs.wording", "fill"),
-        ("jobs.wording", "subjects"),
-        ("jobs.wording", "names_records_differ"),
     ]
     for mod, fn in one_text:
         for label, text in (("letter", LETTER), ("garbled", GARBLED)):
@@ -147,14 +143,6 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     calls["jobs.drafting.citations.apply(letter)"] = lambda: cit.apply(LETTER, policy, texts)
     calls["jobs.drafting.citations.check(letter)"] = lambda: cit.check(LETTER, policy, texts)
     calls["jobs.demand.review.wording(letter)"] = lambda: demand_review.wording({"Demand.docx": LETTER})
-    calls["jobs.stages.review._system_findings(letter)"] = lambda: st_review._system_findings("letter", LETTER)
-    calls["jobs.stages.review._as_date"] = lambda: [
-        st_review._as_date(s) for s in ("03/14/2024", "02/30/2024", "3/1/24", "")
-    ]
-    calls["jobs.stages.review._date_forms"] = lambda: st_review._date_forms(dt.date(2024, 3, 4))
-    calls["jobs.stages.review.heading_findings(entries)"] = lambda: st_review.heading_findings(
-        [(d, p) for d, p, _b in ENTRIES] + [("13/45/2024", "")]
-    )
     calls["jobs.litigation.extract.strip_rtf"] = lambda: lit.strip_rtf(RTF)
     calls["jobs.litigation.extract.rtf_text"] = lambda: lit.rtf_text(RTF.encode())
     calls["jobs.litigation.extract.html_text"] = lambda: lit.html_text(HTML)
@@ -162,9 +150,6 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     calls["jobs.litigation.extract.ocr_pages"] = lambda: lit.ocr_pages(PAGES)
     calls["jobs.negotiation.text.ocr_pages"] = lambda: neg.ocr_pages(PAGES)
     # Word, PDF: the readers each lane has of its own.
-    calls["jobs.stages.review.docx_text(docx)"] = lambda: st_review.docx_text(docx_path)
-    calls["jobs.stages.review.entries(docx)"] = lambda: st_review.entries(docx_path)
-    calls["jobs.stages.review.entry_bodies(docx)"] = lambda: st_review.entry_bodies(docx_path)
     calls["jobs.demand.review.docx_text(docx)"] = lambda: demand_review.docx_text(docx_path)
     calls["jobs.litigation.extract.docx_text(docx)"] = lambda: lit.docx_text(docx_bytes)
     calls["jobs.negotiation.text.docx_text(docx)"] = lambda: neg.docx_text(docx_bytes)

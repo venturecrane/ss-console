@@ -560,8 +560,7 @@
   "hard_coded": {
     "litigation.discovery12.run.REFUSAL_RETRY_MODEL": "claude-opus-5-5",
     "negotiation.extract.MODEL": "claude-opus-5-5",
-    "negotiation.offer_check.REVIEW_MODEL": "claude-opus-5-5",
-    "negotiation.run.OCR_MODEL": "claude-sonnet-5"
+    "negotiation.offer_check.REVIEW_MODEL": "claude-opus-5-5"
   },
   "ids": [
     "claude-fable-5",
@@ -587,22 +586,12 @@
     "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": "loaded"
   },
   "sent_in_paid_call_goldens": {
-    "claude-opus-5-5": {
-      "batch": false,
-      "cases": {
-        "__set": ["negotiation"]
-      },
-      "max_tokens_max": 6000,
-      "tool_choice_types": {
-        "__set": [null]
-      }
-    },
     "claude-sonnet-5": {
       "batch": false,
       "cases": {
-        "__set": ["drafting", "litigation"]
+        "__set": ["litigation"]
       },
-      "max_tokens_max": 128000,
+      "max_tokens_max": 16000,
       "tool_choice_types": {
         "__set": [null]
       }

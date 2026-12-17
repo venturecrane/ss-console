@@ -23,8 +23,7 @@ from pathlib import Path
 import pytest
 
 import exhibits_build_kit as K
-from jobs.drafting import exhibit_index as xi, exhibit_plan as xp
-from jobs.drafting.replay import compare, key as key_mod
+from jobs.drafting import exhibit_plan as xp
 
 
 def _built(tmp_path: Path, files: list[K.File] | None = None) -> tuple[K.Matter, list[dict], list[dict]]:
@@ -81,19 +80,6 @@ def test_no_page_of_another_person_is_in_any_built_exhibit(built):
 # ---- the Index reads through exhibit_plan.load ------------------------------------------------------
 
 
-def test_the_index_lists_exactly_the_documents_the_exhibits_hold_in_order(built):
-    """Example 1: the exhibits and the Index line up one for one."""
-    m, _rows, out = built
-    plan = xp.load(m.data)
-    assert plan is not None
-    held = {b["letter"]: [str(d["id"]) for d in b["documents"]] for b in out}
-    assert {k: v for k, v in _letters(plan).items() if v} == held
-    text, rec = xi.write(K.PRODUCTION + K.CLOSE, plan)
-    listed = {e["letter"]: list(e["files"]) for e in rec["listed"]}
-    assert listed == {k: [m.files[i].name for i in v] for k, v in held.items()}
-    assert "Inpatient chart.pdf" not in text and "Wage request packet.pdf" not in text
-
-
 def test_a_document_with_no_kept_page_leaves_its_exhibit_and_the_index(built):
     """Example 2 (another person's chart) and a packet of a fax cover and an
     e-signed authorization: absent from both."""
@@ -103,30 +89,6 @@ def test_a_document_with_no_kept_page_leaves_its_exhibit_and_the_index(built):
     placed = {i for v in _letters(plan).values() for i in v}
     assert not placed & {"2", "8"}
     assert not {str(d["id"]) for b in out for d in b["documents"]} & {"2", "8"}
-
-
-def test_an_exhibit_left_with_nothing_is_not_built_and_a_response_citing_it_is_a_finding(built):
-    """Example 6: the wage file held only a fax cover and an e-signed authorization, so no Exhibit E."""
-    m, _rows, out = built
-    plan = xp.load(m.data)
-    assert plan is not None and _letters(plan)["E"] == []
-    assert "E" not in {b["letter"] for b in out}
-    cites_e = K.PRODUCTION.replace(
-        "Responding Party will produce Exhibit D.", "Responding Party will produce Exhibit E."
-    )
-    assert any("Exhibit E (WAGE LOSS) holds no document" in why for _n, why in xi.findings(cites_e, plan))
-
-
-def test_an_objections_only_set_is_delivered_as_today(tmp_path):
-    """Example 8: the decide step changes nothing for a set that produces nothing."""
-    today = K.make(tmp_path / "today", K.main_files(), K.firm(build=None))
-    plan_today = xp.load(today.data)
-    m = K.make(tmp_path / "built", K.main_files())
-    K.decided(m)
-    plan_built = xp.load(m.data)
-    assert plan_today is not None and plan_built is not None
-    assert xi.write(K.OBJECTIONS + K.CLOSE, plan_built)[0] == xi.write(K.OBJECTIONS + K.CLOSE, plan_today)[0]
-    assert xi.write(K.OBJECTIONS + K.CLOSE, plan_built)[0] == K.OBJECTIONS + K.CLOSE
 
 
 def test_a_firm_never_row_still_excludes(built):
@@ -183,88 +145,6 @@ def test_the_check_holds_the_exhibits_when_they_disagree_with_the_index(built, t
 
 #: The hand-corrected set: the firm's request letters and the wide
 #: authorization left out, which code keeps and names (pass line (c)).
-HAND = {**K.WANT, "A": [("1", [4, 5, 6, 12, 13]), ("3", [1, 2])]}
-
-
-def _key(m: K.Matter) -> key_mod.Key:
-    excluded = [
-        {"sha256": m.sha["1"], "page": n, "class": c}
-        for n, c in [(1, "cover"), (2, "request_letter"), (3, "authorization"),
-                     (7, "vendor_index"), (8, "vendor_index"), (9, "blank"), (10, "other"), (11, "other")]
-    ] + [{"sha256": m.sha["2"], "page": n, "class": "other"} for n in range(1, 6)]  # fmt: skip
-    excluded += [{"sha256": m.sha["5"], "page": 1, "class": "request_letter"},
-                 {"sha256": m.sha["5"], "page": 2, "class": "authorization"}]  # fmt: skip
-    pages = [
-        {"letter": letter, "documents": [{"sha256": m.sha[fid], "kept": kept} for fid, kept in docs],
-         "excluded": excluded if letter == "A" else []}
-        for letter, docs in HAND.items()
-    ]  # fmt: skip
-    return key_mod.parse({"served_sets": [{"type": "rfp", "set": "One"}], "exhibit_pages": pages})
-
-
-def test_the_replay_scores_the_decided_pages_clean_against_the_key(built):
-    m, rows, _out = built
-    sec = compare.exhibit_pages(_key(m), rows)
-    assert sec.status == "ok", sec.mismatches
-
-
-def test_a_page_the_hand_left_out_kept_here_never_fails_the_matter(built):
-    """The hand set is not matched page for page (lead, 2026-12-02): the firm's
-    request letter the hand left out passes kept, named or not.
-    FALSIFIER: the old pass line (c) failed it kept and not named."""
-    m, rows, _out = built
-    for decision in ("keep", "keep_named"):
-        kept = [{**r, "decision": decision} if (r["id"], r["page"]) == ("1", 2) else r for r in rows]
-        sec = compare.exhibit_pages(_key(m), kept)
-        assert sec.status == "ok", (decision, sec.mismatches)
-
-
-def test_a_hand_kept_page_left_out_and_listed_passes_and_is_printed(built):
-    """Pass line (b): a client page left out but named for review is listed, so
-    it never fails; the note prints it. FALSIFIER: the old line (b) failed it."""
-    m, rows, _out = built
-    listed = [{**r, "decision": "leave_out_named"} if (r["id"], r["page"]) == ("1", 4) else r for r in rows]
-    sec = compare.exhibit_pages(_key(m), listed)
-    assert sec.status == "ok", sec.mismatches
-    assert any(f"{m.sha['1'][:12]} p.4: kept in the key, left out here and listed" in x for x in sec.notes)
-
-
-def test_the_replay_fails_a_hand_kept_page_left_out_unless_it_is_a_listed_exception(built):
-    """Pass line (b): a page the hand kept and code left out fails; listed as
-    a narrow rule's measured exception in the key, it is printed instead."""
-    m, rows, _out = built
-    lost = [{**r, "decision": "leave_out", "kind": "cover"} if (r["id"], r["page"]) == ("1", 4) else r for r in rows]
-    sec = compare.exhibit_pages(_key(m), lost)
-    assert sec.mismatches == [f"(b) {m.sha['1'][:12]} p.4: kept in the key (Exhibit A), left out here as cover"]
-    key = _key(m)
-    key.exhibit_exceptions[(m.sha["1"], 4)] = "cover"
-    sec = compare.exhibit_pages(key, lost)
-    assert sec.status == "ok" and any("an exception of the cover rule" in x for x in sec.notes), sec.notes
-
-
-def test_the_replay_fails_when_decide_keeps_every_page(built):
-    """The instrument can fail: keep-all must be reported, naming another person's kept pages."""
-    m, rows, _out = built
-    keep_all = [{**r, "decision": "keep"} for r in rows]
-    sec = compare.exhibit_pages(_key(m), keep_all)
-    assert sec.status == "mismatch"
-    assert any(m.sha["2"][:12] in x for x in sec.mismatches), sec.mismatches
-    assert any(m.sha["1"][:12] in x and "10" in x for x in sec.mismatches), sec.mismatches
 
 
 # ---- dark: no build key, nothing changes -------------------------------------------------------------
-
-
-def test_without_the_build_switch_the_plan_and_the_index_are_byte_identical(tmp_path):
-    from jobs.drafting import exhibits as X
-
-    m = K.make(tmp_path, K.main_files(), K.firm(build=None))
-    before_files = sorted(p.name for p in m.data.iterdir())
-    before_plan = json.dumps(xp.load(m.data), sort_keys=True)
-    before_index = xi.write(K.PRODUCTION + K.CLOSE, xp.load(m.data) or {})[0]
-    assert X.run(m.data, K.firm(build=None), K.FACTS) is None
-    assert X.run(m.data, K.firm(build=False), K.FACTS) is None
-    assert sorted(p.name for p in m.data.iterdir()) == before_files
-    assert json.dumps(xp.load(m.data), sort_keys=True) == before_plan
-    assert xi.write(K.PRODUCTION + K.CLOSE, xp.load(m.data) or {})[0] == before_index
-    assert "Inpatient chart.pdf" in before_index  # today's index still names it: the module is what changes that

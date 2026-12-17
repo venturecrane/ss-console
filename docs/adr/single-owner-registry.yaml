@@ -51,12 +51,6 @@ entries:
         why: reads the font of a PDF text span to judge extraction; sets no style
       - path: operator/runners/jobs/jobs/medchron/config.py
         why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
-      - path: operator/runners/jobs/jobs/medchron/docx_style.py
-        why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
-      - path: operator/runners/jobs/jobs/stages/billing_docx.py
-        why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
-      - path: operator/runners/jobs/jobs/stages/render.py
-        why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
       - path: operator/runners/jobs/jobs/drafting/pleading.py
         why: the drafting lane's one rule-derived layout module, pleading paper and line pitch under Cal. Rules of Court 2.108 and 2.110 (ADR 0083 amendment 2026-11-10, item 2)
     known_violation:
@@ -77,8 +71,6 @@ entries:
       - path: operator/runners/jobs/jobs/drafting/revise/filed.py
         why: the drafting revise step sets spacing and size in code from the lane's layout keys
       - path: operator/runners/jobs/jobs/drafting/revise/inplace.py
-        why: the drafting revise step sets spacing and size in code from the lane's layout keys
-      - path: operator/runners/jobs/jobs/drafting/revise/run.py
         why: the drafting revise step sets spacing and size in code from the lane's layout keys
     new_copy:
       path: operator/runners/jobs/jobs/newlane/house.py

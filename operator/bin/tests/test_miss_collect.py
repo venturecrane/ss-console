@@ -68,6 +68,23 @@ def reg() -> ms.Registry:
     return ms.load()
 
 
+#: A replay planted for the tests of the replay path: no lane registers one since the
+#: drafting response replay went with the seat's drafting run (2026-12-14). The module
+#: name is invented; only its argv is built, never run.
+PLANTED_REPLAY = {
+    "lane": "drafting",
+    "kind": "discovery_response",
+    "module": "jobs.example_replay",
+    "stages": ["find", "scope"],
+}
+
+
+def _with_replay() -> ms.Registry:
+    r = ms.load()
+    r.replays = [*r.replays, PLANTED_REPLAY]
+    return r
+
+
 def _miss(**kw) -> ms.Miss:
     return ms.Miss(**{"lane": "drafting", "kind": "discovery_response", "event": "stop", **kw})
 
@@ -129,8 +146,8 @@ def test_the_slug_is_built_by_code_and_an_unregistered_sub_is_dropped(reg):
     assert reg.sub("audit_unrepaired", "stalled") == "stalled"
     assert reg.sub("audit_unrepaired", "the bar number again") == ""
     assert reg.sub("served_none", "stalled") == ""
-    m = _miss(stage="audit", code="audit_unrepaired", sub=reg.sub("audit_unrepaired", "guard_quote"))
-    assert m.slug == "drafting--discovery_response--stop--audit--audit_unrepaired--guard_quote"
+    m = _miss(stage="audit", code="audit_unrepaired", sub=reg.sub("audit_unrepaired", "unplaced"))
+    assert m.slug == "drafting--discovery_response--stop--audit--audit_unrepaired--unplaced"
     assert _miss().slug == "drafting--discovery_response--stop--x--x--x"
     assert ms.clean("kind", SECRET) == "" and ms.clean("stage", "set 2: audit!") == ""
 
@@ -225,10 +242,10 @@ def test_a_report_renders_from_tokens_and_any_other_line_makes_it_unreadable(tmp
 # -- the hourly channel -------------------------------------------------------------------
 
 
-def _hour(tmp_path, repo, seats, state=None, queue=None, results=None, now=T0):
+def _hour(tmp_path, repo, seats, state=None, queue=None, results=None, now=T0, registry=None):
     state = state if state is not None else ch.State()
     queue = queue if queue is not None else []
-    out = ch.run_once(seats, ms.load(), ms.Git(Path(repo["path"])), tmp_path / "fixes", state, queue,
+    out = ch.run_once(seats, registry or ms.load(), ms.Git(Path(repo["path"])), tmp_path / "fixes", state, queue,
                       results or [], now)  # fmt: skip
     reps, bad = mf.read_all(tmp_path / "fixes")
     assert bad == []
@@ -236,8 +253,8 @@ def _hour(tmp_path, repo, seats, state=None, queue=None, results=None, now=T0):
 
 
 def test_one_report_per_signature_and_a_repeat_read_counts_nothing_twice(tmp_path, repo, reg):
-    rows = [*_job(J1, "audit_unrepaired: x", sub_code="guard_name"), *_job(J2, "audit_unrepaired: y", t=5,
-            sub_code="guard_quote"), *_job(J3, f"served_none: {SECRET}", stage="find", t=10)]  # fmt: skip
+    rows = [*_job(J1, "audit_unrepaired: x", sub_code="stalled"), *_job(J2, "audit_unrepaired: y", t=5,
+            sub_code="unplaced"), *_job(J3, f"served_none: {SECRET}", stage="find", t=10)]  # fmt: skip
     seat = ch.Seat(md.misses_from_rows(rows, reg), [], "img:" + repo["base"][:12])
     (tmp_path / "fixes").mkdir()
     (tmp_path / "fixes" / "20261201T0900.txt").write_text("triage's own proposal\n")
@@ -258,24 +275,24 @@ def _stall(repo, release: str, job: str = J1, t: float = 0) -> ms.Miss:
 
 def test_a_fix_on_the_seat_asks_one_replay_and_exit_0_on_it_closes(tmp_path, repo):
     old = ch.Seat([_stall(repo, _rel(repo["base"]))], [], _rel(repo["base"]))
-    _, reps, state, q = _hour(tmp_path, repo, {"seat-a": old})
+    _, reps, state, q = _hour(tmp_path, repo, {"seat-a": old}, registry=_with_replay())
     rep = reps[repo["slug"]]
     assert rep.status == "fix_pending" and rep.fixed_in == repo["fix"]
     assert [i for i in q if i["op"] == "replay"] == []  # the fix is not on the seat yet
     new = ch.Seat([], [], _rel(repo["broker"]))
-    _, reps, state, q = _hour(tmp_path, repo, {"seat-a": new}, state=state, queue=[])
+    _, reps, state, q = _hour(tmp_path, repo, {"seat-a": new}, state=state, queue=[], registry=_with_replay())
     assert [(i["op"], i["job"]) for i in q] == [("replay", J1)]
     assert reps[repo["slug"]].queued == [f"replay:{J1}(waiting-on-workspace)"]
-    _, _, state, q2 = _hour(tmp_path, repo, {"seat-a": new}, state=state, queue=[])
+    _, _, state, q2 = _hour(tmp_path, repo, {"seat-a": new}, state=state, queue=[], registry=_with_replay())
     assert q2 == []  # asked once per (job, fix)
     exit2 = [{"job": J1, "exit": 2, "release": _rel(repo["broker"])}]
-    out, reps, state, _ = _hour(tmp_path, repo, {"seat-a": new}, state=state, results=exit2)
+    out, reps, state, _ = _hour(tmp_path, repo, {"seat-a": new}, registry=_with_replay(), state=state, results=exit2)
     assert "closed" not in out and repo["slug"] in reps  # exit 2 is never clean
     older0 = [{"job": J1, "exit": 0, "release": _rel(repo["base"])}]
-    out, _, state, _ = _hour(tmp_path, repo, {"seat-a": new}, state=state, results=older0)
+    out, _, state, _ = _hour(tmp_path, repo, {"seat-a": new}, registry=_with_replay(), state=state, results=older0)
     assert "closed" not in out  # a pass on a release without the fix proves nothing
     ok = [{"job": J1, "exit": 0, "release": _rel(repo["broker"])}]
-    out, reps, _, _ = _hour(tmp_path, repo, {"seat-a": new}, state=state, results=ok)
+    out, reps, _, _ = _hour(tmp_path, repo, {"seat-a": new}, registry=_with_replay(), state=state, results=ok)
     assert out.get("closed") == 1 and reps == {}
 
 
@@ -401,15 +418,21 @@ def test_history_reads_a_sqlite_ledger_read_only(tmp_path):
 
 
 def test_replay_argv_names_the_registered_replay_or_the_gap(tmp_path, capsys):
+    import yaml
+
     case = tmp_path / "case"
     (case / "job").mkdir(parents=True)
+    doc = yaml.safe_load(ms.REGISTRY.read_text(encoding="utf-8"))
+    doc["replays"] = [PLANTED_REPLAY]
+    registry = tmp_path / "miss-signatures.yaml"
+    registry.write_text(yaml.safe_dump(doc), encoding="utf-8")
     (case / "miss.json").write_text(json.dumps({"lane": "drafting", "kind": "discovery_response", "stage": "find",
                                                 "code": "served_none", "job": J1}))  # fmt: skip
-    assert _spec().main(["--replay-argv", str(case)]) == 0
-    assert json.loads(capsys.readouterr().out) == ["-m", "jobs.drafting.response_replay", str(case / "job"),
+    assert _spec().main(["--registry", str(registry), "--replay-argv", str(case)]) == 0
+    assert json.loads(capsys.readouterr().out) == ["-m", "jobs.example_replay", str(case / "job"),
                                                    "--stage", "find"]  # fmt: skip
     (case / "miss.json").write_text(json.dumps({"lane": "drafting", "kind": "discovery_response", "stage": "compose"}))
-    assert _spec().main(["--replay-argv", str(case)]) == 4
+    assert _spec().main(["--registry", str(registry), "--replay-argv", str(case)]) == 4
     assert capsys.readouterr().out.startswith("REPLAY_GAP drafting--discovery_response--x--compose")
 
 

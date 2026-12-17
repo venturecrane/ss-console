@@ -9,14 +9,11 @@ SMD". These pin the three mechanical halves of the fix:
 * every hold our side caused pages SMD under its own code, with the reason;
 * (2026-10-24, the Captain) a held CHRONOLOGY gets no wake at all, so nothing
   can tell the firm it stopped, and every chronology hold pages SMD; the one
-  exception is a RUN rerouted to an UPDATE, which wakes for work;
-* no medical record text, and no other person's name or date of birth, rides
-  a chronology update's job reason.
+  exception is a RUN rerouted to an UPDATE, which wakes for work.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
@@ -307,66 +304,3 @@ def test_a_refused_chronology_stage_pages_stage_refused(tmp_path):
     assert state == "held"
     assert pd._codes(broker) == ["stage_refused"]
     assert "wake" not in d._daemon_state("01A")
-
-
-class _RerouteBroker(pd.ReplyBroker):
-    """Answers the daemon's job list (``medchron_job_status``) from ``self.jobs``."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.jobs: list[dict] = []
-
-    def _request(self, req):
-        if req["action"] == "medchron_job_status":
-            return {"ok": True, "jobs": list(self.jobs)}
-        return super()._request(req)
-
-
-def _rerouted(tmp_path: Path):
-    from jobs.medchron import dag
-
-    reason = "refused: " + next(s for s in dag.STAGES if s.name == "list_matter").exit_map[3][1]
-    d, _ = pd.ud._daemon(tmp_path)
-    broker = _RerouteBroker()
-    d.broker = broker
-    d.job_dir("01A").mkdir(parents=True)
-    (d.job_dir("01A") / "envelope.json").write_text(json.dumps({"matter": {"number": "900277"}, "requested_by": "a@x"}))
-    d._write_state("01A", state="held", reason=reason, finished_at=d.clock(), attempts=1)
-    pd.watch.arm_reply_watch(d, "01A")
-    return d, broker
-
-
-# ---- no document text in an update's job reason ----------------------------------
-
-
-def test_update_base_names_counts_and_indexes_never_the_chronology_text(tmp_path, monkeypatch):
-    from jobs.medchron import unit_proof
-    from jobs.stages import update_base as ub
-
-    medical = "Patient reports 8/10 lumbar pain radiating to the left leg after the collision"
-    lines: list[str] = []
-
-    class SR:
-        job = type("J", (), {"update": object()})()
-        slug_dir = tmp_path
-        unit = type("U", (), {"unit": "u1"})()
-
-        @staticmethod
-        def log(m: str) -> None:
-            lines.append(m)
-
-    monkeypatch.setattr(
-        ub, "_locate", lambda sr: {"chronology": {"name": "c.docx", "id": "c1"}, "exhibits": [], "others": []}
-    )
-    monkeypatch.setattr(ub, "_pull", lambda sr, rows, dest: [])
-    monkeypatch.setattr(
-        ub, "_prove", lambda sr, docx, ud: (None, "foreign", [(12, medical, medical + " (edited)"), (40, medical, "")])
-    )
-    assert ub.run(SR()) == 2
-    joined = " | ".join(lines)
-    assert "lumbar" not in joined and "Patient" not in joined
-    assert "12" in joined and "40" in joined
-    reason = unit_proof.paged_line(lines)
-    assert reason is not None and reason.startswith("update_held: ") and "2 differing paragraph" in reason
-    proof = json.loads((tmp_path / "runs" / "u1" / "update" / "base_proof.json").read_text())
-    assert proof["proven"] is False and medical in proof["diffs"][0][1]  # the detail stays on the seat for SMD

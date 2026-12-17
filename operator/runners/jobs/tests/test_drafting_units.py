@@ -11,9 +11,9 @@ import json
 
 import pytest
 import yaml
-
-from drafting_testkit import CAPTION, COMPLAINT, envelope, make_inputs
-from jobs.drafting import caption, caption_read, firm as firm_mod, howell, job as job_mod, render
+from drafting_testkit import COMPLAINT, make_inputs
+from jobs.drafting import caption, howell, render
+from jobs.drafting import firm as firm_mod
 
 # ---- firm inputs ---------------------------------------------------------------------
 
@@ -62,34 +62,6 @@ def test_delivery_is_optional_and_absent_means_no_rehearsal_matter(tmp_path):
     data.pop("delivery")
     (root / "drafting-firm.yaml").write_text(yaml.safe_dump(data))
     assert firm_mod.load(root).rehearsal_matters == ()
-
-
-# ---- the envelope ------------------------------------------------------------------------
-
-
-def _stamped(**over):
-    return {**envelope(), "slug": "example", "month_cents_used": 0, **over}
-
-
-def test_the_envelope_parses_and_files_to_its_own_matter_by_default(tmp_path):
-    j = job_mod.parse(_stamped(), tmp_path)
-    assert (j.document_class, j.file_to_id, j.file_to_number) == ("mediation_brief", j.matter_id, "100001")
-
-
-@pytest.mark.parametrize(
-    "over, match",
-    [
-        ({"kind": "demand"}, "not a drafting job"),
-        ({"document_class": "letter"}, "document_class"),
-        ({"file_to_matter_id": "0f0f0f0f-0000-4000-8000-000000000002"}, "come together"),
-        ({"requester": "nobody"}, "email"),
-        ({"month_cents_used": None}, "unmetered is refused"),
-        ({"job_id": "not-a-ulid"}, "ULID"),
-    ],
-)
-def test_a_bad_envelope_is_refused(tmp_path, over, match):
-    with pytest.raises(job_mod.DraftingJobError, match=match):
-        job_mod.parse(_stamped(**over), tmp_path)
 
 
 # ---- the Howell table --------------------------------------------------------------------
@@ -351,72 +323,6 @@ def test_a_billing_read_asks_for_the_models_output_maximum(tmp_path):
 # ---- the caption ----------------------------------------------------------------------------
 
 
-def _fields(text: str = COMPLAINT, **cap) -> dict:
-    """The complaint's caption as the reader returns it, verified against ``text``."""
-    got = {"caption": caption_read.parse(json.dumps({**CAPTION, **cap})), "text_chars": len(text), "text": text}
-    return caption_read.fields(got, ("firm.example",), True)
-
-
-def test_caption_fields_are_the_court_papers_and_verified_against_its_text():
-    got = _fields()
-    assert got["case_number"] == {"value": "CV-0001", "verified": True, "quote": "Case No. CV-0001"}
-    assert got["court_name"]["value"] == "SUPERIOR COURT OF THE STATE OF CALIFORNIA" and got["county"]["verified"]
-    assert [p["value"] for p in got["plaintiffs"]] == ["GAMMA EXAMPLE"] and got["defendants"][0]["verified"]
-    assert got["attorney_email"]["value"] == "alpha@firm.example"
-    misread = _fields(case_number="CV-0007")  # a value the page does not print is never verified
-    assert misread["case_number"]["verified"] is False
-
-
-def test_a_null_field_is_not_read_and_another_firms_email_is_not_ours():
-    got = _fields(case_number=None, attorney={**CAPTION["attorney"], "email": "beta@other.example"})
-    assert "case_number" not in got and "attorney_email" not in got
-
-
-def test_discrepancies_quote_the_document_and_low_confidence_is_not_reported():
-    record = {
-        "case_number": "CV-0010",
-        "court": "Superior Court",
-        "county": "Exampletown",
-        "parties": [
-            {"side": "client", "name": "Gamma Exampel"},
-            {"side": "other", "name": "Epsilon Unrelated Holdings"},
-        ],
-        "attorney_email": "",  # read, and empty
-    }
-    diffs, compared = caption.compare(_fields(), record, "Complaint 2-1-26.pdf")
-    out = {d["field"]: d for d in diffs}
-    assert set(out) == {"case_number", "plaintiff", "attorney_email"}
-    assert out["case_number"]["quote"] == "Case No. CV-0001" and out["case_number"]["source"] == "Complaint 2-1-26.pdf"
-    assert "no email" in out["attorney_email"]["why"]
-    assert all("fix" not in d for d in diffs)  # no contact to write to, and CV-0010 is another number
-    assert set(compared) == {"case_number", "court", "county", "attorney_email", "plaintiff", "defendant"}
-
-
-def test_a_case_number_far_from_the_record_is_another_matter_not_a_typo():
-    diffs, _ = caption.compare(_fields(), {"case_number": "ZZ-998877-QQ"}, "c")
-    assert diffs == []
-
-
-def test_a_field_the_record_does_not_carry_is_never_compared_or_reported():
-    diffs, compared = caption.compare(
-        _fields(), {"case_number": None, "court": None, "county": None, "attorney_email": None}, "c"
-    )
-    assert diffs == [] and compared == []
-
-
-def test_a_matching_record_reports_nothing():
-    record = {
-        "case_number": "cv-0001",
-        "court": "Superior Court of the State of California",
-        "county": "County of Exampletown",
-        "plaintiffs": ["Gamma Example"],
-        "defendants": ["Delta Example."],
-        "attorney_email": "alpha@firm.example",
-    }
-    diffs, compared = caption.compare(_fields(), record, "x")
-    assert diffs == [] and {"court", "county", "plaintiff", "defendant"} <= set(compared)
-
-
 def test_the_source_is_the_latest_complaint_then_an_answer_then_a_notice(tmp_path):
     rows = []
     for i, name in enumerate(
@@ -598,11 +504,3 @@ def test_reserved_judgment_removes_settlement_figures_and_restores_the_marker():
 def test_a_digest_without_discovery_sets_reads_no_prior():
     assert render.prior_sets("## MEDICAL\nx\n") == []
     assert len(render.prior_sets(_digest(PRIOR20, PRIOR20))) == 1  # deduplicated across chunks
-
-
-def test_a_court_name_typo_is_reported_but_its_wording_variants_are_not():
-    base = {"case_number": None, "attorney_email": "alpha@firm.example"}
-    same, _ = caption.compare(_fields(), {**base, "court": "Superior Court of California"}, "c")
-    assert same == []
-    typo, _ = caption.compare(_fields(), {**base, "court": "Superor Court"}, "c")
-    assert [d["field"] for d in typo] == ["court"]

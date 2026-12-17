@@ -411,6 +411,15 @@ class Daemon(BackOff):
         """HOOK. Note on the ledger row that the job paused for a release
         (``release_drain.settle``); a lane with no progress note has none."""
 
+    def child_verb(self, env: dict[str, Any]) -> str | None:
+        """The ``jobs`` command this lane's child would run for a job of this envelope: the word after
+        the runner's own path in ``runner_cmd``. None when the runner is not the ``jobs`` command (a
+        test's stand-in), so ``lane_proof.runs_on_seat`` checks only what the seat itself would run."""
+        cmd = list(self.runner_cmd or [])
+        if RUNNER_BIN not in cmd or cmd.index(RUNNER_BIN) + 1 >= len(cmd):
+            return None
+        return cmd[cmd.index(RUNNER_BIN) + 1]
+
     def _after_child(self, job_id: str) -> None:
         """HOOK. What the lane reads from its child's work before the ending."""
 

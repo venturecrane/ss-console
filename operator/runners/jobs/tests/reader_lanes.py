@@ -11,9 +11,10 @@ again is the store's reuse.
 
 The entry points are the contract a refactor keeps (the docstring of
 ``test_reader_goldens.py``): ``LitigationRun`` + ``_fetch`` / ``_extract``,
-``NegotiationRun._text``, the medchron ``StageRun`` stages ``extract.run`` /
-``vision.run``, and the demand lane's ``preflight.extract_one`` /
-``transcribe.run``.
+``negotiation.doc_text.read`` (the workspace route's reader), and the demand
+lane's ``preflight.extract_one`` / ``transcribe.run``. (The seat's negotiation
+run and chronology run, and their own readers, were removed with the seat's
+closed routes, 2026-12-14.)
 """
 
 from __future__ import annotations
@@ -127,71 +128,29 @@ def litigation(tmp: Path, mp: Any) -> dict[str, Any]:
     )
 
 
-# ---- negotiation --------------------------------------------------------------------------
-def negotiation(tmp: Path, mp: Any) -> dict[str, Any]:
-    from jobs.negotiation.run import NegotiationRun
+# ---- negotiation (the workspace route's reader) -------------------------------------------
+def negotiation_workspace(tmp: Path, mp: Any) -> dict[str, Any]:
+    """Every fixture through ``negotiation.doc_text.read``, the seat's free reader of a saved
+    document for the firm's workspace: its text, whether it is a scan, and the transcriptions
+    the page store keeps (none here), or the refusal by name."""
+    from jobs.negotiation import doc_text
 
     rk.Sleeps(mp)
     _fake_msg(mp)
-    jd = tmp / "neg-job"
-    (jd / "data").mkdir(parents=True)
-    job = {"kind": "negotiation", "job_id": "01KTJ0BX0000000000000000NG", "slug": "example",
-           "matter_statuses": ["Open"], "firm_words": ["example"], "per_job_cap_usd": 50.0,
-           "monthly_budget_usd": 100.0, "month_cents_used": 0}  # fmt: skip
-    (jd / "job.json").write_text(json.dumps(job), encoding="utf-8")
     docs, blobs = rk.listing(ALL)
-    seat, model = rk.Seat(docs, blobs), rk.Model()
-    run = NegotiationRun(jd, state_dir=tmp / "neg-state", pricing=_pricing(tmp), seat_factory=lambda: seat,
-                         client=model, log=lambda _m: None)  # fmt: skip
+    seat = rk.Seat(docs, blobs)
     names = rk.by_id()
     files: dict[str, Any] = {}
     for d in docs:
         try:
-            files[names[d["id"]]] = {"text": rk.paged(run._text(MID, d))}
+            got = doc_text.read(seat, MID, dict(d), tmp / "neg-scratch", None)
+            files[names[d["id"]]] = {**got, "text": rk.paged(got["text"])}
         except Exception as exc:  # noqa: BLE001 - the refusal IS the record: its class and message
             files[names[d["id"]]] = {"raised": type(exc).__name__, "message": str(exc)[:300]}
-    return rk.scrub({"files": files, "paid": model.record(), "seat": seat.events}, tmp)
+    return rk.scrub({"files": files, "seat": seat.events}, tmp)
 
 
-# ---- medchron -----------------------------------------------------------------------------
-def _stage_run(root: Path, model: rk.Model, seat: rk.Seat) -> Any:
-    import yaml
-
-    from jobs.medchron import config as config_mod, job as job_mod
-    from jobs.stages.base import StageRun
-    from jobs_testkit import FIRM_CONFIG, job_yaml
-
-    data_root = root / "data"
-    (data_root / "example-matter").mkdir(parents=True, exist_ok=True)
-    jd = root / "job"
-    jd.mkdir(parents=True, exist_ok=True)
-    (jd / "job.yaml").write_text(job_yaml(data_root), encoding="utf-8")
-    firm = root / "firm.yaml"
-    firm.write_text(yaml.safe_dump(FIRM_CONFIG, sort_keys=False), encoding="utf-8")
-    job = job_mod.load(jd)
-    return StageRun(
-        job=job, cfg=config_mod.load(str(firm)), unit=job.units[0], slug_dir=data_root / "example-matter",
-        decided={}, log=lambda _m: None, seat_factory=lambda: seat, client_factory=lambda: model,
-        date_stamp="11-16-26",
-    )  # fmt: skip
-
-
-def _seed_raw(sd: Path, keys: list[str]) -> None:
-    import hashlib
-
-    raw = sd / "raw"
-    raw.mkdir(parents=True, exist_ok=True)
-    rows = []
-    for k in keys:
-        f = FIXTURES[k]
-        p = raw / f"{f.id}{f.ext}"
-        p.write_bytes(f.data)
-        rows.append({"id": f.id, "name": f.name, "ext": f.ext, "folder": "/MEDICAL", "ok": True, "path": str(p),
-                     "size_got": len(f.data), "sha256": hashlib.sha256(f.data).hexdigest()})  # fmt: skip
-    (sd / "raw_manifest.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
-
-
-# ---- demand / drafting --------------------------------------------------------------------
+# ---- demand --------------------------------------------------------------------
 def demand(tmp: Path, mp: Any) -> dict[str, Any]:
     from jobs.demand import preflight, transcribe
     from jobs.ledger import Ledger
@@ -254,7 +213,7 @@ def _fake_msg(mp: Any) -> None:
 
 LANES = {
     "litigation": litigation,
-    "negotiation": negotiation,
+    "negotiation_workspace": negotiation_workspace,
     "demand": demand,
 }
 

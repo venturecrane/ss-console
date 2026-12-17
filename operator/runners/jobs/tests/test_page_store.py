@@ -250,12 +250,6 @@ def test_the_litigation_store_is_off_without_the_seat_switch(tmp_path: Path) -> 
     assert store_mod.read_record(a.job.job_dir) == {"store": "off", "hits": 0, "misses": 2, "repeats": 0}
 
 
-def _medchron(tmp: Path, mp: pytest.MonkeyPatch) -> dict:
-    import reader_lanes
-
-    return reader_lanes.medchron(tmp, mp)
-
-
 def _demand(data: Path, model_client, matter: str) -> list[str]:
     from jobs.demand import preflight, transcribe
     from jobs.ledger import Ledger

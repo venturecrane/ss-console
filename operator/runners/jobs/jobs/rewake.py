@@ -88,8 +88,7 @@ def _iso(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-#: The broker's socket when ``SMD_WORKSPACE_BROKER_SOCKET`` is unset (the
-#: same default ``operator/bin/medchron-backfill-covered.py`` uses).
+#: The broker's socket when ``SMD_WORKSPACE_BROKER_SOCKET`` is unset.
 DEFAULT_SOCKET = seat_layout.BROKER_SOCKET
 
 #: What ``thread(kind, job_id)`` answers: the broker's ``delivery_reply_status``
