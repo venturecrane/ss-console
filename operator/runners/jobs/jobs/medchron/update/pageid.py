@@ -44,6 +44,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 #: What the vision pass records for a page it skipped because of this module.
 #: ``select`` reads it as unread unless this module's record accounts for the
@@ -83,22 +84,26 @@ def _dhash(gray: bytes, w: int, h: int) -> int:
     return bits
 
 
+def signature(page: Any) -> Sig:
+    """One open page's Sig."""
+    import pymupdf
+
+    fine = page.get_pixmap(dpi=EXACT_DPI, colorspace=pymupdf.csGRAY, alpha=False)
+    coarse = page.get_pixmap(dpi=HASH_DPI, colorspace=pymupdf.csGRAY, alpha=False)
+    samples = bytes(fine.samples)
+    step = max(1, len(samples) // 20000)
+    sampled = samples[::step]
+    inked = sum(1 for b in sampled if b < INK_LEVEL) >= MIN_INK * len(sampled)
+    exact = hashlib.sha256(f"{fine.width}x{fine.height}:".encode() + samples).hexdigest()
+    return Sig(_dhash(bytes(coarse.samples), coarse.width, coarse.height), exact, inked)
+
+
 def signatures(path: Path) -> list[Sig]:
     """Every page's Sig, in page order (a PDF, or an image opened as one)."""
     import pymupdf
 
-    out: list[Sig] = []
     with pymupdf.open(str(path)) as doc:
-        for pg in doc:
-            fine = pg.get_pixmap(dpi=EXACT_DPI, colorspace=pymupdf.csGRAY, alpha=False)
-            coarse = pg.get_pixmap(dpi=HASH_DPI, colorspace=pymupdf.csGRAY, alpha=False)
-            samples = bytes(fine.samples)
-            step = max(1, len(samples) // 20000)
-            sampled = samples[::step]
-            inked = sum(1 for b in sampled if b < INK_LEVEL) >= MIN_INK * len(sampled)
-            exact = hashlib.sha256(f"{fine.width}x{fine.height}:".encode() + samples).hexdigest()
-            out.append(Sig(_dhash(bytes(coarse.samples), coarse.width, coarse.height), exact, inked))
-    return out
+        return [signature(pg) for pg in doc]
 
 
 def distance(a: int, b: int) -> int:

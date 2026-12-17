@@ -24,7 +24,7 @@ sends or ends a row (the finish does, bin/ops-monitor).
   named: open it yourself and ``save`` your reading.
 * ``save <row> <file id> <page> <reading file>``: the lead's own reading of a page it opened, counted as read; with
   the path of a PDF it will file in place of the file id, for that PDF's bytes and page (result_check reads it): a
-  PDF made again, or another put in its place, is read again.
+  PDF made again, or another put in its place, is read again. A reading saved under a case file's id is never lost.
 * ``prepare <row>``: the half-price reading of the whole matter (prepare_matter), started detached; the lead never
   waits on it. Prints ``started``, ``running``, ``ready`` (``prepared/index.json``) or the last code; slow, refused
   or failed means carry on without it. ``prepare-run`` is that detached run: the matter pulled, then prepared.
@@ -48,7 +48,9 @@ sends or ends a row (the finish does, bin/ops-monitor).
 * ``exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]... [--patient-of-record "<name>|<why>"]``:
   an exhibit built from the fetched files and saved pages by the drafting lane's exhibit code (exhibit_tool.py).
 * ``check <row> <result.json>``: code's check (result_check.run) on a result before it is ended, ``check.json``,
-  and pictures of each file's pages, beside its example's, to open (page_pairs.py).
+  pictures of each file's pages, beside its example's, to open (page_pairs.py), and ``exhibits.txt``: every place its
+  documents speak of an exhibit, beside the files it holds and the firm's own rules for exhibits, for the lead to
+  settle (exhibit_names.py).
 
 Each verb works only on a row this workspace holds a task for (``~/inbox/[task-]monitor-*-<row>.md``), that no
 person holds (still_ours.held_by_person) and that the seat still gives as the workspace's. Prints file paths,
@@ -327,12 +329,12 @@ def _by_hand(home: Path, fid: str, path: Path, pages: list[int]) -> list[int]:
     """No prepare (failed, refused or not started): each PDF page's text layer laid out from the fetched file. A page
     with no text (a scan, an image file) is never laid out as read: its reading is the paid read's, else the lead's
     own (``save``). The pages still not read."""
-    from workrunner_adapters.records_rehearsal import page_count
+    from workrunner_adapters.chron_records import is_pdf
 
     try:
         from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
 
-        sheets = PdfReader(str(path)).pages if page_count(path) else []
+        sheets = PdfReader(str(path)).pages if is_pdf(path) else []
         texts = {n: (sheets[n - 1].extract_text() or "").strip() for n in pages if 1 <= n <= len(sheets)}
     except Exception:  # noqa: BLE001 - ImportError, an image or an unreadable PDF: no text layer is read
         texts = {}
@@ -527,17 +529,30 @@ def _paid(home: Path, fid: str, pages: list[int]) -> list[int]:
     return [n for n in pages if n not in set(got.get("read") or [])]
 
 
-def check(home: Path, row: dict[str, Any], result: Path) -> str:
-    from workrunner_adapters import page_pairs, result_check
+def check(home: Path, row: dict[str, Any], result: Path, seat: SeatCall | None = None) -> str:
+    from workrunner_adapters import exhibit_names, page_pairs, result_check
 
     page_pairs.clear(home)  # first: whatever breaks below, an earlier draft's pictures are never this one's
+    (home / exhibit_names.OUT).unlink(missing_ok=True)  # nor its exhibits
+    said = json.loads(result.read_text(encoding="utf-8"))
     looks: list[result_check.Look] = []
-    done = result_check.run(home, row, json.loads(result.read_text(encoding="utf-8")), owed=str(row.get("id") or ""),
-                            looks=looks)  # fmt: skip
+    done = result_check.run(home, row, said, owed=str(row.get("id") or ""), looks=looks)
     print("\n".join([str(home / result_check.CHECK_JSON), *done.lines]))
-    for line in page_pairs.told(home, looks):
+    for line in [*page_pairs.told(home, looks), *(_exhibits_named(seat, home, row, said) if seat else [])]:
         print(line)
     return "ok" if done.ok else f"failed {len(done.findings)}"
+
+
+def _exhibits_named(seat: SeatCall, home: Path, row: dict[str, Any], said: dict[str, Any]) -> list[str]:
+    """``exhibits.txt`` laid out for the lead, never part of the check's own answer."""
+    from workrunner_adapters import exhibit_check, exhibit_names, exhibit_tool
+
+    try:
+        exhibit_tool.scope(seat, home)
+        firm = exhibit_check.load(home / CASE_FILES / exhibit_tool.FIRM)
+        return exhibit_names.write(home, said, firm, row_library.exhibit_rules(seat, home, row))
+    except Exception as exc:  # noqa: BLE001 - a read that fails is said; the check's own answer stands
+        return [f"EXHIBITS NAMED could not be laid out ({error_code(exc)}): run check again"]
 
 
 def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since: str = "", **where: Any) -> str:
@@ -570,7 +585,7 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return exhibit(seat, home, row, rest)
     if verb in SIDE:
         return side(verb, seat, home, rid, row, rest, **where)
-    return check(home, row, Path(rest[0])) if rest else "usage"
+    return check(home, row, Path(rest[0]), seat) if rest else "usage"
 
 
 #: The verbs of the paid runs beside the lead (side_run.py): each starter and the detached run it begins.
