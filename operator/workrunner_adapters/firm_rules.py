@@ -40,9 +40,12 @@ could not be read (2026-12-16).
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+#: Why a rule of this kind is left out.
+ATTORNEY, READER = "attorney", "reader"
 NONE_RECORDED = "The firm has recorded no rules for this kind of document."
 
 
@@ -91,12 +94,13 @@ def reader_of(kind: str, variant: str | None = None) -> str | None:
     return readers.reader_for(kind, variant)
 
 
-def _in_scope(rule: dict[str, Any], attorney: str | None, reader: str | None) -> bool:
-    """Whether a rule is ``attorney``'s or the firm's, and for ``reader`` or for every reader."""
+def _out_of_scope(rule: dict[str, Any], attorney: str | None, reader: str | None) -> str | None:
+    """Why a rule is not for ``attorney`` and ``reader``: ATTORNEY, it is another attorney's own, or READER, it is for
+    another reader; None when it is for them, or for everyone."""
     named, scoped = rule.get("attorney"), rule.get("reader")
     if named is not None and (not _fold(attorney) or _fold(named) != _fold(attorney)):
-        return False
-    return scoped is None or (reader is not None and scoped == reader)
+        return ATTORNEY
+    return None if scoped is None or (reader is not None and scoped == reader) else READER
 
 
 def _clauses(rule: dict[str, Any]) -> list[str]:
@@ -141,7 +145,7 @@ class _Found:
     mine: list[tuple[str, list[str], list[str]]] = field(default_factory=list)  # this kind's
     others: list[tuple[str, list[str], list[str]]] = field(default_factory=list)  # another kind's
     unknown: list[tuple[str, list[str], list[str]]] = field(default_factory=list)  # nobody can say whose
-    hidden: set[Any] = field(default_factory=set)  # this kind's, another attorney's or for another reader
+    hidden: dict[Any, str] = field(default_factory=dict)  # this kind's, left out, and why (ATTORNEY, READER)
     unread: list[str] = field(default_factory=list)  # each store not read whole
 
 
@@ -175,8 +179,8 @@ def _place(
     here = kind in kinds or (typ == "layout" and not kinds)
     if of is None:
         out.unknown.append((typ, clauses, kinds))
-    elif not _in_scope(of, attorney, reader):
-        out.hidden |= {rule.get("rule_id") or id(rule)} if here else set()
+    elif why := _out_of_scope(of, attorney, reader):
+        out.hidden |= {rule.get("rule_id") or id(rule): why} if here else {}
     else:
         (out.mine if here else out.others).append((typ, clauses, kinds))
 
@@ -196,12 +200,40 @@ def compose(
     reader: str | None = None,
 ) -> tuple[str, int]:  # fmt: skip
     """(rules.txt, how many rules to follow) for documents of ``kind`` asked for by ``attorney``, written for
-    ``reader``."""
+    ``reader``. Rules left out are counted with why when nobody knows the attorney, or when there is nothing else to
+    say: the firm is never said to have none when it has."""
     found = _find(kind, wording_json, layout_json, attorney, reader)
     unknown = [r for r in found.unknown if kind in r[2] or not r[2]]
     parts = [HEAD.strip(), _numbered(found.mine, 0, False)] if found.mine else []
     parts += [OWNER_UNKNOWN, _numbered(unknown, len(found.mine), False)] if unknown else []
+    if not _fold(attorney) or not parts:
+        parts += _left_out(list(found.hidden.values()), attorney)
     return "\n\n".join(parts or [NONE_RECORDED]) + "\n", len(found.mine)
+
+
+def _left_out(why: list[str], attorney: str | None) -> list[str]:
+    """One line: how many of the firm's rules for this kind are not given, and why."""
+    theirs, readers = why.count(ATTORNEY), why.count(READER)
+    reasons = [f"{theirs} recorded for one attorney only, and " + (f"{attorney} is not that attorney" if _fold(attorney)
+               else "whose document this is could not be told")] if theirs else []  # fmt: skip
+    reasons += [f"{readers} recorded for another reader"] if readers else []
+    return [f"LEFT OUT of the firm's rules for this kind of document: {'; '.join(reasons)}."] if reasons else []
+
+
+def of_matter(
+    seat: Callable[[str, dict[str, Any]], dict[str, Any]], kind: str, dest: str, matter_id: str, request: str
+) -> dict[str, Any]:
+    """The ``rules`` read for the attorney of the matter, or the one the request names (op_matter_attorney), as the
+    drafting job asks for it (seat_job.py). No attorney, or one the roster does not settle: the firm's own rules, and
+    rules.txt counts the rest. The attorney not read is the read's failure, never taken for nobody."""
+    asked: dict[str, Any] = {"ok": True}
+    if matter_id:
+        asked = seat("matter_attorney", {"matter_id": matter_id, "request": request})
+    if not asked.get("ok"):
+        return asked
+    whose = asked.get("whose") or {}
+    known = {"whose": whose} if whose.get("name") and not whose.get("hold") else {}
+    return seat("rules", {"kind": kind, "dest": dest, **known})
 
 
 # -- every rule the lead may need: this kind's, then the other kinds' (``row_tools library``) ----------------------

@@ -253,7 +253,10 @@ class ChronSeat:
             (Path(examples_dir) / f"example - any set - firm - {n + 1}.docx").write_bytes(b"PK example")
         return {"ok": True, "base": 1, "examples": self.examples}
 
-    def op_rules(self, kind: str, dest: str) -> dict[str, Any]:
+    def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:
+        return {"ok": True, "whose": {"key": "pat asker", "name": "Pat Asker", "source": "matter"}}
+
+    def op_rules(self, kind: str, dest: str, whose: dict[str, Any]) -> dict[str, Any]:
         Path(dest).write_text("The firm has recorded no rules for this kind of document.\n")
         return {"ok": True, "rules": 0}
 

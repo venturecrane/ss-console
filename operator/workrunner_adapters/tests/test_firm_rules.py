@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
-from workrunner_adapters import firm_rules
+from workrunner_adapters import chron_layout, demand_sitting, firm_rules, handover_job
+from workrunner_adapters.seat_calls import RealSeat
 
 WORDING = {
     "schema_version": 1,
@@ -49,6 +53,9 @@ def test_only_the_rules_that_reach_the_kind_numbered_with_their_type_and_own_tex
         "1. [wording] Never cite the medical records.",
         "2. [layout] Use 12 point type.",
         "3. [layout] Bold each heading.",
+        "",
+        "LEFT OUT of the firm's rules for this kind of document: 1 recorded for one attorney only, and whose document this "
+        "is could not be told.",
     ]
 
 
@@ -252,7 +259,11 @@ def test_every_route_hides_both_halves_of_another_attorneys_rule_and_of_one_for_
     layout = _store(HIS_BOTH[1], TO_CLIENT[1], FIRMS)
     for who in ("Pat Asker", None):  # the recipe's attorney, and the claim's rules, asked for nobody
         text, count = firm_rules.compose("memo", wording, layout, who, "internal")
-        assert (text, count) == (firm_rules.HEAD + "1. [layout] The firm's spacing.\n", 1)
+        left = "" if who else (
+            "\nLEFT OUT of the firm's rules for this kind of document: 1 recorded for one attorney only, and whose "
+            "document this is could not be told; 1 recorded for another reader.\n"
+        )  # fmt: skip
+        assert (text, count) == (firm_rules.HEAD + "1. [layout] The firm's spacing.\n" + left, 1)
     text, told = firm_rules.for_lead("memo", {"wording": wording, "layout": layout}, "Pat Asker", "internal")
     assert "Another's" not in text and "lient" not in text.replace(firm_rules.HEAD, "") and told["hidden"] == 2
     theirs = firm_rules.compose("memo", wording, layout, "Lee Other", "client")[0]
@@ -282,3 +293,99 @@ def test_a_rule_whose_owner_is_read_is_sorted_though_another_record_is_malformed
     wording = _store(HIS_BOTH[0], {"rule_id": "bad"}, {**CAPTION, "rule_id": "b3", "doc_kinds": ["memo"]})
     text, count = firm_rules.compose("memo", wording, _store(HIS_BOTH[1], FIRMS), "Pat Asker")
     assert count == 2 and "The firm's spacing." in text and "Another's" not in text and "OWNER UNKNOWN" not in text
+
+
+# -- whose rules the recipes ask for ---------------------------------------------------------------------------
+
+
+class _Seat(RealSeat):
+    """The live rules and attorney reads over stores held in memory; every other read answers an empty ok."""
+
+    def __init__(self, kind: str, responsible: str | None) -> None:
+        self.responsible, self.asked = responsible, list[tuple[str, dict[str, Any]]]()
+        his = {
+            "rule_id": "b1",
+            "text": "Pat's wording.",
+            "wording": ["x"],
+            "attorney": "Pat Asker",
+            "doc_kinds": [kind],
+        }
+        layout = {"rule_id": "b1", "doc_classes": [kind], "compiled": [{"text": "Pat's spacing."}], "prose": []}
+        people = [{"name": n, "emails": [f"{n[:3].lower()}@firm.example"]} for n in ("Pat Asker", "Lee Other")]
+        self.stores = {"wording.json": _store(his), "layout.json": _store(layout),
+                       "attorneys.json": json.dumps({"schema_version": 1, "attorneys": people}).encode()}  # fmt: skip
+
+    def _read_file(self, path: str) -> bytes | None:
+        return self.stores[Path(path).name]
+
+    def _connector(self, script: str, *args: str, **_k: Any) -> dict[str, Any]:
+        ok = self.responsible != "unread"
+        return {"ok": True, "responsible_attorney": self.responsible} if ok else {"ok": False, "error": "connector"}
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        self.asked.append((op, args))
+        if op in ("rules", "matter_attorney"):
+            return getattr(self, f"op_{op}")(**args)
+        return {"ok": True, "messages": [], "files": []}
+
+
+def _claim(seat: _Seat, home: Path, words: str) -> bool:
+    row = {"id": "r-1", "matter_id": "m-1", "document_class": "memo", "envelope": {"request_text": words}}
+    return bool(handover_job.lay_out(seat, row, home / "inputs", pull=False)["ok"])
+
+
+def _chronology(seat: _Seat, home: Path, words: str) -> bool:
+    s = SimpleNamespace(seat=seat, home=home, matter_id="m-1", facts={"request_text": words})
+    folders = {k: home / "inputs" / k for k in ("matter", "firm_base", "examples", "records")}
+    return chron_layout._first_lay_out(s, {**folders, "rules": home / "inputs" / "rules.txt"}, None) is None
+
+
+def _demand(seat: _Seat, home: Path, words: str) -> bool:
+    env = {"matter": {"id": "m-1"}, "request_text": words, "demand": {"wants": ["demand"]}}
+    s = SimpleNamespace(seat=seat, home=home, env=env)
+    return demand_sitting.library(s, {"variant": "pre_suit"}) is None
+
+
+CALLERS = [(_claim, "memo"), (_chronology, "medical_chronology"), (_demand, "demand_letter")]
+
+
+@pytest.fixture
+def _laid(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(handover_job, "read_request", lambda _s, row: (row["envelope"]["request_text"], ""))
+    monkeypatch.setattr(chron_layout.chron_records, "lay_out", lambda *_a, **_k: {})
+    monkeypatch.setattr(chron_layout, "delivered_folder", lambda _s: set())
+    monkeypatch.setattr(demand_sitting, "wants", lambda _env: ["demand"])
+
+
+@pytest.mark.usefixtures("_laid")
+@pytest.mark.parametrize(("caller", "kind"), CALLERS, ids=["the claim", "a chronology", "a demand"])
+@pytest.mark.parametrize(
+    ("responsible", "words", "his"),
+    [
+        ("Pat Asker", "Please draft it.", True),
+        ("Lee Other", "Please draft it.", False),
+        ("Lee Other", "Please draft it for Pat Asker.", True),  # the one the request names
+        (None, "Please draft it.", False),
+        ("Kit Moss", "Please draft it.", False),  # nobody on the roster: never a guess, never a stop
+    ],
+)
+def test_each_recipe_gets_the_matters_attorneys_own_rules_and_is_never_told_there_are_none(
+    tmp_path: Path, caller: Any, kind: str, responsible: str | None, words: str, his: bool
+) -> None:
+    """FALSIFIER: ask for the rules with no attorney, and Pat's own draft is told the firm has recorded none."""
+    (tmp_path / "inputs").mkdir()
+    assert caller(_Seat(kind, responsible), tmp_path, words)
+    text = (tmp_path / "inputs" / "rules.txt").read_text()
+    assert ("Pat's wording." in text and "Pat's spacing." in text) is his and firm_rules.NONE_RECORDED not in text
+    why = "Lee Other is not that attorney" if responsible == "Lee Other" else "whose document this is could not be told"
+    assert (f"LEFT OUT of the firm's rules for this kind of document: 1 recorded for one attorney only, and {why}." in text) is not his  # fmt: skip
+
+
+@pytest.mark.usefixtures("_laid")
+@pytest.mark.parametrize(("caller", "kind"), CALLERS, ids=["the claim", "a chronology", "a demand"])
+def test_an_attorney_that_could_not_be_read_is_a_failed_read_and_never_nobody(
+    tmp_path: Path, caller: Any, kind: str
+) -> None:
+    (tmp_path / "inputs").mkdir()
+    seat = _Seat(kind, "unread")
+    assert not caller(seat, tmp_path, "Please draft it.") and "rules" not in [op for op, _args in seat.asked]

@@ -48,6 +48,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
+from workrunner_adapters import firm_rules
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_errors import set_call_deadline
 from workrunner_adapters.seat_doorway import SeatDoorway
@@ -146,7 +147,7 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, *, pull: bool = T
         got = seat("library", {"kind": slot, "base_dir": str(base), "examples_dir": str(examples)})
         library = library if not library.get("ok") else got
     rules_kind = klass or LANE_KINDS.get(str((row.get("envelope") or {}).get("lane") or ""), "") or "memo"
-    rules = seat("rules", {"kind": rules_kind, "dest": str(folders["rules"])})
+    rules = firm_rules.of_matter(seat, rules_kind, str(folders["rules"]), str(row.get("matter_id") or ""), request)
     ok = bool(request) and all(x.get("ok") for x in (pulled, library, rules))
     if ok:
         (inputs / ".ready").write_text("ready\n")
