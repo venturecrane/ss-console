@@ -1,8 +1,9 @@
 """The review notes and the billing worksheet: Word files code writes with the standard library only.
 
 Every sentence in them is the kind's own (``notes.toml`` beside its ``kind.toml``) with code's values put
-in; no agent writes a word of either. The billing worksheet's total is code's sum of the amounts code
-checked against their pages.
+in; no agent writes a word of either. The billing worksheet lists each charge once (a charge printed on an
+itemized statement, a later statement and a claim form is one charge: one date of service, code and amount) and
+totals the charges only; an amount the page shows as a payment, adjustment or balance is listed apart, untotalled.
 """
 
 from __future__ import annotations
@@ -86,17 +87,33 @@ def _unconfirmed(said: dict[str, str], f: dict[str, Any]) -> str:
     return said["unconfirmed_line"].format(where=where, what=what, written=written)
 
 
+def _unshown(said: dict[str, str], f: dict[str, Any]) -> str:
+    """A page whose picture could not be made: with the reason when the result keeps one, and whether its text
+    was checked or it was not read at all."""
+    where = _where(f["file"], f["page"])
+    if not f.get("reason"):
+        return said["unshown_line"].format(where=where)
+    line = "unshown_text_checked_line" if f.get("text_checked") else "unshown_not_read_line"
+    return said[line].format(where=where, reason=f["reason"])
+
+
 def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:
     """The review notes: each section the kind declares, with code's findings under it, in a fixed order."""
     blocks: list[Block] = [("title", said["notes_title"]), ("line", said["notes_lead"])]
     measured = [("line", line) for b in found.get("bar") or [] for line in bar_lines(said, b)]
     sections = (
         ("unconfirmed", lambda f: _unconfirmed(said, f)),
+        (
+            "unread_billing",
+            lambda f: said["unread_billing_line" if f["written"] else "unread_billing_blank_line"].format(
+                where=_where(f["file"], f["page"]), written=f["written"]
+            ),
+        ),
         ("from_image", lambda f: said["from_image_line"].format(row=f["row"], source=f["source"])),
         ("left_out", lambda f: said[f"left_out_{f['code']}"].format(where=_where(f["file"], f["page"]))),
         ("unnamed_files", lambda f: said["unnamed_file_line"].format(file=f["file"])),
         ("unreported_kept", lambda f: said["unreported_kept_line"].format(where=_where(f["file"], f["page"]))),
-        ("unshown", lambda f: said["unshown_line"].format(where=_where(f["file"], f["page"]))),
+        ("unshown", lambda f: _unshown(said, f)),
         ("co_clients", lambda f: said["co_client_line"].format(**f)),
         ("not_written", lambda f: said["not_written_line" if f["date"] else "not_written_undated_line"].format(**f)),
         ("empty_reads", lambda f: said["empty_read_line" if f["date"] else "empty_read_undated_line"].format(**f)),
@@ -129,7 +146,7 @@ def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:
 def bar_lines(said: dict[str, str], bar: dict[str, Any]) -> list[str]:
     """Every reading of the bar's measure as found (measure.py), what was repaired, and what was judged, in the
     kind's words; a person's check said when one cleared a hold."""
-    out = [said["bar_lead"]]
+    out = [_bar_lead(said, bar)]
     for n, r in enumerate(bar.get("readings") or [], start=1):
         out.append(said["bar_reading_line"].format(n=n, **r))
         if r.get("partial"):
@@ -151,28 +168,78 @@ def bar_lines(said: dict[str, str], bar: dict[str, Any]) -> list[str]:
     return out
 
 
+def _bar_lead(said: dict[str, str], bar: dict[str, Any]) -> str:
+    """How many readings were made and how many of the chronology's visits they read: only what the bar records.
+    Readings of a sample read different visits; a whole job's later reading reads again visits already read."""
+    found = [r.get("visits") or 0 for r in bar.get("readings") or []]
+    visits = sum(found) if bar.get("basis") == "rate" else max(found, default=0)
+    if bar.get("visits_all"):
+        return said["bar_lead"].format(readings=len(found), visits=visits, total=bar["visits_all"])
+    return said["bar_lead_uncounted"].format(readings=len(found), visits=visits)
+
+
+def _identity(line: dict[str, Any]) -> tuple[str, str, int] | None:
+    """A charge as code tells one from another: its date of service, code and amount; None when it prints no date
+    or no code, so it is never taken for another line."""
+    code = " ".join(str(line.get("code") or "").upper().split())
+    return (line["date"], code, line["amount_cents"]) if line.get("date") and code else None
+
+
+def charges(lines: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Each charge once, at the first page it was seen on, with the other pages printing it as ``also``; and apart,
+    the lines the page shows as a payment, adjustment, balance or other amount (``matched``). One page printing
+    the same charge twice holds two charges; another page printing it again holds the same ones."""
+    apart = [line for line in lines if line.get("matched")]
+    out: list[dict[str, Any]] = []
+    by_identity: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
+    seen: dict[tuple[Any, ...], int] = {}
+    for line in (x for x in lines if not x.get("matched")):
+        identity = _identity(line)
+        if identity is None:
+            out.append({**line, "also": []})
+            continue
+        page = (line["file"], line["page"])
+        k = seen.get((*identity, *page), 0)
+        seen[(*identity, *page)] = k + 1
+        group = by_identity.setdefault(identity, [])
+        if k < len(group):
+            group[k]["also"].append(page)
+            group[k]["unconfirmed"] = bool(group[k].get("unconfirmed")) and bool(line.get("unconfirmed"))
+        else:
+            group.append({**line, "also": []})
+            out.append(group[-1])
+    return out, apart
+
+
+def _cells(said: dict[str, str], line: dict[str, Any]) -> list[str]:
+    amount = values.money(line["amount_cents"])
+    if line.get("unconfirmed"):
+        amount += " " + said["worksheet_unconfirmed"]
+    where = _where(line["file"], line["page"])
+    if line.get("also"):
+        where += "; " + said["worksheet_also_on"].format(where=", ".join(_where(f, p) for f, p in line["also"]))
+    return [values.us_date(line.get("date")), line["code"], line["description"], amount, where]
+
+
+def _order(line: dict[str, Any]) -> tuple[str, str, int]:
+    return (line.get("date") or "", line["file"], line["page"])
+
+
 def worksheet(said: dict[str, str], lines: list[dict[str, Any]]) -> bytes:
-    """The billing worksheet: one row per billing line code kept, and code's total of their amounts."""
-    rows = [said["worksheet_columns"].split("|")]
-    for line in sorted(lines, key=lambda x: (x.get("date") or "", x["file"], x["page"])):
-        amount = values.money(line["amount_cents"])
-        if line.get("unconfirmed"):
-            amount += " " + said["worksheet_unconfirmed"]
-        rows.append(
-            [
-                values.us_date(line.get("date")),
-                line["code"],
-                line["description"],
-                amount,
-                _where(line["file"], line["page"]),
-            ]
-        )
-    total = values.money(sum(line["amount_cents"] for line in lines))
+    """The billing worksheet: one row per charge code kept, code's total of the charges, and apart the amounts
+    the page shows are not charges."""
+    kept, apart = charges(lines)
+    rows = [said["worksheet_columns"].split("|")] + [_cells(said, line) for line in sorted(kept, key=_order)]
     blocks: list[Block] = [
         ("title", said["worksheet_title"]),
         ("table", rows),
-        ("line", said["worksheet_total"].format(total=total)),
+        ("line", said["worksheet_total"].format(total=values.money(sum(line["amount_cents"] for line in kept)))),
     ]
-    if any(line.get("unconfirmed") for line in lines):
+    if any(line.get("unconfirmed") for line in kept):
         blocks.append(("line", said["worksheet_total_unconfirmed"]))
+    if apart:
+        blocks.append(("heading", said["worksheet_apart_heading"]))
+        for line in sorted(apart, key=_order):
+            kind = said[f"amount_kind_{line['matched']}"]
+            blocks.append(("line", said["worksheet_apart_line"].format(kind=kind, row=" | ".join(_cells(said, line)))))
     return docx(blocks)

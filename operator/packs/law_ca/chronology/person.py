@@ -2,7 +2,8 @@
 
 A NAME is the client's only when it holds the client's first name and its last name is the client's
 last name, word for word (order free: "Smith, Mary A." and "MARY ANN SMITH" are Mary Ann Smith; a middle
-name or initial may be there or not; "Mary Smith-Jones" is not Mary Ann Smith unless the matter records
+name or initial may be there or not; a title, a suffix and anything holding a digit, such as a record number, are
+set aside: "SMITH MARY ANN JR MRN 4521" is her too; "Mary Smith-Jones" is not Mary Ann Smith unless the matter records
 Smith-Jones as another name of hers). Another name the client is known by (a maiden or married name, from the matter's client
 record) counts the same. A printed name that shares the surname but not the first name ("Ann Smith" for
 Mary Ann Smith, her mother) is a surname match only, and a page that names more than one person is never
@@ -28,37 +29,71 @@ _TITLES = frozenset({"mr", "mrs", "ms", "miss", "mx", "dr", "prof", "sir", "mada
 _NUMERIC = re.compile(r"(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)")
 
 
+#: Words that follow a name and are no part of it ("Dana Whitcombe Jr", "WHITCOMBE DANA III").
+_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "vi", "vii", "viii", "esq"})
+
+
 @dataclass(frozen=True)
 class Name:
     first: str
     last: tuple[str, ...]  # every word of the last name: ("smith", "jones") for Smith-Jones
 
 
+def _groups(text: str) -> list[list[str]]:
+    """A printed name's words, one group per printed word ("Garcia-Lopez" is one group of two): titles, suffixes,
+    initials and anything holding a digit ("MRN", "4455", "(F)" aside) set aside."""
+    out = []
+    for token in re.split(r"[\s,;()\[\]]+", text):
+        if any(c.isdigit() for c in token):
+            continue
+        words = [w for w in values.name_words(token) if w not in _TITLES and w not in _SUFFIXES]
+        if words:
+            out.append(words)
+    return out
+
+
 def name_of(full: str) -> Name | None:
     """A name of the client as the matter records it: "First Middle Last", or "Last, First Middle"."""
     if "," in full:
         last_part, _, rest = full.partition(",")
-        given = values.name_words(rest)
-        surname = values.name_words(last_part)
+        given = [w for g in _groups(rest) for w in g]
+        surname = [w for g in _groups(last_part) for w in g]
     else:
-        parts = full.split()
-        given = values.name_words(" ".join(parts[:-1]))
-        surname = values.name_words(parts[-1] if parts else "")
+        groups = _groups(full)
+        given = [w for g in groups[:-1] for w in g]
+        surname = groups[-1] if groups else []
     if not given or not surname:
         return None
     return Name(given[0], tuple(surname))
 
 
+def _holds(groups: list[list[str]], name: Name) -> bool:
+    """Whether the printed groups hold the whole last name as printed words of their own (one hyphenated word or
+    several words in a row, never part of a longer hyphenated surname) and the first name among the others."""
+    for i in range(len(groups)):
+        run: list[str] = []
+        for j in range(i, len(groups)):
+            run += groups[j]
+            if len(run) >= len(name.last):
+                break
+        if tuple(run) == name.last:
+            rest = {w for g in groups[:i] + groups[j + 1 :] for w in g}
+            if name.first in rest:
+                return True
+    return False
+
+
 def name_match(printed: str | None, names: list[Name]) -> str | None:
-    """``full``, ``surname``, ``several``, ``other``, or None when no name is printed."""
+    """``full``, ``surname``, ``several``, ``other``, or None when no name is printed. Word order is free:
+    "WHITCOMBE DANA M", "Whitcombe, Dana" and "DANA WHITCOMBE MRN 4455" are all Dana Whitcombe."""
     if not isinstance(printed, str) or not values.name_words(printed):
         return None
     if _SEVERAL.search(printed):
         return "several"
-    seen = name_of(printed)
-    words = set(values.name_words(printed))
-    if seen is not None and any(n.first in words and seen.last == n.last for n in names):
+    groups = _groups(printed)
+    if any(_holds(groups, n) for n in names):
         return "full"
+    words = {w for g in groups for w in g}
     if any(words & set(n.last) for n in names):
         return "surname"
     return "other"

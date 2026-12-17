@@ -66,8 +66,10 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         if b["unconfirmed"]
     ]
     return {
-        "bar": [written["bar"]],
+        # The bar with the chronology's own count of visits, so its lead says how many of them were read.
+        "bar": [{**written["bar"], "visits_all": len(written.get("entries") or [])}],
         "unconfirmed": unconfirmed,
+        "unread_billing": [{**_where(b), "written": b["unread"]} for b in held.get("unread_billing") or []],
         "from_image": [
             {"row": _label(r["cells"], written), "source": r["cells"][written["source_column"]]}
             for r in cited["rows"]

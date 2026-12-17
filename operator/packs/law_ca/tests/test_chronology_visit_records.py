@@ -55,7 +55,9 @@ def test_a_records_run_gives_whose_its_pages_and_the_worksheet_its_bills_and_not
     assert step == "file" and isinstance(outcome, Done), (step, outcome)
     keys = [k for k, _ in ctx.calls]
     assert "records:0" in keys
-    assert set(ctx.results["read"]["batches"][0]) == {"pages", "billing"}, "the entry and the merge are not read"
+    assert set(ctx.results["read"]["batches"][0]) == {"pages", "billing", "unread_billing"}, (
+        "the entry and the merge are not read"
+    )
     assert set(ctx.results["whose"]) >= {"verdicts", "billing"} and "entries" not in ctx.results["whose"]
     assert cs.filed(ctx, "Medical Chronology - Billing Worksheet.docx"), "the bills still make the worksheet"
     assert "$120.00" in cs.text_of(cs.filed(ctx, "Medical Chronology - Billing Worksheet.docx"))
