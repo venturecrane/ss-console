@@ -75,6 +75,9 @@ class _Mailbox:
 
 
 class _Rig:
+    PEER = "_gateway_peer.py"
+    extra: dict[str, Any] = {}
+
     def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from bootstrap.translate import _INBOUND_EMAIL_PROMPT_MSGRAPH
 
@@ -141,11 +144,13 @@ class _Rig:
         (self.home / "ready").unlink(missing_ok=True)
         cfg = {
             "home": str(self.home),
+            "seat": str(self.root / "customer.yaml"),
             "port": self.port,
             "secret": SECRET,
             "prompt": self.prompt,
             "freeze": freeze,
             "overlay": str(OVERLAY),
+            **self.extra,
         }
         env = {
             **os.environ,
@@ -157,7 +162,7 @@ class _Rig:
             "HERMES_DISABLE_LAZY_INSTALLS": "1",
         }
         log = (self.root / "gateway.log").open("ab")
-        peer = Path(__file__).with_name("_gateway_peer.py")
+        peer = Path(__file__).with_name(self.PEER)
         self.peer = subprocess.Popen(
             [sys.executable, str(peer), json.dumps(cfg)], env=env, stdout=log, stderr=log
         )
