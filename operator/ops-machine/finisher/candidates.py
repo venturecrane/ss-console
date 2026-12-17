@@ -62,7 +62,10 @@ workspace's ``handover.reasons`` lists, read through the same seam's no-lookback
 hourly triage uses. Off while the workspace runner is held (``workrunner.enabled_kinds`` empty): a hand-over
 is never a way round the hold (#4500). Its kind is the general kind ``as_asked`` and its reason code
 ``handover``; its id is the row's (a ULID, as a job's), so the claim takes it once. Only the first open row
-of a thread (``conversation_id``) is offered: a later email's row waits until the one ahead has ended.
+of a thread (``conversation_id``) is offered: a later email's row waits until the one ahead has ended. Its line
+carries a seventh column, the row's KEYS: ``m<16 hex>`` for its matter (``matter_number``) when it names one and
+``t<16 hex>`` for its thread, each the first 16 hex of a sha256 (:func:`claim_keys`), so no matter number reaches
+a log. The claim waits only on another live hand-over sharing a key (bin/ops-finisher-claim, ONE AT A TIME).
 
 And, for the work runner, each DEMAND waiting on the seat (``lane_waiting`` with ``DEMAND``), of
 ``demand_letter`` in the workspace's ``workrunner.enabled_kinds``, read from the lane's own rows
@@ -90,7 +93,7 @@ lane-hold note ``lane_unproven: litigation-status`` (or one of its reports' keys
 already the workspace's. As for the demand, a job the old route ever touched is never offered. With
 ``litigation_status`` not listed, nothing is offered for the lane.
 
-    CAND <workspace> <app> <job_id> <kind> <reason code>
+    CAND <workspace> <app> <job_id> <kind> <reason code> [<keys>]   (keys: a hand-over's, comma-separated)
     UNREAD <workspace> <why>          (a seat this run could not read; never "none")
 
 Exit 0 unless workspaces.json itself cannot be read (2). Prints no request
@@ -103,6 +106,7 @@ rows, as the seam serves them) instead of the seam.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -417,8 +421,26 @@ def handover_reasons(ws: dict[str, Any]) -> frozenset[str]:
     return frozenset(r for r in found if isinstance(r, str) and KIND.match(r))
 
 
-def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[tuple[str, str, str]]:
-    """(row id, ``as_asked``, ``handover``) for each open hand-over row of a listed reason that is FIRST in its
+def _key(tag: str, value: str) -> str:
+    return tag + hashlib.sha256(f"{tag}:{value}".encode("utf-8")).hexdigest()[:16]
+
+
+def claim_keys(row: dict[str, Any]) -> str:
+    """What a hand-over row's claim waits on, as the claim reads it: ``m<hex>`` for its matter (when the row
+    names one) and ``t<hex>`` for its thread, comma-separated. Hashes, never the number: candidate lines and
+    the tick's log carry ids and codes only."""
+    keys = []
+    matter = str(row.get("matter_number") or "").strip()
+    if matter:
+        keys.append(_key("m", matter))
+    thread = str(row.get("conversation_id") or "").strip()
+    if thread:
+        keys.append(_key("t", thread))
+    return ",".join(keys)
+
+
+def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[tuple[str, ...]]:
+    """(row id, ``as_asked``, ``handover``, keys) for each open hand-over row of a listed reason that is FIRST in its
     thread, oldest first. A later email's row in the same thread (``conversation_id``) waits until every row
     ahead of it there has ended (delivered, or back with SMD): one thread is worked one row at a time, and a
     row whose thread the seat has not resolved yet is not offered (the seat's sweep fills it)."""
@@ -434,7 +456,7 @@ def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[t
         if thread:
             first.setdefault(thread, str(r.get("id")))
     return [
-        (str(r["id"]), HANDOVER_KIND, HANDOVER_REASON)
+        (str(r["id"]), HANDOVER_KIND, HANDOVER_REASON, claim_keys(r))
         for r in rows
         if r.get("reason") in reasons
         and ULID.match(str(r.get("id") or ""))
@@ -527,7 +549,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         except Exception as exc:  # noqa: BLE001 - an unread seat is a line, never "nothing to do"
             print(f"UNREAD\t{name}\t{type(exc).__name__}")
             continue
-        found = queued(rows, waiting, now)
+        found: list[tuple[str, ...]] = list(queued(rows, waiting, now))
         found += [c for lane in WAITING_LANES for c in lane_waiting(rows, waiting, now, lane)]
         reasons = handover_reasons((workspaces.get("workspaces") or {}).get(name) or {})
         if reasons:
@@ -540,8 +562,9 @@ def main(argv: Optional[list[str]] = None) -> int:
                 print(f"UNREAD\t{name}\t{type(exc).__name__}")
                 owed = []
             found += handovers(owed, reasons)
-        for job_id, kind, reason in found:
-            print(f"CAND\t{name}\t{app}\t{job_id}\t{kind}\t{reason}")
+        for job_id, kind, reason, *keys in found:
+            tail = f"\t{keys[0]}" if keys and keys[0] else ""
+            print(f"CAND\t{name}\t{app}\t{job_id}\t{kind}\t{reason}{tail}")
     return 0
 
 

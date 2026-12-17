@@ -279,7 +279,6 @@ def _reply_html_on(monkeypatch, tmp_path, adapter: str, args: dict) -> tuple[str
     )
 
     inbound.SESSION_INBOUND_ORIGIN._reset_for_tests()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
     inbound.SESSION_INBOUND_ORIGIN.record(
         "s1",
         inbound.InboundOrigin(

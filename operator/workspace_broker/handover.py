@@ -35,10 +35,15 @@ reply and no job after 30 minutes (``shared/request_cards.py``). With ``no_reply
 asks the broker (verb ``smd_owed_record``, kind ``request_no_reply``) to open a hand-over row for that
 email instead of sending SMD the alarm; only a row opened (or already open) stops the alarm. Its opening
 pages nobody; its could-not and its deadline page, as every row's do. Two answers are refused both ways:
-any reply this mailbox sent in the thread since the request arrived refuses the workspace's at send
+any reply to that email since it arrived, or one nobody can place, refuses the workspace's at send
 (``handover_return.HandoverLedger`` ``since_request``, through ``thread_answered``), and once the
 workspace's bound reply is out, a late plain reply of the seat's to the same email is refused by the
 broker (``transmit_verbs.msgraph`` ``reply_unless_bound``).
+
+A JOB REQUEST AT INTAKE (:data:`KIND_JOB_REQUEST`, reason :data:`REQUEST`, 12-15). With ``request`` on, a
+firm person's job request is passed to the workspace when the model turn submits it, before any lane job is
+queued (``job_intake.py``): the email's hand-over row is opened instead, and no job runs on the seat. Its
+opening pages nobody; its could-not and its deadline page, as every row's do.
 
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
 and demand lanes' record verbs, and the firm's workspace through
@@ -75,9 +80,13 @@ COULD_NOT_REPLY = "could_not_reply"
 UNFAMILIAR_REQUEST = "unfamiliar_request"
 JOB_STOPPED = "job_stopped"
 NO_REPLY = "no_reply"
-REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_STOPPED, NO_REPLY})
+#: A firm person's job request, passed to the workspace at intake, before any lane job (job_intake.py).
+REQUEST = "request"
+REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, JOB_STOPPED, NO_REPLY, REQUEST})
 #: The ``smd_owed`` kind a request nothing answered is handed over under (written only as a hand-over row).
 KIND_NO_REPLY = "request_no_reply"
+#: The ``smd_owed`` kind a job request passed on at intake is handed over under (written only as a hand-over row).
+KIND_JOB_REQUEST = "job_request"
 #: The ``smd_owed`` kind a job of each lane that ended held or failed is handed over under.
 KIND_JOB_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
@@ -120,6 +129,8 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     ("help_question", "help_question"): (UNFAMILIAR_REQUEST, "a question the help guide does not answer"),
     # h: a request with no reply and no job at the no-reply alarm (shared/request_cards.py NO_REPLY_AFTER).
     (KIND_NO_REPLY, KIND_NO_REPLY): (NO_REPLY, "nothing answered the request and no job took it"),
+    # i: a firm person's job request, passed to the workspace at intake (job_intake.py, 12-15).
+    (KIND_JOB_REQUEST, KIND_JOB_REQUEST): (REQUEST, "a firm person's job request, passed on at intake"),
     # f and g: a job of any lane that ended held or failed, on the seat or on the firm's workspace, is not
     # listed here: every such stop hands over by the one rule, :func:`hands_over` (12-14).
 }
@@ -128,6 +139,13 @@ TAKER_WORKSPACE = "workspace"
 TAKER_SMD = "smd"
 #: Room for two of the workspace's walls (the design's section 5, proposed).
 DEADLINE = timedelta(hours=3)
+#: A JOB REQUEST's row (reason :data:`REQUEST`): the whole job is done on the workspace, so its row needs room
+#: for the longest kind's own wall there (each kind's ``[limits] wall_s``, else the work runner's general wall,
+#: ``workrunner_adapters/seat_job.py`` ``WALL_S``, 7 hours, which no kind overrides today), plus the claim and
+#: the stage. The workspace stops its worker at the kind's wall or this deadline, whichever comes first
+#: (``workrunner_adapters/handover_worker.py`` ``STOP_BY``, bin/ops-monitor). Bug review of PR #4664: with
+#: :data:`DEADLINE` a chronology or demand was swept could-not mid-run and could never be filed.
+REQUEST_DEADLINE = timedelta(hours=12)
 #: A row the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py): its deadline
 #: moves to this long from the staging (``handover_return.stage``), so the 3-hour clock never ends a result that
 #: is only waiting on the check. The hourly triage pages while it waits past an hour (bin/lib/work_health_owed.py).
@@ -246,8 +264,9 @@ def reason_for(source: str, code: str) -> str:
     return reason if reason and reason in switched_on() else ""
 
 
-def deadline_from(now: datetime | None = None) -> str:
-    return _stamp((now or datetime.now(timezone.utc)) + DEADLINE)
+def deadline_from(now: datetime | None = None, reason: str = "") -> str:
+    """A new hand-over row's deadline: :data:`REQUEST_DEADLINE` for a job request, else :data:`DEADLINE`."""
+    return _stamp((now or datetime.now(timezone.utc)) + (REQUEST_DEADLINE if reason == REQUEST else DEADLINE))
 
 
 def _stamp(dt: datetime) -> str:
@@ -413,8 +432,8 @@ def _ops_reconcile(broker: BrokerContext) -> None:
 
 def row_values(reason: str, opened: datetime | None = None) -> tuple[str, str, str]:
     """``(taker, reason, deadline_at)`` for a new row: a hand-over's, or today's empty three.
-    ``opened`` is the row's own opening instant, so its deadline is exactly ``DEADLINE`` after it."""
-    return (TAKER_WORKSPACE, reason, deadline_from(opened)) if reason else ("", "", "")
+    ``opened`` is the row's own opening instant, so its deadline is exactly its reason's deadline after it."""
+    return (TAKER_WORKSPACE, reason, deadline_from(opened, reason)) if reason else ("", "", "")
 
 
 def stamp(dt: datetime) -> str:
@@ -428,9 +447,12 @@ __all__ = [
     "DEADLINE",
     "GENERAL_KIND",
     "KIND_JOB_STOPPED",
+    "KIND_JOB_REQUEST",
     "KIND_NO_REPLY",
     "KIND_WORKSPACE_STOPPED",
     "NO_REPLY",
+    "REQUEST",
+    "REQUEST_DEADLINE",
     "REASONS",
     "SWITCH_KEY",
     "end_could_not",

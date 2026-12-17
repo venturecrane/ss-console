@@ -62,6 +62,13 @@ _OPS_AUDIT_KEYS: tuple[str, ...] = (
     "lookup",
     "thread_id",
     "conversation_id",
+    # ``in_reply_to``: on a msgraph reply, the Graph id of the email it
+    # answered, the source message the ops verb fetched and vetted itself
+    # (msgraph_ops.reply). What joins a reply the broker sent (a bound reply
+    # writes no REPLY_SENT) to the request it answered: the overlay's no-reply
+    # net (shared/request_cards.py) and a reply in a hand-over row's thread
+    # after its claim (answered_since.py), 2026-12-15.
+    "in_reply_to",
     # ``html_body_sha256``: html_canon.html_body_sha256 of the exact html the
     # msgraph verb handed Graph as the body. Graph gets ONLY that part when one
     # exists, so Sent Items stores (Exchange's rewrite of) it, and the console's

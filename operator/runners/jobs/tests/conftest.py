@@ -48,6 +48,12 @@ def _litigation_textcache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pa
 
 
 @pytest.fixture(autouse=True)
+def _own_case_turns(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each test's listing turns are its own (jobs/case_turn.py), never this account's real ones."""
+    monkeypatch.setenv("SMD_CASE_TURNS_DIR", str(tmp_path_factory.mktemp("turns")))
+
+
+@pytest.fixture(autouse=True)
 def _spec_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Every test reads an empty spec store of its own (firm_rules.py), never
     the seat's install path."""

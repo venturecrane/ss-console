@@ -54,12 +54,17 @@ from workrunner_adapters.dry_sitting import FINISH
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_doorway import NOTHING_SENT
 from workrunner_adapters.seat_home import keep_as_delivered, write_whole
+from workrunner_adapters.seat_upload import UPLOAD_PENDING
 
 #: A sitting's receipts (seat_doorway.py, chron_doorway.py): a finish never files over them.
 FILED = "filed.json"
 #: The finish's own receipts, never mixed with a sitting's: while it exists the job is the finish's
 #: (seat_job ``run_job`` ends ``finish_in_progress``, and the claim's restart guard reads it).
 FINISH_FILED = "finish-filed.json"
+#: A new file sent from the workspace's disk records its begin here, by filing, before its PUT (seat_upload.py).
+BEGUN = "finish-begun"
+#: Its ending while such a file reads no bytes yet: tried again next tick (ops-monitor ``unreached``).
+UPLOAD_WAIT = "finish_upload_pending"
 #: The work runner's claims on this workspace (bin/ops-finisher-claim ``CLAIMS``): one record per job,
 #: ``<job>.json``, whose ``state`` says whether a sitting may be on the job now or next tick.
 CLAIMS_ENV = "OPS_FINISHER_CLAIMS"
@@ -87,9 +92,10 @@ def sha256_of(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def listing_key(files: list[dict[str, Any]]) -> dict[str, tuple[Any, Any]]:
-    """A matter's listing as compared: each file id's size and last change."""
-    return {str(f.get("id")): (f.get("size"), f.get("updated")) for f in files}
+def listing_key(files: list[dict[str, Any]], dated: bool = True) -> dict[str, tuple[Any, Any]]:
+    """A matter's listing as compared: each file id's size and last change (``dated``: a dry run listed before
+    seat_take gave the change, its every ``updated`` empty, is compared by size)."""
+    return {str(f.get("id")): (f.get("size"), f.get("updated") if dated else None) for f in files}
 
 
 def check_outputs(job_id: str, out: Path) -> dict[str, Any] | str:
@@ -131,7 +137,8 @@ def check_dry_run(seat: SeatCall, job_id: str, out: Path) -> tuple[dict[str, Any
     listed = seat("matter_listing", {"matter_id": m["matter_id"]})
     if not listed.get("ok"):
         return f"listing_{listed.get('error')}"
-    if listing_key(listed["files"]) != listing_key(m["listing_at_pull"]):
+    dated = any(f.get("updated") for f in m["listing_at_pull"])
+    if listing_key(listed["files"], dated) != listing_key(m["listing_at_pull"], dated):
         return "matter_changed_since_dry_run"  # the work read another matter than the one filed to now
     return m, env
 
@@ -213,7 +220,8 @@ def file_all(
                          "bytes": f["bytes"], "sha256": f["sha256"], "dry_file_id": f["dry_file_id"]}  # fmt: skip
             write_whole(path, json.dumps(held, indent=1))
             continue
-        if got:
+        begun = home / BEGUN / f"{key}.json"
+        if got and not begun.exists():
             return "help_filing_cut_short"  # a new file cut short: never searched for by name, a person looks
         held[key] = {"in_flight": True, "name": f["name"], "sha256": f["sha256"], "bytes": f["bytes"]}
         write_whole(path, json.dumps(held, indent=1))
@@ -224,12 +232,14 @@ def file_all(
         else:
             folder = folders.get(str(f.get("folder_name")), first_folder)
             args = {"matter_id": m["matter_id"], "folder_id": folder, "folder_name": folder_name_of(f)}
-            sent = seat("file", {**args, "name": f["name"], "path": kept})
+            sent = seat("file", {**args, "name": f["name"], "path": kept, "begun": str(begun)})
         if not sent.get("ok") and sent.get("error") in (*NOTHING_SENT, "delivered_file_changed"):
             # Nothing reached the matter (a firm's change since the dry run read the file stops it unsent).
             del held[key]
             write_whole(path, json.dumps(held, indent=1))
             return f"file_{sent.get('error')}"
+        if sent.get("error") == UPLOAD_PENDING:
+            return UPLOAD_WAIT  # a PUT of ours may yet read back: nothing ended, this same filing next tick
         if not sent.get("ok") or sent.get("sha256") != f["sha256"]:
             return "help_filing_unproven"  # it may be on the matter and was not read back as sent: a person looks
         held[key] = {k: sent.get(k) for k in ("folder_id", "file_id", "name", "bytes", "sha256")}
@@ -300,8 +310,12 @@ def record_delivery(seat: SeatCall, job_id: str, record: dict[str, Any], update:
     return "delivered" if live.get("ok") else f"deliver_{live.get('error')}"
 
 
-def finish(job_id: str, *, out: Path, home_root: Path, seat: SeatCall, claims: Path | None = None) -> str:
-    """File a checked dry run of ``job_id`` for real; the ending code (the claim's, as a real sitting's)."""
+def finish(
+    job_id: str, *, out: Path, home_root: Path, seat: SeatCall, claims: Path | None = None,
+    held: Callable[[], bool] | None = None,
+) -> str:  # fmt: skip
+    """File a checked dry run of ``job_id`` for real; the ending code (the claim's, as a real sitting's). ``held``
+    is a staged hand-over's person-hold check (handover_finish ``finish_handover``)."""
     home = home_root / job_id
     if (home / "delivered.json").exists():
         return "already_delivered"
@@ -311,7 +325,7 @@ def finish(job_id: str, *, out: Path, home_root: Path, seat: SeatCall, claims: P
     if lane == "handover":  # a staged hand-over (handover_finish.py): its row's delivery, not a job's
         from workrunner_adapters import handover_finish
 
-        return handover_finish.finish_handover(job_id, out=out, home=home, seat=seat, claims=claims)
+        return handover_finish.finish_handover(job_id, out=out, home=home, seat=seat, claims=claims, held=held)
     filed = all_filed(job_id, home, out)
     if filed is not None:
         # Every filing already landed (a finish whose answer was lost after it): the matter has its documents
@@ -428,6 +442,22 @@ def finish_document(job_id: str, *, out: Path, home: Path, seat: SeatCall, claim
     return end
 
 
+def _hold(a: argparse.Namespace) -> Callable[[], bool] | None:
+    """bin/ops-monitor's finish (``--unless-held``) asks whether a person holds the row, a check that cannot run
+    being a hold; a person's own finish, run from their task without the flag, is never stopped by their hold."""
+    if not a.unless_held:
+        return None
+    from workrunner_adapters import still_ours
+
+    def held() -> bool:
+        try:
+            return still_ours.held_by_person(still_ours.ops_home(Path(a.home) / a.job_id), a.job_id)
+        except Exception:  # noqa: BLE001 - a hold that cannot be checked is a hold
+            return True
+
+    return held
+
+
 def main(argv: list[str]) -> int:
     from workrunner_adapters.seat_calls import RealSeat
     from workrunner_adapters.lane_python import refused_here
@@ -438,6 +468,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True, help="this workspace's checkout")
     ap.add_argument("--home", default=str(Path.home() / "workrunner"), help="the work runner's job homes")
+    ap.add_argument("--unless-held", action="store_true",
+                    help="bin/ops-monitor's finish: wait, filing and sending nothing, while a person holds the row")  # fmt: skip
     a = ap.parse_args(argv)
     manifest = Path(a.finish_from) / FINISH
     lane = json.loads(manifest.read_text()).get("lane") if manifest.is_file() else None
@@ -445,7 +477,7 @@ def main(argv: list[str]) -> int:
         return 2  # never a run in a python the lane cannot load in
     scratch = Path(a.home) / a.job_id / "readback"
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
-    end = finish(a.job_id, out=Path(a.finish_from), home_root=Path(a.home), seat=seat)
+    end = finish(a.job_id, out=Path(a.finish_from), home_root=Path(a.home), seat=seat, held=_hold(a))
     if end == "finish_claim_open":
         print(
             f"refused: the work runner's claim on {a.job_id} is {claim_open(a.job_id)}, so a sitting may be filing "

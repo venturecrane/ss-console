@@ -7,6 +7,7 @@ brief only, ``say``.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 #: The most of a reviewer's own words one finding carries back to the drafter.
@@ -25,6 +26,19 @@ def names(value: Any) -> list[str] | None:
     return [str(x) for x in value] if isinstance(value, list) else None
 
 
+def rule_number(value: Any) -> int | None:
+    """The number of the rule a finding names: 3, or a clause of it as rules.txt prints one, however it is
+    written (3a, 3A, 3(a), Rule 3a); else None."""
+    if type(value) is int:  # true is not rule 1
+        return value
+    found = (
+        re.fullmatch(r"(?i)\s*(?:rule\s+)?(\d+)(?:[a-z]{1,2}|\([a-z]{1,2}\))?\.?\s*", value)
+        if isinstance(value, str)
+        else None
+    )
+    return int(found.group(1)) if found else None
+
+
 def finding(codes: tuple[str, ...], file: Any, request: Any, raw: Any) -> dict[str, Any] | None:
     """One finding in its closed form, or None when it is not a finding at all (not an object).
 
@@ -36,7 +50,7 @@ def finding(codes: tuple[str, ...], file: Any, request: Any, raw: Any) -> dict[s
     code, rule = raw.get("code"), raw.get("rule")
     if code not in codes:
         code = UNCLASSIFIED
-    out = {"file": file, "request": request, "code": code, "rule": rule if type(rule) is int else None}
+    out = {"file": file, "request": request, "code": code, "rule": rule_number(rule)}
     say = raw.get("say")
     if isinstance(say, str) and say.strip():
         out["say"] = " ".join(say.split())[:SAY_MAX]  # for the drafter's next brief only; the note never carries it

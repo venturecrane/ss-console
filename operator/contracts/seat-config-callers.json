@@ -6317,7 +6317,7 @@
       "yaml-syntax-error": "return value:str ee92ce7858a9c2a5"
      },
      "calls": [
-      "operator/templates/ensure-disabled-skills.py:133 yaml.safe_load(text[3:end])"
+      "operator/templates/ensure-disabled-skills.py:134 yaml.safe_load(text[3:end])"
      ],
      "file": "operator/templates/ensure-disabled-skills.py",
      "kind": "function",
@@ -6353,7 +6353,7 @@
       "yaml-syntax-error": "raise ParserError reads=1"
      },
      "calls": [
-      "operator/templates/ensure-disabled-skills.py:56 yaml.safe_load(f)"
+      "operator/templates/ensure-disabled-skills.py:57 yaml.safe_load(f)"
      ],
      "file": "operator/templates/ensure-disabled-skills.py",
      "kind": "function",

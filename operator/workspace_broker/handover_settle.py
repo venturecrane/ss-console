@@ -1,0 +1,207 @@
+"""What the firm's workspace settles on a hand-over row besides its result (2026-12-15).
+
+The laptop process answered a firm request in its own words, settled which matter it was on when the
+Operator had not, and ended quietly when someone had already answered. The workspace now does the same
+through the seat, each in one place here:
+
+* the reply's words (:func:`reply_text`): the workspace's own ``message``, recorded as the row's reply text and
+  sent by the broker's ``job_note_send`` exactly as recorded, the sign-off added
+  (``delivered_matter.stored``). Code refuses only an empty message and one that carries a full Social Security
+  number. With no ``message`` the reply is code's fixed sentence, as before (``handover_reply.compose``). An
+  answer files nothing and needs no matter;
+* the matter (:func:`set_matter`, verb ``handover_matter``): the workspace sets the matter on a row that has
+  none. Root's ``jobs.handover_seat`` resolves the number through the seat's own connector first and refuses
+  an id that is not that number's, so the broker is only ever handed the connector's own pair. Until the row is
+  staged the workspace may replace a matter it set or one the seat inferred (``smd_owed.INFERRED``); a matter a
+  job or intake settled, or a number the row already named, is never replaced;
+* the quiet ending (:data:`QUIET`, a ``handover_deliver`` form): nothing filed, nothing sent. The workspace names
+  the message that answered (``answered_by``); the seat confirms only the fact, that the Operator's mailbox sent
+  it in this row's conversation after the row's own request email and it is not a reply stamped could-not or
+  looking-into (``answered_since.sent_in_thread``). Whether it answers is the workspace's judgment;
+* the other quiet ending (``nothing_asked``, the same verb): the email asked for nothing (a thank-you), so nothing
+  is filed or sent and nobody is paged. The workspace judges the words; the seat checks the facts
+  (nothing_asked.py) and the row's ``closed_why`` is ``handover_nothing_asked``;
+* the clock (:func:`claim`): the first claim moves the deadline once, to :data:`handover.REQUEST_DEADLINE` from
+  then, so a long job is not ended at the unclaimed row's three hours. No later read, reclaim or retry moves it,
+  and a row already past its deadline is never revived.
+
+* ``direct_upload``: this seat's connector files in two halves (``begin_add_file`` / ``begin_add_file_version``,
+  then ``end_upload``, ``smokeball_connector/uploads.py``), so a workspace may PUT bytes it holds to the URL the
+  seat minted, for a file too large to go through the seat.
+
+:data:`SUPPORTS` is on every ``handover_row`` answer, so a workspace asks the seat before it relies on any of
+these, and an older seat (no such key) is waited for.
+
+Ids and codes only in every audit row (Law 15).
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timezone
+from typing import Any
+
+from . import answered_since, handover, handover_reply, nothing_asked
+from .audit_ledger import _iso_utc
+from .broker_context import BrokerContext
+from .note_identifiers import _SSN_RE
+
+#: The quiet ending's form: the thread was already answered, so nothing is filed or sent.
+QUIET = "already_answered"
+#: Every form that files and sends nothing.
+QUIETS = (QUIET, nothing_asked.FORM)
+#: What this seat takes from the workspace beyond the fixed sentences (read from ``handover_row``'s answer).
+SUPPORTS = ("message", "handover_matter", QUIET, "sent", "direct_upload", nothing_asked.FORM)
+#: Who set a row's matter, kept in its envelope beside the matter (``smd_owed.SET_BY``): the workspace's and the
+#: seat's inferred one may be replaced.
+WORKSPACE = "workspace"
+VERBS: tuple[str, ...] = ("handover_matter",)
+
+
+def reply_text(form: str, proven: list[dict[str, Any]], answer: Any, message: Any) -> str:
+    """The reply's whole text before the sign-off, or "" for a quiet ending. Raises ``Refused``."""
+    from .handover_return import Refused
+
+    if form in QUIETS:
+        if proven or message is not None:
+            raise Refused("unworded", "a quiet ending files and says nothing")
+        return ""
+    if form != "answer" and not proven:
+        raise Refused("nothing_filed", "a document delivery files at least one document")
+    if message is None:
+        try:
+            return handover_reply.compose(form, proven, answer if isinstance(answer, list) else [])
+        except handover_reply.Unworded as exc:
+            raise Refused("unworded", str(exc)) from exc
+    if form not in handover_reply.FORMS or (form == "answer" and proven):
+        raise Refused("unworded", "an answer files nothing; a document reply names its form")
+    text = message.strip() if isinstance(message, str) else ""
+    if not text:
+        raise Refused("empty_message", "the message has no words")
+    if _SSN_RE.search(text):
+        raise Refused("message_has_ssn", "the message carries a full Social Security number")
+    return text
+
+
+def closed_why(form: str) -> str:
+    """The row's ``closed_why`` for a delivery in ``form``."""
+    return f"handover_{form}" if form in QUIETS else "handover_delivered"
+
+
+def quiet_ok(conn: sqlite3.Connection, row: Any, form: str, ops: Any, answered_by: Any) -> None:
+    """The quiet ending is accepted for the open ``row``, or ``Refused``: ``unworded`` without the answering
+    message's id, ``not_answered`` when that message is not one the Operator's mailbox sent in the row's
+    conversation after its request email, or is stamped could-not or looking-into; ``mailbox_unread`` when the
+    thread could not be read (nothing is closed). ``nothing_asked``: its own facts and codes (nothing_asked.py). Any
+    other form, or a row missing or closed, passes."""
+    from .handover_return import Refused
+
+    if form not in QUIETS or row is None or row["closed_at"] is not None:
+        return
+    if form == nothing_asked.FORM:
+        return _nothing_asked_ok(row, ops)
+    if not (isinstance(answered_by, str) and answered_by.strip()):
+        raise Refused("unworded", "the quiet ending names the message that answered (answered_by)")
+    if ops is None:
+        raise Refused("no_mailbox", "no mailbox to read the thread from")
+    try:
+        sent = answered_since.sent_in_thread(conn, row, ops, answered_by.strip())
+    except Exception as exc:  # could not look is never "answered": refused, nothing closed
+        raise Refused("mailbox_unread", "the request's thread could not be read") from exc
+    if not sent:
+        raise Refused("not_answered", "that message is not the Operator's reply in this thread after the request")
+
+
+def _nothing_asked_ok(row: Any, ops: Any) -> None:
+    from .handover_return import Refused
+
+    if ops is None:
+        raise Refused("no_mailbox", "no mailbox to read the email from")
+    try:
+        why = nothing_asked.refusal(row, ops)
+    except Exception as exc:  # could not look is never "nothing asked": refused, nothing closed
+        raise Refused("mailbox_unread", "the email or its thread could not be read") from exc
+    if why:
+        raise Refused(why, "the email does not close as nothing asked")
+
+
+def claim(db_path: str, owed_id: str) -> None:
+    """The workspace's first read is its claim: the thread it works from ends at this moment, and the deadline
+    moves once, to :data:`handover.REQUEST_DEADLINE` from now, unless it has already passed."""
+    from . import smd_owed
+
+    now = datetime.now(timezone.utc)
+    due = handover.stamp(now + handover.REQUEST_DEADLINE)
+    conn = smd_owed._connect(db_path)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE smd_owed SET claimed_at = ?, deadline_at = CASE WHEN deadline_at > ? AND deadline_at < ? "
+                "THEN ? ELSE deadline_at END WHERE id = ? AND claimed_at = ''",
+                (_iso_utc(), handover.stamp(now), due, due, owed_id),
+            )
+    finally:
+        conn.close()
+
+
+def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[str, Any]:
+    """The workspace's matter on the open row, by the connector's own id and number. Raises ``Refused``:
+    ``bad_matter`` (not an id and a number), ``staged`` (the result is already staged),
+    ``operator_matter`` (the row already has a matter the Operator set, and it is another)."""
+    from . import smd_owed
+    from .handover_return import Refused, _envelope, _matter_id, read_open
+
+    try:
+        fields = smd_owed.matter_fields({"id": matter_id, "number": " ".join(str(number or "").split())})
+    except ValueError as exc:
+        raise Refused("bad_matter", str(exc)) from exc
+    row = read_open(db_path, owed_id)
+    if row["staged_at"]:
+        raise Refused("staged", "the row's result is staged; its matter is settled")
+    env = _envelope(row["envelope_json"])
+    current = _matter_id(db_path, env)
+    named = " ".join(str(row["matter_number"] or "").split())
+    by = env.get(smd_owed.SET_BY)
+    if by not in (WORKSPACE, smd_owed.INFERRED):
+        # A job's, intake's or the person's matter, by id or only by the number it named, is never replaced.
+        if (current and current != matter_id) or (not current and named and named != fields["matter_number"]):
+            raise Refused("operator_matter", "the Operator settled another matter for this row")
+        if current:
+            return {"ok": True, "set": False, "matter_id": current}
+    # The workspace's stamp on a row that named no matter at all, or whose matter was the seat's guess (now
+    # confirmed, so it is read and filed on); a number a job, intake or the person named stays settled.
+    stamp = WORKSPACE if by in (WORKSPACE, smd_owed.INFERRED) or not (current or named) else by
+    env.update(fields["envelope"])
+    env.pop(smd_owed.SET_BY, None)
+    if stamp:
+        env[smd_owed.SET_BY] = stamp
+    conn = smd_owed._connect(db_path)
+    try:
+        with conn:
+            done = conn.execute(
+                "UPDATE smd_owed SET envelope_json = ?, matter_number = ? WHERE id = ? AND closed_at IS NULL "
+                "AND taker = ? AND staged_at = ''",
+                (json.dumps(env, sort_keys=True), fields["matter_number"], row["id"], handover.TAKER_WORKSPACE),
+            ).rowcount
+    finally:
+        conn.close()
+    if done != 1:
+        raise Refused("not_the_workspaces", "the row changed while its matter was set")
+    return {"ok": True, "set": True, "matter_id": matter_id}
+
+
+def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
+    """``handover_matter`` (root only): ``{owed_id, id, number}``, the pair root's ``jobs.handover_seat`` read
+    from the seat's connector."""
+    from .handover_return import _answer, _db, _owed_id
+
+    if action != "handover_matter":
+        raise ValueError(f"unknown hand-over verb {action}")
+    db = _db(broker)
+    return _answer(
+        lambda: set_matter(db, _owed_id(request.get("owed_id")), request.get("id"), request.get("number") or "")
+    )
+
+
+__all__ = ["QUIET", "QUIETS", "SUPPORTS", "VERBS", "claim", "quiet_ok", "reply_text", "set_matter", "verb"]

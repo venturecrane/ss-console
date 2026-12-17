@@ -8,6 +8,8 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md
 
 # Vertical Spec: [VERTICAL] — TEMPLATE
 
+**Status:** current, checked against the code 2026-12-15. A fill-in template; the worked reference is [law-firm.md](./law-firm.md), the only pack with a client.
+
 Copy to `docs/specs/verticals/<slug>.md` and fill in. Worked reference: `law-firm.md`. This is the brief that drives the pack's manifest, marketing surface, N=0 proof, and delivery SOP. Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire**, not software; the incumbent system of record is a **connection target, not a competitor**.
 
 ## The role we digitize

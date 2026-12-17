@@ -139,3 +139,97 @@ def test_a_slow_broker_stops_the_offers_and_the_rest_go_to_smd(ledger) -> None:
     _tick(ledger, poster, slow, monotonic_fn=lambda: clock["t"])
     assert len(asked) == 1
     assert [c[2]["kind"] for c in poster.calls] == ["no_reply"]
+
+
+# A held reply with no job (2026-12-15): two emails in one thread, the second's
+# job refused as underway and its replies held, and nothing started its work.
+
+
+def test_a_held_request_with_no_job_is_handed_over_and_not_posted(ledger) -> None:
+    """FALSIFIER: card a held request only when it is not held (the old rule) and
+    the hand-over is never asked."""
+    _plant()
+    ledger.row("REPLY_HELD", 40, message_id="graph-noreply-1", reason="fabrication")
+    asked: list[str] = []
+    poster = _Poster()
+    landed, store = _tick(ledger, poster, lambda ref: asked.append(ref) or True)
+    assert asked == [IMID] and poster.calls == [] and landed == 0
+    _tick(ledger, poster, lambda ref: asked.append(ref) or True, store=store)
+    assert asked == [IMID] and poster.calls == []  # handed means done
+
+
+@pytest.mark.parametrize("no_broker", [False, True])
+def test_a_held_request_not_handed_is_not_posted_and_is_offered_again(
+    ledger, monkeypatch, no_broker
+) -> None:
+    """Not handed (a refusal, or no broker on the seat): SMD already has the
+    shortfall alert, so nothing is POSTed, and the next tick asks again."""
+    monkeypatch.delenv(smd_owed._SOCKET_ENV, raising=False)
+    _plant()
+    ledger.row("REPLY_HELD", 40, message_id="graph-noreply-1", reason="identity")
+    asked: list[str] = []
+
+    def refuse(ref: str) -> bool:
+        asked.append(ref)
+        return False
+
+    poster = _Poster()
+    _, store = _tick(ledger, poster, None if no_broker else refuse)
+    assert poster.calls == []
+    _tick(ledger, poster, refuse, store=store)
+    assert poster.calls == []
+    assert asked == ([IMID] if no_broker else [IMID, IMID])
+
+
+def test_a_hold_queued_for_release_still_alarms_smd_when_not_handed(ledger) -> None:
+    _plant()
+    ledger.row("REPLY_HELD", 40, message_id="graph-noreply-1", held_for_release=True)
+    poster = _Poster()
+    _tick(ledger, poster, lambda _ref: False)
+    assert [c[2]["kind"] for c in poster.calls] == ["no_reply"]
+    assert "held" not in poster.calls[0][2]
+
+
+# A request the BROKER answered (2026-12-15): its bound reply (an SMD note sent by
+# hand, a job's reply) writes CONFIRM_SEND_DISPATCHED naming the email, and no
+# REPLY_SENT.
+
+
+def _broker_reply(ledger, minutes_ago: float, **extra) -> None:
+    meta = {
+        "verb": "msgraph_reply_bound",
+        "outcome": "sent",
+        "in_reply_to": "graph-noreply-1",
+        "reply_binding": "note_job:01JINVENTEDNOTE0000000000:1:sent",
+    }
+    ledger.row("CONFIRM_SEND_DISPATCHED", minutes_ago, **{**meta, **extra})
+
+
+def test_a_request_the_broker_answered_after_a_held_reply_is_neither_carded_nor_handed(
+    ledger,
+) -> None:
+    """FALSIFIER (origin/main): count only REPLY_SENT as an answer and the hand answer
+    reads as no reply: the request is handed to the workspace a second time."""
+    _plant()
+    ledger.row("REPLY_HELD", 40, message_id="graph-noreply-1", reason="fabrication")
+    _broker_reply(ledger, 20)
+    asked: list[str] = []
+    poster = _Poster()
+    _tick(ledger, poster, lambda ref: asked.append(ref) or True)
+    assert asked == [] and [c for c in poster.calls if c[2]["kind"] == "no_reply"] == []
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"in_reply_to": "graph-another-email"},  # another email answered
+        {"verb": "msgraph_send"},  # a new message, not a reply to this email
+        {"outcome": "error"},  # not sent
+    ],
+)
+def test_a_broker_send_that_did_not_answer_this_email_still_hands_it_over(ledger, extra) -> None:
+    _plant()
+    _broker_reply(ledger, 20, **extra)
+    asked: list[str] = []
+    _tick(ledger, _Poster(), lambda ref: asked.append(ref) or True)
+    assert asked == [IMID]

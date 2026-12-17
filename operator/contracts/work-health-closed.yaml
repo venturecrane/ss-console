@@ -307,3 +307,51 @@ closed:
     closed_by: SMD seat-watch session
     reason: >-
       This note was held by the outgoing check and never sent; a reworded note went to the same thread as job 01M94N4VWZ7NDBM6KR75PPZHEJ, delivered and read back from Sent Items.
+  - seat: ashton-price
+    job: 01M9BC1T0XYADZN3EPGZ045PKZ
+    closed: '2026-12-15'
+    closed_by: SMD maintenance session
+    reason: >-
+      The looking-into reply was followed sixteen minutes later in the same thread by the answer: the files were added and the index updated.
+  - seat: ashton-price
+    job: 01M9BYJZH71B9YEPQ23W8A3VDR
+    closed: '2026-12-15'
+    closed_by: SMD maintenance session
+    reason: >-
+      The looking-into reply was followed in the same thread by the finished chronology, and later by its exhibits.
+  - seat: ashton-price
+    job: 01M9E6WDNSBDM1219SV0J3R2PK
+    closed: '2026-12-15'
+    closed_by: SMD maintenance session
+    reason: >-
+      A formatting correction to filed documents, done by hand: the corrected files were saved over the same files and the reply went the same hour.
+  - seat: ashton-price
+    job: 01M9E6WJX16M42TNA2AP9MXH55
+    closed: '2026-12-15'
+    closed_by: SMD maintenance session
+    reason: >-
+      The looking-into reply to the same request; the same hand correction and reply answered it.
+  - seat: ashton-price
+    job: 01M9E7Z46WNDPVC1MJD226SMK2
+    closed: '2026-12-15'
+    closed_by: SMD maintenance session
+    reason: >-
+      The question was answered in the same thread about an hour later.
+  - seat: ashton-price
+    job: 01M9EBAYDKJXC10SA81AP2D34C
+    closed: '2026-12-15'
+    closed_by: SMD maintenance session
+    reason: >-
+      A formatting correction to filed documents, done by hand: the corrected files were already saved and the reply went within minutes.
+  - seat: ashton-price
+    job: 01M9EBB5VSTQ3GESBMQQWER8DR
+    closed: '2026-12-15'
+    closed_by: SMD maintenance session
+    reason: >-
+      The looking-into reply to the same request; the same hand correction and reply answered it.
+  - seat: ashton-price
+    job: 01M9VM0HB8F8Y8W9T56P3MB6GG
+    closed: '2026-12-15'
+    closed_by: SMD maintenance session
+    reason: >-
+      The revised set this hand-over was about was filed as new versions and the reply went minutes after the hand-over was written.

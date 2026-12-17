@@ -228,7 +228,7 @@ Shipped: overlay PR venturecrane/hermes-smd-overlay#53 + ss-console #1322. Deplo
 - **`OP-P1-1` (Crane's own AgentMail send was autonomous) — CLOSED for the injection vector.** The taint-gate: a turn that ingested `unknown_external` content cannot fire an autonomous `EXTERNAL_SEND`/`DESTRUCTIVE`/`COMMITMENT`/`CODE_EXECUTION` — it may still READ and DRAFT. The authored autonomous capability is not removed, only withheld on tainted turns. (Sticky per-session taint register — `PENDING` is drained before `pre_tool_call`, so the signal must persist.)
 - **`OP-P1-3` (connector/MCP output trusted) — PARTIAL.** Practice-management (Clio) reads are in the fenced-read set; the full MCP `<server>:<tool>` read surface is extended as connectors land.
 
-Parity: `CODE_EXECUTION` + the taint-gate mirrored into the canonical core `operator/adapter/trust_ceiling.py` and `ACCEPTED_ACTION_CLASSES`, keeping the two policy cores aligned.
+Parity: `CODE_EXECUTION` + the taint-gate mirrored into the second policy core `operator/adapter/trust_ceiling.py` and `ACCEPTED_ACTION_CLASSES`. That second core was removed on 2026-11-12; the overlay's is the only one.
 
 ### WS5 — broker-owned, append-only audit ledger (2026-06-11)
 

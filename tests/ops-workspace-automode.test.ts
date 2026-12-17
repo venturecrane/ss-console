@@ -65,6 +65,10 @@ describe('ops-workspace-automode', () => {
     expect(text).toContain('fly ssh console -a hermes-example-firm')
     expect(text).toContain('`ops-example-firm`')
     expect(text).toContain('`example-firm`')
+    // Code stages and finishes a firm job request (bin/ops-monitor); the lead is allowed neither.
+    const lead = am.allow.find((r) => r.startsWith('Workspace lead')) ?? ''
+    expect(lead).not.toMatch(/`python -m workrunner_adapters\.(handover_from_worker|seat_job)/)
+    expect(lead).toContain('workrunner_adapters.row_tools')
   })
 
   it('keeps every other key and replaces a stale autoMode block', () => {

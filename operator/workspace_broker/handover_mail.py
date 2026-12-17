@@ -9,8 +9,19 @@ each sweep and at the workspace's read; a lookup that fails leaves the row as it
 Ids only on the row (Law 15).
 
 THE TEXT GOES TO THE WORKSPACE ONLY. ``handover_mail`` (root only, root's ``jobs.handover_seat``) answers
-the request email and the thread as the workspace lays them out: each message this mailbox RECEIVED in that
-conversation up to the moment the workspace claimed the row (``claimed_at``), oldest first, as plain text.
+the request email and the thread as the workspace lays them out: each message this mailbox received in that
+conversation, and each it sent there (a reply already given, by the Operator or by a person through it), up to
+the moment the workspace claimed the row (``claimed_at``), oldest first, as plain text: the job runner's agent
+judges from the whole thread what is left to do. Each message carries ``attachments``: its file attachments by id,
+name, type and size (``firm_answer.attachments``), the request email's own included, so the workspace fetches
+every one by the firm-answer file read (``firm_answer_file``); an attachment that is not a file (a forwarded
+email, a cloud link) is named in ``attachments_skipped``; a message Graph gave no list for, or an
+empty one though it has attachments, says so
+(``attachments_unread``), never an empty list that reads as "no files". The lists come in the thread's own read
+(``$expand``), so a long thread costs no read per message; only the request email's own, when that read gave none,
+is read once more.
+Each message this mailbox sent says which email it answered (``answers``, the broker's own record; "" when
+nothing says), so an answer to one email of the thread is never read as the answer to another.
 A later email after the claim is not part of this row: it goes through the seat's routing, and its own row
 waits behind this one (``candidates.py``). Nothing here writes the text anywhere: no audit row, no log.
 """
@@ -26,7 +37,10 @@ from .mail_text import html_to_text
 from .msgraph_ops import MsGraphOps
 
 #: What a thread's messages are read with: who, when, what they said.
-SELECT = "id,subject,body,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId"
+SELECT = (
+    "id,subject,body,from,sender,receivedDateTime,isDraft,parentFolderId,conversationId,internetMessageId,"
+    "hasAttachments"
+)
 MAX_PAGES = 5
 #: The most of one message's text the workspace is given (a reply chain quoted whole is cut, never the start).
 TEXT_MAX = 20000
@@ -91,11 +105,14 @@ def _sender(m: dict[str, Any]) -> str:
     return str((address or {}).get("address") or "").strip().lower() if isinstance(address, dict) else ""
 
 
-def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, str]]:
-    """Every message this mailbox received in the conversation up to ``until`` (an ISO time; "" for no
-    limit), oldest first: ``{graph_message_id, sender, received_at, subject, text}``. Raises when it cannot
-    look: a thread half-read is never handed over as the whole one."""
-    from .msgraph_lookup import _quoted, _read, inbox_id
+def thread(ops: MsGraphOps, conversation_id: str, until: str, *, with_files: bool = False) -> list[dict[str, Any]]:
+    """Every message this mailbox received in its Inbox or sent in the conversation up to ``until`` (an ISO
+    time; "" for no limit), oldest first: ``{graph_message_id, internet_message_id, sender, received_at,
+    ours, subject, text}`` (``ours``: sent by this mailbox); ``with_files``: each with Graph's own attachment list
+    (``graph_attachments``, None when Graph gave none) and its ``has_attachments``, from the same read; a read Graph refuses with the lists is
+    made without them. Raises when it cannot look: a thread half-read is never handed over as the whole one."""
+    from .firm_answer import EXPAND_FILES, expanded
+    from .msgraph_lookup import _quoted, inbox_id, read_messages
 
     inbox = inbox_id(ops)
     me = ops.mailbox().strip().lower()
@@ -104,36 +121,38 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str) -> list[dict[str, 
         + f"?$select={SELECT}&$top=50&$filter="
         + urllib.parse.quote(f"conversationId eq '{_quoted(conversation_id)}'", safe="")
     )
-    out: list[dict[str, str]] = []
-    for _page in range(MAX_PAGES):
-        page = _read(ops, path)
-        for m in page.get("value") or []:
-            if not isinstance(m, dict) or str(m.get("conversationId") or "") != conversation_id:
-                continue
-            if m.get("isDraft") is True or str(m.get("parentFolderId") or "") != inbox:
-                continue
-            sender, at = _sender(m), str(m.get("receivedDateTime") or "")
-            if not sender or sender == me or (until and at > until):
-                continue
-            out.append(
-                {
-                    "graph_message_id": str(m.get("id") or ""),
-                    "sender": sender,
-                    "received_at": at,
-                    "subject": str(m.get("subject") or ""),
-                    "text": _text(m.get("body")),
-                }
+    out: list[dict[str, Any]] = []
+    for m in read_messages(ops, path, EXPAND_FILES if with_files else "", MAX_PAGES)[0]:
+        if str(m.get("conversationId") or "") != conversation_id or m.get("isDraft") is True:
+            continue
+        sender, at = _sender(m), str(m.get("receivedDateTime") or "")
+        received = str(m.get("parentFolderId") or "") == inbox and sender != me
+        if not sender or not (received or sender == me) or (until and at > until):
+            continue
+        out.append(
+            {
+                "graph_message_id": str(m.get("id") or ""),
+                "internet_message_id": str(m.get("internetMessageId") or ""),
+                "sender": sender,
+                "received_at": at,
+                "ours": sender == me,
+                "subject": str(m.get("subject") or ""),
+                "text": _text(m.get("body")),
+            }
+            | (
+                {"graph_attachments": expanded(ops, m), "has_attachments": m.get("hasAttachments")}
+                if with_files
+                else {}
             )
-        nxt = page.get("@odata.nextLink")
-        if not (isinstance(nxt, str) and nxt.startswith(ops._graph_base + "/")):
-            break
-        path = nxt[len(ops._graph_base) :]
+        )
     return sorted(out, key=lambda m: (m["received_at"], m["graph_message_id"]))
 
 
 def mail(db_path: str, ops: MsGraphOps, owed_id: str) -> dict[str, Any]:
     """The request email and its thread for an open hand-over row the workspace has claimed."""
+    from .firm_answer import own_list
     from .handover_return import Refused, read_open
+    from .thread_answered import say_what_each_answered
 
     row = read_open(db_path, owed_id)
     if not row["conversation_id"]:
@@ -142,11 +161,32 @@ def mail(db_path: str, ops: MsGraphOps, owed_id: str) -> dict[str, Any]:
     if not row["conversation_id"] or not row["request_graph_id"]:
         raise Refused("request_not_found", "the request email is not in this mailbox's Inbox")
     until = _iso(str(row["claimed_at"] or ""))
-    messages = thread(ops, str(row["conversation_id"]), until)
+    messages = thread(ops, str(row["conversation_id"]), until, with_files=True)
     request = next((m for m in messages if m["graph_message_id"] == row["request_graph_id"]), None)
     if request is None:
         raise Refused("request_not_found", "the request email is not in its thread")
+    if request["graph_attachments"] is None:  # the one email the work cannot do without: one read of its own list
+        own = {"id": request["graph_message_id"], "hasAttachments": request["has_attachments"]}
+        request["graph_attachments"] = own_list(ops, own)
+    for m in messages:
+        _with_files(m)
+    say_what_each_answered(db_path, messages)
     return {"ok": True, "request": request, "thread": messages}
+
+
+def _with_files(m: dict[str, Any]) -> None:
+    """Graph's attachment list on the message, as the workspace takes it: its files (``attachments``, as the
+    firm-answer read lists them), those that are not files by name and kind (``attachments_skipped``), or
+    ``attachments_unread`` when Graph gave no list, never an empty one that reads as "no files"."""
+    from .firm_answer import file_entry, skipped_entry
+
+    m.pop("has_attachments", None)
+    listed = m.pop("graph_attachments", None)
+    if not isinstance(listed, list):
+        m["attachments_unread"] = True
+        return
+    m["attachments"] = [e for a in listed if (e := file_entry(a)) is not None]
+    m["attachments_skipped"] = [e for a in listed if (e := skipped_entry(a)) is not None]
 
 
 def _iso(stamp: str) -> str:

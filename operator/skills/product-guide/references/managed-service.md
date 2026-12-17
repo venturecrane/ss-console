@@ -22,7 +22,7 @@ Billing starts only when SMD states in writing that testing is complete and the 
 
 - A seat is updated through four separately shipped parts: the seat image (built once for all seats), the skills version (applied without a restart), the jobs bundle (sent only to seats that run jobs), and the configuration.
 - Changes build automatically once merged, and a controller rolls them out in rings. There is no fixed release schedule.
-- Ring order: a release twin of a client's seat first, then the client's seat, then SMD's own seats.
+- Ring order: the client's seat first, then SMD's own seats and the client's release twin.
 - Each seat's release follows the same sequence: check for a hold, preflight, wait if a job is running (never release mid-job), take a storage volume snapshot as a rollback point, release, then verify with the seat's own self-test. A real failure rolls the seat back and halts the rollout.
 - Every change passes seven required checks in a merge queue. Changes to the running seat also need a recorded verification.
 

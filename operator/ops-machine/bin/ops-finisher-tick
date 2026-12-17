@@ -1,5 +1,5 @@
 #!/bin/bash
-# ops-finisher-tick (cron on smd-ops, every 10 minutes; no model): start the
+# ops-finisher-tick (cron on smd-ops, every 2 minutes; no model): start the
 # work runner for each job waiting on a seat, on the workspaces that switched
 # the job's kind on, and mail SMD once for each attempt that ended held
 # (docs/runbooks/operator/finisher.md). (The name is the drafting finisher's,
@@ -25,7 +25,10 @@
 #    for each open hand-over row on the seat, of a reason the workspace's
 #    `handover.reasons` lists (reason `handover`, kind `as_asked`: the same
 #    work-runner claim, carried by workrunner_adapters/handover_job.py; off while
-#    the workspace runner is held).
+#    the workspace runner is held). A hand-over's line carries a seventh column,
+#    its keys (hashes of its matter and thread), passed to the claim ("-" when
+#    none is known), which holds it back from another hand-over only while that
+#    one is on the same matter or thread.
 # 2. Each workspace with a candidate is woken (its Machine started if stopped,
 #    then probed until it answers over ssh), and each candidate is handed to
 #    `ops-finisher-claim start` there, which checks the disk floor, claims the
@@ -55,14 +58,29 @@
 #    `start` answers WAITING with when it is next due (an hour after it ended),
 #    kept in ~/state/workrunner-due-<job> like an asked claim's.
 #
+# Its schedule is every 2 minutes (operator/ops-machine/crontab, the one home of that line; the image ships it
+# and the entrypoint installs it), so a request held behind another on its matter starts within about 2
+# minutes of that one ending (2026-12-15: three of a firm's requests started 10 minutes apart, each a tick
+# after the one before). The lock below keeps a slow pass from overlapping the next.
+#
+# Nothing it waits on can hold it: every `fly` call, the candidates read and each mail run under
+# bin/ops-bounded, which stops one that has not answered in time (2026-12-16: one `fly ssh` that never
+# returned held the lock from 1:30 AM, and no waiting job was started until a person noticed). A workspace
+# whose call is stopped is down for the rest of that tick, and the next tick asks again. A `start` stopped
+# that way may still have claimed the job on the workspace: the claim answers BUSY to the next tick, so the
+# job is never started twice. A tick held past HELD_BOUND all the same is mailed by the hourly bin/ops-triage.
+#
 # Every line it logs is ids and codes; it never reads request or document text.
 # Log: ~/logs/finisher-tick.log. Test seams: OPS_WORKSPACES_JSON, OPS_REPO,
 # OPS_FINISHER_SLEEP (seconds between ssh probes, default 5),
-# OPS_FINISHER_FETCH_SECONDS.
+# OPS_FINISHER_FETCH_SECONDS, OPS_FLY_SECONDS and OPS_FLY_PROBE_SECONDS (the bound on one fly call, 120, and
+# on one ssh probe of a workspace being woken, 30), OPS_FINISHER_READ_SECONDS (the candidates read, 600).
 #
 # `ops-finisher-tick --probe` only lists each enabled workspace's Machines, the
 # lookup a tick does first, and prints a PASS or FAIL line for each (exit 1 on
 # any FAIL); bin/ops-selftest runs it under a cron-like empty environment.
+# `ops-finisher-tick --stuck` prints who holds the lock and exits 0 when a tick has held it past HELD_BOUND,
+# else prints nothing and exits 1; the hourly bin/ops-triage mails it.
 set -uo pipefail
 # The workspace tokens (OPS_FLY_TOKEN__<SUFFIX>) live in ~/.fly-tokens, which
 # cron never loads; load it as bin/ss-env and bin/ops-session do. Without it
@@ -73,15 +91,27 @@ REPO="${OPS_REPO:-$HOME/dev/ss-console}"
 reg="${OPS_WORKSPACES_JSON:-$REPO/operator/ops-machine/workspaces.json}"
 here="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
 stamp() { date -u +%FT%TZ; }
+# The bounds (bin/ops-bounded), in seconds.
+FLY_S="${OPS_FLY_SECONDS:-120}" PROBE_S="${OPS_FLY_PROBE_SECONDS:-30}" READ_S="${OPS_FINISHER_READ_SECONDS:-600}"
+TIMED_OUT=124
+# A tick still holding its lock after this long is stuck, not slow: past every bound above, for a workspace that
+# answers nothing at all.
+HELD_BOUND=2700
+LOCK="$HOME/state/finisher-tick.lock"
 
-# fly, with the workspace-scoped token when smd-ops holds one
+# fly under its bound (exit 124 when it was stopped there), with the workspace-scoped token when smd-ops holds one
 # (OPS_FLY_TOKEN__<SUFFIX>, as bin/ops-workspace-size reads it).
 wfly() {
   local ws="$1"; shift
   local tv; tv="OPS_FLY_TOKEN__$(printf '%s' "$ws" | tr 'a-z-' 'A-Z_')"
-  if [ -n "${!tv:-}" ]; then FLY_API_TOKEN="${!tv}" fly "$@" </dev/null; else fly "$@" </dev/null; fi
+  if [ -n "${!tv:-}" ]; then FLY_API_TOKEN="${!tv}" "$here/ops-bounded" "$FLY_S" fly "$@" </dev/null; else "$here/ops-bounded" "$FLY_S" fly "$@" </dev/null; fi
 }
-wssh() { local ws="$1" app="$2"; shift 2; wfly "$ws" ssh console -a "$app" -u ops --pty=false -C "$*" 2>/dev/null | tr -d '\r'; }
+# wssh <ws> <app> <command...>: its output; returns fly's own status, so 124 is "no answer in time".
+wssh() {
+  local ws="$1" app="$2"; shift 2
+  wfly "$ws" ssh console -a "$app" -u ops --pty=false -C "$*" 2>/dev/null | tr -d '\r'
+  return "${PIPESTATUS[0]}"
+}
 
 # Fly's error text as one line, anything shaped like a Fly token masked.
 mask() { tr '\n' ' ' | sed -E 's#FlyV1[[:space:]]+[^[:space:]]+#FlyV1 <masked>#g; s#fm[0-9]_[A-Za-z0-9_+/=.,-]+#<masked>#g' | cut -c1-120; }
@@ -117,7 +147,7 @@ wake() {
     wfly "$ws" machine start "$id" -a "$app" >/dev/null 2>&1 || true
   fi
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-    [ "$(wssh "$ws" "$app" echo finisher-awake | tail -1)" = finisher-awake ] && return 0
+    [ "$(FLY_S="$PROBE_S" wssh "$ws" "$app" echo finisher-awake | tail -1)" = finisher-awake ] && return 0
     sleep "${OPS_FINISHER_SLEEP:-5}"
   done
   echo "$(stamp) $ws: $app did not answer over ssh"; return 1
@@ -125,6 +155,8 @@ wake() {
 
 # The workspaces with a kind switched on: "<ws>\t<app>" lines.
 enabled() { jq -r '.workspaces | to_entries[] | select((.value.workrunner.enabled_kinds // []) | length > 0) | "\(.key)\t\(.value.app)"' "$reg" 2>/dev/null; }
+
+if [ "${1:-}" = --stuck ]; then "$here/ops-lock-run" --stuck "$LOCK" "$HELD_BOUND"; exit $?; fi
 
 if [ "${1:-}" = --probe ]; then
   prc=0; n=0
@@ -149,12 +181,12 @@ exec >>"$HOME/logs/finisher-tick.log" 2>&1
 # nothing this script starts (fly can leave its background agent running): a
 # lock taken on a shell descriptor was inherited by every command, and the
 # agent kept the triage's lock for two days (2026-12-07). A busy lock says who
-# holds it, and that it is stuck once held past 3 hours.
+# holds it, and that it is stuck once held past HELD_BOUND.
 if [ "${OPS_FINISHER_TICK_LOCKED:-}" != 1 ]; then
-  OPS_FINISHER_TICK_LOCKED=1 "$here/ops-lock-run" "$HOME/state/finisher-tick.lock" "$0" "$@"
+  OPS_FINISHER_TICK_LOCKED=1 "$here/ops-lock-run" "$LOCK" "$0" "$@"
   rc=$?
   [ "$rc" -eq 75 ] || exit "$rc"
-  echo "$(stamp) previous tick still running: lock $("$here/ops-lock-run" --held "$HOME/state/finisher-tick.lock" 10800)"
+  echo "$(stamp) previous tick still running: lock $("$here/ops-lock-run" --held "$LOCK" "$HELD_BOUND")"
   exit 0
 fi
 
@@ -177,7 +209,7 @@ else
   echo "$(stamp) checkout not moved (no git checkout at OPS_REPO), running on it as it is"
 fi
 
-cands=$("$HOME/bin/ss-env" python3 "$REPO/operator/ops-machine/finisher/candidates.py" --workspaces "$reg" 2>/dev/null)
+cands=$("$here/ops-bounded" "$READ_S" "$HOME/bin/ss-env" python3 "$REPO/operator/ops-machine/finisher/candidates.py" --workspaces "$reg" 2>/dev/null)
 rc=$?
 [ "$rc" -eq 0 ] || echo "$(stamp) candidates exited $rc"
 printf '%s\n' "$cands" | grep '^UNREAD' | sed "s/^/$(stamp) /"
@@ -185,9 +217,12 @@ printf '%s\n' "$cands" | grep '^UNREAD' | sed "s/^/$(stamp) /"
 # Which workspaces this tick woke: " <ws>=up <ws>=down" (bash 3 has no maps).
 woke=" "
 woke_of() { local w="${woke##* $1=}"; [ "$w" = "$woke" ] && return 0; printf '%s' "${w%% *}"; }
-while IFS=$'\t' read -r tag ws app job kind reason; do
+# no_answer <ws>: a call to it was stopped at its bound, so it is down for the rest of this tick.
+no_answer() { woke="$woke$1=down "; echo "$(stamp) $1: no answer in ${FLY_S}s; not asked again until the next tick"; }
+while IFS=$'\t' read -r tag ws app job kind reason keys; do
   [ "$tag" = CAND ] || continue
-  if ! [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ && "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ && "$app" =~ ^ops-[a-z0-9-]+$ ]]; then
+  if ! [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ && "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ && "$app" =~ ^ops-[a-z0-9-]+$ \
+    && ( -z "$keys" || "$keys" =~ ^[mt][0-9a-f]{16}(,[mt][0-9a-f]{16}){0,3}$ ) ]]; then
     echo "$(stamp) $ws: refused a malformed candidate line"; continue
   fi
   due="$HOME/state/workrunner-due-$job"
@@ -200,7 +235,11 @@ while IFS=$'\t' read -r tag ws app job kind reason; do
     if wake "$ws" "$app"; then woke="$woke$ws=up "; else woke="$woke$ws=down "; fi
   fi
   [ "$(woke_of "$ws")" = up ] || continue
-  out=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind workrunner" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
+  # A hand-over always passes its keys, "-" for none known: a claim given none at all (from an older tick)
+  # holds a hand-over back on any live documents claim.
+  keyarg=""; [ "$reason" = handover ] && keyarg=" ${keys:--}"
+  ans=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim start $job $kind workrunner$keyarg"); arc=$?
+  out=$(printf '%s\n' "$ans" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
   if [ -n "$wr" ]; then
     case "$out" in
       ASKED\ *|WAITING\ *) printf '%s' "$out" | awk '{print $4}' | tr -cd '0-9' > "$due" ;;
@@ -209,6 +248,7 @@ while IFS=$'\t' read -r tag ws app job kind reason; do
     esac
   fi
   echo "$(stamp) $ws $job $kind ($reason): ${out:-no answer from ops-finisher-claim}"
+  [ "$arc" -ne "$TIMED_OUT" ] || no_answer "$ws"
 done <<<"$cands"
 
 # waiting_mail <ws> <app> <job> <kind> <what> <reason> <body file> <age in days>: the email for a job
@@ -261,7 +301,7 @@ waiting_mail() {
     fi
     echo "Runbook: docs/runbooks/operator/finisher.md, \"A job waiting on SMD\"."
   } > "$body"
-  if "$here/ops-triage" --mail "$subject" "$body"; then
+  if "$here/ops-bounded" "$FLY_S" "$here/ops-triage" --mail "$subject" "$body"; then
     wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim ack $job" >/dev/null
     echo "$(stamp) $ws $job waiting ${age:-0} days ($reason): mailed"
   else
@@ -285,7 +325,9 @@ while IFS=$'\t' read -r ws app; do
   if [ "$rc" -eq 0 ] && ! printf '%s\n' "$cands" | grep -q "^UNREAD"$'\t'"$ws"$'\t'; then
     offered=$(printf '%s\n' "$cands" | awk -F'\t' -v w="$ws" '$1 == "CAND" && $2 == w && ($6 == "workrunner_queued" || $6 == "handover") {print $4}' \
       | grep -E '^[0-9A-HJKMNP-TV-Z]{26}$' | tr '\n' ' ')
-    wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim orphans $offered" | grep '^ORPHANED ' | sed "s/^/$(stamp) $ws /"
+    ans=$(wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim orphans $offered"); arc=$?
+    printf '%s\n' "$ans" | grep '^ORPHANED ' | sed "s/^/$(stamp) $ws /"
+    [ "$arc" -ne "$TIMED_OUT" ] || { no_answer "$ws"; continue; }
   fi
   wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim report" | grep -E '^(HELD|WAITING) ' | while read -r tag job kind attempt reason age; do
     [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
@@ -331,7 +373,7 @@ while IFS=$'\t' read -r ws app; do
       echo "Read the claim and its log on the workspace, then follow"
       echo "docs/runbooks/operator/finisher.md, \"A held claim\", for this reason."
     } > "$body"
-    if "$here/ops-triage" --mail "[SMD Ops] Finisher held: $ws $what ${job: -8}" "$body"; then
+    if "$here/ops-bounded" "$FLY_S" "$here/ops-triage" --mail "[SMD Ops] Finisher held: $ws $what ${job: -8}" "$body"; then
       wssh "$ws" "$app" "/opt/ops/bin/ops-finisher-claim ack $job" >/dev/null
       echo "$(stamp) $ws $job held ($reason): mailed"
     else

@@ -26,7 +26,7 @@ import zipfile
 from typing import Any
 
 from packs.law_ca.chronology import compose_check as CC
-from packs.law_ca.chronology import compose, exhibits, finish, pages, paper, table, values, visit_steps
+from packs.law_ca.chronology import compose, coverage, exhibits, finish, pages, paper, table, values, visit_steps
 from packs.law_ca.chronology import provider_groups as PG
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -66,8 +66,10 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         if b["unconfirmed"]
     ]
     return {
-        "bar": [written["bar"]],
+        # The bar with the chronology's own count of visits, so its lead says how many of them were read.
+        "bar": [{**written["bar"], "visits_all": len(written.get("entries") or [])}],
         "unconfirmed": unconfirmed,
+        "unread_billing": [{**_where(b), "written": b["unread"]} for b in held.get("unread_billing") or []],
         "from_image": [
             {"row": _label(r["cells"], written), "source": r["cells"][written["source_column"]]}
             for r in cited["rows"]
@@ -75,7 +77,8 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         ],
         "left_out": [{**_where(f), "code": f["code"]} for f in held["left_out"]]
         + [{**_where(u), "code": "unrenderable"} for u in ctx.result_of("pages").get("unshown") or []]
-        + visit_steps.left_out(ctx),
+        + visit_steps.left_out(ctx)
+        + coverage.billing_left_out(_coverage_results(ctx)),
         "unnamed_files": [{"file": f} for f in held["unnamed_files"]],
         "unreported_kept": held["unreported_kept"],
         "co_clients": [
@@ -100,10 +103,18 @@ def _unshown(ctx: Ctx) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for step in ("cite", "check"):
         for u in ctx.result_of(step).get("unshown") or []:
-            page = {"file": u["file"], "page": u["page"]}
-            if page not in out:
-                out.append(page)
+            if all(_where(o) != _where(u) for o in out):
+                out.append({**_where(u), **{k: u[k] for k in ("text_checked",) if k in u}} | _why_unshown(u))
     return out
+
+
+def _why_unshown(u: dict[str, Any]) -> dict[str, str]:
+    """The kind of the seat's refusal, for the notes' plain sentence; the seat's own words stay in the step's
+    saved result only, never in what the firm reads (review, 2026-12-16: "pdftoppm exit 1" reached the notes)."""
+    raw = str(u.get("reason") or "")
+    if not raw:
+        return {}
+    return {"reason": "unrenderable" if pages.UNRENDERABLE in raw else "other"}
 
 
 def _visit(m: dict[str, Any], words: dict[str, str]) -> dict[str, str]:
@@ -178,6 +189,15 @@ def _exhibits_held(ctx: Ctx, data: bytes, revising: bool) -> list[str]:
     return exhibits.missing(text, listed, made, delivered, rows=len(ctx.result_of("cite")["rows"]))
 
 
+def _coverage_results(ctx: Ctx) -> dict[str, Any]:
+    return {k: ctx.result_of(k) for k in ("pages", "whose", "visits", "measure", "cite", "exhibits")}
+
+
+def _unaccounted(ctx: Ctx) -> list[dict[str, Any]]:
+    """The client's read pages the chronology, its exhibits, notes and worksheet do not hold (coverage.py)."""
+    return coverage.unaccounted(_coverage_results(ctx), visit_steps.left_out(ctx))
+
+
 _TAG = re.compile(r"<[^>]+>")
 _BREAK = re.compile(r"</w:p>|</w:tc>|<w:tab/>|<w:br/>|</si>|</c>")
 
@@ -209,6 +229,14 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     revising = ctx.inputs().get("revise") is True
     matter = str(ctx.inputs()["matter"])
     data, name, revises = _chronology(ctx, words)
+    # A visits result saved before the cut returned its copies (a job in flight at release) has no "copies":
+    # its set-aside copy pages cannot be told from lost ones, so the hold waits for a result that records them.
+    lost = _unaccounted(ctx) if "copies" in ctx.result_of("visits") else []
+    if lost:
+        # Nothing is filed: a page read as the client's that ends in no entry, exhibit, note or worksheet line
+        # would leave the firm a chronology silently short of its records (coverage.py, 2026-12-16).
+        ctx.save({"unaccounted": lost})
+        return NeedHelp(coverage.STOP, tried=coverage.reason(lost))
     held = _exhibits_held(ctx, data, revising)
     if held:
         # Nothing is filed: a chronology whose exhibits are missing is not one the firm can use (2026-12-10).

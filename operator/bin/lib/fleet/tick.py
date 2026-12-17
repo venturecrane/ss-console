@@ -21,12 +21,6 @@ ONE TICK.
      this release and that seat's image; when they do, the seat is pending
      again and its ring rolls it (``retriable``). A declaration merged after
      the refusal is then enough; no laptop command.
-  3a. THE TWIN GATE (ADR 0107). A client seat whose seat.yaml-declared release
-     twin is not done on THIS release, by the twin's own rollout row, is not
-     pending: it waits, named, like a deferred seat (``twin_deferrals``). A
-     twin done only on a newer release does not count, and a twin with no row
-     never releases its client. Before this, on 2026-10-30, releases 9bd7caa3
-     and f835d1d9 reached ashton-price with no smd-staging rollout row.
   4. Find the first ring with a seat that is neither done nor held. Before it
      may start, the ring before it must have BAKED: every done seat there done
      for at least that ring's ``bake_minutes``, at least one seat done, and no
@@ -48,10 +42,10 @@ the last ring (artifact_tick.latest_tick, ``hold_ring``). Before this the image
 rolled through every ring first, and a client seat's jobs bundle waited while
 our own four seats were deployed one at a time.
 
-So a tick advances every ring that is ready in one run (with no bake, staging
-then the client seat then the rest, one release per ring), never re-deploys a
-done seat, and never starts the client ring until the ring before it has proved
-the release on real seats for the bake. A run that advanced a ring also starts
+So a tick advances every ring that is ready in one run (with no bake, the
+client seat then the rest, one release per ring), never re-deploys a done seat,
+and never starts a ring until the ring before it has proved the release on real
+seats for the bake. A run that advanced a ring also starts
 the next run (release-tick.yml), and a `latest` run ends early when a newer
 release is published mid-run so that run can take it. A busy seat ends waiting_idle and the next tick retries it;
 a held seat is left alone and keeps the release incomplete. A run that advanced a
@@ -189,26 +183,6 @@ def _newer_done_on_ring_before(
     return None
 
 
-def twin_deferrals(rings: list[Ring], own: dict[str, dict[str, Any]]) -> dict[str, str]:
-    """Client seats that may not take this release yet because their release twin has not (ADR 0107).
-
-    ``own`` is THIS release's rows only, never overlaid with a newer release's:
-    the twin must have proved this exact release. A twin in no ring has no row,
-    so its client waits for good; that is the fail-closed answer, and the reason
-    names the twin so a person sees it.
-    """
-    waiting: dict[str, str] = {}
-    for ring in rings:
-        for client, twin in ring.twins.items():
-            if client not in ring.seats:
-                continue
-            state = (own.get(twin) or {}).get("state")
-            if state != "done":
-                seen = f"its row is {state}" if state else "it has no rollout row for this release"
-                waiting[client] = f"its release twin {twin} is not done on this release ({seen})"
-    return waiting
-
-
 def plan_tick(
     rings: list[Ring],
     latest: dict[str, dict[str, Any]],
@@ -217,7 +191,6 @@ def plan_tick(
     now: datetime,
     deferred: dict[str, str] | None = None,
     retriable: Callable[[str, dict[str, Any]], bool] | None = None,
-    own: dict[str, dict[str, Any]] | None = None,
 ) -> TickPlan:
     """The one step this tick may take. Pure: every input was read before the call.
 
@@ -227,11 +200,8 @@ def plan_tick(
 
     ``retriable(seat, row)`` says a halting row may be tried again (a lane-input
     refusal the declarations now cover); such a seat is pending, not halted.
-
-    ``own`` is this release's own rows when ``latest`` was overlaid with newer
-    releases (Ticker._choose); the twin gate reads it, never the overlay.
     """
-    deferred = {**twin_deferrals(rings, latest if own is None else own), **(deferred or {})}
+    deferred = dict(deferred or {})
     ringed = [s for ring in rings for s in ring.seats]
     halted = sorted(
         s
@@ -438,7 +408,7 @@ class Ticker:
         """`latest`: one step across every release still in flight, newest first.
 
         With one release in flight this is :meth:`run`. With several (merges
-        landing faster than a release crosses the rings), restarting at ring 0
+        landing faster than a release crosses the rings), restarting at the first ring
         for each would starve the later rings: on 2026-10-26 five merges in four
         hours left the pilot three hours stale and the client seat untouched by
         the controller. So each ring takes the NEWEST release that has baked on
@@ -457,7 +427,7 @@ class Ticker:
 
         A tick advances EVERY ring that has a release ready, one release per ring,
         not only the first it finds. Each ring is a different set of seats, and
-        the newest release, always ready for ring 0 while merges flow, would
+        the newest release, always ready for the first ring while merges flow, would
         otherwise take every tick: on 2026-10-26 the client ring sat ready for
         its release while three ticks in a row went to staging.
 
@@ -472,13 +442,13 @@ class Ticker:
         ``yield_when`` is the same hand-off for a step that is not the image step
         (skills, bundles): asked between waves and after each ring, True means
         a newer IMAGE was published, and this run ends with progress so the run
-        it starts can take that image from ring 0 (2026-11-05: a bundle step
+        it starts can take that image from the first ring (2026-11-05: a bundle step
         held the lane 25 minutes through every ring while an image waited).
 
         ``refresh`` re-reads the releases in flight after each ring moves. When
         it returns a NEWER release than the one this run started on, the run
         ends there with progress: the next run (which a progressing run starts
-        itself, release-tick.yml) takes the newer release from ring 0, and the
+        itself, release-tick.yml) takes the newer release from the first ring, and the
         older one is never carried through rings a newer release is about to
         reach. 2026-11-05: run 41958879617 read its releases once, rolled
         a76ce77a through all six seats (03:02 to 03:35Z) and held the lane
@@ -566,7 +536,6 @@ class Ticker:
                 lambda seats: self.store.open_alerts(seats, BAKE_ALARMS),
                 now,
                 self.defer(rel),
-                own=rows,
             )
             if plan.code == TICK_PROGRESS and plan.ring is not None and plan.ring.number in taken:
                 newer.append((rid, rows))
@@ -637,7 +606,7 @@ class Ticker:
                 )
                 return TICK_PROGRESS
             rolled += len(wave)
-            ring = Ring(plan.ring.number, wave, width, plan.ring.bake_minutes, dict(plan.ring.twins))
+            ring = Ring(plan.ring.number, wave, width, plan.ring.bake_minutes)
             result = Waves(self.store, self.log).run(
                 [ring], do_seat, release=release, only=None, parallel=len(wave), dry_run=False, lease=lease,
                 holder=holder,

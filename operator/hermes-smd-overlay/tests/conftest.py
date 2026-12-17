@@ -68,14 +68,17 @@ def _request_card_files(monkeypatch, tmp_path_factory) -> None:
 
 @pytest.fixture(autouse=True)
 def _fresh_turn_provenance() -> None:
-    """Every test starts with no inbound origins, no per-turn prompt marks and
+    """Every test starts with no inbound origins, no taint, no per-turn prompt marks and
     no job wakes. ``bound_this_turn`` (the participant fence's anchor and the
     reply relay's origin) refuses a session that was handed two emails, and a
     previous test's ``s1`` is not this test's."""
-    from shared import inbound, turn_sources
+    from shared import firm_captions, inbound, turn_sources
 
     inbound.SESSION_INBOUND_ORIGIN._reset_for_tests()
+    inbound.SESSION_TAINT._tainted.clear()
+    inbound.PENDING._by_session.clear()
     turn_sources.TURN_SOURCES._reset_for_tests()
+    firm_captions._reset_for_tests()
 
 
 @pytest.fixture(autouse=True)

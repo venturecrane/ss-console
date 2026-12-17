@@ -94,7 +94,7 @@ import { gatewayLoopConditions, gatewayLoopRedSeconds } from './gateway-loop'
 import { hardStopDetail } from './conditions'
 import { readRestartingSeats, withoutRestartPages } from './restart-hold'
 import { listFleetStatus, type FleetStatusRow } from './fleet-status'
-import { withoutPausedSeats, type PausedSeat } from './paused-seats'
+import { closePausedSeatAlerts, withoutPausedSeats, type PausedSeat } from './paused-seats'
 export { listFleetStatus, type FleetStatusRow } from './fleet-status'
 export { conditionLabel, hardStopDetail } from './conditions'
 
@@ -143,7 +143,7 @@ export interface Env {
    * disables the condition for smokeball rather than guessing a lifetime.
    */
   SMOKEBALL_REFRESH_TOKEN_LIFETIME_DAYS?: string
-  /** Seats on Smokeball's 30-day STAGING tenant (CSV). See parseSeatLifetimes. */
+  /** Seats on Smokeball's STAGING tenant (CSV). See parseSeatLifetimes. */
   SMOKEBALL_STAGING_SEATS?: string
   SMOKEBALL_STAGING_REFRESH_TOKEN_LIFETIME_DAYS?: string
   /** Days of warning before the recorded lifetime. Default 5. */
@@ -626,6 +626,7 @@ async function transitionEach(
 export async function runOnce(env: Env, nowMs: number = Date.now()): Promise<RunSummary> {
   const { kept: rows, paused } = withoutPausedSeats(await listFleetStatus(env.DB))
   for (const p of paused) console.log(`[fleet-alerts] skipped paused seat: ${p.slug} (${p.reason})`)
+  await closePausedSeatAlerts(env.DB, paused)
   const conditions = evaluateConditions(rows, nowMs, redSeconds(env), {
     overdueThresholdSeconds: workOverdueSeconds(env),
     connectorRunAgeThresholdSeconds: connectorRunAgeSeconds(env),

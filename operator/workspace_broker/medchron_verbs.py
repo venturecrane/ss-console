@@ -79,7 +79,7 @@ import json
 import re
 from typing import Any
 
-from . import delivery_proof, handover, hold_class, medchron_coverage, medchron_credits, medchron_identity
+from . import delivery_proof, handover, hold_class, job_intake, medchron_coverage, medchron_credits, medchron_identity
 from . import medchron_addition, medchron_progress, medchron_redo, page_store_meta, run_meta
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -542,8 +542,11 @@ class MedchronVerbs:
         refusal = self._requester_refusal(envelope)
         if refusal is not None:
             return {"ok": True, "accepted": False, "reason": refusal}
+        # While a gateway's request is passed to the workspace, the duplicate and the run-or-update routing below
+        # are not ours: its agent reads the thread and the matter's chronologies (job_intake.handing).
+        handing = job_intake.handing()
         dup = medchron_progress.duplicate_refusal(self._db.active_duplicate(envelope), self._db.person_cover(envelope))
-        if dup is not None:
+        if dup is not None and not handing:
             return dup
         # A RUN or plain append on a matter that already holds a delivered
         # chronology is an UPDATE the agent mis-routed (2026-10-13: a $150 full
@@ -557,7 +560,7 @@ class MedchronVerbs:
         ) or medchron_redo.update_refusal(self._db, envelope)
         # A redo's check-only submit (``redo_form``, 2026-12-03) ends here too,
         # every check passed and nothing queued (``medchron_redo.not_queued``).
-        if routed is not None or (redo is not None and redo["check_only"]):
+        if (routed is not None and not handing) or (redo is not None and redo["check_only"]):
             return medchron_redo.not_queued(routed, envelope)
         # A spent allowance does not refuse (the Captain, 2026-12-05: going over
         # a cost limit is the client's choice, never a refusal). The job is

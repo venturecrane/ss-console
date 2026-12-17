@@ -1,5 +1,7 @@
 # Routine lifecycle: define, change, add, retire
 
+**Status:** current, checked against the code 2026-12-15.
+
 A routine is what the firm bought: a named duty, a way it starts, a level of autonomy, and any
 limit on its volume. Its definition lives in **six** artifacts. This file says which, who owns
 each step, and which check catches a step that is skipped.
@@ -23,7 +25,7 @@ lifecycle, not the diligence, was the defect.
 Two rules that follow from the table:
 
 1. **The agreement is the source; the grid copies it.** A grid that declares `source_agreement`
-   is pinned to its agreement row by `tests/routine-grid-parity.test.ts` in the engagements repo,
+   is pinned to its agreement row by the grid parity test in the engagements repo,
    which reads this public repo at a SHA recorded there. This repo's CI cannot read the private
    one, which is why the gate lives on that side.
 2. **A definition change reaches the portal on merge; the seat gets it live or on a rebuild.**
@@ -31,8 +33,9 @@ Two rules that follow from the table:
    polls R2 about every 15 seconds and applies only the fields on its allow-list (routine
    levels and skill settings, exposure, `scope.inbound_allow_from`, `scope.admins`, and the
    other paths in the overlay's `config_applier/safety.py`); a diff that touches any other
-   path is deferred whole and reaches the seat only when it is rebuilt. Rebuilding a seat
-   after a merge is agent work (Captain, 2026-09-11). Until the seat has it, the portal and
+   path is deferred whole and reaches the seat only when it is rebuilt
+   (`operator/bin/reprovision.sh <slug>`). Rebuilding a seat after a merge is agent work
+   (Captain, 2026-09-11). Until the seat has it, the portal and
    the seat disagree, and only the seat's behavior is what the client experiences.
 
 ## Onboarding (before an agreement exists)
@@ -70,8 +73,8 @@ path today.
    not a plain tier name.
 4. Update `customer.yaml` (settings, initiation), the SKILL.md if behavior changes, and the
    client summary if the product changed.
-5. Merge, then ask the Captain to reprovision. Report what the client can do only after the seat
-   carries it.
+5. Merge. If the applier deferred the change, reprovision the seat yourself. Report what the
+   client can do only after the seat carries it.
 
 **Adding a routine.** Build the skill in its vertical pack, write its client summary, add the
 grid row and the `routine_names` entry, enable it in `customer.yaml`, amend Exhibit A, reprovision.
@@ -83,7 +86,7 @@ A routine that is not in Schedule A-1 is not a routine yet; it is work performed
    and any cron that names it, and the client summary if the skill itself is going.
 2. Set `initiation.scheduled: false` for a skill that must never be scheduled again, which makes
    a future cron entry a validation error rather than a decision someone has to remember.
-3. Delete a now-orphaned `pre_run.py` and lower `_STAMP_FLOOR` in the same change.
+3. Delete a now-orphaned `pre_run.py` in the same change.
 4. Amend Exhibit A, and state the retirement to the firm in a letter. The paper is what the
    client holds.
 5. Reprovision, then **probe each runtime layer for absence**: the seat's cron store, the seat's
@@ -100,9 +103,7 @@ the matter's ledger rows (`medchron_job_status(matter_id=...)`).
 
 ## Preconditions for a reprovision
 
-A reprovision kills a running chronology job, and `failed` has no transition out of it, so every
-paid transcript would be stranded. Before reprovisioning a seat:
-
-1. Probe the ledger: no job in `running`, `held`, or parked.
-2. `git -C ~/dev/ss-console status -sb` clean and at the merge SHA, so the image is built from
-   what merged rather than from a stale index.
+`reprovision.sh` checks both itself. It waits until the seat is idle (`fleet busy --wait`), so a
+rebuild never kills a running job; `FLEET_FORCE_MID_JOB=1` overrides that and should not be
+used on a client seat. Its build-source guard refuses a checkout that is dirty or behind
+`origin/main`, so the image is what merged.

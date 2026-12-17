@@ -4,7 +4,7 @@ section: running
 order: 20
 owner: captain
 review_every: 30
-last_reviewed: "2026-10-22"
+last_reviewed: "2026-12-15"
 summary: The obligation register - how every piece of work SMD owes a client gets recorded without anyone maintaining a list, how it is read from the terminal, how it gets closed only by a probe of the real system, and what it deliberately cannot see
 sources:
   - label: docs/adr/0088-obligation-register.md (the decision)
@@ -35,7 +35,7 @@ The obligation register is the one list of everything SMD owes a client, kept mo
 
 | Act | Who |
 |---|---|
-| Read what we owe (`register list`) | You ask an agent, weekly at least ([The Administrator's Week](/admin/playbook/administrators-week)); every agent session also prints a one-line `[owed]` summary at start (`.claude/skills/sos/SKILL.md` Step 4) |
+| Read what we owe (`register list`) | You ask an agent, weekly at least ([The Administrator's Week](/admin/playbook/administrators-week)); every agent session also prints a one-line `[owed]` summary at start (`.claude/bin/sos-brief`) |
 | Record a promise made in a letter, or that a letter promised nothing (`register add`) | The agent session that read the letter, before it closes; if you read a client letter yourself, tell an agent what was promised |
 | Record that a sent letter kept a promise (`register deliver`) | The agent session that sent it |
 | Record that the next move is the client's or a vendor's (`register await`) | An agent, citing the letter that says so |
@@ -212,7 +212,7 @@ It also skips a row that is **waiting on someone else**: any row in `awaiting_ex
 | The alert conditions | `migrations/0118` CHECK, `src/lib/admin/fleet-alerts.ts`, and "How you hear about it" |
 | The grounding rules | `.claude/hooks/lib/register-grounding.mjs` (quote and date matching), `.claude/hooks/lib/register.mjs` (capture), and "What makes a row trustworthy" |
 | Who captures, and when | `.claude/skills/eos/SKILL.md` Check I, `CLAUDE.md`, "Who does what with it" and "Who records what we owe" above |
-| How a row closes, or what counts as delivery evidence | `.claude/hooks/lib/register.mjs` (`deliver`), `.claude/hooks/lib/register-retire.mjs` (`cancel`, `reopen`, `retire`, `await`), `.claude/hooks/lib/register-close.mjs` (which states each command accepts and its evidence checks), `certify` in `scripts/ci-reconcile-obligations.ts`, `tests/register-deliver.test.ts`, `tests/register-cancel.test.ts`, `tests/register-reopen.test.ts`, `tests/register-retire-await.test.ts`, and "How a row closes" |
+| How a row closes, or what counts as delivery evidence | `.claude/hooks/lib/register.mjs` (`deliver`), `.claude/hooks/lib/register-retire.mjs` (`cancel`, `reopen`, `retire`, `await`), `.claude/hooks/lib/register-close.mjs` (which states each command accepts and its evidence checks), `certify` in `scripts/lib/obligation-reconcile/sources.ts` (called by `scripts/ci-reconcile-obligations.ts`), `tests/register-deliver.test.ts`, `tests/register-cancel.test.ts`, `tests/register-reopen.test.ts`, `tests/register-retire-await.test.ts`, and "How a row closes" |
 | Which rows the undated age ladder skips | `waitsOnSomeoneElse` in `scripts/lib/obligation-reconcile/verdicts.ts`, `tests/register-retire-await.test.ts`, and "What a stalled row does now" |
 | Which seats roll up to which client | `client:` in each seat's `operator/customers/<slug>/seat.yaml`, read through `scripts/lib/seat-clients.mjs`, and "Who records what we owe" above |
-| What the session-start line says, or how rows split by whose move | `.claude/skills/sos/SKILL.md` Step 4, `whoseMove` and the `--json` allowlist in `scripts/lib/register-view.mjs`, `tests/register-cli.test.ts` |
+| What the session-start line says, or how rows split by whose move | `.claude/hooks/lib/sos-brief.mjs` (`owedLine`), `whoseMove` and the `--json` allowlist in `scripts/lib/register-view.mjs`, `tests/register-cli.test.ts` |

@@ -374,7 +374,9 @@ TAKERS = frozenset({"workrunner"})
 #: The hand-over switch (workspace_broker/handover.py ``SWITCH_KEY``, ``REASONS``; the broker reads it,
 #: this file only checks it, and workspace_broker/tests/test_handover.py keeps the two in step).
 HANDOVER_KEY = "handover_reasons"
-HANDOVER_REASONS = frozenset({"change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped", "no_reply"})
+HANDOVER_REASONS = frozenset(
+    {"change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped", "no_reply", "request"}
+)
 
 
 def closed_head(closed: dict[str, str]) -> str:

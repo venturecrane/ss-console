@@ -26,6 +26,10 @@
 #                                  e.g. the form alone with no served copy stocked) ends the same way,
 #                                  its order kept as codes beside it (hand-work.order.json), and
 #                                  leaves the same task; the firm is asked and told nothing
+#   to_monitor                 -> done: a job request passed on at intake (handover_job.to_monitor), its
+#                                  request laid out, no model run; its one task is
+#                                  ~/inbox/monitor-<stamp>-<row>.md, for its conversation's lead alone
+#                                  (bin/ops-monitor); a person's ops-start never takes it
 #   staged_for_check           -> done: a hand-over done in full and held, nothing filed or sent
 #                                  (workspaces.json handover.file staged); its task in ~/inbox names
 #                                  the finish command (workrunner_adapters/handover_staged.py)
@@ -266,23 +270,31 @@ fi
 # logged and changes nothing else: SMD was paged on the seat already.
 hand_work_task() {
   local home="$HOME/workrunner/$job" inbox="$HOME/inbox" matter
-  local mark="$home/hand-work.task" tmp="$inbox/.pending-$job.tmp" order="not kept"
+  local mark="$home/hand-work.task" tmp="$inbox/.pending-$job.tmp" order="not kept" prefix=pending
+  local head="The job runner could not finish a request that was handed over to this workspace. Finish it by hand."
+  local how='as docs/runbooks/operator/finisher.md says (the hand-over section, "Could not")'
+  local work="$home (inputs/request/ is the request and its thread, could_not.seen what stopped it)"
+  if [ "$1" = to_monitor ]; then
+    prefix=monitor how="as the lead brief says"
+    head="A firm person's job request was passed to this workspace at intake; nothing else has run on it. Do it start to finish (finisher/lead-brief.md). Its runaway stop in dollars: $(cat "$home/cap_usd" 2>/dev/null || echo unknown)."
+    work="$home: the request and its thread $home/inputs/request/, the firm's base $home/inputs/base/, its examples $home/inputs/examples/, its rules $home/inputs/rules.txt, documents already delivered $home/inputs/delivered/; the matter is listed, fetched and read with python -m workrunner_adapters.row_tools"
+  fi
   [ ! -e "$mark" ] || return 0
   [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
   matter=$(head -1 "$home/matter" 2>/dev/null | tr -cd 'A-Za-z0-9 ._-' | cut -c1-64)
   mkdir -p "$inbox" "$home"
-  if compgen -G "$inbox/pending-*-$job.md" >/dev/null || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/pending-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
-The job runner could not finish a request that was handed over to this workspace. Finish it by hand.
+  if compgen -G "$inbox/$prefix-*-$job.md" >/dev/null || { cat > "$tmp" <<TASK && mv -f "$tmp" "$inbox/$prefix-$(date -u +%Y%m%dT%H%M%S)-$job.md"; }; then
+$head
 
 - Hand-over row: $job
 - Matter: ${matter:-not settled}
 - Why it stopped: $1
 - The job's order: $order
-- The run's work, kept here: $home (inputs/request/ is the request and its thread, could_not.seen what stopped it), its log: $log
+- The run's work, kept here: $work; its log: $log
 
 First check whether the request is already answered in its thread or the row is already closed on the seat. If it is, change and send nothing: write that to your outbox file and stop.
 
-Otherwise do the work and deliver it as docs/runbooks/operator/finisher.md says (the hand-over section, "Could not"). Nothing in this file was written by the client; read the request itself before you start.
+Otherwise do the work and deliver it $how. Nothing in this file was written by the client; read the request itself before you start.
 TASK
     : > "$mark"
     echo "$(stamp) left a hand-work task in ~/inbox ($1)" >> "$log"
@@ -318,6 +330,7 @@ case "$code" in
   # left the result and one hand-work task naming its finish command (workrunner_adapters/handover_staged.py);
   # the claim is over and the hand process files it.
   staged_for_check) end "done" "$code" ;;
+  to_monitor) hand_work_task "$code"; end "done" "$code" ;;
   # A scheduled slot whose seat read timed out with nothing done: its seat row is ended failed and the next
   # slot reads again (workrunner_adapters/lane_sitting.py slot_not_laid_out). Done, not mailed; the claim
   # holds it only on the third slot running (ops-finisher-claim SLOT_HOLD).

@@ -57,7 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '>=3.11'
 
@@ -190,6 +190,18 @@ jobs:
               --label "prio:P1" --label "type:bug" \
               --body-file body.md
           fi
+
+      - name: Close the missing-slots issue once no slot is missing
+        if: github.event_name != 'pull_request' && steps.reconcile.outputs.status == '0' && !github.event.inputs.days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if grep -q '^HOLD' wakes.txt; then
+            echo "a seat could not be read, so nothing is closed"
+            exit 0
+          fi
+          bash scripts/close-cleared-alerts.sh "Cron slots with neither wake row (rolling)"
 
       - name: A held seat is always said out loud
         # Runs on EVERY outcome, including the clean one -- a per-seat hold does

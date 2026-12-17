@@ -25,6 +25,12 @@ _EXIT_SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 CANCELLED = threading.Event()
 
 
+# The longest the main thread sits in one wait. A signal only marks itself pending; the handler runs when the
+# main thread next executes Python. One that lands just as the main thread starts to wait is acted on when that
+# wait ends, so every wait of the main thread is made of slices this long.
+MAIN_SLICE_S = 0.2
+
+
 class Terminated(SystemExit):
     """A termination signal, raised where the main thread is so leases unwind."""
 
@@ -182,10 +188,29 @@ def _remaining(cut: tuple[str, float] | None) -> tuple[str, float] | None:
 SETTLE_WAIT_MAX_S = 120.0
 
 
+def _cancelled_within(seconds: float) -> bool:
+    """Wait up to ``seconds`` for a cancel; True when there is one.
+
+    A worker waits on CANCELLED itself. The main thread never does (2026-12-16): the handler runs there, and sets
+    CANCELLED, so a signal landing while the main thread held the event's own lock (inside ``Event.wait``) made
+    the handler wait for that lock forever; and one landing just before it parked was not acted on until the
+    whole wait had passed. It sleeps in slices instead, holding nothing.
+    """
+    if threading.current_thread() is not threading.main_thread():
+        return CANCELLED.wait(max(0.0, seconds))
+    deadline = time.monotonic() + seconds
+    while not CANCELLED.is_set():
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False
+        time.sleep(min(left, MAIN_SLICE_S))
+    return True
+
+
 def _pause_for(seconds: float, interruptible: bool) -> bool:
     """Sleep ``seconds``; True when a cancel cut an interruptible sleep short. Tests move the clock here."""
     if interruptible:
-        return CANCELLED.wait(max(0.0, seconds))
+        return _cancelled_within(seconds)
     time.sleep(max(0.0, seconds))
     return False
 
@@ -247,5 +272,5 @@ def check() -> None:
 
 def pause(seconds: float) -> None:
     """``time.sleep`` that a cancel cuts short, raising Cancelled."""
-    if CANCELLED.wait(max(0.0, seconds)):
+    if _cancelled_within(seconds):
         raise Cancelled("the run was cancelled")

@@ -39,12 +39,14 @@ sentinel cannot break out. The boundary always applies the wrap; we never rely
 on the model noticing an injection.
 """
 
+import base64
 import hashlib
+import json
 import logging
 import re
 import secrets
-import time
 from collections import OrderedDict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -518,65 +520,93 @@ def with_sender_status(
 # ---------------------------------------------------------------------------
 
 
+#: How Hermes' chat id for one webhook delivery starts; the rest is the base64 of
+#: ``[profile, route, delivery id]`` (``gateway/platforms/webhook.py``).
+_CHAT_PREFIX = "webhook:v2:"
+
+
+def delivery_of_turn() -> str:
+    """The webhook delivery whose turn this is, or "" (a cron, a chat channel, no gateway).
+
+    Hermes gives every delivery a chat id of its own, made from the route and the
+    signed delivery id (``gateway/platforms/webhook.py`` ``session_chat_id``): the
+    router sees it on the dispatched event, and the turn's own context carries it,
+    in the process that dispatched it or a later one. Nothing in the email can
+    choose it. A mark kept for "the next turn" went to whichever turn started first
+    (2026-12-16: a colleague was marked untrusted and a stranger was not)."""
+    try:
+        from gateway.session_context import (  # type: ignore[import-not-found]
+            bound_session_env,
+        )
+
+        chat_id = str(bound_session_env("HERMES_SESSION_CHAT_ID") or "")
+    except Exception:  # noqa: BLE001 - outside a gateway no delivery started this turn
+        return ""
+    return chat_id if chat_id.startswith("webhook:") else ""
+
+
+def _event_of_turn() -> str:
+    """The id of the event that started this turn: a webhook turn's delivery id."""
+    try:
+        from gateway.session_context import (  # type: ignore[import-not-found]
+            _SESSION_TURN_EVENT,
+        )
+
+        return str(getattr(_SESSION_TURN_EVENT.get(), "message_id", None) or "")
+    except Exception:  # noqa: BLE001 - not knowable, so not an email's own turn
+        return ""
+
+
+def _route_and_id(delivery: str) -> tuple[str, str]:
+    """The route and the delivery id in Hermes' chat id, or two empty strings."""
+    try:
+        coded = delivery.removeprefix(_CHAT_PREFIX)
+        _profile, route, ident = json.loads(
+            base64.urlsafe_b64decode(coded + "=" * (-len(coded) % 4))
+        )
+        return str(route), str(ident)
+    except (ValueError, TypeError):
+        return "", ""
+
+
 @dataclass(frozen=True)
 class InboundItem:
     """A pending untrusted inbound item awaiting quarantine at pre_llm_call.
 
     ``content`` is the untrusted text; ``envelope`` carries its provenance.
-    Items are keyed by session so the chokepoint fences only the content
-    belonging to the turn it is firing for. ``enqueued_at`` (monotonic) lets
-    the unkeyed-bucket drain expire stale items instead of fencing an old
-    inbound into an unrelated turn (ss #1943).
+    Items are keyed by the delivery they came in on (:func:`delivery_of_turn`),
+    so the chokepoint fences only the content belonging to the turn it is firing
+    for, however long that turn waited.
     """
 
     session_id: str
     content: str
     envelope: InboundEnvelope
-    enqueued_at: float = field(default_factory=time.monotonic)
 
 
 @dataclass
 class PendingInbound:
-    """Per-process register of pending inbound items, keyed by session.
+    """Per-process register of pending inbound items, keyed by delivery.
 
     The webhook router enqueues an item when it dispatches untrusted content;
-    the inbound plugin drains the session's items at ``pre_llm_call`` and emits
-    the nonce-fenced quarantine context. Best-effort + bounded: a per-session
-    cap prevents unbounded growth if a chokepoint never drains (e.g. a session
-    that dispatches but never reaches an LLM call).
+    the inbound plugin drains that turn's items at ``pre_llm_call`` and emits
+    the nonce-fenced quarantine context. Bounded both ways, for items nobody ever
+    takes. Losing one never clears a turn: a delivery with nothing on record is
+    marked all the same (:func:`unvouched`).
     """
 
     max_per_session: int = 32
-    _by_session: dict[str, deque[InboundItem]] = field(default_factory=dict)
+    max_sessions: int = 512
+    _by_session: "OrderedDict[str, deque[InboundItem]]" = field(default_factory=OrderedDict)
 
     def enqueue(self, item: InboundItem) -> None:
         q = self._by_session.get(item.session_id)
         if q is None:
             q = deque(maxlen=self.max_per_session)
             self._by_session[item.session_id] = q
+            while len(self._by_session) > self.max_sessions:
+                self._by_session.popitem(last=False)
         q.append(item)
-
-    def drain_unkeyed_fresh(
-        self, max_age_seconds: float = 180.0, now: float | None = None
-    ) -> list[InboundItem]:
-        """Drain the SESSION-LESS bucket, keeping only fresh items (ss #1943).
-
-        The live email path dispatches with no session id (the router enqueues
-        under ``""``), so the chokepoint's session-keyed drain never finds the
-        item — the fence and the taint mark silently miss the turn. This drain
-        is the rendezvous: the NEXT pre_llm_call (the turn the dispatch
-        produced, single tenant + serialized) claims the unkeyed bucket and
-        fences + taints under its own session id. Stale items are DROPPED, not
-        fenced — injecting an old inbound's body into an unrelated later turn
-        would leak content across turns; the enforcement lost with a drop is
-        defense-in-depth only, and mis-rendezvous within the window merely
-        over-taints (fail-safe direction).
-        """
-        q = self._by_session.pop("", None)
-        if not q:
-            return []
-        ts = time.monotonic() if now is None else now
-        return [item for item in q if (ts - item.enqueued_at) <= max_age_seconds]
 
     def drain(self, session_id: str) -> list[InboundItem]:
         """Return and clear all pending items for ``session_id``."""
@@ -758,6 +788,12 @@ class InboundOrigin:
     subject: str = field(default="", repr=False)
 
 
+def _keep_newest(register: "OrderedDict[str, Any]", key: str, most: int) -> None:
+    register.move_to_end(key)
+    while len(register) > most:
+        register.popitem(last=False)
+
+
 @dataclass
 class SessionInboundOrigin:
     """Sticky per-session record of the inbound sender — the recipient-lock anchor.
@@ -771,36 +807,16 @@ class SessionInboundOrigin:
 
     max_sessions: int = 512
     _origins: "OrderedDict[str, InboundOrigin]" = field(default_factory=OrderedDict)
-    # Session-independent recovery index, keyed by lower-cased sender address.
-    # The dispatch-time session_id the router records under can be empty (the
-    # gateway does not always carry one at ``pre_gateway_dispatch``) or differ
-    # from the agent-loop session_id the relay later reads under — in either
-    # case the session-keyed lookup misses and the recipient-lock anchor is
-    # lost. This index lets the relay RECOVER the verified origin by matching
-    # its own draft's recipient. Only Svix-verified inbounds populate it (the
-    # router records after signature verification), so a match is always a
-    # verified sender — the recovery is injection-safe.
-    _by_address: "OrderedDict[str, InboundOrigin]" = field(default_factory=OrderedDict)
-    # Unbound-origin handoff (claim-once). The dispatch-time session_id is
-    # empty on the live email path (observed on pilot-smokeball, 2026-07-15:
-    # the router logged ``recorded inbound origin (session='')`` while the
-    # agent loop ran under its own id), so consumers that need the verified
-    # sender at pre_llm_call — per-peer memory keying (ss #1941 follow-up) —
-    # can never find it by session. Each origin recorded WITHOUT a session id
-    # is also queued here with its arrival time; the turn that the dispatch
-    # produced claims it exactly once. Injection-safe by construction: entries
-    # come only from Svix-verified From headers, never from message content.
-    _unbound: "deque[tuple[float, InboundOrigin]]" = field(default_factory=deque)
-    unbound_max: int = 8
-    # Message-id index — the DETERMINISTIC session binding (overlay #195).
-    # ``_by_address`` is most-recent-wins per address, so two inbounds from the
-    # SAME person in flight at once collapse to the latest: the relay then
-    # threaded a reply onto the wrong conversation of the right person (3 of 12
-    # in the 2026-07-30 burst rehearsal). Message ids are unique per inbound, so
-    # a consumer that can see the id (the inbound plugin, from the trusted
-    # prompt prefix) can bind session -> origin exactly, and the address-keyed
-    # guess becomes a last resort instead of the normal path.
-    _by_message: "OrderedDict[str, InboundOrigin]" = field(default_factory=OrderedDict)
+    # The origin of each delivery this process dispatched, under the id Hermes
+    # gave the delivery (:func:`delivery_of_turn`). The dispatch carries no session
+    # id, and the turn it becomes looks up its OWN delivery here and nothing else.
+    # Until 2026-12-16 it matched on what the email itself carried (its message id,
+    # its sender's address) or took whichever sender was waiting, so one turn could
+    # be given another's.
+    # ``trusted`` is the router's decision that the sender is one of the firm's own.
+    _by_delivery: "OrderedDict[str, tuple[InboundOrigin, bool]]" = field(
+        default_factory=OrderedDict
+    )
     # Per-turn provenance (2026-10-06, the demand job's requester). For each
     # session: the message id the inbound plugin read off THIS turn's trusted
     # prompt prefix ("" for a turn whose prompt carried none: a wake, a cron,
@@ -810,85 +826,35 @@ class SessionInboundOrigin:
     _turn_prompt_id: "OrderedDict[str, str]" = field(default_factory=OrderedDict)
     _prompt_ids_seen: "OrderedDict[str, set[str]]" = field(default_factory=OrderedDict)
 
-    def record(self, session_id: str, origin: InboundOrigin) -> None:
-        """Record the opening inbound's origin (recipient-lock anchor).
+    def record(
+        self, session_id: str, origin: InboundOrigin, *, delivery: str = "", trusted: bool = False
+    ) -> None:
+        """Record an inbound's origin (recipient-lock anchor) for the turn of its
+        ``delivery``, and for ``session_id`` when the caller already has one.
 
         No-op for an origin with no sender address (the lock would be
-        unanchored — fail closed). The ADDRESS index is always populated when a
-        sender is present, even with an empty session id, so the relay can
-        recover the origin when the dispatch session_id is absent or differs
-        from the agent-loop session_id. The SESSION index is populated only when
-        a session id is present and keeps first-inbound-wins semantics."""
+        unanchored: fail closed). A session keeps its first."""
         if not origin.sender_address:
             return
-        if origin.message_id:
-            # Unique per inbound — the deterministic binding key (#195).
-            self._by_message[origin.message_id] = origin
-            self._by_message.move_to_end(origin.message_id)
-            while len(self._by_message) > self.max_sessions:
-                self._by_message.popitem(last=False)
-        addr = origin.sender_address.strip().lower()
-        if addr:
-            # Most-recent wins for a given address: a later inbound from the
-            # same sender threads the reply to their latest message.
-            self._by_address[addr] = origin
-            self._by_address.move_to_end(addr)
-            while len(self._by_address) > self.max_sessions:
-                self._by_address.popitem(last=False)
-        if not session_id:
-            # No session to bind to — queue for the claim-once handoff so the
-            # turn this dispatch produces can still learn its verified sender.
-            self._unbound.append((time.monotonic(), origin))
-            while len(self._unbound) > self.unbound_max:
-                self._unbound.popleft()
-            return
-        if session_id in self._origins:
-            # Lock already set by the opening inbound; a later inbound cannot
-            # move it. Refresh recency only.
-            self._origins.move_to_end(session_id)
-            return
-        self._origins[session_id] = origin
-        self._origins.move_to_end(session_id)
-        while len(self._origins) > self.max_sessions:
-            self._origins.popitem(last=False)
+        if delivery:
+            self._by_delivery[delivery] = (origin, trusted)
+            _keep_newest(self._by_delivery, delivery, self.max_sessions)
+        if session_id:
+            self._origins.setdefault(session_id, origin)
+            _keep_newest(self._origins, session_id, self.max_sessions)
 
-    def bind(self, session_id: str, message_id: str) -> bool:
-        """Bind a session to the origin of a SPECIFIC inbound message (#195).
-
-        The deterministic session binding (the address-keyed recovery that
-        preceded it, ``find_for_recipient``, is deleted). The router
-        records under the dispatch-time session id, which is empty on the live
-        email path, so the relay's session-keyed lookup misses and falls back to
-        the address index — most-recent-wins, which collapses two concurrent
-        inbounds from the same person onto one origin and threads a reply into
-        the wrong conversation. A consumer that can see the inbound's own
-        message id (the inbound plugin, reading the trusted prompt prefix) calls
-        this to bind exactly.
-
-        Returns True iff a binding was made. Injection-safe by construction: the
-        id must match an origin the router already recorded AFTER signature
-        verification, so a forged id in message content binds nothing.
-        First-inbound-wins is preserved — an existing lock is never moved.
-        """
-        if not session_id or not message_id:
-            return False
-        origin = self._by_message.get(message_id)
-        if origin is None:
-            return False
-        if session_id in self._origins:
-            self._origins.move_to_end(session_id)
-            return False
-        self._origins[session_id] = origin
-        self._origins.move_to_end(session_id)
-        while len(self._origins) > self.max_sessions:
-            self._origins.popitem(last=False)
-        # This origin is now attributed; drop it from the claim-once queue so
-        # `claim_unbound` cannot hand the SAME inbound to a second turn.
-        for i, (_ts, queued) in enumerate(self._unbound):
-            if queued.message_id == message_id:
-                del self._unbound[i]
-                break
-        return True
+    def of_delivery(self, delivery: str, session_id: str = "") -> tuple[InboundOrigin | None, bool]:
+        """Who sent this delivery and whether they are one of the firm's own: from
+        this process's record, else decided again from what the router kept of it."""
+        known = self._by_delivery.get(delivery)
+        if (
+            known is None
+            and delivery
+            and (origin := recover_origin(delivery, session_id)) is not None
+        ):
+            self.record("", origin, delivery=delivery, trusted=True)
+            known = (origin, True)
+        return known or (None, False)
 
     def note_turn_prompt(self, session_id: str, message_id: str) -> None:
         """Record the message id THIS turn's trusted prompt prefix named, or
@@ -920,8 +886,7 @@ class SessionInboundOrigin:
 
         Stricter than :meth:`get`, for acts that spend or attribute: the
         session's origin must be the one whose message id this turn's own
-        trusted prompt prefix carried (never a claim-once or address-keyed
-        guess, never a wake or cron turn), and the session must have been
+        email carried (never a guess, never a wake or cron turn), and the session must have been
         handed exactly one email, so a sticky origin from an earlier email
         cannot speak for a later one.
         """
@@ -943,38 +908,16 @@ class SessionInboundOrigin:
             return None
         return self._origins.get(session_id)
 
-    def claim_unbound(
-        self, max_age_seconds: float = 180.0, now: float | None = None
-    ) -> InboundOrigin | None:
-        """Claim the ONE fresh dispatch-unkeyed origin, or ``None``.
-
-        The claim-once half of the unbound handoff (see ``_unbound``). Expired
-        entries are dropped first. The claim succeeds only when EXACTLY ONE
-        fresh entry remains — with two or more pending, matching a turn to its
-        inbound would be a guess, and misattributing a verified sender to the
-        wrong turn is worse than not resolving (the caller falls back to its
-        channel-level identity). The winning entry is REMOVED, so one inbound
-        can never attribute two turns.
-        """
-        ts = time.monotonic() if now is None else now
-        while self._unbound and (ts - self._unbound[0][0]) > max_age_seconds:
-            self._unbound.popleft()
-        if len(self._unbound) != 1:
-            return None
-        return self._unbound.popleft()[1]
-
     def _reset_for_tests(self) -> None:
         """Every index, including the per-turn provenance a test's previous
         session left behind (``bound_this_turn`` reads it)."""
         for reg in (
             self._origins,
-            self._by_address,
-            self._by_message,
+            self._by_delivery,
             self._turn_prompt_id,
             self._prompt_ids_seen,
         ):
             reg.clear()
-        self._unbound.clear()
 
 
 # Process-wide singleton — the webhook router records, the demo relay reads.
@@ -986,28 +929,72 @@ SESSION_INBOUND_ORIGIN = SessionInboundOrigin()
 _PROMPT_MESSAGE_ID_RE = re.compile(r"^message_id:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 
 
-def bind_origin_from_prompt(session_id: str, user_message: Any) -> bool:
-    """Bind ``session_id`` to the verified origin its turn prompt names (#195).
+def prompt_message_id(prompt: str) -> str:
+    """The message id an email turn's prompt names, or "". Only the region ABOVE
+    the untrusted-body delimiter is read, and the last match wins; a prompt
+    without the delimiter names none."""
+    cut = prompt.find(UNTRUSTED_EMAIL_DELIMITER)
+    matches = _PROMPT_MESSAGE_ID_RE.findall(prompt[:cut]) if cut >= 0 else []
+    return matches[-1] if matches else ""
 
-    Shared by ``hermes-smd-inbound`` (which documents the three injection
-    layers) and any hook that needs this turn's verified sender before that
-    plugin's own ``pre_llm_call`` runs (the space gate, which registers first).
-    Idempotent: the per-turn mark records the same id, and a session's first
-    binding wins. Only the region ABOVE the untrusted-body delimiter is parsed,
-    the last match wins, and a prompt without the delimiter binds nothing.
-    Returns whether a binding was made. Raises nothing it can avoid; callers
-    still treat it as best-effort."""
+
+def _no_origin(_delivery: str, _session_id: str) -> "InboundOrigin | None":
+    return None
+
+
+#: Set by the webhook router: the verified colleague behind a delivery this process
+#: did not dispatch, decided again from what the router kept of it (its
+#: ``recovered.py``), or None. A turn Hermes resumes from its queue after a restart
+#: is such a delivery's.
+recover_origin: Callable[[str, str], "InboundOrigin | None"] = _no_origin
+
+
+def bind_turn(session_id: str, user_message: Any) -> bool:
+    """Bind ``session_id`` to the verified sender of the email that opened this turn.
+
+    Which email that is comes from Hermes (:func:`delivery_of_turn`), and so does
+    whether this turn IS the email's rather than a later one in its session. The
+    prompt's own words decide neither.
+
+    Shared by every hook that needs the turn's sender, because which of them runs
+    first is not fixed. Idempotent. Returns whether the turn has a verified sender."""
     if not session_id:
         return False
-    if not isinstance(user_message, str):
-        SESSION_INBOUND_ORIGIN.note_turn_prompt(session_id, "")
+    delivery = delivery_of_turn()
+    opened = bool(delivery) and _route_and_id(delivery)[1] == _event_of_turn() != ""
+    origin = SESSION_INBOUND_ORIGIN.of_delivery(delivery, session_id)[0] if opened else None
+    # With no sender on record the prompt still says that an email opened the turn:
+    # a job asked for in it is refused, never attributed to a name the model chose.
+    named = prompt_message_id(user_message) if isinstance(user_message, str) else ""
+    SESSION_INBOUND_ORIGIN.note_turn_prompt(session_id, origin.message_id if origin else named)
+    if origin is None:
         return False
-    cut = user_message.find(UNTRUSTED_EMAIL_DELIMITER)
-    matches = _PROMPT_MESSAGE_ID_RE.findall(user_message[:cut]) if cut >= 0 else []
-    SESSION_INBOUND_ORIGIN.note_turn_prompt(session_id, matches[-1] if matches else "")
-    if not matches:
+    SESSION_INBOUND_ORIGIN.record(session_id, origin)
+    return True
+
+
+def origin_of_turn(session_id: str, user_message: Any) -> InboundOrigin | None:
+    """Who is behind this session, for a hook that may run before the inbound
+    plugin: its first verified sender, bound now if this is that email's turn."""
+    if SESSION_INBOUND_ORIGIN.get(session_id) is None:
+        bind_turn(session_id, user_message)
+    return SESSION_INBOUND_ORIGIN.get(session_id)
+
+
+def unvouched(session_id: str, sender_id: Any) -> bool:
+    """Whether this turn came in by webhook and nothing proves a colleague sent it,
+    so it must be marked untrusted even though no mark is waiting for it.
+
+    The router's mark lives in memory: one lost with a restart, dropped for space,
+    or never made because the router failed, must read as a stranger's. SMD's own
+    bearer-authenticated handoff channel (a finished job's wake) is never fenced."""
+    delivery = delivery_of_turn()
+    route = _route_and_id(delivery)[0] if delivery else str(sender_id or "")
+    if not delivery and not route.startswith("webhook:"):
         return False
-    return SESSION_INBOUND_ORIGIN.bind(session_id, matches[-1])
+    if route.removeprefix("webhook:") == "handoff" or SESSION_TAINT.is_tainted(session_id):
+        return False
+    return not SESSION_INBOUND_ORIGIN.of_delivery(delivery, session_id)[1]
 
 
 __all__ = [
@@ -1028,7 +1015,12 @@ __all__ = [
     "PendingInbound",
     "SessionTaint",
     "content_digest",
+    "delivery_of_turn",
     "make_envelope",
+    "bind_turn",
     "new_item_id",
+    "origin_of_turn",
+    "prompt_message_id",
+    "unvouched",
     "wrap_inbound",
 ]

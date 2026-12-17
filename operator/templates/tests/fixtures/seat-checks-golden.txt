@@ -97,7 +97,7 @@ sys.exit("; ".join(bad) if bad else 0)
 PY|
 check |hermes-sha-matches-pin| |[ "$(tr -d "[:space:]" < /opt/hermes/HERMES_SHA)" = 0000000000000000000000000000000000000000 ]|
 check |curator-disabled| |/opt/hermes/.venv/bin/python3 /app/ensure-curator-disabled.py --check /opt/data|
-check |disabled-skills-pruned| |/opt/hermes/.venv/bin/python3 /app/ensure-disabled-skills.py --check /var/lib/smd-config/customer.yaml /opt/data|
+check |disabled-skills-pruned| |/opt/hermes/.venv/bin/python3 /app/ensure-disabled-skills.py --check --settle 30 /var/lib/smd-config/customer.yaml /opt/data|
 check |matter-mixing-fence| |/opt/hermes/.venv/bin/python3 /app/matter-mixing-fence-probe.py|
 check |audit-db-owner-is-broker| |[ "$(stat -c %U /opt/data/audit/audit.db)" = workspace-broker ]|
 check |audit-dir-setgid-2750| |[ "$(stat -c %a /opt/data/audit)" = 2750 ]|

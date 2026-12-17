@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from workrunner.standins.worker import StandinWorker
-from workrunner_adapters import finish_from, hand_closed, handover_job, handover_staged
+from workrunner_adapters import finish_from, hand_closed, handover_job, handover_route, handover_staged
 from workrunner_adapters.tests.test_handover_job import ANSWER, OWED, REVISION, FakeSeat, _agent
 
 
@@ -31,6 +31,10 @@ class RowSeat(FakeSeat):
         if op == "read_sha":
             self.ops.append(op)
             return {"ok": True, "sha256": self.base, "folder_id": "fo-1"}
+        if op == "handover_answered":  # no reply went out in the thread after the claim
+            return {"ok": True, "answered": False}
+        if op == "answer_thread":  # no new email from the firm since the reply was staged
+            return {"ok": True, "requester": "a@firm.example", "messages": []}
         if op == "handover_stage":
             self.ops.append(op)
             self.staged += 1
@@ -63,7 +67,11 @@ def _inbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _run(tmp: Path, seat: FakeSeat, results: dict[str, Any], mode: str | None = None) -> str:
+    """The walled route's run, as a row under way before every reason took four steps runs it (handover_route)."""
     kw = {} if mode is None else {"file_mode": mode}
+    home = tmp / "workrunner" / OWED
+    home.mkdir(parents=True, exist_ok=True)
+    (home / handover_route.ROUTE).write_text(handover_route.WALLED + "\n")
     return handover_job.run_job(
         OWED,
         home_root=tmp / "workrunner",

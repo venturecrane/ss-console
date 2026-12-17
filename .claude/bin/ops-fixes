@@ -46,9 +46,21 @@ names() {
   return 0
 }
 
-body() {
-  if [ -n "${OPS_FIXES_DIR:-}" ]; then cat "$OPS_FIXES_DIR/$1"; else remote "cat $DIR/$1" | tr -d '\r'; fi
+# Every report in ONE connection, into $LOCAL. One connection per report took
+# over two minutes of every /sos once 65 had gathered (2026-12-15). A listed
+# report that did not arrive is a failed read, never a shorter list.
+LOCAL=""
+trap '[ -n "$LOCAL" ] && [ -z "${OPS_FIXES_DIR:-}" ] && rm -rf "$LOCAL"' EXIT
+fetch() {
+  local n
+  if [ -n "${OPS_FIXES_DIR:-}" ]; then LOCAL="$OPS_FIXES_DIR"; return 0; fi
+  LOCAL=$(mktemp -d) || return 1
+  [ -n "$1" ] || return 0
+  remote "sh -c 'cd $DIR && tar czf - ./*.txt | base64'" | tr -d '\r' | base64 -d | tar xzf - -C "$LOCAL" 2>/dev/null
+  for n in $1; do [ -f "$LOCAL/$n" ] || return 1; done
 }
+
+body() { cat "$LOCAL/$1"; }
 
 # A collector file passes when every line keeps the collector's grammar: the
 # title, one headline, the mark, then fixed keys whose values are tokens; only
@@ -81,6 +93,7 @@ case "${1:-}" in
   list)
     all=$(names) || fail
     [ -n "$all" ] || { echo "No fixes waiting."; exit 0; }
+    fetch "$all" || fail
     for n in $all; do
       text=$(body "$n") || fail
       if [[ "$n" =~ $COLLECTOR ]] && ! printf '%s\n' "$text" | collector_ok; then
@@ -94,6 +107,7 @@ case "${1:-}" in
   causes)
     [[ "${2:-}" =~ ^[a-z][a-z0-9_]{0,31}$ ]] || { echo "usage: ops-fixes causes <lane>" >&2; exit 1; }
     all=$(names) || fail
+    fetch "$all" || fail
     for n in $all; do
       [[ "$n" =~ $COLLECTOR ]] || continue
       text=$(body "$n") || fail

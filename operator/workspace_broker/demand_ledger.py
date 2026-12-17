@@ -63,7 +63,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import job_measures
+from . import job_intake, job_measures
 from .audit_ledger import _iso_utc, _ulid
 from .cycle_window import cycle_window
 from .lane_ledger import ReplyOnce, SpendMeter, StateRecord, require_cents
@@ -311,7 +311,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                 dup = conn.execute("SELECT id FROM demand_jobs WHERE request_ref=?", (env["request_ref"],)).fetchone()
             else:
                 dup = conn.execute("SELECT id FROM demand_jobs WHERE supersedes=?", (supersedes,)).fetchone()
-            if dup is not None:
+            if dup is not None and not job_intake.handing():  # routing while handing: the workspace's agent judges
                 conn.rollback()
                 raise SubmitRefused(f"that request email already queued demand job {dup['id']}", dup["id"])
             twin = conn.execute(
@@ -319,7 +319,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                 "ORDER BY created_at DESC LIMIT 1",
                 (env["matter"]["id"],),
             ).fetchone()
-            if twin is not None:
+            if twin is not None and not job_intake.handing():
                 conn.rollback()
                 raise SubmitRefused(f"a demand on this matter is already underway as job {twin['id']}", twin["id"])
             counted: dict[str, int] | None = None
@@ -334,6 +334,8 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                     raise SubmitRefused(
                         f"this cycle's demand allowance is spent ({used} of {allowance} in {window.label})"
                     )
+            # Every check passed: a firm's request goes to the workspace here, with the matter id its check took.
+            job_intake.at_create(conn, {"matter_id": env["matter"]["id"]})
             conn.execute(
                 "INSERT INTO demand_jobs (id, created_at, updated_at, state, matter_id, matter_number, "
                 "file_to_matter_id, requester, request_ref, envelope_digest, supersedes) "

@@ -144,6 +144,10 @@ const EXPECTED_VERBS = [
   'handover_end',
   // A finished hand-over staged for SMD's check: its longer deadline (handover_return.py stage).
   'handover_stage',
+  // Whether a reply went out in the row's thread after its claim, before the finish files (handover_return.py answered).
+  'handover_answered',
+  // The workspace sets the matter on a row that has none; root checks the number against the seat's connector.
+  'handover_matter',
   'handover_stop_open',
   'health',
   // ss-console#3423 increment 3: the help review's job outcomes, read-only and

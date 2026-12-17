@@ -74,7 +74,9 @@ CREATE TABLE IF NOT EXISTS requests (
   thread_ref          TEXT,
   request_opening     TEXT,
   request_text        TEXT,
-  reply_text          TEXT
+  reply_text          TEXT,
+  turn_lost_at        REAL,
+  turn_ended_at       REAL
 )
 """
 _CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_requests_received ON requests(received_at)"
@@ -107,6 +109,14 @@ _ADDED_COLUMNS = (
     ("request_opening", "TEXT"),
     ("request_text", "TEXT"),
     ("reply_text", "TEXT"),
+    # 2026-12-16: the delivery a colleague's email came in on and whom the router
+    # verified as its sender, for a turn resumed after a restart (its recovered.py).
+    ("delivery", "TEXT"),
+    ("delivery_sender", "TEXT"),
+    # 2026-12-16: when the request's turn was found killed (shared.lost_turns).
+    ("turn_lost_at", "REAL"),
+    # ... and when its turn last ended (hermes-smd-reply turn_over).
+    ("turn_ended_at", "REAL"),
 )
 #: The same for the ``replies`` table (2026-10-27: the whole text of each reply).
 _ADDED_REPLY_COLUMNS = (("text", "TEXT"),)
@@ -125,6 +135,8 @@ _READ_COLUMNS = (
     "request_opening",
     "request_text",
     "reply_text",
+    "turn_lost_at",
+    "turn_ended_at",
 )
 #: The text columns custody nulls after TEXT_RETENTION_DAYS.
 _TEXT_COLUMNS = (
@@ -134,6 +146,7 @@ _TEXT_COLUMNS = (
     "request_opening",
     "request_text",
     "reply_text",
+    "delivery_sender",
 )
 
 
@@ -302,6 +315,8 @@ def record_inbound(
     received_at: float | None = None,
     thread_ref: object = "",
     body: object = "",
+    delivery: str | None = None,
+    delivery_sender: str | None = None,
     path: str | None = None,
 ) -> bool:
     """Index one person's request at intake. First write wins (a redelivered
@@ -326,8 +341,8 @@ def record_inbound(
             _custody(conn, now)
             cur = conn.execute(
                 "INSERT OR IGNORE INTO requests (vendor_message_id, internet_message_id, "
-                "received_at, sender, subject, thread_ref, request_opening, request_text)"
-                " VALUES (?,?,?,?,?,?,?,?)",
+                "received_at, sender, subject, thread_ref, request_opening, request_text, "
+                "delivery, delivery_sender) VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (
                     vendor_message_id[:512],
                     (internet_message_id[:512] if isinstance(internet_message_id, str) else "")
@@ -338,6 +353,8 @@ def record_inbound(
                     _clean(thread_ref, 512),
                     reply_opening(body),
                     message_text(body),
+                    delivery,
+                    delivery_sender,
                 ),
             )
         return cur.rowcount == 1
@@ -346,6 +363,56 @@ def record_inbound(
         return False
     finally:
         conn.close()
+
+
+def read_delivery(delivery: str, *, path: str | None = None) -> str | None:
+    """What :func:`record_inbound` kept as ``delivery_sender`` for this delivery, or
+    None. Raises what the file raises: the caller reads no answer as a stranger."""
+    target = path or db_path()
+    if not delivery or not os.path.exists(target):
+        return None
+    conn = sqlite3.connect(f"file:{target}?mode=ro", uri=True, timeout=5.0)
+    try:
+        row = conn.execute(
+            "SELECT delivery_sender FROM requests WHERE delivery=?", (delivery,)
+        ).fetchone()
+        return row[0] if row else None
+    finally:
+        conn.close()
+
+
+def mark_turns_lost(vendor_message_ids: list[str], *, path: str | None = None) -> int:
+    """Record that these requests' turns were killed (``shared.lost_turns``).
+    First write wins; an id that is not listed is not one anybody waits on.
+    Returns how many were newly marked; never raises."""
+    return _mark(
+        "UPDATE requests SET turn_lost_at=? WHERE vendor_message_id=? AND turn_lost_at IS NULL",
+        vendor_message_ids,
+        path,
+    )
+
+
+def mark_turn_ended(vendor_message_id: str, *, path: str | None = None) -> int:
+    """Record that this request's turn is over (hermes-smd-reply ``turn_over``).
+    The last write wins, so a second turn on the email starts the wait again."""
+    return _mark(
+        "UPDATE requests SET turn_ended_at=? WHERE vendor_message_id=?", [vendor_message_id], path
+    )
+
+
+def _mark(sql: str, vendor_message_ids: list[str], path: str | None) -> int:
+    try:
+        conn = _connect(path or db_path())
+        try:
+            with conn:
+                return sum(
+                    conn.execute(sql, (time.time(), vid)).rowcount for vid in vendor_message_ids
+                )
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001 — the half-hour check still finds them
+        logger.error("request_index: a turn's end was not recorded", exc_info=True)
+        return 0
 
 
 def record_reply_opening(
@@ -465,11 +532,21 @@ def read_request(
 def read_thread_message_ids(thread_ref: str, *, path: str | None = None) -> list[str]:
     """The internetMessageIds of every indexed request in one email thread,
     READ-ONLY. Ids only; the same "could not look" contract."""
+    return [
+        r["internet_message_id"]
+        for r in read_thread(thread_ref, path=path)
+        if r["internet_message_id"]
+    ]
+
+
+def read_thread(thread_ref: str, *, path: str | None = None) -> list[dict]:
+    """Every indexed request in one email thread, oldest first, READ-ONLY. Every
+    row is a firm person's own message (only internal senders are indexed). The
+    same "could not look" contract."""
     target = path or db_path()
     if not thread_ref or not os.path.exists(target):
         return []
-    rows = _read_rows(target, ("internet_message_id",), "thread_ref = ?", (thread_ref,))
-    return [r["internet_message_id"] for r in rows if r["internet_message_id"]]
+    return _read_rows(target, _READ_COLUMNS, "thread_ref = ?", (thread_ref,))
 
 
 def read_requests(since: float, *, path: str | None = None) -> list[dict]:
@@ -589,6 +666,22 @@ def read_reply_texts(since: float, *, path: str | None = None) -> dict[str, str 
         conn.close()
 
 
+def read_replies(
+    since: float, *, path: str | None = None
+) -> tuple[dict[str, str | None] | None, dict[str, str | None] | None]:
+    """``(openings, texts)`` for the request cards. Each is None when it cannot be
+    read: "could not look" decides no follow-ups, never "none", and a follow-up
+    card without its text is still a card."""
+    found: list[dict[str, str | None] | None] = []
+    for read in (read_reply_openings, read_reply_texts):
+        try:
+            found.append(read(since, path=path))
+        except Exception:  # noqa: BLE001 - None says so to the caller
+            logger.error("request index: %s failed", read.__name__, exc_info=True)
+            found.append(None)
+    return found[0], found[1]
+
+
 __all__ = [
     "DEFAULT_DB_PATH",
     "bare_sender",
@@ -597,10 +690,16 @@ __all__ = [
     "ROW_RETENTION_DAYS",
     "TEXT_RETENTION_DAYS",
     "db_path",
+    "mark_turn_ended",
+    "mark_turns_lost",
+    "read_delivery",
     "message_text",
+    "read_replies",
     "read_reply_openings",
     "read_reply_texts",
+    "read_request",
     "read_requests",
+    "read_thread",
     "record_inbound",
     "record_reply_opening",
     "reply_opening",

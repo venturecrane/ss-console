@@ -617,22 +617,32 @@ def test_the_shared_page_reader_reads_a_picture_named_pdf_as_it_did(tmp_path):
     assert out.stdout.split()[0] == "1"
 
 
-def test_a_picture_saved_with_a_pdf_name_holds_by_name_and_never_ends_the_process(tmp_path):
+def test_a_file_that_is_no_pdf_under_a_pdf_name_holds_by_name_and_never_ends_the_process(tmp_path):
     """Rehearsal 2026-12-02: a non-PDF file named .pdf ended the process with a
     segmentation fault (``pdf.PageImages`` asked it a PDF question). FALSIFIER:
     without ``pdf.refuse_not_pdf`` this test process dies."""
-    import pymupdf
-
-    doc = pymupdf.open()
-    doc.new_page().insert_text((50, 50), "a photo")
-    png = doc[0].get_pixmap(dpi=40).tobytes("png")
-    files = [*K.main_files(), K.File("9", "Photo of the scene.pdf", "/Medical/Clinic", "medical_records", blob=png)]
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="90" height="90"><rect width="9" height="9"/></svg>'
+    files = [*K.main_files(), K.File("9", "Sketch of the scene.pdf", "/Medical/Clinic", "medical_records", blob=svg)]
     door = Doorway(looks=LOOKS)
     m, run, rec = _stage(tmp_path, door, files)
     assert rec is None and str(S.held(m.data)).endswith(
-        "do not open as a PDF or picture (1 page(s) for a person to read): Photo of the scene.pdf"
-    )
+        "do not open as a PDF or picture (1 page(s) for a person to read): Sketch of the scene.pdf"
+    ), S.held(m.data)
     assert door.calls == []
+
+
+def test_a_picture_saved_with_a_pdf_name_is_read_as_the_picture_it_is(tmp_path):
+    """2026-12-16: it held the whole set by name, though a picture is a page like any scan."""
+    import pymupdf
+
+    with pymupdf.open() as doc:
+        doc.new_page().insert_text((50, 50), "a photo")
+        png = doc[0].get_pixmap(dpi=40).tobytes("png")
+    files = [K.File("9", "Photo of the scene.pdf", "/Medical/Clinic", "medical_records", blob=png)]
+    m = K.make(tmp_path, files)
+    rows = X.read_pages(m.data, K.firm(), K.FACTS)
+    assert [(r["page"], r["needs_read"], bool(r.get("unopenable"))) for r in rows] == [(1, True, False)]
+    assert X.sources(m.data)["9"].parent.name == "exhibit-image"
 
 
 def test_a_firm_page_rule_that_matches_every_page_of_a_client_document_holds(tmp_path):

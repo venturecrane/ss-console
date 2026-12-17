@@ -89,6 +89,33 @@ r.commit()`)
     expect(run('2026-11-10').stdout).toContain('Reply:   NONE YET')
   })
 
+  it('shows the SMD note that answered a request by hand, and NONE YET only where no note names it', () => {
+    seed(`${SCHEMA}
+a.execute("create table note_jobs (id text, created_at text, requester text, request_ref text, text text, state text, reply_sent_at text)")
+r.execute("insert into requests values ('vA','iA',?, 'pat@firm.example','Fix the exhibit',null,null,'tA',null,'Please fix it.',null)", (${noon('2026-12-16')},))
+r.execute("insert into requests values ('vB','iB',?, 'lee@firm.example','A checklist',null,null,'tB',null,'Make a list.',null)", (${noon('2026-12-16')} + 60,))
+a.execute("insert into note_jobs values ('N1','2026-12-16T20:04:00Z','pat@firm.example','vA','Pat, the exhibit is corrected.','delivered','2026-12-16T20:05:00Z')")
+a.execute("insert into note_jobs values ('N2','2026-12-16T20:06:00Z','lee@firm.example','vZ','Lee, about another email.','delivered','2026-12-16T20:07:00Z')")
+r.commit(); a.commit()`)
+    const got = run('2026-12-16')
+    expect(got.status).toBe(0)
+    const [first, second] = got.stdout.split('from lee@firm.example')
+    expect(first).toContain('SMD note 1:05 PM: Pat, the exhibit is corrected.')
+    expect(first).not.toContain('NONE YET')
+    expect(second).toContain('Reply:   NONE YET')
+    expect(got.stdout).not.toContain('about another email')
+  })
+
+  it('reads the casefile lane table the A&P seat still holds instead of naming it NOT READ', () => {
+    seed(`${SCHEMA}
+a.execute("create table casefile_jobs (id text, state text, cents integer, created_at text, updated_at text)")
+a.execute("insert into casefile_jobs values ('C1','delivered',8,'2026-12-16T19:00:00Z','2026-12-16T19:05:00Z')")
+a.commit()`)
+    const got = run('2026-12-16')
+    expect(got.stdout).toMatch(/casefile {2}id=C1 {2}state=delivered/)
+    expect(got.stdout).not.toContain('NOT READ')
+  })
+
   it('reports an empty day with the read check that proves the read worked', () => {
     seed(`${SCHEMA}
 r.execute("insert into requests values ('v1','i1',?, 'pat@firm.example','Old',null,null,null,null,'x',null)", (${noon('2026-11-09')},))

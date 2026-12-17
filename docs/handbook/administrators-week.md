@@ -4,7 +4,7 @@ section: running
 order: 2
 owner: captain
 review_every: 30
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-15"
 summary: Everything that arrives in the team inbox or the GitHub issue list, what each means, who acts, and what a quiet day really looks like.
 sources:
   - label: Fleet alerts worker (2-minute and Monday crons)
@@ -56,15 +56,17 @@ There is **no daily "all clear" email**. On a quiet day the team inbox is simply
 
 | Email subject starts with | When | What it means | Who acts |
 |---|---|---|---|
-| `[SMD Ops] <seat>: <what happened>`, then `Re: ...` when it clears | Checked every 2 minutes; one email when a problem starts, one when it clears | A seat stopped heartbeating, stopped itself, stopped running scheduled work, a connector is failing, a seat is running something other than what was published for it, or the website is down from outside | You: ask an agent to investigate and fix; see [When Something Goes Wrong](/admin/playbook/when-something-goes-wrong) |
-| `<seat>: the <name> sign-in is about to expire`, then a daily reminder | Before a client sign-in expires | The client must sign in again or that work stops | You: email the client to re-consent |
-| `<seat>: the ... sign-in is dead` | Hourly, repeating until fixed | A sign-in already failed; that seat's work in that system has stopped | You: get the client to sign in again; an agent fixes anything on our side |
+| `[SMD Ops] <seat>: <what happened>`, then `Re: ...` when it clears | Checked every 2 minutes; one email when a problem starts, one when it clears | A client seat stopped heartbeating, stopped answering, stopped itself, stopped running scheduled work, or a connection or a tool it uses is failing, or the website is down from outside. SMD's own seats are never emailed about, and a seat running something other than what was published for it goes to the triage agent, not the inbox | You: ask an agent to investigate and fix; see [When Something Goes Wrong](/admin/playbook/when-something-goes-wrong) |
+| `[SMD Ops] <seat>: the <name> sign-in is about to expire`, then a daily reminder | Before a client sign-in expires | The client must sign in again or that work stops | You: email the client to re-consent |
+| `[SMD Ops] <seat>: the ... sign-in is dead` | Hourly, repeating until fixed | A sign-in already failed; that seat's work in that system has stopped | You: get the client to sign in again; an agent fixes anything on our side |
 | `[SMD Ops] Triage: N handled, M need you` | Hourly, only when something new needs a person's decision | The triage agent already investigated each item. It cannot change anything itself, and work for an agent never comes here: it waits for the next agent session | You: decide the "NEEDS YOU" items that are yours |
-| `[SMD Ops] <seat>: a reply did not go out`, `... a limit stopped the work` | At most every 30 minutes per seat | The Operator could not give a client what they asked for | You: learn of it before the client complains; an agent finds out why |
-| `[SMD Ops] <seat> NO REPLY after N m: ...` | 30 minutes after an unanswered client request | A client is waiting | You: make sure it is answered |
-| `[SMD Ops] <seat> NEW KIND OF ASK, job waiting: ...` | When a client asks for a job that seat has never done | The job is held until we prove the seat does it right | An agent runs the proof; you read the result and accept it or say no ([lane-proof runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/lane-proof.md)) |
-| `<seat>: answered in N m: <who>: <subject>`, `<seat>: <job> delivered / failed / held: ...` | Every request and job on a client's seat. A test seat emails only when something went wrong | A trail of the Operator's work | You: only failed and held need action |
-| `[SMD Ops] <seat> send refused: ...` | When a safety gate stopped an outgoing email | A routine could not reach a person, on purpose | An agent investigates; you decide whether the client needs telling |
+| `[SMD Ops] <seat>: a reply did not go out`, `... a reply went out but its record broke`, `... a limit stopped the work` | At most every 30 minutes per seat | The Operator could not give a client what they asked for | You: learn of it before the client complains; an agent finds out why |
+| `Client waiting: <seat>: <who> asked: ...` | When the Operator's reply told a client it could not do what they asked, or that it is looking into it | A client is waiting on SMD for the answer. This one also goes to the Captain | You: make sure it is answered; an agent finds out why |
+| `[SMD Ops] <seat>: Job waiting for the work runner: ...` | When a client asks for a kind of job the client's ops workspace takes | The workspace picks the job up by itself and replies in the thread | Nobody, unless it is still waiting after 30 minutes; then an agent |
+| `[SMD Ops] <seat>: NO REPLY after N m: ...` | A minute or two after the Operator finishes with a client request it left unanswered, 30 minutes at the latest | A client is waiting | You: make sure it is answered |
+| `[SMD Ops] <seat>: NEW KIND OF ASK, job waiting: ...` | When a client asks for a job that seat has never done | The job is held until we prove the seat does it right | An agent runs the proof; you read the result and accept it or say no ([lane-proof runbook](https://github.com/venturecrane/ss-console/blob/main/docs/runbooks/operator/lane-proof.md)) |
+| `[SMD Ops] <seat>: answered in N m: <who>: <subject>`, `[SMD Ops] <seat>: <job> delivered / failed / held: ...` | Every request and job on a client's seat. A test seat emails only when something went wrong | A trail of the Operator's work | You: only failed and held need action |
+| `[SMD Ops] <seat>: a scheduled message did not go out` | When a safety gate stopped an outgoing email | A routine could not reach a person, on purpose | An agent investigates; you decide whether the client needs telling |
 | `<seat>: a monitor stopped reporting` / `the audit record may be incomplete` / `obligation alert` | When it happens | A stopped watcher, a tampered record, or overdue client work | You: ask an agent to investigate and report |
 | `Retainer payment failed - <client>` | When a monthly charge fails | No automatic action was taken | The Captain: the steps that follow are in [Money](/admin/playbook/money) |
 | `Self-serve purchase ...`, `Stripe webhook: unreadable ...` | On a purchase or a billing record that could not be matched | A new self-serve customer, or billing data to reconcile by hand | You |

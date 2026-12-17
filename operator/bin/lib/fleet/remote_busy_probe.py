@@ -13,6 +13,7 @@ it reads has existed on every seat since the runner lanes shipped:
   /opt/data/profiles/*/cron/jobs.json Hermes' per-profile cron store
   /opt/data/cron/jobs.json            the root cron store
   /run/smd-jobs/quiesce           the fleet's no-new-work marker
+  /opt/data/msgraph/forwarding.json  the mail poller handing an email to the gateway
   /proc/*/cmdline                 each `hermes ... gateway run` process and its age,
                                   and each client workspace's seat call in flight
 
@@ -42,6 +43,7 @@ CRON_STORES = ("/opt/data/profiles/*/cron/jobs.json", "/opt/data/cron/jobs.json"
 MANAGED_PREFIX = "op-managed:"
 TURN_SCAN_S = 1800
 GATEWAY_STATES = ("/opt/data/gateway_state.json", "/opt/data/profiles/*/gateway_state.json")
+FORWARDING = ("/opt/data/msgraph/forwarding.json", "/opt/data/profiles/*/msgraph/forwarding.json")
 PROC = "/proc"
 PROC_STAT = "/proc/stat"
 
@@ -473,6 +475,21 @@ def quiesce():
         return None
 
 
+def forwarding(now):
+    """Seconds an email the poller is handing the gateway may still take to show
+    as a turn, or 0. The overlay's shared/release_hold.py writes the file before
+    it looks for the quiesce flag, so a forward this misses saw the flag."""
+    left = 0.0
+    for pattern in FORWARDING:
+        for path in glob.glob(pattern):
+            try:
+                with open(path) as fh:
+                    left = max(left, float(json.load(fh)["until"]) - now)
+            except (OSError, ValueError, TypeError, KeyError):
+                continue
+    return round(left, 1)
+
+
 def main():
     now = time.time()
     errors = []
@@ -486,6 +503,7 @@ def main():
         "gateways": gateways(errors),
         "gateway_processes": gateway_processes(now),
         "workspace_calls": workspace_calls(now),
+        "forwarding_s": forwarding(now),
         "quiesce": quiesce(),
         "errors": errors,
     }

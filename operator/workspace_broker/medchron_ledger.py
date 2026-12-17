@@ -54,7 +54,7 @@ from .medchron_debits import _DEBITS_SQL, _DEBITS_SQL_EXCLUDING
 from .medchron_update import ADDED_COLUMNS, client_keys, pages_debit_sets, update_block
 from .medchron_redo import headroom
 from .medchron_coverage import parse_covered, parse_why, union_coverage, validate_covered
-from . import job_measures, medchron_addition, medchron_progress, seat_config
+from . import job_intake, job_measures, medchron_addition, medchron_progress, seat_config
 from .medchron_take import DEBIT_NOW, WORKRUNNER_PREFIX, WorkspaceRelease
 
 # Re-exported: `validate_covered` moved to medchron_coverage at ss#2834 when this
@@ -567,6 +567,8 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
     def submit(self, envelope: dict[str, Any], *, remaining: int) -> str:
         """Row + queue file, in that order, so an envelope on disk always has
         its row (the daemon quarantines the other way round)."""
+        # Every check passed: a firm's request goes to the workspace here, with the matter id its envelope check took.
+        job_intake.at_create(None, {"matter_id": (envelope.get("matter") or {}).get("id")})
         job_id = _ulid()
         now = _iso_utc()
         queued = dict(envelope)

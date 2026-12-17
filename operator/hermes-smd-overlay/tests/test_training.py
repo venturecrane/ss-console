@@ -26,6 +26,7 @@ import yaml
 from shared import inbound, inbound_message, provenance, record_store, training
 from shared.person_prefs import person_slug
 from tests.conftest import FakePluginContext, load_plugin
+from tests.email_turn import email_arrived, turn_for
 from tests.test_turn_origin_tool_thread import _hermes_render, _on_thread, _unpark
 
 REPO_SKILLS = Path(__file__).resolve().parents[2] / "skills"
@@ -151,23 +152,24 @@ def _email(
     }
     dto = inbound_message.normalize_inbound("agentmail", payload)
     origin = seat["router"]._origin_from_dto(dto, content=body)
-    inbound.SESSION_INBOUND_ORIGIN.record("", origin)
+    email_arrived(origin)
     prompt = _hermes_render(_INBOUND_EMAIL_PROMPT, payload)
 
     def pre_llm_call() -> None:
         provenance.note_session(session)
-        seat["inbound"].on_pre_llm_call(
-            session_id=session,
-            task_id=f"task-{session}",
-            turn_id="turn-1",
-            user_message=prompt,
-            conversation_history=[],
-            is_first_turn=True,
-            model="m",
-            platform="webhook",
-            parent_session_id="",
-            sender_id="webhook:agentmail",
-        )
+        with turn_for(prompt):
+            seat["inbound"].on_pre_llm_call(
+                session_id=session,
+                task_id=f"task-{session}",
+                turn_id="turn-1",
+                user_message=prompt,
+                conversation_history=[],
+                is_first_turn=True,
+                model="m",
+                platform="webhook",
+                parent_session_id="",
+                sender_id="webhook:agentmail",
+            )
 
     _on_thread(pre_llm_call)
     assert inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(session).reply_text == own

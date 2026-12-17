@@ -129,6 +129,7 @@ _LANE = {
     KIND_RULE_UNRECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
     KIND_NO_REPLY: "operator",
+    handover.KIND_JOB_REQUEST: "operator",
     KIND_OPS: "operator",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
     **{kind: lane for lane, kind in handover.JOB_KINDS.items()},
@@ -143,6 +144,10 @@ _CODE = re.compile(r"^[a-z_]{1,40}$")
 DETAIL_MAX = 300
 _MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
 _TRANSPORT_ID = re.compile(r"^\S{3,600}$")
+#: A matter the seat settled, as a hand-over row's envelope carries it: the connector's id, and its number
+#: where the seat knows it ("" where not). The same column-safe shapes the drafting envelope admits.
+_MATTER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_MATTER_NUMBER = re.compile(r"^[A-Za-z0-9 ._-]{0,64}$")
 
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS smd_owed ("
@@ -502,6 +507,41 @@ def _owes_a_set(row: sqlite3.Row) -> bool:
     return any(isinstance(s, dict) and (s.get("status") != "filed" or s.get("told") is not True) for s in sets)
 
 
+def matter_fields(raw: Any) -> dict[str, Any]:
+    """The row fields of the matter a seat sent with an owed item (``{"id", "number"}``): its envelope and
+    its number, or {} when none was sent. Raises ValueError on any other shape, so a malformed matter is
+    refused at the boundary and never stored as the row's matter."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or set(raw) - {"id", "number"} or "id" not in raw:
+        raise ValueError("matter must be {id, number}")
+    mid, number = raw["id"], raw.get("number", "")
+    if not (isinstance(mid, str) and _MATTER_ID.match(mid)):
+        raise ValueError("matter.id must be the matter's id")
+    if not (isinstance(number, str) and _MATTER_NUMBER.match(number)):
+        raise ValueError("matter.number must be the matter number")
+    return {"envelope": {"matter": {"id": mid, "number": number}}, "matter_number": number}
+
+
+#: Who set a hand-over row's matter, beside it in the envelope: the seat inferred it (the matter a reply's turn
+#: read or cited, or the one the thread's replies named), or the workspace set it. Both may be replaced by the
+#: workspace until staging; a matter with no stamp (a job's or intake's) never is.
+SET_BY, INFERRED = "matter_set_by", "inferred"
+
+
+def inferred_matter(raw: Any) -> dict[str, Any]:
+    """:func:`matter_fields` of the matter the overlay inferred for an owed item, stamped :data:`INFERRED`; {} when
+    none was sent or it is malformed: the person was already told the Operator will reply in the thread, so the
+    item is owed all the same, only without a matter."""
+    try:
+        fields = matter_fields(raw)
+    except ValueError:
+        return {}
+    if fields:
+        fields["envelope"][SET_BY] = INFERRED
+    return fields
+
+
 def record_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
@@ -513,47 +553,51 @@ def record_verb(
     ref = str(request.get("request_ref") or "")
     ledger = broker.ledger
     append = ledger.append if ledger is not None else None
+    matter = inferred_matter(request.get("matter")) if kind in (KIND_NO_REPLY, KIND_NOT_FULFILLED) else {}
     if kind == KIND_NO_REPLY:
         if not _MESSAGE_ID.match(ref):
             raise ValueError("request_ref must be the asking email's message id")
         # SMD is not told here: ``handed`` False means the ticker sends SMD's alarm card itself.
-        return {"ok": True, "smd_told": False, "handed": hand_over_no_reply(broker.audit_db_path, ref)}
+        return {"ok": True, "smd_told": False, "handed": hand_over_no_reply(broker.audit_db_path, ref, **matter)}
     if kind == KIND_NOT_FULFILLED:
         # The reply row's ``in_reply_to``: the transport's own id of the email
         # answered, which on some transports is not an RFC 5322 id.
         if not _TRANSPORT_ID.match(ref):
             raise ValueError("request_ref must be the answered email's id")
-        return {"ok": True, "smd_told": owe_not_fulfilled(broker.audit_db_path, append, ref, request.get("code"))}
+        told = owe_not_fulfilled(broker.audit_db_path, append, ref, request.get("code"), **matter)
+        return {"ok": True, "smd_told": told}
     if not _MESSAGE_ID.match(ref):
         raise ValueError("request_ref must be the asking email's message id")
     told = record(broker.audit_db_path, append, kind, ref, str(request.get("detail") or ""))
     return {"ok": True, "smd_told": told}
 
 
-def hand_over_no_reply(db_path: str | None, request_ref: str) -> bool:
+def hand_over_no_reply(db_path: str | None, request_ref: str, **matter: Any) -> bool:
     """Hand a request nothing answered to the firm's workspace: True when its hand-over row is open now
     (opened by this call, or already there for this email), False when it is not handed over (the reason
     is off on this seat, SMD already owes the email by hand, or the write failed), and then the caller
-    alarms SMD as before. Writes no audit row and pages nobody. Never raises."""
+    alarms SMD as before. Writes no audit row and pages nobody. ``matter``: :func:`matter_fields` of the
+    matter the thread's replies named, put on the row. Never raises."""
     detail = "nothing answered the request and no job took it at the no-reply alarm"
-    return record(db_path, None, KIND_NO_REPLY, request_ref, detail, page=False)
+    return record(db_path, None, KIND_NO_REPLY, request_ref, detail, page=False, **matter)
 
 
 def owe_not_fulfilled(
-    db_path: str | None, append: Callable[[dict[str, Any]], Any] | None, request_ref: str, code: Any
+    db_path: str | None, append: Callable[[dict[str, Any]], Any] | None, request_ref: str, code: Any, **matter: Any
 ) -> bool:
     """Record a reply that left the person waiting, once per email: when any
     item is already open for the same email (a help question, an earlier
     could-not reply) the person is already owed, and True is answered without
     a second row. A stated rule is no such item: it closes on its own install
-    (``_open_for``). Never raises."""
+    (``_open_for``). ``matter``: :func:`matter_fields` of the matter the reply's turn settled, put on the
+    row so the workspace that takes it reads that matter. Never raises."""
     found = str(code or "")
     if not _CODE.match(found):
         found = "other"
     if db_path and _open_for(db_path, request_ref):
         return True
     detail = f"the reply did not give them what they asked ({found})"
-    return record(db_path, append, KIND_NOT_FULFILLED, request_ref, detail, refusal_code=found)
+    return record(db_path, append, KIND_NOT_FULFILLED, request_ref, detail, refusal_code=found, **matter)
 
 
 def _open_for(db_path: str, request_ref: str) -> bool:

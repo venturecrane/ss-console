@@ -16,8 +16,8 @@
  *     on a fixture tree holding every kind of non-seat, a tombstone included.
  *  3. AUTHORED, NOT GUESSED. A seat cannot load without a seat.yaml that names
  *     its purpose (ADR 0107), its Fly app (or says why it has none) and its
- *     ring; two seats cannot claim one app; a release twin names one client seat
- *     and a client has at most one twin.
+ *     ring; two seats cannot claim one app; a release twin names one client seat,
+ *     authors a ring after that client's, and a client has at most one twin.
  */
 
 import { describe, expect, it, beforeAll, afterAll } from 'vitest'
@@ -48,8 +48,8 @@ const SEAT_YAML = (
   (app === null ? 'fly_app: null\nunprovisioned_reason: not stood up yet\n' : `fly_app: ${app}\n`) +
   `ring: ${ring}\nauthored: '${authored}'\n${extra}`
 
-const TWIN_YAML = (app: string, client: string, extra = '') =>
-  `purpose: release-twin\ntwin_of: ${client}\nfly_app: ${app}\nauthored: '2026-01-01'\n${extra}`
+const TWIN_YAML = (app: string, client: string, extra = '', ring = 2) =>
+  `purpose: release-twin\ntwin_of: ${client}\nfly_app: ${app}\nring: ${ring}\nauthored: '2026-01-01'\n${extra}`
 
 /** A renderer-input seat (the loader's output shape). */
 const seatOf = (over: Partial<Seat> & { slug: string }): Seat => ({
@@ -88,8 +88,9 @@ describe('generated registries are current (drift)', () => {
         loadSeatInventory(CUSTOMERS).map((s) => [s.slug, [s.purpose, s.twinOf, s.ring]])
       )
     ).toEqual({
-      // The exact twin of ashton-price (twin.yaml), its release twin since 2026-11-10.
-      'ap-staging': ['release-twin', 'ashton-price', 0],
+      // The exact twin of ashton-price (twin.yaml), its release twin since 2026-11-10;
+      // since 2026-12-15 it takes each release after the client (ADR 0107 amendment).
+      'ap-staging': ['release-twin', 'ashton-price', 2],
       'ashton-price': ['client', null, 1],
       'ashton-price-marketing': ['client', null, 1],
       brokery: ['client', null, 2],
@@ -323,7 +324,7 @@ describe('a seat is authored, not guessed', () => {
     seatDir(
       r,
       'firm-twin',
-      "purpose: release-twin\nfly_app: hermes-firm-twin\nauthored: '2026-01-01'\n"
+      "purpose: release-twin\nfly_app: hermes-firm-twin\nring: 2\nauthored: '2026-01-01'\n"
     )
     expect(() => loadSeatInventory(r)).toThrow(/needs twin_of/)
     writeFileSync(join(r, 'firm-twin', 'seat.yaml'), TWIN_YAML('hermes-firm-twin', 'nobody'))
@@ -335,7 +336,7 @@ describe('a seat is authored, not guessed', () => {
     )
     writeFileSync(join(r, 'firm-twin', 'seat.yaml'), TWIN_YAML('hermes-firm-twin', 'firm'))
     const twin = loadSeatInventory(r).find((s) => s.slug === 'firm-twin')
-    expect(twin).toMatchObject({ purpose: 'release-twin', twinOf: 'firm', ring: 0 })
+    expect(twin).toMatchObject({ purpose: 'release-twin', twinOf: 'firm', ring: 2 })
     writeFileSync(
       join(r, 'ours', 'seat.yaml'),
       SEAT_YAML('hermes-ours', 2, '2026-01-01', 'twin_of: firm\n')
@@ -351,17 +352,22 @@ describe('a seat is authored, not guessed', () => {
     expect(() => loadSeatInventory(r)).toThrow(/already has a release twin \(twin-a\)/)
   })
 
-  it('ring 0 is the release twins, derived: a twin authors no other ring, nothing else authors 0', () => {
+  it('every seat authors a ring of 1 or more, and a twin a ring after its client (ADR 0107, 2026-12-15)', () => {
     const r = fresh()
     seatDir(r, 'firm', SEAT_YAML('hermes-firm', 1, '2026-01-01', '', 'client'))
-    seatDir(r, 'firm-twin', TWIN_YAML('hermes-firm-twin', 'firm', 'ring: 2\n'))
-    expect(() => loadSeatInventory(r)).toThrow(/a release-twin is ring 0, derived/)
+    seatDir(r, 'firm-twin', TWIN_YAML('hermes-firm-twin', 'firm', '', 1))
+    // FALSIFIER: drop the ring check in checkTwins and a twin in its client's ring
+    // (or before it) is accepted, and a release can again reach the twin first.
+    expect(() => loadSeatInventory(r)).toThrow(/ring 1 is not after firm's ring 1/)
+    writeFileSync(join(r, 'firm-twin', 'seat.yaml'), TWIN_YAML('hermes-firm-twin', 'firm', '', 0))
+    expect(() => loadSeatInventory(r)).toThrow(/ring is required: an integer of 1 or more/)
     writeFileSync(join(r, 'firm-twin', 'seat.yaml'), TWIN_YAML('hermes-firm-twin', 'firm'))
+    expect(loadSeatInventory(r).find((s) => s.slug === 'firm-twin')?.ring).toBe(2)
     writeFileSync(
       join(r, 'firm', 'seat.yaml'),
       SEAT_YAML('hermes-firm', 0, '2026-01-01', '', 'client')
     )
-    expect(() => loadSeatInventory(r)).toThrow(/ring 0 is the release twins/)
+    expect(() => loadSeatInventory(r)).toThrow(/ring is required: an integer of 1 or more/)
   })
 
   it('defaults client to the seat itself', () => {
@@ -382,10 +388,10 @@ describe('renderers', () => {
       seat('zeta', 2, '2026-01-01'),
       seat('alpha', 2, '2026-03-01'),
       seat('mid', 2, '2026-01-01'),
-      seat('first', 0, '2026-05-01'),
+      seat('first', 1, '2026-05-01'),
     ])
     expect(yaml.slice(yaml.indexOf('\nrings:') + 1)).toBe(
-      'rings:\n  - ring: 0\n    seats: [first]\n    bake_minutes: 10\n  - ring: 2\n    seats: [mid, zeta, alpha]\n    max_parallel: 1\n'
+      'rings:\n  - ring: 1\n    seats: [first]\n    bake_minutes: 10\n    max_parallel: 20\n  - ring: 2\n    seats: [mid, zeta, alpha]\n    max_parallel: 1\n'
     )
   })
 
@@ -403,31 +409,36 @@ describe('renderers', () => {
     const seat = (slug: string, ring: number, bakeMinutes: number | null) =>
       seatOf({ slug, ring, bakeMinutes })
     const yaml = renderRingsYaml([
-      seat('a', 0, 10),
-      seat('b', 0, 45),
-      seat('c', 0, null),
-      seat('d', 1, null),
-      seat('e', 2, 99),
+      seat('a', 1, 10),
+      seat('b', 1, 45),
+      seat('c', 1, null),
+      seat('d', 2, null),
+      seat('e', 3, 99),
     ])
-    // FALSIFIER: take the first or the smallest value and ring 0 bakes 10.
-    expect(yaml).toContain('  - ring: 0\n    seats: [a, b, c]\n    bake_minutes: 45\n')
-    // A client ring (between staging and the last ring) rolls a canary, then up to
-    // CLIENT_RING_PARALLEL seats at once.
+    // FALSIFIER: take the first or the smallest value and ring 1 bakes 10.
+    // Every ring before the last, the first included, is a client ring: it rolls a
+    // canary, then up to CLIENT_RING_PARALLEL seats at once. FALSIFIER: render
+    // max_parallel only after the first ring and the first client ring rolls serially.
     expect(yaml).toContain(
-      '  - ring: 1\n    seats: [d]\n    bake_minutes: 10\n    max_parallel: 20\n'
+      '  - ring: 1\n    seats: [a, b, c]\n    bake_minutes: 45\n    max_parallel: 20\n'
+    )
+    expect(yaml).toContain(
+      '  - ring: 2\n    seats: [d]\n    bake_minutes: 10\n    max_parallel: 20\n'
     )
     // The last ring has no next ring to gate.
-    expect(yaml).toContain('  - ring: 2\n    seats: [e]\n    max_parallel: 1\n')
+    expect(yaml).toContain('  - ring: 3\n    seats: [e]\n    max_parallel: 1\n')
   })
 
-  it('writes each client seat with a twin into rings.yaml twins (the release gate reads it)', () => {
+  it('writes no twins block: no client waits on its twin (ADR 0107, 2026-12-15)', () => {
     const yaml = renderRingsYaml([
       seatOf({ slug: 'firm', purpose: 'client', ring: 1 }),
-      seatOf({ slug: 'firm-twin', purpose: 'release-twin', twinOf: 'firm', ring: 0 }),
+      seatOf({ slug: 'firm-twin', purpose: 'release-twin', twinOf: 'firm', ring: 2 }),
       seatOf({ slug: 'ours', ring: 2 }),
     ])
-    // FALSIFIER: drop renderTwins and fleet's tick has no twin to wait for.
-    expect(yaml.endsWith('twins:\n  firm: firm-twin\n')).toBe(true)
+    expect(yaml).not.toMatch(/^twins:/m)
+    expect(yaml.slice(yaml.indexOf('\nrings:') + 1)).toBe(
+      'rings:\n  - ring: 1\n    seats: [firm]\n    bake_minutes: 10\n    max_parallel: 20\n  - ring: 2\n    seats: [firm-twin, ours]\n    max_parallel: 1\n'
+    )
   })
 
   it('refuses a bake_minutes that is not a whole minute count', () => {

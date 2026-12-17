@@ -64,8 +64,15 @@ def listing(src: Path, index: Path | None) -> list[dict[str, Any]]:
 def page_count(path: Path) -> int | None:
     """A PDF's pages, read with pypdf where the python has it (the jobs venv), else by counting its page
     objects (a plain PDF, as a test writes one); None when it cannot be read."""
-    if path.suffix.lower() != ".pdf" or not path.is_file():
+    from workrunner_adapters.chron_records import KNOWN, PDF, ending
+
+    if not path.is_file() or ending(path, KNOWN) != PDF:  # a fetched file is named as the firm listed it
         return None
+    return pdf_pages(path)
+
+
+def pdf_pages(path: Path) -> int | None:
+    """A PDF's pages, whatever the file is named."""
     try:
         from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
     except ImportError:

@@ -140,6 +140,7 @@ from . import (
     relay,  # noqa: F401 - surface for tests
     sweeper,
     text_delivery,
+    turn_over,
     working_drafts,
 )
 
@@ -498,14 +499,17 @@ def _emit_reply_event(
     # A sent reply stamped ``could_not`` left the person waiting: the broker
     # records the owed answer before anything else, D1 or not (2026-11-25: a
     # "Let me look into that" reply wrote none and sat 19 hours).
-    smd_owed.owe_reply(action_type, metadata)
+    # The matter is settled first, so the owed row carries the matter this turn
+    # settled (None when unclear): the workspace that takes the row reads that
+    # matter's files (2026-12-15: every such row carried none).
+    resolved_session = session_id if session_id is not None else _current_session_id()
+    resolved_matter = (
+        matter_ref if matter_ref is not None else matter_gate.matter_ref_for(resolved_session)
+    )
+    smd_owed.owe_reply(action_type, metadata, matter=resolved_matter)
     if _D1_CLIENT is None or _CUSTOMER_SLUG is None:
         return
     try:
-        resolved_session = session_id if session_id is not None else _current_session_id()
-        resolved_matter = (
-            matter_ref if matter_ref is not None else matter_gate.matter_ref_for(resolved_session)
-        )
         # A reply the seat built from the turn's final text (text_delivery)
         # says so on every row it writes, held, failed or sent.
         seat_text = (
@@ -2221,17 +2225,7 @@ def _text_reply_lost(session_id: str, origin: Any, attempted: bool, status: dict
             return False
         if _email_adapter(cfg) not in text_delivery.ADAPTERS or not cfg.sender_on_roster(sender):
             return False
-        logger.error(
-            "hermes-smd-reply: the email %s from a rostered sender got NO reply: the turn's "
-            "final text never reached delivery (session=%s completed=%s failed=%s "
-            "interrupted=%s). If Hermes logged \"Hook 'post_llm_call' ... skipped\" for "
-            "this turn, the hook dispatcher dropped it.",
-            message_id,
-            session_id,
-            status.get("completed"),
-            status.get("failed"),
-            status.get("interrupted"),
-        )
+        turn_over.log_lost(message_id, session_id, status)
         _page_text_hold("no_response_captured")
         return True
     except Exception:  # noqa: BLE001 - never raises
@@ -2327,6 +2321,15 @@ def _end_of_turn_settle(
         _text_reply_lost(session_id, origin, attempted, status)
 
 
+def _end_of_turn(session_id: str, email: str, origin: Any, attempted: bool, *rest: Any) -> None:
+    """Worker: :func:`_end_of_turn_settle`, and then the email's turn is over
+    (``turn_over``), whatever the turn or the settling did."""
+    try:
+        _end_of_turn_settle(session_id, origin, attempted, *rest)
+    finally:
+        turn_over.note(email, session_id, attempted or _REPLIED.committed(email))
+
+
 def on_turn_end(**kwargs: Any) -> None:
     """``on_session_end``: hand the turn's end to the worker (an owed act line;
     a lost text reply made loud). Returns at once."""
@@ -2337,7 +2340,8 @@ def on_turn_end(**kwargs: Any) -> None:
             return
         origin, attempted, pending = _turn_snapshot(sid)
         status = {k: kwargs.get(k) for k in ("completed", "failed", "interrupted")}
-        _END_OF_TURN.submit(_end_of_turn_settle, sid, origin, attempted, pending, status)
+        email = inbound.SESSION_INBOUND_ORIGIN.turn_prompt_id(sid)
+        _END_OF_TURN.submit(_end_of_turn, sid, email, origin, attempted, pending, status)
     except Exception as exc:  # noqa: BLE001 - never raise out of a hook
         logger.error("hermes-smd-reply: end-of-turn hand-off failed (%s)", exc)
 
@@ -2412,6 +2416,7 @@ def _deliver_text_reply(
         logger.warning("hermes-smd-reply: customer.yaml unreadable (%s); no text reply", exc)
         return "none"
     if _email_adapter(cfg) not in text_delivery.ADAPTERS:
+        turn_over.text_unsent(cfg, origin, text)
         return "adapter"
     # Checked here as well as in the relay so a stranger's turn writes no trust
     # decision and no hold row: their mail was quarantined, and its final text

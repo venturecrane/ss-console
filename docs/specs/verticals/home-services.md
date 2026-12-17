@@ -8,6 +8,8 @@ related-adr: 0022-vertical-pack-architecture.md, 0037-operator-thesis.md, 0005-e
 
 # Vertical Spec: Home Services
 
+**Status:** brief, not built. The public pack page is published from this, and the pack is built with its first client ([vertical packs](../../handbook/vertical-packs.md), the Captain's decision of 2026-10-21). Read it for what the industry needs, never for what the product does today.
+
 The brief that drives the home-services pack's manifest, N=0 proof, marketing surface, and delivery SOP, skinned from the worked reference (`law-firm.md`). Per [ADR 0037](../../adr/0037-operator-thesis.md), the Operator competes with a **hire** (the office CSR and dispatcher), not with software; the field-service management platform is a **connection target, not a competitor**.
 
 > **Two boundaries up front.** (1) **Phone is out of scope on purpose.** The home-services AI market is crowded with phone-answering and AI-receptionist bots, and the FSM platforms have native AI dispatch. The Operator is the **async connective office**, not the phone line, which is exactly where those products sit. (2) **The safety line is the emergency dispatch.** A gas leak, an active flood, no heat in a freeze, an electrical hazard, these are routed to a person immediately and never handled async, and the Operator never diagnoses the problem or commits a price.
