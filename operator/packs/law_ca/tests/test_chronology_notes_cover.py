@@ -1,6 +1,5 @@
-"""Coverage, stated dates, diagnosis codes and unrendered pages (2026-12-16: a 363-page chronology filed with ten
-visits in nothing, 89 false "not confirmed" marks, a "could not be opened" with no reason and 92 Diagnostic
-Highlights rows that were not diagnoses). Every value here is invented."""
+"""Coverage and unrendered pages (2026-12-16: a 363-page chronology filed with ten visits in nothing, and a
+"could not be opened" with no reason). Every value here is invented."""
 
 from __future__ import annotations
 
@@ -11,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.chronology import cites, compose, coverage, diagnoses, finish, visit_steps
+from packs.law_ca.chronology import coverage, visit_steps
 from packs.law_ca.tests import chron_support as cs
 from packs.law_ca.tests import visit_support as vs
 from workrunner.api import Done, NeedHelp
@@ -109,94 +108,6 @@ def test_a_visit_given_no_entry_is_accounted_only_when_the_notes_name_it() -> No
     assert coverage.unaccounted(lost, []) == [{"file": "clinic.pdf", "page": 1}, {"file": "clinic.pdf", "page": 2}]
 
 
-# -- a date the summary states is confirmed by the page printing it --------------------------------------------
-
-
-class _Src:
-    """finish.Pages as check_value reads it: one page, its text, and what its image read saw."""
-
-    def __init__(self, text: str | None, seen: dict[str, Any] | None) -> None:
-        self.pages = {"followup.pdf#3": type("P", (), {"has_text": text is not None})()}
-        self._text, self.seen = text, ({"followup.pdf#3": seen} if seen is not None else {})
-
-    def text(self, _k: str) -> str | None:
-        return self._text
-
-    def unshown_keys(self) -> set[str]:
-        return set()
-
-
-def _stated(value: str, summary: str) -> dict[str, Any]:
-    got = finish._fact_field(value, summary)
-    assert got is not None
-    return {"field": got[0], "written": got[1], "file": "followup.pdf", "page": 3}
-
-
-def test_an_mri_date_a_follow_up_note_states_stands_when_the_page_prints_it() -> None:
-    planned = _stated("02/14/2025", "Reviewed the MRI of 02/14/2025 per referral; neck pain improving.")
-    assert planned["field"] == cites.STATED_DATE
-    text = "Follow-up visit 03/22/2025. MRI 02/14/2025 per referral: no herniation."
-    assert finish.check_value(_Src(text, None), planned)["outcome"] == "stands"  # type: ignore[arg-type]
-    # A scanned page: the image read labels the date as another kind (not the date of service); it still stands.
-    seen = {"service_dates": [{"date": "03/22/2025"}], "other_dates": [{"date": "02/14/2025", "kind": "other"}]}
-    assert finish.check_value(_Src(None, seen), planned)["outcome"] == "stands"  # type: ignore[arg-type]
-    # A date the page does not print is still marked.
-    missing = _stated("01/30/2025", "An MRI on 01/30/2025.")
-    assert finish.check_value(_Src(text, None), missing)["outcome"] == "unconfirmed"  # type: ignore[arg-type]
-
-
-def test_the_rows_visit_date_is_still_held_to_the_pages_date_of_service() -> None:
-    seen = {"service_dates": [{"date": "03/22/2025"}], "other_dates": [{"date": "02/14/2025", "kind": "other"}]}
-    assert cites.judge_seen("date", "2025-02-14", True, set(), seen)["outcome"] == "unconfirmed"
-    assert cites.judge_seen("date", "2025-03-22", True, set(), seen)["outcome"] == "stands"
-
-
-# -- the Diagnostic Highlights takes only codes stated as diagnoses --------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "text", ["Vitamin B12 deficiency noted on labs.", "T12 compression deformity on imaging.", "Tramadol Q12h prn.",
-             "Assessment: B12 deficiency", "Impression: mild T11-T12 wedging"],
-)  # fmt: skip
-def test_a_codes_shape_that_is_a_vitamin_a_vertebra_or_a_dosing_interval_gives_no_row(text: str) -> None:
-    assert diagnoses.from_paragraphs([("Findings", text)]) == set()
-    assert diagnoses.from_rows({"v1": [{"cat": "impression", "fact": text}]}) == set()
-
-
-def test_a_labelled_code_gives_one_row_each() -> None:
-    said = [("Findings", "Dx: M54.2"), ("Recommendations", "Assessment: S13.4XXA, follow up as needed.")]
-    assert diagnoses.from_paragraphs(said) == {"M54.2", "S13.4XXA"}
-    rows = [{"cat": "impression", "fact": "Cervicalgia (M54.2)"}, {"cat": "plan", "fact": "Recheck B12 in 3 months"}]
-    assert diagnoses.from_rows({"v1": rows}) == {"M54.2"}
-
-
-@pytest.mark.parametrize(
-    ("text", "codes"),
-    [("Dx: I10 Essential hypertension", {"I10"}), ("Impression: M54.5 Low back pain; S13.4XXA", {"M54.5", "S13.4XXA"}),
-     ("Assessment: E11.9 Type 2 diabetes, I10 Hypertension", {"E11.9", "I10"})],
-)  # fmt: skip
-def test_a_code_written_with_its_description_is_taken(text: str, codes: set[str]) -> None:
-    assert diagnoses.from_paragraphs([("Findings", text)]) == codes
-    assert diagnoses.from_rows({"v1": [{"cat": "impression", "fact": text}]}) == codes
-
-
-def test_a_composed_chronology_states_codes_only_from_diagnoses(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    impression = {"cat": "impression", "fact": "cervicalgia, Dx: M54.2"}
-    other = {"cat": "plan", "fact": "check B12 level and recheck in 2 weeks"}
-    monkeypatch.setattr(vs, "FACTS", {**vs.FACTS, (vs.ED, 2): [*vs.FACTS[(vs.ED, 2)], impression, other]})
-    ctx = vs.Ctx(tmp_path)
-    vs.measure_passes(ctx)  # the stand-in readers judge the made-up matter; the measure is not this test's subject
-    assert cs.run(ctx, until="exhibits")[0] == "exhibits"
-    ctx.step, ctx.allowed_inputs = "compose", ("matter", "client_name", "client_birth_date")
-    ctx.allowed_after = ("library", "pages", "whose", "visits", "merge", "revise", "check", "measure", "cite",
-                         "exhibits")  # fmt: skip
-    got = compose.content(ctx, cs.SHORT_FORM_BASE, None)  # type: ignore[arg-type]
-    assert got["icd_codes"] == ["M54.2"]
-    assert "B12" in got["icd_stated"], "a code's shape is still known, for a description to name"
-
-
 # -- a page that fails to render ------------------------------------------------------------------------------
 
 
@@ -247,9 +158,6 @@ def test_a_page_that_fails_twice_is_refused_with_both_reasons_and_the_step_keeps
     unshown = ctx.results["cite"]["unshown"]
     assert [(u["file"], u["page"], u["text_checked"]) for u in unshown] == [(vs.ED, 1, True)]
     assert "exit 1" in unshown[0]["reason"] and "exit 2" in unshown[0]["reason"]
-    # Its text layer was read instead: the row's date printed there stands, never marked for want of a picture.
-    ed_date = [c for c in ctx.results["cite"]["checks"] if (c["file"], c["page"], c["field"]) == (vs.ED, 1, "date")]
-    assert ed_date and all(c["outcome"] == "stands" for c in ed_date)
 
 
 # -- billing material never holds the job (review 2026-12-16) -------------------------------------------------
@@ -293,25 +201,6 @@ def test_a_care_page_that_lands_nowhere_still_holds_beside_billing() -> None:
     assert coverage.unaccounted(results, []) == [{"file": "clinic.pdf", "page": 2}]
 
 
-# -- diagnosis codes in any case, after an explicit label ------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("text", "codes"),
-    [("ICD-10: R51 headache", {"R51"}), ("Assessment: s13.4xxa", {"S13.4XXA"}), ("ICD-10: M5412", {"M54.12"}),
-     ("Diagnosis: cervicalgia (m54.2)", {"M54.2"}), ("ICD-10-CM: S134XXA, M5412 Cervicalgia", {"S13.4XXA", "M54.12"})],
-)  # fmt: skip
-def test_a_code_after_an_explicit_label_is_taken_in_any_case(text: str, codes: set[str]) -> None:
-    assert diagnoses.from_paragraphs([("Findings", text)]) == codes
-    assert diagnoses.from_rows({"v1": [{"cat": "impression", "fact": text}]}) == codes
-
-
-@pytest.mark.parametrize("text", ["L4-L5 disc bulge", "C5-C6 narrowing", "T2 signal change", "q12h", "Dx: M5412"])
-def test_spinal_levels_sequences_intervals_and_an_undotted_code_without_an_icd_label_give_none(text: str) -> None:
-    assert diagnoses.from_paragraphs([("Diagnoses", text)]) == set()
-    assert diagnoses.from_rows({"v1": [{"cat": "impression", "fact": text}]}) == set()
-
-
 # -- second review: never more aggressive than before when a rule is unsure ------------------------------------
 
 
@@ -326,36 +215,3 @@ def test_a_bill_file_the_cut_never_took_is_billing_and_one_it_took_is_judged_by_
                                       "pages": [["statement.pdf", 1]], "cited": [], "kept_pages": []})  # fmt: skip
     assert coverage.unaccounted(taken, []) == [{"file": "statement.pdf", "page": 1}]
     assert coverage.billing_left_out(taken) == []
-
-
-def test_an_undated_row_or_a_visit_not_written_is_counted_for_the_hold() -> None:
-    cite = {"rows": [{"date": "2024-11-05"}, {"date": None}, {"date": None}], "not_written": [{"date": None}]}
-    assert coverage.undated(cite) == (2, 1)
-    assert coverage.undated({"rows": [{"date": "2024-11-05"}], "not_written": []}) == (0, 0)
-    assert coverage.undated_reason(2, 1) == "2 entries have no visit date and 1 visits were not written"
-
-
-def test_a_chronology_with_an_entry_under_no_date_holds_for_the_workspace(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Two pages of care printing no date, standing alone: the cut makes an undated visit of them.
-    alone = vs.PICTURE_TEXT.replace("Daily Treatment Notes (continued)", "HOME CARE INSTRUCTIONS")
-    monkeypatch.setattr(vs, "PICTURE_TEXT", alone)
-    ctx = vs.Ctx(tmp_path)
-    step, outcome = cs.run(ctx)
-    assert step == "file" and isinstance(outcome, NeedHelp) and outcome.stop_code == coverage.UNDATED
-    assert ctx.effects == [] and vs.PT not in outcome.tried
-
-
-@pytest.mark.parametrize(
-    "text",
-    ["Dx: B12 deficiency", "Dx: T12 compression fracture", "Diagnoses: cervical strain, T12 fracture",
-     "Dx: H12 Hospital 12", "Dx: R51 headache", "Dx: T11 Vertebral Body Fracture", "Diagnosis: L4 radiculopathy"],
-)  # fmt: skip
-def test_a_dotless_shape_after_dx_with_no_icd_label_is_not_taken_unless_it_reads_as_a_code(text: str) -> None:
-    assert diagnoses.from_paragraphs([("Findings", text)]) == set()
-    assert diagnoses.from_rows({"v1": [{"cat": "impression", "fact": text}]}) == set()
-
-
-def test_a_dotted_code_beside_a_shape_keeps_only_the_code() -> None:
-    assert diagnoses.from_paragraphs([("Findings", "Dx: Cervicalgia (M54.2), C56 disc")]) == {"M54.2"}

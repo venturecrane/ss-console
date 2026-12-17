@@ -17,9 +17,6 @@ THE CHECK, before anything is filed. Each page ``whose`` judged the client's mus
   a billed line (read, or kept apart as unread), and every page of a bill-sorted file the cut never took. Each is
   on the worksheet, or the notes name it as a bill page left out of the entries (``billing_left_out``).
 
-A second hold (``entries_undated``): a row filed under no visit date, or a visit the notes name as not written,
-means the chronology is not done; it goes to the workspace with the counts.
-
 A page set aside as a duplicate, as another person's or a co-client's, or in a file not read is never the
 client's read page, so it is never counted here. Any page in none of the four holds the job, naming how many
 pages of how many files: the file names are the firm's and stay out of the reason, as records_unaccounted keeps
@@ -120,37 +117,10 @@ def unaccounted(results: dict[str, Any], notes_left_out: list[dict[str, Any]]) -
     return [{"file": f, "page": p} for f, p in order if pages.key(f, p) in lost]
 
 
-#: The stop of a chronology with an entry no visit date dates, or a visit the notes name as not written.
-UNDATED = "entries_undated"
-
-
-def undated(cite: dict[str, Any]) -> tuple[int, int]:
-    """(rows filed under no visit date, visits named as not written): a chronology with either is not done
-    (2026-12-16: a real chronology carried entries under "Date not stated" and visits it never wrote)."""
-    rows = sum(1 for r in cite.get("rows") or [] if not r.get("date"))
-    return rows, len(cite.get("not_written") or [])
-
-
-def undated_reason(rows: int, visits: int) -> str:
-    """The hold's reason: counts only."""
-    return f"{rows} entries have no visit date and {visits} visits were not written"
-
-
 def reason(lost: list[dict[str, Any]]) -> str:
     """The hold's reason: counts only."""
     files = len({x["file"] for x in lost})
     return f"{len(lost)} pages of {files} files read as the client's are in no entry, exhibit, review note or worksheet"
 
 
-__all__ = [
-    "STOP",
-    "UNDATED",
-    "accounted",
-    "billing_left_out",
-    "billing_pages",
-    "reason",
-    "unaccounted",
-    "undated",
-    "undated_reason",
-    "visit_ids",
-]
+__all__ = ["STOP", "accounted", "billing_left_out", "billing_pages", "reason", "unaccounted", "visit_ids"]

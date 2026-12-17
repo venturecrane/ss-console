@@ -30,7 +30,6 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from packs.law_ca.chronology import diagnoses as DX
 from packs.law_ca.chronology import common, compose as C, compose_build as CB, compose_check as CC, finish, table
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -75,8 +74,7 @@ def mentions(visits: list[dict[str, Any]], codes: list[str]) -> dict[str, list[d
     out: dict[str, list[dict[str, str]]] = {c: [] for c in codes}
     for v in visits:
         for _h, text in v["paragraphs"]:
-            said = set(CC.ICD.findall(text)) | set(DX.codes_in(text, DX.ICD_KIND))  # "s13.4xxa", "M5412" too
-            for code in sorted(said & set(codes)):
+            for code in sorted(set(CC.ICD.findall(text)) & set(codes)):
                 provider = v["left"][1] if len(v["left"]) > 1 else ""
                 out[code].append({"date": v["left"][0], "provider": provider, "text": text})
     return out
@@ -178,8 +176,6 @@ def _prepare(ctx: Ctx, base: bytes) -> tuple[_Composer, dict[str, Any]]:
     plan = plan_of(exp, xml if delivered is not None else None)
     if delivered is not None:
         widen(exp, xml)
-    if exp.icd:  # with codes to state, a description may name what the records print in a code's shape (T11-T12)
-        exp.icd |= set(full["content"].get("icd_stated") or [])
     kept = len(CC.listed_exhibits(delivered)) if delivered is not None else 0
     return _Composer(ctx, doc, base, exp, plan, kept), narrative_job(full, plan, xml)
 

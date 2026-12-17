@@ -173,10 +173,6 @@ owner = "workspace"
 text = "Pages read as the client's ended in no entry of the chronology, no exhibit, no line of the review notes and no line of the billing worksheet, so nothing was filed: the chronology would have left them out unseen. The reason gives a count only."
 owner = "workspace"
 
-[stops.entries_undated]
-text = "The chronology has an entry with no visit date, or a visit it names as not written, so nothing was filed: it is not done. The reason gives counts only."
-owner = "workspace"
-
 [stops.allowance_declined]
 text = "The firm answered no to going past its page allowance; nothing was read."
 owner = "smd"

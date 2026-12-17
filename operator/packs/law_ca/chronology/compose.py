@@ -28,7 +28,6 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import cite_files, common, compose_check as CC, compose_content as CN, entry_parts as EP
-from packs.law_ca.chronology import diagnoses as DX
 from packs.law_ca.chronology import finish, short_form, table, values
 from packs.law_ca.chronology.facts import write as FW
 from packs.law_ca.chronology.facts.numbers import EX_CITE
@@ -88,8 +87,7 @@ def content(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
     old = CC.old_dated(CC.summary_rows(delivered)) if delivered is not None else []
     every = [*(_old_visit(c, d) for c, d in old), *visits]
     records = _records(ctx)
-    rows = json.loads(ctx.kept(ctx.result_of("merge")["rows"]).decode("utf-8"))
-    said = [(h, p.bare()) for e in parts.values() for h, p in e.paragraphs()]
+    rows = ctx.kept(ctx.result_of("merge")["rows"]).decode("utf-8")
     return {
         "medical_summary": [{"left": v["left"], "paragraphs": v["paragraphs"], "marks": v["marks"]} for v in visits],
         "visits": visits,
@@ -100,11 +98,7 @@ def content(ctx: Ctx, base: bytes, delivered: bytes | None) -> dict[str, Any]:
         "exhibit_list": [*([str(n), d] for n, d in CC.listed_exhibits(delivered or b"")), *CN.exhibit_rows(made)],
         "records": records,
         "record_counts": CN.record_counts(records),
-        # Only codes the records state AS diagnoses (diagnoses.py): a code's shape alone ("B12 deficiency") is not one.
-        "icd_codes": sorted(DX.from_rows(rows) | DX.from_paragraphs(said)),
-        # Every token of a code's shape they state at all: the Diagnostic Highlights may name them in a description
-        # (a fracture "of T11-T12"), never as a row of their own (compose_narrative.plan_of).
-        "icd_stated": sorted(set(CC.ICD.findall(json.dumps(rows) + json.dumps(written["entry_texts"])))),
+        "icd_codes": sorted(set(CC.ICD.findall(rows + json.dumps(written["entry_texts"])))),
         "headings": list(hd.canon),
         "old_rows": [[c, d] for c, d in old] if delivered is not None else None,
     }

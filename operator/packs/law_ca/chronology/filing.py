@@ -26,9 +26,8 @@ import zipfile
 from typing import Any
 
 from packs.law_ca.chronology import compose_check as CC
-from packs.law_ca.chronology import cites, compose, coverage, exhibits, finish, pages, paper, table, values, visit_steps
+from packs.law_ca.chronology import compose, coverage, exhibits, finish, pages, paper, table, values, visit_steps
 from packs.law_ca.chronology import provider_groups as PG
-from records_contract import exhibits as EX
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -41,13 +40,9 @@ def _shown(field: str, value: Any) -> str:
         return "nothing readable"
     if field == "amount":
         return values.money(int(value))
-    if field in ("date", cites.STATED_DATE):
+    if field == "date":
         return values.us_date(str(value))
     return str(value)
-
-
-#: The notes name a stated date as a date: the sentence is the same, only what it was checked against differs.
-_NOTED = {cites.STATED_DATE: "date"}
 
 
 def _label(cells: list[str], spec: dict[str, Any]) -> str:
@@ -59,7 +54,7 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
     held, written = ctx.result_of("whose"), finish.written(ctx)
     cited, made = ctx.result_of("cite"), ctx.result_of("exhibits")
     unconfirmed = [
-        {**_where(c), "field": _NOTED.get(c["field"], c["field"]), "written": _shown(c["field"], c["written"])}
+        {**_where(c), "field": c["field"], "written": _shown(c["field"], c["written"])}
         | ({"matched": c["matched"]} if c.get("matched") else {})
         for c in cited["checks"]
         if c["outcome"] == "unconfirmed"
@@ -101,17 +96,6 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         # The level the exhibits were grouped at, counted from the firm's own exhibit lists (provider_groups.py).
         "grouping": [ctx.result_of("group")["level"]] if ctx.result_of("group").get("level") else [],
     }
-
-
-def _with_provider(ctx: Ctx, billing: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each billed line with the provider its file was grouped under (none when unattributed): the worksheet
-    never takes two providers' lines for one charge."""
-    named = ctx.result_of("group").get("file_provider") or {}
-    out = []
-    for line in billing:
-        provider = named.get(line["file"])
-        out.append({**line, "provider": provider if provider and provider != EX.UNATTRIBUTED else None})
-    return out
 
 
 def _unshown(ctx: Ctx) -> list[dict[str, Any]]:
@@ -242,17 +226,13 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
         # would leave the firm a chronology silently short of its records (coverage.py, 2026-12-16).
         ctx.save({"unaccounted": lost})
         return NeedHelp(coverage.STOP, tried=coverage.reason(lost))
-    rows, visits = coverage.undated(ctx.result_of("cite"))
-    if rows or visits:
-        # Nothing is filed: an entry under "Date not stated", or a visit never written, is a chronology not done.
-        return NeedHelp(coverage.UNDATED, tried=coverage.undated_reason(rows, visits))
     held = _exhibits_held(ctx, data, revising)
     if held:
         # Nothing is filed: a chronology whose exhibits are missing is not one the firm can use (2026-12-10).
         return NeedHelp(EXHIBITS_MISSING, tried="; ".join(held)[:900])
     suffix = "_update" if revising else ""
     notes_doc = paper.review_notes(words, _found(ctx, words))
-    billing = _with_provider(ctx, ctx.result_of("cite")["billing"])
+    billing = ctx.result_of("cite")["billing"]
     sheet = paper.worksheet(words, billing) if billing or not revising else None
     exhibit_list = ctx.result_of("exhibits")["exhibits"]
     found = unsafe_in(ctx, [data, notes_doc, *([sheet] if sheet else [])], [x["name"] for x in exhibit_list])

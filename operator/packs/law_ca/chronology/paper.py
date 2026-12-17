@@ -1,10 +1,8 @@
 """The review notes and the billing worksheet: Word files code writes with the standard library only.
 
 Every sentence in them is the kind's own (``notes.toml`` beside its ``kind.toml``) with code's values put
-in; no agent writes a word of either. The billing worksheet lists each charge once (a charge printed on an
-itemized statement, a later statement and a claim form is one charge: one date of service, code and amount, unless
-two different named providers billed it) and
-totals the charges only; an amount the page shows as a payment, adjustment or balance is listed apart, untotalled.
+in; no agent writes a word of either. The billing worksheet's total is code's sum of the amounts code
+checked against their pages.
 """
 
 from __future__ import annotations
@@ -179,113 +177,28 @@ def _bar_lead(said: dict[str, str], bar: dict[str, Any]) -> str:
     return said["bar_lead_uncounted"].format(readings=len(found), visits=visits)
 
 
-#: Words many providers' names share, set aside when asking whether two named providers are different ones
-#: ("Banner Desert Medical Center" and "Banner Health" share "banner"; "Medical Center" says nothing).
-_GENERIC = frozenset({"the", "of", "and", "at", "medical", "center", "centre", "health", "healthcare", "hospital",
-                      "clinic", "clinics", "group", "associates", "family", "practice", "care", "services", "inc",
-                      "llc", "pc", "pa", "md", "physicians", "partners", "network", "system", "regional"})  # fmt: skip
-
-
-def _identity(line: dict[str, Any]) -> tuple[str, str, int] | None:
-    """A charge as code tells one from another: its date of service, code and amount; None when it prints no date
-    or no code, so it is never taken for another line."""
-    code = " ".join(str(line.get("code") or "").upper().split())
-    return (line["date"], code, line["amount_cents"]) if line.get("date") and code else None
-
-
-def _provider_words(name: Any) -> set[str]:
-    return set(values.name_words(name)) - _GENERIC
-
-
-def _different_providers(a: Any, b: Any) -> bool:
-    """Two providers are different only when both are named and their names share no word of their own: a line
-    with no provider (a bill no visit cites) is never kept apart by it."""
-    left, right = _provider_words(a), _provider_words(b)
-    return bool(left and right and not left & right)
-
-
-def _description(line: dict[str, Any]) -> str:
-    return " ".join(values.name_words(line.get("description")))
-
-
-def _takes(charge: dict[str, Any], line: dict[str, Any]) -> bool:
-    """Whether ``line`` is another print of ``charge``: not two different named providers, not a line of the same
-    page (a page printing a charge twice holds two), and not another line of the same document printed the same
-    way (two units on one statement's pages 1 and 2); a statement and a claim form in one packet print it
-    differently."""
-    if _different_providers(charge.get("provider"), line.get("provider")):
-        return False
-    for copy in charge["copies"]:
-        same_file = copy["file"] == line["file"]
-        if same_file and (copy["page"] == line["page"] or _description(copy) == _description(line)):
-            return False
-    return True
-
-
-def _apart(line: dict[str, Any]) -> bool:
-    """A line out of the total: the page shows its amount as a payment, adjustment, balance or other amount, and
-    the image read lists no charge of that amount at any date (``charged``). A statement whose one charge equals
-    its balance keeps the charge in the total."""
-    return bool(line.get("matched")) and not line.get("charged")
-
-
-def charges(lines: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Each charge once, at the first page it was seen on, with the other pages reprinting it as ``also``; and
-    apart, the lines the page shows as a payment, adjustment, balance or other amount (``matched``). A later
-    statement or a claim form printing the same date, code and amount is the same charge, in another file or in
-    the same packet, unless two different named providers billed it; repeats on one page, and the same line
-    printed again by the same document, are separate charges."""
-    apart = [line for line in lines if _apart(line)]
-    out: list[dict[str, Any]] = []
-    by_identity: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
-    for line in (x for x in lines if not _apart(x)):
-        identity = _identity(line)
-        if identity is None:
-            out.append({**line, "also": []})
-            continue
-        group = by_identity.setdefault(identity, [])
-        found = next((c for c in group if _takes(c, line)), None)
-        if found is None:
-            group.append({**line, "also": [], "copies": [line]})
-            out.append(group[-1])
-            continue
-        found["copies"].append(line)
-        found["also"].append((line["file"], line["page"]))
-        found["unconfirmed"] = bool(found.get("unconfirmed")) and bool(line.get("unconfirmed"))
-        if not found.get("provider"):
-            found["provider"] = line.get("provider")
-    return [{k: v for k, v in c.items() if k != "copies"} for c in out], apart
-
-
-def _cells(said: dict[str, str], line: dict[str, Any]) -> list[str]:
-    amount = values.money(line["amount_cents"])
-    if line.get("unconfirmed"):
-        amount += " " + said["worksheet_unconfirmed"]
-    where = _where(line["file"], line["page"])
-    if line.get("also"):
-        where += "; " + said["worksheet_also_on"].format(where=", ".join(_where(f, p) for f, p in line["also"]))
-    return [values.us_date(line.get("date")), line["code"], line["description"], amount, where]
-
-
-def _order(line: dict[str, Any]) -> tuple[str, str, int]:
-    return (line.get("date") or "", line["file"], line["page"])
-
-
 def worksheet(said: dict[str, str], lines: list[dict[str, Any]]) -> bytes:
-    """The billing worksheet: one row per charge code kept, code's total of the charges, and apart the amounts
-    the page shows are not charges."""
-    kept, apart = charges(lines)
-    rows = [said["worksheet_columns"].split("|")] + [_cells(said, line) for line in sorted(kept, key=_order)]
+    """The billing worksheet: one row per billing line code kept, and code's total of their amounts."""
+    rows = [said["worksheet_columns"].split("|")]
+    for line in sorted(lines, key=lambda x: (x.get("date") or "", x["file"], x["page"])):
+        amount = values.money(line["amount_cents"])
+        if line.get("unconfirmed"):
+            amount += " " + said["worksheet_unconfirmed"]
+        rows.append(
+            [
+                values.us_date(line.get("date")),
+                line["code"],
+                line["description"],
+                amount,
+                _where(line["file"], line["page"]),
+            ]
+        )
+    total = values.money(sum(line["amount_cents"] for line in lines))
     blocks: list[Block] = [
         ("title", said["worksheet_title"]),
         ("table", rows),
-        ("line", said["worksheet_total"].format(total=values.money(sum(line["amount_cents"] for line in kept)))),
+        ("line", said["worksheet_total"].format(total=total)),
     ]
-    if any(line.get("unconfirmed") for line in kept):
+    if any(line.get("unconfirmed") for line in lines):
         blocks.append(("line", said["worksheet_total_unconfirmed"]))
-    if apart:
-        blocks.append(("heading", said["worksheet_apart_heading"]))
-        for line in sorted(apart, key=_order):
-            kind = said[f"amount_kind_{line['matched']}"]
-            blocks.append(("line", said["worksheet_apart_line"].format(kind=kind, row=" | ".join(_cells(said, line)))))
     return docx(blocks)

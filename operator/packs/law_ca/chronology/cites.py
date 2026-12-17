@@ -18,11 +18,6 @@ which one the row meant.
 Any other number the summary states (a dose, an age, a range of motion) is checked against the text
 layer only; on a page with no text layer it was read from the image the first time, so the image read
 here is the second, independent one. Either way, not found is marked the same.
-
-Any other date the summary states (``stated_date``: an MRI's date in a follow-up note, a date of injury) is
-not the row's visit date, so it is never held to the page's date of service: it stands when its page prints it,
-on the text layer or among the dates of any kind the image read saw (a real chronology marked 89 such dates not
-confirmed, 2026-12-16).
 """
 
 from __future__ import annotations
@@ -81,10 +76,6 @@ def row_cites(
 ON_THE_IMAGE = ("date", "amount")
 
 
-#: A date the summary states that is not the row's visit date: confirmed by the page printing it, whatever kind.
-STATED_DATE = "stated_date"
-
-
 def needs_image(field: str, has_text: bool) -> bool:
     """Whether a value is confirmed on the page image: a visit date or an amount, or any value of a page
     with no text layer."""
@@ -118,8 +109,7 @@ def on_text(field: str, words: str | None) -> set[Any]:
     """A field's values on a page's text layer: dates as ISO, numbers as number_of, amounts in cents."""
     if words is None:
         return set()
-    reader = {"date": values.dates_in, STATED_DATE: values.dates_in, "number": values.numbers_in,
-              "amount": values.amounts_in}[field]  # fmt: skip
+    reader = {"date": values.dates_in, "number": values.numbers_in, "amount": values.amounts_in}[field]
     return set(reader(words))
 
 
@@ -179,12 +169,7 @@ def judge_seen(
 ) -> dict[str, Any]:
     """One value's outcome against the page: a date only against the dates of service the image shows, an
     amount only against a charge (of the line's own date when both are printed); any other number as
-    judge() does; a date the summary states (``STATED_DATE``) against every date the page prints, its text layer's
-    or any the image read saw. ``matched`` names the other kind of date or amount it equals, when it equals one."""
-    if field == STATED_DATE:
-        printed = text_values | (service_dates(seen) | set(other_dates(seen)) if seen else set())
-        ok = written is not None and written in printed
-        return {"outcome": "stands" if ok else "unconfirmed", "value": written, "image_reads": 0 if seen is None else 1}
+    judge() does. ``matched`` names the other kind of date or amount it equals, when it equals one."""
     if seen is None or field not in ("date", "amount"):
         numbers = {n for raw in _strs((seen or {}).get("numbers")) if (n := values.number_of(raw))}
         return judge(field, written, has_text, text_values, None if seen is None else numbers)
@@ -192,15 +177,9 @@ def judge_seen(
         ok = written is not None and written in service_dates(seen)
         matched = None if ok or written is None else other_dates(seen).get(written)
     else:
-        listed = charges(seen)
-        ok = any(c == written and (d is None or line_date is None or d == line_date) for c, d in listed)
+        ok = any(c == written and (d is None or line_date is None or d == line_date) for c, d in charges(seen))
         matched = None if ok else other_amounts(seen).get(written)
-        # The page lists this amount as a charge at some date: a balance or payment of the same amount does not
-        # make it one; it stays a charge (the worksheet totals it), marked unconfirmed.
-        charged = any(c == written for c, _ in listed)
     out = {"outcome": "stands" if ok else "unconfirmed", "value": written, "image_reads": 1}
-    if field == "amount" and matched and charged:
-        out["charged"] = True
     return {**out, "matched": matched} if matched else out
 
 
