@@ -28,6 +28,7 @@ import yaml
 
 from shared import request_index
 from tests.conftest import load_plugin
+from tests.email_turn import email_arrived, open_email
 
 _SENDER = "Chris@Example-Firm.test"
 _OTHER = "lee@example-firm.test"
@@ -78,8 +79,7 @@ def _turn(session: str, message_id: str, sender: str = _SENDER, conversation: st
     """One verified email recorded, bound and named by THIS turn's prompt."""
     from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
-    SESSION_INBOUND_ORIGIN.record(
-        "",
+    email_arrived(
         InboundOrigin(
             sender_address=sender.lower(),
             message_id=message_id,
@@ -88,7 +88,7 @@ def _turn(session: str, message_id: str, sender: str = _SENDER, conversation: st
         ),
     )
     SESSION_INBOUND_ORIGIN.note_turn_prompt(session, message_id)
-    SESSION_INBOUND_ORIGIN.bind(session, message_id)
+    open_email(session, message_id)
 
 
 def _signals(plugin, session: str) -> dict:
@@ -301,11 +301,9 @@ def test_a_second_email_in_the_session_resolves_to_nobody(plugin, paths, roster)
 
     _index("m-1")
     _turn("s-1", "m-1")
-    SESSION_INBOUND_ORIGIN.record(
-        "", InboundOrigin(sender_address=_OTHER, message_id="m-2", inbox_id="op@x")
-    )
+    email_arrived(InboundOrigin(sender_address=_OTHER, message_id="m-2", inbox_id="op@x"))
     SESSION_INBOUND_ORIGIN.note_turn_prompt("s-1", "m-2")
-    SESSION_INBOUND_ORIGIN.bind("s-1", "m-2")
+    open_email("s-1", "m-2")
     assert _signals(plugin, "s-1") == {"resolved": False}
 
 
@@ -480,7 +478,7 @@ def test_auto_submitted_mail_is_offered_nothing(plugin, paths, roster):
             auto_submitted=auto,
         )
 
-    router._index_request(envelope, _dto("m-auto", True))
+    router.recovered.index_request(envelope, _dto("m-auto", True))
     assert request_index.read_sender_requests(_SENDER, 0) == []
     _turn("s-1", "m-auto", conversation="conv-9")
     out = _signals(plugin, "s-1")
@@ -490,9 +488,9 @@ def test_auto_submitted_mail_is_offered_nothing(plugin, paths, roster):
 
     # Four person-written emails in the thread, then an auto-reply in it.
     for i in range(4):
-        router._index_request(envelope, _dto(f"m-{i}", False))
+        router.recovered.index_request(envelope, _dto(f"m-{i}", False))
     assert len(request_index.read_sender_requests(_SENDER, 0)) == 4
-    router._index_request(envelope, _dto("m-auto-2", True))
+    router.recovered.index_request(envelope, _dto("m-auto-2", True))
     _turn("s-2", "m-auto-2", conversation="conv-9")
     out = _signals(plugin, "s-2")
     assert out["this_message_indexed"] is False

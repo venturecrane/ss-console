@@ -19,6 +19,7 @@ from records_contract import review_row
 from shared import capabilities, inbound, matter_gate, provenance
 from shared import matter_file_review as rev
 from shared.action_classes import ActionClass, classify_tool
+from tests.email_turn import email_arrived, open_email
 from tests.test_matter_file_reply import (  # noqa: F401 - the fixtures and helpers the sweeper test uses
     MATTER,
     STAFF,
@@ -53,13 +54,11 @@ def _clear() -> None:
     reg = inbound.SESSION_INBOUND_ORIGIN
     for d in (
         reg._origins,
-        reg._by_message,
-        reg._by_address,
+        reg._by_delivery,
         reg._turn_prompt_id,
         reg._prompt_ids_seen,
     ):
         d.clear()
-    reg._unbound.clear()
     provenance._reset_for_tests()
 
 
@@ -76,8 +75,7 @@ def records(monkeypatch):
 
 
 def _arrive(text: str, subject: str = "records on 900201") -> None:
-    inbound.SESSION_INBOUND_ORIGIN.record(
-        "",
+    email_arrived(
         inbound.InboundOrigin(
             sender_address=STAFF,
             message_id=GRAPH_ID,
@@ -90,9 +88,8 @@ def _arrive(text: str, subject: str = "records on 900201") -> None:
 
 
 def _turn(user_message: str) -> None:
-    from tests.conftest import load_plugin
 
-    load_plugin("hermes-smd-inbound")._bind_origin_from_prompt(SESSION, user_message)
+    open_email(SESSION, inbound.prompt_message_id(user_message), user_message)
     provenance.note_session(SESSION)
 
 

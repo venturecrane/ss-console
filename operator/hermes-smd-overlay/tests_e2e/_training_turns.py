@@ -138,7 +138,7 @@ def _redeem(r: Any, mark_c: str) -> dict[str, Any]:
     broker_mark = r.broker.mark()
     mid = f"<{uuid.uuid4().hex}@mail.example.test>"
     payload = r._payload(C, mid, f"Here is my code {_code()} {mark_c}")
-    verdict = r._deliver(payload, event_id=mid)
+    verdict = r._deliver(payload, r.email_event(mid))
     # Only what this email caused: an earlier turn's reply can reach the stub
     # broker late, from the reply plugin's own thread.
     mine = [

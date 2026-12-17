@@ -66,7 +66,13 @@ from shared.webhook_read_surface import (
     register_webhook_read_toolset,
 )
 
-from . import daily_limit, enrollment_redeem, router, verify  # noqa: F401 - surface for tests
+from . import (  # noqa: F401 - surface for tests
+    daily_limit,
+    enrollment_redeem,
+    recovered,
+    router,
+    verify,
+)
 from .enrollment_redeem import start_training as _start_training
 
 logger = logging.getLogger(__name__)
@@ -200,41 +206,6 @@ def _emit_inbound_received(
         session_id=session_id or None,
     )
     client.execute(_INSERT_SQL, *params)
-
-
-def _index_request(
-    envelope: inbound.InboundEnvelope | None, dto: inbound_message.InboundMessage | None
-) -> None:
-    """Index one person's request for the request cards, or do nothing.
-
-    Internal (rostered) senders only, and never an RFC 3834 auto-submitted
-    message: a vendor notice or an out-of-office is not a request anyone
-    waits on. The internetMessageId rides along because it is the key a queued
-    demand or chronology job records as its ``request_ref``."""
-    try:
-        if envelope is None or dto is None:
-            return
-        if envelope.trust_class != inbound.TRUST_CLASS_INTERNAL or dto.auto_submitted is True:
-            return
-        internet_message_id = ""
-        if isinstance(dto.provider_refs, dict):
-            candidate = dto.provider_refs.get("internet_message_id")
-            if isinstance(candidate, str):
-                internet_message_id = candidate
-        request_index.record_inbound(
-            vendor_message_id=dto.message_id,
-            internet_message_id=internet_message_id,
-            sender=dto.from_addr,
-            subject=dto.subject,
-            # The thread ties a follow-up to the request whose job it is
-            # about; the opening is the person's OWN words (the reader's text
-            # where the provider strips the quote), so a reply on a held job
-            # pages SMD with what they said (shared.request_cards, held_reply).
-            thread_ref=dto.thread_ref,
-            body=dto.reply_text or dto.body_text,
-        )
-    except Exception:  # noqa: BLE001 — a card is never worth a routing failure
-        logger.debug("hermes-smd-webhook-router: request index skipped", exc_info=True)
 
 
 def _inbound_content_for(payload: Any) -> str:
@@ -805,6 +776,24 @@ def on_pre_llm_call(**kwargs: Any) -> None:
     return None
 
 
+def _record_sender(
+    session_id: str, origin: inbound.InboundOrigin, delivery: str, trust_class: str
+) -> None:
+    """Record whose email this delivery is, for its own turn to look up."""
+    inbound.SESSION_INBOUND_ORIGIN.record(
+        session_id,
+        origin,
+        delivery=delivery,
+        trusted=trust_class == inbound.TRUST_CLASS_INTERNAL,
+    )
+    # ss ADR 0089 reply tracking. Its own guard: whatever it does, the
+    # dispatch proceeds exactly as it would have.
+    try:
+        _match_send_as_reply(origin)
+    except Exception:  # noqa: BLE001
+        logger.debug("hermes-smd-webhook-router: send-as match skipped", exc_info=True)
+
+
 def _dispatch(**kwargs: Any) -> dict | None:
     """Inspect each inbound dispatch for webhook markers and rewrite if matched.
 
@@ -1080,13 +1069,7 @@ def _dispatch(**kwargs: Any) -> dict | None:
         # sender/message-id records nothing (the relay then finds no origin and
         # refuses to send). Never breaks routing.
         if origin is not None:
-            inbound.SESSION_INBOUND_ORIGIN.record(session_id, origin)
-            # ss ADR 0089 reply tracking. Its own guard: whatever it does, the
-            # dispatch below proceeds exactly as it would have.
-            try:
-                _match_send_as_reply(origin)
-            except Exception:  # noqa: BLE001
-                logger.debug("hermes-smd-webhook-router: send-as match skipped", exc_info=True)
+            _record_sender(session_id, origin, _delivery_key(kwargs), trust_class)
             # Diagnostic: confirms the recipient-lock anchor recorded, the
             # session_id it keyed under (empty here is the case the relay's
             # address-recovery path handles), and that the inbox/message ids
@@ -1178,7 +1161,9 @@ def _dispatch(**kwargs: Any) -> dict | None:
     # rostered sender, not an auto-reply — so SMD gets a card when it is
     # answered and an alarm when it is not. The index is seat-local and holds
     # the only text a card carries; record_inbound never raises.
-    _index_request(envelope, dto)
+    recovered.index_request(
+        envelope, dto, _delivery_key(kwargs), getattr(trigger, "skill", "") or ""
+    )
 
     if trigger is None:
         # Fenced, tainted, recorded; nothing to route. Only a rewrite needs a
@@ -1310,6 +1295,7 @@ def register(ctx) -> None:
         )
 
     _YAML_PATH = Path(os.environ.get("SMD_CUSTOMER_YAML_PATH") or _DEFAULT_CUSTOMER_YAML_PATH)
+    inbound.recover_origin = recovered.resolver(_YAML_PATH)
     logger.info(
         "hermes-smd-webhook-router registered (customer=%s, routing_table_size=%d, "
         "table read live per dispatch)",

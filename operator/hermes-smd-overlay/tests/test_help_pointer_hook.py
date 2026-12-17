@@ -31,8 +31,9 @@ from __future__ import annotations
 import pytest
 
 from shared import reply_sent, request_index
-from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
+from shared.inbound import InboundOrigin
 from tests.conftest import load_plugin
+from tests.email_turn import email_arrived, turn_for
 
 _SENDER = "Chris@Example-Firm.test"
 _STRANGER = "someone@elsewhere.test"
@@ -96,8 +97,7 @@ def _arrive(message_id: str, sender: str = _SENDER, thread: str = "t-1", index: 
             received_at=None,
             body="please do the thing",
         )
-    SESSION_INBOUND_ORIGIN.record(
-        "",
+    email_arrived(
         InboundOrigin(
             sender_address=sender.lower(),
             message_id=message_id,
@@ -115,7 +115,8 @@ def _hook(plugin, session: str, message_id: str, body: str = _ORDINARY, **over) 
         "user_message": _prompt(message_id, body, over.pop("sender", _SENDER)),
     }
     kwargs.update(over)
-    out = plugin.on_pre_llm_call(**kwargs)
+    with turn_for(kwargs["user_message"]):
+        out = plugin.on_pre_llm_call(**kwargs)
     return out["context"] if out else None
 
 
