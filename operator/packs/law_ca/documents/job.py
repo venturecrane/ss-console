@@ -344,8 +344,7 @@ def _example_texts(ctx: Ctx, spec: Spec | None = None) -> dict[str, str]:
 
 def filed_documents(names: Iterable[str]) -> list[str]:
     """The files a drafted job files as its documents: its Word files, never a note to the attorney under any
-    name a job has filed one (companion.is_note), which code makes. The format proof scores the same files
-    (workrunner_adapters/format_proof.py)."""
+    name a job has filed one (companion.is_note), which code makes."""
     return [n for n in names if n.lower().endswith(".docx") and not companion.is_note(n)]
 
 

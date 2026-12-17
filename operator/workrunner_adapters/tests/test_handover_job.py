@@ -1,8 +1,9 @@
-"""The hand-over's driver against a fake seat and a scripted agent, through the REAL runner on ``as_asked``.
+"""The hand-over claim's driver (handover_job ``run_job``) against a fake seat: every row goes to the workspace's
+lead with its request laid out, and nothing is filed from the claim.
 
 No seat, workspace or model is reached: every seat call goes to ``FakeSeat``, which answers as root's
-``jobs.handover_seat`` would, and the agent is a function that writes the run's out folder. Every value is
-invented; the delivered document is ``packs/law_ca/tests/revise_support.py``'s.
+``jobs.handover_seat`` would. Every value is invented; the delivered document is
+``packs/law_ca/tests/revise_support.py``'s.
 """
 
 from __future__ import annotations
@@ -15,9 +16,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import revise_support as docs
-from workrunner.ports.worker import WorkerReply, WorkTask
-from workrunner.standins.worker import StandinWorker
-from workrunner_adapters import handover_job, handover_route
+from workrunner_adapters import handover_job, handover_staged
 
 OWED = "01JHANDOVER000000000000000"
 NOTICE = "cover page\fThe deposition of the witness is set for March 4, 2025 at 10:00 a.m."
@@ -87,38 +86,8 @@ class FakeSeat:
         return {"ok": False, "error": "no_such_op"}
 
 
-def _agent(results: dict[str, Any], check: dict[str, Any] | None = None):
-    """The scripted agent: a work run writes result.json (and any files), a second read writes check.json."""
-
-    def job(task: WorkTask) -> WorkerReply:
-        out = Path(task["out_dir"])
-        if "second reader" in task["brief"]:
-            files = {"check.json": json.dumps(check or {"findings": []}).encode()}
-        else:
-            files = {"result.json": json.dumps(results).encode()}
-        refs = []
-        for name, data in files.items():
-            (out / name).write_bytes(data)
-            refs.append({"name": name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
-        return WorkerReply(ok=True, files=refs)
-
-    return job
-
-
-def _run(tmp: Path, seat: FakeSeat, results: dict[str, Any], check: dict[str, Any] | None = None) -> str:
-    """The walled route's run, as a row under way before every reason took four steps runs it (handover_route)."""
-    home = tmp / "workrunner" / OWED
-    home.mkdir(parents=True, exist_ok=True)
-    (home / handover_route.ROUTE).write_text(handover_route.WALLED + "\n")
-    return handover_job.run_job(
-        OWED,
-        home_root=tmp / "workrunner",
-        seat=seat,
-        make_worker=lambda: StandinWorker(_agent(results, check)),
-        pack="law_ca",
-        cap_usd=20.0,
-        file_mode="live",
-    )
+def _run(tmp: Path, seat: FakeSeat) -> str:
+    return handover_job.run_job(OWED, home_root=tmp / "workrunner", seat=seat)
 
 
 ANSWER = {
@@ -143,47 +112,18 @@ REVISION = {
 }  # fmt: skip
 
 
-def test_a_checked_answer_is_recorded_on_the_seat_and_nothing_is_filed(tmp_path) -> None:
-    seat = FakeSeat()
-    assert _run(tmp_path, seat, ANSWER) == "delivered"
-    assert "file" not in seat.ops and "file_version" not in seat.ops
-    assert seat.record == {
-        "owed_id": OWED,
-        "form": "answer",
-        "files": [],
-        "answer": [
-            {"sentence": "The deposition is set for March 4, 2025 at 10:00 a.m.", "page": 2, "file_name": "Notice.txt"}
-        ],
-    }
-    assert _run(tmp_path, seat, ANSWER) == "already_delivered"  # the home's mark: never twice
+WRITES = {"file", "file_version", "handover_deliver", "handover_end", "pull_matter"}
 
 
-def test_an_answer_quoting_words_not_on_the_page_ends_could_not_and_sends_nothing(tmp_path) -> None:
-    wrong = json.loads(json.dumps(ANSWER))
-    wrong["answer"][0]["quote"] = "set for March 9, 2025"
-    seat = FakeSeat()
-    assert _run(tmp_path, seat, wrong) == "could_not:answer_not_found"
-    assert seat.ended == "answer_not_found" and seat.record is None
-    seen = json.loads((tmp_path / "workrunner" / OWED / "could_not.seen").read_text())
-    assert seen["code"] == "answer_not_found"  # what was seen stays in the workspace
-
-
-def test_a_proven_revision_passes_the_shared_check_and_is_filed_once_as_a_new_version(tmp_path) -> None:
-    """The shared check's every part is filing's own (packs/general/handover/checks.py): a revision proven by
-    code, clean of our marks and in the firm's format, reaches the matter as one new version of the handed
-    file and is delivered. A revision the check blocks is in packs/general/tests/test_as_asked.py."""
+def test_a_row_goes_to_the_lead_with_its_request_laid_out_and_nothing_filed(tmp_path) -> None:
+    """FALSIFIER: route a row to the walled runner and it pulls the matter and files from the claim."""
     seat = FakeSeat(delivered=True)
-    assert _run(tmp_path, seat, REVISION) == "delivered"
-    assert seat.ops.count("file_version") == 1 and "file" not in seat.ops
-    assert seat.record is not None and seat.ended == ""
-
-
-def test_the_agents_could_not_reaches_the_seat_as_its_code_only(tmp_path) -> None:
-    seat = FakeSeat()
-    out = _run(tmp_path, seat, {"outcome": "could_not", "could_not": {"code": "legal_judgment_needed"}})
-    assert out == "could_not:legal_judgment_needed" and seat.ended == "legal_judgment_needed"
-    # The matter the hand-work task names (bin/ops-workrunner-run).
-    assert (tmp_path / "workrunner" / OWED / "matter").read_text() == "M-1"
+    assert _run(tmp_path, seat) == "to_monitor"
+    assert not WRITES & set(seat.ops)
+    home = tmp_path / "workrunner" / OWED
+    assert (home / "matter").read_text() == "M-1"
+    assert (home / "cap_usd").read_text().strip() == f"{handover_job.DEFAULT_CAP_USD:.2f}"
+    assert (home / "inputs" / "delivered" / "Responses.docx").read_bytes() == docs.responses()
 
 
 @pytest.mark.parametrize(
@@ -191,27 +131,24 @@ def test_the_agents_could_not_reaches_the_seat_as_its_code_only(tmp_path) -> Non
 )
 def test_a_row_closed_or_back_with_smd_is_left_alone(tmp_path, error, end) -> None:
     seat = FakeSeat(row_error=error)
-    assert _run(tmp_path, seat, ANSWER) == end
+    assert _run(tmp_path, seat) == end
     assert seat.ops == ["handover_row"]
 
 
-def test_a_row_with_no_settled_matter_ends_could_not_before_any_work(tmp_path) -> None:
-    seat = FakeSeat(matter="")
-    assert _run(tmp_path, seat, ANSWER) == "could_not:matter_not_settled"
-    assert seat.ops == ["handover_row", "handover_end"]
-
-
-def test_a_failed_run_ends_the_row_work_not_finished_and_pages_at_once(tmp_path) -> None:
-    """Row g on the workspace: a non-delivered ending reaches the seat as a code, never waits on the deadline."""
+def test_a_row_whose_result_is_staged_or_delivered_is_not_laid_out_again(tmp_path) -> None:
+    home = tmp_path / "workrunner" / OWED
+    (home / handover_staged.OUT).mkdir(parents=True)
+    (home / handover_staged.OUT / handover_staged.STAGED_JSON).write_text("{}")
     seat = FakeSeat()
-    out = _run(tmp_path, seat, {"outcome": "done", "form": "letter"})
-    assert out == "could_not:work_not_finished" and seat.ended == "work_not_finished" and seat.record is None
+    assert _run(tmp_path, seat) == handover_staged.ENDING and seat.ops == []
+    (home / "delivered.json").write_text(json.dumps({"owed_id": OWED}))
+    assert _run(tmp_path, seat) == "already_delivered" and seat.ops == []
 
 
 def test_the_request_and_its_thread_are_read_by_id_into_the_jobs_home(tmp_path) -> None:
     """Rows c and d carry no request words: the workspace reads the email and its thread from the mailbox."""
     seat = FakeSeat()
-    assert _run(tmp_path, seat, ANSWER) == "delivered"
+    assert _run(tmp_path, seat) == "to_monitor"
     request = tmp_path / "workrunner" / OWED / "inputs" / "request"
     assert EMAIL in (request / "request.txt").read_text()
     thread = (request / "thread.txt").read_text()
@@ -219,8 +156,10 @@ def test_the_request_and_its_thread_are_read_by_id_into_the_jobs_home(tmp_path) 
 
 
 def test_without_the_mailbox_the_seats_recorded_words_are_used_and_without_either_it_is_unreadable(tmp_path) -> None:
-    """FALSIFIER: drop the mailbox read and every reply row ends inputs_unreadable, as before."""
-    seat = FakeSeat(mail=False, words=EMAIL)
-    assert _run(tmp_path / "a", seat, ANSWER) == "delivered"
-    bare = FakeSeat(mail=False)
-    assert _run(tmp_path / "b", bare, ANSWER) == "could_not:inputs_unreadable"
+    """FALSIFIER: drop the mailbox read and every reply row's request is empty."""
+    row = FakeSeat()("handover_row", {"owed_id": OWED})["row"]
+    words = handover_job.lay_out(FakeSeat(mail=False, words=EMAIL), {**row, "envelope": {"request_text": EMAIL}},
+                                 tmp_path / "a")  # fmt: skip
+    assert words["ok"] and EMAIL in (tmp_path / "a" / "request" / "request.txt").read_text()
+    bare = handover_job.lay_out(FakeSeat(mail=False), row, tmp_path / "b")
+    assert not bare["ok"] and bare["error"] == "inputs_unreadable"

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import handover_job, handover_route, handover_staged, row_tools
+from workrunner_adapters import handover_job, row_tools
 from workspace_broker import handover
 
 OWED = "01JREQUEST0000000000000000"
@@ -301,60 +301,19 @@ class RowSeat(Seat):
 
 
 @pytest.mark.parametrize("reason", sorted(handover.REASONS))
-def test_every_hand_over_reason_takes_the_four_step_route(tmp_path, monkeypatch, reason) -> None:
-    """FALSIFIER (origin/main): route only ``request`` rows to the monitor and a could_not_reply row (a "Let me look
-    into that" reply) runs the walled runner, its filings held for a person at SMD."""
+def test_every_hand_over_reason_goes_to_the_lead(tmp_path, monkeypatch, reason) -> None:
+    """Every row of every reason goes to the workspace's lead, a second claim of it too."""
     taken: list[dict[str, Any]] = []
     monkeypatch.setattr(handover_job, "to_monitor", lambda _s, _h, row: taken.append(row) or "to_monitor")
-
-    def no_worker() -> Any:
-        raise AssertionError("the walled runner ran")
-
-    end = handover_job.run_job(OWED, home_root=tmp_path, seat=RowSeat(reason), make_worker=no_worker,
-                               pack="law_ca", cap_usd=5.0)  # fmt: skip
-    assert end == "to_monitor" and len(taken) == 1
-    assert (tmp_path / OWED / handover_route.ROUTE).read_text().strip() == handover_route.FOUR_STEP
-    # A second claim of the same row (prepare not done in one sitting) keeps its route, pin or no pin.
-    assert handover_job.run_job(OWED, home_root=tmp_path, seat=RowSeat(reason), make_worker=no_worker,
-                                pack="law_ca", cap_usd=5.0) == "to_monitor"  # fmt: skip
+    assert handover_job.run_job(OWED, home_root=tmp_path, seat=RowSeat(reason)) == "to_monitor" and len(taken) == 1
+    assert handover_job.run_job(OWED, home_root=tmp_path, seat=RowSeat(reason)) == "to_monitor"
 
 
-def test_a_row_pinned_staged_before_the_change_keeps_its_staged_walled_route(tmp_path, monkeypatch) -> None:
-    """A row already under way (its home holds the file-mode pin, staged) when every reason took four steps keeps
-    the walled route it started on, still staged; a request row pinned the same way stays on four steps, as before.
-    FALSIFIER: decide the route from the reason alone and the old row's filings skip the staged hold."""
-    monkeypatch.setattr(handover_job, "to_monitor", lambda *_a: "to_monitor")
-    monkeypatch.setattr(handover_job, "lay_out", lambda *_a: {"ok": False, "error": "invented"})
-    home = tmp_path / OWED
-    home.mkdir()
-    (home / handover_staged.PIN).write_text(handover_staged.STAGED + "\n")
-    end = handover_job.run_job(OWED, home_root=tmp_path, seat=RowSeat("could_not_reply", MATTER), make_worker=lambda: None,
-                               pack="law_ca", cap_usd=5.0, file_mode="live")  # fmt: skip
-    assert end != "to_monitor" and handover_staged.pinned_mode(home, "live") == handover_staged.STAGED
-    assert (home / handover_route.ROUTE).read_text().strip() == handover_route.WALLED
-    assert not handover_route.four_step(home, "could_not_reply")
-    other = tmp_path / "01JREQUESTPINNED0000000000"
-    other.mkdir()
-    (other / handover_staged.PIN).write_text(handover_staged.STAGED + "\n")
-    assert handover_job.run_job(other.name, home_root=tmp_path, seat=RowSeat("request"), make_worker=lambda: None,
-                                pack="law_ca", cap_usd=5.0) == "to_monitor"  # fmt: skip
-
-
-@pytest.mark.parametrize("pinned", [False, True], ids=["new_row", "pinned_before_the_change"])
-def test_a_could_not_reply_row_with_no_matter_goes_to_the_monitor_with_its_request_laid_out(tmp_path, pinned) -> None:
+def test_a_could_not_reply_row_with_no_matter_goes_to_the_monitor_with_its_request_laid_out(tmp_path) -> None:
     """The live case: a could_not_reply row naming no matter ended ``matter_not_settled`` in seconds, nothing at the
-    workspace. The route comes before any matter check, for a row pinned before the change too.
-    FALSIFIER (origin/main): check the matter before choosing the route and it ends ``matter_not_settled``."""
+    workspace. FALSIFIER: check the matter before handing the row on and it ends ``matter_not_settled``."""
     home = tmp_path / OWED
-    if pinned:
-        home.mkdir()
-        (home / handover_staged.PIN).write_text(handover_staged.STAGED + "\n")
     seat = RowSeat("could_not_reply")
-
-    def no_worker() -> Any:
-        raise AssertionError("the walled runner ran")
-
-    end = handover_job.run_job(OWED, home_root=tmp_path, seat=seat, make_worker=no_worker, pack="law_ca", cap_usd=5.0)
-    assert end == "to_monitor"
+    assert handover_job.run_job(OWED, home_root=tmp_path, seat=seat) == "to_monitor"
     assert "handover_end" not in seat.ops and not (home / "could_not.seen").exists()
     assert "Please draft the mediation brief." in (home / "inputs" / "request" / "request.txt").read_text()

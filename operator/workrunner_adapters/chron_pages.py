@@ -232,8 +232,8 @@ def _source_sha(path: str, size: int, mtime_ns: int) -> str:
 
 def write_map(dest: Path, pieces: list[Piece]) -> None:
     """``dest``'s source map beside it: for each cut page in order, its source file's sha256 and page, and the
-    cut's own sha256, so a filed cut is checked against its sources with no guessing (cut_audit.py,
-    2026-12-09: 15 filed files had no map to check them by). Written whole; a cut is never refused for it."""
+    cut's own sha256, so a filed cut can be checked against its sources with no guessing (2026-12-09: 15
+    filed files had no map to check them by). Written whole; a cut is never refused for it."""
     side = dest.with_name(dest.name + MAP_SUFFIX)
     partial = side.with_name(f".{side.name}.part")
     rows = []

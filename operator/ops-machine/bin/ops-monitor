@@ -115,10 +115,6 @@ alive() {  # alive <pid file>: the pid it names runs, and started when the file 
   read -r pid at < "$1" 2>/dev/null || return 1
   [ -n "$pid" ] && [ -n "$at" ] && [ "$(started_at "$pid")" = "$at" ]
 }
-old_worker() {  # old_worker <row>: a worker the earlier monitor (ops-monitor-worker) started is still on the row
-  local pid; pid=$(cat "$ST/worker-$1.pid" 2>/dev/null) || return 1
-  ps -o args= -p "$pid" 2>/dev/null | grep -q "task-monitor-[0-9T]*-$1\.md"
-}
 task_of() { compgen -G "$HOME/inbox/task-monitor-*-$1.md" | head -n 1; }
 conv_of() {  # a row with no conversation file is its own: no read, so nothing is written to the log
   local f="$HOME/workrunner/$1/conversation"
@@ -355,7 +351,7 @@ tend() {  # tend <conversation>
   # shellcheck disable=SC2207 # row ids: no spaces, no globs
   ROWS=($(rows_of "$key"))
   [ "${#ROWS[@]}" -gt 0 ] || return 0
-  for r in "${ROWS[@]}"; do held_by_person "$r" && return 0; old_worker "$r" && return 0; done
+  for r in "${ROWS[@]}"; do held_by_person "$r" && return 0; done
   mkdir -p "$d"
   alive "$d/pid" && return 0
   CAP=$(cap_of "${ROWS[@]}")

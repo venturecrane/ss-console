@@ -241,7 +241,7 @@ def cut_pdf(pieces: Sequence[Piece], dest: Path, *, prune: bool = True) -> None:
     names them for, never a failure of the job (review, 2026-12-07: a plain ToolFailed set the job aside).
 
     ``prune`` (``_insert``): each page carries what it draws and its drawing as the source has it; False is
-    the path before 2026-12-09, kept only for workrunner_adapters/cut_proof.py to compare."""
+    the path before 2026-12-09, kept only for tests/test_pdf_prune.py to compare."""
     try:
         import pymupdf  # the adapters import without the PDF library; only a cut or a photo needs it
     except ImportError as exc:

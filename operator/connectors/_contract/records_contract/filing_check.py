@@ -8,7 +8,8 @@ trade:
 * ``format``: the firm's formatting kept, measured against its own library examples (the pack's
   format check, ``documents/reference.py`` ``findings``);
 * ``marks``: no mark of ours in any part of the file (``records_contract/file_marks.py``);
-* ``cut``: every cut PDF page compared with its source page (``workrunner_adapters/cut_audit.py``);
+* ``cut``: every cut PDF page compared with its source page (no caller supplies one today: ``None`` blocks
+  a cut document, as below);
 * the row's own, in code here: the document is on the handed-over matter, and a new version names only
   a file the hand-over was given.
 
