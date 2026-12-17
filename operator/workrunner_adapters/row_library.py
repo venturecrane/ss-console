@@ -81,7 +81,6 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
     slots, known = named_slots(" ".join(rest)) if rest else (library_slots(row), True)
     if not slots:
         return "no_kind"
-    record_asked(home, slots)  # the ones the check compares with
     got, unread = _whose(seat, home, row, signer)
     chosen = got.get("whose") or {}
     if signer and (unread or chosen.get("hold")):
@@ -120,6 +119,7 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
             lines.append(f"NO FINISHED EXAMPLE under {kind}")
         for line in lines:
             print(line)
+    record_asked(home, slots)  # the ones the check compares with
     if unread:
         print("THE SIGNER COULD NOT BE READ: these are every attorney's; ask again for the signer's own")
     if n:

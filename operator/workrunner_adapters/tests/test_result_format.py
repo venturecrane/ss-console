@@ -109,11 +109,48 @@ def test_the_slot_the_lead_last_asked_for_is_the_one_compared(tmp_path: Path) ->
         (folder / "example.docx").write_bytes(docs.REFERENCE)
     result_format.record_asked(home, [("demand_letter.litigation", "litigation")])
     assert result_format.examples_dirs(home, DEMAND) == [home / "library" / "litigation" / "examples"]
-    result_format.record_asked(home, [("memo", "")])  # another kind, looked at on the way: not this row's
-    assert len(result_format.examples_dirs(home, DEMAND)) == 2
-    (home / "library" / "memo" / "examples").mkdir(parents=True)
-    (home / "library" / "memo" / "examples" / "example.docx").write_bytes(docs.REFERENCE)
-    assert result_format.examples_dirs(home, {"id": "owed-1"}) == [home / "library" / "memo" / "examples"]
+    memo = home / "library" / "memo" / "examples"
+    memo.mkdir(parents=True)
+    result_format.record_asked(home, [("memo", "")])  # looked at on the way, and the library has no example of it
+    assert result_format.examples_dirs(home, DEMAND) == [home / "library" / "litigation" / "examples"]
+    (memo / "example.docx").write_bytes(docs.REFERENCE)
+    result_format.record_asked(home, [("memo", "")])  # with one, it is what the lead asked for last
+    assert result_format.examples_dirs(home, DEMAND) == result_format.examples_dirs(home, {"id": "owed-1"}) == [memo]
+
+
+def test_an_example_asked_for_by_another_name_than_the_rows_is_compared_and_paired(tmp_path: Path) -> None:
+    """As it happened: the row says discovery_responses and the lead asked for discovery_response. FALSIFIER: keep only
+    the row's own slots, and the document is compared with nothing."""
+    home = _home(tmp_path, "elsewhere")
+    shutil.rmtree(home / "inputs")
+    row = {"id": "owed-1", "matter_id": "m-1", "document_class": "discovery_responses"}
+    folder = home / "library" / "discovery_response" / "examples"
+    folder.mkdir(parents=True)
+    (folder / "example.docx").write_bytes(docs.REFERENCE)
+    result_format.record_asked(home, [("discovery_response", "")])
+    (found,) = [
+        f for f in _run(home, docs.made(docs.letter(typist="")), row)["findings"] if f["code"] == "format_differs"
+    ]
+    assert found["reference"] == "discovery_response/example.docx" and len(found["differences"]) == 1
+    examples: dict[bytes, result_format.Near] = {}
+    result_format.named(home, row, [("Letter.docx", docs.REFERENCE, None)], [], examples=examples)
+    assert examples == {docs.REFERENCE: ("discovery_response/example.docx", [], docs.REFERENCE)}
+
+
+def test_a_plainer_kind_looked_at_before_does_not_hide_what_a_demand_lacks(tmp_path: Path) -> None:
+    """FALSIFIER: take the nearest of all the lead ever pulled. A memo has none of a letter's parts, so a demand that
+    lost two of them differs from it in nothing."""
+    memo = docs.made(docs.line("March 3, 2031") + docs.BLANK + docs.line(docs.SENTENCE))
+    home = _home(tmp_path)
+    for kind, data in (("memo", memo), ("litigation", docs.REFERENCE)):
+        folder = home / "library" / kind / "examples"
+        folder.mkdir(parents=True)
+        (folder / "example.docx").write_bytes(data)
+        result_format.record_asked(home, [(kind, "")])
+    draft = docs.made(docs.letter(mail="", typist=""))
+    assert docs.differences(draft, memo) == []
+    (found,) = [f for f in _run(home, draft)["findings"] if f["code"] == "format_differs"]
+    assert len(found["differences"]) == 2 and all("missing here" in d for d in found["differences"])
 
 
 def test_a_new_version_answers_only_for_what_its_live_file_did_not_differ_in(tmp_path: Path) -> None:
@@ -123,6 +160,15 @@ def test_a_new_version_answers_only_for_what_its_live_file_did_not_differ_in(tmp
     new = result_format.nearest(folders, worse, base)
     assert new is not None and len(new[1]) == 1 and new[1][0].startswith("closing block")
     assert result_format.nearest(folders, base, base) == ("litigation/example 1.docx", [], docs.REFERENCE)
+
+
+def test_a_new_version_does_not_answer_for_the_odd_paragraphs_its_live_file_had(tmp_path: Path) -> None:
+    """Their count and numbers are in the sentence, and a paragraph added changes both. FALSIFIER: compare sentences."""
+    folders = [_home(tmp_path, example=docs.aligned(30, 0)) / "inputs" / "examples" / "litigation"]
+    live = docs.aligned(30, 6)
+    for new, lines in ((docs.aligned(31, 6), 0), (docs.aligned(30, 7), 0), (docs.aligned(30, 20), 1)):
+        got = result_format.nearest(folders, new, live)
+        assert got is not None and len(got.lines) == lines, got
 
 
 def _said(rows: int, table: int = 1) -> str:
