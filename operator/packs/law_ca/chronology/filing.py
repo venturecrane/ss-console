@@ -229,7 +229,9 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     revising = ctx.inputs().get("revise") is True
     matter = str(ctx.inputs()["matter"])
     data, name, revises = _chronology(ctx, words)
-    lost = _unaccounted(ctx)
+    # A visits result saved before the cut returned its copies (a job in flight at release) has no "copies":
+    # its set-aside copy pages cannot be told from lost ones, so the hold waits for a result that records them.
+    lost = _unaccounted(ctx) if "copies" in ctx.result_of("visits") else []
     if lost:
         # Nothing is filed: a page read as the client's that ends in no entry, exhibit, note or worksheet line
         # would leave the firm a chronology silently short of its records (coverage.py, 2026-12-16).

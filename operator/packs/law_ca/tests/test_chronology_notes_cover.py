@@ -44,6 +44,23 @@ def test_a_clinic_notes_file_whose_pages_land_nowhere_holds_the_job_and_files_no
     assert ctx.effects == [], "nothing filed"
 
 
+def test_a_visits_result_saved_before_copies_were_recorded_does_not_hold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A job in flight at release kept a visits result with no copies list: its lost-looking pages may be copies the
+    cut set aside, so the hold waits for a result that records them, and the job files as before the hold."""
+    _drop_visits_of(monkeypatch, vs.PT)
+    real = visit_steps.visits_step
+
+    def old_result(*a: Any, **k: Any) -> Any:
+        got = real(*a, **k)
+        return Done({k2: v for k2, v in got.result.items() if k2 != "copies"}) if isinstance(got, Done) else got
+
+    monkeypatch.setattr(visit_steps, "visits_step", old_result)
+    step, outcome = cs.run(vs.Ctx(tmp_path))
+    assert not (isinstance(outcome, NeedHelp) and outcome.stop_code == coverage.STOP), (step, outcome)
+
+
 def test_the_same_pages_read_as_another_persons_are_set_aside_and_the_job_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
