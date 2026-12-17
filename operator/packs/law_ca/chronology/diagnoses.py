@@ -14,7 +14,8 @@ THE RULE. A token is a diagnosis code when both hold:
 2. It is written as ICD-10-CM writes a code (a letter other than U, two digits, then a dot and one to four
    letters or digits): a code with its dot stands; a three-character category without one stands only when it is
    set off as a code (after the label, an opening bracket or a list separator, and followed by nothing, a
-   bracket, a list separator or a dash), never when a word runs on from it ("B12 deficiency").
+   bracket, a list separator, a dash, or its description: "Dx: I10 Essential hypertension"), never when a
+   lower-case word runs on from it ("B12 deficiency", "T12 compression"): a description starts with a capital.
 
 No ICD-10-CM table is shipped in this repository (the old route's CMS tables are fetched into a seat's vault), so
 the code's structure and its diagnosis context are the check; nothing here names a code, a word or a matter.
@@ -32,7 +33,7 @@ LABEL = re.compile(r"(?i)\b(?:dx|diagnos[ie]s|impressions?|assessments?|icd(?:[-
 CODE = re.compile(r"(?<![A-Za-z0-9.])([A-TV-Z]\d{2})(\.[0-9A-Z]{1,4})?(?![A-Za-z0-9])")
 #: What may stand before and after a code that has no dot, for it to be set off as a code.
 _BEFORE = re.compile(r"(?:^|[(\[,;:#/]|\bcodes?|\b(?:dx|diagnos[ie]s|impressions?|assessments?|icd(?:[- ]?10)?(?:[- ]?cm)?))\s*$", re.I)  # fmt: skip
-_AFTER = re.compile(r"^\s*(?:$|[)\],;/]|[-–—]\s|[-–—]$|\.\s*$|\.\s)")
+_AFTER = re.compile(r"^\s*(?:$|[)\],;/]|[-–—]\s|[-–—]$|\.\s*$|\.\s)|^ +[A-Z][a-z]")
 #: The fact-row category the reader files diagnoses and assessments under (facts/reading.py SYNONYMS).
 IMPRESSION = "impression"
 

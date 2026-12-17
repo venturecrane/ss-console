@@ -170,6 +170,16 @@ def test_a_labelled_code_gives_one_row_each() -> None:
     assert diagnoses.from_rows({"v1": rows}) == {"M54.2"}
 
 
+@pytest.mark.parametrize(
+    ("text", "codes"),
+    [("Dx: I10 Essential hypertension", {"I10"}), ("Impression: M54.5 Low back pain; S13.4XXA", {"M54.5", "S13.4XXA"}),
+     ("Assessment: E11.9 Type 2 diabetes, I10 Hypertension", {"E11.9", "I10"})],
+)  # fmt: skip
+def test_a_code_written_with_its_description_is_taken(text: str, codes: set[str]) -> None:
+    assert diagnoses.from_paragraphs([("Findings", text)]) == codes
+    assert diagnoses.from_rows({"v1": [{"cat": "impression", "fact": text}]}) == codes
+
+
 def test_a_composed_chronology_states_codes_only_from_diagnoses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
