@@ -62,7 +62,7 @@ left_out_unrenderable = "{where} could not be opened as a picture, so it was not
 
 heading_unshown = "Pages not checked against their picture"
 unshown_line = "{where} could not be opened as a picture, so its entries were not checked against the page image."
-unshown_text_checked_line = "{where} could not be opened as a picture ({reason}); its text was checked."
+unshown_text_checked_line = "{where} could not be opened as a picture ({reason}); its text was checked, but its visit date and amounts were not confirmed."
 unshown_not_read_line = "{where} could not be opened as a picture ({reason}); it was not read."
 
 left_out_transcription_failed = "{where} has no text layer and could not be read from its image, so it is in no entry. Read it by hand."

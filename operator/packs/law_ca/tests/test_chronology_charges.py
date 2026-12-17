@@ -64,7 +64,8 @@ def test_a_page_with_no_picture_says_why_and_whether_its_text_was_checked() -> N
     ]
     notes = s.text_of(paper.review_notes(s.load_words(), {"unshown": unshown}))
     assert (
-        "Cactus_Imaging.pdf p. 4 could not be opened as a picture (the page is damaged); its text was checked." in notes
+        "Cactus_Imaging.pdf p. 4 could not be opened as a picture (the page is damaged); its text was checked, but its visit date and amounts were not confirmed."
+        in notes
     )
     assert "Cactus_Imaging.pdf p. 9 could not be opened as a picture (the file is locked); it was not read." in notes
     assert "Cactus_Imaging.pdf p. 11 could not be opened as a picture, so its entries were not checked" in notes
