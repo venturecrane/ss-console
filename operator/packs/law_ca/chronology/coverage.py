@@ -1,0 +1,102 @@
+"""Every page read as the client's ends somewhere the firm can see it, or nothing is filed (``pages_unaccounted``).
+
+WHY (2026-12-16). A real 363-page chronology met its bar and was filed while ten visits a person later found in
+its records had no entry, no exhibit and no line in the review notes. The bar (measure.py) samples the visits
+that exist and compares each entry with its own pages: a page that was read and landed in no visit is never in
+its sample, so nothing counted it.
+
+THE CHECK, before anything is filed. Each page ``whose`` judged the client's must end in at least one of:
+
+* a visit with an entry: a page of a visit whose entry is a row of the chronology, or a page a row cites;
+* an exhibit: a page an exhibit filed with the chronology holds, or a page of a file whose exhibit part was too
+  large to file (the notes name it);
+* a named line in the review notes: a page left out with its reason (a failed transcription, a non-record or
+  undated page no visit holds, part of a page no visit holds), a page whose picture could not be made, a page
+  the readers did not report but the job kept, or a page of a visit the notes name as not written;
+* the billing worksheet: a billing page with a billed line carried to it, or any page of a file the sorter
+  called a bill whose lines reached it.
+
+A page set aside as a duplicate, as another person's or a co-client's, or in a file not read is never the
+client's read page, so it is never counted here. Any page in none of the four holds the job, naming how many
+pages of how many files: the file names are the firm's and stay out of the reason, as records_unaccounted keeps
+them out (the saved value names each page for the person who clears it).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Iterable
+from typing import Any
+
+from packs.law_ca.chronology import pages
+
+STOP = "pages_unaccounted"
+
+
+def _keys(items: Iterable[Any]) -> set[str]:
+    """The page keys of ``items``: {file, page} records or [file, page, ...] lists."""
+    out = set()
+    for x in items or []:
+        if isinstance(x, dict):
+            out.add(pages.key(x["file"], x["page"]))
+        else:
+            out.add(pages.key(x[0], x[1]))
+    return out
+
+
+def _visit_pages(v: dict[str, Any]) -> set[str]:
+    return _keys([*(v.get("pages") or []), *(v.get("cited") or []), *(v.get("kept_pages") or [])])
+
+
+def visit_ids(cite: dict[str, Any], visits: list[dict[str, Any]], entry_ids: set[str]) -> tuple[set[str], set[str]]:
+    """The visits whose entry is a row of the chronology, and those the notes name as not written: an entry not
+    written by its id, a visit given no entry by its date and facility, one notes line for one visit."""
+    filed = {i for r in cite.get("rows") or [] for i in r.get("entries") or []}
+    lines = list(cite.get("not_written") or [])
+    named = {str(n["vid"]) for n in lines if n.get("vid")}
+    left = Counter((n.get("date"), n.get("provider")) for n in lines if not n.get("vid"))
+    for v in visits:
+        key = (v.get("date"), v.get("facility"))
+        if v["vid"] not in filed | named | entry_ids and left[key] > 0:
+            left[key] -= 1
+            named.add(v["vid"])
+    return filed, named
+
+
+def accounted(results: dict[str, Any], notes_left_out: list[dict[str, Any]]) -> set[str]:
+    """Every page the chronology, its exhibits, its notes or its worksheet holds (the module's four places)."""
+    planned, held, cut, cite, made = (results[k] for k in ("pages", "whose", "visits", "cite", "exhibits"))
+    entry_ids = {str(e["id"]) for e in results["measure"].get("entries") or []}
+    filed, named = visit_ids(cite, cut.get("visits") or [], entry_ids)
+    out: set[str] = set()
+    for v in cut.get("visits") or []:
+        if v["vid"] in filed or v["vid"] in named:
+            out |= _visit_pages(v)
+    out |= _keys(c for r in cite.get("rows") or [] for c in r.get("cites") or [])
+    out |= _keys(p for x in made.get("exhibits") or [] for p in x.get("pages") or [])
+    too_large = {x["file"] for x in made.get("too_large") or []}
+    out |= {pages.key(f["file"], p["page"]) for f in planned["files"] if f["file"] in too_large for p in f["pages"]}
+    out |= _keys(notes_left_out) | _keys(held.get("left_out") or []) | _keys(held.get("unreported_kept") or [])
+    out |= _keys(planned.get("unshown") or []) | _keys(cite.get("unshown") or [])
+    billed = list(cite.get("billing") or [])
+    out |= _keys(billed)
+    bill_files = {b["file"] for b in billed} & set(planned.get("bills") or [])
+    out |= {pages.key(f["file"], p["page"]) for f in planned["files"] if f["file"] in bill_files for p in f["pages"]}
+    return out
+
+
+def unaccounted(results: dict[str, Any], notes_left_out: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The client's read pages in none of the four places, in file and page order, each ``{file, page}``."""
+    mine = {k for k, v in results["whose"]["verdicts"].items() if v.get("verdict") == "client"}
+    lost = mine - accounted(results, notes_left_out)
+    order = [(f["file"], int(p["page"])) for f in results["pages"]["files"] for p in f["pages"]]
+    return [{"file": f, "page": p} for f, p in order if pages.key(f, p) in lost]
+
+
+def reason(lost: list[dict[str, Any]]) -> str:
+    """The hold's reason: counts only."""
+    files = len({x["file"] for x in lost})
+    return f"{len(lost)} pages of {files} files read as the client's are in no entry, exhibit, review note or worksheet"
+
+
+__all__ = ["STOP", "accounted", "reason", "unaccounted", "visit_ids"]

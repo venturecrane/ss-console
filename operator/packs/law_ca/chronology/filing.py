@@ -26,7 +26,7 @@ import zipfile
 from typing import Any
 
 from packs.law_ca.chronology import compose_check as CC
-from packs.law_ca.chronology import compose, exhibits, finish, pages, paper, table, values, visit_steps
+from packs.law_ca.chronology import cites, compose, coverage, exhibits, finish, pages, paper, table, values, visit_steps
 from packs.law_ca.chronology import provider_groups as PG
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -40,9 +40,13 @@ def _shown(field: str, value: Any) -> str:
         return "nothing readable"
     if field == "amount":
         return values.money(int(value))
-    if field == "date":
+    if field in ("date", cites.STATED_DATE):
         return values.us_date(str(value))
     return str(value)
+
+
+#: The notes name a stated date as a date: the sentence is the same, only what it was checked against differs.
+_NOTED = {cites.STATED_DATE: "date"}
 
 
 def _label(cells: list[str], spec: dict[str, Any]) -> str:
@@ -54,7 +58,7 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
     held, written = ctx.result_of("whose"), finish.written(ctx)
     cited, made = ctx.result_of("cite"), ctx.result_of("exhibits")
     unconfirmed = [
-        {**_where(c), "field": c["field"], "written": _shown(c["field"], c["written"])}
+        {**_where(c), "field": _NOTED.get(c["field"], c["field"]), "written": _shown(c["field"], c["written"])}
         | ({"matched": c["matched"]} if c.get("matched") else {})
         for c in cited["checks"]
         if c["outcome"] == "unconfirmed"
@@ -102,9 +106,8 @@ def _unshown(ctx: Ctx) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for step in ("cite", "check"):
         for u in ctx.result_of(step).get("unshown") or []:
-            page = {"file": u["file"], "page": u["page"]}
-            if page not in out:
-                out.append(page)
+            if all(_where(o) != _where(u) for o in out):
+                out.append({**_where(u), **{k: u[k] for k in ("reason", "text_checked") if k in u}})
     return out
 
 
@@ -180,6 +183,12 @@ def _exhibits_held(ctx: Ctx, data: bytes, revising: bool) -> list[str]:
     return exhibits.missing(text, listed, made, delivered, rows=len(ctx.result_of("cite")["rows"]))
 
 
+def _unaccounted(ctx: Ctx) -> list[dict[str, Any]]:
+    """The client's read pages the chronology, its exhibits, notes and worksheet do not hold (coverage.py)."""
+    steps = ("pages", "whose", "visits", "measure", "cite", "exhibits")
+    return coverage.unaccounted({k: ctx.result_of(k) for k in steps}, visit_steps.left_out(ctx))
+
+
 _TAG = re.compile(r"<[^>]+>")
 _BREAK = re.compile(r"</w:p>|</w:tc>|<w:tab/>|<w:br/>|</si>|</c>")
 
@@ -211,6 +220,12 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     revising = ctx.inputs().get("revise") is True
     matter = str(ctx.inputs()["matter"])
     data, name, revises = _chronology(ctx, words)
+    lost = _unaccounted(ctx)
+    if lost:
+        # Nothing is filed: a page read as the client's that ends in no entry, exhibit, note or worksheet line
+        # would leave the firm a chronology silently short of its records (coverage.py, 2026-12-16).
+        ctx.save({"unaccounted": lost})
+        return NeedHelp(coverage.STOP, tried=coverage.reason(lost))
     held = _exhibits_held(ctx, data, revising)
     if held:
         # Nothing is filed: a chronology whose exhibits are missing is not one the firm can use (2026-12-10).

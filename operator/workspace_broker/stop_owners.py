@@ -34,6 +34,7 @@ WORKSPACE_STOPS: frozenset[str] = frozenset(
         "markup_in_text",
         "no_entries",
         "order_check_failed",
+        "pages_unaccounted",
         "parts_out_of_order",
         "placeholder_in_paper",
         "plan_not_followed",

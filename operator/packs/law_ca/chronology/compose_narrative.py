@@ -176,6 +176,8 @@ def _prepare(ctx: Ctx, base: bytes) -> tuple[_Composer, dict[str, Any]]:
     plan = plan_of(exp, xml if delivered is not None else None)
     if delivered is not None:
         widen(exp, xml)
+    if exp.icd:  # with codes to state, a description may name what the records print in a code's shape (T11-T12)
+        exp.icd |= set(full["content"].get("icd_stated") or [])
     kept = len(CC.listed_exhibits(delivered)) if delivered is not None else 0
     return _Composer(ctx, doc, base, exp, plan, kept), narrative_job(full, plan, xml)
 

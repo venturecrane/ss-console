@@ -50,6 +50,10 @@ class Pages:
         page = self.pages[k]
         return pages.text(self.folder, page) if page.has_text else None
 
+    def unshown_keys(self) -> set[str]:
+        """The pages whose picture the seat could not make."""
+        return {pages.key(u["file"], u["page"]) for u in self.unshown}
+
     def want(self, k: str) -> None:
         if k not in self.wanted:
             self.wanted.append(k)
@@ -59,10 +63,12 @@ class Pages:
         cannot render is seen as nothing (which confirms nothing) and listed unshown."""
         out: list[tuple[str, dict[str, Any]]] = []
         for k in wanted:
-            shown = pages.picture(self.ctx, self.folder, self.pages[k])
+            shown, why = pages.shown(self.ctx, self.folder, self.pages[k])
             if shown is None:
                 self.seen[k] = {}
-                self.unshown.append(pages.where(self.pages[k]))
+                # The seat's reason is kept, and a page with a text layer is still checked on it (check_value).
+                text_checked = self.pages[k].has_text
+                self.unshown.append(pages.where(self.pages[k]) | {"reason": why, "text_checked": text_checked})
                 continue
             out.append((k, dict(self.ctx.keep(f"images/{len(out):05d}{shown[1]}", shown[0]))))
         return out
@@ -131,16 +137,26 @@ def check_value(src: Pages, planned: dict[str, Any]) -> dict[str, Any]:
     k = pages.key(planned["file"], planned["page"])
     has_text = src.pages[k].has_text
     on_text = cites.on_text(field, src.text(k))
-    seen = src.seen[k] if cites.needs_image(field, has_text) else None
-    found = cites.judge_seen(field, written, has_text, on_text, seen, planned.get("line_date"))
+    # A stated date is read off whatever the page shows: an image read made for the row's own date counts too.
+    wanted = cites.needs_image(field, has_text) or field == cites.STATED_DATE
+    seen = src.seen.get(k) if wanted else None
+    if has_text and k in src.unshown_keys() and field in cites.ON_THE_IMAGE:
+        # Its picture could not be made: the text layer is what can be read of the page, so the value is checked
+        # there rather than marked unconfirmed for want of a picture.
+        ok = written is not None and written in on_text
+        found = {"outcome": "stands" if ok else "unconfirmed", "value": written, "image_reads": 0, "on_text": True}
+    else:
+        found = cites.judge_seen(field, written, has_text, on_text, seen, planned.get("line_date"))
     return {**found, **planned, "from_image": not has_text}
 
 
 def _fact_field(value: str, summary: str) -> tuple[str, Any] | None:
-    """A fact the summary states, as (field, value); None for one it does not state."""
+    """A fact the summary states, as (field, value); None for one it does not state. A date is a STATED date:
+    only the row's own visit date is held to the page's date of service (_row_checks), never a date a fact
+    states (an MRI's day named in a follow-up note)."""
     when = values.date_of(value)
     if when is not None:
-        return ("date", when) if when in values.dates_in(summary) else None
+        return (cites.STATED_DATE, when) if when in values.dates_in(summary) else None
     number = values.number_of(value)
     if number is not None and number in values.numbers_in(summary):
         return "number", number
@@ -256,7 +272,8 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
         finished.append({k: row[k] for k in ("entries", "cites", "date")}
                         | {"cells": cells, "marks": marks, "from_image": from_image})  # fmt: skip
     written_ids = {e for r in rows for e in r["entries"]}
-    missing = [{"date": e["date"], "provider": e["provider"]} for e in entries if e["id"] not in written_ids]
+    missing = [{"date": e["date"], "provider": e["provider"], "vid": e["id"]} for e in entries
+               if e["id"] not in written_ids]  # fmt: skip
     missing += [{"date": n["date"], "provider": n["provider"]} for n in written_rows.get("no_row") or []]
     done = {"rows": finished, "checks": checks, "billing": billing, "not_written": missing}
     done |= {"file_alias": alias, "dropped": dropped}

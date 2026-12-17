@@ -337,15 +337,30 @@ def page_image(records: Path, dest_dir: Path, file: str, page: Any, tools: PdfTo
     if not dest.is_file():
         ensure_room(dest_dir, IMAGE_ESTIMATE)  # stop before the volume fills, never mid-write
         partial = dest_dir / f".page-{key}.jpg"
+        _render(tools, path, page, partial)
+        partial.replace(dest)
+    return dest
+
+
+#: How many times a page is rendered before it is refused: a render that timed out or failed once (a busy
+#: machine) is tried once more, so a passing failure never becomes "could not be opened" (2026-12-16).
+RENDER_TRIES = 2
+
+
+def _render(tools: PdfTools, path: Path, page: int, partial: Path) -> None:
+    """One page rendered into ``partial``, tried RENDER_TRIES times; ReadRefused (``page_unrenderable``) with every
+    try's reason when none rendered it: the page's own failure, never the job's (the step leaves it out, named)."""
+    why: list[str] = []
+    for _ in range(RENDER_TRIES):
         try:
             tools.render(path, page, partial)
+            return
         except OSError as exc:
             partial.unlink(missing_ok=True)
             if no_space(exc):
                 raise NoSpace("a page picture could not be written") from exc
             raise
-        except ToolFailed as exc:  # the page's own failure, never the job's: the step leaves it out, named
+        except ToolFailed as exc:
             partial.unlink(missing_ok=True)
-            raise ReadRefused(UNRENDERABLE, f"the page could not be rendered ({exc})") from exc
-        partial.replace(dest)
-    return dest
+            why.append(str(exc))
+    raise ReadRefused(UNRENDERABLE, f"the page could not be rendered, tried {RENDER_TRIES} times ({'; '.join(why)})")
