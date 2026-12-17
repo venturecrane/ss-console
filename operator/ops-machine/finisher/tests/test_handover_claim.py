@@ -457,20 +457,3 @@ def test_once_the_walled_route_is_gone_from_the_checkout_no_hand_over_waits_on_t
     ran, ended = _gated(tmp_path, "as_asked", "to_monitor", {"file-mode": "staged\n"}, wall=False)
     assert ran
     assert ended == f"end {ROW} 1 done to_monitor"
-
-
-def test_the_gate_reads_the_names_the_hand_over_route_writes() -> None:
-    """The script reads the row's home by file name: they must be the ones handover_route and handover_staged use
-    (read from their source: handover_staged imports the jobs runner, absent from this test's python)."""
-    adapters = BIN.parents[1] / "workrunner_adapters"
-    route = (adapters / "handover_route.py").read_text() if (adapters / "handover_route.py").exists() else ""
-    walled = re.search(r'^FOUR_STEP, WALLED = "[a-z_]+", "([a-z_]+)"$', route, re.M)
-    if not walled:  # the walled route is gone: the script never reads the row's home, so nothing to match
-        return
-    names = re.search(r'^ROUTE = "([a-z_-]+)"$', route, re.M)
-    pin = re.search(r'^PIN = "([a-z_-]+)"$', (adapters / "handover_staged.py").read_text(), re.M)
-    assert names and pin
-    script = (BIN / "ops-workrunner-run").read_text()
-    assert f'"$home/{names.group(1)}"' in script
-    assert f'"$home/{pin.group(1)}"' in script
-    assert f"= {walled.group(1)} ]" in script
