@@ -218,6 +218,25 @@ def _facts(raw: Any) -> dict[str, Any]:
     }
 
 
+def parse_iso(value: Any) -> datetime | None:
+    """Graph ``receivedDateTime`` → aware datetime, or None when absent/unparseable.
+    Fail open: a None here must always mean "treat the item as new enough"."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def raw_id(raw: Any) -> str:
+    """The Graph id of a delta item, or "" for one that carries none."""
+    return str(raw.get("id") or "") if isinstance(raw, dict) else ""
+
+
 def left_by_older_image(raw: dict[str, Any], message_id: str, held: HeldMail, now: float) -> bool:
     """A failing email this module never recorded was held by an image before it."""
     from shared import request_cards
@@ -345,6 +364,8 @@ __all__ = [
     "handled_path",
     "is_handled",
     "left_by_older_image",
+    "parse_iso",
+    "raw_id",
     "sentry_note",
     "write_dead_letter",
 ]

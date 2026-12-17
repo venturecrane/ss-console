@@ -51,7 +51,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from shared import forward_signature, msgraph_client, msgraph_held
+from shared import forward_signature, msgraph_client, msgraph_held, release_hold
 from shared.customer_config import CustomerConfig, CustomerConfigError
 
 logger = logging.getLogger("hermes-smd-msgraph-poller")
@@ -92,20 +92,6 @@ _MAX_SEEN_IDS = 10000
 _MAX_POISON_FAILURES = 5
 _EMAIL_CAPABILITY = "Email"
 _FORWARD_TIMEOUT_S = 30.0
-
-
-def _parse_iso(value: Any) -> datetime | None:
-    """Graph ``receivedDateTime`` → aware datetime, or None when absent/unparseable.
-    Fail open: a None here must always mean "treat the item as new enough"."""
-    if not isinstance(value, str) or not value:
-        return None
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed
 
 
 def _baseline_now() -> str:
@@ -220,7 +206,7 @@ class DeltaState:
                         target[mid] = count
         self.held = msgraph_held.HeldMail(data.get("held"))
         watermark = data.get("watermark")
-        if isinstance(watermark, str) and _parse_iso(watermark) is not None:
+        if isinstance(watermark, str) and msgraph_held.parse_iso(watermark) is not None:
             self.watermark = watermark
         select = data.get("delta_select")
         self.delta_select = select if isinstance(select, str) and select else None
@@ -260,10 +246,10 @@ class DeltaState:
     def advance_watermark(self, candidates: list[str]) -> None:
         """Raise the clean-cycle high-water mark to the max parseable candidate.
         Callers only pass timestamps from cycles that advanced the cursor clean."""
-        best = _parse_iso(self.watermark)
+        best = msgraph_held.parse_iso(self.watermark)
         best_raw = self.watermark
         for raw in candidates:
-            parsed = _parse_iso(raw)
+            parsed = msgraph_held.parse_iso(raw)
             if parsed is not None and (best is None or parsed > best):
                 best, best_raw = parsed, raw
         self.watermark = best_raw
@@ -416,6 +402,7 @@ class MsGraphPoller:
         default_poll_seconds: int = DEFAULT_POLL_SECONDS,
         max_item_failures: int = _MAX_POISON_FAILURES,
         audit_db_path_fn: Callable[[], str | None] = lambda: None,
+        forwarding: release_hold.Forwarding | None = None,
     ) -> None:
         self._signing_secret = signing_secret
         self._yaml_path = yaml_path
@@ -423,6 +410,9 @@ class MsGraphPoller:
         self._client_factory = client_factory or msgraph_client.build_client_from_env
         self._forward_fn = forward_fn or _default_forward
         self._audit_db_path_fn = audit_db_path_fn
+        self._forwarding = forwarding or release_hold.Forwarding(
+            os.path.join(os.path.dirname(self._state_path), release_hold.FORWARDING)
+        )
         # The POISON bound: mixed-cycle failures before an item dead-letters.
         self._max_item_failures = max(1, max_item_failures)
         self._default_poll_seconds = max(_MIN_POLL_SECONDS, default_poll_seconds)
@@ -521,39 +511,14 @@ class MsGraphPoller:
             # is the load-time baseline when nothing better was stored).
             cursor_reset = True
 
-        forwarded = 0
-        watermark_skipped = 0
         cycle_received: list[str] = []
-        failures: list[tuple[Any, str, Exception]] = []
-        mailbox = (client.mailbox or "").strip().lower()
-        for raw in raw_messages:
-            if cursor_reset and self._watermark_skip(raw, state):
-                watermark_skipped += 1
-                continue
-            try:
-                if self._handle_message(
-                    raw, mailbox=mailbox, state=state, cycle_received=cycle_received
-                ):
-                    forwarded += 1
-            except Exception as exc:  # noqa: BLE001 — one bad item must not drop the rest
-                message_id = str(raw.get("id") or "") if isinstance(raw, dict) else ""
-                if not message_id:
-                    # Unidentifiable: cannot be counted, deduped, or ever marked
-                    # handled — retrying forever would wedge the cursor. Preserve
-                    # what we can, move on. Exempt from the peer-success rule by
-                    # necessity: there is no id under which it could ever resolve.
-                    self._dead_letter(raw, message_id, exc)
-                    continue
-                failures.append((raw, message_id, exc))
-        if watermark_skipped:
-            logger.info(
-                "msgraph poller: re-list (no/reset cursor) — %d pre-watermark item(s) dedupe-skipped",
-                watermark_skipped,
-            )
+        forwarded, failures, waiting = self._handle_batch(
+            raw_messages, state=state, cursor_reset=cursor_reset, cycle_received=cycle_received
+        )
 
         # Failure accounting AFTER the loop, because the dead-letter decision needs
         # the cycle's outcome (_settle_failures).
-        remaining = self._settle_failures(failures, state=state, forwarded=forwarded)
+        remaining = self._settle_failures(failures, state=state, forwarded=forwarded) + waiting
 
         # Persist AFTER forwarding so a crash mid-batch re-forwards from the last
         # durable cursor (at-least-once; the seen ledger dedupes the replay).
@@ -566,7 +531,7 @@ class MsGraphPoller:
             logger.warning(
                 "msgraph poller: %d delta item(s) unhandled; cursor held for retry", remaining
             )
-            if forwarded == 0:
+            if forwarded == 0 and failures:
                 # Systemic signature: everything attempted this cycle failed.
                 msgraph_held.sentry_note(
                     "msgraph poller: inbound forwarding failing; cursor held",
@@ -584,6 +549,52 @@ class MsGraphPoller:
                 state.advance_watermark(cycle_received)
             state.persist(delta_link, select=msgraph_client.DELTA_SELECT if new_chain else None)
         return forwarded
+
+    def _handle_batch(
+        self,
+        raw_messages: list[Any],
+        *,
+        state: DeltaState,
+        cursor_reset: bool,
+        cycle_received: list[str],
+    ) -> tuple[int, list[tuple[Any, str, Exception]], int]:
+        """Forward what is new in one delta batch. ``(forwarded, failures,
+        waiting)``: ``waiting`` is how many wait in the mailbox because the gateway
+        is about to stop. They are held, so a wait that goes on is alerted, and
+        never counted as a failure."""
+        forwarded = 0
+        watermark_skipped = 0
+        failures: list[tuple[Any, str, Exception]] = []
+        mailbox = ((self._client.mailbox if self._client else "") or "").strip().lower()
+        waiting = 0
+        for raw in raw_messages:
+            if cursor_reset and self._watermark_skip(raw, state):
+                watermark_skipped += 1
+                continue
+            try:
+                if self._handle_message(
+                    raw, mailbox=mailbox, state=state, cycle_received=cycle_received
+                ):
+                    forwarded += 1
+            except release_hold.Waiting:
+                waiting += 1
+                state.held.hold(msgraph_held.raw_id(raw), raw, time.time())
+            except Exception as exc:  # noqa: BLE001 — one bad item must not drop the rest
+                message_id = msgraph_held.raw_id(raw)
+                if not message_id:
+                    # Unidentifiable: cannot be counted, deduped, or ever marked
+                    # handled — retrying forever would wedge the cursor. Preserve
+                    # what we can, move on. Exempt from the peer-success rule by
+                    # necessity: there is no id under which it could ever resolve.
+                    self._dead_letter(raw, message_id, exc)
+                    continue
+                failures.append((raw, message_id, exc))
+        if watermark_skipped:
+            logger.info(
+                "msgraph poller: re-list (no/reset cursor) — %d pre-watermark item(s) dedupe-skipped",
+                watermark_skipped,
+            )
+        return forwarded, failures, waiting
 
     def _settle_failures(
         self, failures: list[tuple[Any, str, Exception]], *, state: DeltaState, forwarded: int
@@ -640,8 +651,8 @@ class MsGraphPoller:
         message_id = str(raw.get("id") or "")
         if not message_id or state.has_seen(message_id) or state.is_failing(message_id):
             return False
-        watermark = _parse_iso(state.watermark)
-        received = _parse_iso(raw.get("receivedDateTime"))
+        watermark = msgraph_held.parse_iso(state.watermark)
+        received = msgraph_held.parse_iso(raw.get("receivedDateTime"))
         if watermark is None or received is None or received >= watermark:
             return False
         state.mark_seen(message_id)
@@ -695,7 +706,8 @@ class MsGraphPoller:
             state.mark_seen(message_id)
             state.clear_failure(message_id)
             return False
-        self._forward(dto, message_id)
+        with self._forwarding.one(retry=failing):
+            self._forward(dto, message_id)
         state.mark_seen(message_id)
         state.clear_failure(message_id)
         if isinstance(received_at, str):

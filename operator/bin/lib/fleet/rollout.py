@@ -161,8 +161,9 @@ class ImageRollout:
         self.holder = holder
 
     def _hold(self, seat: str) -> None:
-        """Keep this step's claims on the seat ahead of their expiry: the marker (30 min) and the lease (2 h)."""
-        self.gate.renew(seat, self.log)
+        """After the deploy: keep this step's claims on the seat ahead of their expiry, the marker (30 min) and
+        the lease (2 h), and let its mail through (``BusyGate.restarted``)."""
+        self.gate.restarted(seat, self.log)
         renew_seat_lease(self.store, self.holder, seat, self.log)
 
     # -- helpers ---------------------------------------------------------------
@@ -611,7 +612,7 @@ class ImageRollout:
         since = ids.utc_now()
         back = self._deploy(seat, from_image, from_toml, wait, rollback=True)
         if back == "ok":
-            self.gate.renew(seat, self.log)  # the re-smoke can outlast the marker's expiry
+            self.gate.restarted(seat, self.log)  # the re-smoke can outlast the marker's expiry
         again = (
             self._resmoke(seat, plan, from_image, since) if back == "ok" else Check("fail", f"rollback deploy {back}")
         )
