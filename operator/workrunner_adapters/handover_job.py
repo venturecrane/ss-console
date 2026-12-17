@@ -574,16 +574,21 @@ def _every_page(count: Any, read: set[int]) -> bool:
 
 
 def _page_count(home: Path, fid: str) -> int | None:
-    """The pages of the file ``row_tools fetch`` laid out (``case-files/files/<file id> <name>``): an image file is
-    one page (chron_records ``IMAGES``); else None."""
-    from workrunner_adapters.chron_records import IMAGES
-    from workrunner_adapters.records_rehearsal import page_count
+    """The pages of the file ``row_tools fetch`` laid out (``case-files/files/<file id> <name>``): the pages a picture
+    makes in an exhibit (jobs/drafting/exhibit_image.py; one, where no picture library is installed), else a PDF's by
+    its bytes, whatever it is named; else None."""
+    from workrunner_adapters.chron_records import IMAGES, is_pdf
+    from workrunner_adapters.exhibit_check import jobs_module
+    from workrunner_adapters.records_rehearsal import pdf_pages
     from workrunner_adapters.row_tools import CASE_FILES
 
     found = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))
-    if found and found[0].suffix.lower() in IMAGES:
-        return 1
-    return page_count(found[0]) if found else None
+    if not found:
+        return None
+    if is_pdf(found[0]):
+        return pdf_pages(found[0])
+    count = jobs_module("drafting/exhibit_image.py").pages(found[0])
+    return count or (1 if found[0].suffix.lower() in IMAGES else None)
 
 
 def _tool_reads(home: Path) -> dict[str, set[int]]:

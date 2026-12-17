@@ -439,6 +439,7 @@ jobs:
           # And a readiness build's matter pull resumed in its cache (2026-12-14), through the jobs runner's own pull.
           # And form interrogatories filled on the firm's own served copy through the Doorway's form_sets read (2026-12-13).
           # And a records or bills exhibit built by the drafting lane's exhibit code, then checked (2026-12-16).
+          # And pictures, copies and the firm's own page rules in an exhibit (2026-12-16).
           # And a fetched PDF whose listed name has no ending, its text layer read by pypdf (2026-12-16).
           # And files fetched by id, a byte duplicate laid out from its original, through the jobs runner's own pull (2026-12-16).
           # And whole-case listings taking turns through the jobs runner's own ssh seat (2026-12-16).
@@ -454,7 +455,8 @@ jobs:
               workrunner_adapters/tests/test_demand_sitting.py workrunner_adapters/tests/test_records_sitting.py \
               workrunner_adapters/tests/test_form_sets_fill.py workrunner_adapters/tests/test_pull_cache.py \
               workrunner_adapters/tests/test_exhibit_tool.py workrunner_adapters/tests/test_pdf_by_bytes.py \
-              workrunner_adapters/tests/test_fetch_by_id.py workrunner_adapters/tests/test_case_turn.py
+              workrunner_adapters/tests/test_fetch_by_id.py workrunner_adapters/tests/test_case_turn.py \
+              workrunner_adapters/tests/test_exhibit_complete.py
           fi
 
       # Every broker verb the runner's source names is frozen in the wire

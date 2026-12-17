@@ -179,6 +179,22 @@ def test_a_reading_never_stands_in_for_another_files_page_under_the_same_name(ho
     assert _mine(_run(home, tmp_path, "Exhibit D.pdf", again)) == [("page_not_read", 2)]
 
 
+def test_two_case_files_of_one_name_never_share_a_reading(home, tmp_path, pages) -> None:
+    """FALSIFIER (1662a260b): the prepared file was found by its bytes and its pages looked up by its name, where
+    another file called the same had been read."""
+    data = b"%PDF invented, prepared and never read"
+    pages[data] = [MINE, ""]
+    prepared = home / "prepared"
+    prepared.mkdir()
+    (prepared / "READY").touch()
+    entry = {"name": "Scan.pdf", "file_id": "f-s1", "sha256": hashlib.sha256(data).hexdigest(), "pages": 2}
+    (prepared / "scan.txt").write_text("")
+    (prepared / "index.json").write_text(json.dumps({"files": [{**entry, "read": [], "text": "scan.txt"}]}))
+    (home / "pages" / "f-s2").mkdir(parents=True)
+    (home / "pages" / "f-s2" / "2.txt").write_text("=== Scan.pdf | page 2 ===\nA photograph of the scene.")
+    assert _mine(_run(home, tmp_path, "Scan.pdf", data)) == [("page_not_read", 2)]
+
+
 def _at(tmp_path: Path, name: str, data: bytes) -> Path:
     path = tmp_path / "made" / name
     path.parent.mkdir(parents=True, exist_ok=True)

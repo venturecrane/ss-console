@@ -68,6 +68,11 @@ def page_count(path: Path) -> int | None:
 
     if not path.is_file() or ending(path, KNOWN) != PDF:  # a fetched file is named as the firm listed it
         return None
+    return pdf_pages(path)
+
+
+def pdf_pages(path: Path) -> int | None:
+    """A PDF's pages, whatever the file is named."""
     try:
         from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
     except ImportError:

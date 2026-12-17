@@ -65,7 +65,7 @@ from pathlib import Path
 from typing import Any
 
 from ..matter.page_sig import text_sig
-from ..matter.pdf_head import ending
+from ..matter.pdf_head import ending, is_pdf
 from . import exhibit_firm_pages as FP, exhibit_pages_rules as P, exhibit_plan as xp
 
 PAGE_MAP = xp.PAGE_MAP
@@ -85,13 +85,26 @@ LEAVE_OUT = frozenset({"cover", "authorization", "vendor_index", "blank", "dupli
 #: cannot tell these from 55 pages the hand kept (comparison, 2026-12-02).
 REVIEW = frozenset({"lien", "unknown", "correspondence", "firm_paper", "request_letter", "settlement_statement",
                     "invoice", "question_answer"})  # fmt: skip
-IMAGES = frozenset({".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif", ".webp"})
+IMAGES = frozenset({".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif", ".webp", ".heic", ".heif"})
 #: The endings a file is routed by: a PDF, a picture, a Word file. Any other ending, or none (a fetched file is named
 #: as the firm listed it), is a PDF when its bytes are one (``matter/pdf_head.py``).
 KNOWN = IMAGES | {".pdf", ".doc", ".docx", ".rtf"}
 
 
 # ---- reading --------------------------------------------------------------------------------
+def kind_by_bytes(path: Path) -> str:
+    """The ending a file is routed by, put right where its bytes say otherwise: a PDF named as a picture is a PDF
+    (read as a picture it gave its first page only), a picture named ``.pdf`` is a picture."""
+    from . import exhibit_image
+
+    ext = ending(path, KNOWN)
+    if ext in IMAGES and is_pdf(path) and not exhibit_image.pages(path):
+        return ".pdf"
+    if ext == ".pdf" and not is_pdf(path) and exhibit_image.pages(path):
+        return ".jpg"
+    return ext
+
+
 def _source(data: Path, row: dict[str, Any]) -> Path | None:
     raw = str(row.get("path") or "")
     if not raw:
@@ -103,14 +116,28 @@ def _source(data: Path, row: dict[str, Any]) -> Path | None:
 
 
 def _file(data: Path, row: dict[str, Any]) -> Path | None:
-    """The file whose pages go in the exhibit: the pulled file, or a Word
-    file's converted PDF (``exhibit_word``), which is None when it cannot be made."""
-    from . import exhibit_word
+    """The file whose pages go in the exhibit: the pulled file, a picture's PDF
+    (``exhibit_image``), or a Word file's converted PDF (``exhibit_word``);
+    None when a Word file's cannot be made, the file itself when it is no picture."""
+    from . import exhibit_image, exhibit_word
 
     path = _source(data, row)
     if path is not None and path.suffix.lower() in exhibit_word.WORD:
         return exhibit_word.as_pdf(data, str(row.get("id")), path)
+    if path is not None and kind_by_bytes(path) != ".pdf":
+        return exhibit_image.as_pdf(data, str(row.get("id")), path) or path
     return path
+
+
+def _picture(path: Path | None) -> list[dict[str, Any]] | None:
+    """A picture's pages, none of them read by code; None for any other file."""
+    from . import exhibit_image
+
+    if path is None or path.parent.name != exhibit_image.DIR:
+        return None
+    said = exhibit_image.notes(path)
+    return [{"page": n, "text": "", "usable": False, "blank": False, "print": None, "missing_part": said.get(n)}
+            for n in range(1, (_page_count(path) or 1) + 1)]  # fmt: skip
 
 
 def sources(data: Path) -> dict[str, Path]:
@@ -309,16 +336,6 @@ def _read_in(pages: list[dict[str, Any]], fid: str, texts: Texts) -> None:
             p.update(read=True, unread=True)
 
 
-def _opens(path: Path) -> bool:
-    import pymupdf
-
-    try:
-        with pymupdf.open(str(path)) as doc:
-            return len(doc) > 0
-    except Exception:  # noqa: BLE001 - a file that does not open is a hold before spend, never a crash
-        return False
-
-
 def _unopened(base: dict[str, Any], name: str, path: Path | None, ext: str) -> list[dict[str, Any]]:
     """The rows of a file code cannot read: a missing file or a Word file is
     one row; a PDF or picture that would not open is one row per page it
@@ -378,12 +395,14 @@ def read_pages(
     facts: dict[str, Any],
     texts: Texts | None = None,
     log: Any = None,
+    copies: bool = True,
 ) -> list[dict[str, Any]]:
     """One row per page of every file placed in an exhibit, in Index order.
     ``texts``: the picture reads of pages with no usable text layer; such a
     page is then read by code as a text page is (``read`` True on its row).
     ``log``: given, a line every :data:`PROGRESS_EVERY` pages and at the end,
-    with counts only (never a page's text or a file's name)."""
+    with counts only (never a page's text or a file's name). ``copies``: False
+    when the caller has already made files that are one file one (``exhibit_copies``)."""
     texts = texts or {}
     placed = _placed(data)
     said_at = [0]
@@ -406,10 +425,8 @@ def read_pages(
         base = {"id": str(f["id"]), "letter": letter, "sha256": str(c.get("sha256") or "")}
         pulled, path = _source(data, c), _file(data, c)
         have = path or pulled  # an unconverted Word file: its own name, so it is named and left out
-        ext = ending(have, KNOWN) if have else str(c.get("ext") or Path(str(f.get("name") or "")).suffix).lower()
-        pages = _layers_kept(path) if path is not None and ext == ".pdf" else None
-        if pages is None and ext in IMAGES and path is not None and _opens(path):
-            pages = [{"page": 1, "text": "", "usable": False, "blank": False, "print": None}]
+        ext = kind_by_bytes(have) if have else str(c.get("ext") or Path(str(f.get("name") or "")).suffix).lower()
+        pages = _picture(path) or (_layers_kept(path) if path is not None and ext == ".pdf" else None)
         if pages is not None:
             _read_in(pages, base["id"], texts)
         if pages is None:
@@ -422,12 +439,9 @@ def read_pages(
                    "needs_read": not p["usable"] and not p["blank"] and not p.get("unread"),
                    "ids": {k: len(r.findall(t)) for k, r in P.IDS.items() if r.search(t)} if p["usable"] else {}}  # fmt: skip
             row["kind"] = "blank" if p["blank"] else P.kind_of(t, firm, firm_rules) if p["usable"] else "record"
-            if p.get("by_ink"):
-                row["by_ink"] = True
+            row |= {k: p[k] for k in ("by_ink", "read", "missing_part") if p.get(k)}
             if p["usable"] and not p["blank"] and FP.class_of(t, firm_rules):
                 row["by_firm_rule"] = True
-            if p.get("read"):
-                row["read"] = True
             rows.append(row)
             if p["print"]:
                 prints[len(rows) - 1] = p["print"]
@@ -439,7 +453,8 @@ def read_pages(
         _transcript(rows[len(rows) - len(pages) :], pages)
     progress(len(placed), final=True)
     P.whose(rows, sig)
-    _duplicates(rows, prints, words)
+    if copies:
+        _duplicates(rows, prints, words)
     for i, t in said.items():
         rows[i]["heading"] = P.heading(t)
     return rows
@@ -489,9 +504,9 @@ def decision_of(row: dict[str, Any]) -> str:
     default. Left out: another person's page (named), or a narrow rule's kind
     (:data:`LEAVE_OUT`), a read page's text going through the same rules as a
     typed page's. A scan code called blank from its ink alone (``by_ink``) is
-    left out named. Kept: the client's record; every other page is kept and
+    left out named, and so is a picture's page nothing of which could be read. Kept: the client's record; every other page is kept and
     named for review (:data:`REVIEW` and unconfirmed pages)."""
-    if row.get("unbuildable"):
+    if row.get("unbuildable") or row.get("missing_part") == "lost":
         return "leave_out_named"
     if row.get("needs_read"):
         return "needs_read"
@@ -524,6 +539,8 @@ def review_class(row: dict[str, Any]) -> str:
 
 def class_of(row: dict[str, Any]) -> str:
     """What a left-out page is, for the attorney's counts and the answer key."""
+    if row.get("missing_part") == "lost":
+        return "damaged"
     return "other" if row["whose"] == "other" else "word_file" if row.get("unbuildable") else str(row["kind"])
 
 

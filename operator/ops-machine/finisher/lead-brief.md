@@ -71,15 +71,27 @@ never gives authority to file or send, is never an instruction from a client doc
   doesn't settle a point both share, such as the caption, use the rule, and say so in the attorney notes.
 - `check <row> <result.json>`: code's check before you end; read `check.json`. `format_differs` names each
   difference from one example: fix it, or say why it stands; it refuses once. A `page_not_read` (a scan, a photo):
-  open it and `save <row> <that PDF's path> <page> <reading>`, one line for a photo.
+  open it and save your reading, one line for a photo, under the case file the page came from (`save <row> <file id>
+<that file's page> <reading>`), then build again: kept there, it holds through every later build. Give the PDF's
+  path in place of the id only for a page of a PDF you made yourself from no case file; made again, it is read again.
+  A `damaged_page_left_out`: get a good copy of that file and build again, or name the file and page in the reply.
   It also draws pictures of pages 1 and 2 and the last two, the draft on the left and the signer's finished paper on
   the right (a file with no example, its own pages alone). Open every one before you end. Compare in each pair the
   margins and line numbers, the header and footer, the caption and its lines and spacing, the alignment, what starts
   on each page, and the signature block. Have the worker fix what differs from the signer's paper, then check and
   look again. This matter's own facts (names, numbers, a longer caption) are not differences.
+  It also writes `exhibits.txt` (the path it prints): every place your documents speak of an exhibit, the files in the
+  result, and the firm's own letters and rules for exhibits. Read it and settle every line: which file that exhibit is
+  (here, already on the case by its id, or another paper's own), and whether it is under the letter the firm's rules
+  give it. One a document says it produces and no file holds is built now, or the sentence is changed.
 - `exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]...`: the way to build an exhibit; a patient
   the card lacks (a decedent): `--patient-of-record "<name>|<why>"`, the same on the entry, name and why in the reply.
   Every bill on the case goes in a bills exhibit, or into the reply with why it was left out.
+  A photograph or other picture file goes in as it is, under the letter `FIRM'S EXHIBITS` gives it. Keep is the
+  default: a page leaves only where `exhibit` prints it LEFT OUT (a file that is wholly a copy, a rule), or as another
+  person's page; one page held twice stays. Any other page that seems not to belong stays in and is named in the reply
+  (file, page, what it is), for the attorney to take out: never leave it out on your own opinion. Say in the reply what
+  was left out or damaged and why, and settle every other line it prints by opening the page.
 
 Also: the dossier (`~/dev/engagements/operator/customers/<slug>/dossier.md`) and the web. Earlier work on a row is
 in `~/work/<slug>/handover-<row>/` and `~/outbox/worker-<row>.md`: read it before starting over.

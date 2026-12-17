@@ -73,7 +73,7 @@ class Saved:
             if p.stat().st_size == len(data) and hashlib.sha256(p.read_bytes()).hexdigest() == sha:
                 out = out or self.pages(p.name.partition(" ")[0])
         for name, entry in (self.prep.files if self.prep is not None else {}).items():
-            out = out or (self.pages(name) if entry.get("sha256") == sha else [])
+            out = out or (self.prep.pages(name) if self.prep and entry.get("sha256") == sha else [])
         size = max(len(own), len(out))
         own, out = own + [""] * (size - len(own)), out + [""] * (size - len(out))
         return [a if a.strip() else b for a, b in zip(own, out, strict=True)]
