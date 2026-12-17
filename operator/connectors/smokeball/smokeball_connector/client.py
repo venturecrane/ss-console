@@ -338,9 +338,12 @@ class SmokeballClient(UploadHalves):
             # whoever rotated. A fixed 0600 here would lock the other one out
             # at the first rotation; keeping the prior mode (0660 when it was
             # group-shared, 0600 as before otherwise) keeps both reading.
-            mode = 0o600
+            # The owner survives too: a root command that reads a matter (the workspace's hand-over check,
+            # jobs/handover_seat.py) must never leave the token root's, which would lock the connector out.
+            mode, owner = 0o600, None
             try:
-                mode = os.stat(self._refresh_token_file).st_mode & 0o777 or 0o600
+                st = os.stat(self._refresh_token_file)
+                mode, owner = st.st_mode & 0o777 or 0o600, (st.st_uid, st.st_gid)
             except OSError:
                 pass
             tmp = f"{self._refresh_token_file}.tmp"
@@ -348,6 +351,8 @@ class SmokeballClient(UploadHalves):
             try:
                 os.write(fd, token.encode())
                 os.fchmod(fd, mode)
+                if owner is not None and os.geteuid() == 0:
+                    os.fchown(fd, *owner)
             finally:
                 os.close(fd)
             os.replace(tmp, self._refresh_token_file)

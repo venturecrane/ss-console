@@ -245,6 +245,29 @@ def test_rotation_keeps_a_group_shared_mode(tmp_path) -> None:
     assert (token_file.stat().st_mode & 0o777) == 0o660
 
 
+def test_a_rotation_by_root_gives_the_token_back_to_its_owner(tmp_path, monkeypatch) -> None:
+    # A root command that reads a matter (the workspace's hand-over check) rotates the token too: the file it
+    # writes must stay the connector's, or the gateway is locked out of Smokeball. FALSIFIER: drop the fchown.
+    import os
+
+    token_file = tmp_path / "refresh_token"
+    token_file.write_text("rt-OLD")
+    st = token_file.stat()
+    given: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "geteuid", lambda: 0)
+    monkeypatch.setattr(os, "fchown", lambda fd, uid, gid: given.append((uid, gid)))
+    captured: list[httpx.Request] = []
+    client = _mock_client(
+        _token_handler(captured, rotate="rt-ROTATED"),
+        auth_mode="authorization_code",
+        refresh_token="rt-OLD",
+        refresh_token_file=str(token_file),
+    )
+    client.auth_status()
+    assert token_file.read_text() == "rt-ROTATED"
+    assert given == [(st.st_uid, st.st_gid)]
+
+
 def test_no_rotation_does_not_touch_file(tmp_path) -> None:
     token_file = tmp_path / "refresh_token"
     captured: list[httpx.Request] = []
