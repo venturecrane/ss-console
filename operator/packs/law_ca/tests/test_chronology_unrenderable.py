@@ -13,6 +13,8 @@ covered and debited.
 
 from __future__ import annotations
 
+import re
+
 import json
 from pathlib import Path
 from typing import Any
@@ -143,7 +145,10 @@ def test_a_page_read_by_its_text_whose_picture_cannot_be_made_for_a_value_check_
     ctx = Unrenderable(tmp_path, ORTHO, 1, textless=False)  # read by its text layer; only cite asks a picture
     notes, filed = _delivered(ctx)
     assert ctx.asked == ["cite"]
-    assert f"{ORTHO} p. 1 could not be opened as a picture, so its entries were not checked against" in notes
+    # The page keeps why its picture could not be made, and its text was checked (the value check read it).
+    assert re.search(
+        rf"{re.escape(ORTHO)} p\. 1 could not be opened as a picture \(.+\); its text was checked\.", notes
+    )
     assert _covered(filed) == EVERY_FILE  # it was read: covered and debited as every other page
     assert filed["pages_read"] == ALL_PAGES
 
