@@ -197,23 +197,27 @@ OWNER_UNKNOWN = "OWNER UNKNOWN, ask again before following. These may be another
 
 def compose(
     kind: str, wording_json: bytes | None, layout_json: bytes | None, attorney: str | None = None,
-    reader: str | None = None,
+    reader: str | None = None, unread: bool = False,
 ) -> tuple[str, int]:  # fmt: skip
     """(rules.txt, how many rules to follow) for documents of ``kind`` asked for by ``attorney``, written for
     ``reader``. Rules left out are counted with why when nobody knows the attorney, or when there is nothing else to
-    say: the firm is never said to have none when it has."""
+    say: the firm is never said to have none when it has. ``unread``: the matter's attorney could not be read."""
     found = _find(kind, wording_json, layout_json, attorney, reader)
     unknown = [r for r in found.unknown if kind in r[2] or not r[2]]
     parts = [HEAD.strip(), _numbered(found.mine, 0, False)] if found.mine else []
     parts += [OWNER_UNKNOWN, _numbered(unknown, len(found.mine), False)] if unknown else []
     if not _fold(attorney) or not parts:
-        parts += _left_out(list(found.hidden.values()), attorney)
+        parts += _left_out(list(found.hidden.values()), attorney, unread)
     return "\n\n".join(parts or [NONE_RECORDED]) + "\n", len(found.mine)
 
 
-def _left_out(why: list[str], attorney: str | None) -> list[str]:
+def _left_out(why: list[str], attorney: str | None, unread: bool) -> list[str]:
     """One line: how many of the firm's rules for this kind are not given, and why."""
     theirs, readers = why.count(ATTORNEY), why.count(READER)
+    if theirs and unread:
+        more = f"; {readers} more recorded for another reader" if readers else ""
+        what = f"{theirs} rule{'' if theirs == 1 else 's'} recorded for one attorney"
+        return [f"LEFT OUT: {what}; this matter's attorney could not be read{more}."]
     reasons = [f"{theirs} recorded for one attorney only, and " + (f"{attorney} is not that attorney" if _fold(attorney)
                else "whose document this is could not be told")] if theirs else []  # fmt: skip
     reasons += [f"{readers} recorded for another reader"] if readers else []
@@ -225,12 +229,13 @@ def of_matter(
 ) -> dict[str, Any]:
     """The ``rules`` read for the attorney of the matter, or the one the request names (op_matter_attorney), as the
     drafting job asks for it (seat_job.py). No attorney, or one the roster does not settle: the firm's own rules, and
-    rules.txt counts the rest. The attorney not read is the read's failure, never taken for nobody."""
+    rules.txt counts the rest. The attorney not read: the same, and rules.txt says it could not be read; the job goes
+    on (review of #4746: a bare stop held a chronology for SMD)."""
     asked: dict[str, Any] = {"ok": True}
     if matter_id:
         asked = seat("matter_attorney", {"matter_id": matter_id, "request": request})
     if not asked.get("ok"):
-        return asked
+        return seat("rules", {"kind": kind, "dest": dest, "unread": True})
     whose = asked.get("whose") or {}
     known = {"whose": whose} if whose.get("name") and not whose.get("hold") else {}
     return seat("rules", {"kind": kind, "dest": dest, **known})

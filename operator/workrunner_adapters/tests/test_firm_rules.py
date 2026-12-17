@@ -383,9 +383,12 @@ def test_each_recipe_gets_the_matters_attorneys_own_rules_and_is_never_told_ther
 
 @pytest.mark.usefixtures("_laid")
 @pytest.mark.parametrize(("caller", "kind"), CALLERS, ids=["the claim", "a chronology", "a demand"])
-def test_an_attorney_that_could_not_be_read_is_a_failed_read_and_never_nobody(
+def test_an_attorney_that_could_not_be_read_leaves_the_firms_own_rules_and_says_so_and_the_job_goes_on(
     tmp_path: Path, caller: Any, kind: str
 ) -> None:
+    """FALSIFIER: end there, as a read that failed, and a chronology or a demand run as its own job is held for SMD."""
     (tmp_path / "inputs").mkdir()
-    seat = _Seat(kind, "unread")
-    assert not caller(seat, tmp_path, "Please draft it.") and "rules" not in [op for op, _args in seat.asked]
+    assert caller(_Seat(kind, "unread"), tmp_path, "Please draft it for Pat Asker.")
+    text = (tmp_path / "inputs" / "rules.txt").read_text()
+    assert "Pat's" not in text
+    assert "LEFT OUT: 1 rule recorded for one attorney; this matter's attorney could not be read." in text
