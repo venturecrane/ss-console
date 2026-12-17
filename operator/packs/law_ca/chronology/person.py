@@ -113,10 +113,34 @@ def _unlabelled(part: str, name: Name) -> list[list[str]]:
     return _groups(" ".join(kept))
 
 
+def _credentialed(printed: str, names: list[Name]) -> bool:
+    """Whether a printed word is a credential: "MD", "M.D.", "PA-C". A bare word that is one of the client's own
+    name words on record ("Pa" for Mai Pa Vang) is her name; a hyphenated or dotted credential never is."""
+    mine = {w for n in names for w in n.words()}
+    for token in _tokens(printed):
+        bare = token.lower().strip(".")
+        if re.sub(r"[.\-]", "", bare) in _CREDENTIALS and bare not in mine:
+            return True
+    return False
+
+
+def _second_person(parts: list[str], skip: set[int], name: Name) -> bool:
+    """Whether a comma part other than hers holds another person: two or more name words, none of them hers, once
+    labels, IDs and dates are set aside ("Mary Smith, John Doe")."""
+    for n, part in enumerate(parts):
+        if n in skip:
+            continue
+        words = [w for g in _unlabelled(part, name) for w in g]
+        if len(words) >= 2 and not set(words) & name.words():
+            return True
+    return False
+
+
 def _comma(printed: str, name: Name) -> bool:
     """With a comma, the part holding her last name is hers when every other name word in it is one of her given
     names on record ("Patient: Smith, Mary", "GARCIA LOPEZ, MARIA", "Mary Smith, Account: 12345"); a different
-    given name there is a second person ("John Smith, Mary"). Her first name is in that part or the next one."""
+    given name there is a second person ("John Smith, Mary"), and so is another part naming someone else ("Mary
+    Smith, John Doe"). Her first name is in that part or the next one."""
     parts = printed.split(",")
     for n, part in enumerate(parts):
         groups = _unlabelled(part, name)
@@ -128,6 +152,8 @@ def _comma(printed: str, name: Name) -> bool:
         if not others <= {name.first, *name.given}:
             return False
         after = _unlabelled(parts[n + 1], name) if n + 1 < len(parts) else []
+        if _second_person(parts, {n}, name):
+            return False
         return name.first in others | {w for g in after for w in g}
     return False
 
@@ -156,7 +182,7 @@ def name_match(printed: str | None, names: list[Name]) -> str | None:
     runs = [(n, _runs(groups, n.last)) for n in names]
     if any(len(r) > 1 for _, r in runs):
         return "several"
-    if words & (_CREDENTIALS - {w for n in names for w in n.words()}):
+    if _credentialed(printed, names):
         return "other"
     if any(r and _full(printed, groups, n, r[0]) for n, r in runs):
         return "full"

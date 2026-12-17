@@ -263,3 +263,23 @@ def test_lines_of_one_statement_are_never_merged_and_a_claim_form_reprinting_the
         (2, [("Sonoran_PT_UB04.pdf", 1)]),
     ]
     assert "Total of the amounts listed: $90.00" in s.text_of(paper.worksheet(s.load_words(), lines))
+
+
+@pytest.mark.parametrize(
+    ("printed", "client"),
+    [
+        ("Mary Smith, John Doe", "Mary Ann Smith"),
+        ("SMITH, MARY, GUARANTOR ROBERT KLINE", "Mary Ann Smith"),
+        ("Patient: Ines Okoro, Ins: Blue Mesa Mutual", "Ines Okoro"),
+    ],
+)
+def test_another_comma_part_naming_someone_else_is_a_second_person(printed: str, client: str) -> None:
+    assert person.name_match(printed, [person.name_of(client)]) != "full"
+
+
+@pytest.mark.parametrize(
+    ("printed", "want"),
+    [("Mai Vang PA-C", "other"), ("VANG, MAI P.A.", "other"), ("Mai Pa Vang", "full"), ("Vang, Mai Pa", "full")],
+)
+def test_a_dotted_or_hyphenated_credential_is_never_her_name_word(printed: str, want: str) -> None:
+    assert person.name_match(printed, [person.name_of("Mai Pa Vang")]) == want
