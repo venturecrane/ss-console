@@ -4,6 +4,7 @@ page no route saved is the note ``quote_unchecked`` for the lead, never a refusa
 
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -20,12 +21,23 @@ if TYPE_CHECKING:
 _HEAD = re.compile(r"^=== (?P<name>.*) \| page (?P<page>\d+) ===[ \t]*$", re.M)
 
 
+#: Where a reading of a PDF the lead will file is kept: ``pages/filed-<the start of its sha256>/<n>.txt``.
+FILED = "filed-"
+
+
+def filed_key(sha256: str) -> str:
+    """WHY by its bytes (2026-12-16): kept by the PDF's name and page number, the readings of two photographs stood in
+    for another person's unread scan when the exhibit was built again under the same name, and the check passed."""
+    return f"{FILED}{sha256[:16]}"
+
+
 class Saved:
     """Every page text code can check a quote on: prepare's (prepared/, when it ran) and the pages ``row_tools
-    read`` saved (``pages/<file id>/<n>.txt``, its header naming the file), by file name or file id."""
+    read`` saved (``pages/<file id>/<n>.txt``, its header naming the file), by file name or file id. A reading of a PDF
+    the lead will file is kept by that PDF's bytes (``filed_key``) and found only by them (:meth:`of_bytes`)."""
 
     def __init__(self, home: Path, prep: Prepared | None) -> None:
-        self.prep = prep
+        self.home, self.prep = home, prep
         self.read: dict[str, dict[int, str]] = {}
         for p in sorted((home / "pages").glob("*/*.txt")) if (home / "pages").is_dir() else []:
             if not p.stem.isdigit():
@@ -33,7 +45,8 @@ class Saved:
             text = p.read_text(encoding="utf-8", errors="replace")
             head = _HEAD.match(text)
             body = text[head.end() :] if head else text
-            for key in {p.parent.name, *([head.group("name").strip()] if head else [])}:
+            named = [head.group("name").strip()] if head and not p.parent.name.startswith(FILED) else []
+            for key in {p.parent.name, *named}:
                 self.read.setdefault(key, {})[int(p.stem)] = body
 
     def walled(self, name: str) -> bool:
@@ -49,6 +62,26 @@ class Saved:
         read = self.read.get(name, {})
         return [(known[n - 1] if n <= len(known) else "") or read.get(n, "")
                 for n in range(1, max([len(known), *read]) + 1)]  # fmt: skip
+
+    def of_bytes(self, data: bytes) -> list[str]:
+        """A filed PDF's saved page texts, by what it holds and never by its name: the lead's readings of these very
+        bytes, then those of the case's file they are a copy of, as fetched or as prepare laid it out."""
+        sha = hashlib.sha256(data).hexdigest()
+        own, out = self.pages(filed_key(sha)), []
+        files = self.home / "case-files" / "files"  # row_tools ``fetch``: "<file id> <name>"
+        for p in sorted(files.glob("* *")) if files.is_dir() else []:
+            if p.stat().st_size == len(data) and hashlib.sha256(p.read_bytes()).hexdigest() == sha:
+                out = out or self.pages(p.name.partition(" ")[0])
+        for name, entry in (self.prep.files if self.prep is not None else {}).items():
+            out = out or (self.pages(name) if entry.get("sha256") == sha else [])
+        size = max(len(own), len(out))
+        own, out = own + [""] * (size - len(own)), out + [""] * (size - len(out))
+        return [a if a.strip() else b for a, b in zip(own, out, strict=True)]
+
+    def name_filed(self, name: str, data: bytes) -> None:
+        """A claim may cite a filed PDF by its name: the readings of its bytes, unless the case has a file so named."""
+        if name not in self.read and not (self.prep is not None and name in self.prep.files):
+            self.read[name] = {n: t for n, t in enumerate(self.of_bytes(data), 1) if t.strip()}
 
     def saved(self, name: str, page: Any) -> bool:
         pages = self.pages(name)
