@@ -695,11 +695,12 @@ class MsGraphPoller:
             if isinstance(received_at, str):
                 cycle_received.append(received_at)
             return False
-        now = time.time()
-        failing = state.is_failing(message_id)
-        if failing and msgraph_held.left_by_older_image(raw, message_id, state.held, now):
-            raise msgraph_held.SetAside(msgraph_held.OLDER_IMAGE)
-        if msgraph_held.is_handled(self._state_path, message_id) or msgraph_held.dealt_with(
+        now, failing = time.time(), state.is_failing(message_id)
+        handled = msgraph_held.is_handled(self._state_path, message_id)
+        if failing and not handled:
+            if msgraph_held.left_by_older_image(raw, message_id, state.held, now):
+                raise msgraph_held.SetAside(msgraph_held.OLDER_IMAGE)
+        if handled or msgraph_held.dealt_with(
             raw, message_id, failing=failing, now=now, ledger=self._audit_db_path_fn()
         ):
             # Nobody is waiting on it: seen, and nothing to say.

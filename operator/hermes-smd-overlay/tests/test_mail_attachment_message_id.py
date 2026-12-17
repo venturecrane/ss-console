@@ -17,6 +17,7 @@ import pytest
 
 from shared import email_adapter, msgraph_attachments, send_anchor
 from tests.conftest import load_plugin
+from tests.email_turn import email_arrived, open_email
 
 # Shaped like the A&P ids. MANGLED is OWN_ID with one middle run dropped, as the
 # 17:57Z call sent it.
@@ -125,11 +126,9 @@ def _graph_turn(session: str, message_id: str) -> None:
     """One verified email recorded, bound and named by THIS turn's prompt."""
     from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 
-    SESSION_INBOUND_ORIGIN.record(
-        "", InboundOrigin(sender_address="admin@firm.example", message_id=message_id)
-    )
+    email_arrived(InboundOrigin(sender_address="admin@firm.example", message_id=message_id))
     SESSION_INBOUND_ORIGIN.note_turn_prompt(session, message_id)
-    SESSION_INBOUND_ORIGIN.bind(session, message_id)
+    open_email(session, message_id)
 
 
 @pytest.fixture

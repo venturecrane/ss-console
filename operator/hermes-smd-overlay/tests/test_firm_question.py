@@ -15,6 +15,7 @@ import pytest
 
 from shared import firm_question, inbound, reply_could_not, thread_recent
 from shared.reply_hold_reasons import REPLY_HOLD_REASONS
+from tests.email_turn import email_arrived, turn_for
 from tests.test_relay_steps import SENDER, _Cfg, _held, mod  # noqa: F401 - the fixture
 
 # -- the detector -----------------------------------------------------------------
@@ -433,7 +434,7 @@ def _email_turn(session: str, conversation_id: str = "CONV-9") -> None:
         internet_message_id="<t@x>",
         conversation_id=conversation_id,
     )
-    inbound.SESSION_INBOUND_ORIGIN.record("", origin)
+    email_arrived(origin)
 
 
 def _prompt() -> str:
@@ -470,7 +471,8 @@ def test_the_note_in_the_thread_is_in_the_turns_context() -> None:
             ],
         }
     )
-    block = thread_recent.context_for("s-thread-1", _prompt(), client=broker)
+    with turn_for(_prompt()):
+        block = thread_recent.context_for("s-thread-1", _prompt(), client=broker)
     assert broker.asked == ["AAMkTHREAD="]
     assert block.startswith(thread_recent.HEADER)
     assert (

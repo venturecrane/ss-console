@@ -108,12 +108,10 @@ class _FakeGraphBroker:
 @pytest.fixture(autouse=True)
 def _clear_origin():
     inbound.SESSION_INBOUND_ORIGIN._reset_for_tests()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
-    inbound.SESSION_INBOUND_ORIGIN._by_message.clear()
+    inbound.SESSION_INBOUND_ORIGIN._by_delivery.clear()
     yield
     inbound.SESSION_INBOUND_ORIGIN._reset_for_tests()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
-    inbound.SESSION_INBOUND_ORIGIN._by_message.clear()
+    inbound.SESSION_INBOUND_ORIGIN._by_delivery.clear()
 
 
 def _record_origin(message_id="msg_in"):

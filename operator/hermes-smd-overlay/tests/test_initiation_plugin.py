@@ -38,6 +38,7 @@ import pytest
 
 from shared.inbound import SESSION_INBOUND_ORIGIN, InboundOrigin
 from tests.conftest import load_plugin
+from tests.email_turn import email_arrived, turn_of
 
 
 class _FakeConfig:
@@ -176,25 +177,19 @@ def test_no_improvisation_rule_rides_every_injection(initiation):
 @pytest.fixture(autouse=True)
 def _clean_origin_register():
     SESSION_INBOUND_ORIGIN._origins.clear()
-    SESSION_INBOUND_ORIGIN._unbound.clear()
-    SESSION_INBOUND_ORIGIN._by_address.clear()
-    SESSION_INBOUND_ORIGIN._by_message.clear()
+    SESSION_INBOUND_ORIGIN._by_delivery.clear()
     yield
     SESSION_INBOUND_ORIGIN._origins.clear()
-    SESSION_INBOUND_ORIGIN._unbound.clear()
-    SESSION_INBOUND_ORIGIN._by_address.clear()
-    SESSION_INBOUND_ORIGIN._by_message.clear()
+    SESSION_INBOUND_ORIGIN._by_delivery.clear()
 
 
 def test_webhook_route_turn_resolves_verified_sender_and_rekeys(initiation):
-    # The live email path: dispatch records the Svix-verified sender with NO
-    # session id; the gateway threads the ROUTE as sender_id. The authority
-    # must be granted to the verified person, and the claimed origin must be
-    # re-keyed so a later resolver in the same pass still finds it.
-    SESSION_INBOUND_ORIGIN.record(
-        "", InboundOrigin(sender_address="chris@firm.com", message_id="m-1")
-    )
-    out = initiation.on_pre_llm_call(session_id="sess-9", sender_id="webhook:agentmail")
+    # The live email path: dispatch records the verified sender under the delivery;
+    # the gateway threads the ROUTE as sender_id. The authority must be granted to
+    # the verified person, and a later resolver in the same pass must find them.
+    email_arrived(InboundOrigin(sender_address="chris@firm.com", message_id="m-1"))
+    with turn_of("m-1"):
+        out = initiation.on_pre_llm_call(session_id="sess-9", sender_id="webhook:agentmail")
     assert out is not None
     assert "chris@firm.com" in out["context"]
     assert "Admin-classed: YES" in out["context"]
@@ -211,31 +206,24 @@ def test_session_keyed_origin_wins_without_claiming(initiation):
     assert "Admin-classed: NO" in out["context"]
 
 
-def test_two_pending_unbound_origins_decline(initiation):
-    # Matching a turn to its inbound would be a guess with two pending —
-    # misattributing a verified sender is worse than not resolving.
-    SESSION_INBOUND_ORIGIN.record(
-        "", InboundOrigin(sender_address="chris@firm.com", message_id="m-3")
-    )
-    SESSION_INBOUND_ORIGIN.record(
-        "", InboundOrigin(sender_address="paralegal@firm.com", message_id="m-4")
-    )
-    assert initiation.on_pre_llm_call(session_id="sess-2", sender_id="webhook:agentmail") is None
+def test_two_people_at_once_each_get_their_own_authority(initiation):
+    email_arrived(InboundOrigin(sender_address="chris@firm.com", message_id="m-3"))
+    email_arrived(InboundOrigin(sender_address="paralegal@firm.com", message_id="m-4"))
+    for message_id, admin in (("m-4", "NO"), ("m-3", "YES")):
+        with turn_of(message_id):
+            out = initiation.on_pre_llm_call(session_id=message_id, sender_id="webhook:agentmail")
+        assert f"Admin-classed: {admin}" in out["context"]
 
 
 def test_real_per_user_id_never_overridden_by_pending_origin(initiation):
     # A channel that threads a real per-user id (a rostered address here)
     # must keep it — a coincidentally pending email origin belongs to a
     # different turn.
-    SESSION_INBOUND_ORIGIN.record(
-        "", InboundOrigin(sender_address="chris@firm.com", message_id="m-5")
-    )
+    email_arrived(InboundOrigin(sender_address="chris@firm.com", message_id="m-5"))
     out = initiation.on_pre_llm_call(session_id="sess-3", sender_id="paralegal@firm.com")
     assert out is not None
     assert "paralegal@firm.com" in out["context"]
     assert "Admin-classed: NO" in out["context"]
-    # The pending origin was not consumed.
-    assert len(SESSION_INBOUND_ORIGIN._unbound) == 1
 
 
 def test_channel_identity_with_no_origin_gets_nothing(initiation):

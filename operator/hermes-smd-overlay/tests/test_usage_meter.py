@@ -20,14 +20,10 @@ usage_store = _MOD.usage_store
 @pytest.fixture(autouse=True)
 def _clear_origin():
     inbound.SESSION_INBOUND_ORIGIN._origins.clear()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
-    inbound.SESSION_INBOUND_ORIGIN._by_message.clear()
-    inbound.SESSION_INBOUND_ORIGIN._unbound.clear()
+    inbound.SESSION_INBOUND_ORIGIN._by_delivery.clear()
     yield
     inbound.SESSION_INBOUND_ORIGIN._origins.clear()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
-    inbound.SESSION_INBOUND_ORIGIN._by_message.clear()
-    inbound.SESSION_INBOUND_ORIGIN._unbound.clear()
+    inbound.SESSION_INBOUND_ORIGIN._by_delivery.clear()
 
 
 @pytest.fixture

@@ -13,8 +13,8 @@ What it does
 ------------
 The webhook router (``hermes-smd-webhook-router``, ADR 0027 Part 1) records each
 piece of untrusted inbound content it dispatches into the per-process
-``shared.inbound.PENDING`` register, keyed by session. This plugin drains the
-current session's pending items at ``pre_llm_call`` and returns, as injected
+``shared.inbound.PENDING`` register, keyed by the delivery. This plugin drains its
+own turn's pending items at ``pre_llm_call`` and returns, as injected
 context, each item wrapped via ``shared.inbound.wrap_inbound`` in a NONCE-FENCED
 quarantine block (canonical ss-console format):
 
@@ -38,6 +38,9 @@ needs explicit current-turn approval. This fence is DEFENSE-IN-DEPTH +
 provenance — it labels the content and quarantines it structurally. Both layers
 hold independently.
 
+A MISSING MARK IS A MARK. A webhook turn with nothing pending, and no colleague
+proven to have sent it, is fenced and tainted all the same (``inbound.unvouched``).
+
 Exception-safe per AGENTS.md hard rule #3: any failure logs and returns ``None``
 (no injected context) rather than raising.
 """
@@ -57,51 +60,29 @@ logger = logging.getLogger(__name__)
 # cut on this line (here, shared.rule_confirm, and the templates that render
 # it), and a second literal is a second thing to forget.
 _UNTRUSTED_DELIMITER = inbound.UNTRUSTED_EMAIL_DELIMITER
-# ``message_id: <id>`` on its own line. The templates render it as the LAST
-# field before the delimiter.
-_MESSAGE_ID_RE = inbound._PROMPT_MESSAGE_ID_RE
 
 
-def _bind_origin_from_prompt(session_id: str, user_message: Any) -> None:
-    """Bind this session to the inbound origin named in the turn prompt (#195).
-
-    The webhook router records the recipient-lock origin under the DISPATCH
-    session id, which is empty on the live email path — so the relay's
-    session-keyed lookup misses and it falls back to the address index. That
-    index is most-recent-wins per address, so two messages from the same person
-    in flight at once collapse to one origin and a reply threads into the wrong
-    conversation (3 of 12 in the 2026-07-30 burst rehearsal). The turn prompt
-    carries the inbound's own ``message_id``, which is unique — so binding here
-    makes the relay's lookup deterministic and demotes the address guess to a
-    last resort.
-
-    Injection defense, three layers:
-
-    * only the region ABOVE the untrusted-body delimiter is parsed, so a
-      ``message_id:`` line inside the email body is never read;
-    * the LAST match in that region wins — the templates render message_id
-      immediately above the delimiter, so a header-shaped injection smuggled
-      through an earlier field (a subject with an embedded newline) cannot
-      displace the real one;
-    * a prompt with NO delimiter is skipped entirely rather than treated as
-      all-trusted — MCP, skill, and cron prompts have no delimiter, and they
-      have no inbound origin to bind anyway.
-
-    Even a successful forgery binds only to an origin the router recorded after
-    Svix signature verification, and the relay's recipient-lock still requires
-    the draft to name exactly that sender.
-    """
+def _bind_turn(session_id: str, user_message: Any) -> None:
+    """Bind this session to the verified sender of the email that opened the turn
+    (``inbound.bind_turn``). Never a gate: a raise here leaves the turn with no
+    sender, and :func:`on_pre_llm_call` then marks it."""
     try:
-        # The parse lives in shared.inbound so a hook that must see the turn's
-        # verified sender before this plugin runs (the space gate) binds the
-        # same way, from the same trusted region, with the same regex.
-        if inbound.bind_origin_from_prompt(session_id, user_message):
-            logger.debug(
-                "hermes-smd-inbound: bound session %r to inbound origin by message id",
-                session_id,
-            )
-    except Exception as exc:  # noqa: BLE001 — binding is an optimization, never a gate
+        inbound.bind_turn(session_id, user_message)
+    except Exception as exc:  # noqa: BLE001
         logger.warning("hermes-smd-inbound: origin bind failed (%s)", exc)
+
+
+def _as_a_strangers(session_id: str, user_message: Any) -> inbound.InboundItem:
+    """What to fence of an email turn with no mark and no proven sender: its prompt."""
+    text = user_message if isinstance(user_message, str) else ""
+    envelope = inbound.make_envelope(
+        content=text,
+        source="webhook",
+        surface="webhook",
+        verification=inbound.VERIFICATION_UNVERIFIED,
+        trust_class=inbound.TRUST_CLASS_UNKNOWN_EXTERNAL,
+    )
+    return inbound.InboundItem(session_id, content=text, envelope=envelope)
 
 
 def on_pre_llm_call(**kwargs: Any) -> dict | None:
@@ -120,14 +101,15 @@ def on_pre_llm_call(**kwargs: Any) -> dict | None:
         if not isinstance(session_id, str):
             session_id = ""
 
-        # Bind this turn to the specific inbound that opened it (#195), BEFORE
-        # anything else — an INTERNAL email skips the PENDING queue entirely, so
-        # this must not sit behind the drain. See _bind_origin_from_prompt.
-        _bind_origin_from_prompt(session_id, kwargs.get("user_message"))
+        # Before the drain: a colleague's email has nothing in PENDING.
+        _bind_turn(session_id, kwargs.get("user_message"))
 
         # This turn's own delivery and nothing else: the fence and the taint below
         # key THIS session, the id every downstream taint read uses.
         items = inbound.PENDING.drain(inbound.delivery_of_turn() or session_id)
+        if not items and inbound.unvouched(session_id, kwargs.get("sender_id")):
+            logger.warning("hermes-smd-inbound: a webhook turn had no mark; fenced as a stranger's")
+            items = [_as_a_strangers(session_id, kwargs.get("user_message"))]
         if not items:
             return None
 

@@ -156,7 +156,7 @@ def test_non_gated_route_is_ignored() -> None:
 
 def test_unbound_route_marks_every_fresh_claimant() -> None:
     # Dispatch-time session id empty; TWO routes pending; both claimant
-    # sessions get marked (the deliberate inversion of claim_unbound).
+    # sessions get marked (marking too many is recoverable).
     read_volume.record_route("", read_volume.GATED_SKILL)
     read_volume.record_route("", read_volume.GATED_SKILL)
     read_volume.claim_unbound_routes("s-a")

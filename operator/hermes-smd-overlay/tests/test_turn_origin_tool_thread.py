@@ -35,6 +35,7 @@ from typing import Any
 import pytest
 
 from shared import inbound, inbound_message, provenance
+from tests.email_turn import email_arrived, turn_for
 
 ADMIN = "admin@firm.example"
 IMID = "<CA1x2y3z@mail.firm.example>"
@@ -165,7 +166,7 @@ def _email_arrives(router) -> str:
     dto = inbound_message.normalize_inbound("msgraph", payload)
     origin = router._origin_from_dto(dto, content=REQUEST)
     assert origin is not None and origin.message_id == GRAPH_ID
-    inbound.SESSION_INBOUND_ORIGIN.record("", origin)
+    email_arrived(origin)
     return _hermes_render(_INBOUND_EMAIL_PROMPT_MSGRAPH, payload)
 
 
@@ -186,7 +187,8 @@ def _pre_llm_call(inbound_plugin, prompt: str, session: str = SESSION) -> None:
         sender_id="",
     )
     provenance.note_session(kwargs["session_id"])
-    inbound_plugin.on_pre_llm_call(**kwargs)
+    with turn_for(prompt):
+        inbound_plugin.on_pre_llm_call(**kwargs)
 
 
 def _call_tool(tools, name: str, args: dict, session: str = SESSION) -> dict:

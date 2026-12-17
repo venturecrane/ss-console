@@ -118,7 +118,7 @@ def context_for(session_id: str, user_message: Any, client: Any = None) -> str:
             return ""
         if inbound.UNTRUSTED_EMAIL_DELIMITER not in user_message:
             return ""
-        inbound.bind_origin_from_prompt(session_id, user_message)
+        inbound.bind_turn(session_id, user_message)
         origin = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(session_id)
         if origin is None or not origin.conversation_id or not origin.message_id:
             return ""

@@ -73,10 +73,7 @@ def _verified_acker(session_id: str) -> dict[str, str] | None:
     Svix-verified From headers, bound to this turn. The NAME then comes from the
     firm's own authored ``users[]`` — never from the wire.
 
-    SESSION-KEYED ONLY, on purpose. The relay has two recovery paths for a
-    missing session binding (``find_for_recipient``, ``claim_unbound``) because a
-    reply has to go somewhere. Attribution has the opposite failure economics: a
-    reply sent to the right person's older thread is a nuisance, while "Dana
+    SESSION-KEYED ONLY, on purpose. "Dana
     confirmed" written when Chris replied is a false record on a legal matter. So
     a session with no bound origin attributes NOBODY.
 

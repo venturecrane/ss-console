@@ -26,8 +26,7 @@ sufficient, both are mechanical observations rather than model claims:
   ``read_file`` — a marker watching only the tool the docs named was inert on
   the real turn.
 
-Ambiguity posture INVERTS ``claim_unbound``'s exactly-one rule: with two fresh
-unclaimed routes, ALL fresh claimant sessions are marked. Over-applying a read
+Ambiguity marks too many, never too few: with two fresh unclaimed routes, ALL fresh claimant sessions are marked. Over-applying a read
 gate costs at worst one recoverable refusal on a non-review session;
 under-applying breaches a signed commitment. A route that expires unclaimed is
 logged at warning so "the gate never attached" is observable, not silent.
@@ -182,8 +181,7 @@ def record_route(session_id: str, skill: str) -> None:
 def claim_unbound_routes(session_id: str, now: float | None = None) -> None:
     """pre_llm_call: attach fresh unclaimed routes to this session.
 
-    Inverts ``inbound.claim_unbound``'s exactly-one rule on purpose: EVERY
-    fresh claimant session is marked while any fresh route is pending, because
+    EVERY fresh claimant session is marked while any fresh route is pending, because
     over-applying a read gate is recoverable and under-applying breaches the
     agreement. Expired routes are dropped WITH A WARNING — a route nobody
     claimed means the gate never attached to the review it was for, and that

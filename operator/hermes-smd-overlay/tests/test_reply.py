@@ -29,6 +29,7 @@ import yaml
 
 from shared import audit_contract, inbound, matter_binding
 from tests.conftest import load_plugin
+from tests.email_turn import email_arrived, open_email
 
 # ---------------------------------------------------------------------------
 # Fakes + fixtures
@@ -68,12 +69,10 @@ _NO_ROSTER_YAML = "customer_id: acme\nvertical: law-firm\n"
 @pytest.fixture(autouse=True)
 def _clear_origin():
     inbound.SESSION_INBOUND_ORIGIN._reset_for_tests()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
-    inbound.SESSION_INBOUND_ORIGIN._by_message.clear()
+    inbound.SESSION_INBOUND_ORIGIN._by_delivery.clear()
     yield
     inbound.SESSION_INBOUND_ORIGIN._reset_for_tests()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
-    inbound.SESSION_INBOUND_ORIGIN._by_message.clear()
+    inbound.SESSION_INBOUND_ORIGIN._by_delivery.clear()
 
 
 @pytest.fixture
@@ -972,11 +971,9 @@ def test_bound_session_beats_a_fresher_address_entry(relay_mod) -> None:
     reply into that earlier thread, not the address index's most-recent.
     """
     mod, d1, sent = relay_mod
-    reg = inbound.SESSION_INBOUND_ORIGIN
-    reg.record("", inbound.InboundOrigin("greg@whitfield.example", "msg_early", "", "inbox_x"))
-    reg.record("", inbound.InboundOrigin("greg@whitfield.example", "msg_late", "", "inbox_x"))
-    assert reg.bind("agent-1", "msg_early") is True
-    reg.note_turn_prompt("agent-1", "msg_early")
+    email_arrived(inbound.InboundOrigin("greg@whitfield.example", "msg_early", "", "inbox_x"))
+    email_arrived(inbound.InboundOrigin("greg@whitfield.example", "msg_late", "", "inbox_x"))
+    assert open_email("agent-1", "msg_early")
 
     mod.on_post_tool_call(
         tool_name="agentmail:create_draft",

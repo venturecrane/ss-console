@@ -342,13 +342,21 @@ def mark_handled(message_id_or_file_id: str, *, state_path: str | None = None) -
     try:
         folder = os.path.dirname(path)
         os.makedirs(folder, exist_ok=True)
-        with open(path, "a", encoding="utf-8"):
-            pass
-        if os.geteuid() == 0:
-            # A root shell on the seat: the poller must still be able to write here.
-            owner = os.stat(os.path.dirname(folder))
-            for made in (folder, path):
-                os.chown(made, owner.st_uid, owner.st_gid)
+        # Each is opened without following a link and its owner changed on the open
+        # file: the seat's agent can write here, and this may be a root shell.
+        made = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW
+            mark = os.open(os.path.basename(path), flags, 0o644, dir_fd=made)
+            try:
+                if os.geteuid() == 0:  # the poller must still be able to write here
+                    owner = os.stat(os.path.dirname(folder))
+                    os.fchown(made, owner.st_uid, owner.st_gid)
+                    os.fchown(mark, owner.st_uid, owner.st_gid)
+            finally:
+                os.close(mark)
+        finally:
+            os.close(made)
     except OSError as exc:
         logger.error("handled: could not write %s (%s)", path, exc)
         return 1

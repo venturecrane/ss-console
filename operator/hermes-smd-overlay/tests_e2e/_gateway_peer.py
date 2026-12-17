@@ -58,6 +58,8 @@ async def serve(cfg: dict[str, Any]) -> None:
     from gateway.session_authority import initialize_session_authority
     from hermes_cli import plugins
 
+    from bootstrap.translate import _INBOUND_EMAIL_PROMPT
+
     home, freeze = Path(cfg["home"]), cfg["freeze"]
     # What the seat's supervisor exports: this process IS the gateway.
     from shared import gateway_identity, lost_turns
@@ -96,7 +98,10 @@ async def serve(cfg: dict[str, Any]) -> None:
                 "port": cfg["port"],
                 "secret": cfg["secret"],
                 "rate_limit": 1000,
-                "routes": {"msgraph": {"prompt": cfg["prompt"], "deliver": "log"}},
+                "routes": {
+                    "msgraph": {"prompt": cfg["prompt"], "deliver": "log"},
+                    "agentmail": {"prompt": _INBOUND_EMAIL_PROMPT, "deliver": "log"},
+                },
             },
         )
     )

@@ -47,7 +47,7 @@ from typing import Any
 
 from shared import space as space_mod
 from shared.d1_client import D1Client
-from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
+from shared.inbound import SESSION_TAINT, origin_of_turn
 from shared.tool_registration import register_wrapped_tool
 
 from . import schemas, space_memory, store  # noqa: F401 — surface module imports for tests
@@ -137,7 +137,7 @@ def bind_runtime(
     )
 
 
-def _resolve_peer(session_id: str, sender_id: str) -> str:
+def _resolve_peer(session_id: str, sender_id: str, user_message: Any = None) -> str:
     """The person this turn belongs to — never a channel identity.
 
     Webhook-dispatched turns thread the ROUTE as ``sender_id`` (e.g.
@@ -147,20 +147,13 @@ def _resolve_peer(session_id: str, sender_id: str) -> str:
     instead of the sender's address). The webhook router records the
     Svix-verified sender of the inbound (``SESSION_INBOUND_ORIGIN``, the reply
     channel's recipient-lock anchor) — prefer that address; it is verified
-    attribution, never content-derived. On the live email path the dispatch
-    carries NO session id (observed 2026-07-15), so the session lookup misses
-    and the claim-once unbound handoff resolves it instead; the claim declines
-    under ambiguity, falling back to the channel identity rather than ever
-    guessing a person. Channels that thread a real per-user id (Telegram) have
+    attribution, never content-derived. The turn finds it by the delivery Hermes
+    ran it for (``shared.inbound.origin_of_turn``), and a turn with none keeps the
+    channel identity rather than ever guessing a person. Channels that thread a real per-user id (Telegram) have
     no recorded origin and keep their ``sender_id`` unchanged.
     """
     try:
-        origin = SESSION_INBOUND_ORIGIN.get(session_id) if session_id else None
-        # Only a channel-shaped sender consults the unbound handoff: a real
-        # per-user id (Telegram) must never be overridden by a coincidentally
-        # pending email origin.
-        if origin is None and sender_id.startswith("webhook:"):
-            origin = SESSION_INBOUND_ORIGIN.claim_unbound()
+        origin = origin_of_turn(session_id, user_message)
     except Exception:  # noqa: BLE001 — resolution must never break the hook
         origin = None
     if origin is not None and origin.sender_address:
@@ -209,7 +202,7 @@ def on_pre_llm_call(**kwargs: Any) -> dict | None:
     try:
         session_id = kwargs.get("session_id") or ""
         sender_id = kwargs.get("sender_id") or ""
-        peer_id = _resolve_peer(session_id, sender_id)
+        peer_id = _resolve_peer(session_id, sender_id, kwargs.get("user_message"))
         if session_id and peer_id:
             _stash_sender(session_id, peer_id)
 

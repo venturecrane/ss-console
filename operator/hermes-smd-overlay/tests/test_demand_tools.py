@@ -13,6 +13,7 @@ import pytest
 
 from shared import inbound, provenance
 from shared.action_classes import ActionClass, classify_tool
+from tests.email_turn import chat_id, email_arrived, open_email
 
 ADMIN = "admin@firm.example"
 IMID = "<CA1x2y3z@mail.firm.example>"
@@ -38,13 +39,11 @@ def _clear() -> None:
     reg = inbound.SESSION_INBOUND_ORIGIN
     for d in (
         reg._origins,
-        reg._by_message,
-        reg._by_address,
+        reg._by_delivery,
         reg._turn_prompt_id,
         reg._prompt_ids_seen,
     ):
         d.clear()
-    reg._unbound.clear()
     provenance._reset_for_tests()
 
 
@@ -74,8 +73,7 @@ def _prompt(graph_id: str) -> str:
 
 def _arrive(graph_id: str, text: str, imid: str) -> None:
     """The webhook router records the verified origin (dispatch session empty)."""
-    inbound.SESSION_INBOUND_ORIGIN.record(
-        "",
+    email_arrived(
         inbound.InboundOrigin(
             sender_address=ADMIN,
             message_id=graph_id,
@@ -88,9 +86,8 @@ def _arrive(graph_id: str, text: str, imid: str) -> None:
 
 def _turn(user_message: str, session: str = SESSION) -> None:
     """A turn's pre_llm_call through the REAL inbound plugin, then the session note."""
-    from tests.conftest import load_plugin
 
-    load_plugin("hermes-smd-inbound")._bind_origin_from_prompt(session, user_message)
+    open_email(session, inbound.prompt_message_id(user_message), user_message)
     provenance.note_session(session)
 
 
@@ -139,12 +136,12 @@ def test_a_wake_in_the_emails_session_submits_nothing(demand) -> None:
     assert client.envelopes == []
 
 
-def test_a_claim_once_origin_never_submits(demand) -> None:
-    """initiation lets a webhook:* turn claim the pending email origin and
-    re-key it with record(); that is a guess, not this turn's email."""
+def test_a_sessions_older_sender_never_submits_for_another_turn(demand) -> None:
+    """The session has a sender on record; no email opened THIS turn."""
     mod, client = demand
     _arrive("AAMkGRAPH=", "draft the demand", IMID)
-    origin = inbound.SESSION_INBOUND_ORIGIN.claim_unbound()
+    origin, _trusted = inbound.SESSION_INBOUND_ORIGIN.of_delivery(chat_id("AAMkGRAPH="))
+    assert origin is not None
     inbound.SESSION_INBOUND_ORIGIN.record(SESSION, origin)
     _turn("A Smokeball webhook: matter.updated")
     assert json.loads(mod.demand_job_submit(MATTER))["accepted"] is False

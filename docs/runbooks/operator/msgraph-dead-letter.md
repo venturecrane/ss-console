@@ -36,7 +36,11 @@ held`) are recorded for the triage agent and are not.
 
 ## An email whose turn was cut off
 
-The gateway runs an email it admitted but had not started when it died. One whose
+The gateway runs an email it admitted but had not started when it died. It runs
+knowing who sent it: the router keeps the verified sender of a colleague's email
+with the request, and checks it again against the roster as it stands now
+(`plugins/hermes-smd-webhook-router/recovered.py`). Anything it cannot settle
+runs as a stranger's: fenced, tainted, and with nobody to reply to. One whose
 turn had started is never run again, after a kill or a normal stop, because
 nobody can know what the dead turn already did. At the next start
 `shared/lost_turns.py` finds those and the NO REPLY check takes each within a

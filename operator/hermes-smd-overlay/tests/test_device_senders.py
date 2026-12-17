@@ -204,13 +204,11 @@ class _FakeGraphBroker:
 @pytest.fixture(autouse=True)
 def _clean_registers():
     inbound.SESSION_INBOUND_ORIGIN._reset_for_tests()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
-    inbound.SESSION_INBOUND_ORIGIN._by_message.clear()
+    inbound.SESSION_INBOUND_ORIGIN._by_delivery.clear()
     SESSION_TAINT._tainted.clear()
     yield
     inbound.SESSION_INBOUND_ORIGIN._reset_for_tests()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
-    inbound.SESSION_INBOUND_ORIGIN._by_message.clear()
+    inbound.SESSION_INBOUND_ORIGIN._by_delivery.clear()
     SESSION_TAINT._tainted.clear()
 
 

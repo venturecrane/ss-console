@@ -296,6 +296,7 @@ from shared.inbound import (
     SESSION_INBOUND_ORIGIN,
     SESSION_TAINT,
     TRUST_CLASS_INTERNAL,
+    origin_of_turn,
     unwrap_inbound,
 )
 from shared.outbound_recipient import DRAFT_RECORD_TOOLS, extract_to_recipients
@@ -4696,7 +4697,7 @@ def _ops_reply_note(
     )
 
 
-def _resolve_attributed_sender(session_id: str, sender_id: str) -> str:
+def _resolve_attributed_sender(session_id: str, sender_id: str, user_message: Any) -> str:
     """The verified person behind this turn — never a channel identity.
 
     THE ss#1941 SHAPE, AND WHY THIS EXISTS (ss#2222, live-caught 2026-08-10):
@@ -4713,20 +4714,13 @@ def _resolve_attributed_sender(session_id: str, sender_id: str) -> str:
     Mirrors ``hermes-smd-initiation._resolve_attributed_sender`` exactly.
     Preference order:
 
-    1. ``SESSION_INBOUND_ORIGIN.get(session_id)`` — already session-keyed.
-    2. The claim-once unbound handoff, ONLY for channel-shaped sender ids (a
-       real per-user id must never be overridden by a coincidentally pending
-       email origin). A claimed origin is immediately RE-KEYED under this
-       session id so later resolvers in the same pass find it cooperatively.
-    3. Fall back to ``sender_id`` unchanged — a channel identity then simply
+    1. The sender of the email that opened this session, looked up by the
+       delivery Hermes ran the turn for (``shared.inbound.origin_of_turn``).
+    2. Fall back to ``sender_id`` unchanged — a channel identity then simply
        fails the admin match and nothing is granted (fail-safe).
     """
     try:
-        origin = SESSION_INBOUND_ORIGIN.get(session_id) if session_id else None
-        if origin is None and str(sender_id).startswith("webhook:"):
-            origin = SESSION_INBOUND_ORIGIN.claim_unbound()
-            if origin is not None and session_id:
-                SESSION_INBOUND_ORIGIN.record(session_id, origin)
+        origin = origin_of_turn(session_id, user_message)
     except Exception:  # noqa: BLE001 — resolution must never break the hook
         origin = None
     if origin is not None and origin.sender_address:
@@ -4766,7 +4760,9 @@ def on_pre_llm_call(**kwargs: Any) -> dict[str, str] | None:
         # The person, not the route (ss#2222). Everything below — the admin
         # classification, the stash the pre_tool_call gate reads, the
         # possession confirmations, the per-person pointer — keys on this.
-        sender_id = _resolve_attributed_sender(session_id, str(raw_sender))
+        sender_id = _resolve_attributed_sender(
+            session_id, str(raw_sender), kwargs.get("user_message")
+        )
         cfg = _load_config()
         is_admin = bool(cfg is not None and cfg.sender_is_admin(sender_id))
         # Revoke FIRST, before anything below can raise: a session whose

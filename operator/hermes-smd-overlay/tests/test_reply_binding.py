@@ -92,8 +92,7 @@ def _clean():
     mod = load_plugin("hermes-smd-reply")
     for reg in (
         inbound.SESSION_INBOUND_ORIGIN._origins,
-        inbound.SESSION_INBOUND_ORIGIN._by_address,
-        inbound.SESSION_INBOUND_ORIGIN._by_message,
+        inbound.SESSION_INBOUND_ORIGIN._by_delivery,
         SESSION_TAINT._tainted,
     ):
         reg.clear()

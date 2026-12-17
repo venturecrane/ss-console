@@ -11,6 +11,7 @@ import pytest
 
 from shared import inbound, provenance, request_index
 from shared.action_classes import ActionClass, classify_tool
+from tests.email_turn import email_arrived, open_email
 
 #: What an addition that could not be carried answers (never "please reply again").
 LOOK_INTO = "Let me look into that. I'll reply in this thread."
@@ -69,13 +70,11 @@ def _clear() -> None:
     reg = inbound.SESSION_INBOUND_ORIGIN
     for d in (
         reg._origins,
-        reg._by_message,
-        reg._by_address,
+        reg._by_delivery,
         reg._turn_prompt_id,
         reg._prompt_ids_seen,
     ):
         d.clear()
-    reg._unbound.clear()
     provenance._reset_for_tests()
 
 
@@ -91,10 +90,8 @@ def _prompt() -> str:
 
 
 def _email(text: str = WORDS) -> None:
-    from tests.conftest import load_plugin
 
-    inbound.SESSION_INBOUND_ORIGIN.record(
-        "",
+    email_arrived(
         inbound.InboundOrigin(
             sender_address=ADMIN,
             message_id=GRAPH,
@@ -103,7 +100,7 @@ def _email(text: str = WORDS) -> None:
             reply_text=text,
         ),
     )
-    load_plugin("hermes-smd-inbound")._bind_origin_from_prompt(SESSION, _prompt())
+    open_email(SESSION, inbound.prompt_message_id(_prompt()), _prompt())
     provenance.note_session(SESSION)
 
 

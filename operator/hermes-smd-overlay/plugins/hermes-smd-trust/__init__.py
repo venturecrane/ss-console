@@ -1609,8 +1609,7 @@ def on_pre_llm_call(**kwargs: Any) -> dict | None:
         # Read-volume gate (agreement §2.8): claim any fresh dispatch-unkeyed
         # review routes onto this session. Marks ALL fresh claimants while a
         # route is pending (over-applying a read gate is recoverable;
-        # under-applying breaches the agreement — the inverse of
-        # claim_unbound's exactly-one rule, argued in shared/read_volume.py).
+        # under-applying breaches the agreement: shared/read_volume.py).
         read_volume.claim_unbound_routes(provenance.resolve_session(session_id))
     except Exception:  # noqa: BLE001 — hook callbacks must be exception-safe
         logger.debug("hermes-smd-trust: read-volume route claim failed", exc_info=True)

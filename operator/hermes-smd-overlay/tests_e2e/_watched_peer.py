@@ -14,7 +14,6 @@ import re
 import sys
 import time
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 from tests_e2e import _gateway_peer as peer
@@ -30,12 +29,13 @@ def _watched(overlay: str, name: str) -> Any:
         def watched(**kwargs: Any) -> Any:
             from shared import inbound
 
+            now = time.monotonic
             if CFG.get("late"):
-                inbound.time = SimpleNamespace(monotonic=lambda: time.monotonic() + 10_000)
+                time.monotonic = lambda: now() + 10_000
             try:
                 out = hook(**kwargs)
             finally:
-                inbound.time = time
+                time.monotonic = now
             sid, said = kwargs["session_id"], str(kwargs["user_message"])
             origin = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(sid)
             turn = {
