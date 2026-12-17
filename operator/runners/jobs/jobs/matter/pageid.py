@@ -33,6 +33,7 @@ MARGIN = 16
 INK_LEVEL = 128
 MIN_INK = 0.002  # fraction of dark pixels below which a page is blank
 
+
 @dataclass(frozen=True)
 class Sig:
     """One page's picture: its 256-bit difference hash, the sha256 of its
