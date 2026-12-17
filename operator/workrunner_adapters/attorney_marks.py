@@ -13,7 +13,9 @@ the firm's own name, and a doctor may share it (review of #4761). Two sources:
   attorney but the one the last library call settled on (library_choice ``CHOICE``), by full name, bar number and email;
 * every Word file the library laid out: the phone numbers, emails, bar numbers and initials lines (``AB:cd``) the
   document has too, where the example has them beside one other attorney's details (``_owner``): a clinic's phone is
-  nobody's here. Initials are never searched for anywhere else.
+  nobody's here. Initials are never searched for anywhere else. A phone or email with no known owner is said as that
+  where the document says it in the signer's own voice ("call me directly at") or in its letterhead, unless the
+  signer signed the example too, or two attorneys' examples have it (``_signed_by``).
 
 THE FIRM'S IS NOBODY'S. A phone, fax or email a roster entry's caption block prints is the firm's, and so is a general
 address (``info@``): never said of anybody, though the same email is in that attorney's own entry.
@@ -30,7 +32,7 @@ import sys
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents.chosen import CHOICE
@@ -52,6 +54,9 @@ _GENERAL = re.compile(
 )
 #: A line of details is short: a longer one is a sentence, and what it says is not a letterhead's or a signature's.
 SHORT = 8
+UNKNOWN = "left from the example, whose it is isn't known"
+#: A sentence the signer says of themselves.
+_VOICE = re.compile(r"(?i)\b(?:me|my|mine|direct|directly)\b")
 _SPACES = str.maketrans({0xA0: " ", 0x202F: " ", 0x2019: "'", 0x2010: "-", 0x2011: "-", 0x2013: "-", 0x200B: None})
 Place = tuple[str, str]  # ("body 12", that paragraph's words)
 Mark = tuple[str, str]  # (the kind of thing, its value folded)
@@ -198,6 +203,7 @@ class Firm:
         self.roster, self.who = roster, who
         mine = library_who.bare(who).casefold()
         self.mine = next((p for p in roster if library_who.bare(p["name"]).casefold() == mine), None)
+        self.me = str(self.mine["name"]) if self.mine else who
         self.others = [p for p in roster if p is not self.mine]
         # What the signer's own caption block prints is theirs to print, a colleague's bar number included.
         own = {tuple(m) for key in ("marks", "firm") for m in (self.mine or {}).get(key, [])}
@@ -242,14 +248,29 @@ def _owner(firm: Firm, lines: list[tuple[str, str, set[str]]], i: int, mark: Mar
     return out
 
 
-def _examples(home: Path, row: dict[str, Any]) -> Iterator[list[Place]]:
-    """The words of every Word file the library laid out, whichever the lead copied."""
+def _signed_by(firm: Firm, lines: list[tuple[str, str, set[str]]], path: Path) -> str:
+    """Who signed an example: the signer, where the library holds it as their own; else the attorney its initials line
+    begins like; else the last one named alone on a short line of its body, a cc's left out. "" when nobody is."""
+    files = (_json(path.parent / CHOICE) or {}).get("examples") or []
+    if firm.who and any(f.get("name") == path.name and str(f.get("tier")).startswith("attorney") for f in files):
+        return firm.me
+    for i, (_part, line, _names) in reversed(list(enumerate(lines))):
+        for mark in (m for m in _contacts(line) if m[0] == INITIALS):
+            if len(who := _owner(firm, lines, i, mark)) == 1:
+                return next(iter(who))
+    named = (names for part, line, names in reversed(lines) if part == "body" and len(names) == 1
+             and len(line.split()) <= SHORT and not line.strip().casefold().startswith("cc"))  # fmt: skip
+    return next(iter(next(named, {""})))
+
+
+def _examples(home: Path, row: dict[str, Any]) -> Iterator[tuple[Path, list[Place]]]:
+    """Every Word file the library laid out, whichever the lead copied, and its words."""
     from workrunner_adapters import result_format  # it imports seat_calls, which imports this module
 
     files = [p for sub in ("examples", "base", "others") for p in sorted((home / "library").glob(f"*/{sub}/*.docx"))]
     for path in dict.fromkeys([*files, *result_format.examples(home, row)]):
         try:
-            yield _read(path.read_bytes())
+            yield path, _read(path.read_bytes())
         except ValueError:  # this example only: the document is still compared with the rest
             continue
 
@@ -261,16 +282,44 @@ def _read(data: bytes) -> list[Place]:
         return []
 
 
-def _owned(firm: Firm, examples: Iterator[list[Place]]) -> dict[Mark, set[str]]:
-    """Each value the examples have that the roster does not settle, and whose it is in them."""
-    out: dict[Mark, set[str]] = {}
-    for read in examples:
+class Left(NamedTuple):
+    """Whose a value of the examples is in them, and who signed the examples that have it, where that is known."""
+
+    owners: set[str]
+    signed: set[str]
+
+
+def _owned(firm: Firm, examples: Iterator[tuple[Path, list[Place]]]) -> dict[Mark, Left]:
+    """Each value the examples have that the roster does not settle."""
+    out: dict[Mark, Left] = {}
+    for path, read in examples:
         lines = [(where.split(" ")[0], line, firm.on(line)) for where, words in read
                  for line in words.splitlines() if line.strip()]  # fmt: skip
+        signed = _signed_by(firm, lines, path)
         for i, (_part, line, _names) in enumerate(lines):
             for mark in _contacts(line):
                 if firm.says(mark):
-                    out.setdefault(mark, set()).update(_owner(firm, lines, i, mark))
+                    left = out.setdefault(mark, Left(set(), set()))
+                    left.owners.update(_owner(firm, lines, i, mark))
+                    left.signed.update({signed} - {""})
+    return out
+
+
+def _nobodys(firm: Firm, read: list[Place], owned: dict[Mark, Left]) -> list[tuple[str, list[str]]]:
+    """(what, where) of each thing left from the example whose it is isn't known: a phone or email the document gives
+    in the signer's own voice, or in its letterhead; with no roster, a bar number or initials line anywhere."""
+    out = []
+    for mark, left in sorted(owned.items()):
+        found, at = _value(mark), list[str]()
+        if mark[0] in (BAR, INITIALS):
+            at = [] if firm.roster else _hits(read, found)
+        elif len(left.owners) != 1 and len(left.signed) < 2 and not left.signed & {firm.me}:
+            at = [where for where, words in read if any(
+                found.search(x) and (_VOICE.search(x) or (where.startswith("header ") and not left.owners))
+                for line in words.splitlines() for x in re.split(r"(?<=[.?!;])\s+", line)
+            )]  # fmt: skip
+        if at:
+            out.append((mark[0], at))
     return out
 
 
@@ -298,9 +347,8 @@ def _look(home: Path, row: dict[str, Any], made: list[tuple[str, bytes]]) -> tup
     for name, data in made:
         read = _read(data)
         found = [(p["name"], *_of(firm, p, read, owned)) for p in firm.others]
-        if not firm.roster:  # nobody to say it is: a bar number or initials line the example has too
-            theirs = [(m[0], at) for m in sorted(owned) if m[0] in (BAR, INITIALS) and (at := _hits(read, _value(m)))]
-            found = [("", list(dict.fromkeys(what for what, _at in theirs)), _in_order(read, [a for _w, a in theirs]))]
+        if left := _nobodys(firm, read, owned):
+            found.append(("", list(dict.fromkeys(what for what, _at in left)), _in_order(read, [a for _w, a in left])))
         signs = f"signs: {firm.who or 'not settled'}"
         for who, what, at in (f for f in found if f[1]):
             code = NAMED if who else LEFT
@@ -315,17 +363,16 @@ def _look(home: Path, row: dict[str, Any], made: list[tuple[str, bytes]]) -> tup
                 }
             )
             if what != ["name"]:
-                lines.append(
-                    f"ATTORNEY in {name}: {who or 'left from the example'}: {', '.join(what)}; {signs}; {_at(at)}"
-                )
+                told = f"{who}: {', '.join(what)}" if who else f"{', '.join(what)} {UNKNOWN}"
+                lines.append(f"ATTORNEY in {name}: {told}; {signs}; {_at(at)}")
         if only := [f"{who} ({_at(at)})" for who, what, at in found if what == ["name"]]:
             lines.append(f"ATTORNEY in {name}: full name only: {', '.join(only)}; {signs}")
     return notes, lines
 
 
-def _of(firm: Firm, p: dict[str, Any], read: list[Place], owned: dict[Mark, set[str]]) -> tuple[list[str], list[str]]:
+def _of(firm: Firm, p: dict[str, Any], read: list[Place], owned: dict[Mark, Left]) -> tuple[list[str], list[str]]:
     """(what of an attorney's the document has, every place it stands)."""
-    marks = [m for m in sorted(owned) if owned[m] == {p["name"]}]
+    marks = [m for m in sorted(owned) if owned[m].owners == {p["name"]}]
     looked = [*firm.found_by(p), *((m[0], _value(m)) for m in marks)]
     hits = [(what, at) for what, found in looked if (at := _hits(read, found))]
     return list(dict.fromkeys(what for what, _at in hits)), _in_order(read, [at for _what, at in hits])
