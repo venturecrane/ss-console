@@ -113,6 +113,24 @@ def opening(line: str, before: str = "", *, top: bool = False, summary: bool = F
     return None
 
 
+def _label_fields(line: str, start: int, end: int) -> tuple[str, str, str]:
+    """(own, borrowed, after) for the date printed at ``line[start:end]`` (``label_parts``): the words of its
+    own field before it, the field before that when it lends the date its label, and the words after it."""
+    others = [(s, e) for s, e, _ in date_spans(line) if e <= start or s >= end]
+    left = max((e for _, e in others if e <= start), default=0)
+    own = FIELD_BREAK.split(line[left:start])[-1]
+    fields = [f.strip() for f in FIELD_BREAK.split(line[left:start]) if f.strip()]
+    earlier = fields[:-1] if own.strip() else fields
+    lends = bool(earlier) and (not own.strip() or earlier[-1].endswith(":"))
+    nxt = min((s for s, _ in others if s >= end), default=len(line))
+    after, brk = line[end:nxt], FIELD_BREAK.search(line, end, nxt)
+    if brk is not None:
+        after = line[end : brk.start()]
+    elif nxt < len(line):
+        after = ""
+    return own, earlier[-1] if lends else "", after
+
+
 def label_parts(line: str, start: int, end: int) -> tuple[str, str]:
     """(the words before, the words after) that label the date printed at ``line[start:end]``.
 
@@ -121,21 +139,8 @@ def label_parts(line: str, start: int, end: int) -> tuple[str, str]:
     date by columns, a tab or a bar ("Next Appt:     06/10/2024", "DOI    04/01/2024") still labels it.
     After: its field's words after it, unless they run on into a later date's (then they label that date).
     "Visit Date: 05/06/2024 DOB 02/03/1975" labels the first date "Visit Date:" and the second "DOB"."""
-    others = [(s, e) for s, e, _ in date_spans(line) if e <= start or s >= end]
-    left = max((e for _, e in others if e <= start), default=0)
-    fields = [f for f in FIELD_BREAK.split(line[left:start]) if f.strip()]
-    own_field = FIELD_BREAK.split(line[left:start])[-1]
-    before = own_field
-    earlier = fields[:-1] if own_field.strip() else fields
-    if earlier and (not own_field.strip() or earlier[-1].rstrip().endswith(":")):
-        before = f"{earlier[-1].strip()} {own_field}"
-    nxt = min((s for s, _ in others if s >= end), default=len(line))
-    after, brk = line[end:nxt], FIELD_BREAK.search(line, end, nxt)
-    if brk is not None:
-        after = line[end : brk.start()]
-    elif nxt < len(line):
-        after = ""
-    return before, after
+    own, borrowed, after = _label_fields(line, start, end)
+    return (f"{borrowed} {own}" if borrowed else own), after
 
 
 def own_words(line: str, start: int, end: int) -> str:
@@ -146,9 +151,14 @@ def own_words(line: str, start: int, end: int) -> str:
 
 def other_date(line: str, start: int, end: int) -> bool:
     """The words labelling the date at ``line[start:end]`` name it as another visit's or the birth date
-    (``OTHER_DATE``), or end, right before it, in a word that does (``_OTHER_RIGHT_BEFORE``)."""
-    before, after = label_parts(line, start, end)
-    return bool(OTHER_DATE.search(f"{before} {after}") or _OTHER_RIGHT_BEFORE.search(before.rstrip(" :#-")))
+    (``OTHER_DATE``), or end, right before it, in a word that does (``_OTHER_RIGHT_BEFORE``). A field the
+    date borrows its label from ends right before it only when it is itself a label ("Follow-up:"); a field
+    holding a value ("Visit Type: Follow-up") names the visit's kind, not another date."""
+    own, borrowed, after = _label_fields(line, start, end)
+    if OTHER_DATE.search(f"{borrowed} {own} {after}"):
+        return True
+    last = own if own.strip() else (borrowed if borrowed.endswith(":") else "")
+    return bool(_OTHER_RIGHT_BEFORE.search(last.rstrip(" :#-")))
 
 
 #: An encounter number a record prints (CSN, FIN, encounter, visit or accession number). It always holds
@@ -272,7 +282,7 @@ def nonrecord(text: str, classes: Any) -> bool:
 def residual_page(text: str, classes: Any, bill: bool = False) -> str | None:
     """Why a page stays residual whole ("billing", "nonrecord"), or None. `bill` is whether the page's file
     was sorted as a bill: there a page is billing unless it holds care (``billing.clinical``)."""
-    if billing.is_billing(text) or (bill and not billing.clinical(text, bill=True)):
+    if billing.is_billing(text) or (bill and not billing.clinical(text)):
         return "billing"
     if nonrecord(text, classes):
         return "nonrecord"

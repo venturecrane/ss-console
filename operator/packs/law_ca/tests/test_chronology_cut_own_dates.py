@@ -240,7 +240,53 @@ NOT_CARE = {
 def test_a_statement_with_one_care_looking_line_is_still_billing_in_a_bill_and_in_a_record():
     for why, page in NOT_CARE.items():
         assert S.residual_page(page, (), bill=True) == "billing", why
-        assert not billing.clinical(page, bill=True) and not billing.clinical(page), why
+        assert not billing.clinical(page), why
     assert billing.is_billing(NOT_CARE["a pharmacy statement"]), "a pharmacy statement in a record file too"
     for page in (PT_NOTE, AMBULANCE, CHIRO, NOTE):
         assert S.residual_page(page, (), bill=True) is None, page.splitlines()[0]
+
+
+CARE_ON_A_BILL = {
+    "a SOAP note": "S: neck pain improved\nO: decreased cervical motion\nA: cervical sprain\nP: continue 3x/wk\n"
+    "98941 $65.00\n97140 $45.00",
+    "a daily note": "Daily Note 05/06/2024\nPatient tolerated treatment well.\n97110 x2 $90.00\n97140 $45.00\n"
+    "Total charges $135.00",
+    "an adjustment line with a pain score": "DOS 05/06/2024 Adj C/T/L Pain 5/10\n98941 $65.00\n97014 $25.00",
+    "a visit with a blood pressure": "Office visit 05/13/2024\nBP 128/82, recheck shoulder\n99213 $110.00\n"
+    "Balance due $110.00",  # a variation: a labelled value alone, on a ledger
+}
+
+
+def test_one_strong_sign_of_care_keeps_a_page_with_charges_as_care_even_in_a_bill():
+    for why, page in CARE_ON_A_BILL.items():
+        assert S.residual_page(page, (), bill=True) is None, why
+        assert billing.clinical(page), why
+
+
+def test_a_date_after_a_report_title_or_a_name_with_a_middle_initial_keys():
+    for line in (
+        "MRI, CERVICAL SPINE W/O CONTRAST    05/06/2024",
+        "XR, LUMBAR SPINE 3 VIEWS   05/06/2024",
+        "Therapist: John F. Kennedy PT   05/06/2024",
+        "Provider: Dr. M. Lee    05/06/2024",
+        "SMITH, MARY  F  Appt: 05/06/2024",
+        "ROE, JANE   02/03/1975   F   Reported 05/06/2024",
+        "Sex: F   Arrival 05/06/2024",
+        "CT, HEAD WITHOUT CONTRAST\t05/06/2024\tM. Ortiz, MD",  # a variation: tab fields, an initial after
+    ):
+        assert _keyed(line, "05/06/2024") == "2024-05-06", line
+    for line in ("Sex: F   05/06/2024", "F  Age 49   05/06/2024"):  # a banner's bare date still never keys
+        assert _keyed(line, "05/06/2024") is None, line
+
+
+def test_a_follow_up_visit_type_in_the_field_before_a_date_does_not_refuse_it():
+    for line in (
+        "Visit Type: Follow-up    05/06/2024",
+        "Encounter: Follow-up\t05/06/2024",
+        "Reason: Follow up    05/06/2024",
+        "Appointment type: Return | 05/06/2024",  # a variation: a bar, "return" as the type
+    ):
+        assert _keyed(line, "05/06/2024") == "2024-05-06", line
+    for line in ("Visit Type: Follow-up appointment    05/06/2024", "Follow-up:  05/06/2024",
+                 "Note: last seen    05/06/2024"):  # fmt: skip
+        assert _keyed(line, "05/06/2024") is None, line

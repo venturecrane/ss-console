@@ -18,9 +18,10 @@ of these hold:
   line (``HEADER_LINE``), and the words labelling it there (``signals.own_words``) name it as no other
   visit's or the birth date (``signals.other_date``) and as no date of loss, injury or accident, print or
   update (``REFUSED_WORDS``). A word labelling another date on the same line refuses only that date:
-  "Visit Date: 05/06/2024  DOB: 02/03/1975" keys to the visit date. On a patient banner line (a sex or
-  age field, or a "SURNAME, GIVEN" name, ``BANNER_LINE``), a date keys only when its own words name a visit
-  (``VISIT_WORDS``): the banner's bare birth date never keys, even with no birth date given;
+  "Visit Date: 05/06/2024  DOB: 02/03/1975" keys to the visit date. On a patient banner line (a sex field,
+  a sex beside an age, a name with a date and a sex after it: ``BANNER_LINE``), a date keys only when its
+  own words name a visit (``VISIT_WORDS``): the banner's bare birth date never keys, even with no birth
+  date given;
 * it is not the client's date of birth (read in either century);
 * inside a stay (the page states an admit date), it falls within admit through discharge.
 
@@ -50,13 +51,20 @@ _LOSS = r"date\s+of\s+(?:loss|injury|accident|incident|bite)|(?:loss|injury|acci
 REFUSED_WORDS = re.compile(rf"(?i)\b(?:{_LOSS}|printed|updated\s+by)")
 #: A message header line ("From: ..."): none of its dates keys a page.
 HEADER_LINE = re.compile(r"(?i)\bfrom\s*:")
-#: A patient banner line: a sex or age field, or a "SURNAME, GIVEN" name at its start.
+#: A patient banner line: a sex field ("Sex: F"), a sex beside an age ("F  Age 49", "49 yo M"), or a
+#: "SURNAME, GIVEN" name with a date and a sex after it ("ROE, JANE   02/03/1975   F"). A lone initial
+#: ("John F. Kennedy") or a report title in capitals ("MRI, CERVICAL SPINE") is no banner.
+_SEX = r"(?:(?-i:M|F)|male|female)"
+_AGE = r"(?:age\s*:?\s*\d{1,3}|\d{1,3}\s*(?:yo|y/o|years?\s+old))"
 BANNER_LINE = re.compile(
-    r"(?i)\b(?:sex|gender|male|female|age\s*:?\s*\d{1,3}|\d{1,3}\s*(?:yo|y/o|years?\s+old))\b|(?<![\w/])[MF](?![\w/])"
-    r"|^\s*(?-i:[A-Z][A-Z'-]+,\s*[A-Z][A-Z'-]+)\b"
+    rf"(?i)\b(?:sex|gender)\s*[:#]?\s*{_SEX}\b|(?<![\w.]){_SEX}\s+{_AGE}\b|\b{_AGE}\s*,?\s*{_SEX}(?![\w.])"
+    rf"|^\s*[a-z][a-z'-]+,\s*[a-z][a-z'-]+[^\d\n]*\d{{1,2}}[/-]\d{{1,2}}[/-]\d{{2,4}}\s+{_SEX}(?![\w.])"
 )
 #: Words naming a date as a visit's: on a banner line, a date keys only with one of these.
-VISIT_WORDS = re.compile(r"(?i)\b(?:dos|service|visit|seen|encounter|date|admit\w*|exam|collected|performed)\b")
+VISIT_WORDS = re.compile(
+    r"(?i)\b(?:dos|service|visit|seen|encounter|date|admit\w*|exam|collected|performed|appt|appointment|"
+    r"arriv\w*|received|reported)\b"
+)
 
 
 @dataclass(frozen=True)
