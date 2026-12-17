@@ -9,7 +9,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import firm_rules, library_who
+from workrunner_adapters import attorney_marks, firm_rules, library_who
 from workrunner_adapters.library_lead import OTHERS, said
 from workrunner_adapters.seat_calls import SeatCall
 
@@ -82,6 +82,7 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
     if not slots:
         return "no_kind"
     got, unread = _whose(seat, home, row, signer)
+    attorney_marks.keep(home, got)
     chosen = got.get("whose") or {}
     if signer and (unread or chosen.get("hold")):
         if got.get("roster"):

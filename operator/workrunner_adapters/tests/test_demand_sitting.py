@@ -123,7 +123,12 @@ class Seat:
         (Path(examples_dir) / "example - any set - firm - 1.docx").write_bytes(ds.letter("A demand we sent before."))
         return {"ok": True, "base": 0, "examples": 1}
 
-    def op_rules(self, kind: str, dest: str) -> dict[str, Any]:
+    def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:
+        return {"ok": True, "whose": {"key": "pat asker", "name": "Pat Asker", "source": "matter"}}
+
+    def op_rules(
+        self, kind: str, dest: str, whose: dict[str, Any] | None = None, unread: bool = False
+    ) -> dict[str, Any]:
         Path(dest).write_text("1. Write plainly.\n", encoding="utf-8")
         return {"ok": True, "rules": 1}
 

@@ -27,10 +27,15 @@ def names(value: Any) -> list[str] | None:
 
 
 def rule_number(value: Any) -> int | None:
-    """The number of the rule a finding names: 3, or a clause of it as rules.txt prints one ("3a"); else None."""
+    """The number of the rule a finding names: 3, or a clause of it as rules.txt prints one, however it is
+    written (3a, 3A, 3(a), Rule 3a); else None."""
     if type(value) is int:  # true is not rule 1
         return value
-    found = re.fullmatch(r"\s*(\d+)[a-z]*\.?\s*", value) if isinstance(value, str) else None
+    found = (
+        re.fullmatch(r"(?i)\s*(?:rule\s+)?(\d+)(?:[a-z]{1,2}|\([a-z]{1,2}\))?\.?\s*", value)
+        if isinstance(value, str)
+        else None
+    )
     return int(found.group(1)) if found else None
 
 
