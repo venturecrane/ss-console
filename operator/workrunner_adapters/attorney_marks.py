@@ -40,8 +40,9 @@ from workrunner_adapters import library_who
 from workrunner_adapters.result_sweep import PARTS
 
 NAMED, LEFT, UNCHECKED = "attorney_identity", "left_from_example", "attorney_marks_unchecked"
-#: The firm's attorneys as the roster gives them, in the row's ``library`` folder.
-PEOPLE = "attorneys.json"
+#: What the check needs of each attorney, in the row's ``library`` folder: taken from the roster by its one reader
+#: (operator_connector_sdk/library/roster.py, in ``people``) when the library was read. Never the roster itself.
+PEOPLE = "attorney-marks.json"
 BAR, EMAIL, PHONE, INITIALS = "bar number", "email address", "phone number", "initials"
 _W, _FALLBACK = fc.W, "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")

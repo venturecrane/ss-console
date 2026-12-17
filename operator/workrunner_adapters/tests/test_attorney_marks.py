@@ -111,7 +111,7 @@ MINE, LEFT = attorney_marks.NAMED, attorney_marks.LEFT
     ("line", "what"),
     [
         ("ANN ROE, ESQ.", "name"),
-        ("Ann Quinn Roe", "name"),
+        ("Ann Tamsin Roe", "name"),
         ("State Bar No. 700001", "bar number"),
         ("Ann@Firm.example", "email address"),
     ],
