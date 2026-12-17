@@ -105,7 +105,7 @@ from workrunner_adapters.seat_litigation import LITIGATION_READS, LitigationOps
 from workrunner_adapters.seat_pull import PullOps
 from workrunner_adapters.seat_records import RECORDS_READS, RecordsOps
 from workrunner_adapters.voice_inputs import VoiceOps
-from workrunner_adapters.seat_take import TAKE_VERBS
+from workrunner_adapters.seat_take import TAKE_VERBS, unanswered
 from workrunner_adapters.seat_upload import UploadOps
 from workrunner_adapters.seat_scripts import (
     ATTORNEY_SCRIPT,
@@ -620,9 +620,10 @@ class RealSeat(
         argv = [self.layout["JOBS_PYTHON"], "-m", "jobs.drafting.deliver_by_smd", job, path, "--by", BY]
         argv += ["--notify"] if notify else []
         done = self._root(argv + (["--confirm", confirm] if confirm else ["--dry-run"]))
-        if done.returncode != 0:
+        if done.returncode != 0:  # a call cut off before it answered is the seat out of reach (seat_take)
             already = b"already delivered" in done.stderr
-            return {"ok": already, "error": "already_delivered" if already else f"deliver_exit_{done.returncode}"}
+            exited = {"ok": already, "error": "already_delivered" if already else f"deliver_exit_{done.returncode}"}
+            return unanswered(done) or exited
         try:
             plan = json.loads(
                 done.stdout.decode("utf-8", "replace").split("\nEMAIL:")[0].split("\nNothing was written")[0]

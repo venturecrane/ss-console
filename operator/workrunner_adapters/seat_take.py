@@ -115,6 +115,8 @@ def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[st
     record is already the job's (exit 0 with "Nothing was written" and one of ``already``, or a refusal saying
     so), the exit code on any other refusal; None when the answer is the lane's own to read (exit 0)."""
     out = done.stdout.decode("utf-8", "replace")
+    if (lost := unanswered(done)) is not None:
+        return lost
     if done.returncode != DONE:
         said = done.stderr.decode("utf-8", "replace")
         hit = any(a in said for a in already)
@@ -148,6 +150,16 @@ def never_answered(done: subprocess.CompletedProcess[bytes], got: dict[str, Any]
     failing, as while a release restarts the Machine (2026-12-14)."""
     seat_own = done.returncode in (DONE, REFUSED, PARTWAY, ALREADY)
     return not got and not seat_own and b"Traceback (most recent call last)" not in done.stderr
+
+
+def unanswered(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any] | None:
+    """A seat writer's answer that never came back (``never_answered``: the ssh connection dropped, as while a
+    release restarts the Machine) as the seat out of reach, never as the writer's own exit: a dry run cut off
+    by a restart read as ``deliver_exit_1`` and held a negotiation watch for a person (2026-12-15), where the
+    work runner's rerun (seat_errors ``unreached_delivery``) asks the same delivery again. None otherwise."""
+    if never_answered(done, answer_of(done)):
+        return {"ok": False, "error": "seat_unreachable"}
+    return None
 
 
 class TakeOps:
