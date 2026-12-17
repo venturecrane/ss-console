@@ -7,7 +7,7 @@ dates are read by the chronology's one date reader (``chronology.values``: ``dat
 * the line that opens a section (``opening``): a date-of-service or author heading, an exam, study,
   collected, procedure or report date line, or an enumerated session line ("Visit 5, 04/02/2025",
   "Session 3"), never a signature line or "(continued)", never a date its own words name as another
-  (``own_words``: next, last, return, follow-up, prior, previous, scheduled, due, birth), never a stay banner ("Admission Date", "Admit", "Discharge Date": it names the
+  (``other_date``: a next, follow-up or return appointment, last seen, scheduled, due, birth), never a stay banner ("Admission Date", "Admit", "Discharge Date": it names the
   stay), never mid-sentence;
 * the facility a page is from, read off its letterhead: the firm's facility names (``canon``) first,
   else the first letterhead line carrying a facility word;
@@ -55,11 +55,20 @@ DISCHARGE_SUMMARY = re.compile(r"(?i)\bdischarge\s+summary\b")
 #: and none of its dates keys a page.
 _SIGNED = r"signed\s+by|dictated\s+by|electronically\s+signed|signed\s+on|continued"
 SIGNED = re.compile(rf"(?i)\b(?:{_SIGNED})\b")
-#: Words naming a date as another visit's or the patient's (next, last, prior, follow-up, a birth date):
-#: they refuse only the date they label (``own_words``), never another date on their line.
-_OTHER_DATE = r"next|last|return(?:ing|s)?|follow[\s-]?up|prior|previous|scheduled|due|birth|dob"
+#: Words that name the date they label as another visit's or the patient's: they refuse only that date
+#: (``other_date``), never another date on their line. A word that can also name the current visit
+#: ("Follow-up visit", "Return visit", "Last Name", "Prior auth") refuses only with what makes it name
+#: another: an appointment, an interval, a "seen", or nothing between it and its date.
+_OTHER_DATE = (
+    r"next|scheduled|due|birth|dob|lmp"
+    r"|(?:follow[\s-]?up|return(?:ing|s)?)\s+(?:appt|appointment|date|scheduled|due)"
+    r"|return(?:ing|s)?\s+(?:to\s+(?:clinic|the\s+office)\b|in|on)"
+    r"|(?:last|prior|previous)\s+(?:seen|visit|appt|appointment|exam|encounter|dose|menstrual|treated)"
+)
 OTHER_DATE = re.compile(rf"(?i)\b(?:{_OTHER_DATE})\b")
-#: Either: a heading carrying one of these anywhere names no note of its own (``sessions.heading``).
+#: One of these words as the last word before a date, or as a field's label (``Follow-up:``), labels it.
+_OTHER_RIGHT_BEFORE = re.compile(r"(?i)\b(?:follow[\s-]?up|return(?:ing|s)?|last|prior|previous|rtc)\W*$")
+#: Either: a heading carrying one of these anywhere names no note of its own.
 NEVER = re.compile(rf"(?i)\b(?:{_SIGNED}|{_OTHER_DATE})\b")
 #: Where one field of a printed line ends and the next begins: two or more spaces, a tab, a bar, a semicolon.
 FIELD_BREAK = re.compile(r" {2,}|\t|\||;")
@@ -83,12 +92,12 @@ def _mid_sentence(line: str, before: str) -> bool:
 def opening(line: str, before: str = "", *, top: bool = False, summary: bool = False) -> Opening | None:
     """The opening `line` states, or None. `before` is the inked line above it on the page; `top` is
     whether it sits in the page's top share (a study date opens only there); `summary` is whether the page
-    is a discharge summary. The heading's date is the line's first, and its own words (``own_words``) must
-    not name it as another visit's or the birth date; another date on the line does not matter."""
+    is a discharge summary. The heading's date is the line's first, and its own words must not name it as
+    another visit's or the birth date (``other_date``); another date on the line does not matter."""
     if SIGNED.search(line) or _mid_sentence(line, before):
         return None
     spans = date_spans(line)
-    if not spans or OTHER_DATE.search(own_words(line, spans[0][0], spans[0][1])):
+    if not spans or other_date(line, spans[0][0], spans[0][1]):
         return None
     dates = [spans[0][2]]
     if summary and DISCHARGE.match(line):
@@ -104,21 +113,42 @@ def opening(line: str, before: str = "", *, top: bool = False, summary: bool = F
     return None
 
 
-def own_words(line: str, start: int, end: int) -> str:
-    """The words that label the date printed at ``line[start:end]``: its field's words before it (back to the
-    date before it or a field break, ``FIELD_BREAK``) and its field's words after it, unless they run on
-    into a later date's (then they label that date). "Visit Date: 05/06/2024 DOB 02/03/1975" labels the
-    first date "Visit Date:" and the second "DOB"."""
+def label_parts(line: str, start: int, end: int) -> tuple[str, str]:
+    """(the words before, the words after) that label the date printed at ``line[start:end]``.
+
+    Before: the words of its own field back to the date before it or a field break (``FIELD_BREAK``); and,
+    when those are empty or the field before ends in a colon, that field too: a label set apart from its
+    date by columns, a tab or a bar ("Next Appt:     06/10/2024", "DOI    04/01/2024") still labels it.
+    After: its field's words after it, unless they run on into a later date's (then they label that date).
+    "Visit Date: 05/06/2024 DOB 02/03/1975" labels the first date "Visit Date:" and the second "DOB"."""
     others = [(s, e) for s, e, _ in date_spans(line) if e <= start or s >= end]
     left = max((e for _, e in others if e <= start), default=0)
-    before = FIELD_BREAK.split(line[left:start])[-1]
+    fields = [f for f in FIELD_BREAK.split(line[left:start]) if f.strip()]
+    own_field = FIELD_BREAK.split(line[left:start])[-1]
+    before = own_field
+    earlier = fields[:-1] if own_field.strip() else fields
+    if earlier and (not own_field.strip() or earlier[-1].rstrip().endswith(":")):
+        before = f"{earlier[-1].strip()} {own_field}"
     nxt = min((s for s, _ in others if s >= end), default=len(line))
     after, brk = line[end:nxt], FIELD_BREAK.search(line, end, nxt)
     if brk is not None:
         after = line[end : brk.start()]
     elif nxt < len(line):
         after = ""
+    return before, after
+
+
+def own_words(line: str, start: int, end: int) -> str:
+    """The words that label the date printed at ``line[start:end]`` (``label_parts``), as one text."""
+    before, after = label_parts(line, start, end)
     return f"{before} {after}"
+
+
+def other_date(line: str, start: int, end: int) -> bool:
+    """The words labelling the date at ``line[start:end]`` name it as another visit's or the birth date
+    (``OTHER_DATE``), or end, right before it, in a word that does (``_OTHER_RIGHT_BEFORE``)."""
+    before, after = label_parts(line, start, end)
+    return bool(OTHER_DATE.search(f"{before} {after}") or _OTHER_RIGHT_BEFORE.search(before.rstrip(" :#-")))
 
 
 #: An encounter number a record prints (CSN, FIN, encounter, visit or accession number). It always holds
@@ -242,7 +272,7 @@ def nonrecord(text: str, classes: Any) -> bool:
 def residual_page(text: str, classes: Any, bill: bool = False) -> str | None:
     """Why a page stays residual whole ("billing", "nonrecord"), or None. `bill` is whether the page's file
     was sorted as a bill: there a page is billing unless it holds care (``billing.clinical``)."""
-    if billing.is_billing(text) or (bill and not billing.clinical(text)):
+    if billing.is_billing(text) or (bill and not billing.clinical(text, bill=True)):
         return "billing"
     if nonrecord(text, classes):
         return "nonrecord"

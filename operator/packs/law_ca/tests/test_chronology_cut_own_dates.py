@@ -37,7 +37,7 @@ def test_a_visit_date_keys_its_page_and_a_birth_date_on_the_same_line_never_does
 
 
 def test_a_date_its_own_words_name_as_another_visit_never_keys():
-    for line in ("Next appointment: 06/01/2024", "Follow-up visit 06/01/2024", "Seen 05/06/2024, return 06/01/2024"):
+    for line in ("Next appointment: 06/01/2024", "Follow-up appt 06/01/2024", "Seen 05/06/2024, return 06/01/2024"):
         lab = L.page_label({"dates": [d("06/01/2024", "service")]}, f"{line}\nHome exercises reviewed.", None)
         assert lab.date is None and lab.dates == (), line
 
@@ -173,3 +173,74 @@ def test_the_job_cuts_a_bills_care_page_into_a_visit_and_names_a_records_billing
     notes = visit_steps.left_out(ctx)
     assert {"file": "records.pdf", "page": 1, "code": "billing"} in notes, "a record's bill page is named"
     assert not [n for n in notes if n["file"] == "lakeview.pdf"], "a bill's own bill pages are not"
+
+
+def _keyed(line: str, day: str, dob: str | None = None) -> str | None:
+    """The date the page whose first line is `line` keys to, when a reader calls `day` its service date."""
+    return L.page_label({"dates": [d(day, "service")]}, f"{line}\nKnee pain, improving.", dob).date
+
+
+def test_a_label_set_apart_from_its_date_by_columns_a_tab_or_a_bar_still_labels_it():
+    for line, day in (
+        ("Next Appt:     06/10/2024", "06/10/2024"),
+        ("Next appointment:\t06/10/2024", "06/10/2024"),
+        ("Date of Injury:    04/01/2024", "04/01/2024"),
+        ("DOI    04/01/2024    DOS 05/06/2024", "04/01/2024"),
+        ("Follow-up:  06/10/2024", "06/10/2024"),
+        ("Printed:   07/01/2024", "07/01/2024"),
+        ("Date of accident | 04/01/2024 | Seen 05/06/2024", "04/01/2024"),
+        ("DOB:    02/03/1975", "02/03/1975"),
+        ("Next visit\t\t06/17/2024\tRoom 2", "06/17/2024"),  # a label with no colon, two tabs off
+        ("Injury date ;  03/30/2024 ;  Visit 05/06/2024", "03/30/2024"),
+    ):
+        assert _keyed(line, day) is None, line
+    assert _keyed("DOI    04/01/2024    DOS 05/06/2024", "05/06/2024") == "2024-05-06"
+    assert _keyed("Date of accident | 04/01/2024 | Seen 05/06/2024", "05/06/2024") == "2024-05-06"
+    assert _keyed("DOS:      05/06/2024", "05/06/2024") == "2024-05-06", "a service label far off its date"
+
+
+def test_a_visit_its_own_label_calls_a_follow_up_return_or_last_name_still_keys():
+    for line in (
+        "Follow-up visit 05/06/2024",
+        "Return visit 05/06/2024",
+        "Date: 05/06/2024 Follow-up visit",
+        "Last Name: ROE First Name: JANE DOS: 05/06/2024",
+        "DOS 05/06/2024 Prior auth #A123",
+        "Post-op follow up exam 05/06/2024",
+        "Prior authorization: approved   DOS: 05/06/2024",
+    ):
+        assert _keyed(line, "05/06/2024") == "2024-05-06", line
+    for line in ("Follow-up appointment 05/06/2024", "Return in 2 weeks, 05/06/2024", "Last seen 05/06/2024",
+                 "Return to clinic on 05/06/2024", "Previous visit: 05/06/2024"):  # fmt: skip
+        assert _keyed(line, "05/06/2024") is None, line
+
+
+def test_an_unlabelled_date_in_a_patient_banner_is_never_the_date_of_service_on_its_own():
+    for line in ("ROE, JANE   02/03/1975   F", "Arden, Kit  02/03/1975  Female  Age 49"):
+        assert _keyed(line, "02/03/1975") is None, line
+    assert _keyed("ROE, JANE   F   DOS 05/06/2024", "05/06/2024") == "2024-05-06"
+    assert _keyed("ROE, JANE   F\nSeen 05/06/2024 for knee pain.", "05/06/2024") == "2024-05-06"
+
+
+LEDGER = "LAKEVIEW ORTHOPEDIC GROUP\nPatient statement\n{extra}\n05/06/2024  99213  Office visit  $165.00\n" \
+         "05/20/2024  99213  Office visit  $165.00\nPayments  $0.00\nBalance due  $330.00"  # fmt: skip
+NOT_CARE = {
+    "an insurance plan": LEDGER.format(extra="Plan: Blue Shield PPO"),
+    "a bare diagnosis header": LEDGER.format(extra="Diagnosis:\nM25.561"),
+    "a follow-up appointment": LEDGER.format(extra="Follow-up appointment 06/10/2024"),
+    "a pharmacy statement": "MESA PHARMACY\nPrescription statement\nMedications:\nAllergies: NKDA\n"
+    "05/06/2024  Ibuprofen 800 mg #30  $12.00\n05/20/2024  Cyclobenzaprine 10 mg #20  $9.00\n"
+    "Insurance paid  $15.00\nBalance  $6.00",
+    "a lien letter": "NOTICE OF LIEN\nRe: Kit Arden\nPatient was seen and treated at our office for injuries "
+    "from the accident.\nThe patient reports ongoing pain.\nOur charges total $1,240.00 and remain unpaid.",
+    "a primary plan and a dx line": LEDGER.format(extra="Primary plan: Mesa Mutual HMO\nDx: M54.5 Low back pain"),
+}
+
+
+def test_a_statement_with_one_care_looking_line_is_still_billing_in_a_bill_and_in_a_record():
+    for why, page in NOT_CARE.items():
+        assert S.residual_page(page, (), bill=True) == "billing", why
+        assert not billing.clinical(page, bill=True) and not billing.clinical(page), why
+    assert billing.is_billing(NOT_CARE["a pharmacy statement"]), "a pharmacy statement in a record file too"
+    for page in (PT_NOTE, AMBULANCE, CHIRO, NOTE):
+        assert S.residual_page(page, (), bill=True) is None, page.splitlines()[0]

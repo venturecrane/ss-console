@@ -16,9 +16,11 @@ of these hold:
   header and print lines out; the patient banner kept, since a banner may print the date of service);
 * at least one line printing it is no signature line (``signals.SIGNED``), fax header or "From:" header
   line (``HEADER_LINE``), and the words labelling it there (``signals.own_words``) name it as no other
-  visit's or the birth date (``signals.OTHER_DATE``) and as no date of loss, injury or accident, print or
+  visit's or the birth date (``signals.other_date``) and as no date of loss, injury or accident, print or
   update (``REFUSED_WORDS``). A word labelling another date on the same line refuses only that date:
-  "Visit Date: 05/06/2024  DOB: 02/03/1975" keys to the visit date;
+  "Visit Date: 05/06/2024  DOB: 02/03/1975" keys to the visit date. On a patient banner line (a sex or
+  age field, or a "SURNAME, GIVEN" name, ``BANNER_LINE``), a date keys only when its own words name a visit
+  (``VISIT_WORDS``): the banner's bare birth date never keys, even with no birth date given;
 * it is not the client's date of birth (read in either century);
 * inside a stay (the page states an admit date), it falls within admit through discharge.
 
@@ -48,6 +50,13 @@ _LOSS = r"date\s+of\s+(?:loss|injury|accident|incident|bite)|(?:loss|injury|acci
 REFUSED_WORDS = re.compile(rf"(?i)\b(?:{_LOSS}|printed|updated\s+by)")
 #: A message header line ("From: ..."): none of its dates keys a page.
 HEADER_LINE = re.compile(r"(?i)\bfrom\s*:")
+#: A patient banner line: a sex or age field, or a "SURNAME, GIVEN" name at its start.
+BANNER_LINE = re.compile(
+    r"(?i)\b(?:sex|gender|male|female|age\s*:?\s*\d{1,3}|\d{1,3}\s*(?:yo|y/o|years?\s+old))\b|(?<![\w/])[MF](?![\w/])"
+    r"|^\s*(?-i:[A-Z][A-Z'-]+,\s*[A-Z][A-Z'-]+)\b"
+)
+#: Words naming a date as a visit's: on a banner line, a date keys only with one of these.
+VISIT_WORDS = re.compile(r"(?i)\b(?:dos|service|visit|seen|encounter|date|admit\w*|exam|collected|performed)\b")
 
 
 @dataclass(frozen=True)
@@ -90,12 +99,16 @@ def is_birth(date: str, dob: str) -> bool:
 
 
 def keys(line: str, date: str) -> bool:
-    """`line` prints `date` and may key a page by it: not a signature, fax header or "From:" line, and the
-    words labelling the date there name it as no other date (the module's rules)."""
+    """`line` prints `date` and may key a page by it: not a signature, fax header or "From:" line; the words
+    labelling the date there name it as no other date; on a banner line, they name a visit (the module's
+    rules)."""
     if S.SIGNED.search(line) or S.FAX_HEADER.search(line) or HEADER_LINE.search(line):
         return False
+    banner = bool(BANNER_LINE.search(line))
     return any(
-        iso == date and not (S.OTHER_DATE.search(own) or REFUSED_WORDS.search(own))
+        iso == date
+        and not (S.other_date(line, start, end) or REFUSED_WORDS.search(own))
+        and not (banner and not VISIT_WORDS.search(own))
         for start, end, iso in S.date_spans(line)
         for own in (S.own_words(line, start, end),)
     )
