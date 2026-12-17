@@ -130,6 +130,15 @@ def unreachable(code: object) -> bool:
     return str(code or "").split(":", 1)[0] in UNREACHABLE
 
 
+def unreached_delivery(end: str) -> str:
+    """A sitting's ending: one whose delivery never reached the seat (``deliver_<code>`` with an ``unreachable``
+    code, seat_take ``unanswered``) ends ``seat_unreachable:deliver``, which bin/ops-finisher-claim's RERUN runs
+    again as the next attempt when nothing was filed (the same staged record, the writer's own dry run first,
+    so what landed is found and nothing is written twice); every other ending as it is."""
+    code = end.removeprefix("deliver_")
+    return "seat_unreachable:deliver" if code != end and unreachable(code) else end
+
+
 def error_code(exc: BaseException) -> str:
     """The failure as a code with its cause: the exception's type and, for the seat's own failures whose
     words this code or the jobs runner wrote (SeatError, SeatUnreachable), the message's leading words up

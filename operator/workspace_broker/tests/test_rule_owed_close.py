@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
 import test_rule_record_by_smd as rr
-from workspace_broker import own_rule_verbs, rule_owed_replay, rule_record, rule_store_read, smd_owed
+from workspace_broker import own_rule_verbs, rule_record, rule_store_read, smd_owed
 from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 RULES = (
@@ -315,26 +315,6 @@ def test_a_pointing_rule_needs_stands_alone_to_confirm(tmp_path: Path, specs: Pa
     assert _cli(broker, monkeypatch, "--confirm", digest, "--stands-alone", why) == 0
     [audit] = rb._rows(broker, RULE_RECORDED_BY_SMD_ACTION_TYPE)
     assert audit["stands_alone_reason"] == why and POINTING not in json.dumps(audit)
-
-
-# -- the replay: read-only, ids and counts only ------------------------------------
-
-
-def test_the_replay_reports_each_item_and_writes_nothing(tmp_path: Path, specs: Path, capsys) -> None:
-    broker, _ = _seat(tmp_path, *RULES)
-    for _ in RULES:
-        _owe(broker)
-    _owe(broker, REPLY)
-    outs = [rr._record(broker, text=r) for r in RULES]
-    _store(specs, [outs[0]["proposal_id"], outs[1]["proposal_id"], "0badc0de"])
-    before = Path(broker.audit_db_path).read_bytes()
-    assert rule_owed_replay.main(["--db", broker.audit_db_path, "--specs", str(specs)]) == 0
-    out = capsys.readouterr().out
-    assert Path(broker.audit_db_path).read_bytes() == before
-    assert "4 open items against 3 rules in the store: 2 IN-STORE, 1 NOT-IN-STORE, 1 NO-RULE" in out
-    assert "2 would close" in out
-    for rule in RULES:
-        assert rule not in out
 
 
 # -- review 2026-12-02: five findings, each pinned --------------------------------

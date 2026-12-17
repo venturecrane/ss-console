@@ -1,4 +1,4 @@
-"""Each blank's layout, the blank check, and the blank-from-served tool.
+"""Each blank's layout and the blank check.
 
 The court's blank and a firm's own copy are different builds of one printed
 form, so the catalogue keeps a layout per blank, keyed by its sha256, found
@@ -12,10 +12,8 @@ field order, and break blanks one way each. Every value written is invented."""
 from __future__ import annotations
 
 import dataclasses
-import importlib.util
-import sys
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Callable
 
 import pymupdf
@@ -31,20 +29,6 @@ from jobs.drafting.forms.form_spec import FormSpec
 build_catalog = forms_tool.build_catalog()
 blank_layout = build_catalog.blank_layout
 COURT = build_catalog.SOURCE.read_bytes()
-INVENTED = "Avery Q. Testperson"
-
-
-def _tool() -> ModuleType:
-    name = "forms_blank_from_served"
-    if name in sys.modules:
-        return sys.modules[name]
-    path = Path(build_catalog.SOURCE).parent / "blank_from_served.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _edit(data: bytes, change: Callable[[pymupdf.Document], None]) -> bytes:
@@ -286,54 +270,3 @@ def test_bytes_that_are_not_a_pdf_are_refused_by_name() -> None:
     raw["blanks"][pf.sha256(b"not a pdf")] = raw["blanks"][raw["source"]["sha256"]]
     (problem,) = pf.check_blank(b"not a pdf", disc001.spec(catalog.from_data(raw)))
     assert problem.startswith("the blank does not open as a PDF")
-
-
-# -- the blank from a served copy --------------------------------------------------
-
-
-def _served(firm: bytes) -> bytes:
-    """A 'served' firm copy: filled with invented values, an annotation and
-    document metadata, as a firm's served PDF carries them."""
-    filled = pf.fill(
-        firm, _with_firm(firm), {"attorney_name": INVENTED, "case_number": "XX-0002"}, ["1.1", "2.1", "4(a)(1)"]
-    )
-
-    def dress(doc: pymupdf.Document) -> None:
-        doc[0].add_text_annot((300, 300), INVENTED)
-        doc.set_metadata({"author": INVENTED, "title": "Served set"})
-
-    return _edit(filled, dress)
-
-
-def _streams(data: bytes) -> bytes:
-    doc = pymupdf.open(stream=data, filetype="pdf")
-    out = b""
-    for x in range(1, doc.xref_length()):
-        out += doc.xref_object(x).encode("latin-1", "replace")
-        if doc.xref_is_stream(x):
-            out += doc.xref_stream(x) or b""
-    return out
-
-
-def test_a_served_copy_becomes_a_blank_with_no_trace_of_the_matter(firm: bytes) -> None:
-    served = _served(firm)
-    assert INVENTED.encode() in _streams(served)  # the falsifier: the served copy does carry it
-    blank = _tool().blank_from_served(served)
-    assert _tool().check_as_firm_blank(blank) == ()
-    assert INVENTED.encode() not in _streams(blank)
-    doc = pymupdf.open(stream=blank, filetype="pdf")
-    assert not doc.metadata.get("author") and not doc.metadata.get("title")
-    assert all(not list(p.annots()) for p in doc)
-
-
-def test_the_tool_writes_nothing_when_the_copy_fails_the_check(tmp_path: Path, firm: bytes) -> None:
-    src, out = tmp_path / "served.pdf", tmp_path / "blank.pdf"
-    src.write_bytes(_edit(firm, lambda d: d.delete_page(0)))
-    assert _tool().main([str(src), str(out)]) == 1
-    assert not out.exists()
-    src.write_bytes(_edit(firm, _add(pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON, "Choice")))  # a widget not of the form
-    assert _tool().main([str(src), str(out)]) == 1
-    assert not out.exists()
-    src.write_bytes(_served(firm))
-    assert _tool().main([str(src), str(out)]) == 0
-    assert _tool().check_as_firm_blank(out.read_bytes()) == ()

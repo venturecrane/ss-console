@@ -385,3 +385,39 @@ def test_every_held_job_that_filed_nothing_reaches_exactly_one_of_the_three_endi
     assert ended == f"end {ROW} 1 {claim}"
     assert bool(_tasks(tmp_path)) is task
     assert claim.startswith("held") or "handed_over:" in claim or task
+
+
+# The release gate (the walled agent's canary) guards the walled agent alone (the Captain, 2026-12-17): a hand-over
+# row bound for the lead starts none, so a canary that will not pass never holds it; a run that can start the
+# walled agent still waits on it exactly as before.
+_FAILING_AGENT = (
+    '#!/bin/sh\necho canary-called >> {tmp}/agent.log\ncase "$1" in --accounts) echo SUBSCRIPTION ;; esac\nexit 1\n'
+)
+
+
+def _gated(tmp: Path, kind: str, end: str) -> tuple[bool, str]:
+    """ops-workrunner-run with a walled agent whose canary never passes: (whether the driver ran, the claim's end)."""
+    agent = tmp / "agent"
+    _exe(agent, _FAILING_AGENT.format(tmp=tmp))
+    try:
+        _run(tmp, kind, end, OPS_WORKRUNNER_AGENT=str(agent))
+    except FileNotFoundError:  # the driver never ran, so it left no argv
+        return False, (tmp / "claim.log").read_text().strip()
+    return True, (tmp / "claim.log").read_text().strip()
+
+
+def test_a_hand_over_bound_for_the_lead_runs_though_the_canary_fails(tmp_path: Path) -> None:
+    """FALSIFIER: gate every run again and this row ends waiting needs_smd:workrunner_canary_failed, its driver
+    never started; a firm's request held for SMD by a check on an agent that never runs."""
+    ran, ended = _gated(tmp_path, "as_asked", "to_monitor")
+    assert ran
+    assert ended == f"end {ROW} 1 done to_monitor"
+    assert not (tmp_path / "agent.log").exists()
+
+
+@pytest.mark.parametrize("kind", ["memo", "revise_discovery_response", "medical_chronology"])
+def test_a_recipe_job_still_waits_on_a_failed_canary(tmp_path: Path, kind: str) -> None:
+    """FALSIFIER: skip the gate by kind wrongly and a recipe job starts the walled agent on an unproven image."""
+    ran, ended = _gated(tmp_path, kind, "delivered")
+    assert not ran
+    assert ended == f"end {ROW} 1 waiting needs_smd:workrunner_canary_failed"

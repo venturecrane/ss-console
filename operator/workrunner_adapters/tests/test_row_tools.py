@@ -580,10 +580,7 @@ def test_every_verb_runs_on_a_row_laid_out_by_the_real_run_job(tmp_path: Path, m
     home = _home(tmp_path)
     seat = Seat(row={**ROW_DATA, "reason": "request", "matter_number": "2026-0001"}, sent=[])
 
-    def no_worker() -> Any:
-        raise AssertionError("the walled runner ran")
-
-    end = handover_job.run_job(ROW, home_root=home.parent, seat=seat, make_worker=no_worker, pack="law_ca", cap_usd=5.0)
+    end = handover_job.run_job(ROW, home_root=home.parent, seat=seat)
     assert end == "to_monitor" and (home / "matter").is_file()
     monkeypatch.setattr(lead_seat, "set_matter", lambda *_a: {"ok": True, "matter_id": "m-1"}, raising=False)
     real = subprocess.Popen  # a started run is this process (alive); ``ps`` reads its start time for the claim

@@ -30,9 +30,9 @@
 #                                  request laid out, no model run; its one task is
 #                                  ~/inbox/monitor-<stamp>-<row>.md, for its conversation's lead alone
 #                                  (bin/ops-monitor); a person's ops-start never takes it
-#   staged_for_check           -> done: a hand-over done in full and held, nothing filed or sent
-#                                  (workspaces.json handover.file staged); its task in ~/inbox names
-#                                  the finish command (workrunner_adapters/handover_staged.py)
+#   staged_for_check           -> done: a hand-over claimed again after its lead's result was staged,
+#                                  nothing filed or sent; bin/ops-monitor finishes it
+#                                  (workrunner_adapters/handover_staged.py)
 #   next_slot:<code>           -> done: a scheduled slot whose seat read timed out with nothing
 #                                  done, its seat row ended failed; the next slot reads again.
 #                                  Held (mailed) only on the third slot running
@@ -142,15 +142,22 @@ if ! runner_checkout; then
 fi
 echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)" >> "$log"
 
-# THE RELEASE GATE. No job runs on an image whose walled agent has not been proven here: the wrapper's
+# THE RELEASE GATE. No walled agent runs on an image whose wall has not been proven here: the wrapper's
 # canary (bin/workrunner-agent --canary) runs the agent as a job runs it, on the credential this Machine
 # runs on (the client's key on a client workspace), through the no-network python with python-docx, and
 # marks this image passed. Not passed yet, it is run now, once per
 # offer; still not passed, the job waits for SMD (needs_smd:workrunner_canary_failed): never a job on an
 # unproven wall. The canary's own lines go to this run's log.
+# It guards the walled agent alone, so it runs only where this run can start one (walled_possible): every
+# recipe job. A hand-over row (as_asked) never starts the walled agent (handover_job lays out its request, ends
+# to_monitor, and the workspace's lead does the work), so it never waits on it (the Captain, 2026-12-17).
 AGENT="${OPS_WORKRUNNER_AGENT:-sudo -n /opt/ops/bin/workrunner-agent}"
+kind=$(sed -n 's/.*"kind": *"\([a-z_]*\)".*/\1/p' "$HOME/finisher/claims/$job.json" 2>/dev/null | head -1)
+walled_possible() { [ "$kind" != as_asked ]; }
 canary_passed() { $AGENT --canary-passed >/dev/null 2>>"$log"; }
-if ! canary_passed; then
+if ! walled_possible; then
+  echo "$(stamp) a hand-over row bound for the lead: no walled agent runs, so no canary" >> "$log"
+elif ! canary_passed; then
   echo "$(stamp) the walled agent's canary has not passed on this image; running it" >> "$log"
   $AGENT --canary >>"$log" 2>&1
   if ! canary_passed; then
@@ -176,7 +183,6 @@ fi
 # the checkout's are one family to the claim (ops-finisher-claim, workrunner_environment): a cause that
 # changes between offers is not mailed again, and the mail and this log say which cause it is.
 PY="$REPO/operator/runners/jobs/.venv/bin/python"
-kind=$(sed -n 's/.*"kind": *"\([a-z_]*\)".*/\1/p' "$HOME/finisher/claims/$job.json" 2>/dev/null | head -1)
 # The check sees the venv exactly as a step's child does: PYTHONPATH the operator tree alone
 # (workrunner/core/executor.py CHILD_ENV), so the jobs runner it reads is the venv's own install.
 lane_ok() {
@@ -326,9 +332,8 @@ case "$code" in
   could_not:*)
     if [ "$kind" = as_asked ] || [ -e "$HOME/workrunner/$job/hand-work.order.json" ]; then hand_work_task "$code"; fi
     end "done" "$code" ;;
-  # A hand-over done in full and STAGED (workspaces.json handover.file): nothing filed, no reply sent. The driver
-  # left the result and one hand-work task naming its finish command (workrunner_adapters/handover_staged.py);
-  # the claim is over and the hand process files it.
+  # A hand-over whose lead's result is already STAGED: nothing filed, no reply sent; the claim is over and
+  # bin/ops-monitor's finish files it (workrunner_adapters/handover_staged.py).
   staged_for_check) end "done" "$code" ;;
   to_monitor) hand_work_task "$code"; end "done" "$code" ;;
   # A scheduled slot whose seat read timed out with nothing done: its seat row is ended failed and the next

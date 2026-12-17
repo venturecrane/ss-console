@@ -294,3 +294,50 @@ def test_a_file_piece_waits_longer_on_the_broker_than_any_other_verb_and_inside_
     calls = Path(__file__).resolve().parents[3] / "workrunner_adapters" / "seat_calls.py"
     bound = int(re.search(r"^TIMEOUT_S = (\d+)$", calls.read_text(encoding="utf-8"), re.M).group(1))
     assert handover_seat.FILE_TIMEOUT_S < bound
+
+
+def _proc(root: Path, pid: int, cmd: str, env: dict[str, str]) -> None:
+    d = root / str(pid)
+    d.mkdir(parents=True)
+    (d / "cmdline").write_bytes(cmd.replace(" ", "\0").encode())
+    (d / "environ").write_bytes("\0".join(f"{k}={v}" for k, v in env.items()).encode())
+
+
+def test_a_root_command_with_no_settings_takes_only_the_connectors_names_from_the_gateway(tmp_path) -> None:
+    """FALSIFIER: drop connector_env from matter_sha and a delivery naming files is refused as unread, every
+    time, because the workspace runs root's commands from an empty environment."""
+    import os
+
+    uid = os.getuid()
+    _proc(tmp_path, 7, "python other-thing", {"SMOKEBALL_CLIENT_ID": "wrong-process"})
+    _proc(
+        tmp_path,
+        9,
+        "python /x/hermes gateway run",
+        {
+            "SMOKEBALL_CLIENT_ID": "cid-invented",
+            "SMOKEBALL_API_KEY": "key-invented",
+            "SMOKEBALL_ENVIRONMENT": "production",
+            "OTHER_SECRET": "never-copied",
+        },
+    )
+    environ: dict[str, str] = {"PATH": "/usr/bin", "SMOKEBALL_ENVIRONMENT": "kept"}
+    handover_seat.connector_env(environ, tmp_path, uid)
+    assert environ == {
+        "PATH": "/usr/bin",
+        "SMOKEBALL_ENVIRONMENT": "kept",
+        "SMOKEBALL_CLIENT_ID": "cid-invented",
+        "SMOKEBALL_API_KEY": "key-invented",
+    }
+
+
+def test_settings_already_set_are_left_alone_and_no_gateway_adds_nothing(tmp_path) -> None:
+    import os
+
+    _proc(tmp_path, 9, "hermes gateway run", {"SMOKEBALL_CLIENT_ID": "from-gateway"})
+    have = {"SMOKEBALL_CLIENT_ID": "own"}
+    handover_seat.connector_env(have, tmp_path, os.getuid())
+    assert have == {"SMOKEBALL_CLIENT_ID": "own"}
+    none: dict[str, str] = {}
+    handover_seat.connector_env(none, tmp_path, os.getuid() + 1)  # the gateway is another user's process
+    assert none == {}
