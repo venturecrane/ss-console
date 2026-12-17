@@ -57,8 +57,8 @@ def validate_covered(payload: Any) -> str:
     as the size of the two sets it is sending, this check is an arithmetic
     identity and measures nothing. It catches a stage that dropped rows between
     a separately-counted pull and this record; it cannot catch a covered set
-    that over-claims. That needs a source the run did not produce -- see the
-    filed-document reconcile in `operator/bin/medchron-backfill-covered.py`.
+    that over-claims. That needs a source the run did not produce (the matter's
+    filed documents).
     """
     if not isinstance(payload, dict):
         raise ValueError("covered must be an object")

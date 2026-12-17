@@ -36,7 +36,6 @@ import re
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from ..demand import draft as d
 from . import review
 
 FORM = "form_interrogatories"
@@ -196,68 +195,6 @@ def problems(text: str, unit: Mapping[str, Any]) -> list[str]:
     out = [f"no response to asked number {x}" for x in g.missing]
     out += [f"a response to number {x}, which the served set does not ask" for x in g.unasked]
     return out
-
-
-def _section(doc: str) -> str | None:
-    """The heading of the section that holds the responses (the most response headings)."""
-    best, most = None, 0
-    for head, body in d.sections(doc):
-        n = sum(1 for ln in body.splitlines() if review._heading(ln) is not None)
-        if n > most:
-            best, most = head, n
-    return best
-
-
-def _named(audit_md: str) -> set[str]:
-    """Each finding row already in ``audit_md``, as (verdict, request) text."""
-    from . import compose
-
-    out = set()
-    for body in d.audit_sections(audit_md).values():
-        for ln in body.splitlines():
-            v = compose.row_verdict(ln)
-            if v:
-                out.add(f"{v} {compose.row_item(ln)}")
-                out.add(f"{v} {ln.split('`')[1] if ln.count('`') >= 2 else ''}")
-    return out
-
-
-def rows(audit_md: str, doc: str, unit: Mapping[str, Any] | None) -> str:
-    """``audit_md`` with a code-written finding row, under the responses' own
-    section, for each: asked number ``doc`` does not answer (MISSING_ITEM: the
-    item repair drafts that one response), response to a number the set does
-    not ask (UNASKED), and request restated in other words than the served
-    text (NOT_VERBATIM: code checks it, never only the model's audit, which
-    may be shown the restatements as context only). No row a row already
-    names; wrong content, so whatever is left after the repairs holds."""
-    from . import repair_code
-
-    g = gaps(doc, unit) if unit else None
-    head = _section(doc)
-    if unit is None or head is None:
-        return audit_md
-    kind = str(unit.get("set_type"))
-    label = _ROW_LABEL.get(kind, "FORM" if kind == FORM else "")
-    named = _named(audit_md)
-    found = [(MISSING, x, f"no response to served No. {x}") for x in (g.missing if g else ())]
-    found += [
-        (UNASKED, x, f"a response to No. {x}, which the served set does not ask") for x in (g.unasked if g else ())
-    ]
-    found += [(NOT_VERBATIM, str(n), f"No. {n} is not restated as served") for n in repair_code.restated_off(doc, unit)]
-    new = []
-    for verdict, x, why in found:
-        claim = f"{label} {x}"
-        if f"{verdict} {x}" in named or f"{verdict} {claim}" in named:
-            continue
-        new.append(f"- `{claim}` | {verdict} | {why} (code: asked numbers)")
-    if not new:
-        return audit_md
-    marker = f"## AUDIT: {head}\n"
-    block = "\n".join(new) + "\n"
-    if marker in audit_md:
-        at = audit_md.index(marker) + len(marker)
-        return audit_md[:at] + block + audit_md[at:]
-    return audit_md.rstrip("\n") + f"\n\n{marker}\n{block}"
 
 
 __all__ = ["form_structure", "FORM", "MISSING", "NOT_VERBATIM", "UNASKED", "Gaps", "asked", "gaps", "problems", "rows"]

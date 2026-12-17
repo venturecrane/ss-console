@@ -280,16 +280,10 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Contract: lane registries agree with holds.classify.',
   'operator/runners/jobs/tests/test_drafting_firm_rules.py':
     'Contract: firm-rule refusal codes agree.',
-  'operator/runners/jobs/tests/test_drafting_run.py':
-    'Contract: every reason literal leads with a known code; no direct writes in the runner.',
-  'operator/runners/jobs/tests/test_update_illegible.py':
-    'Model-read rule: the house note reaches the prompt through its WORDING token.',
   'operator/runners/jobs/tests/test_skill_load.py':
     'Policy: every wake builder writes the skill load line.',
   'operator/workspace_broker/tests/test_delivery_proof.py':
     'Contract: one delivery-proof code vocabulary.',
-  'operator/workspace_broker/tests/test_medchron_verbs.py':
-    'Contract: hold prefixes match the runner.',
   'operator/workspace_broker/tests/test_held_wording_parity.py':
     'Model-read rule: DELIVER held wording agrees between the broker and every skill (ADR 0104).',
   'operator/safety_substrate/tests/test_guard_hook_parity.py':
@@ -385,12 +379,6 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Model-read rule: no path from a captured correction to a spec file; promoted text is authored.',
   'operator/runners/jobs/tests/test_allowance_decide.py':
     'Model-read rule: never name one client of a joint delivery alone.',
-  'operator/runners/jobs/tests/test_update_parity_f.py':
-    "Model-read rule: a legend's meaning, never the bare code.",
-  'operator/runners/jobs/tests/test_update_note_heading.py':
-    'Model-read rule: never the date or physician of a page banner.',
-  'operator/runners/jobs/tests/test_update_select_template.py':
-    'Model-read rule: never invent or infer a provider name.',
   'operator/runners/jobs/tests/test_deliver_by_smd.py':
     'Model-read rule: the DELIVER reply wording for an update.',
 

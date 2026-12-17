@@ -1,7 +1,8 @@
 # Discovery responses: the served sets, found or named
 
 When an attorney asks for responses to discovery, the Operator first finds the
-served sets itself (the `find` stage, `operator/runners/jobs/jobs/drafting/served_find.py`),
+served sets itself (on the seat's own drafting run this was the `find` stage, `drafting/served_find.py`,
+removed with that run 2026-12-14),
 after preflight and before anything large is paid. It writes the same
 `served.json` this runbook's command writes, and a `found-report.json` beside
 it in the job directory: every candidate in the matter file and why it was
@@ -268,7 +269,7 @@ file it with the built exhibits.
 
 Any reply to a delivery that filed exhibits is held for SMD
 (`prior_exhibits_by_smd`, an owed item; the firm hears "Let me look into that.")
-until the change lane applies `jobs.drafting.exhibit_change`: make the change
+(the seat's exhibit change step, `drafting/exhibit_change.py`, went with the seat's drafting run, 2026-12-14): make the change
 to the responses, the exhibits and the Index by hand. On a seat whose firm's
 workspace takes the class's revisions (the seat closes
 `document-drafter.revise_<class>` with `taken_by: workrunner`,

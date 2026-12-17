@@ -22,15 +22,14 @@ import json
 from pathlib import Path
 
 import pytest
-
-from drafting_testkit import firm_data, make_inputs, make_job, seat_with, standard_docs
+from drafting_testkit import firm_data
 from jobs.demand import transcribe
-from jobs.drafting import response_cost, response_scope as rs
+from jobs.drafting import response_cost
+from jobs.drafting import response_scope as rs
 from jobs.drafting.evidence_cost import load_pricing
-from jobs.drafting.run import DraftingRun
-from jobs.matter import paid as matter_paid, policy as matter_policy, store as page_store
-from test_drafting_review import Client
-from test_drafting_served import ResponsesClient, _response_doc, _set, _write_served
+from jobs.matter import paid as matter_paid
+from jobs.matter import policy as matter_policy
+from jobs.matter import store as page_store
 
 
 @pytest.fixture(autouse=True)
@@ -148,27 +147,6 @@ def test_a_unit_reads_only_its_categories(tmp_path):
     assert rs.text_needs("requests_for_production") == frozenset()
 
 
-def test_a_form_section_answers_from_its_groups_pack(tmp_path):
-    """The form answer stage's source text is the scope's pack for the section's group."""
-    from jobs.drafting.finish import Unit
-    from jobs.drafting.forms.answer_stage import pack_for
-    from jobs.drafting.forms.answers import WorkUnit
-
-    data = _data(
-        tmp_path,
-        [
-            ("m", "ER record.pdf", "/Medical", ["Seen for neck pain."], []),
-            ("w", "Paystubs.pdf", "/Wage", ["Hourly rate 20.00."], []),
-        ],
-    )
-    rs.scope(data, None, _plan(rs.FORM))
-    unit = Unit("set-1", "Form set", rs.FORM, None, data / "set-1")
-    income = pack_for(unit, WorkUnit("8.0", "Loss of Income", ("8.1",)), {})
-    assert "Hourly rate" in income and "neck pain" not in income
-    assert "neck pain" in pack_for(unit, WorkUnit("6.0", "Injuries", ("6.1",)), {})
-    assert rs.group_of_section("17.0") is None and rs.group_of_section("1.0") == "background"
-
-
 def test_an_income_group_with_no_wage_file_is_a_small_pack_not_an_error(tmp_path):
     data = _data(tmp_path, [("m", "ER record.pdf", "/Medical", ["Seen."], [])])
     rs.scope(data, None, _plan(rs.FORM))
@@ -263,82 +241,6 @@ def test_the_store_off_counts_nothing(tmp_path, monkeypatch):
     monkeypatch.delenv(page_store.ENV, raising=False)
     data = _data(tmp_path, [("m", "ER record.pdf", "/Medical", [""], [1])])
     assert response_cost.stored_pages(rs.corpus_rows(data), "claude-sonnet-5") == 0
-
-
-# ---- 6 and 7. the run -----------------------------------------------------------------------------------
-
-
-def _run(tmp_path, pricing, client, cap=100.0):
-    fd = firm_data()
-    make_inputs(tmp_path / "inputs", budget={**fd["budget"], "per_job_cap_usd": cap})
-    jd = make_job(tmp_path / "job", cls="discovery_response")
-    doc = json.loads((jd / "job.json").read_text())
-    (jd / "job.json").write_text(json.dumps({**doc, "request_text": "Please draft responses to the discovery."}))
-    r = DraftingRun(jd, inputs_dir=str(tmp_path / "inputs"), pricing=str(pricing),
-                    seat_factory=lambda: seat_with(standard_docs()), client=client, log=lambda _m: None,
-                    readback_pause=0.0)  # fmt: skip
-    (r.data / "facts.json").write_text(json.dumps({"client_names": ["Gamma Example"], "matter_number": "100001"}))
-    return r
-
-
-def test_a_job_over_the_firms_cap_stops_before_any_paid_stage(tmp_path, pricing):
-    client = Client()
-    r = _run(tmp_path, pricing, client, cap=0.05)
-    _write_served(r.job.job_dir, [_set("special_interrogatories", 3, "operator")])
-    v = r.run()
-    assert v.outcome == "failed" and v.reason.startswith("limit: "), (v.stage, v.reason)
-    assert client.calls == [] and v.dollars == 0
-    st = r._state()
-    assert st["scope"]["status"] == "done" and "transcribe" not in st
-    est = json.loads((r.data / response_cost.FILE).read_text())
-    assert est["over_cap"] and st["expected_finish"] == est["expected_finish"]
-    assert est["expected_finish"]["at"].endswith("Z") and est["minutes"]["total"] > 0
-
-
-def test_a_response_job_composes_from_its_packs_cheapest_first_and_builds_no_digest(tmp_path, pricing):
-    client = ResponsesClient(
-        by_label={
-            "Responses to Special Interrogatories, Set One": _response_doc("SPECIAL INTERROGATORY", "SPECIAL INTERROGATORIES", 22),
-            "Responses to Requests for Production, Set One": _response_doc("REQUEST FOR PRODUCTION", "REQUESTS FOR PRODUCTION", 2),
-        }
-    )  # fmt: skip
-    r = _run(tmp_path, pricing, client)
-    _write_served(
-        r.job.job_dir, [_set("special_interrogatories", 22, "operator"), _set("requests_for_production", 2, "operator")]
-    )
-    v = r.run()
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    assert not any("DIGEST-PROMPT" in json.dumps(c.get("system")) for c in client.calls)  # no whole-file digest
-    units = r._state()["units"]
-    est = json.loads((r.data / response_cost.FILE).read_text())["units"]
-    assert est["set-2"]["usd"] < est["set-1"]["usd"]  # 2 production requests cost less than 22 special
-    assert [u["key"] for u in units] == ["set-2", "set-1"]  # so they run first
-    special = next(u for u in units if u["variant"] == "special_interrogatories")
-    assert "neck pain" in (r.data / special["key"] / rs.PACK).read_text()
-    prod = next(u for u in units if u["variant"] == "requests_for_production")
-    composed = [json.dumps(c.get("messages")) for c in client.calls if "COMPOSE-PROMPT" in json.dumps(c.get("system"))]
-    prod_call = next(m for m in composed if "Requests for Production, Set One," in m)
-    assert "THE FILE INVENTORY" in prod_call and "neck pain" not in prod_call
-    assert composed.index(prod_call) == 0  # composed first
-    assert (r.data / prod["key"] / rs.PACK).is_file()
-    rows = json.loads((r.data / "served-outcomes.json").read_text())["sets"]
-    assert [x["set"] for x in rows] == ["Responses to Special Interrogatories, Set One",
-                                        "Responses to Requests for Production, Set One"]  # fmt: skip
-
-
-def test_other_classes_still_digest_and_never_scope(tmp_path, pricing):
-    from drafting_testkit import ScriptedClient
-
-    client = ScriptedClient()
-    make_inputs(tmp_path / "inputs")
-    jd = make_job(tmp_path / "job")
-    r = DraftingRun(jd, inputs_dir=str(tmp_path / "inputs"), pricing=str(pricing),
-                    seat_factory=lambda: seat_with(standard_docs()), client=client, log=lambda _m: None,
-                    readback_pause=0.0)  # fmt: skip
-    v = r.run()
-    assert v.outcome == "delivered", (v.stage, v.reason)
-    assert "scope" not in r._state() and not (r.data / rs.SCOPE).exists()
-    assert (r.data / "digest").is_dir() and not list(r.data.rglob(rs.PACK))  # the summarizer's chunks, no pack
 
 
 # ---- 8. the measured sizes --------------------------------------------------------------------------------

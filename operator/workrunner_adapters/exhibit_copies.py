@@ -35,7 +35,7 @@ class Pages:
 
     def __init__(self, files: dict[str, Path]) -> None:
         import pymupdf  # pyright: ignore[reportMissingImports] - the jobs venv's
-        from jobs.medchron.update import pageid  # pyright: ignore[reportMissingImports] - the jobs runner
+        from jobs.matter import pageid  # pyright: ignore[reportMissingImports] - the jobs runner
 
         self.files = files
         self.docs: dict[str, Any] = {}
@@ -193,9 +193,9 @@ def repeats(held: Iterable[Page], pages: Pages) -> dict[Page, Page]:
 
 def alike(held: list[Page], pages: Pages, words: dict[Page, str]) -> dict[Page, Page]:
     """Each page that looks like an earlier one of ``held``: the same words on another picture (``matter/page_sig``),
-    or a re-scan (``medchron/update/pageid``'s measured rule)."""
+    or a re-scan (``matter/pageid``'s measured rule)."""
     from jobs.matter.page_sig import text_sig  # pyright: ignore[reportMissingImports] - the jobs runner
-    from jobs.medchron.update import pageid  # pyright: ignore[reportMissingImports] - the jobs runner
+    from jobs.matter import pageid  # pyright: ignore[reportMissingImports] - the jobs runner
 
     out: dict[Page, Page] = {}
     first: dict[str, Page] = {}

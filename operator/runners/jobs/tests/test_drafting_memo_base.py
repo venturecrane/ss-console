@@ -8,7 +8,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import io
-import json
 import re
 import struct
 import zipfile
@@ -17,17 +16,14 @@ from pathlib import Path
 
 import docx
 import pytest
-import yaml
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt, RGBColor
 from lxml import etree
 
-from drafting_testkit import ScriptedClient, firm_data, make_inputs, make_job, seat_with, standard_docs
-from jobs_testkit import PRICING
+from drafting_testkit import firm_data
 from jobs import firmbase
 from jobs.drafting import brief_base, firm, format_check, memo_base
 from jobs.drafting.outcome import DraftingFailed
-from jobs.drafting.run import DraftingRun
 from jobs.firmbase import xmlproof
 from jobs.firmbase.base import DOCUMENT, W, package
 from jobs.firmbase.markers import marked
@@ -494,36 +490,3 @@ def test_the_config_takes_a_memo_base_and_no_other_class():
     data["format"]["firm_bases"] = {CLS: {"path": "x.docx", "source": source}}
     assert firm._firm_bases(data["format"]["firm_bases"]) == []
     assert "only" in firm._firm_bases({"depo_outline": {"path": "x.docx", "source": source}})[0]
-
-
-def test_the_job_files_the_memo_it_made_in_the_firms_file(tmp_path, monkeypatch):
-    checker = Path(__file__).resolve().parents[3] / "templates" / "drafting" / "drafting_gate_check.py"
-    monkeypatch.setenv("SMD_DRAFTING_GATE_CHECK", str(checker))
-    base = _base()
-    pricing = tmp_path / "pricing.json"
-    pricing.write_text(json.dumps(PRICING), encoding="utf-8")
-    inputs = tmp_path / "inputs"
-    make_inputs(inputs)
-    (inputs / "memo-base.docx").write_bytes(base.bytes)
-    data = yaml.safe_load((inputs / "drafting-firm.yaml").read_text())
-    source = {"matter_id": "m", "file_id": "f", "name": "n.docx", "sha256": "0" * 64}
-    data["format"]["firm_bases"] = {CLS: {"path": "memo-base.docx", "source": source}}
-    data["inputs"]["memo-base.docx"] = hashlib.sha256(base.bytes).hexdigest()
-    (inputs / "drafting-firm.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
-    log: list[str] = []
-    r = DraftingRun(
-        make_job(tmp_path / "job", cls=CLS),
-        inputs_dir=str(inputs),
-        pricing=str(pricing),
-        seat_factory=lambda: seat_with(standard_docs()),
-        client=ScriptedClient(draft=MEMO),
-        log=log.append,
-        readback_pause=0.0,
-    )
-    v = r.run()
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    rendered = json.loads((r.data / "rendered.json").read_text())
-    assert any("firm's base" in n for n in rendered["render_report"])
-    filed = Path(rendered["path"]).read_bytes()
-    a, b = zipfile.ZipFile(io.BytesIO(base.bytes)), zipfile.ZipFile(io.BytesIO(filed))
-    assert [n for n in a.namelist() if n != DOCUMENT and a.read(n) != b.read(n)] == []

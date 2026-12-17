@@ -180,54 +180,6 @@ def test_the_doorway_ignores_a_machine_stop(tmp_path):
     assert len(c.messages.calls) == 1
 
 
-def test_a_stop_mid_finish_halts_before_the_next_model_call_and_files_nothing(tmp_path, monkeypatch):
-    """The incident's shape: the drafting finish, inside the per-unit source
-    check, with no stage boundary between its model calls."""
-    import test_drafting_evidence_lane as ev
-
-    monkeypatch.setenv("SMD_DRAFTING_GATE_CHECK", str(ev.CHECKER))
-    pricing = tmp_path / "pricing.json"
-    pricing.write_text(json.dumps(ev.PRICING), encoding="utf-8")
-    jd = tmp_path / "job"
-
-    class StopsMidFinish(ev.LedgerClient):
-        stopped_at: int | None = None
-
-        def _answer(self, params: dict[str, Any]) -> str:
-            system = ev._text(params.get("system") or "")
-            if system.startswith("SOURCE CHECK") and self.stopped_at is None:
-                smd_stop.request(jd, by="scott", why="duplicate job", at=0)
-                self.stopped_at = len(self.calls)
-            return super()._answer(params)
-
-    client = StopsMidFinish()
-    stop_request.arm(jd)
-    with pytest.raises(stop_request.SmdStopRequested):
-        ev._run(tmp_path, pricing, client)
-    assert client.stopped_at is not None, "the run never reached the finish's source check"
-    assert len(client.calls) == client.stopped_at, "a model call ran after SMD's stop"
-
-
-def test_the_drafting_lane_files_nothing_once_smd_stops_it(tmp_path, monkeypatch):
-    """A stop that lands after the last model call (the manifest is built)
-    must still keep the files off the matter."""
-    import test_drafting_review_first as rf
-    import test_drafting_evidence_lane as ev
-
-    monkeypatch.setenv("SMD_DRAFTING_GATE_CHECK", str(ev.CHECKER))
-    pricing = tmp_path / "pricing.json"
-    pricing.write_text(json.dumps(ev.PRICING), encoding="utf-8")
-    r, v, _log, seat = ev._run(tmp_path, pricing, ev.LedgerClient(), evidence=ev.HELD)
-    assert r._is_done("manifest") and seat.created == []
-    jd = tmp_path / "job"
-    (jd / "release-held.json").write_text(json.dumps({"by": "SMD", "why": "read it"}))
-    smd_stop.request(jd, by="scott", why="stop", at=0)
-    stop_request.arm(jd)
-    with pytest.raises(stop_request.SmdStopRequested):
-        rf._again(tmp_path, pricing, seat)
-    assert seat.created == [] and seat.sent == []
-
-
 # ---- the CLI ------------------------------------------------------------------------
 def _job(tmp_path: Path, lane: str = "drafting", state: str = "running") -> Path:
     jobs_name, _pid = stop.LANES[lane]

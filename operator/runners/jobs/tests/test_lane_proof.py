@@ -373,43 +373,6 @@ def test_the_client_refuses_before_any_http_is_sent(monkeypatch):
 # -- each runner stops at its own write stage in a proof run ----------------------------
 
 
-def _staged(data: Path) -> None:
-    from jobs.demand import deliver
-
-    out = deliver.out_dir(data)
-    (out / "upload_manifest.json").write_text(json.dumps([{"name": "Demand.docx", "bytes": 5, "role": "demand"}]))
-
-
-@pytest.mark.parametrize("module", ["drafting"])
-def test_demand_and_drafting_stop_before_filing(module, tmp_path, monkeypatch):
-    import importlib
-
-    run_mod = importlib.import_module(f"jobs.{module}.run")
-    cls = run_mod.DemandRun if module == "demand" else run_mod.DraftingRun
-    r = cls.__new__(cls)
-    monkeypatch.setattr(cls, "seat", None, raising=False)
-    r.data, r.readback_pause, r.log = tmp_path, 0, print
-    r.job = argparse.Namespace(file_to_id="m1", ledger_releases=None, job_dir=tmp_path)
-    if module == "drafting":  # the digest path: no pre-filing hold (drafting/review_first.py)
-        from jobs.drafting import evidence_config
-
-        r._ev_settings = evidence_config.Settings(ledger=False)
-    _staged(tmp_path)
-    if hasattr(run_mod, "review_stage"):  # the demand's pre-delivery review is its own suite's concern
-        monkeypatch.setattr(run_mod.review_stage, "run_stage", lambda _run: None)
-
-    def no_filing(*a, **k):
-        raise AssertionError("filed during a proof run")
-
-    monkeypatch.setattr(run_mod.deliver, "file_to_matter", no_filing)
-    monkeypatch.setenv(proof_mode.PROOF_ENV, "1")
-    v = r._file()
-    assert v.outcome == "dry_run" and v.stage == "file" and v.files[0]["name"] == "Demand.docx"
-    monkeypatch.delenv(proof_mode.PROOF_ENV)
-    with pytest.raises(AssertionError, match="filed during a proof run"):
-        r._file()  # the falsifier: without the flag the same object files
-
-
 def test_the_litigation_status_stops_before_filing_and_commits_no_state(tmp_path, pricing_path, monkeypatch):
     from litigation_testkit import M1, ScriptedLit
     from jobs.litigation import manifest
@@ -423,54 +386,6 @@ def test_the_litigation_status_stops_before_filing_and_commits_no_state(tmp_path
     assert v.files[0]["role"] == "workbook" and v.cents > 0
     assert not seat.created  # no folder, no file on the firm's library matter
     assert manifest.load_prior(tmp_path / "state", M1) is None  # the cursor did not advance
-
-
-@pytest.mark.parametrize("dry_verdict,expect", [("delivered", "dry_run"), ("failed", "failed")])
-def test_the_negotiation_watch_proves_through_its_dry_run(dry_verdict, expect, tmp_path, monkeypatch):
-    from jobs import __main__ as cli
-    from jobs.negotiation import dryrun, run as neg_run
-
-    seen = {}
-
-    class FakeDry:
-        def __init__(self, job_dir, *, state_dir, **kw):
-            seen["state"] = state_dir
-
-        def run(self):
-            return {"verdict": dry_verdict, "candidates": 3, "cents": 12}
-
-    def live(*a, **k):
-        raise AssertionError("the live negotiation run ran in a proof run")
-
-    monkeypatch.setattr(dryrun, "NegotiationDryRun", FakeDry)
-    monkeypatch.setattr(neg_run.NegotiationRun, "__init__", live)
-    monkeypatch.setenv(proof_mode.PROOF_ENV, "1")
-    (tmp_path / "job").mkdir()
-    cli._cmd_negotiate(argparse.Namespace(job_dir=str(tmp_path / "job"), state_dir=None, pricing=None))
-    v = json.loads((tmp_path / "job" / "verdict.json").read_text())
-    assert v["verdict"] == expect and v["cents"] == 12
-    assert seen["state"] == tmp_path / "job" / "state"  # a throwaway cursor inside the twin
-
-
-def test_a_caption_correction_is_not_written_in_a_proof_run(monkeypatch, tmp_path):
-    from jobs.drafting import caption_fix
-
-    class NoWrites:
-        def request(self, *a, **k):
-            raise AssertionError("wrote the matter record during a proof run")
-
-    monkeypatch.setenv(proof_mode.PROOF_ENV, "1")
-    diff = {
-        "field": "case_number",
-        "record_value": "A",
-        "document_value": "B",
-        "source": "doc",
-        "why": "differs",
-        "fix": {"kind": "case_number"},
-    }
-    corrections, left, alarms = caption_fix.apply(NoWrites(), "m1", [diff], tmp_path)
-    assert corrections and not left and not alarms
-    assert '"proof": true' in (tmp_path / "caption-writes.jsonl").read_text()
 
 
 # -- the one-object lanes: litigation and negotiation write a dict, not a list -----------

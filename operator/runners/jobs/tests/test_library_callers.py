@@ -62,7 +62,9 @@ WRAPPERS = {(f"{JOBS}/drafting/library_pick.py", "pick_base"): [(f"{JOBS}/drafti
 #: Where each path makes its documents: the functions that ask the adapter.
 CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
-    "drafting_job": [(f"{JOBS}/drafting/finish.py", "_render_unit"), (f"{JOBS}/drafting/placing.py", "_place_unit")],
+    # The seat's drafting run that made drafting_job documents (finish.py, placing.py) went 2026-12-14;
+    # the firm frame's gate still reads the file the resolver chose.
+    "drafting_job": [(f"{JOBS}/drafting/firm_frame.py", "at_gate")],
 }
 #: The functions that write a document's Word bytes.
 ENTRY_POINTS = {
@@ -71,24 +73,15 @@ ENTRY_POINTS = {
     (f"{JOBS}/drafting/brief_base.py", "render_into"),
     (f"{JOBS}/demand/house.py", "render"),
     (f"{JOBS}/demand/house_numbered.py", "render"),
-    (f"{JOBS}/demand/plain_docx.py", "render"),
 }
 #: Between a caller and a renderer: each carries the resolver's answer in the
 #: parameter named, so it renders on what its caller was given.
 THROUGH = {
     (f"{JOBS}/drafting/render.py", "render"): "base",
     (f"{JOBS}/drafting/base_lay.py", "lay_out"): "styles",
-    # The stand-alone Index of Exhibits, laid in the file its response was:
-    # ``made_in`` is what ``_render_unit`` got from ``library_pick.ranked``.
-    (f"{JOBS}/drafting/finish.py", "_alone_index"): "made_in",
-    (f"{JOBS}/demand/deliver.py", "render_demand"): "reference",
 }
 #: Chain ends that are not a firm's document made from a library file, each with its reason.
 EXEMPT = {
-    (f"{JOBS}/demand/deliver.py", "render_plain"): (
-        "the plain work notes (gap audit, attorney notes, coverage report): our own working "
-        "papers to the attorney, never a firm document made in a library file"
-    ),
     (f"{JOBS}/drafting/firm_rules.py", "_probe_fails"): (
         "a layout rule's dry probe on a throwaway path: proves a rule can be laid, files nothing"
     ),
@@ -116,12 +109,7 @@ WORD_WRITERS = {
         "library by its authored name and refuse when it is missing; their file is the form itself"
     ),
     f"{JOBS}/demand/house.py": "the demand writer (ENTRY_POINTS)",
-    f"{JOBS}/demand/plain_docx.py": "the plain work notes (EXEMPT render_plain)",
     f"{JOBS}/demand/review.py": "the review's own report to SMD, not a firm document",
-    f"{JOBS}/firmbase/example_apply.py": (
-        "edits the rendered file in place: the format of the firm's own finished document from its "
-        "library (the demand's, via deliver.follow_example), written onto the letter already made"
-    ),
     f"{JOBS}/drafting/brief_base.py": "the firm-base plan: fills the base the resolver chose",
     f"{JOBS}/drafting/memo_base.py": "the firm-base plan for a memo: fills the base the resolver chose",
     f"{JOBS}/drafting/memo_charts.py": (
@@ -163,11 +151,6 @@ WORD_WRITERS = {
         "it writes the library file, never a document made from one"
     ),
     f"{JOBS}/firmbase/base.py": "repackages a firm base's document part",
-    f"{JOBS}/stages/render.py": "a record product (the chronology), which reads no library file",
-    f"{JOBS}/stages/billing_docx.py": "a record product (the billing summary)",
-    f"{JOBS}/stages/review.py": "the chronology review's report",
-    f"{JOBS}/medchron/update/docx_md.py": "a record product (the chronology update)",
-    f"{JOBS}/medchron/update/review_list.py": "a record product (the chronology update's review list)",
 }
 
 
@@ -341,9 +324,6 @@ def test_only_the_three_adapters_import_the_resolver():
 #: function, the renderer's call, the argument text that must carry the answer).
 HANDS_ON = [
     (f"{CONNECTOR}/server.py", "_render_with_format", "render_document", "base"),
-    (f"{JOBS}/drafting/finish.py", "_render_unit", "lay_out", "made_in.held"),
-    (f"{JOBS}/drafting/finish.py", "_render_unit", "lay_out", "styles=made_in.styles"),
-    (f"{JOBS}/drafting/placing.py", "_place_unit", "render", "made_in.styles"),
 ]
 
 

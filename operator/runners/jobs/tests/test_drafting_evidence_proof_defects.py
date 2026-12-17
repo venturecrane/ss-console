@@ -17,7 +17,6 @@ from pathlib import Path
 import pytest
 
 from evidence_testkit import CHECKER
-from jobs.drafting import pincheck
 from jobs.drafting.evidence import extract, verify
 from jobs.drafting.evidence.shapes import Candidate, DocPages
 
@@ -87,14 +86,3 @@ def test_an_excerpt_on_several_other_pages_is_ambiguous_and_rejected_never_pinne
     on_cited = DocPages("Chart", {1: f"Intake: {words}.", 7: f"Visit two: {words}."})
     [h] = list(verify.verify([Candidate("Chart", 1, "fact", words, "neck pain")], {"Chart": on_cited}))
     assert h.status == "ok" and h.page == 1
-
-
-def test_the_pin_check_resolves_a_cite_to_a_name_two_rows_share():
-    words = "the patient reported neck pain radiating to the shoulder"
-    named = [
-        ("Letter (Correspondence)", "[p.1]\nThank you for your letter."),
-        ("Letter (Medical)", f"[p.1]\nIntake.\n[p.2]\nAt the visit {words}."),
-    ]
-    pins, counts = pincheck.check(f'The record says "{words}" (FILE: Letter, p. 2).', named)
-    assert counts.get("unresolved", 0) == 0 and pins[0].resolved == "Letter (Medical)"
-    assert pins[0].status not in ("wrong_page", "wrong_file"), (pins[0].status, pins[0].why)

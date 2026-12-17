@@ -23,19 +23,14 @@ import io
 import json
 import re
 import zipfile
-from dataclasses import replace
 from pathlib import Path
 
-import docx
 import pytest
 
-import library_testkit as lt
-from operator_connector_sdk.library import MARKED, MemoryLibrary
-from operator_connector_sdk.library.caller import record_problems
-from jobs.drafting import layout_into_library as LIL, layout_precedence as LP, layout_props as P, library_pick
+from jobs.drafting import layout_precedence as LP, layout_props as P
 from test_drafting_brief_base import _job_brief, accepted, tmpl  # noqa: F401 - pytest fixtures used by name
 from test_drafting_firm_rules import LR
-from test_drafting_library_pick import _accept, _env, _filed, _run, laid, spec  # noqa: F401 - fixtures used by name
+from test_drafting_library_pick import _accept, _env, laid, spec  # noqa: F401 - fixtures used by name
 from test_library_edit import Daemon, _left, daemon, word_save  # noqa: F401 - the daemon fixture, used by name
 
 CLS = "mediation_brief"
@@ -187,171 +182,7 @@ def court_gap_save(blob: bytes, more: int = 2) -> bytes:
     return buf.getvalue()
 
 
-def _court_gap(blob: bytes) -> int:
-    texts = [p.text for p in docx.Document(io.BytesIO(blob)).paragraphs]
-    c = next(i for i, t in enumerate(texts) if t.startswith("SUPERIOR COURT"))
-    return next(n for n in range(c) if texts[c - n - 1].strip()) if c else 0
-
-
-def _prec(r) -> dict:
-    rec = lt.record(r.data)
-    assert record_problems(rec) == []
-    return rec["layout_precedence"]
-
-
-def test_with_nothing_accepted_the_record_carries_no_order(spec, tmp_path):
-    _install_rule(spec, "Three blank lines before the court name.")
-    r, v, _ = _run(tmp_path / "job")
-    assert v.outcome == "delivered" and "layout_precedence" not in lt.record(r.data)
-
-
-def test_a_firms_later_edit_replaces_the_rule_it_changed_and_the_draft_is_the_edit(spec, tmp_path, monkeypatch, tmpl):
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    _install_rule(spec, "Three blank lines before the court name.")
-    new = lib.save("acc-1", court_gap_save(tmpl.bytes))
-    r, v, log = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    prec = _prec(r)
-    assert prec["replaced"] == [{"rule_id": RULE, "key": "front_court_gap_lines", "by_version": new,
-                                 "at": prec["winners"]["front_court_gap_lines"]["at"]}]  # fmt: skip
-    assert _court_gap(_filed(r)) == 4
-
-
-def test_a_firms_later_edit_of_something_else_leaves_the_rule_in_the_draft(spec, tmp_path, monkeypatch, tmpl):
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    _install_rule(spec, "Three blank lines before the court name.")
-    lib.save("acc-1", word_save(tmpl.bytes, left="2333"))
-    r, v, log = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    prec = _prec(r)
-    assert prec["winners"]["front_court_gap_lines"]["winner"] == "firm_rule" and prec["replaced"] == []
-    assert prec["winners"]["page_margins"]["winner"] == "firm_edit"
-    assert _court_gap(_filed(r)) == 3 and _left(_filed(r)) == "2333"
-
-
-def _installed_firm_save(spec: Path, saved: bytes, earlier: tuple[bytes, str, str] | None = None) -> MemoryLibrary:
-    """The ledger after the root writer installed the firm's save (and, before it,
-    the version ``earlier`` names: its bytes, who, when), with no newer version
-    in the library."""
-    lib = MemoryLibrary()
-    entries = []
-    if earlier is not None:
-        blob, who, at = earlier
-        first = lt.entry(MemoryLibrary(), "acc-1", CLS, blob, contract=MARKED)
-        entries.append(replace(first, version="acc-1-v0", accepted_by=who, accepted_at=at))
-    last = lt.entry(lib, "acc-1", CLS, saved, contract=MARKED)
-    lt.install(spec, *entries, replace(last, accepted_by="firm_made", accepted_at="2026-11-05T10:00:00Z"))
-    return lib
-
-
-def _job_of(daemon: Daemon, r) -> str:
-    daemon.root = r.data.parent.parent
-    return r.data.parent.name
-
-
-def test_after_the_save_is_installed_the_next_draft_keeps_the_firms_margin(spec, tmp_path, monkeypatch, tmpl):
-    lib = _installed_firm_save(spec, word_save(tmpl.bytes, left="2333"))
-    monkeypatch.setattr(library_pick, "open_store", lambda _seat: lib)
-    r, v, log = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    assert _prec(r)["winners"]["page_margins"]["winner"] == "firm_edit" and _left(_filed(r)) == "2333"
-
-
-def test_a_later_job_that_cannot_place_the_edit_keeps_the_rule_and_pages_smd(spec, tmp_path, monkeypatch, tmpl, daemon):
-    lib = _installed_firm_save(spec, court_gap_save(tmpl.bytes))
-    monkeypatch.setattr(library_pick, "open_store", lambda _seat: lib)
-    _install_rule(spec, "Three blank lines before the court name.")
-    r, v, log = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    prec = _prec(r)
-    assert prec["winners"]["front_court_gap_lines"]["winner"] == "firm_rule"
-    assert [u["rule_id"] for u in prec["unplaced"]] == [RULE] and _court_gap(_filed(r)) == 3
-    job_id = _job_of(daemon, r)
-    LIL.alert_unplaced(daemon, job_id)
-    assert daemon.paged == [(job_id, LIL.UNPLACED, f"the rule stood: {RULE}:front_court_gap_lines")]
-
-
-def test_a_later_job_places_the_edit_after_the_rules_own_version(spec, tmp_path, monkeypatch, tmpl):
-    lib = _installed_firm_save(
-        spec, court_gap_save(tmpl.bytes), (tmpl.bytes, f"layout_rule:{RULE}", "2026-11-02T00:00:00Z")
-    )
-    monkeypatch.setattr(library_pick, "open_store", lambda _seat: lib)
-    _install_rule(spec, "Three blank lines before the court name.")
-    r, v, log = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    assert [x["rule_id"] for x in _prec(r)["replaced"]] == [RULE] and _court_gap(_filed(r)) == 4
-
-
-def test_a_margin_under_the_courts_floor_is_never_used_and_the_job_stops(spec, tmp_path, monkeypatch, tmpl):
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    lib.save("acc-1", word_save(tmpl.bytes, left="720"))
-    r, v, _ = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert _prec(r)["winners"]["page_margins"]["winner"] == "court_rule"
-    assert v.outcome == "failed" and "margins" in v.reason
-
-
 # ---- a rule applied into the library file ----------------------------------------------------
-def _switch(tmp_path: Path, monkeypatch, mode: str) -> None:
-    cfg = tmp_path / "customer.yaml"
-    cfg.write_text(f"logic_in_code:\n  layout_into_library: {mode}\n")
-    monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(cfg))
-
-
-def test_observe_records_what_a_rule_would_write_into_the_file_and_writes_nothing(spec, tmp_path, monkeypatch, tmpl):
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    _install_rule(spec, "Three blank lines before the court name.")
-    r, v, log = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    into = _prec(r)["into_library"]
-    assert into["mode"] == "observe" and into["written"] is False and into["reason"] == "observe"
-    assert into["would_apply"] == [{"rule_id": RULE, "key": "front_court_gap_lines", "value": 3}]
-    assert len(lib.list_versions("acc-1").versions) == 1 and not (r.data / LIL.RULE_JSON).exists()
-    assert _court_gap(_filed(r)) == 3  # the rule is laid onto the draft as before
-
-
-def test_enforce_files_the_rule_as_a_new_version_and_hands_it_to_the_root_writer(
-    spec, tmp_path, monkeypatch, tmpl, daemon
-):
-    _switch(tmp_path, monkeypatch, "enforce")
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    _install_rule(spec, "Three blank lines before the court name.")
-    r, v, log = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    into = _prec(r)["into_library"]
-    assert into["written"] is True and into["reason"] == ""
-    versions = lib.list_versions("acc-1").versions
-    assert len(versions) == 2 and into["version"] == versions[0].version  # newest first
-    left = json.loads((r.data / LIL.RULE_JSON).read_text())["acceptance"]
-    kept = (r.data / LIL.RULE_DOCX).read_bytes()
-    assert (left["accepted_by"], left["version"], left["sha256"]) == (f"layout_rule:{RULE}", into["version"], hashlib.sha256(kept).hexdigest())  # fmt: skip
-    assert (
-        left["replaces"]["version"] == "acc-1-v1"
-        and P.read(kept, MARKED, CLS, "pleading")["front_court_gap_lines"] == 3
-    )
-    job_id = _job_of(daemon, r)
-    daemon.answers = {"library_edit_submit": [{"run_id": "r1"}],
-                      "library_edit_status": [{"status": "complete", "result": {"status": "installed"}}]}  # fmt: skip
-    assert LIL.hand_over(daemon, job_id) == "installed"
-    assert daemon.sent[0]["acceptance"]["accepted_by"] == f"layout_rule:{RULE}" and daemon.paged == []
-
-
-def test_enforce_writes_nothing_while_the_job_is_accepting_the_firms_own_save(spec, tmp_path, monkeypatch, tmpl):
-    _switch(tmp_path, monkeypatch, "enforce")
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    _install_rule(spec, "Three blank lines before the court name.")
-    lib.save("acc-1", word_save(tmpl.bytes, left="2333"))
-    r, v, _ = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    into = _prec(r)["into_library"]
-    assert into["written"] is False and "accepting the firm's own save" in into["reason"]
-    assert len(lib.list_versions("acc-1").versions) == 2
-
-
-def test_an_unreadable_switch_writes_nothing(spec, tmp_path, monkeypatch, tmpl):
-    _switch(tmp_path, monkeypatch, "sometimes")
-    lib = _accept(monkeypatch, spec, tmpl.bytes, contract=MARKED)
-    _install_rule(spec, "Three blank lines before the court name.")
-    r, _v, _ = _run(tmp_path / "job", base=tmpl.bytes, draft=_job_brief())
-    assert _prec(r)["into_library"]["written"] is False and len(lib.list_versions("acc-1").versions) == 1
 
 
 # ---- when a rule was said --------------------------------------------------------------------

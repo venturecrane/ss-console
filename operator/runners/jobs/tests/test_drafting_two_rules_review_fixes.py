@@ -13,11 +13,8 @@ Every value here is invented.
 
 from __future__ import annotations
 
-import docx
-
-from jobs.drafting import firm_rules, format_check, render
-from jobs.drafting.revise import checks
-from test_drafting_standalone_index import _checker, _run, pricing  # noqa: F401 - pricing is a pytest fixture, used by name
+from jobs.drafting import firm_rules, render
+from test_drafting_standalone_index import _checker, pricing  # noqa: F401 - pricing is a pytest fixture, used by name
 from test_drafting_subpart_indent import _LETTERED, CLS, KEY, TWIPS, _fmt, _left, _paragraphs
 
 _MIXED = "\n\n".join(
@@ -66,31 +63,6 @@ def test_the_in_place_editor_picks_the_same_paragraphs(tmp_path):
     assert [x for _t, x in _lefts(path)] == [None, None, TWIPS, TWIPS, TWIPS, TWIPS, None, None]
 
 
-def test_a_revision_asking_for_the_indent_on_a_document_with_no_subparts_passes(tmp_path):
-    path, _ = render.render(
-        "**RESPONSE TO SPECIAL INTERROGATORY NO. 1:**\n\nNone.\n", CLS, tmp_path / "a.docx", _fmt(None)
-    )
-    assert checks._subparts(docx.Document(str(path)), {KEY: 0.5}) == []
-
-
-def test_the_stand_alone_index_is_format_checked_and_a_refusal_fails_the_job(tmp_path, pricing, monkeypatch):
-    real = format_check.check
-    seen = []
-
-    def check(path, *a, **k):
-        res = real(path, *a, **k)
-        if "Index of Exhibits" in str(path):
-            seen.append(path)
-            res.fails.append("spacing: an invented refusal of the index")
-        return res
-
-    monkeypatch.setattr(format_check, "check", check)
-    r, _seat = _run(tmp_path, pricing, alone=True)
-    v = r.run()
-    assert seen, "the index file never went through the format check"
-    assert v.outcome == "failed" and str(v.reason).startswith("format_check: "), (v.outcome, v.reason)
-
-
 # ---- second review: findings 4 to 7 ---------------------------------------------------------------
 
 
@@ -120,20 +92,3 @@ def test_the_firm_file_refuses_an_indent_past_three_inches():
 
     assert not [p for p in firm._layout({CLS: {KEY: 3.0}}) if KEY in p]
     assert [p for p in firm._layout({CLS: {KEY: 8}}) if KEY in p]
-
-
-def test_a_stand_alone_index_is_not_filed_once_the_switch_is_off(tmp_path, pricing, monkeypatch):
-    from jobs.drafting import exhibit_plan, finish
-
-    on = {"v": True}
-    monkeypatch.setattr(exhibit_plan, "index_alone", lambda _fd: on["v"])
-    real_notes = finish.Finish._notes
-
-    def notes(self, *a, **k):
-        on["v"] = False  # the firm switched it off after the gate, before filing
-        return real_notes(self, *a, **k)
-
-    monkeypatch.setattr(finish.Finish, "_notes", notes)
-    r, _seat = _run(tmp_path, pricing, alone=True)
-    v = r.run()
-    assert not any("Index of Exhibits" in str(f["name"]) for f in v.files), [f["name"] for f in v.files]

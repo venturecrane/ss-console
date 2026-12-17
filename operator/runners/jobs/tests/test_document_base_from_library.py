@@ -42,12 +42,6 @@ FIRM_RENDERERS: frozenset[tuple[str, str]] = frozenset(
 SITES: dict[str, str] = {
     # The renderer layer: takes the base it is handed, chooses none.
     "drafting/base_lay.py::lay_out": "layer:renders on the styles file its caller resolved",
-    "demand/deliver.py::render_demand": "layer:renders on the reference its caller resolved",
-    # Delivered documents.
-    "drafting/finish.py::_render_unit": "library:ranked",
-    # The stand-alone Index of Exhibits, laid in the file its response was.
-    "drafting/finish.py::_alone_index": "via:drafting/finish.py::_render_unit:ranked",
-    "drafting/placing.py::_place_unit": "library:pick_base",
     # Probes and rehearsals: nothing reaches a firm.
     "drafting/firm_rules.py::_probe_fails": "not_delivered:the seat's PROBE_MD format probe",
     "drafting/layout_rehearse.py::_margins_hold": "not_delivered:$0 layout rehearsal",

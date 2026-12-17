@@ -2,7 +2,7 @@
 
 `_finish` merged the image pages of a text-layer PDF into its text and
 returned BEFORE it appended the `ocr_results.jsonl` row, so a page vision
-failed or refused on was disclosed in Limitations nowhere, and `merged()`
+failed or refused on was recorded nowhere, and `merged()`
 read the failure marker as a machine transcription, so a resume never asked
 for it again."""
 
@@ -12,7 +12,6 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from jobs.stages import limitations
 from jobs.stages import transcript as T
 from jobs.stages import vision as V
 from jobs_testkit import make_pdf
@@ -28,13 +27,11 @@ def _file(d: Path, done: dict[int, str]) -> dict:
     return {"rec": {"id": "X", "name": "r.pdf"}, "npages": 2, "done": done, "part": d / "p.jsonl", "only": [2]}
 
 
-def test_a_failed_image_page_on_a_text_layer_pdf_is_recorded_and_disclosed(tmp_path: Path) -> None:
+def test_a_failed_image_page_on_a_text_layer_pdf_is_recorded(tmp_path: Path) -> None:
     log = tmp_path / "ocr_results.jsonl"
     assert V._finish(_sr(tmp_path), _file(tmp_path, {2: V.FAILED}), log)  # type: ignore[arg-type]
     rows = [json.loads(x) for x in log.read_text().splitlines()]
     assert rows == [{"id": "X", "name": "r.pdf", "pages": 2, "pages_out": 1, "failed_pages": 1, "illegible_marks": 0}]
-    text = "\n".join(limitations._unread_lines(tmp_path, [], lambda _m: None))
-    assert '"r.pdf" - 1 page of 2' in text
 
 
 def test_a_refused_or_illegible_image_page_is_recorded_too(tmp_path: Path) -> None:
@@ -66,11 +63,3 @@ def test_a_transcribed_image_page_is_not_asked_again(tmp_path: Path) -> None:
     tp = tmp_path / "text" / "X.txt"
     V._finish(_sr(tmp_path), _file(tmp_path, {2: "PROOF OF SERVICE"}), tmp_path / "ocr_results.jsonl")  # type: ignore[arg-type]
     assert T.merged(tp, [2], retry_failed=True)
-
-
-def test_limitations_reads_the_newest_row_of_a_document(tmp_path: Path) -> None:
-    log = tmp_path / "ocr_results.jsonl"
-    V._finish(_sr(tmp_path), _file(tmp_path, {2: V.FAILED}), log)  # type: ignore[arg-type]
-    V._finish(_sr(tmp_path), _file(tmp_path, {2: "PROOF OF SERVICE"}), log)  # type: ignore[arg-type]
-    text = "\n".join(limitations._unread_lines(tmp_path, [], lambda _m: None))
-    assert "could not be transcribed" not in text

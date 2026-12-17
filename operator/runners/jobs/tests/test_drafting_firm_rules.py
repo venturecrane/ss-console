@@ -31,7 +31,8 @@ import test_drafting_briefpage_v7 as v7
 from drafting_testkit import firm_data
 from jobs import firmbase
 from jobs.drafting import base_lay, brief_base, firm, firm_rules, format_check, layout_store, pleading, render
-from jobs.drafting.revise import checklist, inplace
+from jobs.drafting import layout_keys
+from jobs.drafting.revise import inplace
 
 _OVERLAY = Path(__file__).resolve().parents[3] / "hermes-smd-overlay" / "shared" / "layout_rules.py"
 
@@ -63,7 +64,7 @@ def _install(spec_dir: Path, *texts: str) -> dict:
 
 # ---- parity: the seat's compiler and this lane hold one key set --------------------------
 def test_the_compilers_keys_are_the_lanes_keys():
-    assert LR.LAYOUT_KEYS == checklist.LAYOUT_KEYS
+    assert LR.LAYOUT_KEYS == layout_keys.LAYOUT_KEYS
     assert set(LR.LAYOUT_KEYS) <= set(firm.LAYOUT_KEYS)
     assert tuple(LR.DOC_CLASSES) == firm.CLASSES
     assert set(LR.LAYOUT_RULE_CLASSES) == {firm_rules.RULE_CLASS}
@@ -77,10 +78,10 @@ def test_the_compilers_keys_are_the_lanes_keys():
     assert set(LR.BASE_CLASSES) == set(firm.FIRM_BASE_CLASSES)
 
 
-@pytest.mark.parametrize("key", sorted(checklist.LAYOUT_KEYS))
+@pytest.mark.parametrize("key", sorted(layout_keys.LAYOUT_KEYS))
 @pytest.mark.parametrize("value", [0, 1, 2, 3, 10, 11, 1.5, 6.0, 49.0, True, "left", "1F3864", "nothex", None])
 def test_the_compilers_validator_is_the_lanes(key, value):
-    assert bool(LR.problems(key, value)) == bool(checklist._layout_problems({key: value}))
+    assert bool(LR.problems(key, value)) == bool(layout_keys.layout_problems({key: value}))
 
 
 def test_every_compiled_key_has_an_in_place_applier():
@@ -396,20 +397,6 @@ def test_a_resumed_job_keeps_the_rules_it_started_with(tmp_path, spec_store):
 def spec_store(_spec_store: Path) -> Path:
     _spec_store.mkdir(parents=True, exist_ok=True)
     return _spec_store
-
-
-def test_a_revision_reads_no_rules_and_records_none(tmp_path, spec_store):
-    """A revision edits the attorney's accepted file and only as he asked: it
-    never applies a firm rule, so it must never record one as applied."""
-    from jobs.drafting import run as run_mod
-
-    _install(spec_store, "Three blank lines before the court name.")
-    assert run_mod.rules_for_job(_Run(tmp_path / "first")) == {"front_court_gap_lines": 3}
-    run = _Run(tmp_path / "revision")
-    run.job.revise = {"prior_job_id": "x"}
-    assert run_mod.rules_for_job(run) == {}
-    assert not (run.data / firm_rules.LEDGER).exists()
-    assert "front_court_gap_lines" not in run.firm.data["format"]["layout"]["mediation_brief"]
 
 
 # ---- the probe: a value the check would refuse never reaches a paid draft ------------------

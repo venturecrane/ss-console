@@ -1,40 +1,20 @@
 """The negotiation watch: which documents it reads, the rows it builds, the
-notices it composes, the seed-first-run rule, and the cursor that moves only
-after the write reads back. Every name, number and date is invented."""
+notices it composes and the read's structured answer. Every name, number and
+date is invented."""
 
 from __future__ import annotations
 
 import json
 import re
-import shutil
-import sys
 
 from types import SimpleNamespace
 
 import pytest
 
-from jobs import arrivals
-from jobs.negotiation import extract as X, notice as N, offer_check, rows as R, run as run_mod
+from jobs.negotiation import extract as X, notice as N, rows as R
 from jobs.negotiation.select import select
-from jobs_testkit import PRICING
 
-JOB = "01KTJ0BX0000000000000000NG"
-M1 = "11111111-1111-4111-8111-111111111111"
 DOC = {"name": "Offer letter 10-07.pdf", "ext": ".pdf"}
-#: The fixture document's text: it prints every amount and date the run tests'
-#: events carry, so the pre-write code check (offer_check) passes them; the
-#: falsifiers for that check live in test_negotiation_proof.py.
-LETTER = (
-    "We offer $15,000 to settle, dated October 7, 2026. Our tender of $956,000 on 9/23/2026 stands. "
-    "Offer of $9,000 dated 2025-01-15."
-)
-
-
-@pytest.fixture(autouse=True)
-def _review_passes(monkeypatch):
-    """The independent model review, stubbed to find nothing (no paid call in
-    unit tests); test_negotiation_proof.py drives its holds."""
-    monkeypatch.setattr(offer_check, "model_holds", lambda *a, **k: {})
 
 
 def _offer(**over):
@@ -255,283 +235,7 @@ def test_parse_takes_only_the_schemas_json():
             X.parse(bad)
 
 
-# ---- the run: seed, deliver, cursor ---------------------------------------------------------------
-class Seat:
-    def __init__(self, files):
-        self.files = files
-        self.client = SimpleNamespace(get=self._get)
-
-    def _get(self, path, **params):
-        assert path == "/matters"
-        return (
-            {"value": [{"id": M1, "number": "200123", "title": "Doe v. Example"}]}
-            if params["Offset"] == 0
-            else {"value": []}
-        )
-
-    def list_files(self, mid):
-        return list(self.files)
-
-
-class Layout:
-    def __init__(self, status="written", rows=None, details=None, events=None):
-        self.status = status
-        self.rows = rows or []
-        self.details = details
-        self.calls: list = []
-        self.order: list = []
-
-    def get_matter_layouts(self, mid, section=""):
-        return {
-            "status": "ok",
-            "items": [
-                {
-                    "parent_index": 0,
-                    "description": "Dana Example",
-                    "negotiation": {"rows": self.rows, "details": self.details},
-                }
-            ],
-        }
-
-    def add_negotiation_rows(self, mid, rows, plaintiff_index=None, details=""):
-        self.calls.append((mid, rows, plaintiff_index, details))
-        self.order.append("write")
-        if self.status == "raise":
-            raise RuntimeError("vendor down")
-        return {"status": self.status, "entries": [{"status": "written"} for _ in rows]}
-
-
-def _job(tmp_path, **over):
-    jd = tmp_path / "job"
-    (jd / "data").mkdir(parents=True)
-    (jd / "job.json").write_text(
-        json.dumps(
-            {
-                "kind": "negotiation",
-                "job_id": JOB,
-                "slug": "example",
-                "matter_statuses": ["Open"],
-                "firm_words": ["ashton"],
-                "per_job_cap_usd": 5.0,
-                "monthly_budget_usd": 25.0,
-                "month_cents_used": 0,
-                **over,
-            }
-        )
-    )
-    pricing = tmp_path / "pricing.json"
-    pricing.write_text(json.dumps(PRICING))
-    return jd, pricing
-
-
-def _run(tmp_path, seat, layout, monkeypatch, events=None, fail_read=False, **job):
-    jd, pricing = _job(tmp_path, **job)
-
-    def read(doorway, doc, text, rows, tabs):
-        if fail_read:
-            raise RuntimeError("model down")
-        return events if events is not None else [_offer()]
-
-    monkeypatch.setattr(run_mod.read_mod, "read_document", read)
-    r = run_mod.NegotiationRun(
-        jd,
-        state_dir=tmp_path / "state",
-        pricing=str(pricing),
-        seat_factory=lambda: seat,
-        layout=layout,
-        log=lambda m: None,
-    )
-    monkeypatch.setattr(r, "_text", lambda mid, f: LETTER)
-    return r
-
-
-FILES = [{"id": "f1", "name": "Intake", "ext": ".pdf", "modified": "1"}]
-NEW = FILES + [{"id": "f2", "name": "Offer letter 10-07", "ext": ".pdf", "modified": "1"}]
-
-
-#: A tab the 2026-10-09 fill already covered: an offer row under the Operator's summary.
-COVERED = {
-    "rows": [
-        {"row": 0, "offer_amount": "9000", "offer_date": "2026-08-01", "note": "Example Mutual offer, per 'x' letter"}
-    ],
-    "details": "Entered 10/9/26 from the offer letters and emails saved in this file.",
-}
-
-
-def test_the_first_run_seeds_the_cursor_and_delivers_nothing(tmp_path, monkeypatch):
-    layout = Layout(**COVERED)
-    v = _run(tmp_path, Seat(NEW), layout, monkeypatch).run()
-    assert v["verdict"] == "delivered" and v["matters_seeded"] == 1 and v["notices"] == [] and v["docs_read"] == 0
-    assert layout.calls == []
-    assert arrivals.cursor("negotiation", M1, data=tmp_path / "state") == {"f1": "1", "f2": "1"}
-
-
-SEEDED = [
-    {"id": "f1", "name": "Offer letter 9-30", "ext": ".pdf", "modified": "1", "created": "2026-10-08T22:10:00Z"},
-    {"id": "f2", "name": "Offer letter 10-09", "ext": ".pdf", "modified": "1", "created": "2026-10-09T15:30:00.123Z"},
-]
-
-
-def test_a_first_run_seed_cutoff_reads_what_was_saved_after_the_fill(tmp_path, monkeypatch):
-    """FALSIFIER: seed the whole file set on the first run and the offer saved
-    after the 2026-10-09 fill (f2) is never entered or emailed."""
-    layout = Layout(**COVERED)
-    v = _run(tmp_path, Seat(SEEDED), layout, monkeypatch, seed_saved_before="2026-10-09T14:00:00Z").run()
-    assert v["matters_seeded"] == 1 and v["docs_read"] == 1
-    assert len(layout.calls) == 1 and len(v["notices"]) == 1 and v["notices"][0]["status"] == "entered"
-    assert arrivals.cursor("negotiation", M1, data=tmp_path / "state") == {"f1": "1", "f2": "1"}
-
-
-def test_a_file_saved_exactly_at_the_cutoff_is_new_and_one_before_is_not(tmp_path, monkeypatch):
-    files = [
-        {**SEEDED[0], "created": "2026-10-09T13:59:59Z"},
-        {**SEEDED[1], "created": "2026-10-09T14:00:00Z"},
-    ]
-    seen: list[str] = []
-    r = _run(tmp_path, Seat(files), Layout(**COVERED), monkeypatch, seed_saved_before="2026-10-09T14:00:00Z")
-    monkeypatch.setattr(r, "_text", lambda mid, f: seen.append(f["id"]) or LETTER)
-    r.run()
-    assert seen == ["f2"]
-
-
-def test_an_unauthored_cutoff_keeps_seeding_everything(tmp_path, monkeypatch):
-    layout = Layout(**COVERED)
-    v = _run(tmp_path, Seat(SEEDED), layout, monkeypatch).run()
-    assert v["docs_read"] == 0 and v["notices"] == [] and layout.calls == []
-
-
-def test_a_seeded_matter_with_no_offer_entered_reads_its_earlier_offers_quietly(tmp_path, monkeypatch):
-    """FALSIFIER (2026-10-12): seed every pre-cutoff file as handled and a
-    carrier's tender saved a month before the first run, on a matter whose tab
-    holds no offer, is never entered. It is entered now, and NOT emailed as new
-    (the firm has had it); the offer saved after the cutoff still is."""
-    layout = Layout()
-    v = _run(tmp_path, Seat(SEEDED), layout, monkeypatch, seed_saved_before="2026-10-09T14:00:00Z").run()
-    assert v["docs_read"] == 2 and len(layout.calls) == 2
-    assert v["seed_offers_entered"] == 1 and len(v["notices"]) == 1
-    assert arrivals.cursor("negotiation", M1, data=tmp_path / "state") == {"f1": "1", "f2": "1"}
-    assert (
-        not (tmp_path / "state" / "seed-quiet.json").exists()
-        or json.loads((tmp_path / "state" / "seed-quiet.json").read_text()) == {}
-    )
-
-
-def test_a_quiet_seed_read_that_fails_stays_quiet_for_the_next_run(tmp_path, monkeypatch):
-    layout = Layout()
-    _run(
-        tmp_path, Seat(SEEDED[:1]), layout, monkeypatch, fail_read=True, seed_saved_before="2026-10-09T14:00:00Z"
-    ).run()
-    assert json.loads((tmp_path / "state" / "seed-quiet.json").read_text()) == {M1: ["f1"]}
-    shutil.rmtree(tmp_path / "job")  # the next run's job dir; the lane's state carries over
-    v = _run(tmp_path, Seat(SEEDED[:1]), layout, monkeypatch, seed_saved_before="2026-10-09T14:00:00Z").run()
-    assert v["seed_offers_entered"] == 1 and v["notices"] == []
-
-
-def test_a_seed_whose_tabs_cannot_be_read_is_not_taken_as_empty(tmp_path, monkeypatch):
-    """A failed read must not look like "no offer entered" (it would read the whole file)."""
-    layout = Layout()
-    layout.get_matter_layouts = lambda mid, section="": {"status": "refused"}
-    v = _run(tmp_path, Seat(SEEDED), layout, monkeypatch, seed_saved_before="2026-10-09T14:00:00Z").run()
-    assert v["seed_offers_entered"] == 0
-    assert arrivals.cursor("negotiation", M1, data=tmp_path / "state") == {"f1": "1"}  # f1 seeded as handled
-    assert not (tmp_path / "state" / "seed-quiet.json").exists()
-
-
-def test_a_new_offer_is_written_announced_and_the_cursor_moves_after(tmp_path, monkeypatch):
-    arrivals.commit("negotiation", M1, FILES, data=tmp_path / "state")
-    layout = Layout()
-    r = _run(tmp_path, Seat(NEW), layout, monkeypatch)
-    real_commit = arrivals.commit
-    monkeypatch.setattr(
-        run_mod.arrivals, "commit", lambda *a, **k: (layout.order.append("commit"), real_commit(*a, **k))
-    )
-    v = r.run()
-    assert layout.order == ["write", "commit"]
-    assert len(v["notices"]) == 1 and v["notices"][0]["status"] == "entered"
-    assert v["notices"][0]["text"].startswith('New offer on matter 200123, "Doe v. Example".')
-    assert arrivals.cursor("negotiation", M1, data=tmp_path / "state") == {"f1": "1", "f2": "1"}
-
-
-def test_an_offer_already_present_gets_no_email(tmp_path, monkeypatch):
-    arrivals.commit("negotiation", M1, FILES, data=tmp_path / "state")
-    layout = Layout(rows=[{"row": 0, "offer_amount": 15000, "offer_date": "2026-10-07"}], details="Entered 10/9/26.")
-    v = _run(tmp_path, Seat(NEW), layout, monkeypatch).run()
-    assert v["notices"] == [] and layout.calls == []
-
-
-def test_a_readback_mismatch_is_reported_as_not_entered(tmp_path, monkeypatch):
-    arrivals.commit("negotiation", M1, FILES, data=tmp_path / "state")
-    v = _run(tmp_path, Seat(NEW), Layout(status="readback_mismatch"), monkeypatch).run()
-    assert v["notices"][0]["status"] == "not_entered"
-    assert "please check the letter" in v["notices"][0]["text"]
-
-
-def test_a_failed_write_leaves_the_cursor_where_it_was(tmp_path, monkeypatch):
-    arrivals.commit("negotiation", M1, FILES, data=tmp_path / "state")
-    v = _run(tmp_path, Seat(NEW), Layout(status="raise"), monkeypatch).run()
-    assert v["verdict"] == "delivered" and v["notices"] == []
-    assert arrivals.cursor("negotiation", M1, data=tmp_path / "state") == {"f1": "1"}
-
-
-def test_a_failed_read_stays_new_then_is_handed_to_the_firm_after_three(tmp_path, monkeypatch):
-    arrivals.commit("negotiation", M1, FILES, data=tmp_path / "state")
-    for attempt in range(1, 4):
-        jd = tmp_path / f"t{attempt}"
-        jd.mkdir()
-        v = _run(jd, Seat(NEW), Layout(), monkeypatch, fail_read=True)
-        v.state = tmp_path / "state"
-        out = v.run()
-        cur = arrivals.cursor("negotiation", M1, data=tmp_path / "state")
-        if attempt < 3:
-            assert out["notices"] == [] and cur == {"f1": "1"}
-        else:
-            assert out["notices"][0]["status"] == "not_entered" and cur == {"f1": "1", "f2": "1"}
-
-
-def test_the_cli_prints_one_verdict_line(tmp_path):
-    import subprocess
-
-    jd, _ = _job(tmp_path)
-    (jd / "job.json").write_text("{}")
-    p = subprocess.run(  # noqa: S603 - argv is this interpreter, the module and a temp job dir
-        [sys.executable, "-m", "jobs", "negotiate", str(jd)], capture_output=True, text=True, check=False
-    )
-    lines = [ln for ln in p.stdout.splitlines() if ln.strip()]
-    assert len(lines) == 1 and json.loads(lines[0])["verdict"] == "failed" and p.returncode == 2
-    assert json.loads((jd / "verdict.json").read_text())["verdict"] == "failed"
-
-
-def test_the_real_read_renders_the_runs_own_tabs_and_parses_the_answer(tmp_path, monkeypatch):
-    """The read itself, unstubbed, with the tab shape NegotiationRun._tabs
-    produces. FALSIFIER: render a key the tabs do not carry (it read
-    ``p["index"]``) and every document fails with KeyError before the model is
-    called; the 2026-10-10 dry run on the firm's data caught exactly that."""
-    seen = {}
-
-    class Doorway:
-        def call(self, stage, **kw):
-            seen.update(kw)
-            return SimpleNamespace(text=json.dumps({"events": [_offer()]}), stop_reason="end_turn")
-
-    jd, pricing = _job(tmp_path)
-    layout = Layout(rows=[{"row": 0, "demand_amount": 50000, "demand_date": "2026-09-01"}], details="Entered 10/9/26.")
-    r = run_mod.NegotiationRun(
-        jd,
-        state_dir=tmp_path / "state",
-        pricing=str(pricing),
-        seat_factory=lambda: Seat(NEW),
-        layout=layout,
-        log=lambda m: None,
-    )
-    tabs = r._tabs(M1)
-    events = X.read_document(Doorway(), DOC, "We offer $15,000.", [x for t in tabs for x in t["rows"]], tabs)
-    assert events[0]["amount"] == 15000
-    prompt = seen["messages"][0]["content"]
-    assert "- plaintiff_index 0: Dana Example" in prompt
-    assert "- row 0: demand 50000 on 2026-09-01" in prompt and "We offer $15,000." in prompt
-    assert seen["model"] == X.MODEL
-
-
+# ---- the read ---------------------------------------------------------------------------------------
 def test_the_read_asks_for_structured_output_never_a_forced_tool():
     """claude-opus-5-5 refuses tool_choice of type tool or any with a 400; the
     a firm seat's dry run (2026-10-10) failed every read on it. FALSIFIER: put
@@ -599,14 +303,6 @@ def test_an_offer_with_no_date_is_held_neither_entered_nor_announced():
         plan = R.plan_document([ev], DOC, [_tab()], set())
         assert plan["offers"] == [] and not any(tp.args for tp in plan["tabs"].values())
         assert plan["held"][0]["status"] == "held"
-
-
-def test_a_held_offer_is_listed_in_the_verdict_never_emailed(tmp_path, monkeypatch):
-    arrivals.commit("negotiation", M1, FILES, data=tmp_path / "state")
-    layout = Layout()
-    v = _run(tmp_path, Seat(NEW), layout, monkeypatch, events=[_offer(date=None)]).run()
-    assert v["notices"] == [] and layout.calls == [] and v["offers_held"] == 1
-    assert v["held"][0]["file_id"] == "f2" and v["held"][0]["amount"] == 15000
 
 
 # ---- who wrote the document, and to whom (2026-10-12) -----------------------------------------------
@@ -710,53 +406,11 @@ def test_an_unsent_draft_records_no_event():
     assert "unsent_draft" in X.SCHEMA["required"]
 
 
-def test_plaintiff_names_come_from_the_matters_contacts(tmp_path, monkeypatch):
-    class Client:
-        def get(self, path, **params):
-            if path == f"/matters/{M1}":
-                return {"items": {"Plaintiff": [{"contact": {"id": "c0"}}, {"contact": {"id": "c1"}}]}}
-            return {
-                "c0": {"person": {"firstName": "Ann", "lastName": "Example"}},
-                "c1": {"company": {"name": "Bo LLC"}},
-            }[path.rsplit("/", 1)[1]]
-
-    class NamelessLayout(Layout):
-        def get_matter_layouts(self, mid, section=""):
-            return {"status": "ok", "items": [{"parent_index": 0, "negotiation": {"rows": []}}, {"parent_index": 1}]}
-
-    r = _run(tmp_path, Seat(NEW), NamelessLayout(), monkeypatch)
-    r._seat = SimpleNamespace(client=Client())
-    assert [t["name"] for t in r._tabs(M1)] == ["Ann Example", "Bo LLC"]
-
-
 def test_the_email_does_not_repeat_the_matter_number():
     rec = {"event": _offer(), "status": "written", "row": 1}
     text = N.compose({"number": "200226", "title": "200226 - Doe, Dana - Motor Vehicle Accident"}, DOC, rec)
     assert text.splitlines()[0] == 'New offer on matter 200226, "Doe, Dana - Motor Vehicle Accident".'
     assert "accepted" not in text
-
-
-def test_an_accepted_offer_is_entered_but_never_emailed(tmp_path, monkeypatch):
-    """The firm asked to hear "when new offer is received" so an attorney can
-    act; an offer the same document shows was accepted (Peschke's 9/23 tender,
-    accepted and paid) is not actionable. FALSIFIER: notice every written offer
-    and the firm is emailed about a settled case."""
-    arrivals.commit("negotiation", M1, FILES, data=tmp_path / "state")
-    events = [
-        _offer(kind="policy_limits_tender", amount=956000, date="2026-09-23"),
-        _offer(kind="acceptance", by="Example & Example for the client", amount=956000, date="2026-09-23"),
-    ]
-    layout = Layout()
-    v = _run(tmp_path, Seat(NEW), layout, monkeypatch, events=events).run()
-    assert len(layout.calls) == 1 and layout.calls[0][1][0]["offer_amount"] == "956000"
-    assert v["notices"] == []
-
-
-def test_an_outstanding_offer_is_emailed_however_old_its_date(tmp_path, monkeypatch):
-    arrivals.commit("negotiation", M1, FILES, data=tmp_path / "state")
-    events = [_offer(amount=9000, date="2025-01-15")]
-    v = _run(tmp_path, Seat(NEW), Layout(), monkeypatch, events=events).run()
-    assert len(v["notices"]) == 1 and "dated 1/15/25" in v["notices"][0]["text"]
 
 
 def test_an_offer_the_same_document_accepted_is_marked():

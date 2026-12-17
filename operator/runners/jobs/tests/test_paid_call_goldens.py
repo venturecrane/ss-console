@@ -327,13 +327,6 @@ def _events(tape: Tape, root: Path, ordered: bool) -> list[dict[str, Any]]:
 
 
 # ---- the cases: each lane's existing scripted-client test, unchanged ---------------
-def _drafting(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_drafting_run as t
-
-    inspect.unwrap(t._checker)(mp)
-    t.test_a_mediation_brief_runs_pull_to_read_back(tmp, inspect.unwrap(t.pricing)(tmp))
-
-
 def _litigation(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     import test_litigation_run as t
 
@@ -348,40 +341,22 @@ def _litigation_cap(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     t.test_the_cap_stops_the_run_inside_a_read(tmp)
 
 
-def _negotiation(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
-    import test_negotiation_proof as t
-
-    t.test_a_clean_offer_is_written_reviewed_and_proven(tmp, mp)
-
-
 def _run_classes() -> dict[str, list[type]]:
-    from jobs.drafting.run import DraftingRun
     from jobs.litigation.run import LitigationRun
-    from jobs.negotiation.run import NegotiationRun
 
-    return {
-        "drafting": [DraftingRun],
-        "litigation": [LitigationRun],
-        "negotiation": [NegotiationRun],
-    }
+    return {"litigation": [LitigationRun]}
 
 
 #: case -> (lane, the case, whether its events are compared in order)
 CASES: dict[str, tuple[str, Callable[..., Any], bool]] = {
-    "drafting": ("drafting", _drafting, False),
     "litigation": ("litigation", _litigation, False),
     "litigation_cap": ("litigation", _litigation_cap, False),
-    "negotiation": ("negotiation", _negotiation, True),
 }
 
 
 def record_case(case: str, tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> list[dict[str, Any]]:
     lane, fn, ordered = CASES[case]
-    from jobs.drafting.run import DraftingRun
-
     tape = Tape(tmp)
-    for run_class in (DraftingRun,):
-        mp.setitem(run_class.__init__.__kwdefaults__, "today", lambda: FIXED_TODAY)
     install(mp, tape, _run_classes()[lane])
     finder = fn(tmp, mp, rq)
     for body in finder or []:
@@ -521,18 +496,18 @@ def test_the_fixture_pdfs_are_the_same_size_on_every_call() -> None:
 
 
 # ---- the instrument can fail ------------------------------------------------------
-def test_a_planted_effort_change_fails_the_drafting_case(
+def test_a_planted_max_tokens_change_fails_the_litigation_case(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: Any
 ) -> None:
-    """FALSIFIER: the drafting audit's effort changed (``drafting/compose.AUDIT_EFFORT``), and the
-    recorded requests no longer match their golden. (The chronology update case was the vehicle until
-    the seat's chronology run was removed, 2026-12-12.)"""
-    from jobs.drafting import compose
+    """FALSIFIER: the litigation passes' output ceiling changed (``litigation/tools.run_loop``'s
+    ``max_tokens``), and the recorded requests no longer match their golden. (The drafting audit's
+    effort was the vehicle until the seat's drafting run was removed, 2026-12-14.)"""
+    from jobs.litigation import tools
 
-    monkeypatch.setattr(compose, "AUDIT_EFFORT", "low")
-    got = record_case("drafting", tmp_path, monkeypatch, request)
-    bad = gk.compare_jsonl(DIR / "drafting.jsonl", got)
-    assert bad and any(p.endswith(".effort") for p in bad), bad
+    monkeypatch.setitem(tools.run_loop.__kwdefaults__, "max_tokens", 8000)
+    got = record_case("litigation", tmp_path, monkeypatch, request)
+    bad = gk.compare_jsonl(DIR / "litigation.jsonl", got)
+    assert bad and any(p.endswith(".max_tokens") for p in bad), bad
 
 
 def test_a_planted_limit_sentence_change_fails_the_limits_grid(monkeypatch: pytest.MonkeyPatch) -> None:

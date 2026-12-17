@@ -278,6 +278,25 @@ def set_aside_hold(d: Any, job_id: str, dest: Path) -> Path | None:
     return dest
 
 
+def seat_verbs() -> frozenset[str]:
+    """The commands ``jobs`` registers on this build (``seat_verbs.VERBS``, held equal to the CLI's tree)."""
+    from .seat_verbs import VERBS
+
+    return VERBS
+
+
+def runs_on_seat(d: Any, env: dict[str, Any]) -> bool:
+    """Whether a job of this envelope has a run of its own on this seat: the lane says it does
+    (``RUNS_ON_SEAT``, false for the chronology since 2026-12-12) and the ``jobs`` command its child
+    would run is one this build still has. One rule for every lane: a lane whose seat run was removed
+    (the drafting, demand and records runs, 2026-12-12; the negotiation run, 2026-12-14) never starts a
+    child for a command that is gone, a proof run's included; its jobs wait for the firm's workspace."""
+    if not getattr(d, "RUNS_ON_SEAT", True):
+        return False
+    verb = d.child_verb(env) if hasattr(d, "child_verb") else None
+    return verb is None or verb in seat_verbs()
+
+
 def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     """True when the daemon may claim this envelope now. Records the hold once,
     and clears it once, through the lane's own broker ``record``. Never a job the
@@ -295,9 +314,9 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     proofs = load(Path(d.run_dir))
     marker = _hold_path(d, job_id)
     state = str(row.get("state") or "")
-    # A lane with no run of its own on the seat (``RUNS_ON_SEAT`` false: the chronology since 2026-12-12)
-    # never admits: every job of it waits for the firm's workspace, whatever the proofs say.
-    if proofs.is_proven(key) and getattr(d, "RUNS_ON_SEAT", True):
+    # A job with no run of its own on the seat (``runs_on_seat``) is never admitted: it waits for the
+    # firm's workspace, whatever the proofs say.
+    if proofs.is_proven(key) and runs_on_seat(d, env):
         if marker.is_file():
             try:
                 d.broker.record(job_id, state, {"reason": ""})
@@ -310,6 +329,11 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     if not marker.is_file():
         closed = proofs.revocation(key)
         why = "; ".join(proofs.problems) or (closed_note(closed) if closed else "never proven on this seat")
+        if not closed and proofs.is_proven(key):
+            # Proven, but the seat has no run of its own for it any more (``runs_on_seat``): said as such,
+            # never as an unproven lane.
+            verb = d.child_verb(env) if hasattr(d, "child_verb") else None
+            why = f"no run of its own on this seat (jobs {verb or 'run'} is removed)"
         try:
             d.broker.record(job_id, state, {"reason": f"{HOLD_PREFIX}{key}"})
         except Exception as exc:  # noqa: BLE001 - retried next tick; the job is not claimed either way
@@ -325,7 +349,11 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
         # requester is told nothing (job_notes, Captain 2026-11-06).
         from . import job_notes
 
-        page = f"{closed_head(closed)}: {why}" if closed else f"waiting on the {key} proof run"
+        page = (
+            f"{closed_head(closed)}: {why}"
+            if closed
+            else (f"waiting: {why}" if proofs.is_proven(key) else f"waiting on the {key} proof run")
+        )
         job_notes.tell(d, job_id, why=page)
     return False
 

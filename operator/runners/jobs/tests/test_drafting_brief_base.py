@@ -7,7 +7,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import io
-import json
 import re
 import zipfile
 from pathlib import Path
@@ -17,14 +16,12 @@ import pytest
 import yaml
 from lxml import etree
 
-from drafting_testkit import SECTIONS, ScriptedClient, firm_data, make_inputs, make_job, seat_with, standard_docs
-from jobs_testkit import PRICING
+from drafting_testkit import SECTIONS, firm_data
 from jobs import firmbase
 from jobs.drafting import brief_base, firm, format_check, pleading, render
 from jobs.drafting.outcome import REASON, DraftingFailed
 from jobs.firmbase.base import DOCUMENT, SLOT, W, _column_widths, package, slot_names
 from jobs.drafting.revise.layout import paper_of
-from jobs.drafting.run import DraftingRun
 
 CLS = "mediation_brief"
 ACCEPTED_LAYOUT = {
@@ -403,36 +400,7 @@ def test_a_firm_with_no_base_renders_as_before(tmp_path):
     assert firm.DraftingFirm(tmp_path, firm_data()).firm_base(CLS) is None
 
 
-CHECKER = Path(__file__).resolve().parents[3] / "templates" / "drafting" / "drafting_gate_check.py"
-
-
 def _job_brief() -> str:
     """The sections the format check requires, in a brief the gate passes."""
     body = "\n\n".join(f"# {s}\n\nBody text (ER record 1-15-26, p. 1)." for s in SECTIONS)
     return FRONT + body + "\n\n{{ATTORNEY: settlement authority}}" + SIGNATURE
-
-
-def test_the_job_files_the_brief_it_made_in_the_firms_file(tmp_path, tmpl, monkeypatch):
-    monkeypatch.setenv("SMD_DRAFTING_GATE_CHECK", str(CHECKER))
-    pricing = tmp_path / "pricing.json"
-    pricing.write_text(json.dumps(PRICING), encoding="utf-8")
-    inputs = tmp_path / "inputs"
-    make_inputs(inputs)
-    _with_base(inputs, tmpl.bytes)
-    log: list[str] = []
-    r = DraftingRun(
-        make_job(tmp_path / "job"),
-        inputs_dir=str(inputs),
-        pricing=str(pricing),
-        seat_factory=lambda: seat_with(standard_docs()),
-        client=ScriptedClient(draft=_job_brief()),
-        log=log.append,
-        readback_pause=0.0,
-    )
-    v = r.run()
-    assert v.outcome == "delivered", (v.stage, v.reason, log[-5:])
-    rendered = json.loads((r.data / "rendered.json").read_text())
-    assert any("firm's base" in n for n in rendered["render_report"])
-    filed = Path(rendered["path"]).read_bytes()
-    a, b = zipfile.ZipFile(io.BytesIO(tmpl.bytes)), zipfile.ZipFile(io.BytesIO(filed))
-    assert [n for n in a.namelist() if n != DOCUMENT and a.read(n) != b.read(n)] == []
