@@ -298,7 +298,7 @@ def test_a_care_page_that_lands_nowhere_still_holds_beside_billing() -> None:
 
 @pytest.mark.parametrize(
     ("text", "codes"),
-    [("Dx: R51 headache", {"R51"}), ("Assessment: s13.4xxa", {"S13.4XXA"}), ("ICD-10: M5412", {"M54.12"}),
+    [("ICD-10: R51 headache", {"R51"}), ("Assessment: s13.4xxa", {"S13.4XXA"}), ("ICD-10: M5412", {"M54.12"}),
      ("Diagnosis: cervicalgia (m54.2)", {"M54.2"}), ("ICD-10-CM: S134XXA, M5412 Cervicalgia", {"S13.4XXA", "M54.12"})],
 )  # fmt: skip
 def test_a_code_after_an_explicit_label_is_taken_in_any_case(text: str, codes: set[str]) -> None:
@@ -310,3 +310,31 @@ def test_a_code_after_an_explicit_label_is_taken_in_any_case(text: str, codes: s
 def test_spinal_levels_sequences_intervals_and_an_undotted_code_without_an_icd_label_give_none(text: str) -> None:
     assert diagnoses.from_paragraphs([("Diagnoses", text)]) == set()
     assert diagnoses.from_rows({"v1": [{"cat": "impression", "fact": text}]}) == set()
+
+
+# -- second review: never more aggressive than before when a rule is unsure ------------------------------------
+
+
+def test_a_page_of_a_bill_file_is_billing_only_when_the_cut_or_a_line_says_so() -> None:
+    # statement.pdf was sorted as a bill, but its page holds care no visit took: it still holds.
+    care = _results(pages={"bills": ["statement.pdf"]})
+    assert coverage.unaccounted(care, []) == [{"file": "statement.pdf", "page": 1}]
+    assert coverage.billing_left_out(care) == []
+    # The same page cut as billing (a page of payments) is named as billing instead.
+    paid = _results(pages={"bills": ["statement.pdf"]}, visits={"residual": [["statement.pdf", 1, "billing"]]})
+    assert coverage.unaccounted(paid, []) == []
+    assert coverage.billing_left_out(paid) == [{"file": "statement.pdf", "page": 1, "code": "billing"}]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Dx: B12 deficiency", "Dx: T12 compression fracture", "Diagnoses: cervical strain, T12 fracture",
+     "Dx: H12 Hospital 12", "Dx: R51 headache", "Dx: T11 Vertebral Body Fracture", "Diagnosis: L4 radiculopathy"],
+)  # fmt: skip
+def test_a_dotless_shape_after_dx_with_no_icd_label_is_not_taken_unless_it_reads_as_a_code(text: str) -> None:
+    assert diagnoses.from_paragraphs([("Findings", text)]) == set()
+    assert diagnoses.from_rows({"v1": [{"cat": "impression", "fact": text}]}) == set()
+
+
+def test_a_dotted_code_beside_a_shape_keeps_only_the_code() -> None:
+    assert diagnoses.from_paragraphs([("Findings", "Dx: Cervicalgia (M54.2), C56 disc")]) == {"M54.2"}

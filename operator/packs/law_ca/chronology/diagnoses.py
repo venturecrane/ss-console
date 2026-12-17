@@ -16,9 +16,13 @@ THE RULE. A token is a diagnosis code when both hold:
    set off as a code (after the label, an opening bracket or a list separator, and followed by nothing, a
    bracket, a list separator, a dash, or its description: "Dx: I10 Essential hypertension"), never when a
    lower-case word runs on from it ("B12 deficiency", "T12 compression"): a description starts with a capital.
-   After an explicit Dx, Diagnosis or ICD label the code stands whatever the case of its description ("Dx: R51
-   headache"), and after an ICD label a code without its dot stands ("ICD-10: M5412" is M54.12). Codes are read
-   in either case and written upper-case ("s13.4xxa" is S13.4XXA).
+   A description holds no digit ("Dx: H12 Hospital 12" is a name, not a code). Only after an explicit ICD label
+   does a code without its dot stand whatever the case of its description ("ICD-10: R51 headache"), and with
+   its extension run on ("ICD-10: M5412" is M54.12): a Dx or Diagnosis label vouches no more than the capital
+   rule, because "Dx: B12 deficiency" and "Dx: T12 compression fracture" are written the same way as a code.
+   A spinal level (C1-C7, T1-T12, L1-L5) followed by a word of the spine or body is never a code ("Dx: T12
+   Compression Fracture"). Codes are read in either case and written upper-case ("s13.4xxa" is S13.4XXA).
+   When a rule is unsure, the token is not taken: a missing Diagnostic Highlights row is safer than a false one.
 
 No ICD-10-CM table is shipped in this repository (the old route's CMS tables are fetched into a seat's vault), so
 the code's structure and its diagnosis context are the check; nothing here names a code, a word or a matter.
@@ -44,6 +48,14 @@ CODE = re.compile(r"(?i)(?<![A-Za-z0-9.])([A-TV-Z]\d{2})(?:(\.)([0-9A-Z]{1,4})|(
 _BEFORE = re.compile(rf"(?:^|[(\[,;:#/]|\bcodes?|\b(?:dx|diagnos[ie]s|impressions?|assessments?|{_ICD}))\s*$", re.I)  # fmt: skip
 _AFTER = re.compile(r"^\s*(?:$|[)\],;/]|[-–—]\s|[-–—]$|\.\s*$|\.\s)|^ +[A-Z][a-z]")
 _WORD = re.compile(r"^ +[A-Za-z]")
+#: A capitalised description, up to the next list separator, bracket or the end: it must hold no digit.
+_DESCRIPTION = re.compile(r"^ +([^,;()\[\]]*)")
+#: A spinal level a record names as a vertebra, and the words that follow a level and never a code.
+_LEVEL = re.compile(r"(?i)^(?:C0?[1-7]|T(?:0?[1-9]|1[0-2])|L0?[1-5])$")
+_SPINE = re.compile(
+    r"(?i)^ +(?:vertebra\w*|body|bodies|spine|spinal|spinous|disc|disk|level|compression|fracture|"
+    r"burst|wedge\w*|endplate|facet|pedicle|lamina|process|segment|transverse)\b"
+)
 #: The fact-row category the reader files diagnoses and assessments under (facts/reading.py SYNONYMS).
 IMPRESSION = "impression"
 #: How strongly a label vouches for what follows it: none, a diagnosis label, an explicit Dx/Diagnosis, ICD.
@@ -73,10 +85,23 @@ def _code(text: str, m: re.Match[str], kind: int) -> str | None:
         return f"{base}.{m.group(3).upper()}"
     if not _BEFORE.search(before):
         return None
-    ends = _AFTER.match(after) is not None or (kind >= STRONG_KIND and _WORD.match(after) is not None)
+    if _LEVEL.match(base) and _SPINE.match(after):
+        return None  # a vertebra ("T12 compression fracture"), whatever the label
+    ends = _ends(after, kind)
     if m.group(4):  # no dot: only an ICD label vouches for it ("ICD-10: M5412")
         return f"{base}.{m.group(4).upper()}" if kind == ICD_KIND and ends else None
     return base if ends else None
+
+
+def _ends(after: str, kind: int) -> bool:
+    """Whether a code without its dot ends as a code: nothing, a separator or a dash after it, its capitalised
+    description holding no digit, or, after an ICD label only, any word."""
+    if kind == ICD_KIND and _WORD.match(after):
+        return True
+    if not _AFTER.match(after):
+        return False
+    said = _DESCRIPTION.match(after)
+    return said is None or not any(ch.isdigit() for ch in said.group(1))
 
 
 def codes_in(text: str, kind: int = WEAK) -> list[str]:
