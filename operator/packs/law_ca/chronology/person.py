@@ -29,24 +29,41 @@ _TITLES = frozenset({"mr", "mrs", "ms", "miss", "mx", "dr", "prof", "sir", "mada
 _NUMERIC = re.compile(r"(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)")
 
 
-#: Words that follow a name and are no part of it ("Dana Whitcombe Jr", "WHITCOMBE DANA III").
-_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "vi", "vii", "viii", "esq"})
+#: A generational suffix as printed, and the one value it stands for: part of who a person is (a father and son
+#: in the same crash differ by it), so it must agree whenever either name prints one.
+_GENERATIONS = {"jr": "jr", "junior": "jr", "jnr": "jr", "sr": "sr", "senior": "sr", "snr": "sr", "ii": "ii",
+                "2nd": "ii", "iii": "iii", "3rd": "iii", "iv": "iv", "4th": "iv", "vi": "vi"}  # fmt: skip
+#: Professional credentials: a name carrying one is a clinician's ("Mary Smith MD", "Mary Smith PA-C"), never the
+#: patient's. A credential word that is part of the client's own name ("Do" as a surname) does not count.
+_CREDENTIALS = frozenset({"md", "do", "pa", "pac", "np", "dc", "rn", "lpn", "lvn", "dpt", "otr", "dds", "dmd", "phd",
+                          "psyd", "fnp", "aprn", "crna", "cnm", "dnp", "lcsw", "lmft", "mph", "facs", "esq"})  # fmt: skip
 
 
 @dataclass(frozen=True)
 class Name:
     first: str
     last: tuple[str, ...]  # every word of the last name: ("smith", "jones") for Smith-Jones
+    generation: str = ""  # "jr", "sr", "ii"...: "" when the name prints none
+
+
+def _tokens(text: str) -> list[str]:
+    return [t for t in re.split(r"[\s,;()\[\]]+", text) if t]
+
+
+def _generations(text: str) -> set[str]:
+    """The generational suffixes a printed name holds, each as the one value it stands for."""
+    found = {_GENERATIONS.get(t.lower().strip(".")) for t in _tokens(text)}
+    return {g for g in found if g}
 
 
 def _groups(text: str) -> list[list[str]]:
-    """A printed name's words, one group per printed word ("Garcia-Lopez" is one group of two): titles, suffixes,
-    initials and anything holding a digit ("MRN", "4455", "(F)" aside) set aside."""
+    """A printed name's words, one group per printed word ("Garcia-Lopez" is one group of two): titles,
+    generational suffixes, initials and anything holding a digit ("MRN", "4455", "(F)") set aside."""
     out = []
-    for token in re.split(r"[\s,;()\[\]]+", text):
-        if any(c.isdigit() for c in token):
+    for token in _tokens(text):
+        if any(c.isdigit() for c in token) or token.lower().strip(".") in _GENERATIONS:
             continue
-        words = [w for w in values.name_words(token) if w not in _TITLES and w not in _SUFFIXES]
+        words = [w for w in values.name_words(token) if w not in _TITLES]
         if words:
             out.append(words)
     return out
@@ -64,36 +81,54 @@ def name_of(full: str) -> Name | None:
         surname = groups[-1] if groups else []
     if not given or not surname:
         return None
-    return Name(given[0], tuple(surname))
+    return Name(given[0], tuple(surname), min(_generations(full), default=""))
 
 
-def _holds(groups: list[list[str]], name: Name) -> bool:
-    """Whether the printed groups hold the whole last name as printed words of their own (one hyphenated word or
-    several words in a row, never part of a longer hyphenated surname) and the first name among the others."""
+def _runs(groups: list[list[str]], last: tuple[str, ...]) -> list[tuple[int, int]]:
+    """Every place the whole last name is printed as words of its own: (first group, last group) of each, one
+    hyphenated word or several words in a row, never part of a longer hyphenated surname."""
+    out = []
     for i in range(len(groups)):
         run: list[str] = []
         for j in range(i, len(groups)):
             run += groups[j]
-            if len(run) >= len(name.last):
+            if len(run) >= len(last):
                 break
-        if tuple(run) == name.last:
-            rest = {w for g in groups[:i] + groups[j + 1 :] for w in g}
-            if name.first in rest:
-                return True
-    return False
+        if tuple(run) == last:
+            out.append((i, j))
+    return out
+
+
+def _full(printed: str, groups: list[list[str]], name: Name, run: tuple[int, int]) -> bool:
+    """The name printed once is hers: her first name among the other words, the same generation (or none on either
+    side), and with a comma, nothing but her last name before it ("Smith, Mary"; "Mary Smith, John Doe" is not)."""
+    i, j = run
+    rest = {w for g in groups[:i] + groups[j + 1 :] for w in g}
+    if name.first not in rest or _generations(printed) != ({name.generation} - {""}):
+        return False
+    if "," not in printed:
+        return True
+    return tuple(w for g in _groups(printed.partition(",")[0]) for w in g) == name.last
 
 
 def name_match(printed: str | None, names: list[Name]) -> str | None:
     """``full``, ``surname``, ``several``, ``other``, or None when no name is printed. Word order is free:
-    "WHITCOMBE DANA M", "Whitcombe, Dana" and "DANA WHITCOMBE MRN 4455" are all Dana Whitcombe."""
+    "WHITCOMBE DANA M", "Whitcombe, Dana" and "DANA WHITCOMBE MRN 4455" are all Dana Whitcombe. A last name
+    printed twice ("Mary Smith, John Smith") is two people; a credential makes the name a clinician's. Missing a
+    match is safer than a false one: a page left out is listed for the attorney, a wrong page is not."""
     if not isinstance(printed, str) or not values.name_words(printed):
         return None
     if _SEVERAL.search(printed):
         return "several"
     groups = _groups(printed)
-    if any(_holds(groups, n) for n in names):
-        return "full"
     words = {w for g in groups for w in g}
+    runs = [(n, _runs(groups, n.last)) for n in names]
+    if any(len(r) > 1 for _, r in runs):
+        return "several"
+    if any(words & (_CREDENTIALS - {n.first, *n.last}) for n in names):
+        return "other"
+    if any(r and _full(printed, groups, n, r[0]) for n, r in runs):
+        return "full"
     if any(words & set(n.last) for n in names):
         return "surname"
     return "other"

@@ -28,6 +28,7 @@ from typing import Any
 from packs.law_ca.chronology import compose_check as CC
 from packs.law_ca.chronology import compose, exhibits, finish, pages, paper, table, values, visit_steps
 from packs.law_ca.chronology import provider_groups as PG
+from records_contract import exhibits as EX
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
 
@@ -95,6 +96,17 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         # The level the exhibits were grouped at, counted from the firm's own exhibit lists (provider_groups.py).
         "grouping": [ctx.result_of("group")["level"]] if ctx.result_of("group").get("level") else [],
     }
+
+
+def _with_provider(ctx: Ctx, billing: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each billed line with the provider its file was grouped under (none when unattributed): the worksheet
+    never takes two providers' lines for one charge."""
+    named = ctx.result_of("group").get("file_provider") or {}
+    out = []
+    for line in billing:
+        provider = named.get(line["file"])
+        out.append({**line, "provider": provider if provider and provider != EX.UNATTRIBUTED else None})
+    return out
 
 
 def _unshown(ctx: Ctx) -> list[dict[str, Any]]:
@@ -217,7 +229,7 @@ def file_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
         return NeedHelp(EXHIBITS_MISSING, tried="; ".join(held)[:900])
     suffix = "_update" if revising else ""
     notes_doc = paper.review_notes(words, _found(ctx, words))
-    billing = ctx.result_of("cite")["billing"]
+    billing = _with_provider(ctx, ctx.result_of("cite")["billing"])
     sheet = paper.worksheet(words, billing) if billing or not revising else None
     exhibit_list = ctx.result_of("exhibits")["exhibits"]
     found = unsafe_in(ctx, [data, notes_doc, *([sheet] if sheet else [])], [x["name"] for x in exhibit_list])
