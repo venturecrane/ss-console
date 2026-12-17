@@ -87,6 +87,16 @@ def _unconfirmed(said: dict[str, str], f: dict[str, Any]) -> str:
     return said["unconfirmed_line"].format(where=where, what=what, written=written)
 
 
+def _unshown(said: dict[str, str], f: dict[str, Any]) -> str:
+    """A page whose picture could not be made: with the reason when the result keeps one, and whether its text
+    was checked or it was not read at all."""
+    where = _where(f["file"], f["page"])
+    if not f.get("reason"):
+        return said["unshown_line"].format(where=where)
+    line = "unshown_text_checked_line" if f.get("text_checked") else "unshown_not_read_line"
+    return said[line].format(where=where, reason=f["reason"])
+
+
 def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:
     """The review notes: each section the kind declares, with code's findings under it, in a fixed order."""
     blocks: list[Block] = [("title", said["notes_title"]), ("line", said["notes_lead"])]
@@ -103,7 +113,7 @@ def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:
         ("left_out", lambda f: said[f"left_out_{f['code']}"].format(where=_where(f["file"], f["page"]))),
         ("unnamed_files", lambda f: said["unnamed_file_line"].format(file=f["file"])),
         ("unreported_kept", lambda f: said["unreported_kept_line"].format(where=_where(f["file"], f["page"]))),
-        ("unshown", lambda f: said["unshown_line"].format(where=_where(f["file"], f["page"]))),
+        ("unshown", lambda f: _unshown(said, f)),
         ("co_clients", lambda f: said["co_client_line"].format(**f)),
         ("not_written", lambda f: said["not_written_line" if f["date"] else "not_written_undated_line"].format(**f)),
         ("empty_reads", lambda f: said["empty_read_line" if f["date"] else "empty_read_undated_line"].format(**f)),
