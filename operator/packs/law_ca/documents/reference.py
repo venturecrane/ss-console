@@ -4,8 +4,8 @@ WHY (2026-12-10, proof 4 of #4523). Six response drafts came out of the writer d
 check held them for not being single spaced "as the same-kind example": the writer had taken its reference
 from one set of examples and the check from another. Every reader of a document's reference now asks this
 module, once per document: the format writer (format_apply.documents, format_apply.revised through
-revise/flow.py), both checks before filing (documents/job.py) and the proof (workrunner_adapters/
-format_proof.py). A test fails if any of them reads a reference another way (tests/test_format_reference.py).
+revise/flow.py) and both checks before filing (documents/job.py). A test fails if any of them reads a reference
+another way (tests/test_format_reference.py).
 
 THE ANSWER for a document, from the files the job laid out (one attorney's tier per kind of set, workrunner_
 adapters/library_choice.py): the readable examples of its own kind of set, else of those that name none, by

@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from workrunner_adapters import chron_records, cut_proof, pdf_prune
+from workrunner_adapters import chron_records, pdf_prune
 
 #: Text set by a leading and shown with the next-line operators, as text-generating software writes it.
 QUOTED = b"BT /helv 11 Tf 14 TL 72 700 Td (Line one) Tj (Line two) ' 1 2 (Line three) \" T* (Line four) Tj ET\n"
@@ -28,9 +29,16 @@ def _quoted(pymupdf: Any, path: Path) -> None:
     doc.save(str(path))
 
 
+def _signature(pymupdf: Any, page: Any) -> str:
+    """One page as drawn (grayscale) and as text, hashed."""
+    h = hashlib.sha256(page.get_pixmap(dpi=36, colorspace=pymupdf.csGRAY).samples)
+    h.update(str(page.get_text()).encode("utf-8"))
+    return h.hexdigest()
+
+
 def _same(pymupdf: Any, cut: Path, source: Path, pairs: list[tuple[int, int]]) -> list[bool]:
     with pymupdf.open(str(cut)) as made, pymupdf.open(str(source)) as src:
-        return [cut_proof.page_signature(made[k]) == cut_proof.page_signature(src[n]) for k, n in pairs]
+        return [_signature(pymupdf, made[k]) == _signature(pymupdf, src[n]) for k, n in pairs]
 
 
 def test_text_shown_with_the_next_line_operators_stays_on_the_cut_page(tmp_path: Path) -> None:

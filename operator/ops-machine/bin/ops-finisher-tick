@@ -24,7 +24,7 @@
 #    (reason `workrunner_queued`: the claim starts bin/ops-workrunner-run), and
 #    for each open hand-over row on the seat, of a reason the workspace's
 #    `handover.reasons` lists (reason `handover`, kind `as_asked`: the same
-#    work-runner claim, carried by workrunner_adapters/handover_job.py; off while
+#    work-runner claim, laid out for the lead by workrunner_adapters/handover_job.py; off while
 #    the workspace runner is held). A hand-over's line carries a seventh column,
 #    its keys (hashes of its matter and thread), passed to the claim ("-" when
 #    none is known), which holds it back from another hand-over only while that

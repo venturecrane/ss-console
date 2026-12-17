@@ -331,7 +331,7 @@ class _Seat(RealSeat):
 
 def _claim(seat: _Seat, home: Path, words: str) -> bool:
     row = {"id": "r-1", "matter_id": "m-1", "document_class": "memo", "envelope": {"request_text": words}}
-    return bool(handover_job.lay_out(seat, row, home / "inputs", pull=False)["ok"])
+    return bool(handover_job.lay_out(seat, row, home / "inputs")["ok"])
 
 
 def _chronology(seat: _Seat, home: Path, words: str) -> bool:

@@ -1,6 +1,6 @@
-"""The finish's gates (handover_finish ``finish_handover``): code's check (check.json) is required of a firm's job
-request only, the other hand-over reasons finishing as before; and nothing stopping the first filing is found
-before the finish's folder is made. Every value is invented."""
+"""The finish's gates (handover_finish ``finish_handover``): code's check (check.json) is required of every row, for
+the very bytes staged; and nothing stopping the first filing is found before the finish's folder is made. Every
+value is invented."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 
 from workspace_broker import handover
 
-from workrunner_adapters import finish_from, handover_finish, handover_route, handover_staged
+from workrunner_adapters import finish_from, handover_finish, handover_staged
 
 OWED = "01JF1N1SHGATE0000000000000"
 SHA = "e" * 64
@@ -61,19 +61,10 @@ def _finish(staged: tuple[Path, Path], seat: Seat) -> str:
     return handover_finish.finish_handover(OWED, out=out, home=home, seat=seat, claims=home.parent / "claims")
 
 
-def _walled(home: Path) -> None:
-    """The row is one still on the walled route it started on before every reason took four steps."""
+def _checked(home: Path) -> None:
+    """Code's check passed the very bytes staged."""
     home.mkdir(parents=True, exist_ok=True)
-    (home / handover_route.ROUTE).write_text(handover_route.WALLED + "\n")
-
-
-def test_a_staged_job_stopped_row_finishes_without_a_check_file(staged) -> None:
-    """FALSIFIER: require check.json of every row and a job_stopped row still on its walled route (staged by
-    handover_staged.stage, which writes none) is refused forever."""
-    _walled(staged[0])
-    seat = Seat("job_stopped")
-    assert _finish(staged, seat) == "delivered"
-    assert seat.ops.count("file") == 1 and seat.ops.count("handover_deliver") == 1
+    (home / handover_finish.CHECK_JSON).write_text(json.dumps({"ok": True, "sha256": [SHA]}))
 
 
 def test_a_request_row_files_only_what_codes_check_passed(staged) -> None:
@@ -89,7 +80,7 @@ def test_a_request_row_files_only_what_codes_check_passed(staged) -> None:
 def test_a_refusal_before_the_first_filing_begins_no_finish(staged, monkeypatch) -> None:
     """FALSIFIER: make finish/ before before_filing and the stage step reads the row as finish_begun forever."""
     home, _out = staged
-    _walled(home)
+    _checked(home)
     monkeypatch.setattr(finish_from, "before_filing", lambda *_a: "revise_delivered_changed")
     assert _finish(staged, Seat("job_stopped")) == "revise_delivered_changed"
     assert not (home / handover_staged.FINISH_HOME).exists()
@@ -100,7 +91,7 @@ def test_a_finish_never_runs_while_a_stage_holds_the_rows_lock(staged) -> None:
     import fcntl
 
     home, _out = staged
-    _walled(home)
+    _checked(home)
     seat = Seat("job_stopped")
     with open(home / handover_finish.STAGE_LOCK, "a+") as fh:
         fcntl.flock(fh, fcntl.LOCK_EX)  # a stage writing its result
@@ -120,15 +111,10 @@ def test_every_reasons_row_files_only_what_codes_check_passed(staged, reason) ->
     assert _finish(staged, seat) == "delivered"
 
 
-def test_a_row_still_on_its_walled_route_stages_unchecked_as_before(staged) -> None:
-    _walled(staged[0])
-    assert _finish(staged, Seat("could_not_reply")) == "delivered"
-
-
 def test_a_row_a_person_takes_while_the_finish_is_set_up_files_nothing_then_finishes_once_it_lifts(staged) -> None:
     """FALSIFIER: ask the hold only before the finish starts and a person who takes the row meanwhile finds it
     filed and replied to under them."""
-    _walled(staged[0])
+    _checked(staged[0])
     seat = Seat("job_stopped")
     assert (
         handover_finish.finish_handover(
@@ -143,7 +129,7 @@ def test_a_row_a_person_takes_while_the_finish_is_set_up_files_nothing_then_fini
 
 def test_a_row_taken_between_its_filing_and_its_reply_is_filed_once_and_replied_once_the_hold_lifts(staged) -> None:
     """FALSIFIER: reply under a person who took the row after the filing, or file again once their hold lifts."""
-    _walled(staged[0])
+    _checked(staged[0])
     seat, asked = Seat("job_stopped"), []
 
     def held() -> bool:  # free at the first filing, taken by the reply
@@ -184,7 +170,7 @@ def test_a_seat_folder_made_after_the_monitor_looked_stops_its_finish_and_the_pe
     FALSIFIER: ask the hold only at tend()'s top, or on every finish, and one of the two files wrongly."""
     import argparse
 
-    _walled(staged[0])
+    _checked(staged[0])
     (staged[1] / finish_from.FINISH).write_text(json.dumps({"lane": "handover"}))  # a staged hand-over's manifest
     home = staged[0].parent  # ~/workrunner: the rows' homes
     monkeypatch.setenv("OPS_WORKSPACE_SLUG", "inv")

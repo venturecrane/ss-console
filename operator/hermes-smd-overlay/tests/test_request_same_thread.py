@@ -260,10 +260,7 @@ def prepared(monkeypatch):
 
 
 def _claim(seat: Seat, owed_id: str, homes: Path) -> Path:
-    never = lambda: pytest.fail("a model was started")  # noqa: E731
-    end = handover_job.run_job(
-        owed_id, home_root=homes, seat=seat, make_worker=never, pack="law_ca", cap_usd=1.0
-    )
+    end = handover_job.run_job(owed_id, home_root=homes, seat=seat)
     assert end == "to_monitor"
     return homes / owed_id
 

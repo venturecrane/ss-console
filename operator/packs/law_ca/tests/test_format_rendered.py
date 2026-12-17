@@ -119,7 +119,6 @@ READERS = {
     "documents/revise/flow.py": (),
     "documents/job.py": ("_library",),  # the hold before any draft exists reads the kinds the request names
 }
-PROOF = HERE.parents[2] / "workrunner_adapters" / "format_proof.py"
 #: The calls that make a reference; only reference.py (and the modules that define them) may make one.
 MAKERS = {"firm_uses", "library", "same_kind", "reference", "Examples"}
 
@@ -144,7 +143,6 @@ def _calls(path: Path, allowed: tuple[str, ...]) -> list[str]:
 
 def test_the_writer_and_both_checks_take_their_reference_only_from_reference_py() -> None:
     found = [c for rel, allowed in READERS.items() for c in _calls(HERE.parent / rel, allowed)]
-    found += _calls(PROOF, ())
     assert found == []
 
 

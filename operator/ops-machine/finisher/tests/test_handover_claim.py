@@ -395,21 +395,10 @@ _FAILING_AGENT = (
 )
 
 
-def _gated(
-    tmp: Path, kind: str, end: str, home_files: dict[str, str] | None = None, wall: bool = True
-) -> tuple[bool, str]:
-    """ops-workrunner-run with a walled agent whose canary never passes: (whether the driver ran, the claim's end).
-    ``home_files``: files already in the row's home before this claim; ``wall``: whether the checkout still has
-    the walled hand-over route."""
+def _gated(tmp: Path, kind: str, end: str) -> tuple[bool, str]:
+    """ops-workrunner-run with a walled agent whose canary never passes: (whether the driver ran, the claim's end)."""
     agent = tmp / "agent"
     _exe(agent, _FAILING_AGENT.format(tmp=tmp))
-    route = tmp / "repo" / "operator" / "workrunner_adapters" / "handover_route.py"
-    route.parent.mkdir(parents=True, exist_ok=True)
-    route.write_text('FOUR_STEP, WALLED = "four_step", "walled"\n' if wall else 'FOUR_STEP = "four_step"\n')
-    row_home = tmp / "home" / "workrunner" / ROW
-    for name, text in (home_files or {}).items():
-        row_home.mkdir(parents=True, exist_ok=True)
-        (row_home / name).write_text(text)
     try:
         _run(tmp, kind, end, OPS_WORKRUNNER_AGENT=str(agent))
     except FileNotFoundError:  # the driver never ran, so it left no argv
@@ -426,34 +415,9 @@ def test_a_hand_over_bound_for_the_lead_runs_though_the_canary_fails(tmp_path: P
     assert not (tmp_path / "agent.log").exists()
 
 
-def test_a_hand_over_whose_home_already_chose_the_lead_skips_the_canary_too(tmp_path: Path) -> None:
-    ran, ended = _gated(tmp_path, "as_asked", "to_monitor", {"route": "four_step\n", "file-mode": "staged\n"})
-    assert ran
-    assert ended == f"end {ROW} 1 done to_monitor"
-
-
 @pytest.mark.parametrize("kind", ["memo", "revise_discovery_response", "medical_chronology"])
 def test_a_recipe_job_still_waits_on_a_failed_canary(tmp_path: Path, kind: str) -> None:
     """FALSIFIER: skip the gate by kind wrongly and a recipe job starts the walled agent on an unproven image."""
     ran, ended = _gated(tmp_path, kind, "delivered")
     assert not ran
     assert ended == f"end {ROW} 1 waiting needs_smd:workrunner_canary_failed"
-
-
-@pytest.mark.parametrize(
-    "home_files",
-    [{"route": "walled\n"}, {"file-mode": "staged\n"}],
-    ids=["route-walled", "pinned-before-any-route"],
-)
-def test_a_hand_over_that_can_still_take_the_walled_route_waits_on_a_failed_canary(
-    tmp_path: Path, home_files: dict[str, str]
-) -> None:
-    ran, ended = _gated(tmp_path, "as_asked", "delivered", home_files)
-    assert not ran
-    assert ended == f"end {ROW} 1 waiting needs_smd:workrunner_canary_failed"
-
-
-def test_once_the_walled_route_is_gone_from_the_checkout_no_hand_over_waits_on_the_canary(tmp_path: Path) -> None:
-    ran, ended = _gated(tmp_path, "as_asked", "to_monitor", {"file-mode": "staged\n"}, wall=False)
-    assert ran
-    assert ended == f"end {ROW} 1 done to_monitor"

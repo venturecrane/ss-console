@@ -1,19 +1,25 @@
-"""A STAGED hand-over (handover_staged.py): every step runs, nothing is filed and no reply is sent, and the
-finish (handover_finish.py, through finish_from.py lane ``handover``) files it once and replies once. Through
-the REAL runner on ``as_asked`` with test_handover_job's fake seat and scripted agent; every value is invented."""
+"""A STAGED hand-over result (handover_staged.py): every filing held, nothing filed and no reply sent, and the finish
+(handover_finish.py, through finish_from.py lane ``handover``) files it once and replies once. The result is staged
+as the lead's is (handover_from_worker ``stage_result``: held through ``StagedSeat``, staged by ``stage``, code's
+check written for the very bytes held); test_handover_job's fake seat answers. Every value is invented."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from workrunner.standins.worker import StandinWorker
-from workrunner_adapters import finish_from, hand_closed, handover_job, handover_route, handover_staged
-from workrunner_adapters.tests.test_handover_job import ANSWER, OWED, REVISION, FakeSeat, _agent
+from packs.law_ca.tests import revise_support as docs
+from workrunner.core import store
+from workrunner_adapters import finish_from, hand_closed, handover_finish, handover_job, handover_staged
+from workrunner_adapters.tests.test_handover_job import OWED, FakeSeat
+
+BASE = hashlib.sha256(docs.responses()).hexdigest()
+ANSWERED = [{"sentence": "The deposition is set for March 4, 2025 at 10:00 a.m.", "page": 2, "file_name": "Notice.txt"}]
 
 
 class RowSeat(FakeSeat):
@@ -66,21 +72,30 @@ def _inbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return inbox
 
 
-def _run(tmp: Path, seat: FakeSeat, results: dict[str, Any], mode: str | None = None) -> str:
-    """The walled route's run, as a row under way before every reason took four steps runs it (handover_route)."""
-    kw = {} if mode is None else {"file_mode": mode}
+def _stage(tmp: Path, seat: FakeSeat, form: str = "revision") -> str:
+    """The lead's result staged: a revision holds one new version of the delivered file (a filing already held on
+    disk is found again, never filed twice), an answer holds nothing. Code's check names the bytes held."""
     home = tmp / "workrunner" / OWED
     home.mkdir(parents=True, exist_ok=True)
-    (home / handover_route.ROUTE).write_text(handover_route.WALLED + "\n")
-    return handover_job.run_job(
-        OWED,
-        home_root=tmp / "workrunner",
-        seat=seat,
-        make_worker=lambda: StandinWorker(_agent(results)),
-        pack="law_ca",
-        cap_usd=20.0,
-        **kw,
-    )
+    held = handover_staged.hold(seat, home)
+    if form == "revision" and not held.filings:
+        doc = home / "Responses.docx"
+        doc.write_bytes(docs.responses() + b"revised")
+        held("file_version", {"matter_id": "m-1", "file_id": "fi-0", "base_sha256": BASE, "path": str(doc)})
+
+    def deliver(s: Any, _home: Path, owed: str) -> str:
+        files = [{"file_id": f["dry_file_id"], "name": "Responses.docx", "bytes": f["bytes"], "sha256": f["sha256"],
+                  "revises": f["file_id"]} for f in held.filings]  # fmt: skip
+        record = {"owed_id": owed, "form": form, "files": files, "answer": [] if files else ANSWERED}
+        return f"deliver_{s('handover_deliver', {'record': record}).get('error')}"
+
+    def could_not(_s: Any, _home: Path, _owed: str, code: str, why: str) -> str:
+        return f"not_staged:{code}:{why}"
+
+    end = handover_staged.stage(held, home, OWED, "m-1", deliver, could_not)
+    check = {"ok": True, "sha256": sorted(f["sha256"] for f in held.filings)}
+    (home / handover_finish.CHECK_JSON).write_text(json.dumps(check))
+    return end
 
 
 def _out(tmp: Path) -> Path:
@@ -95,46 +110,36 @@ def _finish(tmp: Path, seat: FakeSeat) -> str:
     return finish_from.finish(OWED, out=_out(tmp), home_root=tmp / "workrunner", seat=seat, claims=tmp / "claims")
 
 
-def test_a_staged_revision_holds_its_filing_and_never_files_or_replies(tmp_path: Path, _inbox: Path) -> None:
-    """FALSIFIER: live, this run files one new version and records the delivery (the seat sends the reply).
-    run_job's own default is staged: no file_mode is given here."""
+def test_a_staged_revision_holds_its_filing_and_never_files_or_replies(tmp_path: Path) -> None:
+    """FALSIFIER: pass ``file_version`` or ``handover_deliver`` through and staging files and replies."""
     seat = RowSeat()
-    assert _run(tmp_path, seat, REVISION) == handover_staged.ENDING
+    assert _stage(tmp_path, seat) == handover_staged.ENDING
     assert not {"file", "file_version", "handover_deliver"} & set(seat.ops)
     assert seat.record is None and seat.ended == "" and seat.staged == 1
     staged = _staged(tmp_path)
     (held,) = staged["files"]
     assert held["kind"] == "version" and held["target"] == "fi-0" and len(held["sha256"]) == 64
     assert staged["record"]["form"] == "revision" and "new version" in staged["reply"]
-    assert staged["seat_marked_staged"] is True
+    assert staged["seat_marked_staged"] is True and "--finish-from" in staged["finish"]
     (kept,) = (_out(tmp_path) / "filed").iterdir()
     assert hashlib.sha256(kept.read_bytes()).hexdigest() == held["sha256"]
     assert not (tmp_path / "workrunner" / OWED / "delivered.json").exists()
-    (task,) = _inbox.glob(f"pending-*-{OWED}.md")
-    assert "--finish-from" in task.read_text() and staged["finish"] in task.read_text()
-    # Offered again: nothing runs, nothing is sent, and no second task is left.
+    # Claimed again: nothing is read or laid out, and nothing is sent.
     again = RowSeat()
-    assert _run(tmp_path, again, REVISION) == handover_staged.ENDING
-    assert again.ops == [] and len(list(_inbox.glob("pending-*.md"))) == 1
+    assert handover_job.run_job(OWED, home_root=tmp_path / "workrunner", seat=again) == handover_staged.ENDING
+    assert again.ops == []
 
 
 def test_a_staged_answer_keeps_the_reply_code_would_send_and_sends_nothing(tmp_path: Path) -> None:
     seat = FakeSeat()
-    assert _run(tmp_path, seat, ANSWER, handover_staged.STAGED) == handover_staged.ENDING
+    assert _stage(tmp_path, seat, "answer") == handover_staged.ENDING
     assert "handover_deliver" not in seat.ops and seat.record is None
     staged = _staged(tmp_path)
     assert staged["files"] == [] and "March 4, 2025" in staged["reply"]
     assert staged["seat_marked_staged"] is False  # a seat without the stage verb: its own deadline stands
 
 
-def test_live_files_and_delivers_as_today(tmp_path: Path) -> None:
-    seat = FakeSeat(delivered=True)
-    assert _run(tmp_path, seat, REVISION, handover_staged.LIVE) == "delivered"
-    assert seat.ops.count("file_version") == 1 and seat.ops.count("handover_deliver") == 1
-    assert not _out(tmp_path).exists()
-
-
-def test_a_run_resumed_after_a_crash_keeps_its_held_filing_and_the_finish_files_it(
+def test_a_stage_resumed_after_a_crash_keeps_its_held_filing_and_the_finish_files_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Review of #4663: the held filings lived in memory, so a run cut short after its filing and resumed staged
@@ -146,37 +151,14 @@ def test_a_run_resumed_after_a_crash_keeps_its_held_filing_and_the_finish_files_
     real = handover_staged.stage
     monkeypatch.setattr(handover_staged, "stage", killed)
     with pytest.raises(RuntimeError):
-        _run(tmp_path, RowSeat(), REVISION)
+        _stage(tmp_path, RowSeat())
     monkeypatch.setattr(handover_staged, "stage", real)
-    assert _run(tmp_path, RowSeat(), REVISION) == handover_staged.ENDING
+    assert _stage(tmp_path, RowSeat()) == handover_staged.ENDING
     (held,) = json.loads((_out(tmp_path) / "dry-manifest.json").read_text())["filings"]
     assert held["dry_file_id"] == "fi-0"
     seat = RowSeat(_base(_out(tmp_path)))
     assert _finish(tmp_path, seat) == "delivered"
     assert seat.ops.count("file_version") == 1 and seat.ops.count("handover_deliver") == 1 and seat.sends == 1
-
-
-def test_a_row_started_staged_stays_staged_when_the_switch_flips_to_live(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Review of #4663, round 2: a run cut short while staged and resumed after handover.file became live
-    delivered a record naming held filings that were never filed. The mode is the row's, pinned on its first run."""
-
-    def killed(*_a: Any, **_k: Any) -> str:
-        raise RuntimeError("killed")
-
-    real = handover_staged.stage
-    monkeypatch.setattr(handover_staged, "stage", killed)
-    with pytest.raises(RuntimeError):
-        _run(tmp_path, RowSeat(), REVISION, handover_staged.STAGED)
-    monkeypatch.setattr(handover_staged, "stage", real)
-    seat = RowSeat()
-    assert _run(tmp_path, seat, REVISION, handover_staged.LIVE) == handover_staged.ENDING
-    assert not {"file", "file_version", "handover_deliver"} & set(seat.ops)
-    # A row that started live stays live, whatever the switch says later.
-    other = tmp_path / "other"
-    assert _run(other, FakeSeat(delivered=True), REVISION, handover_staged.LIVE) == "delivered"
-    assert (other / "workrunner" / OWED / handover_staged.PIN).read_text().strip() == "live"
 
 
 def test_held_ids_are_stable_across_a_resume_and_never_a_restarted_counter(tmp_path: Path) -> None:
@@ -201,7 +183,7 @@ def test_held_ids_are_stable_across_a_resume_and_never_a_restarted_counter(tmp_p
 
 def test_the_finish_refuses_a_record_naming_a_document_it_does_not_hold_and_pages(tmp_path: Path) -> None:
     """The invariant: the reply names only what this finish filed and read back, or what is proven on the matter."""
-    assert _run(tmp_path, RowSeat(), REVISION) == handover_staged.ENDING
+    assert _stage(tmp_path, RowSeat()) == handover_staged.ENDING
     out = _out(tmp_path)
     record = json.loads((out / "record.json").read_text())
     record["files"].append({"file_id": "staged-000000000000000000000000", "name": "Other.docx", "bytes": 5,
@@ -217,19 +199,20 @@ def test_the_finish_refuses_a_record_naming_a_document_it_does_not_hold_and_page
 
 
 def test_stage_never_drops_a_held_document_from_a_manifest_already_written(tmp_path: Path) -> None:
-    assert _run(tmp_path, RowSeat(), REVISION) == handover_staged.ENDING
+    assert _stage(tmp_path, RowSeat()) == handover_staged.ENDING
     out = _out(tmp_path)
     manifest = json.loads((out / "dry-manifest.json").read_text())
     manifest["filings"].append({**manifest["filings"][0], "dry_file_id": "staged-111111111111111111111111"})
     (out / "dry-manifest.json").write_text(json.dumps(manifest))
-    (out / "staged.json").unlink()  # a run cut short between its manifest and its result
-    seat = RowSeat()
-    assert _run(tmp_path, seat, REVISION) == "could_not:work_not_finished"
+    (out / "staged.json").unlink()  # a stage cut short between its manifest and its result
+    assert _stage(tmp_path, RowSeat()).startswith("not_staged:work_not_finished:")
     assert json.loads((out / "dry-manifest.json").read_text()) == manifest
 
 
 def test_the_finish_files_once_and_replies_once(tmp_path: Path, _inbox: Path) -> None:
-    assert _run(tmp_path, RowSeat(), REVISION) == handover_staged.ENDING
+    assert _stage(tmp_path, RowSeat()) == handover_staged.ENDING
+    _inbox.mkdir(parents=True, exist_ok=True)
+    (_inbox / f"pending-20310304T100000-{OWED}.md").write_text("task\n")  # the lead's task (ops-workrunner-run)
     seat = RowSeat(_base(_out(tmp_path)))
     assert _finish(tmp_path, seat) == "delivered"
     assert seat.ops.count("file_version") == 1 and seat.ops.count("handover_deliver") == 1 and seat.sends == 1
@@ -243,7 +226,7 @@ def test_the_finish_files_once_and_replies_once(tmp_path: Path, _inbox: Path) ->
 def test_a_reply_that_did_not_go_is_asked_again_once_on_the_closed_row(tmp_path: Path) -> None:
     """Review of #4663: the row closes before the reply is asked for, so a rerun refused at handover_row could never
     ask again. The rerun asks the seat with the same record; the seat sends the row's reply once."""
-    assert _run(tmp_path, RowSeat(), REVISION) == handover_staged.ENDING
+    assert _stage(tmp_path, RowSeat()) == handover_staged.ENDING
     seat = RowSeat(_base(_out(tmp_path)), replies=("failed", "sent"))
     assert _finish(tmp_path, seat) == "reply_failed"
     assert seat.closed and seat.sends == 0 and seat.ops.count("file_version") == 1
@@ -254,7 +237,7 @@ def test_a_reply_that_did_not_go_is_asked_again_once_on_the_closed_row(tmp_path:
 
 
 def test_the_finish_refuses_changed_outputs_and_an_open_claim(tmp_path: Path) -> None:
-    assert _run(tmp_path, RowSeat(), REVISION) == handover_staged.ENDING
+    assert _stage(tmp_path, RowSeat()) == handover_staged.ENDING
     claims = tmp_path / "claims"
     claims.mkdir()
     (claims / f"{OWED}.json").write_text(json.dumps({"state": "running"}))
@@ -267,61 +250,51 @@ def test_the_finish_refuses_changed_outputs_and_an_open_claim(tmp_path: Path) ->
     assert not {"file", "file_version", "handover_deliver"} & set(seat.ops)
 
 
-def _registry(tmp: Path, handover: Any) -> Path:
-    d = tmp / "repo" / "operator" / "ops-machine"
-    d.mkdir(parents=True, exist_ok=True)
-    entry: dict[str, Any] = {"seat_app": "hermes-example"}
-    if handover is not None:
-        entry["handover"] = handover
-    (d / "workspaces.json").write_text(json.dumps({"workspaces": {"example": entry}}))
-    return tmp / "repo"
-
-
-@pytest.mark.parametrize(
-    ("handover", "mode"),
-    [
-        (None, "staged"),
-        ({"reasons": ["job_stopped"]}, "staged"),
-        ({"file": "staged"}, "staged"),
-        ({"file": "Live"}, "staged"),
-        ({"file": "live"}, "live"),
-    ],
-)
-def test_only_an_explicit_live_files_and_a_missing_key_is_staged(tmp_path: Path, handover: Any, mode: str) -> None:
-    assert handover_staged.file_mode(_registry(tmp_path, handover), "hermes-example") == mode
-    assert handover_staged.file_mode(_registry(tmp_path, {"file": "live"}), "hermes-other") == "staged"
-    assert handover_staged.file_mode(tmp_path / "nowhere", "hermes-example") == "staged"
-
-
-def test_the_shipped_registry_stages_the_firm_workspace() -> None:
-    repo = Path(__file__).resolve().parents[3]
-    assert handover_staged.file_mode(repo, "hermes-ashton-price") == "staged"
+def _open_help(home: Path) -> None:
+    """A run's open help request, as a recipe job's runner leaves it (workrunner/core/help.py)."""
+    (home / "state").mkdir(parents=True, exist_ok=True)
+    st = store.Store(home / "state" / "state.db")
+    try:
+        with st.tx() as conn:
+            conn.execute(
+                "INSERT INTO jobs (kind, kind_version, routine_id, inputs_json, inputs_hash, state, max_attempts, "
+                "created_at, updated_at) VALUES ('memo', 1, 'r', '{}', 'h', 'waiting_help', 1, 0, 0)"
+            )
+            conn.execute(
+                "INSERT INTO help_requests (job_id, generation, stop_code, mode, state, deadline, opened_at) "
+                "VALUES (1, 1, 'legal_judgment_needed', 'clear', 'open', 0, 0)"
+            )
+    finally:
+        st.conn.close()
 
 
 def test_a_row_delivered_by_hand_is_closed_on_the_workspace(tmp_path: Path, _inbox: Path) -> None:
-    """hand_closed: the could-not run's own open help request cancelled and its waiting task set aside; run
-    twice, nothing is left to close."""
-    out = _run(tmp_path, FakeSeat(), {"outcome": "could_not", "could_not": {"code": "legal_judgment_needed"}}, "live")
-    assert out == "could_not:legal_judgment_needed"
+    """hand_closed: the run's own open help request cancelled and its waiting task set aside; run twice, nothing
+    is left to close."""
+    root = tmp_path / "workrunner"
+    _open_help(root / OWED)
     _inbox.mkdir(parents=True, exist_ok=True)
     (_inbox / f"pending-20310304T100000-{OWED}.md").write_text("task\n")
-    root = tmp_path / "workrunner"
     got = hand_closed.close(OWED, home_root=root, inbox=_inbox, why="delivered_by_hand")
     assert got == {"help": 1, "tasks": 1, "row": "not_asked"}
     assert list(_inbox.glob("pending-*.md")) == [] and (_inbox / f"closed-pending-20310304T100000-{OWED}.md").exists()
     assert json.loads((root / OWED / "closed.json").read_text())["why"] == "delivered_by_hand"
+    with sqlite3.connect(root / OWED / "state" / "state.db") as conn:
+        assert conn.execute("SELECT state FROM help_requests").fetchone()[0] == "cancelled"
     again = hand_closed.close(OWED, home_root=root, inbox=_inbox, why="delivered_by_hand")
     assert again == {"help": 0, "tasks": 0, "row": "not_asked"}
 
 
-def test_a_staged_row_that_failed_its_check_is_ended_back_to_smd_by_hand_closed(tmp_path: Path) -> None:
-    assert _run(tmp_path, RowSeat(), REVISION) == handover_staged.ENDING
+def test_a_staged_row_that_failed_its_check_is_ended_back_to_smd_by_hand_closed(tmp_path: Path, _inbox: Path) -> None:
+    assert _stage(tmp_path, RowSeat()) == handover_staged.ENDING
+    _inbox.mkdir(parents=True, exist_ok=True)
+    (_inbox / f"pending-20310304T100000-{OWED}.md").write_text("task\n")
     seat = RowSeat()
-    got = hand_closed.close(OWED, home_root=tmp_path / "workrunner", inbox=tmp_path / "inbox", why="check_failed",
+    got = hand_closed.close(OWED, home_root=tmp_path / "workrunner", inbox=_inbox, why="check_failed",
                             seat=seat, end_code="check_blocked")  # fmt: skip
     assert got["row"] == "ended" and seat.ended == "check_blocked" and got["tasks"] == 1
     closed = RowSeat()
     closed.closed = True
-    again = hand_closed.close(OWED, home_root=tmp_path / "workrunner", inbox=tmp_path / "inbox", why="check_failed",
+    again = hand_closed.close(OWED, home_root=tmp_path / "workrunner", inbox=_inbox, why="check_failed",
                               seat=closed, end_code="check_blocked")  # fmt: skip
     assert again["row"] == "left:already_delivered" and closed.ended == ""

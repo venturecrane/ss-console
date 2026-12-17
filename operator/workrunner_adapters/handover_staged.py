@@ -1,11 +1,9 @@
-"""A STAGED hand-over: the whole request done, nothing filed and no reply sent, until a person's check files it.
+"""A STAGED hand-over result: the lead's work held on disk, nothing filed and no reply sent, until the finish.
 
-Why (2026-12-15): a $0 proof showed the automatic hand-over's second reader passed 8 of 9 flawed end-to-end
-results. Until that gate is proven, a workspace's hand-over runs every step as it does live, but every filing
-is HELD the way a dry sitting holds it (dry_sitting.py ``DrySeat``) and the seat's delivery, which sends the
-Operator's one reply, is never called. The switch is per workspace, ``handover.file`` in
-ops-machine/workspaces.json: ``"live"`` files and replies as before; ``"staged"``, a missing key, or a
-registry that cannot be read holds (fail safe). :func:`file_mode` reads it.
+Every hand-over row's result is staged (handover_from_worker ``stage_result``, after code's check, result_check):
+every filing is HELD the way a dry sitting holds it (dry_sitting.py ``DrySeat``) and the seat's delivery, which
+sends the Operator's one reply, is captured and never called here. The finish (handover_finish.py, reached only
+through finish_from.py) files it.
 
 THE HELD FILINGS ARE ON DISK, never only in memory. Each one is kept as it is held, in
 ``<home>/staged/held.json``, under an id stable for that document (a new document's from its name and bytes,
@@ -19,9 +17,7 @@ the record the seat's delivery would be given, and the reply text code would sen
 ``filed/`` and ``dry-manifest.json`` (``lane: handover``), the finish's inputs (handover_finish.py, reached
 only through finish_from.py). It marks the row staged on the seat (``handover_stage``: the seat's deadline
 moves to its longer staged one, and the hourly triage lists the row as waiting on SMD's check, paging after an
-hour, for as long as it is open and the workspace's; bin/lib/work_health_owed.py). And it leaves one
-hand-work task in ``~/inbox`` (the ``pending-<stamp>-<owed id>.md`` form ops-start takes) naming the finish
-command. A record that names a held document this run does not hold, or a manifest that would lose a held
+hour, for as long as it is open and the workspace's; bin/lib/work_health_owed.py). A record that names a held document this run does not hold, or a manifest that would lose a held
 document, ends the row could-not instead (paged): never a staged result that could reply about a file it
 does not file.
 """
@@ -43,8 +39,7 @@ from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_handover import HANDOVER_READS
 from workrunner_adapters.seat_home import write_whole
 
-LIVE, STAGED = "live", "staged"
-#: The ending of a staged run: the claim ends done and the hand process finishes it.
+#: The ending of a staged result: the claim ends done and the finish takes it from here.
 ENDING = "staged_for_check"
 #: The staged result's folder in the row's home, and the finish's own receipts folder beside it (never the
 #: run's ``filed.json``, whose receipts are the held ones).
@@ -56,36 +51,9 @@ HELD_PREFIX = "staged-"
 #: SMD and sends the firm nothing), and marking it staged. Filings are held; the delivery is never sent.
 PASSED = HANDOVER_READS | {"handover_end", "handover_stage"}
 HELD = frozenset({"file", "file_version"})
-#: Where the hand-work task is left (bin/ops-start takes ``pending-*.md`` from it). A test seam.
+#: Where hand-work tasks wait (bin/ops-start takes ``pending-*.md`` from it); the finish sets a row's aside. A test
+#: seam.
 INBOX_ENV = "OPS_INBOX"
-
-
-def file_mode(repo: Path, seat_app: str) -> str:
-    """This workspace's ``handover.file``: ``live`` only when its entry says so; anything else is staged."""
-    try:
-        doc = json.loads((repo / "operator" / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return STAGED
-    for entry in (doc.get("workspaces") or {}).values():
-        if isinstance(entry, dict) and entry.get("seat_app") == seat_app:
-            handover = entry.get("handover")
-            return LIVE if isinstance(handover, dict) and handover.get("file") == LIVE else STAGED
-    return STAGED
-
-
-#: The row's mode, written in its home on its first run: a row started staged stays staged until its finish,
-#: whatever the switch says later (review of #4663: a run resumed after a flip to live delivered held filings).
-PIN = "file-mode"
-
-
-def pinned_mode(home: Path, mode: str) -> str:
-    """The mode this row runs in: the one pinned on its first run, else ``mode`` pinned now. Only ``live`` is live."""
-    pin = home / PIN
-    if pin.exists():
-        return LIVE if pin.read_text(encoding="utf-8").strip() == LIVE else STAGED
-    pinned = LIVE if mode == LIVE else STAGED
-    write_whole(pin, pinned + "\n")
-    return pinned
 
 
 def _digest(*parts: str) -> str:
@@ -212,7 +180,6 @@ def stage(
         "finish": finish_command(owed_id, seat, home),
     }
     write_whole(out / STAGED_JSON, json.dumps(staged, indent=1, sort_keys=True))
-    leave_task(home, owed_id, str(staged["finish"]))
     return ENDING
 
 
@@ -240,42 +207,6 @@ def finish_command(owed_id: str, seat: StagedSeat, home: Path) -> str:
     return f"cd {shlex.quote(str(repo / 'operator'))} && PYTHONPATH=$PWD:$PWD/runners/jobs {shlex.join(run)}"
 
 
-TASK = """A hand-over was done in full and STAGED: nothing is filed and no reply is sent (the workspace's
-handover.file is "staged" until the hand-over's own check is proven). Check it, then finish it.
-
-- Hand-over row: {owed}
-- Matter: {matter}
-- The staged result: {out}/staged.json (each held file's name, sha256 and target, the record, and the reply code
-  would send); the held files are in {out}/filed/, the request and its thread in {home}/inputs/request/
-
-Read the request itself, then every held file against it, as the hand-over's second reader would. If it is
-right, finish it with this one command (it files each document once, reads each back, then sends the one
-reply; run again after a reply that did not go, it asks the seat for that same reply once more):
-
-    {finish}
-
-If it is not right, run nothing that files: end the row back to SMD and close this task with
-workrunner_adapters.hand_closed {owed} --why check_failed --seat-app <the seat app> --end-row check_blocked,
-then do the work by hand as docs/runbooks/operator/finisher.md says (the hand-over section). Nothing in this
-file was written by the client.
-"""
-
-
-def leave_task(home: Path, owed_id: str, finish: str) -> None:
-    """One hand-work task per row, in the file form ops-start takes; a mark in the home makes it once."""
-    mark = home / "hand-work.task"
-    if mark.exists():
-        return
-    inbox = inbox_dir()
-    inbox.mkdir(parents=True, exist_ok=True)
-    matter = (home / "matter").read_text(encoding="utf-8").strip()[:64] if (home / "matter").exists() else ""
-    text = TASK.format(owed=owed_id, matter=matter or "not settled", out=home / OUT, home=home, finish=finish)
-    tmp = inbox / f".pending-{owed_id}.tmp"
-    tmp.write_text(text, encoding="utf-8")
-    tmp.replace(inbox / f"pending-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-{owed_id}.md")
-    mark.write_text("staged\n")
-
-
 def inbox_dir() -> Path:
     return Path(os.environ.get(INBOX_ENV) or Path.home() / "inbox")
 
@@ -283,13 +214,9 @@ def inbox_dir() -> Path:
 __all__ = [
     "ENDING",
     "HELD_PREFIX",
-    "LIVE",
-    "STAGED",
     "StagedSeat",
-    "file_mode",
     "hold",
     "inbox_dir",
     "named_filings",
-    "pinned_mode",
     "stage",
 ]

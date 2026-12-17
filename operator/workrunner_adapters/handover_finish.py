@@ -45,7 +45,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import finish_from, hand_closed, handover_route
+from workrunner_adapters import finish_from, hand_closed
 from workrunner_adapters.handover_staged import FINISH_HOME, inbox_dir, named_filings
 from workrunner_adapters.lead_seat import MESSAGE, SEAT_OLDER, supports
 from workrunner_adapters.seat_calls import SeatCall
@@ -141,7 +141,7 @@ def _begin(
         return SEAT_OLDER  # an Operator not yet released with the lead's own reply: nothing filed, next tick
     if since := answered_since(seat, home, row["row"]):
         return since  # a reply went out in the thread after the claim: nothing is filed or sent
-    if handover_route.four_step(home, str(row["row"].get("reason") or "")) and not checked(home, m):
+    if not checked(home, m):
         return "finish_not_checked"  # code's check did not pass these very files: nothing is filed
     if str(row["row"].get("matter_id") or "") != str(m["matter_id"]):
         return "finish_other_matter"
@@ -162,8 +162,7 @@ def _begin(
     return record, first, row["row"]
 
 
-#: A row on the four-step route (handover_route.py: every row since 2026-12-15) has its result checked by code
-#: before it is staged. A row still on the walled route it started on stages through handover_staged.stage.
+#: Every row's result is checked by code before it is staged (handover_from_worker ``stage_result``).
 #: What code's check of the staged result wrote (workrunner_adapters/result_check.py): ``ok`` and the sorted
 #: sha256s of the files it checked.
 CHECK_JSON = "check.json"

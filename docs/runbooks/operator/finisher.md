@@ -378,20 +378,20 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
   waits on a usage limit. Hand-overs on different matters run side by side; one whose matter is not settled
   yet waits on no other hand-over by matter, and its finish files once, read back. A tick that passes no keys
   at all (one from before 2026-12-15) holds it on any live claim of the group, as before.
-- Delivered: the seat records it and the broker sends the Operator's one reply in code (`job_note_send`,
-  kind `handover_job`). Nothing for SMD to do.
-- Could not: the row goes back to SMD on the seat and SMD is paged there (`proof:smd_owed`); the claim ends
-  `done could_not:<code>` and is never taken again. What the agent saw is kept in
-  `~/workrunner/<row id>/could_not.seen` on the workspace; finish the request by hand from there.
-  The run also leaves one waiting task for it, `~/inbox/pending-<stamp>-<row id>.md` (ids and the code, never
-  the request's words), which opens as a hand-work session on the next `ops <client>`; nothing scheduled opens
-  it, and `ops-sweep` never deletes it unopened. One task per row: `~/workrunner/<row id>/hand-work.task`
-  marks it left.
-  A recipe job whose stop is SMD's hand work ends the same way (`workrunner_adapters/seat_order.py`
-  `ending`; today the discovery set's form alone with no served copy stocked, `could_not:form_not_stocked`):
-  the firm is asked and told nothing, the seat job stays open, and the run leaves the same task, which also
-  names `~/workrunner/<job id>/hand-work.order.json`, the job's matter and order (parties and sets) as codes.
-  Fill the form and file and deliver it from there.
+- The claim runs no model. Every row, whatever its reason, is laid out (its request, thread, firm rules,
+  library and delivered files; the matter is not pulled) and handed to its conversation's lead, ending
+  `done to_monitor` (below, "A firm's job request, done by the workspace's lead"). A row claimed again after its
+  result is staged ends `done staged_for_check`, and one already delivered `done already_delivered`.
+- Delivered (by the finish, below): the seat records it and the broker sends the Operator's one reply in code
+  (`job_note_send`, kind `handover_job`). Nothing for SMD to do.
+- A recipe job whose stop is SMD's hand work (`workrunner_adapters/seat_order.py` `ending`; today the discovery
+  set's form alone with no served copy stocked, `could_not:form_not_stocked`) ends `done could_not:<code>`: the
+  firm is asked and told nothing, the seat job stays open, and the run leaves one waiting task,
+  `~/inbox/pending-<stamp>-<job id>.md` (ids and the code, never the request's words), naming
+  `~/workrunner/<job id>/hand-work.order.json`, the job's matter and order (parties and sets) as codes. It opens
+  as a hand-work session on the next `ops <client>`; nothing scheduled opens it, and `ops-sweep` never deletes
+  it unopened. One task per job: `~/workrunner/<job id>/hand-work.task` marks it left. Fill the form and file
+  and deliver it from there.
 - Any other ending (a usage limit, the seat unreachable) waits for the next offer; the seat's own deadline
   (three hours from opening) ends the row and pages if it never finishes.
 
@@ -425,30 +425,27 @@ takes. A read that could not read an input is counted `cannot_read`, never a ref
 `HANDOVER_SCORE PASS`. The shared check is filing's own (the scrub, the marks and the law pack's format
 check), and the line ends `shared_check=available`.
 
-### A staged hand-over (filed only after a person's check)
+### A staged hand-over result, and its finish
 
-Until the hand-over's own check is proven (a $0 proof on 2026-12-15 had its second reader pass 8 of 9 flawed
-results), a workspace's `handover.file` in `operator/ops-machine/workspaces.json` is `staged`; a missing key
-or an unreadable file counts as staged, and only `live` files and replies by itself
-(`workrunner_adapters/handover_staged.py`). Staged, the run does every step but files nothing and sends no
-reply: each filing is held as a dry sitting holds it, and the row's delivery, which sends the Operator's one
-reply, is never called. Each held filing is kept on disk as it is held (`staged/held.json`, under an id stable
-for that document), so a run cut short and resumed keeps every filing it held. The mode is the row's: it is
-written in the row's home on its first run (`file-mode`), so a row started staged stays staged until its finish,
-whatever the switch says later. The claim ends `done staged_for_check`. The run leaves `~/workrunner/<row id>/staged/`: `staged.json` (each held file's
-name, sha256 and target, the record the delivery would be given, and the reply code would send), the held
+Every hand-over row's result is staged before anything is filed (`workrunner_adapters/handover_staged.py`):
+`handover_from_worker` runs code's check on the lead's result first (`result_check.py`, writing
+`~/workrunner/<row id>/check.json`), then holds each filing as a dry sitting holds it and captures the row's
+delivery, which sends the Operator's one reply, without calling it. Each held filing is kept on disk as it is
+held (`staged/held.json`, under an id stable for that document), so a stage cut short and run again keeps every
+filing it held. It leaves `~/workrunner/<row id>/staged/`: `staged.json` (each held file's name, sha256 and
+target, the record the delivery would be given, the reply code would send, and the finish command), the held
 files in `filed/`, and the finish's manifest. It marks the row staged on the seat (`handover_stage`): the row
 stays open and the workspace's, and its deadline moves to 72 hours from the staging
-(`handover.STAGED_DEADLINE`), so the 3-hour clock never ends a result that only waits on the check. It also
-leaves one task, `~/inbox/pending-<stamp>-<row id>.md`, which opens as a hand-work session on the next
-`ops <client>` and names the one finish command:
+(`handover.STAGED_DEADLINE`), so the 3-hour clock never ends a result that only waits on its finish.
+`bin/ops-monitor` runs the finish; a person who holds the row runs the same one command:
 
 ```bash
 cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.seat_job <row id> --finish-from ~/workrunner/<row id>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
 ```
 
-Read the request and every held file against it first. The finish (`workrunner_adapters/handover_finish.py`)
-goes through `finish_from.py`'s checked route: refused while the claim is open, when a held file or the record
+The finish (`workrunner_adapters/handover_finish.py`) goes through `finish_from.py`'s checked route: refused
+unless code's check passed these very files (`check.json` names their sha256s), while the claim is open, when a
+held file or the record
 changed since the run, or when the row is no longer open and the workspace's. The reply may name only what the
 finish files and reads back, or what is already on the matter at that sha256: a record that names anything
 else ends the row back to SMD, paged, and nothing is filed or sent. Then each document is filed once, its
@@ -460,7 +457,7 @@ staged or live: before it records one or asks for its reply, root's `jobs.handov
 named file by id on the row's matter and confirms its sha256; a file not there at that sha ends the row back to
 SMD, paged, and nothing is recorded or replied (a matter it cannot read refuses and ends nothing).
 
-If the check fails, file nothing: end the row back to SMD and set the task aside with
+If a person holding the row finds the staged result wrong, file nothing: end the row back to SMD and set the task aside with
 `workrunner_adapters.hand_closed <row id> --why check_failed --seat-app hermes-<slug> --end-row check_blocked`,
 then finish it by hand. The hourly triage reads the seat's row by one rule: while it is open and the
 workspace's it is listed as waiting on SMD's check, and a MISS (`handover_staged_waiting`) once it has waited
@@ -471,7 +468,7 @@ The seat needs the release with the `handover_stage` verb: before it, the row ke
 
 With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand or chronology request (records stay on the seat) runs every check the lane runs today, and at the point the lane would write its job the broker opens a hand-over row instead, reason `request` (workspace_broker/job_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The work runner claims the row like any other, runs no model, lays out the inputs and the kind's spend cap (`~/workrunner/<row>/cap_usd`, from the kind's `kind.toml`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`). The claim, and with it the wait on another hand-over on the same matter or thread, covers only this prepare step: the worker, the check and the finish below run later under `bin/ops-monitor`, outside any claim, so nothing holds two requests on one matter apart while they do.
 
-`bin/ops-monitor` (every 5 minutes, on with `monitor.lead` in workspaces.json; `monitor.enabled` is the earlier monitor's switch and stays false) starts one lead per email conversation: `claude -p` on the firm's key with `--max-budget-usd`, model `monitor.model`, brief `finisher/lead-brief.md`, settings `finisher/lead-settings.json`. Its `disableAllHooks` turns off the repository's hooks only: the documented reach is hooks, a custom status line and a custom file suggestion command (code.claude.com/docs/en/settings-reference#disableallhooks), and the permission rules and auto mode's reviewer are not hooks, so the denies in that file and `workspace-automode.json` still apply. The lead works out what is asked now from the whole thread, does the work with a worker it starts itself (`finisher/worker-brief.md`), judges it, and ends `OUTCOME: READY TO FILE <row>` with `~/work/<slug>/handover-<row>/result.json`, or `OUTCOME: ALREADY ANSWERED <row> <message id>`, naming the sent message that answers what this email asks. Its tools on its own rows are `python -m workrunner_adapters.row_tools <thread|new|matter|list|fetch|read|prepare|recipe|library|related|check> <row>`: `thread` lists each message's id, time, sender and whether this mailbox sent it; `matter` sets a row's matter when it names none (lead_seat `set_matter`); `read` gives saved pages, then a paid read that is saved once `prepare` (the half-price reading of the whole matter, started detached, never waited on) has laid the file out; `recipe <row> chronology [-- <client name words>]` runs the seat chronology's own route for one client of the row's matter, detached, filing and sending nothing and keeping the firm's page allowance, its output in the row's `recipe/recipe-<n>/filed/` for the lead to check (refused in a rehearsal; it runs to its own end, and a lead whose run ended meanwhile is resumed with its ending); `prepare` and `recipe` hold a row one at a time, each with half of what the conversation has left reserved before it starts, and all those begun during one run of the lead together inside half that run's limit (`workrunner_adapters/side_run.py`); neither starts while the conversation's spend cannot be read (the lead itself goes on, its spend counted at everything given, and SMD is paged once); one that raises or is killed is counted at its whole limit, and a recipe ends when its route stops moving or at one wall for all its sittings; `library` lays out the Document Library's forms and examples for a kind, by a lane's name, the kind's or one slot's, and prints the names the library does hold when it holds nothing under that one (`no_such_name`, `0 empty_slot` for a kind code knows, `library_unread` when the seat gave no names: ask again); `check` names what differs in format from one example (the signer's own, else the newest; `workrunner_adapters/result_format.py`), and each table with rows on none of the document's rendered pages, in one `format_differs` finding that refuses once and passes the second time; it also prints, and notes in check.json without refusing, one line for each other attorney whose full name, bar number, email, phone or initials a Word file has and where (phone and initials by the example it could have been copied from; what the firm's caption block prints is nobody's; `workrunner_adapters/attorney_marks.py`); it also draws pages 1 and 2 and the last two of each filed Word document, and of each PDF made from one, beside its example's as pictures in the row's `pairs/` folder (`workrunner_adapters/page_pairs.py`), with a line for every file saying where they are or why it has none, inside one time limit for them all; filing's own check does not. It never stages, files, sends or ends a row.
+`bin/ops-monitor` (every 5 minutes, on with `monitor.lead` in workspaces.json) starts one lead per email conversation: `claude -p` on the firm's key with `--max-budget-usd`, model `monitor.model`, brief `finisher/lead-brief.md`, settings `finisher/lead-settings.json`. Its `disableAllHooks` turns off the repository's hooks only: the documented reach is hooks, a custom status line and a custom file suggestion command (code.claude.com/docs/en/settings-reference#disableallhooks), and the permission rules and auto mode's reviewer are not hooks, so the denies in that file and `workspace-automode.json` still apply. The lead works out what is asked now from the whole thread, does the work with a worker it starts itself (`finisher/worker-brief.md`), judges it, and ends `OUTCOME: READY TO FILE <row>` with `~/work/<slug>/handover-<row>/result.json`, or `OUTCOME: ALREADY ANSWERED <row> <message id>`, naming the sent message that answers what this email asks. Its tools on its own rows are `python -m workrunner_adapters.row_tools <thread|new|matter|list|fetch|read|prepare|recipe|library|related|check> <row>`: `thread` lists each message's id, time, sender and whether this mailbox sent it; `matter` sets a row's matter when it names none (lead_seat `set_matter`); `read` gives saved pages, then a paid read that is saved once `prepare` (the half-price reading of the whole matter, started detached, never waited on) has laid the file out; `recipe <row> chronology [-- <client name words>]` runs the seat chronology's own route for one client of the row's matter, detached, filing and sending nothing and keeping the firm's page allowance, its output in the row's `recipe/recipe-<n>/filed/` for the lead to check (refused in a rehearsal; it runs to its own end, and a lead whose run ended meanwhile is resumed with its ending); `prepare` and `recipe` hold a row one at a time, each with half of what the conversation has left reserved before it starts, and all those begun during one run of the lead together inside half that run's limit (`workrunner_adapters/side_run.py`); neither starts while the conversation's spend cannot be read (the lead itself goes on, its spend counted at everything given, and SMD is paged once); one that raises or is killed is counted at its whole limit, and a recipe ends when its route stops moving or at one wall for all its sittings; `library` lays out the Document Library's forms and examples for a kind, by a lane's name, the kind's or one slot's, and prints the names the library does hold when it holds nothing under that one (`no_such_name`, `0 empty_slot` for a kind code knows, `library_unread` when the seat gave no names: ask again); `check` names what differs in format from one example (the signer's own, else the newest; `workrunner_adapters/result_format.py`), and each table with rows on none of the document's rendered pages, in one `format_differs` finding that refuses once and passes the second time; it also prints, and notes in check.json without refusing, one line for each other attorney whose full name, bar number, email, phone or initials a Word file has and where (phone and initials by the example it could have been copied from; what the firm's caption block prints is nobody's; `workrunner_adapters/attorney_marks.py`); it also draws pages 1 and 2 and the last two of each filed Word document, and of each PDF made from one, beside its example's as pictures in the row's `pairs/` folder (`workrunner_adapters/page_pairs.py`), with a line for every file saying where they are or why it has none, inside one time limit for them all; filing's own check does not. It never stages, files, sends or ends a row.
 
 With no lead running, each tick brings the checkout to main's newest and then the jobs venv to the checkout's pins (`ops-jobs-venv`, when `.jobs-pins.sha256` is another file's), under the lock the work runner takes and never while a job or anything else runs from that venv. A failed install is in `~/logs/monitor.log`, pages SMD once (`jobs_venv_install_failed`) until one works, and is tried again hourly, or at once for newer pins.
 

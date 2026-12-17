@@ -18,7 +18,7 @@ one of them saying "client key" refuses (fail closed):
 - the installed wrapper, when there is one, answers ``--accounts`` with its metered usage line
   (accounts ``probe_wall``).
 
-Only the paid route itself (the real job a firm's request starts: seat_job, handover_job, seat_chron_job,
+Only the paid route itself (the real job a firm's request starts: seat_job, seat_chron_job,
 litigation_sitting) runs a model on the key; it does not call this guard and says so in its module
 (``PAID_ROUTE = True``). Every other module that builds a real worker calls ``refuse_on_client_key`` first
 (tests/test_paid_guard.py holds every module of this package to that). There is no override: the $0 ways

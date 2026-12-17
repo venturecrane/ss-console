@@ -189,10 +189,7 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
     )
     owed_id = _intake(lane, seat, monkeypatch, extra)
     homes = tmp_path / "workrunner"
-    never = lambda: pytest.fail("a model was started")  # noqa: E731
-    end = handover_job.run_job(
-        owed_id, home_root=homes, seat=seat, make_worker=never, pack="law_ca", cap_usd=1.0
-    )
+    end = handover_job.run_job(owed_id, home_root=homes, seat=seat)
     assert end == "to_monitor"
     home = homes / owed_id
     assert (home / "cap_usd").read_text().strip() == cap
