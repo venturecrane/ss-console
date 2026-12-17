@@ -184,19 +184,6 @@ def test_the_handover_check_and_the_job_settle_a_split_the_same_way(tmp_path: Pa
     assert (*SPACING, format_tie.ATTORNEY_OWN) in by_job.decided and by_job.settled[SPACING] == 1.0
 
 
-def test_the_format_proof_marks_the_attorneys_own_as_the_job_does(tmp_path: Path) -> None:
-    from workrunner_adapters import format_proof
-
-    finals = [
-        format_proof.Final("x", EXAMPLE, None, "rowan example"),
-        format_proof.Final("y", SINGLE_EXAMPLE, None, None),
-    ]
-    _tier, mine = format_proof.tier_of(finals, None, "rowan example")
-    assert [getattr(e, "own", False) for e in mine] == [True]
-    _tier, firms = format_proof.tier_of(finals, None, None)
-    assert [getattr(e, "own", False) for e in firms] == [False]
-
-
 def test_the_notes_sentence_claims_only_what_is_sourced() -> None:
     text = format_tie.NOTE_TEXT
     assert "\u2014" not in text and "every document" not in text and "one kind" not in text

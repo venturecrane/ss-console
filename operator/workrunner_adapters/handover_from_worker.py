@@ -73,7 +73,7 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
         return restage_message(home, result)
     shutil.rmtree(home / handover_staged.OUT, ignore_errors=True)
     shutil.rmtree(home / result_check.CHECKED, ignore_errors=True)
-    (home / "hand-work.task").touch()  # the agent holds this row: stage() leaves no pending-* task for SMD
+    (home / "hand-work.task").touch()  # the lead holds this row: bin/ops-workrunner-run leaves no task for it again
     row = seat("handover_row", {"owed_id": owed_id})  # a read: the staged seat passes it through as it is
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"

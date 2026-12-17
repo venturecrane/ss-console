@@ -1,32 +1,25 @@
-"""Carry one hand-over row from a client's seat through the general kind ``as_asked``, and back.
+"""Carry one hand-over row from a client's seat to the workspace's lead, and keep what the lead reads.
 
-    python -m workrunner_adapters.handover_job <owed id> --seat-app hermes-<slug> --repo <checkout>
-        --home <dir> [--pack law_ca] [--cap-usd N]
+    python -m workrunner_adapters.handover_job <owed id> --seat-app hermes-<slug> --repo <checkout> --home <dir>
+    python -m workrunner_adapters.handover_job refresh <owed id> --seat-app ... --repo ... --home ...
 
 Run on the client's ops workspace by bin/ops-workrunner-run (the claim's kind ``as_asked``), under ops-job
-(docs/plans/job-runner/workspace-handoff.md, sections 2 to 5). This driver:
+(docs/plans/job-runner/workspace-handoff.md). Every hand-over row takes the four-step route since 2026-12-15:
+prepared, the job runner's agent, code's check, the finish. This driver is the first step. It:
 
-1. reads the open row from the seat (seat_handover ``handover_row``): the request's envelope, the matter,
-   why it was handed over, and the documents the thread delivered; a row closed meanwhile ends
-   ``already_delivered`` (another route delivered it), one back with SMD ends ``handover_not_ours``;
-2. lays out the inputs under ``<home>/<id>/inputs``: the request email and its thread, read by id from the
-   Operator's mailbox up to the claim (``request/request.txt``, ``request/thread.txt``; seat_handover
-   ``handover_mail``), and the hold (``request/hold.txt``), the matter's
-   files, the delivered documents (fetched by id, as the firm has them now), the firm's base and examples
-   for the row's document class, and its rules;
-3. runs the REAL runner on ``as_asked`` with a Doorway that files only on the row's matter (seat_doorway)
-   and the walled agent, with no ``reply_to``: the runner sends nothing;
-4. finished: records the delivery on the seat (``handover_deliver``: the filed documents read back by id,
-   or the answer's checked sentences), and the seat sends the Operator's one reply in code;
-5. ended on one of the closed could-not codes: the seat ends the row could-not and pages SMD
-   (``handover_end``). What the agent saw stays here, in ``could_not.seen``; only the code leaves;
-6. a run that failed and will not become a result (a stop not on the list, the job failed): the row ends
-   ``work_not_finished`` the same way, at once. A deferral (a usage limit, no time left) or a seat that
-   could not be read reaches nothing: the claim offers it again, and the seat's own deadline ends the row
-   and pages if it never finishes (and a wall or a crash, which end this process, likewise).
+1. reads the open row from the seat (seat_handover ``handover_row``); a row closed meanwhile ends
+   ``already_delivered`` (another route delivered it), one back with SMD ends ``handover_not_ours``
+   (still_ours.py), and a row whose result is already staged for the finish ends ``staged_for_check``;
+2. lays out what the lead starts from under ``<home>/<id>/inputs`` (:func:`to_monitor`): the request email and
+   its thread, read by id from the Operator's mailbox up to the claim, the hold, the firm's base and examples for
+   the row's document class, its rules and the documents already delivered. The matter is not pulled: the lead
+   lists, fetches and reads what it needs (row_tools). Every seat call here is a read, made through the staged
+   seat (handover_staged ``hold``), so nothing is filed from the claim;
+3. writes the row's runaway stop and conversation, and ends ``to_monitor``: bin/ops-workrunner-run leaves its one
+   task for the conversation's lead (bin/ops-monitor).
 
-Prints one line, ``WORKRUNNER_END <id> <code>``, with the codes the tick already knows, plus
-``could_not:<code>``, which the claim ends done (the row is SMD's now, and paged): never handed over again.
+Prints one line, ``WORKRUNNER_END <id> <code>``, with the codes the tick already knows. ``refresh`` reads the row
+again before a worker starts (:func:`refresh`).
 """
 
 from __future__ import annotations
@@ -35,60 +28,21 @@ import argparse
 import json
 import sys
 import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from packs.general.handover import flow
-from workrunner.core import intake, store
-from workrunner.core.registry import Registry
-from workrunner.core.runner import Runner
-from workrunner.core.runtime import Runtime
-from workrunner.ports.worker import Worker
-from workrunner.standins.clock import SystemClock
-from workrunner.standins.kit import standin_ports
-from workrunner.standins.level import FixedLevel
 from workrunner_adapters import firm_rules
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_errors import set_call_deadline
-from workrunner_adapters.seat_doorway import SeatDoorway
 from workrunner_adapters.seat_home import write_whole
-from workrunner_adapters.seat_job import _drive, ending
 from workrunner_adapters.seat_revise import lay_out_delivered
 
-#: The paid route (the real hand-over a firm's request starts):
-#: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
-#: (paid_guard.py, tests/test_paid_guard.py).
-PAID_ROUTE = True
-
-GENERAL_KINDS = Path(__file__).resolve().parents[1] / "packs" / "general" / "kinds"
-KIND = "as_asked"
-#: The seat's could-not codes a sitting may end a row with (workspace_broker/handover.py COULD_NOT, less
-#: ``deadline``, which is the seat's own).
-COULD_NOT = frozenset(
-    {
-        "not_clear_what_is_asked",
-        "matter_not_settled",
-        "needs_firm_input",
-        "no_library_example",
-        "outside_the_file",
-        "legal_judgment_needed",
-        "inputs_unreadable",
-        "change_not_proven",
-        "check_blocked",
-        "answer_not_found",
-        "cost_limit",
-        "work_not_finished",
-    }
-)
-#: The runner's endings that are over for this sitting and will not become a result by waiting: a step's help
-#: (a stop not on the list above, such as ``work_failed``), or the job failed or cancelled. The row ends
-#: ``work_not_finished`` at once, paged. A deferral (a usage limit, no time left) and a seat that could not be
-#: read are not here: the claim offers them again, and the seat's deadline ends the row if they never finish.
-FINAL_ENDINGS = ("help_", "failed_", "cancelled_")
-#: The kind's own wall (kind.toml ``[limits] wall_s``): the runner stops taking steps this long before it.
+#: How long a claim may take: its seat calls wait no later than this, less the margin (seat_errors
+#: ``set_call_deadline``). The as_asked kind's own wall (kind.toml ``[limits] wall_s``) is the claim's.
 WALL_S = 3600
 DELIVER_MARGIN_S = 300
+
 #: The runaway stop on one request's lead session, everything in it (the Captain, 2026-12-15: "no one cares about
 #: spend limits. we need a working product first."). A kind's own cap below it is raised to it; above it (the
 #: chronology's) is kept.
@@ -96,14 +50,9 @@ DEFAULT_CAP_USD = 200.0
 STARTED = time.monotonic()
 
 
-def _seen(home: Path, code: str, tried: str) -> None:
-    """What the sitting saw when it could not: kept here, beside the job, and never sent anywhere."""
-    write_whole(home / "could_not.seen", json.dumps({"code": code, "tried": tried, "at": time.time()}))
-
-
-def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, *, pull: bool = True) -> dict[str, Any]:
-    """The run's inputs, once. ``{"folders", "ok", "delivered", "error"?}``. ``pull=False`` (to_monitor): the matter
-    is not pulled; the lead lists and fetches what it needs (row_tools)."""
+def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]:
+    """What the lead starts from, once. ``{"folders", "ok", "delivered", "error"?}``. The matter is not pulled: the
+    lead lists and fetches what it needs into ``inputs/matter`` (row_tools)."""
     folders = {
         "request": inputs / "request",
         "matter_files": inputs / "matter",
@@ -120,7 +69,7 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, *, pull: bool = T
             return {"folders": folders, "ok": False, "delivered": None, "error": "inputs_unreadable"}
     if (inputs / ".ready").exists():
         write_also(row, inputs / "request")
-        return {"folders": folders, "ok": True, "delivered": delivered, "pulled": True}
+        return {"folders": folders, "ok": True, "delivered": delivered}
     for key in ("request", "matter_files", "firm_base", "examples"):
         folders[key].mkdir(parents=True, exist_ok=True)
     request, thread = read_request(seat, row)
@@ -130,13 +79,6 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, *, pull: bool = T
     hold = f"reason: {row.get('reason')}\nstop: {row.get('refusal_code')}\nkind: {row.get('kind')}\n"
     write_whole(folders["request"] / held, hold)
     write_also(row, folders["request"])
-    # A row that names no matter has nothing to pull: its request and thread are laid out all the same, and
-    # prepare writes its empty index (prepare_matter's no-matter path), so the work starts from the request.
-    pulled = (
-        seat("pull_matter", {"matter_id": row["matter_id"], "dest": str(folders["matter_files"])})
-        if row.get("matter_id") and pull
-        else {"ok": True}
-    )
     klass = str(row.get("document_class") or "")
     slots = library_slots(row)
     library = {"ok": True}
@@ -148,10 +90,10 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path, *, pull: bool = T
         library = library if not library.get("ok") else got
     rules_kind = klass or LANE_KINDS.get(str((row.get("envelope") or {}).get("lane") or ""), "") or "memo"
     rules = firm_rules.of_matter(seat, rules_kind, str(folders["rules"]), str(row.get("matter_id") or ""), request)
-    ok = bool(request) and all(x.get("ok") for x in (pulled, library, rules))
+    ok = bool(request) and all(x.get("ok") for x in (library, rules))
     if ok:
         (inputs / ".ready").write_text("ready\n")
-    out = {"folders": folders, "ok": ok, "delivered": delivered, "pulled": bool(pulled.get("ok"))}
+    out = {"folders": folders, "ok": ok, "delivered": delivered}
     return out | ({} if ok else {"error": "inputs_unreadable"})
 
 
@@ -292,154 +234,7 @@ def read_request(seat: SeatCall, row: dict[str, Any]) -> tuple[str, str]:
     return str(env.get("request_text") or "").strip(), ""
 
 
-def run_runner(home: Path, row: dict[str, Any], doorway: SeatDoorway, worker: Worker, pack: str, cap_usd: float) -> str:
-    state = home / "state"
-    state.mkdir(parents=True, exist_ok=True)
-    ports = standin_ports(state / "standins.db", clock=SystemClock())
-    ports.doorway, ports.worker = doorway, worker
-    ports.level = FixedLevel("handles")
-    st = store.Store(state / "state.db")
-    registry = Registry([GENERAL_KINDS])
-    inputs = {"row": str(row["id"]), "matter": doorway.matter, "pack": pack}
-    if row.get("document_class"):
-        inputs["library_class"] = str(row["document_class"])
-    job_id = intake.submit(
-        st,
-        registry,
-        kind=KIND,
-        inputs=inputs,
-        routine_id=f"handover:{row['reason']}",
-        reply_to=None,  # the runner sends nothing: the seat sends the one reply in code
-        now=SystemClock().now(),
-        submit_key=str(row["id"]),
-        cost_cap_micros=int(cap_usd * 1_000_000),
-    )
-    runner = Runner(Runtime(st, registry, ports, state), slots=1)
-    runner.start()
-    try:
-        _drive(runner, st, job_id, STARTED + WALL_S - DELIVER_MARGIN_S)
-    finally:
-        runner.close()
-    (home / "runner-job").write_text(str(job_id))
-    return ending(st.conn, job_id)
-
-
-def _answer(home: Path) -> tuple[str, list[dict[str, Any]]]:
-    """The form and the checked answer sentences, from the runner's saved code_check result."""
-    st = store.Store(home / "state" / "state.db")
-    try:
-        job = int((home / "runner-job").read_text())
-        got = st.conn.execute(
-            "SELECT result_json FROM step_results WHERE job_id = ? AND step = 'code_check' "
-            "ORDER BY committed_at DESC, rowid DESC",
-            (job,),
-        ).fetchone()
-    finally:
-        st.conn.close()
-    done = json.loads(got[0]) if got else {}
-    sentences = [
-        {"sentence": s["sentence"], "page": s["page"], "file_name": shown(str(s["file"]))}
-        for s in done.get("answer") or []
-    ]
-    return str(done.get("form") or ""), sentences
-
-
-def shown(name: str) -> str:
-    """A matter file's name as the firm knows it: the seat lays it out as "<id> <name>"."""
-    head, _, rest = Path(name).name.partition(" ")
-    return rest if rest and len(head) >= 8 and head.replace("-", "").isalnum() else Path(name).name
-
-
-def deliver(seat: SeatCall, home: Path, owed_id: str) -> str:
-    form, answer = _answer(home)
-    receipts = json.loads((home / "filed.json").read_text()) if (home / "filed.json").exists() else {}
-    files = [
-        {
-            "file_id": r.get("file_id"),
-            "name": r.get("name") or r.get("document"),
-            "bytes": r.get("bytes"),
-            "sha256": r.get("sha256"),
-            **({"revises": r["echo"]["revises"]} if (r.get("echo") or {}).get("revises") else {}),
-        }
-        for r in receipts.values()
-    ]
-    got = seat("handover_deliver", {"record": {"owed_id": owed_id, "form": form, "files": files, "answer": answer}})
-    if not got.get("ok"):
-        return f"deliver_{got.get('error') or 'refused'}"
-    write_whole(home / "delivered.json", json.dumps({"owed_id": owed_id, "at": time.time(), "reply": got.get("reply")}))
-    return "already_delivered" if got.get("already") else "delivered"
-
-
-def run_job(
-    owed_id: str,
-    *,
-    home_root: Path,
-    seat: SeatCall,
-    make_worker: Callable[[], Worker],
-    pack: str,
-    cap_usd: float,
-    file_mode: str = "staged",
-) -> str:
-    home = home_root / owed_id
-    home.mkdir(parents=True, exist_ok=True)
-    if (home / "delivered.json").exists():
-        return "already_delivered"
-    # STAGED (handover_staged.py, workspaces.json handover.file): every step runs, every filing is held and the
-    # delivery that sends the reply is never called; the hand process checks the result and files it.
-    from workrunner_adapters import handover_route, handover_staged, still_ours
-
-    # A row's route is read before its file-mode pin is first written (handover_route: a row pinned before every
-    # reason took four steps keeps the walled route it started on).
-    started = (home / handover_staged.PIN).exists()
-    staging = (
-        handover_staged.pinned_mode(home, file_mode) != handover_staged.LIVE
-    )  # the row's mode, never the switch's now
-    if staging and (home / handover_staged.OUT / handover_staged.STAGED_JSON).exists():
-        return handover_staged.ENDING
-    if staging:
-        seat = handover_staged.hold(seat, home)
-    got = seat("handover_row", {"owed_id": owed_id})
-    if not got.get("ok"):
-        return still_ours.refused(str(got.get("error") or ""))
-    row = got["row"]
-    # The matter's number, for the hand-work task bin/ops-workrunner-run leaves when this ends could-not.
-    write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
-    # The route comes before any matter check: a row of any reason that names no matter goes to the job runner's
-    # agent with its request laid out (to_monitor's no-matter path), never ``matter_not_settled``.
-    matter = bool(row.get("matter_id"))
-    if handover_route.route(home, str(row.get("reason") or ""), started, matter) == handover_route.FOUR_STEP:
-        return to_monitor(seat, home, row)
-    if not row.get("matter_id"):
-        return could_not(seat, home, owed_id, "matter_not_settled", "the row names no matter")
-    laid = lay_out(seat, row, home / "inputs")
-    if not laid["ok"]:
-        return could_not(seat, home, owed_id, "inputs_unreadable", str(laid.get("error") or ""))
-    doorway = SeatDoorway(
-        seat=seat,
-        matter=str(row.get("matter_number") or row["matter_id"]),
-        matter_id=str(row["matter_id"]),
-        folders=laid["folders"],
-        home=home,
-        folder=f"Requested {time.strftime('%Y-%m-%d', time.localtime())} {owed_id[-6:]}",
-        delivered=laid["delivered"],
-    )
-    end = run_runner(home, row, doorway, make_worker(), pack, cap_usd)
-    if end == "finished":
-        if isinstance(seat, handover_staged.StagedSeat):
-            return handover_staged.stage(seat, home, owed_id, str(row["matter_id"]), deliver, could_not)
-        return deliver(seat, home, owed_id)
-    # The runner's own cost question (core/spend.py on_limit) is never asked of the firm here: the cap ends it.
-    code = "cost_limit" if end == "needs_firm:cost_limit" else end.removeprefix("help_")
-    if code in COULD_NOT:
-        return could_not(seat, home, owed_id, code, end)
-    if end.startswith(FINAL_ENDINGS):
-        return could_not(seat, home, owed_id, "work_not_finished", end)
-    return end
-
-
-#: Every hand-over row (handover_route.py; a row under way before 2026-12-15 keeps the walled route): no model and
-#: no walled run here. Its request is laid out, its runaway stop written, and the claim ends ``to_monitor``:
-#: bin/ops-workrunner-run leaves its one task for the conversation's lead (bin/ops-monitor).
+#: The lane's kind a row of a lane and no document class is (its library slots and runaway stop).
 LANE_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
 
 
@@ -479,7 +274,7 @@ def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     pack = Path(__file__).resolve().parent.parent / "packs" / "law_ca"
     write_whole(home / "cap_usd", f"{kind_cap_usd(row, pack):.2f}\n")
     write_whole(home / CONVERSATION, conversation_key(row) + "\n")
-    lay_out(seat, row, home / "inputs", pull=False)
+    lay_out(seat, row, home / "inputs")
     return "to_monitor"
 
 
@@ -612,13 +407,6 @@ def _listed_ids(home: Path) -> set[str]:
     return {str(f.get("id")) for f in listed if isinstance(f, dict) and f.get("id") and not f.get("deleted")}
 
 
-def could_not(seat: SeatCall, home: Path, owed_id: str, code: str, tried: str) -> str:
-    """The row ended could-not on the seat; what was seen stays here."""
-    _seen(home, code, tried)
-    got = seat("handover_end", {"owed_id": owed_id, "code": code})
-    return f"could_not:{code}" if got.get("ok") else f"handover_end_{got.get('error') or 'refused'}"
-
-
 def refresh_main(argv: list[str]) -> int:
     """``refresh <row> --seat-app --repo --home``: :func:`refresh_delivered` for the row, before a worker starts.
     Prints ``REFRESHED <row> <n changed>``; exits nonzero when the row cannot be read (nothing changed)."""
@@ -642,10 +430,29 @@ def refresh_main(argv: list[str]) -> int:
     return 0
 
 
+def run_job(owed_id: str, *, home_root: Path, seat: SeatCall) -> str:
+    """The claim's one pass over a hand-over row: its ending code (module docstring)."""
+    from workrunner_adapters import handover_staged, still_ours
+
+    home = home_root / owed_id
+    home.mkdir(parents=True, exist_ok=True)
+    if (home / "delivered.json").exists():  # the finish delivered it (handover_finish)
+        return "already_delivered"
+    if (home / handover_staged.OUT / handover_staged.STAGED_JSON).exists():
+        return handover_staged.ENDING  # the lead's result is staged: the finish takes it from here
+    seat = handover_staged.hold(seat, home)  # reads only: nothing is filed from the claim
+    got = seat("handover_row", {"owed_id": owed_id})
+    if not got.get("ok"):
+        return still_ours.refused(str(got.get("error") or ""))
+    row = got["row"]
+    # The matter's number, for the hand-work task bin/ops-workrunner-run leaves.
+    write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
+    return to_monitor(seat, home, row)
+
+
 def main(argv: list[str] | None = None) -> int:
-    from workrunner_adapters.seat_calls import RealSeat
-    from workrunner_adapters.worker_cli import walled
     from workrunner_adapters import handover_staged
+    from workrunner_adapters.seat_calls import RealSeat
 
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["refresh"]:
@@ -656,26 +463,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True)
     ap.add_argument("--home", required=True)
-    ap.add_argument("--pack", default="law_ca")
-    ap.add_argument("--cap-usd", type=float, default=DEFAULT_CAP_USD)
     args = ap.parse_args(argv)
     scratch = Path(args.home) / args.owed_id / "readback"
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
-    deadline = STARTED + WALL_S - DELIVER_MARGIN_S
-    set_call_deadline(deadline)  # no seat call waits out a release past it
-    mode = handover_staged.file_mode(Path(args.repo), args.seat_app)  # a missing or unread switch: staged
-    end = run_job(
-        args.owed_id,
-        home_root=Path(args.home),
-        seat=seat,
-        make_worker=lambda: walled(deadline=deadline),
-        pack=args.pack,
-        cap_usd=args.cap_usd,
-        file_mode=mode,
-    )
+    set_call_deadline(STARTED + WALL_S - DELIVER_MARGIN_S)  # no seat call waits out a release past it
+    end = run_job(args.owed_id, home_root=Path(args.home), seat=seat)
     print(f"WORKRUNNER_END {args.owed_id} {end}")
-    done = ("delivered", "already_delivered", handover_staged.ENDING, "to_monitor")
-    return 0 if end in done or end.startswith("could_not:") else 1
+    done = ("already_delivered", handover_staged.ENDING, "to_monitor")
+    return 0 if end in done else 1
 
 
 if __name__ == "__main__":

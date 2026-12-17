@@ -316,30 +316,8 @@ def test_the_seat_out_of_reach_waits_with_no_resume(tmp_path: Path) -> None:
     assert len(_lines(tmp_path / "agents")) == 1 and any("filed" in x for x in _closed(env))
 
 
-def test_an_earlier_monitors_row_waits_for_its_running_worker_then_gets_a_lead(tmp_path: Path) -> None:
-    """The go-live window: a task the earlier monitor claimed is picked up as it is."""
-    env = _env(tmp_path)
-    _request(env)
-    inbox = Path(env["HOME"]) / "inbox"
-    (inbox / f"monitor-20261215T000000-{ROW}.md").rename(inbox / f"task-monitor-20261215T000000-{ROW}.md")
-    st = Path(env["HOME"]) / "state" / "monitor"
-    st.mkdir(parents=True)
-    worker = subprocess.Popen(  # noqa: S603 - a stand-in process whose command line names the task
-        ["/bin/sh", "-c", "sleep 30; true", f"task-monitor-20261215T000000-{ROW}.md"]
-    )
-    try:
-        (st / f"worker-{ROW}.pid").write_text(f"{worker.pid}\n")
-        _tick(env)
-        assert _lines(tmp_path / "agents") == []
-    finally:
-        worker.kill()
-        worker.wait()
-    _tick(env)
-    assert len(_lines(tmp_path / "agents")) == 1
-
-
-def test_the_earlier_monitors_switch_alone_starts_nothing(tmp_path: Path) -> None:
-    env = _env(tmp_path, monitor={"enabled": True, "model": "model-x"})
+def test_a_monitor_entry_naming_no_lead_starts_nothing(tmp_path: Path) -> None:
+    env = _env(tmp_path, monitor={"model": "model-x"})
     _request(env)
     done = subprocess.run([str(BIN / "ops-monitor")], env=env, timeout=30, check=False)  # noqa: S603 - the script under test, a fixed path
     assert done.returncode == 1  # no monitor.lead named at all: said, never a quiet exit
