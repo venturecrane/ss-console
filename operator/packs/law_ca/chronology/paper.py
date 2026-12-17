@@ -222,16 +222,23 @@ def _takes(charge: dict[str, Any], line: dict[str, Any]) -> bool:
     return True
 
 
+def _apart(line: dict[str, Any]) -> bool:
+    """A line out of the total: the page shows its amount as a payment, adjustment, balance or other amount, and
+    the image read lists no charge of that amount at any date (``charged``). A statement whose one charge equals
+    its balance keeps the charge in the total."""
+    return bool(line.get("matched")) and not line.get("charged")
+
+
 def charges(lines: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Each charge once, at the first page it was seen on, with the other pages reprinting it as ``also``; and
     apart, the lines the page shows as a payment, adjustment, balance or other amount (``matched``). A later
     statement or a claim form printing the same date, code and amount is the same charge, in another file or in
     the same packet, unless two different named providers billed it; repeats on one page, and the same line
     printed again by the same document, are separate charges."""
-    apart = [line for line in lines if line.get("matched")]
+    apart = [line for line in lines if _apart(line)]
     out: list[dict[str, Any]] = []
     by_identity: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
-    for line in (x for x in lines if not x.get("matched")):
+    for line in (x for x in lines if not _apart(x)):
         identity = _identity(line)
         if identity is None:
             out.append({**line, "also": []})
