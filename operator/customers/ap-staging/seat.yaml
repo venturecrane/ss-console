@@ -6,6 +6,8 @@
 # The exact twin of ashton-price (customer.yaml beside this file, held equal to
 # A&P's by tests/twin-drift.test.ts and twin.yaml), and ashton-price's release
 # twin since the flip (#3972): a client has at most one release twin (ADR 0107).
+# Since 2026-12-15 the twin no longer gates its client's releases: it takes
+# each one after ashton-price, so a failure here never holds the client.
 # It took the role from smd-staging, which was decommissioned 2026-11-11.
 #
 # TO REPROVISION: docs/handbook/deployment-release.md, "Provisioning ap-staging,
@@ -18,9 +20,9 @@ twin_of: ashton-price
 # `fly apps list`. null = no app yet, and then unprovisioned_reason is required.
 # Fly cannot rename an app, so this is a new app, never hermes-smd-staging.
 fly_app: hermes-ap-staging
-# A release twin is ring 0 (derived, ADR 0107).
-# No wait after this seat.
-bake_minutes: 0
+# Release ring: after ashton-price's (ADR 0107, 2026-12-15 amendment): a
+# release reaches the client first and this twin follows, with SMD's own seats.
+ring: 2
 # The day this seat's customer.yaml first landed on main. Orders seats in a ring.
 authored: '2026-11-10'
 # The client this seat's obligations roll up to (scripts/lib/seat-clients.mjs).

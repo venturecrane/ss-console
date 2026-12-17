@@ -214,6 +214,14 @@ revoked:
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
     taken_by: workrunner
+  - key: document-drafter.amended_discovery_response
+    why: >-
+      Closed 2026-12-14: the seat's drafting child that ran this kind is gone (#4576), so a proven key would admit the job to a route that no longer exists and it would fail unseen. The workspace pack has no kind for it yet, so a request waits held and the hourly triage flags it for hand work (CLOSED_BEFORE_CLAIMED in operator/ops-machine/finisher/tests/test_workrunner_kinds_built.py).
+    taken_by: workrunner
+  - key: document-drafter.discovery_response_exhibits
+    why: >-
+      Closed 2026-12-14: the seat's drafting child that ran this kind is gone (#4576), so a proven key would admit the job to a route that no longer exists and it would fail unseen. The workspace pack has no kind for it yet, so a request waits held and the hourly triage flags it for hand work (CLOSED_BEFORE_CLAIMED in operator/ops-machine/finisher/tests/test_workrunner_kinds_built.py).
+    taken_by: workrunner
   - key: document-drafter.revise_mediation_brief
     why: >-
       Closed 2026-12-08 on the Captain's order (merge everything as it goes green): this kind is finished by the work runner in the firm's workspace (operator/ops-machine/workspaces.json), so the seat's older drafting route must not also take it.
@@ -293,9 +301,11 @@ revoked:
 
 # The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/workspace-handoff.md); switched on 2026-12-11.
 # no_reply added 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): a request nothing answered goes to the workspace, not to SMD.
+# request ON again 2026-12-15 on the Captain's order ("Let's reshape this the correct way ... and get it on the seat"): a firm person's job request goes straight to the workspace, where the four-step job runner prepares the matter once at half price, its agent does the work from that, code checks it, and the finish files it (workspace_broker/job_intake.py, workrunner_adapters/prepare_matter.py, result_check.py, bin/ops-monitor). On only once the seat and the workspace both run that code.
 handover_reasons:
   - change_to_filed
   - could_not_reply
   - unfamiliar_request
   - job_stopped
   - no_reply
+  - request

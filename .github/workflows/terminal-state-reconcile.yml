@@ -36,7 +36,7 @@ on:
   workflow_dispatch:
     inputs:
       days:
-        description: 'Only consider runs in the last N days (blank = all)'
+        description: 'Only consider runs in the last N days (blank = 30)'
         required: false
   pull_request:
     paths:
@@ -61,7 +61,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '>=3.11'
 
@@ -86,7 +86,10 @@ jobs:
           OPERATOR_RUNTIME_READ_URL: ${{ secrets.OPERATOR_RUNTIME_READ_URL }}
           # Via env, never interpolated into the script body: a workflow_dispatch
           # input is user-supplied and would otherwise be a shell-injection seam.
-          RECONCILE_DAYS: ${{ github.event.inputs.days }}
+          # 30 by default: a run that ended silently in August can never end
+          # another way, so a report over all time never comes clean and a new
+          # one is lost among the old. Older findings stay in the issue history.
+          RECONCILE_DAYS: ${{ github.event.inputs.days || '30' }}
         run: |
           set -eu
           ARGS=""
@@ -197,6 +200,18 @@ jobs:
               --label "prio:P1" --label "type:bug" \
               --body-file body.md
           fi
+
+      - name: Close the silent-runs issue once no run is silent
+        if: github.event_name != 'pull_request' && steps.reconcile.outputs.status == '0' && !github.event.inputs.days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if grep -q '^HOLD' outcomes.txt; then
+            echo "a seat could not be read, so nothing is closed"
+            exit 0
+          fi
+          bash scripts/close-cleared-alerts.sh "Routine runs with no terminal state (rolling)"
 
       - name: A held seat is always said out loud
         # ss#2582. Runs on EVERY outcome, including the clean one, and that is

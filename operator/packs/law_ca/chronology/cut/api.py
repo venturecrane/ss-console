@@ -101,6 +101,10 @@ class Records:
     residual: dict[tuple[str, int], str]
     #: (file, page) -> the text of that page's lines no visit holds, for every page with such lines.
     residual_text: dict[tuple[str, int], str] = field(default_factory=dict)
+    #: (file, page) of a residual page set aside as a copy of an earlier residual page (``window_copies``) -> the
+    #: (file, page) of the page that covers it: the copy's lines are in no visit and no residual, so whoever
+    #: accounts for every page reads the copy where its cover is.
+    copies: dict[tuple[str, int], tuple[str, int]] = field(default_factory=dict)
 
     def printing(self, date: str) -> list[tuple[str, int]]:
         """(file, page) of every page whose lines no visit holds print `date` (ISO), in file and page order."""
@@ -195,7 +199,9 @@ def cut_records(
     for fc in c.files:
         for p, _, t in sorted(fc.residual, key=lambda ln: (ln[0], ln[1])):
             text.setdefault((fc.name, p), []).append(t)
-    return Records(found, residual, {at: "\n".join(lines) for at, lines in text.items()})
+    copies = {(fc.name, pg): (ra.cover_file, ra.cover_page) for fc in c.files for ra in fc.aside
+              for pg in dict.fromkeys(q for q, _, _ in ra.section.lines)}  # fmt: skip
+    return Records(found, residual, {at: "\n".join(lines) for at, lines in text.items()}, copies)
 
 
 def visits(

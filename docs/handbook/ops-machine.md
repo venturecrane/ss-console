@@ -4,7 +4,7 @@ section: running
 order: 24
 owner: captain
 review_every: 30
-last_reviewed: "2026-11-08"
+last_reviewed: "2026-12-15"
 summary: Where client documents live (one Fly workspace per client, never a laptop), how to open one with a single command, how work is handed over from a laptop, what each workspace can reach, how long documents are kept, and smd-ops, SMD's own machine.
 sources:
   - label: operator/ops-machine/workspaces.json - the list of client workspaces
@@ -111,15 +111,19 @@ For the kinds of document listed under `workrunner.enabled_kinds` in `operator/o
 
 The agent that writes runs on the firm's own Anthropic key, never on SMD's Claude subscription (since 2026-12-11; from 2026-12-07 to then it ran on the subscription). Each run is given a dollar limit taken from what is left of the job's cost limit, at most $50 a run, and what it cost counts against the job's cost limit and the month's budget, like any other work for that firm. Its time limit and turn limit still apply.
 
-Ashton & Price has three kinds on since 2026-12-07: discovery responses, mediation briefs and memos. The seat's older drafting route for those three was closed first, the same morning, so no request is taken by both; a kind goes on for a firm only in that order. Revisions of a delivered document and every other kind are still finished by hand.
+Ashton & Price has had kinds on since 2026-12-07, starting with discovery responses, mediation briefs and memos. Its list now also holds the revisions of those three, propounded discovery sets, deposition outlines, pleadings charts and responses to an Order to Show Cause (each with its revision), medical chronologies and their updates, demand letters, a colleague's request for documents from a matter's file, negotiation offers and the litigation status list. The seat's older route for each kind was closed first (`operator/customers/<slug>/lane-proofs.yaml`), so no request is taken by both; a kind goes on for a firm only in that order. A kind not on the list is finished by hand.
 
-When a job cannot finish, it stops, files and sends nothing more, and `team@smd.services` gets one email, "[SMD Ops] Finisher held", with the reason. The firm hears nothing from a held job, so that email is the signal to finish the request by hand in the workspace. The seat also pages `team@` once for each request of a switched-on kind when it starts waiting; that page is expected and needs no action.
+When a job cannot finish, it stops, files and sends nothing more, and `team@smd.services` gets one email, "[SMD Ops] Finisher held", with the reason. The firm hears nothing from a held job, so that email is the signal to finish the request by hand in the workspace. A job that stopped because its own document fell short, with nothing filed, is not mailed: it is handed over instead (below). The seat also pages `team@` once for each request of a switched-on kind when it starts waiting; that page is expected and needs no action.
 
 To switch a kind off, remove it from `enabled_kinds` in a merged change. Requests of that kind then wait on the seat until someone finishes them by hand, because the seat's own older drafting route for that kind stays closed (`operator/bin/lane-proof.sh <slug> status` shows it).
 
+### Hand-overs
+
+Some requests are handed to the workspace as a whole: a request the seat has no recipe for, a request nobody answered within 30 minutes, and a job of a switched-on kind that stopped on its own document's failure with nothing filed. Which of these a workspace takes is its `handover.reasons` in `workspaces.json`; the seat has its own matching list. The tick lays each one's email, thread, firm rules, library and delivered files out at once, and pulls and prepares nothing. Then one lead per email conversation does the work, the way SMD's laptop session used to by hand (`bin/ops-monitor`, on while `monitor.lead` is true). The lead is a Claude session on the firm's own key. It reads the thread, sets a worker of its own going, judges the result against the sources and sends it back until it is right. It reads the matter only as it needs to (`row_tools`), and writes the reply itself. Code then checks the result, reads the thread once more for a new email from the firm, files once (read back), and sends that one reply. A request a message already answered closes with no reply. A new firm email, a finding or any refusal goes back to the lead. Only two endings go to a person: someone at SMD took the request, or its spend reached the runaway stop ($200 a request, or its kind's own cap where that is larger), which pages SMD once. A row already under way on the earlier walled route when this changed (2026-12-15) finishes on it, under `handover.file`: `live` files and sends, `staged` holds the result for a person's check with one hand-work task naming the finish command. The hourly triage lists a hand-over not started within an hour, and a hand-work task untaken for two hours, as a miss. The full rules are in `docs/runbooks/operator/finisher.md`.
+
 ### Medical chronologies
 
-The workspace can also take a medical chronology: `medical_chronology` for a new one, `revise_medical_chronology` for adding new records to one already delivered. No firm has either kind on yet; the seat's older chronology route still does this work. A chronology is taken only when the seat shows it waiting because that older route was closed for it, so no request is worked twice. A redo that SMD ordered of a delivered chronology is never taken: it stays SMD's to run by hand.
+The workspace can also take a medical chronology: `medical_chronology` for a new one, `revise_medical_chronology` for adding new records to one already delivered. Ashton & Price has both on (since 2026-12-11); the seat's older chronology route for them was closed on 2026-12-07. A chronology is taken only when the seat shows it waiting because that older route was closed for it, so no request is worked twice. A redo that SMD ordered of a delivered chronology is never taken: it stays SMD's to run by hand.
 
 What an administrator sees differs from a document in three ways:
 
@@ -131,6 +135,8 @@ What an administrator sees differs from a document in three ways:
 A chronology is held, with the one "[SMD Ops] Finisher held" email, when a run fails the ordinary way (two attempts, as for a document), when three runs in a row stop at the same point, which means it is not getting anywhere, or when the seat no longer offers a chronology that was between runs (someone stopped it or delivered it by hand). That last one frees the workspace for the next chronology. A chronology between runs is never ended just because it has waited: if the seat cannot be read for a while, or the workspace's disk is full, it carries on once that clears. Before finishing a held chronology by hand, check whether a filing began (the job's `filed.json` in `~/workrunner/<job>/` on the workspace); the email says so.
 
 To switch a chronology kind off, remove it from `enabled_kinds` in a merged change. A chronology already started in the workspace still finishes there; new requests of that kind wait on the seat until someone finishes them by hand or the seat's older route is reopened.
+
+**Listing a very large case.** Listing every file of a case with tens of thousands of files takes the client's live Operator minutes. When two such listings are already running from a workspace, a third that can wait does, for up to four minutes, then runs anyway. Filing and replying never wait.
 
 ## The Claude accounts, and what happens at a usage limit
 

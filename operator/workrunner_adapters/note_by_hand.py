@@ -48,9 +48,9 @@ def _words(raw: str, data: bytes) -> str:
     """The words of ``data``, the bytes just hashed (never a second read of the path)."""
     suffix = Path(raw).suffix.lower()
     if suffix == ".docx":
-        from jobs.stages.review import docx_text  # pyright: ignore[reportMissingImports] - the jobs runner, this checkout
+        from jobs.matter.word import cells_once_docx_text  # pyright: ignore[reportMissingImports] - the jobs runner, this checkout
 
-        return docx_text(data)
+        return cells_once_docx_text(data)
     if suffix in TEXT_SUFFIXES:
         return data.decode("utf-8", errors="replace")
     if suffix != ".pdf":

@@ -46,29 +46,18 @@ UNKNOWN_PRICE_TABLE = "price table unreadable"
 UNKNOWN_USAGE = "usage ledger unpriceable"
 
 
-def _medchron_ledgers(job_dir: Path) -> list[Path]:
-    """The chronology driver's budgeted ledgers (``medchron.job.usage_ledgers``),
-    read from the job's own envelope. A job with no envelope never started a run."""
-    from .medchron import job as job_mod
-
-    if not (job_dir / "job.yaml").is_file():
-        return []
-    return job_mod.usage_ledgers(job_mod.load(job_dir))
-
-
 def ledgers(job_dir: Path | str, lane: str) -> list[Path]:
     """The usage ledgers lane ``lane``'s runner budgets for this job, named,
-    never globbed. Two lanes differ from the rest: the chronology, whose driver
-    budgets one ledger per unit plus an orphan ledger, and the note lane, whose
-    runner makes no paid calls. Every other lane's runner budgets the one
+    never globbed. Two lanes differ from the rest: the chronology, whose seat
+    run was removed 2026-12-12 (the firm's workspace makes every chronology, and
+    its paid calls are not on the seat), and the note lane, whose runner makes
+    no paid calls. Every other lane's runner budgets the one
     ledger under its job's ``data/`` (``<lane>/run.py``: ``self.job.data /
     "usage-ledger.jsonl"``)."""
     jd = Path(job_dir)
     if not lane:
         raise ValueError("a lane name is required to say which ledgers a job's runner budgets")
-    if lane == "medchron":
-        return _medchron_ledgers(jd)
-    if lane == "note":
+    if lane in ("medchron", "note"):
         return []
     return [jd / "data" / LEDGER_NAME]
 

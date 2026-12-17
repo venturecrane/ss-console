@@ -39,7 +39,7 @@ from typing import Any, Callable
 
 from .. import arrivals, daemon as daemon_mod, negotiation_lane, seat_config, workspace_take as wt, workspace_write
 from ..matter import store as page_store_mod
-from . import state as state_mod
+from . import plan_budget, state as state_mod
 from ..workspace_take import ALREADY, DONE, PARTWAY, PREFIX, REFUSED, STATE, Already, Refused
 
 #: The broker's waiting state for a scheduled run (``negotiation_ledger._ALLOWED_NEXT``).
@@ -88,7 +88,11 @@ def release(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
 
 
 def end(d: Any, job_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.end(d, job_id, by=by, code=code, b=BINDING, cents=cents)
+    """The job ended failed, and its plan read's kept reads removed (``plan_budget.forget``; a release's
+    ``keep_only`` removes them with the rest of the job dir)."""
+    out = wt.end(d, job_id, by=by, code=code, b=BINDING, cents=cents)
+    plan_budget.forget(d, job_id)
+    return out
 
 
 def run(d: Any, act: Callable[[Any], Any]) -> int:

@@ -25,7 +25,7 @@ import pytest
 
 from jobs import seat_bound
 
-from workrunner_adapters import seat_calls
+from workrunner_adapters import seat_calls, seat_scripts
 from workrunner_adapters.seat_errors import unreachable
 
 REPO = Path(__file__).resolve().parents[3]
@@ -216,9 +216,9 @@ def test_a_filing_refused_at_any_of_its_calls_uploads_the_draft_exactly_once(
     seat.probe = tmp_path / "seat-probe.sh"
     seat.probe.write_text("#!/bin/sh\n")
 
-    def prove_one(ssh: Any, *_a: Any, **_k: Any) -> dict[str, Any]:
-        ssh.list_files("M")  # the read-back's own seat call
-        return {"id": "f1"}
+    def prove_one(ssh: Any, *_a: Any, **_k: Any) -> dict[str, Any] | None:
+        ssh.list_files("M")  # the read-back's own seat call: before the upload (already filed?), then after it
+        return {"id": "f1"} if "add" in fake.ran else None
 
     monkeypatch.setattr(filing, "prove_one", prove_one)
     draft = tmp_path / "draft.docx"
@@ -295,19 +295,14 @@ def test_a_drain_that_never_ends_fails_as_out_of_reach_and_no_later(monkeypatch:
     assert seat_bound.DRAIN_WAIT_S > 1800  # longer than the release's own wait for a quiet seat
 
 
-# ---- defence: the upload scripts never add bytes the file already holds ----------------------------------------
+# ---- the upload scripts: one add each; the already-filed check is the workspace's -------------------------------
 
 _FAKE_CLIENT = """
 import json, os
 LOG = os.environ["FAKE_LOG"]
-HELD = os.environ["FAKE_HELD"].encode()
 def note(what):
     open(LOG, "a").write(what + "\\n")
 class C:
-    def get(self, path, **params):
-        return {"value": [{"id": "f1", "name": "d", "fileExtension": ".docx", "folder": {"id": "F1"}}]}
-    def download_file(self, mid, fid):
-        return {}, HELD
     def add_file(self, mid, name, data, folder_id=None):
         note("add_file")
     def add_file_version(self, mid, fid, data, **kw):
@@ -319,7 +314,7 @@ def build_client_from_env():
 """
 
 
-def _run_script(tmp_path: Path, script: str, held: bytes, args: list[str]) -> tuple[str, str]:
+def _run_script(tmp_path: Path, script: str, args: list[str]) -> tuple[str, str]:
     pkg = tmp_path / "lib" / "smokeball_connector"
     pkg.mkdir(parents=True, exist_ok=True)
     (pkg / "__init__.py").write_text("")
@@ -331,21 +326,19 @@ def _run_script(tmp_path: Path, script: str, held: bytes, args: list[str]) -> tu
     done = subprocess.run(  # noqa: S603 - this interpreter on the repo's own seat script, a stand-in client
         [sys.executable, "-c", script, *[str(spool) if a == "<spool>" else a for a in args]],
         capture_output=True, text=True, timeout=30, check=True,
-        env={"PYTHONPATH": str(tmp_path / "lib"), "FAKE_LOG": str(log), "FAKE_HELD": held.decode()},
+        env={"PYTHONPATH": str(tmp_path / "lib"), "FAKE_LOG": str(log)},
     )  # fmt: skip
     return done.stdout, log.read_text()
 
 
-@pytest.mark.parametrize(("held", "adds"), [(b"our bytes", 0), (b"other bytes", 1)])
-def test_the_file_script_adds_nothing_the_folder_already_holds(tmp_path: Path, held: bytes, adds: int) -> None:
-    out, calls = _run_script(tmp_path, seat_calls.FILE_SCRIPT, held, ["M", "F1", "x", "<spool>", "d.docx"])
-    assert calls.count("add_file") == adds and '"ok": true' in out
-
-
-@pytest.mark.parametrize(("held", "adds"), [(b"our bytes", 0), (b"other bytes", 1)])
-def test_the_version_script_uploads_nothing_the_file_already_holds(tmp_path: Path, held: bytes, adds: int) -> None:
-    out, calls = _run_script(tmp_path, seat_calls.VERSION_SCRIPT, held, ["M", "f1", "v1", "F1", "d.docx", "<spool>"])
-    assert calls.count("add_file_version") == adds and '"ok": true' in out
+def test_the_upload_scripts_add_once_and_leave_the_already_filed_check_to_the_read_back_by_id(tmp_path: Path) -> None:
+    """Whether the bytes are already there is the workspace's read-back by id before the script runs (seat_calls
+    ``op_file`` and ``op_file_version``), uncapped: the seat's own check downloaded through the capped client and
+    answered "no" above its read limit (test_seat_upload.py holds the check)."""
+    out, calls = _run_script(tmp_path, seat_scripts.FILE_SCRIPT, ["M", "F1", "x", "<spool>", "d.docx"])
+    assert calls.count("add_file") == 1 and '"ok": true' in out
+    out, calls = _run_script(tmp_path, seat_scripts.VERSION_SCRIPT, ["M", "f1", "v1", "F1", "d.docx", "<spool>"])
+    assert calls.count("add_file_version") == 1 and '"ok": true' in out
 
 
 # ---- a refused call never waits past the job's own deadline ----------------------------------------------------

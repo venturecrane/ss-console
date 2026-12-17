@@ -1,6 +1,6 @@
 # Email channel seam — provider-neutral operator mail (ADR 0078 build spec)
 
-**Status:** locked 2026-07-24 (Captain delegated technical calls; decisions below are final unless Captain reopens)
+**Status:** current, checked against the code 2026-12-15. Decisions locked 2026-07-24 (Captain delegated technical calls).
 **Governs:** issue #1978 and the overlay work it references
 **Upstream:** [ADR 0078](../../adr/0078-client-custody-email-channel.md) (custody posture, provider-neutral seam, trust-spine invariance) · 2026-07-24 channel-coupling audit (committed alongside this spec's implementation PRs)
 
@@ -57,13 +57,14 @@ The DTO seam is the _single_ entry: a message becomes an agent turn only via the
 
 `operator/connectors/msgraph-mail/` — no vendor MCP does app-only Graph mail, so BUILD per ADR 0020. Tools (runtime names `mcp_msgraph_mail_*`):
 
-| tool                                                     | action class                                        |
-| -------------------------------------------------------- | --------------------------------------------------- |
-| `list_messages` / `read_message`                         | read                                                |
-| `poll_delta` (poller's primitive; also usable as a read) | read                                                |
-| `create_draft`                                           | internal_write                                      |
-| `send_message`                                           | external_send (recipient-reclassified per ADR 0072) |
-| `reply_message`                                          | external_send (recipient-locked reply path)         |
+| tool                                                     | action class                                            |
+| -------------------------------------------------------- | ------------------------------------------------------- |
+| `list_messages` / `read_message`                         | read                                                    |
+| `poll_delta` (poller's primitive; also usable as a read) | read                                                    |
+| `list_staff_messages` / `read_staff_message`             | read (only mailboxes authored in `staff_mailbox_reads`) |
+| `create_draft`                                           | internal_write                                          |
+| `send_message`                                           | external_send (recipient-reclassified per ADR 0072)     |
+| `reply_message`                                          | external_send (recipient-locked reply path)             |
 
 Auth: app-only client credentials (tenant id + client id + secret), mailbox pinned by config; tenant side is scoped by `ApplicationAccessPolicy` (sandbox-proven 2026-07-24). Client mirrors the Smokeball connector's structure: httpx client with `_mint_token`, `MockTransport` unit tests, conformance oracle entries.
 
@@ -97,6 +98,8 @@ connectors:
 - **AgentMail OFF** = the Email connector simply isn't bound to agentmail; no shadow binding. Seat validation rejects `webhook_triggers.source: agentmail` when no agentmail binding exists (already enforced).
 
 ### D6 — Sequencing (build order, not phases)
+
+Steps 1 to 4 are built: the connector (`operator/connectors/msgraph-mail/`), the config checks (`sections-connectors.ts`, `sections-personas-send-as.ts`, `bootstrap/validate.py`), the seam (`shared/inbound_message.py`) and the poller (`shared/msgraph_poller.py`, started by `webhook_gate.py`). The order as planned:
 
 Work lands as normal PRs in dependency order, each live-tested on the `smdopslab` sandbox seat as it lands (the sandbox is where the system runs while being built; A&P's tenant is not a dev environment):
 

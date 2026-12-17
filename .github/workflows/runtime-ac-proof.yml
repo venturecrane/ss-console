@@ -141,8 +141,8 @@ jobs:
             const failures = [];
 
             // The touch rule: the PR's changed paths, classified by
-            // scripts/lib/touch-map.mjs. "No (runtime) row on a client-surface
-            // PR" is a warning only; a bare n/a on such a PR fails.
+            // scripts/lib/touch-map.mjs. A bare n/a runtime row on a
+            // client-surface PR fails; a PR with no row is read at /eos.
             let paths = null;
             let files = null;
             try {
@@ -192,13 +192,6 @@ jobs:
             if (paths) {
               const touch = checkTouchRule(body, paths);
               core.info(`Touch map: ${touch.cls} (${paths.length} changed file(s)).`);
-              if (touch.warnings.length > 0) {
-                for (const w of touch.warnings) core.warning(w);
-                await core.summary
-                  .addHeading('Touch rule (reported, not blocking)', 3)
-                  .addList(touch.warnings)
-                  .write();
-              }
               failures.push(...touch.blocking);
             }
             if (result.violations.length > 0) failures.push(formatViolations(result.violations));

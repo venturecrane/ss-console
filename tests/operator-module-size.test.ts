@@ -444,7 +444,8 @@ describe('operator module-size ratchet', () => {
 
     const problems = pythonRatchetProblems(measured, loadBaseline().modules)
     expect(problems, problems.join('\n')).toEqual([])
-  })
+    // Reads the whole operator tree; on a busy laptop that can pass the 5 s default.
+  }, 60_000)
 
   it('walks the seat runtime: a grown baselined overlay module and a new over-ceiling one both fail', () => {
     // Law 12: the overlay was skipped by name until 2026-11-10 while the skip's
@@ -565,7 +566,8 @@ describe('operator shell-script size ratchet', () => {
       'Regenerate the baseline with UPDATE_OPERATOR_MODULE_SIZE_BASELINE=1 so the ratchet keeps its new, tighter position.'
     )
     expect(problems, problems.join('\n')).toEqual([])
-  })
+    // Reads the whole operator tree; on a busy laptop that can pass the 5 s default.
+  }, 60_000)
 
   it('walks the seat runtime: an over-ceiling overlay script is measured and fails unrecorded', () => {
     const root = mkdtempSync(join(tmpdir(), 'shell-size-overlay-'))

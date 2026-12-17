@@ -1,5 +1,5 @@
-"""A hand-over row on the workspace: one claim at a time beside the document kinds, never ahead of a recipe job
-that is live or waiting on a usage limit, carried by its own driver under its own wall, and a could-not
+"""A hand-over row on the workspace: one claim at a time per matter or thread beside other hand-overs, never beside
+a live recipe document job nor ahead of a job of the group waiting on a usage limit, carried by its own driver under its own wall, and a could-not
 ending is over (docs/plans/job-runner/workspace-handoff.md, sections 3 and 5)."""
 
 from __future__ import annotations
@@ -30,18 +30,47 @@ def _claim(home: Path, *args: str, now: int) -> str:
     return subprocess.run(argv, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
 
 
-def test_a_hand_over_waits_while_a_recipe_document_job_is_live(tmp_path: Path) -> None:
-    """FALSIFIER: drop the documents group and the hand-over takes an account from a job the firm ordered."""
+MATTER = "m00000000000000aa"
+OTHER = "m00000000000000bb"
+
+
+def test_a_hand_over_waits_only_while_another_live_hand_over_is_on_its_matter(tmp_path: Path) -> None:
+    """FALSIFIER: drop the keys and a hand-over waits on every live claim of the documents group: a firm's
+    requests, all hand-overs, start one per tick whatever their matter (2026-12-15)."""
     t = 1_000_000
+    first = "01HFFFFFFFFFFFFFFFFFFFFFFF"
+    assert _claim(tmp_path, "start", first, "as_asked", "workrunner", MATTER, now=t).split()[0] == "STARTED"
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 1).split() == [
+        "WAIT",
+        ROW,
+        "documents",
+        first,
+    ]
+    assert _claim(tmp_path, "start", RECIPE, "as_asked", "workrunner", OTHER, now=t + 2).split()[0] == "STARTED"
+    _claim(tmp_path, "end", first, "1", "done", "to_monitor", now=t + 3)
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 4).split()[0] == "STARTED"
+
+
+def test_a_hand_over_waits_while_a_recipe_document_job_is_live_whatever_its_keys(tmp_path: Path) -> None:
+    """FALSIFIER: let the keys decide between a hand-over and a recipe job (whose claim names no matter) and
+    the hand-over runs beside a recipe job on its matter, both filing a revision; the recipe job waits too."""
+    t = 1_500_000
     assert _claim(tmp_path, "start", RECIPE, "discovery_response", "workrunner", now=t).split()[0] == "STARTED"
-    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 1).split() == [
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 1).split() == [
         "WAIT",
         ROW,
         "documents",
         RECIPE,
     ]
     _claim(tmp_path, "end", RECIPE, "1", "done", "delivered", now=t + 2)
-    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", now=t + 3).split()[0] == "STARTED"
+    assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 3).split()[0] == "STARTED"
+    third = "01HTTTTTTTTTTTTTTTTTTTTTTT"
+    assert _claim(tmp_path, "start", third, "memo", "workrunner", now=t + 4).split() == [
+        "WAIT",
+        third,
+        "documents",
+        ROW,
+    ]
 
 
 def test_a_hand_over_waits_while_a_recipe_job_waits_on_a_usage_limit_but_not_on_smd(tmp_path: Path) -> None:
@@ -161,6 +190,13 @@ def test_a_hand_over_with_no_settled_matter_still_leaves_its_task(tmp_path: Path
     assert "Matter: not settled" in task.read_text()
 
 
+def test_a_staged_hand_over_ends_done_and_is_never_offered_to_the_hand_over_again(tmp_path: Path) -> None:
+    """FALSIFIER: without its own line, staged_for_check falls to the catch-all, which asks the seat to open a
+    second hand-over row for it. Its task is the driver's (handover_staged.py), so none is written here."""
+    _, ended = _run(tmp_path, "as_asked", "staged_for_check", OPS_WORKRUNNER_HANDOVER=str(tmp_path / "no-such"))
+    assert ended == f"end {ROW} 1 done staged_for_check" and _tasks(tmp_path) == []
+
+
 @pytest.mark.parametrize(
     ("kind", "end", "claim"),
     [
@@ -192,6 +228,7 @@ def test_the_tick_starts_a_hand_over_row_as_a_work_runner_claim(tmp_path: Path) 
     tick.parent.mkdir()
     shutil.copy(BIN / "ops-finisher-tick", tick)
     shutil.copy(BIN / "ops-lock-run", tick.parent / "ops-lock-run")
+    shutil.copy(BIN / "ops-bounded", tick.parent / "ops-bounded")  # and every call it waits on under this
     _exe(tmp_path / "bin" / "ops-triage", "#!/bin/sh\nexit 0\n")
     _exe(
         tmp_path / "path" / "fly",
@@ -267,11 +304,11 @@ def test_every_drafting_kind_and_its_revision_holds_a_hand_over(tmp_path: Path) 
     kinds = _drafting_kinds()
     assert {"memo", "pleadings_chart", "osc_response"} <= set(kinds)
     t = 1_000_000
-    for i, kind in enumerate(k for c in kinds for k in (c, f"revise_{c}")):
+    for i, kind in enumerate(kinds):
         home = tmp_path / str(i)
         home.mkdir()
         assert _claim(home, "start", RECIPE, kind, "workrunner", now=t).split()[0] == "STARTED", kind
-        got = _claim(home, "start", ROW, "as_asked", "workrunner", now=t + 1).split()
+        got = _claim(home, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 1).split()
         assert got == ["WAIT", ROW, "documents", RECIPE], kind
 
 

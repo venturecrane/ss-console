@@ -387,3 +387,20 @@ def test_our_name_in_a_word_files_text_gets_its_revision_then_holds_unfiled(tmp_
     checked = _through(GENERAL, ctx)
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == "internal_mark_in_file" and ctx.effects == []
     assert "internal_mark_in_file" in ctx.brief_of["holdfix"]
+
+
+def test_a_broken_clause_is_named_by_its_rules_number_and_the_note_gives_the_whole_rule() -> None:
+    """rules.txt prints a rule of several clauses on sub-lines (3a, 3b). FALSIFIER: take whole numbers alone and the
+    finding names no rule, or the note prints an empty one."""
+    from packs.law_ca.documents import verdicts
+
+    rules = companion.rules_of("Head.\n\n1. [wording] One text.\n2. [layout]\n   2a. First.\n   2b. Second.\n")
+    assert rules == {1: "One text.", 2: "First. Second."}
+    for named, number in (
+        (2, 2), ("2b", 2), ("2", 2), ("2B", 2), ("Rule 2b", 2), ("rule 2", 2), ("2(b)", 2), (" 2(B). ", 2),
+        (True, None), ("the second", None), (None, None), ("2 pages", None), ("2-3", None), ("Rule", None),
+    ):  # fmt: skip
+        found = verdicts.finding(("rule_broken",), "Memo.docx", None, {"code": "rule_broken", "rule": named})
+        assert found is not None and found["rule"] == number
+    said = companion.lines([{"file": "Memo.docx", "code": "rule_broken", "rule": 2}], {"rule_broken": "Broken."}, rules)
+    assert said[0][1].endswith("Rule 2: First. Second.")

@@ -9319,6 +9319,27 @@
         }
       }
     ],
+    "handover_answered": [
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_answered"
+        }
+      },
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_answered",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "handover_deliver": [
       {
         "reply": {
@@ -9382,6 +9403,27 @@
         }
       }
     ],
+    "handover_matter": [
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_matter"
+        }
+      },
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_matter",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "handover_row": [
       {
         "reply": {
@@ -9399,6 +9441,27 @@
         },
         "request": {
           "action": "handover_row",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
+    "handover_stage": [
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_stage"
+        }
+      },
+      {
+        "reply": {
+          "error": "bad_id",
+          "ok": false
+        },
+        "request": {
+          "action": "handover_stage",
           "job_id": "<ULID1>"
         }
       }
@@ -10620,6 +10683,23 @@
         }
       ]
     },
+    "handover_answered": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
     "handover_deliver": {
       "replies": [
         {
@@ -10671,7 +10751,41 @@
         }
       ]
     },
+    "handover_matter": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
     "handover_row": {
+      "replies": [
+        {
+          "error": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "handover_stage": {
       "replies": [
         {
           "error": "str",

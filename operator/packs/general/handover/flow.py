@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,11 @@ Write {out_dir}/result.json with exactly these keys and nothing else:
     of the file it rests on, the file's name and the page.
   could_not: {code} with one of not_clear_what_is_asked, matter_not_settled, needs_firm_input,
     no_library_example, outside_the_file, legal_judgment_needed, inputs_unreadable.
+  legal_judgment_needed is only for a request that asks you to decide a legal question no one has decided
+    (whether to object, which claim to bring, what a case is worth) and gives no instruction. When the
+    colleague's email says what to change, add, remove, cite or quote, the attorney has made that judgment:
+    carry it out, even where it touches objections, arguments or legal wording. Never use it for a revision
+    the email instructs.
 Never write to anyone, never ask a question in an answer, never name a recipient, a matter or a cost.
 """
 
@@ -73,6 +79,13 @@ not read. No findings: {"findings": []}.
 #: The name each read is laid out under in the run's inputs folder (the briefs name them).
 AS = {"request": "request", "matter_files": "matter", "delivered": "delivered", "firm_base": "base",
       "examples": "examples", "rules": "rules.txt"}  # fmt: skip
+#: Where the second read finds what the work made, beside the reads above.
+MADE = "made"
+#: The reads CHECK_BRIEF judges the work against: a second read given less cannot find a fact not in the
+#: file or a firm rule broken, so a replay of it (workrunner_adapters/handover_score.py) is not run without them.
+CHECK_JUDGES = ("request", "matter_files", "rules")
+#: What the request read holds (workrunner_adapters/handover_job.py writes them): the email, its thread, the hold.
+REQUEST_FILES = ("request.txt", "thread.txt", "hold.txt")
 
 
 def _reads(ctx: Ctx) -> list[dict[str, Any]]:
@@ -110,15 +123,18 @@ def _delivered(ctx: Ctx) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in sorted(folder.iterdir()) if p.is_file()}
 
 
-def _examples(ctx: Ctx) -> list[bytes]:
+def examples_in(folder: Path | None) -> list[bytes]:
     """The firm's examples as every reader takes them (format_check.references: each marked the attorney's own or
     not), so a tie in them is settled here as the drafting job settles it (format_tie.py)."""
     from packs.law_ca.documents import format_check
 
-    folder = _path(ctx, "examples")
     if folder is None or not folder.is_dir():
         return []
     return format_check.references(folder)
+
+
+def _examples(ctx: Ctx) -> list[bytes]:
+    return examples_in(_path(ctx, "examples"))
 
 
 def _request(ctx: Ctx) -> str:
@@ -176,10 +192,19 @@ def _made(ctx: Ctx, result: Result, reply: dict[str, Any]) -> list[dict[str, Any
     return [{**dict(ctx.keep(name, data)), "revises": name} for name, data in written.items()]
 
 
+def checks_for(pack: str, examples: Path | None | Sequence[Path], library_class: str) -> filing_check.Checks:
+    """The shared check's parts for a hand-over: its pack, the firm's examples folder (or folders, for a kind the
+    library holds in more than one slot), and the document's kind as the caller names it, passed as it is. The one
+    definition the live flow, the lead's check (workrunner_adapters/result_check.py) and the $0 replay
+    (workrunner_adapters/handover_score.py) run."""
+    folders = list(examples) if isinstance(examples, Sequence) else [examples]
+    return checks_mod.pack_checks(pack, [e for f in folders for e in examples_in(f)], kind=library_class)
+
+
 def _pack_checks(ctx: Ctx) -> filing_check.Checks:
     """The shared check's parts for this hand-over: its pack, the firm's examples, its document class."""
     kind = str(ctx.inputs().get("library_class") or "")
-    return checks_mod.pack_checks(str(ctx.inputs()["pack"]), _examples(ctx), kind=kind)
+    return checks_for(str(ctx.inputs()["pack"]), _path(ctx, "examples"), kind)
 
 
 def _format_of(fmt: filing_check.FormatCheck, name: str, examples: Any) -> Any:
@@ -230,7 +255,7 @@ def work(ctx: Ctx) -> Outcome:
 
 
 def _verdict(ctx: Ctx, call_key: str, done: dict[str, Any]) -> second_read.Verdict:
-    made = [{"name": f"made/{d['name']}", "sha256": d["sha256"], "size": d["size"]} for d in done["documents"]]
+    made = [{"name": f"{MADE}/{d['name']}", "sha256": d["sha256"], "size": d["size"]} for d in done["documents"]]
     brief = CHECK_BRIEF
     if done["answer"]:
         brief += "\nThe work is an answer; its sentences, each with its quote, file and page:\n"
@@ -318,4 +343,4 @@ def file(ctx: Ctx) -> Outcome:
 
 STEPS = {"gather": gather, "work": work, "check": check, "code_check": code_check, "file": file}
 
-__all__ = ["CHECK_BRIEF", "STEPS", "WORK_BRIEF"]
+__all__ = ["AS", "CHECK_BRIEF", "CHECK_JUDGES", "MADE", "READS", "REQUEST_FILES", "STEPS", "WORK_BRIEF", "checks_for"]

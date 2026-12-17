@@ -269,6 +269,12 @@ def _turn_reasons(facts: dict[str, Any]) -> list[str]:
     return reasons
 
 
+def _mail_reasons(facts: dict[str, Any]) -> list[str]:
+    """An email on its way into the gateway: a turn about to start, not yet counted as one."""
+    left = float(facts.get("forwarding_s") or 0)
+    return [f"an email is being handed to the gateway (clears within {left:.0f}s)"] if left > 0 else []
+
+
 def decide(
     facts: dict[str, Any],
     stale_after: float = STALE_AFTER_S,
@@ -283,7 +289,7 @@ def decide(
         reasons.extend(_lane_reasons(lane, stale_after))
     for cron in facts.get("crons") or []:
         reasons.extend(_cron_reasons(cron, ahead, behind))
-    reasons += _gateway_reasons(facts) + _starting_reasons(facts) + _turn_reasons(facts)
+    reasons += _gateway_reasons(facts) + _starting_reasons(facts) + _turn_reasons(facts) + _mail_reasons(facts)
     reasons += drain.paused_reasons(facts, target)
     calls, overdue = _workspace_calls(facts)
     reasons += calls
@@ -298,7 +304,8 @@ def decide_rollback(facts: dict[str, Any]) -> Verdict:
     A live job child, a gateway turn in flight, a DELIVER turn still sending, a client workspace's seat call
     in flight (within its bound).
     Everything else ``decide`` counts (a gateway still starting, a stale lane
-    heartbeat, a store it could not read, a cron window) is what a broken
+    heartbeat, a store it could not read, a cron window, an email being tried
+    against the gateway) is what a broken
     release looks like from outside: a crash-looping gateway is "starting" with
     a new pid every time. Waiting on those would leave the seat on the broken
     image for the whole idle wait and then not roll it back at all.
@@ -326,15 +333,19 @@ def quiesce_source(
     prefix: str | None = None,
     drain_lanes: dict[str, str] | None = None,
     workspace: bool = False,
+    restarted: bool = False,
 ) -> str:
     """The seat-side marker writer with its ARGS. ``drain_lanes`` non-empty adds the marker's
     ``drain`` key, ``{"<lane>": "<target fingerprint>"}`` (drain.py); ``workspace`` its
-    ``"workspace": true``, which holds the client workspace's new seat calls back (jobs/seat_bound.py)."""
+    ``"workspace": true``, which holds the client workspace's new seat calls back (jobs/seat_bound.py) and, until
+    ``restarted`` is said too, new mail (the overlay's shared/release_hold.py)."""
     args: dict[str, Any] = {"action": action, "by": by, "until": until, "reason": reason, "prefix": prefix}
     if drain_lanes:
         args["drain"] = dict(drain_lanes)
     if workspace:
         args["workspace"] = True
+    if restarted:
+        args["restarted"] = True
     body = (HERE / "remote_quiesce.py").read_text(encoding="utf-8")
     # A JSON string literal is also a valid Python string literal.
     return "import json\nARGS = json.loads(" + json.dumps(json.dumps(args)) + ")\n" + body
@@ -368,6 +379,8 @@ class BusyGate:
         self._overdue: dict[str, str] = {}
         # The seats whose marker holds the client workspace's new seat calls back (_hold_workspace).
         self._ws: set[str] = set()
+        # The seats this release has restarted: their mail goes through again (restarted).
+        self._up: set[str] = set()
 
     def take_pause_note(self, seat: str) -> str:
         """ "" or one line naming each job that paused for this release: its lane, its job id
@@ -421,6 +434,7 @@ class BusyGate:
             reason,
             drain_lanes=self._drain.get(seat),
             workspace=seat in self._ws,
+            restarted=seat in self._up,
         )
         res = self.fly.run_python(ids.app_name(seat), src)
         if "SMD_QUIESCE set" not in res.stdout and "SMD_QUIESCE no-run-dir" not in res.stdout:
@@ -433,6 +447,7 @@ class BusyGate:
         a job asked to pause carries on once the marker is gone."""
         self._target.pop(seat, None)
         self._ws.discard(seat)
+        self._up.discard(seat)
         self._drain.pop(seat, None)
         self._drain_at.pop(seat, None)
         if not signals.wait_out_cut():
@@ -489,6 +504,12 @@ class BusyGate:
         except ToolingError as exc:
             log(f"{seat}: the rollback gate could not read the seat ({exc}); rolling back")
             return Verdict(False, [f"seat unreadable at the rollback ({exc}); the release marker stood throughout"])
+
+    def restarted(self, seat: str, log: Callable[[str], None]) -> None:
+        """The release's restart is over: new mail goes through again, while lanes and the workspace's calls
+        stay held for the checks that follow (up to half an hour, and a rollback's wait holds mail again)."""
+        self._up.add(seat)
+        self.renew(seat, log)
 
     def renew(self, seat: str, log: Callable[[str], None], ttl: float = QUIESCE_TTL_S) -> None:
         """Push the marker's expiry out again; best effort (a seat mid-boot may not answer)."""
@@ -581,6 +602,7 @@ class BusyGate:
         # The first marker holds the workspace too, so a seat that is idle answers from one probe; the first
         # probe that shows other work withdraws the hold, seconds later (_hold_workspace).
         self._ws.add(seat)
+        self._up.discard(seat)  # another restart may be coming: mail waits for it
         quiesce()
         verdict = probe()
         for note in verdict.notes:

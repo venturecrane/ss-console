@@ -3,7 +3,10 @@
     python -m jobs.handover_seat row <owed id>
     python -m jobs.handover_seat mail <owed id>
     python -m jobs.handover_seat deliver <request.json>
+    python -m jobs.handover_seat matter <request.json>
     python -m jobs.handover_seat end <owed id> <could-not code>
+    python -m jobs.handover_seat answered <owed id> [reclaim]
+    python -m jobs.handover_seat stage <owed id>
     python -m jobs.handover_seat stop-open <request.json>
     python -m jobs.handover_seat answers <request email's Message-ID> <ISO time asked>
     python -m jobs.handover_seat answer-file <Graph message id> <attachment id>
@@ -16,17 +19,29 @@ layout). Each subcommand is one broker verb of
 * ``row``: the open hand-over row the workspace works from (``handover_row``);
 * ``mail``: the request email and its thread up to the claim, read by id from the Operator's mailbox
   (``handover_mail``); text, for the workspace's job home only;
-* ``deliver``: ``{"owed_id", "form", "files", "answer"}``: the delivery recorded and the row closed
+* ``deliver``: ``{"owed_id", "form", "files", "answer", "chronology"?, "message"?}`` (a chronology's covered set
+  and pages read, which debit the page allowance; ``message``, the workspace's own reply text, sent as given with
+  the sign-off; the form ``already_answered``, the quiet ending, names in ``answered_by`` the Operator's message
+  that answered, and files and sends nothing, as does ``nothing_asked``, for an email that asked for nothing): first every named file read back by id on the row's
+  matter and its sha256 confirmed (:func:`unproven`: a file not there at that sha ends the row could-not,
+  paged, and nothing is recorded or replied), then the delivery recorded and the row closed
   (``handover_deliver``), then the Operator's one reply sent in code by the broker itself
   (``job_note_send``, kind ``handover_job``): no model, no gateway turn, once per hand-over. A row
   already delivered still asks for its reply, which answers ``already_sent`` when it went;
+* ``matter``: ``{"owed_id", "number", "id"}``, the workspace's matter for a row with none: the number is looked
+  up through the seat's own connector (:func:`matter_lookup`) and an id that is not that number's is refused
+  (``matter_mismatch``) before the broker is asked (``handover_matter``);
 * ``end``: the row ended could-not with one code of the closed list, back to SMD, paged (``handover_end``);
+* ``answered``: whether a reply went out in the row's thread after its claim, read before the finish files or
+  sends anything; ``answered <row> reclaim`` moves the claim to now (``handover_answered``);
+* ``stage``: the row staged for SMD's check, its deadline moved to the staged one (``handover_stage``);
 * ``stop-open``: row g, ``{"job_id", "kind", "stop_code", "request_ref", "matter_number", "handover"}``
   (``handover_stop_open``).
 * ``answers``: every message received in a job's request thread after its one fixed question was asked,
   for the firm's workspace to read the firm's answer from (``firm_answer_thread``,
   ``workspace_broker/firm_answer.py``); text, for the workspace's job home only;
-* ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``).
+* ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``); with a byte offset, the
+  piece of a larger file from there.
 
 Prints one line, ``@@SEAT@@<json>``, and exits 0 when the broker answered: ids and codes only, but for ``answers``
 and ``answer-file``, whose text and bytes go to the workspace job home that asked for them.
@@ -45,12 +60,106 @@ from .daemon import SOCKET_ENV
 
 SENTINEL = "@@SEAT@@"
 
+#: The quiet endings' forms (``workspace_broker/handover_settle.QUIETS``): nothing filed, nothing sent.
+QUIETS = ("already_answered", "nothing_asked")
 
-def _deliver(request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any]) -> dict[str, Any]:
-    keys = ("owed_id", "form", "files", "answer")
-    got = request({"action": "handover_deliver", **{k: args.get(k) for k in keys}})
+
+#: One file's sha256 on a matter as Smokeball serves it now, by id (None: it could not be read).
+ShaOf = Callable[[str, str], "str | None"]
+
+
+def matter_sha() -> ShaOf:
+    """The seat's own read-back of a file by id (``proof.readback.remote_sha_settled``), as every filing's is."""
+    import tempfile
+
+    from .proof.readback import remote_sha_settled
+    from .seat import ClientSeat
+
+    seat = ClientSeat()
+    scratch = Path(tempfile.mkdtemp(prefix="handover-readback-"))
+    return lambda matter_id, file_id: remote_sha_settled(seat, matter_id, file_id, scratch)
+
+
+def unproven(
+    request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any], sha_of: Callable[[], ShaOf]
+) -> str:
+    """Why this delivery names a file not on its matter at its sha256 now ("" when every one is). THE CORE RULE,
+    held here on the seat for every route, whatever the caller says it filed: a named file not there at that sha
+    ends the row could-not (paged) and nothing is recorded or replied. A row already delivered was proven when it
+    was recorded: only its reply is asked for again. A matter that could not be read refuses, and ends nothing."""
+    files = [f for f in args.get("files") or [] if isinstance(f, dict)]
+    owed = str(args.get("owed_id") or "")
+    if not files:
+        return ""
+    row = request({"action": "handover_row", "owed_id": owed})
+    if not row.get("ok"):
+        return "" if row.get("error") == "already_delivered" else f"row_{row.get('error') or 'unread'}"
+    matter = str((row.get("row") or {}).get("matter_id") or "")
+    try:
+        read = sha_of()
+    except Exception:  # noqa: BLE001 - could not look is never "not there": refused, and nothing is ended
+        return "no_matter_read"
+    for f in files:
+        if not matter or read(matter, str(f.get("file_id") or "")) != f.get("sha256"):
+            request({"action": "handover_end", "owed_id": owed, "code": "work_not_finished"})
+            return "unproven_on_matter"
+    return ""
+
+
+#: A matter number's id on the seat's connector (None: no such matter). Raises when it could not look.
+MatterOf = Callable[[str], "str | None"]
+
+
+def matter_lookup() -> MatterOf:
+    """The seat's own lookup of a matter number (``smokeball_connector.library.lookup_matter``)."""
+    from smokeball_connector.library import lookup_matter
+
+    from .seat import ClientSeat
+
+    client = ClientSeat().client
+
+    def find(number: str) -> str | None:
+        found = lookup_matter(client, number=number)
+        if found.failed:
+            raise LookupError("the matter lookup failed")
+        return str(found.matter_id) if found.found and found.matter_id else None
+
+    return find
+
+
+def _matter(
+    request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any], matter_of: Callable[[], MatterOf]
+) -> dict[str, Any]:
+    """The workspace's matter on its row, only as the connector's own pair: THE NUMBER-TO-ID CHECK is here, on
+    the seat, whatever the caller says the id is."""
+    number, claimed = " ".join(str(args.get("number") or "").split()), str(args.get("id") or "").strip()
+    if not number or not claimed:
+        return {"ok": False, "error": "bad_matter"}
+    try:
+        found = matter_of()(number)
+    except Exception:  # noqa: BLE001 - could not look is never "that matter": refused, nothing set
+        return {"ok": False, "error": "no_matter_read"}
+    if found is None:
+        return {"ok": False, "error": "matter_not_found"}
+    if found != claimed:
+        return {"ok": False, "error": "matter_mismatch"}
+    return request({"action": "handover_matter", "owed_id": args.get("owed_id"), "id": found, "number": number})
+
+
+def _deliver(
+    request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str, Any], sha_of: Callable[[], ShaOf] = matter_sha
+) -> dict[str, Any]:
+    why = unproven(request, args, sha_of)
+    if why:
+        return {"ok": False, "error": why}
+    keys = ("owed_id", "form", "files", "answer", "chronology")  # a chronology: its debit (handover_return)
+    # ``message`` and ``answered_by`` only when the caller gave them, so an older caller's request is today's.
+    given = {k: args[k] for k in ("message", "answered_by") if k in args}
+    got = request({"action": "handover_deliver", **{k: args.get(k) for k in keys}, **given})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}
+    if args.get("form") in QUIETS:
+        return {"ok": True, "delivered": got.get("delivered") is True, "already": False, "reply": "none"}
     sent = request({"action": "job_note_send", "kind": "handover_job", "job_id": str(args.get("owed_id") or "")})
     return {
         "ok": True,
@@ -64,10 +173,19 @@ def _deliver(request: Callable[[dict[str, Any]], dict[str, Any]], args: dict[str
 NEVER = "9999-12-31T23:59:59Z"
 
 
-def run(argv: list[str], request: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
+def run(
+    argv: list[str],
+    request: Callable[[dict[str, Any]], dict[str, Any]],
+    sha_of: Callable[[], ShaOf] = matter_sha,
+    matter_of: Callable[[], MatterOf] = matter_lookup,
+) -> dict[str, Any]:
     """One subcommand against the broker's ``request``; the answer printed."""
     if len(argv) == 2 and argv[0] == "row":
         return request({"action": "handover_row", "owed_id": argv[1]})
+    if len(argv) in (2, 3) and argv[0] == "answered" and argv[2:] in ([], ["reclaim"]):
+        return request({"action": "handover_answered", "owed_id": argv[1], "reclaim": argv[2:] == ["reclaim"]})
+    if len(argv) == 2 and argv[0] == "stage":
+        return request({"action": "handover_stage", "owed_id": argv[1]})
     if len(argv) == 2 and argv[0] == "mail":
         return request({"action": "handover_mail", "owed_id": argv[1]})
     if len(argv) == 3 and argv[0] == "answers":
@@ -77,16 +195,33 @@ def run(argv: list[str], request: Callable[[dict[str, Any]], dict[str, Any]]) ->
         return request({"action": "firm_answer_thread", "request_ref": argv[1], "since": NEVER, "with_request": True})
     if len(argv) == 3 and argv[0] == "answer-file":
         return request({"action": "firm_answer_file", "graph_message_id": argv[1], "attachment_id": argv[2]})
+    if len(argv) == 4 and argv[0] == "answer-file" and argv[3].isdigit():
+        # One piece of a file larger than one answer, from this byte on (firm_answer ``file_in_pieces``).
+        ask = {"graph_message_id": argv[1], "attachment_id": argv[2], "offset": int(argv[3])}
+        return request({"action": "firm_answer_file", **ask})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
-    if len(argv) == 2 and argv[0] in ("deliver", "stop-open"):
+    if len(argv) == 2 and argv[0] in ("deliver", "stop-open", "matter"):
         args = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         if not isinstance(args, dict):
             return {"ok": False, "error": "not_an_object"}
         if argv[0] == "deliver":
-            return _deliver(request, args)
+            return _deliver(request, args, sha_of)
+        if argv[0] == "matter":
+            return _matter(request, args, matter_of)
         return request({"action": "handover_stop_open", **args})
     return {"ok": False, "error": "usage"}
+
+
+#: How long one broker answer may take. A file piece reads the whole attachment from the mailbox before it answers,
+#: so a slow mailbox needs longer than any other verb; both stay inside the workspace's own bound on one seat call
+#: (workrunner_adapters/seat_calls.py ``TIMEOUT_S``, 900 s).
+BROKER_TIMEOUT_S = 120.0
+FILE_TIMEOUT_S = 600.0
+
+
+def client_timeout(argv: list[str]) -> float:
+    return FILE_TIMEOUT_S if argv[:1] == ["answer-file"] else BROKER_TIMEOUT_S
 
 
 def main(argv: list[str] | None = None, *, euid: Callable[[], int] = os.geteuid) -> int:
@@ -98,7 +233,7 @@ def main(argv: list[str] | None = None, *, euid: Callable[[], int] = os.geteuid)
     if not socket_path:
         print(SENTINEL + json.dumps({"ok": False, "error": "no_broker_socket"}))
         return 2
-    client = BrokerClient(socket_path, timeout=120.0)
+    client = BrokerClient(socket_path, timeout=client_timeout(argv))
 
     def request(payload: dict[str, Any]) -> dict[str, Any]:
         try:

@@ -122,7 +122,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
 
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '>=3.11'
 
@@ -298,6 +298,20 @@ jobs:
             --title "Unaudited send detected $(date -u +%Y-%m-%d)" \
             --label "prio:P1" --label "type:bug" \
             --body-file body.md
+
+      # Only a full-history run with no mailbox on hold can say every send is
+      # accounted for: a `days` window or a held inbox has not looked at them all.
+      - name: Close earlier alerts when every send has its record
+        if: github.event_name != 'pull_request' && steps.reconcile.outputs.status == '0' && !github.event.inputs.days
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if grep -q '^HOLD' reconcile.txt; then
+            echo "a mailbox is on hold, so nothing is closed"
+            exit 0
+          fi
+          bash scripts/close-cleared-alerts.sh "Unaudited send detected"
 
       - name: Report suppressed rostered recipients on ONE issue, updated in place
         if: github.event_name != 'pull_request' && steps.lists.outputs.status-lists == '1'

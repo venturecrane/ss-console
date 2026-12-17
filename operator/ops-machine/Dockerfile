@@ -25,7 +25,14 @@ RUN apt-get update \
       python3 python3-venv python3-pip build-essential unzip cron gnupg sudo locales \
       poppler-utils chromium \
       python3-docx \
+      libreoffice-writer-nogui fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea \
  && rm -rf /var/lib/apt/lists/*
+# libreoffice-writer-nogui and the fonts (2026-12-16): a lead and its worker look at each document's rendered
+# pages (finisher/lead-brief.md, worker-brief.md: soffice to PDF, then pdftoppm and pdfinfo from poppler-utils).
+# Only the seat image had LibreOffice (operator/templates/Dockerfile), so every lead hunted for a converter.
+# Liberation, Carlito and Caladea are metric-compatible with Times New Roman/Arial, Calibri and Cambria, so the
+# page breaks are the ones Word lays out.
+RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (the leads' rendered pages)"; exit 1; }
 # python3-docx: the work runner's walled agent builds and reads Word files with the system python3 as the
 # finisher user (bin/workrunner-agent), which sees no venv and has no network to install anything. Its own
 # canary, `workrunner-agent --canary`, failed "python-docx importable" on the first image that carried it
@@ -55,6 +62,8 @@ RUN chmod 0755 /usr/local/bin/ops-entrypoint
 # (a file in ~/bin still wins, for smd-ops's hand-installed ones).
 COPY bin/ /opt/ops/bin/
 COPY crontab-workspace /opt/ops/crontab-workspace
+# smd-ops's schedule: the entrypoint takes the finisher tick's line from it.
+COPY crontab /opt/ops/crontab
 # A client workspace's Claude auto-mode rules; the entrypoint fills and installs
 # them every boot (bin/ops-workspace-automode).
 COPY workspace-automode.json /opt/ops/workspace-automode.json

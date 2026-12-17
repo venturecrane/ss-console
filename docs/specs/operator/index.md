@@ -1,99 +1,89 @@
-# Operator — Technical Specs
+# The Operator, product area by product area
 
-Formal specs for the operator platform. Each spec is the implementation contract for one P0/P1 issue from the [PRD critique batch](https://github.com/venturecrane/ss-console/pull/813).
+**Status:** current, checked against the code 2026-12-15.
 
-Build agents consuming these specs should treat each spec as the **implementation contract** for its area.
+Start here before changing the Operator. Each section says what the area does today, where the code is, which decisions govern it, and which spec holds the detail. The code wins over any page. Overlay paths are under `operator/hermes-smd-overlay/`.
 
-## P0 — Phase 1 blockers (build cannot start without these)
+What the product is and who it is for: [The Operator](../../handbook/the-operator.md). How a seat is built and run: [Operator platform](../../handbook/operator-platform.md).
 
-| Spec                                               | Issue                                                         | Scope                                                                                                 |
-| -------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| [customer-yaml-schema.md](customer-yaml-schema.md) | [#790](https://github.com/venturecrane/ss-console/issues/790) | Formal schema, secret-exclusion enforcement, pre-commit validation hook                               |
-| [capability-contracts.md](capability-contracts.md) | [#791](https://github.com/venturecrane/ss-console/issues/791) | TypeScript signatures for all 11 capability interfaces; send as a configurable entitlement (ADR 0035) |
-| [oauth-lifecycle.md](oauth-lifecycle.md)           | [#789](https://github.com/venturecrane/ss-console/issues/789) | Token storage, refresh, failure handling, re-authorization, per-connector scopes                      |
-| [dashboard-roles.md](dashboard-roles.md)           | [#788](https://github.com/venturecrane/ss-console/issues/788) | Principal + Operator + Compliance role schema; permission matrix                                      |
+A spec marked **Archived** near its top describes something removed or never built. Some stay in this folder only because a file under `operator/` still cites the path.
 
-## P1 — Beta-1 dependencies
+## Doing the work a client asks for
 
-| Spec                                                           | Issue                                                                                                                        | Scope                                                                                                                       |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| [d1-schema.md](d1-schema.md)                                   | [#800](https://github.com/venturecrane/ss-console/issues/800)                                                                | 11 D1 tables; per-customer isolation via binding layer                                                                      |
-| [r2-vectorize-naming.md](r2-vectorize-naming.md)               | [#801](https://github.com/venturecrane/ss-console/issues/801)                                                                | Per-customer R2 + Vectorize naming; invariant #7 boot-check                                                                 |
-| [voice-gate-fallback.md](voice-gate-fallback.md)               | [#797](https://github.com/venturecrane/ss-console/issues/797)                                                                | Pass / Near-pass / Fail states; internal-drafts-only mode (its runner was removed 2026-11-10)                               |
-| [fabrication-filter.md](fabrication-filter.md)                 | [#798](https://github.com/venturecrane/ss-console/issues/798)                                                                | Invariant #8 as runtime pre-output filter; `client_facing_fields` skill anatomy                                             |
-| [compliance-evidence-packet.md](compliance-evidence-packet.md) | [#802](https://github.com/venturecrane/ss-console/issues/802)                                                                | Susan-readable compliance packet contents                                                                                   |
-| [cost-telemetry-events.md](cost-telemetry-events.md)           | [#804](https://github.com/venturecrane/ss-console/issues/804)                                                                | Per-customer cost emission for all 9+ drivers                                                                               |
-| [cost-attribution-rollup.md](cost-attribution-rollup.md)       | [#884](https://github.com/venturecrane/ss-console/issues/884)                                                                | Per-customer monthly rollup over cost_telemetry; nine category buckets; §17.1 COGS/MRR ratio computation                    |
-| [decommission-customer.md](decommission-customer.md)           | [#820](https://github.com/venturecrane/ss-console/issues/820), [#805](https://github.com/venturecrane/ss-console/issues/805) | Full per-customer off-boarding pipeline; 9 idempotent steps; includes the 60s in-flight drain gate                          |
-| [sticky-stop.md](sticky-stop.md)                               | [#843](https://github.com/venturecrane/ss-console/issues/843)                                                                | System-initiated circuit breaker for runaway agent loops (WARN/SOFT/HARD)                                                   |
-| [safety-invariants.md](safety-invariants.md)                   | [#865](https://github.com/venturecrane/ss-console/issues/865)                                                                | Invariants #6 (citation enforcement on fact-bearing fields) and #7 (cross-Machine query prohibition)                        |
-| [refusal-handling.md](refusal-handling.md)                     | [#866](https://github.com/venturecrane/ss-console/issues/866)                                                                | Runtime semantics when `trust_ceiling.enforce()` returns `refuse` (abort + notification + cascade alert)                    |
-| [calibration-session.md](calibration-session.md)               | [#867](https://github.com/venturecrane/ss-console/issues/867)                                                                | Four 90-minute calibration sessions over two weeks; portal surface + integration seams                                      |
-| [audit-log-immutability.md](audit-log-immutability.md)         | [#892](https://github.com/venturecrane/ss-console/issues/892)                                                                | Worker-layer enforcement, Logpush mirror protocol, integrity check, Captain exception process                               |
-| [aie-adapter-register.md](aie-adapter-register.md)             | [#841](https://github.com/venturecrane/ss-console/issues/841)                                                                | Adapter-side hook surface for the SMD overlay on Hermes; pre/post/refusal/compaction hooks                                  |
-| [audit-emit-points.md](audit-emit-points.md)                   | [#842](https://github.com/venturecrane/ss-console/issues/842)                                                                | Per-tool action-class registry, latency timer, scope-aware metadata for the post-tool audit emission                        |
-| [no-pm-system-mode.md](no-pm-system-mode.md)                   | [#853](https://github.com/venturecrane/ss-console/issues/853)                                                                | Customer.yaml + capability bindings for customers without an external practice-management vendor                            |
-| [connector-smoke-tests.md](connector-smoke-tests.md)           | [#852](https://github.com/venturecrane/ss-console/issues/852)                                                                | Per-connector read-only smoke probes at provisioning + periodic; read-only allowlist; pass/partial/fail rollup              |
-| [audit-retention.md](audit-retention.md)                       | [#893](https://github.com/venturecrane/ss-console/issues/893)                                                                | Per-vertical audit-log retention defaults; customer.yaml override-up-only; decommission carve-out preserves audit log       |
-| [email-channel-seam.md](email-channel-seam.md)                 | [#1978](https://github.com/venturecrane/ss-console/issues/1978)                                                              | ADR 0078 build spec: provider-neutral email seam, delta-poll inbound, msgraph-mail connector, normalized InboundMessage DTO |
+A request arrives by email, is acknowledged, becomes a job, and ends with one filing and one reply. The kinds of work are declared in `operator/contracts/job-lanes.yaml`. The job runner is being rebuilt, and its own page is the authority on what is built: [the job runner's map](../../plans/job-runner/map.md). Decision: [ADR 0050](../../adr/0050-operator-task-execution-framework.md).
 
-## Routines designed, build gated on client acceptance
+Detail: [demand drafting](demand-drafting-routine.md).
 
-| Spec                                                     | Status                                                                                | Scope                                                                                                                                 |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| [demand-drafting-routine.md](demand-drafting-routine.md) | Runner built 10-06, not deployed; the firm's request is the go-ahead (Captain, 10-06) | On-request time-limited demand as a queued seat job: premise preflight, streamed drafting, filing with read-back; the low-limit watch |
+## What the Operator may do
 
-## Product redesigns
+Every tool call passes one gate before it runs, `plugins/hermes-smd-trust/enforce.py`. It is allowed only up to the limits written for that client, and anything not written is refused. Outgoing text is checked in `outbound.py` beside it. Outside material is fenced off and marks the session, which then limits what the session may send. Mail in a staff member's name goes out only when that person approves the exact draft.
 
-| Spec                                                           | Status                                        | Scope                                                                                                                                                                                      |
-| -------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [case-manager-deadline-work.md](case-manager-deadline-work.md) | Captain-directed 2026-09-25; Phase 1 building | Deadline work judged by "would a great case manager have sent this?": plain-word replies instead of ACK codes, the Operator closing its own tasks, a trustworthy task list, prep for dates |
+Decisions: [ADR 0035](../../adr/0035-no-imposed-entitlement-defaults.md), [0056](../../adr/0056-persona-exposure-skill-initiation-entitlements.md), [0027](../../adr/0027-inbound-trust-boundary.md), [0028](../../adr/0028-outbound-integrity-gates-provenance-and-voice.md), [0071](../../adr/0071-confirm-ceiling-and-hosted-agent-tier-ladder.md), [0089](../../adr/0089-staff-send-as-on-approval.md), [0099](../../adr/0099-web-derived-trust-and-sealed-reader.md).
 
-## Open ambiguities requiring Captain decision
+Detail: [inbound trust boundary](inbound-trust-boundary.md), [fabrication filter](fabrication-filter.md), [safety invariants](safety-invariants.md), [refusal handling](refusal-handling.md).
 
-These were flagged as `[AMBIGUITY: ...]` markers in the specs. Listed here for triage:
+## Stopping
 
-1. ~~**OAuth token storage convergence**~~ — **Resolved 2026-05-23 ([ADR 0010](../adr/0010-per-customer-oauth-token-storage.md)):** Fly-volume only at `/opt/data/oauth/{connector}.json`, never Infisical. Spec [`oauth-lifecycle.md`](oauth-lifecycle.md) updated to match (consent state moved to `audit_log` table).
-2. ~~**TypeScript vs Python adapter layer**~~ — **Resolved 2026-05-23:** TypeScript signatures at `operator/capabilities/<name>.ts` remain the doctrinal contract; concrete adapters stay in Python and re-declare interfaces via `typing.Protocol`. No TS-adapter migration. See [`capability-contracts.md`](capability-contracts.md) §Resolved decisions.
-3. ~~**Calendar RSVP draft pattern**~~ — **Resolved 2026-05-23; amended 2026-06-08 (ADR 0035):** `DraftRef` shape is correct for the **authored** draft-for-review posture (adapter returns a draft; partner taps Accept/Decline; dashboard fires the API call). Under an authored autonomous `EXTERNAL_SEND` ceiling the agent responds directly — the modality is configured per engagement, not fixed by Pattern A. See [`capability-contracts.md`](capability-contracts.md) §"Send is a configurable entitlement".
-4. ~~**Re-consent callback URL**~~ — **Resolved 2026-05-23:** Portal subdomain (`portal.smd.services/operator/oauth/{connector}/callback`). Customer-facing flows belong on portal; admin stays role-gated. See [`oauth-lifecycle.md`](oauth-lifecycle.md) §Resolved decisions.
-5. **D1 audit-log immutability** (d1-schema.md) — Cloudflare D1 lacks per-role permissions; immutability enforced at Worker layer. **Resolved 2026-05-21 (#892):** Worker-layer enforcement (`D1Executor` wrapper in `operator/adapter/audit_log_immutability.py`) + Logpush mirror protocol + periodic integrity check; Captain-supervised redaction is the only legitimate mutation path. See [audit-log-immutability.md](audit-log-immutability.md).
-6. **Vectorize index quota** (r2-vectorize-naming.md) — Wrangler/CF bulk-delete throttling may stretch heavy-customer decommissioning past the 60s drain window. Validate with synthetic fixture before launch.
-7. ~~**Voice-gate judge pool size**~~ — **Resolved 2026-05-23:** Captain proxies for missing judges; audit log records `judge_panel: {N}_customer_chosen + {3-N}_captain_proxy`. Relaxed-threshold fallback only when Captain is unavailable. See [`voice-gate-fallback.md`](voice-gate-fallback.md) §Resolved decision.
-8. **Internal-drafts-only retainer math** (voice-gate-fallback.md) — Pricing strategy doc doesn't yet specify; spec assumes 50-60%. Resolve before customer #1 signs.
-9. **Fabrication filter block-rate ceiling** (fabrication-filter.md) — 5% heuristic; tune against real data.
-10. **Compliance packet narrative review cadence** (compliance-evidence-packet.md) — Auto-generate with Captain review-and-amend, or fully manual? Decision: auto-render then Captain edits before delivery.
-11. ~~**D1 metering access pattern**~~ — **Resolved 2026-05-23:** Plan around Cloudflare GraphQL Analytics; validation spike is first step of #824 work. Fallback: defer D1 cost-driver instrumentation to phase 2 if validation fails (Anthropic API tokens dominate COGS; D1 not kill-criterion-driving in v1). See [`cost-telemetry-events.md`](cost-telemetry-events.md) §Resolved decisions.
-12. **Atomic-wipe decommissioning** (decommission-customer.md) — True atomicity impossible across independent APIs; spec settles for ordered-best-effort. Confirm satisfies §13.3.
-13. **Decommission-archive cleanup verification** (decommission-customer.md) — Captain-signed deletion proof at 30 days needed.
+Each seat has one stop switch, `shared/sticky_stop.py`. Daily spend, repeated failures, a run of refusals or the client's own pause can set it. A person clears it from the admin console or the portal.
 
-## Cross-spec references
+Decision: [ADR 0062](../../adr/0062-operator-cost-plane.md). Detail: [sticky stop](sticky-stop.md).
 
-The specs link `[[name]]` style across each other:
+## The record of what it did
 
-```
-customer-yaml-schema ─► oauth-lifecycle       (token_ref pattern)
-customer-yaml-schema ─► dashboard-roles       (users[] block)
-customer-yaml-schema ─► r2-vectorize-naming   (memory.* fields)
+Every tool call writes one row to a chained ledger the Operator cannot rewrite (`operator/workspace_broker/audit_ledger.py`). It is checked and copied to locked storage daily. The portal's Activity page, the evidence packet and decommissioning all read it.
 
-capability-contracts ─► oauth-lifecycle       (auth_expired error path)
-capability-contracts ─► fabrication-filter    (empty-state on forbidden)
+Decisions: [ADR 0007](../../adr/0007-per-customer-machine-isolation.md), [0030](../../adr/0030-control-plane-human-principal-surface.md), [0043](../../adr/0043-operator-runtime-read-path.md).
 
-d1-schema            ─► all telemetry/audit specs
-r2-vectorize-naming  ─► decommission-customer    (prefix enumeration)
-r2-vectorize-naming  ─► compliance-evidence-packet (audit-exports path)
+Detail: [what is written](audit-emit-points.md), [the ledger's columns](d1-schema.md), [how long it is kept](audit-retention.md), [evidence packet](compliance-evidence-packet.md).
 
+## Client configuration
 
-fabrication-filter   ─► compliance-evidence-packet (no PII in markers)
+Each client's settings live in one file, `customer.yaml`, changed by PR. The console (`src/lib/operator/customer-yaml/`) and the seat (`bootstrap/validate.py`) each check it, and tests keep the two in step. One CI job publishes it and the seat picks up what can change live.
 
+Decisions: [ADR 0094](../../adr/0094-customer-configuration-as-built.md), [0026](../../adr/0026-config-surface-is-a-security-boundary.md). Detail: [customer.yaml](customer-yaml-schema.md), [vertical manifest](vertical-manifest-schema.md).
 
-cost-telemetry       ─► d1-schema             (cost_telemetry table)
-cost-telemetry       ─► decommission-customer    (final rollup before D1 delete)
+## Who can do what in the portal
 
-cost-attribution-rollup ─► cost-telemetry-events (row source the rollup reads)
-cost-attribution-rollup ─► d1-schema             (cost_telemetry + captain_time_events)
-cost-attribution-rollup ─► decommission-customer    (final cost export before D1 delete)
+The portal is where a client directs, accounts for and administers its Operator. It never shows client work. Roles are in `src/lib/portal/operator/client-rbac.ts`.
 
-decommission-customer   ─► compliance-evidence-packet (final export contents)
-decommission-customer   ─► r2-vectorize-naming   (retention bucket)
-```
+Decision: [ADR 0052](../../adr/0052-operator-portal-management-console-not-data-surface.md). Detail: [portal roles](dashboard-roles.md).
+
+## Stored data
+
+Everything a seat keeps sits on its own volume, plus its own skills bucket and its slice of the shared config bucket. Startup refuses a seat wired to another client's storage. Where every store is and how to purge it: `.claude/rules/removal-layers.md`.
+
+Decisions: [ADR 0007](../../adr/0007-per-customer-machine-isolation.md), [0009](../../adr/0009-cross-machine-query-prohibition.md). Detail: [storage names](r2-vectorize-naming.md), [removing a client](decommission-customer.md).
+
+## Connectors and sign-ins
+
+Connectors are MCP servers in `operator/connectors/`; each `manifest.toml` says how it signs in. A firm's Smokeball sign-in happens on its own seat, Microsoft mail uses an app-only token, and Google goes through the portal's relay. SMD is emailed before a stored sign-in runs out and when a connector keeps failing.
+
+Decisions: [ADR 0010](../../adr/0010-per-customer-oauth-token-storage.md), [0036](../../adr/0036-oauth-token-relay-fly-secret-restart.md), [0053](../../adr/0053-author-built-mcp-connectors-per-customer-installed.md), [0054](../../adr/0054-machine-hosted-oauth-callback.md), [0078](../../adr/0078-client-custody-email-channel.md), [0080](../../adr/0080-connector-outage-alerting.md). Detail: [sign-ins](oauth-lifecycle.md), [client mail](email-channel-seam.md).
+
+## Voice and format
+
+Each kind of output has a written spec for voice and format, listed per client in its vault. `shared/spec_gate.py` refuses a draft whose spec is missing. Documents start from the firm's own Document Library.
+
+Decisions: [ADR 0083](../../adr/0083-authorship-model-output-classes.md), [0085](../../adr/0085-conversational-establishment-voice-output-shape.md). Procedure: [voice distillation](../../runbooks/operator/voice-distillation.md).
+
+## Memory and learned skills
+
+The seat uses Hermes' own flat files; Honcho is deferred. Skills the agent writes for itself are mirrored with their origin recorded, and the automatic curator is off.
+
+Decisions: [ADR 0016](../../adr/0016-honcho-disposition.md), [0017](../../adr/0017-skill-curator-disposition.md). Detail: [skill body persistence](skill-body-persistence.md).
+
+## Cost
+
+A nightly worker (`workers/cost-telemetry`) records each seat's AI spend, a second (`workers/cost-anomaly`) flags a sudden jump, and the admin costs page sets it against what the client pays. The per-job budget and the daily stop run on the seat, separately.
+
+Decision: [ADR 0062](../../adr/0062-operator-cost-plane.md). Detail: [cost telemetry](cost-telemetry-events.md).
+
+## Industry packs
+
+Only the law-firm pack is built (`operator/verticals/law-firm/`). The other briefs in `docs/specs/verticals/` are built with the first client in that trade.
+
+Decisions: [ADR 0022](../../adr/0022-vertical-pack-architecture.md), [0037](../../adr/0037-operator-thesis.md), [0038](../../adr/0038-operator-vertical-delivery-method.md). Detail: [vertical packs](../../handbook/vertical-packs.md), [law-firm brief](../verticals/law-firm.md).
+
+## Keeping this page true
+
+A change to an area updates its section here and its spec in the same PR. `tests/docs-paths.test.ts` fails when a current document names a file that is gone.

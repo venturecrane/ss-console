@@ -49,7 +49,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'npm'
@@ -256,17 +256,25 @@ jobs:
   semgrep:
     name: Static Analysis (Semgrep)
     runs-on: ubuntu-latest
-    container:
-      # Pinned container tag. Dependabot watches returntocorp/semgrep in
-      # .github/dependabot.yml so pin bumps land as PRs (auto-merged by
-      # .github/workflows/dependabot-auto-merge.yml when safe).
-      image: returntocorp/semgrep:1.157.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Diff-aware scanning (--baseline-commit) resolves a merge-base, so
           # it needs full history. The default shallow clone can't reach it.
           fetch-depth: 0
+      # Semgrep comes from PyPI, not the returntocorp/semgrep image: GitHub's
+      # runners share IP addresses, and on 2026-12-16 Docker Hub answered their
+      # anonymous pulls with 429 for every PR and merge-queue run, so nothing
+      # could merge. Same pinned version. --exclude-newer freezes what it
+      # depends on; move the date with the version. Nothing bumps this pin on
+      # its own (the image tag it replaces was not in dependabot.yml either).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install Semgrep
+        env:
+          SEMGREP_VERSION: 1.157.0
+        run: |
+          uv tool install --exclude-newer 2026-12-09 "semgrep==$SEMGREP_VERSION"
+          test "$(semgrep --version --disable-version-check)" = "$SEMGREP_VERSION"
       - name: Determine baseline commit
         id: baseline
         # Diff-aware gating: only findings NEW since the baseline block a
@@ -288,9 +296,6 @@ jobs:
           QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          # The container runs git as root over a workspace owned by the
-          # runner UID; without this, git refuses with "dubious ownership".
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           baseline=""
           case "$EVENT_NAME" in
             pull_request)
@@ -313,8 +318,6 @@ jobs:
             echo "No baseline — full audit (schedule/dispatch or first push)."
           fi
       - name: Run Semgrep
-        # POSIX-compatible shell script — the returntocorp/semgrep container
-        # uses Alpine ash, not bash, so ${PIPESTATUS[n]} is unavailable.
         # We redirect to a file, capture $? directly, then cat for both the
         # CI log and (on failure) $GITHUB_STEP_SUMMARY.
         env:
@@ -385,12 +388,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Install pip-audit
         run: python3 -m pip install --quiet pip-audit==2.10.1

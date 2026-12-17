@@ -9,12 +9,15 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
   words, as the refused job's envelope holds them) and the documents the thread's jobs delivered
   (``DraftingLedger.proven_files``), and the request's Graph id and thread (``handover_mail``). The first
   read is the workspace's claim (``claimed_at``). A row not open, or not the workspace's, is refused.
+* ``handover_answered``: whether a reply went out in the row's thread after its claim (``answered_since.py``),
+  asked by the workspace's finish before anything is filed or sent; with ``reclaim`` the claim moves to now,
+  so the thread the work is read again with holds that reply. Nothing is closed: the agent judges what is left.
 * ``handover_mail``: the request email and its thread, read by id from the Operator's mailbox up to the
   claim (``handover_mail.py``), for the workspace only;
 * ``handover_deliver``: the row delivered (recorded in ``handover_deliveries``, no audit row of its own:
   the reply's ``REPLY_BINDING`` rows and the closed owed row are the record). The filed documents (each read back by id on the matter,
-  with its sha256) or an answer's checked sentences, put in code's fixed words
-  (``handover_reply.compose``), are recorded in ``handover_deliveries`` and the row is closed. The
+  with its sha256) and the workspace's own ``message``, or with none an answer's checked sentences in code's
+  fixed words (``handover_settle.reply_text``), are recorded in ``handover_deliveries`` and the row is closed. The
   reply then goes out once, in code, through the broker's own ``job_note_send`` (no model, no gateway
   turn) under the bound-reply claim as kind ``handover_job`` (``reply_binding.py``; this module's
   :class:`HandoverLedger` marks it). A row another route
@@ -22,6 +25,11 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
 * ``handover_end``: the workspace could not: the row ends could-not with one code of the closed list
   (``handover.COULD_NOT``), goes back to SMD and pages (``handover.end_could_not``). What the agent saw
   never reaches the seat: only the code.
+* ``handover_stage``: the workspace finished the row and STAGED it for SMD's check
+  (workrunner_adapters/handover_staged.py): nothing filed, nothing sent. The row stays open and the
+  workspace's; ``staged_at`` is set once and its deadline moves to ``handover.STAGED_DEADLINE`` from then, so
+  the seat's 3-hour clock never ends a result that only waits on the check. A row not open, or not the
+  workspace's, is refused.
 * ``handover_stop_open``: row g. A job the workspace ran that ended held opens a hand-over row naming
   the job, by the one rule (``handover.hands_over``), when the seat has ``job_stopped`` on and the job
   filed nothing. A job of the general kind (``as_asked``) never opens one, so a hand-over can never hand
@@ -35,9 +43,10 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import handover, handover_reply
+from . import answered_since, handover, handover_chron, handover_settle, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 
@@ -49,7 +58,15 @@ CREATE_SQL = (
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-VERBS: tuple[str, ...] = ("handover_row", "handover_mail", "handover_deliver", "handover_end", "handover_stop_open")
+VERBS: tuple[str, ...] = (
+    "handover_row",
+    "handover_mail",
+    "handover_deliver",
+    "handover_end",
+    "handover_stage",
+    "handover_stop_open",
+    "handover_answered",
+)
 
 
 class Refused(ValueError):
@@ -61,8 +78,6 @@ class Refused(ValueError):
 
 
 def _connect(db_path: str) -> sqlite3.Connection:
-    from . import smd_owed
-
     conn = smd_owed._connect(db_path)
     conn.execute(CREATE_SQL)
     return conn
@@ -83,21 +98,76 @@ def _envelope(raw: Any) -> dict[str, Any]:
     return found if isinstance(found, dict) else {}
 
 
-def _delivered_files(db_path: str, env: dict[str, Any]) -> list[dict[str, Any]]:
-    """The documents the thread's delivered job filed, as the ledger proved them; [] when none or unread."""
+def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id: str = "") -> list[dict[str, Any]]:
+    """The documents SMD delivered that the row's work may revise, each as it was proven on the matter; [] when
+    none or unread. A stopped job's row: that job's files. A firm job request (its envelope names its lane,
+    job_intake): every document delivered on its matter, of its class when it names one, whichever route filed
+    it: a seat job (``drafting_jobs``, by its read-back), or an earlier hand-over (``handover_deliveries``,
+    newest first). One file id once: a hand-over's newest version of a file stands for it (a revision files a
+    new version under the same id)."""
     job = str(env.get("revise_of") or env.get("job_id") or "")
-    if not _ULID.match(job):
-        return []
     from .drafting_ledger import DraftingLedger
 
+    out: dict[str, dict[str, Any]] = {}
     try:
-        return DraftingLedger(db_path, "").proven_files(job) or []
+        if not env.get("lane"):
+            return (DraftingLedger(db_path, "").proven_files(job) or []) if _ULID.match(job) else []
+        matter = _matter_id(db_path, env)
+        if not matter:
+            return []
+        for f in _handed_on_matter(db_path, matter, str(env.get("lane") or ""), klass, owed_id):
+            out.setdefault(f["file_id"], f)
+        ledger = DraftingLedger(db_path, "")
+        jobs = [job] if _ULID.match(job) else []
+        if klass:
+            jobs += [str(r["id"]) for r in ledger.delivered_on_matter(matter, klass) if str(r["id"]) != job]
+        for j in jobs:
+            for f in ledger.proven_files(j) or []:
+                if f.get("file_id"):
+                    out.setdefault(str(f["file_id"]), {**f, "prior_job_id": j})
     except (sqlite3.Error, OSError, ValueError, TypeError):
-        return []
+        return list(out.values())
+    return list(out.values())
+
+
+def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str, owed_id: str) -> list[dict[str, Any]]:
+    """Every document an earlier hand-over of the same lane and document class delivered on ``matter``, newest
+    first, each ``{role, file_id, name, size, sha256}`` as its delivery read it back; [] when none or unread."""
+    conn = _connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT o.envelope_json, o.document_class, d.files_json FROM handover_deliveries d "
+            "JOIN smd_owed o ON o.id = d.owed_id WHERE d.owed_id != ? AND o.document_class = ? "
+            "ORDER BY d.delivered_at DESC",
+            (owed_id, klass),
+        ).fetchall()
+    except sqlite3.Error:
+        return []  # no hand-over delivered yet on this seat: its table is not there
+    finally:
+        conn.close()
+    out = []
+    for r in rows:
+        env = _envelope(r["envelope_json"])
+        if str(env.get("lane") or "") != lane or _matter_id(db_path, env) != matter:
+            continue
+        for f in json.loads(r["files_json"] or "[]"):
+            if isinstance(f, dict) and f.get("file_id") and f.get("name"):
+                out.append({"role": "draft", "file_id": str(f["file_id"]), "name": str(f["name"]),
+                            "size": f.get("bytes"), "sha256": f.get("sha256")})  # fmt: skip
+    return out
+
+
+def _inferred(env: dict[str, Any]) -> bool:
+    """Whether the row's matter is only the seat's guess (``smd_owed.INFERRED``): never prepared from or filed on
+    until the workspace confirms it (``handover_matter``)."""
+    return env.get(smd_owed.SET_BY) == smd_owed.INFERRED
 
 
 def _matter_id(db_path: str, env: dict[str, Any]) -> str:
-    """The matter the row was handed over on: the envelope's, else the stopped job's own; "" when none."""
+    """The matter the row was handed over on: the envelope's, else the stopped job's own; "" when none, or when
+    it is only the seat's guess (:func:`_inferred`). Every reader of a row's matter comes through here."""
+    if _inferred(env):
+        return ""
     found = env.get("matter")
     if isinstance(found, dict) and str(found.get("id") or "").strip():
         return str(found["id"])
@@ -152,22 +222,14 @@ def read_open(db_path: str, owed_id: str) -> sqlite3.Row:
     return row
 
 
-def _claim(db_path: str, owed_id: str) -> None:
-    """The workspace's first read is its claim: the thread it works from ends at this moment."""
-    conn = _connect(db_path)
-    try:
-        with conn:
-            conn.execute("UPDATE smd_owed SET claimed_at = ? WHERE id = ? AND claimed_at = ''", (_iso_utc(), owed_id))
-    finally:
-        conn.close()
-
-
 def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
     """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's."""
     read_open(db_path, owed_id)
-    _claim(db_path, owed_id)
+    handover_settle.claim(db_path, owed_id)
     row = read_open(db_path, owed_id)
     env = _envelope(row["envelope_json"])
+    guess = env.pop("matter", {}) if _inferred(env) else {}
+    guessed = guess if isinstance(guess, dict) else {}
     return {
         "id": row["id"],
         "kind": row["kind"],
@@ -175,7 +237,7 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "refusal_code": row["refusal_code"],
         "request_ref": row["request_ref"],
         "document_class": row["document_class"],
-        "matter_number": row["matter_number"],
+        "matter_number": "" if _inferred(env) else row["matter_number"],
         "deadline_at": row["deadline_at"],
         "request_graph_id": row["request_graph_id"],
         "conversation_id": row["conversation_id"],
@@ -183,8 +245,59 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "envelope": env,
         # A row with no settled matter may be answered, never filed to (the design's section 2).
         "matter_id": _matter_id(db_path, env),
-        "delivered": _delivered_files(db_path, env),
+        # The seat's guess, apart: the workspace confirms it, or another, through ``handover_matter``.
+        "inferred_matter_id": str(guessed.get("id") or ""),
+        "inferred_matter_number": str(guessed.get("number") or ""),
+        "delivered": _delivered_files(db_path, env, str(row["document_class"] or ""), str(row["id"])),
     }
+
+
+def answered(db_path: str, owed_id: str, reclaim: bool = False, ops: Any = None) -> dict[str, Any]:
+    """Whether a reply went out in the open row's thread after its claim (a read: the audit log, then the
+    Operator's mailbox, ``answered_since.py``). With ``reclaim`` the claim moves to now instead, so the thread
+    the work is read again with holds that reply. Refused unless open and the workspace's, and when the ledger or
+    the mailbox cannot be read (the caller files and sends nothing, and waits)."""
+    row = read_open(db_path, owed_id)
+    conn = _connect(db_path)
+    try:
+        if reclaim:
+            now = _iso_utc()
+            with conn:
+                conn.execute("UPDATE smd_owed SET claimed_at = ? WHERE id = ? AND closed_at IS NULL", (now, row["id"]))
+            return {"ok": True, "claimed_at": now}
+        try:
+            if answered_since.since_claim(conn, row):
+                return {"ok": True, "answered": True}
+        except sqlite3.Error as exc:
+            raise Refused("ledger_unread", "the audit log could not be read") from exc
+        if ops is None:
+            raise Refused("no_mailbox", "no mailbox to read the thread from")
+        try:
+            return {"ok": True, "answered": answered_since.in_mailbox(conn, row, ops)}
+        except Exception as exc:
+            raise Refused("mailbox_unread", "the request's thread could not be read") from exc
+    finally:
+        conn.close()
+
+
+def stage(db_path: str, owed_id: str) -> dict[str, Any]:
+    """The open row marked staged for SMD's check, once, its deadline moved to the staged one. Raises Refused."""
+    row = read_open(db_path, owed_id)
+    if row["staged_at"]:
+        return {"ok": True, "staged": False, "staged_at": row["staged_at"], "deadline_at": row["deadline_at"]}
+    now = handover.stamp(datetime.now(timezone.utc))
+    due = handover.stamp(datetime.now(timezone.utc) + handover.STAGED_DEADLINE)
+    conn = _connect(db_path)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE smd_owed SET staged_at = ?, deadline_at = ? WHERE id = ? AND staged_at = '' "
+                "AND closed_at IS NULL AND taker = ?",
+                (now, due, row["id"], handover.TAKER_WORKSPACE),
+            )
+    finally:
+        conn.close()
+    return {"ok": True, "staged": True, "staged_at": now, "deadline_at": due}
 
 
 def _files(raw: Any) -> list[dict[str, Any]]:
@@ -207,22 +320,60 @@ def _files(raw: Any) -> list[dict[str, Any]]:
     return out
 
 
+CHRONOLOGY_LANE = handover_chron.LANE
+
+
+def _chron(fn: Callable[..., Any], *args: Any) -> Any:
+    try:
+        return fn(*args)
+    except handover_chron.Bad as exc:
+        raise Refused(exc.code, str(exc)) from exc
+
+
 def deliver(
-    db_path: str, append: Callable[[dict[str, Any]], Any] | None, owed_id: str, form: str, files: Any, answer: Any
+    db_path: str,
+    append: Callable[[dict[str, Any]], Any] | None,
+    owed_id: str,
+    form: str,
+    files: Any,
+    answer: Any,
+    chronology: Any = None,
+    message: Any = None,
+    ops: Any = None,
+    answered_by: Any = None,
 ) -> dict[str, Any]:
-    """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer."""
+    """Record the row delivered and close it, once. Raises Refused; ``already_delivered`` is an answer.
+    ``message``: the workspace's own reply text (``handover_settle.reply_text``); the quiet ending
+    (``handover_settle.QUIET``) names the reply that answered (``answered_by``), checked in ``ops``'s mailbox, as the
+    facts of the other one (``nothing_asked``) are.
+
+    A chronology request's document delivery (the row's lane ``medchron``) also records the chronology's page
+    debit and covered set (handover_chron ``debit``) in the same transaction; one without them is refused before
+    anything is written, so no chronology reaches the firm off the page allowance."""
     owed_id = _owed_id(owed_id)
     proven = _files(files)
-    if form != "answer" and not proven:
-        raise Refused("nothing_filed", "a document delivery files at least one document")
+    text = handover_settle.reply_text(form, proven, answer, message)
+    debits = False
+    conn = _connect(db_path)
     try:
-        text = handover_reply.compose(form, proven, answer if isinstance(answer, list) else [])
-    except handover_reply.Unworded as exc:
-        raise Refused("unworded", str(exc)) from exc
+        lane = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
+        handover_settle.quiet_ok(conn, lane, form, ops, answered_by)
+    finally:
+        conn.close()
+    chronology_lane = lane is not None and _envelope(lane["envelope_json"]).get("lane") == CHRONOLOGY_LANE
+    if chronology_lane and form not in ("answer", *handover_settle.QUIETS):
+        _chron(handover_chron.pages, chronology)  # refused here, before any write, when missing or malformed
+        from .medchron_ledger import MedchronLedger
+
+        MedchronLedger(db_path)  # its table and columns, before the transaction that writes the debit
+        debits = True
     conn = _connect(db_path)
     try:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT closed_at, taker, reason FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
+        row = conn.execute(
+            "SELECT closed_at, taker, reason, envelope_json, matter_number, request_ref FROM smd_owed WHERE id = ?",
+            (owed_id,),
+        ).fetchone()
         if row is None or not row["reason"]:
             conn.rollback()
             raise Refused("no_such_row", "there is no hand-over row with that id")
@@ -237,10 +388,13 @@ def deliver(
             "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,?)",
             (owed_id, now, form, json.dumps(proven, sort_keys=True), text),
         )
-        conn.execute(
-            "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, "handover_delivered", owed_id)
-        )
-        _cover(conn, owed_id, now)
+        why = handover_settle.closed_why(form)
+        conn.execute("UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, why, owed_id))
+        if debits:
+            matter = _matter_id(db_path, _envelope(row["envelope_json"]))
+            _chron(handover_chron.debit, conn, db_path, row, owed_id, now, chronology, matter)
+        if form not in handover_settle.QUIETS:  # a quiet ending answered only its own email: it covers no sibling
+            _cover(conn, owed_id, now)
         conn.commit()
     finally:
         conn.close()
@@ -393,7 +547,7 @@ class HandoverLedger:
             # (thread_answered.after_finish): a person already answered. A request handed over because
             # nothing answered it counts from the request's own arrival (``since_request``: the binding
             # puts the email's received time here), so any reply to it, the seat's late one or a hand reply,
-            # refuses the workspace's; the row's opening stands in when that time cannot be read.
+            # refuses the workspace's, and a reply to another email of the thread does not; the row's opening stands in when that time cannot be read.
             "updated_at": (row["created_at"] if row["reason"] == handover.NO_REPLY else row["delivered_at"]) or "",
             "since_request": row["reason"] == handover.NO_REPLY,
         }
@@ -454,7 +608,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 handover_mail.fill(db, handover_mail.resolver(broker.msgraph))
             except Exception:  # noqa: BLE001 - the row is answered all the same; its ids are filled later
                 pass
-        return _answer(lambda: {"ok": True, "row": read_row(db, owed)})
+        return _answer(lambda: {"ok": True, "row": read_row(db, owed), "supports": list(handover_settle.SUPPORTS)})
     if action == "handover_mail":
         if broker.msgraph is None:
             return {"ok": False, "error": "no_mailbox"}
@@ -471,6 +625,10 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 str(request.get("form") or ""),
                 request.get("files"),
                 request.get("answer"),
+                request.get("chronology"),
+                request.get("message"),
+                broker.msgraph,
+                request.get("answered_by"),
             )
         )
     if action == "handover_end":
@@ -483,6 +641,11 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
                 "ended": handover.end_could_not(db, _append(broker), _owed_id(request.get("owed_id")), code),
             }
         )
+    if action == "handover_stage":
+        return _answer(lambda: stage(db, str(request.get("owed_id") or "")))
+    if action == "handover_answered":
+        owed, reclaim = str(request.get("owed_id") or ""), request.get("reclaim") is True
+        return _answer(lambda: answered(db, owed, reclaim, broker.msgraph))
     if action == "handover_stop_open":
         opened = open_stop(
             db,
@@ -505,5 +668,6 @@ __all__ = [
     "open_stop",
     "read_open",
     "read_row",
+    "stage",
     "verb",
 ]

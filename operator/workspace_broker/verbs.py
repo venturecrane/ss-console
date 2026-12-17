@@ -64,7 +64,9 @@ from . import (
     firm_answer,
     handover,
     handover_return,
+    handover_settle,
     help_signals,
+    job_intake,
     job_notes,
     job_measures,
     mailbox_keeper_verbs,
@@ -240,12 +242,16 @@ VERBS: tuple[Verb, ...] = (
     Verb("handover_mail", _only(ROOT), handover_return.verb),
     Verb("handover_deliver", _only(ROOT), handover_return.verb),
     Verb("handover_end", _only(ROOT), handover_return.verb),
+    Verb("handover_stage", _only(ROOT), handover_return.verb),
     Verb("handover_stop_open", _only(ROOT), handover_return.verb),
+    Verb("handover_answered", _only(ROOT), handover_return.verb),
+    # The workspace sets the matter on a row that has none, by the pair root read from the seat's connector.
+    Verb("handover_matter", _only(ROOT), handover_settle.verb),
     # The firm's reply to a job's one fixed question, read for the firm's workspace (firm_answer.py).
     Verb("firm_answer_thread", _only(ROOT), firm_answer.verb),
     Verb("firm_answer_file", _only(ROOT), firm_answer.verb),
     # ss#2614 routine 11; compound gates per medchron_verbs.py.
-    Verb("medchron_job_submit", GATEWAY_OR_ROOT, _medchron),
+    Verb("medchron_job_submit", GATEWAY_OR_ROOT, job_intake.straight_to_workspace(_medchron)),
     Verb("medchron_job_status", GATEWAY_ROOT_OR_AGENT, _medchron_status),
     Verb("medchron_allowance", GATEWAY_ROOT_OR_AGENT, _medchron),
     Verb("medchron_job_list", ROOT_OR_AGENT, _medchron),
@@ -271,7 +277,7 @@ VERBS: tuple[Verb, ...] = (
     # The demand job's request edge (demand_verbs.py); same compound gates as
     # the chronology. Submit's requester and message ref come from the turn's
     # verified inbound (the overlay), never the model. Resume has no agent tool.
-    Verb("demand_job_submit", GATEWAY_OR_ROOT, demand_verbs.demand_dispatch),
+    Verb("demand_job_submit", GATEWAY_OR_ROOT, job_intake.straight_to_workspace(demand_verbs.demand_dispatch)),
     Verb("demand_job_status", GATEWAY_ROOT_OR_AGENT, _demand_status),
     Verb("demand_allowance", GATEWAY_ROOT_OR_AGENT, demand_verbs.demand_dispatch),
     Verb("demand_job_record", _only(ROOT), demand_verbs.demand_dispatch),
@@ -280,7 +286,7 @@ VERBS: tuple[Verb, ...] = (
     Verb("demand_job_rerun", _only(ROOT), demand_verbs.demand_dispatch),
     # The drafting job's request edge (drafting_verbs.py): the demand lane's
     # gates exactly, minus the re-run. Resume has no agent tool.
-    Verb("drafting_job_submit", GATEWAY_OR_ROOT, drafting_verbs.drafting_dispatch),
+    Verb("drafting_job_submit", GATEWAY_OR_ROOT, job_intake.straight_to_workspace(drafting_verbs.drafting_dispatch)),
     Verb("drafting_job_status", GATEWAY_ROOT_OR_AGENT, _drafting_status),
     Verb("drafting_allowance", GATEWAY_ROOT_OR_AGENT, drafting_verbs.drafting_dispatch),
     Verb("drafting_job_record", _only(ROOT), drafting_verbs.drafting_dispatch),

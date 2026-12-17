@@ -4,7 +4,7 @@ section: running
 order: 3
 owner: captain
 review_every: 30
-last_reviewed: "2026-11-10"
+last_reviewed: "2026-12-15"
 summary: Which seats exist, which are clients and which are SMD's own, what we owe each client, and where the commercial detail lives.
 sources:
   - label: Seat definitions (customer-yaml types)
@@ -70,6 +70,7 @@ Every seat declares a kind, and the kind never changes over the seat's life (`sr
 | preprod | The permanent pre-production gate every release passes through first | No |
 | internal | A seat that works on SMD itself rather than in a client's business | No |
 | sandbox | Disposable, realistic, no real data | No |
+| demo | SMD's demo seat: a fictional firm on SMD's own test systems, shown to a prospect | No |
 
 The **product** column says which offering's commercial terms the seat is on: `operator` (built with the client) or `hosted-agent` (the stored value for the self-serve offering). Both are the one Operator; nothing on a seat branches on this column (ADR 0100). A **role** is a packaged job, such as `couples` ([ADR 0090](https://github.com/venturecrane/ss-console/blob/main/docs/adr/0090-hosted-agent-roles.md)).
 
@@ -82,7 +83,7 @@ A seat carries two labels that answer different questions. Its **kind** (above, 
 | Purpose | What it is for |
 |---|---|
 | client | Serves a client. Every client seat here is also kind `customer`. |
-| release-twin | An exact copy of one client seat, named in its `twin_of`. Every release goes to the twin first, and the client seat takes a release only after its twin is done on it. |
+| release-twin | An exact copy of one client seat, named in its `twin_of`. It takes every release after its client seat; since 2026-12-15 the client no longer waits for it (ADR 0107). |
 | demo | Shows the product on SMD's own test data. It gates nothing. |
 | internal | SMD's own work. |
 

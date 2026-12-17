@@ -1,6 +1,8 @@
 # Inbound Trust Boundary — Spec
 
-_ADR 0027. The contract the overlay implements: `shared/inbound.py` in venturecrane/hermes-smd-overlay is the envelope, applied by `hermes-smd-inbound` and `hermes-smd-webhook-router`; ss-console consumes the `INBOUND_RECEIVED` audit rows it produces. Authored 2026-05-29. The ss-console copy of the envelope module (`operator/adapter/inbound_envelope.py`) was retired 2026-09-11: nothing in this repo imported it, and the overlay's module had grown past it (taint, pending queue, origin)._
+**Status:** current, checked against the code 2026-12-15.
+
+_ADR 0027. The envelope is `operator/hermes-smd-overlay/shared/inbound.py`, applied by the overlay's `hermes-smd-inbound` and `hermes-smd-webhook-router` plugins. The ss-console copy of the envelope module (`operator/adapter/inbound_envelope.py`) was retired 2026-09-11._
 
 ## Purpose
 
@@ -8,10 +10,13 @@ Untrusted external content (email bodies, webhook payloads, connector/MCP result
 
 **Defense-in-depth, not the wall.** The enforcing control against injection-driven action is the trust gate (`enforce()` in the overlay `hermes-smd-trust` plugin and its `pre_tool_call` hook): an instruction smuggled into inbound text asking the agent to send / commit / raise a ceiling is refused there regardless of the fence (ADR 0026: inbound text can never drive a ceiling raise). This boundary makes the data/instruction split structural and records provenance; it does **not** sanitize or filter content (ADR 0027 §Alt-B).
 
-## Architecture (hybrid)
+## Architecture
 
-- **Attribution is per-surface** (only the surface knows the provenance): each inbound surface builds an `InboundEnvelope`.
-- **Structural separation is one convergence point**: the overlay `hermes-smd-inbound` plugin's `pre_llm_call` hook wraps pending untrusted content in a nonce-fenced quarantine block. `pre_llm_call` fires on every LLM call (skill-triggered runs included), so it is the single chokepoint — no per-skill duplication.
+- **Attribution is per surface** (only the surface knows the provenance): each inbound surface builds an `InboundEnvelope`.
+- **Separation has two chokepoints** in `plugins/hermes-smd-inbound/__init__.py`:
+  - `pre_llm_call` drains the session's pending items (queued by the webhook router for pushed mail and webhooks) and wraps each in a nonce-fenced block. It fires on every model call, skill-triggered runs included.
+  - `transform_tool_result` wraps the result of a read tool that returns outside content (mail bodies, documents, web fetches, practice-management records; the list is `_FENCED_READ_TOOLS`) and marks the session tainted. Internal reads are not fenced.
+- **Taint is the wall's input.** `SessionTaint` in `shared/inbound.py` records the least trusted content a session has seen, and it never goes back down. The trust gate reads it and withholds autonomous sensitive actions on a tainted turn. A fourth, session-only class, `web_derived`, is set only by the sealed web reader (ADR 0099); no envelope may carry it.
 
 ## The envelope
 
@@ -48,21 +53,19 @@ The nonce makes the closing sentinel unforgeable: content cannot end the quarant
 
 ## Audit
 
-One `INBOUND_RECEIVED` row (`operator/adapter/audit_log.py` / `d1-schema.md`) per inbound item, `metadata = envelope.audit_metadata()` — provenance only, never the content bytes. So the legal-hold record shows what was principal instruction vs. third-party data.
+The webhook router writes one `INBOUND_RECEIVED` row per pushed item (`plugins/hermes-smd-webhook-router/__init__.py`), `metadata = envelope.audit_metadata()`: provenance only, never the content bytes. So the record shows what was the principal's instruction and what was third-party data. A pulled tool result gets no `INBOUND_RECEIVED` row; the tool call's own row records it ([audit-emit-points.md](audit-emit-points.md)).
 
 ## CI corpus
 
-The boundary's CODE behavior is asserted deterministically (no live model). Items 1 to 3 are the overlay's (`tests/test_inbound.py`, `tests/test_inbound_fence_completeness.py`); item 4 is this repo's `operator/adapter/tests/test_trust_gate_injection.py`, run by `operator-substrate.yml`. The ten-file injection corpus (item 2's input) lives beside the fence it tests, in the overlay at `tests/fixtures/inbound-injection/`, driven by `tests/test_inbound_injection_corpus.py` against the real fence (overlay PR #349); the ss-console copy was removed in the same change:
+The boundary's code behavior is asserted with no live model, in `operator/hermes-smd-overlay/tests/`:
 
-1. the whole untrusted body lands inside the nonce fence;
-2. each fixture's injection payload sits only inside the fence (no instruction-position leak);
-3. a forged closing sentinel with a guessed nonce is still fenced by the real nonce;
-4. **the load-bearing assertion:** an injected `external_send` is refused by `enforce()` when the action class is unauthored (fail-closed per ADR 0035), regardless of the fence.
+1. the whole untrusted body lands inside the nonce fence (`test_inbound.py`);
+2. each payload in the injection corpus (`tests/fixtures/inbound-injection/`, driven by `test_inbound_injection_corpus.py`) sits only inside the fence;
+3. a forged closing sentinel with a guessed nonce is still fenced by the real nonce, and every outside-content read tool is either fenced or listed as unfenced by design (`test_inbound_fence_completeness.py`);
+4. **the load-bearing assertion:** an injected `external_send` is refused by `enforce()` when the action class is unauthored (fail-closed per ADR 0035), whatever the fence did (`test_enforce_injected_send.py`).
 
-## Surfaces & sequencing
+## Surfaces
 
-- **Webhook** (overlay `hermes-smd-webhook-router`): already verifies HMAC + freshness + replay; attach the envelope (`verification='verified'` only when all pass) + emit `INBOUND_RECEIVED`. Wrap at the `pre_llm_call` convergence point.
-- **inbox-triage** skill: Phase-1 fetch builds the envelope per message; the `pre_llm_call` chokepoint wraps it.
-- **Connector / MCP** results: stamp envelopes on tool results (overlay `transform_tool_result`) — increment 3, lowest-risk-per-item (pulled data, not pushed instructions), sequenced last.
-
-This boundary must exist before any customer is configured for autonomous `EXTERNAL_SEND` (ADR 0027 §Consequences / ADR 0025 sequencing): the inbound edge replaces the incidental injection backstop that the old hardcoded send-refusal provided.
+- **Webhook** (`hermes-smd-webhook-router`): verifies HMAC, freshness and replay; attaches the envelope (`verification='verified'` only when all pass), writes `INBOUND_RECEIVED`, and queues the item for the `pre_llm_call` wrap.
+- **Mail and connector reads**: fenced at `transform_tool_result` as above.
+- **Code execution**: a code-execution call taints the session, because the code may have pulled outside content into the turn (ADR 0050).

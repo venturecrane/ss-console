@@ -20,6 +20,12 @@ _STAGE = re.compile(r"[a-z0-9_]{1,24}")
 _KINDS = ("unknown", "ambiguous", "inactive", "same")
 _ROLES = ("from", "to", "attorney")
 MAX_LISTED = 60
+#: The calendar's scope and the fixed reasons ``events.py`` counts by.
+_EVENT_SCOPES = {
+    "cases": "upcoming events on the moved cases",
+    "all": "every upcoming event, on any case or none",
+}
+_EVENT_WHY = re.compile(r"another case|no case|case not moved|repeating|no change on read-back")
 
 
 def _names(raw: Any) -> list[str]:
@@ -69,6 +75,9 @@ def compose(
         f"Cases not moved: {'; '.join(_numbers(d.get('cases_not_moved'))) or 'none'}.",
         f"Tasks not moved: {_tally(d.get('tasks_not_moved'), _NUMBER)}.",
         f"Left outside the scope: {_tally(d.get('outside_by_attorney'), _NAME)}.",
+        f"Calendar events: {_EVENT_SCOPES.get(str(d.get('events_scope')), 'none')}.",
+        f"Events not moved: {_tally(d.get('events_not_moved'), _EVENT_WHY)}.",
+        f"Events left outside the scope: {_tally(d.get('events_outside'), _EVENT_WHY)}.",
         f"Nothing to move for: {'; '.join(_names(d.get('from_with_nothing'))) or 'none'}.",
         _unresolved(d.get("unresolved")),
         f"Requested by: {env.get('requester') or ''}.",

@@ -316,7 +316,8 @@ check "curator-disabled" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3} ${SEAT_ROOT}/
 # the fail-closed guard against a Hermes-upgrade rehydration regression (a
 # re-exposed google-workspace skill is a governance-bypass path back to the raw
 # credential, exactly what ADR 0045 closes). No-op when no skills_disabled authored.
-check "disabled-skills-pruned" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3} ${SEAT_ROOT}/app/ensure-disabled-skills.py --check ${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML} ${SEAT_ROOT}/opt/data"
+# --settle: the boot run can start in the seconds between that sync and the re-prune.
+check "disabled-skills-pruned" "${SEAT_ROOT}${SMD_LAYOUT_HERMES_PYTHON3} ${SEAT_ROOT}/app/ensure-disabled-skills.py --check --settle 30 ${SEAT_ROOT}${SMD_LAYOUT_CUSTOMER_YAML} ${SEAT_ROOT}/opt/data"
 
 # ---------- Step 8c: the matter-mixing READ fence discriminates (ss#2167) ----------
 # The fence refuses a session holding one matter's substance from reading a

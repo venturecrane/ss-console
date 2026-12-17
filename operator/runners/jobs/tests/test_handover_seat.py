@@ -4,6 +4,10 @@ and a delivery always asks the broker to send its one reply in code. Every value
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
+
+import pytest
 
 from jobs import handover_seat
 
@@ -41,6 +45,108 @@ def test_a_refused_delivery_sends_nothing(tmp_path) -> None:
     assert [c["action"] for c in calls] == ["handover_deliver"]
 
 
+def test_a_delivery_of_a_row_already_delivered_asks_for_its_reply_again(tmp_path) -> None:
+    """A staged hand-over's finish run again after its reply did not go (workrunner_adapters/handover_finish.py):
+    the row is closed, and the same delivery still asks the broker for the row's one reply, sent once per row."""
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
+    request, calls = _broker(
+        {
+            "handover_deliver": {"ok": True, "delivered": False, "code": "already_delivered"},
+            "job_note_send": {"ok": True, "outcome": "sent"},
+        }
+    )
+    out = handover_seat.run(["deliver", str(path)], request)
+    assert out == {"ok": True, "delivered": False, "already": True, "reply": "sent"}
+    assert [c["action"] for c in calls] == ["handover_deliver", "job_note_send"]
+
+
+FILE = {"file_id": "fi-1", "name": "Brief.docx", "bytes": 9, "sha256": "b" * 64}
+ROW = {"ok": True, "row": {"id": OWED, "matter_id": "m-1"}}
+
+
+def _record(tmp_path, files: list[dict]) -> str:
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "new_document", "files": files, "answer": []}))
+    return str(path)
+
+
+def test_a_named_file_not_on_the_matter_at_its_sha_is_never_delivered_or_replied_and_pages(tmp_path) -> None:
+    """THE CORE RULE on the seat (review of #4663): a record naming a file never filed (a held filing delivered
+    after a switch flip) reads back as not there. FALSIFIER: trust the record's file ids, and it is delivered."""
+    request, calls = _broker({"handover_row": ROW, "handover_end": {"ok": True, "ended": True}})
+    read: list[tuple[str, str]] = []
+    out = handover_seat.run(
+        ["deliver", _record(tmp_path, [FILE])], request, lambda: lambda m, f: read.append((m, f)) or "c" * 64
+    )
+    assert out == {"ok": False, "error": "unproven_on_matter"} and read == [("m-1", "fi-1")]
+    assert [c["action"] for c in calls] == ["handover_row", "handover_end"]
+    assert calls[1]["code"] == "work_not_finished"
+
+
+def test_a_filing_on_a_row_whose_matter_is_only_the_seats_guess_is_refused_by_the_file_check(tmp_path) -> None:
+    """The broker reads a guessed matter as none (``matter_id`` "", the guess apart as ``inferred_matter_id``):
+    no file is proven on the guess, the row ends could-not and nothing is delivered or replied. FALSIFIER: read
+    ``inferred_matter_id`` here and a filing lands on a matter nobody confirmed."""
+    guessed = {"ok": True, "row": {"id": OWED, "matter_id": "", "inferred_matter_id": "m-1"}}
+    request, calls = _broker({"handover_row": guessed, "handover_end": {"ok": True, "ended": True}})
+    read: list[tuple[str, str]] = []
+    out = handover_seat.run(
+        ["deliver", _record(tmp_path, [FILE])], request, lambda: lambda m, f: read.append((m, f)) or "b" * 64
+    )
+    assert out == {"ok": False, "error": "unproven_on_matter"} and read == []
+    assert [c["action"] for c in calls] == ["handover_row", "handover_end"]
+
+
+def test_a_named_file_on_the_matter_at_its_sha_is_delivered_then_replied(tmp_path) -> None:
+    request, calls = _broker(
+        {"handover_row": ROW, "handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"outcome": "sent"}}
+    )
+    out = handover_seat.run(["deliver", _record(tmp_path, [FILE])], request, lambda: lambda m, f: "b" * 64)
+    assert out["ok"] is True and out["reply"] == "sent"
+    assert [c["action"] for c in calls] == ["handover_row", "handover_deliver", "job_note_send"]
+
+
+def test_a_matter_that_cannot_be_read_refuses_and_ends_nothing(tmp_path) -> None:
+    def no_reader():
+        raise RuntimeError("no connector")
+
+    request, calls = _broker({"handover_row": ROW})
+    out = handover_seat.run(["deliver", _record(tmp_path, [FILE])], request, no_reader)
+    assert out == {"ok": False, "error": "no_matter_read"} and [c["action"] for c in calls] == ["handover_row"]
+
+
+def test_a_row_already_delivered_skips_the_read_and_asks_only_for_its_reply(tmp_path) -> None:
+    request, calls = _broker(
+        {
+            "handover_row": {"ok": False, "error": "already_delivered"},
+            "handover_deliver": {"ok": True, "delivered": False, "code": "already_delivered"},
+            "job_note_send": {"outcome": "sent"},
+        }
+    )
+
+    def never():
+        raise AssertionError("no read of a row already delivered")
+
+    out = handover_seat.run(["deliver", _record(tmp_path, [FILE])], request, never)
+    assert out["already"] is True and out["reply"] == "sent"
+
+
+def test_asking_whether_a_reply_went_out_after_the_claim_is_one_verb_and_reclaim_is_named() -> None:
+    request, calls = _broker({})
+    handover_seat.run(["answered", OWED], request)
+    handover_seat.run(["answered", OWED, "reclaim"], request)
+    assert handover_seat.run(["answered", OWED, "now"], request) == {"ok": False, "error": "usage"}
+    assert calls == [{"action": "handover_answered", "owed_id": OWED, "reclaim": False},
+                     {"action": "handover_answered", "owed_id": OWED, "reclaim": True}]  # fmt: skip
+
+
+def test_staging_a_row_is_one_verb(tmp_path) -> None:
+    request, calls = _broker({})
+    handover_seat.run(["stage", OWED], request)
+    assert calls == [{"action": "handover_stage", "owed_id": OWED}]
+
+
 def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
     request, calls = _broker({})
     handover_seat.run(["row", OWED], request)
@@ -69,6 +175,21 @@ def test_the_firms_answer_is_read_by_two_verbs() -> None:
     ]
 
 
+def test_a_file_larger_than_one_answer_is_asked_for_piece_by_piece_by_byte_offset() -> None:
+    """A whole number of bytes is the only offset passed: anything else is the usage refusal, never a broker ask."""
+    request, calls = _broker({})
+    handover_seat.run(["answer-file", "AAMkREPLY1=", "ATT-1", "8388608"], request)
+    assert calls == [
+        {"action": "firm_answer_file", "graph_message_id": "AAMkREPLY1=", "attachment_id": "ATT-1", "offset": 8388608}
+    ]
+    for bad in ("-1", "8e6", ""):
+        assert handover_seat.run(["answer-file", "AAMkREPLY1=", "ATT-1", bad], request) == {
+            "ok": False,
+            "error": "usage",
+        }
+    assert len(calls) == 1
+
+
 def test_request_reads_the_request_emails_own_words_through_the_thread_verb() -> None:
     sent: list[dict] = []
 
@@ -79,3 +200,97 @@ def test_request_reads_the_request_emails_own_words_through_the_thread_verb() ->
     handover_seat.run(["request", "<req@firm.example>"], request)
     assert sent == [{"action": "firm_answer_thread", "request_ref": "<req@firm.example>",
                      "since": handover_seat.NEVER, "with_request": True}]  # fmt: skip
+
+
+def test_a_chronologys_record_reaches_the_broker_with_its_delivery(tmp_path) -> None:
+    """FALSIFIER: drop "chronology" from _deliver's keys and the seat refuses every chronology as not recorded."""
+    chron = {"covered": {"covered": ["D-1"], "uncovered": [], "pulled": 1}, "read": [{"file_id": "D-1", "pages": [1]}]}
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [], "chronology": chron}))
+    request, calls = _broker({"handover_deliver": {"ok": True, "delivered": True}})
+    handover_seat.run(["deliver", str(path)], request)
+    assert calls[0]["chronology"] == chron
+
+
+# -- the workspace's own reply, the quiet ending and the matter (2026-12-15) ---------------------------------
+
+
+def test_the_workspaces_message_is_passed_to_the_broker_and_an_old_callers_request_is_todays(tmp_path) -> None:
+    sent = {"handover_deliver": {"ok": True, "delivered": True}, "job_note_send": {"ok": True, "outcome": "sent"}}
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "message": "It is due March 3."}))
+    request, calls = _broker(sent)
+    assert handover_seat.run(["deliver", str(path)], request)["reply"] == "sent"
+    assert calls[0]["message"] == "It is due March 3."
+    path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
+    request, calls = _broker(sent)
+    handover_seat.run(["deliver", str(path)], request)
+    assert "message" not in calls[0]
+
+
+@pytest.mark.parametrize("form", ["already_answered", "nothing_asked"])
+def test_a_quiet_ending_sends_no_reply(tmp_path, form: str) -> None:
+    """FALSIFIER: ask job_note_send after a quiet ending and the broker is asked to word a reply it has none for."""
+    path = tmp_path / "d.json"
+    path.write_text(json.dumps({"owed_id": OWED, "form": form}))
+    request, calls = _broker({"handover_deliver": {"ok": True, "delivered": True}})
+    out = handover_seat.run(["deliver", str(path)], request)
+    assert out == {"ok": True, "delivered": True, "already": False, "reply": "none"}
+    assert [c["action"] for c in calls] == ["handover_deliver"]
+
+
+def _matter_request(tmp_path, number: str, mid: str) -> str:
+    path = tmp_path / "m.json"
+    path.write_text(json.dumps({"owed_id": OWED, "number": number, "id": mid}))
+    return str(path)
+
+
+def test_the_matter_is_set_only_as_the_seats_connector_reads_the_number(tmp_path) -> None:
+    """THE NUMBER-TO-ID CHECK is the seat's lookup, not the caller's word.
+    FALSIFIER: pass the caller's id through and a mistyped id lands on another matter's row."""
+    ids = {"31-0042": "mat-42", "31-0077": "mat-77"}
+    lookup = lambda: ids.get  # noqa: E731 - the seat's lookup, faked as a dict read
+    request, calls = _broker({"handover_matter": {"ok": True, "set": True, "matter_id": "mat-42"}})
+    out = handover_seat.run(["matter", _matter_request(tmp_path, " 31-0042 ", "mat-42")], request, matter_of=lookup)
+    assert out["set"] is True
+    assert calls == [{"action": "handover_matter", "owed_id": OWED, "id": "mat-42", "number": "31-0042"}]
+    for number, mid, code in (
+        ("31-0042", "mat-77", "matter_mismatch"),
+        ("31-9999", "mat-42", "matter_not_found"),
+        ("", "mat-42", "bad_matter"),
+    ):
+        request, calls = _broker({})
+        got = handover_seat.run(["matter", _matter_request(tmp_path, number, mid)], request, matter_of=lookup)
+        assert got == {"ok": False, "error": code} and calls == []
+
+    def broken():
+        def find(_number: str) -> str:
+            raise LookupError("down")
+
+        return find
+
+    request, calls = _broker({})
+    got = handover_seat.run(["matter", _matter_request(tmp_path, "31-0042", "mat-42")], request, matter_of=broken)
+    assert got == {"ok": False, "error": "no_matter_read"} and calls == []
+
+
+def test_a_file_piece_waits_longer_on_the_broker_than_any_other_verb_and_inside_the_seat_call(monkeypatch) -> None:
+    """FALSIFIER: one 120 s client for every verb and a piece from a slow mailbox fails before the mailbox answers;
+    a wait past the workspace's own bound on one seat call and the console is cut first."""
+    seen: list[float] = []
+
+    class Client:
+        def __init__(self, _path: str, timeout: float) -> None:
+            seen.append(timeout)
+
+        def _request(self, payload: dict) -> dict:
+            return {"ok": True}
+
+    monkeypatch.setattr(handover_seat, "BrokerClient", Client)
+    monkeypatch.setenv(handover_seat.SOCKET_ENV, "/invented/broker.sock")
+    handover_seat.main(["answer-file", "AAMkREPLY1=", "ATT-1", "0"], euid=lambda: 0)
+    handover_seat.main(["answers", "<req-1@firm.example>", "2026-01-01T00:00:00Z"], euid=lambda: 0)
+    assert seen == [handover_seat.FILE_TIMEOUT_S, handover_seat.BROKER_TIMEOUT_S] == [600.0, 120.0]
+    calls = Path(__file__).resolve().parents[3] / "workrunner_adapters" / "seat_calls.py"
+    bound = int(re.search(r"^TIMEOUT_S = (\d+)$", calls.read_text(encoding="utf-8"), re.M).group(1))
+    assert handover_seat.FILE_TIMEOUT_S < bound

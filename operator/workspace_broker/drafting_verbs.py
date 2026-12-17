@@ -56,7 +56,7 @@ from zoneinfo import ZoneInfo
 
 from . import job_measures
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import drafting_lane_held, drafting_waiting, handover, page_store_meta, smd_owed
+from . import drafting_lane_held, drafting_waiting, handover, job_intake, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -448,7 +448,7 @@ class DraftingVerbs:
         # filed documents reaches it too (the overlay carries the words there,
         # ``underway_job_id``), whether the filed ones are revised or SMD's.
         also = {"underway_job_id": r} if (r := self._db.active_on_matter(envelope["matter"]["id"], klass)) else {}
-        revise = self._route(envelope, revise_of, peer_uid)
+        revise = job_intake.routing(self._route(envelope, revise_of, peer_uid), RouteRefused)
         if isinstance(revise, RouteRefused):
             return refused(str(revise), revise.code, **(also if revise.code in REFUSAL_HAND_CODES else {}))
         started_by = drafting_finish.smd_started(request, revise_of, peer_uid, waited)

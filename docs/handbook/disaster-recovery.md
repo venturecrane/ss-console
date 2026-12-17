@@ -4,7 +4,7 @@ section: running
 order: 23
 owner: captain
 review_every: 30
-last_reviewed: "2026-10-21"
+last_reviewed: "2026-12-15"
 summary: What breaks, how to recover, and when to stop and escalate. The known failure modes and the runbooks that exist.
 sources:
   - label: Operator runbooks
@@ -60,7 +60,7 @@ at once.
 
 ## Existing runbooks
 
-The written runbooks live in `docs/runbooks/` in two subtrees: `operator/` (23 files plus
+The written runbooks live in `docs/runbooks/` in two subtrees: `operator/` (30 files plus
 an `incidents/` folder of incident notes) and `hosted-agent/` (2 files). They are written for
 the agent doing the work; you need to know they exist and which one applies. Each runbook's
 first heading states its job; grouped by when an agent would reach for it:
@@ -83,16 +83,16 @@ first heading states its job; grouped by when an agent would reach for it:
 |                           | `operator/drafting-deliver-by-smd.md`                                                                                                   | Recording a drafted document SMD filed by hand, so the attorney's next change revises it                            |
 |                           | `operator/demand-deliver-by-smd.md`                                                                                                     | Recording a demand letter SMD finished and filed by hand as the job's delivery                                      |
 |                           | `operator/chronology-short-form.md`                                                                                                     | What the firm's short-form chronology is, the bar every chronology meets and how it is scored                       |
-|                           | `operator/finisher.md`                                                                                                                  | Switching on, reading and stopping the session that finishes a stopped drafting job without SMD                     |
+|                           | `operator/finisher.md`                                                                                                                  | How the client workspace's work runner picks up a job the seat holds for it (the finisher it is named for was removed 2026-12-12)                     |
 |                           | `operator/readiness-sweep.md`                                                                                                           | Replaying every switched-on kind's past requests through today's code at no cost, and reading what would stop       |
 |                           | `operator/drafting-rules-by-reply.md`                                                                                                   | Seeding each attorney's signature block after a release, so his plain yes confirms his drafting rule                |
 |                           | `operator/smd-records-client-rule.md`                                                                                                   | Recording a firm rule an attorney asked for in writing, checked against his own email; retiring a rule stored twice |
 |                           | `operator/drafting-served-sets.md`                                                                                                      | Naming the discovery sets the other side served, so the Operator drafts the responses it can                        |
 | Something is wrong        | `operator/sticky-stop-clear.md`                                                                                                         | Seeing, investigating and resuming a stopped seat                                                                   |
 |                           | `operator/msgraph-dead-letter.md`                                                                                                       | Microsoft Graph dead letters: what pages, how to replay                                                             |
-|                           | `operator/hold-ledger-remediation.md`                                                                                                   | Releasing held work that never resumed                                                                              |
+|                           | `operator/hold-ledger-remediation.md`                                                                                                   | Archived: the one-time 2026-08 release of held work, kept as history                                                |
 |                           | `operator/agentmail-vendor-ask-deliverability.md`                                                                                       | Email deliverability controls the AgentMail vendor holds                                                            |
-| Upgrades and rehearsal    | `operator/hermes-v0.18-upgrade-plan.md`, `hermes-v0.20-upgrade-plan.md`, `hermes-v0.21-upgrade-plan.md`, `hermes-v0.22-upgrade-plan.md`, `hermes-v1.0-upgrade-plan.md` | The staged Hermes runtime upgrades, including the defaults diff and rollback rehearsal to repeat at every bump      |
+| Upgrades and rehearsal    | `operator/hermes-upgrade.md`; past ones: `hermes-v0.20-upgrade-plan.md` (archived in place; overlay code cites it) and `archive/runbooks/hermes-v*-upgrade-plan.md`    | The staged Hermes runtime upgrades, including the defaults diff and rollback rehearsal to repeat at every bump      |
 |                           | `operator/shadow-firm.md`                                                                                                               | The standing adversarial rehearsal against a fake firm                                                              |
 |                           | `operator/cost-telemetry-enable.md`                                                                                                     | Turning on the cost telemetry pipeline                                                                              |
 

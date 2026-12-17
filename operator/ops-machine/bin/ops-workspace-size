@@ -59,13 +59,15 @@ want() {
 
 app_of() { jq -r --arg s "$1" '.workspaces[$s].app // empty' "$reg"; }
 
-# fly, with the workspace's own sweep token when this run holds one.
+# fly, with the workspace's own sweep token when this run holds one. Under bin/ops-bounded: the hourly triage
+# runs `check`, and a fly that never answers would hold its lock. A resize restarts the Machine, so 15 minutes.
 fly_for() {
   local slug="$1"; shift
-  local suffix tv
+  local suffix tv limit="${OPS_FLY_SECONDS:-120}"
+  [ "${1:-} ${2:-}" != "machine update" ] || limit=900
   suffix=$(printf '%s' "$slug" | tr '[:lower:]-' '[:upper:]_' | tr -cd 'A-Z0-9_')
   tv="OPS_FLY_TOKEN__${suffix}"
-  if [ -n "${!tv:-}" ]; then FLY_API_TOKEN="${!tv}" fly "$@" </dev/null; else fly "$@" </dev/null; fi
+  if [ -n "${!tv:-}" ]; then FLY_API_TOKEN="${!tv}" "$here/bin/ops-bounded" "$limit" fly "$@" </dev/null; else "$here/bin/ops-bounded" "$limit" fly "$@" </dev/null; fi
 }
 
 # One line per Machine of <slug>: "<id> <state> <cpu_kind> <cpus> <memory_mb>

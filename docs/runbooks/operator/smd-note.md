@@ -1,5 +1,7 @@
 # An SMD note: have the Operator tell a firm colleague something
 
+**Status:** current, checked against the code 2026-12-15.
+
 When SMD did something for a firm colleague (filed a document she asked for,
 finished a request by hand) and she needs to hear it, the Operator should tell
 her: from the Operator mailbox, as a reply in the thread she started, copying
@@ -41,6 +43,10 @@ exact words on the seat, and the broker sends them itself, verbatim, once
    for nothing. Today's and yesterday's dates are exempt.
 4. **The Captain approves the exact printed text** (the dry run's output below),
    and names who approved it for `--approved-by`.
+   One kind needs no ask (Captain, 2026-12-14): a plain, sourced statement to the
+   attorney about their own request, such as why a point was left out of a filed
+   document. It asks nothing, and it goes the same turn the document is filed.
+   Anything about the engagement itself still needs his approval.
 
 ## Run it, from the firm's ops workspace
 

@@ -82,7 +82,7 @@ def test_the_newest_example_is_the_base(tmp_path: Path) -> None:
 def test_no_base_and_no_example_still_asks(tmp_path: Path) -> None:
     """FALSIFIER: take a base from nothing and a job runs with no firm document at all."""
     got, base = _lay(tmp_path, {"ok": True, "base": [], "examples": []})
-    assert got == {"ok": True, "base": 0, "examples": 0} and base == []
+    assert got == {"ok": True, "base": 0, "examples": 0, "kinds": []} and base == []
     assert job.asks_for_library(0, 0)
     assert isinstance(_memo_job()._library(_Ctx({"base": 0, "examples": 0})), Ask)
 

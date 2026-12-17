@@ -23,14 +23,15 @@ BASES = {BASE_CONTRACTS!r}
 EXAMPLE = {EXAMPLE_CONTRACT!r}
 root = sys.argv[1] + "/library"
 kind = sys.argv[2]
-def entries():
+def ledger():
     try:
         doc = json.load(open(root + "/accepted.json"))
     except (OSError, ValueError):
         return []
     rows = doc.get("entries") if isinstance(doc, dict) else None
-    return [e for e in rows or [] if isinstance(e, dict) and e.get("kind") == kind
-            and e.get("contract") in BASES + (EXAMPLE,)]
+    return [e for e in rows or [] if isinstance(e, dict)]
+def entries():
+    return [e for e in ledger() if e.get("kind") == kind and e.get("contract") in BASES + (EXAMPLE,)]
 def word(e):
     return base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
 """
@@ -44,14 +45,9 @@ COURT_FORM = {COURT_FORM_CONTRACT!r}
 def blob(e):
     return {"data": word(e), "attorney": e.get("attorney"), "set_type": e.get("set_type"), "accepted_at": e.get("accepted_at")}
 def court_forms():
-    try:
-        doc = json.load(open(root + "/accepted.json"))
-    except (OSError, ValueError):
-        return []
-    rows = doc.get("entries") if isinstance(doc, dict) else None
     out = []
-    for e in rows or []:
-        if not isinstance(e, dict) or e.get("kind") != kind or e.get("contract") != COURT_FORM:
+    for e in ledger():
+        if e.get("kind") != kind or e.get("contract") != COURT_FORM:
             continue
         try:
             data = word(e)
@@ -61,57 +57,60 @@ def court_forms():
                     "court_form": e.get("court_form") if isinstance(e.get("court_form"), dict) else {}})
     return out
 mine = entries()
+kinds = sorted({str(e.get("kind")) for e in ledger() if e.get("contract") in BASES + (EXAMPLE,)})
 base = [e for e in mine if e["contract"] in BASES]
 examples = [e for e in mine if e["contract"] == EXAMPLE]
 print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples],
-                               "forms": court_forms()}))
+                               "forms": court_forms(), "kinds": kinds}))
 """
 )
 
-FILE_SCRIPT = """
-import hashlib, json, os, sys
+#: A new file's folder, made when there is none yet: the one head of FILE_SCRIPT and BEGIN_FILE_SCRIPT. Whether
+#: this filing is already there is the workspace's read-back by id (seat_calls ``op_file``), uncapped.
+FOLDER_HEAD = """
+import json, os, sys
 from smokeball_connector.client import build_client_from_env
+c = build_client_from_env()
+def folder(mid, folder_id, folder_name):
+    if not folder_id:
+        made = c.create_folder(mid, folder_name) or {}
+        folder_id = str(made.get("id") or made.get("folderId") or "")
+    if not folder_id:
+        print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
+        raise SystemExit
+    return folder_id
+"""
+
+FILE_SCRIPT = (
+    FOLDER_HEAD
+    + """
 mid, folder_id, folder_name, path, name = sys.argv[1:6]
 data = open(path, "rb").read()
 os.remove(path)  # first: whatever fails below, the draft's bytes do not stay in /tmp
-c = build_client_from_env()
-def items(r):
-    if isinstance(r, dict):
-        for k in ("value", "items", "data", "results"):
-            if isinstance(r.get(k), list):
-                return r[k]
-        return []
-    return r if isinstance(r, list) else []
-def already(sha):
-    # The same name with the same bytes already in this folder is this filing, done (a repeat after a lost
-    # answer): never a second copy. Any failure to tell is no answer, and the file is added as before.
-    try:
-        off = 0
-        while True:
-            batch = items(c.get("/matters/" + mid + "/documents/files", Limit=500, Offset=off))
-            for f in batch:
-                same = str(f.get("name") or "") + str(f.get("fileExtension") or "") == name
-                here = str((f.get("folder") or {}).get("id") or f.get("folderId") or "") == folder_id
-                if same and here and f.get("isDeleted") is not True:
-                    if hashlib.sha256(c.download_file(mid, str(f.get("id")))[1]).hexdigest() == sha:
-                        return True
-            if len(batch) < 500:
-                return False
-            off += 500
-    except Exception:
-        return False
-if not folder_id:
-    made = c.create_folder(mid, folder_name) or {}
-    folder_id = str(made.get("id") or made.get("folderId") or "")
-elif already(hashlib.sha256(data).hexdigest()):
-    print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id, "already": True}))
-    raise SystemExit
-if not folder_id:
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_folder"}))
-    raise SystemExit
+folder_id = folder(mid, folder_id, folder_name)
 c.add_file(mid, name, data, folder_id=folder_id)
 print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id}))
 """
+)
+
+#: The first half of a file sent from the workspace's disk (seat_upload.py): the folder, the presign and the
+#: upload's intent row. The URL leaves only on this answer, to the workspace's memory.
+BEGIN_FILE_SCRIPT = (
+    FOLDER_HEAD
+    + """
+mid, folder_id, folder_name, name, sha = sys.argv[1:6]
+if not hasattr(c, "begin_add_file"):
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "seat_older"}))
+    raise SystemExit
+folder_id = folder(mid, folder_id, folder_name)
+try:
+    p = c.begin_add_file(mid, name, sha, folder_id=folder_id)
+except Exception as exc:
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": type(exc).__name__}))
+    raise SystemExit
+print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id, "file_id": p.file_id, "url": p.url, "write": p.write}))
+"""
+)
 
 #: The matter's responsible attorney by name, the drafting lane's own read (form_letter_facts.responsible_attorney).
 ATTORNEY_SCRIPT = """
@@ -121,6 +120,37 @@ from smokeball_connector.form_letter_facts import responsible_attorney
 c = build_client_from_env()
 matter = c.get("/matters/" + sys.argv[1]) or {}
 print("@@SEAT@@" + json.dumps({"ok": True, "responsible_attorney": responsible_attorney(c, matter)}))
+"""
+
+#: The matters whose number, title or parties match the words: the connector's own matter search (Smokeball's
+#: plain full-text ``Search``, as ``list_matters`` sends it) and the matters of the contacts the words name
+#: (matter_resolution's own contact search), merged, each with its composed caption and status; ``more`` when a
+#: list was cut off. Reads only.
+CASES_SCRIPT = """
+import json, sys
+from smokeball_connector import server, matter_resolution as mr
+from smokeball_connector.client import build_client_from_env
+c, words, cap = build_client_from_env(), sys.argv[1], 25
+r = c.get("/matters", Search=words, Limit=cap) or {}
+ms = [m for m in (r.get("value") if isinstance(r, dict) else None) or [] if isinstance(m, dict)]
+more = len(ms) >= cap
+try:  # by person too, the way the connector resolves a matter (matter_resolution): contacts, then their matters
+    people = mr.contacts_by_name(c, words)
+    more = more or len(people) >= mr.MAX_NAME_CONTACTS
+    for p in people:
+        got = mr._get(c, "/matters", ContactId=p["id"], Limit=cap)
+        more = more or len(got) >= cap
+        ms += got
+except mr.SearchFailed:
+    more = True  # the people search could not be read: the list is not all there is
+seen, out = set(), []
+for m in ms:
+    if str(m.get("id") or "") not in seen:
+        seen.add(str(m.get("id") or ""))
+        out.append(m)
+server._attach_captions_to_list(c, {"value": out})
+keys = ("number", "id", "title", "caption", "status")
+print("@@SEAT@@" + json.dumps({"ok": True, "more": more, "matters": [{k: str(m.get(k) or "") for k in keys} for m in out]}))
 """
 
 #: One file's version id, folder, full name and whether it is deleted, read by id on the seat.
@@ -135,22 +165,42 @@ print("@@SEAT@@" + json.dumps({"ok": True, "version": str(m.get("versionId") or 
 """
 
 #: A new version of one file, in place, handed the version, folder and name just read (compare and stop).
+#: Whether the file already holds these bytes is the workspace's read-back by id, before this runs (seat_calls
+#: ``op_file_version``), uncapped.
 VERSION_SCRIPT = """
-import hashlib, json, os, sys
+import json, os, sys
 from smokeball_connector.client import build_client_from_env
 mid, fid, version, folder, name, path = sys.argv[1:7]
 data = open(path, "rb").read()
 os.remove(path)
-c = build_client_from_env()
-try:  # the file already at these bytes is this version, done: never a second upload of it
-    same = hashlib.sha256(c.download_file(mid, fid)[1]).hexdigest() == hashlib.sha256(data).hexdigest()
-except Exception:
-    same = False
-if same:
-    print("@@SEAT@@" + json.dumps({"ok": True, "already": True}))
-    raise SystemExit
-c.add_file_version(mid, fid, data, expected_version=version, expected_folder=folder, expected_name=name)
+build_client_from_env().add_file_version(
+    mid, fid, data, expected_version=version, expected_folder=folder, expected_name=name)
 print("@@SEAT@@" + json.dumps({"ok": True}))
+"""
+
+#: The first half of a new version sent from the workspace's disk: the compare and stop, the presign, the intent.
+BEGIN_VERSION_SCRIPT = """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+mid, fid, version, folder, name, sha = sys.argv[1:7]
+c = build_client_from_env()
+if not hasattr(c, "begin_add_file_version"):
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": "seat_older"}))
+    raise SystemExit
+try:
+    p = c.begin_add_file_version(mid, fid, sha, expected_version=version, expected_folder=folder, expected_name=name)
+except Exception as exc:
+    print("@@SEAT@@" + json.dumps({"ok": False, "error": type(exc).__name__}))
+    raise SystemExit
+print("@@SEAT@@" + json.dumps({"ok": True, "url": p.url, "write": p.write}))
+"""
+
+#: The second half: the upload's outcome row on its intent's own write id, named by this seat's own writer.
+END_SCRIPT = """
+import json, sys
+from smokeball_connector.client import build_client_from_env
+got = build_client_from_env().end_upload(json.loads(sys.argv[1]), error=json.loads(sys.argv[2]))
+print("@@SEAT@@" + json.dumps(got))
 """
 
 #: The request email's Graph id by its internetMessageId, read only. The index keeps the Graph id as

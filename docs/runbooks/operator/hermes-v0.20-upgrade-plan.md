@@ -1,9 +1,11 @@
 # Hermes v0.18.0 → v0.20.4 Fleet Upgrade Plan
 
+> **Archived 2026-12-15.** A finished promotion (v0.18.0 to v0.20.4, 2026-08); the fleet now runs v1.0.1. Left in place because `operator/hermes-smd-overlay/bootstrap/translate.py` cites it. Current: [hermes-upgrade.md](hermes-upgrade.md).
+
 **Status:** 🟡 PR-1 executed 2026-08-20 — pilot-smokeball, scott and smd/Crane on v0.20.4 (PR #2453, main `6281d080`). **Step 1 (staging) NEVER RAN**: smd-staging dies at the msgraph two-app gate before any build (ss#2467), so the rollback rehearsal it carried never happened either — see the step for what replaced it. A&P is PR-2, on the Captain's explicit go; assigned 2026-08-20 to the ap-golive-christa session, where the promotion is the first move of a larger arc (promotion, then the Christa mail flip).
 **Date:** 2026-08-19
 **Author:** agent session (Captain: Scott Durgan)
-**Governs:** the second deliberate blessed-version promotion under [ADR 0024](../../adr/0024-hermes-consumption-and-update-cadence.md); supersedes the procedure in [hermes-v0.18-upgrade-plan.md](hermes-v0.18-upgrade-plan.md) where the two differ
+**Governs:** the second deliberate blessed-version promotion under [ADR 0024](../../adr/0024-hermes-consumption-and-update-cadence.md); supersedes the procedure in [hermes-v0.18-upgrade-plan.md](../../archive/runbooks/hermes-v0.18-upgrade-plan.md) where the two differ
 **Tracker:** ss-console #2444 (supersedes #2225)
 **Target:** `v2026.8.18@e624e9fde561e1add9388384012b295fde669ade` (Hermes Agent **v0.20.4**, 2026-08-18; the tag is annotated — the pin carries the **commit**, not the tag object)
 
@@ -138,5 +140,5 @@ Operator approvals posture on v0.20 (`smart`, `max_turns`, `approvals.deny`, `de
 ## References
 
 - [ADR 0024 — Hermes Consumption and Update Cadence](../../adr/0024-hermes-consumption-and-update-cadence.md)
-- [hermes-v0.18-upgrade-plan.md](hermes-v0.18-upgrade-plan.md) (the first promotion; its §3 hook-surface method is reused)
+- [hermes-v0.18-upgrade-plan.md](../../archive/runbooks/hermes-v0.18-upgrade-plan.md) (the first promotion; its §3 hook-surface method is reused)
 - hermes-smd-overlay#281 (the pins), ss-console #2444 / #2225 (the trackers)

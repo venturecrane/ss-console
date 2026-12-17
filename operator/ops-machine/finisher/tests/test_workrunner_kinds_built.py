@@ -51,7 +51,16 @@ def _lane_kinds() -> dict[str, str]:
 #: Lane keys a seat closed to the workspace on purpose BEFORE the workspace claims their kind: (seat, key) ->
 #: why. A request of such a kind waits, and the hourly triage flags it. Remove the entry when the kind is
 #: switched on in workspaces.json; the test fails while both hold.
-CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {}
+CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {
+    ("ashton-price", "document-drafter.amended_discovery_response"): (
+        "2026-12-14: the seat's drafting child that ran it is gone (#4576), and the workspace pack has no "
+        "amended-responses kind yet; held and flagged by the hourly triage beats a dead route."
+    ),
+    ("ashton-price", "document-drafter.discovery_response_exhibits"): (
+        "2026-12-14: the seat's drafting child that ran it is gone (#4576), and the workspace pack has no "
+        "exhibit-build kind yet; held and flagged by the hourly triage beats a dead route."
+    ),
+}
 
 
 def _taken_keys(seat: Path) -> dict[str, str]:

@@ -236,6 +236,7 @@ class Ctx:
 
     def __init__(self, tmp: Path, runs: dict[str, dict[str, Any]], *, delivered: dict[str, bytes] | None = None):
         self.tmp, self.runs, self.store, self.effects, self.results, self.calls = tmp, runs, {}, [], {}, []
+        self.briefs: dict[str, str] = {}
         for name in ("request", "matter_files", "delivered", "firm_base", "examples"):
             (tmp / name).mkdir(parents=True, exist_ok=True)
         (tmp / "request" / "request.txt").write_text(EMAIL)
@@ -265,6 +266,7 @@ class Ctx:
 
     def work(self, call_key: str, brief: str, *, reads: list[Any], timeout_s: int) -> dict[str, Any]:
         self.calls.append(call_key)
+        self.briefs[call_key] = brief
         run = self.runs[call_key]
         files = [self.keep(name, data) for name, data in run.get("files", {}).items()]
         for name, value in run.get("json", {}).items():
@@ -376,6 +378,24 @@ def test_the_agents_could_not_code_ends_the_work_and_a_malformed_result_is_a_fai
     assert _run(Ctx(tmp_path / "a", {"work": gave_up})).stop_code == "legal_judgment_needed"
     odd = {"json": {"result.json": {"outcome": "done", "form": "answer", "answer": [], "to": "x@y.example"}}}
     assert _run(Ctx(tmp_path / "b", {"work": odd})).stop_code == "work_failed"
+
+
+def test_every_work_run_of_an_instructed_revision_is_told_legal_judgment_is_not_its_ending(
+    tmp_path, monkeypatch
+) -> None:
+    """The case seen (12-14): a first work run on an instructed set revision ended legal_judgment_needed.
+    The variation it was not built from: the re-ask after a blocking second read sends its own brief, the
+    findings appended. Every brief the agent is given for the work carries the definition, the re-ask's
+    included; the second reader's briefs judge the work and carry none of it.
+    FALSIFIER: build the re-ask's brief from anything but WORK_BRIEF and the rework run loses the rule."""
+    monkeypatch.setattr(flow.checks_mod, "pack_checks", _all_parts)
+    blocking = {"json": {"check.json": {"findings": [{"code": "left_undone", "file": "Responses.docx"}]}}}
+    runs = {"work": REVISED, "check": blocking, "rework": REVISED, "recheck": CLEAN}
+    ctx = Ctx(tmp_path, runs, delivered={"Responses.docx": docs.responses()})
+    assert isinstance(_run(ctx), Done)
+    rule = "Never use it for a revision the email instructs."
+    assert [k for k, brief in ctx.briefs.items() if rule in " ".join(brief.split())] == ["work", "rework"]
+    assert "left_undone" in ctx.briefs["rework"] and ctx.calls == ["work", "check", "rework", "recheck"]
 
 
 def test_a_new_document_needs_the_firms_base_and_example_of_its_class(tmp_path) -> None:

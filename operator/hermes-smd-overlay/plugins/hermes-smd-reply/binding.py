@@ -36,7 +36,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from shared import inbound, msgraph_broker
+from shared import firm_captions, inbound, msgraph_broker
 from shared.turn_sources import (
     HANDOFF_SENDER,
     JOB_KIND,
@@ -307,6 +307,9 @@ def record_from_result(
     have = SESSION_BINDINGS.record(session_id, wanted)
     if have != wanted:
         return _refused("this turn is already bound to another email; one per turn")
+    # The bound email's own captions are the firm's, for every reply gate. A
+    # new message's key names no indexed email, so it grants nothing.
+    firm_captions.note_answered(session_id, graph_id)
     return None
 
 

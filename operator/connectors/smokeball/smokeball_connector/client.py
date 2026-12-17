@@ -47,6 +47,7 @@ from typing import Any
 import httpx
 
 from . import draft_budget
+from .uploads import UploadHalves
 from .write_record import WriteRecord, refuse_proof_run_write
 
 # /matters/{id} paths take the matter's UUID, never its human matter number.
@@ -92,6 +93,11 @@ _MAX_ATTEMPTS = 4
 #: turn never hangs on a limit that will not clear.
 _RATE_LIMIT_ATTEMPTS = 6
 _RATE_LIMIT_MAX_SLEEP = 30.0
+#: Every 429 this process slept out, and the seconds it slept: a long seat read prints them in its progress
+#: lines (jobs/negotiation/plan_budget.py), so time spent waiting on the vendor's limit is seen; and ``cut``,
+#: the calls stopped because a rate limit would outlast the deadline (a step that met one is not kept, even
+#: where its caller swallowed the error). Counts only.
+RATE_LIMITED: dict[str, float] = {"sleeps": 0, "seconds": 0.0, "cut": 0}
 
 
 def _timeout(http: Any) -> Any:
@@ -149,6 +155,8 @@ _MAX_ERROR_BODY = 600
 # read_document ceiling: a matter PDF/DOCX is KBs to low MBs; anything past this
 # is a scan bundle or media file that text extraction shouldn't slurp into RAM.
 _MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024
+
+
 # file_attachment_to_matter: hosts an attachment download URL may point at.
 # AgentMail mints time-limited URLs on these hosts (docs.agentmail.to/attachments).
 # cdn.agentmail.to observed live 2026-07-07: get_attachment returned a CDN-host
@@ -182,7 +190,7 @@ class SmokeballApiError(RuntimeError):
         super().__init__(f"Smokeball {method} {path} -> HTTP {status}: {body or '(empty body)'}")
 
 
-class SmokeballClient:
+class SmokeballClient(UploadHalves):
     def __init__(
         self,
         *,
@@ -413,7 +421,10 @@ class SmokeballClient:
                     # The stage's clock ran out, not the vendor's patience: a
                     # stopped stage (out_of_time), never an unreadable document.
                     record.finish(last.status_code, error="rate limit outlasts the render's deadline")
+                    RATE_LIMITED["cut"] = RATE_LIMITED.get("cut", 0) + 1
                     raise draft_budget.OutOfTime("rate limit", pause)
+                RATE_LIMITED["sleeps"] += 1
+                RATE_LIMITED["seconds"] += pause
                 time.sleep(pause)
                 continue
             if last.status_code == 401 and not refreshed:
@@ -461,36 +472,19 @@ class SmokeballClient:
 
         Materialization is asynchronous: the file becomes readable once the
         firm's document worker ingests it, so callers that need to confirm should
-        poll ``get_file``. Returns the ``fileId`` (and echoes the request)."""
-        body: dict[str, Any] = {"fileName": file_name}
-        if folder_id is not None:
-            body["folderId"] = folder_id
-        info = self.request("POST", f"/matters/{matter_id}/documents/files", json=body)
-        if not isinstance(info, dict) or not info.get("uploadUrl"):
-            raise SmokeballWriteError(
-                f"add_file: metadata POST did not return an uploadUrl (matter {matter_id!r}, file {file_name!r})"
-            )
-        # The bytes are the filing itself, and they go to a presigned URL rather
-        # than through request(), so they get their own recorded pair: intent
-        # before the PUT, the outcome after, keyed by the fileId the metadata
-        # call returned and carrying a digest of the bytes actually sent.
-        file_id = info.get("fileId")
-        upload = WriteRecord(
-            "PUT",
-            f"/matters/{matter_id}/documents/files/{file_id}/content",
-            matter_id,
-            None,
-            body_sha256=hashlib.sha256(data).hexdigest(),
-        )
-        upload.begin()
+        poll ``get_file``. Returns the ``fileId`` (and echoes the request).
+
+        The same two halves a caller that holds the bytes elsewhere uses
+        (:meth:`begin_add_file`, then the PUT, then :meth:`end_upload`): one path."""
+        pending = self.begin_add_file(matter_id, file_name, hashlib.sha256(data).hexdigest(), folder_id=folder_id)
         try:
-            self._put_presigned(info["uploadUrl"], data)
+            self._put_presigned(pending.url, data)
         except Exception as exc:
-            upload.finish(None, error=f"{type(exc).__name__}: {exc}")
+            self.end_upload(pending.write, error=f"{type(exc).__name__}: {exc}")
             raise
-        upload.finish(200, {"fileId": file_id})
+        self.end_upload(pending.write)
         return {
-            "fileId": info.get("fileId"),
+            "fileId": pending.file_id,
             "matterId": matter_id,
             "fileName": file_name,
             "uploaded": True,
@@ -525,42 +519,22 @@ class SmokeballClient:
            separate commit: the vendor versions the file on the PUT. A failed
            PUT records its error and raises; it is never retried blind.
 
-        The read-back (the version id moved, the size, the downloaded bytes'
-        sha256) is the caller's, by id."""
-        meta = self.request("GET", f"/matters/{matter_id}/documents/files/{file_id}")
-        meta = meta if isinstance(meta, dict) else {}
-        current = str(meta.get("versionId") or "")
-        why = []
-        if not expected_version or current != expected_version:
-            why.append("its version changed")
-        if meta.get("isDeleted") is not False:
-            why.append("it reads deleted (or its state is unknown)")
-        if expected_folder is not None and str((meta.get("folder") or {}).get("id") or "") != expected_folder:
-            why.append("it is in another folder")
-        if expected_name is not None and f"{meta.get('name') or ''}{meta.get('fileExtension') or ''}" != expected_name:
-            why.append("it has another name")
-        if why:
-            raise SmokeballWriteError(f"add_file_version: file {file_id!r}: {'; '.join(why)}; nothing sent")
-        info = self.request("GET", f"/matters/{matter_id}/documents/files/{file_id}/upload")
-        if not isinstance(info, dict) or info.get("fileId") != file_id or not info.get("uploadUrl"):
-            raise SmokeballWriteError(
-                f"add_file_version: the upload answer for file {file_id!r} names another file or no URL; nothing sent"
-            )
-        upload = WriteRecord(
-            "PUT",
-            f"/matters/{matter_id}/documents/files/{file_id}/content",
-            matter_id,
-            None,
-            body_sha256=hashlib.sha256(data).hexdigest(),
-        )
-        upload.begin()
+        Steps 1 and 2 and the intent row are :meth:`begin_add_file_version`, the
+        outcome row :meth:`end_upload`: the same halves a caller holding the
+        bytes elsewhere uses. The read-back (the version id moved, the size, the
+        downloaded bytes' sha256) is the caller's, by id."""
+        sha = hashlib.sha256(data).hexdigest()
+        pending = self.begin_add_file_version(
+            matter_id, file_id, sha, expected_version=expected_version, expected_folder=expected_folder,
+            expected_name=expected_name,
+        )  # fmt: skip
         try:
-            self._put_presigned(info["uploadUrl"], data)
+            self._put_presigned(pending.url, data)
         except Exception as exc:
-            upload.finish(None, error=type(exc).__name__)
+            self.end_upload(pending.write, error=type(exc).__name__)
             raise
-        upload.finish(200, {"fileId": file_id})
-        return {"fileId": file_id, "matterId": matter_id, "versionBefore": current, "uploaded": True}
+        self.end_upload(pending.write)
+        return {"fileId": file_id, "matterId": matter_id, "versionBefore": pending.version_before, "uploaded": True}
 
     # ---- document reads -----------------------------------------------------
     def download_file(self, matter_id: str, file_id: str) -> tuple[dict[str, Any], bytes]:

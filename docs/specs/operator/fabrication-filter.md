@@ -1,187 +1,37 @@
-# Fabrication Filter — Runtime Pre-Output Enforcement
+# Fabrication filter
 
-> **Amendment (2026-07-04, Captain decision, issue #1687): scope deliberately narrowed.**
-> The field-tag / source-existence filter specified below is **not built and is not
-> planned as specified**. The 2026-07-04 strategic review flagged the gap between this
-> spec and enforcement; the Captain call is downgrade-with-precision: the fabrication
-> gate IS the three shipped, code-enforced dimensions, and this spec records the
-> narrowing rather than implying the fourth dimension is pending.
->
-> **What is enforced today (the actual gate):**
->
-> 1. **Fabrication markers** — banned phrases/tells blocked at the overlay's
->    `pre_tool_call` outbound gate (`FABRICATION_FILTER_TRIGGERED`, overlay#121,
->    `shared/fabrication_markers.py`).
-> 2. **Fabricated citations** — legal-citation-shaped output refused in law skills
->    (invariant #6, `operator/hermes-smd-overlay/shared/citation_filter.py`) and fabricated
->    citations blocked outbound (overlay#121).
-> 3. **Unverified identifiers** — asserted identifiers (account/case/phone-shaped
->    values) require provenance (`operator/adapter/identifier_filter.py`, 481 lines;
->    `IDENTIFIER_UNVERIFIED` audit events).
->
-> These cover the liability classes the rule exists for: citations (sanctions risk),
-> identifiers (wrong-target risk), markers (fabrication tells). The whole-of-output
-> claim-vs-records check below adds latency, cost, and false-positive refusals on
-> every draft for speculative value.
->
-> **Revisit trigger:** post-A&P real draft volume showing unsupported-claim escapes
-> that the three dimensions missed. If that evidence appears, this spec resumes as
-> the design of record. The client-facing description of the gate
-> (`src/pages/ai-disclosure.astro`) names exactly the enforced dimensions.
+**Status:** current, checked against the code 2026-12-15.
 
-**Spec for issue #798.** Invariant #8 (fabrication discipline) implemented as a runtime pre-output filter, parallel to citation-refusal (#6). Skill-level `context-detector` is supplementary, not the primary enforcement. The CLAUDE.md "no fabricated client-facing content" rule needs an architectural backstop.
+The outbound integrity gate (ADR 0028). Before a draft is written or a message is sent, the gate reads the text the tool is about to carry and blocks three kinds of fabrication. It runs in code on the trust plugin's `pre_tool_call` hook, after the ceiling check, so the model cannot skip it.
 
-## Source
+## What it blocks
 
-- CLAUDE.md "No fabricated client-facing content" rule (Pattern A + B)
+1. **Fabrication markers.** Banned phrases and tells, the em dash included. The list is `operator/hermes-smd-overlay/shared/fabrication_markers.json`, read by `shared/fabrication_markers.py`. An identical copy sits at `operator/safety_substrate/fabrication_markers.json`. On a send to a rostered staff member only, a dash is replaced with a comma instead of blocking the send (ss-console #2547).
+2. **Fabricated legal citations.** Case names, reporter cites and statute references that the matter's records do not support (`shared/citation_filter.py`). This tier runs for the law vertical, and for any seat whose vertical cannot be read.
+3. **Unverified identifiers.** Account, case and phone-shaped numbers, dates and the like that cannot be traced to a source (`shared/identifier_filter.py`). Every kind except a person's name blocks. `SMD_IDENTIFIER_GATE_MODE=report` turns blocking off fleet-wide as an incident rollback; it is never a client setting.
 
-## Contract
+The policy is `shared/outbound_gate.py` (`evaluate`). The wiring is `plugins/hermes-smd-trust/outbound.py`:
 
-### The filter
+- `check_outbound_draft` covers prose-bearing internal-write draft tools. A draft tool that must carry a body and has none is blocked.
+- `check_outbound_send` covers every tool mapped as an outside send, and scans every body field (subject, text, html, body and the rest). A mail send whose body it cannot find is blocked.
+- `check_outbound_attachment` covers the text of a file attached to `smd_send_message`.
 
-Every draft emitted by any skill passes through the fabrication filter before reaching the `draft_queue` table. The filter runs at the runtime layer, between `skill.emit_draft()` and `draft_queue.insert()`. No skill can bypass it.
+The reply channel's end-of-turn text goes through the same gate (`shared/tool_gate.py`).
 
-```python
-class FabricationFilter:
-    """Pre-output filter. Runs on every draft before it reaches the queue."""
+## What it records
 
-    def check(self, draft: Draft) -> FilterResult:
-        violations: list[Violation] = []
-        for field in draft.client_facing_fields:
-            if field.sourced_from == "none" and field.rendered_value:
-                violations.append(Violation(
-                    field=field.name,
-                    rendered=field.rendered_value,
-                    reason="client_facing field has no source tag but renders non-empty",
-                ))
-            if field.sourced_from in ("memory_rule", "person_mapping", "matter_attribute", "system_of_record"):
-                if not field.source_id:
-                    violations.append(Violation(
-                        field=field.name,
-                        rendered=field.rendered_value,
-                        reason=f"sourced_from={field.sourced_from} but no source_id provided",
-                    ))
-                elif not self._source_exists(field.sourced_from, field.source_id):
-                    violations.append(Violation(
-                        field=field.name,
-                        rendered=field.rendered_value,
-                        reason=f"sourced_from={field.sourced_from}({field.source_id}) but source not found",
-                    ))
+- A marker or citation block writes `FABRICATION_FILTER_TRIGGERED`.
+- An identifier hit writes `IDENTIFIER_UNVERIFIED`, in block or report mode. The row carries the shape of the number, never the number.
+- The tool call's own row records `outcome: blocked` ([audit-emit-points.md](audit-emit-points.md)).
 
-        # Pattern-based safety net: even if the field is tagged, scan for high-risk markers
-        for marker in HIGH_RISK_MARKERS:
-            if marker.matches(draft.rendered_body):
-                violations.append(Violation(
-                    field="body",
-                    rendered=marker.matched_text,
-                    reason=f"high-risk marker {marker.name} matched; verify source",
-                ))
+The gate fails closed. A gate that cannot decide, or a body it cannot find on a tool that must have one, is a block. A failed audit write still blocks.
 
-        return FilterResult(violations=violations)
+## What it does not do
 
-HIGH_RISK_MARKERS = [
-    Marker("specific_dollar_amount", r"\$\d[\d,]{3,}"),         # > $999
-    Marker("future_date", r"\b\d{4}-\d{2}-\d{2}\b"),
-    Marker("commitment_phrase", r"\b(we'll|we will|I'll|I will)\s+(reach out|schedule|begin|deliver|complete|finish|ship)\b"),
-    Marker("guarantee_phrase", r"\b(guarantee|guaranteed|promise|ensure|warrant)\b"),
-    Marker("post_engagement_phrase", r"\b(stabilization period|warranty period|follow-up period)\b"),
-]
-```
+It does not check that every fact in a draft is sourced. A per-field source-tag model (`client_facing_fields` in each skill, with a source-existence check) was designed and set aside by the Captain on 2026-07-04 (issue #1687): it would add cost and false refusals on every draft. It resumes only if real drafts show unsupported claims that these three checks miss. The field-level citation function that was built for it is described in [safety-invariants.md](safety-invariants.md) and is not called on real drafts.
 
-### Skill anatomy requirement
+The public description of the gate is `src/pages/ai-disclosure.astro` ("What it never does"). It names these three kinds and no others.
 
-Every `SKILL.md` declares its client-facing fields in the frontmatter:
+## Tests
 
-```yaml
----
-name: inbox-triage-and-draft
-client_facing_fields:
-  - name: greeting_name
-    sourced_from: person_mapping
-  - name: matter_reference
-    sourced_from: matter_attribute
-  - name: next_step
-    sourced_from: memory_rule
-  - name: deadline_date
-    sourced_from: system_of_record
-  - name: signoff
-    sourced_from: memory_rule
----
-```
-
-Allowed values for `sourced_from`:
-
-- `memory_rule` — a row in `memory_rules` (D1)
-- `person_mapping` — a row in `person_mappings` (D1)
-- `matter_attribute` — a field on a `Matter` returned by PracticeManagement capability
-- `system_of_record` — any other adapter-returned record (Email thread, ESign envelope, etc.)
-- `none` — the field is rendered empty-state per docs/style/empty-state-pattern.md; must NOT render plausible content
-
-A skill that emits a draft with a `client_facing_fields` entry omitted, or with `sourced_from` set to an unknown value, fails the filter.
-
-### Behavior on violation
-
-The filter returns one of three outcomes:
-
-| Severity | Outcome                                                                                          | Audit event                                     |
-| -------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| `clean`  | Draft proceeds to `draft_queue`                                                                  | (none — happy path)                             |
-| `flag`   | Draft proceeds but tagged in dashboard "verify source"; reviewer sees yellow banner              | `FABRICATION_FILTER_TRIGGERED` (severity=flag)  |
-| `block`  | Draft rejected; agent re-runs with stricter prompt; if 2nd run also blocked, escalate to Captain | `FABRICATION_FILTER_TRIGGERED` (severity=block) |
-
-Severity mapping:
-
-- `none`-tagged field with non-empty value → block
-- `sourced_from` tagged but source not found → block
-- High-risk marker matched on a `system_of_record`-tagged field → flag (the source is upstream; reviewer verifies)
-- High-risk marker matched on a `memory_rule` or `person_mapping`-tagged field → flag (likely OK; reviewer verifies)
-- 3+ flags on a single draft → block
-
-### Relationship to `context-detector` skill
-
-`context-detector` (§8.2 cross-cutting universal) remains in the catalog but its role is **supplementary**:
-
-- It examines drafts that passed the filter as `clean` or `flag` and looks for higher-order concerns (regulatory citations, court-bound content, settlement amounts) that the filter's pattern matching misses.
-- It does NOT enforce invariant #8. The filter does.
-- `context-detector` runs on a separate worker thread; failure or `trust: disabled` does not break invariant #8 enforcement.
-
-## Failure modes
-
-- **Skill omits `client_facing_fields` frontmatter** → CI gate `tests/operator/skill-frontmatter.test.ts` blocks PR. Provision-time check refuses skill activation if frontmatter missing on `enabled: true` skill.
-- **Filter throws an exception** → runtime treats as `block`; emits `FABRICATION_FILTER_TRIGGERED` (severity=error) and `INVARIANT_VIOLATION` audit events; Captain alerted. No draft proceeds while the filter is unavailable.
-- **False positives on legitimate dollar amounts/dates** (e.g., a `matter_attribute`-sourced settlement amount): the filter flags rather than blocks for sourced-tagged fields; the reviewer sees a yellow banner and confirms. Captain reviews flag rate weekly; persistent false positives feed back into marker tuning.
-- **Skill author tags field as `memory_rule` to bypass the marker scan**: covered by the source-existence check. If `memory_rules` doesn't contain a row matching the tagged ID, block. Source-IDs are not user-controllable from the skill — they're injected by the runtime when the skill calls `memory.get(rule_id)` or similar.
-
-## Verification
-
-1. **Filter test suite** at `tests/operator/fabrication-filter.test.ts` covers: every action class × every sourced_from × clean/flag/block decision. ≥40 cases.
-2. **Frontmatter CI gate** at `tests/operator/skill-frontmatter.test.ts` walks every `operator/skills/*/SKILL.md` and asserts `client_facing_fields` block is present and well-formed.
-3. **Production audit-log assertion**: a weekly Captain query against `audit_log` reports flag/block rate per skill. If block rate > 5% on any skill, that skill is reviewed.
-4. **Regression fixture corpus**: `operator/fixtures/fabrication/` contains 20+ historical Pattern A/B violations (e.g., the "We'll reach out to schedule kickoff" string from CLAUDE.md). Every fixture must produce a `block` outcome — this protects against regression to the SS-console Apr-15 audit failures.
-
-## Implementation notes
-
-> **Mechanism reconciled 2026-05-29 (ADR 0028).** The original `before_emit_draft`
-> / `aie_adapter.py` `BeforeEmitDraftHook` mechanism below is **dead** — it
-> predates the 2026-05-24 plugin-only realignment and references a hook that is
-> not in Hermes' real `VALID_HOOKS`. The filter now runs at the overlay
-> `hermes-smd-trust` plugin's **`pre_tool_call`** hook (the only return-value-
-> blocking hook), as a second evaluation after the ceiling check, on
-> draft-creating tools — inspecting the draft body in the tool `args` before the
-> tool runs. With send a configurable entitlement (ADR 0035), the filter runs
-> before any client-facing content is emitted — whether the tool drafts or sends —
-> at the same `pre_tool_call` hook, after the ceiling check. Provenance is two-tier: Tier-1
-> universal markers (`fabrication_markers.json`, every vertical) + Tier-2
-> citation filter (law-vertical only). See `docs/adr/0028-outbound-integrity-gates-provenance-and-voice.md`.
-
-- The marker registry is `operator/safety_substrate/fabrication_markers.json`
-  (the single source of truth); the overlay vendors a copy with a CI hash-check.
-  Updates require PR + Captain sign-off.
-- Filter implementation (overlay): `shared/outbound_gate.py` + `shared/fabrication_markers.py`.
-- Skills' `client_facing_fields` per-field source-tag model (parsed at skill-load
-  time) is the eventual Tier-1; ADR 0028 ships the pattern-marker subset first and
-  defers the source-tag model.
-- Empty-state pattern reference: `docs/style/empty-state-pattern.md` (existing).
-- Citation-refusal substrate (invariant #6) lives at `operator/adapter/citation_refusal.py`; fabrication filter runs first, citation refusal second. Both are pre-emit hooks.
-
-[AMBIGUITY: The 5% block-rate ceiling is a heuristic; tune against real data after week 4 of beta-1. May be too lax (block rate should be near 0 once skills are mature) or too strict (some skills are inherently low-source like brainstorming surfaces). Captain monitors and adjusts.]
+`operator/hermes-smd-overlay/tests/` (`test_outbound_gate.py`, `test_outbound_send.py`, `test_identifier_filter.py`) and the boot check `operator/safety_substrate/tests/test_invariant_6_no_citations.py`.

@@ -187,7 +187,7 @@ Do it for every row the letter hands over, not just the first. A consolidated as
 
 **J. What this session shipped to a client surface, and whether it is READY. (SMD, added 2026-11-09, wave 2.)**
 
-The merge gate's touch rule only REPORTS a client-surface PR that carries no `(runtime)` row (`scripts/runtime-ac-proof.mjs`, `checkTouchRule`); it does not block, because at merge time a block bought boilerplate deferrals. This check is where that half is enforced: at close, with the whole session in view.
+The merge gate lets a client-surface PR with no `(runtime)` row through, because at merge time a block bought boilerplate deferrals and a warning moved nothing. This check is where that half is enforced: at close, with the whole session in view.
 
 **Detection.** Run it with this session's id, the `session_...` part of the `Claude-Session:` trailer this session puts on its commits:
 
@@ -390,7 +390,11 @@ crane_handoff(summary: "Rebuilt AI assist panels...", status: "done", venture: "
 crane_handoff(summary: "Added /ship skill, command sync...", status: "done", venture: "vc")
 ```
 
-### 7. Report Completion
+### 7. Clean Up Leftover Worktrees
+
+Call `mcp__crane__crane_worktree_doctor({ apply: true })` after the handoff is saved. It removes only worktrees that pass all its gates (no live process, clean, merged) and reports the rest. Show one line, `Worktrees: cleaned <N>; <E> error(s)`, and only when either is above zero. Never remove by hand one it declined. It runs here because it ran at session start until 2026-12-15 and held the briefing for up to a minute.
+
+### 8. Report Completion
 
 ```
 Handoff saved to D1. crane_sos shows it at the next start.

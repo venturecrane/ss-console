@@ -169,6 +169,10 @@ owner = "workspace"
 text = "A file laid out from the matter is in no list code reads (not a record to read or set aside, not a Word file, not unread, not a duplicate), so nothing was read or filed: the chronology would have left it out unseen. The reason gives a count only."
 owner = "workspace"
 
+[stops.pages_unaccounted]
+text = "Pages read as the client's ended in no entry of the chronology, no exhibit, no line of the review notes and no line of the billing worksheet, so nothing was filed: the chronology would have left them out unseen. The reason gives a count only."
+owner = "workspace"
+
 [stops.allowance_declined]
 text = "The firm answered no to going past its page allowance; nothing was read."
 owner = "smd"

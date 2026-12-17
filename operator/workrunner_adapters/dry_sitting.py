@@ -60,8 +60,9 @@ model call and batch round is answered from the job's own saved answers (``--ans
 ``~/workrunner/<job>`` when it exists), else with a reply that says nothing, which the step's own checks accept or
 reject on their own; every path to a real model raises for the length of the sitting. What it served and stubbed
 is ``stub`` in ``dry-sitting.json``. ``subscription`` runs the agent as a rehearsal does (worker_cli
-``CliWorker``); ``walled`` is the real sitting's walled agent. Both are refused on a workspace whose walled
-wrapper answers metered (accounts ``probe_wall``): there every agent run is on the firm's key (#4548).
+``CliWorker``); ``walled`` is the real sitting's walled agent. Both are refused wherever a model run would
+bill a client's key (paid_guard.py: the tool secrets file, the workspace marker or the walled wrapper says so),
+as on every client workspace, where every agent run is on the firm's key (#4548).
 """
 
 from __future__ import annotations
@@ -84,6 +85,7 @@ from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_chron import chron_argv
 from workrunner_adapters.seat_demand import DEMAND_READS, deliver_argv, demand_argv
 from workrunner_adapters.seat_kept import KEPT_READS, RECORD_READS
+from workrunner_adapters.seat_matter_record import MATTER_RECORD_READS
 from workrunner_adapters.seat_litigation import LITIGATION_DRY_READS, LITIGATION_OPS, LITIGATION_READS, litigation_argv
 from workrunner_adapters.seat_negotiation import NEGOTIATION_READS, enter_argv, negotiation_argv
 from workrunner_adapters.seat_order import ORDER_READS
@@ -93,8 +95,8 @@ from workrunner_adapters.seat_records import RECORDS_READS, records_argv, send_a
 READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
-     "kept_envelope"}
-) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS  # fmt: skip
+     "lead_attorney", "kept_envelope"}
+) | NEGOTIATION_READS | DEMAND_READS | RECORDS_READS | ORDER_READS | LITIGATION_READS | KEPT_READS | RECORD_READS | MATTER_RECORD_READS  # fmt: skip
 #: The envelope reads of every queue: a job-dir copy is read in their place only in a dry sitting.
 ENVELOPE_OPS = frozenset({"envelope", "chron_envelope", "demand_envelope", "records_envelope", "negotiation_envelope",
                           "litigation_envelope"})  # fmt: skip
@@ -682,10 +684,9 @@ def main(argv: list[str]) -> int:
     out = Path(a.out)
     refuse_fallback_off_stub(a)
     if a.worker != "stub":
-        from workrunner_adapters.stub_worker import wall_answers_metered
+        from workrunner_adapters.paid_guard import refuse_on_client_key
 
-        if wall_answers_metered():
-            raise SystemExit(f"--worker {a.worker} refused: this workspace's agent runs on the firm's metered key")
+        refuse_on_client_key(f"the dry sitting's --worker {a.worker}")
     seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=out / "readback")
     line = run_with_worker(a, seat)
     print(json.dumps(line, sort_keys=True))

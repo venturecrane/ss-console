@@ -22,7 +22,6 @@ from shared import (
     couples_settings,
     couples_slots,
     cron_space,
-    inbound,
     send_dispatch,
     space,
 )
@@ -39,6 +38,7 @@ from tests.couples_fixtures import (
     telegram_dm,
     write_seat,
 )
+from tests.email_turn import email_arrived, open_email
 
 SCHEDULED = ("couples-checkin", "gratitude-prompts", "dates-to-remember", "weekly-checkin-agenda")
 
@@ -205,10 +205,8 @@ def _email(monkeypatch, sid: str, sender: str) -> None:
         inbox_id="couples@agentmail.to",
         conversation_id=f"thr-{sid}",
     )
-    SESSION_INBOUND_ORIGIN.record("", origin)
-    inbound.bind_origin_from_prompt(
-        sid, f"from: x\nmessage_id: <{sid}@mail>\n{inbound.UNTRUSTED_EMAIL_DELIMITER}\nbody"
-    )
+    email_arrived(origin)
+    open_email(sid, origin.message_id)
 
 
 def test_over_email_a_change_applies_at_once(seat, monkeypatch, tmp_path):

@@ -194,6 +194,11 @@ RELAY = Decision(
         ("origin.sender_address.strip", "a str method on a recorded value"),
         ("<call>.lower", "a str method on a recorded value"),
         (
+            "matter_gate.cited_in",
+            "a read of the session's read set against the body (2026-12-15): its result is the "
+            "matter_ref_for call's recorded argument, so the record keeps what it decided",
+        ),
+        (
             "job_reply.code_sent",
             "step 0c (2026-12-02): decides from the recorded request, the TURN_SOURCES "
             "register this decision snapshots, and the broker's redo row, whose request "
@@ -230,6 +235,13 @@ RELAY = Decision(
             "help line offered (2026-11-20); never raises and returns nothing, so it "
             "decides nothing the relay does; proven through the real send record in "
             "tests/test_rule_confirm_live_path.py",
+        ),
+        (
+            "firm_captions.quotable",
+            "adds the captions the firm wrote in the email the reply answers (2026-12-15); "
+            "it returns the register's captions unchanged in every case but those of "
+            "tests/test_firm_captions.py, the only ones that index a firm request, and its "
+            "result reaches the recorded relay.gate_body as its allowed_case_names argument",
         ),
         (
             "outbound_gate.gate_kwargs",
@@ -386,6 +398,8 @@ SELECTION: tuple[str, ...] = (
     "tests/test_couples_email.py",
     "tests/test_device_senders.py",
     "tests/test_event_deletion_act.py",
+    "tests/test_firm_captions.py",
+    "tests/test_handover_row_matter.py",
     "tests/test_job_reply_sent_by_seat.py",
     "tests/test_matter_file_facts.py",
     "tests/test_matter_file_reply.py",

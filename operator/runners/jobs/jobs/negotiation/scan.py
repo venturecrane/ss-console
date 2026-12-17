@@ -23,12 +23,14 @@ from pathlib import Path
 from typing import Any
 
 from .. import arrivals
-from . import decide, seat_view, state as state_mod
+from . import decide, plan_budget, seat_view, state as state_mod
 from .select import EXTENSIONS, extension, full_name, select
 
 LANE = "negotiation"
 #: The most documents one run reads (``docs/plans/job-runner/remaining-kinds.md``, "Negotiation").
 MAX_DOCS = 20
+#: A progress line every this many matters listed (``plan_budget.Pace``).
+PROGRESS_EVERY = 25
 #: The lane's retry counters (``run.MAX_ATTEMPTS``): a document's reads, and its held events.
 MAX_ATTEMPTS = 3
 
@@ -112,25 +114,40 @@ def scan(
     seed_cutoff: dt.datetime | None,
     read_tabs: Callable[[str], list[dict[str, Any]]],
     log: Callable[[str], None],
+    ck: plan_budget.Checkpoint | None = None,
+    pace: plan_budget.Pace | None = None,
 ) -> Scan:
-    """Every matter this run plans, its new files, and the named files it reads."""
-    rows = {str(m["id"]): m for m in arrivals.open_matters(seat, statuses)}
+    """Every matter this run plans, its new files, and the named files it reads. ``ck``: the job's kept reads
+    (the open matters and each matter's listing), read back before Smokeball is asked; ``pace``: the try's
+    clock (``plan_budget``), which stops the scan cleanly before a step once its budget is spent and prints a
+    progress line every ``PROGRESS_EVERY`` matters."""
+    ck = ck or plan_budget.Checkpoint(None)
+    pace = pace or plan_budget.Pace(None, emit=lambda _line: None)
+    opened = ck.memo("open", "all", lambda: pace.step("open", lambda: list(arrivals.open_matters(seat, statuses))))
+    rows = {str(m["id"]): m for m in opened}
     for mid, kept in sorted(retrying(state).items()):
         if mid not in rows and decide.still_planned("", 0, len(kept.get("files") or {})):
             rows[mid] = {"id": mid, "number": str(kept.get("number") or ""), "title": str(kept.get("title") or "")}
     quiet_kept = state_mod.load(state / state_mod.QUIET, {})
     matters: list[Matter] = []
     skipped: list[tuple[str, str]] = []
-    for mid, row in rows.items():
+    pace.line("listing", n=0, of=len(rows))
+    for n, (mid, row) in enumerate(rows.items(), 1):
         try:
-            m = _matter(seat, state, mid, row, seed_cutoff, read_tabs, log, quiet_kept)
-        except Exception as exc:  # noqa: BLE001 - one matter that cannot be read waits; the others go on
+            files = ck.memo("files", mid, lambda mid=mid: pace.step("listing", lambda: arrivals.list_files(seat, mid)))
+            m = _matter(seat, state, mid, row, seed_cutoff, read_tabs, log, quiet_kept, files)
+        except Exception as exc:
+            if plan_budget.spent(exc):
+                raise  # the try's budget, never this matter: the next try resumes here
             log(f"negotiation: a matter could not be looked at ({type(exc).__name__})")
             skipped.append((mid, type(exc).__name__))
             continue
         matters.append(m)
+        if n % PROGRESS_EVERY == 0:
+            pace.line("listing", n=n, of=len(rows), skipped=len(skipped))
     named = sorted(((m.id, f) for m in matters for f in m.named), key=lambda x: saved_key(x[1]))
     planned = [(mid, str(f["id"])) for mid, f in named[:MAX_DOCS]]
+    pace.line("listed", n=len(rows), skipped=len(skipped), named=len(named), planned=len(planned))
     return Scan(matters=matters, planned=planned, left=max(0, len(named) - MAX_DOCS), skipped=skipped)
 
 
@@ -143,9 +160,11 @@ def _matter(
     read_tabs: Callable[[str], list[dict[str, Any]]],
     log: Callable[[str], None],
     quiet_kept: Any,
+    files: list[dict[str, Any]] | None = None,
 ) -> Matter:
-    """One matter's files, cursor, seed and new files. Raises when any of them cannot be read."""
-    files = arrivals.list_files(seat, mid)
+    """One matter's files (``files``, else listed now), cursor, seed and new files. Raises when any of them
+    cannot be read."""
+    files = arrivals.list_files(seat, mid) if files is None else files
     prior = arrivals.cursor(LANE, mid, data=state)
     m = Matter(row, files, prior)
     if prior is None:

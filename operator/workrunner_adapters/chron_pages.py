@@ -64,13 +64,23 @@ def _key(row: dict[str, Any]) -> str:
     return str(row.get("file_id") or row["file"])
 
 
-def index_laid_out(records: Path, sources: Path) -> None:
+def index_laid_out(records: Path, sources: Path, saved: dict[str, Any] | None = None) -> None:
     """The index of a records folder laid out before (a saved case, or a job's own inputs/records): each
-    file's key -> the file in ``sources`` under its name, else ``sources``/<its name's stem> (a folder of
-    page files, as the fictional fixture keeps them)."""
+    file's key -> where its own lay-out put it (``saved``, the folder's ``.index.json``) while that file is
+    still there, else the file in ``sources`` under its name, else ``sources``/<its name's stem> (a folder of
+    page files, as the fictional fixture keeps them).
+
+    A pulled matter is laid out as ``<file id> <name>`` and an email's attachments under the records' own
+    ``.attachments`` (chron_records ``lay_out``): neither is under its name, so without the saved index every
+    page that has to be rendered from them could not be (2026-12-14, a rehearsal's replay showed the sorter 16 of
+    its 20 files and its saved answers no longer matched)."""
     manifest = json.loads((records / MANIFEST).read_text(encoding="utf-8"))
     index = {}
     for row in manifest["files"]:
+        was = (saved or {}).get(_key(row))
+        if isinstance(was, str) and was and Path(was).exists():
+            index[_key(row)] = was
+            continue
         whole = sources / row["file"]
         index[_key(row)] = str(whole if whole.exists() else sources / Path(row["file"]).stem)
     (records / INDEX).write_text(json.dumps(index), encoding="utf-8")
@@ -327,15 +337,30 @@ def page_image(records: Path, dest_dir: Path, file: str, page: Any, tools: PdfTo
     if not dest.is_file():
         ensure_room(dest_dir, IMAGE_ESTIMATE)  # stop before the volume fills, never mid-write
         partial = dest_dir / f".page-{key}.jpg"
+        _render(tools, path, page, partial)
+        partial.replace(dest)
+    return dest
+
+
+#: How many times a page is rendered before it is refused: a render that timed out or failed once (a busy
+#: machine) is tried once more, so a passing failure never becomes "could not be opened" (2026-12-16).
+RENDER_TRIES = 2
+
+
+def _render(tools: PdfTools, path: Path, page: int, partial: Path) -> None:
+    """One page rendered into ``partial``, tried RENDER_TRIES times; ReadRefused (``page_unrenderable``) with every
+    try's reason when none rendered it: the page's own failure, never the job's (the step leaves it out, named)."""
+    why: list[str] = []
+    for _ in range(RENDER_TRIES):
         try:
             tools.render(path, page, partial)
+            return
         except OSError as exc:
             partial.unlink(missing_ok=True)
             if no_space(exc):
                 raise NoSpace("a page picture could not be written") from exc
             raise
-        except ToolFailed as exc:  # the page's own failure, never the job's: the step leaves it out, named
+        except ToolFailed as exc:
             partial.unlink(missing_ok=True)
-            raise ReadRefused(UNRENDERABLE, f"the page could not be rendered ({exc})") from exc
-        partial.replace(dest)
-    return dest
+            why.append(str(exc))
+    raise ReadRefused(UNRENDERABLE, f"the page could not be rendered, tried {RENDER_TRIES} times ({'; '.join(why)})")

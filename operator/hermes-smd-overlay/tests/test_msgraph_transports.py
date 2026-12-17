@@ -111,10 +111,8 @@ class _FakeGraphBroker:
 @pytest.fixture(autouse=True)
 def _clear_origin():
     inbound.SESSION_INBOUND_ORIGIN._reset_for_tests()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
     yield
     inbound.SESSION_INBOUND_ORIGIN._reset_for_tests()
-    inbound.SESSION_INBOUND_ORIGIN._by_address.clear()
 
 
 def _reply_mod(monkeypatch, tmp_path):

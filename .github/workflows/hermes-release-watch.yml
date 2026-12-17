@@ -7,7 +7,7 @@
 # habit: it opens a tracking issue when NousResearch/hermes-agent ships a tag
 # different from the one the fleet is pinned to, so the pin can never silently
 # rot again. Promotion stays a deliberate, staged human decision (see
-# docs/runbooks/operator/hermes-v1.0-upgrade-plan.md, the latest). Build the pipeline the
+# docs/runbooks/operator/hermes-upgrade.md). Build the pipeline the
 # day seat count actually demands it, not before.
 name: hermes-release-watch
 
@@ -92,11 +92,13 @@ jobs:
             exit 0
           fi
 
-          # Different tag upstream. Open a tracking issue unless one already
-          # exists for this exact latest tag (idempotent — no weekly duplicates).
-          EXISTING="$(gh issue list --state open --label hermes-release-watch --search "$LATEST_TAG in:title" --json number --jq 'length')"
+          # Different tag upstream. Open a tracking issue unless one was ever opened
+          # for this exact tag. A closed one is a decision already made (promoted, or a
+          # recorded hold), so it is not raised again every week.
+          EXISTING="$(gh issue list --state all --label hermes-release-watch --search "$LATEST_TAG in:title" --json title \
+            --jq "[.[] | select(.title | startswith(\"Hermes upstream $LATEST_TAG \"))] | length")"
           if [ "${EXISTING:-0}" != "0" ]; then
-            echo "Tracking issue for $LATEST_TAG already open. No action."
+            echo "$LATEST_TAG already has a tracking issue, open or decided. No action."
             exit 0
           fi
 
@@ -108,7 +110,7 @@ jobs:
           printf '%s\n' \
             "Upstream **$LATEST_TAG** has shipped; the SMD Operator fleet is blessed at **$BLESSED_TAG**." \
             "" \
-            "This is a signal, not an auto-upgrade. Evaluate and promote deliberately per the staged runbook \`docs/runbooks/operator/hermes-v1.0-upgrade-plan.md\` (hook-surface diff, defaults diff, build, self-test, staged rollout, bless)." \
+            "This is a signal, not an auto-upgrade. Evaluate and promote deliberately per the runbook \`docs/runbooks/operator/hermes-upgrade.md\` (hook-surface diff, defaults diff, build, self-test, staged rollout, bless)." \
             "" \
             "- Release notes: $REL_URL" \
             "- All tags: https://github.com/NousResearch/hermes-agent/tags" \

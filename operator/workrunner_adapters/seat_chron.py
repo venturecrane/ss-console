@@ -108,7 +108,8 @@ CHRON_READS = frozenset(
 #: The matter's clients' other names, read only through the Smokeball connector on the seat: each client
 #: contact's ``person.previousNames`` (the contact card's Other Names, split at , ; / and line ends) and its
 #: name at birth (``birthFirstName``/``birthLastName``) where that differs, and its birth date
-#: (``person.birthDate``, as connectors/smokeball/smokeball_connector/matter_resolution.py ``_birth_date`` reads it).
+#: (``person.birthDate``, as connectors/smokeball/smokeball_connector/matter_resolution.py ``_birth_date`` reads it);
+#: ``surname`` is the card's own last name (``person.lastName``), a chronology unit's surname as the card gives it.
 CLIENT_NAMES_SCRIPT = r"""
 import json, re, sys
 from smokeball_connector.client import build_client_from_env
@@ -126,7 +127,7 @@ for cid in [x for x in (m.get("clientIds") or []) if isinstance(x, str) and x]:
             others.append(birth)
     born = str(p.get("birthDate") or "")[:10]
     born = born if re.fullmatch(r"\d{4}-\d{2}-\d{2}", born) else ""
-    out.append({"name": name, "birth_date": born, "other_names": others})
+    out.append({"name": name, "surname": str(p.get("lastName") or "").strip(), "birth_date": born, "other_names": others})
 print("@@SEAT@@" + json.dumps({"ok": True, "clients": out}))
 """
 
@@ -166,10 +167,10 @@ class ChronOps(TakeOps):
     def op_chron_facts(
         self, job: str, matter_id: str, request_ref: str = "", cap_usd: float | None = None
     ) -> dict[str, Any]:
-        from jobs import daemon  # pyright: ignore[reportMissingImports] - the jobs runner, from this checkout
+        from jobs.seat_env import RUN_DIR_ENV, SOCKET_ENV  # pyright: ignore[reportMissingImports] - the jobs runner
 
         argv = [
-            "env", f"{daemon.SOCKET_ENV}={self.layout['BROKER_SOCKET']}", f"{daemon.RUN_DIR_ENV}={self.layout['JOBS_RUN']}",
+            "env", f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}", f"{RUN_DIR_ENV}={self.layout['JOBS_RUN']}",
             self.layout["JOBS_PYTHON"], "-I", "-c", FACTS_SCRIPT, job, matter_id, request_ref,
             self.layout["JOBS_RUN"], self.layout["BROKER_SOCKET"], self.layout["REQUESTS_DB"],
             "" if cap_usd is None else str(float(cap_usd)),

@@ -4,7 +4,16 @@
 #
 #   ops-case-save save <lane> <job> kind=<k> event=<e> stage=<s> code=<c> sub=<s> release=<r>
 #                 [--job <dir>] [--final <file>] [--key <key.json>]
+#   ops-case-save lay <lane> <case> --class <class>   a case laid by hand (no failed job made it)
+#   ops-case-save class <lane> <case> <class>         stamp an existing case folder's class
 #   ops-case-save drop <lane> <job>   a case whose fix report closed
+#
+# A case's document class is kept in one place, whatever made it: miss.json's
+# `kind`. `save` takes it from the seat (kind=, as ops-triage passes it); `lay`
+# requires it (--class) and `class` stamps it on a folder already there. Both
+# refuse a class no pack kind does (workrunner_adapters/case_class.py: the seat
+# job's own table and the pack's kind folders, a revision's mark allowed), and
+# the scorer reads it from there (handover_score.kind_of).
 #
 # A case is ~/cases/<lane>/<job>/: miss.json (the signature and release:
 # codes only), and, when given, job/ (a copy of the job dir with its recorded
@@ -14,10 +23,14 @@
 # smd-ops calls `save` with codes only when it has no copy to give; the case
 # then says job=no, and a replay of it exits 2 (never clean).
 #
-# Prints one line, codes only: SAVED / DROPPED. Exit: 0 done, 2 bad arguments.
-# Test seam: OPS_CASES (default ~/cases).
+# Prints one line, codes only: SAVED / CLASSED / DROPPED. Exit: 0 done, 2 bad
+# arguments (a class that is not a seat document class included).
+# Test seams: OPS_CASES (default ~/cases), OPS_REPO, OPS_JOBS_PY.
 set -uo pipefail
 CASES="${OPS_CASES:-$HOME/cases}"
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+PY="${OPS_JOBS_PY:-}"
+[ -n "$PY" ] || { [ -x "$REPO/operator/runners/jobs/.venv/bin/python" ] && PY="$REPO/operator/runners/jobs/.venv/bin/python" || PY=python3; }
 TOKEN='^[a-z][a-z0-9_.:+-]{0,79}$'
 LANE='^[a-z][a-z0-9_]{0,31}$'
 CASE='^[0-9A-Za-z][0-9A-Za-z_-]{0,79}$'
@@ -58,6 +71,36 @@ save() {
   echo "SAVED $lane $case_id job=$has_job final=$has_final"
 }
 
+# The class is checked and written by the one module the scorer reads it with.
+stamp() {
+  (cd "$REPO/operator" && PYTHONPATH=.:runners/jobs "$PY" -m workrunner_adapters.case_class stamp "$1" "$2")
+}
+
+lay() {
+  local lane="${1:-}" case_id="${2:-}" klass=""; shift 2 || die "usage: lay <lane> <case> --class <class>"
+  [[ "$lane" =~ $LANE && "$case_id" =~ $CASE ]] || die "lane and case must be plain tokens"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --class) klass="${2:-}"; shift 2 ;;
+      *) die "unknown argument" ;;
+    esac
+  done
+  [[ "$klass" =~ $TOKEN ]] || die "lay needs --class <seat document class>"
+  local dir="$CASES/$lane/$case_id" made=no
+  [ -d "$dir" ] || { mkdir -p "$dir" && made=yes; }
+  if ! stamp "$dir" "$klass"; then
+    [ "$made" = yes ] && rmdir "$dir" 2>/dev/null
+    die "not a seat document class"
+  fi
+}
+
+klass() {
+  local lane="${1:-}" case_id="${2:-}" klass="${3:-}"
+  [[ "$lane" =~ $LANE && "$case_id" =~ $CASE && "$klass" =~ $TOKEN ]] || die "usage: class <lane> <case> <class>"
+  [ -d "$CASES/$lane/$case_id" ] || die "no such case"
+  stamp "$CASES/$lane/$case_id" "$klass" || die "not a seat document class"
+}
+
 drop() {
   local lane="${1:-}" case_id="${2:-}"
   [[ "$lane" =~ $LANE && "$case_id" =~ $CASE ]] || die "lane and job must be plain tokens"
@@ -67,6 +110,8 @@ drop() {
 
 case "${1:-}" in
   save) shift; [ $# -ge 2 ] || die "usage: save <lane> <job> key=value..."; save "$@" ;;
+  lay) shift; lay "$@" ;;
+  class) shift; klass "$@" ;;
   drop) shift; drop "$@" ;;
-  *) die "usage: ops-case-save save|drop" ;;
+  *) die "usage: ops-case-save save|lay|class|drop" ;;
 esac

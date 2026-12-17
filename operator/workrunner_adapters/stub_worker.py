@@ -29,7 +29,9 @@ counted ``window_elapsed_by_stage``.
 ``strict`` (the readiness sweep's replay) refuses a call with no saved answer instead (``Unreplayable``,
 chron_replay.py): the step fails and no reply is made up. It also refuses a WORK RUN whose saved answer was to a
 request asked another way today (its reads, model or brief): ``saved_answer_stale:<step>``, an input failure of
-the replay, never the job's. A changed model call is still served, counted ``served_changed``, and a replay
+the replay, never the job's. A work run saved before #4600 named its step's model is the same ask when naming
+``UNNAMED_RAN_ON`` is its only difference (``same_ask``): served exact, counted ``model_named_since_saved_by_step``.
+A changed model call is still served, counted ``served_changed``, and a replay
 with any reads ``reached_filing_with_stale_answers``, never a pass.
 
 ``fallback`` (the readiness sweep's replay, ``--fallback-answers``, stub only): a call with no saved answer is
@@ -51,12 +53,13 @@ import json
 import sqlite3
 import sys
 import time
+import tomllib
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from workrunner.core import kept
+from workrunner.core import hashing, kept
 from workrunner.core.work import WORK_RUN
 from workrunner.ports.model import ModelReply, window_elapsed
 from workrunner.ports.worker import WorkerReply
@@ -101,6 +104,10 @@ def elapsed_stages(given: str | None) -> frozenset[str] | None:
     return named
 
 
+_RUNS = "SELECT job_id, request_hash, reply_json, {} FROM calls WHERE call_key = ? AND reply_json IS NOT NULL ORDER BY id DESC"
+KEPT_ASKED, NONE_ASKED = _RUNS.format("request_json"), _RUNS.format("NULL")
+
+
 class Answers:
     """The old run's settled calls (none when no job home is given), read only, by call key; and what was
     served, stubbed or refused, by stage (a call key's first part, never its rest, which may name a file)."""
@@ -122,6 +129,8 @@ class Answers:
         #: The stages whose batch rounds run out of window (``elapsed_for``): None, ``{"all"}`` or firm names.
         self.window_out = elapsed_stages(batch_window_elapsed)
         self.elapsed: Counter[str] = Counter()
+        #: Work runs served exactly from a run saved before its step's model was named (``same_ask``), by step.
+        self.model_named: Counter[str] = Counter()
 
     def elapsed_for(self, request: dict[str, Any]) -> bool:
         """Whether this batch item's window runs out: its stage, as the firm's batch setting names it, is named."""
@@ -135,30 +144,35 @@ class Answers:
             return True
         return False
 
-    def runs(self, key: str, *, work: bool) -> list[tuple[Path, int, str, dict[str, Any]]]:
-        """(state dir, old job id, request hash, reply wire) of each settled old run of ``key``, newest first."""
+    def runs(self, key: str, *, work: bool) -> list[tuple[Path, int, str, dict[str, Any], Any]]:
+        """(state dir, old job id, request hash, reply wire, request as saved or None) of each settled old run of
+        ``key``, newest first."""
         out = []
         for db in self.dbs:
             conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
             try:
-                rows = conn.execute(
-                    "SELECT job_id, request_hash, reply_json FROM calls WHERE call_key = ? AND reply_json IS NOT "
-                    "NULL ORDER BY id DESC",
-                    (key,),
-                ).fetchall()
+                cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(calls)")}
+                # A state from before the runner kept requests is read without them.
+                rows = conn.execute(KEPT_ASKED if "request_json" in cols else NONE_ASKED, (key,)).fetchall()
             finally:
                 conn.close()
-            for job_id, request_hash, reply in rows:
+            for job_id, request_hash, reply, request in rows:
                 wire = json.loads(reply)
                 if bool((wire.get("usage") or {}).get(WORK_RUN)) == work:
-                    out.append((db.parent, int(job_id), str(request_hash), wire))
+                    out.append((db.parent, int(job_id), str(request_hash), wire, _loaded(request)))
         return out
 
-    def pick(self, idem_key: str, *, work: bool) -> tuple[Path, int, dict[str, Any]] | None:
-        """The saved answer to this call, or None (a minimal reply follows); strict: raise instead."""
+    def pick(self, idem_key: str, *, work: bool, model: str | None = None) -> tuple[Path, int, dict[str, Any]] | None:
+        """The saved answer to this call, or None (a minimal reply follows); strict: raise instead. ``model``: the
+        model today's work run is asked on (its task's), so a run saved before #4600 named it can be matched."""
         key, prefix = _parts(idem_key)
         found = self.runs(key, work=work)
         exact = [r for r in found if r[2].startswith(prefix)]
+        if found and not exact and work:
+            exact = [r for r in found if same_ask(r[4], prefix, model)]
+            if exact:
+                parts = idem_key.split(":")
+                self.model_named[parts[2] if len(parts) > 4 else "?"] += 1
         if found and not exact and work and self.strict:
             # A work run asked another way today (its reads, model or brief): the old run's files answer another
             # to-do list (a demand's 16 old files against today's 16 ids, 4 matching, 2026-12-13). Never served.
@@ -167,7 +181,7 @@ class Answers:
             raise Unreplayable(f"{STALE}:{step}")
         if exact or found:
             self.counts["served_exact" if exact else "served_changed"] += 1
-            state, job_id, _hash, wire = (exact or found)[0]
+            state, job_id, _hash, wire, _asked = (exact or found)[0]
             return state, job_id, wire
         stage = key.split(":")[0] or "?"
         if self.fallback:
@@ -199,11 +213,34 @@ class Answers:
     def report(self) -> dict[str, Any]:
         out = {"answers_held": len(self.dbs), **dict(self.counts), "unanswered_by_stage": dict(self.missing)}
         out |= {"fallback_by_stage": dict(self.fallbacks)} if self.fallback else {}
+        out |= {"model_named_since_saved_by_step": dict(self.model_named)} if self.model_named else {}
         return out | ({"window_elapsed_by_stage": dict(self.elapsed)} if self.window_out is not None else {})
 
 
 #: A replay's work run whose saved answer was to a request asked another way: refused (``Answers.pick``).
 STALE = "saved_answer_stale"
+
+#: The model a work run that named none ran on until #4600 (2026-12-13) named every paid step's: the agent
+#: program's own default (replay_models.toml, "the tier it ran on by default. No step changes tier."). Since then
+#: a run asked without a model carries its step's in the request it is hashed by (core/work.py ``ctx_work``), so
+#: every work run saved before then hashed apart from the same run asked today.
+UNNAMED_RAN_ON = str(tomllib.loads((Path(__file__).parent / "replay_models.toml").read_text("utf-8"))["unnamed_ran_on"])
+
+
+def _loaded(request: Any) -> Any:
+    try:
+        return json.loads(request) if isinstance(request, str) else None
+    except ValueError:
+        return None
+
+
+def same_ask(saved: Any, prefix: str, model: str | None) -> bool:
+    """Whether a saved work run that named no model is today's run asked on ``UNNAMED_RAN_ON``: with that model
+    named, its saved request hashes to today's exactly (brief, reads, timeout, ceiling all as saved). A step moved
+    to another model, or any other difference, is still another ask."""
+    if model != UNNAMED_RAN_ON or not isinstance(saved, dict) or "model" in saved or not prefix:
+        return False
+    return hashing.request_hash({**saved, "model": model}).startswith(prefix)
 
 
 class StubWorker:
@@ -216,7 +253,7 @@ class StubWorker:
         self.answers = answers
 
     def run(self, idem_key: str, task: dict[str, Any]) -> WorkerReply:
-        picked = self.answers.pick(idem_key, work=True)
+        picked = self.answers.pick(idem_key, work=True, model=task.get("model"))
         if picked is None:
             return WorkerReply(True, [], {}, 0, None)
         state, job_id, wire = picked
@@ -329,15 +366,6 @@ def stub_paths(answers: Answers) -> Iterator[None]:
             setattr(module, attr, old)
 
 
-def wall_answers_metered(agent: tuple[str, ...] | None = None) -> bool:
-    """Whether this workspace's walled wrapper runs the agent on a metered key (accounts ``probe_wall``): on a
-    client workspace every agent run, walled or not, is on the firm's key (#4548)."""
-    from workrunner_adapters.accounts import METERED, WallAccounts
-    from workrunner_adapters.worker_cli import WALLED_AGENT
-
-    return WallAccounts.probe_wall(agent or WALLED_AGENT)[0] == METERED
-
-
 __all__ = [
     "Answers",
     "FallbackRefused",
@@ -346,5 +374,4 @@ __all__ = [
     "StubModel",
     "StubWorker",
     "stub_paths",
-    "wall_answers_metered",
 ]

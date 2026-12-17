@@ -7,7 +7,7 @@ supersedes: the ring ordering of docs/adr/0024-hermes-consumption-and-update-cad
 amends: docs/adr/0104-logic-in-code-six-mechanisms.md, docs/adr/0096-release-controller-and-fleet-credentials.md
 related-adr: docs/adr/0093-seat-policy-profiles.md, docs/adr/0053-author-built-mcp-connectors-per-customer-installed.md, docs/adr/0024-hermes-consumption-and-update-cadence.md
 enforced_by:
-  - operator/bin/tests/test_fleet_twin_gate.py
+  - operator/bin/tests/test_fleet_client_first.py
   - tests/seat-inventory.test.ts
   - operator/bin/tests/test_reprovision_staging.py
   - tests/plan-premise-gate.test.ts
@@ -15,7 +15,7 @@ enforced_by:
 
 # ADR 0107: Seats declare their purpose; a client's twin gates its releases
 
-- **Status:** Accepted (2026-11-10)
+- **Status:** Accepted (2026-11-10). Amended 2026-12-15: the twin gate (Decision 2) is removed; a release reaches the client first and its twin follows ("Amendment (2026-12-15)" below). Decisions 1 and 3 stand.
 - **Decider:** Captain (the winning line below); mechanism by the agent
 - **Supersedes:** the ring order written into ADR 0024's 2026-10-19 amendment, item 3 (`0 smd-staging, 1 pilot-smokeball, 2 scott brokery captain-mark, 3 ashton-price`). The order has changed twice since; ring 0 is now derived from purpose (below), and no ring order is written into an ADR again.
 - **Amends:** ADR 0104's proof ladder (the pilot no longer gates anything; drafting is not proven on the pilot) and ADR 0096's controller (a client seat now waits for its twin on each release, not only for the ring before it).
@@ -86,3 +86,13 @@ The twin is not yet an exact copy. It is still named `smd-staging`, and it binds
 - No release reaches a client seat its twin has not taken. An urgent client fix costs one twin deploy first (minutes); there is no override flag.
 - `brokery` and `captain-mark` now count in Merge-to-seat, which measures to the last provisioned client seat.
 - A client without a twin (every client but `ashton-price` today) is gated by ring order alone, as before. Adding its twin is one new seat with `purpose: release-twin`, `twin_of: <client>`.
+
+## Amendment (2026-12-15): releases go straight to the client's Operator
+
+**Decision.** The Captain, 2026-12-15: "have releases go straight to the firm's Operator". A release no longer waits for the client's release twin. Decision 2 above (the twin gate) is removed, with its code: `tick.twin_deferrals`, `waves.Waves._twin_waiting`, the `twins:` block in `operator/fleet/rings.yaml` and the twins each `Ring` carried. The derived ring 0 is gone too: every seat authors a ring of 1 or more, and a release twin authors one after its client's (the loader refuses a twin in its client's ring or earlier). Today `ashton-price` is the first ring and `ap-staging` is in the last ring with SMD's own seats. The client takes every release kind (image, skills, jobs bundle) first, from the controller and from `fleet release --only`, with no wait on the twin. `operator/bin/tests/test_fleet_client_first.py` pins it.
+
+**What stays.** `ap-staging` keeps `purpose: release-twin` and `twin_of: ashton-price` (Decision 1: `reprovision-staging.sh`, `tests/twin-drift.test.ts`, `fleet selftest --plant` and the boot harness read them) and still takes every release, after the client. Everything else that protects the client is unchanged: the seat's own self-test, automatic rollback, holds, the busy gate that waits for running jobs, and the seat lease. A twin that fails a release halts only that release's later seats, after the client has it; a newer release still goes to the client first.
+
+**Why.** Measured from D1 `fleet_rollouts` on 2026-12-15: since 2026-11-13 the twin stopped one faulty release (a jobs bundle, 2026-11-24) and refused seven for its own setup. Since 2026-11-17 eight releases were done on the twin and then rolled back on `ashton-price` by its own self-test, so the twin did not catch what the client's seat caught. The twin added about 4.6 minutes to each image release (150 done in December).
+
+**Accepted risk.** A release that will not start now reaches the client's Operator first, and it may be down about 10 minutes while it rolls itself back.

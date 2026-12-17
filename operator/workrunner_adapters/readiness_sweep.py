@@ -150,6 +150,8 @@ def outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
 
 #: The one way a replay's call counts as tested: served unchanged from the old run's saved answer.
 EXACT = "served_exact"
+#: A replay stopped on a stale saved answer after pages it could not render: its inputs, not the step.
+UNRENDERED = "replay_pages_unrenderable"
 
 
 def not_exact(line: dict[str, Any]) -> dict[str, int]:
@@ -174,7 +176,10 @@ def _outcome(line: dict[str, Any], home: Path) -> dict[str, Any]:
     served = line.get("served") or {}
     stale = sorted(k for k in served if k.startswith("saved_answer_stale:"))
     if stale:  # a work run asked another way today: the replay's input failure, never the job's (stub_worker STALE)
-        return {"outcome": "not_replayable", "code": stale[0]}
+        # Pictures the replay could not make changed what the step was shown: its own inputs, never a step that
+        # changed (2026-12-14: a rehearsal's scans unrendered, the sorter shown 16 of 20 files, read as stale).
+        code = f"{UNRENDERED}:{stale[0].split(':', 1)[1]}" if line.get("pages_unrenderable") else stale[0]
+        return {"outcome": "not_replayable", "code": code}
     unclean = not_exact(line)
     if line.get("saved_cursor") is True and line.get("no_saved_answer_by_stage"):
         # A saved run that was not over has answers only to its cursor: today's code reaching that step again and
@@ -220,7 +225,7 @@ def scratch_lane_data(home_root: Path, out: Path) -> Path:
 
 
 #: What a replay's line carries into its row beside its outcome: how it was laid out and its envelope found.
-CARRIED = ("relaid", "envelope", "library", "fallback_steps", "fallback_questions", "as_of")
+CARRIED = ("relaid", "envelope", "library", "fallback_steps", "fallback_questions", "as_of", "pages_unrenderable")
 
 
 def replay_one(s: Saved, where: Path, seat: Any, timeout_s: float, lane_data: Path,

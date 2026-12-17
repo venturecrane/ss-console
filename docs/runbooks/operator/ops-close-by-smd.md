@@ -1,5 +1,7 @@
 # An ops card whose requester already has an answer: close it without a letter
 
+**Status:** current, checked against the code 2026-12-15.
+
 An operations request (an `[ops <tag>]` card) ends in one of three ways from the
 seat, and two of them email the requester: SMD replying "done" or "declined"
 sends a template notice, and a card nobody answers lapses after seven days into

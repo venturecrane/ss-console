@@ -6,7 +6,7 @@
  * collector's, which close by code. Every id here is invented.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -98,5 +98,46 @@ describe('ops-fixes', () => {
     const r = run(join(tmpdir(), 'ops-fixes-does-not-exist'), 'count')
     expect(r.status).toBe(1)
     expect(r.err).toContain('could not read')
+  })
+
+  // A stand-in `fly`: lists `names`, then sends the files in `dir` as the real
+  // machine does, and logs one line per connection.
+  function overFly(dir: string, names: string[]) {
+    const bin = mkdtempSync(join(tmpdir(), 'ops-fly-'))
+    dirs.push(bin)
+    const log = join(bin, 'calls')
+    writeFileSync(
+      join(bin, 'fly'),
+      `#!/bin/bash\necho x >> '${log}'\ncase "$*" in *tar*) cd '${dir}' && tar czf - ./*.txt | base64;; *) printf '%s\\n' reachable ${names.join(' ')};; esac\n`
+    )
+    chmodSync(join(bin, 'fly'), 0o755)
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH}` }
+    delete env.OPS_FIXES_DIR
+    const r = spawnSync('bash', [OPS_FIXES, 'list'], { env })
+    return {
+      status: r.status,
+      out: r.stdout.toString(),
+      calls: readFileSync(log, 'utf8').trim().split('\n').length,
+    }
+  }
+
+  it('reads any number of reports over two connections', () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 30 }, (_, i) => [`20261201T09${10 + i}.txt`, `proposal ${i}`])
+    )
+    const r = overFly(fixes(files), Object.keys(files))
+    expect(r.status).toBe(0)
+    expect(r.out.match(/^=== /gm)).toHaveLength(30)
+    expect(r.out).toContain('proposal 29')
+    expect(r.calls).toBe(2)
+  })
+
+  it('a listed report that did not arrive fails the read, never a shorter list', () => {
+    const r = overFly(fixes({ '20261201T0900.txt': 'a' }), [
+      '20261201T0900.txt',
+      '20261201T0901.txt',
+    ])
+    expect(r.status).toBe(1)
+    expect(r.out).toBe('')
   })
 })

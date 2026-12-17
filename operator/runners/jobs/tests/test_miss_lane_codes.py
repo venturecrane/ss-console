@@ -26,9 +26,9 @@ def _medchron_codes() -> set[str]:
     """The chronology's endings the seat still records: its delivery proof's paged prefixes. Its own run's
     stage and exit codes went with that run on 2026-12-12 (the firm's workspace makes every chronology)."""
     from jobs import run_record as rr
-    from jobs.medchron import unit_proof
+    from jobs import verdict
 
-    return {rr.code_of(p) for p in unit_proof.PAGED_PREFIXES} - {"uncoded"}
+    return {rr.code_of(p) for p in verdict.PAGED_PREFIXES} - {"uncoded"}
 
 
 def _lane_codes() -> dict[str, set[str]]:
