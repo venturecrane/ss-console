@@ -286,6 +286,65 @@ def test_a_demand_claim_number_unlike_the_record_fails(tmp_path, monkeypatch) ->
     assert "claim_number_not_record" in _codes(home)
 
 
+def _two_files(home: Path, extra: dict[str, list[str]]) -> None:
+    """More matter files beside the records, each a list of page texts; a name in ``walled`` is behind the wall."""
+    p = home / "prepared"
+    index = json.loads((p / "index.json").read_text())
+    for i, (name, pages) in enumerate(extra.items()):
+        text = "".join(f"=== {name} | page {n} ===\n{t}\n" for n, t in enumerate(pages, 1))
+        (p / "text" / f"extra-{i}.txt").write_text(text, encoding="utf-8")
+        index["files"].append({"name": name, "sha256": str(i) * 64, "pages": len(pages), "kind": "pdf",
+                               "read": list(range(1, len(pages) + 1)), "no_text": [], "not_read": None,
+                               "text": f"text/extra-{i}.txt", "walled": name.startswith("WALLED")})  # fmt: skip
+    (p / "index.json").write_text(json.dumps(index))
+
+
+def test_a_value_the_record_lacks_passes_only_where_a_kept_document_states_it(tmp_path, monkeypatch) -> None:
+    """Root cause: a value the record had none for was read as a mismatch, so any claim number was refused. Built
+    from a claim number in an insurer's email; this varies it to every record key, each written another way in the
+    document than in the letter, and to a value only a walled file or no file gives."""
+    home = _home(tmp_path)
+    (home / "prepared" / "record.json").write_text(json.dumps({"claim_number": "", "insurer": None}))
+    _two_files(home, {
+        "Adjuster email.pdf": ["From the adjuster: our claim # QX-70214-7 for Lindell Casualty, loss of 06/14/2024."],
+        "WALLED notes.pdf": ["Internal: claim RR-11873 was the first number given."],
+    })  # fmt: skip
+    prep = result_check.prepared(home)
+    assert prep is not None
+    good = "Claim Number: QX-70214-7\nInsurer: Lindell Casualty\nDate of Incident: June 14, 2024"
+    assert result_check._record_findings("L.docx", good, prep) == []
+    wrong = "Claim No. QX-70214\nInsurer: Lindell Mutual\nDate of loss: June 15, 2024"
+    assert {f["code"] for f in result_check._record_findings("L.docx", wrong, prep)} == {
+        "claim_number_not_record", "insurer_not_record", "date_of_loss_not_record"}  # fmt: skip
+    walled = "Claim #: RR-11873"
+    assert [f["code"] for f in result_check._record_findings("L.docx", walled, prep)] == ["claim_number_not_record"]
+    # Through the whole check: the demand letter with the number only the insurer's email gives is staged.
+    letter = (*GOOD_TEXT, "Claim No.: QX-70214-7")
+    result = _new(tmp_path, _brief(*letter), CLAIMS, bills=BILLS)
+    end, _seat = _stage(tmp_path, home, _row("demand"), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+
+
+def test_one_files_bills_added_up_pass_and_no_other_sum_does(tmp_path, monkeypatch) -> None:
+    """Root cause: only single bills and the grand total were admitted, so a provider's total added up from its own
+    ledger's charges was refused. Built from a ledger whose pages each print a charge; this varies it to three
+    charges in one file beside another file's bill, and holds a part of the file and a sum across files."""
+    home = _home(tmp_path)
+    ledger = "Northgate Therapy ledger.pdf"
+    _two_files(home, {ledger: ["Charge $120.00.", "Charge $45.50.", "Charge $310.25."]})
+    bills = [*BILLS] + [{"amount": a, "file": ledger, "page": n, "quote": f"Charge {a}."}
+                        for n, a in enumerate(("$120.00", "$45.50", "$310.25"), 1)]  # fmt: skip
+    base = (*GOOD_TEXT, "The bills total $1,760.25.")
+    for said, ok in (("Northgate Therapy billed $475.75.", True), ("Two visits came to $165.50.", False),
+                     ("Together they came to $1,404.50.", False)):  # fmt: skip
+        result = _new(tmp_path, _brief(*base, said), CLAIMS, bills=bills)
+        end, _seat = _stage(tmp_path, home, _row("demand"), result, monkeypatch)
+        if ok:
+            assert end == handover_staged.ENDING, _check(home)
+        else:
+            assert end == handover_from_worker.CHECK_FAILED and _codes(home) == {"amount_not_admitted"}, said
+
+
 def _revision(tmp_path: Path, base: bytes, after: bytes) -> tuple[Path, dict[str, Any]]:
     home = _home(tmp_path, live=base)
     path = tmp_path / "worker" / "Brief.docx"
