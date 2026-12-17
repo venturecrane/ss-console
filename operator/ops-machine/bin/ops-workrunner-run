@@ -149,26 +149,11 @@ echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || e
 # offer; still not passed, the job waits for SMD (needs_smd:workrunner_canary_failed): never a job on an
 # unproven wall. The canary's own lines go to this run's log.
 # It guards the walled agent alone, so it runs only where this run can start one (walled_possible): every
-# recipe job, and a hand-over row only while its route can still be the walled one. A hand-over row bound
-# for the lead (handover_route FOUR_STEP: handover_job lays out its request, ends to_monitor, and the
-# workspace's lead does the work, no walled agent) never waits on it (the Captain, 2026-12-17).
+# recipe job. A hand-over row (as_asked) never starts the walled agent (handover_job lays out its request, ends
+# to_monitor, and the workspace's lead does the work), so it never waits on it (the Captain, 2026-12-17).
 AGENT="${OPS_WORKRUNNER_AGENT:-sudo -n /opt/ops/bin/workrunner-agent}"
 kind=$(sed -n 's/.*"kind": *"\([a-z_]*\)".*/\1/p' "$HOME/finisher/claims/$job.json" 2>/dev/null | head -1)
-# walled_possible: whether this run may start the walled agent, read from files alone, before any seat call.
-# A recipe kind always may. A hand-over row (as_asked) may only while the checkout still has the walled
-# route (handover_route.py's WALLED) and the row's home says walled: its route file reads walled, or, with
-# no route decided yet, it holds its file-mode pin from before (handover_route._decided: a row with no pin
-# is FOUR_STEP whatever its reason or matter). When unsure the gate runs: it never skips a walled run.
-walled_possible() {
-  [ "$kind" = as_asked ] || return 0
-  grep -qw WALLED "$REPO/operator/workrunner_adapters/handover_route.py" 2>/dev/null || return 1
-  local home="$HOME/workrunner/$job"
-  if [ -f "$home/route" ]; then
-    [ "$(tr -d '[:space:]' < "$home/route")" = walled ]
-    return
-  fi
-  [ -e "$home/file-mode" ]
-}
+walled_possible() { [ "$kind" != as_asked ]; }
 canary_passed() { $AGENT --canary-passed >/dev/null 2>>"$log"; }
 if ! walled_possible; then
   echo "$(stamp) a hand-over row bound for the lead: no walled agent runs, so no canary" >> "$log"
