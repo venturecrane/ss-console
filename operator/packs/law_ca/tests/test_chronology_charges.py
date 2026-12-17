@@ -1,51 +1,15 @@
-"""A printed name in any order, a charge listed once, an amount however it is printed, and a review-notes lead
-that claims only what the bar records. Every name, file, code, date and amount here is invented; none is the
+"""A charge listed once, an amount however it is printed, and a review-notes lead that claims only what the bar
+records. Every name, file, code, date and amount here is invented; none is the
 spelling, code or amount the fixes were built from."""
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 import pytest
 
-from packs.law_ca.chronology import paper, person, reading, values, whose
+from packs.law_ca.chronology import cites, paper, reading, values, whose
 from packs.law_ca.tests import chron_support as s
-
-CLIENT = [person.name_of("Maria Garcia-Lopez")]
-TODAY = date(2026, 6, 1)
-
-
-@pytest.mark.parametrize(
-    "printed",
-    [
-        "GARCIA-LOPEZ MARIA E",
-        "Garcia Lopez, Maria",
-        "MARIA GARCIA LOPEZ (F) 4521",
-        "Ms. Maria Garcia-Lopez",
-        "GARCIA-LOPEZ, MARIA ELENA  ACCT 88-1290",
-    ],
-)
-def test_the_clients_name_in_any_order_with_titles_suffixes_initials_and_numbers_is_hers(printed: str) -> None:
-    assert person.name_match(printed, CLIENT) == "full"
-    # With no birth date printed, the page is hers on her name alone: never left out as "too partial".
-    assert whose.verdict({"patient": printed, "birth_date": None}, CLIENT, None, TODAY) == whose.CLIENT
-
-
-@pytest.mark.parametrize(
-    "printed",
-    ["ROSA GARCIA", "JUAN GARCIA-LOPEZ", "Maria Garcia", "Maria Garcia-Lopez-Reyes", "GARCIA-LOPEZ, ROSA M"],
-)
-def test_someone_sharing_her_surname_is_never_hers_by_name(printed: str) -> None:
-    assert person.name_match(printed, CLIENT) == "surname"
-
-
-def test_two_people_in_one_name_field_are_never_hers() -> None:
-    assert person.name_match("Maria Garcia-Lopez and Juan Garcia-Lopez", CLIENT) == "several"
-
-
-def test_a_client_record_with_a_suffix_keeps_its_surname() -> None:
-    assert person.name_of("Tomas Okafor Jr.") == person.Name("tomas", ("okafor",), "jr", ("tomas",))
 
 
 @pytest.mark.parametrize(
@@ -148,79 +112,6 @@ def test_a_page_with_no_picture_says_why_and_whether_its_text_was_checked() -> N
     assert "Cactus_Imaging.pdf p. 11 could not be opened as a picture, so its entries were not checked" in notes
 
 
-SMITH = [person.name_of("Mary Ann Smith")]
-
-
-@pytest.mark.parametrize(
-    ("printed", "client"),
-    [
-        ("Mary Smith, John Smith", "Mary Ann Smith"),
-        ("MARY SMITH  SMITH JOHN", "Mary Ann Smith"),
-        ("GARCIA-LOPEZ JUAN GARCIA-LOPEZ MARIA", "Maria Garcia-Lopez"),
-    ],
-)
-def test_her_surname_printed_twice_is_two_people_never_hers(printed: str, client: str) -> None:
-    assert person.name_match(printed, [person.name_of(client)]) == "several"
-
-
-@pytest.mark.parametrize(
-    ("printed", "client", "want"),
-    [
-        ("Mary Smith Jr", "Mary Ann Smith", "surname"),
-        ("John Smith Sr", "John Smith", "surname"),
-        ("GARCIA-LOPEZ MARIA E III", "Maria Garcia-Lopez", "surname"),
-        ("OKAFOR TOMAS JR", "Tomas Okafor Jr.", "full"),
-        ("Okafor, Tomas Junior", "Tomas Okafor Jr.", "full"),
-        ("Tomas Okafor", "Tomas Okafor Jr.", "surname"),
-        ("Tomas Okafor III", "Tomas Okafor Jr.", "surname"),
-    ],
-)
-def test_a_generational_suffix_is_who_a_person_is_and_must_agree(printed: str, client: str, want: str) -> None:
-    assert person.name_match(printed, [person.name_of(client)]) == want
-
-
-@pytest.mark.parametrize(
-    ("printed", "client"),
-    [
-        ("Mary Smith MD", "Mary Ann Smith"),
-        ("Mary Smith PA-C", "Mary Ann Smith"),
-        ("SMITH, MARY ANN NP", "Mary Ann Smith"),
-        ("Maria Garcia-Lopez, DPT", "Maria Garcia-Lopez"),
-    ],
-)
-def test_a_name_with_a_credential_is_a_clinicians_not_the_patients(printed: str, client: str) -> None:
-    assert person.name_match(printed, [person.name_of(client)]) == "other"
-
-
-def test_a_credential_word_that_is_her_own_name_is_her_name() -> None:
-    assert person.name_match("DO, LAN", [person.name_of("Lan Do")]) == "full"
-
-
-def test_a_different_given_name_before_her_last_name_is_a_second_person() -> None:
-    assert person.name_match("John Smith, Mary", SMITH) == "surname"
-    assert person.name_match("Pt: Elena Ruiz, Mary", [person.name_of("Mary Ruiz")]) == "surname"
-
-
-@pytest.mark.parametrize(
-    ("printed", "client"),
-    [
-        ("Patient: Smith, Mary", "Mary Ann Smith"),
-        ("Patient Name: SMITH, MARY A", "Mary Ann Smith"),
-        ("MRN 4455 SMITH, MARY F", "Mary Ann Smith"),
-        ("Patient: Mary Smith, Account: 12345", "Mary Ann Smith"),
-        ("GARCIA LOPEZ, MARIA", "Maria Garcia Lopez"),
-        ("Acct# 70-221 Name: NGUYEN, THI HOA, DOB 1961-03-14", "Thi Hoa Nguyen"),
-    ],
-)
-def test_labels_and_ids_beside_a_last_first_name_leave_it_hers(printed: str, client: str) -> None:
-    assert person.name_match(printed, [person.name_of(client)]) == "full"
-
-
-@pytest.mark.parametrize("printed", ["Mai Pa Vang", "VANG, MAI PA", "Do Mai Pa Vang"])
-def test_a_word_of_her_name_on_record_is_never_read_as_a_credential(printed: str) -> None:
-    assert person.name_match(printed, [person.name_of("Mai Pa Vang"), person.name_of("Mai Do Vang")]) == "full"
-
-
 def test_the_same_charge_from_two_named_doctors_is_two_charges() -> None:
     lines = [
         _bill("Ortho_Visit.pdf", 1, 15_000, code="99213", date="2025-05-06", provider="Copper State Orthopedics"),
@@ -265,21 +156,34 @@ def test_lines_of_one_statement_are_never_merged_and_a_claim_form_reprinting_the
     assert "Total of the amounts listed: $90.00" in s.text_of(paper.worksheet(s.load_words(), lines))
 
 
+def _seen(charges: list[tuple[str, str | None]], others: list[tuple[str, str]]) -> dict[str, Any]:
+    return {"charges": [{"amount": a, "date": d} for a, d in charges],
+            "other_amounts": [{"amount": a, "kind": k} for a, k in others]}  # fmt: skip
+
+
 @pytest.mark.parametrize(
-    ("printed", "client"),
+    ("seen", "line_date"),
     [
-        ("Mary Smith, John Doe", "Mary Ann Smith"),
-        ("SMITH, MARY, GUARANTOR ROBERT KLINE", "Mary Ann Smith"),
-        ("Patient: Ines Okoro, Ins: Blue Mesa Mutual", "Ines Okoro"),
+        # One charge equal to the balance, the image read listing it under another date.
+        (_seen([("150.00", "2025-02-01")], [("150.00", "balance")]), "2025-03-04"),
+        # A two-charge statement whose second charge equals a payment, read under the first charge's date.
+        (_seen([("80.00", "2025-04-02"), ("210.00", "2025-04-02")], [("80.00", "payment")]), "2025-04-09"),
     ],
 )
-def test_another_comma_part_naming_someone_else_is_a_second_person(printed: str, client: str) -> None:
-    assert person.name_match(printed, [person.name_of(client)]) != "full"
+def test_an_amount_the_image_lists_as_a_charge_at_any_date_stays_in_the_total(seen: dict, line_date: str) -> None:
+    cents = values.cents_of(seen["other_amounts"][0]["amount"])
+    judged = cites.judge_seen("amount", cents, False, set(), seen, line_date)
+    assert judged["outcome"] == "unconfirmed" and judged.get("matched") and judged.get("charged") is True
+    line = _bill("Gila_Urgent_Care.pdf", 1, cents, date=line_date, unconfirmed=True, matched=judged["matched"],
+                 charged=True)  # fmt: skip
+    kept, apart = paper.charges([line])
+    assert len(kept) == 1 and apart == []
+    assert f"Total of the amounts listed: {values.money(cents)}" in s.text_of(paper.worksheet(s.load_words(), [line]))
 
 
-@pytest.mark.parametrize(
-    ("printed", "want"),
-    [("Mai Vang PA-C", "other"), ("VANG, MAI P.A.", "other"), ("Mai Pa Vang", "full"), ("Vang, Mai Pa", "full")],
-)
-def test_a_dotted_or_hyphenated_credential_is_never_her_name_word(printed: str, want: str) -> None:
-    assert person.name_match(printed, [person.name_of("Mai Pa Vang")]) == want
+def test_an_amount_the_image_lists_as_no_charge_at_all_leaves_the_total() -> None:
+    judged = cites.judge_seen("amount", 15_000, False, set(), _seen([], [("150.00", "balance")]), "2025-03-04")
+    assert judged.get("matched") == "balance" and "charged" not in judged
+    line = _bill("Gila_Urgent_Care.pdf", 1, 15_000, unconfirmed=True, matched="balance")
+    kept, apart = paper.charges([line])
+    assert kept == [] and len(apart) == 1

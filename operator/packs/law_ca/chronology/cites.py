@@ -192,9 +192,15 @@ def judge_seen(
         ok = written is not None and written in service_dates(seen)
         matched = None if ok or written is None else other_dates(seen).get(written)
     else:
-        ok = any(c == written and (d is None or line_date is None or d == line_date) for c, d in charges(seen))
+        listed = charges(seen)
+        ok = any(c == written and (d is None or line_date is None or d == line_date) for c, d in listed)
         matched = None if ok else other_amounts(seen).get(written)
+        # The page lists this amount as a charge at some date: a balance or payment of the same amount does not
+        # make it one; it stays a charge (the worksheet totals it), marked unconfirmed.
+        charged = any(c == written for c, _ in listed)
     out = {"outcome": "stands" if ok else "unconfirmed", "value": written, "image_reads": 1}
+    if field == "amount" and matched and charged:
+        out["charged"] = True
     return {**out, "matched": matched} if matched else out
 
 

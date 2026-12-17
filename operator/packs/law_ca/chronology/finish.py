@@ -262,6 +262,7 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     billing = [
         {**{k: v for k, v in b.items() if k != "check"}, "unconfirmed": j["outcome"] != "stands"}
         | ({"matched": j["matched"]} if j.get("matched") else {})
+        | ({"charged": True} if j.get("charged") else {})
         for b, j in zip(billing, judged, strict=True)
     ]
     finished = []
