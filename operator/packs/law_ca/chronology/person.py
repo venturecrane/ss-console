@@ -44,6 +44,10 @@ class Name:
     first: str
     last: tuple[str, ...]  # every word of the last name: ("smith", "jones") for Smith-Jones
     generation: str = ""  # "jr", "sr", "ii"...: "" when the name prints none
+    given: tuple[str, ...] = ()  # every given word on record, the first name and any middle names
+
+    def words(self) -> set[str]:
+        return {self.first, *self.given, *self.last}
 
 
 def _tokens(text: str) -> list[str]:
@@ -81,7 +85,7 @@ def name_of(full: str) -> Name | None:
         surname = groups[-1] if groups else []
     if not given or not surname:
         return None
-    return Name(given[0], tuple(surname), min(_generations(full), default=""))
+    return Name(given[0], tuple(surname), min(_generations(full), default=""), tuple(given))
 
 
 def _runs(groups: list[list[str]], last: tuple[str, ...]) -> list[tuple[int, int]]:
@@ -99,16 +103,43 @@ def _runs(groups: list[list[str]], last: tuple[str, ...]) -> list[tuple[int, int
     return out
 
 
+def _unlabelled(part: str, name: Name) -> list[list[str]]:
+    """One comma part of a printed name, its labels set aside: everything up to a colon ("Patient Name: SMITH")
+    and a word that labels an ID beside it ("MRN 4455"), unless it is a word of her name."""
+    tokens = _tokens(part.rpartition(":")[2])
+    ids = {i for i, t in enumerate(tokens[:-1]) if any(c.isdigit() for c in tokens[i + 1])}
+    mine = name.words()
+    kept = [t for i, t in enumerate(tokens) if i not in ids or set(values.name_words(t)) & mine]
+    return _groups(" ".join(kept))
+
+
+def _comma(printed: str, name: Name) -> bool:
+    """With a comma, the part holding her last name is hers when every other name word in it is one of her given
+    names on record ("Patient: Smith, Mary", "GARCIA LOPEZ, MARIA", "Mary Smith, Account: 12345"); a different
+    given name there is a second person ("John Smith, Mary"). Her first name is in that part or the next one."""
+    parts = printed.split(",")
+    for n, part in enumerate(parts):
+        groups = _unlabelled(part, name)
+        runs = _runs(groups, name.last)
+        if not runs:
+            continue
+        i, j = runs[0]
+        others = {w for k, g in enumerate(groups) if k < i or k > j for w in g}
+        if not others <= {name.first, *name.given}:
+            return False
+        after = _unlabelled(parts[n + 1], name) if n + 1 < len(parts) else []
+        return name.first in others | {w for g in after for w in g}
+    return False
+
+
 def _full(printed: str, groups: list[list[str]], name: Name, run: tuple[int, int]) -> bool:
-    """The name printed once is hers: her first name among the other words, the same generation (or none on either
-    side), and with a comma, nothing but her last name before it ("Smith, Mary"; "Mary Smith, John Doe" is not)."""
+    """The name printed once is hers: her first name among the other words and the same generation (or none on
+    either side); with a comma, as _comma reads it."""
     i, j = run
     rest = {w for g in groups[:i] + groups[j + 1 :] for w in g}
     if name.first not in rest or _generations(printed) != ({name.generation} - {""}):
         return False
-    if "," not in printed:
-        return True
-    return tuple(w for g in _groups(printed.partition(",")[0]) for w in g) == name.last
+    return "," not in printed or _comma(printed, name)
 
 
 def name_match(printed: str | None, names: list[Name]) -> str | None:
@@ -125,7 +156,7 @@ def name_match(printed: str | None, names: list[Name]) -> str | None:
     runs = [(n, _runs(groups, n.last)) for n in names]
     if any(len(r) > 1 for _, r in runs):
         return "several"
-    if any(words & (_CREDENTIALS - {n.first, *n.last}) for n in names):
+    if words & (_CREDENTIALS - {w for n in names for w in n.words()}):
         return "other"
     if any(r and _full(printed, groups, n, r[0]) for n, r in runs):
         return "full"

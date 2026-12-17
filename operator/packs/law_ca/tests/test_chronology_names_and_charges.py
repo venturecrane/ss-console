@@ -45,7 +45,7 @@ def test_two_people_in_one_name_field_are_never_hers() -> None:
 
 
 def test_a_client_record_with_a_suffix_keeps_its_surname() -> None:
-    assert person.name_of("Tomas Okafor Jr.") == person.Name("tomas", ("okafor",), "jr")
+    assert person.name_of("Tomas Okafor Jr.") == person.Name("tomas", ("okafor",), "jr", ("tomas",))
 
 
 @pytest.mark.parametrize(
@@ -196,28 +196,66 @@ def test_a_credential_word_that_is_her_own_name_is_her_name() -> None:
     assert person.name_match("DO, LAN", [person.name_of("Lan Do")]) == "full"
 
 
-def test_a_comma_after_a_whole_name_is_not_a_last_first_name() -> None:
-    assert person.name_match("Mary Smith, John Doe", SMITH) == "surname"
+def test_a_different_given_name_before_her_last_name_is_a_second_person() -> None:
+    assert person.name_match("John Smith, Mary", SMITH) == "surname"
+    assert person.name_match("Pt: Elena Ruiz, Mary", [person.name_of("Mary Ruiz")]) == "surname"
 
 
-def test_the_same_charge_from_two_doctors_is_two_charges() -> None:
+@pytest.mark.parametrize(
+    ("printed", "client"),
+    [
+        ("Patient: Smith, Mary", "Mary Ann Smith"),
+        ("Patient Name: SMITH, MARY A", "Mary Ann Smith"),
+        ("MRN 4455 SMITH, MARY F", "Mary Ann Smith"),
+        ("Patient: Mary Smith, Account: 12345", "Mary Ann Smith"),
+        ("GARCIA LOPEZ, MARIA", "Maria Garcia Lopez"),
+        ("Acct# 70-221 Name: NGUYEN, THI HOA, DOB 1961-03-14", "Thi Hoa Nguyen"),
+    ],
+)
+def test_labels_and_ids_beside_a_last_first_name_leave_it_hers(printed: str, client: str) -> None:
+    assert person.name_match(printed, [person.name_of(client)]) == "full"
+
+
+@pytest.mark.parametrize("printed", ["Mai Pa Vang", "VANG, MAI PA", "Do Mai Pa Vang"])
+def test_a_word_of_her_name_on_record_is_never_read_as_a_credential(printed: str) -> None:
+    assert person.name_match(printed, [person.name_of("Mai Pa Vang"), person.name_of("Mai Do Vang")]) == "full"
+
+
+def test_the_same_charge_from_two_named_doctors_is_two_charges() -> None:
     lines = [
         _bill("Ortho_Visit.pdf", 1, 15_000, code="99213", date="2025-05-06", provider="Copper State Orthopedics"),
         _bill("PCP_Visit.pdf", 1, 15_000, code="99213", date="2025-05-06", provider="Saguaro Family Practice"),
-        _bill("Loose_Bill_A.pdf", 1, 9_000, code="99214", provider=None),
-        _bill("Loose_Bill_B.pdf", 2, 9_000, code="99214", provider=None),
     ]
     kept, _ = paper.charges(lines)
-    assert len(kept) == 4 and all(b["also"] == [] for b in kept)
-    assert "Total of the amounts listed: $480.00" in s.text_of(paper.worksheet(s.load_words(), lines))
+    assert len(kept) == 2
+    assert "Total of the amounts listed: $300.00" in s.text_of(paper.worksheet(s.load_words(), lines))
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        (("Mesa_Statement.pdf", 1, None), ("Mesa_UB04.pdf", 1, None)),
+        (("Mesa_Packet.pdf", 1, None), ("Mesa_Packet.pdf", 4, None)),
+        (("Mesa_Statement.pdf", 2, "Banner Desert Medical Center"), ("Mesa_UB04.pdf", 1, "Banner Health")),
+        (("Mesa_Bill.pdf", 3, None), ("Mesa_Visit_Notes.pdf", 1, "Lakeshore Imaging Center")),
+    ],
+)
+def test_a_statement_and_a_claim_form_for_one_charge_are_one_row(first: tuple, second: tuple) -> None:
+    lines = [
+        _bill(first[0], first[1], 22_000, code="72148", provider=first[2], description="MRI lumbar w/o contrast"),
+        _bill(second[0], second[1], 22_000, code="72148", provider=second[2], description="MRI SPINE LUMB"),
+    ]
+    kept, _ = paper.charges(lines)
+    assert len(kept) == 1 and kept[0]["also"] == [(second[0], second[1])]
+    assert "Total of the amounts listed: $220.00" in s.text_of(paper.worksheet(s.load_words(), lines))
 
 
 def test_lines_of_one_statement_are_never_merged_and_a_claim_form_reprinting_them_matches_each() -> None:
     lines = [
         _bill("Sonoran_PT_Statement.pdf", 1, 4_500, code="97110"),
         _bill("Sonoran_PT_Statement.pdf", 2, 4_500, code="97110"),
-        _bill("Sonoran_PT_UB04.pdf", 1, 4_500, code="97110"),
-        _bill("Sonoran_PT_UB04.pdf", 1, 4_500, code="97110"),
+        _bill("Sonoran_PT_UB04.pdf", 1, 4_500, code="97110", description="THER EXERCISE"),
+        _bill("Sonoran_PT_UB04.pdf", 1, 4_500, code="97110", description="THER EXERCISE"),
     ]
     kept, _ = paper.charges(lines)
     assert [(b["page"], b["also"]) for b in kept] == [
