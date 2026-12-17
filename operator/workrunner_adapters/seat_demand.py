@@ -33,6 +33,7 @@ from workrunner_adapters.seat_take import (
     dry_unknown,
     refusal_code,
     take_argv,
+    unanswered,
 )
 
 #: The longest stage note a demand's progress row carries (jobs/demand/workspace_job.py ``MARKER_MAX``).
@@ -126,6 +127,8 @@ class DemandOps(TakeOps):
 
     def op_demand_deliver(self, job: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
         done = self._root(deliver_argv(self.layout, job, filed, confirm))  # type: ignore[attr-defined]
+        if (lost := unanswered(done)) is not None:
+            return lost
         return delivered_answer(
             done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
         )

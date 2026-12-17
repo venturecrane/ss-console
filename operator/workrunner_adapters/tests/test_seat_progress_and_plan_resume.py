@@ -137,8 +137,9 @@ def test_a_plan_read_that_spent_its_budget_is_asked_again_at_once_while_it_keeps
     bound = int(seat_bound.timeout_words(seat_calls.TIMEOUT_S)[2])
     assert 0 < budget < bound and budget + min(plan_budget.RESERVE_MAX_S, budget * plan_budget.RESERVE_SHARE) < bound
     for words in seen:
-        i = words.index("env", 1)
-        assert words[i + 1] == f"{seat_negotiation.BUDGET_ENV}={budget}"
+        # The budget is an ``env`` assignment ahead of the read (others, such as the writer's name, may sit beside it).
+        i = words.index(f"{seat_negotiation.BUDGET_ENV}={budget}")
+        assert "env" in words[1:i] and "-m" in words[i + 1 :]
 
 
 def test_a_plan_read_that_kept_nothing_more_is_not_asked_again_in_the_loop(monkeypatch: Any) -> None:

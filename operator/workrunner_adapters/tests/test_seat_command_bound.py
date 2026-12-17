@@ -239,3 +239,32 @@ def test_no_module_of_the_adapters_imports_the_jobs_runner_when_it_loads() -> No
     ]
     assert len(list((OPERATOR / "workrunner_adapters").glob("*.py"))) > 50  # the scan reaches the package
     assert found == []
+
+
+def test_every_root_command_names_the_workspace_as_the_writer_the_seats_write_guard_reads(tmp_path: Path) -> None:
+    """The incident (2026-12-15): the negotiation watch's seat writer ran as root from the empty environment
+    ``seat_command`` gives it, named nobody, and the Smokeball client's write guard refused the offer it was
+    entering, so the firm was emailed "not entered". The command line is run here as the seat runs it (its
+    words exec'd with no shell, from an empty environment) and the child reads the name the guard reads,
+    for an argv that is not the negotiation writer's."""
+    import ast
+    import sys
+
+    # The guard's own variable, read from its source: importing the connector needs its HTTP client, which this
+    # venv may not have, and a test that passes only after another put it on the path proves nothing alone.
+    guard = REPO / "operator/connectors/smokeball/smokeball_connector/write_record.py"
+    actor_env = next(
+        node.value.value
+        for node in ast.parse(guard.read_text()).body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "ACTOR_ENV" for t in node.targets)
+        and isinstance(node.value, ast.Constant)
+    )
+    out = tmp_path / "actor.txt"
+    script = f"import os; open({str(out)!r}, 'w').write(os.environ.get({actor_env!r}, ''))"
+    words = shlex.split(seat_errors.seat_command([sys.executable, "-I", "-c", script], 60))
+    assert words[:3] == ["env", "-i", "PATH=/usr/bin:/bin"] and words[3] == "timeout"
+    subprocess.run(words, check=True, timeout=60)  # noqa: S603 - our own command line, run as the seat runs it
+    named = out.read_text()
+    assert named.startswith("workspace:workrunner@") and named == seat_bound.actor()
+    assert seat_bound.ACTOR_ENV == actor_env  # one variable, the guard's own
