@@ -13,8 +13,9 @@ THE CHECK, before anything is filed. Each page ``whose`` judged the client's mus
 * a named line in the review notes: a page left out with its reason (a failed transcription, a non-record or
   undated page no visit holds, part of a page no visit holds), a page whose picture could not be made, a page
   the readers did not report but the job kept, or a page of a visit the notes name as not written;
-* the billing worksheet: a billing page with a billed line carried to it, or any page of a file the sorter
-  called a bill whose lines reached it.
+* billing material: every page of a file the sorter called a bill, every page the cut called billing, and every
+  page with a billed line (read, or kept apart as unread): each is on the worksheet, or the notes name it as a
+  bill page left out of the entries (``billing_left_out``). The hold is only for care that lands nowhere.
 
 A page set aside as a duplicate, as another person's or a co-client's, or in a file not read is never the
 client's read page, so it is never counted here. Any page in none of the four holds the job, naming how many
@@ -78,11 +79,29 @@ def accounted(results: dict[str, Any], notes_left_out: list[dict[str, Any]]) -> 
     out |= {pages.key(f["file"], p["page"]) for f in planned["files"] if f["file"] in too_large for p in f["pages"]}
     out |= _keys(notes_left_out) | _keys(held.get("left_out") or []) | _keys(held.get("unreported_kept") or [])
     out |= _keys(planned.get("unshown") or []) | _keys(cite.get("unshown") or [])
-    billed = list(cite.get("billing") or [])
-    out |= _keys(billed)
-    bill_files = {b["file"] for b in billed} & set(planned.get("bills") or [])
-    out |= {pages.key(f["file"], p["page"]) for f in planned["files"] if f["file"] in bill_files for p in f["pages"]}
-    return out
+    return out | billing_pages(results)
+
+
+def billing_pages(results: dict[str, Any]) -> set[str]:
+    """Every page of billing material: a page of a file the sorter called a bill, a page the cut called billing,
+    and a page with a billed line, read or unread. Each is on the worksheet or named in the notes
+    (``billing_left_out``), so none of them holds the job: a bill of payments alone is not care left out."""
+    planned, held, cut, cite = (results[k] for k in ("pages", "whose", "visits", "cite"))
+    bills = set(planned.get("bills") or [])
+    out = {pages.key(f["file"], p["page"]) for f in planned["files"] if f["file"] in bills for p in f["pages"]}
+    out |= {pages.key(f, p) for f, p, why in cut.get("residual") or [] if why == "billing"}
+    return out | _keys(cite.get("billing") or []) | _keys(held.get("unread_billing") or [])
+
+
+def billing_left_out(results: dict[str, Any]) -> list[dict[str, Any]]:
+    """The client's billing pages no billed line (read or unread) names, each ``{file, page, code: "billing"}``
+    for the notes' "Pages left out": a statement of payments, or a bill page whose lines were not read."""
+    held, cite = results["whose"], results["cite"]
+    mine = {k for k, v in held["verdicts"].items() if v.get("verdict") == "client"}
+    named = _keys(cite.get("billing") or []) | _keys(held.get("unread_billing") or [])
+    lost = (billing_pages(results) & mine) - named
+    order = [(f["file"], int(p["page"])) for f in results["pages"]["files"] for p in f["pages"]]
+    return [{"file": f, "page": p, "code": "billing"} for f, p in order if pages.key(f, p) in lost]
 
 
 def unaccounted(results: dict[str, Any], notes_left_out: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -99,4 +118,4 @@ def reason(lost: list[dict[str, Any]]) -> str:
     return f"{len(lost)} pages of {files} files read as the client's are in no entry, exhibit, review note or worksheet"
 
 
-__all__ = ["STOP", "accounted", "reason", "unaccounted", "visit_ids"]
+__all__ = ["STOP", "accounted", "billing_left_out", "billing_pages", "reason", "unaccounted", "visit_ids"]
