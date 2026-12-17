@@ -223,6 +223,8 @@ class _PullSeat:
             for part in ("base_dir", "examples_dir"):
                 (Path(args[part]) / "firm.docx").write_bytes(b"PK firm")
             return {"ok": True, "base": 1, "examples": 1}
+        if op == "matter_attorney":
+            return {"ok": True, "whose": {"source": "none"}}
         if op == "rules":
             Path(args["dest"]).write_text("")
             return {"ok": True}

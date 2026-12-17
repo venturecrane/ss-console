@@ -396,7 +396,10 @@ def test_a_broken_clause_is_named_by_its_rules_number_and_the_note_gives_the_who
 
     rules = companion.rules_of("Head.\n\n1. [wording] One text.\n2. [layout]\n   2a. First.\n   2b. Second.\n")
     assert rules == {1: "One text.", 2: "First. Second."}
-    for named, number in ((2, 2), ("2b", 2), ("2", 2), (True, None), ("the second", None), (None, None)):
+    for named, number in (
+        (2, 2), ("2b", 2), ("2", 2), ("2B", 2), ("Rule 2b", 2), ("rule 2", 2), ("2(b)", 2), (" 2(B). ", 2),
+        (True, None), ("the second", None), (None, None), ("2 pages", None), ("2-3", None), ("Rule", None),
+    ):  # fmt: skip
         found = verdicts.finding(("rule_broken",), "Memo.docx", None, {"code": "rule_broken", "rule": named})
         assert found is not None and found["rule"] == number
     said = companion.lines([{"file": "Memo.docx", "code": "rule_broken", "rule": 2}], {"rule_broken": "Broken."}, rules)

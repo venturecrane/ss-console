@@ -139,3 +139,37 @@ def test_the_recipe_chooses_as_main_does_whoever_sent_the_request(
         assert seat.asked[op]["whose"] == whose
     assert set(seat.asked["library"]) == {"kind", "base_dir", "examples_dir", "whose", "forms_dir"}
     assert "every" not in seat.asked["rules"]
+
+
+FOUR = json.dumps(
+    {"schema_version": 1, "attorneys": [{"name": n, "emails": [f"a{i}@firm.example"]}
+     for i, n in enumerate(("Ann Roe", "Will Park", "Grant Vale", "Mark Lund"))]}
+).encode()  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["Have Will sign it.", "Will can sign it.", "Signer: Will", "Hi Will,\nplease look", "Will's signature goes on it.",
+     "This one is for Will, please.", "> Will signed the last one."],
+)  # fmt: skip
+def test_a_first_name_that_fits_one_attorney_is_told_to_the_lead(words: str) -> None:
+    """FALSIFIER: read full names and surnames alone and "Have Will sign it" passes with nothing said."""
+    assert _got(f"{words}\n\nAnn", "a0@firm.example", roster=FOUR) == ("Ann Roe", "sender", ["Will Park"])
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["Will you do this today?", "Please do it. Will you copy me?", "will it be ready? mark it and grant the extension",
+     "Mark the exhibits.", "Grant them the week.", "See the Grant Deed.", "Will Johnson called.", "The Final Will is attached.",
+     "Please do it. Will\nyou copy me?", "will@firm.example", "Ann"],
+)  # fmt: skip
+def test_a_word_that_is_also_a_first_name_is_not(words: str) -> None:
+    """FALSIFIER: match the word wherever it is capitalised and every question that starts with it names somebody."""
+    assert _got(f"{words}\n\nThanks,\nAnn", "a0@firm.example", roster=FOUR)[2] == []
+
+
+def test_a_first_name_two_attorneys_have_names_neither() -> None:
+    shared = FOUR.replace(b"Mark Lund", b"Will Lund")
+    assert _got("Have Will sign it.", "a0@firm.example", roster=shared)[2] == []
+    surname = FOUR.replace(b"Mark Lund", b"Sam Will")
+    assert _got("Have Will sign it.", "a0@firm.example", roster=surname)[2] == ["Sam Will"]  # by the surname

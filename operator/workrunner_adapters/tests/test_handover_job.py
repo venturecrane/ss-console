@@ -66,6 +66,8 @@ class FakeSeat:
         if op == "pull_files":
             (Path(args["dest"]) / "Responses.docx").write_bytes(docs.responses())
             return {"ok": True, "sha256": {"fi-0": hashlib.sha256(docs.responses()).hexdigest()}}
+        if op == "matter_attorney":
+            return {"ok": True, "whose": {"key": "pat asker", "name": "Pat Asker", "source": "matter"}}
         if op == "rules":
             Path(args["dest"]).write_text("1. Use the firm's caption.\n")
             return {"ok": True}
