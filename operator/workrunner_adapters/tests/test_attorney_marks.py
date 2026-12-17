@@ -183,6 +183,68 @@ def test_everything_of_one_attorneys_is_one_line_and_names_alone_are_one_line_fo
     assert "name, bar number; signs" in _look(home, made)[1][0]
 
 
+DIRECT = [
+    (_p("Please call me directly at (555) 010-7000."), "", "body 1"),
+    (_p("Please call me at (555) 010-7000 with any questions."), "", "body 1"),
+    (_p("Write to my desk: desk7@firm.example."), "", "body 1"),
+    ("", _p("Direct: (555) 010-7000"), "header 1"),
+    ("", _p("(555) 010-7000"), "header 1"),
+    ("", _p("Ann Roe") + _p("Lee Park") + _p("Direct: (555) 010-7000"), "header 3"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("body", "header", "at"), DIRECT)
+def test_a_direct_number_away_from_any_attorneys_details_is_said_unless_the_signer_signed_the_example(
+    tmp_path: Path, body: str, header: str, at: str
+) -> None:
+    """FALSIFIER: ask for an attorney's name beside it, and another attorney's direct number passes unsaid."""
+
+    def letter(who: str) -> bytes:
+        closing = _p("The bill is enclosed, as are the records the clinic sent.") + _p("Very truly yours,")
+        return _docx(body + closing + _p(who) + _p("cc: Kit Moss"), header=header)
+
+    folder = _home(tmp_path, LEE, letter("Ann Roe")) / "library" / "demand" / "examples"
+    home = tmp_path / "row"
+    what = "email address" if "@" in body else "phone number"
+    (line,) = [x for x in _look(home, letter("Lee Park"))[1] if "full name only" not in x]
+    assert line == f"ATTORNEY in Letter.docx: {what} {attorney_marks.UNKNOWN}; signs: Lee Park; {at}"
+    # Their own example, by who signed it, and by what the library holds as theirs; and what two attorneys' letters have.
+    for examples, tier in (([letter("Lee Park")], ""), ([letter("The firm")], "attorney"),
+                           ([letter("Ann Roe"), letter("Lee Park")], "")):  # fmt: skip
+        for old in folder.glob("*.docx"):
+            old.unlink()
+        for i, data in enumerate(examples):
+            (folder / f"{i}.docx").write_bytes(data)
+        (folder / CHOICE).write_text(json.dumps({"attorney": LEE, "examples": [{"name": "0.docx", "tier": tier}]}))
+        assert not [x for x in _look(home, letter("Lee Park"))[1] if "full name only" not in x]
+
+
+@pytest.mark.parametrize("who", [LEE, None])
+def test_a_direct_number_is_said_when_the_examples_signer_or_the_letters_is_not_known(
+    tmp_path: Path, who: dict[str, Any] | None
+) -> None:
+    home = _home(tmp_path, who, _docx(_p("Please call me at (555) 010-7000.") + _p("The firm")))
+    blank = home / "library" / "demand" / "base"
+    blank.mkdir()
+    (blank / "form.docx").write_bytes(
+        _docx(_p("Please call me at (555) 010-7000.") + _p("Yours,") + _p("The firm") + _p("Ann Roe"))
+    )
+    assert attorney_marks.UNKNOWN in _look(home, _docx(_p("Please call me at (555) 010-7000.")))[1][-1]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "For the records, call the clinic at (555) 010-7000.",
+        "Please call me with questions. The clinic is at (555) 010-7000.",
+        "Please call me at (555) 010-4000.",  # the firm's own
+    ],
+)
+def test_a_clinics_number_in_an_ordinary_sentence_and_the_firms_own_are_left_out(tmp_path: Path, line: str) -> None:
+    home = _home(tmp_path, LEE, _docx(_p(line) + _p("Very truly yours,") + _p("") + _p("Enclosures") + _p("Ann Roe")))
+    assert _look(home, _docx(_p(line) + _p("Lee Park"))) == ([], [])
+
+
 #: The measured shape (2026-12-16): a firm named for two of its four attorneys, one of them the only one with a caption
 #: block, whose phone, fax and email every letter's head prints; two with no bar number; a short first name in the case
 #: system and the long one on paper; a middle name; initials with a typist's for two and without for two.
@@ -279,7 +341,7 @@ def test_a_firm_whose_attorneys_were_not_read_is_said_and_still_compared(tmp_pat
     home = _home(tmp_path, LEE, _docx(_p("AR:kt") + _p("555-010-7777")), roster=None)
     found, lines = _look(home, _docx(_p("Ann Roe") + _p("AR:kt") + _p("555-010-7777")))
     assert found == [(LEFT, None, ["initials"], ["body 2"])] and "WERE NOT READ" in lines[0]
-    assert lines[1] == "ATTORNEY in Letter.docx: left from the example: initials; signs: Lee Park; body 2"
+    assert lines[1] == f"ATTORNEY in Letter.docx: initials {attorney_marks.UNKNOWN}; signs: Lee Park; body 2"
 
 
 def test_a_part_that_cannot_be_read_is_said_and_never_taken_for_nobody_named(tmp_path: Path) -> None:
