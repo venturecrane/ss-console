@@ -2,7 +2,7 @@
 
 A record prints a date as 03/04/2025, 3/4/25, 2025-03-04, March 4, 2025, 4th March 2025, 04-Mar-2025,
 04-Mar-25, 04Mar2025, OCR's 3/ 4/ 2025 or a date run into a time (04-Mar-202502:15 PM); an amount as
-$385.00 or 385.00; a name as "Dana Whitcombe" or "WHITCOMBE, DANA M." Code compares values, never
+$385.00, 385.00 or $385; a name as "Dana Whitcombe" or "WHITCOMBE, DANA M." Code compares values, never
 spellings, so every comparison in the chronology goes through these readers, the visit cut's included
 (``cut.signals``): every date spelling has its one home here. A value they cannot read is None, and None
 never agrees with anything.
@@ -119,12 +119,24 @@ def amounts_in(text: str) -> set[int]:
     return {int(m.group(1).replace(",", "")) * 100 + int(m.group(2)) for m in _AMOUNT.finditer(text)}
 
 
+#: One amount printed alone, with or without cents: "$2,100", "50", "$1,250.00", "385.5".
+_ALONE = re.compile(r"\$?\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?")
+
+
 def cents_of(value: object) -> int | None:
-    """An amount as cents, from a printed amount ("$385.00") or a whole number of cents; None otherwise."""
-    if type(value) is int:
-        return value if value >= 0 else None
+    """An amount as cents: from a printed amount ("$385.00", "$2,100", "50") or a number of dollars (385,
+    385.5); None for anything that is not exactly one amount (a negative, a fraction of a cent)."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        cents = Decimal(str(value)) * 100
+        ok = cents.is_finite() and cents >= 0 and cents == cents.to_integral_value()
+        return int(cents) if ok else None
     if not isinstance(value, str):
         return None
+    alone = _ALONE.fullmatch(value.strip())
+    if alone is not None:
+        return int(alone.group(1).replace(",", "")) * 100 + int((alone.group(2) or "0").ljust(2, "0"))
     found = amounts_in(value)
     return next(iter(found)) if len(found) == 1 else None
 

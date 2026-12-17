@@ -86,17 +86,33 @@ def _unconfirmed(said: dict[str, str], f: dict[str, Any]) -> str:
     return said["unconfirmed_line"].format(where=where, what=what, written=written)
 
 
+def _unshown(said: dict[str, str], f: dict[str, Any]) -> str:
+    """A page whose picture could not be made: with the reason when the result keeps one, and whether its text
+    was checked or it was not read at all."""
+    where = _where(f["file"], f["page"])
+    if not f.get("reason"):
+        return said["unshown_line"].format(where=where)
+    line = "unshown_text_checked_line" if f.get("text_checked") else "unshown_not_read_line"
+    return said[line].format(where=where, reason=said[f"unshown_reason_{f['reason']}"])
+
+
 def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:
     """The review notes: each section the kind declares, with code's findings under it, in a fixed order."""
     blocks: list[Block] = [("title", said["notes_title"]), ("line", said["notes_lead"])]
     measured = [("line", line) for b in found.get("bar") or [] for line in bar_lines(said, b)]
     sections = (
         ("unconfirmed", lambda f: _unconfirmed(said, f)),
+        (
+            "unread_billing",
+            lambda f: said["unread_billing_line" if f["written"] else "unread_billing_blank_line"].format(
+                where=_where(f["file"], f["page"]), written=f["written"]
+            ),
+        ),
         ("from_image", lambda f: said["from_image_line"].format(row=f["row"], source=f["source"])),
         ("left_out", lambda f: said[f"left_out_{f['code']}"].format(where=_where(f["file"], f["page"]))),
         ("unnamed_files", lambda f: said["unnamed_file_line"].format(file=f["file"])),
         ("unreported_kept", lambda f: said["unreported_kept_line"].format(where=_where(f["file"], f["page"]))),
-        ("unshown", lambda f: said["unshown_line"].format(where=_where(f["file"], f["page"]))),
+        ("unshown", lambda f: _unshown(said, f)),
         ("co_clients", lambda f: said["co_client_line"].format(**f)),
         ("not_written", lambda f: said["not_written_line" if f["date"] else "not_written_undated_line"].format(**f)),
         ("empty_reads", lambda f: said["empty_read_line" if f["date"] else "empty_read_undated_line"].format(**f)),
@@ -129,7 +145,7 @@ def review_notes(said: dict[str, str], found: dict[str, Any]) -> bytes:
 def bar_lines(said: dict[str, str], bar: dict[str, Any]) -> list[str]:
     """Every reading of the bar's measure as found (measure.py), what was repaired, and what was judged, in the
     kind's words; a person's check said when one cleared a hold."""
-    out = [said["bar_lead"]]
+    out = [_bar_lead(said, bar)]
     for n, r in enumerate(bar.get("readings") or [], start=1):
         out.append(said["bar_reading_line"].format(n=n, **r))
         if r.get("partial"):
@@ -149,6 +165,16 @@ def bar_lines(said: dict[str, str], bar: dict[str, Any]) -> list[str]:
     if bar.get("checked_by_smd"):
         out.append(said["bar_checked_line"])
     return out
+
+
+def _bar_lead(said: dict[str, str], bar: dict[str, Any]) -> str:
+    """How many readings were made and how many of the chronology's visits they read: only what the bar records.
+    Readings of a sample read different visits; a whole job's later reading reads again visits already read."""
+    found = [r.get("visits") or 0 for r in bar.get("readings") or []]
+    visits = sum(found) if bar.get("basis") == "rate" else max(found, default=0)
+    if bar.get("visits_all"):
+        return said["bar_lead"].format(readings=len(found), visits=visits, total=bar["visits_all"])
+    return said["bar_lead_uncounted"].format(readings=len(found), visits=visits)
 
 
 def worksheet(said: dict[str, str], lines: list[dict[str, Any]]) -> bytes:

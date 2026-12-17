@@ -149,11 +149,18 @@ UNRENDERABLE = "page_unrenderable"
 
 
 def picture(ctx: Any, folder: Path, page: Page) -> tuple[bytes, str] | None:
+    """A page's picture and its extension, or None when the seat refuses to render it (``shown``)."""
+    got, _why = shown(ctx, folder, page)
+    return got
+
+
+def shown(ctx: Any, folder: Path, page: Page) -> tuple[tuple[bytes, str] | None, str]:
     """A page's picture and its extension: the file itself for a picture, else rendered by the seat on request.
 
     None when the seat refuses to render it (``page_unrenderable``): the page's own failure, never the
     job's. The caller leaves the page out of what it shows and records it (``unshown``); the review notes
-    name it (review, 2026-12-07: the failure set the whole job aside).
+    name it (review, 2026-12-07: the failure set the whole job aside). The second value is the seat's reason
+    for the refusal, kept so a note never says a page could not be opened without why ('' when shown).
     """
     if page.image is not None:
         path = folder / page.image
@@ -164,8 +171,8 @@ def picture(ctx: Any, folder: Path, page: Page) -> tuple[bytes, str] | None:
         except Exception as exc:  # a refused read reaches the step as an error of the pipe's own type
             if UNRENDERABLE not in str(exc):
                 raise
-            return None
-    return path.read_bytes(), path.suffix or ".img"
+            return None, " ".join(str(exc).split())[:300]
+    return (path.read_bytes(), path.suffix or ".img"), ""
 
 
 def where(page: Page) -> dict[str, Any]:

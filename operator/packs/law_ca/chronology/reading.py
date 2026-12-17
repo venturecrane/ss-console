@@ -5,8 +5,10 @@ The run returns ``read.json`` (brief ``records``)::
     {"pages":   [{"file", "page", "patient": str|null, "birth_date": str|null}],
      "billing": [{"date", "code", "description", "amount", "file", "page"}]}
 
-Code keeps what it can use: a page or a billed line outside the batch, and a billed line with no amount, are
-not kept; anything else the answer holds is not read. Nothing is judged: whose a page is is whose.py's.
+Code keeps what it can use: a page or a billed line outside the batch is not kept; a billed line whose amount
+is not one amount (values.cents_of) is kept apart as ``unread_billing``, so the review notes name it rather than
+the worksheet losing it in silence; anything else the answer holds is not read. Nothing is judged: whose a page
+is is whose.py's.
 """
 
 from __future__ import annotations
@@ -53,9 +55,7 @@ def _billing(n: int, raw: Any, allowed: set[str]) -> dict[str, Any] | None:
         return None
     cents = values.cents_of(raw.get("amount"))
     if cents is None:
-        cents = values.cents_of(raw.get("amount_cents"))
-    if cents is None:
-        return None
+        return {**cite, "unread": str(raw.get("amount") or "")}
     return {
         **cite,
         "date": values.date_of(raw.get("date")),
@@ -70,5 +70,7 @@ def parse(n: int, answer: Any, planned: list[dict[str, Any]]) -> dict[str, Any]:
     if not isinstance(answer, dict) or not isinstance(answer.get("pages"), list):
         raise ReadError("read.json has no pages list")
     allowed = {key(p["file"], p["page"]) for p in planned}
-    billing = [b for b in (_billing(n, r, allowed) for r in as_list(answer.get("billing"))) if b is not None]
-    return {"pages": _pages(answer.get("pages"), allowed), "billing": billing}
+    lines = [b for b in (_billing(n, r, allowed) for r in as_list(answer.get("billing"))) if b is not None]
+    billing = [b for b in lines if "unread" not in b]
+    unread = [b for b in lines if "unread" in b]
+    return {"pages": _pages(answer.get("pages"), allowed), "billing": billing, "unread_billing": unread}

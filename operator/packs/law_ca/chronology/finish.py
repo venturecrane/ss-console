@@ -59,10 +59,12 @@ class Pages:
         cannot render is seen as nothing (which confirms nothing) and listed unshown."""
         out: list[tuple[str, dict[str, Any]]] = []
         for k in wanted:
-            shown = pages.picture(self.ctx, self.folder, self.pages[k])
+            shown, why = pages.shown(self.ctx, self.folder, self.pages[k])
             if shown is None:
                 self.seen[k] = {}
-                self.unshown.append(pages.where(self.pages[k]))
+                # The seat's reason is kept, and whether the page has a text layer the notes can point to instead.
+                text_checked = self.pages[k].has_text
+                self.unshown.append(pages.where(self.pages[k]) | {"reason": why, "text_checked": text_checked})
                 continue
             out.append((k, dict(self.ctx.keep(f"images/{len(out):05d}{shown[1]}", shown[0]))))
         return out
@@ -256,7 +258,8 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
         finished.append({k: row[k] for k in ("entries", "cites", "date")}
                         | {"cells": cells, "marks": marks, "from_image": from_image})  # fmt: skip
     written_ids = {e for r in rows for e in r["entries"]}
-    missing = [{"date": e["date"], "provider": e["provider"]} for e in entries if e["id"] not in written_ids]
+    missing = [{"date": e["date"], "provider": e["provider"], "vid": e["id"]} for e in entries
+               if e["id"] not in written_ids]  # fmt: skip
     missing += [{"date": n["date"], "provider": n["provider"]} for n in written_rows.get("no_row") or []]
     done = {"rows": finished, "checks": checks, "billing": billing, "not_written": missing}
     done |= {"file_alias": alias, "dropped": dropped}

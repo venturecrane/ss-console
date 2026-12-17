@@ -212,13 +212,13 @@ def mostly_others(verdicts: dict[str, dict[str, Any]]) -> bool:
 
 
 def keep(batches: list[dict[str, Any]], verdicts: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """The billing lines on the client's pages only."""
-    billing = [
-        line
-        for line in (x for b in batches for x in b["billing"])
-        if verdicts.get(key(line["file"], line["page"]), {}).get("verdict") == CLIENT
-    ]
-    return {"billing": billing}
+    """The billing lines on the client's pages only, and those whose amount could not be read, for the notes."""
+
+    def mine(lines: str) -> list[dict[str, Any]]:
+        every = (x for b in batches for x in b.get(lines) or [])
+        return [x for x in every if verdicts.get(key(x["file"], x["page"]), {}).get("verdict") == CLIENT]
+
+    return {"billing": mine("billing"), "unread_billing": mine("unread_billing")}
 
 
 def left_out(verdicts: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
