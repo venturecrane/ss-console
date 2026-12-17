@@ -156,9 +156,34 @@ def test_a_scanned_page_is_read_by_its_saved_reading(home, tmp_path, pages) -> N
     """A page with no text layer, read and saved by ``row_tools read``. FALSIFIER (994d5391e): never read."""
     data = b"%PDF invented scan"
     pages[data] = [MINE, ""]
+    files = home / row_tools.CASE_FILES / "files"
+    files.mkdir(parents=True, exist_ok=True)
+    (files / f"f-s1 {PAPER}").write_bytes(data)  # the case's file, filed as it is, under whatever name
     (home / "pages" / "f-s1").mkdir(parents=True)
     (home / "pages" / "f-s1" / "2.txt").write_text(f"=== {PAPER} | page 2 ===\n{THEIRS}")
-    assert _mine(_run(home, tmp_path, PAPER, data)) == [("other_persons_page", 2)]
+    assert _mine(_run(home, tmp_path, "Filed As.pdf", data)) == [("other_persons_page", 2)]
+
+
+def test_a_reading_never_stands_in_for_another_files_page_under_the_same_name(home, tmp_path, pages) -> None:
+    """Every route a PDF changes under one name: made again, a page taken out, another put in its place, a copy of a
+    case file with that name. FALSIFIER (7e48f5536): readings were kept by name and page number, and each passed."""
+    first, again = b"%PDF invented photographs", b"%PDF invented, made again"
+    pages[first], pages[again] = [MINE, "", ""], [MINE, ""]
+    for n in (2, 3):
+        assert _save(home, _at(tmp_path, "Exhibit D.pdf", first), n, "A photograph of the scene.") == "saved 1"
+    assert _mine(_run(home, tmp_path, "Exhibit D.pdf", first)) == []
+    assert _mine(_run(home, tmp_path, "Renamed.pdf", first)) == []  # the same bytes, whatever they are called
+    assert _mine(_run(home, tmp_path, "Exhibit D.pdf", again)) == [("page_not_read", 2)]
+    (home / "pages" / "f-s1").mkdir(parents=True)
+    (home / "pages" / "f-s1" / "2.txt").write_text("=== Exhibit D.pdf | page 2 ===\nA photograph of the scene.")
+    assert _mine(_run(home, tmp_path, "Exhibit D.pdf", again)) == [("page_not_read", 2)]
+
+
+def _at(tmp_path: Path, name: str, data: bytes) -> Path:
+    path = tmp_path / "made" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return path
 
 
 # ---- what is never refused -------------------------------------------------------------------------------------
