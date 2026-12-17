@@ -385,3 +385,75 @@ def test_every_held_job_that_filed_nothing_reaches_exactly_one_of_the_three_endi
     assert ended == f"end {ROW} 1 {claim}"
     assert bool(_tasks(tmp_path)) is task
     assert claim.startswith("held") or "handed_over:" in claim or task
+
+
+# The release gate (the walled agent's canary) guards the walled agent alone (the Captain, 2026-12-17): a hand-over
+# row bound for the lead starts none, so a canary that will not pass never holds it; a run that can start the
+# walled agent still waits on it exactly as before.
+_FAILING_AGENT = (
+    '#!/bin/sh\necho canary-called >> {tmp}/agent.log\ncase "$1" in --accounts) echo SUBSCRIPTION ;; esac\nexit 1\n'
+)
+
+
+def _gated(
+    tmp: Path, kind: str, end: str, home_files: dict[str, str] | None = None, wall: bool = True
+) -> tuple[bool, str]:
+    """ops-workrunner-run with a walled agent whose canary never passes: (whether the driver ran, the claim's end).
+    ``home_files``: files already in the row's home before this claim; ``wall``: whether the checkout still has
+    the walled hand-over route."""
+    agent = tmp / "agent"
+    _exe(agent, _FAILING_AGENT.format(tmp=tmp))
+    route = tmp / "repo" / "operator" / "workrunner_adapters" / "handover_route.py"
+    route.parent.mkdir(parents=True, exist_ok=True)
+    route.write_text('FOUR_STEP, WALLED = "four_step", "walled"\n' if wall else 'FOUR_STEP = "four_step"\n')
+    row_home = tmp / "home" / "workrunner" / ROW
+    for name, text in (home_files or {}).items():
+        row_home.mkdir(parents=True, exist_ok=True)
+        (row_home / name).write_text(text)
+    try:
+        _run(tmp, kind, end, OPS_WORKRUNNER_AGENT=str(agent))
+    except FileNotFoundError:  # the driver never ran, so it left no argv
+        return False, (tmp / "claim.log").read_text().strip()
+    return True, (tmp / "claim.log").read_text().strip()
+
+
+def test_a_hand_over_bound_for_the_lead_runs_though_the_canary_fails(tmp_path: Path) -> None:
+    """FALSIFIER: gate every run again and this row ends waiting needs_smd:workrunner_canary_failed, its driver
+    never started; a firm's request held for SMD by a check on an agent that never runs."""
+    ran, ended = _gated(tmp_path, "as_asked", "to_monitor")
+    assert ran
+    assert ended == f"end {ROW} 1 done to_monitor"
+    assert not (tmp_path / "agent.log").exists()
+
+
+def test_a_hand_over_whose_home_already_chose_the_lead_skips_the_canary_too(tmp_path: Path) -> None:
+    ran, ended = _gated(tmp_path, "as_asked", "to_monitor", {"route": "four_step\n", "file-mode": "staged\n"})
+    assert ran
+    assert ended == f"end {ROW} 1 done to_monitor"
+
+
+@pytest.mark.parametrize("kind", ["memo", "revise_discovery_response", "medical_chronology"])
+def test_a_recipe_job_still_waits_on_a_failed_canary(tmp_path: Path, kind: str) -> None:
+    """FALSIFIER: skip the gate by kind wrongly and a recipe job starts the walled agent on an unproven image."""
+    ran, ended = _gated(tmp_path, kind, "delivered")
+    assert not ran
+    assert ended == f"end {ROW} 1 waiting needs_smd:workrunner_canary_failed"
+
+
+@pytest.mark.parametrize(
+    "home_files",
+    [{"route": "walled\n"}, {"file-mode": "staged\n"}],
+    ids=["route-walled", "pinned-before-any-route"],
+)
+def test_a_hand_over_that_can_still_take_the_walled_route_waits_on_a_failed_canary(
+    tmp_path: Path, home_files: dict[str, str]
+) -> None:
+    ran, ended = _gated(tmp_path, "as_asked", "delivered", home_files)
+    assert not ran
+    assert ended == f"end {ROW} 1 waiting needs_smd:workrunner_canary_failed"
+
+
+def test_once_the_walled_route_is_gone_from_the_checkout_no_hand_over_waits_on_the_canary(tmp_path: Path) -> None:
+    ran, ended = _gated(tmp_path, "as_asked", "to_monitor", {"file-mode": "staged\n"}, wall=False)
+    assert ran
+    assert ended == f"end {ROW} 1 done to_monitor"
