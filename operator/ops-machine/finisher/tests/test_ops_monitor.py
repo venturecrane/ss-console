@@ -6,10 +6,12 @@ person's hold is the real still_ours. Every value is invented."""
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parents[2] / "bin"
@@ -745,6 +747,143 @@ def test_a_failed_refresh_is_logged_and_the_tick_goes_on(tmp_path: Path) -> None
     log = _lines(Path(env["HOME"]) / "logs" / "monitor.log")
     assert any("checkout not refreshed (fetch failed, invented)" in x for x in log)
     assert len(_lines(tmp_path / "agents")) == 1  # the lead still started, on the tree as it is
+
+
+INSTALLER = """#!/bin/sh
+echo "$1 ${{FLY_API_TOKEN:-none}}" >> {t}/installs
+[ {rc} -eq 0 ] || exit {rc}
+{py} -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' \\
+  "$1/operator/requirements/jobs.txt" > "$1/operator/runners/jobs/.venv/.jobs-pins.sha256"
+"""
+IDLE = "/usr/sbin/cron -f\n"
+
+
+def _behind(t: Path, rc: int = 0) -> tuple[dict, Path, Path]:
+    """(a workspace whose jobs venv was installed from older pins, the venv, the pins): a stand-in installer, no
+    network, that stamps the checkout's pins when it works, and a process list with nothing of ours in it."""
+    made = _env(t)
+    op = Path(made["OPS_REPO"]) / "operator"
+    pins, venv = op / "requirements" / "jobs.txt", op / "runners" / "jobs" / ".venv"
+    pins.parent.mkdir()
+    pins.write_text("invented==2\n")
+    venv.mkdir(parents=True)
+    (venv / ".jobs-pins.sha256").write_text("older\n")
+    _exe(t / "bin" / "jobs-venv", INSTALLER.format(t=t, rc=rc, py=sys.executable))
+    _exe(t / "bin" / "ps-all", f"#!/bin/sh\ncat {t}/ps-out\n")
+    (t / "ps-out").write_text(IDLE)
+    made.update(OPS_JOBS_VENV_TOOL=str(t / "bin" / "jobs-venv"), OPS_PS=str(t / "bin" / "ps-all"))
+    return made, venv, pins
+
+
+def _installs(t: Path) -> int:
+    return len(_lines(t / "installs"))
+
+
+def _log(made: dict) -> str:
+    return (Path(made["HOME"]) / "logs" / "monitor.log").read_text()
+
+
+def test_a_venv_behind_the_checkouts_pins_is_installed_once(tmp_path: Path) -> None:
+    """FALSIFIER: without it a merged dependency (a HEIC reader) waits for someone to run ops-jobs-venv by hand."""
+    made, _venv, _pins = _behind(tmp_path)
+    _request(made)
+    _tick(made)
+    _tick(made)
+    assert _lines(tmp_path / "installs") == [f"{made['OPS_REPO']} none"]  # once, and with no seat token
+    assert len(_lines(tmp_path / "agents")) >= 1 and _lines(tmp_path / "pages") == []
+
+
+def test_pins_that_this_ticks_own_refresh_brings_are_installed_in_it(tmp_path: Path) -> None:
+    made, _venv, pins = _behind(tmp_path)
+    _tick(made)
+    Path(made["OPS_CHECKOUT_LIB"]).write_text(f"checkout_to_main() {{ echo 'invented==3' > {pins}; }}\n")
+    _tick(made)
+    assert _installs(tmp_path) == 2
+
+
+def test_the_venv_is_left_alone_while_anything_runs_on_it_and_tried_on_the_next_tick(tmp_path: Path) -> None:
+    """FALSIFIER: install then, and packages change under a job, or under a side run that outlived its lead."""
+    made, venv, _pins = _behind(tmp_path)
+    running = (
+        f"/bin/bash /opt/ops/bin/ops-workrunner-run {ROW} 1\n",
+        f"{venv}/bin/python -m workrunner_adapters.row_tools recipe-run {ROW}\n",
+        "runners/jobs/.venv/bin/python -m workrunner_adapters.seat_job new\n",  # a hand filing, by its short path
+        "",  # a process list that could not be read
+    )
+    for said in running:
+        (tmp_path / "ps-out").write_text(said)
+        _tick(made)
+        assert _installs(tmp_path) == 0
+    (tmp_path / "ps-out").write_text(IDLE)
+    _tick(made)
+    assert _installs(tmp_path) == 1
+
+
+def test_the_venv_is_left_alone_while_a_lead_runs(tmp_path: Path) -> None:
+    made, _venv, _pins = _behind(tmp_path)
+    lead = Path(made["HOME"]) / "state" / "monitor" / f"lead-{CONV}"
+    lead.mkdir(parents=True)
+    run = subprocess.Popen(["/bin/sh", "-c", "sleep 30"])  # a stand-in for a running lead
+    try:
+        ps = ["ps", "-o", "lstart=", "-p", str(run.pid)]
+        at = subprocess.run(ps, capture_output=True, text=True, check=True)  # noqa: S603 - a fixed ps command line, no input
+        (lead / "pid").write_text(f"{run.pid} {' '.join(at.stdout.split())}\n")
+        _tick(made)
+        assert _installs(tmp_path) == 0
+    finally:
+        run.kill()
+        run.wait()
+
+
+FLOCK = """#!{py}
+import fcntl, sys
+try:
+    fcntl.flock(int(sys.argv[2]), fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError:
+    sys.exit(1)
+"""
+
+
+def test_the_work_runners_lock_is_never_waited_for(tmp_path: Path) -> None:
+    """The lock bin/ops-workrunner-run takes (fcntl.flock on .venv.lock), held here by this test."""
+    made, venv, _pins = _behind(tmp_path)
+    _exe(tmp_path / "bin" / "flock", FLOCK.format(py=sys.executable))  # the kernel's lock, on a machine with no flock
+    _request(made)
+    with (venv.parent / ".venv.lock").open("w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        _tick(made)
+        assert _installs(tmp_path) == 0 and _lines(tmp_path / "pages") == []
+        assert len(_lines(tmp_path / "agents")) == 1  # the request's lead starts all the same
+    _tick(made)
+    assert _installs(tmp_path) == 1
+
+
+def test_an_install_that_fails_is_logged_paged_once_and_the_lead_still_starts(tmp_path: Path) -> None:
+    made, _venv, pins = _behind(tmp_path, rc=3)
+    _request(made)
+    _tick(made)
+    assert len(_lines(tmp_path / "agents")) == 1
+    assert "jobs venv not brought up to date (exit 3)" in _log(made)
+    _tick(made)
+    assert _installs(tmp_path) == 1  # not again within the hour: a failing install never holds up every tick
+    hour_ago = time.time() - 3700
+    os.utime(Path(made["HOME"]) / "state" / "monitor" / "venv-failed", (hour_ago, hour_ago))
+    _tick(made)
+    assert _installs(tmp_path) == 2
+    pins.write_text("invented==3\n")
+    _tick(made)
+    assert _installs(tmp_path) == 3  # at once for newer pins
+    assert len([x for x in _lines(tmp_path / "pages") if "jobs_venv_install_failed" in x]) == 1
+
+
+def test_an_install_that_hangs_is_stopped_and_the_tick_goes_on(tmp_path: Path) -> None:
+    made, _venv, _pins = _behind(tmp_path)
+    _exe(tmp_path / "bin" / "jobs-venv", "#!/bin/sh\nsleep 60\n")
+    made["OPS_WORKRUNNER_REFRESH_SECONDS"] = "1"
+    _request(made)
+    _tick(made)  # itself bounded at 30 seconds
+    assert len(_lines(tmp_path / "agents")) == 1
+    assert "(exit 124)" in _log(made)
 
 
 def test_a_checkout_that_names_no_monitor_lead_is_logged_and_exits_non_zero(tmp_path: Path) -> None:
