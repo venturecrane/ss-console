@@ -310,13 +310,25 @@ def test_a_root_command_with_no_settings_takes_only_the_connectors_names_from_th
 
     uid = os.getuid()
     _proc(tmp_path, 7, "python other-thing", {"SMOKEBALL_CLIENT_ID": "wrong-process"})
-    _proc(tmp_path, 9, "python /x/hermes gateway run", {
-        "SMOKEBALL_CLIENT_ID": "cid-invented", "SMOKEBALL_API_KEY": "key-invented",
-        "SMOKEBALL_ENVIRONMENT": "production", "OTHER_SECRET": "never-copied"})
+    _proc(
+        tmp_path,
+        9,
+        "python /x/hermes gateway run",
+        {
+            "SMOKEBALL_CLIENT_ID": "cid-invented",
+            "SMOKEBALL_API_KEY": "key-invented",
+            "SMOKEBALL_ENVIRONMENT": "production",
+            "OTHER_SECRET": "never-copied",
+        },
+    )
     environ: dict[str, str] = {"PATH": "/usr/bin", "SMOKEBALL_ENVIRONMENT": "kept"}
     handover_seat.connector_env(environ, tmp_path, uid)
-    assert environ == {"PATH": "/usr/bin", "SMOKEBALL_ENVIRONMENT": "kept",
-                       "SMOKEBALL_CLIENT_ID": "cid-invented", "SMOKEBALL_API_KEY": "key-invented"}
+    assert environ == {
+        "PATH": "/usr/bin",
+        "SMOKEBALL_ENVIRONMENT": "kept",
+        "SMOKEBALL_CLIENT_ID": "cid-invented",
+        "SMOKEBALL_API_KEY": "key-invented",
+    }
 
 
 def test_settings_already_set_are_left_alone_and_no_gateway_adds_nothing(tmp_path) -> None:
