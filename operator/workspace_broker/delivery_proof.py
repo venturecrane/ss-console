@@ -263,6 +263,8 @@ def reply_status_verb(
         "expected_key": _expected_key(broker, kind, ident),
         "channel": "msgraph" if broker.msgraph is not None else "agentmail",
         "holds": holds_for(str(broker.audit_db_path), kind, ident, str(request.get("since") or "")),
+        # Named only when it is so: every other job's answer reads as it always has.
+        **({"workspace_answered": True} if _workspace_answered(broker, kind, ident) else {}),
     }
     if request.get("thread") is True and out["channel"] == "msgraph":
         # Asked by ``jobs rewake`` and the drafting DELIVER wake before they
@@ -342,6 +344,19 @@ def holds_for(db_path: str, kind: str, ident: str, since: str) -> int:
         return 0
     finally:
         conn.close()
+
+
+def _workspace_answered(broker: BrokerContext, kind: str, ident: str) -> bool:
+    """Whether the workspace answered the job's request before the job could, so the job's own reply is
+    refused (``reply_binding``) and the page says why."""
+    from . import reply_binding  # reply_binding imports this module
+
+    try:
+        row = reply_binding.job_ledger(broker, kind).read(ident) or {}
+        ref = str(row.get("request_ref") or "")
+        return bool(ref) and bound_replies.no_reply_handover_answered(str(broker.audit_db_path), ref)
+    except (OSError, sqlite3.Error, ValueError, KeyError):
+        return False
 
 
 def _expected_key(broker: BrokerContext, kind: str, ident: str) -> str:

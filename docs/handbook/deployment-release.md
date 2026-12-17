@@ -415,6 +415,19 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   back), and always before the probe its idle answer comes from. A refused call did nothing; it
   waits the release out (up to 45 minutes) and runs again by itself, never the job step around
   it, so nothing is filed twice.
+- **New mail waits for the restart too** (2026-12-16). While the marker says `"workspace": true`,
+  and whenever the Machine itself is stopping (`gateway-stopping`, written by
+  `operator/runners/supervisor/entrypoint-supervisor.sh`), the mail poller forwards nothing; the
+  mail stays in the mailbox and goes through after the boot. An email already being handed over
+  when the flag goes up counts as busy for up to a minute, so a release never starts over one.
+  Once the restart is over the marker also says `"restarted": true` and mail goes through, while
+  jobs and the workspace's calls wait for the checks to finish; a rollback makes mail wait again.
+  Mail waiting this way counts as not taken in, so a wait that goes on is emailed to SMD.
+  Mail a broken gateway keeps refusing does not count, so it never holds the release or rollback
+  that repairs it. A
+  marker without the flag, or an expired one, holds no mail
+  (`operator/hermes-smd-overlay/shared/release_hold.py`). A seat with no job lanes has no marker,
+  so its mail is never held.
 - **A running job can be paused instead of waited on** (`operator/bin/lib/fleet/drain.py`,
   2026-12-02). A job pauses for a release only when the release does not change that kind of
   job's own code. The kinds a release may pause are listed in `operator/fleet/drain-lanes.yaml`:

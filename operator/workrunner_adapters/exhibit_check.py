@@ -28,7 +28,7 @@ or prepare saved for that file, when there is one); a Word file is one page (pac
   saves a reading of it that names the client or the patient of record, which clears that page only.
 * A reading is saved with ``row_tools save <row> <pdf> <page> <reading file>``.
 * ``page_not_read``: a PDF page with no text layer and no saved reading (a scan, a photograph, a signature). The lead
-  reads it and saves the reading under the PDF's name and page (``row_tools save <row> <pdf> <page> <reading>``, a
+  reads it and saves the reading for that PDF's own bytes and page (``row_tools save <row> <pdf> <page> <reading>``, a
   one-line reading for a photograph), and the one rule above runs on that text.
 
 Codes, file ids and page numbers only, never a name or a date.
@@ -250,9 +250,9 @@ def of_record(entry: dict[str, Any], name: str, message: str) -> tuple[dict[str,
     return {"name": full, "birth_date": None, "other_names": []}, found
 
 
-def _pages(name: str, data: bytes, saved: Any, src: str = "", texts: Texts | None = None) -> list[str] | None:
-    """A filed file's pages: a PDF's text layer, a blank page by the reading saved under the name it is filed as or
-    its file's own name (``row_tools save <row> <pdf> <page> <reading>``); a Word file as one page."""
+def _pages(name: str, data: bytes, read: list[str], texts: Texts | None = None) -> list[str] | None:
+    """A filed file's pages: a PDF's text layer, a blank page by the reading saved for these very bytes (``read``:
+    result_cites ``Saved.of_bytes``); a Word file as one page."""
     if name.lower().endswith(".docx"):
         try:
             return [wordxml.text_of(wordxml.read_xml(data))]
@@ -261,7 +261,6 @@ def _pages(name: str, data: bytes, saved: Any, src: str = "", texts: Texts | Non
     layer = (texts or Texts()).of(data)
     if layer is None:
         return None
-    read = saved.pages(name) or saved.pages(Path(src).name)
     return [t if t.strip() or n >= len(read) else read[n] for n, t in enumerate(layer)]
 
 
@@ -282,7 +281,8 @@ def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any,
         findings += found
         if por is not None:
             notes.append({"code": "patient_of_record", "file": f.name, "claim": str(entry["patient_of_record"]["why"])})
-        pages = _pages(f.name, f.data, saved, str(f.src), texts)
+        read = saved.of_bytes(f.data) if f.name.lower().endswith(".pdf") else []
+        pages = _pages(f.name, f.data, read, texts)
         if pages is None:
             findings.append({"code": "pdf_does_not_open", "file": f.name})
             continue
@@ -293,7 +293,6 @@ def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any,
         if any(printed(t, None)["patients"] for t in pages) and not people:
             findings.append({"code": "client_identity_unread", "file": f.name})
             continue
-        read = saved.pages(f.name) or saved.pages(Path(str(f.src)).name)
         theirs, born, after = _theirs(pages, read, people)
         findings += [{"code": "other_persons_page", "file": f.name, "page": n} for n in sorted(theirs)]
         findings += [{"code": "other_birth_date_page", "file": f.name, "page": n} for n in sorted(born)]

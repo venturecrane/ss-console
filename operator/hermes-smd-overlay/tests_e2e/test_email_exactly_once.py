@@ -75,6 +75,9 @@ class _Mailbox:
 
 
 class _Rig:
+    PEER = "_gateway_peer.py"
+    extra: dict[str, Any] = {}
+
     def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from bootstrap.translate import _INBOUND_EMAIL_PROMPT_MSGRAPH
 
@@ -141,11 +144,13 @@ class _Rig:
         (self.home / "ready").unlink(missing_ok=True)
         cfg = {
             "home": str(self.home),
+            "seat": str(self.root / "customer.yaml"),
             "port": self.port,
             "secret": SECRET,
             "prompt": self.prompt,
             "freeze": freeze,
             "overlay": str(OVERLAY),
+            **self.extra,
         }
         env = {
             **os.environ,
@@ -157,7 +162,7 @@ class _Rig:
             "HERMES_DISABLE_LAZY_INSTALLS": "1",
         }
         log = (self.root / "gateway.log").open("ab")
-        peer = Path(__file__).with_name("_gateway_peer.py")
+        peer = Path(__file__).with_name(self.PEER)
         self.peer = subprocess.Popen(
             [sys.executable, str(peer), json.dumps(cfg)], env=env, stdout=log, stderr=log
         )
@@ -342,3 +347,26 @@ def test_turns_killed_midway_go_to_the_no_reply_check_at_once(
     assert len(rows) == 3
     assert [o for _s, o in rig.admissions()] == ["interrupted"] * 4
     assert rig.entered == 4
+
+
+def test_a_healthy_turn_that_ends_in_silence_is_handed_over_at_once(
+    rig: _Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing freezes or restarts. The model answers in plain text, which a Graph
+    seat sends to nobody: no reply, no job, no row."""
+    rows: list[str] = []
+    monkeypatch.setattr(smd_owed, "hand_over_no_reply", lambda ref, **_kw: rows.append(ref) is None)
+    rig.mail.add("one", STAFF)
+    rig.start()
+    assert rig.poller.poll_once() == 1
+    _until(lambda: request_index.read_requests(0)[0]["turn_ended_at"], "the turn's end", 30)
+    request_cards.send_due_cards(
+        slug="acme",
+        key="k",
+        url="https://console.example/card",
+        audit_db_path=str(rig.ledger),
+        post_fn=lambda *_a: 200,
+        now_fn=lambda: time.time() + 61,
+    )
+    assert rows == ["<one@firm.example>"] and rig.turns("one") == 1
+    assert "turn text dropped: email=AAMk-one" in (rig.home / "logs" / "errors.log").read_text()

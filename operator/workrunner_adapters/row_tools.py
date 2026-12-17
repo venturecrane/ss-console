@@ -23,7 +23,8 @@ sends or ends a row (the finish does, bin/ops-monitor).
   prepare, each page's text layer laid out from the fetched file. A page still not read (a scan, an image) is
   named: open it yourself and ``save`` your reading.
 * ``save <row> <file id> <page> <reading file>``: the lead's own reading of a page it opened, counted as read; with
-  the path of a PDF it will file in place of the file id, under that PDF's name and page (result_check reads it).
+  the path of a PDF it will file in place of the file id, for that PDF's bytes and page (result_check reads it): a
+  PDF made again, or another put in its place, is read again.
 * ``prepare <row>``: the half-price reading of the whole matter (prepare_matter), started detached; the lead never
   waits on it. Prints ``started``, ``running``, ``ready`` (``prepared/index.json``) or the last code; slow, refused
   or failed means carry on without it. ``prepare-run`` is that detached run: the matter pulled, then prepared.
@@ -61,6 +62,7 @@ import contextlib
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import traceback
@@ -179,7 +181,7 @@ def new_mail(seat: SeatCall, row: dict[str, Any], since: str, home: Path | None 
 def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     """The request and its thread laid out, and one line printed per message: its id, time, sender and who sent
     it (``ours``: this mailbox sent it, by the Operator or by hand; ``theirs``; ``unknown`` when the seat does not
-    say). After the claim the seat gives the received mail and, apart, what this mailbox sent (``sent``); with no
+    say). One of ours names the email it answered (``answers <id>``). After the claim the seat gives the received mail and, apart, what this mailbox sent (``sent``); with no
     ``sent`` it says so plainly. The id of a sent reply is what ``ALREADY ANSWERED`` names."""
     from workrunner_adapters.handover_job import lay_out_request_again
 
@@ -218,7 +220,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
             seen.add(mid)
             who = "unknown" if not isinstance(m.get("ours"), bool) else ("ours" if m["ours"] else "theirs")
             queued = " queued-as-its-own-request" if _queued(m, ours) else ""
-            print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}")
+            print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}{_answered(m)}")
     # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
     sys.stdout.flush()
     if not any("attachments" in m or "attachments_unread" in m for m in before):  # an older seat lists none
@@ -228,6 +230,13 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     ):  # the lead opens it another way, or says it was left out
         print(line)
     return str(len(msgs))
+
+
+def _answered(m: dict[str, Any]) -> str:
+    """Which email one of our messages answered, as the seat recorded it; nothing from a seat that does not say."""
+    if m.get("ours") is not True or "answers" not in m:
+        return ""
+    return f" answers {m['answers']}" if m["answers"] else " answers-which-email-unknown"
 
 
 def _address(m: dict[str, Any]) -> str:
@@ -268,10 +277,16 @@ def fetch(seat: SeatCall, home: Path, row: dict[str, Any], ids: list[str]) -> st
     }
     dest = home / CASE_FILES / "files"
     dest.mkdir(parents=True, exist_ok=True)
+    was = {i: {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.glob(f"{i} *")} for i in ids}
     got = seat("pull_files", {"matter_id": str(row["matter_id"]), "files": names, "dest": str(dest), "partial": True})
     if not got.get("ok"):
         return f"fetch_{got.get('error') or 'refused'}"
     for fid, sha in (got.get("sha256") or {}).items():
+        for old, held in was.get(fid, {}).items():
+            if held != sha:  # the firm changed the file: a reading of its earlier pages is none of these
+                shutil.rmtree(home / "pages" / fid, ignore_errors=True)
+                if old.name != names[fid]:
+                    old.unlink(missing_ok=True)
         print(f"{dest / names[fid]} {sha}")
     failed = got.get("failed") or {}
     for fid, why in failed.items():
@@ -353,24 +368,28 @@ def save(home: Path, fid: str, page: str, reading: Path) -> str:
 
 
 def _save_filed(home: Path, pdf: Path, page: str, reading: Path) -> str:
-    """A reading of a page of a PDF the lead will file (one it made: an exhibit of scans, a photograph), under the
-    PDF's own name and page, where result_check reads a page with no text layer."""
+    """A reading of a page of a PDF the lead will file (one it made: an exhibit of scans, a photograph), kept for
+    these very bytes, where result_check reads a page with no text layer: the PDF made again is read again."""
     from workrunner_adapters.exhibit_check import page_texts
 
-    count = len(page_texts(pdf.read_bytes()) or [])
+    data = pdf.read_bytes()
+    count = len(page_texts(data) or [])
     if not page.isdigit() or not 1 <= int(page) <= count:
         return "no_such_page"
     try:
         text = reading.read_text(encoding="utf-8").strip()
     except OSError:
         return "reading_unread"
-    print(filed_reading(home, pdf.name, int(page), text))
+    print(filed_reading(home, pdf.name, data, int(page), text))
     return "saved 1"
 
 
-def filed_reading(home: Path, name: str, page: int, text: str) -> Path:
-    """A page's reading under a filed PDF's name and page, where result_check reads a page with no text layer."""
-    out = home / "pages" / f"filed-{hashlib.sha256(name.encode()).hexdigest()[:12]}" / f"{page}.txt"
+def filed_reading(home: Path, name: str, data: bytes, page: int, text: str) -> Path:
+    """A page's reading of a PDF to be filed, by the PDF's bytes and page (result_cites ``filed_key``): any file added,
+    removed or made again under the same name has none of it."""
+    from workrunner_adapters.result_cites import filed_key
+
+    out = home / "pages" / filed_key(hashlib.sha256(data).hexdigest()) / f"{page}.txt"
     write_whole(out, f"=== {name} | page {page} ===\n{text or '(blank page)'}\n")
     return out
 

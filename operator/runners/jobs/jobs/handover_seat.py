@@ -22,7 +22,7 @@ layout). Each subcommand is one broker verb of
 * ``deliver``: ``{"owed_id", "form", "files", "answer", "chronology"?, "message"?}`` (a chronology's covered set
   and pages read, which debit the page allowance; ``message``, the workspace's own reply text, sent as given with
   the sign-off; the form ``already_answered``, the quiet ending, names in ``answered_by`` the Operator's message
-  that answered, and files and sends nothing): first every named file read back by id on the row's
+  that answered, and files and sends nothing, as does ``nothing_asked``, for an email that asked for nothing): first every named file read back by id on the row's
   matter and its sha256 confirmed (:func:`unproven`: a file not there at that sha ends the row could-not,
   paged, and nothing is recorded or replied), then the delivery recorded and the row closed
   (``handover_deliver``), then the Operator's one reply sent in code by the broker itself
@@ -60,8 +60,8 @@ from .daemon import SOCKET_ENV
 
 SENTINEL = "@@SEAT@@"
 
-#: The quiet ending's form (``workspace_broker/handover_settle.QUIET``): nothing filed, nothing sent.
-QUIET = "already_answered"
+#: The quiet endings' forms (``workspace_broker/handover_settle.QUIETS``): nothing filed, nothing sent.
+QUIETS = ("already_answered", "nothing_asked")
 
 
 #: One file's sha256 on a matter as Smokeball serves it now, by id (None: it could not be read).
@@ -158,7 +158,7 @@ def _deliver(
     got = request({"action": "handover_deliver", **{k: args.get(k) for k in keys}, **given})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}
-    if args.get("form") == QUIET:
+    if args.get("form") in QUIETS:
         return {"ok": True, "delivered": got.get("delivered") is True, "already": False, "reply": "none"}
     sent = request({"action": "job_note_send", "kind": "handover_job", "job_id": str(args.get("owed_id") or "")})
     return {

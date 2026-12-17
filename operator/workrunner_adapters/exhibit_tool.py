@@ -233,11 +233,12 @@ def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: 
         return hold.partition(":")[0]
     held = {str(d["id"]) for d in built[0]["documents"]}
     pdf, n = Path(built[0]["path"]), 1  # page 1 is the cover
+    data = pdf.read_bytes()
     for d in built[0]["documents"]:  # each kept page's reading under the built PDF's own page: a read scan is read
         for src in d["pages"]:
             n += 1
             if (text := words.get((str(d["id"]), int(src)), "")).strip():
-                filed_reading(home, pdf.name, n, text)
+                filed_reading(home, pdf.name, data, n, text)
     gone = {str(r["id"]) for r in rows} - held
     if kind == xc.BILLS:
         listing = xc.load(home / CASE_FILES / xc.LISTING)

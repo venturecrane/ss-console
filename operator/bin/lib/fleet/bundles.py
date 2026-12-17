@@ -351,7 +351,7 @@ class BundleRollout:
             said = self._restore(pointer, previous)
             return SeatOutcome(seat, "rolled_back", f"SEAT DOWN: {restart.words}; {said}; not restarted again")
         self._mark(rid, "smoking")
-        self.gate.renew(seat, self.log)  # the read-back can outlast the marker's expiry
+        self.gate.restarted(seat, self.log)  # the read-back can outlast the marker's expiry
         check = self._verify(seat, name, version, row, since, selftest)
         self._renew(seat)
         note = f"; {restart.words}" if restart.words else ""

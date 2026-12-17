@@ -232,3 +232,6 @@ def test_the_marker_says_workspace_true_as_the_guard_reads_it(tmp_path: Path) ->
     run.mkdir(parents=True)
     assert '"workspace": true' in _write_marker(tmp_path, run, workspace=True)  # the guard's own grep
     assert "workspace" not in _write_marker(tmp_path, run)
+    assert "restarted" not in _write_marker(tmp_path, run, workspace=True)
+    both = _write_marker(tmp_path, run, workspace=True, restarted=True)  # its mail goes through, its calls do not
+    assert '"workspace": true' in both and '"restarted": true' in both

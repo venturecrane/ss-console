@@ -7,7 +7,8 @@ side, pages 1 and 2 and the last two, each at its own shape. A Word file with no
 file, is drawn alone.
 
 ``row_tools check`` draws them in the row's ``pairs/`` folder, cleared before anything else; nothing is filed from
-there, and filing's own check never draws. Every filed file has one line, where its pictures are or why it has none.
+there, and filing's own check never draws. Every filed file has one line: the example it
+was compared with, by name, and where its pictures are or why it has none.
 One time limit holds the whole step, and nothing that fails here fails the check.
 
     PYTHONPATH=.:runners/jobs python -m workrunner_adapters.page_pairs <draft.docx> <example.docx> <folder>
@@ -45,19 +46,20 @@ def clear(home: Path) -> None:
 
 
 def told(home: Path, looks: list[Look]) -> list[str]:
-    """One line for each filed file: its pictures, or why it has none."""
+    """One line for each filed file: the example it was compared with, by name, and its pictures or why it has none."""
     until = time.monotonic() + STEP_S
     lines, any_drawn = [], False
     for n, look in enumerate(looks, 1):
+        said = f"{look.name}: compared with {look.against}" if look.example is not None else f"{look.name}: no example"
         try:
             made = write(home / FOLDER, look, n, until)
             any_drawn = True
-            what = "its pages beside the example's" if look.example is not None else "no example, its own pages alone"
-            lines.append(f"{look.name}: {what}: {' '.join(str(p) for p in made)}")
+            what = "its pages beside that one's" if look.example is not None else "its own pages alone"
+            lines.append(f"{said}; {what}: {' '.join(str(p) for p in made)}")
         except NoPictures as exc:
-            lines.append(f"{look.name}: no pictures: {exc}")
+            lines.append(f"{said}; no pictures: {exc}")
         except Exception as exc:  # noqa: BLE001 - a picture that fails is said and never fails the check; its kind only
-            lines.append(f"{look.name}: no pictures: its pages could not be drawn ({type(exc).__name__})")
+            lines.append(f"{said}; no pictures: its pages could not be drawn ({type(exc).__name__})")
     return [OPEN, *lines] if any_drawn else lines
 
 

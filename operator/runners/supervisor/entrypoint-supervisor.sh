@@ -78,11 +78,27 @@ smd_quiesce_write() { # by reason seconds
   fi
 }
 
+# gateway-stopping: this Machine's gateway is going down, whatever the stop is
+# for. The mail poller forwards nothing while it stands (the overlay's
+# shared/release_hold.py), so no email starts a turn the stop cuts off. Its own
+# file, because smd_quiesce_write leaves another writer's live quiesce alone and
+# that one may be a release that is only waiting. Removed at the next boot.
+smd_gateway_stopping_write() { # seconds
+  local _f="${JOBS_RUN_DIR:-}/gateway-stopping"
+  [ -d "${JOBS_RUN_DIR:-}" ] || return 0
+  if printf '{"until": %s}\n' "$(( $(date +%s) + $1 ))" > "${_f}.tmp" \
+     && chmod 0644 "${_f}.tmp" && mv -f "${_f}.tmp" "${_f}"; then
+    return 0
+  fi
+  log "WARN: could not write ${_f}; mail is still forwarded while the gateway stops"
+}
+
 # The run dir is on the volume, so a quiesce outlives the reboot. The previous
 # Machine stop's own one ended with that Machine; any other writer's (the fleet
 # rollout) stands until it expires or its writer removes it.
 smd_quiesce_clear_stale() {
   local _f="${JOBS_RUN_DIR:-}/quiesce"
+  [ -z "${JOBS_RUN_DIR:-}" ] || rm -f "${JOBS_RUN_DIR}/gateway-stopping"
   [ -f "${_f}" ] || return 0
   if grep -q '"by": "machine-stop"' "${_f}"; then
     rm -f "${_f}" && log "Cleared the previous Machine stop's quiesce (${_f})"
@@ -216,6 +232,7 @@ _smd_supervisor_stop() {
   trap '' TERM INT
   local _rc=0
   log "Supervisor: ${1} received; quiescing the lanes, draining the jobs daemon (<=${SMD_SUPERVISOR_DAEMON_WAIT_SECONDS}s), then the gateway (<=${SMD_SUPERVISOR_GATEWAY_WAIT_SECONDS}s)"
+  smd_gateway_stopping_write "${SMD_SUPERVISOR_QUIESCE_SECONDS}"
   smd_quiesce_write machine-stop "Machine stop (${1})" "${SMD_SUPERVISOR_QUIESCE_SECONDS}"
   if [ -n "${SMD_JOBS_LOOP_PID:-}" ]; then
     kill -TERM "${SMD_JOBS_LOOP_PID}" 2>/dev/null || true
