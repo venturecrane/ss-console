@@ -2,7 +2,8 @@
 
 Every sentence in them is the kind's own (``notes.toml`` beside its ``kind.toml``) with code's values put
 in; no agent writes a word of either. The billing worksheet lists each charge once (a charge printed on an
-itemized statement, a later statement and a claim form is one charge: one date of service, code and amount) and
+itemized statement, a later statement and a claim form of one provider is one charge: one provider, date of service,
+code and amount; lines of one document are never merged) and
 totals the charges only; an amount the page shows as a payment, adjustment or balance is listed apart, untotalled.
 """
 
@@ -178,32 +179,36 @@ def _bar_lead(said: dict[str, str], bar: dict[str, Any]) -> str:
     return said["bar_lead_uncounted"].format(readings=len(found), visits=visits)
 
 
-def _identity(line: dict[str, Any]) -> tuple[str, str, int] | None:
-    """A charge as code tells one from another: its date of service, code and amount; None when it prints no date
-    or no code, so it is never taken for another line."""
+def _identity(line: dict[str, Any]) -> tuple[str, str, str, int] | None:
+    """A charge as code tells one from another: who billed it (its provider, or its file when none is known, so
+    two unattributed files never share a charge), its date of service, code and amount; None when it prints no
+    date or no code, so it is never taken for another line."""
     code = " ".join(str(line.get("code") or "").upper().split())
-    return (line["date"], code, line["amount_cents"]) if line.get("date") and code else None
+    if not line.get("date") or not code:
+        return None
+    return (str(line.get("provider") or f"file:{line['file']}"), line["date"], code, line["amount_cents"])
 
 
 def charges(lines: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Each charge once, at the first page it was seen on, with the other pages printing it as ``also``; and apart,
-    the lines the page shows as a payment, adjustment, balance or other amount (``matched``). One page printing
-    the same charge twice holds two charges; another page printing it again holds the same ones."""
+    """Each charge once, at the first document it was seen in, with the other documents reprinting it as
+    ``also``; and apart, the lines the page shows as a payment, adjustment, balance or other amount
+    (``matched``). Within one document every line is its own charge (two units on pages 1 and 2 of one
+    statement are two); only another document of the same provider (a later statement, a claim form) printing
+    the same charge again is the same one."""
     apart = [line for line in lines if line.get("matched")]
     out: list[dict[str, Any]] = []
-    by_identity: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
+    by_identity: dict[tuple[str, str, str, int], list[dict[str, Any]]] = {}
     seen: dict[tuple[Any, ...], int] = {}
     for line in (x for x in lines if not x.get("matched")):
         identity = _identity(line)
         if identity is None:
             out.append({**line, "also": []})
             continue
-        page = (line["file"], line["page"])
-        k = seen.get((*identity, *page), 0)
-        seen[(*identity, *page)] = k + 1
+        k = seen.get((*identity, line["file"]), 0)
+        seen[(*identity, line["file"])] = k + 1
         group = by_identity.setdefault(identity, [])
         if k < len(group):
-            group[k]["also"].append(page)
+            group[k]["also"].append((line["file"], line["page"]))
             group[k]["unconfirmed"] = bool(group[k].get("unconfirmed")) and bool(line.get("unconfirmed"))
         else:
             group.append({**line, "also": []})

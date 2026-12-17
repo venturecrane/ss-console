@@ -19,10 +19,10 @@ TODAY = date(2026, 6, 1)
 @pytest.mark.parametrize(
     "printed",
     [
-        "GARCIA-LOPEZ MARIA E III",
+        "GARCIA-LOPEZ MARIA E",
         "Garcia Lopez, Maria",
         "MARIA GARCIA LOPEZ (F) 4521",
-        "Ms. Maria Garcia-Lopez Sr",
+        "Ms. Maria Garcia-Lopez",
         "GARCIA-LOPEZ, MARIA ELENA  ACCT 88-1290",
     ],
 )
@@ -45,7 +45,7 @@ def test_two_people_in_one_name_field_are_never_hers() -> None:
 
 
 def test_a_client_record_with_a_suffix_keeps_its_surname() -> None:
-    assert person.name_of("Tomas Okafor Jr.") == person.Name("tomas", ("okafor",))
+    assert person.name_of("Tomas Okafor Jr.") == person.Name("tomas", ("okafor",), "jr")
 
 
 @pytest.mark.parametrize(
@@ -83,7 +83,7 @@ def test_a_json_number_is_dollars_and_an_unreadable_amount_is_kept_apart_for_the
 
 def _bill(file: str, page: int, cents: int, **more: Any) -> dict[str, Any]:
     return {"date": "2025-07-09", "code": "97140", "description": "Manual therapy", "amount_cents": cents,
-            "file": file, "page": page, "unconfirmed": False, **more}  # fmt: skip
+            "file": file, "page": page, "unconfirmed": False, "provider": "Desert Spine Center", **more}  # fmt: skip
 
 
 def test_one_charge_on_a_statement_a_later_statement_and_a_claim_form_is_one_row_and_counted_once() -> None:
@@ -146,3 +146,82 @@ def test_a_page_with_no_picture_says_why_and_whether_its_text_was_checked() -> N
     )
     assert "Cactus_Imaging.pdf p. 9 could not be opened as a picture (the file is locked); it was not read." in notes
     assert "Cactus_Imaging.pdf p. 11 could not be opened as a picture, so its entries were not checked" in notes
+
+
+SMITH = [person.name_of("Mary Ann Smith")]
+
+
+@pytest.mark.parametrize(
+    ("printed", "client"),
+    [
+        ("Mary Smith, John Smith", "Mary Ann Smith"),
+        ("MARY SMITH  SMITH JOHN", "Mary Ann Smith"),
+        ("GARCIA-LOPEZ JUAN GARCIA-LOPEZ MARIA", "Maria Garcia-Lopez"),
+    ],
+)
+def test_her_surname_printed_twice_is_two_people_never_hers(printed: str, client: str) -> None:
+    assert person.name_match(printed, [person.name_of(client)]) == "several"
+
+
+@pytest.mark.parametrize(
+    ("printed", "client", "want"),
+    [
+        ("Mary Smith Jr", "Mary Ann Smith", "surname"),
+        ("John Smith Sr", "John Smith", "surname"),
+        ("GARCIA-LOPEZ MARIA E III", "Maria Garcia-Lopez", "surname"),
+        ("OKAFOR TOMAS JR", "Tomas Okafor Jr.", "full"),
+        ("Okafor, Tomas Junior", "Tomas Okafor Jr.", "full"),
+        ("Tomas Okafor", "Tomas Okafor Jr.", "surname"),
+        ("Tomas Okafor III", "Tomas Okafor Jr.", "surname"),
+    ],
+)
+def test_a_generational_suffix_is_who_a_person_is_and_must_agree(printed: str, client: str, want: str) -> None:
+    assert person.name_match(printed, [person.name_of(client)]) == want
+
+
+@pytest.mark.parametrize(
+    ("printed", "client"),
+    [
+        ("Mary Smith MD", "Mary Ann Smith"),
+        ("Mary Smith PA-C", "Mary Ann Smith"),
+        ("SMITH, MARY ANN NP", "Mary Ann Smith"),
+        ("Maria Garcia-Lopez, DPT", "Maria Garcia-Lopez"),
+    ],
+)
+def test_a_name_with_a_credential_is_a_clinicians_not_the_patients(printed: str, client: str) -> None:
+    assert person.name_match(printed, [person.name_of(client)]) == "other"
+
+
+def test_a_credential_word_that_is_her_own_name_is_her_name() -> None:
+    assert person.name_match("DO, LAN", [person.name_of("Lan Do")]) == "full"
+
+
+def test_a_comma_after_a_whole_name_is_not_a_last_first_name() -> None:
+    assert person.name_match("Mary Smith, John Doe", SMITH) == "surname"
+
+
+def test_the_same_charge_from_two_doctors_is_two_charges() -> None:
+    lines = [
+        _bill("Ortho_Visit.pdf", 1, 15_000, code="99213", date="2025-05-06", provider="Copper State Orthopedics"),
+        _bill("PCP_Visit.pdf", 1, 15_000, code="99213", date="2025-05-06", provider="Saguaro Family Practice"),
+        _bill("Loose_Bill_A.pdf", 1, 9_000, code="99214", provider=None),
+        _bill("Loose_Bill_B.pdf", 2, 9_000, code="99214", provider=None),
+    ]
+    kept, _ = paper.charges(lines)
+    assert len(kept) == 4 and all(b["also"] == [] for b in kept)
+    assert "Total of the amounts listed: $480.00" in s.text_of(paper.worksheet(s.load_words(), lines))
+
+
+def test_lines_of_one_statement_are_never_merged_and_a_claim_form_reprinting_them_matches_each() -> None:
+    lines = [
+        _bill("Sonoran_PT_Statement.pdf", 1, 4_500, code="97110"),
+        _bill("Sonoran_PT_Statement.pdf", 2, 4_500, code="97110"),
+        _bill("Sonoran_PT_UB04.pdf", 1, 4_500, code="97110"),
+        _bill("Sonoran_PT_UB04.pdf", 1, 4_500, code="97110"),
+    ]
+    kept, _ = paper.charges(lines)
+    assert [(b["page"], b["also"]) for b in kept] == [
+        (1, [("Sonoran_PT_UB04.pdf", 1)]),
+        (2, [("Sonoran_PT_UB04.pdf", 1)]),
+    ]
+    assert "Total of the amounts listed: $90.00" in s.text_of(paper.worksheet(s.load_words(), lines))
