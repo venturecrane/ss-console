@@ -98,7 +98,7 @@ def connector_env(environ: Any = os.environ, proc: Path = Path("/proc"), uid: in
     delivery naming files was refused as unread. The names the connector reads (:data:`CONNECTOR_NAMES`) are
     taken from the gateway the connector itself runs under, only where this command has none: one already set
     is kept, and no other variable of the gateway's is copied."""
-    if environ.get("SMOKEBALL_CLIENT_ID"):
+    if all(environ.get(name) for name in CONNECTOR_NAMES):
         return
     if uid is None:
         import pwd
