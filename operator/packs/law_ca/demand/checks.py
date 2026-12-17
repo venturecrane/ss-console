@@ -101,10 +101,12 @@ def amounts(text: str) -> set[int]:
     return {int(m.group(1).replace(",", "")) * 100 + int(m.group(2) or 0) for m in _MONEY.finditer(text)}
 
 
-def amount_findings(file: str, letter: str, charges: list[dict[str, Any]], figure: str, kept: list[str]) -> list[dict[str, Any]]:  # fmt: skip
-    """The letter's amounts held to code's: admitted bills, their total, the demand, the kept documents' own."""
+def amount_findings(file: str, letter: str, charges: list[dict[str, Any]], figure: str, kept: list[str],
+                    sums: set[int] | frozenset[int] = frozenset()) -> list[dict[str, Any]]:  # fmt: skip
+    """The letter's amounts held to code's: admitted bills, their total, the demand, the kept documents' own, and
+    ``sums``, the caller's own sums of admitted bills that share one source (a disputed amount stays refused)."""
     codes = {int(r["amount"]) for r in bills.admitted(charges)} | {bills.total(charges)} | amounts(figure)
-    allowed = set().union(*(amounts(k) for k in kept)) if kept else set()
+    allowed = (set().union(*(amounts(k) for k in kept)) if kept else set()) | set(sums)
     # A disputed amount never comes from the file; code's own amounts (admitted, total, the demand) always stand.
     allowed = (allowed - bills.disputed_amounts(charges)) | codes
     stray = sorted(amounts(letter) - allowed)
