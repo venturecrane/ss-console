@@ -16,6 +16,9 @@ THE RULE. A token is a diagnosis code when both hold:
    set off as a code (after the label, an opening bracket or a list separator, and followed by nothing, a
    bracket, a list separator, a dash, or its description: "Dx: I10 Essential hypertension"), never when a
    lower-case word runs on from it ("B12 deficiency", "T12 compression"): a description starts with a capital.
+   After an explicit Dx, Diagnosis or ICD label the code stands whatever the case of its description ("Dx: R51
+   headache"), and after an ICD label a code without its dot stands ("ICD-10: M5412" is M54.12). Codes are read
+   in either case and written upper-case ("s13.4xxa" is S13.4XXA).
 
 No ICD-10-CM table is shipped in this repository (the old route's CMS tables are fetched into a seat's vault), so
 the code's structure and its diagnosis context are the check; nothing here names a code, a word or a matter.
@@ -27,25 +30,62 @@ import re
 from collections.abc import Iterable
 from typing import Any
 
+_ICD = r"icd(?:[- ]?10)?(?:[- ]?cm)?"
 #: A label that says what follows it is a diagnosis.
-LABEL = re.compile(r"(?i)\b(?:dx|diagnos[ie]s|impressions?|assessments?|icd(?:[- ]?10)?(?:[- ]?cm)?)\b")
-#: A token written as ICD-10-CM writes a code: letter (not U), two digits, then a dot and 1-4 more.
-CODE = re.compile(r"(?<![A-Za-z0-9.])([A-TV-Z]\d{2})(\.[0-9A-Z]{1,4})?(?![A-Za-z0-9])")
+LABEL = re.compile(rf"(?i)\b(?:dx|diagnos[ie]s|impressions?|assessments?|{_ICD})\b")
+#: An explicit diagnosis label: after it a code stands whatever the case of the word that follows.
+STRONG = re.compile(rf"(?i)\b(?:dx|diagnos[ie]s|{_ICD})\b")
+#: An explicit ICD label: after it a code written without its dot ("M5412") stands too.
+ICD_LABEL = re.compile(rf"(?i)\b{_ICD}\b")
+#: A token written as ICD-10-CM writes a code, in either case: a letter, two digits, then its extension with a
+#: dot, or (group 4) without one. U is not an ICD-10-CM chapter letter.
+CODE = re.compile(r"(?i)(?<![A-Za-z0-9.])([A-TV-Z]\d{2})(?:(\.)([0-9A-Z]{1,4})|([0-9A-Z]{1,4}))?(?![A-Za-z0-9])")
 #: What may stand before and after a code that has no dot, for it to be set off as a code.
-_BEFORE = re.compile(r"(?:^|[(\[,;:#/]|\bcodes?|\b(?:dx|diagnos[ie]s|impressions?|assessments?|icd(?:[- ]?10)?(?:[- ]?cm)?))\s*$", re.I)  # fmt: skip
+_BEFORE = re.compile(rf"(?:^|[(\[,;:#/]|\bcodes?|\b(?:dx|diagnos[ie]s|impressions?|assessments?|{_ICD}))\s*$", re.I)  # fmt: skip
 _AFTER = re.compile(r"^\s*(?:$|[)\],;/]|[-–—]\s|[-–—]$|\.\s*$|\.\s)|^ +[A-Z][a-z]")
+_WORD = re.compile(r"^ +[A-Za-z]")
 #: The fact-row category the reader files diagnoses and assessments under (facts/reading.py SYNONYMS).
 IMPRESSION = "impression"
+#: How strongly a label vouches for what follows it: none, a diagnosis label, an explicit Dx/Diagnosis, ICD.
+WEAK, STRONG_KIND, ICD_KIND = 1, 2, 3
 
 
-def codes_in(text: str) -> list[str]:
-    """The codes ``text`` states as codes, ``text`` being wholly a diagnosis (rule 2 only), in order, once each."""
+def kind_of(label: str) -> int:
+    """How strongly ``label`` (a heading, or the label before a code) vouches for a code."""
+    if ICD_LABEL.search(label or ""):
+        return ICD_KIND
+    if STRONG.search(label or ""):
+        return STRONG_KIND
+    return WEAK if LABEL.search(label or "") else 0
+
+
+def _kind_before(text: str, at: int, default: int) -> int:
+    """The strongest vouching of the last label before ``at`` on its line, or ``default``."""
+    line = text[text.rfind("\n", 0, at) + 1 : at]
+    found = list(LABEL.finditer(line))
+    return max(default, kind_of(found[-1].group(0))) if found else default
+
+
+def _code(text: str, m: re.Match[str], kind: int) -> str | None:
+    """The code a match is, upper-cased, or None for a code's shape that is not one where it stands."""
+    base, before, after = m.group(1).upper(), text[: m.start()], text[m.end() :]
+    if m.group(2):
+        return f"{base}.{m.group(3).upper()}"
+    if not _BEFORE.search(before):
+        return None
+    ends = _AFTER.match(after) is not None or (kind >= STRONG_KIND and _WORD.match(after) is not None)
+    if m.group(4):  # no dot: only an ICD label vouches for it ("ICD-10: M5412")
+        return f"{base}.{m.group(4).upper()}" if kind == ICD_KIND and ends else None
+    return base if ends else None
+
+
+def codes_in(text: str, kind: int = WEAK) -> list[str]:
+    """The codes ``text`` states as codes, ``text`` being wholly a diagnosis (rule 2 only), in order, once each.
+    ``kind``: how strongly its context vouches (a diagnosis heading's or row's), raised by a label before a code."""
     out: list[str] = []
     for m in CODE.finditer(text or ""):
-        code = m.group(0)
-        if m.group(2) is None and not (_BEFORE.search(text[: m.start()]) and _AFTER.match(text[m.end() :])):
-            continue
-        if code not in out:
+        code = _code(text, m, _kind_before(text, m.start(), kind))
+        if code is not None and code not in out:
             out.append(code)
     return out
 
@@ -79,8 +119,18 @@ def from_paragraphs(paragraphs: Iterable[tuple[str, str]]) -> set[str]:
     """The codes the entries state as diagnoses: a paragraph under a diagnosis heading, or after a label."""
     out: set[str] = set()
     for heading, text in paragraphs:
-        out |= set(codes_in(text) if is_heading(heading) else labelled(text))
+        out |= set(codes_in(text, kind_of(heading)) if is_heading(heading) else labelled(text))
     return out
 
 
-__all__ = ["CODE", "IMPRESSION", "LABEL", "codes_in", "from_paragraphs", "from_rows", "is_heading", "labelled"]
+__all__ = [
+    "CODE",
+    "IMPRESSION",
+    "LABEL",
+    "codes_in",
+    "kind_of",
+    "from_paragraphs",
+    "from_rows",
+    "is_heading",
+    "labelled",
+]

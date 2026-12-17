@@ -250,3 +250,63 @@ def test_a_page_that_fails_twice_is_refused_with_both_reasons_and_the_step_keeps
     # Its text layer was read instead: the row's date printed there stands, never marked for want of a picture.
     ed_date = [c for c in ctx.results["cite"]["checks"] if (c["file"], c["page"], c["field"]) == (vs.ED, 1, "date")]
     assert ed_date and all(c["outcome"] == "stands" for c in ed_date)
+
+
+# -- billing material never holds the job (review 2026-12-16) -------------------------------------------------
+
+
+def _no_billed_lines(ctx: cs.Ctx, unread: bool) -> None:
+    """The records run reads no charge from the bill file: none at all, or every amount unreadable."""
+    base = cs.reader("new")
+
+    def reader(batch: dict[str, Any]) -> dict[str, Any]:
+        got = base(batch)
+        lines, got["billing"] = got["billing"], []
+        if unread:
+            got["billing"] = [{**b, "amount": "illegible"} for b in lines]
+        return got
+
+    ctx.read_answer = reader
+
+
+@pytest.mark.parametrize("unread", [False, True], ids=["payments_only", "amounts_unreadable"])
+def test_a_bill_file_with_no_charge_read_is_named_not_held(tmp_path: Path, unread: bool) -> None:
+    ctx = cs.Ctx(tmp_path)
+    _no_billed_lines(ctx, unread)
+    step, outcome = cs.run(ctx)
+    assert step == "file" and isinstance(outcome, Done), (step, outcome)
+    notes = cs.text_of(cs.filed(ctx, "Medical Chronology - Review Notes.docx"))
+    assert "Saguaro_Valley_Billing.pdf" in notes, "the bill's pages are named in the notes"
+
+
+def test_a_billing_page_the_cut_found_in_a_clinic_file_is_left_out_as_billing() -> None:
+    results = _results(visits={"residual": [["statement.pdf", 1, "billing"]]})
+    assert coverage.unaccounted(results, []) == []
+    assert coverage.billing_left_out(results) == [{"file": "statement.pdf", "page": 1, "code": "billing"}]
+    unread = _results(whose={"unread_billing": [{"file": "statement.pdf", "page": 1, "unread": "21O.OO"}]})
+    assert coverage.unaccounted(unread, []) == [] and coverage.billing_left_out(unread) == []
+
+
+def test_a_care_page_that_lands_nowhere_still_holds_beside_billing() -> None:
+    results = _results(visits={"residual": [["statement.pdf", 1, "billing"]]})
+    results["exhibits"]["exhibits"] = [{"pages": [["clinic.pdf", 1]]}]
+    assert coverage.unaccounted(results, []) == [{"file": "clinic.pdf", "page": 2}]
+
+
+# -- diagnosis codes in any case, after an explicit label ------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "codes"),
+    [("Dx: R51 headache", {"R51"}), ("Assessment: s13.4xxa", {"S13.4XXA"}), ("ICD-10: M5412", {"M54.12"}),
+     ("Diagnosis: cervicalgia (m54.2)", {"M54.2"}), ("ICD-10-CM: S134XXA, M5412 Cervicalgia", {"S13.4XXA", "M54.12"})],
+)  # fmt: skip
+def test_a_code_after_an_explicit_label_is_taken_in_any_case(text: str, codes: set[str]) -> None:
+    assert diagnoses.from_paragraphs([("Findings", text)]) == codes
+    assert diagnoses.from_rows({"v1": [{"cat": "impression", "fact": text}]}) == codes
+
+
+@pytest.mark.parametrize("text", ["L4-L5 disc bulge", "C5-C6 narrowing", "T2 signal change", "q12h", "Dx: M5412"])
+def test_spinal_levels_sequences_intervals_and_an_undotted_code_without_an_icd_label_give_none(text: str) -> None:
+    assert diagnoses.from_paragraphs([("Diagnoses", text)]) == set()
+    assert diagnoses.from_rows({"v1": [{"cat": "impression", "fact": text}]}) == set()

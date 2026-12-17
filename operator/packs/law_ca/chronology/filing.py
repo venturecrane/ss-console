@@ -81,7 +81,8 @@ def _found(ctx: Ctx, words: dict[str, str]) -> dict[str, list[dict[str, Any]]]:
         ],
         "left_out": [{**_where(f), "code": f["code"]} for f in held["left_out"]]
         + [{**_where(u), "code": "unrenderable"} for u in ctx.result_of("pages").get("unshown") or []]
-        + visit_steps.left_out(ctx),
+        + visit_steps.left_out(ctx)
+        + coverage.billing_left_out(_coverage_results(ctx)),
         "unnamed_files": [{"file": f} for f in held["unnamed_files"]],
         "unreported_kept": held["unreported_kept"],
         "co_clients": [
@@ -183,10 +184,13 @@ def _exhibits_held(ctx: Ctx, data: bytes, revising: bool) -> list[str]:
     return exhibits.missing(text, listed, made, delivered, rows=len(ctx.result_of("cite")["rows"]))
 
 
+def _coverage_results(ctx: Ctx) -> dict[str, Any]:
+    return {k: ctx.result_of(k) for k in ("pages", "whose", "visits", "measure", "cite", "exhibits")}
+
+
 def _unaccounted(ctx: Ctx) -> list[dict[str, Any]]:
     """The client's read pages the chronology, its exhibits, notes and worksheet do not hold (coverage.py)."""
-    steps = ("pages", "whose", "visits", "measure", "cite", "exhibits")
-    return coverage.unaccounted({k: ctx.result_of(k) for k in steps}, visit_steps.left_out(ctx))
+    return coverage.unaccounted(_coverage_results(ctx), visit_steps.left_out(ctx))
 
 
 _TAG = re.compile(r"<[^>]+>")

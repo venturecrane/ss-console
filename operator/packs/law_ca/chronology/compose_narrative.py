@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from packs.law_ca.chronology import diagnoses as DX
 from packs.law_ca.chronology import common, compose as C, compose_build as CB, compose_check as CC, finish, table
 from workrunner.api import Ctx, Done, NeedHelp, Outcome
 
@@ -74,7 +75,8 @@ def mentions(visits: list[dict[str, Any]], codes: list[str]) -> dict[str, list[d
     out: dict[str, list[dict[str, str]]] = {c: [] for c in codes}
     for v in visits:
         for _h, text in v["paragraphs"]:
-            for code in sorted(set(CC.ICD.findall(text)) & set(codes)):
+            said = set(CC.ICD.findall(text)) | set(DX.codes_in(text, DX.ICD_KIND))  # "s13.4xxa", "M5412" too
+            for code in sorted(said & set(codes)):
                 provider = v["left"][1] if len(v["left"]) > 1 else ""
                 out[code].append({"date": v["left"][0], "provider": provider, "text": text})
     return out
