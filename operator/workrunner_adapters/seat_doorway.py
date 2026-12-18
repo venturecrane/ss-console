@@ -41,8 +41,9 @@ from workrunner_adapters.seat_home import write_whole
 #: The roles a filing may say it has beside a draft (the delivery record files it under its role): the firm's
 #: note, and an exhibit PDF code cut from the matter's pages (never a draft to revise, never a unit of one).
 ROLES = ("attorney_notes", "exhibit", "exhibit_index", "form")
-#: A filing that failed before any byte reached the seat's connector: safe to try again.
-NOTHING_SENT = ("spool_failed", "no_such_op")
+#: A filing that failed before any byte reached the seat's connector: safe to try again. Its intent is dropped, and
+#: the next finish files it.
+NOTHING_SENT = ("spool_failed", "no_such_op", "delivered_file_gone")
 
 
 class SeatDoorway:

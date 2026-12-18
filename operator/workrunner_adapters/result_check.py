@@ -298,6 +298,13 @@ def _target(f: dict[str, Any], live: list[dict[str, Any]]) -> Any:
     return hits[0]
 
 
+def typed(name: str, made: str) -> str:
+    """A live file's name with the kind of file it is: the practice system lists names without their extension, and
+    a revision named without it is neither checked as a Word file nor filed as a version of one (2026-12-18)."""
+    ext = Path(made).suffix
+    return name if not ext or name.lower().endswith(ext.lower()) else name + ext
+
+
 def resolve(
     home: Path, row: dict[str, Any], result: dict[str, Any], prep: Prepared | None, owed: str
 ) -> tuple[list[File], list[dict[str, Any]]]:
@@ -313,7 +320,7 @@ def resolve(
             if isinstance(hit, str):
                 findings.append({"code": hit, "file": src.name})
                 continue
-            out.append(File(str(src), src.read_bytes(), hit["name"], file_id=hit["file_id"],
+            out.append(File(str(src), src.read_bytes(), typed(hit["name"], src.name), file_id=hit["file_id"],
                             base_sha256=hit["sha256"], base=hit["data"]))  # fmt: skip
             continue
         name = shown(str(f.get("name") or "")) or src.name

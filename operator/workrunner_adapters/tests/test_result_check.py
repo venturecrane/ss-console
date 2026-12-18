@@ -947,3 +947,33 @@ def test_a_new_document_of_its_own_is_filed_beside_the_others(tmp_path, monkeypa
     _listed(home, "Client Questions - 02-01-26", "Witness Outline")
     end, _seat = _stage(tmp_path, home, _row(), _named(_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), name), monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
+
+
+def _plain_named(tmp_path: Path, body: bytes) -> tuple[Path, dict[str, Any]]:
+    """A live Word file fetched under the name the practice system lists, which carries no extension."""
+    home = _home(tmp_path)
+    fetched = home / row_tools.CASE_FILES / "files"
+    fetched.mkdir(parents=True)
+    (fetched / "f-plain-1 Opening Statement - second draft").write_bytes(_single(_brief(*GOOD_TEXT)))
+    path = tmp_path / "worker" / "edited.docx"
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(body)
+    return home, {"form": "revision", "files": [{"path": str(path), "file_id": "f-plain-1"}], "claims": []}
+
+
+def test_a_revision_of_a_file_listed_without_its_extension_is_filed_and_checked_as_a_word_file(
+    tmp_path, monkeypatch
+) -> None:
+    """The practice system lists names without extensions (2026-12-18: a brief's version refused as another kind of
+    file, its Word checks skipped). FALSIFIER (origin/main): held as "... second draft", no extension."""
+    home, result = _plain_named(tmp_path, _brief(*GOOD_TEXT, "The visit was on a Tuesday."))
+    end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    assert _held(home)["name"] == "Opening Statement - second draft.docx"
+
+
+def test_a_full_number_in_such_a_revision_is_refused_as_in_any_word_file(tmp_path, monkeypatch) -> None:
+    home, result = _plain_named(tmp_path, _brief(*GOOD_TEXT, "Social Security number 078-05-1120."))
+    end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
+    _refused(end, seat, home)
+    assert "ssn_in_file" in _codes(home)
