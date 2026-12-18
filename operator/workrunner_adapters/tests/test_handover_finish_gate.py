@@ -183,3 +183,35 @@ def test_a_seat_folder_made_after_the_monitor_looked_stops_its_finish_and_the_pe
     hand = argparse.Namespace(unless_held=False, home=str(home), job_id=OWED)
     assert finish_from.finish(OWED, seat=seat, held=finish_from._hold(hand), **kw) == "delivered"
     assert seat.ops.count("file") == 1 and seat.ops.count("handover_deliver") == 1
+
+
+def test_a_retried_reply_sends_the_chronology_debit_as_read_now(staged, monkeypatch) -> None:
+    """Filed once and refused the reply: the next try reads the chronology's debit from the row's home again, so a
+    record staged before its reads were corrected goes corrected; a debit that cannot be read sends nothing.
+    FALSIFIER: replay the staged chronology and a delivery the seat refused once is refused on every retry."""
+    from workrunner_adapters import handover_job
+
+    home, out = staged
+    _checked(home)
+    sent: list[dict[str, Any]] = []
+    stale = {"covered": {"covered": ["f-1"], "uncovered": [], "pulled": 1},
+             "read": [{"file_id": "f-1", "pages": [1]}, {"file_id": "filed-x", "pages": [1]}]}  # fmt: skip
+    (out / "record.json").write_text(json.dumps(
+        {"files": [{"file_id": "held-1", "name": "Invented Letter.docx"}], "chronology": stale}))  # fmt: skip
+
+    class Refusing(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op == "handover_deliver":
+                sent.append(args["record"]["chronology"])
+                ok = {r["file_id"] for r in args["record"]["chronology"]["read"]} <= set(
+                    args["record"]["chronology"]["covered"]["covered"])  # fmt: skip
+                return {"ok": True, "reply": "sent"} if ok else {"ok": False, "error": "chronology_bad_record"}
+            return super().__call__(op, args)
+
+    seat = Refusing("request")
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _h: "chronology_unread")
+    assert _finish(staged, seat) == "deliver_chronology_unread" and sent == []  # filed; the debit unread: no send
+    fixed = {"covered": {"covered": ["f-1"], "uncovered": [], "pulled": 1}, "read": [{"file_id": "f-1", "pages": [1]}]}
+    monkeypatch.setattr(handover_job, "chronology_now", lambda _h: fixed)
+    assert _finish(staged, seat) == "delivered" and sent == [fixed]
+    assert seat.ops.count("file") == 1  # filed once, across both tries
