@@ -64,13 +64,15 @@ def slug() -> str:
 
 
 def held_by_person(ops_home: Path, row_id: str, workspace: str | None = None) -> bool:
-    """An ops-handoff task names the row (``~/inbox/task-*.md`` other than the monitor's own ``task-monitor-*``),
-    or a seat folder a person made exists (``~/work/<slug>/seat/<row>/``): bin/ops-monitor ``held_by_person``. A
-    hand task that cannot be read may name the row, so it is a hold."""
+    """An ops-handoff task names the row (``~/inbox/task-*.md`` other than the monitor's own ``task-monitor-*``)
+    and has not ended, or a seat folder a person made exists (``~/work/<slug>/seat/<row>/``): bin/ops-monitor
+    ``held_by_person``. A hand task has ended once its session wrote its outcome to ``~/outbox/<the task's name>``
+    (bin/ops-start): an ended task holds nothing, or the row waits on a person nobody is (2026-12-17). A hand task
+    that cannot be read may name the row, so it is a hold."""
     if not row_id:
         return False
     for task in sorted((ops_home / "inbox").glob("task-*.md")):
-        if task.name.startswith("task-monitor-"):
+        if task.name.startswith("task-monitor-") or (ops_home / "outbox" / task.name).is_file():
             continue
         try:
             if row_id in task.read_text(encoding="utf-8", errors="replace"):
