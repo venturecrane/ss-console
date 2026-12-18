@@ -36,6 +36,14 @@ CASES = {
     "a_hand_task_names_it": {"inbox/task-20261215T220000-x.md": f"Invented hand work on {ROW}."},
     "only_the_monitors_task_names_it": {f"inbox/task-monitor-20261215T220000-{ROW}.md": f"Monitor of {ROW}."},
     "a_task_for_another_row": {"inbox/task-20261215T220000-y.md": f"Invented hand work on {OTHER}."},
+    "an_ended_hand_task_names_it": {
+        "inbox/task-20261215T220000-z.md": f"Invented hand work on {ROW}.",
+        "outbox/task-20261215T220000-z.md": "Invented outcome.",
+    },
+    "another_tasks_outcome_only": {
+        "inbox/task-20261215T220000-x.md": f"Invented hand work on {ROW}.",
+        "outbox/task-20261215T220000-q.md": "Invented outcome of another task.",
+    },
     "a_pending_task_names_it": {f"inbox/pending-20261215T220000-{ROW}.md": f"Not yet taken: {ROW}."},
     "a_seat_folder": {f"work/{SLUG}/seat/{ROW}/": ""},
     "another_rows_seat_folder": {f"work/{SLUG}/seat/{OTHER}/": ""},
@@ -116,3 +124,13 @@ def test_the_hold_cli_says_not_held_with_its_own_code_and_held_with_zero(tmp_pat
 def test_a_refused_row_read_has_one_spelling_wherever_it_is_read_first(error: str, code: str) -> None:
     """FALSIFIER: spell a closed row's refusal raw in one reader and ops-monitor misses it there."""
     assert still_ours.refused(error) == code
+
+
+def test_a_hand_task_holds_until_its_session_writes_its_outcome(tmp_path: Path) -> None:
+    """FALSIFIER: count a task whose outcome is in the outbox and a row waits forever on a hand session that ended."""
+    (tmp_path / "inbox").mkdir()
+    (tmp_path / "inbox" / "task-20261216T010203-4242.md").write_text(f"Invented hand work on {ROW}.")
+    assert still_ours.held_by_person(tmp_path, ROW, SLUG) is True
+    (tmp_path / "outbox").mkdir()
+    (tmp_path / "outbox" / "task-20261216T010203-4242.md").write_text("Invented outcome.")
+    assert still_ours.held_by_person(tmp_path, ROW, SLUG) is False
