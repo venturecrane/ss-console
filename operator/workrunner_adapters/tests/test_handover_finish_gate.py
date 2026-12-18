@@ -215,3 +215,48 @@ def test_a_retried_reply_sends_the_chronology_debit_as_read_now(staged, monkeypa
     monkeypatch.setattr(handover_job, "chronology_now", lambda _h: fixed)
     assert _finish(staged, seat) == "delivered" and sent == [fixed]
     assert seat.ops.count("file") == 1  # filed once, across both tries
+
+
+class Refusing(Seat):
+    """The practice system refuses the filing before any byte is sent (seat_doorway NOTHING_SENT)."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "file":
+            self.ops.append(op)
+            return {"ok": False, "error": "delivered_file_gone"}
+        if op == "handover_row" and getattr(self, "unread", False):
+            return {"ok": False, "error": "unread"}
+        return super().__call__(op, args)
+
+
+def test_a_finish_that_reached_nothing_lets_the_leads_newer_result_be_staged(staged) -> None:
+    """2026-12-18: the first filing was refused unsent, the firm wrote twice more and the lead redid the work, and
+    every newer result met ``finish_begun``. FALSIFIER (origin/main): the stage step returns finish_begun."""
+    from workrunner_adapters import handover_from_worker
+
+    home, _out = staged
+    _checked(home)
+    seat = Refusing("request")
+    assert _finish(staged, seat) == "file_delivered_file_gone" and "file" in seat.ops
+    assert handover_from_worker.nothing_reached(home / handover_staged.FINISH_HOME)
+    seat.unread = True  # the fresh stage's first read, refused: it shows the stage went on past the old finish
+    assert handover_from_worker._stage_locked(seat, home, OWED, {"form": "answer"}, "law_ca") == "handover_row_unread"
+    assert not (home / handover_staged.FINISH_HOME).exists()
+
+
+def test_a_finish_that_filed_anything_keeps_its_staging(staged) -> None:
+    from workrunner_adapters import handover_from_worker
+
+    home, _out = staged
+    _checked(home)
+    assert _finish(staged, Seat("request")) == "delivered"
+    finish = home / handover_staged.FINISH_HOME
+    assert not handover_from_worker.nothing_reached(finish)
+    (finish / finish_from.FINISH_FILED).write_text(json.dumps({"0": {"in_flight": True}}))
+    for p in finish.iterdir():
+        if p.name != finish_from.FINISH_FILED:
+            p.unlink() if p.is_file() else None
+    assert not handover_from_worker.nothing_reached(finish)  # one filing may have landed: a person looks
+    assert handover_from_worker._stage_locked(Seat("request"), home, OWED, {"form": "answer"}, "law_ca") != (
+        "handover_row_unread"
+    )
