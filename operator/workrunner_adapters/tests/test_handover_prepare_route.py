@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from workrunner_adapters import handover_job, row_tools
-from workspace_broker import handover
+from workspace_broker import handover, handover_chron
 
 OWED = "01JREQUEST0000000000000000"
 MATTER = "m-0417"
@@ -159,7 +159,8 @@ def test_a_chronologys_record_counts_the_pages_the_lead_read_itself(tmp_path) ->
     (home / row_tools.CASE_FILES / "listing.json").write_text(json.dumps(listing))
     got = handover_job.chronology_record(home, _row(envelope={"lane": "medchron"}))
     assert got == {"chronology": {"covered": {"covered": ["f-8"], "uncovered": ["f-7"], "pulled": 2},
-                                  "read": [{"file_id": "f-7", "pages": [1, 3]}, {"file_id": "f-8", "pages": [1]}]}}  # fmt: skip
+                                  "read": [{"file_id": "f-8", "pages": [1]}]}}  # fmt: skip
+    handover_chron.pages(got["chronology"])  # the seat's own rule takes it: no read file left uncovered
     (home / "pages" / "f-7" / "2.txt").write_text("=== f-7.pdf | page 2 ===\ninvented\n")
     got = handover_job.chronology_record(home, _row(envelope={"lane": "medchron"}))
     assert isinstance(got, dict) and got["chronology"]["covered"]["covered"] == ["f-7", "f-8"]
@@ -317,3 +318,26 @@ def test_a_could_not_reply_row_with_no_matter_goes_to_the_monitor_with_its_reque
     assert handover_job.run_job(OWED, home_root=tmp_path, seat=seat) == "to_monitor"
     assert "handover_end" not in seat.ops and not (home / "could_not.seen").exists()
     assert "Please draft the mediation brief." in (home / "inputs" / "request" / "request.txt").read_text()
+
+
+def test_a_chronologys_record_names_only_the_matters_files_read_whole(tmp_path) -> None:
+    """Pages read of a file the record does not cover (one read in part, or a copy of a document the workspace filed,
+    which is not on the matter's listing) are never in its read rows, so the seat's own rule takes the record.
+    FALSIFIER: debit every page read and the seat refuses the delivery ``chronology_bad_record`` (2026-12-17)."""
+    home = tmp_path / OWED
+    files = home / row_tools.CASE_FILES / "files"
+    files.mkdir(parents=True)
+    (files / "f-21 Intake.pdf").write_bytes(_pdf(2))
+    (files / "f-22 Imaging.pdf").write_bytes(_pdf(4))
+    (files / "filed-ab12 Chronology.pdf").write_bytes(_pdf(1))
+    reads = (("f-21", 1), ("f-21", 2), ("f-22", 2), ("filed-ab12", 1))
+    for fid, n in reads:
+        (home / "pages" / fid).mkdir(parents=True, exist_ok=True)
+        (home / "pages" / fid / f"{n}.txt").write_text(f"=== {fid}.pdf | page {n} ===\ninvented\n")
+    listing = [{"id": "f-21", "name": "Intake.pdf"}, {"id": "f-22", "name": "Imaging.pdf"}]
+    (home / row_tools.CASE_FILES / "listing.json").write_text(json.dumps(listing))
+    got = handover_job.chronology_now(home)
+    assert got == {"covered": {"covered": ["f-21"], "uncovered": ["f-22"], "pulled": 2},
+                   "read": [{"file_id": "f-21", "pages": [1, 2]}]}  # fmt: skip
+    covered, read, unread = handover_chron.pages(got)
+    assert read == {"f-21": [1, 2]} and unread == []

@@ -262,6 +262,11 @@ def _unproven(seat: SeatCall, record: dict[str, Any], m: dict[str, Any]) -> str:
 
 
 def _deliver(seat: SeatCall, home: Path, owed_id: str, out: Path, record: dict[str, Any]) -> str:
+    if "chronology" in record:  # the debit as read now: a read corrected since staging is sent corrected
+        now = importlib.import_module("workrunner_adapters.handover_job").chronology_now(home)
+        if isinstance(now, str):
+            return f"deliver_{now}"
+        record = {**record, "chronology": now}
     got = seat("handover_deliver", {"record": record})
     if not got.get("ok"):
         return f"deliver_{got.get('error') or 'refused'}"

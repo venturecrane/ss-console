@@ -304,6 +304,18 @@ def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) ->
     on the matter already covered, so the same pages are never paid twice."""
     if not filed or str((row.get("envelope") or {}).get("lane") or "") != "medchron":
         return {}
+    got = chronology_now(home)
+    return got if isinstance(got, str) else {"chronology": got}
+
+
+def chronology_now(home: Path) -> dict[str, Any] | str:
+    """The chronology debit of :func:`chronology_record`, read from the row's home as it is now; or the code.
+
+    Only the matter's own files (``row_tools list``) read cover to cover are debited, each with the pages read of it:
+    pages read of a file not covered, or of a file that is not the matter's (a copy of a document the workspace
+    filed), are not, so the record never names a read file its covered set leaves out (the seat's
+    ``chronology_bad_record``, 2026-12-17). The finish reads it again before each delivery (handover_finish), so a
+    record staged before a read was corrected is never sent as it was."""
     try:
         read, covered = _prepared_reads(home)
         rows = _prepared_rows(home, covered, read)
@@ -311,21 +323,24 @@ def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) ->
         return "chronology_unread"
     debit = {str(r["file_id"]): set(r["pages"]) for r in rows["read"]}
     done = set(rows["covered"])
+    matter = _listed_ids(home)
     for fid, pages in _tool_reads(home).items():
+        if fid not in matter:
+            continue  # not one of the matter's files: never debited
         debit.setdefault(fid, set()).update(pages)
         if _every_page(_page_count(home, fid), debit[fid]):
             done.add(fid)
-    unread = [f for f in rows["covered_unread"] if f not in debit]
-    listed = _listed_ids(home) | set(rows["uncovered"]) | done
+    listed = matter | set(rows["uncovered"]) | done
     if not done:
         return "chronology_no_file_read_whole"  # a chronology covers what was read cover to cover, nothing less
     record: dict[str, Any] = {
         "covered": {"covered": sorted(done), "uncovered": sorted(listed - done), "pulled": len(listed)},
-        "read": [{"file_id": f, "pages": sorted(p)} for f, p in sorted(debit.items()) if p],
+        "read": [{"file_id": f, "pages": sorted(debit[f])} for f in sorted(done) if debit.get(f)],
     }
+    unread = sorted(f for f in done if not debit.get(f))
     if unread:
-        record["covered_unread"] = sorted(unread)
-    return {"chronology": record}
+        record["covered_unread"] = unread
+    return record
 
 
 def _prepared_reads(home: Path) -> tuple[dict[str, set[int]], set[str]]:
