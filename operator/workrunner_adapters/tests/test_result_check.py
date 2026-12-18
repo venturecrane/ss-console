@@ -899,3 +899,48 @@ def test_what_the_seat_would_refuse_after_filing_began_is_refused_before_anythin
     )
     _refused(end, seat, home)
     assert "no_case_set_it_first_with_row_tools_matter" in _codes(home)
+
+
+def _listed(home: Path, *names: str) -> None:
+    """The matter's listing as ``row_tools list`` saves it: names without their extension, as the firm's system has them."""
+    rows = [{"id": f"file-{i}", "name": n, "ext": ".docx", "updated": f"2026-01-0{i + 1}T00:00:00Z", "folder": "BRIEFS"}
+            for i, n in enumerate(names)]  # fmt: skip
+    (home / row_tools.CASE_FILES).mkdir(parents=True, exist_ok=True)
+    (home / row_tools.CASE_FILES / "listing.json").write_text(json.dumps(rows))
+
+
+def _named(result: dict[str, Any], name: str) -> dict[str, Any]:
+    result["files"][0]["name"] = name
+    return result
+
+
+def test_a_later_draft_filed_as_a_new_file_is_refused_naming_the_file_it_revises(tmp_path, monkeypatch) -> None:
+    """Each revision is a new version of the newest draft, so the folder keeps one copy (firm, 2026-12-18: four drafts
+    sat side by side). FALSIFIER (origin/main): a "Revision 3" beside Revisions 1 and 2 was filed as a fourth file."""
+    home = _home(tmp_path)
+    _listed(home, "Draft - Opening Statement", "Draft - Opening Statement - Revision 1",
+            "Draft - Opening Statement - Revision 2")  # fmt: skip
+    result = _named(_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), "Draft - Opening Statement - Revision 3.docx")
+    end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
+    _refused(end, seat, home)
+    (found,) = [f for f in _check(home)["findings"] if f["code"] == "revision_filed_as_new"]
+    assert found["reference"] == "Draft - Opening Statement - Revision 2.docx"  # the newest draft is the base
+    assert '"file_id": "file-2"' in found["say"]
+
+
+@pytest.mark.parametrize("name", ["Witness Outline (v2).docx", "Witness Outline.docx", "Amended Witness Outline.docx"])
+def test_any_mark_of_a_later_draft_or_the_same_name_is_a_revision(tmp_path, monkeypatch, name: str) -> None:
+    home = _home(tmp_path)
+    _listed(home, "Witness Outline")
+    end, seat = _stage(tmp_path, home, _row(), _named(_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), name), monkeypatch)
+    _refused(end, seat, home)
+    assert "revision_filed_as_new" in _codes(home)
+
+
+@pytest.mark.parametrize("name", ["Client Questions - 03-04-26.docx", "Witness Outline - attorney notes.docx"])
+def test_a_new_document_of_its_own_is_filed_beside_the_others(tmp_path, monkeypatch, name: str) -> None:
+    """A second set's checklist dated another day, or a draft's notes, is its own document, never a revision."""
+    home = _home(tmp_path)
+    _listed(home, "Client Questions - 02-01-26", "Witness Outline")
+    end, _seat = _stage(tmp_path, home, _row(), _named(_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), name), monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
