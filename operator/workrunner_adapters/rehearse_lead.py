@@ -406,7 +406,7 @@ def act(c: Case, said: str) -> str:
             return "wait"
         if "row_already_delivered" in py(c, "workrunner_adapters.handover_job", "refresh", c.id):
             return f"done:closed:{code}"
-        return f"resume:ending your OUTCOME for {c.id} gave the code {code} (a finding is in ~/workrunner/{c.id}/check.json): fix it, or say plainly why not, and end again"  # fmt: skip
+        return f"resume:ending your OUTCOME for {c.id} gave the code {code}. Read ~/workrunner/{c.id}/check.json again now, written after your last run: each finding's say is what to change. Fix it, or say plainly why not, and end again"  # fmt: skip
     return got
 
 

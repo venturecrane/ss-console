@@ -91,6 +91,13 @@ FORMAT_DIFFERS = result_format.FORMAT_DIFFERS
 LANE_TITLES = {DEMAND_LANE: "Demand Letter", CHRONOLOGY_LANE: "Medical Chronology"}
 #: The lists of result.json the check reads each entry of against its file: (key, kind, the field holding the
 #: value). The lead's brief (ops-machine/finisher/lead-brief.md) names each, or a lead never writes it.
+AMOUNT = demand_checks.AMOUNT_NOT_ADMITTED
+#: What a lead is told to change for a refused amount: the lists it reads amounts from are CITED.
+AMOUNT_SAY = (
+    'Each dollar amount must be a charge listed in result.json "bills" (amount, file, page, quote, from the bill '
+    "that prints it), one bill file's charges added up, all the bills added up, or an amount a claim's quote prints. "
+    "List the charges; an amount none of those gives is taken out or quoted from the document that prints it."
+)
 CITED = (("claims", "claim", "text"), ("bills", "bill", "amount"))
 _KEYS = ("code", "class", "file", "part", "paragraph", "claim", "bill", "row", "answer", "page",
          "reference", "differences", "who", "what", "at", "signer", "say")  # fmt: skip
@@ -550,7 +557,9 @@ def _document_findings(
             found = demand_checks.amount_findings(
                 f.name, letter, charges, "", [*[str(c["quote"]) for c in claims], *request], sums=_file_sums(bill_list)
             )
-            out += [{"code": str(x["code"]), "file": f.name} for x in found] + _record_findings(f.name, letter, prep)
+            out += [{"code": str(x["code"]), "file": f.name, "say": AMOUNT_SAY} for x in found if x["code"] == AMOUNT]
+            out += [{"code": str(x["code"]), "file": f.name} for x in found if x["code"] != AMOUNT]
+            out += _record_findings(f.name, letter, prep)
     said = [str(a) for a in result.get("answer") or [] if isinstance(a, str)]
     said += [
         str(v) for a in result.get("answer") or [] if isinstance(a, dict) for v in a.values() if isinstance(v, str)
