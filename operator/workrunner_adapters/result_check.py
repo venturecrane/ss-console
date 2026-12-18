@@ -83,6 +83,7 @@ from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters import look_only
+from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
 DEMAND_LANE, CHRONOLOGY_LANE = "demand", "medchron"
@@ -316,13 +317,12 @@ def resolve(
                             base_sha256=hit["sha256"], base=hit["data"]))  # fmt: skip
             continue
         name = shown(str(f.get("name") or "")) or src.name
+        if (again := filed_as_new(name, home, live)) is not None:
+            findings.append(again)
+            continue
         given = str(f.get("folder_name") or "").strip() or folder.folder_name(_title(row, name), stamp, owed)
         out.append(File(str(src), src.read_bytes(), name, folder=given))
     return out, findings
-
-
-def word(name: str) -> bool:
-    return name.lower().endswith(".docx")
 
 
 def _plain(f: File, texts: exhibit_check.Texts) -> str:
