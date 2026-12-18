@@ -558,7 +558,7 @@ def _document_findings(
             f.name, letter, walled, prep.kept_text(), [Path(n).stem for n in prep.files]
         )
         out += [{"code": str(x["code"]), "file": f.name} for x in found]
-        if lane == DEMAND_LANE:
+        if lane == DEMAND_LANE and word(f.name):  # the letters drafted; an exhibit is a copy of a source as it is
             paid = good.get(PAID, [])
             charged = [b for b in bill_list if not any(b is p for p in paid)]  # a payment taken off is no charge
             charges = [
