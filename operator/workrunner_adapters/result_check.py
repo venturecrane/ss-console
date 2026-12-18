@@ -89,6 +89,9 @@ FORMS = frozenset({"new_document", "revision", "answer"})
 FORMAT_DIFFERS = result_format.FORMAT_DIFFERS
 #: Only where the document's own name gives none: each lane's document title.
 LANE_TITLES = {DEMAND_LANE: "Demand Letter", CHRONOLOGY_LANE: "Medical Chronology"}
+#: The lists of result.json the check reads each entry of against its file: (key, kind, the field holding the
+#: value). The lead's brief (ops-machine/finisher/lead-brief.md) names each, or a lead never writes it.
+CITED = (("claims", "claim", "text"), ("bills", "bill", "amount"))
 _KEYS = ("code", "class", "file", "part", "paragraph", "claim", "bill", "row", "answer", "page",
          "reference", "differences", "who", "what", "at", "signer", "say")  # fmt: skip
 _RECORD = {
@@ -412,7 +415,7 @@ def _cited(
     findings: list[dict[str, Any]] = []
     notes: list[dict[str, Any]] = []
     good: dict[str, list[Any]] = {}
-    for key, kind, value in (("claims", "claim", "text"), ("bills", "bill", "amount")):
+    for key, kind, value in CITED:
         if key in result:
             found, good[key], noted = cite_findings(result.get(key, []), saved, kind, value)
             findings, notes = findings + found, notes + noted
