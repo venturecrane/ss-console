@@ -7,12 +7,15 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from records_contract.order import on_page
+from records_contract.order_facts import flat
 
 from packs.law_ca.documents import cited
 from workrunner_adapters import result_sweep as rs
+from workrunner_adapters.result_law import Law
 
 if TYPE_CHECKING:
     from workrunner_adapters.result_check import Prepared
@@ -36,8 +39,8 @@ class Saved:
     read`` saved (``pages/<file id>/<n>.txt``, its header naming the file), by file name or file id. A reading of a PDF
     the lead will file is kept by that PDF's bytes (``filed_key``) and found only by them (:meth:`of_bytes`)."""
 
-    def __init__(self, home: Path, prep: Prepared | None) -> None:
-        self.home, self.prep = home, prep
+    def __init__(self, home: Path, prep: Prepared | None, fetch: Callable[[str], str] | None = None) -> None:
+        self.home, self.prep, self.law = home, prep, Law(home, fetch)
         self.read: dict[str, dict[int, str]] = {}
         for p in sorted((home / "pages").glob("*/*.txt")) if (home / "pages").is_dir() else []:
             if not p.stem.isdigit():
@@ -92,9 +95,24 @@ class Saved:
 UNCHECKED = "quote_unchecked"
 
 
+def _law_codes(item: dict[str, Any], saved: Saved, value: str) -> list[str]:
+    """A claim cited to the law (result_law.py): an official source code fetched, its quote on that page, its value
+    in the quote."""
+    if not all(isinstance(item.get(k), str) for k in ("url", "quote", value)):
+        return ["malformed"]
+    text = saved.law.text(item["url"])
+    if text is None:
+        return ["law_not_fetched"]
+    out = [] if on_page([text], 1, item["quote"]) else ["quote_not_on_page"]
+    return out if cited.holds(str(item[value]), item["quote"]) else [*out, "value_not_in_quote"]
+
+
 def _cite_codes(item: Any, saved: Saved, value: str) -> list[str]:
     """A cited item's codes: not walled, on a page its file has, its quote on that page where a page text was saved
-    (else ``quote_unchecked``, a note), ``value`` in the quote (an amount compared in cents, $ optional)."""
+    (else ``quote_unchecked``, a note), ``value`` in the quote (an amount compared in cents, $ optional). A claim
+    may cite an official law page by ``url`` in place of a file and page (:func:`_law_codes`)."""
+    if isinstance(item, dict) and value != "amount" and "url" in item and "file" not in item:
+        return _law_codes(item, saved, value)
     if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("file", "quote", value)):
         return ["malformed"]
     if saved.out_of_range(item["file"], item.get("page")):
@@ -113,22 +131,46 @@ def _cite_codes(item: Any, saved: Saved, value: str) -> list[str]:
     return out if holds else [*out, "value_not_in_quote"]
 
 
+def _printed(saved: Saved, bill: dict[str, Any]) -> int:
+    """How many times a bill's quote is printed on its page (as ``on_page`` compares), at least once: a page no
+    route saved cannot say, so it counts once."""
+    pages = saved.pages(bill["file"])
+    page = pages[bill["page"] - 1] if type(bill["page"]) is int and 1 <= bill["page"] <= len(pages) else ""
+    return max(1, flat(page).count(flat(bill["quote"])))
+
+
+def _duplicate(saved: Saved, bill: dict[str, Any], earlier: list[dict[str, Any]]) -> bool:
+    """A bill listed more times than its page prints it. WHY (2026-12-17): two separate identical charges printed on
+    one page were one bill to the check, so a total counting both was refused. Listings of one file, page and amount
+    whose quotes hold one another (the same charge, quoted longer or shorter) share the page's printings of it;
+    distinct quotes with the same amount are separate charges."""
+    q, amount = flat(bill["quote"]), rs.cents("$" + bill["amount"].lstrip("$"))
+
+    def same(b: dict[str, Any]) -> bool:
+        held = q in flat(b["quote"]) or flat(b["quote"]) in q
+        return (
+            (b["file"], b["page"]) == (bill["file"], bill["page"])
+            and held
+            and rs.cents("$" + b["amount"].lstrip("$")) == amount
+        )
+
+    return sum(map(same, earlier)) + 1 > _printed(saved, bill)
+
+
 def cite_findings(
     items: Any, saved: Saved, kind: str, value: str
 ) -> tuple[list[dict[str, Any]], list[Any], list[dict[str, Any]]]:
     """(the findings on a list of cited items, the items that passed, the notes); ``kind`` names the index key."""
     if not isinstance(items, list):
         return [{"code": f"{kind}s_malformed"}], [], []
-    out, good, notes, seen = [], [], [], set()
+    out, good, notes = [], [], []
     for i, c in enumerate(items):
         codes = [f"{kind}_malformed" if x == "malformed" else x for x in _cite_codes(c, saved, value)]
-        where = {k: c[k] for k in ("file", "page") if isinstance(c, dict) and c.get(k) is not None}
+        where = {k: c[k] for k in ("file", "page", "url") if isinstance(c, dict) and c.get(k) is not None}
         notes += [{"code": UNCHECKED, kind: i, **where}] if UNCHECKED in codes else []
         codes = [x for x in codes if x != UNCHECKED]
-        if not codes and kind == "bill":
-            key = (c["file"], c["page"], tuple(sorted(rs.cents("$" + c["amount"].lstrip("$")))))
-            codes = ["bill_duplicate"] if key in seen else []
-            seen.add(key)
+        if not codes and kind == "bill" and _duplicate(saved, c, good):
+            codes = ["bill_duplicate"]
         out += [{"code": code, kind: i, **where} for code in codes]
         if not codes:
             good.append(c)
