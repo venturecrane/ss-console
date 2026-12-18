@@ -50,9 +50,9 @@ def fetch_text(url: str) -> str:
     """The page at ``url`` as text; raises on any failure, and on a redirect off the official sources."""
     if not official(url):
         raise ValueError("not an official law source")
-    req = urllib.request.Request(url, headers={"User-Agent": "result-check/1"})  # noqa: S310 - checked above
+    req = urllib.request.Request(url, headers={"User-Agent": "result-check/1"})  # noqa: S310 - https on an OFFICIAL host, checked above
     # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected — the url is checked just above: https only, on a host of the module-constant OFFICIAL list, so no file:// or other scheme reaches urlopen; a redirect off the list is refused below.
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310 - https on an OFFICIAL host only
         if not official(resp.geturl()):
             raise ValueError("redirected off the official sources")
         data = resp.read(MAX_BYTES + 1)
