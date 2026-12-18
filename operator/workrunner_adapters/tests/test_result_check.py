@@ -928,8 +928,8 @@ def test_a_later_draft_filed_as_a_new_file_is_refused_naming_the_file_it_revises
     assert '"file_id": "file-2"' in found["say"]
 
 
-@pytest.mark.parametrize("name", ["Witness Outline (v2).docx", "Witness Outline.docx", "Amended Witness Outline.docx"])
-def test_any_mark_of_a_later_draft_or_the_same_name_is_a_revision(tmp_path, monkeypatch, name: str) -> None:
+@pytest.mark.parametrize("name", ["Witness Outline (v2).docx", "Amended Witness Outline.docx"])
+def test_any_mark_of_a_later_draft_is_a_revision(tmp_path, monkeypatch, name: str) -> None:
     home = _home(tmp_path)
     _listed(home, "Witness Outline")
     end, seat = _stage(tmp_path, home, _row(), _named(_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), name), monkeypatch)
@@ -937,9 +937,12 @@ def test_any_mark_of_a_later_draft_or_the_same_name_is_a_revision(tmp_path, monk
     assert "revision_filed_as_new" in _codes(home)
 
 
-@pytest.mark.parametrize("name", ["Client Questions - 03-04-26.docx", "Witness Outline - attorney notes.docx"])
+@pytest.mark.parametrize(
+    "name", ["Client Questions - 03-04-26.docx", "Witness Outline - attorney notes.docx", "Witness Outline.docx"]
+)
 def test_a_new_document_of_its_own_is_filed_beside_the_others(tmp_path, monkeypatch, name: str) -> None:
-    """A second set's checklist dated another day, or a draft's notes, is its own document, never a revision."""
+    """A second set's checklist dated another day, a draft's notes, or a file of the same name the lead made new, is its
+    own document: only a name marked as a later draft is a revision."""
     home = _home(tmp_path)
     _listed(home, "Client Questions - 02-01-26", "Witness Outline")
     end, _seat = _stage(tmp_path, home, _row(), _named(_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), name), monkeypatch)
