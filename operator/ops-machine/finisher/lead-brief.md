@@ -173,7 +173,8 @@ total of one bill file's charges, the total of all bills and an amount a claim's
 or balance the letter works out (one provider's charges across files, charges less a payment) goes in `sums`, which
 code adds up itself; a figure the law fixes and no case document prints is a claim with the url and quote of the
 statute on its official government site (the legislature's or revisor's). `name` and `folder_name` are optional: with no name the file keeps its own; with no folder code titles one from the
-document's name and the date. An answer with no files is `"form": "answer"` and the message. The message is plain
+document's name and the date. A later draft of a document already on the matter is a revision of its newest copy, never a new file named as a
+revision: the folder keeps one copy of each document. An answer with no files is `"form": "answer"` and the message. The message is plain
 text, paragraphs separated by a blank line, with no sign-off: the Operator adds "Thanks," itself. It names every
 file it files, and where, since it replaces the Operator's own "filed" sentence. One reply can answer several of
 your rows: file it on one, and end each other row `ALREADY ANSWERED` naming that reply once it is sent. Then, as the
