@@ -279,6 +279,22 @@ def test_a_demand_whose_letter_lacks_codes_total_of_the_bills_fails(tmp_path, mo
     assert end == handover_staged.ENDING, _check(home)
 
 
+def test_a_demands_exhibit_copy_is_held_to_no_letter_rule(tmp_path, monkeypatch) -> None:
+    """A demand filed with exhibits (a ledger copied as it is): the letter states the bills' total, the exhibit does
+    not and is never asked to. FALSIFIER: hold every file of a demand to the letter's amount rules and a copy of
+    the firm's own bills is refused for not stating code's total (2026-12-17)."""
+    home = _home(tmp_path)
+    two = [*BILLS, {**BILLS[0], "date": "April 9, 2025", "amount": "$310.00", "page": 3, "quote": "Charges: $310.00."}]
+    letter = (*GOOD_TEXT, "The follow-up was billed at $310.00.", "The bills total $1,594.50.")
+    result = _new(tmp_path, _brief(*letter), CLAIMS, bills=two)
+    pdf = tmp_path / "worker" / "ledger copy.pdf"
+    pdf.write_bytes(b"%PDF-1.4 invented")
+    monkeypatch.setattr(result_check.exhibit_check, "page_texts", lambda data: ["Ledger: one visit, $77.25 paid."])
+    result["files"].append({"path": str(pdf), "name": "Exhibit B - Bills.pdf", "folder_name": "Demand"})
+    end, _seat = _stage(tmp_path, home, _row("demand"), result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+
+
 def test_a_demand_claim_number_unlike_the_record_fails(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path)
     (home / "prepared" / "record.json").write_text(json.dumps({"claim_number": "CLM-55501"}))
