@@ -74,7 +74,7 @@ from typing import Any
 
 from workrunner_adapters import row_files, row_library, still_ours
 from workrunner_adapters.seat_calls import SeatCall, error_code
-from workrunner_adapters.seat_errors import case_turns
+from workrunner_adapters.seat_errors import case_turns, shown_name
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
 VERBS = (
@@ -273,10 +273,7 @@ def fetch(seat: SeatCall, home: Path, row: dict[str, Any], ids: list[str]) -> st
     if not row.get("matter_id"):
         return "no_matter"
     listed = _listed(home)
-    names = {
-        i: "".join(fitted(f"{i} {Path(str((listed.get(i) or {}).get('name') or i)).name}".replace("/", "_")))
-        for i in ids
-    }
+    names = {i: "".join(fitted(f"{i} {shown_name({'id': i, **(listed.get(i) or {})})}".replace("/", "_"))) for i in ids}
     dest = home / CASE_FILES / "files"
     dest.mkdir(parents=True, exist_ok=True)
     was = {i: {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in dest.glob(f"{i} *")} for i in ids}
