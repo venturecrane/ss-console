@@ -41,7 +41,8 @@ Each check is an existing one, never a copy:
 * a revision whose body's words are the live file's (look_only.py): refused when nothing in it differs; else the lead
   is told once, in a line, what differs beyond the look, and the same version sent again passes.
 * demand: the bills checked like claims, none twice; code's total in the letter and every amount the letter states
-  one of theirs, a quoted one or one file's bills added up (``amount_findings``); the claim number, insurer and
+  one of theirs, a quoted one (a law claim's too, result_law.py), one file's bills added up, or a declared ``sums``
+  entry that holds (``amount_findings``, ``sum_findings``); the claim number, insurer and
   date of loss equal prepared/record.json's, or where the record has none, stated in a document the wall kept.
 * every Word file, for another attorney's full name, bar number or email, and the phone or initials an example it could
   have been copied from has as theirs (attorney_marks.py): one note for each attorney, for the lead to judge.
@@ -62,7 +63,7 @@ import hashlib
 import json
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -75,6 +76,7 @@ from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import code_checks
 from workrunner_adapters import attorney_marks, exhibit_check, result_format, result_sweep as rs
 from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
+from workrunner_adapters.result_sums import PAID, SUMS, file_sums, sum_findings
 from workrunner_adapters.handover_job import row_kind
 from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
@@ -95,11 +97,13 @@ AMOUNT = demand_checks.AMOUNT_NOT_ADMITTED
 #: What a lead is told to change for a refused amount: the lists it reads amounts from are CITED.
 AMOUNT_SAY = (
     'Each dollar amount must be a charge listed in result.json "bills" (amount, file, page, quote, from the bill '
-    "that prints it), one bill file's charges added up, all the bills added up, or an amount a claim's quote prints. "
-    "List the charges; an amount none of those gives is taken out or quoted from the document that prints it."
+    'that prints it), one bill file\'s charges added up, all the bills added up, a sum declared in "sums" '
+    "(amount, the bills it adds and those it takes off, by their place in bills), or an amount a claim's quote prints "
+    "(a figure the law fixes: a claim with the official law page's url and quote). List the charges; an amount none "
+    "of those gives is taken out or quoted from the document that prints it."
 )
 CITED = (("claims", "claim", "text"), ("bills", "bill", "amount"))
-_KEYS = ("code", "class", "file", "part", "paragraph", "claim", "bill", "row", "answer", "page",
+_KEYS = ("code", "class", "file", "url", "part", "paragraph", "claim", "bill", "sum", "row", "answer", "page",
          "reference", "differences", "who", "what", "at", "signer", "say")  # fmt: skip
 _RECORD = {
     "claim_number": re.compile(r"(?i)claim\s*(?:no\.?|number|#)\s*:?\s*([A-Z0-9-]*\d[A-Z0-9-]*)"),
@@ -457,9 +461,11 @@ def _file_checks(
 
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
-        replay: bool = False, looks: list[Look] | None = None) -> Checked:  # fmt: skip
+        replay: bool = False, looks: list[Look] | None = None,
+        fetch: Callable[[str], str] | None = None) -> Checked:  # fmt: skip
     """Every check on ``result``; ``check.json`` written whatever the answer. ``looks``: where the lead's own check
-    asks for each file it read, to draw its pages (page_pairs.py); filing's does not."""
+    asks for each file it read, to draw its pages (page_pairs.py); filing's does not. ``fetch``: how a law page a
+    claim cites is read (result_law.py; the network unless given)."""
     prep, skipped = prepared(home), []
     findings: list[dict[str, Any]] = []
     form = result.get("form")
@@ -476,11 +482,13 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         findings += found
     except (OSError, KeyError, TypeError, ValueError):
         files, findings = [], [*findings, {"code": "result_file_unreadable"}]
-    saved = Saved(home, prep)
+    saved = Saved(home, prep, fetch)
     for f in files:
         if f.name.lower().endswith(".pdf"):
             saved.name_filed(f.name, f.data)
     found, good, notes = _cited(result, saved)
+    more, good[SUMS], good[PAID] = sum_findings(result, good.get("bills", []))
+    findings += more
     # Every PDF and Word file filed: no labelled page of another person.
     texts = exhibit_check.Texts()  # each filed PDF's pages read once in this run, by every rule that reads them
     more, noted = exhibit_check.check(home, files, result, saved, texts)
@@ -551,13 +559,23 @@ def _document_findings(
         )
         out += [{"code": str(x["code"]), "file": f.name} for x in found]
         if lane == DEMAND_LANE:
+            paid = good.get(PAID, [])
+            charged = [b for b in bill_list if not any(b is p for p in paid)]  # a payment taken off is no charge
             charges = [
-                {"amount": min(c), "agreed": True} for b in bill_list if (c := rs.cents("$" + b["amount"].lstrip("$")))
+                {"amount": min(c), "agreed": True} for b in charged if (c := rs.cents("$" + b["amount"].lstrip("$")))
             ]
+            taken = {min(c) for b in paid if (c := rs.cents("$" + b["amount"].lstrip("$")))}
             found = demand_checks.amount_findings(
-                f.name, letter, charges, "", [*[str(c["quote"]) for c in claims], *request], sums=_file_sums(bill_list)
+                f.name,
+                letter,
+                charges,
+                "",
+                [*[str(c["quote"]) for c in claims], *request],
+                sums=file_sums(charged) | set(good.get(SUMS, [])) | taken,
             )
-            out += [{"code": str(x["code"]), "file": f.name, "say": AMOUNT_SAY} for x in found if x["code"] == AMOUNT]
+            # The stray amounts first, so the lead knows which, then what to change (AMOUNT_SAY).
+            out += [{"code": str(x["code"]), "file": f.name, "say": f"{x['say'].split('. ')[0]}. {AMOUNT_SAY}"}
+                    for x in found if x["code"] == AMOUNT]  # fmt: skip
             out += [{"code": str(x["code"]), "file": f.name} for x in found if x["code"] != AMOUNT]
             out += _record_findings(f.name, letter, prep)
     said = [str(a) for a in result.get("answer") or [] if isinstance(a, str)]
@@ -568,17 +586,6 @@ def _document_findings(
     out += [{"code": "answer_not_cited", "answer": x["paragraph"] - 1} for x in found]
     notes += [{"code": n["code"], "class": n.get("class"), "answer": n["paragraph"] - 1} for n in noted]
     return out, notes + ([{"code": "date_written_unchecked"}] if src.today is None else [])
-
-
-def _file_sums(bill_list: list[dict[str, Any]]) -> set[int]:
-    """Each file's admitted bills added up, in cents, where the file holds more than one: a provider's ledger whose
-    pages each print a charge has its total in the letter. By the file each bill was checked on, never the lead's
-    own label, and never another subset."""
-    by_file: dict[str, list[int]] = {}
-    for b in bill_list:
-        if c := rs.cents("$" + str(b["amount"]).lstrip("$")):
-            by_file.setdefault(str(b["file"]), []).append(min(c))
-    return {sum(v) for v in by_file.values() if len(v) > 1}
 
 
 def message_findings(message: str, filed: list[str]) -> list[dict[str, Any]]:

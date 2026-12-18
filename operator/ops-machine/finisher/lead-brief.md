@@ -163,11 +163,16 @@ Write `~/work/<slug>/handover-<row>/result.json`:
                                                        (a revision's: "file_id" and "base_sha256" of the live file)
      "claims": [{"text", "file", "page", "quote"}],     (what each fact was taken from, where you have it)
      "bills": [{"amount", "file", "page", "quote"}],    (each charge a demand states or adds up, from its bill)
+     "sums": [{"amount", "add": [bill places], "less": [bill places]}],  (a total or balance, by places in bills from 0)
+                                (a claim may give "url" for "file" and "page": {"text", "url", "quote"}, a law page)
      "message": "<the Operator's reply, in the business's voice, as the person will read it>"}
 
 A demand's dollar amounts are checked against `bills`: list every charge the letter states or adds up, one entry
-per charge, quoted from the bill that prints it. A charge, the total of one bill file's charges, the total of all
-bills and an amount a claim's quote prints pass; any other sum is refused. `name` and `folder_name` are optional: with no name the file keeps its own; with no folder code titles one from the
+per charge, quoted from the bill that prints it (a charge the page prints twice is listed twice). A charge, the
+total of one bill file's charges, the total of all bills and an amount a claim's quote prints pass; any other total
+or balance the letter works out (one provider's charges across files, charges less a payment) goes in `sums`, which
+code adds up itself; a figure the law fixes and no case document prints is a claim with the url and quote of the
+statute on its official government site (the legislature's or revisor's). `name` and `folder_name` are optional: with no name the file keeps its own; with no folder code titles one from the
 document's name and the date. An answer with no files is `"form": "answer"` and the message. The message is plain
 text, paragraphs separated by a blank line, with no sign-off: the Operator adds "Thanks," itself. It names every
 file it files, and where, since it replaces the Operator's own "filed" sentence. One reply can answer several of
