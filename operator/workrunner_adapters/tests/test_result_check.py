@@ -261,6 +261,8 @@ def test_a_demand_amount_not_admitted_fails(tmp_path, monkeypatch) -> None:
     end, seat = _stage(tmp_path, home, _row("demand"), result, monkeypatch)
     _refused(end, seat, home)
     assert _codes(home) == {"amount_not_admitted"}
+    said = [f.get("say") for f in _check(home)["findings"]]
+    assert said == [result_check.AMOUNT_SAY]  # the lead is told what to change, naming the lists the check reads
 
 
 def test_a_demand_whose_letter_lacks_codes_total_of_the_bills_fails(tmp_path, monkeypatch) -> None:
