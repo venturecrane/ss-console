@@ -69,8 +69,9 @@ def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any
 
 
 def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str) -> str:
-    if (home / handover_staged.FINISH_HOME).exists():
+    if (home / handover_staged.FINISH_HOME).exists() and not nothing_reached(home / handover_staged.FINISH_HOME):
         return restage_message(home, result)
+    shutil.rmtree(home / handover_staged.FINISH_HOME, ignore_errors=True)  # a finish that filed and sent nothing
     shutil.rmtree(home / handover_staged.OUT, ignore_errors=True)
     shutil.rmtree(home / result_check.CHECKED, ignore_errors=True)
     (home / "hand-work.task").touch()  # the lead holds this row: bin/ops-workrunner-run leaves no task for it again
@@ -111,6 +112,25 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
         return f"not_staged:{code}:{why}"  # nothing ended on the seat: the agent leaves the row for a person
 
     return handover_staged.stage(held, home, owed_id, matter, deliver, could_not)
+
+
+def nothing_reached(finish: Path) -> bool:
+    """A finish whose every filing ended before anything reached the matter, and that sent nothing: its folder
+    holds only a filing record with no entry left in it (``finish_from.file_all`` drops each one the seat refused
+    unsent). A newer result from the lead is then staged in its place: one filing refused before sending must
+    never pin the old work (2026-12-18, a revision redone for two later emails was held to the staging before
+    them). Anything else there, or a record that cannot be read, is a finish that may have begun."""
+    from workrunner_adapters.finish_from import FINISH_FILED
+
+    for p in finish.iterdir():
+        if p.name != FINISH_FILED:
+            return False
+        try:
+            if json.loads(p.read_text(encoding="utf-8") or "{}"):
+                return False
+        except (OSError, ValueError):
+            return False
+    return True
 
 
 #: A message restaged after a new email may carry no files: those are filed once already, and new work for the new
