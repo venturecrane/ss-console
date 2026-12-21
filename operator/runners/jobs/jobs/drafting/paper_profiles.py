@@ -1,9 +1,7 @@
 """``paper_profiles``: OPTIONAL in ``drafting-firm.yaml``, the firm's style
-profile per kind of paper, learned from its finished papers
-(``paper/learn.py``). A set sent out is keyed by its set type, a response by
-``responses_to_<served set type>``. Read by the paper writer of a set's
-revision (``revise/propounded_paper.py``) and by a first draft of a set or a
-response (``paper/conform.py``, from ``finish._render_unit``)::
+profile per kind of paper, learned from its finished papers. A set sent out is keyed by its set type, a response by
+``responses_to_<served set type>``. Loaded with the firm's settings (``firm.py``); the seat's own
+paper writers that read it were removed 2026-12-17 and 2026-12-21::
 
     paper_profiles:
       special_interrogatories: {path: profiles/special_interrogatories.json}

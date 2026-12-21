@@ -1,5 +1,7 @@
 # PI discovery documents: one model, one reader, one writer
 
+**Closed 2026-12-21: superseded by docs/plans/job-runner/map.md.**
+
 Status: design, awaiting the Captain's approval of slice 1. Written 2026-11-26 from a design pass over origin/main `e50de3a32`. Paths are under `operator/runners/jobs/jobs/drafting/` unless given in full.
 
 ## Why

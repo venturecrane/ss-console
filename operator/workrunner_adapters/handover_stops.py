@@ -1,4 +1,4 @@
-"""Row g of the hand-over (docs/plans/job-runner/workspace-handoff.md, section 1), as one rule (12-14): a job the
+"""Row g of the hand-over (docs/plans/job-runner/map.md), as one rule (12-14): a job the
 firm's workspace ran that ended on a content failure of its kind, and filed nothing, is handed to the workspace's
 general kind (``as_asked``) instead of mailing SMD.
 

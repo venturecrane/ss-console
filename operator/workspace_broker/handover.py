@@ -1,4 +1,4 @@
-"""The hand-over row, the seat's half (docs/plans/job-runner/workspace-handoff.md, piece 1).
+"""The hand-over row, the seat's half (docs/plans/job-runner/map.md).
 
 Where the seat would write "SMD owes this" for a stop on the allow-list below,
 the broker marks that same ``smd_owed`` row as a HAND-OVER row: ``taker`` is
@@ -160,7 +160,7 @@ COULD_NOT = frozenset(
         "outside_the_file",
         "legal_judgment_needed",
         "inputs_unreadable",
-        # Code's own endings on the workspace (packs/general/handover/result.py CODE_COULD_NOT).
+        # Code's own endings on the workspace (the as_asked kind.toml's stops).
         "change_not_proven",
         "check_blocked",
         "answer_not_found",

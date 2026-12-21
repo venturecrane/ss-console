@@ -7,7 +7,7 @@ The v1 Operator SKU — a single product configured per customer for any vertica
 One product, many configurations. Vertical-specific content lives only in:
 
 - `skills/`: recipes the agent runs (some are vertical-tagged, e.g. `medical-records-chaser`; others horizontal, e.g. `inbox-triage`)
-- `connectors/` — BUILD wrappers per the ADR 0020 decision table only (see "Where connector code lives" below)
+- `connectors/` — author-built connectors (MCP servers, ADR 0053) where no acceptable MCP exists (see "Where connector code lives" below)
 - `fixtures/` — synthetic data per vertical, structured `fixtures/<vertical>/<sub-vertical>/<type>/`
 - `customers/<slug>/customer.yaml` — per-customer configuration
 
@@ -15,11 +15,11 @@ Substrate components — agent runtime, voice layer, memory system, trust ceilin
 
 ## Where connector code lives
 
-ADR 0020 (Connector Strategy, locked 2026-05-24) governs this. Three rules:
+ADR 0020 (Connector Strategy, locked 2026-05-24) and ADR 0053 govern this. Three rules:
 
 1. **`mcp:<server>` bindings have no in-tree code.** The MCP server boots as a child process of Hermes from `mcp_servers.*` config in the per-profile `config.yaml`. M365 Mail/Calendar/Teams, QuickBooks, Xero, Stripe, HubSpot, Salesforce, Slack, ShipStation, CourtListener, Clio (`oktopeak/clio-mcp`), Twilio — all hosted or local MCPs, zero adapter code in this tree.
-2. **`build:<vendor>` BUILD adapters that existed before 2026-05-24 stay in `operator/connectors/<vendor>/`** per ADR 0020's "no pre-scheduled migration" rule. Currently: `filevine/`, `lawpay/`, `no_pm/`.
-3. **New BUILD adapters land in `venturecrane/hermes-smd-overlay`** as a sub-plugin (e.g., `hermes-smd-microsoft-graph` per #1055 for OneDrive/SharePoint), not in this tree. Per ADR 0015, the Hermes fork itself carries no SMD code; all SMD plugin code lives in the overlay.
+2. **Author-built connectors are MCP servers in `operator/connectors/<vendor>/`** (ADR 0053), baked into the seat image and launched only on a seat whose `customer.yaml` binds them. Currently: `smokeball/`, `msgraph-mail/`, `ga4/`, `wordpress/`, `youtube-public/`, with the shared kit in `_sdk/`.
+3. **SMD's plugin code lives in the overlay, `operator/hermes-smd-overlay/`, in this tree** (ADR 0095; until 2026-10-22 the separate repo `venturecrane/hermes-smd-overlay`). Per ADR 0015, the Hermes fork itself carries no SMD code.
 
 ## 10 product components
 
@@ -42,8 +42,14 @@ operator/
 ├── adapter/                        # Hermes hook surface — Operator.register()
 ├── safety_substrate/               # citation refusal, fabrication filter, adversarial tests
 ├── skills/                         # canonical SKILL.md library
-├── connectors/                     # BUILD wrappers — only filevine/, lawpay/, no_pm/ per ADR 0020
-├── workrunner/                     # the rebuilt job runner (ADR 0108); runs made-up jobs only until a later piece moves a kind of work onto it
+├── connectors/                     # author-built MCP connectors (ADR 0053): smokeball/, msgraph-mail/, ga4/, wordpress/, youtube-public/
+├── hermes-smd-overlay/             # the seat runtime overlay: plugins, gates, bootstrap (ADR 0095)
+├── workspace_broker/               # the seat's broker: mail, ledgers, the hand-over to the firm's workspace
+├── workrunner/                     # the rebuilt job runner (ADR 0108): records, the negotiation watch and any job queued on a seat run on it
+├── workrunner_adapters/            # the job runner's doors to a seat, and the workspace lead's tools (row_tools)
+├── packs/                          # kinds of work by trade (law_ca, general), each a declaration and a plug-in
+├── runners/                        # the seat's older jobs code (runners/jobs), still imported by the new route
+├── ops-machine/                    # smd-ops and the firm workspaces: image, crontab, ops-monitor, the lead's briefs
 ├── templates/                      # Dockerfile, fly.toml.template, bootstrap.sh
 ├── bin/                            # provision-customer.sh, pause-customer.sh, fleet (releases; skill rollback = fleet release --skills <previous>)
 ├── fixtures/                       # synthetic data per vertical
@@ -62,7 +68,7 @@ Given a populated `customers/<slug>/customer.yaml`, the script:
 
 1. Creates the Fly app (`hermes-<slug>`)
 2. Provisions persistent volume for state
-3. Sets per-customer Fly secrets (Anthropic, AgentMail, Composio credentials)
+3. Sets per-customer Fly secrets from the vault (`fly secrets import`; values never reach a terminal)
 4. Deploys the Hermes image with the customer's enabled skills and connectors
 5. Smoke-tests the agent loop
 

@@ -93,3 +93,14 @@ The answer key (`operator/workrunner/reference/scenarios/`) is a table of made-u
 - What the frame does not yet do: drop the step child's privileges and cap its memory, open files without following links, take signals over a socket, and mirror events to the broker's audit ledger. Each lands with the piece that first ships the runner to a seat.
 - When kept files are removed on a seat is deferred to that same piece: `python -m workrunner purge-kept --job N` removes a job's kept files and `probe-kept --job N` exits non-zero while any remain, but nothing calls the purge yet.
 - Who clears a drain on a real seat is deferred to that same piece. In the frame every runner start clears it; on a seat, a supervisor restart of the same release must not.
+
+## Amended 2026-12-21: what was built after this record
+
+This section records later decisions; the record above is left as it was decided.
+
+- **Seat, then workspace, then seat (the Captain, 2026-12-08).** The firm's seat takes the request, the firm's ops workspace does the whole job, and the work comes back through the seat, which files it on the matter and replies as the Operator. As built, the seat sends no acknowledgement for a request it hands over (`docs/plans/job-runner/map.md`). Since 2026-12-15 a chronology, demand or drafting request is handed to the workspace at intake, before any job is written (#4679, `operator/workspace_broker/job_intake.py`).
+- **The firm's own key (2026-12-11, #4548).** Agents that code starts on a client workspace run on that client's own API key. Hand work on a failed job, started through `ops-start`, runs on SMD's subscription (the Captain, 2026-12-14; `operator/ops-machine/bin/claude`).
+- **One lead per conversation (2026-12-16, #4722, #4724).** On the workspace, `operator/ops-machine/bin/ops-monitor` runs one lead agent per email conversation, briefed by `operator/ops-machine/finisher/lead-brief.md`, with a worker of its own. Code stages and checks the result, files once, reads it back and sends the lead's one reply (`operator/workrunner_adapters/handover_finish.py`). This route does not run on the frame decided above; the frame carries colleagues' document requests, the negotiation watch and any job queued on a seat.
+- **The runaway stop (the Captain, 2026-12-15).** The cost choke point's ask for the client's consent is replaced, on the lead route, by a runaway stop alone: $200 a request, a kind's own larger cap kept (`operator/workrunner_adapters/handover_job.py` `DEFAULT_CAP_USD`). Reaching it pages SMD; the firm is asked nothing.
+
+What the lead route provides of this record's twelve guarantees, and what it does not, is in the map's "As built" paragraph.

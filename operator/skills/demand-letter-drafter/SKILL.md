@@ -2,12 +2,12 @@
 name: demand-letter-drafter
 description: >-
   Queues an administrator's demand prep as a job. The request (a records gap audit and a
-  draft policy-limits demand on a named matter) goes to the demand job on the Machine,
-  and the result is reported in the requester's own thread. REQUEST mode resolves the matter,
-  submits the job and acknowledges, and NEVER drafts in the turn. DELIVER mode runs on the
+  draft policy-limits demand on a named matter) goes to the firm's ops workspace, or to a
+  demand job on the Machine that the workspace runs, and the result is reported in the requester's own thread. REQUEST mode resolves the matter,
+  submits the request and replies as the submit answers, and NEVER drafts in the turn. DELIVER mode runs on the
   job's completion wake and replies once, through the verified reply binding, naming the
   filed documents, or saying what the file needs when the job held or the premise check
-  failed. The drafting itself happens in the runner under the firm's house format and the
+  failed. The drafting itself happens outside the turn under the firm's house format and the
   drafting discipline: settlement authority (the demand figure, any claim that damages
   exceed the limits, what the firm does on expiry) stays reserved to the attorney, nothing
   is valued or rounded, and the letter is never sent outside the firm by any path.
@@ -60,14 +60,15 @@ readable and reconciled. The firm's administrator asks for both on a matter, and
 them filed in the matter as Word documents in the firm's house format for the
 attorney to review.
 
-**This skill never drafts in the turn.** The work is a queued job on the Machine (the
-demand job): it reads the whole matter, runs the free premise checks first, holds
-before paying for anything when the file cannot support a demand, then summarizes the
-records, writes the gap audit and the draft demand under the firm's drafting
-discipline, audits and repairs the draft, renders it in house format, files both
-documents in a dated folder on the matter and reads them back. A turn that tried to
-do that inline would read a fraction of the file and draft from it, which is the
-failure this design exists to end.
+**This skill never drafts in the turn.** The turn submits the request (REQUEST mode
+below), and the work is done outside it: on a seat that hands requests to the firm's
+ops workspace, the submit hands it over there, where the whole matter is read, the gap
+audit and the draft demand are written under the firm's drafting discipline and
+checked, both documents are filed on the matter and read back, and the one reply is
+sent; otherwise, or when the hand-over cannot open, the submit queues a demand job on
+the Machine for the firm's workspace to run. A turn that tried to do that inline would
+read a fraction of the file and draft from it, which is the failure this design exists
+to end.
 
 So the skill has two modes, and both are short.
 
@@ -112,6 +113,11 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
    under gates this turn does not have.
 
 ## DELIVER mode (the job's completion wake)
+
+This wake comes only for a demand job queued on the Machine (a request the hand-over to
+the workspace did not take), once that job ends, or is recorded as delivered with its
+reply asked for. A request the workspace finished gets its reply from there and wakes
+nothing here.
 
 The runner wakes this skill with a task whose first line is "Run the demand-letter-drafter
 skill's DELIVER mode for demand job <id>." followed by `Outcome:`, `Matter number:`,

@@ -1,5 +1,7 @@
 # Firm documents, style, attorney and audience: what exists today
 
+**Closed 2026-12-21: superseded by docs/plans/job-runner/map.md.**
+
 Research map, 2026-11-06. Step 1 of the document-library work. No design here.
 
 **The promise being checked** (ADR 0083, `docs/adr/0083-authorship-model-output-classes.md`, with its 2026-08-19 amendment at line 176, and `docs/handbook/operator-platform.md:105-107`): a firm's documents come out in the firm's own Word files, in the firm's style or the named attorney's, written for the document's reader, and a correction made once holds.
