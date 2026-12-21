@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import firm_rules, voice_inputs
+from workrunner_adapters import voice_inputs
 from workrunner_adapters.sitting_end import unreached
 
 Seat = Callable[[str, dict[str, Any]], dict[str, Any]]
@@ -69,7 +69,7 @@ def drafting(kind: str) -> bool:
     list): the kinds the check holds to their signer's voice."""
     from workrunner_adapters.seat_job import KIND_OF  # the runner's driver, which imports this module
 
-    return firm_rules.kind_of(kind)[0] in KIND_OF
+    return kind.partition(".")[0] in KIND_OF  # a slot is ``kind.variant``; no SDK read, so the seat's own check can ask
 
 
 def lay(
