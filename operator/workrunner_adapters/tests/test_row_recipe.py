@@ -168,6 +168,10 @@ def _state(job_home: Path, name: str, *, state: str, helps: list[tuple[str, str,
                 "reply_json, created_at) VALUES (1, 1, 'alpha_step', 'h', ?, 'r', 1, ?, 1.0)",
                 (key, json.dumps({"content": content, "cost_micros": 0, "usage": {}})),
             )
+        st.conn.execute(
+            "INSERT INTO calls (job_id, generation, step, step_input_hash, call_key, request_hash, price, "
+            "reply_json, created_at) VALUES (1, 1, 'alpha_step', 'h', 'alpha:2', 'r', 1, 'not json', 1.0)"
+        )
         st.conn.commit()
     finally:
         st.conn.close()

@@ -219,7 +219,7 @@ def why(job_home: Path) -> list[dict[str, Any]]:
                 "SELECT job_id, type, at, data_json FROM events ORDER BY id DESC LIMIT ?", (WHY_EVENTS,))]  # fmt: skip
             calls = [dict(r) for r in conn.execute(
                 "SELECT job_id, step, call_key, json_extract(reply_json, '$.content.error') AS error FROM calls "
-                "WHERE json_extract(reply_json, '$.content.error') IS NOT NULL ORDER BY id")]  # fmt: skip
+                "WHERE json_valid(reply_json) AND json_extract(reply_json, '$.content.error') IS NOT NULL ORDER BY id")]  # fmt: skip
             out.append({"state_db": db.parent.name, "jobs": jobs, "help": helps, "failed_calls": calls,
                         "events": last[::-1]})  # fmt: skip
         except sqlite3.Error as exc:
