@@ -238,6 +238,7 @@ def record(
     *,
     page: bool = True,
     alert_detail: str | None = None,
+    close_first: tuple[str, str, str] | None = None,
     **fields: Any,
 ) -> bool:
     """Write the owed row and its audit row. True only when both landed; never raises.
@@ -249,7 +250,11 @@ def record(
     A stop the hand-over admits, with its reason on (``handover.reason_for``), is written as a
     hand-over row; when the email already has one, nothing is written and True is answered (one row
     per email, a could-not final). ``page=False`` (a job's stop, ``handover.on_job_ended``) writes
-    the row alone, and only as a hand-over row."""
+    the row alone, and only as a hand-over row.
+
+    ``close_first``: ``(lane, document_class, matter_number)`` of a request whose lane passed every check and
+    is handed on (job_intake.hand): the items its accepted job would answer (:func:`_close_answered`) are closed
+    in the same transaction, before the email is read as SMD's, and stay open unless the row is written."""
     if not db_path or (page and append is None):
         logger.warning("smd_owed: no database or ledger, %s for %s not recorded", kind, request_ref[-16:])
         return False
@@ -260,12 +265,17 @@ def record(
         conn = _connect(db_path)
         try:
             with conn:
+                if close_first and reason:
+                    lane, klass, number = close_first
+                    _close_answered(conn, lane, request_ref, klass, number, f"handed to the workspace ({kind})")
                 held = handover.held_for(conn, request_ref, INTERNAL_KINDS) if reason else ""
                 if held == "handed":
+                    conn.rollback()  # the email's row exists already: nothing of ours is written
                     return True
                 if held == "owed":
                     reason = ""  # SMD already has this email by hand
                 if not page and not reason:
+                    conn.rollback()  # no row written: every item closed above stays open
                     return False
                 # One clock read: the row's opening and its hand-over deadline are the same instant.
                 opened = datetime.now(timezone.utc)
@@ -405,6 +415,30 @@ def first_invalid(db_path: str | None, request_ref: str) -> bool:
         return False
 
 
+#: The owed kinds a job accepted for the same email, class and matter answers (:func:`close_for_job`), each
+#: closed only for a request of its own lane (``_LANE``).
+ANSWERED_BY_JOB = (KIND_DRAFTING, KIND_ADDITION)
+
+
+def _close_answered(
+    conn: sqlite3.Connection, lane: str | None, request_ref: str, klass: Any, number: Any, why: str
+) -> int:
+    """Close the open :data:`ANSWERED_BY_JOB` items of ``lane`` (None: every one) for this email, class and matter, both read as
+    :func:`_text` reads them when written. Nothing when either is empty: an item no job could answer."""
+    klass, number = _text(klass), _text(number)
+    kinds = [k for k in ANSWERED_BY_JOB if lane is None or _LANE.get(k) == lane]
+    if not (klass and number and kinds):
+        return 0
+    return sum(
+        conn.execute(
+            "UPDATE smd_owed SET closed_at=?, closed_why=? WHERE kind=? AND request_ref=? "
+            "AND document_class=? AND matter_number=? AND closed_at IS NULL",
+            (_iso_utc(), why, k, request_ref, klass, number),
+        ).rowcount
+        for k in kinds
+    )
+
+
 def close_for_job(db_path: str | None, request_ref: str, document_class: str, matter_number: str, job_id: str) -> int:
     """A job was accepted for the same email, class AND matter: its open owed
     item is answered by that job, closed in the same step. One email asking for
@@ -416,19 +450,8 @@ def close_for_job(db_path: str | None, request_ref: str, document_class: str, ma
         conn = _connect(db_path)
         try:
             with conn:
-                return conn.execute(
-                    "UPDATE smd_owed SET closed_at=?, closed_why=? WHERE kind IN (?, ?) AND request_ref=? "
-                    "AND document_class=? AND matter_number=? AND closed_at IS NULL",
-                    (
-                        _iso_utc(),
-                        f"job {job_id} accepted for the same request",
-                        KIND_DRAFTING,
-                        KIND_ADDITION,
-                        request_ref,
-                        document_class,
-                        matter_number,
-                    ),
-                ).rowcount
+                why = f"job {job_id} accepted for the same request"
+                return _close_answered(conn, None, request_ref, document_class, matter_number, why)
         finally:
             conn.close()
     except sqlite3.Error:
