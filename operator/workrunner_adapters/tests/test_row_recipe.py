@@ -144,6 +144,71 @@ def test_a_failed_route_is_reported_and_settled_at_what_it_paid(tmp_path: Path, 
     assert row_recipe.status(home) == "person failed:needs_smd:invented_code"
 
 
+def _state(job_home: Path, name: str, *, state: str, helps: list[tuple[str, str, str]], events: int) -> None:
+    """A run's real runner state, as the runner's own schema makes it, holding invented stops and events."""
+    from workrunner.core import store
+
+    db = job_home / "state" / name / "state.db"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    st = store.Store(db)
+    try:
+        st.conn.execute(
+            "INSERT INTO jobs (kind, kind_version, routine_id, inputs_json, inputs_hash, state, max_attempts, "
+            "created_at, updated_at) VALUES ('invented', 1, 'r', '{}', 'h', ?, 3, 1.0, 1.0)", (state,))  # fmt: skip
+        for step, code, tried in helps:
+            st.conn.execute(
+                "INSERT INTO help_requests (job_id, generation, step, stop_code, tried, mode, state, deadline, "
+                "opened_at) VALUES (1, 1, ?, ?, ?, 'clear', 'open', 9.0, 2.0)", (step, code, tried))  # fmt: skip
+        for n in range(events):
+            st.conn.execute("INSERT INTO events (job_id, type, at, data_json) VALUES (1, 'step_started', ?, ?)",
+                            (float(n), json.dumps({"n": n})))  # fmt: skip
+        st.conn.commit()
+    finally:
+        st.conn.close()
+
+
+@pytest.mark.parametrize(
+    ("helps", "events", "jobs"),
+    [
+        ([("alpha_step", "invented_stop", "alpha batch 3: invented_error")], 3, 1),
+        ([("alpha_step", "invented_stop", "one"), ("beta_step", "other_stop", "two")], 55, 2),
+        ([], 0, 1),
+    ],
+)
+def test_a_run_that_did_not_finish_keeps_what_its_state_said_before_the_state_is_deleted(
+    tmp_path: Path, monkeypatch, helps: list[tuple[str, str, str]], events: int, jobs: int
+) -> None:
+    home = _home(tmp_path)
+    _capped(home)
+    _route(monkeypatch, "help_invented_stop", spent=0.5)
+    given = _begun(home, monkeypatch)
+    job_home = prepare_reads.matter_side(home) / "recipe" / given.stem
+    for n in range(jobs):
+        _state(job_home, f"job-{n}", state="waiting_help" if helps else "running", helps=helps, events=events)
+    assert row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"]) == "failed:help_invented_stop"
+    assert not job_home.exists()
+    kept = json.loads((home / "recipe" / given.stem / "why.json").read_text())
+    assert [k["state_db"] for k in kept] == [f"job-{n}" for n in range(jobs)]
+    for k in kept:
+        assert [(h["step"], h["stop_code"], h["tried"]) for h in k["help"]] == helps
+        assert k["jobs"] == [{"id": 1, "state": "waiting_help" if helps else "running"}]
+        assert len(k["events"]) == min(events, row_recipe.WHY_EVENTS)
+        assert [json.loads(e["data_json"])["n"] for e in k["events"]] == list(range(events))[-row_recipe.WHY_EVENTS :]
+
+
+def test_a_finished_run_and_a_state_that_does_not_read_keep_no_false_record(tmp_path: Path, monkeypatch) -> None:
+    home = _home(tmp_path)
+    _capped(home)
+    _route(monkeypatch, "delivered")
+    given = _begun(home, monkeypatch)
+    row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"])
+    assert not (home / "recipe" / given.stem / "why.json").exists()
+    bad = tmp_path / "bad" / "state" / "job-0" / "state.db"
+    bad.parent.mkdir(parents=True)
+    bad.write_bytes(b"not a database")
+    assert [set(k) for k in row_recipe.why(tmp_path / "bad")] == [{"state_db", "unread"}]
+
+
 def test_nothing_stops_a_recipe_from_outside(tmp_path: Path) -> None:
     """FALSIFIER (item 1, 5): a stop that settles at the whole limit takes the half from prepare for the row's life,
     and one that settles at the runner's spend undercounts a walled run still paying."""

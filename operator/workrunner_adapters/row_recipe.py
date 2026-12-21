@@ -44,6 +44,7 @@ the one wall of all its sittings comes (``failed:deadline``).
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -60,6 +61,8 @@ PAID_ROUTE = True
 CHRONOLOGY, KIND = "chronology", "recipe"
 #: Its runs' lines, in the row's home; each run's output, client and ending under ``recipe/recipe-<n>/``.
 OUT, FOLDER, UNIT, ENDING, TOLD = "recipe.out", "recipe", "unit", "ending", "told"
+#: Beside a run's ending: what its runner state said of how it ended, read before that state is deleted.
+WHY, WHY_EVENTS = "why.json", 40
 REHEARSAL = "recipe refused: a rehearsal never runs the recipe's paid worker; do the work without it"
 
 
@@ -195,8 +198,36 @@ def spent_usd(job_home: Path, *, reserved: bool = False) -> float:
     return total / 1_000_000
 
 
+def why(job_home: Path) -> list[dict[str, Any]]:
+    """Each job of a run's runner state: its state, every stop it asked help for (step, code, what was tried) and
+    its last events. Read before the state is deleted, so a failed run keeps the record of the step that failed."""
+    import sqlite3
+
+    out: list[dict[str, Any]] = []
+    for db in sorted((job_home / "state").glob("*/state.db")):
+        try:
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        except sqlite3.Error as exc:
+            out.append({"state_db": db.parent.name, "unread": type(exc).__name__})
+            continue
+        conn.row_factory = sqlite3.Row
+        try:
+            jobs = [dict(r) for r in conn.execute("SELECT id, state FROM jobs ORDER BY id")]
+            helps = [dict(r) for r in conn.execute(
+                "SELECT job_id, step, stop_code, tried, mode, state FROM help_requests ORDER BY id")]  # fmt: skip
+            last = [dict(r) for r in conn.execute(
+                "SELECT job_id, type, at, data_json FROM events ORDER BY id DESC LIMIT ?", (WHY_EVENTS,))]  # fmt: skip
+            out.append({"state_db": db.parent.name, "jobs": jobs, "help": helps, "events": last[::-1]})
+        except sqlite3.Error as exc:
+            out.append({"state_db": db.parent.name, "unread": f"{type(exc).__name__}: {exc}"[:200]})
+        finally:
+            conn.close()
+    return out
+
+
 def _close(home: Path, given: Path, end: str, *, died: bool) -> None:
-    """The run (its reservation's ``.json``) settled, its ending kept, its pulled copy and runner state deleted. Ended
+    """The run (its reservation's ``.json``) settled, its ending kept, its pulled copy and runner state deleted; a
+    run that did not finish keeps what that state said of its ending first (``why.json``, :func:`why`). Ended
     by its route: its metered spend. ``died`` (it raised, or nothing of it runs and it left no ending): as a killed
     prepare is, its whole limit, or what its runner state shows paid or reserved when that is more. Never less than a
     settle already written."""
@@ -207,6 +238,10 @@ def _close(home: Path, given: Path, end: str, *, died: bool) -> None:
     paid = spent_usd(job_home, reserved=died)
     settle(given, max(paid, side_run.limit(given) if died else 0.0, spent_on_file(given) or 0.0))
     (home / FOLDER / given.stem).mkdir(parents=True, exist_ok=True)
+    if not end.startswith("done "):
+        (home / FOLDER / given.stem / WHY).write_text(
+            json.dumps(why(job_home), indent=1, default=str), encoding="utf-8"
+        )
     (home / FOLDER / given.stem / ENDING).write_text(end, encoding="utf-8")
     shutil.rmtree(job_home, ignore_errors=True)
 
