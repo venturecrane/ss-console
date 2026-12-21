@@ -188,6 +188,12 @@ def hand(
     if attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
         logger.info("job_intake: %s for %s added to the open row on its matter", lane, ref[-16:])
         return {"ok": True, "accepted": False, "code": CODE, "handed_to_workspace": True, "smd_told": False}
+
+    # An owed item a refused earlier submit of this email recorded reads as "SMD has this email by hand". The
+    # lane's own accept closes the items its job answers (smd_owed.close_for_job): the row closes the same ones,
+    # in its own transaction, and only if it is written (``close_first``).
+    envelope = request["envelope"]
+    matter = envelope.get("matter") if isinstance(envelope.get("matter"), dict) else {}
     opened = smd_owed.record(
         broker.audit_db_path,
         None,
@@ -195,6 +201,7 @@ def hand(
         ref,
         detail,
         page=False,
+        close_first=(lane, got.document_class, str(matter.get("number") or "")),
         document_class=got.document_class,
         matter_number=got.matter_number,
         envelope=kept,
