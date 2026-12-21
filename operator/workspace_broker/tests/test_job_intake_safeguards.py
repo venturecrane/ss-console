@@ -139,3 +139,125 @@ def test_a_second_demand_on_a_matter_with_a_demand_open_is_handed(dseat, switch)
     switch(False)
     refused = demand_t.submit(broker, request_ref="<CAthird-demand@mail.firm.example>")
     assert refused["accepted"] is False and "underway" in refused["reason"]
+
+
+# -- a request SMD was already told of: the hand-over still opens (2026-12-21) ------------------------------
+# The lane's own accept closes the owed item a refused earlier submit of the same email recorded
+# (smd_owed.close_for_job). The handed path raised before that close, so the hand-over saw "SMD has this email
+# by hand", did not open, and the submit fell through to the lane: a seat job the workspace's old recipe ran.
+
+
+def _owed(db: str, ref: str) -> list[dict]:
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    try:
+        return [
+            dict(r) for r in conn.execute("SELECT * FROM smd_owed WHERE request_ref = ? ORDER BY created_at", (ref,))
+        ]
+    finally:
+        conn.close()
+
+
+def test_a_corrected_resubmit_after_an_owed_refusal_is_handed_not_queued(seat, switch) -> None:
+    """FALSIFIER: without the close the memo is accepted onto the seat's queue (the recipe's), no row opens."""
+    from workspace_broker import smd_owed
+
+    broker, db, _yaml, queue = seat
+    env = drafting_t._envelope(request_ref=FIRST, document_class="memo")
+    assert smd_owed.owe_drafting(db, broker.ledger.append, env, "envelope_invalid")
+    switch(True)
+    got = _memo(broker, FIRST)
+    assert got.get("handed_to_workspace") is True, got
+    assert drafting_t.queued(queue) == []
+    (row,) = _rows(db)
+    assert row["request_ref"] == FIRST
+    owed = [r for r in _owed(db, FIRST) if r["reason"] == ""]
+    assert len(owed) == 1 and owed[0]["closed_at"] and "workspace" in owed[0]["closed_why"]
+
+
+def test_an_owed_addition_on_the_same_email_is_answered_by_the_hand_over_too(seat, switch) -> None:
+    """The variation the fix was not built from: the other kind the lane's accept answers, an addition."""
+    from workspace_broker import smd_owed
+
+    broker, db, _yaml, queue = seat
+    assert smd_owed.owe_addition(db, broker.ledger.append, job_id="01JAAAAAAAAAAAAAAAAAAAAAAA",
+                                 request_ref=FIRST, document_class="memo", matter_number="900201", state="failed")  # fmt: skip
+    switch(True)
+    got = _memo(broker, FIRST)
+    assert got.get("handed_to_workspace") is True and drafting_t.queued(queue) == [], got
+    (addition,) = [r for r in _owed(db, FIRST) if r["kind"] == smd_owed.KIND_ADDITION]
+    assert addition["closed_at"] and "workspace" in addition["closed_why"]
+
+
+def test_an_owed_item_of_another_class_is_not_closed_and_stays_on_todays_path(seat, switch) -> None:
+    """A refusal on the same email for ANOTHER document is still SMD's: nothing closes it, and the memo takes
+    today's path as before (the lane's accept would not close it either)."""
+    from workspace_broker import smd_owed
+
+    broker, db, _yaml, queue = seat
+    other = drafting_t._envelope(request_ref=FIRST, document_class="mediation_brief")
+    assert smd_owed.owe_drafting(db, broker.ledger.append, other, "envelope_invalid")
+    switch(True)
+    got = _memo(broker, FIRST)
+    assert got["accepted"] is True and len(drafting_t.queued(queue)) == 1
+    assert [r["closed_at"] for r in _owed(db, FIRST) if r["reason"] == ""] == [None]
+
+
+def test_root_submit_still_queues_the_seat_job(seat, switch) -> None:
+    """SMD's own submit (root) is never passed on: it queues the lane's job, owed item or not."""
+    broker, db, _yaml, queue = seat
+    switch(True)
+    got = drafting_t.call(broker, "drafting_job_submit", pid=1, uid=0,
+                          envelope=drafting_t._envelope(request_ref=SECOND, document_class="memo"))  # fmt: skip
+    assert got["accepted"] is True and len(drafting_t.queued(queue)) == 1 and _rows(db) == []
+
+
+def test_no_row_opens_and_the_owed_item_stays_open_when_another_item_holds_the_email(seat, switch) -> None:
+    """Review 2026-12-21: E owes a refused memo AND a help item, with a memo running on the matter. The row
+    cannot open (the help item is SMD's), so the memo's owed item must not be closed: the lane then refuses the
+    request underway and records nothing, and that item is what keeps it on SMD's list."""
+    from workspace_broker import smd_owed
+
+    broker, db, _yaml, queue = seat
+    switch(False)
+    assert _memo(broker, SECOND)["accepted"] is True  # the memo running on the matter
+    assert smd_owed.owe_drafting(db, broker.ledger.append, drafting_t._envelope(request_ref=FIRST, document_class="memo"),
+                                 "envelope_invalid")  # fmt: skip
+    assert smd_owed.record(db, broker.ledger.append, smd_owed.KIND_HELP, FIRST, "an invented help item")
+    switch(True)
+    _memo(broker, FIRST)
+    assert _rows(db) == [] and len(drafting_t.queued(queue)) == 1
+    memo = [r for r in _owed(db, FIRST) if r["kind"] == smd_owed.KIND_DRAFTING]
+    assert memo and all(r["closed_at"] is None for r in memo)
+
+
+def test_a_doubled_space_matter_number_still_matches_its_owed_item(seat, switch) -> None:
+    """The close reads the number as the owed item was written (stripped, never re-spaced)."""
+    from workspace_broker import smd_owed
+
+    broker, db, _yaml, queue = seat
+    matter = {"id": drafting_t.MATTER, "number": "9002  01"}
+    env = drafting_t._envelope(request_ref=FIRST, document_class="memo", matter=matter)
+    assert smd_owed.owe_drafting(db, broker.ledger.append, env, "envelope_invalid")
+    switch(True)
+    got = _memo(broker, FIRST, matter=matter)
+    assert got.get("handed_to_workspace") is True, got
+    assert [r["closed_at"] is not None for r in _owed(db, FIRST) if r["kind"] == smd_owed.KIND_DRAFTING] == [True]
+
+
+def test_a_chronology_with_no_class_or_number_never_closes_a_drafting_item(tmp_path, switch) -> None:
+    """Another lane's ask: the drafting item stored '' / '' (a twice-malformed submit) is not its to answer."""
+    from workspace_broker import smd_owed
+
+    db = str(tmp_path / "audit.db")
+    writer = LedgerWriter(db)
+    assert smd_owed.owe_drafting(db, writer.append, {"request_ref": FIRST}, "envelope_invalid")
+    switch(True)
+    for lane in ("medchron", "drafting"):
+        smd_owed.record(db, None, handover.KIND_JOB_REQUEST, FIRST, "x", page=False, close_first=(lane, "", ""))
+    assert [r["closed_at"] for r in _owed(db, FIRST) if r["kind"] == smd_owed.KIND_DRAFTING] == [None]
+    # The check can fail: with a class and number named, the drafting lane's row does close it.
+    assert smd_owed.owe_drafting(db, writer.append, drafting_t._envelope(request_ref=SECOND), "envelope_invalid")
+    assert smd_owed.record(db, None, handover.KIND_JOB_REQUEST, SECOND, "x", page=False,
+                           close_first=("drafting", "mediation_brief", "900201"))  # fmt: skip
+    assert [r["closed_at"] is None for r in _owed(db, SECOND) if r["kind"] == smd_owed.KIND_DRAFTING] == [False]
