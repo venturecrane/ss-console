@@ -372,7 +372,7 @@ export const HONESTY = [
   'Who stepped in (finisher, workspace or a person) is not recorded outside chronology.',
   'Two jobs of one lane from one request share a card key and count as one job.',
   "A request handed to the firm's workspace (chronology, demand, drafting) posts no job ending here:",
-  'it shows as answered with no job. Its ending is on the seat: ops-requests <client>.',
+  'it shows as answered with no job. Its ending is its hand-over row on the seat.',
 ]
 
 const COLS = 'lane          jobs  first  after  failed  open  new kind     top failure'
