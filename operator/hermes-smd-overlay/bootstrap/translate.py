@@ -84,6 +84,7 @@ from bootstrap.cron_materialize import (
 )
 from bootstrap.mcp_registry import MCP_CONNECTOR_REGISTRY
 from bootstrap.role_persona import RolePersonaError, load_role_persona
+from bootstrap.seat_timezone import timezone_block as _timezone_block
 from bootstrap.upstream_pins import pin_upstream_defaults
 from bootstrap.validate import validate_customer_yaml
 from shared import capabilities, output_checklist_rules, seat_config
@@ -1472,35 +1473,6 @@ def _space_mode(customer: dict[str, Any]) -> bool:
     return customer.get("people") is not None
 
 
-def _timezone_block(customer: dict[str, Any]) -> dict[str, str]:
-    """``{"timezone": <zone>}`` for the profile's config.yaml, or ``{}`` when none is authored.
-
-    The firm's own clock for this profile's cron and hermes_time. bootstrap.sh exports
-    business_hours.timezone as HERMES_TIMEZONE, but Hermes reads that variable only for the
-    process's own profile outside multiplex (hermes_time._env_timezone); a routed profile's cron
-    fire reads its own config.yaml ``timezone`` and, finding none, runs in the server's zone (UTC
-    on Fly). From about 2026-12-16 the firm seat's operator profile fired every routine on UTC:
-    the offer check at 1, 5 and 9 AM Arizona in place of 9 AM, 1 PM and 5 PM (jobs.json
-    next_run_at 08:07+00:00). Written here so both reads give the same zone."""
-    zone = _seat_timezone(customer)
-    return {"timezone": zone} if zone else {}
-
-
-def _seat_timezone(customer: dict[str, Any]) -> str:
-    """``business_hours.timezone``, read as bootstrap.sh reads it for HERMES_TIMEZONE, when it names an
-    IANA zone; "" otherwise (the profile then runs in the server's zone, as with no export)."""
-    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-
-    hours = customer.get("business_hours")
-    zone = hours.get("timezone") if isinstance(hours, dict) else None
-    if not isinstance(zone, str) or not zone.strip():
-        return ""
-    try:
-        return ZoneInfo(zone.strip()).key
-    except (ZoneInfoNotFoundError, ValueError):
-        return ""
-
-
 def _seat_role(customer: dict[str, Any]) -> str:
     seat = customer.get("seat")
     role = seat.get("role") if isinstance(seat, dict) else None
@@ -1846,9 +1818,7 @@ def _persona_config(
     #   settings own their schedules. The person receives only what the agent
     #   wrote.
     config.update(cron={"wrap_response": False}, **_timezone_block(customer))
-    title_generation = _title_generation_pin(customer)
-    if title_generation:
-        config["auxiliary"] = {"title_generation": title_generation}
+    config.update(_title_generation_block(customer))
     # Pins for upstream defaults that changed at the v0.22.5 (#3564) and v1.0.1
     # promotions, appended last for the same reason as the block above.
     pin_upstream_defaults(config)
@@ -1898,11 +1868,11 @@ def _model_block(customer: dict[str, Any]) -> Any:
     return model
 
 
-def _title_generation_pin(customer: dict[str, Any]) -> dict[str, Any]:
+def _title_generation_block(customer: dict[str, Any]) -> dict[str, Any]:
     model = str(customer.get("model") or "").strip().lower()
     if not model.startswith("claude"):
         return {}
-    return {"model": _TITLE_GENERATION_MODEL}
+    return {"auxiliary": {"title_generation": {"model": _TITLE_GENERATION_MODEL}}}
 
 
 _SMALL_SEAT_MEMORY_MB = 1024
