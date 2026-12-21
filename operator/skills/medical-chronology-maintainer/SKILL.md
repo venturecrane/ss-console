@@ -1,6 +1,6 @@
 ---
 name: medical-chronology-maintainer
-description: Builds or updates a PI matter’s medical chronology. A Named Administrator asks for a RUN (the chronology built on a designated PI matter by the on-seat runner) or an UPDATE (a delivered chronology brought current by reading only the records it did not cover); the skill resolves the matter, pre-flights the page allowance, submits the job, and on the runner's completion reports the delivery. It does not extract records into a chronology itself and nothing schedules it. Extractive only. It never writes demand or valuation narrative, never characterizes causation or severity, and never fabricates a date or diagnosis when a record is unreadable. On messy or scanned records it is a strong first draft and an accelerator, not a replacement for the attorney.
+description: Builds or updates a PI matter’s medical chronology. A Named Administrator asks for a RUN (the chronology built on a designated PI matter outside the turn, in the firm's ops workspace) or an UPDATE (a delivered chronology brought current by reading only the records it did not cover); the skill resolves the matter, pre-flights the page allowance, submits the job, and on the runner's completion reports the delivery. It does not extract records into a chronology itself and nothing schedules it. Extractive only. It never writes demand or valuation narrative, never characterizes causation or severity, and never fabricates a date or diagnosis when a record is unreadable. On messy or scanned records it is a strong first draft and an accelerator, not a replacement for the attorney.
 version: 0.1.0
 author: SMD Services
 license: MIT
@@ -194,7 +194,7 @@ cannot be completed, hold and say so; do not submit a partial set.
 
 ## The delivery ledger memo (not a chronology)
 
-The chronology itself is the runner's delivered folder on the matter. The one memo
+The chronology itself is the delivered folder on the matter. The one memo
 this skill writes is a **delivery ledger**: per job, the job id, the request (run or
 update), the delivered folder's name and id, the file count, and the **covered
 document ids** (the matter documents that job was given to read). UPDATE computes its
@@ -229,9 +229,15 @@ delta from this ledger. It follows the pack write posture
 2. **RUN or UPDATE** resolves the matter, reports the selection, pre-flights the
    allowance, and submits a job. It reads file listings and identity fields, not
    medical record content.
-3. **The runner** reads the records and builds the chronology under the extractive
-   floor, then files it on the matter in its own dated folder.
-4. **DELIVER** re-reads the job's status, writes the ledger entry and the review task,
+3. **The work runs outside the turn.** On a seat that hands requests to the firm's ops
+   workspace, the submit hands the request there; otherwise, or when the hand-over
+   cannot open, it queues a chronology job on the Machine for the workspace to run.
+   Either way the records are read and the chronology built under the extractive
+   floor, then filed on the matter in its own dated folder.
+4. **DELIVER** runs only for a chronology job queued on the Machine (a request the
+   hand-over to the workspace did not take), once that job ends or is recorded as
+   delivered with its reply asked for; a request the workspace finished gets its
+   reply from there and wakes nothing here. It re-reads the job's status, writes the ledger entry and the review task,
    and replies to the requester with the counts. **The firm hears about a
    chronology only when it is delivered** (the Captain, 2026-10-24): a stopped
    chronology sends the firm nothing, and SMD is paged on every stop.

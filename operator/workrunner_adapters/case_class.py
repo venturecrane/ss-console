@@ -5,7 +5,7 @@ A case laid by hand gets it from ops-case-save ``lay <lane> <case> --class <clas
 stamped with ops-case-save ``class <lane> <case> <class>``; both run ``stamp`` here, which refuses a class no
 pack kind does. A class reads when the seat job's own table (seat_job.KIND_OF) or the pack's kind folders
 (seat_job.PACK_KINDS) name a kind for it, with or without a revision's mark (``<class>.revise`` or
-``revise_<class>``): the same rule the scorer replays by (handover_score.kind_of), never a list kept here.
+``revise_<class>``), never a list kept here.
 
     python -m workrunner_adapters.case_class stamp <case dir> <class>
 

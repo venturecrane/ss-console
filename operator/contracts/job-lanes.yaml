@@ -2,6 +2,17 @@
 # The job lanes: ONE declaration, generated into Python, TypeScript and shell.
 # ============================================================================
 #
+# WHERE THE WORK RUNS NOW (2026-12-21). A lane here is still the record and
+# queue a request's job keeps on the seat, but the seat no longer runs most of
+# them itself: the seat's own drafting, demand, records and chronology runs were
+# removed 2026-12-12 and its negotiation run 2026-12-14
+# (runners/jobs/jobs/lane_proof.py runs_on_seat). A chronology, demand or
+# drafting request is handed to the firm's ops workspace at intake
+# (workspace_broker/job_intake.py); a job that still queues here waits for the
+# workspace's work runner to take it. The note lane sends from the broker with
+# no job run (workspace_broker/note_send.py). Map:
+# docs/plans/job-runner/map.md, "How a request runs today".
+#
 # WHY THIS EXISTS (2026-11-12, wave 1 item 1.5). A job lane (a paid or queued
 # job the jobs runner executes for a firm) was named in about forty files: the
 # gateway's capability table, the broker's delivery-proof set, the runner's

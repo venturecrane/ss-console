@@ -81,7 +81,7 @@ Background research kept for reference: `paid-ads/` (competitive landscape, chan
 
 ### `docs/skills/` - Captain-side skill sources
 
-The tracked source of venture-local slash commands (`medchron/SKILL.md`, `backlog-review/SKILL.md`), installed by `scripts/install-captain-skills.sh` (CLAUDE.md, Captain-Side Skills).
+The tracked source of venture-local slash commands (today `backlog-review/SKILL.md`), installed by `scripts/install-captain-skills.sh` (CLAUDE.md, Skills Authored Here).
 
 ### `docs/style/` - Content and visual style rules
 

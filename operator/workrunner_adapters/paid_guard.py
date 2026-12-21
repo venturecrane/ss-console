@@ -4,8 +4,8 @@ WHY (2026-12-14). Since 2026-12-11 every model run code starts on a client works
 own metered API key: the walled agent (ops-machine/bin/workrunner-agent: "ON A CLIENT WORKSPACE THE AGENT RUNS
 ON THAT CLIENT'S OWN METERED API KEY"), the default agent through the claude shim (ops-machine/bin/claude:
 anything but a hand-work session runs on the client's key) and the direct calls (``workrunner-agent --api``).
-Tools written before that still said their real worker ran on the subscription at no cost (handover_score
-``--read``, the rehearsals' default agent), so a proving run on a client workspace was a paid run on the
+Tools written before that still said their real worker ran on the subscription at no cost (the rehearsals'
+default agent), so a proving run on a client workspace was a paid run on the
 firm's key. The rule is no paid proving runs: a replay, rehearsal or score is $0 or it does not start.
 
 HOW THE RUN WOULD BE BILLED is read from the sources the wrapper and the shim themselves decide by, and any

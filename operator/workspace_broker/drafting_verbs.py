@@ -612,37 +612,18 @@ class DraftingVerbs:
                 f"job {again} was submitted since for the same request email; resuming {job_id} would answer it twice"
             )
         by = drafting_finish.who(request, "drafting_job_resume")
-        held = _release_held(request, row)
-        extras = {k: v for k, v in request.items() if k != "release_held"}
         self._db.queue_dir.mkdir(parents=True, exist_ok=True)
         marker = self._db.queue_dir / f".resume-{job_id}.json"
         marker.write_text(
             json.dumps(
-                {"job_id": job_id, "reason": reason[:500], "by": by, **delivery_proof.resume_extras(extras), **held},
+                {"job_id": job_id, "reason": reason[:500], "by": by, **delivery_proof.resume_extras(request)},
                 sort_keys=True,
             ),
             encoding="utf-8",
         )
-        self._audit(RESUME_AUDIT_TYPE, {"job_id": job_id, "reason": reason[:500], "by": by, **held}, row["matter_id"])
+        self._audit(RESUME_AUDIT_TYPE, {"job_id": job_id, "reason": reason[:500], "by": by}, row["matter_id"])
         drafting_waiting.resumed(self._db, job_id)  # its waiting changes run again when it delivers
         return {"ok": True, "job_id": job_id, "queued": True}
-
-
-def _release_held(request: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]:
-    """``release_held``: SMD read a ledger brief held before it filed
-    (``held_for_smd``) and files it as it stands. Root only, like every resume,
-    so no email can talk a turn into it; who released it is named."""
-    v = request.get("release_held", False)
-    if not isinstance(v, bool):
-        raise ValueError("release_held must be true or false")
-    if not v:
-        return {}
-    if not str(row.get("reason") or "").startswith("held_for_smd:"):
-        raise ValueError(f"job {row.get('id')} is not held for SMD before filing; release_held does not apply")
-    by = drafting_finish.who(request, "release_held")
-    if request.get("release_review") or request.get("redo_review"):
-        raise ValueError("release_held is its own decision; do not combine it with a review release or redo")
-    return {"release_held": True, "by": by}
 
 
 def drafting_dispatch(

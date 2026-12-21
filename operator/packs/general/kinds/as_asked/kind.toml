@@ -1,12 +1,10 @@
-# Do what the firm asked: the hand-over's one general kind (docs/plans/job-runner/workspace-handoff.md,
-# section 3). A request the seat has no recipe for, handed to the firm's workspace by itself. One agent does
-# the work from the firm's own base and examples; a second, separate agent reads it; code proves a revision
-# (words: only the named units moved; format: only formatting moved, and the firm's format check now
-# passes), runs the one shared check, files once and records the delivery. The agent names no recipient, no
-# matter, no cost and no reply words: the result has no field for any of them (handover/result.py).
+# Do what the firm asked: the hand-over's one general kind (docs/plans/job-runner/map.md).
+# A request the seat has no recipe for, handed to the firm's workspace by itself. It is carried by
+# workrunner_adapters/handover_job.py on the firm's ops workspace (bin/ops-workrunner-run), which reads this
+# file for its wall ([limits] wall_s), its cost cap and its stops' owners; no plug-in runs its steps, which are
+# declared because a kind must name at least one (workrunner/core/declaration.py).
 kind = "as_asked"
 version = 1
-plugin = "plugin.py"
 # The claim's limit: two attempts at most.
 max_attempts = 2
 retry_backoff_s = 0
@@ -43,7 +41,7 @@ step_in_limit_s = 7200
 # Each stop's owner (workspace_broker/stop_owners.py): "workspace" only when the hand-over's own checks cover
 # what the stop checks, so the firm's workspace may redo the work through its general kind; "smd" for a stop the
 # hand-over cannot re-check (an accuracy check of this kind's own, a safeguard, a question for the firm, machinery).
-# The agent's own could-not codes (handover/result.py COULD_NOT): each ends the hand-over, SMD is paged.
+# The work's own could-not codes: each ends the hand-over, SMD is paged.
 [stops.not_clear_what_is_asked]
 text = "What the request asks could not be read from the request and its thread."
 owner = "smd"
@@ -72,7 +70,7 @@ owner = "smd"
 text = "The request, the matter's files or the delivered documents could not be read."
 owner = "smd"
 
-# Code's own endings (handover/result.py CODE_COULD_NOT).
+# Code's own endings.
 [stops.change_not_proven]
 text = "A change could not be written and proven in the firm's file, asked twice, so nothing was filed."
 owner = "smd"

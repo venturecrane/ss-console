@@ -162,7 +162,6 @@
         "reason": "limit_held: the per-job cap was reached",
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "held",
         "wake": {
@@ -547,7 +546,6 @@
         "reason": "limit_held: the per-job cap was reached",
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "held",
         "wake": {

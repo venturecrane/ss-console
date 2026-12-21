@@ -1,4 +1,4 @@
-"""The hand-over's return, seat side (docs/plans/job-runner/workspace-handoff.md, sections 4 and 5).
+"""The hand-over's return, seat side (docs/plans/job-runner/map.md).
 
 The firm's workspace takes an open hand-over row (``handover.py``), does the work, and reports back here
 through four root-only verbs, each run by root's ``jobs.handover_seat`` command, which the workspace

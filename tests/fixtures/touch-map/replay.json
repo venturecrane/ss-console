@@ -19077,7 +19077,7 @@
     },
     {
       "number": 3898,
-      "class": "none",
+      "class": "seat",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/ops-machine.md",
@@ -19087,7 +19087,7 @@
     },
     {
       "number": 3899,
-      "class": "none",
+      "class": "seat",
       "hasRuntimeRow": false,
       "paths": [
         "docs/handbook/ops-machine.md",

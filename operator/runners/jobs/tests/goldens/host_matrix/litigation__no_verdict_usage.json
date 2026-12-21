@@ -162,7 +162,6 @@
         "reason": "no_verdict: the runner exited 1 without a verdict",
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "failed",
         "wake": {
@@ -546,7 +545,6 @@
         "reason": "no_verdict: the runner exited 1 without a verdict",
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "failed",
         "wake": {

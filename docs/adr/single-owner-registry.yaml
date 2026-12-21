@@ -47,8 +47,6 @@ entries:
         why: the renderer, which opens the firm's template and applies a class's product default where a named style is missing
       - path: operator/connectors/smokeball/smokeball_connector/letterhead.py
         why: the renderer's letterhead step, same module
-      - path: operator/runners/jobs/jobs/medchron/audit/page_text.py
-        why: reads the font of a PDF text span to judge extraction; sets no style
       - path: operator/runners/jobs/jobs/medchron/config.py
         why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
       - path: operator/runners/jobs/jobs/drafting/pleading.py

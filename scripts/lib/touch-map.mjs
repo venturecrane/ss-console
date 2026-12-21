@@ -13,12 +13,15 @@
  *   send-path    code that composes, binds or transmits a message a client
  *                receives (the reply plugin, the broker's send verbs and
  *                fences, the mail connector, the send-render contract)
- *   client-lane  code a client's request runs through on a seat (the job
- *                runners, connectors, skills, the broker, the overlay's
- *                plugins and shared modules, the drafting templates)
+ *   client-lane  code a client's request runs through on a seat or on the
+ *                client's ops workspace (the job runners, connectors, skills,
+ *                the broker, the overlay's plugins and shared modules, the
+ *                drafting templates, the packs, the work runner and the
+ *                workspace's finisher, work-runner and monitor programs)
  *   seat         what a seat is built and booted from (the image templates,
  *                the overlay's bootstrap and appliers, a live customer.yaml,
- *                provisioning and boot smoke)
+ *                provisioning and boot smoke), and the client workspaces'
+ *                configuration (ops-machine/workspaces.json)
  *   none         everything else: docs, tests, CI, hooks, the web app,
  *                workers, laptop-side fleet and ops tooling
  *
@@ -66,11 +69,24 @@ export const TOUCH_RULES = [
   { cls: 'client-lane', re: /^operator\/packs\// },
   { cls: 'client-lane', re: /^operator\/workrunner(_adapters)?\// },
   { cls: 'client-lane', re: /^operator\/ops-machine\/finisher\// },
+  // The workspace's programs that run a client's job, named for the component
+  // they belong to: the finisher (its tick, claims and walls), the work runner
+  // (its run and its agent) and the monitor (the lead per conversation). A new
+  // program of any of the three carries its name and is caught here; the
+  // workspace's own upkeep (triage, failover, idle stop, sweep, the shell) is not.
+  {
+    cls: 'client-lane',
+    re: /^operator\/ops-machine\/bin\/(?:ops-)?(?:finisher|workrunner|monitor)\b[^/]*$/,
+  },
 
   // seat
   { cls: 'seat', re: /^operator\/templates\// },
   { cls: 'seat', re: /^operator\/hermes-smd-overlay\// },
   { cls: 'seat', re: /^operator\/customers\/(?!_template\/)[^/]+\// },
+  // A client's ops workspace is configured in one file: which kinds of work it
+  // takes, its hand-over reasons and whether its lead runs. It is to the
+  // workspace what customer.yaml is to the seat.
+  { cls: 'seat', re: /^operator\/ops-machine\/workspaces\.json$/ },
   { cls: 'seat', re: /^operator\/bin\/(provision-customer|boot-smoke-test)\.sh$/ },
   { cls: 'seat', re: /^operator\/bin\/lib\/(stage-[^/]+|medchron-vendor-[^/]+)\.sh$/ },
 ]

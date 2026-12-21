@@ -72,7 +72,6 @@
     },
     "resume_redo": [],
     "resume_release": false,
-    "resume_release_held": false,
     "retry_after": null,
     "review_watch": {
       "alerted": false,

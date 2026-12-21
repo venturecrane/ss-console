@@ -12,8 +12,7 @@
 # `kind`. `save` takes it from the seat (kind=, as ops-triage passes it); `lay`
 # requires it (--class) and `class` stamps it on a folder already there. Both
 # refuse a class no pack kind does (workrunner_adapters/case_class.py: the seat
-# job's own table and the pack's kind folders, a revision's mark allowed), and
-# the scorer reads it from there (handover_score.kind_of).
+# job's own table and the pack's kind folders, a revision's mark allowed).
 #
 # A case is ~/cases/<lane>/<job>/: miss.json (the signature and release:
 # codes only), and, when given, job/ (a copy of the job dir with its recorded
@@ -71,7 +70,7 @@ save() {
   echo "SAVED $lane $case_id job=$has_job final=$has_final"
 }
 
-# The class is checked and written by the one module the scorer reads it with.
+# The class is checked and written by the one module that owns it (case_class.py).
 stamp() {
   (cd "$REPO/operator" && PYTHONPATH=.:runners/jobs "$PY" -m workrunner_adapters.case_class stamp "$1" "$2")
 }

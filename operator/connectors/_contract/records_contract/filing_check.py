@@ -1,5 +1,5 @@
-"""The one check before any document the firm will read is filed (docs/plans/job-runner/workspace-handoff.md,
-section 4). Trade-neutral: it names no trade, no document kind and no vendor. Stdlib only.
+"""The one check before any document the firm will read is filed (docs/plans/job-runner/map.md).
+Trade-neutral: it names no trade, no document kind and no vendor. Stdlib only.
 
 Every route that files a firm document calls :func:`check`: the recipe kinds, the hand-over, and SMD's
 recorder. Its four parts, each a callable the caller passes in, so the check itself holds no pattern of any

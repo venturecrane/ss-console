@@ -3,6 +3,19 @@
 You are here because team@ got a `[SMD Ops] <slug> NEW KIND OF ASK` card, or
 `lane-proof.sh <slug> status` lists a job waiting on a proof.
 
+**What this file does now (read 2026-12-21).** The seat's own runs of the
+chronology, demand, records and drafting lanes were removed on 2026-12-12 and of
+the negotiation watch on 2026-12-14, so no proof run can start for those keys: a
+lane whose seat run is gone never starts a child, a proof run's included, and
+its queued jobs wait for the firm's ops workspace
+(`operator/runners/jobs/jobs/lane_proof.py`, `runs_on_seat`). A chronology,
+demand or drafting request is handed to the workspace at intake when `request`
+is in `handover_reasons` (`operator/workspace_broker/job_intake.py`), and never
+becomes a held job. On those seats `lane-proofs.yaml` is chiefly two things:
+the revocations that keep the seat's older routes closed, so a request is never
+taken twice, and the `handover_reasons` switch. The steps below are the
+procedure as it was, for a lane that still runs on its seat.
+
 ## The rule
 
 No new kind of job goes live on a real firm request until it has passed a full

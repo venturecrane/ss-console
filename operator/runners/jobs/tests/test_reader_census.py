@@ -49,9 +49,6 @@ SITES: dict[str, str] = {
     "text jobs/drafting/page_limits.py::_page_lines": "measures the draft SMD rendered against a page limit; not a firm's file",
     "text jobs/litigation/printout.py::_lay": "lays out the printout SMD builds; not a firm's file",
     "text jobs/litigation/printout.py::text_of": "reads back the printout SMD built; not a firm's file",
-    "text jobs/medchron/audit/page_text.py::page_traits": (
-        "the audit's traits of an exhibit page SMD assembled (its marks and layout), read after the chronology"
-    ),
 }
 
 

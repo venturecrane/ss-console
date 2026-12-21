@@ -57,7 +57,7 @@ def test_nothing_when_no_kind_is_switched_on(tmp_path: Path) -> None:
     assert _candidates(tmp_path, []) == ""
 
 
-# -- the hand-over (docs/plans/job-runner/workspace-handoff.md) ---------------------------------------------
+# -- the hand-over (docs/plans/job-runner/map.md) ---------------------------------------------
 
 ROW_A = "01HAAAAAAAAAAAAAAAAAAAAAAA"
 ROW_B = "01HBBBBBBBBBBBBBBBBBBBBBBB"

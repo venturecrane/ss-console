@@ -65,12 +65,15 @@ deposition outline numbers its pages. The firm authors those conventions once, a
 house style, and the Operator drafts to them. The administrator asks for a document on a
 matter and gets a Word document filed in that matter for the attorney to review.
 
-**This skill never drafts in the turn.** The work is a queued job on the Machine (the
-drafting job): it reads the whole matter, reads the firm's house style for the class
-asked for, drafts, audits the draft against the record and the style, renders it, files
-it in the matter and reads it back. A turn that tried to do that inline would read a
-fraction of the file and draft from it. Style is not restated here: the job reads it
-from the firm's own authored inputs.
+**This skill never drafts in the turn.** The turn submits the request (REQUEST mode
+below), and the work is done outside it: on a seat that hands requests to the firm's
+ops workspace, the submit hands it over there, where the whole matter and the firm's
+house style for the class are read, the draft is written and checked against the record
+and the style, filed in the matter and read back, and the one reply is sent; otherwise,
+or when the hand-over cannot open, the submit queues a drafting job on the Machine for
+the firm's workspace to run. A turn that tried to do that inline would read a fraction
+of the file and draft from it. Style is not restated here: the work reads it from the
+firm's own authored inputs.
 
 **The firm's Document Library comes first.** The firm keeps its own forms, bases and
 finished examples in the Document Library folder of the Operator's matter, and the job
@@ -179,6 +182,11 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
    this turn does not have.
 
 ## DELIVER mode (the job's completion wake)
+
+This wake comes only for a drafting job queued on the Machine (a request the hand-over
+to the workspace did not take), once that job ends, or is recorded as delivered with its
+reply asked for. A request the workspace finished gets its reply from there and wakes
+nothing here.
 
 The runner wakes this skill with a task whose first line is "Run the document-drafter
 skill's DELIVER mode for drafting job <id>." followed by `Kind:`, `Document class:`,

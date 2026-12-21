@@ -2,7 +2,7 @@
 
 Every word is code's. A revision or a new document: one fixed sentence naming the files, by the names
 they were filed under. An answer: the sentences the workspace's code checked (each quoted fact found on
-its cited page, ``packs/general/handover/answer.py``) inside one fixed frame. No agent text is slotted into
+its cited page) inside one fixed frame. No agent text is slotted into
 a document reply, and nothing here asks the firm anything.
 
 Stdlib only. Nothing here reads a mailbox, a matter or a document: :func:`compose` is handed what the

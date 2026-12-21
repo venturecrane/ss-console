@@ -1,5 +1,7 @@
 # Each visit stated once, composed from its pages (medchron `visit_once` stage)
 
+**Closed 2026-12-21: superseded by docs/plans/job-runner/map.md.**
+
 Status: approved by the Captain in words 2026-12-02 (the four-step plan: build the fix into the chronology job, redo the A&P chronology under a $120 hard cap, every later chronology right first time). Supersedes PR #4323 (code-only collapse, 3%).
 
 ## Why

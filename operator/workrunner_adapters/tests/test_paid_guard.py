@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from workrunner_adapters import handover_score, paid_guard, rehearse_job, worker_cli
+from workrunner_adapters import paid_guard, rehearse_job, worker_cli
 from workrunner_adapters.paid_guard import PaidRunRefused, client_key_billing, refuse_on_client_key
 from workspace_broker.model_call import KEY_ENV
 
@@ -76,22 +76,6 @@ def test_the_wrapper_answering_metered_refuses_and_a_subscription_wrapper_does_n
     assert "metered key" in client_key_billing(agent=(str(metered),))
     subscription = _wrapper(machine, SUBSCRIPTION_WRAPPER)
     assert client_key_billing(agent=(str(subscription),)) == ""
-
-
-def test_handover_score_read_is_refused_before_any_case_is_read(machine: Path, monkeypatch) -> None:
-    """The tool the fix was built from: ``--read`` was documented $0 and ran the walled agent on the key."""
-    (machine / "home" / ".ops-secrets").write_text(f"export {KEY_ENV}=sk-invented-1111\n")
-    cases = machine / "cases"
-    cases.mkdir()
-    monkeypatch.setattr(handover_score, "score", lambda *a, **k: pytest.fail("a case was read"))
-    with pytest.raises(PaidRunRefused, match="handover_score --read refused.*check-<name>.json"):
-        handover_score.main([str(cases), "--read"])
-
-
-def test_handover_score_without_read_still_scores_on_a_client_key(machine: Path) -> None:
-    (machine / "home" / ".ops-secrets").write_text(f"export {KEY_ENV}=sk-invented-2222\n")
-    (machine / "cases").mkdir()
-    assert handover_score.main([str(machine / "cases")]) == 1  # no cases: a fail, never a refusal
 
 
 def test_a_rehearsal_the_fix_was_not_built_from_never_starts_its_agent(machine: Path) -> None:

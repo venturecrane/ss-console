@@ -29,7 +29,6 @@
     "reason": "parity_hold: 1 values changed for Gamma Example",
     "resume_redo": [],
     "resume_release": false,
-    "resume_release_held": false,
     "retry_after": null,
     "state": "held",
     "wake": {
