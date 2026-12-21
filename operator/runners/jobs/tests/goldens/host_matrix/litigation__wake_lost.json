@@ -168,7 +168,6 @@
         "reason": null,
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "delivered",
         "wake": {
@@ -507,7 +506,6 @@
         "reason": null,
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "delivered",
         "wake": {
@@ -613,7 +611,6 @@
         "reason": null,
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "delivered",
         "wake": {
@@ -719,7 +716,6 @@
         "reason": null,
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "delivered",
         "wake": {
@@ -825,7 +821,6 @@
         "reason": null,
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "delivered",
         "wake": {
@@ -970,7 +965,6 @@
         "reason": null,
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "delivered",
         "wake": {
@@ -1208,7 +1202,6 @@
         "reason": null,
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "delivered",
         "wake": {

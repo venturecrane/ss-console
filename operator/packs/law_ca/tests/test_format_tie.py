@@ -170,15 +170,7 @@ def test_the_handover_check_and_the_job_settle_a_split_the_same_way(tmp_path: Pa
 
     files = {"a.docx": EXAMPLE, "b.docx": EXAMPLE, "c.docx": SINGLE_EXAMPLE, "d.docx": SINGLE_EXAMPLE}
     folder = _folder(tmp_path, files, own={"c.docx", "d.docx"})
-
-    class _Ctx:
-        def inputs(self) -> dict[str, Any]:
-            return {"matter": "M-1"}
-
-        def read(self, target: str, query: dict[str, Any]) -> dict[str, Any]:
-            return {"path": str(folder)}
-
-    by_handover = format_check.firm_uses(flow._examples(_Ctx()))  # type: ignore[arg-type]
+    by_handover = format_check.firm_uses(flow.examples_in(folder))
     by_job = format_check.firm_uses(format_check.references(folder))
     assert by_handover.settled == by_job.settled and by_handover.decided == by_job.decided
     assert (*SPACING, format_tie.ATTORNEY_OWN) in by_job.decided and by_job.settled[SPACING] == 1.0

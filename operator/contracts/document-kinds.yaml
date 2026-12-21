@@ -18,12 +18,17 @@
 #   produced_by    the paths that make it today:
 #                    chat_tool     render_docx_draft in a chat turn
 #                                  (smokeball_connector/server.py), every kind
-#                    drafting_job  the queued drafting lane
-#                                  (workspace_broker/drafting_ledger.py)
-#                    demand_job    the queued demand lane (jobs/demand/)
-#                    chronology_job  the chronology job (packs/law_ca/chronology,
-#                                  run by the job runner); no chat turn makes it,
-#                                  so it is not one of the renderer's classes
+#                    drafting_job  the drafting lane's request
+#                                  (workspace_broker/drafting_ledger.py): handed
+#                                  to the firm's ops workspace at intake
+#                                  (workspace_broker/job_intake.py), else queued
+#                                  on the seat for the workspace to run
+#                    demand_job    the demand lane's request, the same two ways
+#                                  (workspace_broker/demand_ledger.py)
+#                    chronology_job  the chronology request, the same two ways
+#                                  (packs/law_ca/chronology on the job frame);
+#                                  no chat turn makes it, so it is not one of
+#                                  the renderer's classes
 #
 # NOT HERE, deliberately: the firm's fill-in forms (rep letters, fax covers, DMV
 # forms). A form's library file name is authored per firm in customer.yaml

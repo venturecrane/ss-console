@@ -4,8 +4,8 @@ description: >-
   Keeps Negotiation Details current from new offers. It enters each new offer
   letter or email saved to an open matter on that matter's Negotiation Details
   tab, and emails the firm once per new offer. A weekday
-  scheduled job on the Machine finds the documents newly saved to open matters,
-  reads the offer-related ones, enters each demand and offer on the matter's tab
+  scheduled job, queued on the Machine and run by the firm's ops workspace, finds the
+  documents newly saved to open matters, reads the offer-related ones, enters each demand and offer on the matter's tab
   with the connector's read-back, and records one notice per new offer. DELIVER
   mode runs on each notice's wake and sends that notice's message, exactly as
   composed, as one new email to the firm's authored scheduled recipient through
@@ -52,8 +52,10 @@ on the firm's open matters from every offer letter and email in the files, and t
 firm asked for the tabs to be kept up to date from then on, with an email to the
 office manager whenever a new offer is received.
 
-**This skill never reads a matter in the turn.** The work is a queued job on the
-Machine (the negotiation job), run on the firm's weekday schedule.
+**This skill never reads a matter in the turn.** The work is a job queued on the
+Machine on the firm's weekday schedule (the negotiation job). The firm's ops workspace
+takes it, reads the new documents and decides each entry; the Machine then enters each
+one and records each notice.
 
 ## What the job does (no turn involved)
 

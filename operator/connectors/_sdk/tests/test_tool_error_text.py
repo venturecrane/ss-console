@@ -10,6 +10,7 @@ the wrapper raises.
 
 from __future__ import annotations
 
+import json
 import logging
 
 import anyio
@@ -86,7 +87,8 @@ def test_success_path_is_untouched() -> None:
 
     result = _call(srv, "ok", {"x": 2})
     assert result.is_error is False
-    assert '"doubled": 4' in _text(result) or result.structured_content == {"doubled": 4}
+    # The JSON text's spacing is the MCP library's and has changed between its releases: read the value, not the bytes.
+    assert result.structured_content == {"doubled": 4} or json.loads(_text(result)) == {"doubled": 4}
 
 
 def test_python_callers_keep_the_connector_exception_type() -> None:

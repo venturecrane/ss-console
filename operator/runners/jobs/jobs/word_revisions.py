@@ -3,8 +3,8 @@ by element: inserted, deleted and moved text, deleted field code, and a
 changed run, paragraph, numbering, table, grid, row, cell or section.
 
 One home for every reader that must refuse or flag an unfinished change: the
-paper reader (``drafting.paper.blocks``), the library edit check
-(``library_edit.check``) and the firm base marker walk (``firmbase.markers``).
+library edit check (``library_edit.check``) and the firm base marker walk
+(``firmbase.markers``).
 """
 
 from __future__ import annotations

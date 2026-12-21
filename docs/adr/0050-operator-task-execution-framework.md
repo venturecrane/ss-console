@@ -10,6 +10,8 @@ related-adr: 0037-operator-thesis.md, 0021-leverage-hermes-native-primitives.md,
 
 **Status:** Accepted (Captain decision, 2026-06-18). The **task taxonomy and strategy portfolio are locked** as doctrine. The **prioritized build sequence** (§ "What this commits us to") is recorded but **pending a detailed design review** before any implementation begins. **Amended 2026-06-23** — acceptance discipline: rails are proven by a synthetic reference-job suite, not by their first real job. **Read § Amendment (2026-06-23) before the build list.**
 
+**Status note (2026-12-21).** [ADR 0108](./0108-the-work-runner.md) fulfils this record's rails: its surviving part is the 2026-06-23 amendment's synthetic reference suite (`operator/workrunner/reference/`). The execution-class frontmatter and its merge-gate lint (B5) were never built.
+
 ## Amendment (2026-06-23) — Architecture is proven by a synthetic reference-job suite, not by its first real job
 
 A review of how the build items are framed surfaced an over-fit risk identical to the one [ADR 0053](./0053-author-built-mcp-connectors-per-customer-installed.md) corrected for connectors: each item names its proof as a **specific job** — B1 = "multi-document review," B2 = "the receipt task," B3 = "the $50 runaway." A specific job standing in for rail acceptance is the same mistake 0053's pre-implementation design made (defining the connector platform in terms of Smokeball, its first instance). It conflates the **architecture** (the generic execution rails) with the **application** (a job that rides them), and it lets the next real job retro-shape the substrate to fit itself. The connector platform's discipline is adopted here, because the shape is the same.

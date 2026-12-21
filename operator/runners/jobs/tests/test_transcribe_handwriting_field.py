@@ -106,11 +106,9 @@ def test_the_chronology_page_mark_is_unchanged():
 
 # ---- the $0 probe: which content-keyed caches key on this text, and does a seat re-pay -------------
 #
-# Downstream of the transcription, three caches key on the page text: the
-# digest's chunks (``summarize.Summarizer``: the chunk's sha), the evidence
-# path's extraction windows (``drafting/evidence/extract``: the window's sha),
-# and everything keyed on the draft the digest feeds. All three live in the
-# JOB's own data dir. The transcribe stage runs once per job and is skipped on
+# Downstream of the transcription, the caches that key on the page text (the
+# digest's chunks, ``summarize.Summarizer``: the chunk's sha, and everything
+# keyed on the draft the digest feeds) live in the JOB's own data dir. The transcribe stage runs once per job and is skipped on
 # a resume once done, and a demand re-run (``demand/seed``) carries the
 # transcribe stage done with its text as it was. So text already transcribed
 # is never re-merged, its caches still match, and the change re-pays nothing;
@@ -145,9 +143,7 @@ def _summarizer(data: Path, client: Client) -> Any:
     return Summarizer(data, door, "claude-sonnet-5", "DIGEST", 1000, 1, lambda _m: None)
 
 
-def test_probe_the_digest_and_extraction_caches_key_on_the_page_text(tmp_path):
-    from jobs.drafting.evidence.extract import DocPages, windows
-
+def test_probe_the_digest_cache_keys_on_the_page_text(tmp_path):
     data = tmp_path / "data"
     client = StreamClient("")
     s = _summarizer(data, client)
@@ -156,9 +152,6 @@ def test_probe_the_digest_and_extraction_caches_key_on_the_page_text(tmp_path):
     assert client.calls == 1  # the same text is read from the cache
     s.run_round({"00": NEW})
     assert client.calls == 2  # changed text in the SAME data dir would be read again
-    old_w = windows({"a": DocPages("a", {1: OLD}, frozenset({1}), None)}, "claude-sonnet-5")
-    new_w = windows({"a": DocPages("a", {1: NEW}, frozenset({1}), None)}, "claude-sonnet-5")
-    assert old_w[0].sha != new_w[0].sha
 
 
 def test_probe_a_seat_re_pays_nothing_for_text_it_already_transcribed(tmp_path):

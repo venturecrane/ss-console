@@ -1,2 +1,1 @@
-"""One PI discovery paper model, its reader and (later slices) its writer:
-docs/plans/pi-document-model/design.md. Slice 1 is shadow only."""
+"""A served discovery paper's request targets (``target.py``) and the words they are read by (``vocab.py``)."""

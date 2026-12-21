@@ -162,7 +162,6 @@
         "reason": "unexpected: a stage failed",
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "failed",
         "wake": {
@@ -557,7 +556,6 @@
         "reason": "unexpected: a stage failed",
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_held": false,
         "retry_after": null,
         "state": "failed",
         "wake": {
@@ -777,8 +775,6 @@
         "resume_reason": "the matrix fixed it",
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_by": "",
-        "resume_release_held": false,
         "resumes": 1,
         "retry_after": null,
         "state": "delivered",
@@ -1128,8 +1124,6 @@
         "resume_reason": "the matrix fixed it",
         "resume_redo": [],
         "resume_release": false,
-        "resume_release_by": "",
-        "resume_release_held": false,
         "resumes": 1,
         "retry_after": null,
         "state": "delivered",

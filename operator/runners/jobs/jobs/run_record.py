@@ -195,7 +195,7 @@ def marker_event(req: dict[str, Any]) -> str:
     named = req.get("intervention")
     if isinstance(named, str) and named:
         return named
-    if req.get("release_review") or req.get("release_held"):
+    if req.get("release_review"):
         return "release"
     if req.get("redo"):
         return "redo"

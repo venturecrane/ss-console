@@ -12,6 +12,15 @@
 # until a site emits, its stops share the signature `<code>--x` and the history
 # run prints the code as SUBCODE-NEEDED.
 #
+# REMOVED SITES (2026-12-21). Many comments below name the seat's own runs as
+# they were on 2026-12-02: drafting/run.py, drafting/converge.py,
+# repair_budget.py, demand/run.py, demand/draft.py, demand/job.py, the
+# chronology's dag.py, dag_update.py, decisions.py and medchron/redo_hold.py,
+# negotiation/run.py and stages/merge.py. Those runs were removed (#4576,
+# #4586, #4659); their codes stay listed so a past job's row still reads as a known
+# cause, and a comment naming one of those files describes where the code was
+# written then, not a live site.
+#
 # KNOWN OR NEW. A miss is a KNOWN cause when its code is listed for its lane
 # under `codes`, or is a key of `sub_codes` (any lane); anything else is a NEW
 # CAUSE and gets its own report headed so, never folded into another. A sub of
@@ -561,7 +570,8 @@ sub_codes:
     subs: [permission_error, timeout, os_error, value_error, key_error, runtime_error, other]
     emitted_by:
       all: "endings.py:81, the runner's catch-all that records unexpected"
-    # "unexpected: <ExceptionClass> at <stage>: ..." (drafting/run.py, __main__.py):
+    # "unexpected: <ExceptionClass> at <stage>: ..." (drafting/run.py, removed;
+    # the jobs command's own catch-all, __main__.py, still writes "unexpected: <class>: ..."):
     # the class the reason names, mapped to the closed list (2026-12-02).
     words:
       permission_error: '\Aunexpected: permissionerror\b'
