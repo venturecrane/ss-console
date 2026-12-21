@@ -84,6 +84,7 @@ from bootstrap.cron_materialize import (
 )
 from bootstrap.mcp_registry import MCP_CONNECTOR_REGISTRY
 from bootstrap.role_persona import RolePersonaError, load_role_persona
+from bootstrap.seat_timezone import timezone_block as _timezone_block
 from bootstrap.upstream_pins import pin_upstream_defaults
 from bootstrap.validate import validate_customer_yaml
 from shared import capabilities, output_checklist_rules, seat_config
@@ -1816,10 +1817,8 @@ def _persona_config(
     #   false: op-managed jobs are rematerialized at boot and the couples
     #   settings own their schedules. The person receives only what the agent
     #   wrote.
-    config["cron"] = {"wrap_response": False}
-    title_generation = _title_generation_pin(customer)
-    if title_generation:
-        config["auxiliary"] = {"title_generation": title_generation}
+    config.update(cron={"wrap_response": False}, **_timezone_block(customer))
+    config.update(_title_generation_block(customer))
     # Pins for upstream defaults that changed at the v0.22.5 (#3564) and v1.0.1
     # promotions, appended last for the same reason as the block above.
     pin_upstream_defaults(config)
@@ -1869,11 +1868,11 @@ def _model_block(customer: dict[str, Any]) -> Any:
     return model
 
 
-def _title_generation_pin(customer: dict[str, Any]) -> dict[str, Any]:
+def _title_generation_block(customer: dict[str, Any]) -> dict[str, Any]:
     model = str(customer.get("model") or "").strip().lower()
     if not model.startswith("claude"):
         return {}
-    return {"model": _TITLE_GENERATION_MODEL}
+    return {"auxiliary": {"title_generation": {"model": _TITLE_GENERATION_MODEL}}}
 
 
 _SMALL_SEAT_MEMORY_MB = 1024

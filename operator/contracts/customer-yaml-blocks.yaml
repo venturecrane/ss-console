@@ -112,7 +112,9 @@ top_level:
     status: implemented
     materializer: >-
       bootstrap.sh SEAT_TIMEZONE extraction -> `export HERMES_TIMEZONE` before the
-      gateway exec. Hermes' clock (hermes_time.now(), highest-priority env source)
+      gateway exec, and translate.py writes the same zone as each profile config.yaml's
+      `timezone` (a routed profile's cron reads only that, never the env var).
+      Hermes' clock (hermes_time.now(), highest-priority env source)
       and therefore the cron engine's due-computation run in the seat's IANA
       timezone; unauthored = UTC (container clock, the prior behavior). days/start/
       end are authored-but-inert today (future business-hours-aware behavior);

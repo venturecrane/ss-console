@@ -2905,3 +2905,27 @@ def test_agentmail_email_prompt_carries_the_inbox_id():
     # message_id keeps its own line directly above: the reply channel's parser
     # binds the turn's origin on it.
     assert "message_id: {message.message_id}\ninbox_id:" in _INBOUND_EMAIL_PROMPT
+
+
+# ---- timezone: the firm's clock reaches the profile's own config.yaml ----
+# A routed (multiplexed) profile's cron reads config.yaml ``timezone`` and never
+# HERMES_TIMEZONE, so with no key it ran every routine on the server's UTC clock.
+
+
+def test_profile_config_carries_the_business_hours_zone():
+    # FALSIFIER: fails if the key is dropped again (the routines fall back to UTC).
+    persona = {"slug": "desk", "name": "Desk", "status": "active", "skills": []}
+    cust = {"customer_id": "firm-x", "business_hours": {"timezone": "America/Denver"}}
+    config = _wh._persona_config(persona, cust, {})
+    assert config["timezone"] == "America/Denver"
+
+
+def test_profile_config_omits_an_unknown_or_missing_zone():
+    persona = {"slug": "desk", "name": "Desk", "status": "active", "skills": []}
+    for cust in (
+        {"customer_id": "firm-y"},
+        {"customer_id": "firm-y", "business_hours": {"timezone": "Mars/Olympus"}},
+        {"customer_id": "firm-y", "business_hours": {"timezone": "  "}},
+        {"customer_id": "firm-y", "business_hours": "9-5"},
+    ):
+        assert "timezone" not in _wh._persona_config(persona, cust, {})
