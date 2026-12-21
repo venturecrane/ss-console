@@ -253,6 +253,11 @@ class ChronSeat:
             (Path(examples_dir) / f"example - any set - firm - {n + 1}.docx").write_bytes(b"PK example")
         return {"ok": True, "base": 1, "examples": self.examples}
 
+    def op_voice(self, kind: str, whose: dict[str, Any], dest: str) -> dict[str, Any]:
+        from workrunner_adapters.tests import voice_fake
+
+        return voice_fake.answer({"kind": kind, "whose": whose, "dest": dest}, code="attorney_has_no_finals")
+
     def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:
         return {"ok": True, "whose": {"key": "pat asker", "name": "Pat Asker", "source": "matter"}}
 

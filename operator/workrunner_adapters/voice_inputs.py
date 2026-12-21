@@ -36,7 +36,7 @@ VOICE_SCRIPT = (
     + """
 def blob(e):
     return {"data": word(e), "attorney": e.get("attorney"), "set_type": e.get("set_type"),
-            "file_id": e.get("file_id"), "sha256": e.get("sha256")}
+            "file_id": e.get("file_id"), "sha256": e.get("sha256"), "accepted_at": e.get("accepted_at")}
 print("@@SEAT@@" + json.dumps({"ok": True, "examples": [blob(e) for e in entries() if e["contract"] == EXAMPLE]}))
 """
 )
@@ -47,8 +47,8 @@ def _word(value: object, default: str) -> str:
     return " ".join(kept) or default
 
 
-def _rules(wording_json: bytes, kind: str, name: str | None) -> list[dict[str, Any]]:
-    """The wording rules in scope for a document of ``kind`` for ``name``: the seat's own selection
+def _rules(wording_json: bytes, kind: str, name: str | None, variant: str | None = None) -> list[dict[str, Any]]:
+    """The wording rules in scope for a document of ``kind`` (and ``variant``) for ``name``: the seat's own selection
     (jobs/wording_rules_store.applicable), as the seat lane's voice reads them (attorney_voice.in_scope)."""
     from jobs import wording_rules_store  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
 
@@ -57,7 +57,7 @@ def _rules(wording_json: bytes, kind: str, name: str | None) -> list[dict[str, A
     except (UnicodeDecodeError, ValueError):
         doc = {}
     rules = [r for r in (doc.get("rules") if isinstance(doc, dict) else None) or [] if isinstance(r, dict)]
-    return wording_rules_store.applicable(rules, kind, name, firm_rules.reader_of(kind))
+    return wording_rules_store.applicable(rules, kind, name, firm_rules.reader_of(kind, variant))
 
 
 def _emails(roster_json: bytes, name: str | None) -> tuple[str, ...]:
@@ -75,22 +75,24 @@ def select(
     roster_json: bytes,
     wording_json: bytes,
     read: Any,
+    variant: str | None = None,
 ) -> dict[str, Any]:
     """Each kind of set's voice for the job (``{set type or "": Voice}``), the preferences and the attorney's
-    name, or ``{"error": ...}`` when the attorney's preferences cannot be trusted. ``read(rel)`` gives a spec
-    store file's bytes, None when it is absent."""
+    name. Preferences that cannot be trusted are left out, the finals and rules laid all the same, and
+    ``not_read`` says so (``preferences_unusable``): a voice the seat cannot give in full never stops a job.
+    ``read(rel)`` gives a spec store file's bytes, None when it is absent."""
     from operator_connector_sdk.library import voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
     key, name = whose.get("key") or None, whose.get("name") or None
     prefs = voice.preferences_from(read, _emails(roster_json, name)) if key else voice.Prefs(voice.PREFS_NONE)
-    if prefs.status == voice.PREFS_UNUSABLE:
-        return {"error": "preferences_unusable", "reason": prefs.reason}
-    rules = _rules(wording_json, kind, name)
+    not_read = {"not_read": "preferences_unusable"} if prefs.status == voice.PREFS_UNUSABLE else {}
+    prefs = voice.Prefs(voice.PREFS_NONE) if not_read else prefs
+    rules = _rules(wording_json, kind, name, variant)
     voices = {
         st or "": voice.select(examples, st, key, rules, prefs.items)
         for st in dict.fromkeys(e.get("set_type") for e in examples)
     } or {"": voice.select([], None, key, rules, prefs.items)}
-    return {"voices": voices, "prefs": prefs.items, "name": name}
+    return {"voices": voices, "prefs": prefs.items, "name": name, **not_read}
 
 
 def lay_out(examples_dir: Path, chosen: dict[str, Any], examples: list[dict[str, Any]]) -> dict[str, Any]:
@@ -111,7 +113,8 @@ def lay_out(examples_dir: Path, chosen: dict[str, Any], examples: list[dict[str,
     said = [(_word(st, "this document"), v) for st, v in voices.items()]
     text = voice.brief(said, chosen["name"], labels, chosen["prefs"])
     (Path(examples_dir) / TEXT).write_text(text + "\n" if text else "", encoding="utf-8")
-    record = {st: v.to_json() for st, v in voices.items()}
+    record = {st: {**v.to_json(), **({"not_read": chosen["not_read"]} if chosen.get("not_read") else {})}
+              for st, v in voices.items()}  # fmt: skip
     (Path(examples_dir) / RECORD).write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
     return {"ok": True, "finals": len(labels), "codes": sorted({v.code for v in voices.values()})}
 
@@ -122,10 +125,14 @@ class VoiceOps:
 
     def voice_stores(self, kind: str) -> dict[str, Any] | None:
         """What the voice is chosen from, read from the seat once: the kind's accepted examples, the roster,
-        the wording rules and a reader of the spec store; None when the library could not be read."""
+        the wording rules and a reader of the spec store; None when the library could not be read. A dropped
+        connection (no answer at all) raises SeatUnreachable, as the library read does: a wait, never "not read"."""
         from workrunner_adapters.seat_calls import SPECS  # the seat's spec store, named once there
+        from workrunner_adapters.seat_errors import SeatUnreachable
 
         got = self._payload(self._root(["python3", "-I", "-c", VOICE_SCRIPT, SPECS, kind]).stdout)  # type: ignore[attr-defined]
+        if got.get("error") == "no_payload":
+            raise SeatUnreachable("no voice from the seat")
         if not got.get("ok"):
             return None
         return {
@@ -136,37 +143,28 @@ class VoiceOps:
         }
 
     def op_voice(self, kind: str, whose: dict[str, Any], dest: str) -> dict[str, Any]:
-        """The job's voice, laid out in ``dest`` (its examples folder)."""
+        """The job's voice, laid out in ``dest`` (its examples folder). ``kind`` may be a library slot's name
+        (``demand_letter.pre_suit``): its files are the slot's, its rules its kind's and variant's, as op_rules
+        reads them."""
         got = self.voice_stores(kind)
         if got is None:
             return {"ok": False, "error": "voice_not_read"}
-        chosen = select(kind, whose, got["examples"], got["roster"], got["wording"], got["read"])
-        if "error" in chosen:
-            return {"ok": False, "error": chosen["error"]}
+        bare, variant = firm_rules.kind_of(kind)
+        chosen = select(bare, whose, got["examples"], got["roster"], got["wording"], got["read"], variant)
         return lay_out(Path(dest), chosen, got["examples"])
 
 
-#: The kinds a firm's drafting job makes (seat_job.KIND_OF's classes).
-KINDS = (
-    "discovery_response",
-    "discovery_set",
-    "mediation_brief",
-    "memo",
-    "depo_outline",
-    "pleadings_chart",
-    "osc_response",
-)
-
-
-def proof(stores: Any, kinds: tuple[str, ...] = KINDS) -> list[dict[str, Any]]:
+def proof(stores: Any, kinds: tuple[str, ...] | None = None) -> list[dict[str, Any]]:
     """For each attorney on the firm's roster, and for no attorney (the firm's own), each kind and kind of set:
     which finals, rules and preferences make up the voice, as counts and ids only. ``stores(kind)`` is
     :meth:`VoiceOps.voice_stores`. No document's or preference's words are read into the answer."""
     from operator_connector_sdk.library import roster as roster_mod  # pyright: ignore[reportMissingImports]
     from operator_connector_sdk.library.caller import attorney_key  # pyright: ignore[reportMissingImports]
 
+    from workrunner_adapters.seat_job import KIND_OF  # the one list of drafting kinds
+
     out: list[dict[str, Any]] = []
-    for kind in kinds:
+    for kind in kinds or tuple(KIND_OF):
         got = stores(kind)
         if got is None:
             out.append({"kind": kind, "error": "library_not_read"})
@@ -176,11 +174,9 @@ def proof(stores: Any, kinds: tuple[str, ...] = KINDS) -> list[dict[str, Any]]:
         for name in [None, *people]:
             whose = {"key": attorney_key(name) or None, "name": name}
             chosen = select(kind, whose, got["examples"], got["roster"], got["wording"], got["read"])
-            if "error" in chosen:
-                out.append({"kind": kind, "attorney": name, "error": chosen["error"]})
-                continue
             for st, v in chosen["voices"].items():
                 row: dict[str, Any] = {"kind": kind, "set_type": st or None, "attorney": name, "code": v.code}
+                row |= {"not_read": chosen["not_read"]} if chosen.get("not_read") else {}
                 for layer in ("firm", "own"):
                     lay = getattr(v, layer)
                     row[layer] = {
@@ -200,20 +196,21 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     from workrunner_adapters.seat_calls import RealSeat
+    from workrunner_adapters.seat_job import KIND_OF
 
     ap = argparse.ArgumentParser(description=main.__doc__)
     ap.add_argument("--seat", required=True)
-    ap.add_argument("--kind", action="append", choices=KINDS)
+    ap.add_argument("--kind", action="append", choices=tuple(KIND_OF))
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parents[2]))
     args = ap.parse_args(argv)
 
     seat = RealSeat(args.seat, Path(args.repo), log=lambda _m: None)  # RealSeat mixes in VoiceOps
-    for row in proof(seat.voice_stores, tuple(args.kind or KINDS)):
+    for row in proof(seat.voice_stores, tuple(args.kind or KIND_OF)):
         print(json.dumps(row, sort_keys=True))
     return 0
 
 
-__all__ = ["FOLDER", "KINDS", "RECORD", "TEXT", "VOICE_SCRIPT", "VoiceOps", "lay_out", "main", "proof", "select"]
+__all__ = ["FOLDER", "RECORD", "TEXT", "VOICE_SCRIPT", "VoiceOps", "lay_out", "main", "proof", "select"]
 
 if __name__ == "__main__":
     raise SystemExit(main())

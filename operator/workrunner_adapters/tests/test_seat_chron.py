@@ -60,9 +60,10 @@ def test_a_new_chronology_is_taken_laid_out_filed_once_and_recorded_with_its_fig
         "matter_listing",
         "chron_take",
         "pull_matter",
+        "matter_attorney",  # whose rules and voice it follows, read once (handed.py)
         "library",
-        "matter_attorney",  # whose rules it follows
         "rules",
+        "voice",
         "matter_listing",  # every run: a file named like an exhibit, and its folder, is never a record
         "chron_facts",
         "chron_approved",

@@ -9,6 +9,7 @@ import fcntl
 import hashlib
 import io
 import json
+import os
 import time
 import zipfile
 from pathlib import Path
@@ -23,8 +24,11 @@ from workrunner_adapters import (
     handover_job,
     handover_staged,
     result_check,
+    result_format,
     row_tools,
+    voice_inputs,
 )
+from workrunner_adapters.tests import voice_fake
 
 MATTER = "matter-0417-invented"
 RECORDS = "Harbor Urgent Care records.pdf"
@@ -77,6 +81,8 @@ def _home(
     home = tmp_path / "workrunner" / "owed-1"
     (home / "inputs" / "examples").mkdir(parents=True)
     (home / "inputs" / "examples" / "Mediation Brief.docx").write_bytes(EXAMPLE)
+    for sub in ("", "pre_suit", "litigation"):  # laid out with the row, each slot's, before the draft (handed.py)
+        voice_fake.laid(home / "inputs" / "examples" / sub)
     if runs:  # an earlier worker's run, as the earlier monitor kept it: nothing reads it now
         (home / "worker-runs").mkdir()
         (home / "worker-runs" / f"worker-{RUN}.json").write_text(json.dumps({"session_id": "sess-0417"}))
@@ -229,8 +235,7 @@ def test_the_format_is_checked_against_the_examples_the_lead_pulled_for_its_kind
     home = _home(tmp_path)
     good = _brief(*GOOD_TEXT)
     single = wordxml.with_xml(good, wordxml.read_xml(good).replace(docs.DOUBLE, SINGLE))
-    pulled = home / "library" / "mediation_brief" / "examples"
-    pulled.mkdir(parents=True)
+    pulled = voice_fake.lead(home, "mediation_brief") / "examples"  # the lead's library call, its voice beside
     (pulled / "Brief of another matter.docx").write_bytes(
         wordxml.with_xml(EXAMPLE, wordxml.read_xml(EXAMPLE).replace(docs.DOUBLE, SINGLE))
     )
@@ -977,3 +982,54 @@ def test_a_full_number_in_such_a_revision_is_refused_as_in_any_word_file(tmp_pat
     end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     _refused(end, seat, home)
     assert "ssn_in_file" in _codes(home)
+
+
+def _voiceless(home: Path) -> None:
+    """The row's layout as one made before the voice was handed with the library (before this release)."""
+    for sub in ("", "pre_suit", "litigation"):
+        for name in (voice_inputs.RECORD, voice_inputs.TEXT):
+            (home / "inputs" / "examples" / sub / name).unlink(missing_ok=True)
+
+
+def test_a_new_document_drafted_without_the_leads_library_is_refused_every_run_until_run_and_redrafted(
+    tmp_path, monkeypatch
+) -> None:
+    """FALSIFIER: downgrade it to a note on the second run, as a format finding is, or accept the voice laid out with
+    the row, and a lead that drafted without ``library`` (or --for another signer) has it filed."""
+    home = _home(tmp_path)
+    row = {**_row(), "document_class": "mediation_brief"}
+    result = _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS)
+    for _run in range(2):
+        end, seat = _stage(tmp_path, home, row, result, monkeypatch)
+        _refused(end, seat, home)
+        assert _codes(home) == {result_format.VOICE_NOT_HELD}
+    voice_fake.lead(home, "mediation_brief", ago_s=0.0)  # library run now: the draft was written before it
+    end, seat = _stage(tmp_path, home, row, result, monkeypatch)
+    _refused(end, seat, home)
+    draft = Path(result["files"][0]["path"])
+    draft.write_bytes(_brief(*GOOD_TEXT))  # written again, from the voice
+    later = time.time() + 5
+    os.utime(draft, (later, later))
+    end, _seat = _stage(tmp_path, home, row, result, monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+
+
+def test_a_row_laid_out_before_the_voice_was_kept_is_filed_as_before(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: judge a row with no voice anywhere, and every row claimed before this release is refused for ever."""
+    home = _home(tmp_path)
+    _voiceless(home)
+    row = {**_row(), "document_class": "mediation_brief"}
+    end, _seat = _stage(tmp_path, home, row, _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+
+
+def test_a_revision_and_a_new_cover_letter_of_a_row_with_no_kind_are_held_to_no_voice(tmp_path, monkeypatch) -> None:
+    good = _brief(*GOOD_TEXT)
+    home, result = _revision(tmp_path, good, _brief(*GOOD_TEXT, "One more line."))
+    end, _seat = _stage(tmp_path, home, {**_asked(), "document_class": "mediation_brief"}, result, monkeypatch)
+    assert result_format.VOICE_NOT_HELD not in _codes(home), _check(home)
+    bare = _home(tmp_path / "bare")
+    letter = _new(tmp_path / "bare", _brief(*GOOD_TEXT), CLAIMS)
+    letter["files"][0]["name"] = "Cover Letter.docx"
+    end, _seat = _stage(tmp_path / "bare", bare, _row(), letter, monkeypatch)
+    assert end == handover_staged.ENDING, _check(bare)

@@ -15,6 +15,7 @@ from establish_intake.library_accept import EXAMPLE_KINDS, EXAMPLE_SET_TYPES
 from workrunner_adapters import library_choice as lc
 from workrunner_adapters import firm_rules, result_format, row_tools
 from workrunner_adapters.seat_calls import RealSeat
+from workrunner_adapters.tests import voice_fake
 
 ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"
 ANN = {"key": "ann roe", "name": "Ann Roe", "source": "matter"}
@@ -57,6 +58,8 @@ class _Seat(RealSeat):
         if op == "rules":
             self.ruled = args["whose"]
             return {"ok": True}
+        if op == "voice":
+            return voice_fake.answer(args)
         return self.op_library(**args)
 
 
@@ -99,6 +102,12 @@ def _run(
     folder = home / "library" / seat.kind
     held = [{p.name: p.read_bytes() for p in (folder / sub).glob("*.docx")} for sub in ("examples", "others")]
     return end, capsys.readouterr().out.splitlines(), folder, held[0], held[1]
+
+
+def _voice(folder: Path) -> list[str]:
+    """The lines the lead is shown of the voice laid out beside the kind's examples (handed.told)."""
+    return [f"VOICE {folder / 'examples' / 'voice.txt'}: write in it, and check the draft against it",
+            *voice_fake.SAID.splitlines()]  # fmt: skip
 
 
 def _choice(folder: Path) -> list[tuple[str, str, str]]:
@@ -203,10 +212,11 @@ def test_a_form_only_another_attorney_has_is_shown_too(tmp_path: Path, capsys) -
 
 
 def test_no_example_by_anyone_is_said_as_before(tmp_path: Path, capsys) -> None:
-    end, out, _folder, examples, others = _run(tmp_path, _Seat(ANN, []), capsys)
+    end, out, folder, examples, others = _run(tmp_path, _Seat(ANN, []), capsys)
     assert end == "0 empty_slot" and examples == others == {}
     assert out == [
-        "CHOSEN FOR Ann Roe: the matter's responsible attorney", "NO FINISHED EXAMPLE under discovery_response", "THE LIBRARY HOLDS other_invented"]  # fmt: skip
+        "CHOSEN FOR Ann Roe: the matter's responsible attorney", *_voice(folder),
+        "NO FINISHED EXAMPLE under discovery_response", "THE LIBRARY HOLDS other_invented"]  # fmt: skip
 
 
 def test_a_signer_who_has_every_kind_gets_his_own_and_nothing_more_is_said(tmp_path: Path, capsys) -> None:
@@ -219,6 +229,7 @@ def test_a_signer_who_has_every_kind_gets_his_own_and_nothing_more_is_said(tmp_p
         "CHOSEN FOR Lee Park: the matter's responsible attorney",
         *(str(folder / "examples" / n) for n in sorted(examples)),  # the finished papers first
         f"BLANK FORM, only where there is no finished paper: {folder / 'base' / 'base - firm - 1.docx'}",
+        *_voice(folder),  # the voice after the papers, for the same attorney
     ]
 
 
