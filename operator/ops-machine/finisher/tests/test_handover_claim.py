@@ -1,6 +1,6 @@
 """A hand-over row on the workspace: one claim at a time per matter or thread beside other hand-overs, never beside
 a live recipe document job nor ahead of a job of the group waiting on a usage limit, carried by its own driver under its own wall, and a could-not
-ending is over (docs/plans/job-runner/workspace-handoff.md, sections 3 and 5)."""
+ending is over (docs/plans/job-runner/map.md)."""
 
 from __future__ import annotations
 

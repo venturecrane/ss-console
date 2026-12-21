@@ -1,4 +1,4 @@
-"""The hand-over row, seat side (docs/plans/job-runner/workspace-handoff.md, piece 1;
+"""The hand-over row, seat side (docs/plans/job-runner/map.md;
 ``workspace_broker/handover.py``).
 
 Every value is invented.

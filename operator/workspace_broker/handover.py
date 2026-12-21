@@ -1,4 +1,4 @@
-"""The hand-over row, the seat's half (docs/plans/job-runner/workspace-handoff.md, piece 1).
+"""The hand-over row, the seat's half (docs/plans/job-runner/map.md).
 
 Where the seat would write "SMD owes this" for a stop on the allow-list below,
 the broker marks that same ``smd_owed`` row as a HAND-OVER row: ``taker`` is

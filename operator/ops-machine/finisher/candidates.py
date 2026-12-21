@@ -56,7 +56,7 @@ which carries ``trigger``) read, and a lane-hold note ``lane_unproven:
 negotiation-watch`` on it, or a take of it already the workspace's. With
 ``negotiation_offers`` not listed, nothing is offered for the lane.
 
-And, for the hand-over (docs/plans/job-runner/workspace-handoff.md), each open HAND-OVER ROW on the seat:
+And, for the hand-over (docs/plans/job-runner/map.md), each open HAND-OVER ROW on the seat:
 an ``smd_owed`` row the broker marked for the workspace (``taker`` ``workspace``), of a reason the
 workspace's ``handover.reasons`` lists, read through the same seam's no-lookback ``smd_owed`` read the
 hourly triage uses. Off while the workspace runner is held (``workrunner.enabled_kinds`` empty): a hand-over

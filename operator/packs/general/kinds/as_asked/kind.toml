@@ -1,5 +1,5 @@
-# Do what the firm asked: the hand-over's one general kind (docs/plans/job-runner/workspace-handoff.md,
-# section 3). A request the seat has no recipe for, handed to the firm's workspace by itself. It is carried by
+# Do what the firm asked: the hand-over's one general kind (docs/plans/job-runner/map.md).
+# A request the seat has no recipe for, handed to the firm's workspace by itself. It is carried by
 # workrunner_adapters/handover_job.py on the firm's ops workspace (bin/ops-workrunner-run), which reads this
 # file for its wall ([limits] wall_s), its cost cap and its stops' owners; no plug-in runs its steps, which are
 # declared because a kind must name at least one (workrunner/core/declaration.py).
