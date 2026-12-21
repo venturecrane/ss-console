@@ -58,11 +58,12 @@ VOICE_KIND = "delivered_without_voice"
 #: One line per delivered row whose record filed a new Word document (never a note or an exhibit copy) while a
 #: drafting kind's voice was not laid out or not read: ``NOVOICE <delivered epoch> <row> <codes>``, judged by the
 #: workspace's own checkout (workrunner_adapters/handed.py ``unvoiced``), as its job runner runs it. Ids and codes
-#: only; nothing of the record is printed. No checkout or venv: no lines.
+#: only; nothing of the record is printed. ``VOICELISTED`` follows only when it ran: without it the reading says the
+#: voice was not checked, never that no row lacked one.
 NO_VOICE = (
     'r="$HOME/dev/ss-console/operator"; py="$r/runners/jobs/.venv/bin/python"; [ -x "$py" ] && '
     '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m workrunner_adapters.handed unvoiced "$HOME/workrunner" '
-    "2>/dev/null); "
+    "2>/dev/null && echo VOICELISTED); "
 )
 _VOICE = re.compile(r"^NOVOICE ([0-9]{1,12}) ([0-9A-Za-z_.-]{1,80}) ([0-9a-z_,]{1,200})$")
 #: One line per task file: ``TASK <mtime epoch> <out|-> <file name>``. Names and times only.
@@ -112,7 +113,8 @@ def read_one(ws: dict[str, str], now: datetime, run: disk.Runner = disk._run) ->
     tasks = parse(out) if rc == 0 else None
     if tasks is None:
         return None, f"the hand-work tasks on {ws['app']} could not be listed"
-    return {"tasks": tasks, "no_voice": parse_voice(out), "read_at": now.isoformat()}, ""
+    voiced = "VOICELISTED" in out.split()
+    return {"tasks": tasks, "no_voice": parse_voice(out), "voice_read": voiced, "read_at": now.isoformat()}, ""
 
 
 def _taken_at(name: str, mtime: int) -> datetime:
@@ -197,6 +199,10 @@ def items(
         reading, why = read_one(ws, now, run)
         if reading is not None:
             cache[ws["app"]] = reading
+            if not reading.get("voice_read"):
+                gaps.setdefault(ws["seat"], []).append(
+                    "delivered documents' voice not checked: the listing did not run."
+                )
         elif why != "stopped":
             gaps.setdefault(ws["seat"], []).append(f"hand-work tasks not checked: {why}.")
         last = cache.get(ws["app"])

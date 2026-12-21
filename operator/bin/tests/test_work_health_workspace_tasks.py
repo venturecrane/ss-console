@@ -44,7 +44,7 @@ def _runner(listing: str, state: str = "started", calls: list | None = None):
 
 def test_a_task_nobody_took_past_the_bound_is_a_miss(tmp_path: Path) -> None:
     """FALSIFIER: without this check a hand-work task sits in ~/inbox with nothing telling anyone."""
-    listing = f"TASK {_at(3)} - pending-20261214T150000-{ROW}.md\nLISTED\n"
+    listing = f"TASK {_at(3)} - pending-20261214T150000-{ROW}.md\nVOICELISTED\nLISTED\n"
     items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(listing))
     (it,) = items
     assert (it.seat, it.kind) == ("example-firm", tasks.KIND) and gaps == {}
@@ -116,7 +116,7 @@ def test_a_new_document_delivered_with_no_voice_kept_is_a_miss_for_a_day(tmp_pat
     carries the codes (a voice not read is let through by the check, so it is seen here) and no words."""
     listing = (
         f"NOVOICE {_at(2)} {ROW} voice_not_read\nNOVOICE {_at(30)} 01OLDOLDOLDOLDOLDOLDOLDOLD none\n"
-        "NOVOICE 12 01BADBADBADBADBADBADBADBAD Some Words\nLISTED\n"
+        "NOVOICE 12 01BADBADBADBADBADBADBADBAD Some Words\nVOICELISTED\nLISTED\n"
     )
     items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(listing))
     (it,) = items
@@ -132,3 +132,10 @@ def test_the_voice_listing_prints_nothing_on_a_workspace_with_no_checkout(tmp_pa
     argv = ["bash", "-c", tasks.NO_VOICE + "echo LISTED"]
     out = subprocess.run(argv, env={"HOME": str(home), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)  # noqa: S603 - runs our own listing in tmp_path
     assert (out.returncode, out.stdout) == (0, "LISTED\n")
+
+
+def test_a_listing_whose_voice_check_did_not_run_is_a_gap_never_a_clean_reading(tmp_path: Path) -> None:
+    for listing, gap in (("LISTED\n", True), ("VOICELISTED\nLISTED\n", False)):
+        _, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / f"c{gap}.json", _runner(listing))
+        said = [g for lines in gaps.values() for g in lines if "voice not checked" in g]
+        assert bool(said) is gap, (listing, gaps)
