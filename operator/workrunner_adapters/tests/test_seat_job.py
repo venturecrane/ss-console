@@ -177,7 +177,7 @@ def test_the_firm_is_asked_the_kinds_question_once_across_two_runs(tmp_path: Pat
     assert first.asked[0]["request_ref"] == REF and first.asked[1]["confirm"] == "d1"
     again = FakeSeat(examples=0, base=0, ref=REF)
     assert _run(tmp_path, again, "ok") == "asked_firm:example_needed"
-    assert again.ops == ["envelope", "library"]  # the library read alone: no matter, no run, no second ask
+    assert again.ops == ["envelope", "library"]  # the library read alone: no voice until an example comes, no run
 
 
 def test_examples_but_no_base_takes_the_newest_example_as_its_base_and_asks_nobody(tmp_path: Path) -> None:
@@ -200,7 +200,7 @@ def test_an_example_added_later_answers_the_question_and_the_job_is_delivered(tm
     assert _run(tmp_path, FakeSeat(examples=0, base=0, ref=REF), "ok") == "asked_firm:example_needed"
     later = FakeSeat(examples=1, ref=REF)
     assert _run(tmp_path, later, "ok") == "delivered"
-    assert later.ops == ["envelope", "library", "file", "measures", "stop", "deliver:dry", "deliver:confirm"]
+    assert later.ops == ["envelope", "library", "voice", "file", "measures", "stop", "deliver:dry", "deliver:confirm"]
 
 
 def test_a_request_with_no_graph_id_on_the_seat_sends_no_note(monkeypatch: Any) -> None:
