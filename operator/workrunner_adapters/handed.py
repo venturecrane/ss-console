@@ -18,7 +18,6 @@ import json
 import shutil
 import sys
 import tempfile
-import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -124,13 +123,14 @@ def stamp(folder: Path) -> None:
     """Note in ``folder/voice_laid.json`` when the voice now in ``folder/examples`` was first laid out for its
     attorney: the earlier of the time kept and now. A worker that lays it out again never makes a draft written
     from it look older than its voice (result_format.voice_findings)."""
+    record = folder / "examples" / voice_inputs.RECORD
     try:
-        doc = json.loads((folder / "examples" / voice_inputs.RECORD).read_text(encoding="utf-8"))
+        doc = json.loads(record.read_text(encoding="utf-8"))
         keys = {str((v or {}).get("attorney") or "") for v in doc.values()}
+        now = record.stat().st_mtime  # the file clock a draft's own time is read from, never the wall clock
     except (OSError, ValueError, AttributeError):
         return
     kept = laid_at(folder)
-    now = time.time()
     for key in keys:
         kept[key] = min(float(kept.get(key, now)), now)
     (folder / LAID).write_text(json.dumps(kept, indent=1, sort_keys=True), encoding="utf-8")
