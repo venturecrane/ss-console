@@ -199,8 +199,8 @@ def spent_usd(job_home: Path, *, reserved: bool = False) -> float:
 
 
 def why(job_home: Path) -> list[dict[str, Any]]:
-    """Each job of a run's runner state: its state, every stop it asked help for (step, code, what was tried) and
-    its last events. Read before the state is deleted, so a failed run keeps the record of the step that failed."""
+    """Each job of a run's runner state: its state, every stop it asked help for (step, code, what was tried), each
+    model call that came back an error (its key and the error's name) and its last events. Read before the state is deleted, so a failed run keeps the record of the step that failed."""
     import sqlite3
 
     out: list[dict[str, Any]] = []
@@ -217,7 +217,11 @@ def why(job_home: Path) -> list[dict[str, Any]]:
                 "SELECT job_id, step, stop_code, tried, mode, state FROM help_requests ORDER BY id")]  # fmt: skip
             last = [dict(r) for r in conn.execute(
                 "SELECT job_id, type, at, data_json FROM events ORDER BY id DESC LIMIT ?", (WHY_EVENTS,))]  # fmt: skip
-            out.append({"state_db": db.parent.name, "jobs": jobs, "help": helps, "events": last[::-1]})
+            calls = [dict(r) for r in conn.execute(
+                "SELECT job_id, step, call_key, json_extract(reply_json, '$.content.error') AS error FROM calls "
+                "WHERE json_extract(reply_json, '$.content.error') IS NOT NULL ORDER BY id")]  # fmt: skip
+            out.append({"state_db": db.parent.name, "jobs": jobs, "help": helps, "failed_calls": calls,
+                        "events": last[::-1]})  # fmt: skip
         except sqlite3.Error as exc:
             out.append({"state_db": db.parent.name, "unread": f"{type(exc).__name__}: {exc}"[:200]})
         finally:

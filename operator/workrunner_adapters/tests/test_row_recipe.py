@@ -162,6 +162,12 @@ def _state(job_home: Path, name: str, *, state: str, helps: list[tuple[str, str,
         for n in range(events):
             st.conn.execute("INSERT INTO events (job_id, type, at, data_json) VALUES (1, 'step_started', ?, ?)",
                             (float(n), json.dumps({"n": n})))  # fmt: skip
+        for key, content in (("alpha:0", {"error": "InventedError"}), ("alpha:1", {"json": {}})):
+            st.conn.execute(
+                "INSERT INTO calls (job_id, generation, step, step_input_hash, call_key, request_hash, price, "
+                "reply_json, created_at) VALUES (1, 1, 'alpha_step', 'h', ?, 'r', 1, ?, 1.0)",
+                (key, json.dumps({"content": content, "cost_micros": 0, "usage": {}})),
+            )
         st.conn.commit()
     finally:
         st.conn.close()
@@ -192,6 +198,7 @@ def test_a_run_that_did_not_finish_keeps_what_its_state_said_before_the_state_is
     for k in kept:
         assert [(h["step"], h["stop_code"], h["tried"]) for h in k["help"]] == helps
         assert k["jobs"] == [{"id": 1, "state": "waiting_help" if helps else "running"}]
+        assert [(c["call_key"], c["error"]) for c in k["failed_calls"]] == [("alpha:0", "InventedError")]
         assert len(k["events"]) == min(events, row_recipe.WHY_EVENTS)
         assert [json.loads(e["data_json"])["n"] for e in k["events"]] == list(range(events))[-row_recipe.WHY_EVENTS :]
 
