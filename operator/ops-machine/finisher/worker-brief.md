@@ -10,8 +10,10 @@ Work in `~/work/<slug>/handover-<row>/` (the slug is in /etc/smd-ops-workspace).
 
 - Open the notes the lead named first, then read the request and thread
   (`$PY -m workrunner_adapters.row_tools thread <row>`), the dossier, and the Document Library
-  (`row_tools library <row> [<kind>]`: the kind's forms, the signer's examples and `rules.txt`; on `no_kind`,
-  `~/workrunner/<row>/inputs/rules.txt`). Start a new document as a copy of the signer's own finished paper of that kind and replace its contents; keep its
+  (`row_tools library <row> [<kind>]`: the kind's forms, the signer's examples, `rules.txt` and the signer's voice in
+  `examples/voice.txt`; on `no_kind`, `~/workrunner/<row>/inputs/rules.txt`). Write in that voice. Run `library`
+  before you draft: a new document made without it is refused (`voice_not_held`); running it again later does not undo
+  a draft already finished. Start a new document as a copy of the signer's own finished paper of that kind and replace its contents; keep its
   page, margins, line numbers, header, footer, caption and signature block, as a layout: every name, bar number,
   email, phone and set of initials in them is this document's own, the person's who signs it, taken from that person's
   papers, the firm's roster or this case, never left over from the example. Search the finished document, its header and footer

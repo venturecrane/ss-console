@@ -109,3 +109,26 @@ def test_the_listing_command_names_files_and_times_only(tmp_path: Path) -> None:
         {"name": f"pending-20261214T150000-{ROW}.md", "mtime": 1700000000, "answered": False},
         {"name": "task-20261214T080000-44.md", "mtime": 1700000000, "answered": True},
     ]
+
+
+def test_a_new_document_delivered_with_no_voice_kept_is_a_miss_for_a_day(tmp_path: Path) -> None:
+    """FALSIFIER: the lead's route drafted 16 rows with no voice and nothing hourly said so (handed.py). The line
+    carries the codes (a voice not read is let through by the check, so it is seen here) and no words."""
+    listing = (
+        f"NOVOICE {_at(2)} {ROW} voice_not_read\nNOVOICE {_at(30)} 01OLDOLDOLDOLDOLDOLDOLDOLD none\n"
+        "NOVOICE 12 01BADBADBADBADBADBADBADBAD Some Words\nLISTED\n"
+    )
+    items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(listing))
+    (it,) = items
+    assert (it.seat, it.kind, gaps) == ("example-firm", tasks.VOICE_KIND, {}) and ROW in it.key
+    assert it.what.startswith("MISS: row") and "(voice_not_read)" in it.what and "ops example-firm" in it.todo
+
+
+def test_the_voice_listing_prints_nothing_on_a_workspace_with_no_checkout(tmp_path: Path) -> None:
+    """The shell half run for real: with no checkout or venv in the home it prints nothing and never fails the
+    listing (the judging itself is handed.unvoiced, tested in workrunner_adapters/tests/test_handed.py)."""
+    home = tmp_path / "home"
+    (home / "workrunner").mkdir(parents=True)
+    argv = ["bash", "-c", tasks.NO_VOICE + "echo LISTED"]
+    out = subprocess.run(argv, env={"HOME": str(home), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)  # noqa: S603 - runs our own listing in tmp_path
+    assert (out.returncode, out.stdout) == (0, "LISTED\n")

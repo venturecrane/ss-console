@@ -80,6 +80,8 @@ class WorkspaceSeat(FakeSeat):
         if op == "library" and "whose" not in args:  # a rehearsal's replay: the base it was rehearsed on, unchanged
             (Path(args["base_dir"]) / "rehearsal-base.docx").write_bytes(self.base_bytes)
             return {"ok": True, "base": 1, "examples": 0}
+        if op == "voice" and not args["whose"]:  # a rehearsal's replay: the firm's own voice
+            return {"ok": True, "finals": 0, "codes": []}
         if op == "rules" and "whose" not in args:  # a rehearsal's replay: the firm-wide rules, as the seat holds them
             Path(args["dest"]).write_text("Use the firm's caption.")
             return {"ok": True, "rules": True}

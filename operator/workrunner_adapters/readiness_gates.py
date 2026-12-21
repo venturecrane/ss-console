@@ -23,14 +23,12 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import Any
 
 from workrunner.core.registry import Registry
-from workrunner_adapters import seat_job
+from workrunner_adapters import handed, seat_job
 from workspace_broker.model_call import KEY_ENV
 
 #: The lane keys of the lanes with their own queue, by switched-on kind (lane-proofs.yaml, candidates.py).
@@ -122,18 +120,10 @@ def library_counts(seat: Any, kind: str, scratch_root: Path | None = None) -> di
     ``scratch_root`` (the sweep's own out folder), never the system's temp: a kill mid-read leaves them there."""
     if pack_kind(kind) not in seat_job.KIND_OF.values():
         return {"state": "not_applicable"}
-    scratch = Path(tempfile.mkdtemp(prefix="readiness-library-", dir=scratch_root))
     try:
-        (scratch / "base").mkdir()
-        (scratch / "examples").mkdir()
-        klass = kind.removeprefix("revise_")
-        got = seat(
-            "library", {"kind": klass, "base_dir": str(scratch / "base"), "examples_dir": str(scratch / "examples")}
-        )
+        got = handed.held(seat, kind.removeprefix("revise_"), scratch_root)
     except Exception as exc:  # noqa: BLE001 - an unreadable library is a gate's answer, not the sweep's end
         return {"state": "unreadable", "exception": type(exc).__name__}
-    finally:
-        shutil.rmtree(scratch, ignore_errors=True)
     if not got.get("ok"):
         return {"state": "unreadable", "error": str(got.get("error") or "")[:40]}
     return {"state": "read", "base": int(got.get("base") or 0), "examples": int(got.get("examples") or 0)}

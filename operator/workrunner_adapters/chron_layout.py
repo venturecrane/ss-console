@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from records_contract import exhibits as EX
-from workrunner_adapters import chron_records, firm_rules
+from workrunner_adapters import chron_records, handed
 from workrunner_adapters.chron_waits import note_listed
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_home import note_not_read, write_whole
@@ -70,13 +70,16 @@ def _first_lay_out(s: Sitting, folders: dict[str, Path], tools: chron_records.Pd
         return read_ending("pull", pulled.get("error"))
     not_pulled = list(pulled.get("not_read") or [])
     note_not_read(folders["matter"], s.home, not_pulled)
-    library = s.seat(
-        "library",
-        {"kind": LIBRARY_KIND, "base_dir": str(folders["firm_base"]), "examples_dir": str(folders["examples"])},
+    signer = handed.of_matter(s.seat, s.matter_id, str(s.facts.get("request_text") or ""))
+    got = handed.lay(
+        s.seat,
+        LIBRARY_KIND,
+        folders["firm_base"],
+        folders["examples"],
+        signer,
+        rules=lambda who: s.seat("rules", {"kind": LIBRARY_KIND, "dest": str(folders["rules"]), **who}),
     )
-    asked = str(s.facts.get("request_text") or "")
-    rules = firm_rules.of_matter(s.seat, LIBRARY_KIND, str(folders["rules"]), s.matter_id, asked)
-    if not (library.get("ok") and rules.get("ok")):
+    if not got["ok"]:
         return "inputs_not_pulled"
     try:
         counts = chron_records.lay_out(

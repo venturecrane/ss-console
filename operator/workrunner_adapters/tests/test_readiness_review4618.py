@@ -25,6 +25,7 @@ from workrunner_adapters import readiness_finder, readiness_rebuild, readiness_r
 from workrunner_adapters import readiness_snapshot as snapshot
 from workrunner_adapters.tests.test_readiness_revise_set import LocalSeat, _index
 from workrunner_adapters.tests.test_readiness_snapshot import MEMO_REQUEST, CountingSeat, _replay
+from workrunner_adapters.tests import voice_fake
 
 BROKER_TESTS = Path(__file__).resolve().parents[2] / "workspace_broker" / "tests"
 sys.path.insert(0, str(BROKER_TESTS))
@@ -90,6 +91,8 @@ def test_a_library_served_from_a_snapshot_says_so(tmp_path: Path) -> None:
             if op == "rules":
                 Path(args["dest"]).write_text("", encoding="utf-8")
                 return {"ok": True}
+            if op == "voice":  # a snapshot made by today's code holds its voice read too
+                return voice_fake.answer(args)
             return {"ok": False, "error": "snapshot_miss"}
 
     (row,) = readiness_finder.rows_of(home / "state" / "state.db")

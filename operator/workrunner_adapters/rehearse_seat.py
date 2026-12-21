@@ -621,6 +621,13 @@ def _live(case: dict[str, Any], repo: Path, log: Any) -> Any:
             finally:
                 self.cutting = False
 
+        def op_voice(self, *a: Any, **k: Any) -> dict[str, Any]:  # the voice's finals, cut as the library's are
+            self.cutting = True
+            try:
+                return super().op_voice(*a, **k)
+            finally:
+                self.cutting = False
+
         def _payload(self, stdout: bytes) -> dict[str, Any]:  # type: ignore[override]
             got = RealSeat._payload(stdout)
             for key in ("base", "examples", "forms") if self.cutting else ():
