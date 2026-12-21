@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner.ports.worker import Worker
-from workrunner_adapters import seat_job
+from workrunner_adapters import handed, seat_job
 from workrunner_adapters.demand_sitting import ENVELOPE, KIND, PIECES, SLOT
 from workrunner_adapters.lane_sitting import run_lane_job
 from workrunner_adapters.seat_calls import SeatCall
@@ -63,15 +63,21 @@ def ask_firm(seat: SeatCall, home: Path, job_id: str) -> str:
 
 def example_arrived(seat: SeatCall, home: Path) -> bool:
     """The variant's slot read again, alone: True, with the inputs refreshed, once it holds a base or an example
-    (the document job's rule: only a slot with neither asks)."""
+    (the document job's rule: only a slot with neither asks). The voice is laid again beside the new examples, for
+    the matter's attorney (handed.py): the old examples folder, voice and all, is replaced."""
     laid = json.loads((home / "inputs" / "layout" / "laid_out.json").read_text(encoding="utf-8"))
+    env = json.loads((home / ENVELOPE).read_text(encoding="utf-8")) if (home / ENVELOPE).exists() else {}
     fresh = home / "recheck"
     shutil.rmtree(fresh, ignore_errors=True)
     (fresh / "base").mkdir(parents=True)
     (fresh / "examples").mkdir()
-    args = {"kind": SLOT.format(variant=laid.get("variant")), "base_dir": str(fresh / "base")}
-    got = seat("library", {**args, "examples_dir": str(fresh / "examples")})
-    if not got.get("ok") or not (int(got.get("base") or 0) or int(got.get("examples") or 0)):
+    matter = str((env.get("matter") or {}).get("id") or "")
+    laid_out = handed.lay(
+        seat, SLOT.format(variant=laid.get("variant")), fresh / "base", fresh / "examples",
+        lambda: handed.of_matter(seat, matter, str(env.get("request_text") or "")),  # read once one has come
+        arrived=lambda got: bool(int(got.get("base") or 0) or int(got.get("examples") or 0)),
+    )  # fmt: skip
+    if not laid_out["ok"]:
         shutil.rmtree(fresh, ignore_errors=True)
         return False
     for name in ("base", "examples"):

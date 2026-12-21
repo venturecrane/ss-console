@@ -142,7 +142,10 @@ def said(kind: str, signer: str, folder: Path, missing: list[dict[str, Any]]) ->
 
 def record(home: Path) -> list[dict[str, Any]]:
     """What the lead was last given of each kind it asked for, for the job's kept record (handover_staged.py): who it
-    was chosen for and why, and each file's name, kind of set and tier. Names only."""
+    was chosen for and why, each file's name, kind of set and tier, and the voice's code for each kind of set (None:
+    no voice was laid out with it, which the hourly check names for a delivered new document). Names and codes only."""
+    from workrunner_adapters import handed  # beside the seat's reads, which this module is laid out by
+
     out = []
     for path in sorted((home / "library").glob(f"*/examples/{library_choice.CHOICE}")):
         try:
@@ -151,7 +154,15 @@ def record(home: Path) -> list[dict[str, Any]]:
             source = str(who.get("source") or library_choice.NOBODY)
             named = library_who.KEPT.get(source, source)
             files = {k: got[k] for k in ("base", "examples", OTHERS) if got.get(k)}
-            out.append({"kind": path.parent.parent.name, "chosen_for": who.get("name"), "why": named, **files})
+            out.append(
+                {
+                    "kind": path.parent.parent.name,
+                    "chosen_for": who.get("name"),
+                    "why": named,
+                    **files,
+                    "voice": handed.record(path.parent),
+                }
+            )
         except (OSError, ValueError, AttributeError):
             continue
     return out

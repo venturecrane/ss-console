@@ -17,6 +17,14 @@ for days unseen. Now every task is an item here once it has waited too long:
 Each is a stable key per task, so it is NEW once and "still open" after, until
 the task is taken or answered.
 
+And one line for a delivered row that filed a new Word document (not a note or
+an exhibit copy) whose kept record (``staged/staged.json`` ``library[].voice``,
+library_lead.record) shows a drafting kind's voice not laid out (``none``) or
+not read (its code), delivered inside :data:`VOICE_WITHIN` (2026-12-21). A voice
+not read is let through by the check, so this line is where it is seen. A
+revision-only row and a record with no ``voice`` key (from before the voice was
+kept) are not judged.
+
 READING. One listing over ``fly ssh``, only on a Machine that is already
 running (never woken), as the disk check reads (``work_health_workspace_disk``):
 file names and times only, never a task's words. A stopped Machine's last
@@ -44,10 +52,26 @@ KIND = "hand_work_waiting"
 RANK = 23
 PENDING_AFTER = timedelta(hours=2)
 TAKEN_AFTER = timedelta(hours=8)
+#: How long after delivery a row with no voice is listed: NEW once, then still open, then gone.
+VOICE_WITHIN = timedelta(hours=24)
+VOICE_KIND = "delivered_without_voice"
+#: One line per delivered row whose record filed a new Word document (never a note or an exhibit copy) while a
+#: drafting kind's voice was not laid out or not read: ``NOVOICE <delivered epoch> <row> <codes>``, judged by the
+#: workspace's own checkout (workrunner_adapters/handed.py ``unvoiced``), as its job runner runs it. Ids and codes
+#: only; nothing of the record is printed. ``VOICELISTED`` follows only when it ran: without it the reading says the
+#: voice was not checked, never that no row lacked one.
+NO_VOICE = (
+    'r="$HOME/dev/ss-console/operator"; py="$r/runners/jobs/.venv/bin/python"; [ -x "$py" ] && '
+    '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m workrunner_adapters.handed unvoiced "$HOME/workrunner" '
+    "2>/dev/null && echo VOICELISTED); "
+)
+_VOICE = re.compile(r"^NOVOICE ([0-9]{1,12}) ([0-9A-Za-z_.-]{1,80}) ([0-9a-z_,]{1,200})$")
 #: One line per task file: ``TASK <mtime epoch> <out|-> <file name>``. Names and times only.
 LIST = (
     'cd "$HOME" && for f in inbox/pending-*.md inbox/task-*.md; do [ -e "$f" ] || continue; '
-    'b=$(basename "$f"); o=-; [ -e "outbox/$b" ] && o=out; echo "TASK $(stat -c %Y "$f") $o $b"; done; echo LISTED'
+    'b=$(basename "$f"); o=-; [ -e "outbox/$b" ] && o=out; echo "TASK $(stat -c %Y "$f") $o $b"; done; '
+    + NO_VOICE
+    + "echo LISTED"
 )
 _LINE = re.compile(r"^TASK ([0-9]{1,12}) (out|-) ((?:pending|task)-[0-9A-Za-z_.-]{1,120}\.md)$")
 _TAKEN = re.compile(r"^task-([0-9]{8}T[0-9]{6})-")
@@ -64,6 +88,12 @@ def parse(text: str) -> Optional[list[dict[str, Any]]]:
         if m:
             out.append({"name": m.group(3), "mtime": int(m.group(1)), "answered": m.group(2) == "out"})
     return out
+
+
+def parse_voice(text: str) -> list[dict[str, Any]]:
+    """[{row, delivered, codes}] of the listing's delivered rows with no voice kept (``NOVOICE`` lines)."""
+    found = (_VOICE.match(line.strip()) for line in text.strip().splitlines())
+    return [{"row": m.group(2), "delivered": int(m.group(1)), "codes": m.group(3)} for m in found if m]
 
 
 def read_one(ws: dict[str, str], now: datetime, run: disk.Runner = disk._run) -> tuple[Optional[dict], str]:
@@ -83,7 +113,8 @@ def read_one(ws: dict[str, str], now: datetime, run: disk.Runner = disk._run) ->
     tasks = parse(out) if rc == 0 else None
     if tasks is None:
         return None, f"the hand-work tasks on {ws['app']} could not be listed"
-    return {"tasks": tasks, "read_at": now.isoformat()}, ""
+    voiced = "VOICELISTED" in out.split()
+    return {"tasks": tasks, "no_voice": parse_voice(out), "voice_read": voiced, "read_at": now.isoformat()}, ""
 
 
 def _taken_at(name: str, mtime: int) -> datetime:
@@ -133,6 +164,26 @@ def task_items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> li
     return out
 
 
+def voice_items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh.Item]:
+    """An item for each row delivered inside :data:`VOICE_WITHIN` whose new document had no voice kept."""
+    out = []
+    for got in reading.get("no_voice") or []:
+        since = datetime.fromtimestamp(int(got.get("delivered") or 0), tz=timezone.utc)
+        if now - since > VOICE_WITHIN:
+            continue
+        row, codes = str(got.get("row") or ""), str(got.get("codes") or "none")
+        what = (
+            f"MISS: row {row} on the ops workspace {ws['app']} delivered a new document whose record shows the "
+            f"signer's voice not laid out or not read ({codes}): it may not read as the attorney's own."
+        )
+        todo = (
+            f"Read the delivered document against the signer's own finished papers (ops {ws['slug']}, row_tools "
+            "library on that row); send a corrected version if it does not read as theirs."
+        )
+        out.append(wh.item(ws["seat"], VOICE_KIND, f"{ws['app']}:{row}", since, what, todo))
+    return out
+
+
 def items(
     repo: Path, now: datetime, cache_path: Path, run: disk.Runner = disk._run
 ) -> tuple[list[wh.Item], dict[str, list[str]]]:
@@ -148,11 +199,15 @@ def items(
         reading, why = read_one(ws, now, run)
         if reading is not None:
             cache[ws["app"]] = reading
+            if not reading.get("voice_read"):
+                gaps.setdefault(ws["seat"], []).append(
+                    "delivered documents' voice not checked: the listing did not run."
+                )
         elif why != "stopped":
             gaps.setdefault(ws["seat"], []).append(f"hand-work tasks not checked: {why}.")
         last = cache.get(ws["app"])
         if last is not None:
-            out += task_items(ws, last, now)
+            out += task_items(ws, last, now) + voice_items(ws, last, now)
     disk.save_cache(cache_path, cache)
     return out, gaps
 
@@ -172,4 +227,17 @@ def default_cache() -> Path:
     return Path(os.environ.get("OPS_WORKSPACE_TASKS_CACHE") or Path.home() / "state" / "workspace-tasks.json")
 
 
-__all__ = ["KIND", "PENDING_AFTER", "TAKEN_AFTER", "check", "items", "parse", "read_one", "task_items"]
+__all__ = [
+    "KIND",
+    "PENDING_AFTER",
+    "TAKEN_AFTER",
+    "VOICE_KIND",
+    "VOICE_WITHIN",
+    "check",
+    "items",
+    "parse",
+    "parse_voice",
+    "read_one",
+    "task_items",
+    "voice_items",
+]

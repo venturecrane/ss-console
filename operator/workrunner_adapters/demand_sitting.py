@@ -40,7 +40,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import firm_rules
+from workrunner_adapters import handed
 from workrunner_adapters.lane_sitting import LaneJob, LaneSitting
 from workrunner_adapters.seat_demand import MARKER_MOST
 from workrunner_adapters.seat_doorway import SeatDoorway
@@ -164,10 +164,16 @@ def library(s: LaneSitting, laid: dict[str, Any]) -> str | None:
         where["rules"].write_text("", encoding="utf-8")
         return None
     slot = SLOT.format(variant=laid["variant"])
-    got = s.seat("library", {"kind": slot, "base_dir": str(where["firm_base"]), "examples_dir": str(where["examples"])})
-    matter_id, asked = str(s.env["matter"]["id"]), str(s.env.get("request_text") or "")
-    rules = firm_rules.of_matter(s.seat, KIND, str(where["rules"]), matter_id, asked)
-    return None if got.get("ok") and rules.get("ok") else "inputs_not_pulled"
+    signer = handed.of_matter(s.seat, str(s.env["matter"]["id"]), str(s.env.get("request_text") or ""))
+    got = handed.lay(
+        s.seat,
+        slot,
+        where["firm_base"],
+        where["examples"],
+        signer,
+        rules=lambda who: s.seat("rules", {"kind": KIND, "dest": str(where["rules"]), **who}),
+    )
+    return None if got["ok"] else "inputs_not_pulled"
 
 
 def inputs_of(s: LaneSitting) -> dict[str, Any]:

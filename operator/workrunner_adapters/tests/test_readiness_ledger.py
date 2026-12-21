@@ -282,7 +282,9 @@ def test_the_base_facts_say_which_base_failed(tmp_path: Path) -> None:
 
 def test_a_home_that_kept_no_base_gets_todays_library_never_an_empty_one(tmp_path: Path) -> None:
     def seat(op: str, args: dict[str, Any]) -> dict[str, Any]:
-        assert op in ("library", "rules") and args["kind"] == "medical_chronology"
+        assert op in ("library", "rules", "voice") and args["kind"] == "medical_chronology"
+        if op == "voice":
+            return {"ok": False, "error": "no_such_op"}  # a chronology's voice not read: laid out all the same
         if op == "rules":
             Path(args["dest"]).write_text("", encoding="utf-8")
             return {"ok": True}

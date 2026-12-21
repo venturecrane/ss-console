@@ -11,6 +11,10 @@ in a note, each finding names what differs (packs/law_ca/documents/format_named.
 What is off is the lead's to fix or explain: result_check refuses it once and passes it the second time, missing
 table rows included. Nothing here refuses a document for good, and an error is a note. No word of either document
 is said.
+
+THE VOICE (2026-12-21). A new document of a drafting kind drafted without the lead's own ``library`` call laying out
+its signer's voice first (handed.py) is refused on every run, ``voice_not_held``, never passed the second time: its
+way out is that call and a redraft.
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ from packs.law_ca.documents.chosen import CHOICE
 from packs.law_ca.documents.format_named import compared
 from packs.law_ca.documents.revise import formatting
 from workrunner_adapters import exhibit_check
+from workrunner_adapters.voice_inputs import RECORD
 
 FORMAT_DIFFERS = "format_differs"
 NO_EXAMPLE, RENDER_UNCHECKED = "no_example_compared", "render_unchecked"
@@ -119,6 +124,76 @@ def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
     return [
         laid / sub for sub in dict.fromkeys(["", *(s for _kind, s in slots)]) if sub not in given and _docx(laid / sub)
     ]
+
+
+# -- the voice -------------------------------------------------------------------------------------------------
+
+VOICE_NOT_HELD = "voice_not_held"
+VOICE_SAY = (
+    "This new document was drafted without running row_tools library for its kind, or before the signer's voice was "
+    "first laid out by it. Run row_tools library with the kind's name (and --for the signer), read voice.txt beside "
+    "the examples it lays out, and draft the document again from them."
+)
+
+
+def _voice_held(folder: Path, written: float) -> bool:
+    """Whether the lead's own ``library`` call laid out the slot's voice in ``folder`` (library/<kind>/: its choice
+    record and its voice record, a voice not read counting as laid), for the attorney the files were chosen for, no
+    later than the draft was written: the FIRST time it was laid for that attorney (handed.LAID), so a worker that
+    runs ``library`` again never makes a finished draft look older than its voice."""
+    from workrunner_adapters import handed
+
+    examples = folder / "examples"
+    try:
+        doc = json.loads((examples / RECORD).read_text(encoding="utf-8"))
+        whose = json.loads((examples / CHOICE).read_text(encoding="utf-8")).get("attorney") or {}
+        laid = (examples / RECORD).stat().st_mtime
+    except (OSError, ValueError, AttributeError):
+        return False
+    if not isinstance(doc, dict) or not doc:
+        return False
+    key = whose.get("key") or None
+    if not all(isinstance(v, dict) and v.get("attorney") == key for v in doc.values()):
+        return False
+    return handed.laid_at(folder).get(key or "", laid) <= written
+
+
+def _voice_kept(home: Path) -> bool:
+    """Whether any voice was ever laid out in the row's home: a row laid out before the voice was kept (2026-12-21)
+    holds none, and is not judged by it."""
+    from workrunner_adapters import handed
+
+    lib = home / "library"
+    return (
+        any((home / "inputs" / "examples").rglob(RECORD))
+        or any(lib.glob(f"*/examples/{RECORD}"))
+        or any(lib.glob(f"*/{handed.LAID}"))
+    )
+
+
+def voice_findings(home: Path, row: dict[str, Any], new: list[tuple[str, Path]]) -> list[Finding]:
+    """A refusal for each NEW Word document (``new``: its name and the file the lead wrote) of a row whose library
+    slots include a drafting kind (handed.drafting), drafted without the lead's own ``library`` call laying out the
+    signer's voice before it was written. Never a companion note or an exhibit copy, never a chronology or a demand,
+    never a row that names no kind or was laid out before the voice was kept. Refused on every run: the lead runs
+    ``library`` and redrafts."""
+    from records_contract import exhibits
+
+    from workrunner_adapters import handed
+    from workrunner_adapters.handover_job import library_slots
+
+    slots = [(kind, sub) for kind, sub in _asked(home) or library_slots(row) if handed.drafting(kind)]
+    if not slots or not _voice_kept(home):
+        return []
+    folders = [home / "library" / (sub or kind) for kind, sub in slots]
+    out: list[Finding] = []
+    for name, src in new:
+        if companion.is_note(name) or exhibits.number_of(name) is not None:
+            continue
+        written = src.stat().st_mtime if src.is_file() else 0.0
+        if not any(_voice_held(folder, written) for folder in folders):
+            out.append({"code": VOICE_NOT_HELD, "file": name, "say": VOICE_SAY})
+    return out
 
 
 def examples(home: Path, row: dict[str, Any]) -> list[Path]:
@@ -352,4 +427,15 @@ def _lost(data: bytes, base: bytes | None, pages_of: Render) -> list[Row] | None
     return left[sum(theirs.values()) :]  # it lost these too, reworded since
 
 
-__all__ = ["examples", "examples_dirs", "lost_rows", "named", "nearest", "record_asked", "off_the_pages", "render"]
+__all__ = [
+    "VOICE_NOT_HELD",
+    "examples",
+    "examples_dirs",
+    "lost_rows",
+    "named",
+    "nearest",
+    "record_asked",
+    "off_the_pages",
+    "render",
+    "voice_findings",
+]

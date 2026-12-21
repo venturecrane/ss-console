@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import seat_job
+from workrunner_adapters import handed, seat_job
 
 #: A saved runner job's states whose answers end at its cursor: the run was not over.
 OPEN_STATES = ("waiting_help", "running", "queued")
@@ -195,8 +195,8 @@ def library_kind(kind: str) -> str | None:
 
 
 def todays_library(seat: Any, kind: str, dest: Path, whose: dict[str, Any] | None = None) -> str:
-    """The firm's library as the seat holds it now, read by the seat's own ``library`` and ``rules`` reads into
-    ``dest`` (``firm_base``, ``examples``, ``rules.txt``; ``whose``: the job's attorney, as its sitting chose), as a
+    """The firm's library as the seat holds it now, read by the seat's own ``library``, ``rules`` and ``voice`` reads
+    (handed.py) into ``dest`` (``firm_base``, ``examples``, ``rules.txt``; ``whose``: the job's attorney, as its sitting chose), as a
     real sitting lays it out: ``today``, or why not (``today_unread``; ``no_library`` for a kind with no slot of its
     own). A home's saved library is never read in its place: it is an input of its own day, like a saved answer."""
     slot = library_kind(kind)
@@ -209,13 +209,19 @@ def todays_library(seat: Any, kind: str, dest: Path, whose: dict[str, Any] | Non
         (dest / key).mkdir(parents=True)
     (dest / TODAY).unlink(missing_ok=True)
     who = {"whose": whose} if whose else {}
+    signer = handed.Signer(whose or None, dict(whose or {}), who)  # the voice laid beside, as a real sitting lays it
     try:
-        got = seat("library", {"kind": slot, "base_dir": str(dest / "firm_base"),
-                               "examples_dir": str(dest / "examples"), **who})  # fmt: skip
-        rules = seat("rules", {"kind": slot, "dest": str(dest / "rules.txt"), **who}) if got.get("ok") else {}
+        got = handed.lay(
+            seat,
+            slot,
+            dest / "firm_base",
+            dest / "examples",
+            signer,
+            rules=lambda args: seat("rules", {"kind": slot, "dest": str(dest / "rules.txt"), **args}),
+        )
     except Exception:  # noqa: BLE001 - an unreadable library is named, never the replay's end
         return "today_unread"
-    if not (got.get("ok") and rules.get("ok")):
+    if not got["ok"]:
         return "today_unread"
     (dest / TODAY).write_text("today\n", encoding="utf-8")
     return "today"

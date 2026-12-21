@@ -464,6 +464,9 @@ def _file_checks(
         held.append(kept)
     made = [(f.name, f.data, f.base) for f in held if word(f.name)]
     out, notes = result_format.named(home, row, made, out, examples=examples)
+    out += result_format.voice_findings(
+        home, row, [(f.name, Path(f.src)) for f in held if word(f.name) and not f.file_id]
+    )
     return out, notes, held
 
 

@@ -32,11 +32,12 @@ from pathlib import Path
 from typing import Any
 
 from packs.general.handover import flow
-from workrunner_adapters import firm_rules
+from workrunner_adapters import handed
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_errors import set_call_deadline
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.seat_revise import lay_out_delivered
+from workrunner_adapters.sitting_end import unreached
 
 #: How long a claim may take: its seat calls wait no later than this, less the margin (seat_errors
 #: ``set_call_deadline``). The as_asked kind's own wall (kind.toml ``[limits] wall_s``) is the claim's.
@@ -82,14 +83,19 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     klass = str(row.get("document_class") or "")
     slots = library_slots(row)
     library = {"ok": True}
+    # Every attorney's files, as the lead's first look; the rules and the voice the matter's attorney's, read once.
+    signer = handed.of_matter(seat, str(row.get("matter_id") or ""), request)
     for slot, sub in slots:
         base, examples = folders["firm_base"] / sub, folders["examples"] / sub
         base.mkdir(parents=True, exist_ok=True)
         examples.mkdir(parents=True, exist_ok=True)
-        got = seat("library", {"kind": slot, "base_dir": str(base), "examples_dir": str(examples)})
+        got = handed.lay(seat, slot, base, examples, signer)
+        # A voice the seat answered but could not give (preferences_unusable) is the lead's to meet at ``library``,
+        # never a stop here; one the seat never answered waits like the library.
+        got = got if not got["voice"].get("ok") and unreached(got["voice"]) else got["library"]
         library = library if not library.get("ok") else got
     rules_kind = klass or LANE_KINDS.get(str((row.get("envelope") or {}).get("lane") or ""), "") or "memo"
-    rules = firm_rules.of_matter(seat, rules_kind, str(folders["rules"]), str(row.get("matter_id") or ""), request)
+    rules = seat("rules", {"kind": rules_kind, "dest": str(folders["rules"]), **signer.rules})
     ok = bool(request) and all(x.get("ok") for x in (library, rules))
     if ok:
         (inputs / ".ready").write_text("ready\n")

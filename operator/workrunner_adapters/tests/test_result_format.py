@@ -13,6 +13,7 @@ import pytest
 from packs.general.handover import flow
 from packs.law_ca.tests import test_format_named as docs
 from workrunner_adapters import attorney_marks, result_check, result_format
+from workrunner_adapters.tests import voice_fake
 
 ROWS = [[docs.a_cell("Keeper"), docs.a_cell("Lamps")]] + [
     [docs.a_cell(f"{name} of the long wall"), docs.a_cell(str(140 + n), docs.RIGHT)]
@@ -38,6 +39,7 @@ def _home(tmp_path: Path, slot: str = "litigation", example: bytes = docs.REFERE
     folder = home / "inputs" / "examples" / slot
     folder.mkdir(parents=True)
     (folder / "example 1.docx").write_bytes(example)
+    voice_fake.laid(folder)  # laid out with the row, before the draft (handed.py)
     return home
 
 
@@ -81,6 +83,7 @@ def test_a_document_formatted_like_its_example_passes_with_nothing_said(tmp_path
 def test_no_example_compared_is_a_note_in_plain_words_and_never_a_refusal(tmp_path: Path) -> None:
     home = tmp_path / "workrunner" / "owed-1"
     (home / "inputs" / "examples" / "pre_suit").mkdir(parents=True)  # the slot is empty
+    voice_fake.laid(home / "inputs" / "examples" / "pre_suit")  # but its voice was laid out with it
     got = _run(home, docs.REFERENCE)
     assert got["ok"] is True
     assert got["notes"] == [{"code": "no_example_compared", "file": "Letter.docx", "say": result_format.NO_EXAMPLE_SAY}]
@@ -201,7 +204,7 @@ def test_table_rows_missing_from_the_pages_are_one_more_line_with_an_example_or_
         kept = kept.replace(row, "", 1)
     monkeypatch.setattr(result_format, "render", lambda _d: [kept])
     bare = tmp_path / "bare" / "owed-1"
-    bare.mkdir(parents=True)
+    voice_fake.laid(bare / "inputs" / "examples" / "litigation")  # no example, its voice all the same
     for home, note in ((_home(tmp_path, example=data), []), (bare, ["no_example_compared"])):
         got = _run(home, data)
         (found,) = got["findings"]

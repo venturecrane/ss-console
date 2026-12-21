@@ -40,7 +40,6 @@ could not be read (2026-12-16).
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -222,23 +221,6 @@ def _left_out(why: list[str], attorney: str | None, unread: bool) -> list[str]:
                else "whose document this is could not be told")] if theirs else []  # fmt: skip
     reasons += [f"{readers} recorded for another reader"] if readers else []
     return [f"LEFT OUT of the firm's rules for this kind of document: {'; '.join(reasons)}."] if reasons else []
-
-
-def of_matter(
-    seat: Callable[[str, dict[str, Any]], dict[str, Any]], kind: str, dest: str, matter_id: str, request: str
-) -> dict[str, Any]:
-    """The ``rules`` read for the attorney of the matter, or the one the request names (op_matter_attorney), as the
-    drafting job asks for it (seat_job.py). No attorney, or one the roster does not settle: the firm's own rules, and
-    rules.txt counts the rest. The attorney not read: the same, and rules.txt says it could not be read; the job goes
-    on (review of #4746: a bare stop held a chronology for SMD)."""
-    asked: dict[str, Any] = {"ok": True}
-    if matter_id:
-        asked = seat("matter_attorney", {"matter_id": matter_id, "request": request})
-    if not asked.get("ok"):
-        return seat("rules", {"kind": kind, "dest": dest, "unread": True})
-    whose = asked.get("whose") or {}
-    known = {"whose": whose} if whose.get("name") and not whose.get("hold") else {}
-    return seat("rules", {"kind": kind, "dest": dest, **known})
 
 
 # -- every rule the lead may need: this kind's, then the other kinds' (``row_tools library``) ----------------------

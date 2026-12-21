@@ -86,7 +86,7 @@ from workrunner.ports.worker import Worker
 from workrunner.standins.clock import SystemClock
 from workrunner.standins.kit import standin_ports
 from workrunner.standins.level import FixedLevel
-from workrunner_adapters import drafting_levers, firm_answer, form_sets, job_measures, seat_answered, seat_order
+from workrunner_adapters import drafting_levers, firm_answer, form_sets, handed, job_measures, seat_answered, seat_order
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_errors import set_call_deadline, unreached_delivery
 from workrunner_adapters.sitting_end import deferred_ending, marker, unreached
@@ -201,22 +201,16 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
         return {"folders": folders, "ok": False, "delivered": delivered, "error": str(whose["hold"])}
     (inputs / WHOSE).write_text(json.dumps(whose, sort_keys=True), encoding="utf-8")
     pulled = seat("pull_matter", {"matter_id": job["matter_id"], "dest": str(folders["matter_files"])})
-    library = seat(
-        "library",
-        {
-            "kind": job["document_class"],
-            "base_dir": str(folders["firm_base"]),
-            "examples_dir": str(folders["examples"]),
-            "whose": whose,
-            "forms_dir": str(folders[form_sets.FOLDER]),
-        },
-    )
+    # The base, examples, rules and voice, all that attorney's (handed.py).
+    klass = job["document_class"]
+    laid = handed.lay(seat, klass, folders["firm_base"], folders["examples"], handed.chosen(whose),
+                      rules=lambda who: seat("rules", {"kind": klass, "dest": str(folders["rules"]), **who}),
+                      forms_dir=folders[form_sets.FOLDER])  # fmt: skip
     if pulled.get("error") == "no_space":
         return {"folders": folders, "ok": False, "delivered": delivered, "error": "inputs_no_space"}
     if pulled.get("ok"):
         note_not_read(folders["matter_files"], inputs.parent, list(pulled.get("not_read") or []))
-    rules = seat("rules", {"kind": job["document_class"], "dest": str(folders["rules"]), "whose": whose})
-    voice = seat("voice", {"kind": job["document_class"], "whose": whose, "dest": str(folders["examples"])})
+    library, rules, voice = laid["library"], laid["rules"], laid["voice"]
     # A class whose kind plans its request first: the matter's listing and party records (seat_order.py).
     planned = seat_order.lay_out(seat, job, inputs)
     # The firm's switches (drafting_levers.py), read once here: a job keeps the values it was planned with.
@@ -224,7 +218,7 @@ def lay_out(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]
     levers = {"ok": True} if levers.get("error") == "no_such_op" else levers  # a seat with no such op: defaults
     if levers.get("ok"):
         drafting_levers.write(inputs, levers)
-    ok = all(x.get("ok") for x in (pulled, library, rules, voice, levers)) and planned  # voice: voice_inputs.py
+    ok = all(x.get("ok") for x in (pulled, library, rules, voice, levers)) and planned
     if ok:
         (inputs / ".ready").write_text("ready\n")
     why = None if ok else unreached(pulled, library, rules, voice, levers)  # a seat out of reach waits, never held
@@ -394,17 +388,15 @@ def example_arrived(seat: SeatCall, job: dict[str, Any], inputs: Path) -> bool:
     shutil.rmtree(fresh, ignore_errors=True)
     (fresh / "base").mkdir(parents=True)
     (fresh / "examples").mkdir()
-    args: dict[str, Any] = {
-        "kind": job["document_class"],
-        "base_dir": str(fresh / "base"),
-        "examples_dir": str(fresh / "examples"),
-    }
     try:  # the attorney the job was laid out for (lay_out), so the refreshed files are the same attorney's
-        args["whose"] = json.loads((inputs / WHOSE).read_text(encoding="utf-8"))
+        whose = json.loads((inputs / WHOSE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        pass
-    got = seat("library", args)
-    if not got.get("ok") or not got.get("base") or not got.get("examples"):
+        whose = None
+    # The voice laid again beside the new examples, read only once they have come: the old examples folder,
+    # voice and all, is replaced below.
+    laid = handed.lay(seat, job["document_class"], fresh / "base", fresh / "examples", handed.chosen(whose),
+                      arrived=lambda got: bool(got.get("base") and got.get("examples")))  # fmt: skip
+    if not laid["ok"]:
         shutil.rmtree(fresh, ignore_errors=True)
         return False
     for name in ("base", "examples"):

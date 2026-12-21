@@ -9,7 +9,8 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import attorney_marks, firm_rules, library_who
+from workrunner_adapters import attorney_marks, firm_rules, handed, library_who
+from workrunner_adapters.sitting_end import unreached
 from workrunner_adapters.library_lead import OTHERS, said
 from workrunner_adapters.seat_calls import SeatCall
 
@@ -55,19 +56,42 @@ def _whose(seat: SeatCall, home: Path, row: dict[str, Any], signer: str) -> tupl
 
 
 def _lay_library(seat: SeatCall, folder: Path, kind: str, whose: dict[str, Any] | None) -> dict[str, Any]:
-    """One kind's base, examples and other attorneys' files in ``folder`` (library_lead.py), emptied first so no
-    earlier call's files (another attorney's examples, a stale choice record) are read as this one's."""
+    """One kind's base, examples and other attorneys' files in ``folder`` (library_lead.py), the signer's rules in
+    ``rules.txt`` and their voice beside the examples (handed.py), emptied first so no earlier call's files (another
+    attorney's examples, a stale choice or voice record) are read as this one's."""
     for sub in ("base", "examples", OTHERS):
         shutil.rmtree(folder / sub, ignore_errors=True)
         (folder / sub).mkdir(parents=True)
-    dirs = {"base_dir": folder / "base", "examples_dir": folder / "examples", "others_dir": folder / OTHERS}
-    return seat(
-        "library", {"kind": kind, **{k: str(v) for k, v in dirs.items()}, **({"whose": whose} if whose else {})}
+    rules = folder / "rules.txt"
+    rules.unlink(missing_ok=True)
+    return handed.lay(
+        seat,
+        kind,
+        folder / "base",
+        folder / "examples",
+        handed.chosen(whose),
+        others_dir=folder / OTHERS,
+        rules=lambda who: seat("rules", {"kind": kind, "dest": str(rules), **who, "every": True}),
     )
 
 
 def _docx(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.suffix.lower() == ".docx") if folder.is_dir() else []
+
+
+def _not_read(folder: Path, laid_out: dict[str, Any], laid: list[Path]) -> str:
+    """The ending when the kind's library or its voice could not be read ("" when both were): never called empty."""
+    got, voice = laid_out["library"], laid_out["voice"]
+    if not got.get("ok"):
+        return f"library_{got.get('error') or 'unread'}"
+    if not laid and not _docx(folder / OTHERS) and not got.get("kinds"):  # nothing, and no name of anything else
+        print("THE LIBRARY COULD NOT BE READ: ask again")
+        return "library_unread"
+    if unreached(voice):  # the voice read never reached the seat: the row waits, as for any unread input
+        print(f"THE VOICE COULD NOT BE READ ({voice.get('error') or 'unread'}): ask again")
+        return f"voice_{voice.get('error') or 'unread'}"
+    handed.stamp(folder)  # when this attorney's voice was first laid out here: a re-run never ages a draft
+    return ""
 
 
 def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], signer: str = "") -> str:
@@ -96,22 +120,20 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
     for kind, sub in slots:
         folder = home / "library" / (sub or kind)
         rules = folder / "rules.txt"
-        rules.unlink(missing_ok=True)
-        got = _lay_library(seat, folder, kind, whose)
-        if not got.get("ok"):
-            return f"library_{got.get('error') or 'unread'}"
+        laid_out = _lay_library(seat, folder, kind, whose)
+        got = laid_out["library"]
         laid = _docx(folder / "examples") + _docx(folder / "base")  # Word files only: a choice record is none
-        if (
-            not laid and not _docx(folder / OTHERS) and not got.get("kinds")
-        ):  # nothing, and no name of anything else: not read, never empty
-            print("THE LIBRARY COULD NOT BE READ: ask again")
-            return "library_unread"
+        stop = _not_read(folder, laid_out, laid)
+        if stop:
+            return stop
         held |= set(got.get("kinds") or [])
-        ruled = seat("rules", {"kind": kind, "dest": str(rules), "whose": whose, "every": True})
+        ruled = laid_out["rules"]
         for line in [*([str(rules)] if ruled.get("ok") and rules.is_file() else []), *firm_rules.said(kind, ruled)]:
             print(line)
         for f in laid:  # the finished papers first: a new document starts as a copy of one
             print(f if f.parent.name == "examples" else f"{BLANK_FORM} {f}")
+        for line in handed.told(folder / "examples"):  # the voice the paper is written in, after the papers
+            print(line)
         others = _docx(folder / OTHERS)
         n += len(laid) + len(others)
         signer = str((whose or {}).get("name") or (whose or {}).get("key") or "")

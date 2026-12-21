@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from workrunner_adapters import row_files, row_tools, seat_scripts
+from workrunner_adapters.tests import voice_fake
 
 ROW = "01HRRRRRRRRRRRRRRRRRRRRRRR"
 ROW_DATA = {"id": ROW, "request_ref": "ref-invented-1", "claimed_at": "2026-12-15T10:00:00Z", "matter_id": "m-1"}
@@ -61,6 +62,8 @@ class Seat:
             return {"ok": True, "request": {**req, "subject": "s", "text": "t"}, "thread": [ours]}
         if op == "matter_listing":
             return {"ok": True, "files": [{"id": "f1", "name": "Records.pdf"}]}
+        if op == "voice":  # every library lays its voice beside the examples (handed.py)
+            return voice_fake.answer(args)
         if op == "pull_files":
             dest = Path(args["dest"])
             out = {}
@@ -726,6 +729,21 @@ class _ByAttorneySeat(Seat):
         return super().__call__(op, args)
 
 
+def test_a_second_library_call_keeps_when_the_signers_voice_was_first_laid_out(tmp_path: Path) -> None:
+    """FALSIFIER: keep no first time (or empty it with the examples), and a second worker's ``library`` call makes the
+    first worker's finished draft look older than its voice, refused for good (result_format.voice_findings)."""
+    from workrunner_adapters import handed
+
+    home = _home(tmp_path)
+    own = {"two-invented": ["two example.docx"]}
+    signer = {"key": "two-invented", "name": "Attorney Two Invented", "source": "matter"}
+    folder = home / "library" / "kind_invented"
+    row_tools.run("library", _ByAttorneySeat(signer, own), home, ROW, ["kind_invented"])
+    first = handed.laid_at(folder)["two-invented"]
+    row_tools.run("library", _ByAttorneySeat(signer, own), home, ROW, ["kind_invented"])
+    assert handed.laid_at(folder) == {"two-invented": first} and (folder / "examples" / "voice.json").is_file()
+
+
 def test_library_empties_the_kind_before_laying_it_out_again(tmp_path: Path) -> None:
     """FALSIFIER: lay out on top of an earlier call and the examples laid out before the case was set (every
     attorney's) stay beside the signer's, so the format check reads another attorney's letter as the signer's."""
@@ -735,7 +753,7 @@ def test_library_empties_the_kind_before_laying_it_out_again(tmp_path: Path) -> 
     assert row_tools.run("library", _ByAttorneySeat(signer, own, matter=False), home, ROW, ["kind_invented"]) == "2"
     assert row_tools.run("library", _ByAttorneySeat(signer, own), home, ROW, ["kind_invented"]) == "1"
     examples = home / "library" / "kind_invented" / "examples"
-    assert sorted(p.name for p in examples.iterdir()) == ["choice.json", "two example.docx"]
+    assert sorted(p.name for p in examples.iterdir()) == ["choice.json", "two example.docx", "voice.json", "voice.txt"]
     (examples / "two example.docx").unlink()
     assert (
         row_tools.run("library", _ByAttorneySeat({"key": None, "source": "none"}, own), home, ROW, ["kind_invented"])
