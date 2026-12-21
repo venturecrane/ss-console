@@ -1472,6 +1472,35 @@ def _space_mode(customer: dict[str, Any]) -> bool:
     return customer.get("people") is not None
 
 
+def _timezone_block(customer: dict[str, Any]) -> dict[str, str]:
+    """``{"timezone": <zone>}`` for the profile's config.yaml, or ``{}`` when none is authored.
+
+    The firm's own clock for this profile's cron and hermes_time. bootstrap.sh exports
+    business_hours.timezone as HERMES_TIMEZONE, but Hermes reads that variable only for the
+    process's own profile outside multiplex (hermes_time._env_timezone); a routed profile's cron
+    fire reads its own config.yaml ``timezone`` and, finding none, runs in the server's zone (UTC
+    on Fly). From about 2026-12-16 the firm seat's operator profile fired every routine on UTC:
+    the offer check at 1, 5 and 9 AM Arizona in place of 9 AM, 1 PM and 5 PM (jobs.json
+    next_run_at 08:07+00:00). Written here so both reads give the same zone."""
+    zone = _seat_timezone(customer)
+    return {"timezone": zone} if zone else {}
+
+
+def _seat_timezone(customer: dict[str, Any]) -> str:
+    """``business_hours.timezone``, read as bootstrap.sh reads it for HERMES_TIMEZONE, when it names an
+    IANA zone; "" otherwise (the profile then runs in the server's zone, as with no export)."""
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    hours = customer.get("business_hours")
+    zone = hours.get("timezone") if isinstance(hours, dict) else None
+    if not isinstance(zone, str) or not zone.strip():
+        return ""
+    try:
+        return ZoneInfo(zone.strip()).key
+    except (ZoneInfoNotFoundError, ValueError):
+        return ""
+
+
 def _seat_role(customer: dict[str, Any]) -> str:
     seat = customer.get("seat")
     role = seat.get("role") if isinstance(seat, dict) else None
@@ -1816,7 +1845,7 @@ def _persona_config(
     #   false: op-managed jobs are rematerialized at boot and the couples
     #   settings own their schedules. The person receives only what the agent
     #   wrote.
-    config["cron"] = {"wrap_response": False}
+    config.update(cron={"wrap_response": False}, **_timezone_block(customer))
     title_generation = _title_generation_pin(customer)
     if title_generation:
         config["auxiliary"] = {"title_generation": title_generation}
