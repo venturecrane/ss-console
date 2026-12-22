@@ -188,6 +188,10 @@ Every dollar amount a document states needs a source of yours, in a table cell a
 writes it, a worked-out total or balance in `sums`. Code returns any other (`amount_has_no_source`, with its
 paragraph): name the page that prints it or take it out. A medical chronology is not held to this.
 
+A claim that only names a person or a provider is no source for a fact. Where a paragraph states a date, a number,
+a code or an amount and your only claims covering it name someone, code returns it (`fact_cited_by_name_only`): add a
+claim whose text states that fact as the document writes it, on the page that prints it.
+
 Before anything is filed, code has two readers that wrote none of the document read each statement a claim or bill
 of yours covers against the page that claim cites. A refusal (`fact_differs_from_page`) names the paragraph, the
 source file and page, and which part differs (`what`: amount, date, name, code, quote, action): both readers found

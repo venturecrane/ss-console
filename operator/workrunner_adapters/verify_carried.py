@@ -91,4 +91,37 @@ def findings(statements: Iterable[Any], have: set[int], lane: str, own: dict[str
     return out
 
 
-__all__ = ["CODE", "carried", "dollars", "findings"]
+NAMED_ONLY = "fact_cited_by_name_only"
+NAMED_SAY = (
+    "This paragraph states a fact of the record (a date, a number, a code or an amount), and the only claims of "
+    "yours that cover it name a person or a provider and state no fact. Add a claim whose TEXT states that fact as "
+    "the document writes it, on the page that prints it, or take the fact out."
+)
+
+
+def named_only(statements: Iterable[Any], claims: list[Any], lane: str, exempt: Iterable[str] = (),
+               free: frozenset[tuple[str, str]] = frozenset(), own: dict[str, frozenset[tuple[str, str]]] | None = None,
+               near: Any = None) -> list[dict[str, Any]]:  # fmt: skip
+    """One finding per paragraph that states a fact of the record which only a name-only claim covers
+    (verify_statements ``named_only``); none for a chronology. A fact that is no record page's to print is not held:
+    ``free`` (what the request, base, typed fields and examples print, and every amount :func:`carried` gives),
+    ``own`` (per file, what the live file a revision changes prints), ``near`` (a date near the day of writing).
+    THE CAUSE (2026-12-21, counted): 48 statements of one letter were shown to the readers on the page of a claim
+    that named a provider and stated nothing, 5 answer-key wrong facts among them; on two delivered documents counted
+    beside it, none."""
+    from workrunner_adapters import verify_statements as vs
+
+    out: list[dict[str, Any]] = []
+    skip = set(exempt)
+    for st in () if lane == CHRONOLOGY_LANE else statements:
+        if st.file in skip:
+            continue
+        facts = {k for k in vs.keys(st.text) if k[0] in vs.FACT_KINDS} - free - (own or {}).get(st.file, frozenset())
+        facts = {k for k in facts if not (k[0] == "d" and near is not None and near(k[1]))}
+        if facts and vs.named_only(st, claims):
+            found = {"code": NAMED_ONLY, "file": st.file, "part": st.part, "paragraph": st.paragraph, "say": NAMED_SAY}
+            out += [] if found in out else [found]
+    return out
+
+
+__all__ = ["CODE", "NAMED_ONLY", "carried", "dollars", "findings", "named_only"]

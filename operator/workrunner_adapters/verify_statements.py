@@ -159,6 +159,26 @@ def _claim_holds(claim: dict[str, Any], text: str, have: frozenset[tuple[str, st
     return bool(want and want <= have) or bool(flat(value) and flat(value) in flat(text))
 
 
+#: The kinds of value a sentence states as a fact of the record: an amount, a date, a number, a letter-digit code.
+FACT_KINDS = frozenset("cdnt")
+
+
+def named_only(statement: Statement, claims: Sequence[Any]) -> bool:
+    """The sentence states a fact (:data:`FACT_KINDS`), a claim covers it, and every claim that does only names
+    someone: its text holds no value but names and is not the sentence's own words. Such a claim sends the readers
+    to a page for the name, and the fact beside it is read against nothing (verify_carried.py)."""
+    have = keys(statement.text)
+    if not any(k in FACT_KINDS for k, _v in have):
+        return False
+    holding = [c for c in claims if isinstance(c, dict) and _claim_holds(c, statement.text, have)]
+    return bool(holding) and all(
+        "text" in c
+        and all(k == "w" for k, _v in keys(str(c.get("text") or "")))
+        and flat(str(c.get("text") or "")) not in flat(statement.text)
+        for c in holding
+    )
+
+
 def claimed(statement: Statement, claims: Sequence[Any]) -> list[Place]:
     """The pages a passed claim or bill whose value is in the sentence cites, each once. A claim's ``file`` is
     taken as given: result_verify names each by the file's name before placing (a claim may give its id)."""
