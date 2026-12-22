@@ -416,7 +416,8 @@ stays open and the workspace's, and its deadline moves to 72 hours from the stag
 The check's last step, only when nothing else refused and the workspace has `monitor.verify` in workspaces.json, is
 the independent read (`workrunner_adapters/result_verify.py`): two readers that did not write the document read
 each statement a passed claim or bill covers against the page that claim cites (text pages only; a statement no
-claim covers is read nowhere). Its codes in `check.json`: `fact_differs_from_page` (both readers find the cited
+claim covers is read nowhere; a bare figure in a table cell is read with its row label and column heading,
+`verify_tables.py`). A statement no claim covers that holds an amount or a date is read on every page that prints its figure, and refused only when both readers say every one of them gives it another role; it is read only when the whole record is saved with text and the figure can come from nowhere else (`verify_found.py`). Its codes in `check.json`: `fact_differs_from_page` (both readers find the cited
 page gives the fact with another value or in another role; the lead is resumed with it), `facts_not_verified` (`fixable: false`:
 no reading could be had; when it is the only finding the stage ends `verify_unavailable`, nothing is held, the lead
 is not resumed and the monitor tries again next tick). Only a statement two readers found wrong holds a filing. A

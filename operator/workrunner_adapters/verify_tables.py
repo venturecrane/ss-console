@@ -1,0 +1,77 @@
+"""What a table cell says with its labels (for the independent read, result_verify.py).
+
+A table's cell often holds a bare value: the amount alone, with its meaning in the column's heading and its subject in
+the row's first cell. Read alone, "$1,200.00" is stated by any page that prints the number; read as its row and column
+say it, "Valley Imaging | Billed: $1,200.00" is not stated by a page that shows $1,200.00 as paid. ``labels`` gives
+each body paragraph that sits in a table cell those words, so a statement made from it carries them.
+
+Only a PLAIN row is labelled: one with as many cells as the table's first row, where neither row holds a merged or
+skipped column, a table of its own, or a tracked change to its layout. In a plain row a cell's column is its position,
+so no width is ever worked out; any other row gets no label and is read as before (a figure missed, never a figure
+under the wrong heading). A column's heading is its cell in the first row, and only when that cell holds no digit (a
+first row of values is no heading). The row's label is its first cell that says a word (a leading number column is no
+label), which has its column's heading alone; a row where no cell says a word gets no label. No name, heading or kind of table is typed in.
+"""
+
+from __future__ import annotations
+
+import bisect
+import re
+import zipfile
+from io import BytesIO
+
+from packs.law_ca import wordxml
+
+#: The longest label kept of one cell: a label is a few words, never a paragraph.
+LABEL_MAX = 120
+BODY = "word/document.xml"
+#: What makes a row's columns something other than its cells in order: a merged or skipped column, a tracked change
+#: to the layout (it keeps the old properties beside the new, or marks a cell or row as put in or taken out), a
+#: table inside a cell, or a content control around cells.
+_ODD = re.compile(r"<w:(?:gridSpan|gridBefore|gridAfter|hMerge|\w+Change|cellIns|cellDel|cellMerge|tbl|sdt)\b")
+_ROW_MARK = re.compile(r"<w:trPr\b.*?<w:(?:ins|del)\b.*?</w:trPr>", re.S)  # a row put in or taken out, tracked
+
+
+def _words(xml: str) -> str:
+    return " ".join(wordxml.text_of(xml).split())[:LABEL_MAX]
+
+
+def _plain(xml: str) -> bool:
+    return not _ODD.search(xml) and not _ROW_MARK.search(xml)
+
+
+def labels(data: bytes) -> dict[int, tuple[str, str]]:
+    """Each table-cell body paragraph's number (as result_sweep ``paragraphs`` counts the body) to (its row's label,
+    its column's heading), either empty; nothing for a paragraph outside a table, in a row that is not plain, or in
+    a file that is no Word file."""
+    try:
+        with zipfile.ZipFile(BytesIO(data)) as z:
+            xml = z.read(BODY).decode("utf-8", errors="replace")
+    except (zipfile.BadZipFile, KeyError):
+        return {}
+    starts = [p.start for p in wordxml.spans(xml, "w:p")]  # a table's paragraphs are outermost ones too
+    out: dict[int, tuple[str, str]] = {}
+    for tbl in wordxml.spans(xml, "w:tbl"):
+        rows = wordxml.spans(xml, "w:tr", tbl.start, tbl.end)
+        if len(rows) < 2 or not _plain(xml[rows[0].start : rows[0].end]):
+            continue
+        top = [_words(xml[tc.start : tc.end]) for tc in wordxml.spans(xml, "w:tc", rows[0].start, rows[0].end)]
+        head = ["" if re.search(r"\d", w) else w for w in top]
+        for tr in rows[1:]:
+            cells = wordxml.spans(xml, "w:tc", tr.start, tr.end)
+            if len(cells) != len(head) or not _plain(xml[tr.start : tr.end]):
+                continue
+            said = [_words(xml[tc.start : tc.end]) for tc in cells]
+            lead = next((i for i, w in enumerate(said) if re.search(r"[A-Za-z]{3}", w)), None)
+            if lead is None:  # no cell of the row says a word: nothing to find on a page, so no label
+                continue
+            for i, tc in enumerate(cells):
+                label = (said[lead] if i != lead else "", head[i])
+                if not any(label):
+                    continue
+                for n in range(bisect.bisect_left(starts, tc.start), bisect.bisect_left(starts, tc.end)):
+                    out[n + 1] = label
+    return out
+
+
+__all__ = ["labels"]
