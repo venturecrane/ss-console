@@ -89,7 +89,7 @@ def test_an_upload_of_the_firms_own_bytes_is_a_copy_and_any_bytes_of_ours_are_no
         ([OURS, FIRM], [], (None, "owner_mixed")),
         ([OURS, None], [], (None, "owner_mixed")),
         ([], [FIRM], (None, "owner_none")),
-        ([OURS], [FIRM, OURS], (None, "owner_shared")),
+        ([OURS], [FIRM, OURS], (OURS, "owner_shared")),  # named, so another owner's file is not its upload
     ],
 )
 def test_the_operators_own_owner_is_known_only_when_one_id_owns_every_created_file(created, outside, want) -> None:
@@ -110,6 +110,11 @@ def test_the_verdict_for_each_way_a_file_is_ours_or_the_firms() -> None:
         (verdict("file-firm", FIRM, SINCE, OURS, generic, created_at=BEFORE), (False, "firm_by_owner")),
         (verdict("file-firm", FIRM, SINCE, None, generic, created_at=BEFORE), (False, "before_record_owner_unknown")),
         (verdict("file-firm", OURS, SINCE, OURS, generic, created_at=BEFORE), (True, "operator_owner")),
+        (verdict("file-old", OURS, SINCE, OURS, none, created_at=BEFORE, seat_since=AFTER), (True, "operator_owner")),
+        (
+            verdict("file-old", FIRM, SINCE, OURS, none, created_at=BEFORE, seat_since=AFTER),
+            (False, "firm_before_seat"),
+        ),
         (verdict("file-sha", FIRM, BYTES, OURS, none, sha256=OUR_SHA, created_at=AFTER), (True, "operator_bytes")),
         (verdict("file-firm", FIRM, RECORD, OURS, Marks(False, True, False)), (True, "marked_by_smd_styles")),
         (verdict("file-firm", FIRM, RECORD, OURS, Marks(True, False, False)), (True, "marked_by_properties")),
@@ -210,3 +215,47 @@ def test_a_jobs_runner_version_written_into_an_older_file_is_ours_whenever_the_f
     # The firm's later version of the same file (other bytes) is not ours; nor are those bytes under another id.
     assert verdict("f-old", FIRM, w, None, none, sha256="e" * 64, created_at=old)[0] is False
     assert w.delivered_digests.get("f-other") is None
+
+
+# -- a shared owner and the seat's start (2026-12-22) ------------------------------------------------------
+
+SEAT_START, EARLY, BETWEEN = "2026-07-01T00:00:00Z", "2019-05-01T00:00:00Z", "2026-08-15T00:00:00Z"
+
+
+def _shared(owner: str | None, created: str, marks: Marks = Marks(False, False, False), seat: str | None = SEAT_START):
+    return verdict("file-old", owner, SINCE, OURS, marks, created_at=created, exclusive=False, seat_since=seat)
+
+
+def test_a_shared_owner_still_says_another_owners_file_is_the_firms() -> None:
+    """FALSIFIER: on a seat whose Operator uploads under a firm member's login, every file from before the record
+    was 'cannot tell', so the firm's older papers were never stocked."""
+    assert _shared(FIRM, BETWEEN) == (False, "firm_by_owner")
+    assert _shared(FIRM, BETWEEN, seat=None) == (False, "firm_by_owner")
+
+
+def test_before_the_seats_start_a_file_is_the_firms_whoever_owns_it() -> None:
+    assert _shared(OURS, EARLY) == (False, "firm_before_seat")
+    assert _shared(None, EARLY) == (False, "firm_before_seat")
+
+
+def test_between_the_seats_start_and_the_records_a_shared_owners_file_cannot_be_told() -> None:
+    assert _shared(OURS, BETWEEN) == (False, "before_record_owner_unknown")
+    assert _shared(OURS, EARLY, seat=None) == (False, "before_record_owner_unknown")  # no seat start: no rule
+
+
+def test_an_exclusive_owner_and_our_marks_still_win_before_the_seats_start() -> None:
+    assert verdict("file-old", OURS, SINCE, OURS, Marks(False, False, False), created_at=EARLY) == (
+        True,
+        "operator_owner",
+    )
+    assert _shared(OURS, EARLY, Marks(True, False, False)) == (True, "marked_by_properties")
+    assert _shared(FIRM, EARLY, Marks(False, True, False)) == (True, "marked_by_smd_styles")
+
+
+def test_mixed_owners_still_cannot_tell() -> None:
+    owner, code = own_owner([OURS, FIRM], [])
+    assert (owner, code) == (None, "owner_mixed")
+    assert verdict("file-old", FIRM, SINCE, owner, Marks(False, False, False), created_at=BETWEEN) == (
+        False,
+        "before_record_owner_unknown",
+    )
