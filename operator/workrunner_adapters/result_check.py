@@ -8,7 +8,8 @@ staged result proves this check passed. It writes ``<home>/check.json`` every ti
 "skipped"?: [...]}``, every key but ``skipped`` always written. Codes, names, parts and paragraph numbers only,
 never matter text. A finding refuses; a note (a name or number no matter source gives, or one only in the firm's
 examples) is for the lead to judge and never refuses. ``fixable: false`` marks what the lead cannot fix
-(``check_unavailable``, ``check_crashed``). ``repeat``: every finding's code and paragraph were in the last failed check, so the
+(``check_unavailable``, ``check_crashed``, and ``chronology_not_measured`` once no recipe run can bring a measured one;
+bin/ops-monitor then hands the row to SMD with one page instead of resuming the lead). ``repeat``: every finding's code and paragraph were in the last failed check, so the
 agent ends the row rather than send it back again; except that a repeat whose findings are all ``format_differs``
 passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most); beside
 another finding it is a note too, and only the other refuses. Each
@@ -48,6 +49,10 @@ Each check is an existing one, never a copy:
   have been copied from has as theirs (attorney_marks.py): one note for each attorney, for the lead to judge.
 * every PDF and Word file, page by page: no labelled page of another person, and a patient of record the lead named
   is named in the reply (exhibit_check.py).
+* a chronology (a new Word file of a medical chronology row, or one in the short form): only a finished recipe run's
+  output whose record shows the bar MET, kept paragraph for paragraph, the lead's corrections swept as a revision's
+  are against the run's file (result_bar.py: ``chronology_not_measured``, ``chronology_not_the_measured``,
+  ``chronology_entry_removed``); a small correction of a delivered chronology is exempt, a rehearsal's is a note.
 What the lead read, and how, is the lead's; a document needs no library example to be checked.
 
     python -m workrunner_adapters.result_check replay <dir> [--lane L] [--class C]
@@ -74,7 +79,7 @@ from packs.general.handover import flow
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import code_checks
-from workrunner_adapters import attorney_marks, exhibit_check, result_format, result_sweep as rs
+from workrunner_adapters import attorney_marks, exhibit_check, result_bar, result_format, result_sweep as rs
 from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
 from workrunner_adapters.result_sums import PAID, SUMS, file_sums, sum_findings
 from workrunner_adapters.handover_job import row_kind
@@ -362,13 +367,15 @@ def _texts(folder: Path) -> list[str]:
     return out
 
 
-def _changed(f: File) -> tuple[list[rs.Paragraph], list[dict[str, Any]]]:
+def _changed(f: File, base: bytes | None = None) -> tuple[list[rs.Paragraph], list[dict[str, Any]]]:
     """(the paragraphs the sweep reads: a new version's changed ones, all of a new document's; a base paragraph
-    the new version drops, by its number)."""
+    the new version drops, by its number). ``base``: what the file was made from (the live file, or the measured
+    recipe run's file), else the file's own base."""
     now = rs.paragraphs(f.data) or []
-    if f.base is None:
+    base = f.base if base is None else base
+    if base is None:
         return now, []
-    was = rs.paragraphs(f.base) or []
+    was = rs.paragraphs(base) or []
     have, had = {(p.part, _flat(p.text)) for p in now}, {(p.part, _flat(p.text)) for p in was}
     dropped = [{"part": p.part, "paragraph": p.n, "text": p.text} for p in was
                if _flat(p.text) and (p.part, _flat(p.text)) not in have]  # fmt: skip
@@ -423,7 +430,8 @@ def _lane(row: dict[str, Any]) -> str:
 
 
 def _clean(f: dict[str, Any]) -> dict[str, Any]:
-    return {**{k: f[k] for k in (*_KEYS, "say") if f.get(k) not in (None, "")}, "fixable": f["code"] not in UNFIXABLE}
+    fixable = f["code"] not in UNFIXABLE and f.get("fixable") is not False  # a check may know the lead cannot fix it
+    return {**{k: f[k] for k in (*_KEYS, "say") if f.get(k) not in (None, "")}, "fixable": fixable}
 
 
 def _cited(
@@ -511,6 +519,9 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
             near = examples.get(f.data)
             looks.append(Look(f.name, f.data, near.example, near.name) if near else Look(f.name, f.data, None))
     findings, notes = findings + more, notes + noted
+    # A chronology is staged only as a finished recipe run's measured output, corrected (result_bar.py).
+    more, noted, bar_bases, bar_skipped = result_bar.check(home, row, result, files, replay=replay)
+    findings, notes, skipped = findings + more, notes + noted, skipped + (["chronology_bar"] if bar_skipped else [])
     # A full number in a Word file is refused; in a PDF, sheet or text the lead filed as it is (a record may carry
     # one the firm keeps), it is noted for the lead to judge.
     hits = [f for f in files if _SSN.search(_plain(f, texts))]
@@ -522,7 +533,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     found, noted = look_only.findings(home / CHECK_JSON, revised, file_marks.scrub)
     findings, notes = findings + found, notes + noted
     if prep is not None:
-        found, noted = _document_findings(home, files, prep, good, row, result, replay)
+        found, noted = _document_findings(home, files, prep, good, row, result, replay, bar_bases)
         findings, notes = findings + found, notes + noted
     else:
         skipped.append("document_sweep")
@@ -546,18 +557,20 @@ def _sources(home: Path, row: dict[str, Any], prep: Prepared, good: dict[str, li
 
 def _document_findings(
     home: Path, files: list[File], prep: Prepared, good: dict[str, list[Any]], row: dict[str, Any],
-    result: dict[str, Any], replay: bool,
+    result: dict[str, Any], replay: bool, bar_bases: dict[str, bytes] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:  # fmt: skip
     """The sweep of every file's paragraphs and of the answer, each claim's value in the document, nothing walled,
-    what a revision dropped, and the demand's checks: (findings, notes)."""
+    what a revision dropped, and the demand's checks: (findings, notes). A chronology the bar matched to a measured
+    recipe run (``bar_bases``, result_bar.py) is swept on the paragraphs the lead changed from the run's file."""
     lane, src, request = _lane(row), _sources(home, row, prep, good, replay), _texts(home / "inputs" / "request")
     claims, bill_list = good.get("claims", []), good.get("bills", [])
     walled = [prep.text(n) for n in prep.files if prep.walled(n)]
     out, notes = [], []
     for f in files:
-        paras, dropped = _changed(f)
-        base = rs.Sources([*src.strict, rs.text_of(f.base)], src.matter, src.firm, src.examples, src.cited_cents,
-                          src.today) if f.base is not None else src  # fmt: skip
+        was = f.base if f.base is not None else (bar_bases or {}).get(f.src)
+        paras, dropped = _changed(f, was)
+        base = rs.Sources([*src.strict, rs.text_of(was)], src.matter, src.firm, src.examples, src.cited_cents,
+                          src.today) if was is not None else src  # fmt: skip
         found, noted = rs.sweep({"file": f.name}, paras, base, amounts=lane != DEMAND_LANE)
         out, notes = out + found, notes + noted
         asked = _flat(" ".join(request))

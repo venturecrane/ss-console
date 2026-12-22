@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import prepare_reads, row_recipe, row_tools, side_run
+from workrunner_adapters import prepare_reads, recipe_state, row_recipe, row_tools, side_run
 from workrunner_adapters.tests.test_row_tools import ROW, Seat, _home
 
 CLIENTS = [
@@ -185,7 +185,7 @@ def _state(job_home: Path, name: str, *, state: str, helps: list[tuple[str, str,
         ([], 0, 1),
     ],
 )
-def test_a_run_that_did_not_finish_keeps_what_its_state_said_before_the_state_is_deleted(
+def test_a_run_that_did_not_finish_keeps_what_its_state_said_and_the_state_itself(
     tmp_path: Path, monkeypatch, helps: list[tuple[str, str, str]], events: int, jobs: int
 ) -> None:
     home = _home(tmp_path)
@@ -196,15 +196,15 @@ def test_a_run_that_did_not_finish_keeps_what_its_state_said_before_the_state_is
     for n in range(jobs):
         _state(job_home, f"job-{n}", state="waiting_help" if helps else "running", helps=helps, events=events)
     assert row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"]) == "failed:help_invented_stop"
-    assert not job_home.exists()
+    assert job_home.is_dir()  # kept: the next recipe resumes it (test_row_recipe_resume.py)
     kept = json.loads((home / "recipe" / given.stem / "why.json").read_text())
     assert [k["state_db"] for k in kept] == [f"job-{n}" for n in range(jobs)]
     for k in kept:
         assert [(h["step"], h["stop_code"], h["tried"]) for h in k["help"]] == helps
         assert k["jobs"] == [{"id": 1, "state": "waiting_help" if helps else "running"}]
         assert [(c["call_key"], c["error"]) for c in k["failed_calls"]] == [("alpha:0", "InventedError")]
-        assert len(k["events"]) == min(events, row_recipe.WHY_EVENTS)
-        assert [json.loads(e["data_json"])["n"] for e in k["events"]] == list(range(events))[-row_recipe.WHY_EVENTS :]
+        assert len(k["events"]) == min(events, recipe_state.WHY_EVENTS)
+        assert [json.loads(e["data_json"])["n"] for e in k["events"]] == list(range(events))[-recipe_state.WHY_EVENTS :]
 
 
 def test_a_finished_run_and_a_state_that_does_not_read_keep_no_false_record(tmp_path: Path, monkeypatch) -> None:

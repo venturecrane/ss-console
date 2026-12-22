@@ -80,7 +80,7 @@ class Pages:
             group, refs = [k for k, _ in kept], [r for _, r in kept]
             listed = [
                 {"file": self.pages[k].file, "page": self.pages[k].page, "image": r["name"]}
-                | {"numbers_too": not self.pages[k].has_text}
+                | {"numbers_too": not self.pages[k].has_text or self.pages[k].also_image}
                 for k, r in zip(group, refs, strict=True)
             ]
             reads = [common.ref(common.keep_json(self.ctx, "pages.json", listed), "pages.json"), *refs]
@@ -122,7 +122,7 @@ class Pages:
 def plan_value(src: Pages, field: str, written: Any, cite: dict[str, Any]) -> dict[str, Any]:
     """One value to check, its page's image wanted when the rule says so."""
     k = pages.key(cite["file"], cite["page"])
-    if cites.needs_image(field, src.pages[k].has_text):
+    if cites.needs_image(field, src.pages[k].has_text) or src.pages[k].also_image:
         src.want(k)
     return {"field": field, "written": written, "file": cite["file"], "page": cite["page"]}
 
@@ -135,6 +135,12 @@ def check_value(src: Pages, planned: dict[str, Any]) -> dict[str, Any]:
     on_text = cites.on_text(field, src.text(k))
     seen = src.seen[k] if cites.needs_image(field, has_text) else None
     found = cites.judge_seen(field, written, has_text, on_text, seen, planned.get("line_date"))
+    if src.pages[k].also_image and found["outcome"] != "stands" and not cites.needs_image(field, has_text):
+        # A page read both ways (its layer and its image, pages.Page ``also_image``): a value its layer lacks
+        # stands on what the image shows, as on a page with no layer.
+        on_image = cites.judge_seen(field, written, False, on_text, src.seen.get(k), planned.get("line_date"))
+        if on_image["outcome"] == "stands":
+            return {**on_image, **planned, "from_image": True}
     return {**found, **planned, "from_image": not has_text}
 
 
