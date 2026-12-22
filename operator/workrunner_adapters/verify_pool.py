@@ -32,6 +32,7 @@ LOOK_S = 1.0
 
 T = TypeVar("T")
 R = TypeVar("R")
+V = TypeVar("V")
 
 
 class Stopped(Exception):
@@ -91,18 +92,60 @@ class Pool:
         pool = ThreadPoolExecutor(max_workers=min(self.at_once, len(items)), thread_name_prefix="verify")
         futures: list[Future[R]] = []
         try:
-            futures = [pool.submit(one, item) for item in items]
+            for item in items:
+                futures.append(pool.submit(one, item))
             _wait_all(futures, self)
         except BaseException as exc:  # noqa: BLE001 - a stop request raised in the waiting thread: kept as a failure, raised below once the running calls finish
             self.fail(exc)
-            for f in futures:
-                f.cancel()  # not yet begun: never begins
-            _wait_all(futures, self)  # the calls running finish and their verdicts are cached
         finally:
-            pool.shutdown(wait=False, cancel_futures=True)
+            self._settle(pool, futures)
         if self.failed is not None:
             raise self.failed
         return [f.result() for f in futures]
+
+    def _settle(self, pool: ThreadPoolExecutor, futures: list[Future[R]]) -> None:
+        """Every call not yet begun never begins, and every running one finishes, however many stop requests arrive
+        meanwhile (each kept as a failure, the first raised): nothing returns or raises with a call in flight, so its
+        verdicts are cached and its spend is in the ledger before the caller settles."""
+        while True:
+            try:
+                if self.failed is not None:
+                    for f in futures:
+                        f.cancel()
+                pool.shutdown(wait=True, cancel_futures=self.failed is not None)
+                return
+            except BaseException as again:  # noqa: BLE001 - a repeated stop request: kept, and the wait goes on
+                self.fail(again)
+
+
+#: One chunk to read: its page's text, its (statement, sentence before) entries, and the control planted beside it.
+Chunk = tuple[str, list[tuple[str, str]], "tuple[str, ...] | None"]
+
+
+def once_each(pool: Pool, ask: Callable[[str, list[tuple[str, str]], "tuple[str, ...] | None"], "list[V] | None"],
+              known: Callable[[str, str], V], chunks: Sequence[Chunk]) -> list[list[V] | None]:  # fmt: skip
+    """``ask(page, entries, planted)`` of every chunk side by side, each chunk's verdicts in its entries' order (None
+    where ``ask`` gave None). A statement on a page that an earlier chunk of these also carries is sent with that
+    chunk only and read back from the cache (``known(statement, page)``) afterwards: the calls one chunk after
+    another would make, where a later chunk finds it cached."""
+    seen: set[tuple[str, str]] = set()
+    mine: list[list[int]] = []
+    for page, entries, _c in chunks:
+        mine.append([k for k, (s, _b) in enumerate(entries) if (s, page) not in seen])
+        seen |= {(s, page) for s, _b in entries}
+
+    def one(n: int) -> list[V] | None:
+        page, entries, planted = chunks[n]
+        own = [entries[k] for k in mine[n]]
+        return ask(page, own, planted) if own or planted else []
+
+    got = pool.each(one, range(len(chunks)))
+    out: list[list[V] | None] = []
+    for n, (page, entries, _c) in enumerate(chunks):
+        said = got[n]
+        by = dict(zip(mine[n], said, strict=True)) if said is not None else {}
+        out.append(None if said is None else [by[k] if k in by else known(e[0], page) for k, e in enumerate(entries)])
+    return out
 
 
 def _wait_all(futures: list[Future[R]], pool: Pool) -> None:
@@ -115,4 +158,4 @@ def _wait_all(futures: list[Future[R]], pool: Pool) -> None:
                 f.cancel()
 
 
-__all__ = ["AT_ONCE", "Pool", "Stopped"]
+__all__ = ["AT_ONCE", "Chunk", "Pool", "Stopped", "once_each"]

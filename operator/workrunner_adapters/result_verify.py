@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import hashlib
 import fcntl
+import functools
 import json
 import os
 import re
@@ -380,13 +381,15 @@ def _a_verdicts(
         control = None if planted else control
         (first if planted else rest).append((p, idx, planted))
 
-    def one(chunk: tuple[vs.Place, list[int], tuple[str, ...] | None]) -> list[verify_reader.Verdict] | None:
-        p, idx, planted = chunk
-        entries = [(doc.items[i].st.text, doc.items[i].st.before) for i in idx]
-        return run.ask(run.models[0], text_at(pages, p), entries, control=planted)
+    def ask(page: str, entries: list[tuple[str, str]], planted: tuple[str, ...] | None) -> list[Any] | None:
+        return run.ask(run.models[0], page, entries, control=planted)
 
     for batch in (first, rest):
-        for (p, idx, _c), got in zip(batch, run.pool.each(one, batch), strict=True):
+        todo = [
+            (text_at(pages, p), [(doc.items[i].st.text, doc.items[i].st.before) for i in idx], c) for p, idx, c in batch
+        ]
+        known = functools.partial(run.cache.known, run.models[0])
+        for (p, idx, _c), got in zip(batch, verify_pool.once_each(run.pool, ask, known, todo), strict=True):
             if got is None:
                 return None
             out |= {(i, p): v for i, v in zip(idx, got, strict=True)}
@@ -401,11 +404,13 @@ def _b_verdicts(run: Run, doc: Doc, pages: dict[str, list[str]], a: dict[tuple[i
     out: dict[tuple[int, vs.Place], verify_reader.Verdict] = {}
     todo = [(p, want) for p, idx in chunks(doc, pages) if (want := [i for i in idx if i not in stated][::-1])]
 
-    def one(chunk: tuple[vs.Place, list[int]]) -> list[verify_reader.Verdict] | None:  # B: statements reversed
-        p, want = chunk
-        return run.ask(run.models[1], text_at(pages, p), [(doc.items[i].st.text, doc.items[i].st.before) for i in want])
+    def ask(page: str, entries: list[tuple[str, str]], _planted: tuple[str, ...] | None) -> list[Any] | None:
+        return run.ask(run.models[1], page, entries)
 
-    for (p, want), got in zip(todo, run.pool.each(one, todo), strict=True):
+    chunked = [(text_at(pages, p), [(doc.items[i].st.text, doc.items[i].st.before) for i in want], None)
+               for p, want in todo]  # fmt: skip
+    known = functools.partial(run.cache.known, run.models[1])
+    for (p, want), got in zip(todo, verify_pool.once_each(run.pool, ask, known, chunked), strict=True):
         out |= {(i, p): v for i, v in zip(want, got or [], strict=False)}
     return out
 

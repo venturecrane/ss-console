@@ -195,3 +195,74 @@ def test_projected_covers_what_the_read_spends_with_the_control_asked_twice(tmp_
     rv._read_all(_run(tmp_path, reader, verify_pool.AT_ONCE), pl)
     assert [ss[-1] for _m, _p, ss in reader.calls[:2]] == ["planted one", "planted two"]
     assert 0 < Second.spent <= limit + 1e-9
+
+
+def test_two_stop_requests_while_calls_run_raise_only_once_none_is_in_flight(tmp_path: Path) -> None:
+    """FALSIFIER: let the second stop end the wait and ``each`` raises with a call still live, before its ledger row."""
+    import os
+    import signal
+
+    from workrunner_adapters import verify_wait
+
+    reader = Slow(delay=0.8)
+    run = _run(tmp_path, reader, verify_pool.AT_ONCE)
+
+    def stop_twice() -> None:
+        for _ in range(2):
+            time.sleep(0.3)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+    threading.Thread(target=stop_twice, daemon=True).start()
+    with pytest.raises(rv._Late), verify_wait.cut_short(rv._Late):
+        run.pool.each(lambda n: reader("page", [f"invented {n}"], [""], model=MODELS[0], home=run.home), range(8))
+    assert reader.live == 0 and len(reader.calls) == verify_pool.AT_ONCE  # all running finished, none started after
+
+
+def test_two_interruptions_of_the_wait_leave_no_call_in_flight(tmp_path: Path, monkeypatch) -> None:
+    reader = Slow(delay=0.3)
+    run = _run(tmp_path, reader, verify_pool.AT_ONCE)
+    real = verify_pool.ThreadPoolExecutor.shutdown
+    hits = {"wait": 0, "shutdown": 0}
+
+    def interrupted_wait(*a: Any, **k: Any) -> Any:
+        hits["wait"] += 1
+        raise RuntimeError("first interruption")
+
+    def interrupted_shutdown(self: Any, *a: Any, **k: Any) -> None:
+        hits["shutdown"] += 1
+        if hits["shutdown"] == 1:
+            raise KeyError("second interruption")
+        real(self, *a, **k)
+
+    monkeypatch.setattr(verify_pool, "wait", interrupted_wait)
+    monkeypatch.setattr(verify_pool.ThreadPoolExecutor, "shutdown", interrupted_shutdown)
+    with pytest.raises(RuntimeError, match="first interruption"):
+        run.pool.each(lambda n: reader("page", [f"invented {n}"], [""], model=MODELS[0], home=run.home), range(8))
+    assert reader.live == 0 and hits == {"wait": 1, "shutdown": 2}  # both interruptions seen, the wait went on
+
+
+def test_one_statement_repeated_on_a_page_across_chunks_is_sent_once_and_read_as_one_at_a_time(tmp_path: Path,
+                                                                                            monkeypatch) -> None:  # fmt: skip
+    monkeypatch.setattr(verify_reader, "project", lambda page, statements, model: 0.01 * len(statements))
+    texts = {SRC: ["Invented page one.", "Invented page two."]}
+    pl = rv.Plan([], texts)
+    items = [rv.Item(vs.Statement("d.docx", "body", n, 1, "The same invented sentence is unsure.", "", True),
+                     [vs.Place(SRC, 2, "claimed")]) for n in range(30)]  # fmt: skip
+    pl.docs.append(rv.Doc("d.docx", items))
+    assert len(rv.chunks(pl.docs[0], texts)) == 3
+    (tmp_path / "fresh").mkdir()
+    limit = rv.projected(rv.Cache(tmp_path / "fresh"), MODELS, pl)
+
+    class Priced(Slow):
+        spent = 0.0
+
+        def __call__(self, page: str, statements: list[str], *a: Any, **k: Any) -> list[Verdict]:
+            type(self).spent += 0.01 * len(statements)
+            return super().__call__(page, statements, *a, **k)
+
+    one, many = Priced(), Priced()
+    first = rv._read_all(_run(tmp_path, one, 1), pl)
+    Priced.spent = 0.0
+    assert rv._read_all(_run(tmp_path, many, verify_pool.AT_ONCE), pl) == first
+    assert Counter(one.calls) == Counter(many.calls) and len(many.calls) == 2  # one call each reader, not three
+    assert Priced.spent <= limit + 1e-9
