@@ -430,6 +430,46 @@
         "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [500, 2500, null]
       }
     },
+    "claude-opus-5-6": {
+      "firm validators (every problem, when this id is set at the key of a clean fixture)": {
+        "demand:models.audit": [],
+        "demand:models.compose": [],
+        "demand:models.digest": [],
+        "demand:models.gap_audit": [],
+        "demand:models.repair": [],
+        "demand:models.transcription": [],
+        "drafting:models.audit": [],
+        "drafting:models.compose": [],
+        "drafting:models.digest": [],
+        "drafting:models.repair": [],
+        "drafting:models.transcription": [],
+        "litigation:models.audit": [],
+        "litigation:models.read": [],
+        "litigation:models.verify": [],
+        "medchron:models.tiers.audit": [
+          "models.tiers.audit: claude-opus-5-6 rejects a forced tool_choice, which the audit's verdict call requires; keep the audit tier on a model that accepts it"
+        ],
+        "medchron:models.tiers.composition": [],
+        "medchron:models.tiers.judgment": [],
+        "medchron:models.tiers.mechanical": [],
+        "medchron:models.tiers.transcription": []
+      },
+      "output_max (demand.gapaudit.output_max, fallback None)": 128000,
+      "rate (input cents/M, output cents/M, own cache-read multiplier)": {
+        "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [400, 2000, 0.05],
+        "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": [500, 2500, null],
+        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
+          400, 2000, 0.05
+        ],
+        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
+          400,
+          2000,
+          null
+        ],
+        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [500, 2500, null]
+      }
+    },
     "claude-sonnet-4-6": {
       "firm validators (every problem, when this id is set at the key of a clean fixture)": {
         "demand:models.audit": [],
@@ -555,6 +595,46 @@
         ],
         "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [200, 1000, null]
       }
+    },
+    "claude-sonnet-5-6": {
+      "firm validators (every problem, when this id is set at the key of a clean fixture)": {
+        "demand:models.audit": [],
+        "demand:models.compose": [],
+        "demand:models.digest": [],
+        "demand:models.gap_audit": [],
+        "demand:models.repair": [],
+        "demand:models.transcription": [],
+        "drafting:models.audit": [],
+        "drafting:models.compose": [],
+        "drafting:models.digest": [],
+        "drafting:models.repair": [],
+        "drafting:models.transcription": [],
+        "litigation:models.audit": [],
+        "litigation:models.read": [],
+        "litigation:models.verify": [],
+        "medchron:models.tiers.audit": [
+          "models.tiers.audit: claude-sonnet-5-6 rejects a forced tool_choice, which the audit's verdict call requires; keep the audit tier on a model that accepts it"
+        ],
+        "medchron:models.tiers.composition": [],
+        "medchron:models.tiers.judgment": [],
+        "medchron:models.tiers.mechanical": [],
+        "medchron:models.tiers.transcription": []
+      },
+      "output_max (demand.gapaudit.output_max, fallback None)": 128000,
+      "rate (input cents/M, output cents/M, own cache-read multiplier)": {
+        "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [200, 1000, 0.05],
+        "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
+        "budget.Pricing.load x tests/jobs_testkit.PRICING": [200, 1000, null],
+        "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
+          200, 1000, 0.05
+        ],
+        "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
+          200,
+          1000,
+          null
+        ],
+        "drafting.evidence_cost.load_pricing x tests/jobs_testkit.PRICING": [200, 1000, null]
+      }
     }
   },
   "hard_coded": {
@@ -573,9 +653,11 @@
     "claude-opus-4-8",
     "claude-opus-5",
     "claude-opus-5-5",
+    "claude-opus-5-6",
     "claude-sonnet-4-6",
     "claude-sonnet-5",
-    "claude-sonnet-5-5"
+    "claude-sonnet-5-5",
+    "claude-sonnet-5-6"
   ],
   "loaders": {
     "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": "loaded",
