@@ -168,6 +168,11 @@ Each "now", "changed" or "added" in it is true against the version you started f
 own tools or what they could not show. Legal work only: open every authority and deadline at the source, and name
 deadlines in served papers and private information about to be served.
 
+Every dollar amount a document states needs a source of yours, in a table cell as much as in a sentence: a charge in
+`bills`, any other amount (a payment, a limit, an offer) in `claims` with its text holding the amount as the document
+writes it, a worked-out total or balance in `sums`. Code returns any other (`amount_has_no_source`, with its
+paragraph): name the page that prints it or take it out. A medical chronology is not held to this.
+
 Before anything is filed, code has two readers that wrote none of the document read each statement a claim or bill
 of yours covers against the page that claim cites. A refusal (`fact_differs_from_page`) names the paragraph, the
 source file and page, and which part differs (`what`: amount, date, name, code, quote, action): both readers found
