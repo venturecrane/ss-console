@@ -2,8 +2,9 @@
 a-time lock of a row.
 
 THE BOUND (:func:`bound`, ``<home>/check-seen.json``). Each refusal by its key (the question's: for facts the page's
-side of the dispute and the disputed value, facts_question ``dispute_key``, never the sentence's words or a paragraph
-number, so a rewording or a renumbering does not reset it) to ``[count, digest, ending]``: the count rises only when the staged file's content
+side of the dispute and the disputed value, facts_dispute ``dispute_key``, never a paragraph number, so a rewording or a
+renumbering does not reset it; and, for a valued fact, its page's side alone, ``page_key``, so a new wrong value at each
+revision still ends; the higher of the two counts stands) to ``[count, digest, ending]``: the count rises only when the staged file's content
 or the lead's ending (the handover result the check was given) differs from the one last counted, so a fix attempt
 or a new ending each count once, and the lead's own idle re-check of the same file and result never advances it. Past
 check_questions ``REFUSALS`` it stands as the question's note. A check that read every unit drops the keys of its
@@ -54,12 +55,13 @@ def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, 
     mine = f"{q.name}:"
     out, stands, quotes = [], [], []
     for r in refusals:
-        k, digest = mine + str(r["key"]), str(r.get("_digest", ""))
-        if k not in now:  # the same sentence in two paragraphs is one fact: one count, each sent back
-            count, was, ended = before.get(k, [0, "", ""])
-            n = count if count and digest and was == digest and ended == ending else count + 1
-            now[k] = [min(n, REFUSALS + 1), digest, ending]
-        n = now[k][0]
+        digest, n = str(r.get("_digest", "")), 0
+        for k in [mine + str(r["key"]), *([mine + str(r["_page_key"])] if r.get("_page_key") else [])]:
+            if k not in now:  # the same sentence in two paragraphs is one fact: one count, each sent back
+                count, was, ended = before.get(k, [0, "", ""])
+                c = count if count and digest and was == digest and ended == ending else count + 1
+                now[k] = [min(c, REFUSALS + 1), digest, ending]
+            n = max(n, now[k][0])  # the dispute's count, or its page's (a new wrong value each time)
         quotes.append(q.quote(r) if q.quote else "")
         at = f"Line {offset + len(quotes)} of {QUOTES} in this row's folder gives what the page prints."
         if n > REFUSALS:

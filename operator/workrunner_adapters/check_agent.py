@@ -410,7 +410,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
                 run.purse = purse
                 left = None if purse is None else max(0.0, purse.left - purse.spent)
                 refusals, noted, done = ask_question(run, units, left)
-                unsettled = {str(n["_key"]) for n in noted if "_key" in n}
+                unsettled = {str(n[k]) for n in noted for k in ("_key", "_page_key") if n.get(k)}
                 sent, stands, said = bound(home, run.q, refusals, done, len(lines), ending, unsettled)
                 findings += sent
                 notes += [*stands, *noted]

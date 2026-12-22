@@ -129,8 +129,8 @@ def test_an_idle_recheck_never_advances_the_bound_and_a_renumbering_never_resets
     got = [run(home, [file_of(doc(*[f"Intro {j}." for j in range(i)], FIRST))], model, GOOD) for i in (1, 2)]
     assert got[0][0][0]["say"].endswith("Sent back 2 of 2.") and got[1][0] == []
     assert [n["code"] for n in got[1][1]].count("fact_stands_after_review") == 1
-    ((k, v),) = json.loads((home / check_bound.SEEN).read_text()).items()
-    assert k.startswith("facts:") and v[0] == 3 and len(v[1]) == 64
+    seen = json.loads((home / check_bound.SEEN).read_text())  # the dispute and its page, counted alike
+    assert len(seen) == 2 and all(k.startswith("facts:") and v[0] == 3 and len(v[1]) == 64 for k, v in seen.items())
 
 
 def test_the_bound_numbers_a_second_question_s_lines_after_the_first(tmp_path: Path) -> None:

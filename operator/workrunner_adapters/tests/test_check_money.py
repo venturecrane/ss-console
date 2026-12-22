@@ -122,3 +122,59 @@ def test_a_call_cut_short_after_it_may_have_been_billed_stays_charged() -> None:
         run.guarded(refused, _cost=0.01)
     assert purse.spent == pytest.approx(0.02)  # a refusal before any answer is not billed
     assert check_spend.billed(TimeoutError()) and not check_spend.billed(verify_reader.Unavailable("x", permanent=True))
+
+
+CARE = "Visit note. Discussed surgery and injections at length."
+
+
+def _action(unit: Unit, _r: int) -> dict[str, Any]:
+    return {"findings": [{"n": n, "verdict": "wrong", "what": "action", "file": "notes.pdf", "page": 1,
+                          "prints": "Discussed surgery and injections"}
+                         for n, t in numbered(unit.text).items() if "recommended" in t or "advised" in t]}  # fmt: skip
+
+
+def test_a_claim_with_no_value_is_its_own_dispute_and_a_rewording_of_it_is_not(tmp_path: Path, world: Confirm) -> None:
+    home, model = home_of(tmp_path, {"notes.pdf": [CARE]}), Model(_action)
+    good = {"claims": [{"text": "Dr. Quill", "file": "notes.pdf", "page": 1, "quote": "Visit note"}]}
+
+    def ends(*lines: str) -> str:
+        found, notes, _s = run(home, [file_of(doc(*lines))], model, good)
+        if found:
+            return found[0]["say"].rsplit("Sent back", 1)[1].strip()
+        return "stands" if any(n["code"] == facts_question.STANDS for n in notes) else "clear"
+
+    assert ends("Intro.", "Dr. Quill recommended surgery.") == "1 of 2."
+    assert ends("Intro two.", "Dr. Quill advised surgery.") == "2 of 2."  # reworded, the same claim
+    assert ends("Dr. Quill recommended injections.") == "1 of 2."  # another claim on the same words: sent back
+
+
+def test_a_new_wrong_value_at_each_revision_still_ends_and_a_corrected_one_clears_both(
+    tmp_path: Path, world: Confirm
+) -> None:
+    home = home_of(tmp_path, {BILLS: [BILL_PAGE]})
+
+    def paid(unit: Unit, _r: int) -> dict[str, Any]:
+        return {"findings": [{"n": n, "verdict": "wrong", "what": "amount", "file": BILLS, "page": 1,
+                              "prints": "Paid 1,840.00"} for n, t in numbered(unit.text).items()
+                             if "billed" in t and "1,840" not in t]}  # fmt: skip
+
+    model = Model(paid)
+    out = []
+    for v in ["1,850", "1,860", "1,870"]:
+        found, notes, _s = run(home, [file_of(doc(f"Harbor Imaging billed ${v}.00 for the study."))], model,
+                               {"bills": [bill(f"${v}.00", BILLS, 1)]})  # fmt: skip
+        out.append(found[0]["say"].rsplit("Sent back", 1)[1].strip() if found else
+                   "stands" if any(n["code"] == facts_question.STANDS for n in notes) else "clear")  # fmt: skip
+    assert out == ["1 of 2.", "2 of 2.", "stands"]
+    from workrunner_adapters import check_bound
+
+    run(home, [file_of(doc("Harbor Imaging billed $1,840.00 for the study."))], model, GOOD)  # what the page prints
+    assert check_bound.seen(home) == {}
+
+
+def test_a_page_holding_none_of_the_claims_words_still_keeps_two_claims_apart() -> None:
+    from workrunner_adapters import facts_dispute
+
+    f = {"what": "action", "prints": "Discussed physical therapy"}
+    keys = {facts_dispute.dispute_key("v", BILLS, "p1", f, f"Dr. Quill recommended {w}.") for w in ["surgery", "rest"]}
+    assert len(keys) == 2

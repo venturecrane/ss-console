@@ -36,7 +36,7 @@ import json
 from collections.abc import Iterable
 from typing import Any
 
-from workrunner_adapters import check_call, verify_reader
+from workrunner_adapters import check_call, facts_dispute, verify_reader
 from workrunner_adapters import facts_sections as fs
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.check_questions import Answer, Ctx, Guarded, Material, NoRoom, Question, Unit
@@ -300,29 +300,6 @@ def handed(unit: Unit, ctx: Ctx, file: str, page: int) -> Material | None:
     return None
 
 
-_KIND_OF = {"amount": "c", "date": "d", "other": "n", "name": "w", "code": "t"}
-
-
-def disputed(what: str, sentence: str, has: str) -> list[str]:
-    """The values of the kind a ``wrong`` turns on that the sentence states (those its ``has`` names, when it names
-    any of them), else its quoted runs: the writer's side of the dispute, without the writer's other words."""
-    kind = _KIND_OF.get(what, "")
-    mine = {v for t, v in vs.keys(sentence) if t == kind}
-    named = mine & {v for t, v in vs.keys(has) if t == kind}
-    return sorted(named or mine) or sorted(vs.quotes(sentence))
-
-
-def dispute_key(file: str, label: str, f: dict[str, Any], sentence: str) -> str:
-    """The bound's key of one refusal: the page's side of the dispute (the reference and page, what it turns on, the
-    values of that kind the page's printed words state, else those words) and the disputed value, never the sentence's words, so a rewording keeps its count and a sentence
-    that now states what the page prints is not refused and drops it (check_bound)."""
-    what, prints = str(f["what"]), str(f.get("prints", ""))
-    kind = _KIND_OF.get(what, "")
-    printed = sorted(v for t, v in vs.keys(prints) if t == kind) or [vs.flat(prints)]  # its values, not its wording
-    side = [VERSION, file, label, what, printed, disputed(what, sentence, str(f.get("has", "")))]
-    return hashlib.sha256(json.dumps(side).encode()).hexdigest()
-
-
 def whole(ctx: Ctx, m: Material | None) -> Material | None:
     """The page ``m`` was cut from, whole (its text or its picture), so the check that the words are on the page and
     the confirming read never judge a row by its excerpt (facts_tables ``excerpt``); ``m`` itself when it is whole."""
@@ -355,10 +332,11 @@ def posture(ctx: Ctx, unit: Unit, findings: list[dict[str, Any]]
         if m is None or not said or (m.kind != "picture" and said not in vs.flat(m.text)):
             notes.append({"code": UNCONFIRMED, **at, **ref, "what": f["what"]})
             continue
-        key = dispute_key(at["file"], m.label, f, st.text)
+        key = facts_dispute.dispute_key(VERSION, at["file"], m.label, f, st.text)
         found = {"code": REFUSE, **at, "reference": m.label.rpartition(" | page ")[0], "page": f["page"],
                  "what": f["what"], "say": SAY.replace("this paragraph", st.part) if st.part.startswith("table ") else SAY,
-                 "key": key, "_digest": unit.context.get("digest", ""),
+                 "key": key, "_page_key": facts_dispute.page_key(VERSION, at["file"], m.label, f),
+                 "_digest": unit.context.get("digest", ""),
                  "_quote": {"sentence": st.text, "prints": f.get("prints", ""), "has": f.get("has", "")},
                  "_confirm": (m, st)}  # fmt: skip
         refusals.append(_picture_say(found) if m.kind == "picture" else found)
@@ -399,7 +377,7 @@ def confirm(ctx: Ctx, unit: Unit, refusal: dict[str, Any], guarded: Guarded
     ``states`` it (each read only once the one before differs, each holding its own cost); else its note."""
     m, st = refusal["_confirm"]
     note = {"code": UNCONFIRMED, **{k: refusal[k] for k in ("file", "part", "paragraph", "reference", "page", "what")}}
-    held = {**note, "_key": refusal["key"]}  # not read for want of room: the bound keeps its count (check_bound)
+    held = {**note, "_key": refusal["key"], "_page_key": refusal.get("_page_key", "")}  # kept as counted (check_bound)
     if (first := _read(ctx, m, st, guarded)) != "differs":
         return None, held if first is None else note
     for at in leads(ctx, [st]):
