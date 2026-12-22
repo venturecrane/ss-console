@@ -1,20 +1,25 @@
-"""The words search of the facts checker (facts_question.py), at no cost: the pages of the matter ranked by how many
-of a sentence's distinctive words they print, so a page that states a fact with a DIFFERENT value than the sentence
-(the page a wrong fact is wrong against) is found though it prints none of the sentence's amounts or dates.
+"""The words search of the facts checker (facts_question.py), at no cost: the pages of the matter ranked by what a
+sentence shares with them, so a page that states a fact with a DIFFERENT value than the sentence (the page a wrong
+fact is wrong against) is found though it prints none of the sentence's amounts or dates.
 
 DISTINCTIVE WORDS (:func:`distinctive`): the sentence's words of three letters or more, as result_sweep reads words
 (its ``_words_of``), less the papers' common words, titles and months (result_sweep ``ordinary``) and less every word
-common across the matter: on more than :data:`COMMON_SHARE` of its pages (and more than :data:`COMMON_MIN`). What
-is left is mostly names, providers, parties and labels.
+on more than :data:`COMMON_SHARE` of the matter's pages. A table row's column headings are in its text, so they count.
 
-RANK (:func:`rank`): every page but one whose only text is the lead's own reading, by how many distinct distinctive
-words it prints, at least :func:`least`; ties go to the page nearest one of the given pages of the same file, then
-to the page with a date nearest one of the sentence's.
+RANK (:func:`rank`). Each page but one whose only text is the lead's own reading scores, for the words it prints,
+the sum of each word's rarity (log of pages over the pages that print it): a provider's name on a tenth of the matter
+counts, a word on every page does not. The sentence before it in its paragraph adds half its words' rarity (it often
+names the provider or the date the sentence leaves out). A page that prints, near one of those words, a value of the
+kind the sentence states (an amount for an amount, a date for a date, the same date most) gains :data:`VALUE`: the
+page that states the same thing with another value. A page in a file the section's own leads come from gains
+:data:`SAME_FILE`. A page ranks when it prints at least :func:`least` of the distinctive words.
 
-SEEDS (:func:`seeds`): for a sentence that states a fact (verify_statements ``FACT_KINDS``) and has no lead of its
-own, the top :data:`SEEDED` pages; for one whose leads are all in other files than the top page's, that page alone.
-A seeded page is handed as "found by search, not cited by the writer" (check_call ``content``). The sentence is the
-only search input: never a claim's text or quote.
+SEEDS (:func:`seeds`): only for a sentence that states a fact (verify_statements ``FACT_KINDS``) with no lead of its
+own, or whose leads are all in other files than the top page's; never when the rank is weak (the top page prints
+fewer than :data:`STRONG` distinctive words, or more than :data:`TIES` other pages score as high): that is left to
+the checker's own ask. Then the top :data:`SEEDED` pages, or for a sentence with leads the top page alone. A seeded
+page is handed as "found by search, not cited by the writer" (check_call ``content``). The sentence (and the one
+before it) is the only search input: never a claim's text or quote.
 
 No name, value, matter or document is typed in here.
 """
@@ -22,42 +27,63 @@ No name, value, matter or document is typed in here.
 from __future__ import annotations
 
 import datetime
+import math
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass
+
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.check_questions import Ctx
 
-#: Seeded pages per sentence: the true page is the top one or two where the sentence's names are on it; each more
-#: page is up to a page of text more in every call that holds the sentence.
+#: Seeded pages per sentence: where the sentence's words single a page out it is the top one or two; each more page is
+#: up to a page of text more in the call.
 SEEDED = 2
-#: A word on more than this share of the matter's pages (and on more than COMMON_MIN) says nothing of which page.
-COMMON_SHARE = 0.2
-COMMON_MIN = 3
-FAR = 10**9
+#: A word on more than this share of the matter's pages says nothing of which page.
+COMMON_SHARE = 0.5
+#: What a nearby value of the sentence's kind, and a page in a file the section cites, add (a moderately rare word's
+#: worth: e ** 1.5 is about one page in five).
+VALUE, SAME_DATE, SAME_FILE = 1.5, 3.0, 1.0
+#: How near a value must be to one of the words, in characters: a line or two.
+NEAR = 300
+#: A rank too weak to seed from: the top page prints fewer than STRONG distinctive words, or more than TIES other pages
+#: score as high (the words do not single a page out).
+STRONG, TIES = 2, 2
 
 
-def _index(ctx: Ctx) -> tuple[dict[tuple[str, int], frozenset[str]], Counter[str]]:
-    """Each searchable page's words, and on how many pages each word is (kept in ``memo``)."""
+@dataclass(frozen=True)
+class _Page:
+    words: frozenset[str]
+    low: str
+    amounts: tuple[int, ...]  # where an amount is printed
+    dates: tuple[tuple[int, str], ...]  # where a date is printed, and which
+
+
+def _index(ctx: Ctx) -> tuple[dict[tuple[str, int], _Page], Counter[str]]:
+    """Each searchable page's words and value places, and on how many pages each word is (kept in ``memo``)."""
+    from packs.law_ca.chronology import values
     from workrunner_adapters import facts_question as fq
+    from workrunner_adapters import verify_statements as v
 
     if "words" in ctx.memo:
         return ctx.memo["words"]
-    pages: dict[tuple[str, int], frozenset[str]] = {}
+    pages: dict[tuple[str, int], _Page] = {}
     for name, texts in fq.plan(ctx)["pages"].items():
         for n, text in enumerate(texts, 1):
             if text.strip() and not fq.lead_read(text):  # the lead's reading is never searched
-                pages[(name, n)] = frozenset(w for w in rs._words_of([text]) if len(w) >= 3)
-    df: Counter[str] = Counter(w for ws in pages.values() for w in ws)
+                words = frozenset(w for w in rs._words_of([text]) if len(w) >= 3)
+                amounts = tuple(m.start() for m in v._DOLLARS.finditer(text))
+                dates = tuple((a, iso) for a, _b, iso in values.date_spans(text))
+                pages[(name, n)] = _Page(words, text.lower(), amounts, dates)
+    df: Counter[str] = Counter(w for p in pages.values() for w in p.words)
     ctx.memo["words"] = (pages, df)
     return pages, df
 
 
 def distinctive(ctx: Ctx, text: str) -> frozenset[str]:
     pages, df = _index(ctx)
-    common = rs.ordinary()
-    limit = max(COMMON_MIN, COMMON_SHARE * len(pages))
-    return frozenset(w for w in rs._words_of([text]) if len(w) >= 3 and w not in common and df[w] <= limit)
+    common, limit = rs.ordinary(), COMMON_SHARE * max(len(pages), 1)
+    return frozenset(w for w in rs._words_of([text]) if len(w) >= 3 and w not in common and 0 < df[w] <= limit)
 
 
 def least(words: frozenset[str]) -> int:
@@ -65,29 +91,60 @@ def least(words: frozenset[str]) -> int:
     return min(2, len(words))
 
 
-def _days(text: str, dates: set[str]) -> int:
-    if not dates:
-        return FAR
-    on = rs.dates(text)
-    gaps = [abs((datetime.date.fromisoformat(a) - datetime.date.fromisoformat(b)).days) for a in on for b in dates]
-    return min(gaps, default=FAR)
+def _near(page: _Page, words: frozenset[str], at: Sequence[int]) -> bool:
+    spots = [i for w in words if (i := page.low.find(w)) >= 0]
+    return any(abs(a - s) <= NEAR for a in at for s in spots)
 
 
-def rank(ctx: Ctx, text: str, near: Sequence[tuple[str, int]] = ()) -> list[tuple[str, int, int]]:
-    """(file, page, words printed) for every page that ranks, best first (module doc)."""
-    from workrunner_adapters import facts_question as fq
+def _value_bonus(page: _Page, words: frozenset[str], text: str) -> float:
+    bonus = 0.0
+    if rs.cents(text) and _near(page, words, page.amounts):
+        bonus += VALUE
+    if dates := rs.dates(text):
+        same = [a for a, iso in page.dates if iso in dates]
+        if same and _near(page, words, same):
+            bonus += SAME_DATE
+        elif _near(page, words, [a for a, _i in page.dates]):
+            bonus += VALUE
+    return bonus
 
+
+def scored(ctx: Ctx, text: str, near: Sequence[tuple[str, int]] = (), before: str = ""
+           ) -> list[tuple[float, int, str, int]]:  # fmt: skip
+    """(score, distinctive words printed, file, page) for every page that ranks, best first (module doc)."""
     want = distinctive(ctx, text)
     if not want:
         return []
-    pages, _df = _index(ctx)
-    texts, dates = fq.plan(ctx)["pages"], rs.dates(text)
+    pages, df = _index(ctx)
+    n_pages = max(len(pages), 1)
+    weight = {w: math.log(n_pages / df[w]) for w in want}
+    extra = {w: 0.5 * math.log(n_pages / df[w]) for w in distinctive(ctx, before) - want}
+    files = {f for f, _p in near}
+    dates = rs.dates(text)
     got = []
-    for (name, n), ws in pages.items():
-        if (score := len(want & ws)) >= least(want):
-            dist = min((abs(n - p) for f, p in near if f == name), default=FAR)
-            got.append((-score, dist, _days(texts[name][n - 1], dates), name, n))
-    return [(name, n, -s) for s, _d, _g, name, n in sorted(got)]
+    for (name, n), page in pages.items():
+        hit = want & page.words
+        if len(hit) < least(want):
+            continue
+        score = sum(weight[w] for w in hit) + sum(v for w, v in extra.items() if w in page.words)
+        score += _value_bonus(page, hit, text) + (SAME_FILE if name in files else 0.0)
+        dist = min((abs(n - p) for f, p in near if f == name), default=10**9)
+        gap = min((abs((datetime.date.fromisoformat(a) - datetime.date.fromisoformat(b)).days)
+                   for _x, a in page.dates for b in dates), default=10**9)  # fmt: skip
+        got.append((-round(score, 6), dist, gap, name, n, len(hit)))
+    return [(-s, k, name, n) for s, _d, _g, name, n, k in sorted(got)]
+
+
+def rank(ctx: Ctx, text: str, near: Sequence[tuple[str, int]] = (), before: str = "") -> list[tuple[str, int, int]]:
+    """(file, page, distinctive words printed), best first (module doc)."""
+    return [(name, n, k) for _s, k, name, n in scored(ctx, text, near, before)]
+
+
+def strong(got: list[tuple[float, int, str, int]]) -> bool:
+    """Whether the top page is singled out (module doc)."""
+    if not got or got[0][1] < STRONG:
+        return False
+    return sum(1 for s, *_r in got[1:] if s >= got[0][0] - 1e-9) <= TIES
 
 
 def seeds(ctx: Ctx, st: vs.Statement, own: Sequence[tuple[str, int]], near: Sequence[tuple[str, int]]
@@ -95,11 +152,13 @@ def seeds(ctx: Ctx, st: vs.Statement, own: Sequence[tuple[str, int]], near: Sequ
     """The pages code hands a sentence before round one, found by its words (module doc)."""
     if not any(k in vs.FACT_KINDS for k, _v in vs.keys(st.text)):
         return []
-    top = [(name, n) for name, n, _s in rank(ctx, st.text, [*own, *near])]
+    got = scored(ctx, st.text, [*own, *near], st.before)
+    if not strong(got):
+        return []
+    top = [(name, n) for _s, _k, name, n in got]
     if not own:
         return top[:SEEDED]
-    files = {f for f, _p in own}
-    return [] if not top or top[0][0] in files else top[:1]
+    return [] if top[0][0] in {f for f, _p in own} else top[:1]
 
 
 def hits(ctx: Ctx, words: str, sentence: str) -> list[tuple[int, str, int, str]]:
@@ -107,7 +166,7 @@ def hits(ctx: Ctx, words: str, sentence: str) -> list[tuple[int, str, int, str]]
     from workrunner_adapters import facts_question as fq
 
     texts = fq.plan(ctx)["pages"]
-    return [(s, name, n, texts[name][n - 1]) for name, n, s in rank(ctx, f"{words} {sentence}".strip())]
+    return [(k, name, n, texts[name][n - 1]) for name, n, k in rank(ctx, words, before=sentence)]
 
 
-__all__ = ["COMMON_SHARE", "SEEDED", "distinctive", "hits", "rank", "seeds"]
+__all__ = ["COMMON_SHARE", "SEEDED", "distinctive", "hits", "rank", "scored", "seeds", "strong"]

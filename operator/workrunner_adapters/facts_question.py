@@ -37,10 +37,11 @@ from collections.abc import Iterable
 from typing import Any
 
 from workrunner_adapters import check_call, verify_reader
+from workrunner_adapters import facts_sections as fs
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.check_questions import Answer, Ctx, Guarded, Material, NoRoom, Question, Unit
 
-VERSION = "facts-v3"
+VERSION = "facts-v4"
 #: The model table's keys: the checker, and the confirming second read (the other model).
 MODEL_KEY = "check:facts"
 CONFIRM_KEY = verify_reader.KEY_A
@@ -90,6 +91,9 @@ List PROBLEMS ONLY, each one of:
   or it is named as a page whose picture could not be shown.
   A handwritten value can confirm a fact, never refute it: never "wrong" on handwriting.
 And "what", the part the problem turns on, one of: {", ".join(verify_reader.PARTS)}.
+
+A page given as an excerpt holds only its lines near a table row's values and names: what is not in it is not
+shown, so it is no ground for "unsupported" or "wrong" on anything else; ask to "open" the page to see it whole.
 
 A page given as a picture may come with the file's own text layer: what the layer carries is exact, as the file
 types it; the picture decides only what the layer does not hold.
@@ -204,74 +208,8 @@ def lead_read(text: str) -> bool:
 # -- sections and leads -------------------------------------------------------------------------------------
 
 
-def statements(ctx: Ctx, f: Any) -> list[vs.Statement]:
-    from workrunner_adapters import facts_tables, verify_tables
-    from workrunner_adapters.result_check import _changed
-
-    paras, _dropped = _changed(f, f.base if f.base is not None else ctx.bases.get(f.src))
-    labs = {(f.name, n): w for n, w in verify_tables.labels(f.data).items()}
-    return facts_tables.statements(f.name, bytes(f.data), paras, plan(ctx)["firm"], labs)
-
-
-def line(n: int, st: vs.Statement) -> str:
-    where = st.part if st.part.startswith("table ") else f"paragraph {st.paragraph}, sentence {st.sentence}"
-    where += "" if st.part == "body" or st.part.startswith("table ") else f", {st.part}"
-    return f"[{n}] ({where}) {st.text}"
-
-
-def text_of(lines: list[vs.Statement]) -> str:
-    return "\n".join(line(n, st) for n, st in enumerate(lines, 1))
-
-
-def sections(ctx: Ctx, f: Any) -> list[list[vs.Statement]]:
-    """The file's sentences in sections of about :data:`SECTION_CHARS`, whole paragraphs where they fit."""
-    out: list[list[vs.Statement]] = []
-    now: list[vs.Statement] = []
-    size = 0
-    paragraphs: dict[tuple[str, int], list[vs.Statement]] = {}
-    for st in statements(ctx, f):
-        paragraphs.setdefault((st.part, st.paragraph), []).append(st)
-    for group in paragraphs.values():
-        if now and size + sum(len(s.text) + 40 for s in group) > SECTION_CHARS:
-            out, now, size = [*out, now], [], 0
-        for st in group:  # a paragraph longer than a section is split by sentence
-            if now and size + len(st.text) + 40 > SECTION_CHARS:
-                out, now, size = [*out, now], [], 0
-            now.append(st)
-            size += len(st.text) + 40
-    return [*out, now] if now else out
-
-
-def leads(ctx: Ctx, lines: list[vs.Statement]) -> list[tuple[str, int]]:
-    """The pages the lead's passed claims and bills cite for these sentences, each once, in order."""
-    claims = plan(ctx)["claims"]
-    out: list[tuple[str, int]] = []
-    for st in lines:
-        for p in vs.place(st, claims):
-            out += [] if (p.source, p.page) in out else [(p.source, p.page)]
-    return out
-
-
-def _leads_seeded(ctx: Ctx, lines: list[vs.Statement]) -> list[list[Material]]:
-    """Each sentence's pages: its own leads, then the pages code seeds by its words (facts_words ``seeds``)."""
-    from dataclasses import replace
-
-    from workrunner_adapters import facts_words
-
-    own = [leads(ctx, [st]) for st in lines]
-    near = [at for ats in own for at in ats]
-    out = []
-    for st, mine in zip(lines, own, strict=True):
-        got = [m for at in mine if (m := material(ctx, *at)) is not None]
-        for at in facts_words.seeds(ctx, st, mine, near):
-            if at not in near and (m := material(ctx, *at)) is not None and m.kind != "unshown":
-                got.append(replace(m, seeded=True, sha=""))
-        out.append(got)
-    return out
-
-
-def _size(m: Material) -> tuple[int, int]:
-    return (len(m.layer), 1) if m.kind == "picture" else (len(m.text), 0)
+statements, line, text_of, sections, leads = fs.statements, fs.line, fs.text_of, fs.sections, fs.leads
+_size = fs.size
 
 
 def batches(per: list[list[Material]]) -> list[tuple[list[Material], dict[int, str]]]:
@@ -319,25 +257,7 @@ def batches(per: list[list[Material]]) -> list[tuple[list[Material], dict[int, s
     return out or [([], {})]
 
 
-def units(ctx: Ctx, f: Any) -> list[Unit]:
-    from workrunner_adapters.result_drafts import word
-
-    if not word(f.name):
-        return []
-    out = []
-    digest = hashlib.sha256(bytes(f.data)).hexdigest()
-    for k, lines in enumerate(sections(ctx, f)):
-        occ: list[int] = []
-        seen: dict[str, int] = {}
-        for st in lines:  # which time this sentence occurs in its section: deleting a repeat elsewhere changes nothing
-            occ.append(seen.get(vs.flat(st.text), 0))
-            seen[vs.flat(st.text)] = occ[-1] + 1
-        per = _leads_seeded(ctx, lines)
-        for b, (given, owns) in enumerate(batches(per)):
-            out.append(Unit(f"{f.name}#{k}#{b}", text_of(lines), given,
-                            {"file": f.name, "section": k, "lines": lines, "owns": owns, "occ": occ,
-                             "digest": digest}))  # fmt: skip
-    return out
+units = fs.units
 
 
 def prefix(ctx: Ctx) -> str:

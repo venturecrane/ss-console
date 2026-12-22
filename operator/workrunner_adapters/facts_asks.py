@@ -92,7 +92,11 @@ def fulfil(ctx: Ctx, unit: Unit, asks: list[dict[str, Any]]) -> list[Material]:
     """The pages and search results the asks call for, at most facts_question ``EXTRA_PAGES`` new pages."""
     from workrunner_adapters import facts_question as fq
 
-    have = {m.label for m in unit.material}
+    from workrunner_adapters import facts_tables
+
+    have = {
+        m.label for m in unit.material if not m.text.startswith(facts_tables.EXCERPT_HEAD)
+    }  # an excerpt opens whole
     lines = unit.context.get("lines", [])
     pages: list[Material] = []
     listed: list[Material] = []

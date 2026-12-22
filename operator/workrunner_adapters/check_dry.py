@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -60,14 +61,27 @@ def _ctx(home: Path, result: dict[str, Any]) -> Ctx | None:
     return Ctx(home, row, result, files, saved, good, bases)
 
 
-def rank_of(ctx: Ctx, sentence: str, file: str, page: int) -> str:
-    """Where the page stands in the words search for the sentence (facts_words ``rank``), from 1; ``none``."""
+def rank_of(ctx: Ctx, st: Any, file: str, page: int, near: list[tuple[str, int]]) -> str:
+    """Where the page stands in the words search for the statement (facts_words ``rank``), from 1; ``none``."""
     from workrunner_adapters import facts_question as fq
     from workrunner_adapters import facts_words
 
     want = (fq.plan(ctx)["alias"].get(file, file), page)
-    got = [(name, n) for name, n, _s in facts_words.rank(ctx, sentence)]
+    got = [(name, n) for name, n, _k in facts_words.rank(ctx, st.text, near, st.before)]
     return str(got.index(want) + 1) if want in got else "none"
+
+
+def holds(said: str, text: str) -> bool:
+    """Whether a statement holds a key's sentence: either within the other, or every piece of the key (split at the
+    marks a table's labels are written with) in the statement, so a cell written ``row | column: value`` is found in
+    its row."""
+    flat = vs.flat(text)
+    if not said or not flat:
+        return False
+    if said in flat or flat in said:
+        return True
+    pieces = [x for x in re.split(r"\s*[|:;]\s*", said) if x]
+    return len(pieces) > 1 and all(x in flat for x in pieces)
 
 
 def keyed(ctx: Ctx, units: list[Unit], key: list[Any]) -> list[str]:
@@ -79,17 +93,39 @@ def keyed(ctx: Ctx, units: list[Unit], key: list[Any]) -> list[str]:
         if not isinstance(k, dict):
             continue
         said, file, page = vs.flat(str(k.get("sentence") or "")), str(k.get("file") or ""), k.get("page")
-        hold = [(u, st) for u in units for st in u.context.get("lines", [])
-                if said and vs.flat(st.text) and (said in vs.flat(st.text) or vs.flat(st.text) in said)]  # fmt: skip
+        hold = [(u, st) for u in units for st in u.context.get("lines", []) if holds(said, st.text)]
         mine = [u for u, _st in hold]
         want = f"{alias.get(file, file)} | page {page}"
         among = any(m.label == want and not m.seeded for u in mine for m in u.material)
         seeded = any(m.label == want and m.seeded for u in mine for m in u.material)
-        text = hold[0][1].text if hold else str(k.get("sentence") or "")
-        rank = rank_of(ctx, text, file, page) if type(page) is int else "none"
+        near = [(f, int(p)) for u in mine for m in u.material if not m.seeded
+                for f, p in [m.label.rsplit(" | page ", 1)] if p.isdigit()]  # fmt: skip
+        rank = rank_of(ctx, hold[0][1], file, page, near) if hold and type(page) is int else "none"
         out.append(f"key {k.get('line')} in_section {YN[bool(mine)]} source_among_leads {YN[among]} "
                    f"source_in_seeded {YN[seeded]} source_rank_words {rank}")  # fmt: skip
     return out
+
+
+def spent(ctx: Ctx, units: list[Unit], q: Any, model: str, prefix: str) -> tuple[str, str]:
+    """(table_usd, seed_budget_usd): what the table rows and the seeded pages add to the typical figure, each as the
+    typical cost of the units less that of the same units without them (a unit of rows alone counts whole)."""
+    from workrunner_adapters import check_call
+    from workrunner_adapters import facts_question as fq
+
+    def typ(us: list[Unit]) -> float:
+        return sum(check_call.typical(u, q, model, prefix) for u in us)
+
+    try:
+        unseeded = [Unit(u.key, u.text, [m for m in u.material if not m.seeded], u.context) for u in units]
+        without = []
+        for u in unseeded:
+            body = [st for st in u.context.get("lines", []) if not st.part.startswith("table ")]
+            if body:
+                mine = {f"{f} | page {n}" for f, n in fq.leads(ctx, body)}
+                without.append(Unit(u.key, fq.text_of(body), [m for m in u.material if m.label in mine], u.context))
+        return f"{typ(unseeded) - typ(without):.2f}", f"{typ(units) - typ(unseeded):.2f}"
+    except Exception:  # noqa: BLE001 - the price table or model names unread: the count says so, never a guess
+        return "unknown", "unknown"
 
 
 def _fits(run: Any, units: list[Unit]) -> str:
@@ -138,10 +174,11 @@ def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
             except Exception:  # noqa: BLE001 - the price table or model names unread: the count says so, never a guess
                 ceiling = typical = "unknown"
             out.append(_fits(run, units))
+            table_usd, seed_usd = spent(ctx, units, q, model, prefix)
             out += [f"question {q.name}", f"sections {len(sections)} table_rows {facts_tables.count(units)}",
                     f"lead_pages text {sum(k == 'text' for k in pages.values())} "
                     f"picture {sum(k == 'picture' for k in pages.values())}",
-                    f"seeded_pages {len(seeded)}", f"sections_over_call_cap {over}", f"calls {len(units) + len(plants)} plants {len(plants)}",
+                    f"seeded_pages {len(seeded)} seed_budget_usd {seed_usd} table_usd {table_usd}", f"sections_over_call_cap {over}", f"calls {len(units) + len(plants)} plants {len(plants)}",
                     f"typical_usd {typical} ceiling_usd {ceiling}",
                     f"plantable_sentences {sum(facts_plants.plantable(st) for st in lines)}"]  # fmt: skip
             if key_text and q is fq.QUESTION:

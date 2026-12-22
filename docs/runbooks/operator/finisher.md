@@ -437,9 +437,7 @@ inside the reader itself. To see how often a document was filed unread, count th
 With `monitor.verify` set to `"agent"` in place of `true`, the same step is the checking agent
 (`workrunner_adapters/check_agent.py`; the switch is read by `check_questions.py`, `verify_gate.py` dispatches; `true`
 is the two readers, unchanged). A checker that did not write the document (`check:facts` in the law pack's
-`models.toml`) reads each section of it, about 12,000 characters (a table row whole, each value under its column
-heading), against the pages the lead's claims and bills cite for it and, for a fact no claim of its own places, up to
-two pages found by the sentence's own words (`facts_words.py`, named to the checker as found by search), the request thread, the matter's typed fields and the file index, and may ask to open a page or search the
+`models.toml`) reads each section of it, about 12,000 characters (a table row whole, each value under its column heading, against the lines of its own bill's or claim's page near what the row says; a long table is cut by rows so each call holds its pages once, `facts_sections.py`), against the pages the lead's claims and bills cite for it and, for a fact no claim of its own places, a page or two found by the sentence's own words where they single one out, within a quarter of the cited reading (`facts_words.py`, named to the checker as found by search), the request thread, the matter's typed fields and the file index, and may ask to open a page or search the
 whole matter (`facts_question.py`, `facts_asks.py`). A fact it finds wrong refuses (`fact_differs_from_page`) only
 when a single-page read by the other model (`verify:a`) agrees and no other page the sentence rests on states it;
 the words the page prints are in

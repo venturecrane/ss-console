@@ -4,10 +4,11 @@ sentence's own words when no claim cites them (facts_words.py). Every name, valu
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from packs.law_ca.tests import revise_support as docs
-from workrunner_adapters import (check_agent, check_call, facts_asks, facts_question, facts_tables, facts_words,
-                                 verify_tables)  # fmt: skip
+from workrunner_adapters import (check_agent, check_call, facts_asks, facts_question, facts_sections, facts_tables,
+                                 facts_words, verify_tables)  # fmt: skip
 from workrunner_adapters.check_questions import Ctx, Unit
 from workrunner_adapters.tests.check_support import (Confirm, Model, bill, doc, file_of, home_of, numbered, run,
                                                      world)  # fmt: skip
@@ -92,4 +93,101 @@ def test_a_seeded_page_is_named_as_found_and_its_cost_is_projected(tmp_path: Pat
     assert check_call.project(unit, run_.q, run_.model, "") > check_call.project(bare, run_.q, run_.model, "")
     blocks, _missed = check_call.content(unit, lambda _t: None)
     assert blocks[0]["text"].startswith(f"PAGE acct.pdf | page 3 ({check_call.SEEDED}):")
+    facts_question.close(ctx)
+
+
+# -- the shape of a long table, the seeding budget, the rank and the measure ---------------------------------------
+
+PAD = " ".join(["routine office notes"] * 120)
+PROVS = [
+    f"{a} {b}" for a in ("Wexford", "Olvera", "Brisk", "Tamsin", "Corley", "Pruett") for b in ("Imaging", "Clinic")
+]
+
+
+def _ledger(rows: int, pages: int) -> tuple[bytes, list[str], dict[str, Any]]:
+    """A schedule of ``rows`` rows, each from one of ``pages`` statement pages (rows share pages), and a body."""
+    texts = [f"{PROVS[i % len(PROVS)]} statement. Billed {1000 + i}.00 on visit {i}. {PAD}" for i in range(pages)]
+    cells = [["Provider", "Billed"]] + [[PROVS[(r % pages) % len(PROVS)], f"${1000 + r % pages:,}.00"]
+                                        for r in range(rows)]  # fmt: skip
+    data = docs.docx(docs.para(docs.run("The charges follow."))
+                     + docs.table(*[[docs.cell(docs.para(docs.run(c))) for c in row] for row in cells]))  # fmt: skip
+    bills = [bill(f"${1000 + i:,}.00", "acct.pdf", i + 1) for i in range(pages)]
+    return data, texts, {"bills": bills}
+
+
+def test_a_long_table_is_cut_by_rows_into_calls_that_hold_their_pages_once(tmp_path: Path) -> None:
+    data, texts, good = _ledger(rows=240, pages=60)
+    home = home_of(tmp_path, {"acct.pdf": texts})
+    ctx = Ctx(home, {"id": "r"}, {}, [file_of(data)], _ctx(home).saved, good, {})
+    units = facts_question.units(ctx, ctx.files[0])
+    assert len({u.context["section"] for u in units}) == len(units)  # no section over a call's cap
+    for u in units:
+        labels = [m.label for m in u.material]
+        assert len(labels) == len(set(labels))  # a page many rows rest on is handed once in their call
+        assert sum(len(m.text) for m in u.material) <= facts_question.LEAD_CHARS
+        assert all(m.text.startswith(facts_tables.EXCERPT_HEAD) for m in u.material)  # a row's page: its lines
+    row = next(st for u in units for st in u.context["lines"] if st.part == "table 1 row 3")
+    assert facts_sections.own_leads(ctx, row) == [("acct.pdf", 2)]  # the bill that is its own, not every page
+    facts_question.close(ctx)
+
+
+def test_an_excerpt_keeps_the_lines_near_the_row_and_a_short_page_whole() -> None:
+    page = (
+        "Cover letter. " + "filler words here " * 200 + "Wexford Imaging billed 1,234.00 on May 2, 2025. " + "x " * 600
+    )
+    got = facts_tables.excerpt(page, "Provider: Wexford Imaging; Billed: $1,234.00")
+    assert got.startswith(facts_tables.EXCERPT_HEAD) and "billed 1,234.00" in got
+    assert len(got) <= facts_tables.EXCERPT_MAX + len(facts_tables.EXCERPT_HEAD) + 40
+    assert facts_tables.excerpt("Short page, Wexford.", "Wexford: $1.00") == "Short page, Wexford."
+
+
+def test_seeding_is_left_to_the_ask_when_the_words_do_not_single_a_page_out(tmp_path: Path) -> None:
+    same = [f"Lakeside Orthopedic Group note {i}. {PAD}" for i in range(6)]
+    home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": same})
+    st = facts_question.vs.Statement("L", "body", 1, 1, WRONG, "", True)
+    assert facts_words.seeds(_ctx(home), st, [], []) == []  # six pages tie: no page is singled out
+
+
+def test_the_document_s_seeding_has_a_budget(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setattr(facts_sections, "SEED_DOC_FLOOR", 1)
+    monkeypatch.setattr(facts_sections, "SEED_DOC_SHARE", 0.0)
+    home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": ["Cover.", "Other.", TRUE]})
+    ctx = Ctx(home, {"id": "r"}, {}, [file_of(doc(WRONG))], _ctx(home).saved, {}, {})
+    (unit,) = facts_question.units(ctx, ctx.files[0])
+    assert unit.material == []  # the budget is spent: nothing seeded
+    facts_question.close(ctx)
+
+
+def test_a_nearby_value_and_the_sentence_before_raise_the_true_page(tmp_path: Path) -> None:
+    pages = ["Lakeside Orthopedic Group newsletter, no charges listed. " + PAD,
+             "Lakeside Orthopedic Group statement. Billed 520.00 for the consult. " + PAD,
+             "Lakeside Orthopedic Group policy page. " + PAD]  # fmt: skip
+    home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": pages})
+    ctx = _ctx(home)
+    assert facts_words.rank(ctx, WRONG)[0][:2] == ("acct.pdf", 2)  # it prints an amount beside the names
+    later = "That group billed $410.00 for it."
+    assert facts_words.rank(ctx, later, before="Seen at Lakeside Orthopedic Group.")[0][:2] == ("acct.pdf", 2)
+
+
+def test_the_measure_finds_a_sentence_in_a_later_batch_and_a_cell_in_its_row(tmp_path: Path, monkeypatch: Any) -> None:
+    from workrunner_adapters import check_dry
+
+    monkeypatch.setattr(facts_question, "LEAD_CHARS", 3_000)  # every sentence its own call: a later batch
+    big = ["Cover.", f"Harbor Imaging billed 1,840.00. {PAD}", f"Quarry Clinic billed 310.00. {PAD}"]
+    home = home_of(tmp_path, {"acct.pdf": big})
+    data = docs.docx(docs.para(docs.run("Harbor Imaging billed $1,840.00. Quarry Clinic billed $310.00."))
+                     + docs.table([docs.cell(docs.para(docs.run("Provider"))), docs.cell(docs.para(docs.run("Paid")))],
+                                  [docs.cell(docs.para(docs.run("Quarry Clinic"))),
+                                   docs.cell(docs.para(docs.run("$310.00")))]))  # fmt: skip
+    good = {"bills": [bill("$1,840.00", "acct.pdf", 2), bill("$310.00", "acct.pdf", 3)]}
+    ctx = Ctx(home, {"id": "r"}, {}, [file_of(data)], _ctx(home).saved, good, {})
+    units = facts_question.units(ctx, ctx.files[0])
+    assert len(units) >= 2
+    key = [
+        {"line": 1, "sentence": "Quarry Clinic billed $310.00.", "file": "acct.pdf", "page": 3},
+        {"line": 2, "sentence": "Quarry Clinic | Paid: $310.00", "file": "acct.pdf", "page": 3},
+    ]
+    out = check_dry.keyed(ctx, units, key)
+    assert out[0].startswith("key 1 in_section y source_among_leads y source_in_seeded n source_rank_words")
+    assert out[1].startswith("key 2 in_section y source_among_leads y")
     facts_question.close(ctx)

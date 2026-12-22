@@ -50,10 +50,54 @@ def statements(name: str, data: bytes, paras: Sequence[rs.Paragraph], firm_texts
     return out
 
 
+#: A row's page is handed as the lines near the row's values and names: a window each side of every place the page
+#: prints one, at most EXCERPT_MAX in all (about a third of a page); a page not much longer than that is handed whole.
+EXCERPT_RADIUS, EXCERPT_MAX = 300, 1_400
+EXCERPT_HEAD = "(an excerpt: the lines of this page near the row's values and names)"
+
+
+def _spots(page: str, row: str) -> list[int]:
+    from packs.law_ca.chronology import values
+    from workrunner_adapters import verify_found
+
+    low, at = page.lower(), []
+    for c in rs.cents(row):
+        at += [m.start() for m in vs._DOLLARS.finditer(page) if c in rs.cents(m.group(0) if "$" in m.group(0)
+               else "$" + m.group(0))]  # fmt: skip
+        at += [m.start() for m in verify_found._amount(c).finditer(page)]
+    dates = rs.dates(row)
+    at += [a for a, _b, iso in values.date_spans(page) if iso in dates]
+    for w in rs._words_of([row]) - rs.ordinary():
+        if len(w) >= 4 and (i := low.find(w)) >= 0:
+            at.append(i)
+    return sorted(set(at))
+
+
+def excerpt(page: str, row: str) -> str:
+    """The lines of ``page`` near what ``row`` says (its amounts, dates and names), each window once, in page order;
+    the page whole when it is short or none of them is on it."""
+    if len(page) <= EXCERPT_MAX * 1.2 or not (spots := _spots(page, row)):
+        return page
+    spans: list[list[int]] = []
+    for i in spots:
+        a, b = max(0, i - EXCERPT_RADIUS), min(len(page), i + EXCERPT_RADIUS)
+        if spans and a <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], b)
+        else:
+            spans.append([a, b])
+    out, room = [], EXCERPT_MAX
+    for a, b in spans:
+        if room <= 0:
+            break
+        out.append(page[a : min(b, a + room)].strip())
+        room -= b - a
+    return EXCERPT_HEAD + "\n" + "\n...\n".join(out)
+
+
 def count(units: Sequence[Any]) -> int:
     """How many table rows the units read (the dry run's ``table_rows``)."""
     return len({(u.context["file"], st.part) for u in units for st in u.context.get("lines", [])
                 if st.part.startswith("table ")})  # fmt: skip
 
 
-__all__ = ["count", "rows_of", "statements"]
+__all__ = ["EXCERPT_HEAD", "EXCERPT_MAX", "count", "excerpt", "rows_of", "statements"]
