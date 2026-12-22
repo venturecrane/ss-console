@@ -5,7 +5,7 @@ The matter's files are pulled into the job's home on the workspace volume
 ``manifest.json`` (paths relative to its folder):
 
     {"files": [{"file", "file_id", "page_count", "parent_file_id"?, "page_offset"?,
-                "pages": [{"page", "has_text_layer", "text": relpath|null, "image": relpath|null}]}],
+                "pages": [{"page", "has_text_layer", "also_image"?, "text": relpath|null, "image": relpath|null}]}],
      "documents": [{"file", "file_id", "text": relpath}],
      "duplicates": [{"file", "file_id", "duplicate_of"}],
      "not_read": [{"file", "file_id", "why"}],
@@ -61,6 +61,7 @@ from __future__ import annotations
 import errno
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -69,6 +70,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from records_contract import exhibits as EX
+from workrunner_adapters import page_reading as PR
 
 MANIFEST = "manifest.json"
 #: Where each laid-out file is on disk, by its file id: what the cut and the render read. Not the kind's.
@@ -80,9 +82,9 @@ OLD_WORD = (".doc", ".rtf")
 EMAILS = (".msg", ".eml")
 #: The old route's floor for an attached image (jobs/stages/msg.py ``IMAGE_MIN``).
 IMAGE_MIN = 50_000
-#: Fewer letters and digits than this on a page and it is read from its image: a scanned page often carries
-#: a stray line of OCR noise or a fax header, which is not a text layer the facts can be read from.
-TEXT_FLOOR = 25
+#: Fewer letters and digits than this on a page and it is read from its image (the one rule,
+#: workrunner_adapters.page_reading, which also reads a page from its image, its layer kept, when its ink lies outside its text).
+TEXT_FLOOR = PR.TEXT_FLOOR
 #: A page's picture: grayscale JPEG at a resolution that keeps a letter page readable, about 150 to 400 KB.
 RENDER_DPI = "110"
 IMAGE_ESTIMATE = 512 * 1024
@@ -228,6 +230,79 @@ class Poppler:
     def weighs(self, pdf: Path, pages: list[int]) -> int:
         return referenced_bytes(pdf, pages)
 
+    def page_inks(self, pdf: Path, count: int) -> list[float | None]:
+        got = pdf_inks(pdf)
+        return [got.get(n) for n in range(1, count + 1)]
+
+
+#: A grey pixel's value to 1 when it is ink (darker than workrunner_adapters.page_reading DARK_BELOW), else 0.
+_INK = bytes(1 if v < PR.DARK_BELOW else 0 for v in range(256))
+
+
+def page_ink(page: Any) -> float | None:
+    """The share of a page's ink inside its text layer's word boxes (workrunner_adapters.page_reading): the page
+    drawn in grey at ``INK_DPI`` (its longest side at most ``INK_MAX_SIDE`` pixels), every pixel darker than
+    ``DARK_BELOW`` counted, and those inside a ``get_text("words")`` box padded by ``WORD_PAD_PT``. None for a page
+    with no ink at all. ``page``: a MuPDF page. Raises what the PDF library raises when the page cannot be drawn."""
+    import pymupdf  # the adapters import without the PDF library; only a measure needs it
+
+    rect = page.rect
+    zoom = min(PR.INK_DPI / 72, PR.INK_MAX_SIDE / max(rect.width, rect.height, 1.0))
+    scale = pymupdf.Matrix(zoom, zoom)
+    pix = page.get_pixmap(matrix=scale, colorspace=pymupdf.csGRAY, alpha=False)
+    w, h, stride = pix.width, pix.height, pix.stride
+    raw = bytes(pix.samples)
+    if stride != w:
+        raw = b"".join(raw[y * stride : y * stride + w] for y in range(h))
+    ink = raw.translate(_INK)
+    total = ink.count(1)
+    if not total:
+        return None
+    mask = bytearray(w * h)
+    to_pixels = page.rotation_matrix * scale  # words are in the unrotated page; the drawing is the page as shown
+    pad = PR.WORD_PAD_PT
+    for word in page.get_text("words"):
+        box = (pymupdf.Rect(word[:4]) + (-pad, -pad, pad, pad)) * to_pixels
+        x0, x1 = max(0, int(box.x0)), min(w, math.ceil(box.x1))
+        y0, y1 = max(0, int(box.y0)), min(h, math.ceil(box.y1))
+        if x1 <= x0 or y1 <= y0:
+            continue
+        ones = b"\x01" * (x1 - x0)
+        for y in range(y0, y1):
+            mask[y * w + x0 : y * w + x1] = ones
+    inside = (int.from_bytes(ink, "big") & int.from_bytes(mask, "big")).bit_count()  # each byte 0 or 1
+    return inside / total
+
+
+def doc_inks(doc: Any, pages: Iterable[int] | None = None) -> dict[int, float | None]:
+    """``page_ink`` of each page (from 1) of an open MuPDF document, every page when ``pages`` is None. A page that
+    cannot be drawn is left out: the letters alone decide it."""
+    out: dict[int, float | None] = {}
+    for n in range(1, len(doc) + 1) if pages is None else pages:
+        if not 1 <= n <= len(doc):
+            continue
+        try:
+            out[n] = page_ink(doc[n - 1])
+        except Exception:  # noqa: BLE001 - the PDF library raises many types: the page is decided by its letters
+            continue
+    return out
+
+
+def pdf_inks(pdf: Path | bytes, pages: Iterable[int] | None = None) -> dict[int, float | None]:
+    """``doc_inks`` of a PDF file or its bytes; nothing (the letters alone decide) without the PDF library or
+    when the file does not open."""
+    try:
+        import pymupdf
+    except ImportError:
+        return {}
+    try:
+        pymupdf.TOOLS.mupdf_display_errors(False)
+        opened = pymupdf.open(stream=pdf, filetype="pdf") if isinstance(pdf, bytes) else pymupdf.open(str(pdf))
+    except Exception:  # noqa: BLE001 - a file MuPDF does not open: no ink measured
+        return {}
+    with opened as doc:
+        return doc_inks(doc, pages)
+
 
 def cut_pdf(pieces: Sequence[Piece], dest: Path, *, prune: bool = True) -> None:
     """One PDF of each piece's pages, pieces in order and each piece's pages in the order given, sized to
@@ -352,7 +427,16 @@ def split_id(laid_name: str) -> tuple[str, str]:
 
 
 def has_text(text: str) -> bool:
-    return sum(1 for c in text if c.isalnum()) >= TEXT_FLOOR
+    """Whether a page has a text layer at all (workrunner_adapters.page_reading ``TEXT_FLOOR``): fewer letters and digits
+    and it is read from its image only."""
+    return not PR.few_letters(text)
+
+
+def also_image(text: str, ink: float | None) -> bool:
+    """A page with a text layer whose ink the layer does not account for (workrunner_adapters.page_reading: a header
+    line over a scanned body, a typed page under a dark band): its layer is kept as it is, and it is read from its
+    image too."""
+    return has_text(text) and PR.ink_unaccounted(ink)
 
 
 def sha256_of(path: Path) -> str:
@@ -495,9 +579,14 @@ class _Layout:
         count = self.tools.page_count(path)
         if count <= 0:
             raise ToolFailed(NO_PAGES)
+        measure = getattr(self.tools, "page_inks", None)  # PDF tools that measure no ink: the letters alone decide
+        inks = list(measure(path, count)) if measure is not None else []
         pages = []
         for page, text in enumerate(self.tools.page_texts(path, count, folder), start=1):
+            ink = inks[page - 1] if page <= len(inks) else None
             row: dict[str, Any] = {"page": page, "has_text_layer": has_text(text), "text": None, "image": None}
+            if also_image(text, ink):
+                row["also_image"] = True  # the chronology reads its image too, and never loses the layer (pages.py)
             if row["has_text_layer"]:
                 (folder / f"page-{page:05d}.txt").write_text(text, encoding="utf-8")
                 row["text"] = str(rel / f"page-{page:05d}.txt")

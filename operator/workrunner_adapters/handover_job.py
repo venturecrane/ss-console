@@ -321,7 +321,9 @@ def chronology_now(home: Path) -> dict[str, Any] | str:
     pages read of a file not covered, or of a file that is not the matter's (a copy of a document the workspace
     filed), are not, so the record never names a read file its covered set leaves out (the seat's
     ``chronology_bad_record``, 2026-12-17). The finish reads it again before each delivery (handover_finish), so a
-    record staged before a read was corrected is never sent as it was."""
+    record staged before a read was corrected is never sent as it was. A finished recipe run's reading
+    (row_recipe.py, its ``record.json``: covered, uncovered and the pages read, by the matter's file ids) is debited
+    too: the recipe read the matter, and a lead that checked its output read only what it needed (2026-12-21)."""
     try:
         read, covered = _prepared_reads(home)
         rows = _prepared_rows(home, covered, read)
@@ -336,6 +338,14 @@ def chronology_now(home: Path) -> dict[str, Any] | str:
         debit.setdefault(fid, set()).update(pages)
         if _every_page(_page_count(home, fid), debit[fid]):
             done.add(fid)
+    for run in _recipe_records(home):  # what a finished recipe run read: its delivery record's own debit
+        for r in run.get("read") or []:
+            if isinstance(r, dict) and r.get("file_id"):
+                debit.setdefault(str(r["file_id"]), set()).update(int(p) for p in r.get("pages") or [])
+        got = run.get("covered")
+        cov: dict[str, Any] = got if isinstance(got, dict) else {}
+        done |= {str(f) for f in cov.get("covered") or []} | {str(f) for f in run.get("covered_unread") or []}
+        matter |= {str(f) for f in cov.get("uncovered") or []}
     listed = matter | set(rows["uncovered"]) | done
     if not done:
         return "chronology_no_file_read_whole"  # a chronology covers what was read cover to cover, nothing less
@@ -347,6 +357,21 @@ def chronology_now(home: Path) -> dict[str, Any] | str:
     if unread:
         record["covered_unread"] = unread
     return record
+
+
+def _recipe_records(home: Path) -> list[dict[str, Any]]:
+    """The delivery record of every recipe run that finished (``recipe/recipe-<n>/``, ending ``done ...``)."""
+    from workrunner_adapters.result_bar import endings
+
+    out = []
+    for folder, end in endings(home):
+        try:
+            got = json.loads((folder / "record.json").read_text(encoding="utf-8")) if end.startswith("done ") else None
+        except (OSError, ValueError):
+            got = None
+        if isinstance(got, dict):
+            out.append(got)
+    return out
 
 
 def _prepared_reads(home: Path) -> tuple[dict[str, set[int]], set[str]]:

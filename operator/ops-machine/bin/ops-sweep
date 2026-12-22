@@ -40,6 +40,8 @@ while IFS= read -r -d '' marker; do
     ledger="$HOME/ledger/$(printf '%s' "$rel" | tr '/ ' '__')-$d.sha256"
     if (cd "$dir" && find . -type f ! -name .DELIVERED -print0 | xargs -0 -r sha256sum) > "$ledger"; then
       rm -rf -- "$dir" && removed=$((removed + 1)) && echo "removed $rel (delivered $d; ledger $(wc -l < "$ledger") files)"
+      # A workspace row's laid-out matter lives beside its home (prepare_reads matter_side); it goes with it.
+      case "$rel" in workrunner/*/*) ;; workrunner/*) rm -rf -- "$HOME/workrunner/.matter/${rel#workrunner/}" ;; esac
     else
       echo "FAIL ledger for $rel; kept"; fail=1
     fi

@@ -13,7 +13,8 @@ delivered it, or the staged result failed its check), nothing would ever close e
   ``cancel_open``);
 * the row's waiting task is renamed ``closed-<name>`` beside it: ops-start takes and the triage lists only
   ``pending-*`` and ``task-*``, so it is kept, read by nobody;
-* ``<home>/<id>/closed.json`` records why and when;
+* ``<home>/<id>/closed.json`` records why and when, and the row's laid-out matter (``.matter/<id>``, any recipe run
+  it kept included) is deleted (seat_home ``drop_matter_side``);
 * with ``--end-row <code>`` and the seat named: a hand-over row still open and the workspace's (a staged one) is
   ended could-not with that code on the seat (``handover_end``: back to SMD, paged), so the triage's staged line
   clears by its one rule (the row is no longer open and the workspace's). A row already closed or SMD's is left.
@@ -35,7 +36,7 @@ from pathlib import Path
 from workrunner.core import help as runner_help
 from workrunner.core import store
 from workrunner_adapters.seat_calls import SeatCall
-from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.seat_home import drop_matter_side, write_whole
 
 _ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _WHY = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
@@ -78,6 +79,7 @@ def close(
     tasks = set_aside_tasks(inbox, job)
     if home.is_dir():
         write_whole(home / "closed.json", json.dumps({"job": job, "why": why, "row": row_done, "at": time.time()}))
+    drop_matter_side(home)  # the row's laid-out matter and any recipe run it kept: answered, nothing resumes them
     return {"help": cancelled, "tasks": tasks, "row": row_done}
 
 

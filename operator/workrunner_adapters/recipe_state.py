@@ -1,0 +1,117 @@
+"""A recipe run's runner state as row_recipe.py reads it: why it ended, whether it can be resumed, and the resume's
+one clearance (a ``work_failed`` stop). Read-only but for that one signal."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any
+
+#: The events a run's ending keeps of its runner state (``why.json``).
+WHY_EVENTS = 40
+#: The one stop a resume clears: a run that failed (the kind's ``work_failed``), asked anew from where it failed.
+WORK_FAILED = "work_failed"
+
+
+def why(job_home: Path) -> list[dict[str, Any]]:
+    """Each job of a run's runner state: its state, every stop it asked help for (step, code, what was tried), each
+    model call that came back an error (its key and the error's name) and its last events. Read before the state is deleted, so a failed run keeps the record of the step that failed."""
+    import sqlite3
+
+    out: list[dict[str, Any]] = []
+    for db in sorted((job_home / "state").glob("*/state.db")):
+        try:
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        except sqlite3.Error as exc:
+            out.append({"state_db": db.parent.name, "unread": type(exc).__name__})
+            continue
+        conn.row_factory = sqlite3.Row
+        try:
+            jobs = [dict(r) for r in conn.execute("SELECT id, state FROM jobs ORDER BY id")]
+            helps = [dict(r) for r in conn.execute(
+                "SELECT job_id, step, stop_code, tried, mode, state FROM help_requests ORDER BY id")]  # fmt: skip
+            last = [dict(r) for r in conn.execute(
+                "SELECT job_id, type, at, data_json FROM events ORDER BY id DESC LIMIT ?", (WHY_EVENTS,))]  # fmt: skip
+            calls = [dict(r) for r in conn.execute(
+                "SELECT job_id, step, call_key, json_extract(reply_json, '$.content.error') AS error FROM calls "
+                "WHERE json_valid(reply_json) AND json_extract(reply_json, '$.content.error') IS NOT NULL ORDER BY id")]  # fmt: skip
+            out.append({"state_db": db.parent.name, "jobs": jobs, "help": helps, "failed_calls": calls,
+                        "events": last[::-1]})  # fmt: skip
+        except sqlite3.Error as exc:
+            out.append({"state_db": db.parent.name, "unread": f"{type(exc).__name__}: {exc}"[:200]})
+        finally:
+            conn.close()
+    return out
+
+
+def settled(home: Path) -> bool:
+    """The row delivered (seat_home ``keep_as_delivered``) or closed another way (hand_closed ``close``)."""
+    return (home / ".DELIVERED").exists() or (home / "closed.json").exists()
+
+
+def _open_help(job_home: Path) -> list[dict[str, Any]] | None:
+    """Every open help request and every job's state in a run's runner state; None when it holds none or does not
+    read."""
+    import sqlite3
+
+    dbs = sorted((job_home / "state").glob("*/state.db"))
+    if not dbs:
+        return None
+    out: list[dict[str, Any]] = []
+    for db in dbs:
+        try:
+            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        except sqlite3.Error:
+            return None
+        try:
+            jobs = conn.execute("SELECT id, state FROM jobs").fetchall()
+            helps = conn.execute(
+                "SELECT id, job_id, stop_code, mode FROM help_requests WHERE state = 'open' ORDER BY id").fetchall()  # fmt: skip
+        except sqlite3.Error:
+            return None
+        finally:
+            conn.close()
+        out.append({"db": db, "jobs": [(int(j), str(s)) for j, s in jobs],
+                    "help": [(int(i), int(j), str(c), str(m)) for i, j, c, m in helps]})  # fmt: skip
+    return out
+
+
+def stepped_in(job_home: Path) -> bool:
+    """A job of the run is past its clears (its open help request is a step-in): it cannot be resumed."""
+    return any(m == "step_in" for s in _open_help(job_home) or [] for _i, _j, _c, m in s["help"])
+
+
+def resumable(home: Path, job_home: Path) -> bool:
+    """Whether a run that did not finish keeps its job home: the row not settled, runner state that reads, and every
+    job in it neither ended (finished, could not, stopped) nor past its clears."""
+    from workrunner.core.states import TERMINAL
+
+    if settled(home):
+        return False
+    states = _open_help(job_home)
+    if not states:
+        return False
+    return not any(st in TERMINAL for s in states for _j, st in s["jobs"]) and not stepped_in(job_home)
+
+
+def clear_work_failed(job_home: Path, key: str) -> int:
+    """The resume's one clearance: each open ``work_failed`` help request in clear mode sent its help-clear signal,
+    applied at the runner's next tick (signals ``help_clear``), so the step runs again from where it failed while its
+    settled calls replay. Nothing at all is cleared when any open stop is another one: a clearance on the bar or the
+    measure files the chronology as it stood (measure.py), so that run reports its code again. How many were sent."""
+    from workrunner.core import signals, store
+
+    states = _open_help(job_home) or []
+    helps = [(s["db"], h) for s in states for h in s["help"]]
+    if not helps or any(code != WORK_FAILED or mode != "clear" for _db, (_i, _j, code, mode) in helps):
+        return 0
+    for db, (help_id, job_id, _code, _mode) in helps:
+        st = store.Store(db)
+        try:
+            payload = {"type": "help_clear", "help": help_id,
+                       "clearance": "recipe run again: the run that failed is asked anew"}  # fmt: skip
+            signals.receive(st, job_id=job_id, idem_key=f"recipe-resume:{key}:{help_id}", payload=payload,
+                            now=time.time())  # fmt: skip
+        finally:
+            st.conn.close()
+    return len(helps)

@@ -173,11 +173,13 @@ def labels_step(ctx: Ctx) -> Outcome:
     runs = Runs.of(ctx, planned)
     texts = {p.key: pages.text(folder, p) for p in mine if p.has_text}
     # A scanned page the workspace's page store already holds (this job's earlier sitting, an earlier job, another
-    # lane) is read from it, never transcribed again; the rest are transcribed and kept for the next job.
-    stored = _stored(ctx, [p for p in mine if not p.has_text])
-    texts |= stored
+    # lane) is read from it, never transcribed again; the rest are transcribed and kept for the next job. A page
+    # whose ink its text layer does not account for (``also_image``) is read from its image too, its layer kept.
+    images = [p for p in mine if not p.has_text or p.also_image]
+    stored = _stored(ctx, images)
     try:
-        texts |= _transcribe(ctx, runs, folder, [p for p in mine if not p.has_text and p.key not in stored])
+        read = stored | _transcribe(ctx, runs, folder, [p for p in images if p.key not in stored])
+        texts |= {p.key: with_image(texts.get(p.key), read[p.key]) for p in images if p.key in read}
         labels = _label(ctx, runs, mine, texts)
     except _Pause:
         return Retry()
@@ -185,11 +187,31 @@ def labels_step(ctx: Ctx) -> Outcome:
         return NeedHelp("work_failed", tried=f"{exc.key}: {exc.why}")
     kept = common.keep_json(ctx, "texts.json", texts)
     done = {"method": common.VISIT_FACTS, "texts": common.ref(kept, "texts.json"), "labels": labels}
-    done |= {"pages": len(mine), "transcribed": sum(not p.has_text for p in mine) - len(stored), "again": runs.again}
-    done["text_pages"] = [p.key for p in mine if p.has_text]
+    done |= {"pages": len(mine), "transcribed": len(images) - len(stored), "again": runs.again}
+    # A page read both ways is kept in the page store with its layer and its reading; one whose image could not be
+    # read is a text page still, never stored.
+    both = {p.key for p in images if p.has_text and read.get(p.key, FAILED_PAGE) != FAILED_PAGE}
+    done["text_pages"] = [p.key for p in mine if p.has_text and p.key not in both]
     done["failed_pages"] = [p.key for p in mine if texts[p.key] == FAILED_PAGE]
     done["from_store"] = sorted(stored)
     return Done({**done, "usage_micros": runs.spent})
+
+
+#: Between a page's text layer and what its image shows, on a page read both ways (``also_image``).
+FROM_IMAGE = "[the page as its image shows it]"
+
+
+def with_image(layer: str | None, reading: str) -> str:
+    """A page's text for the readers: its image's reading alone on a page with no layer; on a page with one, the
+    layer exactly as it is, then the image's reading under ``FROM_IMAGE``. A failed transcription never takes a
+    layer away, and a stored reading that already holds the layer (one kept by an earlier job) is used as it is."""
+    if layer is None or not layer.strip():
+        return reading
+    if reading == FAILED_PAGE or not reading.strip():
+        return layer
+    if FROM_IMAGE in reading:
+        return reading
+    return f"{layer.rstrip()}\n{FROM_IMAGE}\n{reading}"
 
 
 def _stored(ctx: Ctx, images: list[pages.Page]) -> dict[str, str]:
