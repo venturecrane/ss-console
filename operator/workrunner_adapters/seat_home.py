@@ -56,7 +56,26 @@ def keep_as_delivered(home: Path) -> None:
     delivered documents are on the matter and kept here, and nothing reads the inputs again."""
     for copy in (home / "inputs", home / "state" / "work"):
         shutil.rmtree(copy, ignore_errors=True)  # first: on a full disk this is what makes room
+    drop_matter_side(home)
     write_whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")
+
+
+def drop_matter_side(home: Path) -> bool:
+    """A workspace row's laid-out matter (prepare_reads ``matter_side``, ``~/workrunner/.matter/<row>``: its page
+    texts, attachments, claims and every recipe run kept unfinished, client text) deleted with the row's settlement:
+    nothing removed it before (2026-12-21), and the daily sweep deletes only the row's home. Left while a run beside
+    the lead holds the row (side_run.py), which deletes its own job home as it ends on a row marked delivered or
+    closed (row_recipe ``resumable``). True when it is gone."""
+    from workrunner_adapters import side_run
+    from workrunner_adapters.prepare_reads import matter_side
+
+    side = matter_side(home)
+    if not side.exists():
+        return True
+    if side_run.holder(home) is not None:
+        return False
+    shutil.rmtree(side, ignore_errors=True)
+    return not side.exists()
 
 
 def second_rounds(home: Path, job_id: str) -> int:

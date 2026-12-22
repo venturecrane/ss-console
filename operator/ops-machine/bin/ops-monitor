@@ -21,6 +21,9 @@
 #     conversation still open resumes the lead, which ends it itself (one reply can answer several emails).
 #   - `OUTCOME: NOTHING ASKED <row>`: the email asks for nothing (a thank-you): the row closed with no reply and no
 #     page (lead_seat nothing-asked). A refusal, or a seat too old to take it, resumes the lead to end it another way.
+#     A check finding the lead cannot fix (check.json `fixable: false`: a chronology no measured recipe run can
+#     bring, result_bar.py; the check unavailable or crashed) is a person's instead: one pending task, one page,
+#     the row closed, the lead not resumed for it.
 #   - anything else, a session that died with no outcome included: resumed, to carry on (three in a row page SMD
 #     once). A pending ending is acted on before anything else, and one waiting over an hour pages SMD once.
 #   - a filed row whose reply did not go (a `reply_*` code) is finished again next tick, paged once if it keeps
@@ -260,7 +263,8 @@ finish() {  # finish <lead dir> <row>: what the lead's READY TO FILE asks of cod
   code=${code#"STAGED $r "}
   case "$code" in
     staged_for_check | finish_begun) ;;
-    *) echo "code:$code"; return ;;
+    *) local stuck; stuck=$(unfixable "$r")
+      if [ -n "$stuck" ]; then echo "person:$stuck"; else echo "code:$code"; fi; return ;;
   esac
   code=$(py workrunner_adapters.row_tools new "$r")
   case "$code" in
@@ -274,6 +278,10 @@ finish() {  # finish <lead dir> <row>: what the lead's READY TO FILE asks of cod
     delivered | already_delivered | delivered:*) echo "done:filed" ;;
     *) echo "code:$code" ;;
   esac
+}
+unfixable() {  # unfixable <row>: the first finding of the row's check.json the lead cannot fix (fixable false), or
+  # nothing (result_check: check_unavailable, check_crashed, chronology_not_measured once no recipe run can help)
+  jq -r '[.findings[]? | select(.fixable == false) | .code] | first // empty' "$HOME/workrunner/$1/check.json" 2>/dev/null
 }
 act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait, or resume:<what to tell the lead>
   local d=$1 r got
@@ -290,6 +298,11 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait, or resume:
       esac ;;
   esac
   case "$got" in
+    person:*)  # a finding the lead cannot fix: SMD's, one page, the row closed, the lead not resumed for it
+      printf 'Row: %s\nEnding: %s\nLead session: %s\n' "$r" "${got#person:}" "$(cat "$d/sid" 2>/dev/null)" \
+        > "$HOME/inbox/pending-$(now)-$r-person.md"
+      page "monitor $r ${got#person:}"
+      got="done:person:${got#person:}" ;;
     code:*)
       got=${got#code:}
       if unreached "$got"; then got="wait"

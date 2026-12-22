@@ -1,0 +1,221 @@
+"""THE BAR AT CHECK (result_bar.py, through result_check.run): a chronology is staged only as a finished recipe run's
+measured output, corrected. Every value is invented: the clients, providers, dates and file ids."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from packs.law_ca.chronology import paper
+from packs.law_ca.tests import chron_support as cs
+from packs.law_ca.tests import revise_support as docs
+from workrunner_adapters import handover_job, rehearse_seat, result_bar, result_check
+
+MATTER = "matter-0812-invented"
+CODES = set(result_bar.CODES)
+
+
+def entries(n: int, *, first: int = 1) -> list[str]:
+    return [
+        f"0{1 + i % 9}/1{i % 10}/2024 Invented Clinic {i}: follow-up visit number {i}." for i in range(first, n + first)
+    ]
+
+
+def chronology(lines: list[str]) -> bytes:
+    """A chronology in the firm's short form, its timeline the lines given."""
+    return paper.docx([
+        ("title", "Medical Chronology"),
+        ("heading", "Records Reviewed and Limitations"), ("line", "The records listed below were reviewed."),
+        ("heading", "1. Treatment Timeline"), *[("line", x) for x in lines],
+        ("heading", "2. Past Treatment History"), ("table", [cs.SUMMARY_HEADS, ["a", "b", "c", "d"]]),
+        ("heading", "3. Diagnostic Highlights"), ("table", [cs.DIAGNOSTIC_HEADS, ["e", "f", "g", "h"]]),
+        ("heading", "4. Medical Summary"), ("table", [["Area", "Summary"]]),
+        ("heading", "5. Exhibit List"), ("table", [cs.EXHIBIT_HEADS, ["1", "Invented Clinic records"]]),
+    ])  # fmt: skip
+
+
+MEASURED = entries(20)
+
+
+def row(lane: str = "medchron", delivered: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    return {"id": "owed-812", "reason": "request", "matter_id": MATTER, "document_class": "",
+            "envelope": {"lane": lane}, "delivered": delivered or []}  # fmt: skip
+
+
+def home_of(tmp_path: Path) -> Path:
+    home = tmp_path / "workrunner" / "owed-812"
+    home.mkdir(parents=True)
+    return home
+
+
+def recipe(home: Path, n: int, ending: str, data: bytes | None = None, bars: list[dict[str, Any]] | None = None,
+           record: dict[str, Any] | None = None) -> None:  # fmt: skip
+    """A recipe run as row_recipe leaves it: its ending, its filed Word file and its delivery record."""
+    folder = home / "recipe" / f"recipe-{n}"
+    (folder / "filed").mkdir(parents=True)
+    if data is not None:
+        (folder / "filed" / "Medical Chronology.docx").write_bytes(data)
+        ending = f"done {folder / 'filed' / 'Medical Chronology.docx'}"
+    (folder / "ending").write_text(ending)
+    if ending.startswith("done "):
+        doc = dict(record or {})
+        doc["bar"] = bars if bars is not None else [{"met": True, "checked_by_smd": False, "basis": "pooled"}]
+        (folder / "record.json").write_text(json.dumps(doc))
+
+
+def staged(tmp_path: Path, *files: bytes, form: str = "new_document") -> dict[str, Any]:
+    out = []
+    for i, data in enumerate(files):
+        path = tmp_path / "work" / f"chronology-{i}.docx"
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+        out.append({"path": str(path), "name": f"Medical Chronology {i}.docx"})
+    return {"form": form, "files": out, "message": "Filed " + ", ".join(f["name"] for f in out) + "."}
+
+
+def bar_findings(home: Path) -> list[dict[str, Any]]:
+    return [f for f in json.loads((home / result_check.CHECK_JSON).read_text())["findings"] if f["code"] in CODES]
+
+
+def check(home: Path, r: dict[str, Any], result: dict[str, Any], **kw: Any) -> result_check.Checked:
+    return result_check.run(home, r, result, **kw)
+
+
+def test_a_measured_run_with_one_date_corrected_passes(tmp_path) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(MEASURED))
+    fixed = [*MEASURED[:4], MEASURED[4].replace("/2024", "/2023"), *MEASURED[5:]]
+    check(home, row(), staged(tmp_path, chronology(fixed)))
+    assert bar_findings(home) == []
+
+
+def test_a_freehand_chronology_after_the_recipe_failed_again_is_not_measured_and_is_smds(tmp_path) -> None:
+    """FALSIFIER (the 2026-12-21 request): take the bar out of result_check.run and this stages."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "failed:work_failed")
+    recipe(home, 2, "failed:work_failed")
+    check(home, row(), staged(tmp_path, chronology(entries(30, first=40))))
+    (got,) = bar_findings(home)
+    assert got["code"] == "chronology_not_measured" and got["fixable"] is False and "recipe" in got["say"]
+
+
+def test_after_one_failed_run_the_lead_can_still_run_it_again(tmp_path) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "failed:deadline")
+    check(home, row(), staged(tmp_path, chronology(entries(12, first=60))))
+    (got,) = bar_findings(home)
+    assert got["code"] == "chronology_not_measured" and got["fixable"] is True
+
+
+@pytest.mark.parametrize("bar", [
+    [{"met": False, "checked_by_smd": True}],  # a person's clearance is not a measurement
+    [{"met": True, "checked_by_smd": True}],
+    [],  # no bar in the record: the run was never measured
+])  # fmt: skip
+def test_a_run_not_measured_met_never_passes(tmp_path, bar) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 3, "", chronology(MEASURED), bars=bar)
+    check(home, row(), staged(tmp_path, chronology(MEASURED)))
+    (got,) = bar_findings(home)
+    assert got["code"] == "chronology_not_measured" and got["fixable"] is False
+
+
+def test_a_joint_matter_needs_a_measured_run_per_clients_file(tmp_path) -> None:
+    home = home_of(tmp_path)
+    second = entries(18, first=200)
+    recipe(home, 1, "", chronology(MEASURED))
+    check(home, row(), staged(tmp_path, chronology(MEASURED), chronology(second)))
+    assert [(f["code"], f["file"]) for f in bar_findings(home)] == [
+        ("chronology_not_measured", "Medical Chronology 1.docx")
+    ]
+    recipe(home, 2, "", chronology(second))
+    check(home, row(), staged(tmp_path, chronology(MEASURED), chronology(second)))
+    assert bar_findings(home) == []
+
+
+def test_a_file_that_leaves_out_one_measured_entry_is_refused(tmp_path) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(MEASURED))
+    check(home, row(), staged(tmp_path, chronology([*MEASURED[:7], *MEASURED[8:]])))
+    assert [f["code"] for f in bar_findings(home)] == ["chronology_entry_removed"]
+
+
+def test_a_chronology_mostly_rewritten_is_not_the_measured_one(tmp_path) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(MEASURED))
+    check(home, row(), staged(tmp_path, chronology([*MEASURED, *entries(8, first=500)])))
+    assert [f["code"] for f in bar_findings(home)] == ["chronology_not_the_measured"]
+
+
+def test_a_short_form_chronology_on_a_drafting_row_is_held_to_the_bar_too(tmp_path) -> None:
+    """A variation the fix was not built from: the row names no chronology; the file's own shape does."""
+    home = home_of(tmp_path)
+    check(home, row("drafting"), staged(tmp_path, chronology(entries(9, first=70))))
+    assert [f["code"] for f in bar_findings(home)] == ["chronology_not_measured"]
+
+
+def test_a_letter_on_a_drafting_row_checks_as_before(tmp_path) -> None:
+    home = home_of(tmp_path)
+    letter = docs.docx("".join(docs.para(docs.run(x)) for x in ("Dear Counsel:", "Invented demand text.")))
+    check(home, row("drafting"), staged(tmp_path, letter))
+    assert bar_findings(home) == []
+
+
+def test_a_chronology_row_ended_with_no_file_is_smds_and_an_answer_is_not(tmp_path) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "failed:stalled")
+    recipe(home, 2, "failed:stalled")
+    check(home, row(), {"form": "new_document", "files": [], "message": "It could not be finished."})
+    assert [(f["code"], f["fixable"]) for f in bar_findings(home)] == [("chronology_not_measured", False)]
+    check(home, row(), {"form": "answer", "message": "The chronology covers the March records."})
+    assert bar_findings(home) == []
+
+
+def test_a_small_revision_of_a_delivered_chronology_is_exempt_and_a_rewrite_is_not(tmp_path) -> None:
+    home = home_of(tmp_path)
+    live = chronology(MEASURED)
+    (home / "inputs" / "delivered").mkdir(parents=True)
+    (home / "inputs" / "delivered" / "Medical Chronology.docx").write_bytes(live)
+    r = row(delivered=[{"file_id": "live-0812", "name": "Medical Chronology.docx"}])
+
+    def revised(lines: list[str]) -> dict[str, Any]:
+        path = tmp_path / "work" / "revised.docx"
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(chronology(lines))
+        return {"form": "revision", "files": [{"path": str(path), "file_id": "live-0812"}],
+                "message": "Revised Medical Chronology.docx."}  # fmt: skip
+
+    check(home, r, revised([*MEASURED[:2], MEASURED[2] + " Added: physical therapy.", *MEASURED[3:]]))
+    assert bar_findings(home) == []
+    check(home, r, revised(entries(20, first=300)))
+    assert [f["code"] for f in bar_findings(home)] == ["chronology_not_measured"]
+
+
+def test_in_a_rehearsal_it_is_a_note(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv(rehearse_seat.ENV, "1")
+    home = home_of(tmp_path)
+    check(home, row(), staged(tmp_path, chronology(entries(9, first=80))))
+    doc = json.loads((home / result_check.CHECK_JSON).read_text())
+    assert bar_findings(home) == [] and "chronology_not_measured" in {n["code"] for n in doc["notes"]}
+
+
+def test_a_replay_skips_it(tmp_path) -> None:
+    home = home_of(tmp_path)
+    got = check(home, row(), staged(tmp_path, chronology(entries(9, first=90))), replay=True)
+    assert bar_findings(home) == [] and "chronology_bar" in got.skipped
+
+
+def test_the_page_debit_is_the_recipes_reading_when_the_lead_read_little(tmp_path) -> None:
+    """Before 2026-12-21 a lead that only checked the recipe's output was refused chronology_no_file_read_whole."""
+    home = home_of(tmp_path)
+    record = {"covered": {"covered": ["f-11", "f-12"], "uncovered": ["f-13"], "pulled": 3},
+              "read": [{"file_id": "f-11", "pages": [1, 2, 3]}, {"file_id": "f-12", "pages": [1]}]}  # fmt: skip
+    recipe(home, 1, "", chronology(MEASURED), record=record)
+    recipe(home, 2, "failed:deadline", record={"covered": {"covered": ["f-99"]}})  # an unfinished run debits nothing
+    assert handover_job.chronology_now(home) == {
+        "covered": {"covered": ["f-11", "f-12"], "uncovered": ["f-13"], "pulled": 3},
+        "read": [{"file_id": "f-11", "pages": [1, 2, 3]}, {"file_id": "f-12", "pages": [1]}],
+    }

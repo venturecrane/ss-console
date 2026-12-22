@@ -185,7 +185,7 @@ def _state(job_home: Path, name: str, *, state: str, helps: list[tuple[str, str,
         ([], 0, 1),
     ],
 )
-def test_a_run_that_did_not_finish_keeps_what_its_state_said_before_the_state_is_deleted(
+def test_a_run_that_did_not_finish_keeps_what_its_state_said_and_the_state_itself(
     tmp_path: Path, monkeypatch, helps: list[tuple[str, str, str]], events: int, jobs: int
 ) -> None:
     home = _home(tmp_path)
@@ -196,7 +196,7 @@ def test_a_run_that_did_not_finish_keeps_what_its_state_said_before_the_state_is
     for n in range(jobs):
         _state(job_home, f"job-{n}", state="waiting_help" if helps else "running", helps=helps, events=events)
     assert row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"]) == "failed:help_invented_stop"
-    assert not job_home.exists()
+    assert job_home.is_dir()  # kept: the next recipe resumes it (test_row_recipe_resume.py)
     kept = json.loads((home / "recipe" / given.stem / "why.json").read_text())
     assert [k["state_db"] for k in kept] == [f"job-{n}" for n in range(jobs)]
     for k in kept:

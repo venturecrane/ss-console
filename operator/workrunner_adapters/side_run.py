@@ -9,7 +9,8 @@ now, is stale. While one kind holds the row the other is refused.
 
 ITS CEILING, BEFORE IT STARTS. The starter reserves ``worker-runs/<kind>-<n>.given`` at prepare_reads
 ``side_ceiling`` (half of what the conversation has left, as bin/ops-monitor counts it) before the run is begun,
-so the run never pulls or pays before its limit is on the row. The run is told its reservation in ``OPS_SIDE_RUN``
+so the run never pulls or pays before its limit is on the row; a resumed recipe reserves what its job may still pay,
+and is refused when the ceiling does not cover that. The run is told its reservation in ``OPS_SIDE_RUN``
 (``<row> <kind>-<n>``), and a ``-run`` verb without it is refused: only the run a starter began is one.
 """
 
@@ -68,17 +69,19 @@ def _claim(home: Path, kind: str) -> str:
         return "" if _write(home, os.getpid(), kind, "", new=True) else "running"
 
 
-def start(home: Path, kind: str, cmd: Sequence[str], log: Path) -> str:
-    """The run begun detached, its ceiling reserved first: ``started``, ``running``, ``refused:<why>``. Never waits."""
+def start(home: Path, kind: str, cmd: Sequence[str], log: Path, *, need: float | None = None) -> str:
+    """The run begun detached, its ceiling reserved first: ``started``, ``running``, ``refused:<why>``. Never waits.
+    ``need``: a resumed run's reservation, exactly what its job may still pay (its first cap less its spend); refused,
+    nothing started, when the ceiling does not cover it."""
     from workrunner_adapters.prepare_reads import reserve, row_spent, settle, side_ceiling
 
     if why := _claim(home, kind):
         return why
     ceiling = side_ceiling(home)
-    if ceiling <= 0:
+    if ceiling <= 0 or (need is not None and ceiling + 0.005 < need):
         (home / CLAIM).unlink(missing_ok=True)
         return f"refused:over_cap {row_spent(home):.2f}"
-    given = reserve(home, kind, ceiling)
+    given = reserve(home, kind, ceiling if need is None else min(need, ceiling))
     try:
         with log.open("a", encoding="utf-8") as out:
             child = subprocess.Popen(  # noqa: S603 - row_tools' own run verb, on this row, with the arguments it was given

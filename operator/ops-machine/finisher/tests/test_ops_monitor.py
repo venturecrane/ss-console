@@ -181,6 +181,26 @@ def test_a_check_finding_resumes_the_same_lead_with_it(tmp_path: Path) -> None:
     assert not any("seat_job" in c for c in _lines(tmp_path / "py")) and _closed(env) == []
 
 
+def test_a_finding_the_lead_cannot_fix_is_smds_with_one_page_and_the_lead_is_not_resumed(tmp_path: Path) -> None:
+    """FALSIFIER: resume the lead on every check_failed and a chronology no measured recipe run can bring loops until
+    the runaway stop (result_bar.py ``chronology_not_measured``, fixable false)."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(tmp_path, "stage", "check_failed", "check_failed")
+    check = {"ok": False, "findings": [{"code": "date_not_cited", "fixable": True},
+                                       {"code": "chronology_not_measured", "fixable": False}]}  # fmt: skip
+    (Path(env["HOME"]) / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
+    for _ in range(3):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 1  # started once, never resumed for it
+    (page,) = _lines(tmp_path / "pages")
+    assert ROW in page and "chronology_not_measured" in page
+    assert list((Path(env["HOME"]) / "inbox").glob(f"pending-*-{ROW}-person.md"))
+    assert any("person:chronology_not_measured" in x for x in _closed(env))
+    assert not any("seat_job" in c for c in _lines(tmp_path / "py"))  # nothing filed, nothing sent
+
+
 def test_a_finish_code_resumes_the_lead(tmp_path: Path) -> None:
     env = _env(tmp_path)
     _request(env)
