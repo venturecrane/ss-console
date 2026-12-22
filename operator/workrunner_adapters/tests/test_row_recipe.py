@@ -357,6 +357,23 @@ def test_side_runs_since_the_leads_run_began_share_half_its_limit(tmp_path: Path
     assert prepare_reads.side_ceiling(home) == pytest.approx(5.0)
 
 
+def test_the_checks_independent_read_counts_as_a_side_run(tmp_path: Path) -> None:
+    """FALSIFIER: leave ``verify`` out of BESIDE and a reading the check reserved is not taken from the lead's half."""
+    home = _home(tmp_path)
+    _capped(home, cap="200.00")
+    lead = tmp_path / "state" / "monitor" / f"lead-{ROW}"
+    (lead / "runs").mkdir(parents=True)
+    (lead / "cap").write_text("200.00\n")
+    (lead / "homes").write_text(f"{home}\n")
+    (lead / "runs" / "1.given").write_text("40.00\n")
+    (lead / "runs" / "1.since").write_text("2026-12-16T00:00:00Z\n")
+    given = prepare_reads.reserve(home, "verify", 6.0)
+    assert given.name == "verify-1.json"
+    assert prepare_reads.row_spent(home) == pytest.approx(6.0)  # unsettled: counted whole
+    # 200 - 40 - 6 = 154 left, half 77; the lead's run's half (20) less the 6 reserved since is 14
+    assert prepare_reads.side_ceiling(home) == pytest.approx(14.0)
+
+
 def test_spend_that_cannot_be_read_refuses_the_side_runs_alone(tmp_path: Path, monkeypatch) -> None:
     """FALSIFIER (review 4): the lead goes on when spend is unread (bin/ops-monitor); a side run must not."""
     from workrunner_adapters import lead_spend

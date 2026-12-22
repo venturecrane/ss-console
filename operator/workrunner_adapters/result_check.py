@@ -55,6 +55,11 @@ Each check is an existing one, never a copy:
   output whose record shows the bar MET, kept paragraph for paragraph, the lead's corrections swept as a revision's
   are against the run's file (result_bar.py: ``chronology_not_measured``, ``chronology_not_the_measured``,
   ``chronology_entry_removed``); a small correction of a delivered chronology is exempt, a rehearsal's is a note.
+* last, only when nothing above refuses and the workspace switches it on (workspaces.json ``monitor.verify``): each
+  factual statement of each Word file read against the page it rests on by readers that did not write it
+  (result_verify.py): ``fact_differs_from_page`` (both readers find the cited page says otherwise) and
+  ``facts_not_verified`` (``fixable: false``: no reading could be had yet; it waits 40 minutes at most). A fault in the reader itself is
+  the note ``verify_crashed`` with ``verify`` skipped, never a refusal. Off, in a replay or a rehearsal it adds nothing.
 What the lead read, and how, is the lead's; a document needs no library example to be checked.
 
     python -m workrunner_adapters.result_check replay <dir> [--lane L] [--class C]
@@ -90,7 +95,7 @@ from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
-from workrunner_adapters import look_only
+from workrunner_adapters import look_only, verify_gate
 from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
@@ -542,6 +547,9 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         findings, notes = findings + found, notes + noted
     else:
         skipped.append("document_sweep")
+    if not findings:
+        found, noted, unread = verify_gate.verified(home, row, result, files, saved, good, bar_bases, replay)
+        findings, notes, skipped = findings + found, notes + noted, skipped + unread
     done = _written(home, findings, notes, files, skipped)
     done.lines = lines
     return done
