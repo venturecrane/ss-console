@@ -13,6 +13,7 @@ real one). It HOLDS CLIENT FILE NAMES, in the listing cache, and nothing else of
   looked for in the ledger;
 * ``tries.json``: per file id and version, how many times it was submitted (at most two, ever);
 * ``fails.json``: per file id and version, how many runs its download failed;
+* ``defects.json``: per file id and version, how many submissions the library refused by their shape;
 * ``listfails.json``: per matter id, how many runs running its listing failed, or the pass it was given up in;
 * ``sources.json``: per file id the keeper submitted, the matter it came from (the library's ledger does not
   name it), kept after the ledger shows the file: the held re-check reads it;
@@ -54,6 +55,7 @@ CODES = (
     "owner_mixed",  # the files the Operator created have more than one owner; the record and the marks decide
     "library_unreadable",  # the Document Library is authored and its folder could not be found: nothing stocked
     "submit_defect",  # the library refused the keeper's request by its shape (a defect in our code), not a paper
+    "no_record",  # no write record on the seat yet: files it could have told apart were judged by owner alone
     "seat_unreachable",  # a seat call needed to go on failed this run
     "seat_older",  # the seat's code does not answer the keeper's calls yet
 )

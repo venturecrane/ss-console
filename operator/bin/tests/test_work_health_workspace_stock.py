@@ -15,12 +15,11 @@ NOW = datetime(2026, 12, 21, 18, 0, tzinfo=timezone.utc)
 LISTING = "VOICELISTED\nLISTED\n"
 
 
-def _repo(tmp_path: Path) -> Path:
+def _repo(tmp_path: Path, on: bool = True) -> Path:
     d = tmp_path / "operator" / "ops-machine"
     d.mkdir(parents=True, exist_ok=True)
-    (d / "workspaces.json").write_text(
-        json.dumps({"workspaces": {"example-firm": {"app": "ops-example-firm", "seat_app": "hermes-example-firm"}}})
-    )
+    entry = {"app": "ops-example-firm", "seat_app": "hermes-example-firm", "workrunner": {"stock_keeper": on}}
+    (d / "workspaces.json").write_text(json.dumps({"workspaces": {"example-firm": entry}}))
     return tmp_path
 
 
@@ -104,3 +103,22 @@ def test_held_examples_it_could_not_check_are_kept_as_information_never_an_item(
     items, gaps = tasks.items(_repo(tmp_path), NOW, cache, _runner(reading))
     assert items == [] and gaps == {}
     assert json.loads(cache.read_text())["ops-example-firm#stock"]["unchecked"] == 4
+
+
+def test_a_switch_off_in_the_triages_own_registry_makes_no_call_and_says_no_gap(tmp_path: Path) -> None:
+    """FALSIFIER: every workspace was read with the switch off, and an older checkout's unfinished reading
+    became the "not checked" gap on every workspace that never had a keeper."""
+    calls: list = []
+    items, gaps = tasks.items(_repo(tmp_path, on=False), NOW, tmp_path / "c.json", _runner(None, calls))
+    assert [c for c in calls if "stock_keeper health" in c] == [] and items == [] and gaps == {}
+    # Switched on, an older checkout is still the gap.
+    items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(None))
+    assert "library keeper not checked" in gaps["example-firm"][0]
+
+
+def test_a_request_defect_and_a_seat_with_no_record_are_each_one_item(tmp_path: Path) -> None:
+    """FALSIFIER: a pass that ended submit_defect or no_record read as a clean pass."""
+    for code, kind in (("submit_defect", stock.DEFECT_KIND), ("no_record", stock.NO_RECORD_KIND)):
+        reading = f"STOCKRUN {_epoch(3)} {code}\nSTOCKLISTED\n"
+        items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / f"{code}.json", _runner(reading))
+        assert [i.kind for i in items] == [kind] and gaps == {}

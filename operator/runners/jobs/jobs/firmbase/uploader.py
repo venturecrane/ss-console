@@ -20,7 +20,9 @@ from outside the file were measured there, each covering the other's hole:
   ``DELIVERY_PROVEN`` row (``files[]``: file id and sha256, ``workspace_broker/delivery_proof.py``) and its
   lane's ``*_JOB_DELIVERED`` row (``files[]``: sha256, and file id where the lane keeps it). The caller passes
   each as a ``phase: "delivered"`` row; a delivered id counts as created only for a file created within
-  :data:`DELIVERY_SPAN` before its delivery (a file the job filed, never a firm file a job only named).
+  :data:`DELIVERY_SPAN` before its delivery (a file the job filed, never a firm file a job only named). A file
+  whose current sha256 is one a job delivered UNDER THAT FILE ID is ``operator_content_written`` whenever it
+  was created: a job that wrote a new version into an existing file (``Written.delivered_digests``).
 * THE BYTES (2026-12-21). A file whose sha256 is bytes the Operator wrote (any content write or delivery) and
   that was created at or after the Operator first wrote them is ``operator_bytes``, whoever owns it: a person
   saving an Operator draft again under their own name does not make its words the firm's.
@@ -111,6 +113,8 @@ class Written:
     first_write: Mapping[str, str] = field(default_factory=dict)
     #: Per file id a job delivered, the time of the delivery.
     delivered: Mapping[str, str] = field(default_factory=dict)
+    #: Per file id a job delivered, the sha256 it delivered under that id.
+    delivered_digests: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
     @classmethod
     def from_rows(cls, rows: Iterable[Mapping[str, Any]], since: str = "") -> Written:
@@ -124,11 +128,14 @@ class Written:
         digests: dict[str, set[str]] = {}
         first: dict[str, str] = {}
         delivered: dict[str, str] = {}
+        by_job: dict[str, set[str]] = {}
         for row in rows:
             if not isinstance(row, Mapping) or row.get("error"):
                 continue
             if row.get("phase") == "delivered":
                 _delivered(row, first, delivered, digests)
+                if row.get("file_id") and row.get("body_sha256"):
+                    by_job.setdefault(str(row["file_id"]), set()).add(str(row["body_sha256"]))
                 continue
             if row.get("phase") != "result":
                 continue
@@ -155,7 +162,8 @@ class Written:
                     digests.setdefault(fid, set()).add(sha)
                     _first(first, sha, str(row.get("ts") or ""))
         kept = {f: frozenset(d) for f, d in digests.items()}
-        return cls(frozenset(created), frozenset(content), matter_of, True, kept, since, first, delivered)
+        jobs = {f: frozenset(d) for f, d in by_job.items()}
+        return cls(frozenset(created), frozenset(content), matter_of, True, kept, since, first, delivered, jobs)
 
     @classmethod
     def unread(cls) -> Written:
@@ -182,7 +190,11 @@ class Written:
         return since is None or made is None or made < since
 
     def by_record(
-        self, file_id: str, firm_digests: frozenset[str] = frozenset(), created_at: str | None = None
+        self,
+        file_id: str,
+        firm_digests: frozenset[str] = frozenset(),
+        created_at: str | None = None,
+        sha256: str | None = None,
     ) -> str | None:
         """The record's code for this file, or None when the record holds no write of it. A file whose every
         content write is recorded with a digest in ``firm_digests`` (the firm's own files' sha256) is a copy:
@@ -190,6 +202,8 @@ class Written:
         written = self.digests.get(file_id)
         if written and "" not in written and written <= firm_digests:
             return "operator_copy_of_firm"
+        if sha256 and sha256 in self.delivered_digests.get(file_id, frozenset()):
+            return "operator_content_written"  # a job's version written into this file, whenever it was created
         if self.made(file_id, created_at):
             return "operator_created"
         if file_id in self.content:
@@ -235,7 +249,7 @@ def verdict(
     if not library_copy and written.read:
         if sha256 and sha256 not in known_firm_digests and written.wrote_first(sha256, created_at):
             return True, "operator_bytes"
-        code = written.by_record(file_id, known_firm_digests, created_at)
+        code = written.by_record(file_id, known_firm_digests, created_at, sha256)
         if code:
             return code != "operator_copy_of_firm", code
     if not library_copy and owner_id and own_owner_id and owner_id == own_owner_id:

@@ -34,7 +34,9 @@ SMD with ``library_retire``; one it cannot check (no source matter and no listin
 held examples it could not check, ``STOCKUNLISTED <count>`` of the matters whose listing failed
 :data:`MAX_FAILS` runs running and was given up for the pass (tried again by the next), then ``STOCKLISTED``.
 A submission the library refuses by its request's shape (:data:`DEFECT_CODES`) is a defect in our code, not
-an unfit paper: the file is not refused for good, and the pass ends ``submit_defect``. Off (the switch ``workrunner.stock_keeper`` in
+an unfit paper: the file is not refused for good, the picks after it are still tried, each version is sent at
+most twice (``defects.json``, then counted ``defect_held``), and the pass ends ``submit_defect``. A seat with no
+write record yet ends ``no_record``. No stop leaves state that stops the next run without a fresh seat read. Off (the switch ``workrunner.stock_keeper`` in
 ops-machine/workspaces.json absent or false), ``run`` and ``dry`` do nothing and ``health`` prints
 ``STOCKRUN 0 off``. Codes, ids and counts only; never a name or a word.
 """
@@ -67,6 +69,7 @@ _SEAT_ERRORS = (OSError, RuntimeError, ValueError, subprocess.SubprocessError)
 MAX_FAILS = 3
 #: Answers that say the keeper's request was malformed, not that the paper is unfit: a defect to fix in code.
 #: The file is never refused for good on one; the pass ends ``submit_defect`` and the next daily pass retries.
+#: Each one spends a try (``stock_plan.MAX_TRIES``): it is never refunded.
 DEFECT_STATUSES = ("sha_mismatch",)
 DEFECT_CODES = ("bad_request", "not_base64", "no_spool", "sha_mismatch")
 
@@ -133,7 +136,7 @@ class Keeper:
 
     def _end(self, state: dict[str, Any], code: str) -> str:
         state["code"], state["counts"] = code, dict(sorted(self.counts.items()))
-        if code in ("ok", "owner_shared", "owner_mixed", "submit_defect"):
+        if code in ("ok", "owner_shared", "owner_mixed", "submit_defect", "no_record"):
             state.update(complete_at=int(self.now()), started=0)
         self._put("pass.json", state)
         self.log(f"stock keeper: {code} " + " ".join(f"{k}={v}" for k, v in sorted(self.counts.items())))
@@ -147,14 +150,13 @@ class Keeper:
     def _pass(self, state: dict[str, Any]) -> str:
         roster = self._need(self._call(self.seat.roster), "roster_unreadable")["names"]
         ledger = self._need(self._call(self.seat.ledger), "ledger_unreadable")
-        tag = self._retag(P.roster_tag(roster))
         if not self.dry:
             self._call(self.seat.sweep)  # made folders a killed or failed run left on the seat
         matters = self._matters(state)
         lib = self._get("matters.json", {}).get("library") or {}
-        if lib.get("state") == "unreadable":
-            raise Stop("library_unreadable")  # never the whole matter in the folder's place
         record = self._record()
+        # A verdict is kept under the roster AND whether a record existed: one appearing later re-judges each.
+        tag = self._retag(P.roster_tag(roster, bool(record.get("read"))))
         if not self._list(matters, state):
             return "running"
         rows = self._rows(matters)
@@ -171,6 +173,14 @@ class Keeper:
             return "running"
         if self.counts.get("unlisted"):
             return "running"  # not whole: the pass completes once every matter was listed and every file judged
+        return self._code(record, owner_code)
+
+    def _code(self, record: dict[str, Any], owner_code: str) -> str:
+        """The completed pass's code: a defect first, then a seat whose record cannot tell our files apart."""
+        if self.counts.get("submit_defect_sent"):
+            return "submit_defect"
+        if not (record.get("read") and record.get("first_ts")):
+            return "no_record"  # a new firm: no write record yet, so none of its files is told apart by one
         return owner_code if owner_code in ("owner_shared", "owner_mixed") else "ok"
 
     def _retag(self, tag: str) -> str:
@@ -184,11 +194,15 @@ class Keeper:
     def _matters(self, state: dict[str, Any]) -> list[dict[str, Any]]:
         """The firm's matters, read once a pass."""
         doc = self._get("matters.json", {})
-        if doc.get("read_at", 0) >= state["started"] and doc.get("matters"):
+        fresh = (doc.get("library") or {}).get("state") != "unreadable"  # an unreadable one is never reused
+        if fresh and doc.get("read_at", 0) >= state["started"] and doc.get("matters"):
             return list(doc["matters"])
         since = (datetime.now(timezone.utc) - timedelta(days=365 * P.recent_years())).date().isoformat()
         got = self._need(self._call(self.seat.matters, since), "seat_unreachable")
         doc = {"read_at": self.now(), "matters": got.get("matters") or [], "library": got.get("library") or {}}
+        if doc["library"].get("state") == "unreadable":
+            # Never kept: a cached unreadable library would stop every later run without a fresh read.
+            raise Stop("library_unreadable")  # never the whole matter in the folder's place
         self._put("matters.json", doc)
         self._prune({str(m.get("id")) for m in doc["matters"]})
         return list(doc["matters"])
@@ -203,16 +217,19 @@ class Keeper:
 
     def _record(self) -> dict[str, Any]:
         """The write record's document rows, read on from the cursor. A seat with no record speaks for no file
-        (``record_unreadable``); a record that could not be reached this run stops it: judging without it
-        would read the firm's papers that carry the generic style names as ours."""
+        (its database does not exist: ``record_absent``); a record that exists and could not be read
+        (``record_unreadable``: locked, corrupt) or reached this run stops it: judging without it would read the
+        firm's papers that carry the generic style names as ours, and keep those verdicts."""
         doc = self._get("record.json", {"rows": [], "cursor": ["", ""], "first_ts": "", "read": False})
         while True:
             ts, rid = (list(doc.get("cursor") or ["", ""]) + ["", ""])[:2]
             got = self._call(self.seat.record, ts, rid)
-            if got.get("error") == "record_unreadable":
+            if got.get("ok") and got.get("absent"):
                 doc["read"] = False
-                self._bump("record_unread")
+                self._bump("record_absent")
                 break
+            if got.get("error") == "record_unreadable":
+                raise Stop("record_unreadable")
             if not got.get("ok"):
                 raise Stop("seat_unreachable")
             new = got.get("rows") or []
@@ -353,6 +370,8 @@ class Keeper:
             self._put("submitted.json", submitted)
         tries = self._get("tries.json", {})
         planned = P.planned(rows, ledger, self._get("verdicts.json", {}), submitted, self.counts, ctx, tries)
+        held = [t for t, n in self._get("defects.json", {}).items() if int(n or 0) >= P.MAX_TRIES]
+        self._bump("defect_held", len(held))  # versions our request's shape spent: a defect to fix, not a paper
         self._bump("planned", len(planned))
         if self.dry:
             return True
@@ -383,10 +402,16 @@ class Keeper:
             submitted[fid]["made_sha"] = str(answer["made_sha"])  # the sha the ledger will hold
         self._bump(f"submit_{status}")
         defect = status in DEFECT_STATUSES or (status == "refused" and bool(reasons) and reasons[0] in DEFECT_CODES)
-        if (
-            status in (*NOT_NOW, "seat_error", "made_changed")
-            or defect
-            or (status == "rejected" and any(EXAMPLES_OFF_MARK in r for r in reasons))
+        if defect:
+            # Our request's shape, not the paper: never refused for good, never refunded (each one spends a try,
+            # so a version is sent at most MAX_TRIES times), and the picks after it are still tried.
+            del submitted[fid]
+            self._bump("submit_defect_sent")
+            defects = self._get("defects.json", {})
+            defects[tag] = int(defects.get(tag) or 0) + 1
+            self._put("defects.json", defects)
+        elif status in (*NOT_NOW, "seat_error", "made_changed") or (
+            status == "rejected" and any(EXAMPLES_OFF_MARK in r for r in reasons)
         ):
             del submitted[fid]  # nothing was taken: a changed file is judged again at its new version
             tries[tag] -= 1
@@ -398,8 +423,6 @@ class Keeper:
             raise Stop("examples_not_enforced")
         if status in NOT_NOW or status == "seat_error":
             raise Stop("seat_unreachable")
-        if defect:
-            raise Stop("submit_defect")  # our request's shape, not the paper: never a file refused for good
 
 
 # -- the command -------------------------------------------------------------------------------------

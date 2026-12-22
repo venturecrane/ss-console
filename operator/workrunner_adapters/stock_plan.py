@@ -60,10 +60,11 @@ class Context:
     tag: str = ""
 
 
-def roster_tag(names: Iterable[str]) -> str:
-    """A short digest of the roster's names: a verdict is kept per roster, so an attorney who joins or leaves
-    has every file judged again."""
-    return hashlib.sha256("\n".join(sorted(str(n) for n in names)).encode()).hexdigest()[:12]
+def roster_tag(names: Iterable[str], record: bool = True) -> str:
+    """A short digest of the roster's names, and whether a write record existed: a verdict is kept per roster
+    and record, so an attorney who joins or leaves, or a record that appears, has every file judged again."""
+    digest = hashlib.sha256("\n".join(sorted(str(n) for n in names)).encode()).hexdigest()[:12]
+    return digest + ("r" if record else "n")
 
 
 def written(rows: Iterable[Mapping[str, Any]], read: bool, since: str = "") -> Any:

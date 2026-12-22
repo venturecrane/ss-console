@@ -196,3 +196,17 @@ def test_a_jobs_runner_delivery_is_ours_and_a_firm_file_a_job_only_named_is_not(
     assert verdict("f-filed", FIRM, w, None, none, created_at="2026-12-15T09:58:00Z") == (True, "operator_created")
     assert verdict("f-old", FIRM, w, None, none, created_at="2026-11-01T00:00:00Z") == (False, "firm_by_record")
     assert w.first_write["c" * 64] == "2026-12-15T10:00:00Z"
+
+
+def test_a_jobs_runner_version_written_into_an_older_file_is_ours_whenever_the_file_was_created() -> None:
+    """FALSIFIER: a job that filed a new version into a file the firm created long before was judged by the
+    file's creation date alone, so its bytes read as the firm's."""
+    rows = [{"phase": "delivered", "file_id": "f-old", "body_sha256": "d" * 64, "ts": "2026-12-15T10:00:00Z"}]
+    w = Written.from_rows(rows, since="2026-09-28T00:00:00Z")
+    none = Marks(False, False, False)
+    old = "2025-03-01T00:00:00Z"
+    got = verdict("f-old", FIRM, w, None, none, sha256="d" * 64, created_at=old)
+    assert got == (True, "operator_content_written")
+    # The firm's later version of the same file (other bytes) is not ours; nor are those bytes under another id.
+    assert verdict("f-old", FIRM, w, None, none, sha256="e" * 64, created_at=old)[0] is False
+    assert w.delivered_digests.get("f-other") is None

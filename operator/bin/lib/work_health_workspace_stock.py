@@ -12,9 +12,14 @@ roster attorney's own finished papers, and every pass judges again the examples 
 * ``STOCKLISTED`` last, only when it ran.
 
 READING. Its own bounded call (``disk.RUN_WAIT_S``), never inside the task listing's, only on a Machine that is
-running. Items:
+running, and only for a workspace whose switch is on in the triage's own workspaces.json (``disk.registry``,
+``stock_keeper``): off, no call is made and no gap is said, and its cached reading is dropped. Items:
 
 * each ``STOCKBAD``: the library holds a paper the Operator wrote as an attorney's own example;
+* ``STOCKRUN ... submit_defect``: the library refused the keeper's own request by its shape, a defect in our
+  code (each such file version is sent at most twice, then held out);
+* ``STOCKRUN ... no_record``: the seat has no write record yet, so the keeper cannot tell the Operator's files
+  apart from the firm's by it (one item per workspace, standing while the code stands);
 * a keeper switched on whose last complete pass, or the first hour it was seen switched on, is older than
   :data:`STALE_AFTER`: it has not completed a pass.
 
@@ -38,6 +43,8 @@ from bin.lib import work_health as wh
 from bin.lib import work_health_workspace_disk as disk
 
 BAD_KIND = "library_example_operator_written"
+DEFECT_KIND = "library_keeper_request_defect"
+NO_RECORD_KIND = "library_keeper_no_record"
 STALE_KIND = "library_keeper_stalled"
 RANK = 24
 STALE_AFTER = timedelta(hours=48)
@@ -98,6 +105,41 @@ def read_into(ws: dict[str, str], now: datetime, cache: dict[str, Any], run: dis
     return ""
 
 
+def off(ws: dict[str, str], cache: dict[str, Any]) -> str:
+    """The workspace's switch is off: no reading, no gap, and no reading of an earlier switched-on time kept."""
+    cache.pop(f"{ws['app']}#stock", None)
+    return ""
+
+
+_CODE_ITEMS = {
+    "submit_defect": (
+        DEFECT_KIND,
+        "MISS: the library keeper on the ops workspace {app} sent a paper the library refused by the request's own "
+        "shape: a defect in the keeper's code, and that paper is not stocked.",
+        'Read its counts (ops {slug}; finisher.md, "The library keeper") for submit_ codes, fix the request, and '
+        "let the next pass send it again.",
+    ),
+    "no_record": (
+        NO_RECORD_KIND,
+        "MISS: the library keeper cannot tell the Operator's files apart on this seat ({app}): the seat has no "
+        "write record yet, so files before one are judged by their owner alone.",
+        "Nothing to stock by hand: the record starts with the Operator's next filing. Check the keeper's dry run "
+        "(ops {slug}) if this stands after one.",
+    ),
+}
+
+
+def _code_item(ws: dict[str, str], reading: dict[str, Any]) -> list[wh.Item]:
+    got = _CODE_ITEMS.get(str(reading.get("code")))
+    if got is None:
+        return []
+    kind, what, todo = got
+    since = datetime.fromtimestamp(int(reading.get("epoch") or 0), tz=timezone.utc)
+    item = wh.item(ws["seat"], kind, ws["app"], since, what.format(**ws), todo.format(**ws))
+    item.rank = RANK
+    return [item]
+
+
 def _when(value: Any, default: datetime) -> datetime:
     try:
         return datetime.fromisoformat(str(value))
@@ -125,6 +167,7 @@ def items(ws: dict[str, str], cache: dict[str, Any], now: datetime) -> list[wh.I
         item = wh.item(ws["seat"], BAD_KIND, f"{ws['app']}:{fid}", since, what, todo)
         item.rank = RANK
         out.append(item)
+    out += _code_item(ws, reading)
     if reading.get("code") not in (None, "off"):
         done = datetime.fromtimestamp(int(reading.get("epoch") or 0), tz=timezone.utc)
         since = max(done, _when(reading.get("on_since"), now))
@@ -139,4 +182,15 @@ def items(ws: dict[str, str], cache: dict[str, Any], now: datetime) -> list[wh.I
     return out
 
 
-__all__ = ["BAD_KIND", "STALE_AFTER", "STALE_KIND", "command", "items", "parse", "read_into"]
+__all__ = [
+    "BAD_KIND",
+    "DEFECT_KIND",
+    "NO_RECORD_KIND",
+    "STALE_AFTER",
+    "STALE_KIND",
+    "command",
+    "items",
+    "off",
+    "parse",
+    "read_into",
+]

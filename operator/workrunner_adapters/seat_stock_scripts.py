@@ -20,7 +20,9 @@ and words stay on the seat, and its name only in a listing.
   and each lane's ``*_JOB_DELIVERED`` row (``files[]``, a file id or sha256 where the lane keeps one). A
   ``*_JOB_ADDED`` row (files SMD added by hand) and a delivery's cited sources are not read. ``first_ts`` is
   when the record began: the later of the first connector write and the first delivery proof, so the record
-  speaks only for files created after every writer was recorded.
+  speaks only for files created after every writer was recorded. A database file that does not exist answers
+  ``absent`` (a seat with no record yet); any other failure to read it (locked, corrupt, no table) answers
+  ``record_unreadable``, which stops the keeper's run: nothing is judged without a record that exists.
 """
 
 from __future__ import annotations
@@ -180,12 +182,15 @@ finally:
 )
 
 RECORD_SCRIPT = """
-import json, re, sqlite3, sys
+import json, os, re, sqlite3, sys
 db, after_ts, after_id, limit = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
 FILES = re.compile(r"(?:^|/)matters/[^/?#]+/documents/files(?:/[^/?#]+/content)?/?$")
 FID = re.compile(r"^[0-9A-Za-z_.:-]{1,80}$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 TYPES = "(action_type IN ('SMOKEBALL_WRITE', 'DELIVERY_PROVEN') OR action_type LIKE '%JOB%DELIVERED')"
+if not os.path.exists(db):
+    print("@@SEAT@@" + json.dumps({"ok": True, "absent": True, "first_ts": "", "rows": [], "more": False}))
+    raise SystemExit
 try:
     c = sqlite3.connect("file:" + db + "?mode=ro", uri=True, timeout=5.0)
     firsts = [c.execute("SELECT MIN(ts) FROM audit_log WHERE action_type = ?", (t,)).fetchone()[0]

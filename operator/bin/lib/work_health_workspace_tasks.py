@@ -204,7 +204,8 @@ def items(
                 gaps.setdefault(ws["seat"], []).append(
                     "delivered documents' voice not checked: the listing did not run."
                 )
-            stock_gap = stock.read_into(ws, now, cache, run)  # its own bounded call, on the running Machine
+            # Its own bounded call, on the running Machine; none at all while the workspace's switch is off.
+            stock_gap = stock.read_into(ws, now, cache, run) if ws.get("stock_keeper") else stock.off(ws, cache)
             if stock_gap:
                 gaps.setdefault(ws["seat"], []).append(stock_gap)
         elif why != "stopped":

@@ -535,12 +535,34 @@ def test_a_refusal_of_the_requests_shape_is_a_defect_never_a_paper_refused_for_g
     monkeypatch.setattr(verb, "attorney_ok", lambda v: v is None or (real(v) and " " not in v))
     seat = W.seat(world, monkeypatch)
     assert _keeper(world, seat).run() == "submit_defect"
-    assert world.refused == ["bad_request"] and world.submitted == []
+    # One defect does not stop the picks after it: every planned pick was tried, and none was taken.
+    assert world.refused == ["bad_request"] * len(W.EXPECTED) and world.submitted == []
     assert S.read_json(S.home(world.root / "wr") / "submitted.json", {}) == {}
     assert S.health_lines(world.root / "wr", True)[0].endswith(" submit_defect")
     monkeypatch.setattr(verb, "attorney_ok", real)  # the defect fixed: the next daily pass stocks them
     _new_pass(world)
     assert _keeper(world, seat).run() == "ok" and set(world.submitted) == W.EXPECTED
+
+
+def test_a_defect_that_stays_sends_each_version_at_most_twice_then_holds_it_out(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: a defect refunded its try, so the same broken request was sent again every daily pass."""
+    from workspace_broker import library_stock_verbs as verb
+
+    real = verb.attorney_ok
+    monkeypatch.setattr(verb, "attorney_ok", lambda v: v is None or (real(v) and " " not in v))
+    seat = W.seat(world, monkeypatch)
+    sent = []
+    for _ in range(12):
+        _keeper(world, seat).run()
+        sent.append(len(world.refused))
+        _new_pass(world)
+    n = len(W.EXPECTED)
+    assert sent[:2] == [n, 2 * n] and sent[-1] == sent[-2]  # it stops sending: each version is held out
+    defects = S.read_json(S.home(world.root / "wr") / "defects.json", {})
+    assert sum(defects.values()) == sent[-1] and set(defects.values()) == {2}
+    assert _state(world)["counts"]["defect_held"] == len(defects)
 
 
 def test_a_matter_whose_listing_always_fails_is_given_up_for_the_pass_and_tried_again_next(
@@ -592,3 +614,95 @@ def test_a_paper_the_library_could_not_take_by_size_never_takes_a_slot(
     assert _keeper(world, W.seat(world, monkeypatch)).run() == "ok"
     assert "B03" not in world.submitted and "B00" in world.submitted
     assert _state(world)["counts"]["too_large"] == 1
+
+
+# -- the third review's cases (2026-12-21) -------------------------------------------------------------
+
+_OFF = f"refused: {K.EXAMPLES_OFF_MARK} is off"
+#: Each Stop code, and the one seat answer that causes it on a first run.
+_FAULTS = {
+    "roster_unreadable": ("roster", {"ok": False, "error": "no_roster"}),
+    "ledger_unreadable": ("ledger", {"ok": False, "error": "unusable"}),
+    "seat_unreachable": ("matters", {"ok": False, "error": "timeout"}),
+    "record_unreadable": ("record", {"ok": False, "error": "record_unreadable"}),
+    "examples_not_enforced": ("submit", {"status": "rejected", "reasons": [_OFF]}),
+}
+
+
+@pytest.mark.parametrize("code", [*_FAULTS, "library_unreadable"])
+def test_no_stop_leaves_state_that_stops_the_next_run_once_the_fault_is_gone(
+    world: W.World, monkeypatch: pytest.MonkeyPatch, code: str
+) -> None:
+    """FALSIFIER: an unreadable library was cached with the pass's matters, so every later run of that pass
+    stopped library_unreadable again with no fresh read of the seat."""
+    seat = W.seat(world, monkeypatch)
+    folder = world.folder
+    if code == "library_unreadable":
+        world.folder = None
+    else:
+        name, answer = _FAULTS[code]
+        monkeypatch.setattr(seat, name, lambda *_a, **_k: dict(answer))
+    assert _keeper(world, seat).run() == code
+    world.folder = folder
+    monkeypatch.undo()
+    seat = W.seat(world, monkeypatch)
+    monkeypatch.setattr(seat_stock, "CHUNK", 7)
+    assert _keeper(world, seat).run() == "ok" and set(world.submitted) == W.EXPECTED
+
+
+def test_a_record_that_exists_and_cannot_be_read_stops_the_run_and_one_absent_does_not(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: a locked audit database read as "no record", so a whole pass was judged without it and those
+    verdicts were kept for good."""
+    import sqlite3
+
+    lock = sqlite3.connect(world.db)
+    lock.execute("PRAGMA locking_mode = EXCLUSIVE")
+    lock.execute("BEGIN EXCLUSIVE")
+    seat = W.seat(world, monkeypatch)
+    assert _keeper(world, seat).run() == "record_unreadable"
+    assert S.read_json(S.home(world.root / "wr") / "verdicts.json", {}) == {} and world.submitted == []
+    lock.rollback()
+    lock.close()
+    world.db.unlink()  # no database at all: a seat with no record yet, which the keeper reads as none
+    assert _keeper(world, seat).run() in ("ok", "no_record")
+    kept = S.read_json(S.home(world.root / "wr") / "verdicts.json", {})
+    assert kept and all(k.endswith("n") for k in kept)
+
+
+def test_a_record_that_appears_later_judges_every_file_again(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FALSIFIER: verdicts judged with no record were reused once the record existed."""
+    record = world.db.read_bytes()
+    world.db.unlink()
+    seat = W.seat(world, monkeypatch)
+    _keeper(world, seat).run()
+    _new_pass(world)
+    world.db.write_bytes(record)
+    assert _keeper(world, seat).run() == "ok"
+    kept = S.read_json(S.home(world.root / "wr") / "verdicts.json", {})
+    assert kept and all(k.endswith("r") for k in kept)
+
+
+def test_a_seat_with_no_record_yet_ends_no_record_when_a_file_was_left_to_the_owner(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: a new firm's pass said ok while every older file was judged with no record to tell ours apart."""
+    world.db.unlink()
+    assert _keeper(world, W.seat(world, monkeypatch)).run() == "no_record"
+    assert S.health_lines(world.root / "wr", True)[0].endswith(" no_record")
+
+
+def test_an_unreadable_library_kept_by_an_older_keeper_is_read_again(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: the pass's cached matters were reused with the unreadable library an older keeper kept."""
+    seat = W.seat(world, monkeypatch)
+    assert _keeper(world, seat).run() == "ok"
+    _new_pass(world)
+    root = S.home(world.root / "wr")
+    S.write_json(root / "pass.json", {**S.read_json(root / "pass.json", {}), "started": 1.0})
+    doc = S.read_json(root / "matters.json", {})
+    S.write_json(root / "matters.json", {**doc, "read_at": 2.0, "library": {"state": "unreadable"}})
+    _keeper(world, seat).run()
+    assert S.read_json(root / "matters.json", {})["library"].get("state") == "ok"
