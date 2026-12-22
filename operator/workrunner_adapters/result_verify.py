@@ -28,6 +28,10 @@ THE CONTROL. One statement per document is planted with one value swapped for an
 more, and twice sets that document's reading aside: the note ``verify_control_missed``, never a refusal. The control is never read by B and
 never a finding.
 
+SIDE BY SIDE (verify_pool.py). A document's chunks are read ``verify_pool.AT_ONCE`` at a time: the control's chunk
+first and alone, then reader A on the rest, then reader B; documents one after another. What stops a read stops it
+there: no call starts after it, the running ones finish and are cached, and the first failure is raised.
+
 THE CACHE. Each verdict as it lands, in ``<home>/verified.json`` by sha256 of (brief version, model, statement,
 page): hashes, verdict and part words and a count, never a statement's or a page's words. The filing check after
 the lead's own makes no call; an interrupted run resumes; a revision reads only its changed paragraphs.
@@ -51,9 +55,11 @@ from __future__ import annotations
 
 import hashlib
 import fcntl
+import functools
 import json
 import os
 import re
+import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -65,6 +71,7 @@ from workrunner_adapters import (
     still_ours,
     verify_carried,
     verify_found,
+    verify_pool,
     verify_reader,
     verify_tables,
     verify_wait,
@@ -261,26 +268,39 @@ class Cache:
         } if isinstance(got, dict) else {}  # fmt: skip
         calls = doc.get("calls") if isinstance(doc, dict) else 0
         self.calls = calls if type(calls) is int else 0
+        self._lock = threading.Lock()  # the read's calls run side by side (verify_pool.py): one writer at a time
 
     @staticmethod
     def key(model: str, statement: str, page: str) -> str:
         return hashlib.sha256(json.dumps([verify_reader.BRIEF_VERSION, model, statement, page]).encode()).hexdigest()
 
     def get(self, model: str, statement: str, page: str) -> verify_reader.Verdict | None:
-        v = self.verdicts.get(self.key(model, statement, page))
+        with self._lock:
+            v = self.verdicts.get(self.key(model, statement, page))
         return verify_reader.Verdict(v[0], v[1]) if v else None
 
+    def known(self, model: str, statement: str, page: str) -> verify_reader.Verdict:
+        """A verdict this run has put; KeyError when it is not there."""
+        with self._lock:
+            v = self.verdicts[self.key(model, statement, page)]
+        return verify_reader.Verdict(v[0], v[1])
+
+    def count(self) -> None:
+        """One call made."""
+        with self._lock:
+            self.calls += 1
+
     def put(self, model: str, got: list[tuple[str, str, verify_reader.Verdict]]) -> None:
-        for statement, page, v in got:
-            self.verdicts[self.key(model, statement, page)] = [v.verdict, v.part]
-        with open(self.path.with_name(f".{self.path.name}.lock"), "w") as lock:
+        with self._lock, open(self.path.with_name(f".{self.path.name}.lock"), "w") as lock:
+            for statement, page, v in got:
+                self.verdicts[self.key(model, statement, page)] = [v.verdict, v.part]
             fcntl.flock(lock, fcntl.LOCK_EX)  # another check of this row may be writing: keep its verdicts too
             other = Cache(self.path.parent)
             self.verdicts = {**other.verdicts, **self.verdicts}
             self.calls = max(self.calls, other.calls)
-            mine = self.path.with_name(f".{self.path.name}.{os.getpid()}.tmp")
+            mine = self.path.with_name(f".{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
             mine.write_text(json.dumps({"verdicts": self.verdicts, "calls": self.calls}, indent=0), encoding="utf-8")
-            os.replace(mine, self.path)
+            os.replace(mine, self.path)  # whole or not at all: a reader never sees half a file
 
 
 # -- the run -----------------------------------------------------------------------------------------------
@@ -300,6 +320,8 @@ class Run:
     clock: Callable[[], float]
     gate: Callable[[], None] = lambda: None
     spent: list[float] = field(default_factory=list)
+    #: The chunks' calls side by side, and the first failure among them (verify_pool.py).
+    pool: verify_pool.Pool = field(default_factory=verify_pool.Pool)
 
     def ask(self, model: str, page: str, entries: list[tuple[str, str]], *, control: tuple[str, ...] | None = None
             ) -> list[verify_reader.Verdict] | None:  # fmt: skip
@@ -324,17 +346,20 @@ class Run:
         elif todo:
             got = self._call(model, page, [entries[i] for i in todo])
             self.cache.put(model, [(entries[i][0], page, v) for i, v in zip(todo, got, strict=True)])
-        return [
-            v or verify_reader.Verdict(*self.cache.verdicts[Cache.key(model, s, page)])
-            for v, (s, _b) in zip(known, entries, strict=True)
-        ]
+        return [v or self.cache.known(model, s, page) for v, (s, _b) in zip(known, entries, strict=True)]
 
-    def _call(self, model: str, page: str, entries: list[tuple[str, str]]) -> list[verify_reader.Verdict]:
+    def _may_start(self) -> None:
         if self.clock() > self.deadline:
             raise _Late
         self.gate()
-        got = self.read(page, [s for s, _b in entries], [b for _s, b in entries], model=model, home=self.home)
-        self.cache.calls += 1
+
+    def _call(self, model: str, page: str, entries: list[tuple[str, str]]) -> list[verify_reader.Verdict]:
+        self.pool.start(self._may_start)  # no call starts once one failed, the wall passed or the gate refused
+        try:
+            got = self.read(page, [s for s, _b in entries], [b for _s, b in entries], model=model, home=self.home)
+        finally:
+            self.pool.done()
+        self.cache.count()
         if (
             not isinstance(got, list)
             or len(got) != len(entries)
@@ -347,32 +372,46 @@ class Run:
 def _a_verdicts(
     run: Run, doc: Doc, pages: dict[str, list[str]]
 ) -> dict[tuple[int, vs.Place], verify_reader.Verdict] | None:
+    """Reader A's verdicts; the control's chunk read first and alone, so a void reading pays for nothing more,
+    then every other chunk side by side (verify_pool.py). None when the control was answered ``states`` twice."""
     out: dict[tuple[int, vs.Place], verify_reader.Verdict] = {}
-    control = doc.control
+    control, first, rest = doc.control, [], []
     for p, idx in chunks(doc, pages):
-        page = text_at(pages, p)
         planted = control[1] if control and (control[0].source, control[0].page) == (p.source, p.page) else None
         control = None if planted else control
-        got = run.ask(
-            run.models[0], page, [(doc.items[i].st.text, doc.items[i].st.before) for i in idx], control=planted
-        )
-        if got is None:
-            return None
-        out |= {(i, p): v for i, v in zip(idx, got, strict=True)}
+        (first if planted else rest).append((p, idx, planted))
+
+    def ask(page: str, entries: list[tuple[str, str]], planted: tuple[str, ...] | None) -> list[Any] | None:
+        return run.ask(run.models[0], page, entries, control=planted)
+
+    for batch in (first, rest):
+        todo = [
+            (text_at(pages, p), [(doc.items[i].st.text, doc.items[i].st.before) for i in idx], c) for p, idx, c in batch
+        ]
+        known = functools.partial(run.cache.known, run.models[0])
+        for (p, idx, _c), got in zip(batch, verify_pool.once_each(run.pool, ask, known, todo), strict=True):
+            if got is None:
+                return None
+            out |= {(i, p): v for i, v in zip(idx, got, strict=True)}
     return out
 
 
 def _b_verdicts(run: Run, doc: Doc, pages: dict[str, list[str]], a: dict[tuple[int, vs.Place], Any]
                 ) -> dict[tuple[int, vs.Place], verify_reader.Verdict]:  # fmt: skip
+    """Reader B's verdicts, every chunk side by side once reader A is back for the whole document (a statement
+    on several pages is skipped by B when A found ANY of them ``states``)."""
     stated = {i for (i, _p), v in a.items() if v.verdict == "states"}
     out: dict[tuple[int, vs.Place], verify_reader.Verdict] = {}
-    for p, idx in chunks(doc, pages):
-        want = [i for i in idx if i not in stated][::-1]  # reader B: statements in reverse order
-        if want:
-            got = run.ask(
-                run.models[1], text_at(pages, p), [(doc.items[i].st.text, doc.items[i].st.before) for i in want]
-            )
-            out |= {(i, p): v for i, v in zip(want, got or [], strict=False)}
+    todo = [(p, want) for p, idx in chunks(doc, pages) if (want := [i for i in idx if i not in stated][::-1])]
+
+    def ask(page: str, entries: list[tuple[str, str]], _planted: tuple[str, ...] | None) -> list[Any] | None:
+        return run.ask(run.models[1], page, entries)
+
+    chunked = [(text_at(pages, p), [(doc.items[i].st.text, doc.items[i].st.before) for i in want], None)
+               for p, want in todo]  # fmt: skip
+    known = functools.partial(run.cache.known, run.models[1])
+    for (p, want), got in zip(todo, verify_pool.once_each(run.pool, ask, known, chunked), strict=True):
+        out |= {(i, p): v for i, v in zip(want, got or [], strict=False)}
     return out
 
 
@@ -402,19 +441,22 @@ def _unverified(name: str) -> dict[str, Any]:
 
 def projected(cache: Cache, models: tuple[str, str], pl: Plan) -> float:
     """The most the calls still to make can cost: reader A on every statement not in the cache, and reader B on
-    every statement of those pages no cached A verdict already ``states``."""
+    every statement of those pages no cached A verdict already ``states``; the control's chunk at both of its
+    tries (Run.ask asks it once more when the first planting is answered ``states``)."""
     total = 0.0
     for doc in pl.docs:
+        control = doc.control
         for p, idx in chunks(doc, pl.pages):
             page = text_at(pl.pages, p)
             texts = [doc.items[i].st.text for i in idx]
             todo = [t for t in texts if cache.get(models[0], t, page) is None]
-            if (
-                doc.control
-                and (doc.control[0].source, doc.control[0].page) == (p.source, p.page)
-                and (todo or not any(cache.get(models[0], c, page) for c in doc.control[1]))
-            ):
-                todo.append(doc.control[1][0])
+            planted: tuple[str, ...] = ()
+            if control is not None and (control[0].source, control[0].page) == (p.source, p.page):
+                planted, control = control[1], None  # beside the page's first chunk only, as _a_verdicts plants it
+            if planted and (todo or not any(cache.get(models[0], c, page) for c in planted)):
+                tries = (*planted, *planted)[:2]
+                total += sum(verify_reader.project(page, [*todo, c], models[0]) for c in tries)
+                todo = []
             if todo:
                 total += verify_reader.project(page, todo, models[0])
             done = {t for t in texts if (v := cache.get(models[0], t, page)) is not None and v.verdict == "states"}
