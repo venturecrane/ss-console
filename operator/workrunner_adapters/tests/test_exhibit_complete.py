@@ -702,6 +702,10 @@ def test_the_firms_letters_are_said_to_be_a_productions_and_any_other_mark_build
     said = capsys.readouterr().out
     assert f"FIRM'S EXHIBITS, {exhibit_names.LETTERS_FOR}: " in said and exhibit_names.OTHER_PAPERS in said
     assert _built(home, mark).name == f"Exhibit {mark}.pdf"
+    cover = pymupdf.open(_built(home, mark))[0]
+    box = cover.search_for(f"EXHIBIT {mark}")[0]
+    # A one-letter title has always stood 25pt left of centre; a longer mark's title stands at the same place.
+    assert abs((box.x0 + box.x1) / 2 - (cover.rect.width / 2 - 25)) < 6
     doc = _word(tmp_path / "Paper.docx", f"See Exhibit {mark}.")
     _out, text = _checked(
         home, [(doc, "Paper.docx"), (_built(home, mark), f"Exhibit {mark}.pdf")], "Attached.", seat, capsys
