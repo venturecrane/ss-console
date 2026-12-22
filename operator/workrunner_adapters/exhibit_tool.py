@@ -59,7 +59,8 @@ NOT_WHOLE = {
     "part": "DAMAGED {} page {}: only part of it could be read",
     "first": "MOVING PICTURE {} page {}: the file holds more pictures, and only its first is a page",
 }
-_LETTER = re.compile(r"^[A-Z]$")
+#: An exhibit's mark: a letter (or two) or a number, as the paper's own kind marks its exhibits.
+_LETTER = re.compile(r"^(?:[A-Z]{1,2}|[1-9][0-9]{0,2})$")
 _ID = re.compile(r"^(?P<id>[^:\s]+)(?::without=(?P<pages>[\d,\-]+))?$")
 
 
@@ -172,7 +173,8 @@ def _firm_says(firm: dict[str, Any] | None, files: dict[str, Path], home: Path) 
     print("FIRM PAGE RULES " + ("not read: ask again" if firm is None else str(n) if n else "none set: none applied"))
     table = xp.table(firm)
     if table:
-        print(f"FIRM'S EXHIBITS {exhibit_names.letters(firm)}")
+        print(f"FIRM'S EXHIBITS, {exhibit_names.LETTERS_FOR}: {exhibit_names.letters(firm)}")
+        print(exhibit_names.OTHER_PAPERS)
     listing = xc.load(home / CASE_FILES / xc.LISTING)
     listed = {str(f.get("id")): f for f in listing if isinstance(f, dict)} if isinstance(listing, list) else {}
     for fid, path in files.items() if table else []:
