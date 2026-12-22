@@ -26,11 +26,15 @@ def test_the_switch_is_off_unless_it_says_true(tmp_path: Path) -> None:
     assert not S.switched_on(tmp_path / "nowhere", "hermes-x")
 
 
-def test_no_workspace_has_the_keeper_switched_on_yet() -> None:
-    """It ships switched off: SMD turns it on per workspace (docs/runbooks/operator/finisher.md)."""
-    reg = Path(__file__).resolve().parents[2] / "ops-machine" / "workspaces.json"
+def test_the_keeper_switch_is_a_plain_yes_or_no_where_a_workspace_sets_it() -> None:
+    """SMD turns it on per workspace (docs/runbooks/operator/finisher.md); absent is off, and the value read from the
+    real registry is what ``switched_on`` answers for that workspace's seat."""
+    repo = Path(__file__).resolve().parents[3]
+    reg = repo / "operator" / "ops-machine" / "workspaces.json"
     for entry in json.loads(reg.read_text())["workspaces"].values():
-        assert (entry.get("workrunner") or {}).get(S.SWITCH) is not True
+        set_to = (entry.get("workrunner") or {}).get(S.SWITCH)
+        assert set_to in (None, True, False)
+        assert S.switched_on(repo, entry["seat_app"]) is (set_to is True)
 
 
 def test_health_off_never_run_and_running(tmp_path: Path) -> None:
