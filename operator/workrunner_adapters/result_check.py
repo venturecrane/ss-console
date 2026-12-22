@@ -93,7 +93,7 @@ from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
-from workrunner_adapters import look_only
+from workrunner_adapters import look_only, verify_gate
 from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
@@ -544,28 +544,11 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     else:
         skipped.append("document_sweep")
     if not findings:
-        found, noted, unread = _verified(home, row, result, files, saved, good, bar_bases, replay)
+        found, noted, unread = verify_gate.verified(home, row, result, files, saved, good, bar_bases, replay)
         findings, notes, skipped = findings + found, notes + noted, skipped + unread
     done = _written(home, findings, notes, files, skipped)
     done.lines = lines
     return done
-
-
-def _verified(home: Path, row: dict[str, Any], result: dict[str, Any], files: list[Any], saved: Saved,
-              good: dict[str, list[Any]], bases: Any, replay: bool,
-              ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
-    """The independent read (result_verify.py), only once nothing else refuses and only where it is switched on;
-    imported here so a tree without it, or with it off, writes check.json as before."""
-    try:
-        from workrunner_adapters import result_verify
-    except ImportError:
-        return [], [], []
-    try:
-        if not result_verify.enabled():
-            return [], [], []
-        return result_verify.check(home, row, result, files, saved, good, bases, replay=replay)
-    except Exception:  # noqa: BLE001 - a fault in the reader never blocks a filing; recorded as verify_crashed
-        return [], [{"code": "verify_crashed"}], ["verify"]
 
 
 def _sources(home: Path, row: dict[str, Any], prep: Prepared, good: dict[str, list[Any]], replay: bool) -> rs.Sources:
