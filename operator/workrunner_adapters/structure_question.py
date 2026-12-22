@@ -6,9 +6,10 @@ from the references (fixed headings, held tables, a share of a slot's kind), and
 and two word lists before they stopped refusing papers of another kind. Which of the firm's papers a draft is of,
 and whether a difference matters, is judgment: a reader judges it, and code only hands over the material, holds the
 answer to a fixed shape, caps the cost (the runner's purse) and never lets a request end on it (the runner's bound).
-WHEN THIS QUESTION IS SWITCHED ON, result_structure's hard findings (a refusal by a structure code, and
-``structure_passed_over`` from check.json's ``structure_seen``) are retired; until then it stays off: it is not in
-check_questions ``questions()``.
+It is asked wherever the checking agent runs (``monitor.verify: "agent"``, check_questions ``questions()``),
+and there result_check no longer runs result_structure's code check; elsewhere that code check runs as before. The
+code check (result_structure.py, result_structure_replay.py, structure.py's rules) is removed in the change that
+switches the checking agent on for a firm's workspace.
 
 THE UNIT (:func:`units`). One per NEW drafted Word paper of the row (no new version of a live file, no note beside a
 document, no exhibit copy: result_structure's exclusions). Its text is the draft's outline, read by code
@@ -19,7 +20,7 @@ result_structure ``own_slots``; and the claim's laid folders, result_format ``ex
 up to :data:`EXAMPLES` examples, those its choice record (chosen ``CHOICE``) lists first, each labelled with its
 slot and given ids (``R1.1``...); and the firm's own messages of the request (result_departure ``firm_words``). With
 several slots every one is handed, labelled, and the reader says which kind the paper is. No reference paper: no
-unit and no call (:func:`notes` is the ``structure_no_library`` note).
+unit and no call: :func:`notes`, called by the runner once per file, is the ``structure_no_library`` note.
 
 THE ANSWER (:func:`parse`): a JSON list, each item ``{kind_slot, code, where, firm_asked, sure}``; ``code`` one of
 :data:`CODES`; ``where`` names the outline line by its id. A ``firm_asked`` quote that is not the firm's own words
@@ -28,7 +29,8 @@ THE ANSWER (:func:`parse`): a JSON list, each item ``{kind_slot, code, where, fi
 POSTURE (:func:`posture`). Sure, not asked for by the firm, of one of the firm's kinds: a refusal by its own code,
 whose ``say`` names the firm's heading or table and what to do. Asked for: ``structure_departure_declared``. Unsure:
 ``structure_unsure``. Of none of the firm's kinds: ``structure_not_this_kind``. A refusal found again on two checks
-of changed files stands as ``structure_passed_over`` (check_bound, the runner's bound of two send-backs).
+of changed files stands as ``structure_passed_over`` (check_bound, the runner's bound of two send-backs), keyed by
+the difference alone (:func:`_key`): the slot, the code and the heading or table ordinal.
 
 PLANTS (:func:`plants`): one copy of the unit with a section every reference of a slot carries dropped, a section
 none carries added (two of the paper's own headings joined) and a table a reference carries removed, by seed.
@@ -48,13 +50,11 @@ from typing import Any
 
 from workrunner_adapters import result_departure as departure
 from workrunner_adapters import result_structure as rs
-from workrunner_adapters import verify_reader
 from workrunner_adapters.check_questions import Answer, Ctx, Material, Question, Unit
 
 VERSION = "structure-v1"
-#: A cheap reader the model table already names (Sonnet 5.5): a key of its own ("check:structure") is the model
-#: table owner's to add.
-MODEL_KEY = verify_reader.KEY_A
+#: The model table's key: the cheapest reader the checker uses.
+MODEL_KEY = "check:structure"
 CODES = ("section_missing", "section_added", "section_reordered", "table_missing", "table_differs")
 #: The most examples of one slot handed, besides its base; the most characters of the firm's messages handed.
 EXAMPLES, FIRM_CHARS = 3, 20_000
@@ -320,10 +320,14 @@ def _where(f: dict[str, Any], unit: Unit) -> tuple[dict[str, Any], str]:
 
 
 def _key(f: dict[str, Any], unit: Unit) -> str:
-    """The bound's key: the file, the code and the line's compare name, never its id, so renumbering keeps it."""
+    """The bound's key: the structural difference alone (the slot, the code, and the heading as compared or the
+    table's ordinal), never the writer's words or a line id, so a rewording or a renumbering keeps its count."""
     item = unit.context["items"].get(f["at"])
-    name = item.name if item else _s().heading_name(f["where"])
-    return hashlib.sha256(json.dumps([VERSION, unit.context["file"], f["code"], name]).encode()).hexdigest()
+    if item is not None and item.kind == "table":
+        place = item.said.partition(":")[0]
+    else:
+        place = item.name if item else _s().heading_name(f["where"])
+    return hashlib.sha256(json.dumps([VERSION, f["kind_slot"], f["code"], place]).encode()).hexdigest()
 
 
 def posture(ctx: Ctx, unit: Unit, findings: list[dict[str, Any]]
@@ -414,7 +418,7 @@ def _refs_of(unit: Unit) -> list[tuple[str, str, str, list[Item]]]:
 
 QUESTION = Question(
     name="structure", version=VERSION, brief=BRIEF, model_key=MODEL_KEY, rounds=1, units=units, parse=parse,
-    fulfil=fulfil, posture=posture, plants=plants, stands=STANDS, stands_say=rs.PASSED_SAY, quote=quote,
+    fulfil=fulfil, posture=posture, plants=plants, stands=STANDS, stands_say=rs.PASSED_SAY, quote=quote, notes=notes,
 )  # fmt: skip
 
 

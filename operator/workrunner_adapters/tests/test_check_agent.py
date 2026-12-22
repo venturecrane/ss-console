@@ -33,7 +33,9 @@ def _table(*rows: tuple[str, ...]) -> bytes:
                      + docs.table(*[[docs.cell(docs.para(docs.run(c))) for c in row] for row in rows]))  # fmt: skip
 
 
-def codes(notes: list[dict[str, Any]], drop: tuple[str, ...] = ("checker_catch_rate",)) -> list[str]:
+def codes(
+    notes: list[dict[str, Any]], drop: tuple[str, ...] = ("checker_catch_rate", "structure_no_library")
+) -> list[str]:
     return [n["code"] for n in notes if n["code"] not in drop]
 
 

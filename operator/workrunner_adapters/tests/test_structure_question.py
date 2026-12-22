@@ -14,6 +14,9 @@ from workrunner_adapters import check_bound, facts_plants
 from workrunner_adapters import structure_question as sq
 from workrunner_adapters.check_questions import Ctx, Unit
 from workrunner_adapters.result_check import File
+from workrunner_adapters.tests.check_support import Model, file_of, home_of, run, world
+
+__all__ = ["world"]  # the fixture, used by name
 
 ROW = {"id": "owed-4", "document_class": "harbor_brief"}
 SENDER = "warden@beacons.invalid"
@@ -185,3 +188,28 @@ def test_the_brief_holds_no_matter_or_firm_text(tmp_path: Path) -> None:
     assert not [w for w in words if w.lower() in sq.BRIEF.lower()]
     assert sq.QUESTION.name == "structure" and sq.QUESTION.model_key == sq.MODEL_KEY
     assert sq.fulfil(_ctx(tmp_path), unit, []) is None
+
+
+def test_a_structure_refusal_left_in_place_twice_ends_as_a_note_and_the_request_files(
+    tmp_path: Path, world: Any
+) -> None:
+    """Through the runner: the reader finds the same added section on three attempts the lead staged; the first two
+    are sent back, the third stands as ``structure_passed_over`` and nothing holds the filing."""
+    home = home_of(tmp_path, {"tide.pdf": ["The tide record page."]})
+    _slot(home, "harbor_brief", paper(HEADS), [paper(HEADS), paper(HEADS)])
+    (home / "library" / "asked.json").write_text(json.dumps([["harbor_brief", ""]]))
+
+    def rule(unit: Unit, _r: int) -> Any:
+        if "#structure" not in unit.key:
+            return {"findings": [], "asks": []}
+        return [_item("OURS")]
+
+    model = Model(rule)
+    for k, heads in enumerate(([*HEADS, "OURS"], ["OURS", *HEADS], [*HEADS[:2], "OURS", *HEADS[2:]])):
+        found, notes, _s = run(home, [file_of(paper(heads))], model)
+        said = [n["code"] for n in notes]
+        if k < 2:
+            assert [f["code"] for f in found] == ["section_added"] and f"Sent back {k + 1} of 2" in found[0]["say"]
+        else:
+            assert found == [] and "structure_passed_over" in said  # nothing holds it: the request files
+    assert any("#structure" in key and m == "reader-s" for m, key, *_r in model.calls)

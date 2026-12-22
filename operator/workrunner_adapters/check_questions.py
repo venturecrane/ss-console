@@ -29,6 +29,8 @@ bound, the asking again of a malformed answer, the bound of two send-backs, and 
   note.
 - ``stands``: the note a refusal becomes once it was sent back :data:`REFUSALS` times and is found again, and
   ``stands_say`` what that note tells the lead.
+- ``notes(ctx, file) -> list[note]``: optional; notes about one file that need no call (structure: a paper with
+  no reference paper of the firm's to compare with). The runner calls it once per file of every check.
 - ``quote(refusal) -> str``: the one line of the quote file (``<row home>/facts-check.txt``) the refusal points to;
   the matter's words stay there, never in check.json.
 
@@ -139,6 +141,8 @@ class Question:
     quote: Callable[[dict[str, Any]], str] | None = None
     #: The shared prefix every call of this question carries after its brief (cached): ``prefix(ctx) -> str``.
     prefix: Callable[[Ctx], str] | None = None
+    #: Notes of one file that need no call (``notes(ctx, file) -> list[note]``), once per file of every check.
+    notes: Callable[[Ctx, Any], list[dict[str, Any]]] | None = None
 
 
 def _monitor(slug_file: Path | None, workspaces: Path | None) -> dict[str, Any]:
@@ -177,10 +181,10 @@ def check_max(slug_file: Path | None = None, workspaces: Path | None = None) -> 
 
 def questions() -> list[Question]:
     """Every question the checking agent asks, in order (imported here, so a question's module loads only in agent
-    mode). A second question is added to this list."""
-    from workrunner_adapters import facts_question
+    mode). A further question is added to this list."""
+    from workrunner_adapters import facts_question, structure_question
 
-    return [facts_question.QUESTION]
+    return [facts_question.QUESTION, structure_question.QUESTION]
 
 
 __all__ = ["AGENT", "OFF", "READERS", "REFUSALS", "Answer", "Ctx", "Guarded", "Material", "NoRoom", "Question",

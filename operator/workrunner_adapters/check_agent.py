@@ -5,6 +5,7 @@ not write it, against the matter file. Switched on by ``monitor.verify: "agent"`
 WHAT IS ASKED. Each declared question (check_questions.py; the first is the facts question, facts_question.py) cuts
 each filed Word file into units, and each unit is one fresh call (check_call.py: the key wrapper refuses tools, so
 the loop is code's). An answer may ask to see more; code fulfils it for free and the unit is read once more with it.
+A question's ``notes`` (each file's, needing no call) join the check's notes.
 Before any of it, result_verify ``unsourced`` runs as it does for the readers: those findings go back first.
 
 WHAT HOLDS A FILING. Only a refusal the question's own second read backs (facts: the other model answers
@@ -397,7 +398,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     ctx.memo["cache"] = cache
     ctx.memo["render"] = lambda token: facts_question.render(ctx, token)
     started = clock()
-    runs = []
+    runs, per_file = [], [n for q in questions() if q.notes for f in ctx.files for n in q.notes(ctx, f)]
     for q in questions():
         units = [u for f in ctx.files for u in q.units(ctx, f)]
         if units:
@@ -405,7 +406,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
                              started + wall_s, clock, gate), units))  # fmt: skip
     total = sum(len(u) for _r, u in runs)
     if not runs:
-        return [], [], []
+        return [], per_file, []
     pages = facts_question.plan(ctx)["pages"]
     handed = any(m.kind in ("text", "picture") for _r, us in runs for u in us for m in u.material)
     if not handed and not any(t.strip() and not facts_question.lead_read(t) for ts in pages.values() for t in ts):
@@ -443,7 +444,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
         if held is not None and purse is not None:
             prepare_reads.settle(held, purse.spent)
     verify_wait.clear(home)
-    notes = _merge(notes) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent
+    notes = _merge(notes + per_file) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent
     skipped = ["verify"] if any(n["code"] == PARTIAL for n in notes) else []
     return [_clean(f) for f in findings], [_clean(n) for n in notes], skipped
 

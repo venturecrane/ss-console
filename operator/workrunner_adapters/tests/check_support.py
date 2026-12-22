@@ -19,7 +19,7 @@ from workrunner_adapters.result_check import File, prepared
 from workrunner_adapters.result_cites import Saved
 from workrunner_adapters.verify_reader import Verdict
 
-MODELS = {"check:facts": "checker-x", "verify:a": "confirmer-y", "verify:b": "other-z"}
+MODELS = {"check:facts": "checker-x", "check:structure": "reader-s", "verify:a": "confirmer-y", "verify:b": "other-z"}
 _LINE = re.compile(r"^\[(\d+)\] \([^)]*\) (.*)$", re.M)
 
 
