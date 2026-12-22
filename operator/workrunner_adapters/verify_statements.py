@@ -65,7 +65,7 @@ class Statement:
 @dataclass(frozen=True)
 class Place:
     """A page a statement is read on: its source file the page number from 1, and how it was
-    found (``claimed``)."""
+    found (``claimed`` by the document's own passed claim or bill, or ``found`` by the figure it prints)."""
 
     source: str
     page: int
@@ -115,9 +115,17 @@ def _firm_paragraphs(firm_texts: Iterable[str]) -> set[str]:
     return {f for t in firm_texts for line in str(t or "").splitlines() if (f := flat(line))}
 
 
-def statements(paragraphs: Sequence[tuple[str, rs.Paragraph]], firm_texts: Sequence[str]) -> list[Statement]:
+#: A table cell of at most this many words is a bare value, said with its row and column labels (verify_tables.py);
+#: a longer one is a sentence that carries its own subject.
+BARE_WORDS = 3
+
+
+def statements(paragraphs: Sequence[tuple[str, rs.Paragraph]], firm_texts: Sequence[str],
+               labels: dict[tuple[str, int], tuple[str, str]] | None = None) -> list[Statement]:  # fmt: skip
     """Every sentence to read of ``paragraphs`` (each a (file name, paragraph) pair, as the sweep reads them): none
-    of a header or footer, none of a paragraph the firm's examples or base hold whole, legal authority taken out."""
+    of a header or footer, none of a paragraph the firm's examples or base hold whole, legal authority taken out.
+    ``labels``: a body paragraph in a table cell, by (file name, paragraph number), to (row label, column heading); a
+    bare value there is said as ``row | column: value``, so a figure is read under the heading it was put under."""
     firm = _firm_paragraphs(firm_texts)
     out: list[Statement] = []
     for name, p in paragraphs:
@@ -126,6 +134,9 @@ def statements(paragraphs: Sequence[tuple[str, rs.Paragraph]], firm_texts: Seque
         before = ""
         for i, sentence in enumerate(changes.sentences(p.text), 1):
             text = " ".join(rs._AUTHORITY.sub(" ", sentence).split())
+            label = " | ".join(x for x in (labels or {}).get((name, p.n), ()) if x) if p.part == "body" else ""
+            if label and text and len(p.text.split()) <= BARE_WORDS:
+                text = f"{label}: {text}"
             if not re.search(r"[A-Za-z]{2}", text):
                 continue
             out.append(Statement(name, p.part, p.n, i, text, before, valued(text)))

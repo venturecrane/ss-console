@@ -7,6 +7,7 @@ workspaces.json), and the model names and the price of a call are fixed here, no
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -430,3 +431,193 @@ def test_a_page_cited_for_a_date_never_refuses_an_amount_it_prints_in_another_ro
     home2 = _home(tmp_path / "b", {"visit.pdf": [page]})  # its own row: no verdict kept from the read above
     dated = _run(home2, [_file(_doc(text))], Reader(_differs_on("paid", "date")), {"claims": [claim]})
     assert [f["code"] for f in dated[0]] == ["fact_differs_from_page"]  # the part it was cited for still refuses
+
+
+def _table_doc(*rows: tuple[str, ...]) -> bytes:
+    return docs.docx(
+        docs.para(docs.run("The charges are set out below."))
+        + docs.table(*[[docs.cell(docs.para(docs.run(c))) for c in row] for row in rows])
+    )
+
+
+def test_a_paid_amount_under_a_billed_heading_in_a_table_is_refused(tmp_path: Path) -> None:
+    """FALSIFIER: read the cell's bare figure and every page that prints the number states it; the heading it was
+    put under is never read (the 2026-12-21 shape: the label was in the column heading)."""
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    data = _table_doc(("Provider", "Billed"), ("Valley Imaging", "$4,210.00"))
+    reader = Reader(_differs_on("Billed", "amount"))
+    found, _n, _s = _run(home, [_file(data)], reader, {"bills": [BILL]})
+    assert [(f["code"], f["reference"], f["page"], f["what"]) for f in found] == [
+        ("fact_differs_from_page", BILLS, 3, "amount")
+    ]
+    assert any("Valley Imaging | Billed: $4,210.00" in ss for _m, _p, ss in reader.calls)
+
+
+def test_the_same_table_under_a_paid_heading_passes(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    data = _table_doc(("Provider", "Paid"), ("Valley Imaging", "$4,210.00"))
+    assert _run(home, [_file(data)], Reader(_differs_on("Billed", "amount")), {"bills": [BILL]}) == ([], [], [])
+
+
+def test_a_table_figure_is_never_read_on_another_rows_page(tmp_path: Path) -> None:
+    """FALSIFIER: place a figure by its amount alone and one provider's $4,210.00 is read on another's bill."""
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    data = _table_doc(("Provider", "Billed"), ("Desert Ortho", "$4,210.00"))
+    reader = Reader(lambda m, s, p: ("differs", "amount"))
+    assert _run(home, [_file(data)], reader, {"bills": [BILL]})[0] == [] and reader.calls == []
+
+
+PAID_AS_BILLED = "Valley Imaging billed $4,210.00 for the scan."
+
+
+def test_a_figure_no_claim_covers_is_refused_when_every_page_that_prints_it_differs(tmp_path: Path) -> None:
+    """FALSIFIER: read only what a claim cites and a wrong figure the lead cited nowhere is never read (the
+    2026-12-21 replay: 190 of 1,682 statements read)."""
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    found, _n, _s = _run(home, [_file(_doc(*FILLER, PAID_AS_BILLED))], Reader(_differs_on("billed", "amount")))
+    assert [(f["code"], f["reference"], f["page"], f["what"]) for f in found] == [
+        ("fact_differs_from_page", BILLS, 3, "amount")
+    ]
+
+
+def test_a_figure_no_claim_covers_passes_when_one_page_states_it_or_is_silent(tmp_path: Path) -> None:
+    ledger = "Valley Imaging ledger. Billed $4,210.00 for the scan."
+    data = _doc(*FILLER, PAID_AS_BILLED)
+
+    def one_states(m: str, s: str, p: str) -> tuple[str, str]:
+        return ("differs", "amount") if "Paid $4,210.00" in p and "billed" in s else ("states", "other")
+
+    def one_silent(m: str, s: str, p: str) -> tuple[str, str]:
+        if "billed" not in s:
+            return ("states", "other")
+        return ("differs", "amount") if "Paid" in p else ("silent", "other")
+
+    def another_part(m: str, s: str, p: str) -> tuple[str, str]:
+        return ("differs", "name") if "billed" in s else ("states", "other")
+
+    two = {BILLS: ["Cover.", ledger, BILL_PAGE]}
+    assert _run(_home(tmp_path / "a", two), [_file(data)], Reader(one_states))[0] == []
+    assert _run(_home(tmp_path / "b", two), [_file(data)], Reader(one_silent))[0] == []
+    one = {BILLS: ["Cover.", "Index.", BILL_PAGE]}
+    assert _run(_home(tmp_path / "c", one), [_file(data)], Reader(another_part))[0] == []
+
+
+def test_a_figure_no_claim_covers_is_not_read_when_it_cannot_be_settled(tmp_path: Path) -> None:
+    data = _doc(*FILLER, PAID_AS_BILLED)
+    wide = _home(tmp_path / "wide", {BILLS: [BILL_PAGE] * 5})  # printed on more pages than are read
+    dark = _home(tmp_path / "dark", {BILLS: ["Cover.", "", BILL_PAGE]})  # a page with no text may be the one
+    absent = _home(tmp_path / "absent", {BILLS: ["Cover.", "Index."]})  # no page prints it: the sweep's to refuse
+    for home in (wide, dark, absent):
+        reader = Reader(lambda m, s, p: ("differs", "amount"))
+        assert _run(home, [_file(data)], reader)[0] == [] and reader.calls == []
+    wordy = Reader(lambda m, s, p: ("differs", "amount"))  # no amount and no date: read nowhere
+    assert (
+        _run(
+            _home(tmp_path / "w", {BILLS: [BILL_PAGE]}), [_file(_doc(*FILLER, "Valley Imaging did the scan."))], wordy
+        )[0]
+        == []
+    )
+    assert wordy.calls == []
+
+
+def _amount_differs(m: str, s: str, p: str) -> tuple[str, str]:
+    """An honest reader of these tests: a page that says the figure was billed or charged states a billed
+    sentence; one that prints it any other way differs on the amount."""
+    if "billed" not in s.lower():
+        return ("states", "other")
+    return ("states", "other") if re.search(r"billed|charges", p, re.I) else ("differs", "amount")
+
+
+@pytest.mark.parametrize(
+    "pages",
+    [
+        {BILLS: ["Total charges 4,210", "Paid $4,210.00"]},  # the support writes the number another way
+        {BILLS: ["Charges $4, 210.00 for the scan", "Paid $4,210.00"]},  # a space inside the number
+        {BILLS: ["Total charges 4210 00", "Paid $4,210.00"]},  # cents in their own box
+        {BILLS: ["Total charges $4,21O.OO", "Paid $4,210.00"]},  # a scan's letter O for a zero
+        {BILLS: ["Charges of four thousand two hundred ten dollars", "Paid $4,210.00"]},  # in words
+        {"police.pdf": ["Collision on March 4, 2025."], BILLS: ["Billed $4,210.00"],
+         "ledger.pdf": ["03/04/2025 deposit received $4,210.00"]},  # a third page prints both by chance
+    ],
+)  # fmt: skip
+def test_a_true_sentence_is_never_refused_because_its_page_writes_the_figure_another_way(
+    tmp_path: Path, pages: dict[str, list[str]]
+) -> None:
+    """FALSIFIER: look for the figure only as code parses it, or only on a page printing every value, and the page
+    that states it is not among those read: every page read differs, and a true sentence is refused."""
+    data = _doc(*FILLER, "After the March 4, 2025 collision, Valley Imaging billed $4,210.00 for the scan.")
+    reader = Reader(_amount_differs, careless=True)
+    assert _run(_home(tmp_path, pages), [_file(data)], reader)[0] == [] and reader.calls
+
+
+def test_a_figure_is_not_looked_for_when_the_record_is_not_whole_or_it_may_come_from_elsewhere(tmp_path: Path) -> None:
+    data = _doc(*FILLER, PAID_AS_BILLED)
+
+    def unread(home: Path, good: dict[str, list[Any]] | None = None) -> bool:
+        reader = Reader(lambda m, s, p: ("differs", "amount"))
+        return _run(home, [_file(data)], reader, good) == ([], [], []) and reader.calls == []
+
+    assert unread(_home(tmp_path / "walled", {BILLS: [BILL_PAGE], "police.pdf": ["Report."]}, walled=("police.pdf",)))
+    short = _home(tmp_path / "short", {BILLS: [BILL_PAGE]})  # the index knows more pages than were saved
+    index = json.loads((short / "prepared" / "index.json").read_text())
+    index["files"][0]["pages"] = 40
+    (short / "prepared" / "index.json").write_text(json.dumps(index))
+    assert unread(short)
+    asked = _home(tmp_path / "asked", {BILLS: [BILL_PAGE]})  # the request itself gives the figure
+    (asked / "inputs" / "request").mkdir(parents=True)
+    (asked / "inputs" / "request" / "thread.txt").write_text("Please use $4,210.00 for the scan.")
+    assert unread(asked)
+    lead = _home(tmp_path / "lead", {BILLS: [BILL_PAGE]})  # a file only the lead read, of unknown length
+    (lead / "pages" / "id-x").mkdir(parents=True)
+    (lead / "pages" / "id-x" / "1.txt").write_text("=== lead.pdf | page 1 ===\nCover sheet.\n")
+    assert unread(lead)
+    copy = _home(tmp_path / "copy", {BILLS: ["Cover.", "Index.", BILL_PAGE], "bills (1).pdf": ["x"]})
+    index = json.loads((copy / "prepared" / "index.json").read_text())  # a second copy of a listed file is no gap
+    index["files"][1] |= {"duplicate_of": BILLS, "text": index["files"][0]["text"], "pages": 3}
+    (copy / "prepared" / "index.json").write_text(json.dumps(index))
+    assert not unread(copy)
+    typed = _home(tmp_path / "typed", {BILLS: [BILL_PAGE]})  # a matter field gives the figure
+    (typed / "prepared" / "record.json").write_text(json.dumps({"offer": "$4,210.00"}))
+    assert unread(typed)
+    summed = _home(tmp_path / "summed", {BILLS: [BILL_PAGE, "Charges $4,000.00.", "Charges $210.00."]})
+    bills = [{"amount": "$4,000.00", "file": BILLS, "page": 2, "quote": "Charges $4,000.00"},
+             {"amount": "$210.00", "file": BILLS, "page": 3, "quote": "Charges $210.00"}]  # fmt: skip
+    assert unread(summed, {"bills": bills})  # a sum of cited amounts that one page happens to print
+
+
+def test_a_date_no_claim_covers_is_read_only_when_it_is_far_from_the_day_of_writing(tmp_path: Path) -> None:
+    home = _home(tmp_path, {"visit.pdf": [VISIT]})
+    index = json.loads((home / "prepared" / "index.json").read_text())
+    (home / "prepared" / "index.json").write_text(json.dumps({**index, "timezone": "America/Phoenix"}))
+    old = Reader(lambda m, s, p: ("differs", "date") if "Surgery" in s else ("states", "other"))
+    found, _n, _s = _run(home, [_file(_doc(*FILLER, "Surgery was performed on March 4, 2025."))], old)
+    assert [(f["code"], f["what"]) for f in found] == [("fact_differs_from_page", "date")]
+    today = rs.firm_today("America/Phoenix")
+    assert today is not None
+    page = f"Printed on {today:%B} {today.day}, {today.year}. Clinic note."
+    home = _home(tmp_path / "now", {"visit.pdf": [page]})
+    index = json.loads((home / "prepared" / "index.json").read_text())
+    (home / "prepared" / "index.json").write_text(json.dumps({**index, "timezone": "America/Phoenix"}))
+    reader = Reader(lambda m, s, p: ("differs", "date"))
+    letter = _doc(*FILLER, f"This letter is dated {today:%B} {today.day}, {today.year}.")
+    assert _run(home, [_file(letter)], reader)[0] == [] and reader.calls == []
+
+
+def test_a_found_table_figure_keeps_every_page_whatever_its_row_label(tmp_path: Path) -> None:
+    """FALSIFIER: drop a found page that lacks the row label's words and the page that states the figure (the
+    provider's name written out in full) is not read: the one page left differs, and a true row is refused."""
+    pages = {BILLS: ["Desert Orthopedics statement. Billed $4,210.00.", "Referral to Desert Ortho. Paid $4,210.00."]}
+    data = _table_doc(("Provider", "Billed"), ("Desert Ortho", "$4,210.00"))
+    assert _run(_home(tmp_path, pages), [_file(data)], Reader(_amount_differs))[0] == []
+
+
+def test_the_loose_reader_is_never_narrower_than_the_systems_own() -> None:
+    from workrunner_adapters import verify_found as vf
+
+    for form in ("DOS: 04-MAR-2025", "04-Mar-25", "4-Mar-2025", "4th of March, 2025", "03/04/2025", "3.4.25",
+                 "Mar 4,2025", "March 4th", "20250304", "the 4th day of March, 2025"):  # fmt: skip
+        assert vf.prints_date(form, "2025-03-04"), form
+    assert not vf.prints_date("04/03/2026 and May 4, 2025", "2025-03-04")
+    for form in ("$4,210.00", "4,210", "4210 00", "$4, 210.00", "USD 4210", "4,210.-", "4,2l0.00", "($4,210.00)"):
+        assert vf.prints_amount(form, 421000), form
+    assert not any(vf.prints_amount(x, 421000) for x in ("14,210.00", "4,210,000", "42.10", "page 4, 210 lines 3"[:6]))
