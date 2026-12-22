@@ -711,3 +711,56 @@ def test_an_unreadable_library_kept_by_an_older_keeper_is_read_again(
     S.write_json(root / "matters.json", {**doc, "read_at": 2.0, "library": {"state": "unreadable"}})
     _keeper(world, seat).run()
     assert S.read_json(root / "matters.json", {})["library"].get("state") == "ok"
+
+
+# -- a shared owner and the seat's start (2026-12-22) ------------------------------------------------------
+
+
+def _shared_world(world: W.World) -> None:
+    """The seat began (its first row of any kind) before the record (its first delivery proof); the Operator's
+    one created file and a later file it did not create carry the same owner id: a firm member's login."""
+    world.record([("s0", "2025-06-01T00:00:00Z", "", {"kind": "boot"})], "SEAT_STARTED")
+    world.record([("d0", "2026-02-15T00:00:00Z", "", {"lane": "drafting", "files": []})], "DELIVERY_PROVEN")
+    a = W.ATTORNEYS[0]
+    world.add("M01", "OPC", "Mediation Brief op.docx", W.brief(a, "op"), "2026-03-01T00:00:00Z", "U-login")
+    world.add("M02", "SHR", "Mediation Brief sh.docx", W.brief(a, "sh"), "2026-04-01T00:00:00Z", "U-login")
+    world.add("M03", "PRE", "Mediation Brief pre.docx", W.brief(a, "pre"), "2025-01-01T00:00:00Z", "U-login")
+    world.add("M03", "MID", "Mediation Brief mid.docx", W.brief(a, "mid"), "2025-12-01T00:00:00Z", "U-login")
+    world.record([_write("w1", "2026-03-01T00:00:00Z", "POST", "/matters/M01/documents/files", "OPC")])
+
+
+def test_a_shared_login_still_sorts_the_firms_older_papers_by_owner_and_seat_start(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER (a live seat's dry run): the Operator uploads under a firm member's login, so the owner rule
+    gave up and every paper from before the record was 'cannot tell': none of the firm's older papers stocked."""
+    _shared_world(world)
+    assert _keeper(world, W.seat(world, monkeypatch)).run() == "owner_shared"
+    code = {f: _verdict(world, "mediation_brief", f)["ours_code"] for f in ("B00", "B01", "PRE", "MID")}
+    assert code == {"B00": "firm_by_owner", "B01": "firm_by_owner", "PRE": "firm_before_seat",
+                    "MID": "before_record_owner_unknown"}  # fmt: skip
+    counts = _state(world)["counts"]
+    assert counts["kept_firm_by_owner"] >= 6 and counts["kept_firm_before_seat"] == 1
+    assert "MID" not in world.submitted
+
+
+def test_verdicts_judged_under_the_old_rule_are_settled_again_without_a_download(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: the cache kept 'cannot tell' for files a new input decides, until each was downloaded again."""
+    world.record([("d9", "2026-02-15T00:00:00Z", "", {"lane": "drafting", "files": []})], "DELIVERY_PROVEN")
+    seat = W.seat(world, monkeypatch)
+    assert _keeper(world, seat).run() == "ok"
+    old = {f"B{a}{n}" for a in range(3) for n in (0, 1)}
+    assert all(_verdict(world, "mediation_brief", f)["ours_code"] == "before_record_owner_unknown" for f in old)
+    _shared_world(world)
+    _new_pass(world)
+    got = []
+    real = W.Client.download_file
+    monkeypatch.setattr(W.Client, "download_file", lambda self, m, f: (got.append(f), real(self, m, f))[1])
+    _keeper(world, seat).run()
+    assert all(_verdict(world, "mediation_brief", f)["ours_code"] == "firm_by_owner" for f in old)
+    counts = _state(world)["counts"]
+    assert counts["resettled"] >= len(old) and counts["rejudged"] == 0
+    judged = [f for f in got if f in old]
+    assert len(judged) == len(old & set(world.submitted))  # downloaded only to be made into the example
