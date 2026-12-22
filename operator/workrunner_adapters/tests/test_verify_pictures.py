@@ -64,10 +64,11 @@ def prepare(home: Path, name: str, texts: list[str], *, file_id: str, sha: str) 
     (home / "prepared" / "READY").touch()
 
 
-def found(home: Path, places: list[tuple[str, int]], **kw: Any) -> tuple[dict[str, vp.Picture], Any]:
+def found(home: Path, places: list[tuple[str, int]], docs: vp.Renderer | None = None
+          ) -> tuple[dict[str, vp.Picture], Any]:  # fmt: skip
     saved = Saved(home, prepared(home))
     pages, alias = rv.sources(home, saved)
-    return vp.find(home, saved, pages, alias, places, **kw)
+    return vp.find(home, saved, pages, alias, places, docs or vp.Renderer())
 
 
 @pytest.fixture
@@ -134,7 +135,7 @@ def test_bytes_that_disagree_with_prepares_index_are_no_picture(home: Path) -> N
     assert pictures == {} and counts["no_source_file"] == 1
 
 
-@pytest.mark.parametrize("case", ["missing", "encrypted", "past_end", "over_size", "word"])
+@pytest.mark.parametrize("case", ["missing", "encrypted", "past_end", "word", "empty", "corrupt"])
 def test_a_page_no_picture_can_be_had_of_is_counted_and_noted(home: Path, case: str,
                                                               monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
     page = 1
@@ -143,19 +144,50 @@ def test_a_page_no_picture_can_be_had_of_is_counted_and_noted(home: Path, case: 
     elif case == "past_end":
         fetched(home, "fid-s", "Scan.pdf", pdf(1))
         page = 4
-    elif case == "over_size":
-        fetched(home, "fid-s", "Scan.pdf", pdf(1))
-        import jobs.stages.vision as vision  # pyright: ignore[reportMissingImports] - the jobs runner
-
-        monkeypatch.setattr(vision, "IMAGE_B64_LIMIT", 10)
     elif case == "word":
         fetched(home, "fid-s", "Scan.pdf", b"PK\x03\x04 an invented Word file")
+    elif case == "empty":
+        fetched(home, "fid-s", "Scan.pdf", b"")
+    elif case == "corrupt":
+        fetched(home, "fid-s", "Scan.pdf", b"%PDF-1.7\n not a PDF after all")
     lead_read(home, "fid-s", "Scan.pdf", page)
     pictures, counts = found(home, [("fid-s", page)])
     assert pictures == {} and counts["lead_only"] == 1
-    want = {"missing": "no_source_file", "word": "non_pdf"}.get(case, "unrendered")
+    want = {"missing": "no_source_file", "word": "non_pdf", "empty": "non_pdf"}.get(case, "unrendered")
     assert counts[want] == 1
-    assert vp.notes(counts) == ([] if case == "word" else [{"code": vp.NOT_SHOWN, "count": 1}])
+    assert vp.notes(counts) == [{"code": vp.NOT_SHOWN, "count": 1}]  # every page the readers could not be shown
+
+
+@pytest.mark.parametrize("case", ["folder", "unreadable"])
+def test_a_folder_or_an_unreadable_file_under_the_files_name_is_no_source_and_never_a_crash(home: Path,
+                                                                                            case: str) -> None:  # fmt: skip
+    import os
+
+    lead_read(home, "fid-s", "Scan.pdf", 1)
+    out = home / "case-files" / "files" / "fid-s Scan.pdf"
+    if case == "folder":
+        out.mkdir(parents=True)
+    else:
+        fetched(home, "fid-s", "Scan.pdf", pdf(1))
+        os.chmod(out, 0)
+    try:
+        pictures, counts = found(home, [("fid-s", 1)])
+        saved = Saved(home, None)
+        pages, alias = rv.sources(home, saved)
+        assert vp.thin_layer(home, pages, alias, [("fid-s", 1)], {}) == 0
+    finally:
+        os.chmod(out, 0o700)
+    assert pictures == {} and counts["no_source_file"] == 1
+
+
+def test_a_render_over_the_api_limit_is_no_picture(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import jobs.stages.vision as vision  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    path = fetched(home, "fid-s", "Scan.pdf", pdf(1))
+    monkeypatch.setattr(vision, "IMAGE_B64_LIMIT", 10)
+    docs = vp.Renderer()
+    assert docs.shows(path, 1) and docs.render(path, 1) is None
+    docs.close()
 
 
 def test_without_the_pdf_library_no_picture_is_made(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -175,32 +207,34 @@ def test_the_token_is_the_same_on_every_run_and_names_no_words(home: Path) -> No
     assert list(found(home, [("fid-s", 1)])[0]) == list(first)  # the lead's reading is not in the key
 
 
-def test_a_300_page_scan_cited_once_renders_one_page_and_hashes_once(
+def test_a_300_page_scan_cited_on_many_pages_is_hashed_once_opened_once_and_drawn_only_when_read(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    data = pdf(300)
-    fetched(home, "fid-s", "Big scan.pdf", data)
-    lead_read(home, "fid-s", "Big scan.pdf", 217)
-    lead_read(home, "fid-s", "Big scan.pdf", 218)
-    drawn: list[int] = []
-    hashed: list[int] = []
-    real = hashlib.sha256
+    import jobs.stages.vision as vision  # pyright: ignore[reportMissingImports] - the jobs runner
+    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
 
-    def counting(b: bytes = b"") -> Any:
-        hashed.append(len(b))
-        return real(b)
-
-    monkeypatch.setattr(vp.hashlib, "sha256", counting)
-    pictures, _c = found(home, [("fid-s", 217), ("fid-s", 218)],
-                         draw=lambda path, n: drawn.append(n) or vp.render_page(path, n))  # fmt: skip
-    assert drawn == [217, 218] and len(hashed) == 1 and len(pictures) == 2
+    fetched(home, "fid-s", "Big scan.pdf", pdf(300))
+    for n in (3, 117, 217, 218):
+        lead_read(home, "fid-s", "Big scan.pdf", n)
+    hashed, opened, drawn = [], [], []
+    real_digest, real_open, real_draw = hashlib.file_digest, pymupdf.open, vision.render_page
+    monkeypatch.setattr(vp.hashlib, "file_digest", lambda *a: hashed.append(1) or real_digest(*a))
+    monkeypatch.setattr(pymupdf, "open", lambda *a, **k: opened.append(1) or real_open(*a, **k))
+    monkeypatch.setattr(vision, "render_page", lambda page, *a: drawn.append(1) or real_draw(page, *a))
+    docs = vp.Renderer()
+    pictures, _c = found(home, [("fid-s", n) for n in (3, 117, 217, 218)], docs)
+    assert len(pictures) == 4 and hashed == [1] and opened == [1] and drawn == []  # nothing drawn at plan time
+    assert all(vp.render(p, docs) for p in pictures.values())
+    assert opened == [1] and len(drawn) == 4  # one open document for the whole read
+    docs.close()
+    assert docs.docs == {}
 
 
 def test_a_rotated_page_renders(home: Path) -> None:
     fetched(home, "fid-s", "Turned.pdf", pdf(1, rotate=90))
     lead_read(home, "fid-s", "Turned.pdf", 1)
     (pic,) = found(home, [("fid-s", 1)])[0].values()
-    assert vp.render(pic)
+    assert vp.render(pic, vp.Renderer())
 
 
 def test_a_one_page_jpeg_exhibit_with_a_lead_reading_is_a_picture(home: Path) -> None:
@@ -208,7 +242,7 @@ def test_a_one_page_jpeg_exhibit_with_a_lead_reading_is_a_picture(home: Path) ->
     fetched(home, "fid-p", "Photo of receipt.jpg", jpeg())
     lead_read(home, "fid-p", "Photo of receipt.jpg", 1)
     (pic,) = found(home, [("fid-p", 1)])[0].values()
-    assert pic.kind == "lead_only" and vp.render(pic) and vp.filetype(pic.path) == "jpeg"
+    assert pic.kind == "lead_only" and vp.render(pic, vp.Renderer()) and vp.filetype(pic.path) == "jpeg"
 
 
 def test_saved_keeps_the_leads_header_in_the_body_and_files_it_under_the_folder_id(home: Path) -> None:
@@ -230,3 +264,20 @@ def test_row_tools_save_writes_the_mark_the_pictures_look_for(home: Path, monkey
     reading.write_text(LEAD)
     assert row_tools.save(home, "fid-s", "2", reading) == "saved 1"
     assert vp.LEAD_HEAD.match((home / "pages" / "fid-s" / "2.txt").read_text())
+
+
+def test_every_render_waits_for_the_jobs_runners_one_render_lock(home: Path) -> None:
+    import threading
+
+    from jobs.stages.page_images import RENDER_LOCK  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    path = fetched(home, "fid-s", "Scan.pdf", pdf(1))
+    docs, got = vp.Renderer(), []
+    with RENDER_LOCK:
+        worker = threading.Thread(target=lambda: got.append(docs.render(path, 1)))
+        worker.start()
+        worker.join(0.3)
+        assert worker.is_alive() and got == []  # held off while another stage renders
+    worker.join(10)
+    assert got and got[0]
+    docs.close()

@@ -15,9 +15,11 @@ file's names must hold one set of bytes, and those of prepare's index where it n
 lead will file (``filed-``) is never a picture. A page whose text layer is a header over a scan (``thin_layer``) is
 counted by the dry run only (:func:`thin_layer`), not shown yet.
 
-WHEN NO PICTURE CAN BE HAD (no source file, bytes that disagree, the PDF library missing, a PDF that needs a password,
-a page past the end, a render over the API's limit) the page is read as before and the note ``picture_not_shown``
-carries the count (:func:`notes`); never a finding, never a hold. A file of another kind (Word) is counted only.
+WHEN NO PICTURE CAN BE HAD (no source file, bytes that disagree or cannot be read, a file that is no PDF or image, the
+PDF library missing, a PDF that needs a password, a page past the end) the page is read as before; a render that
+fails when the reader is called (one over the API's limit) is answered ``silent`` and never cached. The note
+``picture_not_shown`` carries how many pages the readers could not be shown (:func:`notes`); never a finding, never a
+hold. Nothing is rendered while the plan is made: a page is only checked to open (:class:`Renderer`).
 
 THE TOKEN. A picture page's text in the read (:func:`shown`) is a token naming the method, the file's bytes, the page
 and the kind: it is the page string the cache keys on, so a second check reads nothing again.
@@ -25,6 +27,7 @@ and the kind: it is the page string the cache keys on, so a second check reads n
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import hashlib
 import re
@@ -92,31 +95,73 @@ def _quiet(_line: str) -> None:
     return None
 
 
-def render_page(path: Path, page: int) -> str | None:
-    """The page's picture as base64 PNG (jobs.stages.vision ``render_page``), or None: no PDF library, a file that
-    does not open, needs a password or has no such page, a render over the API's limit."""
-    kind = filetype(path)
-    try:
-        import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner
+class Renderer:
+    """The pictures of one read: each source file opened once from its path and kept open until :meth:`close`, every
+    open and render under the jobs runner's one render lock (jobs.stages.page_images ``RENDER_LOCK``: rendering under
+    concurrency once returned no picture for 166 cited pages), so the read's four threads may render."""
+
+    def __init__(self) -> None:
+        self.docs: dict[Path, Any] = {}
+
+    def _doc(self, path: Path) -> Any:
+        """The open document (None for one that cannot be opened), the lock held by the caller."""
+        if path not in self.docs:
+            try:
+                import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner
+
+                pymupdf.TOOLS.mupdf_display_errors(False)
+                kind = filetype(path)
+                self.docs[path] = pymupdf.open(str(path), filetype=kind) if kind else None
+            except Exception:  # noqa: BLE001 - no PDF library, or MuPDF raises many types: no picture of this file
+                self.docs[path] = None
+        return self.docs[path]
+
+    @staticmethod
+    def _lock() -> Any:
+        try:
+            from jobs.stages.page_images import RENDER_LOCK  # pyright: ignore[reportMissingImports] - the jobs runner
+        except ImportError:
+            return None
+        return RENDER_LOCK
+
+    def shows(self, path: Path, page: int) -> bool:
+        """Whether the page can be drawn: the file opens, needs no password and has the page. Nothing is rendered."""
+        lock = self._lock()
+        if lock is None:
+            return False
+        with lock:
+            doc = self._doc(path)
+            return doc is not None and not doc.needs_pass and 1 <= page <= len(doc)
+
+    def render(self, path: Path, page: int) -> str | None:
+        """The page's picture as base64 PNG (jobs.stages.vision ``render_page``), or None: it cannot be drawn, or its
+        render is over the API's limit."""
+        lock = self._lock()
+        if lock is None:
+            return None
         from jobs.stages.vision import IMAGE_B64_LIMIT  # pyright: ignore[reportMissingImports] - the jobs runner
         from jobs.stages.vision import render_page as draw  # pyright: ignore[reportMissingImports] - the jobs runner
-    except ImportError:
-        return None
-    if kind is None:
-        return None
-    try:
-        pymupdf.TOOLS.mupdf_display_errors(False)
-        with pymupdf.open(stream=path.read_bytes(), filetype=kind) as doc:
-            if doc.needs_pass or not 1 <= page <= len(doc):
+
+        with lock:
+            doc = self._doc(path)
+            if doc is None or doc.needs_pass or not 1 <= page <= len(doc):
                 return None
-            b64 = draw(doc[page - 1], _quiet, path.name, page)
-    except Exception:  # noqa: BLE001 - MuPDF raises many types: no picture, the page is read as before
-        return None
-    return b64 if b64 and len(b64) <= IMAGE_B64_LIMIT else None
+            try:
+                b64 = draw(doc[page - 1], _quiet, path.name, page)
+            except Exception:  # noqa: BLE001 - MuPDF raises many types: no picture, the page is answered silent
+                return None
+        return b64 if b64 and len(b64) <= IMAGE_B64_LIMIT else None
+
+    def close(self) -> None:
+        with self._lock() or contextlib.nullcontext():
+            for doc in self.docs.values():
+                if doc is not None:
+                    doc.close()
+            self.docs = {}
 
 
-def render(picture: Picture) -> str | None:
-    return render_page(picture.path, picture.page)
+def render(picture: Picture, docs: Renderer) -> str | None:
+    return docs.render(picture.path, picture.page)
 
 
 def _lead_text(home: Path, key: str, page: int) -> str | None:
@@ -129,17 +174,30 @@ def _lead_text(home: Path, key: str, page: int) -> str | None:
     return text if LEAD_HEAD.match(text) else None
 
 
-def _sha(path: Path, seen: dict[Path, str]) -> str:
-    if path not in seen:  # a 300-page scan cited on many pages is hashed once
-        seen[path] = hashlib.sha256(path.read_bytes()).hexdigest()
+def _sha(path: Path, seen: dict[Path, str | None]) -> str | None:
+    """The file's sha256, read in pieces and once per file (a 300-page scan cited on many pages); None unreadable."""
+    if path not in seen:
+        try:
+            with open(path, "rb") as fh:
+                seen[path] = hashlib.file_digest(fh, "sha256").hexdigest()
+        except OSError:
+            seen[path] = None
     return seen[path]
 
 
+def _hits(files: Path, keys: Iterable[str]) -> list[Path]:
+    """The fetched files under any of ``keys`` (``<key> <name>``): files only, never a folder so named."""
+    if not files.is_dir():
+        return []
+    return sorted({p for k in keys for p in files.glob(f"{glob.escape(k)} *") if p.is_file()})
+
+
 def find(home: Path, saved: Any, pages: dict[str, list[str]], alias: dict[str, str],
-         places: Iterable[tuple[str, int]], *, draw: Any = None) -> tuple[dict[str, Picture], Counter[str]]:  # fmt: skip
-    """(each picture by its token, the counts the dry run prints) of the placed pages (module doc)."""
-    draw = draw or render_page
-    files, digests = home / "case-files" / "files", {}
+         places: Iterable[tuple[str, int]], docs: Renderer) -> tuple[dict[str, Picture], Counter[str]]:  # fmt: skip
+    """(each picture by its token, the counts the dry run prints) of the placed pages (module doc). Nothing is
+    rendered here: each page is checked to open, need no password and exist (``docs.shows``)."""
+    files = home / "case-files" / "files"
+    digests: dict[Path, str | None] = {}
     out: dict[str, Picture] = {}
     counts: Counter[str] = Counter()
     for source, n in sorted(set(places)):
@@ -153,17 +211,17 @@ def find(home: Path, saved: Any, pages: dict[str, list[str]], alias: dict[str, s
             continue
         kind = "blank" if not text.strip() else "lead_only"
         counts[kind] += 1
-        hits = sorted({p for k in look for p in files.glob(f"{glob.escape(k)} *")}) if files.is_dir() else []
+        hits = _hits(files, look)
         shas = {_sha(p, digests) for p in hits}
         want = ((saved.prep.files.get(source) or {}) if saved.prep is not None else {}).get("sha256")
-        if len(shas) != 1 or (want and want not in shas):
+        if len(shas) != 1 or None in shas or (want and want not in shas):
             counts["no_source_file"] += 1
         elif filetype(hits[0]) is None:
             counts["non_pdf"] += 1
-        elif draw(hits[0], n) is None:  # tried once here and discarded: a page that cannot be shown is read as before
+        elif not docs.shows(hits[0], n):  # a page that cannot be drawn is read as before
             counts["unrendered"] += 1
         else:
-            sha = shas.pop()
+            sha = str(shas.pop())
             key = token(sha, n, kind)
             was = out[key].at if key in out else frozenset()
             out[key] = Picture(hits[0], n, sha, kind, was | {(source, n)})
@@ -181,9 +239,11 @@ def shown(pages: dict[str, list[str]], pictures: dict[str, Picture]) -> dict[str
     return out
 
 
-def notes(counts: Counter[str]) -> list[dict[str, Any]]:
-    """One ``picture_not_shown`` note with the count of picture pages read as before, else none."""
-    missed = counts["no_source_file"] + counts["unrendered"]
+def notes(counts: Counter[str], later: int = 0) -> list[dict[str, Any]]:
+    """One ``picture_not_shown`` note with how many picture pages the readers could not be shown (no source file,
+    one that is no PDF or image, one that cannot be drawn, and ``later``: those whose render failed at call time),
+    else none."""
+    missed = counts["no_source_file"] + counts["non_pdf"] + counts["unrendered"] + later
     return [{"code": NOT_SHOWN, "count": missed}] if missed else []
 
 
@@ -200,7 +260,7 @@ def thin_layer(home: Path, pages: dict[str, list[str]], alias: dict[str, str], p
         texts = pages.get(source, [])
         text = texts[n - 1] if 1 <= n <= len(texts) else ""
         keys = [k for k, v in alias.items() if v == source and not k.startswith(FILED)]
-        hits = sorted({p for k in keys for p in files.glob(f"{glob.escape(k)} *")}) if files.is_dir() else []
+        hits = _hits(files, keys)
         if text.strip() and hits and filetype(hits[0]) == "pdf":
             count += from_image(text, pdf_inks(hits[0], [n]).get(n))
     return count
@@ -218,8 +278,8 @@ __all__ = [
     "find",
     "is_token",
     "notes",
+    "Renderer",
     "render",
-    "render_page",
     "shown",
     "thin_layer",
     "token",

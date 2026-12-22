@@ -142,6 +142,9 @@ class Plan:
     shown: dict[str, list[str]] = field(default_factory=dict)
     pictures: dict[str, verify_pictures.Picture] = field(default_factory=dict)
     counts: Any = field(default_factory=dict)  # verify_pictures.find's counts
+    #: The read's open source files (closed when the check ends), and the pictures that failed to render at call time.
+    docs_open: verify_pictures.Renderer = field(default_factory=verify_pictures.Renderer)
+    unshown: set[str] = field(default_factory=set)
 
     def __post_init__(self) -> None:
         self.shown = self.shown or self.pages  # a plan made with no pictures shows its pages as they are
@@ -217,7 +220,7 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
             item.places, item.cited = got, {(p.source, p.page): parts for p in got}
         placed.append((f, items, labs))
     every = {(p.source, p.page) for _f, items, _l in placed for i in items for p in i.places}
-    out.pictures, out.counts = verify_pictures.find(home, saved, pages, alias, every)
+    out.pictures, out.counts = verify_pictures.find(home, saved, pages, alias, every, out.docs_open)
     out.shown = verify_pictures.shown(pages, out.pictures)
     blank = {at for pic in out.pictures.values() if pic.kind == "blank" for at in pic.at}
     for f, items, labs in placed:
@@ -350,19 +353,20 @@ class Run:
     spent: list[float] = field(default_factory=list)
     #: The chunks' calls side by side, and the first failure among them (verify_pool.py).
     pool: verify_pool.Pool = field(default_factory=verify_pool.Pool)
+    #: The plan's pictures, the files they are drawn from, and the pictures that failed to render (shared with it).
     pictures: dict[str, verify_pictures.Picture] = field(default_factory=dict)
+    docs_open: verify_pictures.Renderer = field(default_factory=verify_pictures.Renderer)
+    unshown: set[str] = field(default_factory=set)
     #: Verdicts given here and never cached: ``silent`` for a picture that would not render at call time.
     local: dict[tuple[str, str, str], verify_reader.Verdict] = field(default_factory=dict)
-    unshown: set[str] = field(default_factory=set)
 
     def known(self, model: str, statement: str, page: str) -> verify_reader.Verdict:
         return self.local.get((model, statement, page)) or self.cache.known(model, statement, page)
 
     def picture(self, page: str) -> str | None:
         """The picture of a picture page's token, rendered now; None when it does not render (and not tried again)."""
-        got = (
-            verify_pictures.render(self.pictures[page]) if page in self.pictures and page not in self.unshown else None
-        )
+        known = page in self.pictures and page not in self.unshown
+        got = verify_pictures.render(self.pictures[page], self.docs_open) if known else None
         if got is None:
             self.unshown.add(page)
         return got
@@ -574,9 +578,18 @@ def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Seque
     gate = still_ours.Gate(None, home.name, still_ours.ops_home(home))
     gate()  # a person holds the row: no call at all
     pl = plan(home, row, files, saved, good, bases)
-    found, notes, skipped = _read_plan(home, row, result, files, saved, good, bases, pl, read=read, wall_s=wall_s,
-                                       clock=clock, gate=gate)  # fmt: skip
-    return found, [*notes, *verify_pictures.notes(pl.counts)], skipped  # a picture not shown is a note, never a hold
+    try:
+        found, notes, skipped = _read_plan(home, row, result, files, saved, good, bases, pl, read=read,
+                                           wall_s=wall_s, clock=clock, gate=gate)  # fmt: skip
+    finally:
+        pl.docs_open.close()
+    later = sum(len(pl.pictures[t].at) for t in pl.unshown if t in pl.pictures)  # failed to render at call time
+    return found, [*notes, *verify_pictures.notes(pl.counts, later)], skipped  # a note, never a hold
+
+
+def _shows(pl: Plan) -> dict[str, Any]:
+    """What a Run shares with its plan to show pictures."""
+    return {"pictures": pl.pictures, "docs_open": pl.docs_open, "unshown": pl.unshown}
 
 
 def _read_plan(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved,
@@ -590,8 +603,8 @@ def _read_plan(home: Path, row: dict[str, Any], result: dict[str, Any], files: S
     started, models, cache = clock(), verify_reader.models(), Cache(home)
     limit = projected(cache, models, pl)
     if limit <= 0:
-        return _answer(home, _read_all(Run(home, read, cache, models, started + wall_s, clock, gate,
-                                           pictures=pl.pictures), pl))  # fmt: skip
+        return _answer(home, _read_all(Run(home, read, cache, models, started + wall_s, clock, gate, **_shows(pl)),
+                                       pl))  # fmt: skip
     if prepare_reads.side_ceiling(home) < limit:  # not read, and never a reason a document is not filed
         return [], [{"code": "verify_over_cap"}], ["verify"]
     purse = prepare_reads.Purse(limit, gate)
@@ -602,7 +615,7 @@ def _read_plan(home: Path, row: dict[str, Any], result: dict[str, Any], files: S
             return _answer(
                 home,
                 _read_all(
-                    Run(home, read, cache, models, started + wall_s, clock, purse.still_ours, pictures=pl.pictures), pl
+                    Run(home, read, cache, models, started + wall_s, clock, purse.still_ours, **_shows(pl)), pl
                 ),  # fmt: skip
             )
     finally:

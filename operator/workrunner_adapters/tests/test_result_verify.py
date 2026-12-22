@@ -858,11 +858,12 @@ def test_a_picture_that_will_not_render_at_call_time_is_silent_and_never_cached(
     from workrunner_adapters import verify_pictures as vp
 
     home = _scan_home(tmp_path)
-    monkeypatch.setattr(vp, "render", lambda picture: None)
+    monkeypatch.setattr(vp, "render", lambda picture, docs: None)
     reader = PictureReader(_differs_on("billed", "amount"), careless=True)
     found, notes, skipped = _run(home, [_file(_doc(*FILLER, "Invented Clinic billed $4,210.00."))], reader,
                                  {"bills": [SCAN_BILL]})  # fmt: skip
-    assert (found, notes, skipped, reader.calls) == ([], [], [], [])
+    assert (found, skipped, reader.calls) == ([], [], [])
+    assert notes == [{"code": "picture_not_shown", "count": 1}]  # shown at plan time, not drawable at call time
     assert not rv.Cache(home).verdicts
 
 
@@ -906,3 +907,36 @@ def test_dry_counts_the_picture_pages_and_makes_no_call(tmp_path: Path, capsys) 
     assert "picture_pages 1 of 1 placed (lead_only 1 blank 0 thin_layer 0)" in out
     assert "no_source_file 0 unrendered 0 non_pdf 0" in out and "picture_calls a 1" in out
     assert "Invented" not in out and not (home / rv.VERIFIED).exists()
+
+
+def test_a_picture_that_fails_to_render_mid_read_is_noted_and_refuses_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Four calls side by side (verify_pool.AT_ONCE): the second render fails, every other renders."""
+    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
+
+    from workrunner_adapters import verify_pictures as vp
+    from workrunner_adapters import verify_pool
+
+    assert verify_pool.AT_ONCE == 4
+    home = _scan_home(tmp_path)
+    doc = pymupdf.open()
+    for _n in range(2):
+        doc.new_page().insert_text((72, 72), SCAN)
+    (home / "case-files" / "files" / "fid-s Scan.pdf").write_bytes(doc.tobytes())
+    (home / "pages" / "fid-s" / "2.txt").write_text(f"=== Scan.pdf | page 2 | {vp.LEAD_MARK} ===\nPaid $5,320.00.\n")
+    real, tries = vp.render, []
+
+    def second_fails(picture: Any, docs: Any) -> str | None:
+        tries.append(picture.page)
+        return None if len(tries) == 2 else real(picture, docs)
+
+    monkeypatch.setattr(vp, "render", second_fails)
+    reader = PictureReader(_differs_on("billed", "amount"), careless=True)
+    bills = [SCAN_BILL, {**SCAN_BILL, "amount": "$5,320.00", "page": 2, "quote": "Paid $5,320.00"}]
+    letter = _doc(*FILLER, "Invented Clinic billed $4,210.00.", "Invented Imaging billed $5,320.00.")
+    found, notes, skipped = _run(home, [_file(letter)], reader, {"bills": bills})
+    assert notes == [{"code": "picture_not_shown", "count": 1}] and skipped == []
+    unshown = tries[1]
+    assert all(f["page"] != unshown for f in found)  # the page not shown refuses nothing
+    assert [f["page"] for f in found] == [3 - unshown] and all(reader.pictures)

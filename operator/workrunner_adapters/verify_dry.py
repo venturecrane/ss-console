@@ -149,6 +149,7 @@ def dry(home: Path, result: dict[str, Any], key: str = "") -> list[str]:
     good = rc._cited(result, saved)[1]
     bases = result_bar.check(home, row, result, files, replay=False)[2]
     pl = rv.plan(home, row, files, saved, good, bases)
+    pl.docs_open.close()  # nothing is drawn by the dry count: the files the plan opened are closed at once
     every = [i for d in pl.docs for i in [*d.items, *d.loose]]
     placed = [i for d in pl.docs for i in d.items if i.st.valued]
     seen = {(p.source, p.page) for d in pl.docs for i in d.items for p in i.places}
