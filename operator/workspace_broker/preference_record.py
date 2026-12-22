@@ -1,0 +1,278 @@
+"""A signer's sentence from their revision request, kept as their rule for that kind (2026-12-22).
+
+    preference_record   root only: the firm's workspace, through ``jobs.handover_seat prefer``, once the
+                        revision is filed and its reply has gone.
+
+WHY. Every revision an attorney asks for is a correction the next draft of the kind repeats unless
+somebody keeps it. When the attorney says, in the revision request, how they want EVERY document of
+the kind written ("Put the verification on its own page in every response."), the workspace lead
+names that sentence in its result (``preferences``), and this verb keeps it as a rule scoped to that
+attorney and kind, so their next document of the kind is written that way the first time.
+
+WHO DECIDES WHAT. The lead decides whether a sentence states a general preference or only fixes this
+document; code never judges that (no word lists). Code decides only that the sentence is really the
+signer's own, and keeps it:
+
+* the hand-over row names the request email (``request_graph_id``) and its thread; the requester is
+  that email's sender, read from the mailbox, never from the request;
+* the requester is an ATTORNEY on the firm's roster by their own email (read by the roster's one
+  reader, operator_connector_sdk.library.roster, which the seat image copies into the broker), and is
+  the signer the workspace laid the row's files for: anybody else's sentence, a paralegal's, a staff
+  signer's (staff carry no email) or an attorney's on another attorney's document, is not recorded;
+* the sentence is checked against the mailbox the way SMD's own recorder checks one
+  (``rule_record_verbs.preview``): a message the requester sent into this Inbox, logged arriving, not
+  a forward, the words verbatim in what they wrote (quoted history off), saying
+  :data:`rule_record_verbs.MIN_RULE_CHARS` characters of its own, at most :data:`MAX_CHARS`; each
+  message of theirs in the thread up to the claim is tried, the request first;
+* the kind is one the root's store can hold (``shared.wording_rules_store.KINDS``, the one list the
+  root intake and the applier check; the seat image copies that file into the broker), and ``about``
+  says whether it is about wording or layout (:data:`ABOUT`, the store's two properties): a kind it
+  cannot hold is refused before anything is written, so nothing is shown or committed for a rule the
+  root would reject;
+* at most :data:`PER_ATTORNEY_KIND` such rules per attorney and kind, and none once the property
+  holds :data:`PROPERTY_CAP` rules (the applier's own ceiling is shared with every confirmed rule); a
+  rule whose install failed counts toward neither, and the purge removes it (``failed``);
+* the same sentence for the same attorney and kind is recorded once: asked again (a lost answer
+  retried) it answers ``already_recorded``.
+
+THEN the install path every rule takes (``rule_record_verbs._record``), the audit row and the
+installed rule marked (``preference_marker``). Nothing is sent to anyone and nothing is shown to the
+firm beyond the one feed line the mark gives. A refusal is an answer, never an error: the workspace
+records it and the delivery it follows is unchanged.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+# The kinds the root's store holds (the one list, shared.wording_rules_store.KINDS): the seat image copies that one
+# stdlib file into the broker beside the roster's reader, under the overlay's own import name. A process with no
+# overlay (the jobs runner's wire census) reads the runner's copy, byte for byte the same file
+# (tests/test_wording_rules_store_parity.py).
+try:
+    from shared import wording_rules_store
+except ImportError:  # pragma: no cover - the jobs runner's venv
+    from jobs import wording_rules_store  # pyright: ignore[reportMissingImports]
+
+from . import handover_mail, handover_return, preference_marker, rule_record_verbs, rule_store_read
+from .broker_context import BrokerContext
+from .establishment_validation import EstablishmentValidationError, normalize_rule_text
+from .rule_reach import canon_subject
+from .rule_record_words import NotTheirRule, RecordRefused, may_not_stand_alone
+
+VERB = "preference_record"
+#: Who committed it, as every recorder's commit needs an address; the rule's own mark is ``APPLIED_AS``.
+RECORDED_BY = "team@smd.services"
+REASON = "Stated by the signing attorney in their own revision request as how every document of the kind is written."
+MAX_CHARS = 300
+PER_ATTORNEY_KIND = 5
+#: Rules recorded this way stop when the property holds this many (the applier refuses past 50).
+PROPERTY_CAP = 30
+OUTPUT_CLASS, PROPERTY = "work_product", "voice"
+#: What the lead says a sentence is about -> the store's property for it (shared.wording_rules ``PROPERTIES``,
+#: voice and format; a test pins them). The lead names it; code never classifies a sentence.
+ABOUT = {"wording": PROPERTY, "layout": "format"}
+_ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
+_KIND = re.compile(r"^[a-z0-9_]{1,40}$")
+
+
+def fold(name: Any) -> str:
+    """A name as the roster finds it: spacing run together, case folded."""
+    return re.sub(r"\s+", " ", str(name or "")).strip().casefold()
+
+
+def attorney_by_email(email: str, seat: str | Path | None = None) -> str | None:
+    """The roster attorney whose emails include ``email``, by name, read by the roster's one reader (ADR 0094
+    amendment 2026-11-07); None when nobody has it, or when no roster is installed or it cannot be read.
+    Staff signers carry no email, so they are never found."""
+    # The roster's one reader (ADR 0094): the SDK's own module; the seat image copies that one file into the broker
+    # (operator/templates/Dockerfile, whose build imports it), since the broker's venv has none of the SDK's other
+    # packages. Imported here, not at the top: a process that loads the broker's verbs without the SDK on its
+    # path (the overlay's own tests) never asks who an email belongs to. One with no reader fails loudly here.
+    from operator_connector_sdk.library import roster
+
+    found = roster.load(seat)
+    who = found.by_email(email) if found.status == roster.OK else None
+    return who.name if who is not None else None
+
+
+def _refused(reason: str, technical: bool = False) -> dict[str, Any]:
+    return {**rule_record_verbs._refusal(reason), "technical": technical}
+
+
+def _row(db_path: str, owed_id: str) -> dict[str, Any]:
+    """The hand-over row's request email and thread, open or delivered."""
+    conn = handover_return._connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT request_graph_id, conversation_id, claimed_at FROM smd_owed WHERE id = ? AND reason != ''",
+            (owed_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None or not row[0] or not row[1]:
+        raise RecordRefused("the hand-over row names no request email in this mailbox")
+    return {"request_graph_id": row[0], "conversation_id": row[1], "claimed_at": str(row[2] or "")}
+
+
+def _theirs(broker: BrokerContext, row: dict[str, Any]) -> tuple[str, list[str]]:
+    """(the requester, the Graph ids of their messages in the thread up to the claim, the request first)."""
+    if broker.msgraph is None:
+        raise RecordRefused("this seat has no Graph mailbox to read the request from")
+    until = handover_mail._iso(row["claimed_at"])
+    thread = handover_mail.thread(broker.msgraph, row["conversation_id"], until)
+    request = next((m for m in thread if m["graph_message_id"] == row["request_graph_id"]), None)
+    if request is None or request["ours"]:
+        raise RecordRefused("the request email is not in its thread")
+    who = request["sender"]
+    later = [m["graph_message_id"] for m in thread if m is not request and not m["ours"] and m["sender"] == who]
+    return who, [request["graph_message_id"], *later]
+
+
+def _matches(rule: dict[str, Any], attorney: str, kind: str) -> bool:
+    return fold(rule.get("attorney")) == fold(attorney) and kind in (rule.get("doc_kinds") or [])
+
+
+def held(broker: BrokerContext, attorney: str, kind: str) -> set[str]:
+    """The ids of the rules recorded this way for ``attorney`` and ``kind`` that count toward the cap:
+    installed, and committed and on their way (never one whose install failed, :func:`failed`). Raises
+    when the installed store or the audit log cannot be read."""
+    rules, why = rule_store_read.wording_rules(rule_store_read.spec_dir())
+    if rules is None:
+        raise RecordRefused(f"the installed rules cannot be read now ({why})")
+    ids = {
+        str(r.get("rule_id"))
+        for r in rules
+        if isinstance(r, dict) and r.get("applied_by") == preference_marker.APPLIED_AS and _matches(r, attorney, kind)
+    }
+    return ids | {i for i, state in waiting(broker, attorney, kind).items() if state != "failed"}
+
+
+def failed(broker: BrokerContext, attorney: str, kind: str) -> set[str]:
+    """The rules recorded this way whose install failed: in no store but the broker's own rows, which hold the
+    sentence until the purge deletes them."""
+    return {i for i, state in waiting(broker, attorney, kind).items() if state == "failed"}
+
+
+def waiting(broker: BrokerContext, attorney: str, kind: str) -> dict[str, str]:
+    """Each rule recorded this way, committed and not installed, and whether it is ``pending`` or ``failed``."""
+    pending = rule_record_verbs._store(broker).pending
+    conn = pending._connect()
+    try:
+        waiting = conn.execute(
+            "SELECT proposal_id FROM pending_rules WHERE scope=? AND consumed_at IS NOT NULL AND installed_at IS NULL "
+            "AND declined_at IS NULL AND replaced_by IS NULL",
+            (rule_record_verbs.SCOPE,),
+        ).fetchall()
+    finally:
+        conn.close()
+    out: dict[str, str] = {}
+    for (proposal_id,) in waiting:
+        row = pending.get(str(proposal_id)) or {}
+        if not _matches(row.get("subject") or {}, attorney, kind):
+            continue
+        mark = preference_marker.mark_of(broker.audit_db_path, proposal_id=proposal_id)
+        if mark is None:
+            raise RecordRefused("the audit log cannot be read now")
+        if mark:
+            out[str(proposal_id)] = rule_record_verbs._install_state(broker, row, settle=False)
+    return out
+
+
+def _already(broker: BrokerContext, sender: str, text: str, subject: dict[str, Any]) -> dict[str, Any] | None:
+    """The same sentence already committed for this attorney and kind, installed or on its way; None if not."""
+    pending = rule_record_verbs._store(broker).pending
+    done = pending.find_committed_duplicate(instructed_by=sender, scope=rule_record_verbs.SCOPE, text=text)
+    if done is None or canon_subject(done["subject"]) != canon_subject(subject):
+        return None
+    if rule_record_verbs._install_state(broker, done, settle=False) == "failed":
+        raise RecordRefused(f"rule {done['proposal_id']} with these words failed to install; owed to SMD")
+    return {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": done["proposal_id"]}
+
+
+def _checked(request: dict[str, Any]) -> tuple[str, str, str, str, str]:
+    """(owed id, the sentence, the kind, the signer, the property). Raises ``NotTheirRule``: a kind the root's
+    store cannot hold, or an ``about`` that is neither wording nor layout, before anything is read or written."""
+    owed, kind, signer = (str(request.get(k) or "").strip() for k in ("owed_id", "kind", "signer"))
+    if not _ULID.match(owed) or not _KIND.match(kind) or not signer:
+        raise NotTheirRule("owed_id, kind and signer must be given")
+    if kind not in wording_rules_store.KINDS:
+        raise NotTheirRule(f"{kind} is not a kind the firm's rules can be kept for")
+    about = request.get("about") or "wording"
+    if about not in ABOUT:
+        raise NotTheirRule(f"about must be one of {sorted(ABOUT)}")
+    try:
+        text = rule_record_verbs._rule_of(request.get("quote"))
+    except (RecordRefused, EstablishmentValidationError) as exc:
+        raise NotTheirRule(str(exc)) from exc
+    if len(normalize_rule_text(request.get("quote"))) > MAX_CHARS:
+        raise NotTheirRule(f"the sentence is longer than {MAX_CHARS} characters")
+    return owed, text, kind, signer, ABOUT[str(about)]
+
+
+def _preview(broker: BrokerContext, sender: str, ids: list[str], quote: Any, subject: dict[str, Any]) -> dict[str, Any]:
+    """The recorder's checks on the first of the requester's messages whose own words carry the sentence."""
+    why = "the sentence is in no message the requester sent in this thread"
+    for gid in ids:
+        ask = {"sender": sender, "recorded_by": RECORDED_BY, "reason": REASON, "subject": subject}
+        try:
+            return rule_record_verbs.preview(broker, {**ask, "text": quote, "message_id": gid})
+        except NotTheirRule as exc:
+            why = str(exc)
+    raise NotTheirRule(why)
+
+
+def record(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
+    """Keep the sentence, or say why not. Raises ``RecordRefused`` (``NotTheirRule``: not theirs to keep)."""
+    owed, text, kind, signer, prop = _checked(request)
+    sender, ids = _theirs(broker, _row(str(broker.audit_db_path or ""), owed))
+    attorney = attorney_by_email(sender)
+    if attorney is None:
+        raise NotTheirRule("the requester is not an attorney on the firm's roster")
+    if fold(attorney) != fold(signer):
+        raise NotTheirRule("the requester is not the attorney who signs this document")
+    subject = {"output_class": OUTPUT_CLASS, "property": prop, "doc_kinds": [kind], "attorney": attorney}
+    again = _already(broker, sender, text, subject)
+    if again is not None:
+        return again
+    if len(held(broker, attorney, kind)) >= PER_ATTORNEY_KIND:
+        raise NotTheirRule(f"{PER_ATTORNEY_KIND} rules are already kept this way for this attorney and kind")
+    p = _preview(broker, sender, ids, request.get("quote"), subject)
+    if may_not_stand_alone(p["text"]) or p["replacing"]:
+        raise NotTheirRule("the sentence points at another one, or would replace a rule")
+    if rule_record_verbs._ceiling(broker, p, folds=False)["after"] > PROPERTY_CAP:
+        raise NotTheirRule(f"the firm's rules for this property are at {PROPERTY_CAP}; none are added this way")
+    out = rule_record_verbs._record(broker, p, stated_in_revision=True)
+    return {k: out.get(k) for k in ("ok", "accepted", "already_recorded", "proposal_id", "run_id")}
+
+
+def record_verb(
+    broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
+) -> dict[str, Any]:
+    """``accepted`` says whether it was kept; a refusal's ``technical`` says whether the write failed."""
+    if broker.ledger is None or broker.establishment is None:
+        raise ValueError("preference_record needs the audit ledger and the establishment spool")
+    try:
+        return record(broker, request)
+    except NotTheirRule as exc:
+        return _refused(str(exc))
+    except (RecordRefused, EstablishmentValidationError) as exc:
+        return _refused(str(exc), technical=True)
+    except (OSError, ValueError) as exc:  # the mailbox or a store could not be read: nothing was decided
+        return _refused(f"could not be checked now ({type(exc).__name__})", technical=True)
+
+
+__all__ = [
+    "ABOUT",
+    "MAX_CHARS",
+    "PER_ATTORNEY_KIND",
+    "PROPERTY_CAP",
+    "VERB",
+    "attorney_by_email",
+    "failed",
+    "held",
+    "record_verb",
+    "waiting",
+]

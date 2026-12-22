@@ -7348,6 +7348,29 @@
           "job_id": "<ULID1>"
         }
       }
+    ],
+    "preference_record": [
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "preference_record needs the audit ledger and the establishment spool",
+          "ok": false
+        },
+        "request": {
+          "action": "preference_record"
+        }
+      },
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "preference_record needs the audit ledger and the establishment spool",
+          "ok": false
+        },
+        "request": {
+          "action": "preference_record",
+          "job_id": "<ULID1>"
+        }
+      }
     ]
   },
   "verbs": {
@@ -9397,6 +9420,24 @@
       ]
     },
     "note_send": {
+      "replies": [
+        {
+          "error": "str",
+          "message": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "preference_record": {
       "replies": [
         {
           "error": "str",

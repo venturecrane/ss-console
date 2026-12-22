@@ -11,6 +11,7 @@
     python -m jobs.handover_seat answers <request email's Message-ID> <ISO time asked>
     python -m jobs.handover_seat answer-file <Graph message id> <attachment id>
     python -m jobs.handover_seat request <request email's Message-ID or Graph id>
+    python -m jobs.handover_seat prefer <request.json>
 
 Root only, with the broker's socket in the daemon's own variable (``daemon.SOCKET_ENV``; the workspace's ``seat_calls`` names it from the seat's
 layout). Each subcommand is one broker verb of
@@ -42,6 +43,9 @@ layout). Each subcommand is one broker verb of
   ``workspace_broker/firm_answer.py``); text, for the workspace's job home only;
 * ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``); with a byte offset, the
   piece of a larger file from there.
+* ``prefer``: ``{"owed_id", "quote", "kind", "signer", "about"}``, a sentence the signer wrote in their revision request kept
+  as their rule for the kind, once the revision is filed and replied (``preference_record``,
+  ``workspace_broker/preference_record.py``): the broker checks it is theirs against the mailbox and the roster.
 
 Prints one line, ``@@SEAT@@<json>``, and exits 0 when the broker answered: ids and codes only, but for ``answers``
 and ``answer-file``, whose text and bytes go to the workspace job home that asked for them.
@@ -245,7 +249,7 @@ def run(
         return request({"action": "firm_answer_file", **ask})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
-    if len(argv) == 2 and argv[0] in ("deliver", "stop-open", "matter"):
+    if len(argv) == 2 and argv[0] in ("deliver", "stop-open", "matter", "prefer"):
         args = json.loads(Path(argv[1]).read_text(encoding="utf-8"))
         if not isinstance(args, dict):
             return {"ok": False, "error": "not_an_object"}
@@ -253,6 +257,13 @@ def run(
             return _deliver(request, args, sha_of)
         if argv[0] == "matter":
             return _matter(request, args, matter_of)
+        if argv[0] == "prefer":
+            return request(
+                {
+                    "action": "preference_record",
+                    **{k: args.get(k) for k in ("owed_id", "quote", "kind", "signer", "about")},
+                }
+            )
         return request({"action": "handover_stop_open", **args})
     return {"ok": False, "error": "usage"}
 

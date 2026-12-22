@@ -163,6 +163,7 @@ def adjustment_for(
     stated_at: str = "",
     replaces: list[str] | tuple[str, ...] = (),
     refers_to: str = "",
+    applied_as: str = "",
 ) -> dict[str, Any]:
     """The committed adjustment for a confirmed rule row. The reach the person was
     shown and confirmed is carried from the row unchanged; absent on a rule without.
@@ -173,14 +174,17 @@ def adjustment_for(
     document; ``replaces``, the installed rules this one takes the place of,
     which the root intake re-checks before dropping any; ``refers_to``, the
     sentence a pointing rule's text opens with, so the root can compare the
-    rule's own part with a bare one it replaces."""
+    rule's own part with a bare one it replaces. ``applied_as`` (2026-12-22):
+    what the installed rule says applied it, in place of the committing
+    address, for a rule the seat recorded from a signer's revision request
+    (``preference_marker.APPLIED_AS``), so the rule itself carries the mark."""
     subject = row["subject"]
     return {
         "id": row["proposal_id"],
         "text": row["text"],
         "sha256": row["text_sha256"],
         "instructed_by": row["instructed_by"],
-        "applied_by": applied_by,
+        "applied_by": applied_as or applied_by,
         "at": stated_at or at,
         **{k: subject[k] for k in REACH_KEYS if k in subject},
         **({"replaces": list(replaces)} if replaces else {}),

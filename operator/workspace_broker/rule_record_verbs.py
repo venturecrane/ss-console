@@ -83,7 +83,7 @@ import sqlite3
 import time
 from typing import Any
 
-from . import msgraph_lookup, own_rule_verbs, rule_owed_close, rule_record_replace, rule_store_read
+from . import msgraph_lookup, own_rule_verbs, preference_marker, rule_owed_close, rule_record_replace, rule_store_read
 from .mailbox_keeper_classify import _QUOTE_START
 from .broker_context import BrokerContext
 from .establishment_validation import (
@@ -430,9 +430,13 @@ def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> 
     return str(twin), True
 
 
-def _record(broker: BrokerContext, p: dict[str, Any], *, automatic: bool = False) -> dict[str, Any]:
+def _record(
+    broker: BrokerContext, p: dict[str, Any], *, automatic: bool = False, stated_in_revision: bool = False
+) -> dict[str, Any]:
     """Propose, commit and watch, under the establishment lock. The one install path.
-    ``automatic``: recorded by the seat as stated (``rule_record_stated``), not by a person."""
+    ``automatic``: recorded by the seat as stated (``rule_record_stated``), not by a person.
+    ``stated_in_revision``: a signer's sentence from their revision request (``preference_record``): the
+    audit row and the installed rule carry the mark (``preference_marker``)."""
     store = _store(broker)
     email = p["email"]
     source_ref = email["internet_message_id"][:200] or email["graph_message_id"][:200]
@@ -463,15 +467,21 @@ def _record(broker: BrokerContext, p: dict[str, Any], *, automatic: bool = False
         submitted = store.submit(
             {"scope": SCOPE, "proposal_id": proposal_id, "instructed_by": p["recorded_by"], "source_ref": source_ref},
             by_smd=True,
-            extra={"stated_at": stated_at(email["received_at"]), "replaces": replacing, "refers_to": p["refers_to"]},
+            extra={
+                "stated_at": stated_at(email["received_at"]),
+                "replaces": replacing,
+                "refers_to": p["refers_to"],
+                **({"applied_as": preference_marker.APPLIED_AS} if stated_in_revision else {}),
+            },
         )
         run_id = submitted["run_id"]
         own_rule_verbs.install_watch(broker, {"proposal_id": proposal_id, "run_id": run_id})
         _ledger(broker).append(
             {
                 "action_type": RULE_RECORDED_BY_SMD_ACTION_TYPE,
-                "actor": "smd",
-                "actor_role": "captain",
+                "actor": preference_marker.MARK if stated_in_revision else "smd",
+                # Nobody at SMD recorded a signer's own sentence: the seat did, as the Operator's own rows say.
+                "actor_role": "agent" if stated_in_revision else "captain",
                 "metadata": json.dumps(
                     {
                         "proposal_id": proposal_id,
@@ -484,6 +494,7 @@ def _record(broker: BrokerContext, p: dict[str, Any], *, automatic: bool = False
                         "open_twin_committed": was_twin,
                         "has_reason": True,
                         **({"automatic": True} if automatic else {}),
+                        **({"stated_in_revision": True} if stated_in_revision else {}),
                         "has_refers_to": bool(p["refers_to"]),
                         "replaces": replacing,
                         **({"stands_alone_reason": p["stands_alone"]} if p.get("stands_alone") else {}),

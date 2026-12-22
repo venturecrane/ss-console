@@ -43,7 +43,7 @@ from typing import Any
 from . import rule_record_replace, rule_store_read, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
-from .establishment_validation import build_result_row
+from .preference_marker import result_row
 
 logger = logging.getLogger(__name__)
 
@@ -281,7 +281,7 @@ def _stamp(broker: BrokerContext, pending: Any, row: dict[str, Any]) -> None:
     result = {"status": INSTALLED, "phase": "observed_in_spec_store", "scope": row.get("scope")}
     result.update({k: (row.get("subject") or {}).get(k) for k in ("output_class", "property")})
     try:
-        broker.ledger.append(build_result_row(run_id, result))
+        broker.ledger.append(result_row(broker.audit_db_path, run_id, result))
     except Exception:  # the stamp stands; a lost evidence row is logged, never raised
         logger.exception("rule %s stamped installed but its evidence row could not be written", row.get("proposal_id"))
 

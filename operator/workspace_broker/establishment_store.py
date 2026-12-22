@@ -56,12 +56,12 @@ from .establishment_validation import (
     _require_id,
     _require_property,
     _require_text,
-    build_result_row,
     normalize_lf,
     require_address,
     safe_slug,
 )
 from .pending_rule_store import PendingRuleStore
+from .preference_marker import result_row
 from .rule_reach import adjustment_for
 
 logger = logging.getLogger(__name__)
@@ -854,7 +854,7 @@ class EstablishmentStore:
                 raise ValueError(f"result for run {run_id} is unreadable; the TTL sweep will clear it") from exc
             if not isinstance(result, dict):
                 raise ValueError(f"result for run {run_id} is not an object; the TTL sweep will clear it")
-            self._ledger.append(build_result_row(run_id, result))
+            self._ledger.append(result_row(getattr(self._ledger, "_db_path", None), run_id, result))
             self._stamp_installed(run_id, result)
             # One-shot delete. The results dir is 0770 root:workspace-broker
             # (entrypoint-authored; the intake re-hardens to the same, its

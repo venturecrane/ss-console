@@ -1,0 +1,242 @@
+"""Remove the rules an attorney stated in their revision requests, as SMD (2026-12-22).
+
+    python -m workspace_broker.preference_purge --attorney "<roster name>" --kind <kind> [--id <rule id>]
+        # a dry run: the ids it would remove
+    ... the same with --confirm                                          # remove them
+    python -m workspace_broker.preference_purge --attorney "<roster name>" --kind <kind> --probe
+        # exits 1 while any is still kept
+
+Root only, on the seat, the way ``rule_retire`` runs (its docstring names the interpreter). Only rules
+recorded by ``preference_record`` (the installed rule's ``applied_by`` is ``preference_marker.APPLIED_AS``)
+are removed: the broker finds them in the installed wording store and spools one ``firm_retire`` run per
+property carrying ``withdraw``, and the root intake re-checks the mark and removes them
+(``establish_intake/withdraw.py``). Once the store shows them gone, the probe's read-back deletes their
+rows in the broker's rule store (which hold the sentence) and writes one ``PREFERENCE_PURGED`` audit row,
+ids and the kind only. A rule whose install failed is in no store but the broker's rows: the live run
+deletes those rows at once (``preference_record.failed``), with the same audit row. Layers: ``.claude/rules/removal-layers.md``.
+
+Exit status: 0 done or a clean dry run, 1 the probe found some still kept, 2 refused, 3 the broker could not
+be reached.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import secrets
+import sys
+import time
+from typing import Any
+
+from . import ops_close, preference_marker, preference_record, rule_store_read
+from .broker_context import BrokerContext
+
+VERB, PROBE = "preference_purge", "preference_purge_probe"
+VERBS = (VERB, PROBE)
+ACTION_TYPE = "PREFERENCE_PURGED"
+SCOPE = "firm_retire"
+WITHDRAWN_BY = preference_record.RECORDED_BY
+WATCH_MAX_AGE_S = 2 * 60 * 60
+_WATCH = """CREATE TABLE IF NOT EXISTS preference_purge_watch (
+  run_id TEXT PRIMARY KEY, ids TEXT NOT NULL, kind TEXT NOT NULL, spooled_at REAL NOT NULL, done_at REAL)"""
+
+logger = logging.getLogger(__name__)
+
+
+class Refused(ValueError):
+    """Nothing was removed, and why."""
+
+
+def _asked(request: dict[str, Any]) -> tuple[str, str, str]:
+    attorney, kind = (" ".join(str(request.get(k) or "").split()) for k in ("attorney", "kind"))
+    rule_id = str(request.get("id") or "").strip().lower()
+    if not attorney or not preference_record._KIND.match(kind):
+        raise Refused("attorney and kind must be given")
+    return attorney, kind, rule_id
+
+
+def kept(attorney: str, kind: str, rule_id: str = "") -> dict[str, list[str]]:
+    """The installed rules recorded from this attorney's revisions for this kind, ids by property."""
+    rules, why = rule_store_read.wording_rules(rule_store_read.spec_dir())
+    if rules is None:
+        raise Refused(f"the installed rules cannot be read now ({why})")
+    out: dict[str, list[str]] = {}
+    for r in rules:
+        if not isinstance(r, dict) or r.get("applied_by") != preference_marker.APPLIED_AS:
+            continue
+        if preference_record._matches(r, attorney, kind) and (not rule_id or r.get("rule_id") == rule_id):
+            out.setdefault(str(r.get("property") or ""), []).append(str(r.get("rule_id")))
+    return out
+
+
+def _connect(pending: Any) -> Any:
+    conn = pending._connect()
+    conn.execute(_WATCH)
+    return conn
+
+
+def _spool(store: Any, prop: str, ids: list[str], kind: str) -> str:
+    run_id = secrets.token_hex(16)
+    at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    submission = {
+        "phase": "install",
+        "scope": SCOPE,
+        "run_id": run_id,
+        "output_class": preference_record.OUTPUT_CLASS,
+        "property": prop,
+        "withdraw": {"ids": ids, "withdrawn_by": WITHDRAWN_BY, "at": at},
+        "created_at": time.time(),
+    }
+    conn = _connect(store.pending)
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO preference_purge_watch (run_id, ids, kind, spooled_at) VALUES (?,?,?,?)",
+                (run_id, json.dumps(ids), kind, time.time()),
+            )
+    finally:
+        conn.close()
+    store._materialize_run(run_id, submission, [], move=False)
+    return run_id
+
+
+def purge_verb(
+    broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
+) -> dict[str, Any]:
+    """A dry run unless ``confirm`` is true; the live run reads the store again under the lock."""
+    store = broker.establishment
+    if store is None or store.pending is None or broker.ledger is None:
+        raise ValueError("preference_purge needs the audit ledger and the establishment spool")
+    try:
+        attorney, kind, rule_id = _asked(request)
+        if request.get("confirm") is not True:
+            never = _failed(broker, attorney, kind, rule_id)
+            return {
+                "ok": True,
+                "accepted": True,
+                "dry_run": True,
+                "ids": kept(attorney, kind, rule_id),
+                "failed": never,
+            }
+        with broker._establish_lock:
+            found = kept(attorney, kind, rule_id)
+            never = _failed(broker, attorney, kind, rule_id)
+            runs = [_spool(store, prop, ids, kind) for prop, ids in sorted(found.items())]
+            if never:
+                _drop(broker, store, never, kind)
+    except (Refused, ValueError) as exc:
+        return {"ok": True, "accepted": False, "reason": str(exc)}
+    return {"ok": True, "accepted": True, "dry_run": False, "ids": found, "run_ids": runs, "failed": never}
+
+
+def _failed(broker: BrokerContext, attorney: str, kind: str, rule_id: str) -> list[str]:
+    return sorted(i for i in preference_record.failed(broker, attorney, kind) if not rule_id or i == rule_id)
+
+
+def _drop(broker: BrokerContext, store: Any, ids: list[str], kind: str) -> None:
+    """Rules whose install failed: their rows (the sentence) deleted now, one audit row, ids and the kind only."""
+    conn = _connect(store.pending)
+    try:
+        with conn:
+            conn.executemany("DELETE FROM pending_rules WHERE proposal_id=?", [(i,) for i in ids])
+    finally:
+        conn.close()
+    meta = {"run_id": "", "ids": ids, "kind": kind, "install_failed": True}
+    broker.ledger.append(  # type: ignore[union-attr] - checked by the verb
+        {"action_type": ACTION_TYPE, "actor": "smd", "actor_role": "captain", "metadata": json.dumps(meta)}
+    )
+
+
+def _intake_said(store: Any, run_id: str) -> str:
+    try:
+        result = json.loads((store.results_dir / f"{run_id}.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str(result.get("status") or "") if isinstance(result, dict) else ""
+
+
+def _settle(conn: Any, run_id: str) -> bool:
+    with conn:
+        done = conn.execute(
+            "UPDATE preference_purge_watch SET done_at=? WHERE run_id=? AND done_at IS NULL", (time.time(), run_id)
+        )
+    return bool(done.rowcount)
+
+
+def read_back(broker: BrokerContext) -> list[str]:
+    """Settle every purge the store now shows done: the rules' rows (their sentences) deleted and one audit row
+    written, once. A run the intake rejected, or one past ``WATCH_MAX_AGE_S``, settles with neither."""
+    store = broker.establishment
+    if store is None or store.pending is None or broker.ledger is None:
+        return []
+    conn = _connect(store.pending)
+    try:
+        waiting = conn.execute(
+            "SELECT run_id, ids, kind, spooled_at FROM preference_purge_watch WHERE done_at IS NULL"
+        ).fetchall()
+        installed = rule_store_read.read_store()
+        done: list[str] = []
+        for run_id, raw, kind, spooled_at in waiting:
+            ids = json.loads(raw)
+            if not all(installed.presence(i) == rule_store_read.ABSENT for i in ids):
+                old = time.time() - float(spooled_at) > WATCH_MAX_AGE_S
+                if (_intake_said(store, run_id) == "rejected" or old) and _settle(conn, run_id):
+                    logger.error("preference purge run %s did not remove %s; settled with no audit row", run_id, ids)
+                continue
+            if not _settle(conn, run_id):
+                continue
+            with conn:
+                conn.executemany("DELETE FROM pending_rules WHERE proposal_id=?", [(i,) for i in ids])
+            meta = {"run_id": run_id, "ids": ids, "kind": kind}
+            broker.ledger.append(
+                {"action_type": ACTION_TYPE, "actor": "smd", "actor_role": "captain", "metadata": json.dumps(meta)}
+            )
+            done.append(run_id)
+    finally:
+        conn.close()
+    return done
+
+
+def probe_verb(
+    broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
+) -> dict[str, Any]:
+    """What is still kept for the attorney and kind, after the read-back settles what the store shows."""
+    try:
+        attorney, kind, rule_id = _asked(request)
+        with broker._establish_lock:
+            settled = read_back(broker)
+            installed = kept(attorney, kind, rule_id)
+            waiting = sorted(preference_record.waiting(broker, attorney, kind)) if not rule_id else []
+    except (Refused, ValueError) as exc:
+        return {"ok": True, "accepted": False, "reason": str(exc)}
+    remaining = sorted({i for ids in installed.values() for i in ids} | set(waiting))
+    return {"ok": True, "accepted": True, "remaining": remaining, "settled": settled}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="workspace_broker.preference_purge", description=(__doc__ or "").split("\n")[0])
+    ap.add_argument("--attorney", required=True, help="the attorney's name as the firm's roster gives it")
+    ap.add_argument("--kind", required=True, help="the document kind the rules are for")
+    ap.add_argument("--id", default="", help="one rule only (the XXXX in [rule XXXX])")
+    ap.add_argument("--confirm", action="store_true", help="remove them; without this, a dry run")
+    ap.add_argument("--probe", action="store_true", help="print what is still kept; exit 1 while any is")
+    ap.add_argument("--socket", default=os.environ.get(ops_close.SOCKET_ENV, ops_close.DEFAULT_SOCKET))
+    a = ap.parse_args(argv)
+    request = {"attorney": a.attorney, "kind": a.kind, "id": a.id}
+    request |= {"action": PROBE} if a.probe else {"action": VERB, "confirm": a.confirm}
+    try:
+        reply = ops_close.call_broker(request, a.socket)
+    except (OSError, ValueError) as exc:
+        print(f"UNREACHABLE: could not talk to the broker at {a.socket}: {exc}", file=sys.stderr)
+        return 3
+    if not reply.get("ok") or reply.get("accepted") is False:
+        print(f"REFUSED: {reply.get('reason') or reply.get('error') or 'unknown refusal'}", file=sys.stderr)
+        return 2
+    print(json.dumps(reply, indent=1, sort_keys=True))
+    return 1 if a.probe and reply.get("remaining") else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

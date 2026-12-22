@@ -34,6 +34,7 @@ import {
   type AuditEntry,
 } from '../../../lib/portal/operator/audit'
 import { clientSummaryFor } from '../../../lib/portal/operator/activity-language'
+import { shownActor } from '../../../lib/portal/operator/stated-preference'
 
 interface Props {
   entry: AuditEntry
@@ -49,6 +50,8 @@ const decisionToneValue = decisionTone(entry.decision)
 // vocabulary.
 const actionLabel = clientSummaryFor(entry) ?? ''
 const tsLabel = formatAuditTimestamp(entry.ts)
+// A rule kept from an attorney's own revision request shows the Operator, as its own rows do.
+const actor = shownActor(entry)
 
 // Truncate the reason in the row caption; the full text is in the
 // expanded body. 120 chars matches the table's column width on
@@ -100,12 +103,12 @@ const hasExpandableContent = Boolean(entry.reason)
           Actor
         </span>
         <span class="font-mono text-sm text-[color:var(--ss-color-text-primary)] truncate">
-          {entry.actor}
+          {actor.actor}
         </span>
         {
-          entry.actorRole && (
+          actor.actorRole && (
             <span class="font-mono text-label uppercase tracking-[0.14em] text-[color:var(--ss-color-text-muted)]">
-              {entry.actorRole}
+              {actor.actorRole}
             </span>
           )
         }

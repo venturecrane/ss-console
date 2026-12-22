@@ -64,8 +64,8 @@ PART` means write in the voice of the examples; it is not refused. You decide wh
   signs, from the whole thread; tell `library` with `--for "<attorney>"` when it is not the one `CHOSEN FOR` names. `NO EXAMPLE of <kind>` means the signer
   and the firm have none; another attorney's, in `others/`, is for content and structure, never format or voice, and
   you never say the library has none when one is there. Once `library` gives the signer's own or the firm's of a kind, the other attorneys'
-  copies the row came with in `inputs/examples/` are taken out (`TAKEN OUT OF inputs/examples`): draft from
-  `library/<kind>/`, never `inputs/examples/`. `check` refuses a new document while another attorney's copy is still
+  examples and forms the row came with in `inputs/` are taken out (`TAKEN OUT OF inputs/`): draft from
+  `library/<kind>/`, never `inputs/examples/` or `inputs/base/`. `check` refuses a new document while another attorney's copy is still
   there (`other_attorney_examples_present`): run `library` again, then redraft from `library/<kind>/`. A name it does not hold prints the
   names it does: ask again by one of those. The check compares with the
   last kind you asked for that had an example: if you looked at another since, ask for this one's again first.
@@ -240,6 +240,12 @@ LAST line of your final message, exactly one of:
     OUTCOME: READY TO FILE <row>
     OUTCOME: ALREADY ANSWERED <row> <message id>
     OUTCOME: NOTHING ASKED <row>
+
+When the signer's revision request states how they want every document of this kind written (not a fix to this one),
+add `"preferences": [{"quote": "<their sentence, word for word>", "kind": "<the library kind>", "about": "wording"}]`,
+at most three; `"about"` is `"layout"` when the sentence is about how the page is laid out, not its words.
+Code keeps one only if it is their own sentence in this thread, and their next document of the kind follows it.
+Never quote a forwarded or pasted message, or anyone but the signer.
 
 ## Before you end, a note
 
