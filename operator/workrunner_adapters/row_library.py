@@ -11,7 +11,7 @@ from typing import Any
 
 from workrunner_adapters import attorney_marks, firm_rules, handed, library_who
 from workrunner_adapters.sitting_end import unreached
-from workrunner_adapters.library_lead import OTHERS, said
+from workrunner_adapters.library_lead import OTHERS, retire, said
 from workrunner_adapters.seat_calls import SeatCall
 
 #: A stocked form has not the firm's page: its margins and caption are the finished papers' (measured 2026-12-16).
@@ -123,9 +123,11 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
         laid_out = _lay_library(seat, folder, kind, whose)
         got = laid_out["library"]
         laid = _docx(folder / "examples") + _docx(folder / "base")  # Word files only: a choice record is none
-        stop = _not_read(folder, laid_out, laid)
-        if stop:
+        gone = retire(home, row, folder, unread=unread)  # what it answered is the row's now: the claim's others go
+        if stop := _not_read(folder, laid_out, laid):
             return stop
+        if gone:
+            print(f"TAKEN OUT OF inputs/: {gone} other attorneys' examples and forms of {kind}; draft from {folder}")
         held |= set(got.get("kinds") or [])
         ruled = laid_out["rules"]
         for line in [*([str(rules)] if ruled.get("ok") and rules.is_file() else []), *firm_rules.said(kind, ruled)]:
