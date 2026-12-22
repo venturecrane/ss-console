@@ -47,3 +47,7 @@ repropose = "claude-opus-5-5"
 # model (Opus 5.5), so only a negative both give counts.
 "verify:a" = "claude-sonnet-5-5"
 "verify:b" = "claude-opus-5-5"
+# The checking agent (workrunner_adapters/check_agent.py, switched on by monitor.verify "agent"): each section of a
+# filed document checked against the matter file by a model that did not write it, Opus 5.5 to start (quality first);
+# a fact it finds wrong is confirmed by one single-page read on the other model, verify:a (facts_question CONFIRM_KEY).
+"check:facts" = "claude-opus-5-5"

@@ -359,9 +359,11 @@ def save(home: Path, fid: str, page: str, reading: Path) -> str:
         text = reading.read_text(encoding="utf-8").strip()
     except OSError:
         return "reading_unread"
+    from workrunner_adapters.verify_pictures import LEAD_MARK  # the independent read shows such a page as a picture
+
     out = home / "pages" / fid / f"{int(page)}.txt"
     name = found[0].name.partition(" ")[2]
-    write_whole(out, f"=== {name} | page {int(page)} | read by the lead ===\n{text or '(blank page)'}\n")
+    write_whole(out, f"=== {name} | page {int(page)} | {LEAD_MARK} ===\n{text or '(blank page)'}\n")
     print(out)
     return "saved 1"
 
