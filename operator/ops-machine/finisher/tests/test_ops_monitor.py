@@ -214,6 +214,35 @@ def test_a_crashed_check_on_a_drafting_row_resumes_the_lead_as_before(tmp_path: 
     assert _lines(tmp_path / "pages") == [] and _closed(env) == []
 
 
+def test_a_read_that_could_not_be_had_waits_and_the_lead_is_not_resumed(tmp_path: Path) -> None:
+    """FALSIFIER: treat ``verify_unavailable`` as any code and the lead is resumed to fix a document with nothing
+    wrong in it; the next tick tries the stage again and files."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(tmp_path, "stage", "verify_unavailable", "verify_unavailable")
+    for _ in range(4):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 1  # started once, never resumed for it
+    assert _lines(tmp_path / "pages") == []
+    assert sum("handover_from_worker" in c for c in _lines(tmp_path / "py")) == 3  # tried again each tick
+    assert any("filed" in x for x in _closed(env))  # the third try staged, and the finish filed once
+
+
+def test_a_statement_that_differs_from_its_page_resumes_the_lead_as_any_finding(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(tmp_path, "stage", "check_failed")
+    check = {"ok": False, "findings": [{"code": "fact_differs_from_page", "fixable": True, "paragraph": 4,
+                                        "reference": "invented.pdf", "page": 2, "what": "amount"}]}  # fmt: skip
+    (Path(env["HOME"]) / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
+    _tick(env)
+    _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 2 and "check_failed" in _lines(tmp_path / "agents")[1]
+    assert _lines(tmp_path / "pages") == [] and _closed(env) == []
+
+
 def test_a_row_already_filed_is_never_closed_by_the_person_path(tmp_path: Path) -> None:
     """FALSIFIER: take the person path before the gone and filed checks and a delivered row is closed unfinished."""
     env = _env(tmp_path)

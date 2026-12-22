@@ -146,9 +146,10 @@ def conversation_left(row_home: Path) -> float:
 
 
 def side_ceiling(row_home: Path) -> float:
-    """What a run beside the lead (row_tools ``prepare``, ``recipe``) may spend: half of what the conversation has
-    left, the other half the lead's; and, with the lead's current run's limit (its newest ``runs/<n>.given``), never
-    more than half of that less every side run reserved on the conversation's rows since that run began."""
+    """What a run beside the lead (row_tools ``prepare``, ``recipe``, the check's ``verify``) may spend: half of what
+    the conversation has left, the other half the lead's; and, with the lead's current run's limit (its newest
+    ``runs/<n>.given``), never more than half of that less what every side run on the conversation's rows has spent
+    since that run began (a run with no result yet at its whole limit)."""
     half = conversation_left(row_home) / 2
     lead = _lead(row_home)
     runs = sorted((int(g.stem), g) for g in (lead / "runs").glob("*.given") if g.stem.isdigit())
@@ -160,14 +161,22 @@ def side_ceiling(row_home: Path) -> float:
         except ValueError:
             return 0.0  # the lead's run unread: nothing beside it
         homes = [Path(h) for h in _read(lead / "homes").split()] or [row_home]
-        taken = sum(_limit(g) for h in homes for k in BESIDE for g in (h / RUNS).glob(f"{k}-*.given")
+        taken = sum(_taken(g) for h in homes for k in BESIDE for g in (h / RUNS).glob(f"{k}-*.given")
                     if g.stat().st_mtime >= since)  # fmt: skip
         half = min(half, limit / 2 - taken)
     return max(0.0, half)
 
 
-#: The runs a lead starts beside itself (side_run.py).
-BESIDE = ("prepare", "recipe")
+#: The runs beside the lead: the ones it starts itself (side_run.py), and the check's independent read
+#: (result_verify.py), so a reading is counted against the same half.
+BESIDE = ("prepare", "recipe", "verify")
+
+
+def _taken(given: Path) -> float:
+    """What a side run holds of the lead's half: its settled spend, or its whole limit while it has left no result
+    (running, or killed). A settled run counted at its limit would take the half away one reservation at a time."""
+    spent = spent_on_file(given.with_suffix(".json"))
+    return _limit(given) if spent is None else spent
 
 
 def _limit(given: Path) -> float:

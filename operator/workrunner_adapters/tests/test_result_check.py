@@ -1033,3 +1033,94 @@ def test_a_revision_and_a_new_cover_letter_of_a_row_with_no_kind_are_held_to_no_
     letter["files"][0]["name"] = "Cover Letter.docx"
     end, _seat = _stage(tmp_path / "bare", bare, _row(), letter, monkeypatch)
     assert end == handover_staged.ENDING, _check(bare)
+
+
+# The independent read (result_verify.py), wired in last. A stand-in module is put where the lazy import finds it, so
+# these tests hold the wiring alone, whatever the real reader answers.
+DIFFERS = {"code": "fact_differs_from_page", "file": "Its Own Name.docx", "paragraph": 3, "reference": RECORDS,
+           "page": 2, "what": "amount", "say": "Correct it to what the page prints, cite the page, or take it out."}  # fmt: skip
+
+
+def _reader(monkeypatch, *, on: bool = True, answer: Any = None, crash: bool = False) -> list[dict[str, Any]]:
+    import sys
+    import types
+
+    import workrunner_adapters
+
+    calls: list[dict[str, Any]] = []
+    fake = types.ModuleType("workrunner_adapters.result_verify")
+
+    def check(home: Path, row: Any, result: Any, files: Any, saved: Any, good: Any, bases: Any, *, replay: bool) -> Any:
+        calls.append({"home": home, "row": row, "result": result, "files": files, "saved": saved, "good": good,
+                      "bases": bases, "replay": replay})  # fmt: skip
+        if crash:
+            raise RuntimeError("invented fault inside the reader")
+        return answer if answer is not None else ([], [], [])
+
+    fake.enabled = lambda: on  # type: ignore[attr-defined]
+    fake.check = check  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "workrunner_adapters.result_verify", fake)
+    monkeypatch.setattr(workrunner_adapters, "result_verify", fake, raising=False)
+    return calls
+
+
+def test_a_statement_the_readers_find_differs_from_its_page_is_refused(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: drop the call before ``_written`` and a paid amount stated as billed is filed."""
+    from workrunner_adapters.result_cites import Saved
+
+    calls = _reader(monkeypatch, answer=([{**DIFFERS, "fixable": True}], [], []))
+    home = _home(tmp_path)
+    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
+    _refused(end, seat, home)
+    assert {**DIFFERS, "fixable": True} in _check(home)["findings"]
+    (call,) = calls
+    assert call["replay"] is False and isinstance(call["saved"], Saved)
+    assert [f.name for f in call["files"]] == ["Its Own Name.docx"]
+    assert [c["text"] for c in call["good"]["claims"]] == ["March 3, 2025", "$1,284.50"]  # the claims that held
+
+
+def test_the_reader_is_never_asked_about_a_document_already_refused(tmp_path, monkeypatch) -> None:
+    calls = _reader(monkeypatch)
+    home = _home(tmp_path)
+    moved = [CLAIMS[0], {**CLAIMS[1], "page": 3}]
+    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), moved), monkeypatch)
+    _refused(end, seat, home)
+    assert calls == []
+
+
+def test_switched_off_the_reader_is_not_asked_and_the_check_is_as_before(tmp_path, monkeypatch) -> None:
+    calls = _reader(monkeypatch, on=False, answer=([{**DIFFERS}], [], []))
+    home = _home(tmp_path)
+    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    assert calls == [] and _check(home) == {
+        "ok": True, "repeat": False, "sha256": [_held(home)["sha256"]], "findings": [], "notes": []}  # fmt: skip
+
+
+def test_a_reading_that_could_not_be_had_holds_nothing_and_is_not_the_leads(tmp_path, monkeypatch) -> None:
+    """FALSIFIER: end it ``check_failed`` and the monitor resumes the lead to fix a document with nothing wrong."""
+    unread = {"code": "facts_not_verified", "file": "Its Own Name.docx", "fixable": False}
+    _reader(monkeypatch, answer=([unread], [], []))
+    home = _home(tmp_path)
+    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
+    assert end == handover_from_worker.VERIFY_UNAVAILABLE
+    assert not (home / handover_staged.OUT).exists()
+    assert not {"file", "file_version", "handover_deliver", "handover_stage"} & set(seat.ops)
+    assert _check(home)["findings"] == [unread]
+
+
+def test_an_unread_statement_beside_one_that_differs_is_the_leads_to_fix(tmp_path, monkeypatch) -> None:
+    unread = {"code": "facts_not_verified", "file": "Its Own Name.docx", "fixable": False}
+    _reader(monkeypatch, answer=([unread, {**DIFFERS, "fixable": True}], [], []))
+    home = _home(tmp_path)
+    end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
+    _refused(end, seat, home)
+
+
+def test_a_fault_inside_the_reader_never_blocks_the_filing(tmp_path, monkeypatch) -> None:
+    _reader(monkeypatch, crash=True)
+    home = _home(tmp_path)
+    end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
+    assert end == handover_staged.ENDING, _check(home)
+    check = _check(home)
+    assert check["notes"] == [{"code": "verify_crashed"}] and check["skipped"] == ["verify"]

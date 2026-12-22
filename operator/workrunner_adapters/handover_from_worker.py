@@ -7,7 +7,9 @@ lead's result.
 
 CHECK FIRST (result_check.py): before anything is held, code's checks run on the result and write
 ``<home>/check.json``. A result that fails holds nothing, leaves no ``staged/``, prints
-``STAGED <row> check_failed`` and exits nonzero; the monitor sends the worker back with check.json's path.
+``STAGED <row> check_failed`` and exits nonzero; the monitor sends the worker back with check.json's path. One whose
+every finding is ``facts_not_verified`` (the independent read could not be had) ends ``verify_unavailable`` instead:
+nothing held, the lead not sent back, the monitor tries again next tick.
 What is held is the check's own bytes (the filing scrub's), never the worker's raw files. ``stage_result`` is
 the only way ``staged/`` is made, so a staged result proves the check passed.
 
@@ -40,6 +42,10 @@ from workrunner_adapters.seat_home import write_whole
 
 
 CHECK_FAILED = "check_failed"
+#: Every refusal is that the independent read could not be had (result_verify.py): nothing is held and the lead is
+#: not sent back, since nothing in the document is wrong; bin/ops-monitor tries again on its next tick.
+VERIFY_UNREAD = "facts_not_verified"
+VERIFY_UNAVAILABLE = "verify_unavailable"
 
 
 def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str = "law_ca") -> str:
@@ -80,7 +86,8 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
         return f"handover_row_{row.get('error') or 'unread'}"
     checked = result_check.run(home, row["row"], result, pack=pack, owed=owed_id)
     if not checked.ok:
-        return CHECK_FAILED
+        unread = all(f.get("code") == VERIFY_UNREAD for f in checked.findings)
+        return VERIFY_UNAVAILABLE if unread else CHECK_FAILED
     result = {**result, "files": checked.files}  # code's names and the checked bytes, never the worker's
     held = handover_staged.hold(seat, home)
     matter = str(row["row"].get("matter_id") or "")

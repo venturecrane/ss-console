@@ -412,6 +412,23 @@ target, the record the delivery would be given, the reply code would send, and t
 files in `filed/`, and the finish's manifest. It marks the row staged on the seat (`handover_stage`): the row
 stays open and the workspace's, and its deadline moves to 72 hours from the staging
 (`handover.STAGED_DEADLINE`), so the 3-hour clock never ends a result that only waits on its finish.
+
+The check's last step, only when nothing else refused and the workspace has `monitor.verify` in workspaces.json, is
+the independent read (`workrunner_adapters/result_verify.py`): two readers that did not write the document read
+each statement a passed claim or bill covers against the page that claim cites (text pages only; a statement no
+claim covers is read nowhere). Its codes in `check.json`: `fact_differs_from_page` (both readers find the cited
+page gives the fact with another value or in another role; the lead is resumed with it), `facts_not_verified` (`fixable: false`:
+no reading could be had; when it is the only finding the stage ends `verify_unavailable`, nothing is held, the lead
+is not resumed and the monitor tries again next tick). Only a statement two readers found wrong holds a filing. A
+read that cannot be had is set aside and the document is filed as it was before the read existed, with a note and
+`verify` in `skipped`: `verify_unreached` at once when waiting will not clear the cause (no key the reader can use,
+a request the model refuses), otherwise 40 minutes after the first check that could not read (the marker
+`~/workrunner/<row id>/verify-waiting`, `verify_wait.py`); `verify_over_cap` when the row's ceiling does not cover
+the reading; `verify_control_missed` when a reader passed its planted control twice; `verify_crashed` for a fault
+inside the reader itself. To see how often a document was filed unread, count those notes. Verdicts are cached by hash in
+`~/workrunner/<row id>/verified.json` (codes and counts only); its spend is reserved as
+`worker-runs/verify-<n>.given`, counted as a run beside the lead.
+
 `bin/ops-monitor` runs the finish; a person who holds the row runs the same one command:
 
 ```bash

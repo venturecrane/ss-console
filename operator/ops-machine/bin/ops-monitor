@@ -23,7 +23,11 @@
 #     page (lead_seat nothing-asked). A refusal, or a seat too old to take it, resumes the lead to end it another way.
 #     A chronology no measured recipe run can bring (check.json `chronology_not_measured`, `fixable: false`,
 #     result_bar.py), the row neither gone nor filed, is a person's instead: one pending task, one page, the row
-#     closed, the lead not resumed for it. A crashed or unavailable check resumes the lead as any finding does.
+#     closed, the lead not resumed for it. A crashed or unavailable check resumes the lead as any finding does,
+#     and so does a statement the independent read finds differs from the page it cites
+#     (`fact_differs_from_page`, result_verify.py). A read that could not be had (every finding `facts_not_verified`:
+#     handover_from_worker `verify_unavailable`) holds nothing and is tried again next tick, the lead not resumed;
+#     the check itself sets the read aside and files after 40 minutes of that (verify_wait.py).
 #   - anything else, a session that died with no outcome included: resumed, to carry on (three in a row page SMD
 #     once). A pending ending is acted on before anything else, and one waiting over an hour pages SMD once.
 #   - a filed row whose reply did not go (a `reply_*` code) is finished again next tick, paged once if it keeps
@@ -98,11 +102,12 @@ py() {  # py <module> <args...>: an adapter, as the work runner runs it (under o
       --seat-app "${OPS_SEAT_APP:-}" --repo "$REPO" --home "$HOME/workrunner") 2>> "$HOME/logs/monitor.log" \
     < /dev/null | tail -n 1
 }
-unreached() {  # unreached <code>: the seat could not be reached (a restart), or a stage or a hold is mid-way
+unreached() {  # unreached <code>: the seat could not be reached (a restart), a stage or a hold is mid-way, or the
+  # independent read could not be had (handover_from_worker verify_unavailable: nothing held, the lead not resumed)
   case "$1" in
     *seat_unreachable* | *seat_error* | *seat_draining* | *connection_* | *broken_pipe_error* | *timeout_expired* \
       | *timeout_error* | *finish_held_by_person* | *finish_stage_running* | *stage_busy* | *finish_seat_older* \
-      | *finish_upload_pending*) return 0 ;;
+      | *finish_upload_pending* | *verify_unavailable*) return 0 ;;
   esac
   return 1
 }
