@@ -53,6 +53,12 @@ Each check is an existing one, never a copy:
   output whose record shows the bar MET, kept paragraph for paragraph, the lead's corrections swept as a revision's
   are against the run's file (result_bar.py: ``chronology_not_measured``, ``chronology_not_the_measured``,
   ``chronology_entry_removed``); a small correction of a delivered chronology is exempt, a rehearsal's is a note.
+* last, only when nothing above refuses and the workspace switches it on (workspaces.json ``monitor.verify``): each
+  factual statement of each Word file read against the page it rests on by readers that did not write it
+  (result_verify.py): ``fact_differs_from_page`` (both readers find the page says otherwise),
+  ``fact_not_on_page`` (a claimed page both find silent), and ``facts_not_verified`` / ``verify_over_cap``
+  (``fixable: false``: no reading could be had, or the ceiling does not cover it). A fault in the reader itself is
+  the note ``verify_crashed`` with ``verify`` skipped, never a refusal. Off, in a replay or a rehearsal it adds nothing.
 What the lead read, and how, is the lead's; a document needs no library example to be checked.
 
     python -m workrunner_adapters.result_check replay <dir> [--lane L] [--class C]
@@ -537,9 +543,29 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         findings, notes = findings + found, notes + noted
     else:
         skipped.append("document_sweep")
+    if not findings:
+        found, noted, unread = _verified(home, row, result, files, saved, good, bar_bases, replay)
+        findings, notes, skipped = findings + found, notes + noted, skipped + unread
     done = _written(home, findings, notes, files, skipped)
     done.lines = lines
     return done
+
+
+def _verified(home: Path, row: dict[str, Any], result: dict[str, Any], files: list[Any], saved: Saved,
+              good: dict[str, list[Any]], bases: Any, replay: bool,
+              ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
+    """The independent read (result_verify.py), only once nothing else refuses and only where it is switched on;
+    imported here so a tree without it, or with it off, writes check.json as before."""
+    try:
+        from workrunner_adapters import result_verify
+    except ImportError:
+        return [], [], []
+    try:
+        if not result_verify.enabled():
+            return [], [], []
+        return result_verify.check(home, row, result, files, saved, good, bases, replay=replay)
+    except Exception:  # noqa: BLE001 - a fault in the reader never blocks a filing; recorded as verify_crashed
+        return [], [{"code": "verify_crashed"}], ["verify"]
 
 
 def _sources(home: Path, row: dict[str, Any], prep: Prepared, good: dict[str, list[Any]], replay: bool) -> rs.Sources:

@@ -1,0 +1,460 @@
+"""THE INDEPENDENT READER INSIDE THE CHECK (2026-12-21): every filed document's statements read against the source
+pages they rest on by models that did not write it. result_check.run calls :func:`check` last, only when it found
+nothing else (nothing is paid to read a document already going back).
+
+WHY. The job runner trusted the lead's own judgment of its work: a delivered letter stated an amount the page prints
+as PAID as the amount BILLED. The number is in the sources, so the sweep's "amount no source gives" passed it.
+
+WHAT IS READ. The sweep's paragraphs of each Word file (a new document's all, a revision's changed ones, a
+chronology matched to a measured run only those changed from the run's file), split into statements and placed on
+pages (verify_statements.py). Reader A reads each distinct page once per twelve statements resting on it; reader B,
+another model, re-reads in reverse order every statement no page ``states``. Only a negative both readers give on
+the same page counts: ``fact_differs_from_page`` when both say ``differs``; ``fact_not_on_page`` when both say
+``silent`` on a page a claim or bill cites (a searched page that is silent is no finding). A page with no saved text
+is not read (result_cites' ``quote_unchecked`` note stands for it).
+
+THE CONTROL. One statement per document is planted with one value swapped for another the same page prints
+(verify_statements ``plant``) and read by reader A beside the rest; A answering ``states`` for it is asked once
+more, and twice sets that document's reading aside: the note ``verify_control_missed``, never a refusal. The control is never read by B and
+never a finding.
+
+THE CACHE. Each verdict as it lands, in ``<home>/verified.json`` by sha256 of (brief version, model, statement,
+page): hashes, verdict and part words and a count, never a statement's or a page's words. The filing check after
+the lead's own makes no call; an interrupted run resumes; a revision reads only its changed paragraphs.
+
+SPEND AND ITS LIMITS. Reserved before the first call (``worker-runs/verify-<n>.given``, the summed projection) and
+settled from the readers' ledger, so the conversation's runaway stop counts it; ``verify_over_cap`` when
+prepare_reads ``side_ceiling`` does not cover the projection; ``facts_not_verified`` (``fixable: false``) when a
+reader is unreachable, its answer unreadable, or the work not finished inside the wall bound.
+No call at all under ``replay``, in a rehearsal (row_recipe ``refused``), while a person holds the row, or with the
+switch off (``ops-machine/workspaces.json`` ``workspaces.<slug>.monitor.verify``): nothing added, nothing written.
+Any other failure of this code is the note ``verify_crashed`` and ``verify`` skipped: the filing goes on as before.
+
+    python -m workrunner_adapters.result_verify dry <row home> --result <result.json> [--key <key file>]
+
+reads nothing with a model and prints counts only (verify_dry.py).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from workrunner_adapters import prepare_reads, still_ours, verify_reader
+from workrunner_adapters import verify_statements as vs
+from workrunner_adapters.result_cites import _HEAD, FILED, Saved
+
+CODES = ("fact_differs_from_page", "fact_not_on_page", "facts_not_verified", "verify_over_cap")
+VERIFIED = "verified.json"
+#: The wall bound: work not finished by then is ``facts_not_verified``, its verdicts so far kept in the cache.
+WALL_S = 480.0
+#: At most this many statements in one call.
+EACH = 12
+WORKSPACES = Path(__file__).resolve().parents[1] / "ops-machine" / "workspaces.json"
+SAY = {
+    "fact_differs_from_page": "A fact in this paragraph is not what the page it rests on prints. Correct it to what the "
+    "page prints, name the page that states it in claims, or take it out.",
+    "fact_not_on_page": "The page cited for this paragraph does not state it. Correct it to what the page prints, name "
+    "the page that states it in claims, or take it out.",
+    "facts_not_verified": "The document's facts could not be read against their pages now; nothing to change.",
+    "verify_over_cap": "Reading the document's facts against their pages would pass what the row may spend.",
+}
+Read = Callable[..., list[Any]]
+
+
+def enabled(slug_file: Path = still_ours.SLUG_FILE, workspaces: Path = WORKSPACES) -> bool:
+    """The switch: this workspace's ``monitor.verify`` is true. False on a missing or unreadable slug file or
+    workspaces.json, an unknown slug, or anything malformed."""
+    try:
+        slug = slug_file.read_text(encoding="utf-8").strip()
+        doc = json.loads(workspaces.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    spaces = doc.get("workspaces") if isinstance(doc, dict) else None
+    space = spaces.get(slug) if isinstance(spaces, dict) and slug else None
+    monitor = space.get("monitor") if isinstance(space, dict) else None
+    return isinstance(monitor, dict) and monitor.get("verify") is True
+
+
+# -- the plan: statements on pages ---------------------------------------------------------------------------
+
+
+@dataclass
+class Item:
+    st: vs.Statement
+    places: list[vs.Place]
+
+
+@dataclass
+class Doc:
+    name: str
+    items: list[Item]
+    control: tuple[vs.Place, tuple[str, ...]] | None = None  # its page, and a second planting for the retry
+    loose: list[Item] = field(default_factory=list)  # statements placed on no page: never read
+
+
+@dataclass
+class Plan:
+    docs: list[Doc]
+    pages: dict[str, list[str]]
+    paragraphs: int = 0
+
+
+def sources(home: Path, saved: Saved) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """(every unwalled file's saved page texts by its name, each file id and name to that name). A claim may name a
+    file by id while its text is saved by name, or the reverse: both resolve to one file and its merged pages."""
+    alias: dict[str, str] = {}
+    prep = saved.prep
+    for name, entry in (prep.files if prep is not None else {}).items():
+        alias[name] = name
+        if entry.get("file_id"):
+            alias[str(entry["file_id"])] = name
+    root = home / "pages"
+    for folder in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []:
+        if folder.name.startswith(FILED):
+            continue
+        heads = [h for p in sorted(folder.glob("*.txt")) if (h := _HEAD.match(p.read_text(errors="replace")))]
+        name = alias.get(folder.name) or (heads[0].group("name").strip() if heads else folder.name)
+        alias.setdefault(name, name)
+        alias[folder.name] = alias[name]
+    for key in saved.read:
+        if not key.startswith(FILED):
+            alias.setdefault(key, key)
+    pages: dict[str, list[str]] = {}
+    for key, name in alias.items():
+        if saved.walled(name):
+            continue
+        have, more = pages.get(name, []), saved.pages(key)
+        size = max(len(have), len(more))
+        have, more = have + [""] * (size - len(have)), more + [""] * (size - len(more))
+        pages[name] = [a if a.strip() else b for a, b in zip(have, more, strict=True)]
+    return pages, alias
+
+
+def _claims(good: dict[str, list[Any]], alias: dict[str, str], pages: dict[str, list[str]]) -> list[dict[str, Any]]:
+    out = []
+    for c in [*good.get("claims", []), *good.get("bills", [])]:
+        if isinstance(c, dict) and isinstance(c.get("file"), str):
+            name = alias.get(c["file"], c["file"])
+            out += [{**c, "file": name}] if name in pages else []
+    return out
+
+
+def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, good: dict[str, list[Any]],
+         bases: dict[str, bytes]) -> Plan:  # fmt: skip
+    """Every Word file's statements, each on its pages, and each document's control."""
+    from workrunner_adapters import result_format
+    from workrunner_adapters import result_sweep as rs
+    from workrunner_adapters.result_check import _changed, _texts
+    from workrunner_adapters.result_drafts import word
+
+    pages, alias = sources(home, saved)
+    claims, requests = _claims(good, alias, pages), _texts(home / "inputs" / "request")
+    firm = [rs.text_of(p.read_bytes()) for p in result_format.examples(home, row)] + _texts(home / "inputs" / "base")
+    out = Plan([], {**pages, vs.REQUEST: requests})
+    for f in (f for f in files if word(f.name)):
+        paras, _dropped = _changed(f, f.base if f.base is not None else bases.get(f.src))
+        out.paragraphs += len(paras)
+        items = [
+            Item(s, vs.place(s, claims, pages, requests)) for s in vs.statements([(f.name, p) for p in paras], [*firm])
+        ]
+        for item in items:  # a sentence with no value rides on the pages its paragraph's others were placed on
+            if not item.st.valued:
+                kin = [p for o in items if o.st.valued and (o.st.part, o.st.paragraph) == (item.st.part, item.st.paragraph)
+                       for p in o.places]  # fmt: skip
+                item.places = list(dict.fromkeys(kin))
+        doc = Doc(f.name, [i for i in items if i.places], loose=[i for i in items if not i.places])
+        doc.control = _control(doc, out.pages, hashlib.sha256(f.data).hexdigest())
+        out.docs.append(doc)
+    return out
+
+
+def text_at(pages: dict[str, list[str]], place: vs.Place) -> str:
+    got = pages.get(place.source, [])
+    return got[place.page - 1] if 1 <= place.page <= len(got) else ""
+
+
+def _control(doc: Doc, pages: dict[str, list[str]], seed: str) -> tuple[vs.Place, tuple[str, ...]] | None:
+    """The document's control: a placed statement with one value swapped for another its page prints, chosen by
+    ``seed``, and a second such swap where the page offers one (a swap may happen to be true of the page: the retry
+    plants another, so one true by chance does not void the reading)."""
+    valued = sorted(
+        (i for i in doc.items if i.st.valued), key=lambda i: hashlib.sha256(f"{seed}{i.st.text}".encode()).hexdigest()
+    )
+    for item in valued:
+        for p in item.places:
+            if text_at(pages, p).strip() and (made := vs.plants(item.st, text_at(pages, p), seed)):
+                return p, tuple(made[:2])
+    return None
+
+
+def chunks(doc: Doc, pages: dict[str, list[str]]) -> list[tuple[vs.Place, list[int]]]:
+    """Each page with text and the items resting on it, at most :data:`EACH` a chunk; the control's page first."""
+    on: dict[tuple[str, int], tuple[vs.Place, list[int]]] = {}
+    for i, item in enumerate(doc.items):
+        for p in item.places:
+            if text_at(pages, p).strip():
+                on.setdefault((p.source, p.page), (p, []))[1].append(i)
+    first = (doc.control[0].source, doc.control[0].page) if doc.control else None
+    order = sorted(on, key=lambda k: k != first)
+    return [(on[k][0], on[k][1][a : a + EACH]) for k in order for a in range(0, len(on[k][1]), EACH)]
+
+
+# -- the cache ---------------------------------------------------------------------------------------------
+
+
+class Cache:
+    """``<home>/verified.json``: verdicts by the hash of what was read, and how many calls were made."""
+
+    def __init__(self, home: Path) -> None:
+        self.path = home / VERIFIED
+        try:
+            doc = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            doc = {}
+        got = doc.get("verdicts") if isinstance(doc, dict) else None
+        self.verdicts: dict[str, list[str]] = {
+            k: v for k, v in (got or {}).items() if isinstance(v, list) and len(v) == 2 and v[0] in verify_reader.VERDICTS
+        } if isinstance(got, dict) else {}  # fmt: skip
+        calls = doc.get("calls") if isinstance(doc, dict) else 0
+        self.calls = calls if type(calls) is int else 0
+
+    @staticmethod
+    def key(model: str, statement: str, page: str) -> str:
+        return hashlib.sha256(json.dumps([verify_reader.BRIEF_VERSION, model, statement, page]).encode()).hexdigest()
+
+    def get(self, model: str, statement: str, page: str) -> verify_reader.Verdict | None:
+        v = self.verdicts.get(self.key(model, statement, page))
+        return verify_reader.Verdict(v[0], v[1]) if v else None
+
+    def put(self, model: str, got: list[tuple[str, str, verify_reader.Verdict]]) -> None:
+        from workrunner_adapters.seat_home import write_whole
+
+        for statement, page, v in got:
+            self.verdicts[self.key(model, statement, page)] = [v.verdict, v.part]
+        write_whole(self.path, json.dumps({"verdicts": self.verdicts, "calls": self.calls}, indent=0))
+
+
+# -- the run -----------------------------------------------------------------------------------------------
+
+
+class _Late(Exception):
+    """The wall bound passed before the work was done."""
+
+
+@dataclass
+class Run:
+    home: Path
+    read: Read
+    cache: Cache
+    models: tuple[str, str]
+    deadline: float
+    clock: Callable[[], float]
+    gate: Callable[[], None] = lambda: None
+    spent: list[float] = field(default_factory=list)
+
+    def ask(self, model: str, page: str, entries: list[tuple[str, str]], *, control: tuple[str, ...] | None = None
+            ) -> list[verify_reader.Verdict] | None:  # fmt: skip
+        """Each entry's verdict, from the cache where it is there, the rest in one call (the control beside them,
+        tried twice); None when the control was answered ``states`` twice (a void reading)."""
+        known = [self.cache.get(model, s, page) for s, _b in entries]
+        todo = [i for i, v in enumerate(known) if v is None]
+        if control and (todo or not any(self.cache.get(model, c, page) for c in control)):
+            for planted in (*control, *control)[:2]:
+                got = self._call(model, page, [*(entries[i] for i in todo), (planted, "")])
+                if got[-1].verdict != "states":
+                    self.cache.put(
+                        model,
+                        [
+                            (planted, page, got[-1]),
+                            *((entries[i][0], page, v) for i, v in zip(todo, got, strict=False)),
+                        ],
+                    )
+                    break
+            else:
+                return None
+        elif todo:
+            got = self._call(model, page, [entries[i] for i in todo])
+            self.cache.put(model, [(entries[i][0], page, v) for i, v in zip(todo, got, strict=True)])
+        return [
+            v or verify_reader.Verdict(*self.cache.verdicts[Cache.key(model, s, page)])
+            for v, (s, _b) in zip(known, entries, strict=True)
+        ]
+
+    def _call(self, model: str, page: str, entries: list[tuple[str, str]]) -> list[verify_reader.Verdict]:
+        if self.clock() > self.deadline:
+            raise _Late
+        self.gate()
+        got = self.read(page, [s for s, _b in entries], [b for _s, b in entries], model=model, home=self.home)
+        self.cache.calls += 1
+        if (
+            not isinstance(got, list)
+            or len(got) != len(entries)
+            or not all(getattr(v, "verdict", None) in verify_reader.VERDICTS for v in got)
+        ):
+            raise verify_reader.Unavailable("answer_shape")
+        return [verify_reader.Verdict(str(v.verdict), str(v.part)) for v in got]
+
+
+def _a_verdicts(
+    run: Run, doc: Doc, pages: dict[str, list[str]]
+) -> dict[tuple[int, vs.Place], verify_reader.Verdict] | None:
+    out: dict[tuple[int, vs.Place], verify_reader.Verdict] = {}
+    control = doc.control
+    for p, idx in chunks(doc, pages):
+        page = text_at(pages, p)
+        planted = control[1] if control and (control[0].source, control[0].page) == (p.source, p.page) else None
+        control = None if planted else control
+        got = run.ask(
+            run.models[0], page, [(doc.items[i].st.text, doc.items[i].st.before) for i in idx], control=planted
+        )
+        if got is None:
+            return None
+        out |= {(i, p): v for i, v in zip(idx, got, strict=True)}
+    return out
+
+
+def _b_verdicts(run: Run, doc: Doc, pages: dict[str, list[str]], a: dict[tuple[int, vs.Place], Any]
+                ) -> dict[tuple[int, vs.Place], verify_reader.Verdict]:  # fmt: skip
+    stated = {i for (i, _p), v in a.items() if v.verdict == "states"}
+    out: dict[tuple[int, vs.Place], verify_reader.Verdict] = {}
+    for p, idx in chunks(doc, pages):
+        want = [i for i in idx if i not in stated][::-1]  # reader B: statements in reverse order
+        if want:
+            got = run.ask(
+                run.models[1], text_at(pages, p), [(doc.items[i].st.text, doc.items[i].st.before) for i in want]
+            )
+            out |= {(i, p): v for i, v in zip(want, got or [], strict=False)}
+    return out
+
+
+def decide(doc: Doc, a: dict[tuple[int, vs.Place], Any], b: dict[tuple[int, vs.Place], Any]) -> list[dict[str, Any]]:
+    """The findings both readers agree on (module doc), one per statement, the same finding once."""
+    out: list[dict[str, Any]] = []
+    for i, item in enumerate(doc.items):
+        if any(a.get((i, p)) is not None and a[(i, p)].verdict == "states" for p in item.places):
+            continue
+        both = [(p, a[(i, p)], b[(i, p)]) for p in item.places if (i, p) in a and (i, p) in b]
+        hit = next((("fact_differs_from_page", p, x) for p, x, y in both if x.verdict == y.verdict == "differs"), None)
+        hit = hit or next((("fact_not_on_page", p, x) for p, x, y in both if item.st.valued and p.how == "claimed"
+                           and x.verdict == y.verdict == "silent"), None)  # fmt: skip
+        if hit is not None:
+            code, p, x = hit
+            found = {"code": code, "file": doc.name, "part": item.st.part, "paragraph": item.st.paragraph,
+                     "reference": p.source, "page": p.page, "what": x.part, "say": SAY[code]}  # fmt: skip
+            out += [] if found in out else [found]
+    return out
+
+
+def _unverified(name: str) -> dict[str, Any]:
+    return {"code": "facts_not_verified", "file": name, "fixable": False, "say": SAY["facts_not_verified"]}
+
+
+def projected(cache: Cache, models: tuple[str, str], pl: Plan) -> float:
+    """The most the calls still to make can cost: reader A on every statement not in the cache, and reader B on
+    every statement of those pages no cached A verdict already ``states``."""
+    total = 0.0
+    for doc in pl.docs:
+        for p, idx in chunks(doc, pl.pages):
+            page = text_at(pl.pages, p)
+            texts = [doc.items[i].st.text for i in idx]
+            todo = [t for t in texts if cache.get(models[0], t, page) is None]
+            if (
+                doc.control
+                and (doc.control[0].source, doc.control[0].page) == (p.source, p.page)
+                and (todo or not any(cache.get(models[0], c, page) for c in doc.control[1]))
+            ):
+                todo.append(doc.control[1][0])
+            if todo:
+                total += verify_reader.project(page, todo, models[0])
+            done = {t for t in texts if (v := cache.get(models[0], t, page)) is not None and v.verdict == "states"}
+            more = [t for t in texts if t not in done and cache.get(models[1], t, page) is None]
+            total += verify_reader.project(page, more, models[1]) if more else 0.0
+    return total
+
+
+def check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved,
+          good: dict[str, list[Any]], bases: dict[str, bytes], *, replay: bool, read: Read = verify_reader.read,
+          wall_s: float = WALL_S, clock: Callable[[], float] = time.monotonic,
+          ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
+    """(findings, notes, skipped) of the independent reading (module doc)."""
+    try:
+        return _check(home, row, files, saved, good, bases or {}, replay=replay, read=read, wall_s=wall_s, clock=clock)
+    except (still_ours.RowHeld, still_ours.RowClosed, prepare_reads.Unreachable):
+        return [], [], []  # a person holds the row, or it is no longer the workspace's: nothing more is paid
+    except Exception:  # noqa: BLE001 - a fault of this code never blocks the filing: noted, the check goes on as before
+        return [], [{"code": "verify_crashed"}], ["verify"]
+
+
+def _check(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, good: dict[str, list[Any]],
+           bases: dict[str, bytes], *, replay: bool, read: Read, wall_s: float, clock: Callable[[], float]
+           ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
+    from workrunner_adapters.row_recipe import refused
+
+    if replay or not enabled() or refused(home):
+        return [], [], []
+    gate = still_ours.Gate(None, home.name, still_ours.ops_home(home))
+    gate()  # a person holds the row: no call at all
+    pl = plan(home, row, files, saved, good, bases)
+    if not any(doc.items for doc in pl.docs):
+        return [], [], []
+    started, models, cache = clock(), verify_reader.models(), Cache(home)
+    limit = projected(cache, models, pl)
+    if limit <= 0:
+        return _answer(_read_all(Run(home, read, cache, models, started + wall_s, clock, gate), pl))
+    if prepare_reads.side_ceiling(home) < limit:
+        return [{"code": "verify_over_cap", "fixable": False, "say": SAY["verify_over_cap"]}], [], []
+    held = prepare_reads.reserve(home, "verify", limit)
+    purse = prepare_reads.Purse(limit, gate)
+    purse.watch(verify_reader.ledger_path(home))
+    try:
+        return _answer(_read_all(Run(home, read, cache, models, started + wall_s, clock, purse.still_ours), pl))
+    finally:
+        prepare_reads.settle(held, purse.spent)
+
+
+#: The note a document leaves when reader A passed its control twice. Its reading is not trusted and not counted,
+#: and the filing goes on as it did before this check existed: a control true by chance (the swapped-in value the
+#: page prints may itself be right) must not hold a good document, and ``skipped`` shows it was not read.
+CONTROL_MISSED = "verify_control_missed"
+
+
+def _answer(read: tuple[list[dict[str, Any]], bool]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    found, missed = read
+    return found, ([{"code": CONTROL_MISSED}] if missed else []), (["verify"] if missed else [])
+
+
+def _read_all(run: Run, pl: Plan) -> tuple[list[dict[str, Any]], bool]:
+    """(findings, whether a document's control was passed twice and its reading set aside)."""
+    out: list[dict[str, Any]] = []
+    missed = False
+    for n, doc in enumerate(pl.docs):
+        if not doc.items:
+            continue
+        try:
+            a = _a_verdicts(run, doc, pl.pages)
+            if a is None:  # the control answered as stated twice: this document's reading is set aside
+                missed = True
+                continue
+            out += decide(doc, a, _b_verdicts(run, doc, pl.pages, a))
+        except (verify_reader.Unavailable, _Late):  # unreachable or out of time: this and every later document
+            return out + [_unverified(d.name) for d in pl.docs[n:] if d.items], missed
+    return out, missed
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    from workrunner_adapters.verify_dry import main as dry
+
+    return dry(argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+__all__ = ["CODES", "VERIFIED", "Cache", "check", "decide", "enabled", "main", "plan", "sources"]

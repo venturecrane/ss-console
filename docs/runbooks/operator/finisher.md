@@ -412,6 +412,19 @@ target, the record the delivery would be given, the reply code would send, and t
 files in `filed/`, and the finish's manifest. It marks the row staged on the seat (`handover_stage`): the row
 stays open and the workspace's, and its deadline moves to 72 hours from the staging
 (`handover.STAGED_DEADLINE`), so the 3-hour clock never ends a result that only waits on its finish.
+
+The check's last step, only when nothing else refused and the workspace has `monitor.verify` in workspaces.json, is
+the independent read (`workrunner_adapters/result_verify.py`): readers that did not write the document read each
+factual statement against the page it rests on (text pages only). Its codes in `check.json`:
+`fact_differs_from_page` (both readers find the page says otherwise; the lead is resumed with it),
+`fact_not_on_page` (a page the lead claimed, both find silent; resumed), `facts_not_verified` (`fixable: false`:
+no reading could be had; when it is the only finding the stage ends `verify_unavailable`, nothing is held, the lead
+is not resumed and the monitor tries again next tick) and `verify_over_cap` (`fixable: false`: the ceiling does not
+cover the reading; one pending task, one page, the row closed). A fault inside the reader itself is the note
+`verify_crashed`, with `verify` in `skipped`: it never refuses and the filing goes on. Verdicts are cached by hash in
+`~/workrunner/<row id>/verified.json` (codes and counts only); its spend is reserved as
+`worker-runs/verify-<n>.given`, counted as a run beside the lead.
+
 `bin/ops-monitor` runs the finish; a person who holds the row runs the same one command:
 
 ```bash

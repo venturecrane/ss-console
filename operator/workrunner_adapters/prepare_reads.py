@@ -146,9 +146,10 @@ def conversation_left(row_home: Path) -> float:
 
 
 def side_ceiling(row_home: Path) -> float:
-    """What a run beside the lead (row_tools ``prepare``, ``recipe``) may spend: half of what the conversation has
-    left, the other half the lead's; and, with the lead's current run's limit (its newest ``runs/<n>.given``), never
-    more than half of that less every side run reserved on the conversation's rows since that run began."""
+    """What a run beside the lead (row_tools ``prepare``, ``recipe``, the check's ``verify``) may spend: half of what
+    the conversation has left, the other half the lead's; and, with the lead's current run's limit (its newest
+    ``runs/<n>.given``), never more than half of that less every side run reserved on the conversation's rows since
+    that run began."""
     half = conversation_left(row_home) / 2
     lead = _lead(row_home)
     runs = sorted((int(g.stem), g) for g in (lead / "runs").glob("*.given") if g.stem.isdigit())
@@ -166,8 +167,9 @@ def side_ceiling(row_home: Path) -> float:
     return max(0.0, half)
 
 
-#: The runs a lead starts beside itself (side_run.py).
-BESIDE = ("prepare", "recipe")
+#: The runs beside the lead: the ones it starts itself (side_run.py), and the check's independent read
+#: (result_verify.py), so a reading is counted against the same half.
+BESIDE = ("prepare", "recipe", "verify")
 
 
 def _limit(given: Path) -> float:

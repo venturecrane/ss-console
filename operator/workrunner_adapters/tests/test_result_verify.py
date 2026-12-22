@@ -1,0 +1,354 @@
+"""The independent reader inside the check (result_verify.py), with a fake reader: no network, no model.
+
+Every name, amount, date, file and token here is invented. The switch is set by each test (never the repo's own
+workspaces.json), and the model names and the price of a call are fixed here, not read from the pack's table.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from packs.law_ca.tests import revise_support as docs
+from workrunner_adapters import prepare_reads, rehearse_seat, result_verify as rv, verify_dry, verify_reader
+from workrunner_adapters import verify_statements as vs
+from workrunner_adapters.result_check import File, prepared
+from workrunner_adapters.result_cites import Saved
+from workrunner_adapters.verify_reader import Verdict
+
+BILLS = "bills.pdf"
+BILL_PAGE = "Valley Imaging statement. Charges $6,900.00. Paid $4,210.00. Balance $2,690.00."
+VISIT = "Clinic note, March 4, 2025. Dr. Okafor discussed surgery as one option. Next visit April 1, 2025."
+FILLER = [
+    f"Paragraph {w} of the letter, with no fact."
+    for w in "one two three four five six seven eight nine ten eleven twelve thirteen".split()
+]
+
+
+#: The real switch, kept before the autouse stand-in replaces it.
+ENABLED = rv.enabled
+
+
+class Reader:
+    """A fake reader: ``rule(model, statement, page)`` -> (verdict, part); every call recorded; ``down`` raises."""
+
+    def __init__(self, rule: Any = None, *, down: bool = False, boom: bool = False) -> None:
+        self.rule = rule or (lambda m, s, p: ("states", "other"))
+        self.down, self.boom, self.calls = down, boom, []
+
+    def __call__(self, page: str, statements: list[str], before: list[str], *, model: str, home: Path,
+                 client: Any = None) -> list[Verdict]:  # fmt: skip
+        self.calls.append((model, page, list(statements)))
+        if self.boom:
+            raise AssertionError("no call may be made here")
+        if self.down:
+            raise verify_reader.Unavailable("unreachable")
+        return [Verdict(*self.rule(model, s, page)) for s in statements]
+
+
+@pytest.fixture(autouse=True)
+def _world(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(rehearse_seat.ENV, raising=False)
+    monkeypatch.setattr(rv, "enabled", lambda *a, **k: True)
+    monkeypatch.setattr(verify_reader, "models", lambda: ("reader-a", "reader-b"))
+    monkeypatch.setattr(verify_reader, "project", lambda page, statements, model: 0.01 * len(statements))
+
+
+def _home(tmp_path: Path, pages: dict[str, list[str]], walled: tuple[str, ...] = ()) -> Path:
+    home = tmp_path / "workrunner" / "owed-7"
+    (home / "prepared" / "text").mkdir(parents=True)
+    files = []
+    for i, (name, texts) in enumerate(pages.items()):
+        body = "".join(f"=== {name} | page {n} ===\n{t}\n" for n, t in enumerate(texts, 1))
+        (home / "prepared" / "text" / f"f{i}.txt").write_text(body, encoding="utf-8")
+        files.append({"name": name, "file_id": f"id-{i}", "sha256": "0" * 64, "pages": len(texts), "kind": "pdf",
+                      "read": list(range(1, len(texts) + 1)), "no_text": [], "text": f"text/f{i}.txt",
+                      "walled": name in walled})  # fmt: skip
+    (home / "prepared" / "index.json").write_text(json.dumps({"matter": "m-1", "files": files, "pages_read": {}}))
+    (home / "prepared" / "READY").touch()
+    (home / "cap_usd").write_text("50")
+    return home
+
+
+def _doc(*lines: str) -> bytes:
+    return docs.docx("".join(docs.para(docs.run(x)) for x in lines))
+
+
+def _file(data: bytes, name: str = "Letter.docx", base: bytes | None = None) -> File:
+    return File("/staged/" + name, data, name, file_id="fid-9" if base else "", base=base)
+
+
+def _run(home: Path, files: list[File], reader: Reader, good: dict[str, list[Any]] | None = None,
+         bases: dict[str, bytes] | None = None, **kw: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
+    saved = Saved(home, prepared(home))
+    return rv.check(home, {"id": "owed-7"}, {}, files, saved, good or {}, bases or {}, replay=kw.pop("replay", False),
+                    read=reader, **kw)  # fmt: skip
+
+
+def _differs_on(word: str, part: str) -> Any:
+    return lambda m, s, p: ("differs", part) if word in s else ("states", "other")
+
+
+BILL = {"amount": "$4,210.00", "file": BILLS, "page": 3, "quote": "Paid $4,210.00"}
+
+
+def test_example_1_an_amount_paid_stated_as_billed_is_refused(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    data = _doc(*FILLER, "Valley Imaging billed $4,210.00 for the scan.")
+    found, notes, skipped = _run(home, [_file(data)], Reader(_differs_on("billed", "amount")), {"bills": [BILL]})
+    assert notes == [] and skipped == []
+    assert [{k: f[k] for k in ("code", "paragraph", "reference", "page", "what")} for f in found] == [
+        {"code": "fact_differs_from_page", "paragraph": 14, "reference": BILLS, "page": 3, "what": "amount"}
+    ]
+    assert set(found[0]) == {"code", "file", "part", "paragraph", "reference", "page", "what", "say"}
+
+
+def test_example_2_an_action_only_discussed_stated_as_recommended_is_refused(tmp_path: Path) -> None:
+    home = _home(tmp_path, {"visit.pdf": [VISIT]})
+    reader = Reader(_differs_on("recommended", "action"))
+    found, _n, _s = _run(home, [_file(_doc("Dr. Okafor recommended surgery on March 4, 2025."))], reader)
+    assert [(f["code"], f["reference"], f["what"]) for f in found] == [
+        ("fact_differs_from_page", "visit.pdf", "action")
+    ]
+
+
+def test_example_3_a_value_in_another_format_is_no_finding(tmp_path: Path) -> None:
+    home = _home(tmp_path, {"r.pdf": ["Paid 1200.00 on 3/4/25. Seen again 4/9/25."]})
+    data = _doc("She paid $1,200 on March 4, 2025.")
+    reader = Reader(lambda m, s, p: ("differs", "date") if "April" in s else ("states", "amount"))
+    assert _run(home, [_file(data)], reader) == ([], [], [])
+    assert {m for m, _p, _s in reader.calls} == {"reader-a"}  # nothing went to reader B
+    home2 = _home(tmp_path / "b", {"r.pdf": ["Paid 1200.00 on 3/4/25. Seen again 4/9/25."]})
+    split = Reader(
+        lambda m, s, p: ("differs", "date") if "April" in s else ("silent" if m == "reader-a" else "states", "amount")
+    )
+    assert _run(home2, [_file(data)], split) == ([], [], [])
+    assert "reader-b" in {m for m, _p, _s in split.calls}
+
+
+def test_example_4_a_total_on_no_page_is_never_sent(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Charges $1,200.00", "Charges $310.00"]})
+    reader = Reader(boom=True)
+    assert _run(home, [_file(_doc("Medical expenses total $18,655.40."))], reader) == ([], [], [])
+    assert not (home / rv.VERIFIED).exists()
+
+
+@pytest.mark.parametrize("how", ["replay", "disabled", "rehearsal", "held"])
+def test_example_5_no_call_and_nothing_written_when_not_to_read(tmp_path: Path, monkeypatch, how: str) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    if how == "disabled":
+        monkeypatch.setattr(rv, "enabled", lambda *a, **k: False)
+    if how == "rehearsal":
+        (home / rehearse_seat.MARKER).touch()
+    if how == "held":
+        (tmp_path / "inbox").mkdir()
+        (tmp_path / "inbox" / "task-hand-1.md").write_text("take owed-7 by hand")
+    data = _doc("Valley Imaging billed $4,210.00.")
+    got = _run(home, [_file(data)], Reader(boom=True), {"bills": [BILL]}, replay=how == "replay")
+    assert got == ([], [], [])
+    assert not (home / rv.VERIFIED).exists() and not (home / prepare_reads.RUNS).exists()
+
+
+def test_example_5_a_revision_reads_only_its_changed_paragraphs(tmp_path: Path) -> None:
+    home = _home(tmp_path, {"r.pdf": ["Seen May 2, 2025. Paid $310.00. Seen June 9, 2025. Paid $95.00. Ref 7781."]})
+    base = _doc("Seen on May 2, 2025.", "Paid $310.00.", "Seen on June 9, 2025.", "Reference 7781.")
+    now = _doc("Seen on May 2, 2025.", "Paid $95.00.", "Seen on June 9, 2025, again.", "Reference 7781.")
+    reader = Reader()
+    _run(home, [_file(now, base=base)], reader)
+    sent = {s for _m, _p, ss in reader.calls for s in ss}
+    assert {"Paid $95.00.", "Seen on June 9, 2025, again."} <= sent
+    assert not sent & {"Seen on May 2, 2025.", "Reference 7781."}
+
+
+def test_a_chronology_matched_to_a_run_reads_only_what_changed_from_it(tmp_path: Path) -> None:
+    home = _home(tmp_path, {"r.pdf": ["Seen May 2, 2025. Seen June 9, 2025. Seen July 1, 2025."]})
+    run_file = _doc("Seen on May 2, 2025.", "Seen on June 9, 2025.")
+    now = _doc("Seen on May 2, 2025.", "Seen on June 9, 2025.", "Seen on July 1, 2025.")
+    f = _file(now, "Chronology.docx")
+    reader = Reader()
+    _run(home, [f], reader, bases={f.src: run_file})
+    assert {s for _m, _p, ss in reader.calls for s in ss} <= {"Seen on July 1, 2025.", "Seen on May 2, 2025.",
+                                                              "Seen on June 9, 2025."}  # fmt: skip
+    assert "Seen on July 1, 2025." in {s for _m, _p, ss in reader.calls for s in ss}
+    assert all("July" in s or s.startswith("Seen on") for _m, _p, ss in reader.calls for s in ss)
+    assert not any(ss == ["Seen on May 2, 2025."] for _m, _p, ss in reader.calls)
+
+
+def test_example_6_a_reader_down_is_not_verified_and_not_the_leads_to_fix(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    found, _n, _s = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(down=True), {"bills": [BILL]})
+    assert [(f["code"], f["fixable"]) for f in found] == [("facts_not_verified", False)]
+
+
+def test_example_7_a_fault_in_the_verify_code_is_a_note_and_the_filing_goes_on(tmp_path: Path, monkeypatch) -> None:
+    home = _home(tmp_path, {BILLS: [BILL_PAGE]})
+    monkeypatch.setattr(vs, "statements", lambda *a: 1 / 0)
+    got = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(boom=True))
+    assert got == ([], [{"code": "verify_crashed"}], ["verify"])
+
+
+def test_a_control_answered_as_stated_twice_sets_the_reading_aside_and_holds_nothing(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    reader = Reader()  # it answers every statement "states", the planted one too
+    found, notes, skipped = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], reader, {"bills": [BILL]})
+    assert found == [] and notes == [{"code": "verify_control_missed"}] and skipped == ["verify"]
+    assert len(reader.calls) == 2 and all(m == "reader-a" for m, _p, _s in reader.calls)  # tried once more, never B
+    assert not (home / rv.VERIFIED).exists() or "states" not in (home / rv.VERIFIED).read_text()
+
+
+def test_the_second_check_of_the_same_result_makes_no_call(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    files, good = [_file(_doc("Valley Imaging billed $4,210.00."))], {"bills": [BILL]}
+    first = _run(home, files, Reader(_differs_on("billed", "amount")), good)
+    again = Reader(boom=True)
+    assert _run(home, files, again, good) == first and again.calls == []
+    assert len(list((home / prepare_reads.RUNS).glob("verify-*.given"))) == 1  # the second reserved nothing
+
+
+def test_a_walled_file_is_never_a_page_to_read(tmp_path: Path) -> None:
+    home = _home(tmp_path, {"email.pdf": [BILL_PAGE]}, walled=("email.pdf",))
+    assert _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(boom=True)) == ([], [], [])
+
+
+def test_over_the_ceiling_nothing_is_read(tmp_path: Path, monkeypatch) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    monkeypatch.setattr(verify_reader, "project", lambda page, statements, model: 1000.0)
+    found, _n, _s = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(boom=True), {"bills": [BILL]})
+    assert [(f["code"], f["fixable"]) for f in found] == [("verify_over_cap", False)]
+
+
+def test_past_the_wall_bound_the_rest_is_not_verified_and_what_was_read_is_kept(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    ticks = iter([0.0, 0.0, 1000.0, 1000.0, 1000.0])
+    reader = Reader(_differs_on("billed", "amount"))
+    found, _n, _s = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], reader, {"bills": [BILL]},
+                         wall_s=60.0, clock=lambda: next(ticks))  # fmt: skip
+    assert [f["code"] for f in found] == ["facts_not_verified"] and len(reader.calls) == 1
+    assert json.loads((home / rv.VERIFIED).read_text())["verdicts"]  # reader A's verdicts kept for the next run
+
+
+def test_falsifier_no_statement_or_page_words_are_stored_or_reported(tmp_path: Path) -> None:
+    token = "ZQXV7731"
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", f"{BILL_PAGE} Account {token}."]})
+    data = _doc(f"Valley Imaging billed $4,210.00 on account {token}.")
+    found, _n, _s = _run(home, [_file(data)], Reader(_differs_on("billed", "amount")), {"bills": [BILL]})
+    assert found and token not in json.dumps(found)
+    stored = (home / rv.VERIFIED).read_text()
+    assert token not in stored and "Valley" not in stored and "billed" not in stored
+
+
+def test_variation_a_report_date_stated_as_the_date_of_service_is_refused(tmp_path: Path) -> None:
+    page = "Imaging report dated May 9, 2025. Date of service: May 2, 2025. Copy sent May 20, 2025."
+    home = _home(tmp_path, {"mri.pdf": [page]})
+    claim = {"text": "May 9, 2025", "file": "id-0", "page": 1, "quote": "Imaging report dated May 9, 2025."}
+    reader = Reader(lambda m, s, p: ("states", "date") if "May 2," in s else ("differs", "date"))
+    found, _n, _s = _run(home, [_file(_doc("Ms. Lark was scanned on May 9, 2025."))], reader, {"claims": [claim]})
+    # the claim named its file by id; the page is the name's, and it was read as claimed. A control that swapped
+    # in the date of service is true of the page: the retry planted another date, and the reading stood.
+    assert [(f["code"], f["reference"], f["what"]) for f in found] == [("fact_differs_from_page", "mri.pdf", "date")]
+
+
+def test_a_claimed_page_silent_to_both_readers_is_not_on_the_page(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    reader = Reader(lambda m, s, p: ("silent", "amount") if "billed" in s else ("differs", "amount"))
+    found, _n, _s = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], reader, {"bills": [BILL]})
+    assert [f["code"] for f in found] == ["fact_not_on_page"]
+
+
+def test_a_searched_silent_page_is_never_a_finding(tmp_path: Path) -> None:
+    home = _home(tmp_path, {"visit.pdf": [VISIT]})
+    reader = Reader(lambda m, s, p: ("silent", "action") if "recommended" in s else ("differs", "date"))
+    assert _run(home, [_file(_doc("Dr. Okafor recommended surgery on March 4, 2025."))], reader)[0] == []
+
+
+def test_an_image_page_saved_by_file_id_is_searched(tmp_path: Path) -> None:
+    home = _home(tmp_path, {"scan.pdf": ["", ""]})
+    (home / "pages" / "id-0").mkdir(parents=True)
+    (home / "pages" / "id-0" / "2.txt").write_text(f"=== scan.pdf | page 2 ===\n{VISIT}\n")
+    reader = Reader()
+    _run(home, [_file(_doc("Dr. Okafor recommended surgery on March 4, 2025."))], reader)
+    assert reader.calls and all(p == VISIT + "\n" or VISIT in p for _m, p, _s in reader.calls)
+
+
+# -- the switch ------------------------------------------------------------------------------------------------
+
+
+def _switch(tmp_path: Path, slug: str | None, body: str) -> tuple[Path, Path]:
+    slug_file, spaces = tmp_path / "slug", tmp_path / "workspaces.json"
+    if slug is not None:
+        slug_file.write_text(slug + "\n")
+    spaces.write_text(body)
+    return slug_file, spaces
+
+
+@pytest.mark.parametrize(("slug", "body", "on"), [
+    (None, '{"workspaces": {"acme": {"monitor": {"verify": true}}}}', False),
+    ("other", '{"workspaces": {"acme": {"monitor": {"verify": true}}}}', False),
+    ("acme", "{not json", False),
+    ("acme", '{"workspaces": {"acme": {"monitor": {"verify": "yes"}}}}', False),
+    ("acme", '{"workspaces": {"acme": {"monitor": {}}}}', False),
+    ("acme", '{"workspaces": {"acme": {"monitor": {"verify": true}}}}', True),
+])  # fmt: skip
+def test_the_switch_is_on_only_for_monitor_verify_true(tmp_path: Path, monkeypatch, slug, body, on) -> None:
+    assert ENABLED(*_switch(tmp_path, slug, body)) is on
+
+
+# -- the dry count ---------------------------------------------------------------------------------------------
+
+
+def test_dry_prints_counts_and_sources_gone(tmp_path: Path, capsys) -> None:
+    pytest.importorskip("docx")  # the jobs runner's Word reader locates a key line
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    letter = tmp_path / "staged" / "Letter.docx"
+    letter.parent.mkdir()
+    data = docs.docx(
+        docs.para(docs.run("Valley Imaging billed $4,210.00."))
+        + docs.table(
+            [docs.cell(docs.para(docs.run("Ms. Lark paid $6,900.00."))), docs.cell(docs.para(docs.run("Unrelated.")))]
+        )
+    )
+    letter.write_bytes(data)
+    result = {"form": "new_document", "files": [{"path": str(letter), "name": "Letter.docx"}], "bills": [BILL]}
+    (tmp_path / "result.json").write_text(json.dumps(result))
+    key = tmp_path / "key.jsonl"
+    key.write_text("\n".join([
+        json.dumps({"file": "Letter.docx", "paragraph": 1, "counted_as": "doc.paragraphs[0]", "kind": "wrong_fact",
+                    "source_file": f"id-0 {BILLS}", "page": 3}),
+        json.dumps({"file": "Letter.docx", "paragraph": None, "counted_as": "doc.tables[0].rows[0].cells[0]",
+                    "kind": "wrong_fact", "source_file": f"id-0 {BILLS}", "page": 3}),
+        json.dumps({"file": "Letter.docx", "counted_as": "doc.paragraphs[0]", "kind": "missing_fact"}),
+        "not json",
+    ]))  # fmt: skip
+    assert verify_dry.main(["dry", str(home), "--result", str(tmp_path / "result.json"), "--key", str(key)]) == 0
+    out = capsys.readouterr().out
+    assert "documents 1" in out and "placed claimed 1 searched 1 unplaced 0" in out
+    assert "key lines 2 other_kinds 1 unreadable 1" in out
+    assert "key 1 located yes extracted yes placed yes page yes" in out
+    assert "key 2 located yes extracted yes placed yes page yes" in out
+    assert "Valley" not in out and "Lark" not in out and not (home / rv.VERIFIED).exists()
+    gone = tmp_path / "gone"
+    gone.mkdir()
+    assert verify_dry.main(["dry", str(gone), "--result", str(tmp_path / "result.json")]) == 1
+    assert capsys.readouterr().out.strip() == "sources gone"
+
+
+def _silent(m: str, s: str, p: str) -> tuple[str, str]:
+    return ("silent", "amount") if "billed" in s else ("differs", "amount")
+
+
+def test_a_claim_naming_its_file_by_id_keeps_its_claimed_page(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    by_id = {**BILL, "file": "id-0"}  # prepare's text is kept by the file's name
+    found, _n, _s = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(_silent), {"bills": [by_id]})
+    assert [(f["code"], f["reference"], f["page"]) for f in found] == [("fact_not_on_page", BILLS, 3)]
+
+
+def test_a_claim_naming_its_file_by_name_finds_text_saved_by_id(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", ""]})  # page 3 is an image prepare did not read
+    (home / "pages" / "id-0").mkdir(parents=True)
+    (home / "pages" / "id-0" / "3.txt").write_text(f"=== {BILLS} | page 3 ===\n{BILL_PAGE}\n")
+    found, _n, _s = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(_silent), {"bills": [BILL]})
+    assert [(f["code"], f["reference"], f["page"]) for f in found] == [("fact_not_on_page", BILLS, 3)]
