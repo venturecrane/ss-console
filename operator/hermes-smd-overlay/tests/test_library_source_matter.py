@@ -1,7 +1,8 @@
 """An example's source matter (2026-12-21): the optional ``source_matter_id`` an
-example entry carries, the matter its filed paper came from. Provenance only.
-A ledger written before it existed reads and dumps byte for byte the same.
-Every name, id and line of text is made up."""
+example entry may carry, the matter its filed paper came from. The readers take
+it; NOTHING WRITES IT yet, because an image older than this one refuses a whole
+ledger holding a key it does not know, so one stocked example would make the
+firm's library unusable after a rollback. Every name, id and line of text is made up."""
 
 from __future__ import annotations
 
@@ -98,16 +99,53 @@ def test_a_ledger_the_writer_wrote_before_round_trips(tmp_path: Path) -> None:
     assert L.dump_ledger(L.parse_ledger(raw)) == raw
 
 
-def test_the_writer_records_an_examples_source_matter(tmp_path: Path) -> None:
+#: The entry keys the reader on origin/main before source_matter_id accepts (``_ENTRY_KEYS`` and
+#: ``_OPTIONAL_KEYS`` of ``git show origin/main:operator/hermes-smd-overlay/shared/library_ledger.py``,
+#: 2026-12-21). That reader refuses the WHOLE ledger on any other key, so an entry this code writes
+#: must hold only these until every seat runs a reader that takes the new one. Pinned as a literal
+#: on purpose: it is the old image's rule, which the current file no longer shows.
+OLD_READER_KEYS = frozenset(
+    {"kind", "attorney", "file_id", "version", "sha256", "contract", "accepted_by", "accepted_at",
+     "replaces", "chart_source", "set_type", "retired", "court_form"}
+)  # fmt: skip
+
+
+def _written_keys(fake: FakeVault) -> set[str]:
+    from spec_applier import library as lib
+
+    doc = json.loads(fake.objects[lib.ledger_key("example-firm")])
+    return {k for e in doc["entries"] + doc["superseded"] for k in e}
+
+
+def test_the_writer_reads_a_source_matter_and_never_writes_it(tmp_path: Path) -> None:
     fake = FakeVault()
     out = LA.accept_file(
         _acc(data=FINISHED, source_matter_id="matter-5150"), _vault(tmp_path, fake)
     )
     assert out.status == "installed", out
     (e,) = _ledger(fake).examples_for("discovery_response", "requests_for_admission", None)
-    assert e.source_matter_id == "matter-5150"
-    raw = L.dump_ledger(_ledger(fake))
-    assert L.parse_ledger(raw).entries[0].source_matter_id == "matter-5150"
+    assert e.source_matter_id is None
+    assert _written_keys(fake) <= OLD_READER_KEYS
+
+
+def test_an_entry_with_the_key_still_reads_and_round_trips() -> None:
+    entry = {**OLD["entries"][2], "source_matter_id": "matter-5150"}
+    raw = json.dumps({**OLD, "entries": [entry]}, indent=2, sort_keys=True).encode() + b"\n"
+    ledger = L.parse_ledger(raw)
+    assert ledger.entries[0].source_matter_id == "matter-5150"
+    assert L.dump_ledger(ledger) == raw
+
+
+def test_a_copy_over_the_appliers_ceiling_is_refused_before_the_ledger(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from spec_applier import library as lib
+
+    monkeypatch.setattr(lib, "MAX_COPY_BYTES", len(FINISHED) - 1)
+    fake = FakeVault()
+    out = LA.accept_file(_acc(data=FINISHED), _vault(tmp_path, fake))
+    assert out.status == "rejected" and any("too_large" in r for r in out.reasons), out
+    assert lib.ledger_key("example-firm") not in fake.objects
 
 
 @pytest.mark.parametrize(
@@ -166,4 +204,5 @@ def test_the_hand_tool_reads_a_sidecar_with_or_without_it(
     out = S.stock(d, _vault(tmp_path, fake), replace_current=False, check_only=False, now=NOW)
     assert out["status"] == "installed", out
     (e,) = _ledger(fake).examples_for("discovery_response", "requests_for_admission", None)
-    assert e.source_matter_id == matter
+    assert e.source_matter_id is None
+    assert _written_keys(fake) <= OLD_READER_KEYS

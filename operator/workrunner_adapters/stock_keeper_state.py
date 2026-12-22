@@ -9,9 +9,15 @@ real one). It HOLDS CLIENT FILE NAMES, in the listing cache, and nothing else of
 * ``verdicts.json``: per file id and version, what judging said (a code, the Operator's-or-not verdict and, for
   a pick, its ids, digest, kind, set type, attorney and size);
 * ``record.json``: the seat's write record's document rows read so far (ids, methods, digests) and its cursor;
-* ``submitted.json``: each file the keeper submitted and the library's answer: a file is never submitted twice;
-* ``pass.json``: when the pass began, when one last completed, its code and counts, and the held examples
-  judged the Operator's (``bad``).
+* ``submitted.json``: each file the keeper submitted and the library's answer, and the passes a waiting one was
+  looked for in the ledger;
+* ``tries.json``: per file id and version, how many times it was submitted (at most two, ever);
+* ``fails.json``: per file id and version, how many runs its download failed;
+* ``listfails.json``: per matter id, how many runs running its listing failed, or the pass it was given up in;
+* ``sources.json``: per file id the keeper submitted, the matter it came from (the library's ledger does not
+  name it), kept after the ledger shows the file: the held re-check reads it;
+* ``pass.json``: when the pass began, when one last completed, its code and counts, the held examples
+  judged the Operator's (``bad``) and how many held examples could not be checked (``unchecked``).
 
 Purge a matter with ``python -m workrunner_adapters.stock_keeper purge --matter <id> <workrunner>`` and prove it
 gone with ``probe --matter <id> <workrunner>``, which exits nonzero while any file of either folder names it.
@@ -45,6 +51,9 @@ CODES = (
     "ledger_unreadable",  # the library's ledger could not be read
     "examples_not_enforced",  # the seat does not accept examples yet (its switch is off)
     "owner_shared",  # the Operator's file owner could not be told apart; the write record and the marks decide
+    "owner_mixed",  # the files the Operator created have more than one owner; the record and the marks decide
+    "library_unreadable",  # the Document Library is authored and its folder could not be found: nothing stocked
+    "submit_defect",  # the library refused the keeper's request by its shape (a defect in our code), not a paper
     "seat_unreachable",  # a seat call needed to go on failed this run
     "seat_older",  # the seat's code does not answer the keeper's calls yet
 )
@@ -105,7 +114,8 @@ def _safe(value: object, pattern: re.Pattern[str]) -> str:
 
 
 def health_lines(workrunner: Path, on: bool) -> list[str]:
-    """The lines triage reads (module doc of stock_keeper): ``STOCKRUN``, each ``STOCKBAD``, then ``STOCKLISTED``."""
+    """The lines triage reads (module doc of stock_keeper): ``STOCKRUN``, each ``STOCKBAD``, ``STOCKUNCHECKED``,
+    ``STOCKUNLISTED`` (matters whose listing was given up this pass), then ``STOCKLISTED``."""
     if not on:
         return ["STOCKRUN 0 off", "STOCKLISTED"]
     state = read_json(home(workrunner) / "pass.json", {})
@@ -118,7 +128,12 @@ def health_lines(workrunner: Path, on: bool) -> list[str]:
         bad = bad if isinstance(bad, dict) else {}
         kind, fid = _safe(bad.get("kind"), _TOKEN), _safe(bad.get("file_id"), _FILE_ID)
         lines.append(f"STOCKBAD {kind} {fid} {_safe(bad.get('code'), _TOKEN)}")
-    return [*lines, "STOCKLISTED"]
+    return [*lines, f"STOCKUNCHECKED {_count(state.get('unchecked'))}",
+            f"STOCKUNLISTED {_count(state.get('unlisted_given_up'))}", "STOCKLISTED"]  # fmt: skip
+
+
+def _count(value: object) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
 
 # -- purge and probe ---------------------------------------------------------------------------------

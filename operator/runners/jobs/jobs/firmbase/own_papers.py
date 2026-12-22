@@ -72,7 +72,15 @@ _NOT_FINAL = re.compile(
     r"(?i)(?<![a-z])(drafts?|redlines?|redlined|templates?|shells?|samples?|blanks?|old|cop(y|ies))(?![a-z])"
 )
 _COURT = re.compile(r"(?i)\bcourt\b")
-_PROOF = re.compile(r"(?i)^\W*proof\s+of\s+(electronic\s+)?service\b")
+#: A heading that starts the service papers a filing carries after its signature: a
+#: proof, certificate, declaration or affidavit of any kind of service ("PROOF OF
+#: PERSONAL SERVICE", "CERTIFICATE OF SERVICE BY MAIL"), or a service or mailing list.
+#: A whole short line, so a sentence that mentions a proof of service never ends the body.
+_PROOF = re.compile(
+    r"(?i)^[\W\d]*(?:(?:proof|certificate|declaration|affidavit)\s+of\s+(?:[a-z.,/&-]+\s+){0,4}?service"
+    r"(?:\s+(?:by|via|on|upon)\s+[a-z0-9.,/&\s-]{1,40})?|(?:service|mailing)\s+list)(?:\s*\([^)]{0,60}\))*[\W\d]*$"
+)
+_PROOF_LONGEST = 100
 #: "TO PLAINTIFF AND HER ATTORNEYS OF RECORD": the other side, named on a served paper.
 _OF_RECORD = re.compile(r"(?i)\battorneys?\s+of\s+record\b")
 
@@ -92,6 +100,12 @@ class Pick:
     saved: str
     words: int
     size: int
+    #: The sha256 of the file as the library stores it, when it differs from the
+    #: source's (fonts dropped): the library's ledger may hold either.
+    made_sha: str | None = None
+
+    def shas(self) -> tuple[str, ...]:
+        return (self.sha256, self.made_sha) if self.made_sha else (self.sha256,)
 
 
 @dataclass(frozen=True)
@@ -156,7 +170,7 @@ def _head_end(paras: Sequence[str]) -> int:
 def _signature(paras: Sequence[str]) -> list[str]:
     """The signature: the last paragraphs before a proof of service, if one follows,
     and never the attorney block of a short paper."""
-    end = next((i for i, p in enumerate(paras) if i and _PROOF.match(p)), len(paras))
+    end = next((i for i, p in enumerate(paras) if i and len(p) <= _PROOF_LONGEST and _PROOF.match(p)), len(paras))
     start = max(end - SIGNATURE_LINES, min(_head_end(paras), end))
     return [p for p in paras[start:end] if not _OF_RECORD.search(p)]
 
@@ -277,11 +291,12 @@ def judge(
 
 
 def _refused(p: Pick, held: Collection[str], retired: Collection[str], seen: set[str]) -> str | None:
-    if p.sha256 in seen:
+    keys = (p.file_id, *p.shas())
+    if any(h in seen for h in p.shas()):
         return "same_bytes"
-    if p.file_id in retired or p.sha256 in retired:
+    if any(k in retired for k in keys):
         return "retired"
-    if p.file_id in held or p.sha256 in held:
+    if any(k in held for k in keys):
         return "in_library"
     return None
 
@@ -306,7 +321,7 @@ def plan(
     spent: dict[str, int] = {}
     for p in picks:
         code = _refused(p, held, retired, seen)
-        seen.add(p.sha256)
+        seen.update(p.shas())
         slot = (p.kind, p.set_type, p.attorney_key)
         if code is None and have.get(slot, 0) >= target:
             code = "at_cap"

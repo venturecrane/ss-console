@@ -26,6 +26,7 @@ def _row(method: str, path: str, returned: str | None = None, phase: str = "resu
     return {"phase": phase, "method": method, "path": path, "returned_id": returned, **more}
 
 
+BEFORE, AFTER = "2026-08-01T00:00:00Z", "2026-10-01T00:00:00.1234567Z"
 RECORD = Written.from_rows(
     [
         _row("POST", f"/matters/{MATTER}/documents/files", "file-made"),
@@ -57,6 +58,10 @@ def test_the_record_holds_uploads_and_content_writes_by_the_shape_of_the_path() 
 
 
 FIRM_SHA, OUR_SHA = "a" * 64, "b" * 64
+SINCE = Written.from_rows([], since="2026-09-28T00:00:00Z")
+BYTES = Written.from_rows(
+    [{"phase": "result", "method": "PUT", "path": f"/matters/{MATTER}/documents/files/f-op/content",
+      "body_sha256": OUR_SHA, "ts": "2026-09-30T00:00:00Z"}], since="2026-09-28T00:00:00Z")  # fmt: skip
 
 
 def _upload(fid: str, *shas: str | None) -> list[dict]:
@@ -99,8 +104,13 @@ def test_the_verdict_for_each_way_a_file_is_ours_or_the_firms() -> None:
         (verdict("file-rewritten", FIRM, RECORD, OURS, none), (True, "operator_content_written")),
         (verdict("file-x", OURS, Written.from_rows([]), OURS, none), (True, "operator_owner")),
         # the variation the old rule got wrong: a firm's paper with the generic names, the record there to speak
-        (verdict("file-firm", FIRM, RECORD, OURS, generic), (False, "firm_by_record")),
-        (verdict("file-firm", None, RECORD, None, generic), (False, "firm_by_record")),
+        (verdict("file-firm", FIRM, SINCE, OURS, generic, created_at=AFTER), (False, "firm_by_record")),
+        (verdict("file-firm", None, SINCE, None, generic, created_at=AFTER), (False, "firm_by_record")),
+        # created before the record began: the owner alone speaks, and with none known nobody can tell
+        (verdict("file-firm", FIRM, SINCE, OURS, generic, created_at=BEFORE), (False, "firm_by_owner")),
+        (verdict("file-firm", FIRM, SINCE, None, generic, created_at=BEFORE), (False, "before_record_owner_unknown")),
+        (verdict("file-firm", OURS, SINCE, OURS, generic, created_at=BEFORE), (True, "operator_owner")),
+        (verdict("file-sha", FIRM, BYTES, OURS, none, sha256=OUR_SHA, created_at=AFTER), (True, "operator_bytes")),
         (verdict("file-firm", FIRM, RECORD, OURS, Marks(False, True, False)), (True, "marked_by_smd_styles")),
         (verdict("file-firm", FIRM, RECORD, OURS, Marks(True, False, False)), (True, "marked_by_properties")),
         # a copy of a firm final the Operator put in the Document Library: neither the upload nor its owner counts
@@ -147,3 +157,42 @@ def test_the_sidecar_names_the_source_matter_only_when_given(tmp_path: Path) -> 
     with_it, without = (json.loads((tmp_path / d / stock.SIDECAR).read_text()) for d in ("a", "b"))
     assert with_it.pop("source_matter_id") == "matter-src" and with_it == without
     assert "source_matter_id" not in without
+
+
+def test_a_staff_resave_of_an_operator_draft_is_ours_and_a_firm_file_the_operator_copied_is_not() -> None:
+    """FALSIFIER: a person saving the Operator's draft again under their own name made its words the firm's, and
+    its digest then made the Operator's own upload read as a copy of a firm file."""
+    put = {"phase": "result", "method": "PUT", "path": f"/matters/{MATTER}/documents/files/f-op/content",
+           "body_sha256": OUR_SHA, "ts": "2026-10-05T00:00:00Z"}  # fmt: skip
+    w = Written.from_rows([put], since="2026-09-28T00:00:00Z")
+    none = Marks(False, False, False)
+    # the re-save, created after the Operator wrote those bytes, owned by staff
+    assert verdict("f-resave", FIRM, w, OURS, none, sha256=OUR_SHA, created_at="2026-10-06T00:00:00Z") == (
+        True,
+        "operator_bytes",
+    )
+    # the other order: the firm's file came first, the Operator wrote the same bytes later (a copy)
+    assert verdict("f-firm", FIRM, w, OURS, none, sha256=OUR_SHA, created_at="2026-10-01T00:00:00Z") == (
+        False,
+        "firm_by_record",
+    )
+    # once the firm's file is known, the Operator's own upload of its bytes is a copy
+    firm = frozenset({OUR_SHA})
+    got = verdict(
+        "f-op", OURS, w, OURS, none, known_firm_digests=firm, sha256=OUR_SHA, created_at="2026-10-05T00:00:00Z"
+    )
+    assert got == (False, "operator_copy_of_firm")
+
+
+def test_a_jobs_runner_delivery_is_ours_and_a_firm_file_a_job_only_named_is_not() -> None:
+    """FALSIFIER: the jobs runner's filings leave no SMOKEBALL_WRITE row; read by the record alone they were the
+    firm's."""
+    rows = [
+        {"phase": "delivered", "file_id": "f-filed", "body_sha256": "c" * 64, "ts": "2026-12-15T10:00:00Z"},
+        {"phase": "delivered", "file_id": "f-old", "body_sha256": "d" * 64, "ts": "2026-12-15T10:00:00Z"},
+    ]
+    w = Written.from_rows(rows, since="2026-09-28T00:00:00Z")
+    none = Marks(False, False, False)
+    assert verdict("f-filed", FIRM, w, None, none, created_at="2026-12-15T09:58:00Z") == (True, "operator_created")
+    assert verdict("f-old", FIRM, w, None, none, created_at="2026-11-01T00:00:00Z") == (False, "firm_by_record")
+    assert w.first_write["c" * 64] == "2026-12-15T10:00:00Z"

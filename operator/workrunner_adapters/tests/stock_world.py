@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-ATTORNEYS = ("Avery Quillfeather", "Blair Thornbury", "Casey Morrowind")
+#: A space, a hyphen and an apostrophe: the verb's attorney key must take each.
+ATTORNEYS = ("Avery Quill-Feather", "Blair O'Thornbury", "Casey Morrowind")
 STAFF = {f"S{i}": name for i, name in enumerate(ATTORNEYS, 1)}
 SENTINEL = "@@SEAT@@"
 
@@ -37,6 +38,19 @@ def docx(paras: list[str], author: str = "Office Staff", style: str | None = Non
         d.add_paragraph(p)
     buf = io.BytesIO()
     d.save(buf)
+    return buf.getvalue()
+
+
+def with_font(blob: bytes) -> bytes:
+    """The paper as Word saves it with a font embedded: the library stores it with the font dropped, so the
+    stored file's sha256 is not the source's."""
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(blob)) as src, zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as out:
+        for info in src.infolist():
+            out.writestr(info, src.read(info.filename))
+        out.writestr("word/fonts/font1.odttf", b"invented font bytes")
     return buf.getvalue()
 
 
@@ -69,7 +83,16 @@ class World:
     roster: bytes | None = None
     answer: Callable[[dict[str, Any]], dict[str, Any]] = lambda side: {"status": "installed", "reasons": []}
     fail_listing: set[str] = field(default_factory=set)
+    fail_download: set[str] = field(default_factory=set)
+    #: Files that download and are in no listing (a held example's file the listing does not show).
+    unlisted: set[str] = field(default_factory=set)
+    folder: str | None = "F-lib"
     calls: list[str] = field(default_factory=list)
+    sweeps: list[str] = field(default_factory=list)
+    answers: list[dict[str, Any]] = field(default_factory=list)
+    modes: list[int] = field(default_factory=list)
+    #: The codes the broker's verb refused a submission with.
+    refused: list[str] = field(default_factory=list)
     listed: list[str] = field(default_factory=list)
     submitted: list[str] = field(default_factory=list)
     kill: Callable[[str], None] = lambda op: None
@@ -78,15 +101,24 @@ class World:
     def db(self) -> Path:
         return self.root / "audit.db"
 
-    def add(self, mid: str, fid: str, name: str, blob: bytes | None, saved: str, owner: str = "U-staff") -> None:
+    def add(
+        self,
+        mid: str,
+        fid: str,
+        name: str,
+        blob: bytes | None,
+        saved: str,
+        owner: str = "U-staff",
+        folder: str = "F-root",
+    ) -> None:
         row = {"id": fid, "name": name, "fileExtension": ".docx", "dateModified": saved, "dateCreated": saved,
-               "versionId": f"v-{fid}", "ownerId": owner, "sizeBytes": len(blob or b"x"), "folder": {"id": "F-root"}}  # fmt: skip
+               "versionId": f"v-{fid}", "ownerId": owner, "sizeBytes": len(blob or b"x"), "folder": {"id": folder}}  # fmt: skip
         self.files.setdefault(mid, []).append(row)
         if blob is not None:
             self.blobs[fid] = blob
 
-    def record(self, rows: list[tuple[str, str, str, dict[str, Any]]]) -> None:
-        """(id, ts, input digest, metadata) rows of the write record."""
+    def record(self, rows: list[tuple[str, str, str, dict[str, Any]]], action: str = "SMOKEBALL_WRITE") -> None:
+        """(id, ts, input digest, metadata) rows of the write record, of one action type."""
         c = sqlite3.connect(self.db)
         c.execute(
             "CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, ts TEXT NOT NULL, action_type TEXT NOT NULL, "
@@ -94,8 +126,8 @@ class World:
         )
         for rid, ts, digest, meta in rows:
             c.execute(
-                "INSERT INTO audit_log VALUES (?, ?, 'SMOKEBALL_WRITE', 'operator', ?, ?)",
-                (rid, ts, digest, json.dumps(meta)),
+                "INSERT INTO audit_log VALUES (?, ?, ?, 'operator', ?, ?)",
+                (rid, ts, action, digest, json.dumps(meta)),
             )
         c.commit()
         c.close()
@@ -164,8 +196,12 @@ class Client:
         raise AssertionError(path)
 
     def download_file(self, mid: str, fid: str) -> tuple[dict[str, Any], bytes]:
-        row = next(r for r in self.w.files[mid] if r["id"] == fid)
-        return {"name": row["name"]}, self.w.blobs[fid]
+        if fid in self.w.fail_download:
+            raise ConnectionError("download failed")
+        row = next((r for r in self.w.files.get(mid, []) if r["id"] == fid), None)
+        if row is None and fid not in self.w.unlisted:
+            raise KeyError(fid)
+        return {"name": row["name"] if row else "Unlisted.docx"}, self.w.blobs[fid]
 
 
 class Inner:
@@ -205,28 +241,68 @@ class Inner:
                 ).encode()
             )
         if argv[0] == "sh" and "library_stock_seat submit" in argv[2]:
-            return self._submit(shlex.split(argv[2].split(";")[1]))
+            line = next(part for part in argv[2].split(";") if "library_stock_seat submit" in part)
+            return self._submit(shlex.split(line))
+        if argv[0] == "sh" and "smd-stock-" in argv[2] and "-mmin" in argv[2]:
+            self.w.calls.append("sweep")
+            self.w.sweeps.append(argv[2])
+            return _done(b"")
         raise AssertionError(argv)
 
     def _submit(self, words: list[str]) -> subprocess.CompletedProcess[bytes]:
-        from jobs.library_stock_seat import read_pair
+        """The seat CLI's own submit (``jobs.library_stock_seat.submit``) speaking to the broker's REAL verb
+        (``workspace_broker.library_stock_verbs.submit``, its field rules, the writer's kind registry) with a
+        spool in the test's folder; the intake's answer is the world's."""
+        import shutil
+
+        from jobs import library_stock_seat as seat_cli
+
+        from workspace_broker import library_stock_verbs as verb
 
         self.w.calls.append("submit")
         d = Path(words[words.index("--dir") + 1])
-        pair = read_pair(d, words[words.index("--source-matter-id") + 1])
-        import shutil
+        self.w.modes.append(d.stat().st_mode & 0o777)
+        store = _Store(self.w.root / "spool")
+        got_side: dict[str, Any] = {}
 
+        def request(body: dict[str, Any]) -> dict[str, Any]:
+            if body["action"] == "library_stock_submit":
+                got_side.update(body)
+                saved, verb.ledger_path = verb.ledger_path, lambda: self.w.root / "no-ledger.json"
+                try:
+                    got = verb.submit(store, body)
+                finally:
+                    verb.ledger_path = saved
+                if got.get("spooled"):
+                    self.w.submitted.append(str(body["source_file_id"]))
+                else:
+                    self.w.refused.append(str(got.get("code")))
+                return got
+            self.w.kill("submit")
+            answer = self.w.answer(got_side)
+            if answer.get("state") == "unknown_run":
+                return {"ok": True, "run_id": body["run_id"], "state": "unknown_run"}
+            if answer["status"] == "installed":
+                self.w.examples.append({"file_id": got_side["source_file_id"], "sha256": got_side["sha256"],
+                    "kind": got_side["kind"], "attorney": got_side["attorney"], "set_type": got_side["set_type"],
+                    "size": len(base64.b64decode(got_side["data_b64"])), "accepted_at": "now"})  # fmt: skip
+            return {"ok": True, "run_id": body["run_id"], "state": "complete", **answer}
+
+        sha = words[words.index("--sha256") + 1]
+        matter = words[words.index("--source-matter-id") + 1]
+        out = seat_cli.submit(request, d, sha, matter, seconds=0.0, clock=lambda: 0.0, sleep=lambda _s: None)
         shutil.rmtree(d)
-        assert not isinstance(pair, str), pair
-        side, data = pair
-        self.w.submitted.append(str(side["source_file_id"]))
-        self.w.kill("submit")
-        got = self.w.answer(side)
-        if got["status"] == "installed":
-            self.w.examples.append({"file_id": side["source_file_id"], "sha256": side["sha256"], "kind": side["kind"],
-                "attorney": side["attorney"], "set_type": side["set_type"], "source_matter_id": side["source_matter_id"],
-                "size": len(data), "accepted_at": "now"})  # fmt: skip
-        return _done(json.dumps({**got, "run_id": "run"}).encode())
+        self.w.answers.append(out)
+        return _done(json.dumps(out).encode())
+
+
+class _Store:
+    """The broker's establishment store, as the verb reads it: a runs folder."""
+
+    def __init__(self, root: Path) -> None:
+        self.runs_dir = root / "runs"
+        self.results_dir = root / "results"
+        self.runs_dir.mkdir(parents=True, exist_ok=True)
 
 
 def _done(out: bytes) -> subprocess.CompletedProcess[bytes]:
@@ -262,7 +338,7 @@ def seat(world: World, monkeypatch: Any) -> Any:
         lambda: L.LibraryConfig(authored=True, matter_number="LIB-1", folder_name="Document Library"),
     )
     monkeypatch.setattr(L, "find_matter_id", lambda c, n: "M30")
-    monkeypatch.setattr(L, "find_folder_id", lambda c, m, n: "F-lib")
+    monkeypatch.setattr(L, "find_folder_id", lambda c, m, n: world.folder)
 
     class InProc(StockSeat):
         def _hermes(self, script: str, payload: Any) -> dict[str, Any]:
@@ -282,4 +358,4 @@ def sha(blob: bytes) -> str:
     return hashlib.sha256(blob).hexdigest()
 
 
-__all__ = ["ATTORNEYS", "EXPECTED", "World", "brief", "docx", "firm", "memo", "seat", "sha"]
+__all__ = ["ATTORNEYS", "EXPECTED", "World", "brief", "docx", "firm", "memo", "seat", "sha", "with_font"]

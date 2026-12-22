@@ -54,7 +54,8 @@ reaches the same dispatch from the firm's ops
 workspace: the root seat command ``jobs.library_stock_seat`` hands the pair to
 the root-only broker verb ``library_stock_submit``
 (``workspace_broker/library_stock_verbs.py``), which spools contract ``example``
-only, with the optional ``source_matter_id`` the ledger keeps as provenance.
+only. It may name ``source_matter_id``; no ledger entry carries it yet (an
+older image refuses a ledger holding a key it does not know).
 
 No model call. Claimed ``accepted_by`` is provenance, not authorization, as
 ``instructed_by`` is for the other scopes.
@@ -351,6 +352,11 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
             f"at most {MAX_FIXED_STRINGS} fixed strings of at most {MAX_FIXED_CHARS} characters"
         )
     out += _set_type_refusals(acc) + _example_held(acc)
+    if len(acc.data) > lib.MAX_COPY_BYTES:
+        # The applier refuses a larger copy, and with it the whole new ledger.
+        out.append(
+            f"too_large: the file is over the {lib.MAX_COPY_BYTES}-byte ceiling on a library copy"
+        )
     if not blank_form.is_word_package(acc.data):
         return [*out, "the file is not a Word document package (.docx)"], ()
     if acc.contract == L.EXAMPLE:
@@ -475,7 +481,8 @@ def _entry(acc: Acceptance, digest: str) -> L.Entry:
         accepted_at=acc.accepted_at,
         chart_source=acc.chart_source,
         set_type=acc.set_type,
-        source_matter_id=acc.source_matter_id,
+        # acc.source_matter_id is read and not written: an older image refuses a whole
+        # ledger holding a key it does not know, so a rollback would lose the library.
     )
 
 

@@ -45,7 +45,10 @@ the list. One entry per (kind, attorney or none) slot:
                  paper the example was made from (provenance only, never read
                  for drafting), so a keeper can tell which matters it has looked
                  at. Absent on every other entry and on an example stocked
-                 before it existed, so an older ledger reads, and dumps, the same
+                 before it existed, so an older ledger reads, and dumps, the same.
+                 READ, NOT YET WRITTEN (2026-12-21): an image older than this
+                 reader refuses a whole ledger holding a key it does not know,
+                 so no writer puts it in until every seat reads it
     court_form   REQUIRED on a court_form entry and absent on every other:
                  ``{"form", "revision", "case_class", "answering_kind",
                  "source_file_id"}``: the court form's number (``DISC-001``), its

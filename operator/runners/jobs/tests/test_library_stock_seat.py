@@ -16,6 +16,8 @@ from jobs.broker_client import BrokerError
 from jobs.library_setup.stock import MADE, SIDECAR
 
 DATA = b"PK\x03\x04 an invented finished paper"
+SHA = hashlib.sha256(DATA).hexdigest()
+APPLIER = Path(__file__).resolve().parents[3] / "hermes-smd-overlay" / "spec_applier" / "library.py"
 
 
 def _pair(tmp_path: Path, **over) -> Path:
@@ -70,13 +72,13 @@ def _done(status: str, reasons=()) -> dict:
 
 def _run(tmp_path, broker, matter=None, wait=240.0, **over):
     clock = Clock()
-    return S.submit(broker, _pair(tmp_path, **over), matter, wait, clock, clock.sleep), clock
+    return S.submit(broker, _pair(tmp_path, **over), SHA, matter, wait, clock, clock.sleep), clock
 
 
 @pytest.mark.parametrize("status", ["installed", "accepted_pending_install"])
 def test_an_accepted_example_answers_its_status_and_exits_zero(tmp_path, status, capsys) -> None:
     broker = Broker(SPOOLED, [{"ok": True, "state": "pending"}, _done(status)])
-    code = S.main(["submit", "--dir", str(_pair(tmp_path))], euid=lambda: 0, request=broker)
+    code = S.main(["submit", "--dir", str(_pair(tmp_path)), "--sha256", SHA], euid=lambda: 0, request=broker)
     out = json.loads(capsys.readouterr().out.strip())
     assert (code, out) == (0, {"status": status, "reasons": [], "run_id": "run-1"})
     sent = broker.calls[0]
@@ -96,7 +98,7 @@ def test_the_source_matter_comes_from_the_sidecar_or_the_flag(tmp_path) -> None:
 
 def test_a_rejection_is_answered_with_its_reasons_and_exits_one(tmp_path, capsys) -> None:
     broker = Broker(SPOOLED, [_done("rejected", ["this seat does not accept examples yet"])])
-    code = S.main(["submit", "--dir", str(_pair(tmp_path))], euid=lambda: 0, request=broker)
+    code = S.main(["submit", "--dir", str(_pair(tmp_path)), "--sha256", SHA], euid=lambda: 0, request=broker)
     out = json.loads(capsys.readouterr().out.strip())
     assert code == 1 and out["status"] == "rejected" and out["reasons"] == ["this seat does not accept examples yet"]
 
@@ -136,7 +138,7 @@ def test_only_an_example_pair_is_sent_and_only_by_root(tmp_path, capsys) -> None
     broker = Broker(SPOOLED, [])
     out, _ = _run(tmp_path, broker, contract="styles")
     assert out["status"] == "unreadable" and broker.calls == []
-    code = S.main(["submit", "--dir", str(_pair(tmp_path))], euid=lambda: 1000, request=broker)
+    code = S.main(["submit", "--dir", str(_pair(tmp_path)), "--sha256", SHA], euid=lambda: 1000, request=broker)
     assert code == 1 and json.loads(capsys.readouterr().out)["reasons"] == ["not_root"]
     assert broker.calls == []
 
@@ -180,3 +182,55 @@ def test_an_empty_or_unusable_ledger_says_so(tmp_path) -> None:
     (tmp_path / "library" / "accepted.json").write_text("{}")
     got = S.ledger(tmp_path)
     assert got["state"] == "unusable" and got["why"] and got["examples"] == []
+
+
+def test_an_unknown_run_stops_the_wait_at_once(tmp_path) -> None:
+    broker = Broker(SPOOLED, [{"ok": True, "run_id": "run-1", "state": "unknown_run"}])
+    out, clock = _run(tmp_path, broker)
+    assert out["status"] == "unknown_run" and clock.now == 0.0
+
+
+def _refused_by_folder(tmp_path, d: Path, sha: str = SHA) -> dict:
+    broker = Broker(SPOOLED, [])
+    clock = Clock()
+    out = S.submit(broker, d, sha, None, 240.0, clock, clock.sleep)
+    assert broker.calls == [], "nothing is sent for a folder that is refused"
+    return out
+
+
+def test_a_made_file_that_is_a_link_is_refused(tmp_path) -> None:
+    d = _pair(tmp_path)
+    target = tmp_path / "elsewhere.docx"
+    target.write_bytes(DATA)
+    (d / MADE).unlink()
+    (d / MADE).symlink_to(target)
+    assert _refused_by_folder(tmp_path, d)["status"] == "unreadable"
+
+
+def test_a_folder_that_is_a_link_is_refused(tmp_path) -> None:
+    link = tmp_path / "linked"
+    link.symlink_to(_pair(tmp_path), target_is_directory=True)
+    assert _refused_by_folder(tmp_path, link)["status"] == "unreadable"
+
+
+def test_bytes_swapped_after_the_caller_made_them_are_refused(tmp_path) -> None:
+    d = _pair(tmp_path)
+    (d / MADE).write_bytes(b"PK\x03\x04 other bytes put there later")
+    assert _refused_by_folder(tmp_path, d)["status"] == "sha_mismatch"
+
+
+def test_a_file_over_the_copy_ceiling_is_refused(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(S, "MAX_COPY_BYTES", len(DATA) - 1)
+    assert _refused_by_folder(tmp_path, _pair(tmp_path))["status"] == "too_large"
+
+
+def test_the_ceiling_is_the_appliers_own() -> None:
+    """The jobs venv cannot import the overlay; the applier's constant is read from its source."""
+    import ast
+
+    tree = ast.parse(APPLIER.read_text("utf-8"))
+    (node,) = [
+        n for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "MAX_COPY_BYTES"
+    ]
+    assert all(isinstance(x, (ast.BinOp, ast.Constant, ast.Mult)) for x in ast.walk(node.value))
+    assert eval(compile(ast.Expression(node.value), "applier", "eval")) == S.MAX_COPY_BYTES

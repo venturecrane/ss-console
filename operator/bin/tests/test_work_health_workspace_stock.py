@@ -91,5 +91,16 @@ def test_a_keeper_switched_on_with_no_pass_in_48_hours_is_an_item(tmp_path: Path
 
 def test_an_odd_bad_line_is_kept_as_unknown() -> None:
     got = stock.parse("STOCKRUN 5 ok\nSTOCKBAD a b\nSTOCKLISTED\n")
-    assert got == {"epoch": 5, "code": "ok", "bad": [{"kind": "unknown", "file_id": "unknown", "code": "unknown"}]}
+    want = {"kind": "unknown", "file_id": "unknown", "code": "unknown"}
+    assert got == {"epoch": 5, "code": "ok", "bad": [want], "unchecked": 0, "unlisted": 0}
     assert stock.parse("STOCKRUN 5 ok\n") is None
+
+
+def test_held_examples_it_could_not_check_are_kept_as_information_never_an_item(tmp_path: Path) -> None:
+    """FALSIFIER: the count was dropped by the reading, so nobody could see examples the keeper never checked."""
+    reading = f"STOCKRUN {_epoch(3)} ok\nSTOCKUNCHECKED 4\nSTOCKUNLISTED 2\nSTOCKLISTED\n"
+    assert (stock.parse(reading) or {})["unchecked"] == 4 and (stock.parse(reading) or {})["unlisted"] == 2
+    cache = tmp_path / "c.json"
+    items, gaps = tasks.items(_repo(tmp_path), NOW, cache, _runner(reading))
+    assert items == [] and gaps == {}
+    assert json.loads(cache.read_text())["ops-example-firm#stock"]["unchecked"] == 4

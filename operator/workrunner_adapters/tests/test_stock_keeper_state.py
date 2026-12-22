@@ -35,9 +35,19 @@ def test_no_workspace_has_the_keeper_switched_on_yet() -> None:
 
 def test_health_off_never_run_and_running(tmp_path: Path) -> None:
     assert S.health_lines(tmp_path, False) == ["STOCKRUN 0 off", "STOCKLISTED"]
-    assert S.health_lines(tmp_path, True) == ["STOCKRUN 0 not_run", "STOCKLISTED"]
+    assert S.health_lines(tmp_path, True) == [
+        "STOCKRUN 0 not_run",
+        "STOCKUNCHECKED 0",
+        "STOCKUNLISTED 0",
+        "STOCKLISTED",
+    ]
     S.write_json(S.home(tmp_path) / "pass.json", {"started": 5.0, "code": "running", "complete_at": 1700000000})
-    assert S.health_lines(tmp_path, True) == ["STOCKRUN 1700000000 running", "STOCKLISTED"]
+    assert S.health_lines(tmp_path, True) == [
+        "STOCKRUN 1700000000 running",
+        "STOCKUNCHECKED 0",
+        "STOCKUNLISTED 0",
+        "STOCKLISTED",
+    ]
 
 
 def test_health_prints_every_bad_example_and_never_drops_one(tmp_path: Path) -> None:
@@ -50,8 +60,18 @@ def test_health_prints_every_bad_example_and_never_drops_one(tmp_path: Path) -> 
         "STOCKRUN 9 ok",
         "STOCKBAD memo F-1 operator_created",
         "STOCKBAD unknown unknown unknown",
+        "STOCKUNCHECKED 0",
+        "STOCKUNLISTED 0",
         "STOCKLISTED",
     ]
+
+
+def test_health_counts_the_held_examples_it_could_not_check(tmp_path: Path) -> None:
+    """FALSIFIER: a held example with no source matter and no listing row was skipped in silence."""
+    S.write_json(S.home(tmp_path) / "pass.json", {"started": 0, "code": "ok", "complete_at": 9, "unchecked": 2})
+    assert "STOCKUNCHECKED 2" in S.health_lines(tmp_path, True)
+    S.write_json(S.home(tmp_path) / "pass.json", {"started": 0, "code": "ok", "complete_at": 9, "unchecked": "x"})
+    assert "STOCKUNCHECKED 0" in S.health_lines(tmp_path, True)
 
 
 def test_health_command_makes_no_seat_call_and_says_off(tmp_path: Path, capsys, monkeypatch) -> None:

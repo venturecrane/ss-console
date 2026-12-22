@@ -71,8 +71,7 @@ def test_an_example_is_spooled_in_the_writers_shape_and_its_answer_read(broker):
     acc = json.loads((run / "submission.json").read_text())["acceptance"]
     assert acc["contract"] == "example" and acc["replaces"] is None
     assert acc["accepted_by"] == "smd:from-firm-filing:file-7001"
-    assert (acc["file_id"], acc["version"], acc["set_type"], acc["source_matter_id"]) == (
-        "file-7001", "ver-7001", "requests_for_admission", "matter-3001")  # fmt: skip
+    assert (acc["file_id"], acc["version"], acc["set_type"]) == ("file-7001", "ver-7001", "requests_for_admission")
     pending = call(broker, "library_stock_status", pid=1, uid=0, run_id=out["run_id"])
     assert pending == {"ok": True, "run_id": out["run_id"], "state": "pending"}
     _intake_answers(broker.establishment, out["run_id"], "accepted_pending_install")
@@ -82,7 +81,7 @@ def test_an_example_is_spooled_in_the_writers_shape_and_its_answer_read(broker):
 
 def test_the_spooled_run_is_one_the_root_writer_reads(broker):
     """The run, read by the intake's own parser in its own interpreter (the overlay's package names
-    are not put on this suite's path): an Acceptance with the set type and the source matter."""
+    are not put on this suite's path): an Acceptance with the set type, and no source matter."""
     out = _submit(broker, kind="memo", set_type=None, attorney=None)
     run = broker.establishment.runs_dir / out["run_id"]
     probe = (
@@ -93,7 +92,7 @@ def test_the_spooled_run_is_one_the_root_writer_reads(broker):
         "'matter': acc and acc.source_matter_id, 'contract': acc and acc.contract, 'kind': acc and acc.kind}))"
     )
     assert _in_overlay(probe, str(run)) == {
-        "problems": [], "set_type": None, "matter": "matter-3001", "contract": "example", "kind": "memo"}  # fmt: skip
+        "problems": [], "set_type": None, "matter": None, "contract": "example", "kind": "memo"}  # fmt: skip
     out = _submit(broker, source_file_id="file-7002", sha256=SHA)
     run = broker.establishment.runs_dir / out["run_id"]
     assert _in_overlay(probe, str(run))["set_type"] == "requests_for_admission"
@@ -169,3 +168,48 @@ def test_the_registry_is_the_root_writers_own():
 def test_with_no_registry_to_read_the_writer_decides(monkeypatch, tmp_path):
     monkeypatch.setattr(V, "registry_sources", lambda: [tmp_path / "missing.py"])
     assert V.kind_refusal("a_kind_nobody_drafts", None) is None
+
+
+#: An attorney key as ``operator_connector_sdk.library.caller.attorney_key`` makes one from a roster
+#: name (what own_papers.Pick carries): case folded, one space, with a hyphen, an apostrophe and a
+#: letter outside ASCII. Invented.
+ATTORNEY_KEY = "renée o'hara-vance"
+
+
+def test_a_per_attorney_example_goes_through_to_the_writer(broker):
+    out = _submit(broker, attorney=ATTORNEY_KEY)
+    assert out["spooled"] is True, out
+    run = broker.establishment.runs_dir / out["run_id"]
+    probe = (
+        "import json, sys; from pathlib import Path; from establish_intake import library_accept as A; "
+        "r = Path(sys.argv[1]); acc, problems = A.parse_submission(json.loads((r / 'submission.json').read_text()), "
+        "(r / 'file.docx').read_bytes()); print(json.dumps({'problems': problems, 'attorney': acc and acc.attorney}))"
+    )
+    assert _in_overlay(probe, str(run)) == {"problems": [], "attorney": ATTORNEY_KEY}
+
+
+@pytest.mark.parametrize("bad", ["", "   ", "a/b", "a\\b", "line\nbreak", "x" * 129, 7])
+def test_an_attorney_key_that_is_not_one_is_refused(broker, bad):
+    assert _submit(broker, attorney=bad)["code"] == "bad_request"
+
+
+def test_the_source_matter_is_checked_and_never_written(broker):
+    """An older image refuses a whole ledger holding a key it does not know (rollback)."""
+    out = _submit(broker)
+    acc = json.loads((broker.establishment.runs_dir / out["run_id"] / "submission.json").read_text())["acceptance"]
+    assert "source_matter_id" not in acc
+    assert _submit(broker, source_matter_id="two words")["code"] == "bad_request"
+
+
+def test_a_run_the_broker_never_spooled_is_a_definite_unknown(broker):
+    for run_id in ("01jzzzzzzzzzzzzzzzzzzzzzzz", "../etc"):
+        got = call(broker, "library_stock_status", pid=1, uid=0, run_id=run_id)
+        assert got["state"] == "unknown_run"
+    out = _submit(broker)
+    _intake_answers(broker.establishment, out["run_id"], "installed")
+    assert call(broker, "library_stock_status", pid=1, uid=0, run_id=out["run_id"])["state"] == "complete"
+
+
+def test_the_copy_ceiling_is_the_appliers_own():
+    got = _in_overlay("import json; from spec_applier import library as L; print(json.dumps(L.MAX_COPY_BYTES))")
+    assert got == V.MAX_COPY_BYTES and V.max_bytes() <= V.MAX_COPY_BYTES

@@ -20,15 +20,23 @@ goes on. Open and Pending matters are listed again each pass; a Closed one once 
 pass since": while the last one is newer than :data:`FRESH_S`, ``run`` exits making no seat call at all.
 
 It stops stocking for the run, and says so, when the roster cannot be read (never read as "nobody"), when the
-library's ledger cannot be read, or when the seat answers that it does not accept examples yet. A file is never
-submitted twice; an answer that may still install (``accepted_pending_install``, ``timeout``) is waited for in
-the ledger. Every pass re-judges the examples the library holds that came from a firm's matter: one judged the
-Operator's is a ``STOCKBAD`` line for the hourly triage, retired by SMD with ``library_retire``.
+library's ledger cannot be read, when the Document Library is authored and its folder could not be found
+(``library_unreadable``: never the whole matter in its place), or when the seat answers that it does not accept
+examples yet. A file version is submitted at most :data:`stock_plan.MAX_TRIES` times; an answer that may still
+install (``accepted_pending_install``, ``timeout``) holds its slot, and its bytes, until the ledger shows it or
+one further pass has not (``stock_plan.age_pending``). A download that failed is judged again next run, and
+after :data:`MAX_FAILS` runs kept as ``unreadable``. Every pass re-judges the examples the library holds that
+came from a firm's matter: one judged the Operator's is a ``STOCKBAD`` line for the hourly triage, retired by
+SMD with ``library_retire``; one it cannot check (no source matter and no listing row) is counted.
 
 ``health`` prints, with no seat call: ``STOCKRUN <epoch of the last complete pass or 0> <code>``, a
-``STOCKBAD <kind> <file id> <code>`` per held example judged the Operator's, then ``STOCKLISTED``. Off (the
-switch ``workrunner.stock_keeper`` in ops-machine/workspaces.json absent or false), ``run`` and ``dry`` do
-nothing and ``health`` prints ``STOCKRUN 0 off``. Codes, ids and counts only; never a name or a word.
+``STOCKBAD <kind> <file id> <code>`` per held example judged the Operator's, ``STOCKUNCHECKED <count>`` of the
+held examples it could not check, ``STOCKUNLISTED <count>`` of the matters whose listing failed
+:data:`MAX_FAILS` runs running and was given up for the pass (tried again by the next), then ``STOCKLISTED``.
+A submission the library refuses by its request's shape (:data:`DEFECT_CODES`) is a defect in our code, not
+an unfit paper: the file is not refused for good, and the pass ends ``submit_defect``. Off (the switch ``workrunner.stock_keeper`` in
+ops-machine/workspaces.json absent or false), ``run`` and ``dry`` do nothing and ``health`` prints
+``STOCKRUN 0 off``. Codes, ids and counts only; never a name or a word.
 """
 
 from __future__ import annotations
@@ -55,6 +63,12 @@ EXAMPLES_OFF_MARK = "logic_in_code.library_examples"
 #: Answers that say the seat could not take a submission now: the run stops stocking, the file stays unsent.
 NOT_NOW = ("broker_unreachable", "unreadable", "made_failed", "made_no_payload")
 _SEAT_ERRORS = (OSError, RuntimeError, ValueError, subprocess.SubprocessError)
+#: Runs a file version's download, or a matter's listing, may fail running before it is given up.
+MAX_FAILS = 3
+#: Answers that say the keeper's request was malformed, not that the paper is unfit: a defect to fix in code.
+#: The file is never refused for good on one; the pass ends ``submit_defect`` and the next daily pass retries.
+DEFECT_STATUSES = ("sha_mismatch",)
+DEFECT_CODES = ("bad_request", "not_base64", "no_spool", "sha_mismatch")
 
 
 class Stop(Exception):
@@ -77,6 +91,7 @@ class Keeper:
     now: Callable[[], float] = time.time
     log: Callable[[str], None] = print
     counts: dict[str, int] = field(default_factory=dict)
+    pass_id: Any = 0
 
     # -- the store -------------------------------------------------------------------------------
 
@@ -109,6 +124,7 @@ class Keeper:
         if not state.get("started"):
             state.update(started=self.now(), code="running")
             self._put("pass.json", state)
+        self.pass_id = state["started"]
         try:
             code = self._pass(state)
         except Stop as stop:
@@ -117,7 +133,7 @@ class Keeper:
 
     def _end(self, state: dict[str, Any], code: str) -> str:
         state["code"], state["counts"] = code, dict(sorted(self.counts.items()))
-        if code in ("ok", "owner_shared"):
+        if code in ("ok", "owner_shared", "owner_mixed", "submit_defect"):
             state.update(complete_at=int(self.now()), started=0)
         self._put("pass.json", state)
         self.log(f"stock keeper: {code} " + " ".join(f"{k}={v}" for k, v in sorted(self.counts.items())))
@@ -131,24 +147,39 @@ class Keeper:
     def _pass(self, state: dict[str, Any]) -> str:
         roster = self._need(self._call(self.seat.roster), "roster_unreadable")["names"]
         ledger = self._need(self._call(self.seat.ledger), "ledger_unreadable")
+        tag = self._retag(P.roster_tag(roster))
+        if not self.dry:
+            self._call(self.seat.sweep)  # made folders a killed or failed run left on the seat
         matters = self._matters(state)
+        lib = self._get("matters.json", {}).get("library") or {}
+        if lib.get("state") == "unreadable":
+            raise Stop("library_unreadable")  # never the whole matter in the folder's place
         record = self._record()
-        if not self._list(matters, float(state["started"])):
+        if not self._list(matters, state):
             return "running"
         rows = self._rows(matters)
-        lib = self._get("matters.json", {}).get("library") or {}
-        written = P.written(record["rows"], bool(record.get("read")))
-        owner, owner_code = P.owner(rows, written, record.get("first_ts") or "")
-        ctx = P.Context(roster, written, owner, P.firm_digests(self._get("verdicts.json", {})), lib)
+        written = P.written(record["rows"], bool(record.get("read")), record.get("first_ts") or "")
+        owner, owner_code = P.owner(rows, written)
+        ctx = P.Context(roster, written, owner, P.firm_digests(self._get("verdicts.json", {}), written), lib, tag)
         if not self._judge(P.wanted(rows, ctx, self._get("verdicts.json", {}), self.counts), ctx):
             return "running"
-        ctx = replace(ctx, firm=P.firm_digests(self._get("verdicts.json", {})))  # this pass's firm files known
-        state["bad"] = self._recheck(ledger, rows, ctx)
-        if not self._stock(ledger, rows):
+        ctx = replace(ctx, firm=P.firm_digests(self._get("verdicts.json", {}), written))  # this pass's firm files
+        state["bad"] = self._recheck(ledger, rows, ctx, state)
+        if self.counts.get("unjudged") or self.counts.get("failed"):
+            return "running"  # a file not yet judged may be the newest: nothing is stocked past it
+        if not self._stock(ledger, rows, ctx):
             return "running"
-        if self.counts.get("unlisted") or self.counts.get("unjudged"):
+        if self.counts.get("unlisted"):
             return "running"  # not whole: the pass completes once every matter was listed and every file judged
-        return "owner_shared" if owner_code == "owner_shared" else "ok"
+        return owner_code if owner_code in ("owner_shared", "owner_mixed") else "ok"
+
+    def _retag(self, tag: str) -> str:
+        """The roster's tag; verdicts kept under another roster's go (each file is judged again)."""
+        verdicts = self._get("verdicts.json", {})
+        kept = {k: v for k, v in verdicts.items() if k.endswith(f"|{tag}")}
+        if len(kept) != len(verdicts):
+            self._put("verdicts.json", kept)
+        return tag
 
     def _matters(self, state: dict[str, Any]) -> list[dict[str, Any]]:
         """The firm's matters, read once a pass."""
@@ -185,7 +216,9 @@ class Keeper:
             if not got.get("ok"):
                 raise Stop("seat_unreachable")
             new = got.get("rows") or []
-            doc["rows"] = list(doc.get("rows") or []) + [r for r in new if r.get("path")]
+            doc["rows"] = list(doc.get("rows") or []) + [
+                r for r in new if r.get("path") or r.get("phase") == "delivered"
+            ]
             doc["first_ts"], doc["read"] = got.get("first_ts") or doc.get("first_ts") or "", True
             if new:
                 doc["cursor"] = [new[-1]["ts"], new[-1]["id"]]
@@ -194,17 +227,23 @@ class Keeper:
         self._put("record.json", doc)
         return doc
 
-    def _list(self, matters: list[dict[str, Any]], started: float) -> bool:
-        """Every matter due listed; False when the budget ran out first. A failed one keeps its old rows."""
-        listed = self._get("listed.json", {})
+    def _list(self, matters: list[dict[str, Any]], state: dict[str, Any]) -> bool:
+        """Every matter due listed; False when the budget ran out first. A failed one keeps its old rows; one
+        that failed :data:`MAX_FAILS` runs running is given up for this pass (``unlisted_given_up``, its count
+        in ``state`` and ``STOCKUNLISTED``) and tried again by the next."""
+        from workrunner_adapters.seat_stock import CHUNK
+
+        listed, fails = self._get("listed.json", {}), self._get("listfails.json", {})
+        gave_up = {m for m, f in fails.items() if isinstance(f, dict) and f.get("given_up") == self.pass_id}
         due = [
             str(m["id"])
             for m in matters
-            if (m.get("status") == "Closed" and str(m["id"]) not in listed)
-            or (m.get("status") != "Closed" and listed.get(str(m["id"]), 0) < started)
+            if str(m["id"]) not in gave_up
+            and (
+                (m.get("status") == "Closed" and str(m["id"]) not in listed)
+                or (m.get("status") != "Closed" and listed.get(str(m["id"]), 0) < float(state["started"]))
+            )
         ]
-        from workrunner_adapters.seat_stock import CHUNK
-
         for at in range(0, len(due), CHUNK):
             if self._out_of_time():
                 return False
@@ -214,13 +253,27 @@ class Keeper:
             for mid in chunk:
                 rows = (answers or {}).get(mid)
                 if rows is None:
-                    self._bump("unlisted")
+                    self._list_failed(mid, fails, gave_up)
                     continue
+                fails.pop(mid, None)
                 self._put(f"listing/{mid}.json", {"rows": rows})
                 listed[mid] = self.now()
                 self._bump("listed")
             self._put("listed.json", listed)
+            self._put("listfails.json", fails)
+        state["unlisted_given_up"] = len(gave_up)
+        self._bump("unlisted_given_up", len(gave_up))
         return True
+
+    def _list_failed(self, mid: str, fails: dict[str, Any], gave_up: set[str]) -> None:
+        f = fails.get(mid) if isinstance(fails.get(mid), dict) else {}
+        n = int(f.get("runs") or 0) + 1
+        if n >= MAX_FAILS:
+            fails[mid] = {"runs": 0, "given_up": self.pass_id}
+            gave_up.add(mid)
+        else:
+            fails[mid] = {"runs": n}
+            self._bump("unlisted")
 
     def _rows(self, matters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
@@ -234,32 +287,54 @@ class Keeper:
         from workrunner_adapters.seat_stock import JUDGE_BATCH
 
         verdicts = self._get("verdicts.json", {})
-        failed = 0
         for at in range(0, len(items), JUDGE_BATCH):
             if self._out_of_time():
                 return False
             batch = items[at : at + JUDGE_BATCH]
             got = self._call(self.seat.judge, [b["item"] for b in batch], ctx.roster, ctx.owner, sorted(ctx.firm))
             if not got.get("ok"):
-                failed += len(batch)
+                self._bump("unjudged", len(batch))
                 continue
             by_id = {(j.get("file_id"), j.get("kind")): j for j in got.get("judged") or []}
             for b in batch:
                 found = by_id.get((b["item"]["file_id"], b["item"].get("kind")))
                 if found is None:
-                    failed += 1
-                elif b["key"]:
-                    verdicts[b["key"]] = {**found, "matter_id": b["item"]["matter_id"]}
-                else:
-                    b["fresh"] = found  # no version to keep it by: judged again next pass
+                    self._bump("unjudged")
+                    continue
+                self._keep(b, P.settle(found, b["item"], ctx), verdicts)
             self._put("verdicts.json", verdicts)
-        self._bump("unjudged", failed)
-        self._bump("judged", len(items) - failed)
         return True
 
-    def _recheck(self, ledger: dict[str, Any], rows: list[dict[str, Any]], ctx: P.Context) -> list[dict[str, Any]]:
-        """The held examples from a firm's matter judged again: each one the Operator wrote."""
-        items = P.held_items(ledger, rows, ctx, self._get("verdicts.json", {}))
+    def _keep(self, b: dict[str, Any], found: dict[str, Any], verdicts: dict[str, Any]) -> None:
+        """One verdict kept by its key (a held file with no version: on the item, for this pass alone). A failed
+        download is not kept until it has failed :data:`MAX_FAILS` runs; then it is kept as ``unreadable``."""
+        from jobs.firmbase.uploader import UNSURE
+
+        if found.get("code") == "download_failed":
+            fails = self._get("fails.json", {})
+            tag = f"{b['item']['file_id']}|{b['item'].get('version') or ''}"
+            fails[tag] = int(fails.get(tag) or 0) + 1
+            self._put("fails.json", fails)
+            if fails[tag] < MAX_FAILS:
+                self._bump("failed")
+                return
+            found = {**found, "code": "unreadable"}
+        self._bump(found["code"] if found.get("code") == "unreadable" else "judged")
+        if found.get("ours_code") in UNSURE:
+            self._bump(str(found["ours_code"]))
+        if b["key"]:
+            verdicts[b["key"]] = {**found, "matter_id": b["item"]["matter_id"], "created": b["item"].get("created")}
+        else:
+            b["fresh"] = found  # no version to keep it by: judged again next pass
+
+    def _recheck(
+        self, ledger: dict[str, Any], rows: list[dict[str, Any]], ctx: P.Context, state: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """The held examples from a firm's matter judged again: each one the Operator wrote. The ones that cannot
+        be checked are counted (``state["unchecked"]``, ``STOCKUNCHECKED``)."""
+        sources = self._get("sources.json", {})
+        items, state["unchecked"] = P.held_items(ledger, rows, ctx, self._get("verdicts.json", {}), sources)
+        self._bump("held_unchecked", state["unchecked"])
         if not self._judge([i for i in items if not i["cached"]], ctx):
             raise Stop("running")
         verdicts = self._get("verdicts.json", {})
@@ -271,10 +346,13 @@ class Keeper:
         self._bump("held_operator", len(bad))
         return bad
 
-    def _stock(self, ledger: dict[str, Any], rows: list[dict[str, Any]]) -> bool:
+    def _stock(self, ledger: dict[str, Any], rows: list[dict[str, Any]], ctx: P.Context) -> bool:
         """Each kind's plan submitted, one pick at a time; False out of time. Stop on a seat that takes none."""
-        submitted = self._get("submitted.json", {})
-        planned = P.planned(rows, ledger, self._get("verdicts.json", {}), submitted, self.counts)
+        submitted = P.age_pending(self._get("submitted.json", {}), ledger, self.pass_id)
+        if not self.dry:
+            self._put("submitted.json", submitted)
+        tries = self._get("tries.json", {})
+        planned = P.planned(rows, ledger, self._get("verdicts.json", {}), submitted, self.counts, ctx, tries)
         self._bump("planned", len(planned))
         if self.dry:
             return True
@@ -288,17 +366,31 @@ class Keeper:
         """One pick submitted. It is marked ``sending`` first: a keeper killed while the root writer has it never
         sends it again (the mark holds its slot, ``stock_plan.HOLDING``); an answer that nothing was taken clears it."""
         fid = pick["file_id"]
-        slot = {k: pick.get(k) for k in ("kind", "set_type", "attorney_key", "sha256")}
-        submitted[fid] = {**slot, "status": "sending", "at": int(self.now())}
+        slot = {k: pick.get(k) for k in ("kind", "set_type", "attorney_key", "sha256", "made_sha", "size")}
+        submitted[fid] = {**slot, "status": "sending", "at": int(self.now()), "pass": self.pass_id}
         self._put("submitted.json", submitted)
+        sources = self._get("sources.json", {})
+        sources[fid] = pick["matter_id"]  # kept after the ledger shows it: the ledger does not name the matter
+        self._put("sources.json", sources)
+        tries = self._get("tries.json", {})
+        tag = f"{fid}|{pick.get('version') or ''}"
+        tries[tag] = int(tries.get(tag) or 0) + 1
+        self._put("tries.json", tries)
         answer = self._call(self.seat.submit, pick)
         status = str(answer.get("status") or "seat_error")
         reasons = [str(r) for r in answer.get("reasons") or []]
+        if answer.get("made_sha"):
+            submitted[fid]["made_sha"] = str(answer["made_sha"])  # the sha the ledger will hold
         self._bump(f"submit_{status}")
-        if status in (*NOT_NOW, "seat_error", "made_changed") or (
-            status == "rejected" and any(EXAMPLES_OFF_MARK in r for r in reasons)
+        defect = status in DEFECT_STATUSES or (status == "refused" and bool(reasons) and reasons[0] in DEFECT_CODES)
+        if (
+            status in (*NOT_NOW, "seat_error", "made_changed")
+            or defect
+            or (status == "rejected" and any(EXAMPLES_OFF_MARK in r for r in reasons))
         ):
             del submitted[fid]  # nothing was taken: a changed file is judged again at its new version
+            tries[tag] -= 1
+            self._put("tries.json", tries)
         else:
             submitted[fid]["status"] = status
         self._put("submitted.json", submitted)
@@ -306,6 +398,8 @@ class Keeper:
             raise Stop("examples_not_enforced")
         if status in NOT_NOW or status == "seat_error":
             raise Stop("seat_unreachable")
+        if defect:
+            raise Stop("submit_defect")  # our request's shape, not the paper: never a file refused for good
 
 
 # -- the command -------------------------------------------------------------------------------------

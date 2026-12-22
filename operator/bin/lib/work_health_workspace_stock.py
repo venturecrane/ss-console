@@ -7,6 +7,8 @@ roster attorney's own finished papers, and every pass judges again the examples 
 
 * ``STOCKRUN <epoch of the last complete pass or 0> <code>`` (``off`` when its switch is off);
 * ``STOCKBAD <kind> <file id> <code>``: a held example judged the Operator's own paper;
+* ``STOCKUNCHECKED <count>``: the held examples it could not check (no matter known for them);
+* ``STOCKUNLISTED <count>``: the matters whose listing kept failing, given up for the pass;
 * ``STOCKLISTED`` last, only when it ran.
 
 READING. Its own bounded call (``disk.RUN_WAIT_S``), never inside the task listing's, only on a Machine that is
@@ -15,6 +17,9 @@ running. Items:
 * each ``STOCKBAD``: the library holds a paper the Operator wrote as an attorney's own example;
 * a keeper switched on whose last complete pass, or the first hour it was seen switched on, is older than
   :data:`STALE_AFTER`: it has not completed a pass.
+
+``STOCKUNCHECKED`` and ``STOCKUNLISTED`` are information, never items: kept on the reading (``unchecked``,
+``unlisted``), in the triage's cache.
 
 A reading without ``STOCKLISTED`` (an older checkout with no keeper, no jobs venv, a cut-off call) is the gap
 "library keeper not checked", never clean. When no reading was taken this hour the last one stands, from the
@@ -37,6 +42,7 @@ STALE_KIND = "library_keeper_stalled"
 RANK = 24
 STALE_AFTER = timedelta(hours=48)
 _RUN = re.compile(r"^STOCKRUN ([0-9]{1,12}) ([a-z0-9_.]{1,80})$")
+_UNCHECKED = re.compile(r"^STOCK(UNCHECKED|UNLISTED) ([0-9]{1,6})$")
 _BAD = re.compile(r"^STOCKBAD ([a-z0-9_.]{1,80}) ([0-9A-Za-z_.:-]{1,80}) ([a-z0-9_.]{1,80})$")
 
 
@@ -50,15 +56,17 @@ def command(seat_app: str) -> str:
 
 
 def parse(text: str) -> Optional[dict[str, Any]]:
-    """{epoch, code, bad: [{kind, file_id, code}]}, or None when the reading did not finish (no ``STOCKLISTED``).
+    """{epoch, code, bad: [{kind, file_id, code}], unchecked, unlisted}, or None when the reading did not finish (no ``STOCKLISTED``).
     A ``STOCKBAD`` line of any other shape is kept, as unknown, never dropped."""
     lines = [ln.strip() for ln in text.strip().splitlines()]
     if "STOCKLISTED" not in lines:
         return None
-    out: dict[str, Any] = {"epoch": 0, "code": "unknown", "bad": []}
+    out: dict[str, Any] = {"epoch": 0, "code": "unknown", "bad": [], "unchecked": 0, "unlisted": 0}
     for line in lines:
-        run, bad = _RUN.match(line), _BAD.match(line)
-        if run:
+        run, bad, unchecked = _RUN.match(line), _BAD.match(line), _UNCHECKED.match(line)
+        if unchecked:
+            out[unchecked.group(1).lower()] = int(unchecked.group(2))
+        elif run:
             out["epoch"], out["code"] = int(run.group(1)), run.group(2)
         elif bad:
             out["bad"].append({"kind": bad.group(1), "file_id": bad.group(2), "code": bad.group(3)})

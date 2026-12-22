@@ -19,18 +19,24 @@ TWO VERBS, ROOT ONLY (the verb table's gate, ``verbs._only(ROOT)``: the peer's
 socket uid is 0):
 
 * ``library_stock_submit``: ``{kind, attorney, set_type, source_file_id,
-  source_version, source_matter_id, sha256, fixed_strings?, data_b64}``.
+  source_version, source_matter_id?, sha256, fixed_strings?, data_b64}``.
   Answers ``{"ok": true, "spooled": true, "run_id"}``, or ``{"ok": true,
   "spooled": false, "code", "reason"}`` with nothing spooled.
 * ``library_stock_status``: ``{run_id}``. Answers ``{"ok": true, "run_id",
   "state": "pending"}`` or ``{"ok": true, "run_id", "state": "complete",
   "status": "installed" | "accepted_pending_install" | "rejected" | "error",
-  "reasons": [...]}``: the intake's one-shot answer, read once.
+  "reasons": [...]}``: the intake's one-shot answer, read once; ``"state":
+  "unknown_run"`` for a run never spooled or whose answer was already read.
+
+``source_matter_id`` is checked and NOT written: an image older than this one
+refuses a whole ledger holding a key it does not know, so a rollback would make
+the firm's library unusable. Every reader takes the key; no writer puts it in yet.
 
 WHAT IS CHECKED HERE, each a refusal with nothing spooled: only contract
 ``example`` is ever spooled (a base or a form cannot be replaced this way: the
 request names no contract, the broker writes ``example``); the fields are
-present and of their type; the bytes are base64, within the frame's size and
+present and of their type; the bytes are base64, within the frame's size and the applier's copy ceiling
+(``too_large``), and
 hash to ``sha256``; the kind is one a draft reads examples for, and a
 discovery kind names a set type that kind may name, read from the root writer's
 own registry (``establish_intake/library_accept.EXAMPLE_KINDS`` and
@@ -75,16 +81,39 @@ LEDGER_REL = "library/accepted.json"
 #: The bytes' base64 must fit the broker's request frame (``server.MAX_REQUEST_BYTES``)
 #: with room for the other fields: base64 grows bytes by a third.
 FRAME_SLACK = 65_536
+#: The spec applier's ceiling on one installed copy (``spec_applier/library.MAX_COPY_BYTES``):
+#: a larger copy fails the applier and with it the whole new ledger. The broker cannot import
+#: the overlay; ``tests/test_library_stock_verbs.py`` pins this to the applier's value.
+MAX_COPY_BYTES = 4 * 1024 * 1024
+#: An attorney key is the name with case and spacing folded (``operator_connector_sdk.library.
+#: caller.attorney_key``): the ledger's own rule is a non-empty string (``library_ledger._text``);
+#: here also bounded, printable, and no path separator.
+MAX_ATTORNEY_CHARS = 128
 _WORD = re.compile(r"^[a-z][a-z0-9_.]*$")
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
+_RUN_ID = re.compile(r"^[0-9a-z]{26}$")
+UNKNOWN_RUN = "unknown_run"
 
 
 def max_bytes() -> int:
     """The largest file the frame carries (module doc)."""
     from .server import MAX_REQUEST_BYTES  # lazy: server imports the verb table
 
-    return (MAX_REQUEST_BYTES - FRAME_SLACK) * 3 // 4
+    return min((MAX_REQUEST_BYTES - FRAME_SLACK) * 3 // 4, MAX_COPY_BYTES)
+
+
+def attorney_ok(value: Any) -> bool:
+    """An attorney key (module constants), or None for the firm's own file."""
+    if value is None:
+        return True
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and len(value) <= MAX_ATTORNEY_CHARS
+        and value.isprintable()
+        and not any(sep in value for sep in ("/", "\\"))
+    )
 
 
 def _refused(code: str, reason: str) -> dict[str, Any]:
@@ -205,9 +234,10 @@ def _fields(request: dict[str, Any]) -> tuple[dict[str, Any] | None, str]:
     for name in ("source_file_id", "source_version"):
         if not (isinstance(request.get(name), str) and _ID.match(request[name])):
             return None, f"{name} must be an id"
-    for name, value in (("attorney", attorney), ("source_matter_id", matter)):
-        if value is not None and not (isinstance(value, str) and _ID.match(value)):
-            return None, f"{name} must be an id or null"
+    if not attorney_ok(attorney):
+        return None, "attorney must be an attorney key or null"
+    if matter is not None and not (isinstance(matter, str) and _ID.match(matter)):
+        return None, "source_matter_id must be an id or null"
     if not (isinstance(request.get("sha256"), str) and _SHA.match(request["sha256"])):
         return None, "sha256 must be a lowercase sha256"
     if not (isinstance(fixed, list) and all(isinstance(s, str) for s in fixed)):
@@ -254,7 +284,6 @@ def submission(fields: dict[str, Any], run_id: str, now: str) -> dict[str, Any]:
             "replaces": None,
             "chart_source": None,
             "set_type": fields["set_type"],
-            "source_matter_id": fields["source_matter_id"],
         },
     }
 
@@ -284,6 +313,12 @@ def status(store: Any, request: dict[str, Any]) -> dict[str, Any]:
     run_id = str(request.get("run_id") or "")
     if store is None or not run_id:
         raise ValueError("library_stock_status names no spooled run")
+    known = _RUN_ID.match(run_id) and (
+        (Path(store.results_dir) / f"{run_id}.json").is_file() or (Path(store.runs_dir) / run_id).is_dir()
+    )
+    if not known:
+        # Never spooled, or its one-shot answer already read: a definite answer, never a wait.
+        return {"ok": True, "run_id": run_id, "state": UNKNOWN_RUN}
     try:
         got = store.status({"run_id": run_id})
     except (ValueError, OSError, sqlite3.Error) as exc:

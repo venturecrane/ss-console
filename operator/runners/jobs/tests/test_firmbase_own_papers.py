@@ -3,6 +3,7 @@ and word here is invented; nothing reaches a document system."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 
@@ -282,3 +283,52 @@ def test_chronology_takes_the_matters_attorney():
     blob = _docx(body_words=5000)
     pick = O.judge("medical_chronology", _row(name="Med Chron.docx"), blob, ROSTER, "Dana Whitlow", False)
     assert (pick.kind, pick.attorney_key, pick.words) == ("medical_chronology", "dana whitlow", 5000)
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "PROOF OF PERSONAL SERVICE",
+        "Certificate of Service by Mail",
+        "DECLARATION OF SERVICE",
+        "AFFIDAVIT OF ELECTRONIC SERVICE (C.C.P. § 1010.6)",
+        "PROOF OF SERVICE VIA OVERNIGHT DELIVERY",
+        "SERVICE LIST",
+        "Mailing List:",
+    ],
+)
+def test_any_service_heading_ends_the_signature(heading):
+    blob = _docx(top=_caption(OFF), tail=[*_sig(OFF), heading, "Dana Whitlow, Esq.", "Example Law Group"])
+    assert _judge("mediation_brief", blob) == O.Skip("no_roster_signer")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Defendant never filed a proof of service of the summons, as Dana Whitlow noted.",
+        "The certificate of service attached was defective.",
+        "SERVICE OF PROCESS",
+    ],
+)
+def test_a_sentence_about_service_does_not_cut_the_paper(line):
+    blob = _docx(top=_caption(OFF), tail=[line, *_sig("Dana Whitlow")])
+    assert _judge("mediation_brief", blob).attorney_name == "Dana Whitlow"
+
+
+def _made(fid: str, sha: str, made: str | None) -> O.Pick:
+    return dataclasses.replace(_pick(fid, sha), made_sha=made)
+
+
+def test_plan_refuses_a_held_or_retired_made_sha():
+    picks = [_made("a", "s1", "m1"), _made("b", "s2", "m2"), _made("c", "s3", "m3"), _made("d", "s4", None)]
+    counts: dict[str, int] = {}
+    got = O.plan(picks, held={"m1"}, retired={"m2"}, counts_held={}, target=10, counts=counts)
+    assert [p.file_id for p in got] == ["c", "d"]
+    assert counts == {"in_library": 1, "retired": 1}
+
+
+def test_plan_treats_equal_made_sha_as_the_same_paper():
+    picks = [_made("a", "s1", "same"), _made("b", "s2", "same"), _made("c", "s3", None)]
+    counts: dict[str, int] = {}
+    assert [p.file_id for p in O.plan(picks, (), (), {}, target=10, counts=counts)] == ["a", "c"]
+    assert counts == {"same_bytes": 1}
