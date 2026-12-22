@@ -197,6 +197,8 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
     saved = tmp_path / "worker" / "result.docx"
     saved.parent.mkdir(exist_ok=True)
     saved.write_bytes(DRAFT)
+    if lane == "medchron":
+        _measured(home)
     assert (
         handover_from_worker.stage_result(seat, home, owed_id, result_of(saved))
         == "staged_for_check"
@@ -208,6 +210,16 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
         owed_id, out=home / "staged", home_root=homes, seat=seat, claims=claims
     )
     return owed_id, homes, claims, end
+
+
+def _measured(home: Path) -> None:
+    """A chronology is staged only from a finished recipe run that met the bar (result_bar): the run as row_recipe
+    leaves it, its filed Word file the one the lead stages."""
+    run = home / "recipe" / "recipe-1"
+    (run / "filed").mkdir(parents=True)
+    (run / "filed" / "Draft.docx").write_bytes(DRAFT)
+    (run / "ending").write_text(f"done {run / 'filed' / 'Draft.docx'}")
+    (run / "record.json").write_text(json.dumps({"bar": [{"met": True, "checked_by_smd": False}]}))
 
 
 def _prepared(home: Path, live: bytes) -> None:

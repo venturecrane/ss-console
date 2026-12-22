@@ -17,9 +17,9 @@ import pytest
 
 pymupdf = pytest.importorskip("pymupdf")
 
-from workrunner_adapters import page_reading as PR  # noqa: E402
+from workrunner_adapters import page_reading as PR  # noqa: E402 - imported after the pymupdf skip above
 
-from workrunner_adapters import chron_records  # noqa: E402
+from workrunner_adapters import chron_records  # noqa: E402 - imported after the pymupdf skip above
 
 LETTER = (612, 792)
 HEADER = "Valley Ortho Group  Patient: Ilsa Marrow  Visit 03/04/2025"  # 60 characters
