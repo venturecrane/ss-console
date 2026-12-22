@@ -47,6 +47,7 @@ from typing import Any, Optional
 from bin.lib import seat_bound
 from bin.lib import work_health as wh
 from bin.lib import work_health_workspace_disk as disk
+from bin.lib import work_health_workspace_stock as stock
 
 KIND = "hand_work_waiting"
 RANK = 23
@@ -203,11 +204,15 @@ def items(
                 gaps.setdefault(ws["seat"], []).append(
                     "delivered documents' voice not checked: the listing did not run."
                 )
+            stock_gap = stock.read_into(ws, now, cache, run)  # its own bounded call, on the running Machine
+            if stock_gap:
+                gaps.setdefault(ws["seat"], []).append(stock_gap)
         elif why != "stopped":
             gaps.setdefault(ws["seat"], []).append(f"hand-work tasks not checked: {why}.")
         last = cache.get(ws["app"])
         if last is not None:
             out += task_items(ws, last, now) + voice_items(ws, last, now)
+        out += stock.items(ws, cache, now)  # this hour's reading, or the last one taken
     disk.save_cache(cache_path, cache)
     return out, gaps
 

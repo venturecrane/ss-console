@@ -29,12 +29,16 @@ def _at(hours: float) -> int:
     return int((NOW - timedelta(hours=hours)).timestamp())
 
 
-def _runner(listing: str, state: str = "started", calls: list | None = None):
+def _runner(
+    listing: str, state: str = "started", calls: list | None = None, stock: str = "STOCKRUN 0 off\nSTOCKLISTED\n"
+):
     def run(argv, env):
         if calls is not None:
             calls.append(argv)
         if argv[1:3] == ["machine", "list"]:
             return 0, json.dumps([{"id": "m1", "state": state}])
+        if argv[1:3] == ["ssh", "console"] and "stock_keeper health" in argv[-1]:
+            return 0, stock + "STOCKEND\n"  # the library keeper's own reading (work_health_workspace_stock)
         if argv[1:3] == ["ssh", "console"]:
             return 0, listing
         return 1, ""

@@ -15,3 +15,7 @@ TZ=America/Phoenix
 # Keep the monitor agent running while a firm job request waits for it (bin/ops-monitor; the entrypoint
 # also adds this line to a volume crontab that lacks it).
 */5 * * * * /opt/ops/bin/ops-monitor >> /home/ops/logs/monitor.log 2>&1
+# Keep the firm's Document Library stocked with each attorney's own finished papers (bin/ops-library-keeper;
+# off unless workspaces.json workrunner.stock_keeper is true; the entrypoint also adds this line to a volume
+# crontab that lacks it).
+23 * * * * /opt/ops/bin/ops-library-keeper >> /home/ops/logs/library-keeper.log 2>&1
