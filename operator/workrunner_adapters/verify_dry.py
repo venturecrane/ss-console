@@ -132,7 +132,8 @@ def dry(home: Path, result: dict[str, Any], key: str = "") -> list[str]:
         return ["sources gone"]
     saved = Saved(home, prep)
     good = rc._cited(result, saved)[1]
-    pl = rv.plan(home, row, files, saved, good, result_bar.check(home, row, result, files, replay=False)[2])
+    bases = result_bar.check(home, row, result, files, replay=False)[2]
+    pl = rv.plan(home, row, files, saved, good, bases)
     every = [i for d in pl.docs for i in [*d.items, *d.loose]]
     placed = [i for d in pl.docs for i in d.items if i.st.valued]
     seen = {(p.source, p.page) for d in pl.docs for i in d.items for p in i.places}
@@ -148,6 +149,11 @@ def dry(home: Path, result: dict[str, Any], key: str = "") -> list[str]:
            f"unplaced {sum(i.st.valued for d in pl.docs for i in d.loose)}",
            f"pages with_text {with_text} without {len(seen) - with_text}",
            f"page_calls a {calls} b_at_most {calls}", f"projected_usd {cost}"]  # fmt: skip
+    from workrunner_adapters import verify_found
+
+    loose = rv.unsourced(home, row, result, files, saved, good, bases, pl)
+    out += [f"amounts_without_source paragraphs {len(loose)} whole_record {YES[verify_found.complete(saved, pl.pages)]} "
+            f"found {sum(any(p.how == 'found' for p in i.places) for i in every)}"]  # fmt: skip
     if key:
         lines, other, bad = key_lines(key)
         out += [f"key lines {len(lines)} other_kinds {other} unreadable {bad}"]
