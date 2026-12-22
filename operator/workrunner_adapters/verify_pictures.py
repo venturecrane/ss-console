@@ -9,11 +9,19 @@ WHICH PAGES. A placed (file, page) is a picture page when
 - ``lead_only``: the file's folder under ``pages/`` holds that page with the lead's header (:data:`LEAD_MARK`, the
   one constant ``row_tools save`` writes) and the text the readers would get is that saved file's whole text (a
   prepared or a read page's text took precedence: then it is no picture);
-- ``blank``: the readers would get no text for it.
+- ``blank``: the readers would get no text for it;
+- ``thin`` (2026-12-22: the main case, 13 of 38 placed pages on the same letter, 14 of 28 on another): the text the
+  readers would get is the source PDF's own text layer (no longer than it by more than :data:`OWN_SLACK` letters
+  and digits beyond twice its length: a longer text is a model's transcription and stays text) and that layer does
+  not account for the page (page_reading ``from_image``: a header or a stamp over a scanned body). Its ink is
+  measured on placed pages only, once a page a run (:meth:`Renderer.layer`). The rule over-calls some typed pages:
+  such a page loses nothing, since the readers get the file's own layer beside its picture.
+A ``lead_only`` or ``blank`` page is shown as its picture alone; a ``thin`` page as its picture and the file's own
+text layer, named as the file's printed layer. A loose image (a photograph) has no text layer, so its saved text is
+a transcription and it stays text unless the lead's reading is its only text.
 Its picture is rendered from the fetched source file (``case-files/files/<file id> <name>``): every hit of the
 file's names must hold one set of bytes, and those of prepare's index where it names one. A folder of a PDF the
-lead will file (``filed-``) is never a picture. A page whose text layer is a header over a scan (``thin_layer``) is
-counted by the dry run only (:func:`thin_layer`), not shown yet.
+lead will file (``filed-``) is never a picture.
 
 WHEN NO PICTURE CAN BE HAD (no source file, bytes that disagree or cannot be read, a file that is no PDF or image, the
 PDF library missing, a PDF that needs a password, a page past the end) the page is read as before; a render that
@@ -21,8 +29,8 @@ fails when the reader is called (one over the API's limit) is answered ``silent`
 ``picture_not_shown`` carries how many pages the readers could not be shown (:func:`notes`); never a finding, never a
 hold. Nothing is rendered while the plan is made: a page is only checked to open (:class:`Renderer`).
 
-THE TOKEN. A picture page's text in the read (:func:`shown`) is a token naming the method, the file's bytes, the page
-and the kind: it is the page string the cache keys on, so a second check reads nothing again.
+THE TOKEN. A picture page's text in the read (:func:`shown`) is a token naming the method, the file's bytes, the page,
+the kind and, for a ``thin`` page, the hash of the layer sent with it: it is the page string the cache keys on, so a second check reads nothing again.
 """
 
 from __future__ import annotations
@@ -37,6 +45,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters.page_reading import from_image, letters
+
 #: The mark ``row_tools save`` puts in the header of a page the lead read itself.
 LEAD_MARK = "read by the lead"
 LEAD_HEAD = re.compile(rf"\A=== (?P<name>.*) \| page (?P<page>\d+) \| {re.escape(LEAD_MARK)} ===[ \t]*$", re.M)
@@ -47,6 +57,8 @@ METHOD = "render-v1"
 #: What one picture costs a reader in input tokens, at most (a page image at the render's caps).
 PICTURE_TOKENS = 4800
 FILED = "filed-"
+#: A saved text this many letters and digits longer than twice the file's own layer is not that layer.
+OWN_SLACK = 100
 NOT_SHOWN = "picture_not_shown"
 SAY = (
     "The readers read the picture of this page, not your saved reading. Open the page again; correct the sentence "
@@ -61,8 +73,9 @@ class Picture:
     path: Path
     page: int
     sha: str
-    kind: str  # "lead_only" or "blank"
+    kind: str  # "lead_only", "blank" or "thin"
     at: frozenset[tuple[str, int]] = frozenset()  # the (source, page) places this picture stands for
+    layer: str = ""  # a thin page's own text layer, sent beside its picture
 
 
 def is_token(page: str) -> bool:
@@ -75,8 +88,9 @@ def _version() -> str:
     return PICTURE_BRIEF_VERSION
 
 
-def token(sha: str, page: int, kind: str) -> str:
-    return f"{MARK} {_version()} {METHOD} {sha} {page} {kind}"
+def token(sha: str, page: int, kind: str, layer: str = "") -> str:
+    tail = f" {hashlib.sha256(layer.encode()).hexdigest()[:16]}" if kind == "thin" else ""
+    return f"{MARK} {_version()} {METHOD} {sha} {page} {kind}{tail}"
 
 
 def filetype(path: Path) -> str | None:
@@ -102,6 +116,7 @@ class Renderer:
 
     def __init__(self) -> None:
         self.docs: dict[Path, Any] = {}
+        self.layers: dict[tuple[Path, int], tuple[str, float | None] | None] = {}
 
     def _doc(self, path: Path) -> Any:
         """The open document (None for one that cannot be opened), the lock held by the caller."""
@@ -132,6 +147,24 @@ class Renderer:
         with lock:
             doc = self._doc(path)
             return doc is not None and not doc.needs_pass and 1 <= page <= len(doc)
+
+    def layer(self, path: Path, page: int) -> tuple[str, float | None] | None:
+        """(the page's own text layer, its ink share inside the layer's words, chron_records ``page_ink``), once a page
+        a run; None when the page cannot be opened or measured."""
+        lock = self._lock()
+        if lock is None:
+            return None
+        from workrunner_adapters.chron_records import page_ink
+
+        with lock:
+            if (path, page) not in self.layers:
+                doc = self._doc(path)
+                try:
+                    sheet = doc[page - 1] if doc is not None and not doc.needs_pass and 1 <= page <= len(doc) else None
+                    self.layers[(path, page)] = (sheet.get_text(), page_ink(sheet)) if sheet is not None else None
+                except Exception:  # noqa: BLE001 - MuPDF raises many types: not measured, the page is read as text
+                    self.layers[(path, page)] = None
+            return self.layers[(path, page)]
 
     def render(self, path: Path, page: int) -> str | None:
         """The page's picture as base64 PNG (jobs.stages.vision ``render_page``), or None: it cannot be drawn, or its
@@ -206,15 +239,25 @@ def find(home: Path, saved: Any, pages: dict[str, list[str]], alias: dict[str, s
         keys = sorted(k for k, v in alias.items() if v == source and not k.startswith(FILED))
         if source.startswith(FILED) or not keys:
             continue
-        look = keys if not text.strip() else [k for k in keys if _lead_text(home, k, n) == text]
-        if not look:
-            continue
-        kind = "blank" if not text.strip() else "lead_only"
-        counts[kind] += 1
-        hits = _hits(files, look)
+        lead = [k for k in keys if _lead_text(home, k, n) == text] if text.strip() else []
+        kind = "blank" if not text.strip() else "lead_only" if lead else "thin"
+        hits = _hits(files, lead or keys)
         shas = {_sha(p, digests) for p in hits}
         want = ((saved.prep.files.get(source) or {}) if saved.prep is not None else {}).get("sha256")
-        if len(shas) != 1 or None in shas or (want and want not in shas):
+        clean = len(shas) == 1 and None not in shas and not (want and want not in shas)
+        layer = ""
+        if kind == "thin":
+            if not clean or filetype(hits[0]) != "pdf":
+                continue  # a page with text and no clean source PDF: read as before, as every typed page is
+            got = docs.layer(hits[0], n)
+            if got is None:
+                counts["unrendered"] += 1  # its layer could not be measured: read as text, noted
+                continue
+            layer = got[0]
+            if not _own(text, layer) or not from_image(layer, got[1]):
+                continue  # a typed page, or a model's transcription: text, as before
+        counts["thin_layer" if kind == "thin" else kind] += 1
+        if not clean:
             counts["no_source_file"] += 1
         elif filetype(hits[0]) is None:
             counts["non_pdf"] += 1
@@ -222,9 +265,9 @@ def find(home: Path, saved: Any, pages: dict[str, list[str]], alias: dict[str, s
             counts["unrendered"] += 1
         else:
             sha = str(shas.pop())
-            key = token(sha, n, kind)
+            key = token(sha, n, kind, layer)
             was = out[key].at if key in out else frozenset()
-            out[key] = Picture(hits[0], n, sha, kind, was | {(source, n)})
+            out[key] = Picture(hits[0], n, sha, kind, was | {(source, n)}, layer)
     return out, counts
 
 
@@ -247,23 +290,9 @@ def notes(counts: Counter[str], later: int = 0) -> list[dict[str, Any]]:
     return [{"code": NOT_SHOWN, "count": missed}] if missed else []
 
 
-def thin_layer(home: Path, pages: dict[str, list[str]], alias: dict[str, str], places: Iterable[tuple[str, int]],
-               pictures: dict[str, Picture]) -> int:  # fmt: skip
-    """How many placed pages with text are a thin text layer over a scan (page_reading ``from_image``): counted for
-    the dry run, never shown as pictures yet."""
-    from workrunner_adapters.chron_records import pdf_inks
-    from workrunner_adapters.page_reading import from_image
-
-    taken = {at for p in pictures.values() for at in p.at}
-    files, count = home / "case-files" / "files", 0
-    for source, n in sorted(set(places) - taken):
-        texts = pages.get(source, [])
-        text = texts[n - 1] if 1 <= n <= len(texts) else ""
-        keys = [k for k, v in alias.items() if v == source and not k.startswith(FILED)]
-        hits = _hits(files, keys)
-        if text.strip() and hits and filetype(hits[0]) == "pdf":
-            count += from_image(text, pdf_inks(hits[0], [n]).get(n))
-    return count
+def _own(text: str, layer: str) -> bool:
+    """Whether a saved page text is the file's own layer and not a longer transcription (:data:`OWN_SLACK`)."""
+    return letters(text) <= 2 * letters(layer) + OWN_SLACK
 
 
 __all__ = [
@@ -281,6 +310,5 @@ __all__ = [
     "Renderer",
     "render",
     "shown",
-    "thin_layer",
     "token",
 ]

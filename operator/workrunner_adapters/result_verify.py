@@ -19,7 +19,8 @@ gives it. One page that states it, or is silent, refuses nothing; the lead clear
 page that states it. Any other statement no claim covers is read nowhere.
 
 PICTURE PAGES (verify_pictures.py). A placed page whose only text is the lead's own reading, or that has no text, is
-read by both readers from its picture, rendered from the fetched source file, never from the lead's reading; its
+read by both readers from its picture, rendered from the fetched source file, never from the lead's reading; a page
+whose own text layer does not account for it (a header over a scan) from its picture and that layer; its
 finding carries ``"read_from": "picture"``. A page no picture can be had of is read as before (a page with no text
 is then not read, result_cites' ``quote_unchecked`` note stands for it) with the note ``picture_not_shown``.
 
@@ -411,7 +412,9 @@ class Run:
               ) -> list[verify_reader.Verdict]:  # fmt: skip
         self.pool.start(self._may_start)  # no call starts once one failed, the wall passed or the gate refused
         try:
-            shown = {"picture": image} if image is not None else {}  # a fake reader of text takes no picture
+            shown: dict[str, str] = {"picture": image} if image is not None else {}  # a reader of text takes none
+            if image is not None and (layer := self.pictures[page].layer):
+                shown["layer"] = layer  # a thin page: its file's own text layer beside its picture
             got = self.read(page, [s for s, _b in entries], [b for _s, b in entries], model=model, home=self.home,
                             **shown)  # fmt: skip
         finally:
@@ -509,7 +512,8 @@ def projected(cache: Cache, models: tuple[str, str], pl: Plan) -> float:
         control = doc.control
         for p, idx in chunks(doc, pl.shown):
             page = text_at(pl.shown, p)
-            pic = {"picture": True} if verify_pictures.is_token(page) else {}  # a projection of text takes no flag
+            got = pl.pictures.get(page)  # a projection of text takes no picture
+            pic = {"picture": True, "layer": got.layer if got else ""} if verify_pictures.is_token(page) else {}
             texts = [doc.items[i].st.text for i in idx]
             todo = [t for t in texts if cache.get(models[0], t, page) is None]
             planted: tuple[str, ...] = ()

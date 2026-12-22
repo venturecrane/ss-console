@@ -27,7 +27,7 @@ def pdf(pages: int = 1, *, rotate: int = 0, password: str = "") -> bytes:
     doc = pymupdf.open()
     for n in range(pages):
         page = doc.new_page()
-        page.insert_text((72, 72), f"Invented scanned page {n + 1}")
+        page.insert_text((72, 72), f"Invented typed page {n + 1} of an invented record, set in its own text layer.")
         page.set_rotation(rotate)
     if password:
         return doc.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw=password, owner_pw=password + "o")
@@ -172,9 +172,6 @@ def test_a_folder_or_an_unreadable_file_under_the_files_name_is_no_source_and_ne
         os.chmod(out, 0)
     try:
         pictures, counts = found(home, [("fid-s", 1)])
-        saved = Saved(home, None)
-        pages, alias = rv.sources(home, saved)
-        assert vp.thin_layer(home, pages, alias, [("fid-s", 1)], {}) == 0
     finally:
         os.chmod(out, 0o700)
     assert pictures == {} and counts["no_source_file"] == 1
@@ -280,4 +277,97 @@ def test_every_render_waits_for_the_jobs_runners_one_render_lock(home: Path) -> 
         assert worker.is_alive() and got == []  # held off while another stage renders
     worker.join(10)
     assert got and got[0]
+    docs.close()
+
+
+# -- a thin text layer over a scan ------------------------------------------------------------------------------
+
+HEADER = "Invented Records Desk fax 2025-03-04 page 1 of 1"
+TYPED = "Invented Clinic visit note. The patient was seen on March 4, 2025 and paid $4,210.00 at the desk."
+
+
+def scanned(header: str = HEADER, *, band: bool = True) -> bytes:
+    """A page whose text layer is ``header`` alone over a scanned body (a dark area no word box covers)."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 40), header, fontsize=9)
+    if band:
+        page.draw_rect(pymupdf.Rect(60, 120, 540, 700), color=(0, 0, 0), fill=(0.1, 0.1, 0.1))
+    return doc.tobytes()
+
+
+def _layer_of(data: bytes) -> str:
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        return doc[0].get_text()
+
+
+def _thin_home(home: Path, data: bytes, text: str | None = None) -> None:
+    fetched(home, "id-0", "Records.pdf", data)
+    prepare(home, "Records.pdf", [_layer_of(data) if text is None else text], file_id="id-0",
+            sha=hashlib.sha256(data).hexdigest())  # fmt: skip
+
+
+def test_a_header_only_layer_over_a_scanned_body_is_a_thin_picture_carrying_its_layer(home: Path) -> None:
+    data = scanned()
+    _thin_home(home, data)
+    pictures, counts = found(home, [("Records.pdf", 1)])
+    ((key, pic),) = pictures.items()
+    assert (pic.kind, counts["thin_layer"]) == ("thin", 1) and HEADER in pic.layer
+    assert key.endswith(hashlib.sha256(pic.layer.encode()).hexdigest()[:16])  # the layer is in the cache key
+    assert vp.notes(counts) == []
+
+
+def test_a_fully_typed_page_is_no_picture_and_its_text_is_read_as_before(home: Path) -> None:
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), TYPED, fontsize=9)
+    data = doc.tobytes()
+    _thin_home(home, data)
+    pictures, counts = found(home, [("Records.pdf", 1)])
+    assert pictures == {} and sum(counts.values()) == 0
+    pages = rv.sources(home, Saved(home, prepared(home)))[0]
+    assert vp.shown(pages, pictures) == pages  # the same page string: its cache keys are unchanged
+
+
+def test_an_over_called_typed_page_keeps_its_whole_text_beside_its_picture(home: Path) -> None:
+    from workrunner_adapters import verify_reader as vr
+
+    _thin_home(home, scanned(TYPED))  # a typed page under a dark band: the ink rule calls it a scan
+    ((_key, pic),) = found(home, [("Records.pdf", 1)])[0].items()
+    assert pic.kind == "thin" and "paid $4,210.00 at the desk" in pic.layer
+    text = vr.content("token", ["A statement."], [""], "iVBORw0K", pic.layer)[1]["text"]
+    assert "PRINTED TEXT LAYER" in text and "paid $4,210.00 at the desk" in text
+
+
+def test_a_longer_saved_text_is_a_transcription_and_stays_text(home: Path) -> None:
+    _thin_home(home, scanned(), text=HEADER + "\n" + TYPED * 4)
+    assert found(home, [("Records.pdf", 1)])[0] == {}
+
+
+def test_a_layer_that_cannot_be_measured_is_read_as_text_with_the_note(home: Path,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    from workrunner_adapters import chron_records
+
+    _thin_home(home, scanned())
+    monkeypatch.setattr(chron_records, "page_ink", lambda page: 1 / 0)
+    pictures, counts = found(home, [("Records.pdf", 1)])
+    assert pictures == {} and counts["unrendered"] == 1
+    assert vp.notes(counts) == [{"code": vp.NOT_SHOWN, "count": 1}]
+
+
+def test_the_layer_is_measured_once_a_page_and_nothing_is_drawn_while_planning(home: Path,
+                                                                              monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    import jobs.stages.vision as vision  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    from workrunner_adapters import chron_records
+
+    _thin_home(home, scanned())
+    measured, opened = [], []
+    real_ink, real_open = chron_records.page_ink, pymupdf.open
+    monkeypatch.setattr(chron_records, "page_ink", lambda page: measured.append(1) or real_ink(page))
+    monkeypatch.setattr(pymupdf, "open", lambda *a, **k: opened.append(1) or real_open(*a, **k))
+    monkeypatch.setattr(vision, "render_page", lambda *a: 1 / 0)
+    docs = vp.Renderer()
+    first = found(home, [("Records.pdf", 1)], docs)[0]
+    assert found(home, [("Records.pdf", 1)], docs)[0] == first and len(first) == 1
+    assert measured == [1] and opened == [1]
     docs.close()

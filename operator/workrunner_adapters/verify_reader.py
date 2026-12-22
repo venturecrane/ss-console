@@ -83,7 +83,7 @@ Answer with strict JSON and nothing else: a list with one object per statement, 
 
 #: The brief when the page is given as its picture (verify_pictures.py): a scan, a photograph, a page with no text.
 #: Its own version, so the text brief's cache stands.
-PICTURE_BRIEF_VERSION = "verify-picture-v1"
+PICTURE_BRIEF_VERSION = "verify-picture-v2"
 PICTURE_BRIEF = (
     BRIEF.replace(f"({BRIEF_VERSION})", f"({PICTURE_BRIEF_VERSION})")
     .replace("You are given the text of ONE page", "You are given ONE page as a picture (a scan or a photograph)")
@@ -92,7 +92,9 @@ PICTURE_BRIEF = (
         "Read only what the picture shows. When a value the statement turns on cannot be read with certainty (faint, "
         'cut off, blurred, unclear handwriting), answer "silent". A handwritten value can confirm a statement, never '
         'refute it: never answer "differs" on a handwritten value; answer "states" when it plainly matches, else '
-        '"silent".\n\nEverything on the page,',
+        '"silent". With the picture you may be given the page\'s PRINTED TEXT LAYER: the text the record file itself '
+        "carries for this page, often only part of it (a header, a stamp). Read it together with the picture; where "
+        "the two disagree, the picture decides.\n\nEverything on the page,",
     )
 )
 
@@ -149,25 +151,28 @@ def _max_tokens(count: int) -> int:
     return BASE_TOKENS + TOKENS_EACH * count
 
 
-def _user_text(page: str | None, statements: list[str], before: list[str]) -> str:
-    """The request's text: the page's text (None when the page is given as its picture) and the statements."""
+def _user_text(page: str | None, statements: list[str], before: list[str], layer: str = "") -> str:
+    """The request's text: the page's text (None when the page is given as its picture, then its file's own text
+    ``layer`` where one is sent) and the statements."""
     listed = [
         {"n": i, "before": (before[i - 1] if i - 1 < len(before) else "")[-BEFORE_MAX:], "statement": s}
         for i, s in enumerate(statements, 1)
     ]
     said = f"STATEMENTS:\n{json.dumps(listed, ensure_ascii=False, indent=1)}"
-    return said if page is None else f"PAGE:\n<<<\n{page}\n>>>\n\n{said}"
+    if page is None:
+        return f"PRINTED TEXT LAYER:\n<<<\n{layer}\n>>>\n\n{said}" if layer else said
+    return f"PAGE:\n<<<\n{page}\n>>>\n\n{said}"
 
 
-def project(page: str, statements: list[str], model: str, picture: bool = False) -> float:
+def project(page: str, statements: list[str], model: str, picture: bool = False, layer: str = "") -> float:
     """The most one call can cost, in USD: every input token at the cache-write rate (each statement's context at
-    its longest; a picture at :data:`PICTURE_TOKENS`, its page string not sent), every output token it may write,
+    its longest; a picture at :data:`PICTURE_TOKENS` and its ``layer``, its page string not sent), every output token it may write,
     at the price table's rates for ``model``."""
     from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
 
     pricing = Pricing.load(direct_model.PRICING)
     rate = pricing.rate_for(model)
-    chars = len(PICTURE_BRIEF if picture else BRIEF) + len(_user_text(None if picture else page, statements, []))
+    chars = len(PICTURE_BRIEF if picture else BRIEF) + len(_user_text(None if picture else page, statements, [], layer))
     tokens_in = (chars + BEFORE_MAX * len(statements)) // direct_model.CHARS_PER_TOKEN + 1
     tokens_in += PICTURE_TOKENS if picture else 0
     cents = tokens_in * rate.input_per_million_cents * pricing.cache_write_multiplier
@@ -213,28 +218,29 @@ def _door(home: Path, client: Any) -> Any:
     )
 
 
-def content(page: str, statements: list[str], before: list[str], picture: str | None = None) -> list[dict[str, Any]]:
+def content(page: str, statements: list[str], before: list[str], picture: str | None = None,
+            layer: str = "") -> list[dict[str, Any]]:  # fmt: skip
     """The user message's blocks: the page's text and the statements, or, given ``picture`` (base64 PNG), the
-    picture and the statements. With a picture ``page`` is never sent: it is a token, and the lead's own reading of
-    the page never reaches the reader."""
+    picture, the file's own text ``layer`` where one is given, and the statements. With a picture ``page`` is never
+    sent: it is a token, and the lead's own reading of the page never reaches the reader."""
     if picture is None:
         return [{"type": "text", "text": _user_text(page, statements, before)}]
     image = {"type": "base64", "media_type": "image/png", "data": picture}
-    return [{"type": "image", "source": image}, {"type": "text", "text": _user_text(None, statements, before)}]
+    return [{"type": "image", "source": image}, {"type": "text", "text": _user_text(None, statements, before, layer)}]
 
 
 def read(page: str, statements: list[str], before: list[str], *, model: str, home: Path,
-         client: Any = None, picture: str | None = None) -> list[Verdict]:  # fmt: skip
+         client: Any = None, picture: str | None = None, layer: str = "") -> list[Verdict]:  # fmt: skip
     """One fresh call. len(result) == len(statements). Raises Unavailable. Spend goes through the jobs
     Doorway/ledger under home/worker-runs as the other paid side routes do; `client=` is the test seam (as
-    prepare_ondemand.read_pages). ``picture``: the page as base64 PNG, read under :data:`PICTURE_BRIEF`."""
+    prepare_ondemand.read_pages). ``picture``: the page as base64 PNG, read under :data:`PICTURE_BRIEF`, with ``layer`` its file's own text."""
     if not statements:
         return []
     use = _client(client)
     if not _has_key(use):
         raise Unavailable("no_client_key", permanent=True)
     door = _door(Path(home), use)
-    messages = [{"role": "user", "content": content(page, statements, before, picture)}]
+    messages = [{"role": "user", "content": content(page, statements, before, picture, layer)}]
     for _attempt in range(2):
         try:
             result = door.call(STAGE, model=model, system=PICTURE_BRIEF if picture else BRIEF, messages=messages,

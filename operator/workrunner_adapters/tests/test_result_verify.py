@@ -790,10 +790,12 @@ class PictureReader(Reader):
     def __init__(self, *a: Any, **kw: Any) -> None:
         super().__init__(*a, **kw)
         self.pictures: list[str | None] = []
+        self.layers: list[str] = []
 
     def __call__(self, page: str, statements: list[str], before: list[str], *, model: str, home: Path,
-                 client: Any = None, picture: str | None = None) -> list[Verdict]:  # fmt: skip
+                 client: Any = None, picture: str | None = None, layer: str = "") -> list[Verdict]:  # fmt: skip
         self.pictures.append(picture)
+        self.layers.append(layer)
         return super().__call__(page, statements, before, model=model, home=home)
 
 
@@ -940,3 +942,32 @@ def test_a_picture_that_fails_to_render_mid_read_is_noted_and_refuses_nothing(
     unshown = tries[1]
     assert all(f["page"] != unshown for f in found)  # the page not shown refuses nothing
     assert [f["page"] for f in found] == [3 - unshown] and all(reader.pictures)
+
+
+def test_a_header_only_layer_over_a_scan_is_read_from_its_picture_and_its_layer_and_refuses(tmp_path: Path) -> None:
+    """The main case on real rows: prepare's text is the file's own header line, the body is a scan."""
+    import hashlib
+
+    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
+
+    header = "Invented Records Desk fax 2025-03-04 page 1 of 1"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 40), header, fontsize=9)
+    page.draw_rect(pymupdf.Rect(60, 120, 540, 700), color=(0, 0, 0), fill=(0.1, 0.1, 0.1))
+    data = doc.tobytes()
+    home = _home(tmp_path, {"scan.pdf": [header]})
+    index = json.loads((home / "prepared" / "index.json").read_text())
+    index["files"][0]["sha256"] = hashlib.sha256(data).hexdigest()
+    (home / "prepared" / "index.json").write_text(json.dumps(index))
+    (home / "case-files" / "files").mkdir(parents=True)
+    (home / "case-files" / "files" / "id-0 scan.pdf").write_bytes(data)
+    reader = PictureReader(_differs_on("billed", "amount"), careless=True)
+    bill = {"amount": "$4,210.00", "file": "scan.pdf", "page": 1, "quote": "Paid $4,210.00"}
+    found, notes, _s = _run(home, [_file(_doc(*FILLER, "Invented Clinic billed $4,210.00."))], reader,
+                            {"bills": [bill]})  # fmt: skip
+    assert [(f["code"], f["reference"], f.get("read_from")) for f in found] == [
+        ("fact_differs_from_page", "scan.pdf", "picture")
+    ]
+    assert notes == [] and reader.pictures and all(reader.pictures)
+    assert all(header in layer for layer in reader.layers)  # the file's own layer beside every picture

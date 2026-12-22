@@ -244,3 +244,15 @@ def test_a_picture_projection_covers_what_a_picture_call_is_charged(tmp_path: Pa
     assert Pricing.load(direct_model.PRICING).price_row(row) <= vr.project(
         TOKEN, STATEMENTS, "claude-sonnet-5-5", picture=True
     )
+
+
+def test_a_thin_page_sends_its_files_own_layer_beside_the_picture_and_projects_it(tmp_path: Path) -> None:
+    fake = Fake(_good(("states", "amount"), ("states", "date")))
+    layer = "Invented Records Desk fax header"
+    vr.read(TOKEN, STATEMENTS, BEFORE, model="claude-sonnet-5-5", home=tmp_path, client=fake, picture=PICTURE,
+            layer=layer)  # fmt: skip
+    _image, text = fake.calls[0]["messages"][0]["content"]
+    assert text["text"].startswith(f"PRINTED TEXT LAYER:\n<<<\n{layer}\n>>>\n\nSTATEMENTS:\n")
+    assert "PRINTED TEXT LAYER" in vr.PICTURE_BRIEF
+    bare = vr.project(TOKEN, STATEMENTS, "claude-sonnet-5-5", picture=True)
+    assert vr.project(TOKEN, STATEMENTS, "claude-sonnet-5-5", picture=True, layer=layer * 200) > bare
