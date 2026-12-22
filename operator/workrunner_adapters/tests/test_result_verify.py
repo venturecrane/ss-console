@@ -464,3 +464,56 @@ def test_a_table_figure_is_never_read_on_another_rows_page(tmp_path: Path) -> No
     data = _table_doc(("Provider", "Billed"), ("Desert Ortho", "$4,210.00"))
     reader = Reader(lambda m, s, p: ("differs", "amount"))
     assert _run(home, [_file(data)], reader, {"bills": [BILL]})[0] == [] and reader.calls == []
+
+
+PAID_AS_BILLED = "Valley Imaging billed $4,210.00 for the scan."
+
+
+def test_a_figure_no_claim_covers_is_refused_when_every_page_that_prints_it_differs(tmp_path: Path) -> None:
+    """FALSIFIER: read only what a claim cites and a wrong figure the lead cited nowhere is never read (the
+    2026-12-21 replay: 190 of 1,682 statements read)."""
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    found, _n, _s = _run(home, [_file(_doc(*FILLER, PAID_AS_BILLED))], Reader(_differs_on("billed", "amount")))
+    assert [(f["code"], f["reference"], f["page"], f["what"]) for f in found] == [
+        ("fact_differs_from_page", BILLS, 3, "amount")
+    ]
+
+
+def test_a_figure_no_claim_covers_passes_when_one_page_states_it_or_is_silent(tmp_path: Path) -> None:
+    ledger = "Valley Imaging ledger. Billed $4,210.00 for the scan."
+    data = _doc(*FILLER, PAID_AS_BILLED)
+
+    def one_states(m: str, s: str, p: str) -> tuple[str, str]:
+        return ("differs", "amount") if "Paid $4,210.00" in p and "billed" in s else ("states", "other")
+
+    def one_silent(m: str, s: str, p: str) -> tuple[str, str]:
+        if "billed" not in s:
+            return ("states", "other")
+        return ("differs", "amount") if "Paid" in p else ("silent", "other")
+
+    def another_part(m: str, s: str, p: str) -> tuple[str, str]:
+        return ("differs", "name") if "billed" in s else ("states", "other")
+
+    two = {BILLS: ["Cover.", ledger, BILL_PAGE]}
+    assert _run(_home(tmp_path / "a", two), [_file(data)], Reader(one_states))[0] == []
+    assert _run(_home(tmp_path / "b", two), [_file(data)], Reader(one_silent))[0] == []
+    one = {BILLS: ["Cover.", "Index.", BILL_PAGE]}
+    assert _run(_home(tmp_path / "c", one), [_file(data)], Reader(another_part))[0] == []
+
+
+def test_a_figure_no_claim_covers_is_not_read_when_it_cannot_be_settled(tmp_path: Path) -> None:
+    data = _doc(*FILLER, PAID_AS_BILLED)
+    wide = _home(tmp_path / "wide", {BILLS: [BILL_PAGE] * 5})  # printed on more pages than are read
+    dark = _home(tmp_path / "dark", {BILLS: ["Cover.", "", BILL_PAGE]})  # a page with no text may be the one
+    absent = _home(tmp_path / "absent", {BILLS: ["Cover.", "Index."]})  # no page prints it: the sweep's to refuse
+    for home in (wide, dark, absent):
+        reader = Reader(lambda m, s, p: ("differs", "amount"))
+        assert _run(home, [_file(data)], reader)[0] == [] and reader.calls == []
+    wordy = Reader(lambda m, s, p: ("differs", "amount"))  # no amount and no date: read nowhere
+    assert (
+        _run(
+            _home(tmp_path / "w", {BILLS: [BILL_PAGE]}), [_file(_doc(*FILLER, "Valley Imaging did the scan."))], wordy
+        )[0]
+        == []
+    )
+    assert wordy.calls == []
