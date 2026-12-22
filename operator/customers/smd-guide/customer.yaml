@@ -35,7 +35,7 @@ fly_region: lax # Phoenix-adjacent; Fly has no phx region
 # ---- RUNTIME ----
 # The guide reads an index and a few documents and writes one reply: the main
 # model, no escalation tier.
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 
 # One gateway, no lanes; two shared CPUs, the fleet floor (#3917). Memory is
 # twice the floor: SMD's three comparable seats (scott, brokery, captain-mark;

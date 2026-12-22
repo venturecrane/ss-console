@@ -99,7 +99,7 @@ def test_the_brief_is_the_system_prompt_and_the_documents_a_prefix_the_three_rea
     model = direct(Model({r: {1: [ns.offer()]} for r in (1, 2, 3)}))
     assert ns._run(tmp_path, ns.Seat(), NoSessions({})) == "delivered"
     first = model.calls[0][1]
-    assert first["model"] == "claude-opus-5-5"  # the step's own model (kind.toml), filled by the runner
+    assert first["model"] == "claude-opus-5-6"  # the step's own model (kind.toml), filled by the runner
     assert "OUT/events.json" in first["system"] and "write no file" in first["system"]
     assert "{out_dir}" not in first["system"] and "tools" not in first
     (turn,) = first["messages"]
