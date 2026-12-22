@@ -116,7 +116,7 @@ def test_example_1_an_amount_paid_stated_as_billed_is_refused(tmp_path: Path) ->
 def test_example_2_an_action_only_discussed_stated_as_recommended_is_refused(tmp_path: Path) -> None:
     home = _home(tmp_path, {"visit.pdf": [VISIT]})
     reader = Reader(_differs_on("recommended", "action"))
-    claim = {"text": "March 4, 2025", "file": "visit.pdf", "page": 1, "quote": "March 4, 2025"}
+    claim = {"text": "surgery", "file": "visit.pdf", "page": 1, "quote": "discussed surgery as one option"}
     found, _n, _s = _run(
         home, [_file(_doc("Dr. Okafor recommended surgery on March 4, 2025."))], reader, {"claims": [claim]}
     )
@@ -416,3 +416,17 @@ def test_a_claim_naming_its_file_by_name_finds_text_saved_by_id(tmp_path: Path) 
     (home / "pages" / "id-0" / "3.txt").write_text(f"=== {BILLS} | page 3 ===\n{BILL_PAGE}\n")
     found, _n, _s = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(_silent), {"bills": [BILL]})
     assert [(f["code"], f["reference"], f["page"]) for f in found] == [("fact_differs_from_page", BILLS, 3)]
+
+
+def test_a_page_cited_for_a_date_never_refuses_an_amount_it_prints_in_another_role(tmp_path: Path) -> None:
+    """FALSIFIER: count any ``differs`` and a true sentence is refused on a page its author cited only for the
+    date, with no page the lead can cite to clear it."""
+    page = "Visit March 3, 2025. Charge for this visit $1,284.50."
+    home = _home(tmp_path, {"visit.pdf": [page]})
+    claim = {"text": "March 3, 2025", "file": "visit.pdf", "page": 1, "quote": "Visit March 3, 2025."}
+    text = "Plaintiff was seen on March 3, 2025, and she has paid $1,284.50 toward her care."
+    got = _run(home, [_file(_doc(text))], Reader(_differs_on("paid", "amount")), {"claims": [claim]})
+    assert got[0] == []
+    home2 = _home(tmp_path / "b", {"visit.pdf": [page]})  # its own row: no verdict kept from the read above
+    dated = _run(home2, [_file(_doc(text))], Reader(_differs_on("paid", "date")), {"claims": [claim]})
+    assert [f["code"] for f in dated[0]] == ["fact_differs_from_page"]  # the part it was cited for still refuses

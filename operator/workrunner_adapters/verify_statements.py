@@ -161,6 +161,29 @@ def claimed(statement: Statement, claims: Sequence[Any]) -> list[Place]:
     return out
 
 
+#: The part a reader names (verify_reader ``PARTS``) for each kind of value :func:`keys` finds.
+_PART = {"c": "amount", "d": "date", "n": "other", "w": "name", "t": "code"}
+#: What a claim of words alone (no value code can compare) is cited for.
+_WORDS = frozenset({"quote", "action", "other"})
+
+
+def cited(statement: Statement, claims: Sequence[Any]) -> dict[tuple[str, int], frozenset[str]]:
+    """For each page the statement is read on, the parts that page was cited for: a bill's amount, the kinds of
+    value in a claim's text (its words alone: a quote or an action). A reader's ``differs`` on any other part is
+    about something the author never rested on that page (the same amount there in another role), and refuses
+    nothing."""
+    have, out = keys(statement.text), {}
+    for c in claims:
+        if not isinstance(c, dict) or not isinstance(c.get("file"), str) or type(c.get("page")) is not int:
+            continue
+        if _claim_holds(c, statement.text, have):
+            bill = "amount" in c and "text" not in c
+            parts = frozenset({"amount"}) if bill else frozenset(_PART[t] for t, _v in keys(str(c.get("text") or "")))
+            at = (c["file"], c["page"])
+            out[at] = out.get(at, frozenset()) | (parts or _WORDS)
+    return out
+
+
 def place(statement: Statement, claims: Sequence[Any]) -> list[Place]:
     """Where ``statement`` is read: the pages its own passed claims and bills cite, and nowhere else. A sentence no
     claim's value is in is read nowhere and never refused: a page found by search can print the same name or
@@ -207,5 +230,5 @@ def plant(statement: Statement, page_text: str, seed: Any) -> str | None:
     return next(iter(plants(statement, page_text, seed)), None)
 
 
-__all__ = ["READ_PARTS", "Place", "Statement", "claimed", "keys", "page_keys", "place", "plant", "plants",
+__all__ = ["READ_PARTS", "Place", "Statement", "cited", "claimed", "keys", "page_keys", "place", "plant", "plants",
            "statements", "valued"]  # fmt: skip

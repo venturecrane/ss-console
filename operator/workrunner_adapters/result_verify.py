@@ -10,7 +10,7 @@ chronology matched to a measured run only those changed from the run's file), sp
 pages (verify_statements.py). Reader A reads each distinct page once per twelve statements resting on it; reader B,
 another model, re-reads in reverse order every statement no page ``states``. Only a negative both readers give on
 the same page counts, and only one finding refuses: ``fact_differs_from_page``, when both say ``differs`` on a page
-the document's own passed claim or bill cites for that statement. A statement no claim covers is read nowhere, and a
+the document's own passed claim or bill cites for that statement, about a part that page was cited for. A statement no claim covers is read nowhere, and a
 page that is silent refuses nothing: a true sentence is never refused on a page its author did not cite. A page with
 no saved text is not read (result_cites' ``quote_unchecked`` note stands for it).
 
@@ -41,6 +41,7 @@ reads nothing with a model and prints counts only (verify_dry.py).
 from __future__ import annotations
 
 import hashlib
+import fcntl
 import json
 import os
 import time
@@ -89,6 +90,7 @@ def enabled(slug_file: Path = still_ours.SLUG_FILE, workspaces: Path = WORKSPACE
 class Item:
     st: vs.Statement
     places: list[vs.Place]
+    cited: dict[tuple[str, int], frozenset[str]] = field(default_factory=dict)  # the parts each page is cited for
 
 
 @dataclass
@@ -161,7 +163,10 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
     for f in (f for f in files if word(f.name)):
         paras, _dropped = _changed(f, f.base if f.base is not None else bases.get(f.src))
         out.paragraphs += len(paras)
-        items = [Item(s, vs.place(s, claims)) for s in vs.statements([(f.name, p) for p in paras], [*firm])]
+        items = [
+            Item(s, vs.place(s, claims), vs.cited(s, claims))
+            for s in vs.statements([(f.name, p) for p in paras], [*firm])
+        ]
         doc = Doc(f.name, [i for i in items if i.places], loose=[i for i in items if not i.places])
         doc.control = _control(doc, out.pages, hashlib.sha256(f.data).hexdigest())
         out.docs.append(doc)
@@ -177,8 +182,11 @@ def _control(doc: Doc, pages: dict[str, list[str]], seed: str) -> tuple[vs.Place
     """The document's control: a placed statement with one value swapped for another its page prints, chosen by
     ``seed``, and a second such swap where the page offers one (a swap may happen to be true of the page: the retry
     plants another, so one true by chance does not void the reading)."""
-    valued = sorted(
-        (i for i in doc.items if i.st.valued), key=lambda i: hashlib.sha256(f"{seed}{i.st.text}".encode()).hexdigest()
+    from workrunner_adapters import result_sweep as rs
+
+    valued = sorted(  # of one amount or date only: with two, a page that states the other may be said to state it
+        (i for i in doc.items if i.st.valued and len(rs.cents(i.st.text)) + len(rs.dates(i.st.text)) == 1),
+        key=lambda i: hashlib.sha256(f"{seed}{i.st.text}".encode()).hexdigest(),
     )
     for item in valued:
         for p in item.places:
@@ -229,12 +237,14 @@ class Cache:
     def put(self, model: str, got: list[tuple[str, str, verify_reader.Verdict]]) -> None:
         for statement, page, v in got:
             self.verdicts[self.key(model, statement, page)] = [v.verdict, v.part]
-        other = Cache(self.path.parent)  # another check of this row may have written since: keep its verdicts too
-        self.verdicts = {**other.verdicts, **self.verdicts}
-        self.calls = max(self.calls, other.calls)
-        mine = self.path.with_name(f".{self.path.name}.{os.getpid()}.tmp")
-        mine.write_text(json.dumps({"verdicts": self.verdicts, "calls": self.calls}, indent=0), encoding="utf-8")
-        os.replace(mine, self.path)
+        with open(self.path.with_name(f".{self.path.name}.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)  # another check of this row may be writing: keep its verdicts too
+            other = Cache(self.path.parent)
+            self.verdicts = {**other.verdicts, **self.verdicts}
+            self.calls = max(self.calls, other.calls)
+            mine = self.path.with_name(f".{self.path.name}.{os.getpid()}.tmp")
+            mine.write_text(json.dumps({"verdicts": self.verdicts, "calls": self.calls}, indent=0), encoding="utf-8")
+            os.replace(mine, self.path)
 
 
 # -- the run -----------------------------------------------------------------------------------------------
@@ -337,7 +347,8 @@ def decide(doc: Doc, a: dict[tuple[int, vs.Place], Any], b: dict[tuple[int, vs.P
         if any(a.get((i, p)) is not None and a[(i, p)].verdict == "states" for p in item.places):
             continue
         both = [(p, a[(i, p)], b[(i, p)]) for p in item.places if (i, p) in a and (i, p) in b]
-        hit = next((("fact_differs_from_page", p, x) for p, x, y in both if x.verdict == y.verdict == "differs"), None)
+        hit = next((("fact_differs_from_page", p, x) for p, x, y in both if x.verdict == y.verdict == "differs"
+                    and {x.part, y.part} <= item.cited.get((p.source, p.page), frozenset())), None)  # fmt: skip
         if hit is not None:
             code, p, x = hit
             found = {"code": code, "file": doc.name, "part": item.st.part, "paragraph": item.st.paragraph,
