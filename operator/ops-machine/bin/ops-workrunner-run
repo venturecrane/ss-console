@@ -283,7 +283,7 @@ hand_work_task() {
   if [ "$1" = to_monitor ]; then
     prefix=monitor how="as the lead brief says"
     head="A firm person's job request was passed to this workspace at intake; nothing else has run on it. Do it start to finish (finisher/lead-brief.md). Its runaway stop in dollars: $(cat "$home/cap_usd" 2>/dev/null || echo unknown)."
-    work="$home: the request and its thread $home/inputs/request/, the firm's base $home/inputs/base/, its examples $home/inputs/examples/, its rules $home/inputs/rules.txt, documents already delivered $home/inputs/delivered/; the matter is listed, fetched and read with python -m workrunner_adapters.row_tools"
+    work="$home: the request and its thread $home/inputs/request/, the firm's base $home/inputs/base/, every attorney's examples as laid out at the claim $home/inputs/examples/ (row_tools library lays out the signer's own and takes the others out), its rules $home/inputs/rules.txt, documents already delivered $home/inputs/delivered/; the matter is listed, fetched and read with python -m workrunner_adapters.row_tools"
   fi
   [ ! -e "$mark" ] || return 0
   [ ! -e "$home/hand-work.order.json" ] || order="$home/hand-work.order.json (its parties and sets, as codes)"
