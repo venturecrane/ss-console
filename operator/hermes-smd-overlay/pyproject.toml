@@ -44,7 +44,7 @@ dependencies = [
     # The outbound PDF reader (shared/outbound_attachment.py): the send gate
     # reads what a PDF attachment says, and refuses one it cannot read. Pure
     # Python, no dependencies; Hermes' own lock carries no PDF parser.
-    "pypdf>=6.1,<7",
+    "pypdf>=7.2,<8",
 ]
 
 [project.optional-dependencies]
