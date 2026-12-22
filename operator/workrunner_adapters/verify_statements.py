@@ -65,7 +65,7 @@ class Statement:
 @dataclass(frozen=True)
 class Place:
     """A page a statement is read on: its source file the page number from 1, and how it was
-    found (``claimed``)."""
+    found (``claimed`` by the document's own passed claim or bill, or ``found`` by the figure it prints)."""
 
     source: str
     page: int
@@ -202,6 +202,25 @@ def place(statement: Statement, claims: Sequence[Any]) -> list[Place]:
     return claimed(statement, claims) if statement.valued else []
 
 
+#: A figure or date printed on more pages than this is too common to settle by reading them all: it is not read.
+FOUND_MAX = 4
+
+
+def found(statement: Statement, pages: dict[str, list[str]]) -> tuple[list[Place], frozenset[str]]:
+    """(where a statement no claim covers is read, the parts it is read for): every page that prints ALL of its
+    amounts and dates, when every saved page has text and those pages are at most :data:`FOUND_MAX`. Every such page
+    is read, because only all of them together can show that no page gives the figure the role the sentence gives
+    it (result_verify ``decide``). A statement with no amount or date, a figure no page prints (a sum, the date
+    written), one printed too widely, or a matter with a page that has no text: read nowhere."""
+    want = {k for k in keys(statement.text) if k[0] in "cd"}
+    if not want or any(not t.strip() for texts in pages.values() for t in texts):
+        return [], frozenset()
+    hits = [
+        Place(src, n, "found") for src in sorted(pages) for n, t in enumerate(pages[src], 1) if want <= page_keys(t)
+    ]
+    return (hits, frozenset(_PART[t] for t, _v in want)) if 0 < len(hits) <= FOUND_MAX else ([], frozenset())
+
+
 # -- the planted control -----------------------------------------------------------------------------------
 
 
@@ -241,5 +260,5 @@ def plant(statement: Statement, page_text: str, seed: Any) -> str | None:
     return next(iter(plants(statement, page_text, seed)), None)
 
 
-__all__ = ["READ_PARTS", "Place", "Statement", "cited", "claimed", "keys", "page_keys", "place", "plant", "plants",
+__all__ = ["READ_PARTS", "Place", "Statement", "cited", "claimed", "found", "keys", "page_keys", "place", "plant", "plants",
            "statements", "valued"]  # fmt: skip

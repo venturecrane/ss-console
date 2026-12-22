@@ -11,8 +11,11 @@ pages (verify_statements.py); a bare value in a table cell is said with its row 
 so a figure is read under the heading it was put under. Reader A reads each distinct page once per twelve statements resting on it; reader B,
 another model, re-reads in reverse order every statement no page ``states``. Only a negative both readers give on
 the same page counts, and only one finding refuses: ``fact_differs_from_page``, when both say ``differs`` on a page
-the document's own passed claim or bill cites for that statement, about a part that page was cited for. A statement no claim covers is read nowhere, and a
-page that is silent refuses nothing: a true sentence is never refused on a page its author did not cite. A page with
+the document's own passed claim or bill cites for that statement, about a part that page was cited for. A statement no claim covers that holds an
+amount or a date is read on EVERY page that prints its figures (verify_statements ``found``), and refused only when
+both readers say ``differs`` about the amount or date on every one of them: no page gives the figure the role the
+sentence gives it. One page that states it, or is silent, refuses nothing; the lead clears a refusal by citing the
+page that states it. Any other statement no claim covers is read nowhere. A page with
 no saved text is not read (result_cites' ``quote_unchecked`` note stands for it).
 
 THE CONTROL. One statement per document is planted with one value swapped for another the same page prints
@@ -170,6 +173,9 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
             Item(s, vs.place(s, claims), vs.cited(s, claims))
             for s in vs.statements([(f.name, p) for p in paras], [*firm], labs)
         ]
+        for item in (i for i in items if not i.places):  # no claim covers it: every page that prints its figures
+            got, parts = vs.found(item.st, pages)
+            item.places, item.cited = got, {(p.source, p.page): parts for p in got}
         for item in items:  # a table figure is read only on a page that prints its row's label: a bill is matched by
             # its amount alone, and the same amount on another provider's page is not this row's
             beside = labs.get((item.st.file, item.st.paragraph), ("", ""))[0] if item.st.part == "body" else ""
@@ -358,8 +364,11 @@ def decide(doc: Doc, a: dict[tuple[int, vs.Place], Any], b: dict[tuple[int, vs.P
         if any(a.get((i, p)) is not None and a[(i, p)].verdict == "states" for p in item.places):
             continue
         both = [(p, a[(i, p)], b[(i, p)]) for p in item.places if (i, p) in a and (i, p) in b]
-        hit = next((("fact_differs_from_page", p, x) for p, x, y in both if x.verdict == y.verdict == "differs"
-                    and {x.part, y.part} <= item.cited.get((p.source, p.page), frozenset())), None)  # fmt: skip
+        wrong = [(p, x) for p, x, y in both if x.verdict == y.verdict == "differs"
+                 and {x.part, y.part} <= item.cited.get((p.source, p.page), frozenset())]  # fmt: skip
+        if all(p.how == "found" for p in item.places) and len(wrong) < len(item.places):
+            wrong = []  # no claim cites a page for it: only EVERY page that prints the figure, each differing, refuses
+        hit = ("fact_differs_from_page", *wrong[0]) if wrong else None
         if hit is not None:
             code, p, x = hit
             found = {"code": code, "file": doc.name, "part": item.st.part, "paragraph": item.st.paragraph,
