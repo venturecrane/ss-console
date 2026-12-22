@@ -174,9 +174,7 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
             # its amount alone, and the same amount on another provider's page is not this row's
             beside = labs.get((item.st.file, item.st.paragraph), ("", ""))[0] if item.st.part == "body" else ""
             words = set(re.findall(r"[a-z]{3,}", beside.lower()))
-            if beside and not words:  # a row with no word to find on a page is read nowhere, never everywhere
-                item.places = []
-            elif words and item.st.text.startswith(beside):
+            if words and item.st.text.startswith(beside):
                 item.places = [
                     p for p in item.places if words <= set(re.findall(r"[a-z]{3,}", text_at(pages, p).lower()))
                 ]

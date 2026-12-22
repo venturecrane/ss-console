@@ -97,53 +97,81 @@ def test_a_bare_value_in_a_cell_is_said_with_its_labels_and_a_sentence_is_not() 
     assert vs.statements(paras[:1], []) == []  # with no label a bare figure is no statement at all
 
 
-def test_a_nested_table_and_a_row_that_starts_late_never_move_a_heading() -> None:
-    """FALSIFIER: count a nested table's span, or start a late row at the first column, and a figure under Billed
-    is read as Paid: a correct document refused."""
-    from packs.law_ca.tests import revise_support as docs
-    from workrunner_adapters import verify_tables
-
-    def cell(*inner: str) -> str:
-        return docs.cell(*inner)
-
-    def said(w: str) -> str:
-        return docs.para(docs.run(w))
-
-    wide = '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' + said("Imaging center") + "</w:tc>"
-    nested = docs.table([wide])
-    head = [cell(said("Provider")), cell(said("Billed")), cell(said("Paid"))]
-    row = [cell(said("Valley Imaging"), nested, said("")), cell(said("$6,900.00")), cell(said("$4,210.00"))]
-    got = verify_tables.labels(docs.docx(docs.table(head, row)))
-    assert ("Valley Imaging", "Billed") in got.values() and ("Valley Imaging", "Paid") in got.values()
-    assert sorted(got.values()) == [("Valley Imaging", "Billed"), ("Valley Imaging", "Paid")]  # the nested cell: none
-    late = (
-        '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>'
-        + cell(said("$6,900.00"))
-        + cell(said("$4,210.00"))
-        + "</w:tr>"
-    )
-    xml = docs.table(head).replace("</w:tbl>", late + "</w:tbl>")
-    assert sorted(verify_tables.labels(docs.docx(xml)).values()) == [("", "Billed"), ("", "Paid")]
-
-
-def test_an_empty_cell_property_and_a_leading_number_column_never_move_a_label() -> None:
-    """FALSIFIER: find the cell's properties by their closing tag and an empty ``w:tcPr`` reads a nested table's
-    span; take the first cell as the row's label and a numbered row has no provider to find on a page."""
+def test_only_a_plain_row_is_labelled() -> None:
+    """FALSIFIER: work out a column from cell widths and each odd layout (a nested table's span, a row that starts
+    late, an empty cell property, a tracked change that keeps the old layout) reads a figure under Billed as Paid:
+    a correct document refused. A row that is not plain gets no label at all."""
     from packs.law_ca.tests import revise_support as docs
     from workrunner_adapters import verify_tables
 
     def said(w: str) -> str:
         return docs.para(docs.run(w))
 
-    wide = '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' + said("Imaging center") + "</w:tc>"
     head = [docs.cell(said(w)) for w in ("Provider", "Billed", "Paid")]
-    for props in ("<w:tcPr/>", ""):
-        first = f"<w:tc>{props}" + said("Valley Imaging") + docs.table([wide]) + said("") + "</w:tc>"
-        got = verify_tables.labels(
-            docs.docx(docs.table(head, [first, docs.cell(said("$6,900.00")), docs.cell(said("$4,210.00"))]))
-        )
-        assert sorted(got.values()) == [("Valley Imaging", "Billed"), ("Valley Imaging", "Paid")], props
+    figures = [docs.cell(said("$6,900.00")), docs.cell(said("$4,210.00"))]
+    good = [docs.cell(said("Desert Ortho")), docs.cell(said("$500.00")), docs.cell(said("$100.00"))]
+    want = [("", "Provider"), ("Desert Ortho", "Billed"), ("Desert Ortho", "Paid")]  # the plain row alone
+    wide = '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' + said("Imaging center") + "</w:tc>"
+    was = '<w:tcPrChange w:id="1" w:author="A"><w:tcPr><w:gridSpan w:val="2"/></w:tcPr></w:tcPrChange>'
+    row_was = (
+        '<w:trPr><w:trPrChange w:id="2" w:author="A"><w:trPr><w:gridBefore w:val="1"/></w:trPr></w:trPrChange></w:trPr>'
+    )
+    odd_rows = {
+        "nested, full properties": "<w:tr>"
+        + docs.cell(said("Valley Imaging"), docs.table([wide]), said(""))
+        + "".join(figures)
+        + "</w:tr>",
+        "nested, empty properties": "<w:tr><w:tc><w:tcPr/>"
+        + said("Valley Imaging")
+        + docs.table([wide])
+        + said("")
+        + "</w:tc>"
+        + "".join(figures)
+        + "</w:tr>",
+        "nested, no properties": "<w:tr><w:tc>"
+        + said("Valley Imaging")
+        + docs.table([wide])
+        + said("")
+        + "</w:tc>"
+        + "".join(figures)
+        + "</w:tr>",
+        "starts late": '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>' + "".join(figures) + "</w:tr>",
+        "merged": "<w:tr>" + wide + figures[0] + "</w:tr>",
+        "short": "<w:tr>" + "".join(figures) + "</w:tr>",
+        "tracked cell": f"<w:tr><w:tc><w:tcPr>{was}</w:tcPr>"
+        + said("Valley Imaging")
+        + "</w:tc>"
+        + "".join(figures)
+        + "</w:tr>",
+        "tracked row": "<w:tr>" + row_was + docs.cell(said("Valley Imaging")) + "".join(figures) + "</w:tr>",
+        "row taken out": '<w:tr><w:trPr><w:del w:id="3" w:author="A"/></w:trPr>'
+        + docs.cell(said("Valley Imaging"))
+        + "".join(figures)
+        + "</w:tr>",
+    }
+    for name, odd in odd_rows.items():
+        xml = docs.table(head, good).replace("</w:tbl>", odd + "</w:tbl>")
+        assert sorted(verify_tables.labels(docs.docx(xml)).values()) == want, name
+    plain = docs.table(head, good).replace(
+        "</w:tbl>", "<w:tr>" + docs.cell(said("Valley Imaging")) + "".join(figures) + "</w:tr></w:tbl>"
+    )
+    assert len(verify_tables.labels(docs.docx(plain))) == 6  # the same row, plain, is labelled
+    odd_head = docs.table([wide, head[2]], good)
+    assert verify_tables.labels(docs.docx(odd_head)) == {}  # a first row that is not plain heads nothing
+
+
+def test_a_leading_number_column_is_no_row_label() -> None:
+    from packs.law_ca.tests import revise_support as docs
+    from workrunner_adapters import verify_tables
+
+    def said(w: str) -> str:
+        return docs.para(docs.run(w))
+
     numbered = docs.table([docs.cell(said(w)) for w in ("No.", "Provider", "Billed")],
                           [docs.cell(said(w)) for w in ("1", "Valley Imaging", "$500.00")])  # fmt: skip
     assert sorted(verify_tables.labels(docs.docx(numbered)).values()) == [
         ("", "Provider"), ("Valley Imaging", "Billed"), ("Valley Imaging", "No.")]  # fmt: skip
+    wordless = docs.table(
+        [docs.cell(said(w)) for w in ("No.", "Billed")], [docs.cell(said(w)) for w in ("1", "$500.00")]
+    )
+    assert verify_tables.labels(docs.docx(wordless)) == {}  # a row with no word is read as before: not at all
