@@ -29,6 +29,12 @@ _SAID = re.compile(r"(?i)\b(?:exhibits?\b|exhs?\.|exs?\.)")
 PIECE = 60
 #: Said beside the rules when whose paper it is could not be read (row_library ``exhibit_rules``).
 SIGNER_UNREAD = "THE SIGNER COULD NOT BE READ: these are the firm-wide rules only; run check again"
+#: What the firm's letters are for (its ``response_scope``: which exhibit each produced document goes in), and what
+#: marks the exhibits of every other paper. Said wherever the letters are, so they are never read as every paper's.
+LETTERS_FOR = "FOR A PRODUCTION OF DOCUMENTS IN DISCOVERY"
+OTHER_PAPERS = ("ANY OTHER PAPER: these letters are not its rule. Mark its exhibits (letters or numbers, one a "
+                "source or grouped) as the signer's own finished papers of that kind mark theirs: the library's "
+                "examples of the kind, laid in the row's library folder.")  # fmt: skip
 #: The parts of a Word file its reader sees.
 _PARTS = re.compile(r"word/(?:document|footnotes|endnotes|header\d*|footer\d*)\.xml")
 
@@ -92,7 +98,8 @@ def write(home: Path, result: dict[str, Any], firm: dict[str, Any] | None, rules
     out += ["", "FILES IN THIS RESULT:", *([f"  {name}" for _p, name in files] or ["  none"])]
     out += ["", "BUILT FOR THIS ROW, NOT IN THIS RESULT:", *(f"  {p}" for p in absent)] if absent else []
     table = "could not be read: run check again" if firm is None else letters(firm) or "none set"
-    out += ["", f"THE FIRM'S EXHIBIT LETTERS: {table}", "", "THE FIRM'S RECORDED RULES THAT SPEAK OF EXHIBITS:"]
+    out += ["", f"THE FIRM'S EXHIBIT LETTERS, {LETTERS_FOR}: {table}", f"  {OTHER_PAPERS}"]
+    out += ["", "THE FIRM'S RECORDED RULES THAT SPEAK OF EXHIBITS:"]
     said = rules_said(rules) if rules is not None else ["could not be read: run check again"]
     out += [f"  {x}" for x in said] or ["  none recorded"]
     out += [f"  {SIGNER_UNREAD}"] if SIGNER_UNREAD in (rules or "") else []
@@ -102,4 +109,4 @@ def write(home: Path, result: dict[str, Any], firm: dict[str, Any] | None, rules
     return lines + [f"BUILT, NOT IN THIS RESULT: {p}" for p in absent]
 
 
-__all__ = ["OUT", "letters", "places", "rules_said", "write"]
+__all__ = ["LETTERS_FOR", "OTHER_PAPERS", "OUT", "letters", "places", "rules_said", "write"]

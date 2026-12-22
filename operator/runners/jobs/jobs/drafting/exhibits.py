@@ -587,7 +587,10 @@ def _cover(letter: str) -> Any:
 
     doc = pymupdf.open()
     page = doc.new_page()
-    page.insert_text((page.rect.width / 2 - 110, page.rect.height / 2), f"EXHIBIT {letter}", fontsize=36)
+    # One letter stands where it always has; a longer mark (a number, two letters) is moved left by half of what
+    # it adds, so the title stays centred.
+    more = pymupdf.get_text_length(letter[1:], fontname="helv", fontsize=36)
+    page.insert_text((page.rect.width / 2 - 110 - more / 2, page.rect.height / 2), f"EXHIBIT {letter}", fontsize=36)
     return doc
 
 
