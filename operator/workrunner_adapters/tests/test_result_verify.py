@@ -687,6 +687,8 @@ def test_a_measurement_is_no_dollar_amount_and_a_bare_cell_figure_is(tmp_path: P
     home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
     prose = _doc(*FILLER, "The scan showed a 2.50 cm tear and a level of 0.08 at 12.50% of range.")
     assert _run(home, [_file(prose)], Reader())[0] == []
+    scaled = _doc(*FILLER, "Verdicts in like cases reached $1.2 million, $5 million and $750k; one was $1,234.5.")
+    assert _run(home, [_file(scaled)], Reader())[0] == []
     cell = _table_doc(("Provider", "Billed"), ("Valley Imaging", "4,210.00"))
     assert [f["code"] for f in _run(home, [_file(cell)], Reader())[0]] == ["amount_has_no_source"]
     quoted = {"claims": [{"text": "Valley Imaging", "file": BILLS, "page": 3, "quote": "Paid $4,210.00"}]}

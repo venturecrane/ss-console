@@ -16,7 +16,8 @@ declares how it was worked out, or takes it out. Once carried, the statement is 
 a quoted bill line prints the payment beside the charge, which is the cause above.
 
 WHAT COUNTS AS A DOLLAR AMOUNT: one written with its $ or in words, and a bare figure with cents that is all a table
-cell holds. A measurement or a rate in a sentence ("2.50 cm") is no amount.
+cell holds. A measurement or a rate in a sentence ("2.50 cm") is no amount, and a figure a scale word multiplies
+("$1.2 million", "$5k") is left unread: it is not the number its digits spell.
 
 A medical chronology is not held to this (its lane, or a file the chronology bar matched): it restates charges and
 doses row by row from the record, and is measured against its own bar (result_bar) by sample. No name, value,
@@ -40,7 +41,10 @@ SAY = (
 )
 #: The lane whose documents are measured by their own bar instead.
 CHRONOLOGY_LANE = "medchron"
-_MARKED = re.compile(r"\$\s?\d[\d,]*(?:\.\d\d)?")
+#: An amount with its $, whole as written: never one cut short of its digits, nor one a scale word multiplies.
+_MARKED = re.compile(
+    r"\$\s?\d[\d,]*(?:\.\d\d)?(?![\d.,]*\d)(?!\s?(?:k|m|mm|b|bn|thousand|million|billion)\b)", re.IGNORECASE
+)
 _BARE = re.compile(r"\(?\$?\s?[\d,]+\.\d\d\)?")
 
 
