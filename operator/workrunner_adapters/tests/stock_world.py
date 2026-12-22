@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import errno
 import hashlib
 import io
 import json
@@ -324,6 +325,10 @@ def run_script(script: str, args: list[str]) -> bytes:
     return buf.getvalue().encode()
 
 
+#: Linux's bound on one argument word (MAX_ARG_STRLEN, 32 pages): past it exec fails with E2BIG.
+MAX_ARG_STRLEN = 131072
+
+
 def seat(world: World, monkeypatch: Any) -> Any:
     """A StockSeat whose hermes scripts run here, on the fake client."""
     import smokeball_connector.client as client_mod
@@ -341,15 +346,17 @@ def seat(world: World, monkeypatch: Any) -> Any:
     monkeypatch.setattr(L, "find_folder_id", lambda c, m, n: world.folder)
 
     class InProc(StockSeat):
-        def _hermes(self, script: str, payload: Any) -> dict[str, Any]:
+        def _run(self, code: str) -> dict[str, Any]:
             from workrunner_adapters import seat_stock as SS
 
-            op = {SS.MATTERS_SCRIPT: "matters", SS.LISTING_SCRIPT: "listing", SS.JUDGE_SCRIPT: "judge",
-                  SS.MAKE_SCRIPT: "make"}[script]  # fmt: skip
+            ops = {SS.MATTERS_SCRIPT: "matters", SS.LISTING_SCRIPT: "listing", SS.JUDGE_SCRIPT: "judge",
+                   SS.MAKE_SCRIPT: "make"}  # fmt: skip
+            op = next(v for k, v in ops.items() if code.endswith(f"exec({k!r})"))
             world.calls.append(op)
             world.kill(op)
-            b64 = base64.b64encode(json.dumps(payload, sort_keys=True).encode()).decode()
-            return Inner._payload(run_script(script, [b64]))
+            if len(code.encode()) > MAX_ARG_STRLEN:  # as Linux refuses it, here and on the seat
+                raise OSError(errno.E2BIG, "Argument list too long")
+            return Inner._payload(run_script(code, []))  # the very word the seat's python runs
 
     return InProc(Inner(world))
 

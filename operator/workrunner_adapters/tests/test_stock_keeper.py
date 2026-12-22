@@ -823,3 +823,111 @@ def test_a_refused_submission_keeps_its_refusal_code(world: W.World, monkeypatch
     sub = S.read_json(S.home(world.root / "wr") / "submitted.json", {})
     assert sub and {e["code"] for e in sub.values()} == {"kind_has_no_examples"}
     assert _state(world)["counts"]["refused_kind_has_no_examples"] == len(sub)
+
+
+def _firm_verdicts(world: W.World, n: int) -> None:
+    """``n`` more files judged the firm's own, at matters no listing shows: a firm whose set of firm digests is
+    past what one argument word can carry."""
+    path = S.home(world.root / "wr") / "verdicts.json"
+    got = S.read_json(path, {})
+    tag = next(iter(got)).rsplit("|", 1)[1]  # the roster's tag: a verdict kept under another one goes
+    for i in range(n):
+        digest = f"{i:064x}"
+        got[f"|zz{i}|v1|{tag}"] = {"code": "judged", "ours": False, "ours_code": "firm_by_record", "sha256": digest}
+    S.write_json(path, got)
+
+
+def test_a_firm_with_thousands_of_own_files_still_judges_its_held_examples(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER (the first real pass, judge_error_unknown): every judging call carried every firm digest in its
+    one argument word; past ~1400 the word is past what Linux takes (E2BIG), so the held re-check after the firm
+    refresh failed whole every run. A call now carries only the digests its batch's records hold."""
+    seat = W.seat(world, monkeypatch)
+    assert _keeper(world, seat).run() == "ok"
+    _firm_verdicts(world, 3000)
+    _new_pass(world)
+    sent: list[int] = []
+    real = seat.judge
+    monkeypatch.setattr(
+        seat, "judge", lambda items, r, o, firm, *a: sent.append(len(firm)) or real(items, r, o, firm, *a)
+    )
+    assert _keeper(world, seat).run() == "ok"
+    counts = _state(world)["counts"]
+    assert sent and max(sent) < 100 and not any(k.startswith("judge_error") for k in counts) and "failed" not in counts
+
+
+def test_one_held_example_that_fails_its_batch_is_given_up_at_once_and_the_rest_are_judged(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: one file whose request the call cannot take failed its whole batch every run, so every file in
+    it cost MAX_FAILS - 1 wasted runs. Judged a file at a time, the rest are judged and that one is kept at once."""
+    seat = W.seat(world, monkeypatch)
+    assert _keeper(world, seat).run() == "ok"
+    _new_pass(world)
+    bad: list[str] = []
+    real = seat.judge
+
+    def judge(items: list[dict[str, Any]], *a: Any) -> dict[str, Any]:
+        held = [i["file_id"] for i in items if not i.get("kind")]
+        bad.extend(held[:1] if held and not bad else [])
+        if bad and bad[0] in {i["file_id"] for i in items}:
+            raise ValueError("a request this call cannot take")
+        return real(items, *a)
+
+    monkeypatch.setattr(seat, "judge", judge)
+    assert _keeper(world, seat).run() == "ok"
+    counts = _state(world)["counts"]
+    assert counts["unjudgeable"] == 1 and counts["judge_error_value_error"] >= 1 and "failed" not in counts
+    fails = S.read_json(S.home(world.root / "wr") / "fails.json", {})
+    assert [n for t, n in fails.items() if t.startswith(bad[0] + "|")] == [K.MAX_FAILS]
+
+
+def test_a_call_that_fails_for_every_file_alone_is_not_blamed_on_the_files(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A call broken for every file (not one file's request) gives no file up early: each counts a failed run."""
+    seat = W.seat(world, monkeypatch)
+    assert _keeper(world, seat).run() == "ok"
+    _new_pass(world)
+    real = seat.judge
+
+    def judge(items: list[dict[str, Any]], *a: Any) -> dict[str, Any]:
+        if not items[0].get("kind"):
+            raise ValueError("broken for every file")
+        return real(items, *a)
+
+    monkeypatch.setattr(seat, "judge", judge)
+    codes = [_keeper(world, seat).run() for _ in range(K.MAX_FAILS)]
+    assert codes == ["running"] * (K.MAX_FAILS - 1) + ["ok"]
+    assert _state(world)["counts"]["unjudgeable"] == len(world.examples)
+
+
+def test_a_failed_call_is_kept_as_a_code_and_a_dropped_link_is_transient() -> None:
+    """FALSIFIER: an exception's type name ("OSError") is no code, so every failed call read ``unknown``."""
+    import errno
+    import subprocess
+
+    from jobs.seat_bound import SeatDraining
+
+    def boom(exc: BaseException) -> Any:
+        def fn() -> Any:
+            raise exc
+
+        return fn
+
+    k = K.Keeper(None, Path("/nonexistent"))
+    assert k._call(boom(OSError(errno.E2BIG, "x"))) == {"ok": False, "error": "o_s_error_e2big", "transient": False}
+    assert k._call(boom(SeatDraining("x")))["transient"] is True
+    assert k._call(boom(subprocess.TimeoutExpired("x", 1))) == {
+        "ok": False, "error": "timeout_expired", "transient": True}  # fmt: skip
+    assert k._call(lambda: {"ok": False, "error": "no_payload"})["transient"] is True
+
+
+def test_a_call_past_what_one_argument_takes_is_refused_by_name_before_it_runs(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seat = W.seat(world, monkeypatch)
+    firm = [f"{i:064x}" for i in range(3000)]
+    assert seat.judge([], [], None, firm) == {"ok": False, "error": "payload_too_large"}
+    assert "judge" not in world.calls

@@ -108,6 +108,15 @@ def firm_digests(verdicts: Mapping[str, Any], record: Any) -> frozenset[str]:
     return frozenset(out)
 
 
+def firm_for(items: Sequence[Mapping[str, Any]], firm: frozenset[str]) -> list[str]:
+    """The firm digests a judging call needs: those among the digests the record holds for its files. The seat
+    weighs firm digests only against a file's recorded writes (``Written.by_record``: a copy of the firm's bytes);
+    a file's own digest is weighed here, after (:func:`settle`). So the call carries what its batch can use, never
+    every firm file: a firm's whole set in one argument is past what Linux takes (``seat_stock.ARG_WORD_MAX``)."""
+    used = {d for it in items for ds in ((it.get("written") or {}).get("digests") or {}).values() for d in ds}
+    return sorted(firm & used)
+
+
 def settle(found: Mapping[str, Any], item: Mapping[str, Any], ctx: Context) -> dict[str, Any]:
     """The seat's verdict on one file, with the bytes rule the seat cannot apply (it does not hold every sha256
     the Operator wrote): ours, ``operator_bytes``, and no pick."""
