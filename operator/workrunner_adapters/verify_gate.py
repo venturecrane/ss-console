@@ -1,5 +1,6 @@
-"""The door from result_check to the independent read (result_verify.py): only where it is switched on, and never a
-reason a check fails to finish. A tree without the reader, or with it off, writes check.json as before; a fault inside
+"""The door from result_check to the independent read: only where it is switched on, and never a reason a check fails
+to finish. ``monitor.verify`` (check_questions ``mode``): true is the two readers (result_verify.py), unchanged;
+"agent" is the checking agent (check_agent.py). A tree without the reader, or with it off, writes check.json as before; a fault inside
 the reader is the note ``verify_crashed`` with ``verify`` skipped, and the filing goes on as it did before the reader
 existed."""
 
@@ -14,6 +15,15 @@ Answer = tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]
 def verified(home: Path, row: dict[str, Any], result: dict[str, Any], files: list[Any], saved: Any,
              good: dict[str, list[Any]], bases: Any, replay: bool) -> Answer:  # fmt: skip
     """(findings, notes, skipped) of the independent read, called only once nothing else refuses."""
+    from workrunner_adapters import check_questions
+
+    try:
+        if check_questions.mode() == check_questions.AGENT:
+            from workrunner_adapters import check_agent
+
+            return check_agent.check(home, row, result, files, saved, good, bases, replay=replay)
+    except Exception:  # noqa: BLE001 - a fault in the switch or the checker never blocks a filing: verify_crashed
+        return [], [{"code": "verify_crashed"}], ["verify"]
     try:
         from workrunner_adapters import result_verify
     except ImportError:

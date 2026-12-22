@@ -417,7 +417,8 @@ The check's last step, only when nothing else refused and the workspace has `mon
 the independent read (`workrunner_adapters/result_verify.py`): two readers that did not write the document read
 each statement a passed claim or bill covers against the page that claim cites (a page whose only text is the
 lead's own reading, or that has none, is shown to both readers as its picture rendered from the fetched file,
-never as that reading, `verify_pictures.py`; a finding on it carries `read_from: picture`, and a page no picture
+never as that reading, and a page whose own text layer does not account for it (a header over a scan) as its
+picture beside that layer, `verify_pictures.py`; a finding on it carries `read_from: picture`, and a page no picture
 can be made of is read as before with the note `picture_not_shown`; a statement no
 claim covers is read nowhere; a bare figure in a table cell is read with its row label and column heading,
 `verify_tables.py`). One document's page reads run four at a time (`verify_pool.py`), under the same wall, gate, spend reservation and cache, so a long document's read can finish inside the wait. Before any reading, a dollar amount in a document that no bill, claim or declared sum of the lead's carries, and that comes from no request, base, example or typed field, goes back to the lead to name its page or take it out (`amount_has_no_source`, `verify_carried.py`; never for a chronology). A paragraph that states a fact (a date, a number, a code or an amount) which only a claim that names a person or a provider covers goes back the same way (`fact_cited_by_name_only`). A statement no claim covers that holds an amount or a date is read on every page that prints its figure, and refused only when both readers say every one of them gives it another role; it is read only when the whole record is saved with text and the figure can come from nowhere else (`verify_found.py`). Its codes in `check.json`: `fact_differs_from_page` (both readers find the cited
@@ -432,6 +433,23 @@ the reading; `verify_control_missed` when a reader passed its planted control tw
 inside the reader itself. To see how often a document was filed unread, count those notes. Verdicts are cached by hash in
 `~/workrunner/<row id>/verified.json` (codes and counts only); its spend is reserved as
 `worker-runs/verify-<n>.given`, counted as a run beside the lead.
+
+With `monitor.verify` set to `"agent"` in place of `true`, the same step is the checking agent
+(`workrunner_adapters/check_agent.py`; the switch is read by `check_questions.py`, `verify_gate.py` dispatches; `true`
+is the two readers, unchanged). A checker that did not write the document (`check:facts` in the law pack's
+`models.toml`) reads each section of it, about 12,000 characters, against the pages the lead's claims and bills cite
+for it, the request thread, the matter's typed fields and the file index, and may ask to open a page or search the
+whole matter (`facts_question.py`, `facts_asks.py`). A fact it finds wrong refuses (`fact_differs_from_page`) only
+when a single-page read by the other model (`verify:a`) agrees; the words the page prints are in
+`~/workrunner/<row id>/facts-check.txt`, never in `check.json`. A page whose only text is the lead's own reading is
+never handed to the checker. The same refusal goes back at most twice, counted only when the staged file changed
+(`check-seen.json`, `check_bound.py`), then files as the note `fact_stands_after_review`, which tells the lead to name
+the statement in its reply. Planted dates and amounts are read after the real sections each check (`facts_plants.py`):
+the note `checker_catch_rate` (`at: [caught, planted, false_flags, sentences]`) and `worker-runs/check-rate.jsonl`. A
+check spends at most the row's side ceiling and the workspace's `monitor.check_max_usd`; every call holds its own most
+against that while it runs, and sections past it are the note `checker_partial`. Answers are cached in
+`checked.json`. Counts at no cost, with how many sections fit under the maximum:
+`python -m workrunner_adapters.check_agent dry <row home> --result <result.json> [--key <key file>]`.
 
 `bin/ops-monitor` runs the finish; a person who holds the row runs the same one command:
 

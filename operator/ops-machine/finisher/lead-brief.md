@@ -189,12 +189,20 @@ A claim that only names a person or a provider is no source for a fact. Where a 
 a code or an amount and your only claims covering it name someone, code returns it (`fact_cited_by_name_only`): add a
 claim whose text states that fact as the document writes it, on the page that prints it.
 
-Before anything is filed, code has two readers that wrote none of the document read each statement a claim or bill
-of yours covers against the page that claim cites. A refusal (`fact_differs_from_page`) names the paragraph, the
-source file and page, and which part differs (`what`: amount, date, name, code, quote, action): both readers found
-that page gives the fact with another value or in another role (paid, not billed; discussed, not recommended). Clear
-it only by correcting the sentence to what that page prints, citing in `claims` the page that does state it, or taking
-the sentence out; never by arguing it in the reply. `facts_not_verified` (the reading could not be had yet) is not
+Before anything is filed, code has the document's facts read against the matter file by readers that wrote none of
+it: where the workspace runs the two readers, each statement a claim or bill of yours covers is read against the
+page that claim cites; where it runs the checking agent, each section of the document is read against the matter
+file as a whole. A
+refusal (`fact_differs_from_page`) names the paragraph, the source file and page, and which part differs (`what`:
+amount, date, name, code, quote, action): two readers found that page gives the fact with another value or in
+another role (paid, not billed; discussed, not recommended). Where its `say` names a line of `facts-check.txt` in
+your row's folder, that line gives the sentence and the words the page prints. Clear it only by correcting the
+sentence to what that page prints, citing in `claims` the page that does state it, or taking the sentence out; never
+by arguing it in the reply. Where the workspace runs the checking agent, the same refusal is sent back at most
+twice; found a third time it files with the note
+`fact_stands_after_review`, and then your reply must say, in one plain line of your own words, which statement could
+not be confirmed against the file, naming the document and the statement, asking the firm nothing and promising
+nothing. `facts_not_verified` (the reading could not be had yet) is not
 yours to fix: leave the document as it is and end READY TO FILE; code tries the reading again before filing. The
 reading takes minutes on a long document: run `check` with a ten-minute timeout. A page you read yourself (`save`),
 or one with no text, is shown to the readers as its picture, never as your reading; a refusal on it says
