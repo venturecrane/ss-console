@@ -283,8 +283,8 @@ class Keeper:
         return True
 
     def _list_failed(self, mid: str, fails: dict[str, Any], gave_up: set[str]) -> None:
-        f = fails.get(mid) if isinstance(fails.get(mid), dict) else {}
-        n = int(f.get("runs") or 0) + 1
+        had = fails.get(mid)
+        n = int((had if isinstance(had, dict) else {}).get("runs") or 0) + 1
         if n >= MAX_FAILS:
             fails[mid] = {"runs": 0, "given_up": self.pass_id}
             gave_up.add(mid)
