@@ -651,9 +651,11 @@ def test_an_amount_with_a_source_or_from_the_request_or_in_a_chronology_is_not_s
     (home / "inputs" / "request" / "thread.txt").write_text("Demand the $50,000.00 policy limit.")
     good = {"bills": [BILL], "claims": [{"text": "$310.00 visit", "file": BILLS, "page": 1, "quote": "Cover."}]}
     saved = Saved(home, prepared(home))
-    codes = lambda result, row: [  # noqa: E731
-        f["code"] for f in rv.check(home, row, result, [_file(letter)], saved, good, {}, replay=False, read=Reader())[0]
-    ]
+
+    def codes(result: dict[str, Any], row: dict[str, Any]) -> list[str]:
+        found = rv.check(home, row, result, [_file(letter)], saved, good, {}, replay=False, read=Reader())[0]
+        return [f["code"] for f in found]
+
     assert codes({"sums": [{"amount": "$4,520.00", "add": [0, 1]}]}, {"id": "owed-7"}) == []
     assert codes({}, {"id": "owed-7"}) == []  # a sum of two cited amounts needs no declaration
     bare = {"bills": [BILL]}
