@@ -18,7 +18,6 @@
 * :mod:`records_contract.file_marks`: no mark of ours inside a Word file a lane files.
 * :mod:`records_contract.safe_xml`: an Office part read as XML that expands and fetches nothing.
 * :mod:`records_contract.plan_refusals`: the one closed registry of why a seat's plan read refuses.
-* :mod:`records_contract.page_reading`: whether a records page is read from its text layer or its image.
 
 Stdlib only, by rule (see README.md).
 """
@@ -33,7 +32,6 @@ from records_contract import (
     internal,
     limits,
     matters,
-    page_reading,
     picks,
     providers,
     relate,
@@ -54,7 +52,6 @@ __all__ = [
     "internal",
     "limits",
     "matters",
-    "page_reading",
     "picks",
     "providers",
     "relate",

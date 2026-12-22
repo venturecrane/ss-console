@@ -36,7 +36,6 @@ from pathlib import Path
 from typing import Any
 
 from records_contract import order_rules
-from records_contract import page_reading as PR
 
 from workrunner_adapters import chron_pages, chron_records
 
@@ -69,16 +68,14 @@ def find(folders: dict[str, Path], name: str) -> Path:
     return found[0]
 
 
-def transcribed(path: Path, texts: list[str], store: Any = None, filled: list[int] | None = None,
-                inked: list[int] | None = None) -> list[str]:  # fmt: skip
+def transcribed(path: Path, texts: list[str], store: Any = None, filled: list[int] | None = None) -> list[str]:
     """Each page with no usable text layer (the court lanes' rule, jobs/matter/readable ``litigation_no_text``)
     as the jobs runner's page store already read it: any lane's finished reading of this page of these bytes
     (jobs/matter/store ``any_reading``), cleaned as the drafting lane's transcription is (the handwriting field
     and a pleading's margin numbers removed, demand/transcribe ``_merge``). Every other page, and a page the
     store holds nothing for, is its layer. ``store``: a page store (jobs/matter/store ``PageStore``), else the
     seat's own (``JOBS_TEXTCACHE_DIR``); off, or no jobs runner here, the layers as they are. Nothing is paid.
-    ``filled``: a list the pages a store filled are added to. ``inked``: the pages whose ink their layer does not
-    account for (records_contract.page_reading: a header line over a scan), read as a thin page is."""
+    ``filled``: a list the pages a store filled are added to."""
     try:
         from jobs.matter import paid, readable  # pyright: ignore[reportMissingImports] - the jobs runner
         from jobs.matter import store as page_store  # pyright: ignore[reportMissingImports] - the jobs runner
@@ -87,7 +84,7 @@ def transcribed(path: Path, texts: list[str], store: Any = None, filled: list[in
     except ImportError:
         return texts
     blank = [n for n, t in enumerate(texts, 1) if readable.litigation_no_text(t)]
-    thin = sorted({*thin_pages(texts, blank), *(n for n in inked or [] if n not in blank)})
+    thin = thin_pages(texts, blank)
     held = store if store is not None else page_store.from_env("drafting", read_only=True, log=lambda _m: None)
     if not (blank or thin) or not held.on:
         return texts
@@ -140,38 +137,20 @@ def forget(path: Path, dest: Path) -> None:
         p.unlink(missing_ok=True)
 
 
-def _current(text_file: Path) -> bool:
-    """A PDF's kept text made under this page rule (records_contract.page_reading ``READING_VERSION``): one made
-    before it read a header line over a scan as the page, and is made again."""
-    try:
-        return json.loads(layer_record(text_file).read_text(encoding="utf-8")).get("rule") == PR.READING_VERSION
-    except (OSError, ValueError, AttributeError):
-        return False
-
-
 def layer_record(text_file: Path) -> Path:
     """Where a PDF's text file records its pages with no text layer: beside it."""
     return text_file.with_name(text_file.name + ".layer.json")
 
 
 def file_answer(text_file: Path) -> dict[str, Any]:
-    """The ``file_text`` answer: the text file, the pages it read with no usable text layer (a scan's), which of
-    those a page store filled, and the pages whose ink their text layer does not account for (``inked``,
-    records_contract.page_reading: a header line over a scan), absent for a file that is no PDF."""
+    """The ``file_text`` answer: the text file, the pages it read with no usable text layer (a scan's), and which
+    of those a page store filled."""
     try:
         held = json.loads(layer_record(text_file).read_text(encoding="utf-8"))
         pages, filled = list(held["no_layer"]), list(held.get("filled") or [])
-        inked = [int(p) for p in held["inked"]] if isinstance(held.get("inked"), list) else None
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        pages, filled, inked = [], [], None
-    out: dict[str, Any] = {
-        "path": str(text_file),
-        "no_layer": [int(p) for p in pages],
-        "filled": [int(p) for p in filled],
-    }
-    if inked is not None:
-        out["inked"] = inked
-    return out
+    except (OSError, ValueError, KeyError, TypeError):
+        pages, filled = [], []
+    return {"path": str(text_file), "no_layer": [int(p) for p in pages], "filled": [int(p) for p in filled]}
 
 
 def email_text(path: Path) -> str:
@@ -205,19 +184,13 @@ def file_text(path: Path, dest: Path, tools: Any, store: Any = None) -> Path:
         return path
     dest.mkdir(parents=True, exist_ok=True)
     out = dest / f"text-{hashlib.sha256(str(path).encode()).hexdigest()[:24]}.txt"
-    if out.is_file() and (suffix != ".pdf" or _current(out)):
+    if out.is_file():
         return out
     if suffix == ".pdf":
-        count = tools.page_count(path)
-        layers = list(tools.page_texts(path, count, dest))
-        measure = getattr(tools, "page_inks", None)  # PDF tools that measure no ink: the letters alone decide
-        inks = list(measure(path, count)) if measure is not None else []
-        ink = [inks[n - 1] if n <= len(inks) else None for n in range(1, len(layers) + 1)]
-        inked = [n for n in range(1, len(layers) + 1) if PR.ink_unaccounted(ink[n - 1])]
+        layers = list(tools.page_texts(path, tools.page_count(path), dest))
         filled: list[int] = []
-        text = "\f".join(transcribed(path, layers, store, filled, inked))
-        held = {"no_layer": no_layer(layers), "filled": filled, "inked": inked, "rule": PR.READING_VERSION}
-        layer_record(out).write_text(json.dumps(held), encoding="utf-8")
+        text = "\f".join(transcribed(path, layers, store, filled))
+        layer_record(out).write_text(json.dumps({"no_layer": no_layer(layers), "filled": filled}), encoding="utf-8")
     elif suffix in EMAILS:
         text = email_text(path)
     elif suffix == ".docx":

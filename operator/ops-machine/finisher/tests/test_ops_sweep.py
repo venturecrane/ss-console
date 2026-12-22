@@ -58,3 +58,22 @@ def test_an_old_inbox_note_goes_and_a_task_nobody_opened_stays(tmp_path: Path) -
     done = _sweep(tmp_path, OPS_SWEEP_FREE_MB="9000")
     assert done.returncode == 0, done.stdout + done.stderr
     assert sorted(p.name for p in inbox.iterdir()) == ["pending-20310101T000000-42.md", "pending.md"]
+
+
+def test_a_delivered_row_past_retention_goes_with_its_laid_out_matter(tmp_path: Path) -> None:
+    """FALSIFIER: remove the row's home alone and its laid-out matter beside it (prepare_reads ``matter_side``,
+    client text) is kept for good; another row's is left. Needs GNU date (the workspace's), as retention does."""
+    import pytest
+
+    if subprocess.run(["date", "-d", "2020-01-01", "+%s"], capture_output=True, check=False).returncode:
+        pytest.skip("retention reads dates with GNU date -d, as the workspace has it")
+    wr = tmp_path / "home" / "workrunner"
+    for row in ("01HINVENTEDROWAAAAAAAAAAAA", "01HINVENTEDROWBBBBBBBBBBBB"):
+        (wr / row).mkdir(parents=True)
+        (wr / ".matter" / row / "records").mkdir(parents=True)
+        (wr / ".matter" / row / "records" / "page.txt").write_text("invented page text\n")
+    (wr / "01HINVENTEDROWAAAAAAAAAAAA" / ".DELIVERED").write_text("2020-01-01\n")
+    done = _sweep(tmp_path, OPS_SWEEP_FREE_MB="9000")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert sorted(p.name for p in (wr / ".matter").iterdir()) == ["01HINVENTEDROWBBBBBBBBBBBB"]
+    assert not (wr / "01HINVENTEDROWAAAAAAAAAAAA").exists()

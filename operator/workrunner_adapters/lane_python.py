@@ -67,8 +67,7 @@ NEEDED: dict[str, tuple[str, ...]] = {
     # contract's matter reader and the work order's checks.
     # A discovery set's form interrogatories are filled and gated on the firm's own fillable copy of the
     # court's form, read and rendered with pymupdf, its boxes read off the page images with numpy
-    # (jobs/drafting/forms/propound.py). A matter page is read from its text layer or its picture by the contract's one
-    # rule (packs/law_ca/documents/prepared.py, records_contract.page_reading).
+    # (jobs/drafting/forms/propound.py).
     "drafting": (
         *COMMON,
         "docx",
@@ -81,13 +80,11 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "records_contract.matters",
         "records_contract.order",
         "records_contract.order_rules",
-        "records_contract.page_reading",
         "records_contract.set_names",
         "records_contract.wall",
     ),
     # The chronology's exhibits are named and numbered by the contract's one copy of the firm's standard,
-    # shared with the old route (packs/law_ca/chronology/exhibits.py); each records page is read from its text
-    # layer or its picture by the contract's one rule (chron_records.py, records_contract.page_reading).
+    # shared with the old route (packs/law_ca/chronology/exhibits.py).
     "chron": (
         *COMMON,
         "docx",
@@ -95,7 +92,6 @@ NEEDED: dict[str, tuple[str, ...]] = {
         "extract_msg",
         "records_contract",
         "records_contract.exhibits",
-        "records_contract.page_reading",
         "records_contract.providers",
     ),
     # The negotiation watch: its kind is stdlib only; its sitting splits messages and decides with the

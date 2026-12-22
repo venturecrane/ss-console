@@ -5,7 +5,7 @@ The matter's files are pulled into the job's home on the workspace volume
 ``manifest.json`` (paths relative to its folder):
 
     {"files": [{"file", "file_id", "page_count", "parent_file_id"?, "page_offset"?,
-                "pages": [{"page", "has_text_layer", "text": relpath|null, "image": relpath|null}]}],
+                "pages": [{"page", "has_text_layer", "also_image"?, "text": relpath|null, "image": relpath|null}]}],
      "documents": [{"file", "file_id", "text": relpath}],
      "duplicates": [{"file", "file_id", "duplicate_of"}],
      "not_read": [{"file", "file_id", "why"}],
@@ -70,7 +70,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from records_contract import exhibits as EX
-from records_contract import page_reading as PR
+from workrunner_adapters import page_reading as PR
 
 MANIFEST = "manifest.json"
 #: Where each laid-out file is on disk, by its file id: what the cut and the render read. Not the kind's.
@@ -83,7 +83,7 @@ EMAILS = (".msg", ".eml")
 #: The old route's floor for an attached image (jobs/stages/msg.py ``IMAGE_MIN``).
 IMAGE_MIN = 50_000
 #: Fewer letters and digits than this on a page and it is read from its image (the one rule,
-#: records_contract.page_reading, which also reads a page from its image when its ink lies outside its text).
+#: workrunner_adapters.page_reading, which also reads a page from its image, its layer kept, when its ink lies outside its text).
 TEXT_FLOOR = PR.TEXT_FLOOR
 #: A page's picture: grayscale JPEG at a resolution that keeps a letter page readable, about 150 to 400 KB.
 RENDER_DPI = "110"
@@ -235,12 +235,12 @@ class Poppler:
         return [got.get(n) for n in range(1, count + 1)]
 
 
-#: A grey pixel's value to 1 when it is ink (darker than records_contract.page_reading DARK_BELOW), else 0.
+#: A grey pixel's value to 1 when it is ink (darker than workrunner_adapters.page_reading DARK_BELOW), else 0.
 _INK = bytes(1 if v < PR.DARK_BELOW else 0 for v in range(256))
 
 
 def page_ink(page: Any) -> float | None:
-    """The share of a page's ink inside its text layer's word boxes (records_contract.page_reading): the page
+    """The share of a page's ink inside its text layer's word boxes (workrunner_adapters.page_reading): the page
     drawn in grey at ``INK_DPI`` (its longest side at most ``INK_MAX_SIDE`` pixels), every pixel darker than
     ``DARK_BELOW`` counted, and those inside a ``get_text("words")`` box padded by ``WORD_PAD_PT``. None for a page
     with no ink at all. ``page``: a MuPDF page. Raises what the PDF library raises when the page cannot be drawn."""
@@ -302,11 +302,6 @@ def pdf_inks(pdf: Path | bytes, pages: Iterable[int] | None = None) -> dict[int,
         return {}
     with opened as doc:
         return doc_inks(doc, pages)
-
-
-def read_from_image(text: str, ink: float | None = None) -> bool:
-    """The one rule (records_contract.page_reading ``from_image``)."""
-    return PR.from_image(text, ink)
 
 
 def cut_pdf(pieces: Sequence[Piece], dest: Path, *, prune: bool = True) -> None:
@@ -431,10 +426,17 @@ def split_id(laid_name: str) -> tuple[str, str]:
     return (head, rest) if sep and rest else ("", laid_name)
 
 
-def has_text(text: str, ink: float | None = None) -> bool:
-    """Whether a page is read from its text layer: the one rule (records_contract.page_reading), ``ink`` the page's
-    ``page_ink`` where it was measured."""
-    return not PR.from_image(text, ink)
+def has_text(text: str) -> bool:
+    """Whether a page has a text layer at all (workrunner_adapters.page_reading ``TEXT_FLOOR``): fewer letters and digits
+    and it is read from its image only."""
+    return not PR.few_letters(text)
+
+
+def also_image(text: str, ink: float | None) -> bool:
+    """A page with a text layer whose ink the layer does not account for (workrunner_adapters.page_reading: a header
+    line over a scanned body, a typed page under a dark band): its layer is kept as it is, and it is read from its
+    image too."""
+    return has_text(text) and PR.ink_unaccounted(ink)
 
 
 def sha256_of(path: Path) -> str:
@@ -582,9 +584,9 @@ class _Layout:
         pages = []
         for page, text in enumerate(self.tools.page_texts(path, count, folder), start=1):
             ink = inks[page - 1] if page <= len(inks) else None
-            row: dict[str, Any] = {"page": page, "has_text_layer": has_text(text, ink), "text": None, "image": None}
-            if not row["has_text_layer"] and not PR.few_letters(text):
-                row["read_as_image"] = "ink"  # a text layer that does not account for the page (a header over a scan)
+            row: dict[str, Any] = {"page": page, "has_text_layer": has_text(text), "text": None, "image": None}
+            if also_image(text, ink):
+                row["also_image"] = True  # the chronology reads its image too, and never loses the layer (pages.py)
             if row["has_text_layer"]:
                 (folder / f"page-{page:05d}.txt").write_text(text, encoding="utf-8")
                 row["text"] = str(rel / f"page-{page:05d}.txt")

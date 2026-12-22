@@ -116,12 +116,17 @@ def hold(home: Path, kind: str, given: Path) -> None:
 
 
 def release(home: Path) -> None:
-    """The run's claim given up as it ends, when it is still its own."""
+    """The run's claim given up as it ends, when it is still its own; and when the row was delivered or closed while
+    the run held it, the row's laid-out matter deleted now (seat_home ``drop_matter_side`` left it to the run)."""
     try:
         if (home / CLAIM).read_text(encoding="utf-8").split("|")[0] == str(os.getpid()):
             (home / CLAIM).unlink()
     except OSError:
-        pass
+        return
+    if (home / ".DELIVERED").exists() or (home / "closed.json").exists():
+        from workrunner_adapters.seat_home import drop_matter_side
+
+        drop_matter_side(home)
 
 
 def limit(path: Path) -> float:

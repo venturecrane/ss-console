@@ -29,7 +29,8 @@ the same runner job, so every settled model call replays free. The resume clears
 where it failed. Any other stop (the bar not met, a measure void, an allowance wait) is never cleared here, since a
 clearance there files the chronology as it stood: the run reports its code again and stays kept. Its reservation
 must cover the job's first cap less what the job has paid (the cap was fixed at its first submit), else
-``refused:over_cap`` with nothing started; it is settled at what the job paid since the resume, so the row is
+``refused:over_cap`` with nothing started. A kept run whose matter now lists other files than it
+pulled is dropped and the chronology begun afresh, never built from a stale copy; it is settled at what the job paid since the resume, so the row is
 never charged twice for a sitting. The kept state is deleted when a run ends ``done``, when the job cannot be
 resumed (it reached step-in, ``failed:step_in:<code>``, or ended for good), and with the row (seat_home
 ``keep_as_delivered``, hand_closed ``close``).
@@ -67,7 +68,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters.dry_sitting import DrySeat
+from workrunner_adapters.recipe_state import clear_work_failed, resumable, settled, stepped_in, why
 
 #: The paid route: a real request's chronology on the row's own cap, the seat route's own walled worker. It does not
 #: call paid_guard.refuse_on_client_key (tests/test_paid_guard.py); it refuses every rehearsal itself (:func:`refused`).
@@ -76,21 +77,25 @@ CHRONOLOGY, KIND = "chronology", "recipe"
 #: Its runs' lines, in the row's home; each run's output, client and ending under ``recipe/recipe-<n>/``.
 OUT, FOLDER, UNIT, ENDING, TOLD = "recipe.out", "recipe", "unit", "ending", "told"
 #: Beside a run's ending: what its runner state said of how it ended (kept or not, the record of the step that failed).
-WHY, WHY_EVENTS = "why.json", 40
+WHY = "why.json"
 #: Beside a run: the job it drives (``origin``, the run that first submitted it), the cap fixed at that submit, and
 #: what the job had paid when this run began (``paid_before``), so it is settled at what it paid since. ``resumed``:
 #: a kept run taken over by a later one, which names it.
 RESUME, RESUMED = "resume.json", "resumed"
-#: The one stop a resume clears: a run that failed (the kind's ``work_failed``), asked anew from where it failed.
-WORK_FAILED = "work_failed"
 REHEARSAL = "recipe refused: a rehearsal never runs the recipe's paid worker; do the work without it"
 
 
-class RecipeSeat(DrySeat):
-    """The dry seat, with the firm's page allowance kept: a standing approval past it is refused."""
+def recipe_seat(seat: Any, out: Path) -> Any:
+    """The dry seat, with the firm's page allowance kept: a standing approval past it is refused. Built only by a
+    run: ``news`` and ``status`` import nothing of the records code, so ops-monitor's own read of whether a recipe
+    runs never fails on it (a failed read is read as "not running", and the lead is started again beside it)."""
+    from workrunner_adapters.dry_sitting import DrySeat
 
-    def dry_chron_approve_standing(self, job: str, need: int, pages: int, left: int) -> dict[str, Any]:
-        return {"ok": False, "error": "recipe_keeps_the_allowance"}
+    class RecipeSeat(DrySeat):
+        def dry_chron_approve_standing(self, job: str, need: int, pages: int, left: int) -> dict[str, Any]:
+            return {"ok": False, "error": "recipe_keeps_the_allowance"}
+
+    return RecipeSeat(seat, out)
 
 
 def refused(home: Path) -> str:
@@ -122,6 +127,10 @@ def start(seat: Any, home: Path, row: dict[str, Any], rest: list[str], argv: lis
     if held and held[0] == KIND and _text(home / FOLDER / held[1] / UNIT) not in ("", unit):
         return "refused:recipe_running_for_another_client"
     kept = None if held else _kept(home, unit)
+    if kept and (changed := _changed(seat, row, home, kept)):
+        if changed != CHANGED:
+            return f"failed:{changed}"  # the matter not listed: neither resumed nor dropped
+        kept = _drop(home, kept)
     need = _need(home, kept) if kept else None  # a resume's reservation covers the job's first cap less its spend
     got = side_run.start(home, KIND, [*argv, "recipe-run", home.name, "--", *rest], home / OUT, need=need)
     if got == "started" and (held := side_run.holder(home)):
@@ -199,11 +208,38 @@ def _resume_of(home: Path, stem: str) -> dict[str, Any]:
         return {"origin": stem, "cap_usd": cap, "paid_before": 0.0}
 
 
+#: A kept run whose matter lists other files now than when it pulled: dropped, and the chronology begun afresh.
+CHANGED = "matter_changed"
+
+
+def _changed(seat: Any, row: dict[str, Any], home: Path, kept: str) -> str:
+    """Whether the kept run's pulled copy is stale: "" when the matter lists exactly the files it listed just before
+    the run pulled (chron_waits ``listed.json``, ids), :data:`CHANGED` when a file was added or removed since, or
+    ``matter_listing_<error>`` when the matter cannot be listed. A resume never builds from a stale copy: the
+    route lists the matter again only for a job waiting on a file question (chron_waits ``refresh_if_new_files``)."""
+    from workrunner_adapters.chron_waits import known_ids
+    from workrunner_adapters.prepare_reads import matter_side
+
+    listed = seat("matter_listing", {"matter_id": str(row.get("matter_id") or "")})
+    if not listed.get("ok"):
+        return f"matter_listing_{listed.get('error') or 'unread'}"
+    now = {str(f.get("id")) for f in listed.get("files") or []}
+    return "" if now == known_ids(matter_side(home) / FOLDER / kept) else CHANGED
+
+
+def _drop(home: Path, kept: str) -> None:
+    """A kept run that will not be resumed: its job home deleted, the run marked so no later one takes it over."""
+    from workrunner_adapters.prepare_reads import matter_side
+
+    shutil.rmtree(matter_side(home) / FOLDER / kept, ignore_errors=True)
+    (home / FOLDER / kept / RESUMED).write_text(f"dropped:{CHANGED}", encoding="utf-8")
+
+
 def _need(home: Path, kept: str) -> float:
     """What a resume of the kept run may still pay: the job's first cap less everything the job has paid."""
     from workrunner_adapters.prepare_reads import matter_side
 
-    return max(0.0, _resume_of(home, kept)["cap_usd"] - spent_usd(matter_side(home) / FOLDER / kept))
+    return max(0.0, _resume_of(home, kept)["cap_usd"] - spent_usd(matter_side(home) / FOLDER / kept, reserved=True))
 
 
 def status(home: Path) -> str:
@@ -268,51 +304,21 @@ def spent_usd(job_home: Path, *, reserved: bool = False) -> float:
     return total / 1_000_000
 
 
-def why(job_home: Path) -> list[dict[str, Any]]:
-    """Each job of a run's runner state: its state, every stop it asked help for (step, code, what was tried), each
-    model call that came back an error (its key and the error's name) and its last events. Read before the state is deleted, so a failed run keeps the record of the step that failed."""
-    import sqlite3
-
-    out: list[dict[str, Any]] = []
-    for db in sorted((job_home / "state").glob("*/state.db")):
-        try:
-            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-        except sqlite3.Error as exc:
-            out.append({"state_db": db.parent.name, "unread": type(exc).__name__})
-            continue
-        conn.row_factory = sqlite3.Row
-        try:
-            jobs = [dict(r) for r in conn.execute("SELECT id, state FROM jobs ORDER BY id")]
-            helps = [dict(r) for r in conn.execute(
-                "SELECT job_id, step, stop_code, tried, mode, state FROM help_requests ORDER BY id")]  # fmt: skip
-            last = [dict(r) for r in conn.execute(
-                "SELECT job_id, type, at, data_json FROM events ORDER BY id DESC LIMIT ?", (WHY_EVENTS,))]  # fmt: skip
-            calls = [dict(r) for r in conn.execute(
-                "SELECT job_id, step, call_key, json_extract(reply_json, '$.content.error') AS error FROM calls "
-                "WHERE json_valid(reply_json) AND json_extract(reply_json, '$.content.error') IS NOT NULL ORDER BY id")]  # fmt: skip
-            out.append({"state_db": db.parent.name, "jobs": jobs, "help": helps, "failed_calls": calls,
-                        "events": last[::-1]})  # fmt: skip
-        except sqlite3.Error as exc:
-            out.append({"state_db": db.parent.name, "unread": f"{type(exc).__name__}: {exc}"[:200]})
-        finally:
-            conn.close()
-    return out
-
-
 def _close(home: Path, given: Path, end: str, *, died: bool) -> str:
     """The run (its reservation's ``.json``) settled and its ending kept; a run that did not finish keeps what its
     runner state said of its ending (``why.json``, :func:`why`) and, while the job can be resumed (:func:`resumable`),
     its pulled copy and runner state too; else they are deleted. Ended by its route: what the job paid since this
-    run began. ``died`` (it raised, or nothing of it runs and it left no ending): as a killed prepare is, its whole
-    limit, or what its runner state shows paid or reserved since it began when that is more. Never less than a
-    settle already written. Returns the ending written: one past step-in reads ``failed:step_in:<code>``."""
+    run began. ``died`` (it raised, or nothing of it runs and it left no ending): what its runner state shows paid or
+    reserved since it began when that state is kept (it is the truth, and a resume is measured from it, so the row is
+    never charged a sitting's gap twice); when the state goes, as a killed prepare is, its whole limit when that is
+    more. Never less than a settle already written. Returns the ending written: one past step-in reads
+    ``failed:step_in:<code>``."""
     from workrunner_adapters import side_run
     from workrunner_adapters.prepare_reads import matter_side, settle, spent_on_file
 
     job_home = matter_side(home) / FOLDER / given.stem
     before = _resume_of(home, given.stem)["paid_before"] if (home / FOLDER / given.stem / RESUME).exists() else 0.0
     paid = max(0.0, spent_usd(job_home, reserved=died) - before)
-    settle(given, max(paid, side_run.limit(given) if died else 0.0, spent_on_file(given) or 0.0))
     (home / FOLDER / given.stem).mkdir(parents=True, exist_ok=True)
     keep = False
     if not end.startswith("done "):
@@ -322,85 +328,14 @@ def _close(home: Path, given: Path, end: str, *, died: bool) -> str:
         if stepped_in(job_home):
             end = f"failed:step_in:{end.removeprefix('failed:')}"
         keep = resumable(home, job_home)
+    whole = side_run.limit(given) if died and not keep else 0.0
+    settle(given, max(paid, whole, spent_on_file(given) or 0.0))
     (home / FOLDER / given.stem / ENDING).write_text(end, encoding="utf-8")
     if not keep:
         shutil.rmtree(job_home, ignore_errors=True)
-    if _settled(home):  # the row was settled while this run held it (seat_home drop_matter_side left it to us)
+    if settled(home):  # the row was settled while this run held it (seat_home drop_matter_side left it to us)
         shutil.rmtree(matter_side(home), ignore_errors=True)
     return end
-
-
-def _settled(home: Path) -> bool:
-    """The row delivered (seat_home ``keep_as_delivered``) or closed another way (hand_closed ``close``)."""
-    return (home / ".DELIVERED").exists() or (home / "closed.json").exists()
-
-
-def _open_help(job_home: Path) -> list[dict[str, Any]] | None:
-    """Every open help request and every job's state in a run's runner state; None when it holds none or does not
-    read."""
-    import sqlite3
-
-    dbs = sorted((job_home / "state").glob("*/state.db"))
-    if not dbs:
-        return None
-    out: list[dict[str, Any]] = []
-    for db in dbs:
-        try:
-            conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-        except sqlite3.Error:
-            return None
-        try:
-            jobs = conn.execute("SELECT id, state FROM jobs").fetchall()
-            helps = conn.execute(
-                "SELECT id, job_id, stop_code, mode FROM help_requests WHERE state = 'open' ORDER BY id").fetchall()  # fmt: skip
-        except sqlite3.Error:
-            return None
-        finally:
-            conn.close()
-        out.append({"db": db, "jobs": [(int(j), str(s)) for j, s in jobs],
-                    "help": [(int(i), int(j), str(c), str(m)) for i, j, c, m in helps]})  # fmt: skip
-    return out
-
-
-def stepped_in(job_home: Path) -> bool:
-    """A job of the run is past its clears (its open help request is a step-in): it cannot be resumed."""
-    return any(m == "step_in" for s in _open_help(job_home) or [] for _i, _j, _c, m in s["help"])
-
-
-def resumable(home: Path, job_home: Path) -> bool:
-    """Whether a run that did not finish keeps its job home: the row not settled, runner state that reads, and every
-    job in it neither ended (finished, could not, stopped) nor past its clears."""
-    from workrunner.core.states import TERMINAL
-
-    if _settled(home):
-        return False
-    states = _open_help(job_home)
-    if not states:
-        return False
-    return not any(st in TERMINAL for s in states for _j, st in s["jobs"]) and not stepped_in(job_home)
-
-
-def clear_work_failed(job_home: Path, key: str) -> int:
-    """The resume's one clearance: each open ``work_failed`` help request in clear mode sent its help-clear signal,
-    applied at the runner's next tick (signals ``help_clear``), so the step runs again from where it failed while its
-    settled calls replay. Nothing at all is cleared when any open stop is another one: a clearance on the bar or the
-    measure files the chronology as it stood (measure.py), so that run reports its code again. How many were sent."""
-    from workrunner.core import signals, store
-
-    states = _open_help(job_home) or []
-    helps = [(s["db"], h) for s in states for h in s["help"]]
-    if not helps or any(code != WORK_FAILED or mode != "clear" for _db, (_i, _j, code, mode) in helps):
-        return 0
-    for db, (help_id, job_id, _code, _mode) in helps:
-        st = store.Store(db)
-        try:
-            payload = {"type": "help_clear", "help": help_id,
-                       "clearance": "recipe run again: the run that failed is asked anew"}  # fmt: skip
-            signals.receive(st, job_id=job_id, idem_key=f"recipe-resume:{key}:{help_id}", payload=payload,
-                            now=time.time())  # fmt: skip
-        finally:
-            st.conn.close()
-    return len(helps)
 
 
 def run(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
@@ -439,9 +374,13 @@ def _drive(seat: Any, home: Path, row: dict[str, Any], rest: list[str], given: P
     (out / UNIT).write_text(unit, encoding="utf-8")
     job_home, seen, began = side / given.stem, set(), time.monotonic()
     kept = _kept(home, unit, mine=given.stem)
+    if kept and (changed := _changed(seat, row, home, kept)):
+        if changed != CHANGED:
+            return f"failed:{changed}"
+        kept = _drop(home, kept)  # new files on the matter: begun afresh, never from the stale copy
     if kept:  # the client's unfinished run resumed: its job home and job, the cap its first submit fixed
         was = _resume_of(home, kept)
-        paid = spent_usd(side / kept)
+        paid = spent_usd(side / kept, reserved=True)  # as a killed kept run is settled: never counted twice
         if side_run.limit(given) + 0.01 < was["cap_usd"] - paid:
             return "refused:over_cap"  # nothing started, the kept run untouched
         resume = {"origin": was["origin"], "cap_usd": was["cap_usd"], "paid_before": paid}
@@ -460,7 +399,7 @@ def _drive(seat: Any, home: Path, row: dict[str, Any], rest: list[str], given: P
         if time.monotonic() >= began + seat_job.WALL_S - sitting.PAUSE_BEFORE_S:
             return "failed:deadline"
         end = seat_chron_job.run_chron(
-            job, home=job_home, seat=RecipeSeat(seat, out), envelope=env,
+            job, home=job_home, seat=recipe_seat(seat, out), envelope=env,
             make_worker=lambda: walled(deadline=began + seat_job.WALL_S - seat_job.DELIVER_MARGIN_S),
             pause_at=began + seat_job.WALL_S - sitting.PAUSE_BEFORE_S,
         )  # fmt: skip

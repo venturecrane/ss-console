@@ -141,6 +141,7 @@ def _kept_state(job_home: Path, *, code: str, mode: str = "clear", state: str = 
 
     db = job_home / "state" / "whitcombe" / "state.db"
     db.parent.mkdir(parents=True, exist_ok=True)
+    (job_home / "listed.json").write_text('["f1"]')  # the matter as listed just before the pull (test_row_tools Seat)
     st = store.Store(db)
     try:
         st.conn.execute(
@@ -224,21 +225,78 @@ def test_a_job_ended_for_good_is_not_kept(tmp_path: Path, monkeypatch, state: st
     assert not _failed_once(home, monkeypatch, "", state=state).exists()
 
 
-def test_a_run_killed_outright_is_kept_and_resumes(tmp_path: Path, monkeypatch) -> None:
-    """A killed run is still settled at its whole limit (a walled call may be paying): the resume fits beside it."""
+def test_a_run_killed_outright_is_kept_settled_at_what_its_state_shows_and_resumes(tmp_path: Path, monkeypatch) -> None:
+    """FALSIFIER (review): settle a killed kept run at its whole limit and the row is charged the gap twice (the resume
+    is measured from the state), and here the resume no longer fits: ``refused:over_cap``."""
     home = _home(tmp_path)
-    _capped(home, cap="100.00")
+    _capped(home)
     given = prepare_reads.reserve(home, "recipe", 20.0)
     (home / "recipe" / given.stem).mkdir(parents=True)
     (home / "recipe" / given.stem / "unit").write_text("person")
     job_home = prepare_reads.matter_side(home) / "recipe" / given.stem
     _kept_state(job_home, code="", state="running")
+    monkeypatch.setattr(row_recipe, "spent_usd", lambda h, reserved=False: 1.5 if reserved else 1.0)
     assert row_recipe.status(home) == "person failed:no_ending" and job_home.is_dir()
+    assert _paid(given) == pytest.approx(1.5)  # paid or reserved, as the kept state shows; not the 20 limit
     assert row_recipe._kept(home, "person") == given.stem
-    seen = _route(monkeypatch, "delivered", spent=0.5)
+    seen = _route(monkeypatch, "delivered", spent=1.5)
     _begun(home, monkeypatch)
     assert row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"]).startswith("done ")
     assert seen[0]["job"].endswith(f"-recipe-1-{ROW}") and not seen[0]["home"].exists()
+    assert _paid(home / "worker-runs" / "recipe-2.json") == pytest.approx(0.0)  # nothing more paid since the resume
+
+
+class _MoreFiles(ChronSeat):
+    def __init__(self, listing: dict[str, Any]) -> None:
+        super().__init__()
+        self.listing = listing
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return self.listing if op == "matter_listing" else super().__call__(op, args)
+
+
+def test_a_kept_run_whose_matter_changed_is_dropped_and_begun_afresh(tmp_path: Path, monkeypatch) -> None:
+    """FALSIFIER (review): resume regardless and a chronology is built from the files pulled the first time, the
+    file that reached the matter since never read (the route lists the matter again only on a file question)."""
+    home = _home(tmp_path)
+    _capped(home)
+    job_home = _failed_once(home, monkeypatch, "work_failed")
+    seat = _MoreFiles({"ok": True, "files": [{"id": "f1"}, {"id": "f-new"}]})
+    seen = _route(monkeypatch, "delivered", spent=0.5)
+    _begun(home, monkeypatch)
+    assert row_tools.run("recipe-run", seat, home, ROW, ["chronology", "alpha"]).startswith("done ")
+    assert seen[0]["job"].endswith(f"-recipe-2-{ROW}") and not job_home.exists()  # a fresh job, the stale copy gone
+    assert (home / "recipe" / "recipe-1" / "resumed").read_text() == "dropped:matter_changed"
+
+
+def test_a_kept_run_whose_matter_cannot_be_listed_is_neither_resumed_nor_dropped(tmp_path: Path, monkeypatch) -> None:
+    home = _home(tmp_path)
+    _capped(home)
+    job_home = _failed_once(home, monkeypatch, "work_failed")
+    seat = _MoreFiles({"ok": False, "error": "invented_down"})
+    monkeypatch.setattr(side_run, "start", lambda *_a, **_k: pytest.fail("a run was started"))
+    assert row_tools.run("recipe", seat, home, ROW, ["chronology", "alpha"]) == "failed:matter_listing_invented_down"
+    seen = _route(monkeypatch, "delivered", spent=0.5)
+    _begun(home, monkeypatch)
+    assert (
+        row_tools.run("recipe-run", seat, home, ROW, ["chronology", "alpha"]) == "failed:matter_listing_invented_down"
+    )
+    assert seen == [] and job_home.is_dir() and row_recipe._kept(home, "person") == "recipe-1"
+
+
+def test_a_row_settled_while_prepare_holds_it_loses_its_matter_when_prepare_ends(tmp_path: Path) -> None:
+    """FALSIFIER (review): leave it to the recipe alone and a prepare holding the row at delivery leaves the
+    row's laid-out matter behind for good."""
+    home = _home(tmp_path)
+    side = prepare_reads.matter_side(home)
+    (side / "records").mkdir(parents=True)
+    (side / "records" / "page.txt").write_text("invented page text")
+    given = prepare_reads.reserve(home, "prepare", 5.0)
+    side_run.hold(home, "prepare", given)
+    seat_home.keep_as_delivered(home)
+    assert side.exists()  # held: left to the run
+    side_run.release(home)
+    assert not side.exists()
 
 
 def test_a_resume_the_conversation_cannot_cover_is_refused_with_nothing_started(tmp_path: Path, monkeypatch) -> None:

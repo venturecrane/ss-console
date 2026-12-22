@@ -324,12 +324,9 @@ def read(seat: SeatCall, home: Path, fid: str, pages: list[int]) -> str:
 
 def _by_hand(home: Path, fid: str, path: Path, pages: list[int]) -> list[int]:
     """No prepare (failed, refused or not started): each PDF page's text layer laid out from the fetched file. A page
-    whose layer falls short of it (records_contract.page_reading ``layer_short_of_page``: a scan, an image file, a
-    header line over a scanned body) is never laid out as read: its reading is the paid read's, else the lead's own (``save``). The
-    pages still not read."""
-    from records_contract import page_reading
-
-    from workrunner_adapters.chron_records import is_pdf, pdf_inks
+    with no text (a scan, an image file) is never laid out as read: its reading is the paid read's, else the lead's
+    own (``save``). The pages still not read."""
+    from workrunner_adapters.chron_records import is_pdf
 
     try:
         from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
@@ -338,20 +335,11 @@ def _by_hand(home: Path, fid: str, path: Path, pages: list[int]) -> list[int]:
         texts = {n: (sheets[n - 1].extract_text() or "").strip() for n in pages if 1 <= n <= len(sheets)}
     except Exception:  # noqa: BLE001 - ImportError, an image or an unreadable PDF: no text layer is read
         texts = {}
-    inks = pdf_inks(path, sorted(texts)) if texts else {}
-    read = {n: t for n, t in texts.items() if not page_reading.layer_short_of_page(t, inks.get(n))}
     name = path.name.partition(" ")[2]
-    for n, text in sorted(read.items()):
+    for n, text in sorted((n, t) for n, t in texts.items() if t):
         write_whole(home / "pages" / fid / f"{n}.txt", f"=== {name} | page {n} ===\n{text}\n")
         print(home / "pages" / fid / f"{n}.txt")
-    for n in (n for n in pages if n not in read):  # a layer laid out here by an earlier rule is not a reading
-        stale = home / "pages" / fid / f"{n}.txt"
-        if (
-            stale.is_file()
-            and "| read by the lead ===" not in stale.read_text(encoding="utf-8", errors="replace")[:400]
-        ):
-            stale.unlink()
-    return [n for n in pages if n not in read]
+    return [n for n in pages if not texts.get(n)]
 
 
 def save(home: Path, fid: str, page: str, reading: Path) -> str:

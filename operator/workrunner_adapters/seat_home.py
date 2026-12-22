@@ -63,9 +63,9 @@ def keep_as_delivered(home: Path) -> None:
 def drop_matter_side(home: Path) -> bool:
     """A workspace row's laid-out matter (prepare_reads ``matter_side``, ``~/workrunner/.matter/<row>``: its page
     texts, attachments, claims and every recipe run kept unfinished, client text) deleted with the row's settlement:
-    nothing removed it before (2026-12-21), and the daily sweep deletes only the row's home. Left while a run beside
-    the lead holds the row (side_run.py), which deletes its own job home as it ends on a row marked delivered or
-    closed (row_recipe ``resumable``). True when it is gone."""
+    nothing removed it before (2026-12-21). Left while a run beside the lead holds the row (side_run.py): that run's
+    own ending deletes it (side_run ``release``, for prepare and recipe alike), and for a delivered row the daily sweep
+    deletes it with the row's home (bin/ops-sweep) should that run have been killed. True when it is gone."""
     from workrunner_adapters import side_run
     from workrunner_adapters.prepare_reads import matter_side
 

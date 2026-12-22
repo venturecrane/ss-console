@@ -219,3 +219,38 @@ def test_the_page_debit_is_the_recipes_reading_when_the_lead_read_little(tmp_pat
         "covered": {"covered": ["f-11", "f-12"], "uncovered": ["f-13"], "pulled": 3},
         "read": [{"file_id": "f-11", "pages": [1, 2, 3]}, {"file_id": "f-12", "pages": [1]}],
     }
+
+
+LETTER = docs.docx("".join(docs.para(docs.run(x)) for x in ("Dear Counsel:", "Enclosed is the invented chronology.")))
+
+
+def test_a_cover_letter_beside_a_measured_chronology_is_left_to_the_ordinary_checks(tmp_path) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(MEASURED))
+    check(home, row(), staged(tmp_path, chronology(MEASURED), LETTER))
+    assert bar_findings(home) == []
+
+
+def test_a_chronology_row_with_no_measured_chronology_in_its_files_is_refused(tmp_path) -> None:
+    """A letter alone, or the chronology sent as a PDF: the row's work delivers no measured chronology."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "", chronology(MEASURED))
+    check(home, row(), staged(tmp_path, LETTER))
+    assert [f["code"] for f in bar_findings(home)] == ["chronology_not_measured"]
+    pdf = tmp_path / "work" / "Medical Chronology.pdf"
+    pdf.write_bytes(b"%PDF-1.4\n%invented\n")
+    check(
+        home, row(), {"form": "new_document", "files": [{"path": str(pdf)}], "message": "Filed Medical Chronology.pdf."}
+    )
+    assert [f["code"] for f in bar_findings(home)] == ["chronology_not_measured"]
+
+
+def test_a_chronology_written_into_the_reply_is_refused_and_a_question_back_is_not(tmp_path) -> None:
+    home = home_of(tmp_path)
+    reply = "Here it is.\n\nTreatment Timeline\n" + "\n".join(entries(5)) + "\n\nMedical Summary\nInvented summary."
+    check(home, row(), {"form": "answer", "message": reply})
+    assert [f["code"] for f in bar_findings(home)] == ["chronology_not_measured"]
+    check(
+        home, row(), {"form": "answer", "message": "Which client is the chronology for, Ana Invented or Bo Invented?"}
+    )
+    assert bar_findings(home) == []

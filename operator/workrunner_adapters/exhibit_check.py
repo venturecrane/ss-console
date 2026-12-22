@@ -27,9 +27,7 @@ or prepare saved for that file, when there is one); a Word file is one page (pac
   and prints no birth date, up to the next page that names the client in a patient label. The lead takes it out, or
   saves a reading of it that names the client or the patient of record, which clears that page only.
 * A reading is saved with ``row_tools save <row> <pdf> <page> <reading file>``.
-* ``page_not_read``: a PDF page with no text layer, or one whose ink lies mostly outside its text layer (a header line
-  over a scanned body: records_contract.page_reading), and no saved reading of it but that same layer (a scan, a
-  photograph, a signature). The lead
+* ``page_not_read``: a PDF page with no text layer and no saved reading (a scan, a photograph, a signature). The lead
   reads it and saves the reading for that PDF's own bytes and page (``row_tools save <row> <pdf> <page> <reading>``, a
   one-line reading for a photograph), and the one rule above runs on that text.
 * ``damaged_page_left_out``: a page of a file given to ``row_tools exhibit`` that could not be drawn, so the exhibit
@@ -50,8 +48,6 @@ import sys
 from datetime import date
 from pathlib import Path
 from typing import Any
-
-from records_contract import page_reading as PR
 
 from packs.law_ca import wordxml
 from packs.law_ca.chronology import person, values, whose
@@ -237,33 +233,11 @@ class Texts:
     def __init__(self) -> None:
         self._got: dict[str, list[str] | None] = {}
 
-        self._inks: dict[str, dict[int, float | None]] = {}
-
     def of(self, data: bytes) -> list[str] | None:
         key = hashlib.sha256(data).hexdigest()
         if key not in self._got:
             self._got[key] = page_texts(data)
         return self._got[key]
-
-    def inks(self, data: bytes) -> dict[int, float | None]:
-        """Each page's ink in its text layer (chron_records ``page_ink``), by page from 1; read once per run."""
-        from workrunner_adapters.chron_records import pdf_inks
-
-        key = hashlib.sha256(data).hexdigest()
-        if key not in self._inks:
-            self._inks[key] = pdf_inks(data)
-        return self._inks[key]
-
-
-def _unread(layer: str, ink: float | None) -> bool:
-    """A filed page not read by its layer (records_contract.page_reading ``layer_short_of_page``)."""
-    return PR.layer_short_of_page(layer, ink)
-
-
-def _a_reading(saved: str, layer: str) -> bool:
-    """A saved reading of a page that is more than its own text layer laid out again (an earlier rule laid a header
-    line over a scan out as the page's reading)."""
-    return bool(saved.strip()) and " ".join(saved.split()) != " ".join(layer.split())
 
 
 def bill(row: dict[str, Any], home: Path | None = None) -> bool:
@@ -292,20 +266,17 @@ def of_record(entry: dict[str, Any], name: str, message: str) -> tuple[dict[str,
 
 
 def _pages(name: str, data: bytes, read: list[str], texts: Texts | None = None) -> list[str] | None:
-    """A filed file's pages: a PDF's text layer, a page not read by its layer (``_unread``) by the reading saved for
-    these very bytes (``read``: result_cites ``Saved.of_bytes``); a Word file as one page."""
+    """A filed file's pages: a PDF's text layer, a blank page by the reading saved for these very bytes (``read``:
+    result_cites ``Saved.of_bytes``); a Word file as one page."""
     if name.lower().endswith(".docx"):
         try:
             return [wordxml.text_of(wordxml.read_xml(data))]
         except wordxml.WordError:
             return [""]  # the Word checks refuse a file that does not open
-    texts = texts or Texts()
-    layer = texts.of(data)
+    layer = (texts or Texts()).of(data)
     if layer is None:
         return None
-    inks = texts.inks(data) if any(n < len(read) and _a_reading(read[n], t) for n, t in enumerate(layer)) else {}
-    return [read[n] if n < len(read) and _a_reading(read[n], t) and _unread(t, inks.get(n + 1)) else t
-            for n, t in enumerate(layer)]  # fmt: skip
+    return [t if t.strip() or n >= len(read) else read[n] for n, t in enumerate(layer)]
 
 
 def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any,
@@ -331,9 +302,8 @@ def check(home: Path, files: list[Any], result: dict[str, Any], saved: Any,
             findings.append({"code": "pdf_does_not_open", "file": f.name})
             continue
         if f.name.lower().endswith(".pdf"):  # a scan or photograph no one read: whose it is cannot be known
-            layer, inks = texts.of(f.data) or [], texts.inks(f.data)
-            findings += [{"code": "page_not_read", "file": f.name, "page": n} for n, t in enumerate(layer, 1)
-                         if _unread(t, inks.get(n)) and not (n <= len(read) and _a_reading(read[n - 1], t))]  # fmt: skip
+            findings += [{"code": "page_not_read", "file": f.name, "page": n} for n, t in enumerate(pages, 1)
+                         if not t.strip()]  # fmt: skip
             findings += damaged(home, f.name, f.data, message)
         people = clients(home) + ([por] if por else [])
         if any(printed(t, None)["patients"] for t in pages) and not people:

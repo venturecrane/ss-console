@@ -16,7 +16,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from records_contract import page_reading as PR
 from records_contract import wall as contract_wall
 
 from packs.law_ca.documents.prepared import page_block
@@ -78,9 +77,6 @@ def _laid(records: Path, manifest: dict[str, Any], sources: dict[str, Path]) -> 
         for p in f["pages"]:
             if p.get("text"):
                 e["_pages"][int(p["page"])] = (records / p["text"]).read_text(encoding="utf-8")
-        # Pages an earlier rule read as their header line only (records_contract.page_reading): the file's summary
-        # is keyed on the rule too, so a summary made from those headers is never served again.
-        e["_ink"] = any(p.get("read_as_image") == "ink" for p in f["pages"])
         out.append(e)
     for d in manifest["documents"]:
         path = sources.get(d["file_id"] or d["file"])
@@ -388,8 +384,6 @@ def summarize(reader: Reader, out: Path, cache: Path, entries: list[dict[str, An
         if len(text) < SUMMARY_MIN_CHARS:
             continue
         part = "-" + hashlib.sha256(json.dumps(e["read"]).encode()).hexdigest()[:8] if e["no_text"] else ""
-        if e.get("_ink"):  # its header-over-scan pages are read from their images now: not the summary of before
-            part += "-" + hashlib.sha256(PR.READING_VERSION.encode()).hexdigest()[:6]
         kept = cache / SUMMARY / f"{e['sha256']}-{key}{part}.md"
         if kept.is_file():
             e["summary"] = _place(out, e, kept)

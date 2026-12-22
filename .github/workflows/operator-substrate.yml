@@ -443,7 +443,7 @@ jobs:
           # And a fetched PDF whose listed name has no ending, its text layer read by pypdf (2026-12-16).
           # And files fetched by id, a byte duplicate laid out from its original, through the jobs runner's own pull (2026-12-16).
           # And whole-case listings taking turns through the jobs runner's own ssh seat (2026-12-16).
-          # And each page read from its text layer or its picture by the ink its layer accounts for (2026-12-21).
+          # And a chronology page read from its image too when its text layer does not account for its ink (2026-12-21).
           # poppler-utils: a cut counts and splits its pages with poppler, as the
           # workspace and the seat image (operator/templates/Dockerfile) have it.
           if [ "$HALF" = 1 ]; then

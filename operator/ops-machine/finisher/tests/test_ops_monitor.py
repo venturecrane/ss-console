@@ -201,6 +201,37 @@ def test_a_finding_the_lead_cannot_fix_is_smds_with_one_page_and_the_lead_is_not
     assert not any("seat_job" in c for c in _lines(tmp_path / "py"))  # nothing filed, nothing sent
 
 
+def test_a_crashed_check_on_a_drafting_row_resumes_the_lead_as_before(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(tmp_path, "stage", "check_failed")
+    crashed = {"ok": False, "findings": [{"code": "check_crashed", "fixable": False}]}
+    (Path(env["HOME"]) / "workrunner" / ROW / "check.json").write_text(json.dumps(crashed))
+    _tick(env)
+    _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 2 and "check_failed" in _lines(tmp_path / "agents")[1]
+    assert _lines(tmp_path / "pages") == [] and _closed(env) == []
+
+
+def test_a_row_already_filed_is_never_closed_by_the_person_path(tmp_path: Path) -> None:
+    """FALSIFIER: take the person path before the gone and filed checks and a delivered row is closed unfinished."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(tmp_path, "stage", "check_failed")
+    _answers(tmp_path, "refresh", "row_already_delivered")
+    home = Path(env["HOME"]) / "workrunner" / ROW
+    (home / "check.json").write_text(json.dumps({"ok": False, "findings": [
+        {"code": "chronology_not_measured", "fixable": False}]}))  # fmt: skip
+    (home / "delivered.json").write_text("{}")
+    _tick(env)
+    _tick(env)
+    assert any("filed" in x and "person" not in x for x in _closed(env)), _closed(env)
+    assert not list((Path(env["HOME"]) / "inbox").glob(f"pending-*-{ROW}-person.md"))
+    assert _lines(tmp_path / "pages") == []
+
+
 def test_a_finish_code_resumes_the_lead(tmp_path: Path) -> None:
     env = _env(tmp_path)
     _request(env)

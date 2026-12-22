@@ -5,10 +5,17 @@ wrong) is measured by the chronology's own ``measure`` step, which only the reci
 (row_recipe.py, ``row_tools recipe <row> chronology``). On 2026-12-21 the recipe failed, the lead wrote a chronology
 freehand, and nothing in the check measured it: it was filed with 41% of sampled key facts missing.
 
-WHICH FILES. A new Word file staged on a row whose kind is the medical chronology (handover_job ``row_kind``), or a
-Word file on any row that is in the firm's short form by its own structure (short_form ``problems``). A new version
-of a live file (a revision) whose changed, added and removed paragraphs are at most :data:`SHARE` of the live file's
-is a correction of a delivered chronology and is not held to a run. A larger one is a new chronology and is.
+WHICH FILES. A Word file in the firm's short form by its own structure (short_form ``problems``), on any row; on a
+row whose kind is the medical chronology (handover_job ``row_kind``) also a Word file that keeps half the paragraphs of
+a finished run's file. Any other Word file (a cover letter beside the chronology) is left to the ordinary checks. A
+new version of a live chronology whose changed, added and removed paragraphs are at most :data:`SHARE` of the live
+file's is a correction of a delivered chronology and is not held to a run; a larger one is a new chronology and is.
+
+WHAT A CHRONOLOGY ROW DELIVERS. Its result must hold a chronology that passes (a file matching a MET run, or such a
+correction) whenever it files anything (a PDF, a letter alone, a revision that rewrote it), is a ``new_document``
+with no file (the brief's way to end a chronology the recipe could not finish, so SMD hears of it and nothing is
+sent), or is a reply whose text carries one (two or more of the short form's section headings). An answer with no
+file and no chronology in it (which client is meant, or that it could not be done) passes.
 
 WHAT PASSES. Each such file is the filed Word file of one finished recipe run (its ending ``done <path>``,
 ``recipe/recipe-<n>/filed/``) whose delivery record (``recipe/recipe-<n>/record.json``, chron_delivery
@@ -17,8 +24,7 @@ clearance is not a measurement). The file keeps that run's paragraphs, compared 
 words as result_check's paragraph diff, result_sweep ``paragraphs``): the lead's corrections, changed and added
 paragraphs, at most :data:`SHARE` of the run's, go through result_check's sweep of changed paragraphs with the run's
 file as their base; a paragraph of the run's file left out is refused. One run per file: a joint matter needs one
-finished, measured run per client's file. A medical chronology row ended ``new_document`` with no chronology file is
-refused too: the brief's way to end a chronology the recipe could not finish, so SMD hears of it and nothing is sent.
+finished, measured run per client's file.
 
 FINDINGS. ``chronology_not_measured`` (no measured run left for the file; the lead cannot fix it when no recipe run
 is running and the recipe has failed again after the one retry the brief gives it, or a run on the row ended cleared
@@ -160,10 +166,30 @@ def _fixable(home: Path) -> bool:
     return failed <= RETRIES
 
 
-def is_chronology(row: dict[str, Any], name: str, data: bytes) -> bool:
-    from workrunner_adapters.handover_job import row_kind
+def short(data: bytes | None) -> bool:
+    """Whether a Word file is in the firm's short form by its own structure (short_form ``problems``)."""
+    return data is not None and not short_form.problems(data)
 
-    return word(name) and (row_kind(row) == CHRONOLOGY_KIND or not short_form.problems(data))
+
+def _best(f: Staged, measured: list[Run]) -> tuple[Run, int, int, int] | None:
+    """The run the file keeps most paragraphs of, with (kept, changed or added, left out); None with no run."""
+    now = _flat_paras(f.data)
+    return max(((r, *_diff(_flat_paras(r.data), now)) for r in measured), key=lambda x: x[1], default=None)
+
+
+def _small_revision(f: Staged) -> bool:
+    """A new version of a live chronology changing at most :data:`SHARE` of its paragraphs: a correction."""
+    if not (f.file_id and f.base is not None and (short(f.base) or short(f.data))):
+        return False
+    base = _flat_paras(f.base)
+    _, changed, removed = _diff(base, _flat_paras(f.data))
+    return changed + removed <= SHARE * max(len(base), 1)
+
+
+def _in_reply(message: str) -> bool:
+    """Whether a reply's text carries a chronology: two or more of the short form's own section headings as lines."""
+    lines = {short_form._key(x) for x in message.splitlines() if x.strip()}
+    return sum(short_form._key(h) in lines for h, _ in short_form.SECTIONS) >= 2
 
 
 def check(
@@ -176,25 +202,24 @@ def check(
 
     if replay:
         return [], [], {}, True
-    chron = [f for f in files if is_chronology(row, f.name, f.data)]
-    held: list[Staged] = []
-    for f in chron:
-        if f.file_id and f.base is not None:  # a revision: a correction of a delivered chronology is not rebuilt
-            base = _flat_paras(f.base)
-            _, changed, removed = _diff(base, _flat_paras(f.data))
-            if changed + removed <= SHARE * max(len(base), 1):
-                continue
-        held.append(f)
+    on_row = row_kind(row) == CHRONOLOGY_KIND
+    done = runs(home)
+    measured = [r for r in done if r.met]
     out: list[dict[str, Any]] = []
-    if not chron and row_kind(row) == CHRONOLOGY_KIND and result.get("form") == "new_document":
-        out.append({"code": NOT_MEASURED})
-    measured = [r for r in runs(home) if r.met]
+    passed, held = False, []
+    for f in (f for f in files if word(f.name)):
+        if _small_revision(f):
+            passed = True
+            continue
+        best = _best(f, done)
+        # A chronology by its shape, or a file made from a run's (half its paragraphs kept); any other Word file
+        # (a cover letter beside the chronology) is left to the ordinary checks.
+        if short(f.data) or (on_row and best is not None and best[1] * 2 >= len(_flat_paras(best[0].data))):
+            held.append(f)
     used: set[str] = set()
     bases: dict[str, bytes] = {}
     for f in held:
-        now = _flat_paras(f.data)
-        best = max(((r, *_diff(_flat_paras(r.data), now)) for r in measured if r.folder not in used),
-                   key=lambda x: x[1], default=None)  # fmt: skip
+        best = _best(f, [r for r in measured if r.folder not in used])
         if best is None:
             out.append({"code": NOT_MEASURED, "file": f.name})
             continue
@@ -207,6 +232,13 @@ def check(
             out.append({"code": ENTRY_REMOVED, "file": f.name, "reference": run.folder})
             continue
         bases[f.src] = run.data
+        passed = True
+    # A chronology row's work delivers a measured chronology: any result that files something (a PDF, a letter
+    # alone, a revision that rewrote it), a new_document with nothing, or a reply carrying one in its text. An
+    # answer with no file (which client, or that it could not be finished) delivers none and passes.
+    delivers = bool(files) or result.get("form") == "new_document" or _in_reply(str(result.get("message") or ""))
+    if on_row and delivers and not passed and not out:
+        out.append({"code": NOT_MEASURED})
     fixable = _fixable(home)
     out = [{**x, "say": SAY[x["code"]], "fixable": fixable or x["code"] != NOT_MEASURED} for x in out]
     if refused(home):  # a rehearsal: the recipe never runs there, so the lead's judgment stands
@@ -214,4 +246,4 @@ def check(
     return out, [], bases, False
 
 
-__all__ = ["CODES", "ENTRY_REMOVED", "NOT_MEASURED", "NOT_THE_MEASURED", "SHARE", "check", "is_chronology", "runs"]
+__all__ = ["CODES", "ENTRY_REMOVED", "NOT_MEASURED", "NOT_THE_MEASURED", "SHARE", "check", "runs", "short"]

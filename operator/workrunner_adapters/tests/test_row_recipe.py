@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import prepare_reads, row_recipe, row_tools, side_run
+from workrunner_adapters import prepare_reads, recipe_state, row_recipe, row_tools, side_run
 from workrunner_adapters.tests.test_row_tools import ROW, Seat, _home
 
 CLIENTS = [
@@ -203,8 +203,8 @@ def test_a_run_that_did_not_finish_keeps_what_its_state_said_and_the_state_itsel
         assert [(h["step"], h["stop_code"], h["tried"]) for h in k["help"]] == helps
         assert k["jobs"] == [{"id": 1, "state": "waiting_help" if helps else "running"}]
         assert [(c["call_key"], c["error"]) for c in k["failed_calls"]] == [("alpha:0", "InventedError")]
-        assert len(k["events"]) == min(events, row_recipe.WHY_EVENTS)
-        assert [json.loads(e["data_json"])["n"] for e in k["events"]] == list(range(events))[-row_recipe.WHY_EVENTS :]
+        assert len(k["events"]) == min(events, recipe_state.WHY_EVENTS)
+        assert [json.loads(e["data_json"])["n"] for e in k["events"]] == list(range(events))[-recipe_state.WHY_EVENTS :]
 
 
 def test_a_finished_run_and_a_state_that_does_not_read_keep_no_false_record(tmp_path: Path, monkeypatch) -> None:

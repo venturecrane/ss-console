@@ -32,8 +32,6 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from records_contract import page_reading as PR
-
 from packs.law_ca.documents.format_check import CLOSING
 from workrunner.api import MAX_KEPT_BYTES, Ctx, KeptRef
 
@@ -49,10 +47,7 @@ NOT_READ_NAME = "_files not read.txt"
 #: The line each page opens with in text/ and cited/: the file and the page, as a citation names them.
 PAGE_HEAD = "=== {file} | page {page} ==="
 _PAGE_HEAD = re.compile(r"^=== (?P<file>.+) \| page (?P<page>\d+) ===$", re.M)
-#: A page with fewer letters and digits than this has no usable text: it is a picture. A page whose ink lies mostly
-#: outside its text layer (a header line over a scan) is a picture too (records_contract.page_reading, the
-#: Doorway's ``inked``). The records' floor of 25 letters is not this one: a filed paper's short page (a letter's
-#: closing line, an exhibit's cover) is its own words, all its ink in its text.
+#: A page with fewer letters and digits than this has no usable text: it is a picture.
 MIN_TEXT = 3
 #: A numbered request as printed: a line that opens "<label> NO. n" (the seat's served reader, jobs/drafting
 #: served.py ``_SERVED_ITEM``, with the label named so a numbered list in a letter is not taken for one).
@@ -80,26 +75,16 @@ def _files(ctx: Ctx) -> tuple[list[str], bytes | None]:
 
 def page_texts(ctx: Ctx, file: str) -> list[str] | None:
     """A matter file's pages as text (the Doorway's ``file_text``, pages at form feeds); None when unreadable."""
-    return _file_text(ctx, file)[0]
-
-
-def _file_text(ctx: Ctx, file: str) -> tuple[list[str] | None, set[int]]:
-    """A matter file's pages as text, and the pages read as pictures whatever their layer: those whose ink their
-    layer does not account for (the Doorway's ``inked``, records_contract.page_reading) that no page store filled
-    with a reading (``filled``)."""
     try:
         found = ctx.read("file_text", {"matter": _matter(ctx), "file": file})
         text = str(found["text"]) if "text" in found else Path(str(found["path"])).read_text(encoding="utf-8")
     except Exception:  # noqa: BLE001 - a kind of file code reads no text from: every page is a picture
-        return None, set()
-    inked = found.get("inked") if isinstance(found, dict) else None
-    filled = found.get("filled") if isinstance(found, dict) else None
-    pictures = {int(n) for n in inked or []} - {int(n) for n in filled or []}
-    return text.split("\f"), pictures
+        return None
+    return text.split("\f")
 
 
 def has_text(text: str) -> bool:
-    return PR.letters(text) >= MIN_TEXT
+    return sum(1 for c in text if c.isalnum()) >= MIN_TEXT
 
 
 def page_block(file: str, page: int, text: str) -> str:
@@ -229,7 +214,7 @@ def build(ctx: Ctx) -> dict[str, Any]:
     index: list[dict[str, Any]] = []
     served: list[str] = []
     for file in files:
-        pages, pictures = _file_text(ctx, file)
+        pages = page_texts(ctx, file)
         entry: dict[str, Any] = {"file": file, "pages": len(pages or []), "text": [], "scans": {}}
         if pages is None:
             entry["unreadable"] = True
@@ -237,7 +222,7 @@ def build(ctx: Ctx) -> dict[str, Any]:
             continue
         blocks, blank, texts = [], [], {}
         for n, text in enumerate(pages, 1):
-            if has_text(text) and n not in pictures:
+            if has_text(text):
                 entry["text"].append(n)
                 blocks.append(page_block(file, n, text))
                 texts[n] = split_pages(blocks[-1])[(file, n)]  # the page as text/ holds it, as fill reads it

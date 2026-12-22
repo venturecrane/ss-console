@@ -34,6 +34,9 @@ class Page:
     has_text: bool
     text: str | None  # path relative to the records folder
     image: str | None
+    #: A text-layer page whose ink its layer does not account for (workrunner_adapters/page_reading.py, a header line
+    #: over a scanned body): it is read from its image too, its layer kept, and a value stands on either.
+    also_image: bool = False
 
     @property
     def key(self) -> str:
@@ -54,7 +57,9 @@ def _page(file: str, raw: Any) -> Page:
         raise RecordsError(f"{file} p. {raw['page']}: a text layer with no text file")
     # A page with no text layer has an image path only when its file is itself a picture; any other page's
     # picture is rendered on request (the ``page_image`` read, picture() below).
-    return Page(file, raw["page"], has_text, text if has_text else None, image if isinstance(image, str) else None)
+    also = has_text and raw.get("also_image") is True
+    return Page(file, raw["page"], has_text, text if has_text else None, image if isinstance(image, str) else None,
+                also)  # fmt: skip
 
 
 def _manifest(folder: Path) -> dict[str, Any]:
@@ -310,8 +315,10 @@ def text(folder: Path, page: Page) -> str:
 
 
 def as_json(page: Page) -> dict[str, Any]:
-    return {"file": page.file, "page": page.page, "has_text": page.has_text, "text": page.text, "image": page.image}
+    out = {"file": page.file, "page": page.page, "has_text": page.has_text, "text": page.text, "image": page.image}
+    return out | ({"also_image": True} if page.also_image else {})
 
 
 def from_json(raw: dict[str, Any]) -> Page:
-    return Page(str(raw["file"]), int(raw["page"]), bool(raw["has_text"]), raw.get("text"), raw.get("image"))
+    return Page(str(raw["file"]), int(raw["page"]), bool(raw["has_text"]), raw.get("text"), raw.get("image"),
+                raw.get("also_image") is True)  # fmt: skip
