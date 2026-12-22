@@ -702,3 +702,43 @@ def test_a_file_the_chronology_bar_matched_is_not_held_whatever_its_rows_lane(tm
     f = _file(_doc(*FILLER, "Valley Imaging charged $9,999.00 for the scan."))
     assert [x["code"] for x in _run(home, [f], Reader())[0]] == ["amount_has_no_source"]
     assert _run(home, [f], Reader(), bases={f.src: b"bar"})[0] == []
+
+
+def test_a_fact_only_a_claim_that_names_someone_covers_goes_back_and_one_a_stated_claim_covers_is_read(
+    tmp_path: Path,
+) -> None:
+    """FALSIFIER: let a claim that names a provider and states nothing place a sentence, and the date beside the
+    name is read on that claim's page, which may not print it at all (the 2026-12-21 cause, counted)."""
+    home = _home(tmp_path, {"notes.pdf": ["Roster of providers: Dr. Okafor.", VISIT]})
+    data = _doc(*FILLER, "Dr. Okafor recommended surgery on March 4, 2025.")
+    named = {"text": "Records of Dr. Okafor", "file": "notes.pdf", "page": 1, "quote": "Dr. Okafor"}
+    reader = Reader()
+    found, notes, _s = _run(home, [_file(data)], reader, {"claims": [named]})
+    assert [(f["code"], f["paragraph"]) for f in found] == [("fact_cited_by_name_only", 14)]
+    assert notes == [] and reader.calls == []
+    stated = {
+        "text": "Dr. Okafor, March 4, 2025",
+        "file": "notes.pdf",
+        "page": 2,
+        "quote": "Clinic note, March 4, 2025",
+    }
+    reader = Reader(_differs_on("March", "date"))
+    found, _n, _s = _run(home, [_file(data)], reader, {"claims": [named, stated]})
+    assert [(f["code"], f["page"]) for f in found] == [("fact_differs_from_page", 2)]
+
+
+def test_a_name_only_claim_is_enough_for_a_sentence_with_no_fact_or_its_own_words_or_a_chronology(
+    tmp_path: Path,
+) -> None:
+    home = _home(tmp_path, {"notes.pdf": ["Roster of providers: Dr. Okafor.", VISIT]})
+    named = {"text": "Records of Dr. Okafor", "file": "notes.pdf", "page": 1, "quote": "Dr. Okafor"}
+    plain = _doc(*FILLER, "Dr. Okafor treated the plaintiff.")
+    assert _run(home, [_file(plain)], Reader(), {"claims": [named]})[0] == []
+    dated = _doc(*FILLER, "Dr. Okafor recommended surgery on March 4, 2025.")
+    words = {"text": "Dr. Okafor recommended surgery", "file": "notes.pdf", "page": 2, "quote": "Dr. Okafor"}
+    assert _run(home, [_file(dated)], Reader(), {"claims": [words]})[0] == []
+    assert _run_chron(home, [_file(dated)], Reader(), {"claims": [named]})[0] == []
+    f = _file(dated)
+    assert _run(home, [f], Reader(), {"claims": [named]}, bases={f.src: b"bar"})[0] == []
+    uncovered = _doc(*FILLER, "The collision was on March 4, 2025.")  # no claim covers it: left unread, never sent back
+    assert _run(home, [_file(uncovered)], Reader(), {"claims": [named]})[0] == []

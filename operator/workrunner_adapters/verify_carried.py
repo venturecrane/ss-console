@@ -91,4 +91,30 @@ def findings(statements: Iterable[Any], have: set[int], lane: str, own: dict[str
     return out
 
 
-__all__ = ["CODE", "carried", "dollars", "findings"]
+NAMED_ONLY = "fact_cited_by_name_only"
+NAMED_SAY = (
+    "This paragraph states a fact of the record (a date, a number, a code or an amount), and the only claims of "
+    "yours that cover it name a person or a provider and state no fact. Add a claim whose TEXT states that fact as "
+    "the document writes it, on the page that prints it, or take the fact out."
+)
+
+
+def named_only(
+    statements: Iterable[Any], claims: list[Any], lane: str, exempt: Iterable[str] = ()
+) -> list[dict[str, Any]]:
+    """One finding per paragraph whose fact only a name-only claim covers (verify_statements ``named_only``); none
+    for a chronology. THE CAUSE (2026-12-21, counted): 48 statements of one letter were shown to the readers on the
+    page of a claim that named a provider and stated nothing, 5 answer-key wrong facts among them; on two delivered
+    documents counted beside it, none."""
+    from workrunner_adapters import verify_statements as vs
+
+    out: list[dict[str, Any]] = []
+    skip = set(exempt)
+    for st in () if lane == CHRONOLOGY_LANE else statements:
+        if st.file not in skip and vs.named_only(st, claims):
+            found = {"code": NAMED_ONLY, "file": st.file, "part": st.part, "paragraph": st.paragraph, "say": NAMED_SAY}
+            out += [] if found in out else [found]
+    return out
+
+
+__all__ = ["CODE", "NAMED_ONLY", "carried", "dollars", "findings", "named_only"]
