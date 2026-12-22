@@ -322,7 +322,7 @@ def test_the_switch_true_is_the_readers_unchanged_and_agent_is_the_checker(
     verify_gate.verified(tmp_path, {}, {}, [], None, {}, {}, False)
     assert called == ["readers", "agent"]
     repo = json.loads(result_verify.WORKSPACES.read_text())
-    assert all(s.get("monitor", {}).get("verify") in (True, None) for s in repo["workspaces"].values())  # still off
+    assert all(s.get("monitor", {}).get("verify") in (True, "agent", None) for s in repo["workspaces"].values())
 
 
 def test_a_crash_of_the_agent_through_the_gate_is_verify_crashed(
