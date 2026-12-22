@@ -43,12 +43,16 @@ class Fake:
         self.diffs: list[Diff] = []
         self.calls: list[dict[str, Any]] = []
         self.CODES = CODES
+        self.same_is_none = False  # a draft that is one of the rule's papers differs in nothing
 
     def rule(self, base: bytes | None, examples: list[bytes]) -> Any:
-        return SimpleNamespace(soft=len(examples) + (base is not None) == 1, references=len(examples), base=base)
+        refs = len(examples) + (base is not None)
+        return SimpleNamespace(soft=refs == 1, references=refs, base=base, examples=list(examples))
 
     def differences(self, draft: bytes, rule: Any, live: bytes | None = None) -> list[Diff]:
         self.calls.append({"live": live, "rule": rule})
+        if self.same_is_none and draft in [*rule.examples, rule.base]:
+            return []
         return [d._replace(soft=d.soft or rule.soft) for d in self.diffs]
 
 
@@ -178,9 +182,11 @@ def test_a_quote_too_short_refuses_and_one_matching_nothing_is_a_note(tmp_path: 
     assert _codes(got.findings) == ["section_missing"] and _codes(got.notes) == [rs.UNMATCHED]
 
 
-def test_a_new_document_without_its_signer_refuses_where_the_example_is_theirs(tmp_path: Path, fake: Fake) -> None:
+def test_a_missing_signer_is_a_note_never_a_refusal_even_on_their_own_example(tmp_path: Path, fake: Fake) -> None:
+    """FALSIFIER: refuse it and 2 rows the firm accepted (a brief, a checklist) would have been sent back."""
     got = rs.findings(_home(tmp_path, own=True), ROW, [("Brief.docx", UNSIGNED, None)], {})
-    assert _codes(got.findings) == [rs.SIGNER] and got.findings[0]["signer"] == "Orla Fenwick"
+    assert got.findings == [] and _codes(got.notes) == [rs.SIGNER] and got.notes[0]["signer"] == "Orla Fenwick"
+    assert rs.SIGNER not in rs.codes()
     assert rs.findings(_home(tmp_path / "b", own=True), ROW, [("Brief.docx", EXAMPLE, None)], {}).findings == []
 
 
@@ -193,6 +199,43 @@ def test_another_attorneys_example_makes_the_missing_signer_a_note(tmp_path: Pat
     assert got.findings == [] and _codes(got.notes) == [rs.SIGNER]
 
 
+CHECKLIST = docs.made("".join(docs.line(f"Item {n}: keep the lamp lit", font="Arial", size="18") for n in range(9)))
+
+
+def _two_slots(tmp_path: Path) -> Path:
+    """The row's kind with two finished papers, and another kind laid out with its base only and no example."""
+    home = _home(tmp_path)
+    other = home / "library" / "case_checklist"
+    (other / "examples").mkdir(parents=True)
+    (other / "base").mkdir()
+    (other / "base" / "form.docx").write_bytes(CHECKLIST)
+    (other / "others").mkdir()
+    (other / "others" / "colleague.docx").write_bytes(EXAMPLE)
+    return home
+
+
+def test_a_slot_with_only_a_base_is_a_reference_and_the_nearest_slot_is_compared(tmp_path: Path, fake: Fake) -> None:
+    """FALSIFIER: compare with result_format's example folders only and a paper of the base-only kind is compared
+    with the row kind's examples, or with nothing (the delivered row the check was built for, refs=0)."""
+    home = _two_slots(tmp_path)
+    assert home / "library" / "case_checklist" / "base" in rs.references(home, ROW)
+    assert not any("others" in p.parts for p in rs.references(home, ROW))
+    fake.diffs, fake.same_is_none = [Diff("section_missing", section="The Wall")], True
+    got = rs.findings(home, ROW, [("Checklist.docx", CHECKLIST, None)], {})
+    assert (got.slot, got.references, got.soft, got.findings) == ("case_checklist", 1, True, [])
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], {})
+    assert (got.slot, got.references, got.soft, got.findings) == ("mediation_brief", 2, False, [])
+
+
+def test_real_comparison_compares_a_base_only_kinds_paper_with_that_base(tmp_path: Path) -> None:
+    _real()
+    home = _two_slots(tmp_path)
+    got = rs.findings(home, ROW, [("Checklist.docx", CHECKLIST, None)], {})
+    assert (got.slot, got.references, got.soft, got.findings) == ("case_checklist", 1, True, [])
+    letter = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], {})
+    assert (letter.slot, letter.findings) == ("mediation_brief", [])
+
+
 def test_an_unreadable_draft_is_a_note_never_a_crash(tmp_path: Path, fake: Fake) -> None:
     home = _home(tmp_path)
     got = rs.findings(home, ROW, [("Brief.docx", b"not a word file", None)], {})
@@ -202,14 +245,16 @@ def test_an_unreadable_draft_is_a_note_never_a_crash(tmp_path: Path, fake: Fake)
     assert got.findings == [] and _codes(got.notes) == [rs.UNREADABLE]
 
 
-def _delivered(root: Path, rid: str, data: bytes) -> Path:
-    final = _home(root, home=root / f"row-{rid}")
-    sha = hashlib.sha256(data).hexdigest()
-    (final / "checked" / sha).mkdir(parents=True)
-    (final / "checked" / sha / "Orchard Brief 03-03.docx").write_bytes(data)
-    (final / "staged").mkdir()
-    staged = {"matter_id": "m-1", "library": [{"kind": "mediation_brief"}],
-              "files": [{"name": "Orchard Brief 03-03.docx", "sha256": sha, "kind": "new"}]}  # fmt: skip
+def _delivered(root: Path, rid: str, *papers: tuple[str, bytes], library: bool = True) -> Path:
+    final = _home(root, home=root / f"row-{rid}") if library else root / f"row-{rid}"
+    files = []
+    for name, data in papers:
+        sha = hashlib.sha256(data).hexdigest()
+        (final / "checked" / sha).mkdir(parents=True, exist_ok=True)
+        (final / "checked" / sha / name).write_bytes(data)
+        files.append({"name": name, "sha256": sha, "kind": "new"})
+    (final / "staged").mkdir(parents=True)
+    staged = {"matter_id": "m-1", "library": [{"kind": "mediation_brief"}], "files": files}
     (final / "staged" / "staged.json").write_text(json.dumps(staged))
     (final / ".DELIVERED").write_text("2031-03-03\n")
     return final
@@ -220,13 +265,17 @@ LINE = re.compile(r"^(ROW [A-Za-z0-9_-]+ [a-z_.-]+ refs=\d+ soft=[01]( [a-z_]+=\
 
 def test_replay_prints_ids_kinds_codes_and_counts_only(tmp_path: Path, fake: Fake, capsys) -> None:
     root = tmp_path / "workrunner"
-    _delivered(root, "a1", EXAMPLE)
-    _delivered(root, "b2", UNSIGNED)
+    _delivered(root, "a1", ("Orchard Brief 03-03.docx", EXAMPLE), ("Exhibit 2 Orchard Map.docx", EXAMPLE))
+    _delivered(root, "b2", ("Orchard Brief.docx", UNSIGNED))
+    _delivered(root, "c3", ("Orchard Brief.docx", EXAMPLE), library=False)
     fake.diffs = [Diff("section_added", section="Orchard History")]
     assert rs.main(["replay", str(root)]) == 0
     out = capsys.readouterr().out.splitlines()
     assert out and all(LINE.match(x) for x in out), out
-    assert "ROW row-a1 mediation_brief refs=2 soft=0 section_added=1" in out
+    rows = [x for x in out if x.startswith("ROW")]
+    assert rows == ["ROW row-a1 mediation_brief refs=2 soft=0 section_added=1", "ROW row-a1 none refs=0 soft=0",
+                    "ROW row-b2 mediation_brief refs=2 soft=0 section_added=1",
+                    "ROW row-c3 none refs=0 soft=0 structure_no_library=1"]  # fmt: skip
     assert "TOTAL section_added=2" in out
     assert not any(w in "\n".join(out) for w in ("Orchard", "History", "Fenwick", "Brief"))
     assert rs.main(["replay", str(root), "--row", "row-b2"]) == 0

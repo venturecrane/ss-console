@@ -6,18 +6,20 @@ was filed. The firm's base and its finished examples of the kind say which secti
 and what each table's rows are keyed by (packs/law_ca/documents/structure.py, the comparison; this module only finds
 what to compare and says what it found as the check's findings).
 
-What is compared with what is result_format's own choice, never a second one: the example folders it reads
-(``examples_dirs``), the one example a document is nearest to (``nearest``), and a new version's live file as its base,
-so a revision answers only for what it changed. Only a drafting kind's new and revised documents (handed.drafting),
+What is compared: every library slot laid out in the row's home that holds a base or examples (result_format's
+example folders among them), a slot with a base and no example standing as its one paper (2026-12-22: the delivered
+paper the check was built for was of a base-only slot, which result_format's example folders never include, and was
+compared with nothing); the paper a document is nearest to, by result_format's own measure (``nearest``); and a new
+version's live file as its base, so a revision answers only for what it changed. Only a drafting kind's new and revised documents (handed.drafting),
 never a note beside them or an exhibit copy, as the voice check (result_format.voice_findings).
 
 A difference the firm's papers agree on (two or more of them) refuses, every time, by its own code. One that a single
 paper shows is said as a ``format_differs`` line: refused once, then the lead's to judge (result_check ``_written``).
 The lead may depart from the firm's papers only where the firm asked for it: a ``departs`` entry in result.json quoting
 the firm's own words, found in a message the firm sent (the request, a later ask attached to it, the thread), never in
-one of ours. A new document that never names its signer, where the signer's own example does, refuses
-(``signer_not_named``); where the example is another attorney's, it is a note, since whose block it is would be a guess
-(attorney_marks.py: block guessing was dropped).
+one of ours. A new document that never names its signer, where the paper it follows names its own, is a note for the
+lead (``signer_not_named``), never a refusal: whose block signs it would be a guess (attorney_marks.py), and on
+2026-12-22 it was said 6 times on 2 rows the firm accepted.
 
 Codes, names, section words and numbers only: no matter text is said. ``replay`` and ``held`` print ids, kinds, codes
 and counts only.
@@ -29,7 +31,6 @@ and counts only.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import sys
@@ -89,8 +90,8 @@ def _structure() -> Any:
 
 
 def codes() -> frozenset[str]:
-    """Every code this module refuses by: the comparison's own, a departure not asked for, and the signer's."""
-    return frozenset(_structure().CODES) | {NOT_ASKED, SIGNER}
+    """Every code this module refuses by: the comparison's own and a departure not asked for."""
+    return frozenset(_structure().CODES) | {NOT_ASKED}
 
 
 # -- what is compared ------------------------------------------------------------------------------------------
@@ -125,27 +126,81 @@ def _drafted(name: str) -> bool:
 
 
 class Compared(NamedTuple):
-    """The folder of the example a document is nearest to, that example's name and bytes, and the folder's papers."""
+    """The folder of the paper a document is nearest to (an example's, or a slot's base where it has no example), that
+    paper's name and bytes, its slot's examples and base, and the slot's name (a kind word)."""
 
     folder: Path
     name: str
     example: bytes
     examples: list[bytes]
     base: bytes | None
+    slot: str
 
 
-def compared(folders: list[Path], data: bytes, live: bytes | None) -> Compared | None:
-    """result_format's own choice of example, and the base and examples of its slot; None when none could be read."""
-    near = result_format.nearest(folders, data, live)
+def _slot_name(folder: Path) -> str:
+    """``library/<slot>/examples`` and ``library/<slot>/base`` are ``<slot>``; ``inputs/examples[/x]`` is ``x`` or
+    ``examples``."""
+    if folder.name in ("examples", "base") and folder.parent.name not in ("inputs",):
+        return folder.parent.name
+    return folder.name
+
+
+def _beside(base: Path, home: Path) -> Path:
+    """The examples folder of a base folder's slot."""
+    inputs = home / "inputs"
+    if base == inputs / "base":
+        return inputs / "examples"
+    return inputs / "examples" / base.name if base.parent == inputs / "base" else base.parent / "examples"
+
+
+def references(home: Path, row: Mapping[str, Any]) -> list[Path]:
+    """Every folder a drafted paper may be compared with: result_format's example folders, every library slot's
+    examples that hold a Word file (asked or laid), and the base of each slot that holds a base and no example, which
+    then stands as the slot's one paper. Never ``others/``. Each folder once."""
+    lib, inputs = home / "library", home / "inputs" / "base"
+    out = [f for f in result_format.examples_dirs(home, dict(row)) if _docx(f)]
+    out += [f for f in sorted(lib.glob("*/examples")) if _docx(f)]
+    bases = [*sorted(lib.glob("*/base")), inputs, *sorted(p for p in inputs.glob("*") if p.is_dir())]
+    out += [b for b in bases if _docx(b) and not _docx(_beside(b, home))]
+    return list(dict.fromkeys(out))
+
+
+def compared(folder: Path, data: bytes, live: bytes | None) -> tuple[Compared, int] | None:
+    """The paper of one slot's folder ``data`` is nearest to, by result_format's own measure (``nearest``), with its
+    slot's base and examples (a base-only slot's examples are none) and how many format differences it has; None when
+    none could be read."""
+    near = result_format.nearest([folder], data, live)
     if near is None:
         return None
-    sha = hashlib.sha256(near.example).hexdigest()
+    if folder.name == "base" or folder.parent.name == "base":  # a base standing as its slot's one paper
+        return Compared(folder, near.name, near.example, [], near.example, _slot_name(folder)), len(near.lines)
+    base = next(iter(_docx(_base_dir(folder))), None)
+    papers = [p.read_bytes() for p in _docx(folder)]
+    made = base.read_bytes() if base else None
+    return Compared(folder, near.name, near.example, papers, made, _slot_name(folder)), len(near.lines)
+
+
+class Chosen(NamedTuple):
+    near: Compared
+    rule: Any
+    differences: list[Any]
+
+
+def chosen(folders: list[Path], data: bytes, live: bytes | None) -> Chosen | None:
+    """The slot a document is compared with: the one whose paper it differs least from in format, as result_format
+    chooses, and among those equal the one whose papers its sections and tables differ least from (a form and a
+    letter can be set alike). The first folder wins a tie. None when no paper could be read."""
+    s, best, key = _structure(), None, None
     for folder in folders:
-        papers = [p.read_bytes() for p in _docx(folder)]
-        if any(hashlib.sha256(x).hexdigest() == sha for x in papers):
-            base = next(iter(_docx(_base_dir(folder))), None)
-            return Compared(folder, near.name, near.example, papers, base.read_bytes() if base else None)
-    return None
+        got = compared(folder, data, live)
+        if got is None:
+            continue
+        near, lines = got
+        rule = s.rule(near.base, near.examples)
+        diffs = list(s.differences(data, rule, live))
+        if key is None or (lines, len(diffs)) < key:
+            best, key = Chosen(near, rule, diffs), (lines, len(diffs))
+    return best
 
 
 # -- what the firm asked for -----------------------------------------------------------------------------------
@@ -233,6 +288,7 @@ class Checked(NamedTuple):
     notes: list[Finding]
     references: int = 0
     soft: bool = False
+    slot: str = "none"
 
 
 def _judged(name: str, diffs: list[Any], near: Compared, result: Mapping[str, Any], home: Path) -> Checked:
@@ -284,37 +340,36 @@ def _signer(home: Path, near: Compared) -> tuple[str, bool]:
     return name, own
 
 
-def signer_findings(home: Path, name: str, data: bytes, near: Compared) -> tuple[list[Finding], list[Finding]]:
-    """A new document that never names its signer in full: refused where the example is the signer's own and names
-    them; a note where the example names another of the firm's attorneys instead (whose block that is is a guess)."""
+def signer_notes(home: Path, name: str, data: bytes, near: Compared) -> list[Finding]:
+    """A note, never a refusal, for a new document that never names its signer in full where the paper it follows
+    names its own signer: the signer's own paper naming them, or another of the firm's attorneys. A document may be
+    signed by a block, a form or a colleague (2026-12-22: 6 such notes on 2 accepted delivered rows), so the lead
+    judges it."""
     who, own = _signer(home, near)
     if not who:
-        return [], []
+        return []
     found = attorney_marks._name  # the one home of a name however it is typed
     text, theirs = _names(data), _names(near.example)
     if found(who).search(text):
-        return [], []
-    hit = {"code": SIGNER, "file": name, "reference": near.name, "signer": who, "say": SAY[SIGNER]}
-    if own and found(who).search(theirs):
-        return [hit], []
+        return []
     roster = attorney_marks._json(home / "library" / attorney_marks.PEOPLE) or []
-    named = any(found(n).search(theirs) for p in roster if isinstance(p, dict) for n in p.get("names") or [])
-    return [], [hit] if named else []
+    named = (own and found(who).search(theirs)) or any(
+        found(n).search(theirs) for p in roster if isinstance(p, dict) for n in p.get("names") or []
+    )
+    return [{"code": SIGNER, "file": name, "reference": near.name, "signer": who, "say": SAY[SIGNER]}] if named else []
 
 
 def one(home: Path, name: str, data: bytes, live: bytes | None, result: Mapping[str, Any],
         folders: list[Path]) -> Checked:  # fmt: skip
     """One drafted Word file's findings and notes, with the count of the firm's papers its rule was made from."""
-    near = compared(folders, data, live)
-    if near is None:
+    pick = chosen(folders, data, live)
+    if pick is None:
         return Checked([], [{"code": NO_EXAMPLE, "file": name, "say": SAY[NO_EXAMPLE]}])
-    s = _structure()
-    rule = s.rule(near.base, near.examples)
-    got = _judged(name, list(s.differences(data, rule, live)), near, result, home)
+    near, rule = pick.near, pick.rule
+    got = _judged(name, pick.differences, near, result, home)
     if live is None:
-        more, noted = signer_findings(home, name, data, near)
-        got = got._replace(findings=got.findings + more, notes=got.notes + noted)
-    return got._replace(references=int(rule.references), soft=bool(rule.soft))
+        got = got._replace(notes=got.notes + signer_notes(home, name, data, near))
+    return got._replace(references=int(rule.references), soft=bool(rule.soft), slot=near.slot)
 
 
 def findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: Mapping[str, Any]) -> Checked:
@@ -324,10 +379,10 @@ def findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: M
     drafted = [(n, d, b) for n, d, b in made if n.lower().endswith(".docx") and _drafted(n)]
     if not drafted or not _drafting(home, row):
         return Checked([], [])
-    folders = result_format.examples_dirs(home, dict(row))
+    folders = references(home, row)
     if not folders:
         return Checked([], [{"code": NO_LIBRARY, "say": SAY[NO_LIBRARY]}])
-    out, notes, refs, soft = [], [], 0, False
+    out, notes, refs, soft, slot = [], [], 0, False, "none"
     for name, data, live in drafted:
         try:
             got = one(home, name, data, live, result, folders)
@@ -335,8 +390,8 @@ def findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: M
             print(f"result_structure: {type(exc).__name__}", file=sys.stderr)
             got = Checked([], [{"code": UNCHECKED, "file": name, "say": SAY[UNCHECKED]}])
         out, notes = out + got.findings, notes + got.notes
-        refs, soft = max(refs, got.references), soft or got.soft
-    return Checked(out, notes, refs, soft)
+        refs, soft, slot = max(refs, got.references), soft or got.soft, got.slot
+    return Checked(out, notes, refs, soft, slot)
 
 
 # -- replay and the hourly list ---------------------------------------------------------------------------------
@@ -360,8 +415,9 @@ def _delivered(home: Path) -> tuple[dict[str, Any], list[Made]]:
 
 
 def replay(root: Path, row_id: str = "") -> dict[str, Any]:
-    """``findings`` at $0 over every delivered row under ``root`` (the workspace's workrunner/), on the bytes it
-    filed against the library it was handed: ``{"rows": [(id, kind, refs, soft, {code: n})], "codes": {code: n}}``.
+    """``findings`` at $0 over every Word file each delivered row under ``root`` (the workspace's workrunner/) filed,
+    on its filed bytes against the library the row was handed: ``{"rows": [(row id, slot, refs, soft, {code: n})],
+    "codes": {code: n}}``, one entry per file, its slot the library folder compared (``none``: no paper compared).
     A finding's code and a note's code are both counted."""
     rows, total = [], Counter[str]()
     for done in sorted(root.glob("*/.DELIVERED")):
@@ -372,10 +428,11 @@ def replay(root: Path, row_id: str = "") -> dict[str, Any]:
             row, made = _delivered(home)
         except (OSError, ValueError, AttributeError):
             continue
-        got = findings(home, row, made, {})
-        count = Counter(str(f["code"]) for f in [*got.findings, *got.notes])
-        total += count
-        rows.append((home.name, str(row.get("document_class") or "-"), got.references, got.soft, dict(count)))
+        for one_file in (m for m in made if m[0].lower().endswith(".docx")):
+            got = findings(home, row, [one_file], {})
+            count = Counter(str(f["code"]) for f in [*got.findings, *got.notes])
+            total += count
+            rows.append((home.name, got.slot, got.references, got.soft, dict(count)))
     return {"rows": rows, "codes": dict(sorted(total.items()))}
 
 
@@ -421,5 +478,5 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["Checked", "codes", "compared", "findings", "firm_words", "held", "main", "norm", "one", "replay",
-           "signer_findings"]  # fmt: skip
+__all__ = ["Checked", "Chosen", "chosen", "codes", "compared", "findings", "firm_words", "held", "main", "norm", "one", "references", "replay",
+           "signer_notes"]  # fmt: skip
