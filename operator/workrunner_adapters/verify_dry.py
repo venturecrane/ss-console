@@ -152,6 +152,8 @@ def dry(home: Path, result: dict[str, Any], key: str = "") -> list[str]:
     from workrunner_adapters import verify_found
 
     loose = rv.unsourced(home, row, result, files, saved, good, bases, pl)
+    out += [f"facts_cited_by_name_only paragraphs {sum(f['code'] == 'fact_cited_by_name_only' for f in loose)}"]
+    loose = [f for f in loose if f["code"] == "amount_has_no_source"]
     out += [f"amounts_without_source paragraphs {len(loose)} whole_record {YES[verify_found.complete(saved, pl.pages)]} "
             f"found {sum(any(p.how == 'found' for p in i.places) for i in every)}"]  # fmt: skip
     if key:

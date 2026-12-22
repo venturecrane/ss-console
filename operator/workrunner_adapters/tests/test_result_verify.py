@@ -6,6 +6,8 @@ workspaces.json), and the model names and the price of a call are fixed here, no
 
 from __future__ import annotations
 
+import datetime as dt
+
 import json
 import re
 from pathlib import Path
@@ -702,3 +704,76 @@ def test_a_file_the_chronology_bar_matched_is_not_held_whatever_its_rows_lane(tm
     f = _file(_doc(*FILLER, "Valley Imaging charged $9,999.00 for the scan."))
     assert [x["code"] for x in _run(home, [f], Reader())[0]] == ["amount_has_no_source"]
     assert _run(home, [f], Reader(), bases={f.src: b"bar"})[0] == []
+
+
+def test_a_fact_only_a_claim_that_names_someone_covers_goes_back_and_one_a_stated_claim_covers_is_read(
+    tmp_path: Path,
+) -> None:
+    """FALSIFIER: let a claim that names a provider and states nothing place a sentence, and the date beside the
+    name is read on that claim's page, which may not print it at all (the 2026-12-21 cause, counted)."""
+    home = _home(tmp_path, {"notes.pdf": ["Roster of providers: Dr. Okafor.", VISIT]})
+    index = json.loads((home / "prepared" / "index.json").read_text())
+    (home / "prepared" / "index.json").write_text(json.dumps({**index, "timezone": "America/Phoenix"}))
+    data = _doc(*FILLER, "Dr. Okafor recommended surgery on March 4, 2025.")
+    named = {"text": "Records of Dr. Okafor", "file": "notes.pdf", "page": 1, "quote": "Dr. Okafor"}
+    reader = Reader()
+    found, notes, _s = _run(home, [_file(data)], reader, {"claims": [named]})
+    assert [(f["code"], f["paragraph"]) for f in found] == [("fact_cited_by_name_only", 14)]
+    assert notes == [] and reader.calls == []
+    stated = {
+        "text": "Dr. Okafor, March 4, 2025",
+        "file": "notes.pdf",
+        "page": 2,
+        "quote": "Clinic note, March 4, 2025",
+    }
+    reader = Reader(_differs_on("March", "date"))
+    found, _n, _s = _run(home, [_file(data)], reader, {"claims": [named, stated]})
+    assert [(f["code"], f["page"]) for f in found] == [("fact_differs_from_page", 2)]
+
+
+def test_a_name_only_claim_is_enough_for_a_sentence_with_no_fact_or_its_own_words_or_a_chronology(
+    tmp_path: Path,
+) -> None:
+    home = _home(tmp_path, {"notes.pdf": ["Roster of providers: Dr. Okafor.", VISIT]})
+    named = {"text": "Records of Dr. Okafor", "file": "notes.pdf", "page": 1, "quote": "Dr. Okafor"}
+    plain = _doc(*FILLER, "Dr. Okafor treated the plaintiff.")
+    assert _run(home, [_file(plain)], Reader(), {"claims": [named]})[0] == []
+    dated = _doc(*FILLER, "Dr. Okafor recommended surgery on March 4, 2025.")
+    words = {"text": "Dr. Okafor recommended surgery", "file": "notes.pdf", "page": 2, "quote": "Dr. Okafor"}
+    assert _run(home, [_file(dated)], Reader(), {"claims": [words]})[0] == []
+    assert _run_chron(home, [_file(dated)], Reader(), {"claims": [named]})[0] == []
+    f = _file(dated)
+    assert _run(home, [f], Reader(), {"claims": [named]}, bases={f.src: b"bar"})[0] == []
+    uncovered = _doc(*FILLER, "The collision was on March 4, 2025.")  # no claim covers it: left unread, never sent back
+    assert _run(home, [_file(uncovered)], Reader(), {"claims": [named]})[0] == []
+
+
+def test_a_fact_no_record_page_prints_is_not_held_to_a_stated_claim(tmp_path: Path) -> None:
+    """FALSIFIER: hold a figure from the request, a worked-out total, a law's figure, a date near writing or a
+    revision's own date to a claim that states it, and no page prints it: the lead can never clear it."""
+    home = _home(tmp_path, {"notes.pdf": ["Roster of providers: Dr. Okafor.", VISIT]})
+    (home / "inputs" / "request").mkdir(parents=True)
+    (home / "inputs" / "request" / "thread.txt").write_text(
+        "Demand the $50,000.00 policy limit for the June 2, 2024 collision, claim 7731-A."
+    )
+    named = {"text": "Records of Dr. Okafor", "file": "notes.pdf", "page": 1, "quote": "Dr. Okafor"}
+    bills = [{"amount": a, "file": "notes.pdf", "page": 2, "quote": "q"} for a in ("$100.00", "$200.00")]
+    good = {"claims": [named], "bills": bills}
+    index = json.loads((home / "prepared" / "index.json").read_text())
+    (home / "prepared" / "index.json").write_text(json.dumps({**index, "timezone": "America/Phoenix"}))
+    today = rs.firm_today("America/Phoenix")
+    assert today is not None
+    soon = (today + dt.timedelta(days=30)).strftime("%B %-d, %Y")
+    for line in (
+        "Dr. Okafor's patient seeks the $50,000.00 policy limit.",
+        "Dr. Okafor saw her after the June 2, 2024 collision under claim 7731-A.",
+        "Dr. Okafor's charges total $300.00.",
+        f"Please have Dr. Okafor's records to us by {soon}.",
+    ):
+        assert _run(home, [_file(_doc(*FILLER, line))], Reader(), good)[0] == [], line
+    live = _doc(*FILLER, "Dr. Okafor will testify on September 9, 2031 for one hour.")
+    new = _doc(*FILLER, "Dr. Okafor will testify on September 9, 2031 for two hours.")
+    assert _run(home, [_file(new, base=live)], Reader(), good)[0] == []
+    assert [f["code"] for f in _run(home, [_file(new)], Reader(), good)[0]] == ["fact_cited_by_name_only"]
+    coded = _doc(*FILLER, "Dr. Okafor billed the visit under code 99213.")  # a code and a number are facts too
+    assert [f["code"] for f in _run(home, [_file(coded)], Reader(), good)[0]] == ["fact_cited_by_name_only"]

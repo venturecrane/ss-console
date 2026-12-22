@@ -53,6 +53,7 @@ reads nothing with a model and prints counts only (verify_dry.py).
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import fcntl
 import functools
@@ -131,6 +132,7 @@ class Plan:
     docs: list[Doc]
     pages: dict[str, list[str]]
     paragraphs: int = 0
+    claims: list[dict[str, Any]] = field(default_factory=list)
 
 
 def sources(home: Path, saved: Saved) -> tuple[dict[str, list[str]], dict[str, str]]:
@@ -184,7 +186,7 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
     pages, alias = sources(home, saved)
     claims = _claims(good, alias, pages)
     firm = [rs.text_of(p.read_bytes()) for p in result_format.examples(home, row)] + _texts(home / "inputs" / "base")
-    out = Plan([], pages)
+    out = Plan([], pages, claims=claims)
     whole = verify_found.complete(saved, pages)
     other = verify_found.elsewhere(home, row, good, saved.prep) if whole else None
     for f in (f for f in files if word(f.name)):
@@ -481,7 +483,8 @@ def check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequen
 
 def unsourced(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved,
               good: dict[str, list[Any]], bases: dict[str, bytes], pl: Plan) -> list[dict[str, Any]]:  # fmt: skip
-    """The paragraphs that state a dollar amount the lead named no source for (verify_carried.py)."""
+    """The paragraphs that state a dollar amount the lead named no source for, then those whose fact only a claim
+    that names someone covers (verify_carried.py)."""
     from workrunner_adapters import result_sweep as rs
     from workrunner_adapters.result_drafts import word
 
@@ -492,7 +495,17 @@ def unsourced(home: Path, row: dict[str, Any], result: dict[str, Any], files: Se
     was = {f.name: f.base if f.base is not None else bases.get(f.src) for f in words}
     own = {n: rs.cents(rs.text_of(b)) for n, b in was.items() if b}  # a revision's live file states its own amounts
     barred = [f.name for f in words if f.base is None and bases.get(f.src)]  # the chronology bar matched it
-    return verify_carried.findings(every, have, lane, own, barred)
+    held = [i.st for doc in pl.docs for i in doc.items]  # a claim covers it
+    texts = verify_found.other_texts(home, row, saved.prep)
+    free = frozenset(k for t in texts for k in vs.page_keys(t)) | {("c", str(c)) for c in have}
+    theirs = {n: vs.page_keys(rs.text_of(b)) for n, b in was.items() if b}
+    today = rs.firm_today(str(getattr(saved.prep, "timezone", "") or ""))
+
+    def near(iso: str) -> bool:  # the firm's day unknown: a date alone is never held
+        return today is None or abs((dt.date.fromisoformat(iso) - today).days) <= verify_found.NEAR_DAYS
+
+    return [*verify_carried.findings(every, have, lane, own, barred),
+            *verify_carried.named_only(held, pl.claims, lane, barred, free, theirs, near)]  # fmt: skip
 
 
 def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved, good: dict[str, list[Any]],
