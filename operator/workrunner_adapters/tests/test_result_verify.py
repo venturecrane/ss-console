@@ -92,8 +92,14 @@ def _file(data: bytes, name: str = "Letter.docx", base: bytes | None = None) -> 
 def _run(home: Path, files: list[File], reader: Reader, good: dict[str, list[Any]] | None = None,
          bases: dict[str, bytes] | None = None, **kw: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     saved = Saved(home, prepared(home))
-    return rv.check(home, {"id": "owed-7"}, {}, files, saved, good or {}, bases or {}, replay=kw.pop("replay", False),
+    row = {"id": "owed-7", **({"envelope": {"lane": lane}} if (lane := kw.pop("lane", "")) else {})}
+    return rv.check(home, row, {}, files, saved, good or {}, bases or {}, replay=kw.pop("replay", False),
                     read=reader, **kw)  # fmt: skip
+
+
+def _run_chron(*a: Any, **kw: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """The reading alone, as a chronology gets it: verify_carried holds no chronology to a declared source."""
+    return _run(*a, lane="medchron", **kw)
 
 
 def _differs_on(word: str, part: str) -> Any:
@@ -133,18 +139,18 @@ def test_example_3_a_value_in_another_format_is_no_finding(tmp_path: Path) -> No
         {"claims": [{"text": "3/4/25", "file": "r.pdf", "page": 1, "quote": "3/4/25"}]},
     )
     reader = Reader(lambda m, s, p: ("states", "amount"))
-    assert _run(home, [_file(data)], reader, good) == ([], [], [])
+    assert _run_chron(home, [_file(data)], reader, good) == ([], [], [])
     assert {m for m, _p, _s in reader.calls} == {"reader-a"}  # nothing went to reader B
     home2 = _home(tmp_path / "b", {"r.pdf": ["Paid 1200.00 on 3/4/25. Seen again 4/9/25."]})
     split = Reader(lambda m, s, p: ("differs" if m == "reader-a" else "states", "amount"))
-    assert _run(home2, [_file(data)], split, good) == ([], [], [])  # one reader alone refuses nothing
+    assert _run_chron(home2, [_file(data)], split, good) == ([], [], [])  # one reader alone refuses nothing
     assert "reader-b" in {m for m, _p, _s in split.calls}
 
 
 def test_example_4_a_total_on_no_page_is_never_sent(tmp_path: Path) -> None:
     home = _home(tmp_path, {BILLS: ["Charges $1,200.00", "Charges $310.00"]})
     reader = Reader(boom=True)
-    assert _run(home, [_file(_doc("Medical expenses total $18,655.40."))], reader) == ([], [], [])
+    assert _run_chron(home, [_file(_doc("Medical expenses total $18,655.40."))], reader) == ([], [], [])
     assert not (home / rv.VERIFIED).exists()
 
 
@@ -280,7 +286,7 @@ def test_the_second_check_of_the_same_result_makes_no_call(tmp_path: Path) -> No
 
 def test_a_walled_file_is_never_a_page_to_read(tmp_path: Path) -> None:
     home = _home(tmp_path, {"email.pdf": [BILL_PAGE]}, walled=("email.pdf",))
-    assert _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(boom=True)) == ([], [], [])
+    assert _run_chron(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(boom=True)) == ([], [], [])
 
 
 def test_over_the_ceiling_nothing_is_read_and_nothing_is_held(tmp_path: Path, monkeypatch) -> None:
@@ -426,10 +432,10 @@ def test_a_page_cited_for_a_date_never_refuses_an_amount_it_prints_in_another_ro
     home = _home(tmp_path, {"visit.pdf": [page]})
     claim = {"text": "March 3, 2025", "file": "visit.pdf", "page": 1, "quote": "Visit March 3, 2025."}
     text = "Plaintiff was seen on March 3, 2025, and she has paid $1,284.50 toward her care."
-    got = _run(home, [_file(_doc(text))], Reader(_differs_on("paid", "amount")), {"claims": [claim]})
+    got = _run_chron(home, [_file(_doc(text))], Reader(_differs_on("paid", "amount")), {"claims": [claim]})
     assert got[0] == []
     home2 = _home(tmp_path / "b", {"visit.pdf": [page]})  # its own row: no verdict kept from the read above
-    dated = _run(home2, [_file(_doc(text))], Reader(_differs_on("paid", "date")), {"claims": [claim]})
+    dated = _run_chron(home2, [_file(_doc(text))], Reader(_differs_on("paid", "date")), {"claims": [claim]})
     assert [f["code"] for f in dated[0]] == ["fact_differs_from_page"]  # the part it was cited for still refuses
 
 
@@ -474,7 +480,7 @@ def test_a_figure_no_claim_covers_is_refused_when_every_page_that_prints_it_diff
     """FALSIFIER: read only what a claim cites and a wrong figure the lead cited nowhere is never read (the
     2026-12-21 replay: 190 of 1,682 statements read)."""
     home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
-    found, _n, _s = _run(home, [_file(_doc(*FILLER, PAID_AS_BILLED))], Reader(_differs_on("billed", "amount")))
+    found, _n, _s = _run_chron(home, [_file(_doc(*FILLER, PAID_AS_BILLED))], Reader(_differs_on("billed", "amount")))
     assert [(f["code"], f["reference"], f["page"], f["what"]) for f in found] == [
         ("fact_differs_from_page", BILLS, 3, "amount")
     ]
@@ -496,10 +502,10 @@ def test_a_figure_no_claim_covers_passes_when_one_page_states_it_or_is_silent(tm
         return ("differs", "name") if "billed" in s else ("states", "other")
 
     two = {BILLS: ["Cover.", ledger, BILL_PAGE]}
-    assert _run(_home(tmp_path / "a", two), [_file(data)], Reader(one_states))[0] == []
-    assert _run(_home(tmp_path / "b", two), [_file(data)], Reader(one_silent))[0] == []
+    assert _run_chron(_home(tmp_path / "a", two), [_file(data)], Reader(one_states))[0] == []
+    assert _run_chron(_home(tmp_path / "b", two), [_file(data)], Reader(one_silent))[0] == []
     one = {BILLS: ["Cover.", "Index.", BILL_PAGE]}
-    assert _run(_home(tmp_path / "c", one), [_file(data)], Reader(another_part))[0] == []
+    assert _run_chron(_home(tmp_path / "c", one), [_file(data)], Reader(another_part))[0] == []
 
 
 def test_a_figure_no_claim_covers_is_not_read_when_it_cannot_be_settled(tmp_path: Path) -> None:
@@ -509,10 +515,10 @@ def test_a_figure_no_claim_covers_is_not_read_when_it_cannot_be_settled(tmp_path
     absent = _home(tmp_path / "absent", {BILLS: ["Cover.", "Index."]})  # no page prints it: the sweep's to refuse
     for home in (wide, dark, absent):
         reader = Reader(lambda m, s, p: ("differs", "amount"))
-        assert _run(home, [_file(data)], reader)[0] == [] and reader.calls == []
+        assert _run_chron(home, [_file(data)], reader)[0] == [] and reader.calls == []
     wordy = Reader(lambda m, s, p: ("differs", "amount"))  # no amount and no date: read nowhere
     assert (
-        _run(
+        _run_chron(
             _home(tmp_path / "w", {BILLS: [BILL_PAGE]}), [_file(_doc(*FILLER, "Valley Imaging did the scan."))], wordy
         )[0]
         == []
@@ -547,7 +553,7 @@ def test_a_true_sentence_is_never_refused_because_its_page_writes_the_figure_ano
     that states it is not among those read: every page read differs, and a true sentence is refused."""
     data = _doc(*FILLER, "After the March 4, 2025 collision, Valley Imaging billed $4,210.00 for the scan.")
     reader = Reader(_amount_differs, careless=True)
-    assert _run(_home(tmp_path, pages), [_file(data)], reader)[0] == [] and reader.calls
+    assert _run_chron(_home(tmp_path, pages), [_file(data)], reader)[0] == [] and reader.calls
 
 
 def test_a_figure_is_not_looked_for_when_the_record_is_not_whole_or_it_may_come_from_elsewhere(tmp_path: Path) -> None:
@@ -555,7 +561,7 @@ def test_a_figure_is_not_looked_for_when_the_record_is_not_whole_or_it_may_come_
 
     def unread(home: Path, good: dict[str, list[Any]] | None = None) -> bool:
         reader = Reader(lambda m, s, p: ("differs", "amount"))
-        return _run(home, [_file(data)], reader, good) == ([], [], []) and reader.calls == []
+        return _run_chron(home, [_file(data)], reader, good) == ([], [], []) and reader.calls == []
 
     assert unread(_home(tmp_path / "walled", {BILLS: [BILL_PAGE], "police.pdf": ["Report."]}, walled=("police.pdf",)))
     short = _home(tmp_path / "short", {BILLS: [BILL_PAGE]})  # the index knows more pages than were saved
@@ -608,7 +614,7 @@ def test_a_found_table_figure_keeps_every_page_whatever_its_row_label(tmp_path: 
     provider's name written out in full) is not read: the one page left differs, and a true row is refused."""
     pages = {BILLS: ["Desert Orthopedics statement. Billed $4,210.00.", "Referral to Desert Ortho. Paid $4,210.00."]}
     data = _table_doc(("Provider", "Billed"), ("Desert Ortho", "$4,210.00"))
-    assert _run(_home(tmp_path, pages), [_file(data)], Reader(_amount_differs))[0] == []
+    assert _run_chron(_home(tmp_path, pages), [_file(data)], Reader(_amount_differs))[0] == []
 
 
 def test_the_loose_reader_is_never_narrower_than_the_systems_own() -> None:
@@ -621,3 +627,74 @@ def test_the_loose_reader_is_never_narrower_than_the_systems_own() -> None:
     for form in ("$4,210.00", "4,210", "4210 00", "$4, 210.00", "USD 4210", "4,210.-", "4,2l0.00", "($4,210.00)"):
         assert vf.prints_amount(form, 421000), form
     assert not any(vf.prints_amount(x, 421000) for x in ("14,210.00", "4,210,000", "42.10", "page 4, 210 lines 3"[:6]))
+
+
+def test_an_amount_no_bill_claim_or_sum_carries_goes_back_before_anything_is_read(tmp_path: Path) -> None:
+    """FALSIFIER: let any amount the pages print stand and a paid amount called billed is filed with no source,
+    read (if at all) on the page of a claim that only shares a name (the 2026-12-21 cause, measured)."""
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE], "police.pdf": ["Report."]}, walled=("police.pdf",))
+    data = _table_doc(("Provider", "Billed"), ("Valley Imaging", "$4,210.00"))
+    name_only = {"text": "Valley Imaging", "file": BILLS, "page": 1, "quote": "Cover."}
+    reader = Reader()
+    found, notes, skipped = _run(home, [_file(data)], reader, {"claims": [name_only]})
+    assert [(f["code"], f["paragraph"]) for f in found] == [("amount_has_no_source", 5)]
+    assert notes == [] and skipped == [] and reader.calls == []
+    reader = Reader(_differs_on("Billed", "amount"))  # once the lead names its page, it is read there and refused
+    found, _n, _s = _run(home, [_file(data)], reader, {"claims": [name_only], "bills": [BILL]})
+    assert [(f["code"], f["page"], f["what"]) for f in found] == [("fact_differs_from_page", 3, "amount")]
+
+
+def test_an_amount_with_a_source_or_from_the_request_or_in_a_chronology_is_not_sent_back(tmp_path: Path) -> None:
+    letter = _doc(*FILLER, "The scan cost $4,210.00, the visit $310.00, and together $4,520.00; we demand $50,000.00.")
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    (home / "inputs" / "request").mkdir(parents=True)
+    (home / "inputs" / "request" / "thread.txt").write_text("Demand the $50,000.00 policy limit.")
+    good = {"bills": [BILL], "claims": [{"text": "$310.00 visit", "file": BILLS, "page": 1, "quote": "Cover."}]}
+    saved = Saved(home, prepared(home))
+    codes = lambda result, row: [  # noqa: E731
+        f["code"] for f in rv.check(home, row, result, [_file(letter)], saved, good, {}, replay=False, read=Reader())[0]
+    ]
+    assert codes({"sums": [{"amount": "$4,520.00", "add": [0, 1]}]}, {"id": "owed-7"}) == []
+    assert codes({}, {"id": "owed-7"}) == []  # a sum of two cited amounts needs no declaration
+    bare = {"bills": [BILL]}
+    again = rv.check(home, {"id": "owed-7"}, {}, [_file(letter)], saved, bare, {}, replay=False, read=Reader())[0]
+    assert [f["code"] for f in again] == ["amount_has_no_source"]
+    chron = {"id": "owed-7", "envelope": {"lane": "medchron"}}
+    assert rv.check(home, chron, {}, [_file(letter)], saved, bare, {}, replay=False, read=Reader())[0] == []
+
+
+def test_a_revision_keeps_the_amount_its_live_file_states_and_a_letter_its_bill_totals(tmp_path: Path) -> None:
+    """FALSIFIER: hold a revision to a source for the figure the firm's own live file states, or a letter to a
+    declared sum for the total its bills add to, and a correct document can never be cleared."""
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE], "other.pdf": ["Ledger."]})
+    live = _doc(*FILLER, "Plaintiff demands $250,000.00 by January 5, 2027.")
+    new = _doc(*FILLER, "Plaintiff demands $250,000.00 by January 19, 2027.")
+    assert _run(home, [_file(new, base=live)], Reader())[0] == []
+    assert [f["code"] for f in _run(home, [_file(new)], Reader())[0]] == ["amount_has_no_source"]
+    bills = [
+        {"amount": a, "file": BILLS, "page": 3, "quote": "q"} for a in ("$100.00", "$200.00", "$300.00", "$400.00")
+    ]
+    bills += [{"amount": "$50.00", "file": "other.pdf", "page": 1, "quote": "q"}]
+    good = {"bills": bills, "claims": [{"text": "$15,000.00 limit", "file": BILLS, "page": 1, "quote": "Cover."}]}
+    letter = _doc(*FILLER, "Valley charges total $1,000.00 and all medical charges total $1,050.00.")
+    assert _run(home, [_file(letter)], Reader(), good)[0] == []
+    paid = {**good, "paid": [bills[3]], "sums": [60000]}  # a payment taken off is no charge; a passed sum is carried
+    assert [f["code"] for f in _run(home, [_file(letter)], Reader(), paid)[0]] == ["amount_has_no_source"]
+    assert _run(home, [_file(_doc(*FILLER, "The charges less the payment are $600.00."))], Reader(), paid)[0] == []
+
+
+def test_a_measurement_is_no_dollar_amount_and_a_bare_cell_figure_is(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    prose = _doc(*FILLER, "The scan showed a 2.50 cm tear and a level of 0.08 at 12.50% of range.")
+    assert _run(home, [_file(prose)], Reader())[0] == []
+    cell = _table_doc(("Provider", "Billed"), ("Valley Imaging", "4,210.00"))
+    assert [f["code"] for f in _run(home, [_file(cell)], Reader())[0]] == ["amount_has_no_source"]
+    quoted = {"claims": [{"text": "Valley Imaging", "file": BILLS, "page": 3, "quote": "Paid $4,210.00"}]}
+    assert [f["code"] for f in _run(home, [_file(cell)], Reader(), quoted)[0]] == ["amount_has_no_source"]
+
+
+def test_a_file_the_chronology_bar_matched_is_not_held_whatever_its_rows_lane(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    f = _file(_doc(*FILLER, "Valley Imaging charged $9,999.00 for the scan."))
+    assert [x["code"] for x in _run(home, [f], Reader())[0]] == ["amount_has_no_source"]
+    assert _run(home, [f], Reader(), bases={f.src: b"bar"})[0] == []

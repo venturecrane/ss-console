@@ -19,6 +19,10 @@ gives it. One page that states it, or is silent, refuses nothing; the lead clear
 page that states it. Any other statement no claim covers is read nowhere. A page with
 no saved text is not read (result_cites' ``quote_unchecked`` note stands for it).
 
+EVERY AMOUNT HAS A SOURCE (verify_carried.py). Before anything is read, a dollar amount no bill, claim or sum of
+the lead's carries is the finding ``amount_has_no_source`` (never for a chronology): the lead names its page, and the
+readers then read it there.
+
 THE CONTROL. One statement per document is planted with one value swapped for another the same page prints
 (verify_statements ``plant``) and read by reader A beside the rest; A answering ``states`` for it is asked once
 more, and twice sets that document's reading aside: the note ``verify_control_missed``, never a refusal. The control is never read by B and
@@ -56,7 +60,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import prepare_reads, still_ours, verify_found, verify_reader, verify_tables, verify_wait
+from workrunner_adapters import (
+    prepare_reads,
+    still_ours,
+    verify_carried,
+    verify_found,
+    verify_reader,
+    verify_tables,
+    verify_wait,
+)
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.result_cites import _HEAD, FILED, Saved
 
@@ -417,14 +429,31 @@ def check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequen
           ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     """(findings, notes, skipped) of the independent reading (module doc)."""
     try:
-        return _check(home, row, files, saved, good, bases or {}, replay=replay, read=read, wall_s=wall_s, clock=clock)
+        return _check(home, row, result, files, saved, good, bases or {}, replay=replay, read=read, wall_s=wall_s,
+                      clock=clock)  # fmt: skip
     except (still_ours.RowHeld, still_ours.RowClosed, prepare_reads.Unreachable):
         return [], [], []  # a person holds the row, or it is no longer the workspace's: nothing more is paid
     except Exception:  # noqa: BLE001 - a fault of this code never blocks the filing: noted, the check goes on as before
         return [], [{"code": "verify_crashed"}], ["verify"]
 
 
-def _check(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, good: dict[str, list[Any]],
+def unsourced(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved,
+              good: dict[str, list[Any]], bases: dict[str, bytes], pl: Plan) -> list[dict[str, Any]]:  # fmt: skip
+    """The paragraphs that state a dollar amount the lead named no source for (verify_carried.py)."""
+    from workrunner_adapters import result_sweep as rs
+    from workrunner_adapters.result_drafts import word
+
+    have = verify_carried.carried(good, result, verify_found.elsewhere(home, row, good, saved.prep)[0])
+    every = [i.st for doc in pl.docs for i in [*doc.items, *doc.loose]]
+    lane = str((row.get("envelope") or {}).get("lane") or "")
+    words = [f for f in files if word(f.name)]
+    was = {f.name: f.base if f.base is not None else bases.get(f.src) for f in words}
+    own = {n: rs.cents(rs.text_of(b)) for n, b in was.items() if b}  # a revision's live file states its own amounts
+    barred = [f.name for f in words if f.base is None and bases.get(f.src)]  # the chronology bar matched it
+    return verify_carried.findings(every, have, lane, own, barred)
+
+
+def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved, good: dict[str, list[Any]],
            bases: dict[str, bytes], *, replay: bool, read: Read, wall_s: float, clock: Callable[[], float]
            ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     from workrunner_adapters.row_recipe import refused
@@ -434,6 +463,8 @@ def _check(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, 
     gate = still_ours.Gate(None, home.name, still_ours.ops_home(home))
     gate()  # a person holds the row: no call at all
     pl = plan(home, row, files, saved, good, bases)
+    if found := unsourced(home, row, result, files, saved, good, bases, pl):
+        return found, [], []  # back to the lead before anything is paid to read it
     if not any(doc.items for doc in pl.docs):
         return [], [], []
     started, models, cache = clock(), verify_reader.models(), Cache(home)
