@@ -56,7 +56,8 @@ def _run(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
 
 
 def registry(repo: Path) -> list[dict[str, str]]:
-    """[{slug, app, seat}] for every workspace in workspaces.json."""
+    """[{slug, app, seat, stock_keeper}] for every workspace in workspaces.json. ``stock_keeper`` is "on" when the
+    entry carries ``workrunner.stock_keeper: true`` (the library keeper's switch), else "" (off)."""
     data = json.loads((repo / "operator" / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))
     out = []
     for slug, ws in sorted((data.get("workspaces") or {}).items()):
@@ -65,7 +66,9 @@ def registry(repo: Path) -> list[dict[str, str]]:
             continue
         seat_app = str(ws.get("seat_app") or "")
         seat = seat_app.removeprefix("hermes-") if seat_app.startswith("hermes-") else slug
-        out.append({"slug": slug, "app": app, "seat": seat})
+        switches = ws.get("workrunner") if isinstance(ws.get("workrunner"), dict) else {}
+        stock = "on" if switches.get("stock_keeper") is True else ""
+        out.append({"slug": slug, "app": app, "seat": seat, "stock_keeper": stock})
     return out
 
 

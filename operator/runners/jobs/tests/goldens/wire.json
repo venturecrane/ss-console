@@ -7022,6 +7022,54 @@
         }
       }
     ],
+    "library_stock_status": [
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "library_stock_status names no spooled run",
+          "ok": false
+        },
+        "request": {
+          "action": "library_stock_status"
+        }
+      },
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "library_stock_status names no spooled run",
+          "ok": false
+        },
+        "request": {
+          "action": "library_stock_status",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
+    "library_stock_submit": [
+      {
+        "reply": {
+          "code": "no_spool",
+          "ok": true,
+          "reason": "the establishment spool is not configured on this broker",
+          "spooled": false
+        },
+        "request": {
+          "action": "library_stock_submit"
+        }
+      },
+      {
+        "reply": {
+          "code": "no_spool",
+          "ok": true,
+          "reason": "the establishment spool is not configured on this broker",
+          "spooled": false
+        },
+        "request": {
+          "action": "library_stock_submit",
+          "job_id": "<ULID1>"
+        }
+      }
+    ],
     "medchron_allowance": [
       {
         "reply": {
@@ -8173,6 +8221,43 @@
           "error": "str",
           "message": "str",
           "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "library_stock_status": {
+      "replies": [
+        {
+          "error": "str",
+          "message": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "library_stock_submit": {
+      "replies": [
+        {
+          "code": "str",
+          "ok": "bool",
+          "reason": "str",
+          "spooled": "bool"
         }
       ],
       "requests": [

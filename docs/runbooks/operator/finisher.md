@@ -532,8 +532,50 @@ what the reply has attached, the job keeps waiting and reads the thread again, u
 deadline. Not usable, the job waits
 `needs_smd:<code>`: read the reply in the thread and finish the request by hand. The firm is asked once
 per job; a second question in the same job also waits `needs_smd:<code>`. An example the firm attaches
-instead of adding it to its library is stocked by SMD (`jobs library-stock --example`); no workspace path
-stocks it.
+instead of adding it to its library is stocked through the broker: `jobs library-stock --example` makes the
+pair, and the root seat command `python -m jobs.library_stock_seat submit --dir <dir> --sha256 <sha>` hands it to the
+root-only verb `library_stock_submit` (`operator/workspace_broker/library_stock_verbs.py`), which spools it for
+the root writer; the job's own answer path does not call it.
+
+## The library keeper
+
+Every document the Operator drafts starts from the firm's Document Library, and the signer's own finished paper of that kind is the example it follows. The library keeper keeps those examples stocked without anyone at SMD choosing files: an hourly cron line on the firm's ops workspace (`bin/ops-library-keeper`, minute 23) runs `python -m workrunner_adapters.stock_keeper run ~/workrunner`. No model is called.
+
+What one pass does, resuming where the last invocation stopped (at most 20 minutes an invocation):
+
+1. Reads the roster, the library's ledger and the firm's matters (Open and Pending every pass; a Closed matter once, ever).
+2. Lists each matter's Word files, 60 matters per seat call. A matter whose listing fails keeps its last rows and is counted `unlisted`; the pass is not complete until every matter is listed.
+3. Judges each candidate on the seat (`own_papers`: named as the kind, finished, the signer a roster attorney, not the Operator's own paper by the seat's write record and the file's owner). File bytes and names never leave the seat; codes and digests come back.
+4. Plans per kind: three examples per attorney (and set type), at most 4 MB per kind held and planned together, never a file already submitted, held or retired. Submits one at a time through `jobs.library_stock_seat submit`; an answer of `accepted_pending_install` or no answer holds the slot and is never sent again.
+5. Judges every held example again and keeps the ones the Operator wrote as STOCKBAD.
+
+A pass completed in the last 20 hours exits in under a second with no seat call. The first pass on a firm of about 880 matters takes about 22 minutes of listing, 13 minutes of judging and 35 seconds a submit, so it spreads over three or four hourly invocations; while it runs the workspace counts as busy and stays up (ops-idle-stop), and it stops an hour after. Later passes re-list only Open and Pending matters, usually within one invocation a day.
+
+### Switch it on (or off)
+
+Set `workrunner.stock_keeper` to `true` in the workspace's entry in `operator/ops-machine/workspaces.json` and merge. Absent or `false` is off: `run` and `dry` do nothing and make no seat call. The seat must accept examples (`logic_in_code.library_examples` on): a seat that does not stops the keeper after one refusal, with the code `examples_not_enforced`, and nothing is marked submitted, so it starts once the seat accepts.
+
+### Run it dry
+
+On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It needs the switch on.
+
+### Read its lines
+
+`... -m workrunner_adapters.stock_keeper health ~/workrunner` prints, with no seat call, what the hourly watch reads:
+
+- `STOCKRUN <epoch of the last complete pass, or 0> <code>`: `ok`, `running` (a pass under way), `not_run`, `off`, or the code it stopped on (`roster_unreadable`, `ledger_unreadable`, `examples_not_enforced`, `seat_unreachable`, `owner_shared`).
+- `STOCKBAD <kind> <file id> <code>`: a held example judged the Operator's own paper. A field that is not a plain code prints as `unknown`.
+- `STOCKLISTED`, last.
+
+The hourly watch (`operator/bin/lib/work_health_workspace_stock.py`) makes each STOCKBAD an item, and a keeper switched on with no complete pass in 48 hours an item. A reading with no `STOCKLISTED` is the gap "library keeper not checked", and the last reading's STOCKBAD items stand until it reads again. The keeper's own log is `~/logs/library-keeper.log` (a code and counts per invocation, never a name).
+
+### Retire a STOCKBAD example
+
+Retire it by its ledger id with the intake's retire step, dry run first, as root on the seat: `python -m establish_intake.library_retire --kind KIND --id FILE_ID@VERSION --by NAME --why "the Operator's own paper"`, then the same with `--confirm DIGEST` (the step's docstring, `operator/hermes-smd-overlay/establish_intake/library_retire.py`). A retired file is never stocked again; the next pass stocks a firm final in its place.
+
+### Remove a matter, or the whole store
+
+The keeper's cache on the workspace volume (`~/workrunner/library-keeper/` and `-dry/`) holds the firm's file names and ids. `... -m workrunner_adapters.stock_keeper purge ~/workrunner --matter <id>` removes a matter from both; `probe --matter <id>` exits nonzero while anything still names it. On decommission, `rm -rf ~/workrunner/library-keeper ~/workrunner/library-keeper-dry`.
 
 ## The work runner's records requests
 

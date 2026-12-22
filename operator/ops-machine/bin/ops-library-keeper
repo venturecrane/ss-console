@@ -1,0 +1,29 @@
+#!/bin/bash
+# ops-library-keeper (cron, hourly, client workspaces only): keeps the firm's Document Library stocked with each
+# roster attorney's own finished papers (operator/workrunner_adapters/stock_keeper.py; the runbook is
+# docs/runbooks/operator/finisher.md, "The library keeper"). No model is called; judging runs on the seat.
+#
+# Off unless this workspace's workspaces.json entry says workrunner.stock_keeper: true: then it exits at once.
+# A pass completed in the last 20 hours exits in under a second with no seat call, so the hourly line costs
+# nothing once a day's pass is done. A pass runs at most 20 minutes an invocation and resumes on the next, so
+# ops-idle-stop sees it as a job while it runs (no program of it is on the idle list) and stops the Machine an
+# hour after it ends. The keeper's own lock keeps a second invocation out.
+#
+# Test seams: OPS_REPO (the checkout), OPS_KEEPER_PY (the python).
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+mkdir -p "$HOME/logs"
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+PY="${OPS_KEEPER_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
+[ -x "$PY" ] || { echo "$(date -u +%FT%TZ) no jobs venv at $PY"; exit 0; }
+cd "$REPO/operator" || exit 0
+# The keeper prints counts and codes only. Its stderr can carry an exception's message, which may quote what it
+# read: only the exception's class is logged.
+err="$HOME/state/library-keeper.err"
+mkdir -p "$HOME/state"
+out=$(PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" OPS_REPO="$REPO" \
+  "$PY" -m workrunner_adapters.stock_keeper run "$HOME/workrunner" --seat-app "${OPS_SEAT_APP:-}" 2>"$err")
+rc=$?
+cls=$(tail -n 1 "$err" 2>/dev/null | grep -oE '^[A-Za-z_.]+(Error|Exception|Interrupt|Exit)' | head -1)
+rm -f "$err"
+echo "$(date -u +%FT%TZ) rc=$rc ${out:0:400}${cls:+ ($cls)}"

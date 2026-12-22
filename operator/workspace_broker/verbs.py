@@ -57,7 +57,7 @@ from . import (
     negotiation_verbs,
     reply_binding,
 )
-from . import library_edit_verbs, library_setup_verbs
+from . import library_edit_verbs, library_setup_verbs, library_stock_verbs
 from . import (
     attachment_intake,
     delivery_proof,
@@ -305,6 +305,10 @@ VERBS: tuple[Verb, ...] = (
     # handed to the root writer by the runner daemon after a job: root only.
     Verb("library_edit_submit", _only(ROOT), library_edit_verbs.dispatch),
     Verb("library_edit_status", _only(ROOT), library_edit_verbs.dispatch),
+    # SMD's stocking of one example (library_stock_verbs.py), sent by the seat
+    # command jobs.library_stock_seat as root: no gateway, no agent.
+    Verb("library_stock_submit", _only(ROOT), library_stock_verbs.dispatch),
+    Verb("library_stock_status", _only(ROOT), library_stock_verbs.dispatch),
     # The litigation status job's request edge (litigation_verbs.py). Submit's
     # table gate admits all three classes because it has two forms; the handler
     # pins each form to its peers (a request from the gateway or root, a
@@ -445,6 +449,8 @@ if set(library_setup_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) 
     raise RuntimeError("the library setup rows above and library_setup_verbs.VERBS disagree")
 if set(library_edit_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is library_edit_verbs.dispatch}:
     raise RuntimeError("the library edit rows above and library_edit_verbs.VERBS disagree")
+if set(library_stock_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is library_stock_verbs.dispatch}:
+    raise RuntimeError("the library stock rows above and library_stock_verbs.VERBS disagree")
 if set(litigation_verbs.VERBS) != {v.name for v in VERBS if _base(v.handler) is litigation_verbs.litigation_dispatch}:
     raise RuntimeError("the litigation rows above and litigation_verbs.VERBS disagree")
 if set(negotiation_verbs.VERBS) != {
