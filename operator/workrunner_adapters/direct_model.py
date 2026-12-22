@@ -208,6 +208,8 @@ class DirectModel:
                 custom_id=_custom_id(idem_key),
             )
         except Exception as exc:  # noqa: BLE001 - a call that found no answer after the doorway's retries
+            # Said in the run's own log: the reply keeps the error's name alone, and the step reads it as no answer.
+            self.log(f"  call: {_stage(request)} found no answer: {type(exc).__name__}: {str(exc)[:300]}")
             return ModelReply(content={"error": type(exc).__name__}, cost_micros=0, usage={})
         return self._reply(request, result)
 
