@@ -342,7 +342,8 @@ def chronology_now(home: Path) -> dict[str, Any] | str:
         for r in run.get("read") or []:
             if isinstance(r, dict) and r.get("file_id"):
                 debit.setdefault(str(r["file_id"]), set()).update(int(p) for p in r.get("pages") or [])
-        cov = run.get("covered") if isinstance(run.get("covered"), dict) else {}
+        got = run.get("covered")
+        cov: dict[str, Any] = got if isinstance(got, dict) else {}
         done |= {str(f) for f in cov.get("covered") or []} | {str(f) for f in run.get("covered_unread") or []}
         matter |= {str(f) for f in cov.get("uncovered") or []}
     listed = matter | set(rows["uncovered"]) | done

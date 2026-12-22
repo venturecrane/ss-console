@@ -40,6 +40,7 @@ import difflib
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from collections.abc import Sequence
 from typing import Any, Protocol
 
 from packs.law_ca.chronology import short_form
@@ -191,7 +192,7 @@ def _in_reply(message: str) -> bool:
 
 
 def check(
-    home: Path, row: dict[str, Any], result: dict[str, Any], files: list[Staged], *, replay: bool = False
+    home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Staged], *, replay: bool = False
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, bytes], bool]:
     """(findings, notes, each matched file's run bytes by its ``src``: the base its corrections are swept against,
     whether the bar was skipped)."""
