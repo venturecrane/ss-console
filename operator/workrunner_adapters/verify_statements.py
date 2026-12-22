@@ -121,10 +121,10 @@ BARE_WORDS = 3
 
 
 def statements(paragraphs: Sequence[tuple[str, rs.Paragraph]], firm_texts: Sequence[str],
-               labels: dict[tuple[str, int], str] | None = None) -> list[Statement]:  # fmt: skip
+               labels: dict[tuple[str, int], tuple[str, str]] | None = None) -> list[Statement]:  # fmt: skip
     """Every sentence to read of ``paragraphs`` (each a (file name, paragraph) pair, as the sweep reads them): none
     of a header or footer, none of a paragraph the firm's examples or base hold whole, legal authority taken out.
-    ``labels``: a body paragraph in a table cell, by (file name, paragraph number), to its row and column labels; a
+    ``labels``: a body paragraph in a table cell, by (file name, paragraph number), to (row label, column heading); a
     bare value there is said as ``row | column: value``, so a figure is read under the heading it was put under."""
     firm = _firm_paragraphs(firm_texts)
     out: list[Statement] = []
@@ -134,7 +134,7 @@ def statements(paragraphs: Sequence[tuple[str, rs.Paragraph]], firm_texts: Seque
         before = ""
         for i, sentence in enumerate(changes.sentences(p.text), 1):
             text = " ".join(rs._AUTHORITY.sub(" ", sentence).split())
-            label = (labels or {}).get((name, p.n), "") if p.part == "body" else ""
+            label = " | ".join(x for x in (labels or {}).get((name, p.n), ()) if x) if p.part == "body" else ""
             if label and text and len(p.text.split()) <= BARE_WORDS:
                 text = f"{label}: {text}"
             if not re.search(r"[A-Za-z]{2}", text):

@@ -456,3 +456,11 @@ def test_the_same_table_under_a_paid_heading_passes(tmp_path: Path) -> None:
     home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
     data = _table_doc(("Provider", "Paid"), ("Valley Imaging", "$4,210.00"))
     assert _run(home, [_file(data)], Reader(_differs_on("Billed", "amount")), {"bills": [BILL]}) == ([], [], [])
+
+
+def test_a_table_figure_is_never_read_on_another_rows_page(tmp_path: Path) -> None:
+    """FALSIFIER: place a figure by its amount alone and one provider's $4,210.00 is read on another's bill."""
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    data = _table_doc(("Provider", "Billed"), ("Desert Ortho", "$4,210.00"))
+    reader = Reader(lambda m, s, p: ("differs", "amount"))
+    assert _run(home, [_file(data)], reader, {"bills": [BILL]})[0] == [] and reader.calls == []
