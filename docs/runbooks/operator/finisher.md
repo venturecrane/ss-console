@@ -553,11 +553,11 @@ A pass completed in the last 20 hours exits in under a second with no seat call.
 
 ### Switch it on (or off)
 
-Set `workrunner.stock_keeper` to `true` in the workspace's entry in `operator/ops-machine/workspaces.json` and merge. Absent or `false` is off: `run` and `dry` do nothing and make no seat call. The seat must accept examples (`logic_in_code.library_examples` on): a seat that does not stops the keeper after one refusal, with the code `examples_not_enforced`, and nothing is marked submitted, so it starts once the seat accepts.
+Set `workrunner.stock_keeper` to `true` in the workspace's entry in `operator/ops-machine/workspaces.json` and merge. Absent or `false` is off: `run` does nothing and makes no seat call. The seat must accept examples (`logic_in_code.library_examples` on): a seat that does not stops the keeper after one refusal, with the code `examples_not_enforced`, and nothing is marked submitted, so it starts once the seat accepts.
 
 ### Run it dry
 
-On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It needs the switch on.
+On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It runs whatever the switch says, so it is the reading to take before switching a workspace on.
 
 ### Read its lines
 

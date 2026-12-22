@@ -448,8 +448,11 @@ def _stock_seat(seat_app: str) -> Any:
 def keep(
     workrunner: Path, seat_app: str, dry: bool, budget_s: float, seat: Any = None, now: float | None = None
 ) -> str:
-    """``run`` / ``dry``: off and fresh exit before any seat call; a run already going exits too."""
-    if not S.switched_on(_repo(), seat_app):
+    """``run``: off and fresh exit before any seat call; a run already going exits too.
+
+    ``dry`` runs whatever the switch says: it is the reading taken BEFORE a workspace is switched on, it
+    submits nothing, and only a person starts it (the cron line runs ``run``)."""
+    if not dry and not S.switched_on(_repo(), seat_app):
         return "off"
     if not dry and fresh(workrunner, time.time() if now is None else now):
         return "fresh"
