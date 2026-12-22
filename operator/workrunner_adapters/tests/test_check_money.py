@@ -90,13 +90,17 @@ def test_a_malformed_first_answer_s_retry_waits_for_every_first_call(
 
 class _Purse:
     def __init__(self, left: float) -> None:
-        self.left, self.spent, self.committed = left, 0.0, 0.0
+        self.left, self.charged, self.committed = left, 0.0, 0.0
+
+    @property
+    def spent(self) -> float:  # no ledger rows: only what was charged
+        return self.charged
 
     def fits(self, cost: float) -> bool:
         return self.spent + self.committed + cost <= self.left + 1e-9
 
     def charge(self, cost: float) -> None:
-        self.spent += cost
+        self.charged += cost
 
 
 def _bare_run(purse: _Purse) -> check_agent.Run:
@@ -178,3 +182,43 @@ def test_a_page_holding_none_of_the_claims_words_still_keeps_two_claims_apart() 
     f = {"what": "action", "prints": "Discussed physical therapy"}
     keys = {facts_dispute.dispute_key("v", BILLS, "p1", f, f"Dr. Quill recommended {w}.") for w in ["surgery", "rest"]}
     assert len(keys) == 2
+
+
+class _Rows:
+    """A purse whose ledger rows are set by hand: ``rows`` is what they priced."""
+
+    def __init__(self) -> None:
+        self.rows, self.charged, self.committed, self.left = 0.0, 0.0, 0.0, 1.0
+
+    @property
+    def spent(self) -> float:
+        return self.rows + self.charged
+
+    def fits(self, cost: float) -> bool:
+        return self.spent + self.committed + cost <= self.left + 1e-9
+
+    def charge(self, cost: float) -> None:
+        self.charged += cost
+
+
+def _rows_run(purse: _Rows) -> check_agent.Run:
+    return check_agent.Run(None, None, "m", "", None, None, float("inf"), lambda: 0.0, purse=purse)  # type: ignore[arg-type]
+
+
+def test_calls_that_overlap_are_each_charged_when_no_row_priced_them() -> None:
+    purse = _Rows()
+    run = _rows_run(purse)
+    a, b = run._hold(0.001), run._hold(0.001)  # both running at once, as the read's threads do
+    run._release(0.001, a, True)
+    run._release(0.001, b, True)  # the first one's charge is not a row that priced this one
+    assert purse.charged == pytest.approx(0.002) and purse.committed == 0
+
+
+def test_one_row_priced_beside_two_calls_settles_only_one_of_them() -> None:
+    purse = _Rows()
+    run = _rows_run(purse)
+    a, b = run._hold(0.001), run._hold(0.001)
+    purse.rows += 0.0004  # one row lands while both run
+    run._release(0.001, a, True)
+    run._release(0.001, b, True)
+    assert purse.charged == pytest.approx(0.001)

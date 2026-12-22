@@ -12,13 +12,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
 import pytest
 
 from workrunner_adapters import verify_pictures as vp
 from workrunner_adapters import result_verify as rv
 from workrunner_adapters.result_check import prepared
 from workrunner_adapters.result_cites import Saved
+
+pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
 
 LEAD = "Invented Clinic, visit of March 4, 2025. Paid $4,210.00."
 

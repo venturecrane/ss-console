@@ -96,6 +96,10 @@ class Run:
     #: The units a call of which had no room this run.
     starved: set[str] = field(default_factory=set)
     _lock: threading.Lock = field(default_factory=threading.Lock)
+    #: The ledgers' priced spend already set against a call of this run (``_release``): growth one call claimed is
+    #: never taken again by a call that ran beside it.
+    _claimed: float = 0.0
+    _base: float | None = None
 
     def _may_start(self) -> None:
         if self.clock() > self.deadline:
@@ -109,16 +113,30 @@ class Run:
             if not self.purse.fits(cost):
                 raise NoRoom
             self.purse.committed += cost
-            return float(self.purse.spent)
+            now = self._priced()
+            self._base = now if self._base is None else self._base
+            return now
+
+    def _priced(self) -> float:
+        """What the ledgers priced, without the projections charged for calls no row priced (``charged``)."""
+        return float(self.purse.spent) - float(self.purse.charged)
 
     def _release(self, cost: float, before: float | None, landed: bool) -> None:
         """Settle a held call: one that landed or may have been billed (check_spend ``billed``) and that no ledger row
-        priced is counted at its projection, so later calls never see room a cut-short call already spent."""
+        priced since it was held, unclaimed by a call beside it, is counted at its projection, so later calls never
+        see room a cut-short call already spent. Only the ledgers' own pricing counts as a row: a projection charged
+        for a call beside this one is not this call's price (calls overlap: the read runs four at a time)."""
         if self.purse is None or before is None:
             return
         with self._lock:
             self.purse.committed = max(0.0, self.purse.committed - cost)
-            if landed and self.purse.spent <= before + 1e-12:
+            now = self._priced()
+            grown = min(now - before, now - float(self._base or 0.0) - self._claimed)  # since held, and unclaimed
+            if not landed:
+                return
+            if grown > 1e-12:
+                self._claimed += grown
+            else:
                 self.purse.charge(cost)
 
     def guarded(self, fn: Callable[..., Any], *args: Any, _cost: float = 0.0, **kw: Any) -> Any:

@@ -799,19 +799,22 @@ class PictureReader(Reader):
         return super().__call__(page, statements, before, model=model, home=home)
 
 
+def _typed_scan(pymupdf: Any) -> bytes:
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), SCAN)
+    return doc.tobytes()
+
+
 def _scan_home(tmp_path: Path, name: str = "Scan.pdf", data: bytes | None = None) -> Path:
     """A row whose only reading of a fetched scan's page 1 is the lead's own (row_tools ``save``)."""
-    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
+    pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
 
     from workrunner_adapters import verify_pictures as vp
 
     home = _home(tmp_path, {BILLS: ["Cover."]})
-    if data is None:
-        doc = pymupdf.open()
-        doc.new_page().insert_text((72, 72), SCAN)
-        data = doc.tobytes()
+    body: bytes = data if data is not None else _typed_scan(pymupdf)
     (home / "case-files" / "files").mkdir(parents=True)
-    (home / "case-files" / "files" / f"fid-s {name}").write_bytes(data)
+    (home / "case-files" / "files" / f"fid-s {name}").write_bytes(body)
     (home / "pages" / "fid-s").mkdir(parents=True)
     (home / "pages" / "fid-s" / "1.txt").write_text(f"=== {name} | page 1 | {vp.LEAD_MARK} ===\n{SCAN}\n")
     return home
@@ -843,7 +846,7 @@ def test_both_readers_differing_on_a_picture_page_refuse_and_say_it_was_read_fro
 
 def test_a_one_page_jpeg_exhibit_with_a_lead_reading_is_read_from_its_picture(tmp_path: Path) -> None:
     """The variation the fix was not built from: a photograph, not a scanned PDF."""
-    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
+    pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
 
     pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 120), False)
     pix.clear_with(200)
@@ -915,7 +918,7 @@ def test_a_picture_that_fails_to_render_mid_read_is_noted_and_refuses_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Four calls side by side (verify_pool.AT_ONCE): the second render fails, every other renders."""
-    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
+    pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
 
     from workrunner_adapters import verify_pictures as vp
     from workrunner_adapters import verify_pool
@@ -948,7 +951,7 @@ def test_a_header_only_layer_over_a_scan_is_read_from_its_picture_and_its_layer_
     """The main case on real rows: prepare's text is the file's own header line, the body is a scan."""
     import hashlib
 
-    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
+    pymupdf = pytest.importorskip("pymupdf")  # the jobs runner's venv has it; runs in `runner half 1`
 
     header = "Invented Records Desk fax 2025-03-04 page 1 of 1"
     doc = pymupdf.open()
