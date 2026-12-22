@@ -23,10 +23,10 @@ paper shows is said as a ``format_differs`` line: refused once, then the lead's 
 A refusal by its own code that the next checks find unchanged refuses twice, then passes as ``structure_passed_over``
 (:func:`passed_over`): no number of rows proves a refusal is never false, and one that never ends stops the request.
 The lead may depart from the firm's papers only where the firm asked for it: a ``departs`` entry in result.json quoting
-the firm's own words, found in a message the firm sent (the request, a later ask attached to it, the thread), never in
-one of ours. A new document that never names its signer, where the paper it follows names its own, is a note for the
-lead (``signer_not_named``), never a refusal: whose block signs it would be a guess (attorney_marks.py), and on
-2026-12-22 it was said 6 times on 2 rows the firm accepted.
+a sentence of the firm's that names the section or table, one entry for one difference (result_departure.py). A new
+document that never names its signer, where the paper it follows names its own, is a note for the lead
+(``signer_not_named``), never a refusal: whose block signs it would be a guess (attorney_marks.py), and on 2026-12-22
+it was said 6 times on 2 rows the firm accepted.
 
 Codes, names, section words and numbers only: no matter text is said. ``replay`` and ``held`` print ids, kinds, codes
 and counts only.
@@ -39,14 +39,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 import sys
 from collections.abc import Mapping, Sequence
-from email.utils import parseaddr
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from workrunner_adapters import attorney_marks, result_format
+from workrunner_adapters import attorney_marks, result_departure as departure, result_format
 
 Finding = dict[str, Any]
 #: Each Word file checked: its name, its bytes, and the live version's bytes a new version is built on (None: new).
@@ -64,14 +62,6 @@ SIGNER, NOT_KIND, PASSED = "signer_not_named", "structure_not_this_kind", "struc
 REFUSALS = 2
 #: The share of a slot's fixed headings a paper carries for it to be of that slot's kind (:func:`kin`).
 KIN = 0.5
-#: A departure's quote of the firm must be at least this many words: a phrase shorter is found anywhere.
-MIN_WORDS = 4
-#: Where the request and its thread are laid (handover_job.lay_out, flow.REQUEST_FILES; handover_job.ALSO_FILE).
-REQUEST, THREAD, ALSO = "request.txt", "thread.txt", "also.txt"
-SPLIT = "\n\n---\n\n"
-#: The start of an earlier message a reply quotes below its own words: what follows is not the sender's.
-_QUOTED = re.compile(r"(?im)^\s*(?:on\b[^\n]{0,300}\bwrote:|-{2,}\s*original message|from:\s|sent:\s)")
-_QUOTES = str.maketrans({c: " " for c in "\"'\u2018\u2019\u201c\u201d\u00ab\u00bb`"})
 SAY = {
     NO_LIBRARY: "No base or finished example of this kind was laid out, so its sections and tables were compared with "
     "nothing. Run row_tools library with the kind's name, or compare it yourself with the closest document the firm has.",
@@ -86,8 +76,9 @@ SAY = {
     "as the example is signed, with the signer's name.",
 }
 NOT_ASKED_SAY = (
-    "A departure from the firm's papers is declared only by quoting the firm's own words (four words or more) from a "
-    "message the firm sent in this request's thread: {why} Match the firm's papers, or quote the firm exactly."
+    "A departure from the firm's papers is declared only by quoting a sentence the firm wrote (eight words or more) "
+    "in a message of this request's thread, in a paragraph that names the section or table: {why} Match the firm's "
+    "papers, or quote the firm exactly."
 )
 THIN_SAY = (
     "It carries few of the sections of the firm's papers it was compared with, so they may be of another kind: fix "
@@ -176,19 +167,43 @@ def references(home: Path, row: Mapping[str, Any]) -> list[Path]:
     return list(dict.fromkeys(out))
 
 
-def compared(folder: Path, data: bytes, live: bytes | None) -> tuple[Compared, int] | None:
+class _Memo:
+    """What one check reads once: each folder's papers and the rule made from them, each paper's outline."""
+
+    def __init__(self) -> None:
+        self.folders: dict[Path, tuple[list[bytes], bytes | None, Any]] = {}
+        self.outlines: dict[bytes, Any] = {}
+
+    def papers(self, folder: Path) -> tuple[list[bytes], bytes | None, Any]:
+        """(the slot's examples, its base, its rule): a base folder standing alone is its slot's base."""
+        if folder not in self.folders:
+            alone = folder.name == "base" or folder.parent.name == "base"
+            base = next(iter(_docx(folder if alone else _base_dir(folder))), None)
+            examples = [] if alone else [p.read_bytes() for p in _docx(folder)]
+            made = base.read_bytes() if base else None
+            self.folders[folder] = (examples, made, _structure().rule(made, examples))
+        return self.folders[folder]
+
+    def outline(self, data: bytes) -> Any:
+        """The paper's outline, None when it cannot be read."""
+        s = _structure()
+        if data not in self.outlines:
+            try:
+                self.outlines[data] = s.outline(data)
+            except s.Unreadable:
+                self.outlines[data] = None
+        return self.outlines[data]
+
+
+def compared(folder: Path, data: bytes, live: bytes | None, memo: _Memo | None = None) -> tuple[Compared, int] | None:
     """The paper of one slot's folder ``data`` is nearest to, by result_format's own measure (``nearest``), with its
     slot's base and examples (a base-only slot's examples are none) and how many format differences it has; None when
     none could be read."""
     near = result_format.nearest([folder], data, live)
     if near is None:
         return None
-    if folder.name == "base" or folder.parent.name == "base":  # a base standing as its slot's one paper
-        return Compared(folder, near.name, near.example, [], near.example, _slot_name(folder)), len(near.lines)
-    base = next(iter(_docx(_base_dir(folder))), None)
-    papers = [p.read_bytes() for p in _docx(folder)]
-    made = base.read_bytes() if base else None
-    return Compared(folder, near.name, near.example, papers, made, _slot_name(folder)), len(near.lines)
+    examples, base, _rule = (memo or _Memo()).papers(folder)
+    return Compared(folder, near.name, near.example, examples, base, _slot_name(folder)), len(near.lines)
 
 
 class Chosen(NamedTuple):
@@ -199,36 +214,41 @@ class Chosen(NamedTuple):
     lines: int
 
 
-def share(data: bytes, rule: Any) -> float:
+def share(data: bytes, rule: Any, memo: _Memo | None = None) -> float:
     """How much of a slot's kind a paper is, by the slot's own rule: the share of its fixed headings the paper carries;
     with none, 1.0 when a table the rule holds by its header words is a table of the paper, else 0.0."""
-    s = _structure()
-    try:
-        got = s.outline(data)
-    except s.Unreadable:
+    got = (memo or _Memo()).outline(data)
+    if got is None:
         return 0.0
-    if rule.fixed:
-        heads = {sec.heading.name for sec in got.sections if sec.heading is not None}
-        return len(heads & set(rule.fixed)) / len(rule.fixed)
+    if rule.fixed:  # a fixed heading in other words counts (a party's name inside it, a short tail)
+        return float(_structure().held_share(got, rule))
     held = {t.header for t in rule.tables if t.header}
     return 1.0 if held & {x.header for x in got.raw if getattr(x, "header", None)} else 0.0
 
 
-def chosen(folders: list[Path], data: bytes, live: bytes | None) -> Chosen | None:
+def chosen(folders: list[Path], data: bytes, live: bytes | None, memo: _Memo | None = None) -> Chosen | None:
     """The slot a document is compared with: the one whose rule it carries most of (:func:`share`); among those equal
     the one whose paper it differs least from in format, as result_format measures it, then the one whose sections
-    and tables it differs least from. The first folder wins a tie. None when no paper could be read."""
-    s, best, key = _structure(), None, None
-    for folder in folders:
-        got = compared(folder, data, live)
-        if got is None:
+    and tables it differs least from. The first folder wins a tie. None when no paper could be read. Only the slots
+    tied at the best share are measured, and only those tied again are compared section by section."""
+    memo = memo or _Memo()
+    parts = [share(data, memo.papers(f)[2], memo) for f in folders]
+    for part in sorted(set(parts), reverse=True):
+        found = [(got, f) for f, p in zip(folders, parts, strict=True) if p == part
+                 if (got := compared(f, data, live, memo)) is not None]  # fmt: skip
+        if not found:
             continue
-        near, lines = got
-        rule = s.rule(near.base, near.examples)
-        diffs, part = list(s.differences(data, rule, live)), share(data, rule)
-        if key is None or (-part, lines, len(diffs)) < key:
-            best, key = Chosen(near, rule, diffs, part, lines), (-part, lines, len(diffs))
-    return best
+        least = min(lines for (_near, lines), _f in found)
+        best: Chosen | None = None
+        for (near, lines), folder in found:
+            if lines != least:
+                continue
+            rule = memo.papers(folder)[2]
+            diffs = list(_structure().differences(data, rule, live))
+            if best is None or len(diffs) < len(best.differences):
+                best = Chosen(near, rule, diffs, part, lines)
+        return best
+    return None
 
 
 def own_slots(home: Path, row: Mapping[str, Any]) -> set[str]:
@@ -239,73 +259,8 @@ def own_slots(home: Path, row: Mapping[str, Any]) -> set[str]:
     return {sub or kind for kind, sub in [*asked, *library_slots(dict(row))]}
 
 
-# -- what the firm asked for -----------------------------------------------------------------------------------
-
-
-def norm(text: str) -> str:
-    """Words as compared: case folded, quotes taken off, whitespace run together."""
-    return " ".join(str(text or "").translate(_QUOTES).casefold().split())
-
-
-def _body(message: str) -> str:
-    """A laid-out message's own words: its header lines off (``From:``, ``Received:``, ``Subject:``), the earlier
-    message it quotes below them off, and every ``>`` line."""
-    _head, _, body = message.partition("\n\n")
-    cut = _QUOTED.search(body)
-    body = body[: cut.start()] if cut else body
-    return "\n".join(line for line in body.splitlines() if not line.lstrip().startswith(">"))
-
-
-def _sender(message: str) -> str:
-    first = message.lstrip().splitlines()[0] if message.strip() else ""
-    return parseaddr(first.partition(":")[2])[1].lower() if first.lower().startswith("from:") else ""
-
-
-def _read(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
-
-
-def firm_words(home: Path) -> list[str]:
-    """Every message the firm sent in the request's thread, each its own words only: the request, the later asks
-    attached to it, the received mail ``row_tools thread`` laid out (the seat's received list holds no message of
-    ours), and a message of the thread up to the claim whose sender is one of those. A message of ours is never one:
-    the mailbox's own address is never a sender of the received mail."""
-    request, after = home / "inputs" / "request", home / "thread" / "after-claim.json"
-    try:
-        got = json.loads(after.read_text(encoding="utf-8"))
-        received = [m for m in got.get("messages") or [] if isinstance(m, dict)]
-    except (OSError, ValueError, AttributeError):
-        received = []
-    asked = _read(request / REQUEST)
-    senders = {_sender(asked), _read(home / "requester").strip().lower()}
-    senders |= {parseaddr(str(m.get("sender") or ""))[1].lower() for m in received}
-    senders -= {""}
-    out = [_body(asked)] if asked.strip() else []
-    out += [x.partition("\n\n")[2] for x in _read(request / ALSO).split(SPLIT) if x.strip()]
-    out += [str(m.get("text") or "") for m in received]
-    out += [_body(m) for m in _read(request / THREAD).split(SPLIT) if _sender(m) in senders]
-    return [norm(x) for x in out if x.strip()]
-
-
-def _asked_by_firm(quote: str, said: list[str]) -> str:
-    """ "" when ``quote`` is the firm's own words; else why it is not."""
-    words = norm(quote)
-    if len(words.split()) < MIN_WORDS:
-        return "the quote is shorter than four words."
-    return "" if any(words in x for x in said) else "these words are in no message the firm sent."
-
-
 def _departs(result: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [d for d in result.get("departs") or [] if isinstance(d, dict)]
-
-
-def _matches(entry: Mapping[str, Any], name: str, diff: Any) -> bool:
-    if Path(str(entry.get("file") or "")).name != name or entry.get("code") != diff.code:
-        return False
-    return not diff.section or norm(str(entry.get("section") or "")) == norm(str(diff.section))
 
 
 # -- the findings ----------------------------------------------------------------------------------------------
@@ -313,9 +268,11 @@ def _matches(entry: Mapping[str, Any], name: str, diff: Any) -> bool:
 
 def _finding(code: str, name: str, diff: Any, near: Compared, say: str | None = None) -> Finding:
     out: Finding = {"code": code, "file": name, "part": "structure", "reference": near.name}
-    for key in ("section", "table", "paragraph"):
+    for key in ("section", "paragraph"):
         if getattr(diff, key, None) not in (None, "", 0):
             out[key] = getattr(diff, key)
+    if getattr(diff, "table", None) is not None:  # 0 is the first table under its heading: the lead names it so
+        out["table"] = diff.table
     return {**out, "say": say or str(diff.say)}
 
 
@@ -330,28 +287,29 @@ class Checked(NamedTuple):
     each: tuple[Checked, ...] = ()  # each file's own, in findings' answer
 
 
-def _judged(name: str, diffs: list[Any], near: Compared, result: Mapping[str, Any], home: Path,
-            thin: bool = False) -> Checked:  # fmt: skip
+def _judged(name: str, pick: Chosen, result: Mapping[str, Any], home: Path, thin: bool = False) -> Checked:
     """Each difference refused by its code, said as a ``format_differs`` line where one paper shows it, or noted as a
     departure the firm asked for; and each declared departure that is not the firm's or matches nothing. ``thin``: the
     paper carries under :data:`KIN` of the rule (held to it as the row's own kind only), so every difference is a
     line, never a refusal by its code."""
     entries, said = [e for e in _departs(result) if Path(str(e.get("file") or "")).name == name], None
     out, notes, soft, used = [], [], [], set()
-    for diff in diffs:
+    near, heading = pick.near, _structure().heading_name
+    for diff in pick.differences:
         if diff.code == "unreadable":
             notes.append({"code": UNREADABLE, "file": name, "say": SAY[UNREADABLE]})
             continue
-        hit = next(((i, e) for i, e in enumerate(entries) if _matches(e, name, diff)), None)
+        hit = next(((i, e) for i, e in enumerate(entries)
+                    if i not in used and departure.matches(e, name, diff, heading)), None)  # fmt: skip
         if hit is not None:
             used.add(hit[0])
-            said = firm_words(home) if said is None else said
-            if not (why := _asked_by_firm(str(hit[1].get("asked") or ""), said)):
+            said = departure.firm_words(home) if said is None else said
+            asked = str(hit[1].get("asked") or "")
+            if not (why := departure.why_not(asked, departure.names(diff, pick.rule), said)):
                 notes.append(_finding(DECLARED, name, diff, near, SAY[DECLARED]) | {"code": DECLARED})
                 continue
-            first = " ".join(norm(str(hit[1].get("asked") or "")).split()[:6])
             if not thin:
-                out.append(_finding(NOT_ASKED, name, diff, near, NOT_ASKED_SAY.format(why=why)) | {"what": first})
+                out.append(_finding(NOT_ASKED, name, diff, near, NOT_ASKED_SAY.format(why=why)))
         if diff.soft or thin:
             soft.append(str(diff.say))
         else:
@@ -410,7 +368,7 @@ def one(home: Path, name: str, data: bytes, live: bytes | None, result: Mapping[
     if not kin:  # nearest of all the library holds, and of another kind: nothing of its own to compare with
         return Checked([], [{"code": NOT_KIND, "file": name, "say": SAY[NOT_KIND]}], share=pick.share, name=name)
     near, rule = pick.near, pick.rule
-    got = _judged(name, pick.differences, near, result, home, thin=pick.share < KIN)
+    got = _judged(name, pick, result, home, thin=pick.share < KIN)
     if live is None:
         got = got._replace(notes=got.notes + signer_notes(home, name, data, near))
     return got._replace(references=int(rule.references), soft=bool(rule.soft), slot=near.slot, share=pick.share,
@@ -419,9 +377,10 @@ def one(home: Path, name: str, data: bytes, live: bytes | None, result: Mapping[
 
 def _picked(drafted: list[Made], folders: list[Path]) -> list[Chosen | None | Exception]:
     out: list[Chosen | None | Exception] = []
+    memo = _Memo()  # each folder's rule made once for all the files
     for _name, data, live in drafted:
         try:
-            out.append(chosen(folders, data, live))
+            out.append(chosen(folders, data, live, memo))
         except Exception as exc:  # noqa: BLE001 - its kind only is said: its words may be a client's
             out.append(exc)
     return out
@@ -444,7 +403,16 @@ def findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: M
     """Each Word file a row made compared with the firm's papers of its kind, whatever the row's kind (a chronology
     and a list have a form too): (findings, notes, the most papers a rule was made from, whether any was made from
     one, and ``each`` file's own answer). A note and an exhibit copy are not compared; a row with no papers laid out
-    is one note; a file of no kind the library holds is a note; an error is a note."""
+    is one note; a file of no kind the library holds is a note; an error anywhere is a note, never a crash of the
+    check."""
+    try:
+        return _findings(home, row, made, result)
+    except Exception as exc:  # noqa: BLE001 - its kind only is said: its words may be a client's
+        print(f"result_structure: {type(exc).__name__}", file=sys.stderr)
+        return Checked([], [{"code": UNCHECKED, "say": SAY[UNCHECKED]}])
+
+
+def _findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: Mapping[str, Any]) -> Checked:
     drafted = [(n, d, b) for n, d, b in made if n.lower().endswith(".docx") and _drafted(n)]
     if not drafted:
         return Checked([], [])
@@ -467,7 +435,7 @@ def findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: M
 
 
 def _seen_key(f: Mapping[str, Any]) -> str:
-    said = "|".join(str(f.get(k) or "") for k in ("file", "code", "section", "table"))
+    said = "|".join("" if f.get(k) is None else str(f[k]) for k in ("file", "code", "section", "table"))
     return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16]
 
 
@@ -493,7 +461,8 @@ def passed_over(previous: Path, found: list[Finding]) -> tuple[list[Finding], li
     passes once said) counts each check that finds it again unchanged: the same file, code, section and table, from
     the last check's ``structure_seen``. It refuses :data:`REFUSALS` times, then passes as a :data:`PASSED` note with
     its own keys (``was``: its code): twelve rows cannot prove a refusal is never false, and one that never ends stops
-    a client's request. A finding not found this check leaves the count."""
+    a client's request. The count stops at :data:`REFUSALS` + 1, so a check that finds the same again writes the same
+    check.json (ops-monitor's same-ending page reads it). A finding not found this check drops its count."""
     kept = last(previous).get("structure_seen")
     before = kept if isinstance(kept, dict) else {}
     refused, over, seen = [], [], {}
@@ -503,7 +472,8 @@ def passed_over(previous: Path, found: list[Finding]) -> tuple[list[Finding], li
             continue
         key = _seen_key(f)
         prior = before.get(key)
-        n = seen.setdefault(key, (prior if isinstance(prior, int) and not isinstance(prior, bool) else 0) + 1)
+        was = prior if isinstance(prior, int) and not isinstance(prior, bool) else 0
+        n = seen.setdefault(key, min(was + 1, REFUSALS + 1))  # held at the count that passes: the same check, same file
         if n > REFUSALS:
             over.append({**f, "code": PASSED, "was": f.get("code"), "say": PASSED_SAY})
         else:
@@ -522,5 +492,5 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["Checked", "Chosen", "chosen", "codes", "compared", "findings", "firm_words", "kin", "main", "norm", "one",
+__all__ = ["Checked", "Chosen", "chosen", "codes", "compared", "findings", "kin", "main", "one",
            "own_slots", "counted", "last", "passed_over", "references", "share", "signer_notes"]  # fmt: skip

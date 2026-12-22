@@ -7,7 +7,7 @@
 ``checked/<sha256>/<name>``) against the library laid out in the row's home, all of a row's files at once as the check
 before filing runs them, and prints one line per Word file: ``ROW <row id> <slot> refs=<n> soft=<0|1>
 share=<0.00> <code>=<n>...`` (``slot`` the library folder compared, a kind word; ``none`` when none was), then
-``TOTAL <code>=<n>``. ``held`` prints ``STRUCTURE <row id> <code>`` for each open row its last check refused by a
+``TOTAL <code>=<n>``. ``held`` prints ``STRUCTURE <row id> <code>`` for each open row (neither delivered nor closed) its last check refused by a
 structure code, ``STRUCTURE <row id> passed_over`` for each row delivered in the last :data:`PASSED_DAYS` days whose
 check before filing passed a structure refusal over (``structure_passed_over``), then ``STRUCTURELISTED``. Ids, kind words, codes and counts only: never a file name or a word of a
 document.
@@ -43,6 +43,8 @@ def delivered(home: Path) -> tuple[dict[str, Any], list[rs.Made]]:
     return row, made
 
 
+#: A row closed another way than by delivery (hand_closed.py, recipe_state.settled).
+CLOSED = "closed.json"
 #: How long after delivery a row filed past a structure refusal stays on the hourly triage's list.
 PASSED_DAYS = 2
 #: The word the triage reads for such a row, in the ``STRUCTURE <row> <code>`` shape.
@@ -110,6 +112,8 @@ def held(root: Path, now: float | None = None) -> list[str]:
             continue
         if (check.parent / ".DELIVERED").exists():
             out += [f"STRUCTURE {check.parent.name} {PASSED_WORD}"] if _filed_over(check, doc, at) else []
+            continue
+        if (check.parent / CLOSED).exists():  # closed another way (hand_closed): nothing of it is waiting
             continue
         found = doc.get("findings") or [] if isinstance(doc, dict) and doc.get("ok") is False else []
         hits = {str(f.get("code")) for f in found if isinstance(f, dict) and f.get("code") in mine

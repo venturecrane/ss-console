@@ -19,8 +19,8 @@ rendered page among them; the example missing is a note. A drafted document's se
 with the firm's base and examples of its kind (result_structure.py): a difference two or more papers agree on refuses
 by its own code, one a single paper shows is a ``format_differs`` line (part ``structure``). A refusal by a structure
 code found again unchanged (the same file, code, section and table: ``structure_seen``, a count per finding carried from
-the last check) refuses twice, then passes as the note ``structure_passed_over`` (``was``: its code); while one is
-still to be counted, ``repeat`` stays false, so the row goes on to the check that passes it over.
+the last check, held at 3 so the same check writes the same check.json) refuses twice, then passes as the note
+``structure_passed_over`` (``was``: its code); a crashed check keeps the count.
 
 THE LEAD NAMES WHAT IS FILED. Each file keeps its own name, type and folder (a folder not given is code's,
 jobs/drafting/folder.py). A new version's base is the live file's own bytes, by the file id the lead names: the copy
@@ -667,7 +667,6 @@ def _written(home: Path, findings: list[dict[str, Any]], notes: list[dict[str, A
     # before filing are two runs on one document, and the second never refuses what the first one let through.
     before |= {_key(n) for n in last.get("notes") or [] if isinstance(n, dict) and n.get("code") == FORMAT_DIFFERS}
     repeat = bool(cleaned) and last.get("ok") is False and {_key(f) for f in cleaned} <= before
-    repeat = repeat and not any(result_structure.counted(f) for f in cleaned)  # a later check passes it over
     kept_notes = [{**{k: n[k] for k in _KEYS if n.get(k) not in (None, "")}} for n in notes]
     # The same format finding twice: the firm's own examples vary, so the agent judges it, not a person, whatever
     # else is found beside it.
@@ -688,6 +687,8 @@ def crashed(home: Path) -> None:
     """check.json when the check or the staging raised: failed, and not the worker's to fix."""
     doc = {"ok": False, "repeat": False, "sha256": [], "findings": [{"code": "check_crashed", "fixable": False}],
            "notes": []}  # fmt: skip
+    kept = result_structure.last(home / CHECK_JSON).get("structure_seen")
+    doc |= {"structure_seen": kept} if isinstance(kept, dict) and kept else {}
     write_whole(home / CHECK_JSON, json.dumps(doc, indent=1))
 
 

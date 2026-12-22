@@ -49,6 +49,15 @@ class Fake:
         self.heads: dict[bytes, list[str]] = {}  # each paper's headings, by its bytes: "the wall" when not set
         self.Unreadable = ValueError
 
+    @staticmethod
+    def heading_name(text: str) -> str:
+        return " ".join(text.casefold().split())
+
+    @staticmethod
+    def held_share(outline: Any, rule: Any) -> float:
+        heads = {sec.heading.name for sec in outline.sections}
+        return len(heads & set(rule.fixed)) / len(rule.fixed)
+
     def _heads(self, data: bytes) -> list[str]:
         return self.heads.get(data, ["the wall"])
 
@@ -182,10 +191,8 @@ def test_a_quote_found_only_in_our_own_message_refuses(tmp_path: Path, fake: Fak
     fake.diffs = [Diff("section_missing", section="The Wall")]
     got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], _declare(home, ASKED))
     assert _codes(got.findings) == [rs.NOT_ASKED, "section_missing"]
-    assert (
-        got.findings[0]["what"] == "please leave out the section on"
-        and "no message the firm sent" in got.findings[0]["say"]
-    )
+    assert "no message the firm sent" in got.findings[0]["say"]
+    assert ASKED.split()[1] not in json.dumps(got.findings)  # nothing of the lead's quote is written
 
 
 def test_a_quote_too_short_refuses_and_one_matching_nothing_is_a_note(tmp_path: Path, fake: Fake) -> None:
@@ -216,6 +223,75 @@ def test_another_attorneys_example_makes_the_missing_signer_a_note(tmp_path: Pat
 
 
 CHECKLIST = docs.made("".join(docs.line(f"Item {n}: keep the lamp lit", font="Arial", size="18") for n in range(9)))
+
+
+SENTENCE = "please keep the brief short and plain for the mediator this time"
+
+
+def test_a_quote_is_found_on_whole_words_only(tmp_path: Path, fake: Fake) -> None:
+    """FALSIFIER: a plain substring match finds "lease keep the brief" inside "please keep the brief"."""
+    home = _home(tmp_path)
+    _request(home, request=f"{SENTENCE}, and the wall part can go.")
+    fake.diffs = [Diff("section_missing", section="The Wall")]
+    clipped = SENTENCE[1:] + ", and the wall"
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], _declare(home, clipped))
+    assert _codes(got.findings) == [rs.NOT_ASKED, "section_missing"]
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], _declare(home, SENTENCE + ", and the wall"))
+    assert got.findings == []
+
+
+def test_a_firm_sentence_waives_only_the_section_its_paragraph_names(tmp_path: Path, fake: Fake) -> None:
+    """FALSIFIER (second review): any words the firm wrote waived any difference. The words must be a sentence of the
+    firm's and their paragraph must name the section; a paragraph apart does not name it."""
+    home = _home(tmp_path)
+    _request(home, request=f"{SENTENCE}, and the wall part can go.\n\nThe lamps stay as they were.")
+    fake.diffs = [Diff("section_missing", section="The Wall")]
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], _declare(home, SENTENCE))
+    assert got.findings == [] and _codes(got.notes) == [rs.DECLARED]  # "wall" is in the quote's paragraph
+    fake.diffs = [Diff("section_missing", section="The Keeper")]
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], _declare(home, SENTENCE, section="The Keeper"))
+    assert _codes(got.findings) == [rs.NOT_ASKED, "section_missing"] and "do not name" in got.findings[0]["say"]
+    fake.diffs = [Diff("section_missing", section="The Lamps")]
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], _declare(home, SENTENCE, section="The Lamps"))
+    assert _codes(got.findings) == [rs.NOT_ASKED, "section_missing"]  # named, but in another paragraph
+
+
+def test_one_entry_waives_one_table_and_a_tables_header_words_name_it(tmp_path: Path, fake: Fake) -> None:
+    """FALSIFIER: match an entry with no section to every difference with none, and one entry waives every table of
+    the opening; let it waive more than one, and the second table is never said."""
+    home = _home(tmp_path)
+    _request(home, request=f"{SENTENCE}; drop the charges table, nobody reads it.")
+    fake.diffs = [Diff("table_missing", section="", table=0), Diff("table_missing", section="", table=1)]
+    tables = (SimpleNamespace(section="", ordinal=0, header=("Charges", "Amount")),
+              SimpleNamespace(section="", ordinal=1, header=("Visits", "Date")))  # fmt: skip
+    real_rule = fake.rule
+    fake.rule = lambda base, examples: SimpleNamespace(**{**vars(real_rule(base, examples)), "tables": tables})
+    entry = {"file": "Brief.docx", "code": "table_missing", "section": "", "table": 0, "asked": SENTENCE}
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], {"departs": [entry, dict(entry)]})
+    assert _codes(got.notes) == [rs.DECLARED, rs.UNMATCHED]  # the copy matches nothing left to waive
+    assert [(f["code"], f.get("table")) for f in got.findings] == [("table_missing", 1)]
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], {"departs": [entry | {"table": 1}]})
+    assert _codes(got.findings) == ["table_missing", rs.NOT_ASKED, "table_missing"]  # "visits" is not named
+    # The lead writes the entry from the finding it was given: the first table (0) is named there, so it matches.
+    first = {"file": "Brief.docx", "asked": SENTENCE} | {k: got.findings[0][k] for k in ("code", "section", "table")
+                                                          if k in got.findings[0]}  # fmt: skip
+    assert first["table"] == 0
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], {"departs": [first]})
+    assert [(f["code"], f["table"]) for f in got.findings] == [("table_missing", 1)] and _codes(got.notes) == [
+        rs.DECLARED
+    ]
+
+
+def test_quoted_history_in_a_later_ask_and_the_received_mail_is_never_the_firms(tmp_path: Path, fake: Fake) -> None:
+    """FALSIFIER: read also.txt and the received mail whole, and a reply of ours the firm quoted back counts."""
+    home = _home(tmp_path)
+    _request(home, request="Draft the brief.", after=[f"Fine.\n\nOn Mon the Operator wrote:\n{ASKED}"])
+    (home / "inputs" / "request" / "also.txt").write_text(f"Email: ref-1\n\nThanks.\n> {ASKED}\n")
+    fake.diffs = [Diff("section_missing", section="The Wall")]
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], _declare(home, ASKED))
+    assert _codes(got.findings) == [rs.NOT_ASKED, "section_missing"]
+    (home / "inputs" / "request" / "also.txt").write_text(f"Email: ref-1\n\n{ASKED}\n")
+    assert rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], _declare(home, ASKED)).findings == []
 
 
 def _two_slots(tmp_path: Path) -> Path:
@@ -335,6 +411,9 @@ def test_held_lists_open_rows_refused_by_a_structure_code(tmp_path: Path, fake: 
         (root / rid / "check.json").write_text(json.dumps(doc))
         (root / rid / ".DELIVERED").write_text("x\n")
         os.utime(root / rid / ".DELIVERED", (time.time() - age, time.time() - age))
+    (root / "r8").mkdir()  # closed another way (hand_closed): its last refusal waits for nothing
+    (root / "r8" / "check.json").write_text(json.dumps({"ok": False, "findings": [{"code": "section_added"}]}))
+    (root / "r8" / "closed.json").write_text("{}")
     assert rs.main(["held", str(root)]) == 0
     assert capsys.readouterr().out.splitlines() == ["STRUCTURE r1 section_added", "STRUCTURE r2 format_differs",
                                                     "STRUCTURE r6 passed_over", "STRUCTURELISTED"]  # fmt: skip
@@ -436,35 +515,62 @@ def test_the_slot_is_chosen_by_share_before_format(tmp_path: Path, fake: Fake) -
 # -- a refusal that never ends: twice, then passed over ------------------------------------------------------------
 
 
+def _checked(home: Path, made: Path) -> tuple[dict[str, Any], bytes]:
+    result = {"form": "new_document", "files": [{"path": str(made)}]}
+    result_check.run(home, ROW, result, owed="owed-1")
+    raw = (home / result_check.CHECK_JSON).read_bytes()
+    doc = json.loads(raw)
+    mine = [f for f in doc["findings"] if f.get("part") == "structure"]
+    over = [n for n in doc["notes"] if n["code"] == rs.PASSED]
+    return {"ok": doc["ok"], "refused": _codes(mine), "over": over,
+            "seen": sorted(doc.get("structure_seen", {}).values())}, raw  # fmt: skip
+
+
 def test_a_hard_finding_found_unchanged_refuses_twice_then_passes_as_a_note(tmp_path: Path, fake: Fake) -> None:
     """FALSIFIER: count nothing and a section the firm's papers have, left out on purpose or by a wrong comparison,
-    refuses the row on every check and the request is never filed; end the row on the second check's repeat and the
-    third never runs. A difference that changes (another section) is counted afresh."""
+    refuses the row on every check and the request is never filed. A difference that changes (another section) is
+    counted afresh; a crashed check keeps the count."""
     home = _home(tmp_path)
     made = home.parent / "Brief.docx"
     made.write_bytes(EXAMPLE)
     fake.diffs = [Diff("section_missing", section="The Lamps", paragraph=4)]
-    result = {"form": "new_document", "files": [{"path": str(made)}]}
-
-    def check() -> dict[str, Any]:
-        result_check.run(home, ROW, result, owed="owed-1")
-        doc = json.loads((home / result_check.CHECK_JSON).read_text())
-        mine = [f for f in doc["findings"] if f.get("part") == "structure"]
-        over = [n for n in doc["notes"] if n["code"] == rs.PASSED]
-        return {"ok": doc["ok"], "repeat": doc["repeat"], "refused": _codes(mine), "over": over,
-                "seen": sorted(doc.get("structure_seen", {}).values())}  # fmt: skip
-
-    first, second = check(), check()
-    assert first == {"ok": False, "repeat": False, "refused": ["section_missing"], "over": [], "seen": [1]}
-    assert second == {"ok": False, "repeat": False, "refused": ["section_missing"], "over": [], "seen": [2]}
-    third = check()
+    first, second = _checked(home, made)[0], _checked(home, made)[0]
+    assert first == {"ok": False, "refused": ["section_missing"], "over": [], "seen": [1]}
+    result_check.crashed(home)  # a crash between checks: the count is kept, so it is not refused a third time
+    assert second == {"ok": False, "refused": ["section_missing"], "over": [], "seen": [2]}
+    third = _checked(home, made)[0]
     assert (third["ok"], third["refused"], third["seen"]) == (True, [], [3])
     (note,) = third["over"]
     assert (note["was"], note["section"], note["file"], note["say"]) == (
         "section_missing", "The Lamps", "Brief.docx", rs.PASSED_SAY)  # fmt: skip
-    assert check()["ok"] is True  # the check before filing, run on the same paper, passes it too
+    assert _checked(home, made)[0]["ok"] is True  # the check before filing, run on the same paper, passes it too
     fake.diffs = [Diff("section_missing", section="The Keeper", paragraph=4)]
-    assert check() == {"ok": False, "repeat": False, "refused": ["section_missing"], "over": [], "seen": [1]}
+    assert _checked(home, made)[0] == {"ok": False, "refused": ["section_missing"], "over": [], "seen": [1]}
+
+
+def test_a_row_looping_on_another_finding_writes_the_same_check_json_so_its_page_fires(
+    tmp_path: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER (second review): a count that grows each check changes check.json each time, and ops-monitor's
+    same-ending page (a checksum of result.json and check.json) never fires for a row stuck on another finding."""
+    home = _home(tmp_path)
+    made = home.parent / "Brief.docx"
+    made.write_bytes(EXAMPLE)
+    fake.diffs = [Diff("section_missing", section="The Lamps")]
+    monkeypatch.setattr(result_check, "message_findings", lambda *_a: [{"code": "invented_finding"}])
+    runs = [_checked(home, made) for _ in range(6)]
+    assert [r[0]["seen"] for r in runs] == [[1], [2], [3], [3], [3], [3]]
+    assert all(not r[0]["ok"] for r in runs) and runs[2][0]["over"]
+    assert runs[3][1] == runs[4][1] == runs[5][1]
+
+
+def test_an_error_anywhere_in_the_structure_check_is_a_note(tmp_path: Path, fake: Fake, monkeypatch) -> None:
+    def broke(*_a: Any) -> Any:
+        raise RecursionError
+
+    monkeypatch.setattr(rs, "references", broke)
+    got = rs.findings(_home(tmp_path), ROW, [("Brief.docx", EXAMPLE, None)], {})
+    assert (got.findings, _codes(got.notes)) == ([], [rs.UNCHECKED])
 
 
 def test_passed_over_counts_each_finding_by_file_code_section_and_table_alone(tmp_path: Path) -> None:

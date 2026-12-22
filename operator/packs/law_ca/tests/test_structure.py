@@ -146,7 +146,8 @@ def test_an_added_section_and_a_list_keyed_by_letter_are_both_named() -> None:
     assert codes(found) == ["section_added", "table_rows_keyed_differently"]
     assert '"SUMMARY OF EXHIBITS"' in found[0].say or '"VI. SUMMARY OF EXHIBITS"' in found[0].say
     assert found[1].section == "providers" and "a few words such as a name" in found[1].say
-    assert not RULE.soft and RULE.closed and all(not d.soft for d in found)
+    # A letter against a name is soft: one firm may list by a one-word name (review 2026-12-21, fault 6).
+    assert not RULE.soft and RULE.closed and (found[0].soft, found[1].soft) == (False, True)
 
 
 def test_the_firms_own_structure_passes() -> None:
@@ -199,7 +200,8 @@ def test_every_code_is_exercised_by_this_file() -> None:
     letters = t(["Provider", "Dates", "Amount"], [[x, "5/6/2025", "$1.00"] for x in "ABC"])
     drafts = [six([*SIX[:5], "VI. EXTRA", "VII. PROVIDERS"], last=letters), six(SIX[1:]),
               six([SIX[0], SIX[2], SIX[1], *SIX[3:]]), six([SIX[0], "II. OTHER", *SIX[2:]]), six(last=p()),
-              six(last=t(["Provider"], [[NAMES[0]]])), b""]  # fmt: skip
+              six(last=t(["Provider"], [[NAMES[0]]])), b"",
+              six(extra=(t(["Note"], [["Kept apart"]]),))]  # fmt: skip
     seen = {d.code for x in drafts for d in st.differences(x, RULE)}
     assert seen == set(st.CODES)
 
@@ -311,3 +313,101 @@ def test_a_numbered_discovery_set_with_repeating_headings() -> None:
     assert st.differences(_discovery(40), r) == []
     found = st.differences(_discovery(7, preliminary=False), r)
     assert codes(found) == ["section_missing"] and found[0].section == "preliminary statement"
+
+
+# -- the review's faults (2026-12-21), each on invented papers --------------------------------------------------------
+
+
+def test_fault1_a_dated_line_is_never_a_heading_held() -> None:
+    a = paper(h("FACTS"), p(), h("Dated: March 3, 2025"), p())
+    b = paper(h("FACTS"), p(), h("Dated: May 9, 2024"), p())
+    r = st.rule(a, [b])
+    assert r.fixed == ("facts",) and r.closed
+    assert st.differences(paper(h("FACTS"), p(), h("DATED: JUNE 1, 2026"), p()), r) == []
+
+
+def test_fault1_number_words_and_ordinals_are_numbers() -> None:
+    assert st.heading_name("RESPONSES, SET ONE") == st.heading_name("Responses, Set 2") == "responses, set #"
+    assert st.heading_name("FIRST CAUSE OF ACTION") == st.heading_name("3rd Cause of Action")
+    r = st.rule(paper(h("RESPONSES, SET ONE"), p()), [paper(h("RESPONSES, SET TWO"), p())])
+    assert st.differences(paper(h("RESPONSES, SET THREE"), p()), r) == []
+
+
+def test_fault1_a_party_name_that_varies_between_references_is_held_to_nothing() -> None:
+    a = paper(h("PLAINTIFF JANE DOE'S RESPONSES TO INTERROGATORIES"), p(), h("VERIFICATION"), p())
+    b = paper(h("PLAINTIFF TOM RAY'S RESPONSES TO INTERROGATORIES"), p(), h("VERIFICATION"), p())
+    r = st.rule(a, [b])
+    assert len(r.fixed) == 2 and r.closed
+    good = paper(h("PLAINTIFF ANN LEE'S RESPONSES TO INTERROGATORIES"), p(), h("VERIFICATION"), p())
+    assert st.differences(good, r) == []
+    other = paper(h("DEFENDANT ACME'S REQUESTS FOR ADMISSION"), p(), h("VERIFICATION"), p())
+    assert codes(st.differences(other, r)) == ["section_renamed"]
+
+
+def test_fault1_a_short_tail_on_a_fixed_heading_is_the_same_heading() -> None:
+    draft = six([SIX[0], "II. FACTS AND PROCEDURE", *SIX[2:]])
+    assert st.differences(draft, RULE) == []
+
+
+def test_fault2_no_rename_where_the_references_have_headings_of_their_own_beside_it() -> None:
+    a = paper(h("FACTS"), p(), h("A. The gate was open"), p(), h("ARGUMENT"), p(), h("CONCLUSION"), p())
+    b = paper(h("FACTS"), p(), h("A. No notice was given"), p(), h("ARGUMENT"), p(), h("CONCLUSION"), p())
+    draft = paper(h("FACTS"), p(), h("A. The lamp was out"), p(), h("CONCLUSION"), p())
+    found = st.differences(draft, st.rule(a, [b]))
+    assert codes(found) == ["section_missing"] and found[0].section == "argument"
+
+
+def test_fault3_a_header_row_not_in_bold_is_still_read_against_the_firms() -> None:
+    plain_other = t(["Name", "Kind", "Place"], [[NAMES[0], "clinic visit", "north office"]], bold=False)
+    found = st.differences(six(last=plain_other), RULE)  # not told a header row
+    assert codes(found) == ["table_columns_differ"] and 'the header "name | kind | place"' in found[0].say
+    plain_same = t(["Provider", "Dates", "Amount"], [[NAMES[0], "1/1/2025", "$2.00"]], bold=False)
+    assert st.differences(six(last=plain_same), RULE) == []
+
+
+@pytest.mark.parametrize("blank", [t(["Provider", "Dates", "Amount"], []), t(["Provider", "Dates", "Amount"], [["", "", ""]] * 3)])  # fmt: skip
+def test_fault4_a_blank_forms_table_abstains_on_what_rows_are_listed_by(blank: str) -> None:
+    r = st.rule(six(last=blank), [EXAMPLE])
+    assert st.differences(six(), r) == []
+    found = st.differences(six(last=t(["Provider", "Dates", "Amount"], [["1/1/2025", "1/1/2025", "$1.00"]])), r)
+    assert [(d.code, d.soft) for d in found] == [("table_rows_keyed_differently", True)]  # one paper had rows
+    assert st.differences(six(last=blank), st.rule(six(last=blank), [six(last=blank)])) == []
+
+
+def test_fault5_a_revision_hides_only_the_difference_the_delivered_paper_had() -> None:
+    two = t(["Provider", "Dates"], [[NAMES[0], "1/1/2025"]])
+    one = t(["Provider"], [[NAMES[0]]])
+    assert codes(st.differences(six(last=one), RULE, live=six(last=two))) == ["table_columns_differ"]
+    assert st.differences(six(last=two), RULE, live=six(last=two)) == []
+    was = six([SIX[0], "II. WHAT HAPPENED", *SIX[2:]])
+    now = six([SIX[0], "II. OTHER WORDS ENTIRELY", *SIX[2:]])
+    assert codes(st.differences(now, RULE, live=was)) == ["section_renamed"]
+    assert st.differences(was, RULE, live=was) == []
+
+
+@pytest.mark.parametrize("cell", ["ER", "PT", "Lab"])
+def test_fault6_a_short_name_is_words_not_a_mark(cell: str) -> None:
+    assert tb.shape(cell) == tb.WORDS
+
+
+@pytest.mark.parametrize("cell", ["3/1/2024 - present", "since 3/1/2024", "3/1/2024 -", "2024-01-02", "March 2024 to date"])  # fmt: skip
+def test_fault7_a_range_with_an_open_end_is_a_date(cell: str) -> None:
+    assert tb.shape(cell) == tb.DATE
+
+
+def test_fault8_an_added_table_is_said_softly_and_shifts_nothing() -> None:
+    found = st.differences(six(extra=(t(["Note"], [["Kept apart"]]),)), RULE)
+    assert [(d.code, d.soft) for d in found] == [("table_added", True)]
+
+
+def test_fault8_tables_pair_by_header_before_position() -> None:
+    a = _invoice([["1/3/2025", "Filing review", "$40.00"]], PAID)
+    r = st.rule(a, [_invoice([["4/5/2025", "Records copy", "$12.50"]], PAID)])
+    swapped = paper(p("Dear Ms. Wren,"), p(), h("STATEMENT OF ACCOUNT"), PAID, p(),
+                    t(["Date", "Service", "Charge"], [["6/6/2025", "Postage", "$1.00"]]), h("REMITTANCE"), p())  # fmt: skip
+    assert st.differences(swapped, r) == []
+    three = t(["Date", "Paid", "By"], [["2/2/2025", "$10.00", "check"]])
+    a3 = paper(h("ACCOUNT"), t(["Date", "Service", "Charge"], [["1/3/2025", "Filing", "$40.00"]]), three, p())
+    r3 = st.rule(a3, [a3])
+    flipped = paper(h("ACCOUNT"), three, t(["Date", "Service", "Charge"], [["4/4/2025", "Copy", "$2.00"]]), p())
+    assert st.differences(flipped, r3) == []
