@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 from pypdf import PdfWriter
+from pypdf.actions import JavaScript
 
 from shared import inbound, matter_binding
 from shared import matter_file_reply as mfr
@@ -34,7 +35,7 @@ def _pdf(pages: int = 1, *, js: bool = False) -> bytes:
     for _ in range(pages):
         w.add_blank_page(width=200, height=200)
     if js:
-        w.add_js("app.alert('x');")  # still emits /JavaScript, the shape refused
+        w.add_open_action(JavaScript("app.alert('x');"))  # emits /JavaScript, the shape refused
     out = io.BytesIO()
     w.write(out)
     return out.getvalue()
