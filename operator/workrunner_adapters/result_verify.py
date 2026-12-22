@@ -7,7 +7,8 @@ as PAID as the amount BILLED. The number is in the sources, so the sweep's "amou
 
 WHAT IS READ. The sweep's paragraphs of each Word file (a new document's all, a revision's changed ones, a
 chronology matched to a measured run only those changed from the run's file), split into statements and placed on
-pages (verify_statements.py). Reader A reads each distinct page once per twelve statements resting on it; reader B,
+pages (verify_statements.py); a bare value in a table cell is said with its row and column labels (verify_tables.py),
+so a figure is read under the heading it was put under. Reader A reads each distinct page once per twelve statements resting on it; reader B,
 another model, re-reads in reverse order every statement no page ``states``. Only a negative both readers give on
 the same page counts, and only one finding refuses: ``fact_differs_from_page``, when both say ``differs`` on a page
 the document's own passed claim or bill cites for that statement, about a part that page was cited for. A statement no claim covers is read nowhere, and a
@@ -50,7 +51,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import prepare_reads, still_ours, verify_reader, verify_wait
+from workrunner_adapters import prepare_reads, still_ours, verify_reader, verify_tables, verify_wait
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.result_cites import _HEAD, FILED, Saved
 
@@ -165,7 +166,9 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
         out.paragraphs += len(paras)
         items = [
             Item(s, vs.place(s, claims), vs.cited(s, claims))
-            for s in vs.statements([(f.name, p) for p in paras], [*firm])
+            for s in vs.statements(
+                [(f.name, p) for p in paras], [*firm], {(f.name, n): w for n, w in verify_tables.labels(f.data).items()}
+            )
         ]
         doc = Doc(f.name, [i for i in items if i.places], loose=[i for i in items if not i.places])
         doc.control = _control(doc, out.pages, hashlib.sha256(f.data).hexdigest())

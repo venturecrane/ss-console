@@ -430,3 +430,29 @@ def test_a_page_cited_for_a_date_never_refuses_an_amount_it_prints_in_another_ro
     home2 = _home(tmp_path / "b", {"visit.pdf": [page]})  # its own row: no verdict kept from the read above
     dated = _run(home2, [_file(_doc(text))], Reader(_differs_on("paid", "date")), {"claims": [claim]})
     assert [f["code"] for f in dated[0]] == ["fact_differs_from_page"]  # the part it was cited for still refuses
+
+
+def _table_doc(*rows: tuple[str, ...]) -> bytes:
+    return docs.docx(
+        docs.para(docs.run("The charges are set out below."))
+        + docs.table(*[[docs.cell(docs.para(docs.run(c))) for c in row] for row in rows])
+    )
+
+
+def test_a_paid_amount_under_a_billed_heading_in_a_table_is_refused(tmp_path: Path) -> None:
+    """FALSIFIER: read the cell's bare figure and every page that prints the number states it; the heading it was
+    put under is never read (the 2026-12-21 shape: the label was in the column heading)."""
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    data = _table_doc(("Provider", "Billed"), ("Valley Imaging", "$4,210.00"))
+    reader = Reader(_differs_on("Billed", "amount"))
+    found, _n, _s = _run(home, [_file(data)], reader, {"bills": [BILL]})
+    assert [(f["code"], f["reference"], f["page"], f["what"]) for f in found] == [
+        ("fact_differs_from_page", BILLS, 3, "amount")
+    ]
+    assert any("Valley Imaging | Billed: $4,210.00" in ss for _m, _p, ss in reader.calls)
+
+
+def test_the_same_table_under_a_paid_heading_passes(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    data = _table_doc(("Provider", "Paid"), ("Valley Imaging", "$4,210.00"))
+    assert _run(home, [_file(data)], Reader(_differs_on("Billed", "amount")), {"bills": [BILL]}) == ([], [], [])
