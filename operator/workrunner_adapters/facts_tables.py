@@ -1,12 +1,23 @@
-"""The table rows the facts checker reads (facts_question.py): each table row of a filed Word file as ONE statement,
-its cells under their column headings (verify_tables ``rows``), in place of the cell paragraphs one by one, so a
-value in a cell is judged with its row's label and its column's heading, and is placed on the pages the lead's
-claims and bills cite for it exactly as a body sentence is (verify_statements ``place``).
+"""The table rows the facts checker reads (facts_question.py), and the count that proves no sentence of a filed Word
+file is left unasked (:func:`conserve`).
 
-A row's statement is part ``table <t> row <r>`` (the table and row numbered from 1 in the body, the heading row 1),
-its paragraph the row's first body paragraph, so a finding, its ``say`` and its line of facts-check.txt name the
-table and row. A row is read only when one of its paragraphs is read (changed from the base, not the firm's own
-text). No name, heading or kind of table is typed in.
+A ROW (verify_tables ``rows``) is asked as one line, its VALUE cells said under their column headings (``h: v; ...``,
+or ``a | b (columns: ...)`` where the row is not plain), so a value is judged with its row's label and its column's
+heading and placed on the pages the lead's claims and bills cite for it. A PROSE cell (one that splits into more than
+one sentence, or holds more than :data:`PROSE_WORDS` words) is no value: each of its sentences is its own line, part
+``table <t> row <r>, <column>`` (or ``cell <c>`` where the column has no heading), shown with the row's value line as
+its context, and placed as a body sentence is. A heading row's value cells are the headings (said in every row's line);
+its prose cells are lines like any other. Nothing is cut: a cell's text is whole.
+
+A row's line is part ``table <t> row <r>`` (the table and row numbered from 1 in the body, the heading row 1), its
+paragraph the row's first read paragraph, so a finding, its ``say`` and its line of facts-check.txt name the table
+and row. A row is read only when one of its paragraphs is read (changed from the base, not the firm's own text).
+
+CONSERVATION (:func:`conserve`): every sentence of every paragraph read (body, table cells, footnotes, endnotes: what
+verify_statements reads) is in a line the checker is asked about, or counted: ``filtered`` for one without two
+letters (the readers' own filter, verify_statements ``statements``), ``dropped`` for any other, which the checking
+agent notes (``checker_unasked``) and the dry run prints. A sentence a row line or a prose cell does not hold is asked
+on its own. No name, heading or kind of table is typed in.
 """
 
 from __future__ import annotations
@@ -15,44 +26,125 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
+from packs.law_ca.documents.revise import changes
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters import verify_tables
 
+#: A cell of more words than this is prose, not a value: a label or a value is a few words, a line at most.
+PROSE_WORDS = 12
+_ROW = re.compile(r"table \d+ row \d+")
+_LETTERS = re.compile(r"[A-Za-z]{2}")
 
-def rows_of(name: str, data: bytes, paras: Sequence[rs.Paragraph], firm: set[str]
-            ) -> tuple[dict[int, vs.Statement], set[int]]:  # fmt: skip
-    """(each read row's statement by its first read paragraph's number, every body paragraph number in a table)."""
-    read = {p.n for p in paras if p.part == "body" and vs.flat(p.text) and vs.flat(p.text) not in firm}
-    at: dict[int, vs.Statement] = {}
-    inside: set[int] = set()
-    for row in verify_tables.rows(data):
-        inside |= set(row.paragraphs)
-        mine = [n for n in row.paragraphs if n in read]
-        text = " ".join(rs._AUTHORITY.sub(" ", row.text).split())
-        if mine and not row.heading and re.search(r"[A-Za-z]{2}", text):
-            part = f"table {row.table} row {row.row}"
-            at[mine[0]] = vs.Statement(name, part, mine[0], 1, text, "", vs.valued(text))
-    return at, inside
+
+def is_row(st: vs.Statement) -> bool:
+    """Whether the statement is a row's value line (not a prose cell's sentence, not a body sentence)."""
+    return bool(_ROW.fullmatch(st.part))
+
+
+def row_key(st: vs.Statement) -> str:
+    """``table <t> row <r>`` for a row line or a cell sentence of the row; "" for a body sentence."""
+    m = _ROW.match(st.part)
+    return m.group(0) if m else ""
+
+
+def _clean(sentence: str) -> str:
+    return " ".join(rs._AUTHORITY.sub(" ", sentence).split())
+
+
+def _sentences(text: str) -> list[str]:
+    return [t for s in changes.sentences(text) if (t := _clean(s))]
+
+
+def _readable(paras: Sequence[rs.Paragraph], firm: set[str]) -> dict[int, rs.Paragraph]:
+    return {p.n: p for p in paras if p.part == "body" and vs.flat(p.text) and vs.flat(p.text) not in firm}
+
+
+def _row_lines(name: str, row: Any, read: dict[int, rs.Paragraph], every: dict[int, rs.Paragraph]
+               ) -> list[vs.Statement]:  # fmt: skip
+    if not any(n in read for n in row.paragraphs):
+        return []
+    values: list[tuple[str, str]] = []
+    prose: list[tuple[str, list[tuple[int, int, str]]]] = []
+    for c, (head, ns) in enumerate(row.cells, 1):
+        text = " ".join(" ".join(every[n].text.split()) for n in ns if n in every)
+        said = [(n, i, t) for n in ns if n in read for i, t in enumerate(_sentences(read[n].text), 1)]
+        if len(_sentences(text)) > 1 or len(text.split()) > PROSE_WORDS:
+            prose.append((head or f"cell {c}", said))
+        elif text:
+            values.append((head, _clean(text)))
+    if row.plain and not row.heading:
+        line = "; ".join(f"{h}: {v}" if h else v for h, v in values)
+    else:
+        line = " | ".join(v for _h, v in values)
+        cols = [h for h in row.heads if h] if not row.heading else []
+        line += f" (columns: {' | '.join(cols)})" if cols and line else ""
+    key = f"table {row.table} row {row.row}"
+    first = next(n for n in row.paragraphs if n in read)
+    out = []
+    if line and not row.heading and _LETTERS.search(line):
+        out.append(vs.Statement(name, key, first, 1, line, "", vs.valued(line)))
+    for col, said in prose:
+        for n, i, text in said:
+            if _LETTERS.search(text):
+                out.append(vs.Statement(name, f"{key}, {col}", n, i, text, line, vs.valued(text)))
+    return out
 
 
 def statements(name: str, data: bytes, paras: Sequence[rs.Paragraph], firm_texts: Sequence[str],
                labels: dict[tuple[str, int], tuple[str, str]]) -> list[vs.Statement]:  # fmt: skip
-    """The file's statements in order: a body sentence as verify_statements gives it, a table row as one."""
+    """The file's statements in order: a body sentence as verify_statements gives it, a table row's value line and
+    its prose cells' sentences (module doc), and any read sentence none of them holds, on its own."""
     firm = {f for t in firm_texts for line in str(t or "").splitlines() if (f := vs.flat(line))}
-    at, inside = rows_of(name, data, paras, firm)
-    out: list[vs.Statement] = []
+    read, every = _readable(paras, firm), {p.n: p for p in paras if p.part == "body"}
+    of_row = {n: row for row in verify_tables.rows(data) for n in row.paragraphs}
+    parts: list[list[vs.Statement] | tuple[Any, list[vs.Statement]]] = []
+    done: set[tuple[int, int]] = set()
     for p in paras:
-        if p.part == "body" and p.n in inside:
-            out += [at[p.n]] if p.n in at else []
+        row = of_row.get(p.n) if p.part == "body" else None
+        if row is None:
+            parts.append(vs.statements([(name, p)], firm_texts, labels))
+        elif (row.table, row.row) not in done:
+            done.add((row.table, row.row))
+            parts.append((row, _row_lines(name, row, read, every)))
+    held = "\x00".join(vs.flat(st.text) for part in parts for st in (part[1] if isinstance(part, tuple) else part))
+    out: list[vs.Statement] = []
+    for part in parts:
+        if not isinstance(part, tuple):
+            out += part
             continue
-        out += vs.statements([(name, p)], firm_texts, labels)
+        row, mine = part
+        out += mine
+        for n in [n for n in row.paragraphs if n in read]:  # a sentence no line holds is asked on its own
+            raw = changes.sentences(read[n].text)
+            out += [st for st in vs.statements([(name, read[n])], firm_texts, labels)
+                    if vs.flat(_clean(raw[st.sentence - 1])) not in held]  # fmt: skip
     return out
 
 
+def conserve(paras: Sequence[rs.Paragraph], firm_texts: Sequence[str], lines: Sequence[vs.Statement]
+             ) -> dict[str, Any]:  # fmt: skip
+    """Of every sentence of the paragraphs read, how many a line asked holds, and the rest by reason (module doc)."""
+    firm = {f for t in firm_texts for line in str(t or "").splitlines() if (f := vs.flat(line))}
+    held = "\x00".join(vs.flat(st.text) for st in lines)
+    got: dict[str, Any] = {"sentences": 0, "in_units": 0, "filtered": {}, "dropped": {}}
+    for p in paras:
+        if p.part not in vs.READ_PARTS or not vs.flat(p.text) or vs.flat(p.text) in firm:
+            continue
+        for sentence in _sentences(p.text):
+            got["sentences"] += 1
+            if vs.flat(sentence) in held:
+                got["in_units"] += 1
+            elif not _LETTERS.search(sentence):
+                got["filtered"]["no_letters"] = got["filtered"].get("no_letters", 0) + 1
+            else:
+                got["dropped"]["not_in_a_line"] = got["dropped"].get("not_in_a_line", 0) + 1
+    return got
+
+
 #: A row's page is handed as the lines near the row's values and names: a window each side of every place the page
-#: prints one, at most EXCERPT_MAX in all (about a third of a page); a page not much longer than that is handed whole.
-EXCERPT_RADIUS, EXCERPT_MAX = 300, 1_400
+#: prints one, at most EXCERPT_MAX in all (about a quarter of a page); a page not much longer than that is handed whole.
+EXCERPT_RADIUS, EXCERPT_MAX = 250, 1_100
 EXCERPT_HEAD = "(an excerpt: the lines of this page near the row's values and names)"
 
 
@@ -96,8 +188,17 @@ def excerpt(page: str, row: str) -> str:
 
 def count(units: Sequence[Any]) -> int:
     """How many table rows the units read (the dry run's ``table_rows``)."""
-    return len({(u.context["file"], st.part) for u in units for st in u.context.get("lines", [])
-                if st.part.startswith("table ")})  # fmt: skip
+    return len({(u.context["file"], k) for u in units for st in u.context.get("lines", []) if (k := row_key(st))})
 
 
-__all__ = ["EXCERPT_HEAD", "EXCERPT_MAX", "count", "excerpt", "rows_of", "statements"]
+__all__ = [
+    "EXCERPT_HEAD",
+    "EXCERPT_MAX",
+    "PROSE_WORDS",
+    "conserve",
+    "count",
+    "excerpt",
+    "is_row",
+    "row_key",
+    "statements",
+]

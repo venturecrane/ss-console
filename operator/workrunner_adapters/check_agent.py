@@ -33,7 +33,8 @@ One call goes first, so the shared prefix is written to the cache once. One chec
 calls at once (verify_pool.py), the 480-second wall, and the 40-minute wait (verify_wait.py) are the readers': an
 unreachable model is ``facts_not_verified`` until the wait passes, then ``verify_unreached`` and the document files;
 an unreachable seat is ``verify_unreached`` at once. A matter with no page to read against is ``checker_partial`` at
-``[0, total]``, nothing paid. A fault of this code is ``verify_crashed``.
+``[0, total]``, nothing paid. A sentence of a file no line asks is ``checker_unasked`` (facts_sections ``unasked``,
+``at: [asked, sentences]``). A fault of this code is ``verify_crashed``.
 
     python -m workrunner_adapters.check_agent dry <row home> --result <result.json> [--key <key file>]
 
@@ -53,7 +54,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import check_bound, check_call, check_questions, check_tally, facts_plants, prepare_reads
-from workrunner_adapters import still_ours
+from workrunner_adapters import facts_sections, still_ours
 from workrunner_adapters import verify_pool, verify_reader, verify_wait
 from workrunner_adapters.check_bound import QUOTES, SEEN, bound
 from workrunner_adapters.check_cache import CACHE, Cache, _dedupe, _material, key
@@ -431,7 +432,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
         if held is not None and purse is not None:
             prepare_reads.settle(held, purse.spent)
     verify_wait.clear(home)
-    notes = _merge(notes)
+    notes = _merge(notes) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent
     skipped = ["verify"] if any(n["code"] == PARTIAL for n in notes) else []
     return [_clean(f) for f in findings], [_clean(n) for n in notes], skipped
 

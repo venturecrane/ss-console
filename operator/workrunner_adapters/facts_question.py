@@ -41,7 +41,7 @@ from workrunner_adapters import facts_sections as fs
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.check_questions import Answer, Ctx, Guarded, Material, NoRoom, Question, Unit
 
-VERSION = "facts-v4"
+VERSION = "facts-v5"
 #: The model table's keys: the checker, and the confirming second read (the other model).
 MODEL_KEY = "check:facts"
 CONFIRM_KEY = verify_reader.KEY_A
@@ -76,6 +76,8 @@ about the same person and the same event. A different format of the same value i
 $1,200 are one amount; 3/4/25 and March 4, 2025 are one date. A table row is written as one sentence, each value
 under its column heading ("Provider: Valley Imaging; Billed: $500"): the labels are part of what it says, so it
 says $500 was billed by that provider, and a page that shows $500 only as paid gives that fact in another role.
+A sentence of a table cell that holds prose is its own line, "(table 1 row 2, Notes)", read with its row's values
+(the row's line, or "its row: ..." beside it) as its subject.
 A page labelled "{check_call.SEEDED}" was found by code from the sentence's own words: one that does not mention
 the fact is no contradiction (at most "unsupported"); it is "wrong" only where it plainly gives the same thing with
 another value. A heading, a request, a legal argument or a

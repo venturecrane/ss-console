@@ -447,4 +447,4 @@ def test_the_picture_decides_only_what_the_layer_does_not_hold() -> None:
 
     assert "the picture decides only what the layer does not hold" in facts_question.BRIEF
     assert "The picture decides only what the layer does not hold" in verify_reader.PICTURE_BRIEF
-    assert facts_question.VERSION == "facts-v4"
+    assert facts_question.VERSION == "facts-v5"

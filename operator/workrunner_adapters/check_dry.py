@@ -71,14 +71,21 @@ def rank_of(ctx: Ctx, st: Any, file: str, page: int, near: list[tuple[str, int]]
     return str(got.index(want) + 1) if want in got else "none"
 
 
+#: The shortest line a key sentence may hold whole (a key that is a whole cell, its lines its sentences): a shorter
+#: line ("Paid") is in too many keys to say which.
+HELD_MIN = 20
+
+
 def holds(said: str, text: str) -> bool:
-    """Whether a statement holds a key's sentence: either within the other, or every piece of the key (split at the
-    marks a table's labels are written with) in the statement, so a cell written ``row | column: value`` is found in
-    its row."""
-    flat = vs.flat(text)
+    """Whether a line holds a key's sentence, both flattened as the units are (authority taken out, spaces closed,
+    lower case): either within the other, or every piece of the key (split at the marks a table's labels are written
+    with) in the line, so a cell written ``row | column: value`` is found in its row."""
+    from workrunner_adapters import facts_tables
+
+    said, flat = vs.flat(facts_tables._clean(said)), vs.flat(text)
     if not said or not flat:
         return False
-    if said in flat or flat in said:
+    if said in flat or (len(flat) >= HELD_MIN and flat in said):
         return True
     pieces = [x for x in re.split(r"\s*[|:;]\s*", said) if x]
     return len(pieces) > 1 and all(x in flat for x in pieces)
@@ -92,7 +99,7 @@ def keyed(ctx: Ctx, units: list[Unit], key: list[Any]) -> list[str]:
     for k in key:
         if not isinstance(k, dict):
             continue
-        said, file, page = vs.flat(str(k.get("sentence") or "")), str(k.get("file") or ""), k.get("page")
+        said, file, page = str(k.get("sentence") or ""), str(k.get("file") or ""), k.get("page")
         hold = [(u, st) for u in units for st in u.context.get("lines", []) if holds(said, st.text)]
         mine = [u for u, _st in hold]
         want = f"{alias.get(file, file)} | page {page}"
@@ -106,10 +113,17 @@ def keyed(ctx: Ctx, units: list[Unit], key: list[Any]) -> list[str]:
     return out
 
 
+def conserved_line(name: str, c: dict[str, Any]) -> str:
+    """``file <name> sentences_in_file N in_units N filtered N dropped N`` and each reason's count."""
+    why = " ".join(f"{k} {v}" for k, v in sorted({**c["filtered"], **c["dropped"]}.items()))
+    return (f"file {name} sentences_in_file {c['sentences']} in_units {c['in_units']} "
+            f"filtered {sum(c['filtered'].values())} dropped {sum(c['dropped'].values())}" + (f" ({why})" if why else ""))  # fmt: skip
+
+
 def spent(ctx: Ctx, units: list[Unit], q: Any, model: str, prefix: str) -> tuple[str, str]:
     """(table_usd, seed_budget_usd): what the table rows and the seeded pages add to the typical figure, each as the
     typical cost of the units less that of the same units without them (a unit of rows alone counts whole)."""
-    from workrunner_adapters import check_call
+    from workrunner_adapters import check_call, facts_tables
     from workrunner_adapters import facts_question as fq
 
     def typ(us: list[Unit]) -> float:
@@ -119,7 +133,7 @@ def spent(ctx: Ctx, units: list[Unit], q: Any, model: str, prefix: str) -> tuple
         unseeded = [Unit(u.key, u.text, [m for m in u.material if not m.seeded], u.context) for u in units]
         without = []
         for u in unseeded:
-            body = [st for st in u.context.get("lines", []) if not st.part.startswith("table ")]
+            body = [st for st in u.context.get("lines", []) if not facts_tables.row_key(st)]
             if body:
                 mine = {f"{f} | page {n}" for f, n in fq.leads(ctx, body)}
                 without.append(Unit(u.key, fq.text_of(body), [m for m in u.material if m.label in mine], u.context))
@@ -149,8 +163,9 @@ def _fits(run: Any, units: list[Unit]) -> str:
 def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
     """What check_agent ``check`` would read, as counts (module doc)."""
     from packs.law_ca.documents import models as model_table
-    from workrunner_adapters import check_agent, check_call, facts_plants, facts_tables
+    from workrunner_adapters import check_agent, check_call, facts_plants, facts_sections, facts_tables
     from workrunner_adapters import facts_question as fq
+    from workrunner_adapters.result_drafts import word
 
     if gone(home) or (ctx := _ctx(home, result)) is None:
         return ["sources gone"]
@@ -180,7 +195,10 @@ def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
                     f"picture {sum(k == 'picture' for k in pages.values())}",
                     f"seeded_pages {len(seeded)} seed_budget_usd {seed_usd} table_usd {table_usd}", f"sections_over_call_cap {over}", f"calls {len(units) + len(plants)} plants {len(plants)}",
                     f"typical_usd {typical} ceiling_usd {ceiling}",
-                    f"plantable_sentences {sum(facts_plants.plantable(st) for st in lines)}"]  # fmt: skip
+                    f"lines_asked {len(lines)} plantable_sentences {sum(facts_plants.plantable(st) for st in lines)}"]  # fmt: skip
+            if q is fq.QUESTION:
+                out += [conserved_line(f.name, facts_sections.conserved(ctx, f)) for f in ctx.files
+                        if word(f.name)]  # fmt: skip
             if key_text and q is fq.QUESTION:
                 try:
                     key = json.loads(key_text)

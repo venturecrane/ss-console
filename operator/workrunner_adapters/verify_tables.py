@@ -89,6 +89,17 @@ class Row:
     text: str
     #: The table's heading row: its words are the labels of the others, never a statement.
     heading: bool = False
+    #: Each cell in order: its column's heading ("" where there is none or the row is not plain) and its body
+    #: paragraph numbers.
+    cells: tuple[tuple[str, tuple[int, ...]], ...] = ()
+    #: The table's column headings, whole ("" for none).
+    heads: tuple[str, ...] = ()
+    #: The row is plain (:func:`labels`): its cells are its columns in order.
+    plain: bool = False
+
+
+def _full(xml: str) -> str:
+    return " ".join(wordxml.text_of(xml).split())
 
 
 def rows(data: bytes) -> list[Row]:
@@ -96,7 +107,8 @@ def rows(data: bytes) -> list[Row]:
     reads it) each cell said under its column's heading, ``heading: value; ...``; in any other row its cells in
     order, ``a | b | c``, with the table's headings after it as ``(columns: ...)`` so no value is put under a
     heading by guess. A first row with a digit is no heading and is a row like the rest. Nothing for a file that is
-    no Word file; a table inside a cell is read as its outer cell's text."""
+    no Word file; a table inside a cell is read as its outer cell's text. A cell's text is whole (never cut at
+    :data:`LABEL_MAX`, which bounds a label only)."""
     try:
         with zipfile.ZipFile(BytesIO(data)) as z:
             xml = z.read(BODY).decode("utf-8", errors="replace")
@@ -108,19 +120,20 @@ def rows(data: bytes) -> list[Row]:
         trs = wordxml.spans(xml, "w:tr", tbl.start, tbl.end)
         if not trs:
             continue
-        top = [_words(xml[tc.start : tc.end]) for tc in wordxml.spans(xml, "w:tc", trs[0].start, trs[0].end)]
+        top = [_full(xml[tc.start : tc.end]) for tc in wordxml.spans(xml, "w:tc", trs[0].start, trs[0].end)]
         heads = not any(re.search(r"\d", w) for w in top) and len(trs) > 1
         for r, tr in enumerate(trs, 1):
             cells = wordxml.spans(xml, "w:tc", tr.start, tr.end)
-            said = [_words(xml[tc.start : tc.end]) for tc in cells]
+            said = [_full(xml[tc.start : tc.end]) for tc in cells]
             if not any(said):
                 continue
-            if (
+            plain = (
                 heads
                 and len(said) == len(top)
                 and _plain(xml[tr.start : tr.end])
                 and _plain(xml[trs[0].start : trs[0].end])
-            ):
+            )
+            if plain:
                 text = "; ".join(f"{h}: {w}" if h else w for h, w in zip(top, said, strict=True) if w)
             else:
                 text = " | ".join(w for w in said if w) + (
@@ -128,8 +141,13 @@ def rows(data: bytes) -> list[Row]:
                 )
             if heads and r == 1:
                 text = " | ".join(w for w in said if w)
-            ns = tuple(n + 1 for n in range(bisect.bisect_left(starts, tr.start), bisect.bisect_left(starts, tr.end)))
-            out.append(Row(t, r, ns, text, heads and r == 1))
+
+            def nums(a: int, b: int) -> tuple[int, ...]:
+                return tuple(n + 1 for n in range(bisect.bisect_left(starts, a), bisect.bisect_left(starts, b)))
+
+            own = tuple((top[i] if plain else "", nums(tc.start, tc.end)) for i, tc in enumerate(cells))
+            out.append(Row(t, r, nums(tr.start, tr.end), text, heads and r == 1, own,
+                           tuple(top) if heads else (), bool(plain)))  # fmt: skip
     return out
 
 
