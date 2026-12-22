@@ -472,6 +472,18 @@ Code does each of those once. On READY TO FILE it reads the thread for a new mes
 
 A row a person holds (an ops-handoff task naming it, or `~/work/<slug>/seat/<row>/`; `still_ours held`) is never started, resumed, staged or finished, and a hold on any row of a conversation holds its lead. Two endings go to a person: the runaway stop (`~/workrunner/<row>/cap_usd`, $200 for every kind and the chronology's own higher cap; counted from the conversation's last delivery, so a thread of follow-ups starts each request afresh; each run is given all that is left; a run that left no cost is charged what its transcript's usage shows, priced from `adapter/cost_telemetry/anthropic_pricing.json` (`workrunner_adapters.lead_spend`), else all it was given; the rows' own paid reads count too), paged once, and a person taking the row.
 
+### Sections and tables held to the firm's form
+
+`check` also compares each drafted Word paper's headings and tables with the firm's own papers of its kind: the slot's base and its finished examples, the same folders the format check reads (`workrunner_adapters/result_structure.py`, comparing by `packs/law_ca/documents/structure.py`). It reads headings and tables' header rows and first columns only. A heading every one of those papers has is held, in the order they all share; a heading that varies between them is never held; when they all carry the same headings, a heading none has is refused too. A table every paper has under a held heading is held to the header words they share and to what its rows are listed by (a date, a name, a short mark such as a letter). Each difference two or more of the firm's papers agree on refuses every time, by its own code (`section_added`, `section_missing`, `section_reordered`, `section_renamed`, `table_missing`, `table_columns_differ`, `table_rows_keyed_differently`). One only a single paper shows, a slot with a base and no example included, is a `format_differs` line: refused once, then the lead's to judge. A revision answers only for what it changed: a difference the delivered paper already had is not raised again.
+
+The lead gets past a hard one only by a departure the firm asked for, declared in result.json as `"departs": [{"file", "code", "section", "asked"}]`, `asked` the firm's own words, four words or more, found in a message the firm sent in the request's thread. A quote found nowhere the firm wrote refuses (`departure_not_in_request`). The lead's brief says the same.
+
+To see what the check would have said on every row already delivered, at $0, on the workspace:
+
+    python -m workrunner_adapters.result_structure replay ~/workrunner
+
+It prints one `ROW` line per filed paper (row, kind, how many of the firm's papers the rule came from, whether it was soft) and a `TOTAL` per code; ids, codes and counts only. The hourly triage lists each open row whose last check refused it by one of these codes (`held`, `STRUCTURE <row> <code>` lines then `STRUCTURELISTED`; `operator/bin/lib/work_health_workspace_structure.py`) as an item once it has been held two hours; a listing with no `STRUCTURELISTED` is the gap "rows held on the firm's structure not checked", never clean.
+
 ### Closing what a run left open when its request was delivered by hand
 
 A could-not run leaves its runner's open help request in `~/workrunner/<id>/state/state.db` and its waiting

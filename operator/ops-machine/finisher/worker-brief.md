@@ -14,7 +14,8 @@ Work in `~/work/<slug>/handover-<row>/` (the slug is in /etc/smd-ops-workspace).
   `examples/voice.txt`; on `no_kind`, `~/workrunner/<row>/inputs/rules.txt`). Write in that voice. Run `library`
   before you draft: a new document made without it is refused (`voice_not_held`); running it again later does not undo
   a draft already finished. Start a new document as a copy of the signer's own finished paper of that kind and replace its contents; keep its
-  page, margins, line numbers, header, footer, caption and signature block, as a layout: every name, bar number,
+  page, margins, line numbers, header, footer, caption and signature block, as a layout, and keep the base's and the
+  examples' sections in their order and their tables built as theirs are, adding no section of a kind they do not have: every name, bar number,
   email, phone and set of initials in them is this document's own, the person's who signs it, taken from that person's
   papers, the firm's roster or this case, never left over from the example. Search the finished document, its header and footer
   for the example's signer, parties and numbers before you hand it on. If the signer has none of that kind, copy
