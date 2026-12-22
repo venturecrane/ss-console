@@ -23,9 +23,11 @@ page): hashes, verdict and part words and a count, never a statement's or a page
 the lead's own makes no call; an interrupted run resumes; a revision reads only its changed paragraphs.
 
 SPEND AND ITS LIMITS. Reserved before the first call (``worker-runs/verify-<n>.given``, the summed projection) and
-settled from the readers' ledger, so the conversation's runaway stop counts it; ``verify_over_cap`` when
-prepare_reads ``side_ceiling`` does not cover the projection; ``facts_not_verified`` (``fixable: false``) when a
-reader is unreachable, its answer unreadable, or the work not finished inside the wall bound.
+settled from the readers' ledger, so the conversation's runaway stop counts it. When prepare_reads
+``side_ceiling`` does not cover the projection the document is not read: the note ``verify_over_cap``, never a
+refusal. ``facts_not_verified`` (``fixable: false``) when a reader is unreachable, its answer unreadable, or the work
+not finished inside the wall bound: the filing waits, and only for a while (verify_wait.py), then goes on unread
+with the note ``verify_unreached``. Only a statement two readers found wrong holds a filing.
 No call at all under ``replay``, in a rehearsal (row_recipe ``refused``), while a person holds the row, or with the
 switch off (``ops-machine/workspaces.json`` ``workspaces.<slug>.monitor.verify``): nothing added, nothing written.
 Any other failure of this code is the note ``verify_crashed`` and ``verify`` skipped: the filing goes on as before.
@@ -45,11 +47,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import prepare_reads, still_ours, verify_reader
+from workrunner_adapters import prepare_reads, still_ours, verify_reader, verify_wait
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.result_cites import _HEAD, FILED, Saved
 
-CODES = ("fact_differs_from_page", "fact_not_on_page", "facts_not_verified", "verify_over_cap")
+CODES = ("fact_differs_from_page", "fact_not_on_page", "facts_not_verified")
 VERIFIED = "verified.json"
 #: The wall bound: work not finished by then is ``facts_not_verified``, its verdicts so far kept in the cache.
 WALL_S = 480.0
@@ -62,7 +64,6 @@ SAY = {
     "fact_not_on_page": "The page cited for this paragraph does not state it. Correct it to what the page prints, name "
     "the page that states it in claims, or take it out.",
     "facts_not_verified": "The document's facts could not be read against their pages now; nothing to change.",
-    "verify_over_cap": "Reading the document's facts against their pages would pass what the row may spend.",
 }
 Read = Callable[..., list[Any]]
 
@@ -406,14 +407,17 @@ def _check(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, 
     started, models, cache = clock(), verify_reader.models(), Cache(home)
     limit = projected(cache, models, pl)
     if limit <= 0:
-        return _answer(_read_all(Run(home, read, cache, models, started + wall_s, clock, gate), pl))
-    if prepare_reads.side_ceiling(home) < limit:
-        return [{"code": "verify_over_cap", "fixable": False, "say": SAY["verify_over_cap"]}], [], []
-    held = prepare_reads.reserve(home, "verify", limit)
+        return _answer(home, _read_all(Run(home, read, cache, models, started + wall_s, clock, gate), pl))
+    if prepare_reads.side_ceiling(home) < limit:  # not read, and never a reason a document is not filed
+        return [], [{"code": "verify_over_cap"}], ["verify"]
     purse = prepare_reads.Purse(limit, gate)
+    held = prepare_reads.reserve(home, "verify", limit)
     purse.watch(verify_reader.ledger_path(home))
     try:
-        return _answer(_read_all(Run(home, read, cache, models, started + wall_s, clock, purse.still_ours), pl))
+        with verify_wait.cut_short(_Late):
+            return _answer(
+                home, _read_all(Run(home, read, cache, models, started + wall_s, clock, purse.still_ours), pl)
+            )
     finally:
         prepare_reads.settle(held, purse.spent)
 
@@ -424,13 +428,26 @@ def _check(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, 
 CONTROL_MISSED = "verify_control_missed"
 
 
-def _answer(read: tuple[list[dict[str, Any]], bool]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
-    found, missed = read
-    return found, ([{"code": CONTROL_MISSED}] if missed else []), (["verify"] if missed else [])
+#: The note when a read that could not be had is set aside (verify_wait.py): the filing goes on unread.
+UNREACHED = "verify_unreached"
 
 
-def _read_all(run: Run, pl: Plan) -> tuple[list[dict[str, Any]], bool]:
-    """(findings, whether a document's control was passed twice and its reading set aside)."""
+def _answer(home: Path, read: tuple[list[dict[str, Any]], bool, bool]
+            ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
+    found, missed, permanent = read
+    notes = [{"code": CONTROL_MISSED}] if missed else []
+    if any(f["code"] == "facts_not_verified" for f in found):
+        if verify_wait.over(home, permanent):
+            found = [f for f in found if f["code"] != "facts_not_verified"]
+            notes.append({"code": UNREACHED})
+    else:
+        verify_wait.clear(home)
+    return found, notes, (["verify"] if notes else [])
+
+
+def _read_all(run: Run, pl: Plan) -> tuple[list[dict[str, Any]], bool, bool]:
+    """(findings, whether a document's control was passed twice and its reading set aside, whether the reader
+    failed in a way waiting will not clear)."""
     out: list[dict[str, Any]] = []
     missed = False
     for n, doc in enumerate(pl.docs):
@@ -442,9 +459,9 @@ def _read_all(run: Run, pl: Plan) -> tuple[list[dict[str, Any]], bool]:
                 missed = True
                 continue
             out += decide(doc, a, _b_verdicts(run, doc, pl.pages, a))
-        except (verify_reader.Unavailable, _Late):  # unreachable or out of time: this and every later document
-            return out + [_unverified(d.name) for d in pl.docs[n:] if d.items], missed
-    return out, missed
+        except (verify_reader.Unavailable, _Late) as exc:  # unreachable or out of time: this and every later one
+            return out + [_unverified(d.name) for d in pl.docs[n:] if d.items], missed, getattr(exc, "permanent", False)
+    return out, missed, False
 
 
 def main(argv: Sequence[str] | None = None) -> int:

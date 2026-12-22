@@ -229,25 +229,6 @@ def test_a_read_that_could_not_be_had_waits_and_the_lead_is_not_resumed(tmp_path
     assert any("filed" in x for x in _closed(env))  # the third try staged, and the finish filed once
 
 
-def test_a_read_the_ceiling_cannot_cover_is_smds_with_one_page(tmp_path: Path) -> None:
-    """FALSIFIER: leave ``verify_over_cap`` out of the unfixable codes and the lead is resumed for what it cannot
-    fix, until the runaway stop."""
-    env = _env(tmp_path)
-    _request(env)
-    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
-    _answers(tmp_path, "stage", "check_failed", "check_failed")
-    check = {"ok": False, "findings": [{"code": "verify_over_cap", "fixable": False}]}
-    (Path(env["HOME"]) / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
-    for _ in range(3):
-        _tick(env)
-    assert len(_lines(tmp_path / "agents")) == 1
-    (page,) = _lines(tmp_path / "pages")
-    assert ROW in page and "verify_over_cap" in page
-    assert list((Path(env["HOME"]) / "inbox").glob(f"pending-*-{ROW}-person.md"))
-    assert any("person:verify_over_cap" in x for x in _closed(env))
-    assert not any("seat_job" in c for c in _lines(tmp_path / "py"))
-
-
 def test_a_statement_that_differs_from_its_page_resumes_the_lead_as_any_finding(tmp_path: Path) -> None:
     env = _env(tmp_path)
     _request(env)

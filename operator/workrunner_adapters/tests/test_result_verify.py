@@ -45,7 +45,7 @@ class Reader:
         if self.boom:
             raise AssertionError("no call may be made here")
         if self.down:
-            raise verify_reader.Unavailable("unreachable")
+            raise verify_reader.Unavailable("unreachable", permanent=self.down == "for good")
         return [Verdict(*self.rule(model, s, page)) for s in statements]
 
 
@@ -183,6 +183,61 @@ def test_example_6_a_reader_down_is_not_verified_and_not_the_leads_to_fix(tmp_pa
     assert [(f["code"], f["fixable"]) for f in found] == [("facts_not_verified", False)]
 
 
+def test_a_reader_down_holds_the_filing_only_for_a_while_then_it_files_unread(tmp_path: Path) -> None:
+    """FALSIFIER: wait without a bound and a correct document is never filed while the reader stays down."""
+    import os
+
+    from workrunner_adapters import verify_wait
+
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    files, good = [_file(_doc("Valley Imaging billed $4,210.00."))], {"bills": [BILL]}
+    for _ in range(2):  # inside the wait: still held, every check
+        found, _n, _s = _run(home, files, Reader(down=True), good)
+        assert [f["code"] for f in found] == ["facts_not_verified"]
+    mark = home / verify_wait.MARK
+    old = mark.stat().st_mtime - verify_wait.WAIT_S - 5
+    os.utime(mark, (old, old))
+    assert _run(home, files, Reader(down=True), good) == ([], [{"code": "verify_unreached"}], ["verify"])
+    assert not mark.exists()  # the next check starts its own wait
+    found, _n, _s = _run(home, files, Reader(down=True), good)
+    assert [f["code"] for f in found] == ["facts_not_verified"]
+
+
+def test_a_reader_that_waiting_will_not_bring_back_never_holds_the_filing(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    got = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(down="for good"), {"bills": [BILL]})
+    assert got == ([], [{"code": "verify_unreached"}], ["verify"])
+
+
+def test_a_read_that_completes_ends_the_wait_and_a_real_difference_is_still_refused(tmp_path: Path) -> None:
+    from workrunner_adapters import verify_wait
+
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    files, good = [_file(_doc("Valley Imaging billed $4,210.00."))], {"bills": [BILL]}
+    _run(home, files, Reader(down=True), good)
+    assert (home / verify_wait.MARK).exists()
+    found, _n, _s = _run(home, files, Reader(_differs_on("billed", "amount")), good)
+    assert [f["code"] for f in found] == ["fact_differs_from_page"] and not (home / verify_wait.MARK).exists()
+
+
+def test_a_check_told_to_stop_settles_its_spend_and_ends_as_not_read(tmp_path: Path) -> None:
+    """FALSIFIER: let the stop kill the process and its reservation stays counted whole, with no check written."""
+    import os
+    import signal
+
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+
+    class Stopped(Reader):
+        def __call__(self, *a: Any, **k: Any) -> list[Verdict]:
+            os.kill(os.getpid(), signal.SIGTERM)
+            return super().__call__(*a, **k)
+
+    before = signal.getsignal(signal.SIGTERM)
+    found, _n, _s = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Stopped(), {"bills": [BILL]})
+    assert [f["code"] for f in found] == ["facts_not_verified"] and signal.getsignal(signal.SIGTERM) is before
+    assert prepare_reads.unsettled(home, "verify-") == 0  # settled, not left at its whole limit
+
+
 def test_example_7_a_fault_in_the_verify_code_is_a_note_and_the_filing_goes_on(tmp_path: Path, monkeypatch) -> None:
     home = _home(tmp_path, {BILLS: [BILL_PAGE]})
     monkeypatch.setattr(vs, "statements", lambda *a: 1 / 0)
@@ -213,11 +268,11 @@ def test_a_walled_file_is_never_a_page_to_read(tmp_path: Path) -> None:
     assert _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(boom=True)) == ([], [], [])
 
 
-def test_over_the_ceiling_nothing_is_read(tmp_path: Path, monkeypatch) -> None:
+def test_over_the_ceiling_nothing_is_read_and_nothing_is_held(tmp_path: Path, monkeypatch) -> None:
     home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
     monkeypatch.setattr(verify_reader, "project", lambda page, statements, model: 1000.0)
-    found, _n, _s = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(boom=True), {"bills": [BILL]})
-    assert [(f["code"], f["fixable"]) for f in found] == [("verify_over_cap", False)]
+    got = _run(home, [_file(_doc("Valley Imaging billed $4,210.00."))], Reader(boom=True), {"bills": [BILL]})
+    assert got == ([], [{"code": "verify_over_cap"}], ["verify"])  # not read, and never a reason not to file
 
 
 def test_past_the_wall_bound_the_rest_is_not_verified_and_what_was_read_is_kept(tmp_path: Path) -> None:

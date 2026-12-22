@@ -419,9 +419,13 @@ factual statement against the page it rests on (text pages only). Its codes in `
 `fact_differs_from_page` (both readers find the page says otherwise; the lead is resumed with it),
 `fact_not_on_page` (a page the lead claimed, both find silent; resumed), `facts_not_verified` (`fixable: false`:
 no reading could be had; when it is the only finding the stage ends `verify_unavailable`, nothing is held, the lead
-is not resumed and the monitor tries again next tick) and `verify_over_cap` (`fixable: false`: the ceiling does not
-cover the reading; one pending task, one page, the row closed). A fault inside the reader itself is the note
-`verify_crashed`, with `verify` in `skipped`: it never refuses and the filing goes on. Verdicts are cached by hash in
+is not resumed and the monitor tries again next tick). Only a statement two readers found wrong holds a filing. A
+read that cannot be had is set aside and the document is filed as it was before the read existed, with a note and
+`verify` in `skipped`: `verify_unreached` at once when waiting will not clear the cause (no key the reader can use,
+a request the model refuses), otherwise 40 minutes after the first check that could not read (the marker
+`~/workrunner/<row id>/verify-waiting`, `verify_wait.py`); `verify_over_cap` when the row's ceiling does not cover
+the reading; `verify_control_missed` when a reader passed its planted control twice; `verify_crashed` for a fault
+inside the reader itself. To see how often a document was filed unread, count those notes. Verdicts are cached by hash in
 `~/workrunner/<row id>/verified.json` (codes and counts only); its spend is reserved as
 `worker-runs/verify-<n>.given`, counted as a run beside the lead.
 

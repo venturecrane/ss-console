@@ -139,9 +139,9 @@ def test_a_client_with_no_key_is_unavailable_and_never_called(tmp_path: Path) ->
             return False
 
     fake = NoKey(_good(("states", "amount"), ("states", "date")))
-    with pytest.raises(vr.Unavailable):
+    with pytest.raises(vr.Unavailable) as got:
         vr.read(PAGE, STATEMENTS, BEFORE, model="claude-sonnet-5-5", home=tmp_path, client=fake)
-    assert fake.calls == []
+    assert fake.calls == [] and got.value.permanent  # waiting will not bring a key
 
 
 def test_no_statement_or_page_word_is_written_under_home_and_the_spend_is_on_the_ledger(tmp_path: Path) -> None:
@@ -182,3 +182,17 @@ def test_project_covers_what_a_call_is_charged(tmp_path: Path) -> None:
     vr.read(PAGE, STATEMENTS, BEFORE, model="claude-sonnet-5-5", home=tmp_path, client=fake)
     (row,) = [json.loads(x) for x in vr.ledger_path(tmp_path).read_text(encoding="utf-8").splitlines()]
     assert Pricing.load(direct_model.PRICING).price_row(row) <= vr.project(PAGE, STATEMENTS, "claude-sonnet-5-5")
+
+
+def test_a_refused_request_is_permanent_and_an_outage_is_not() -> None:
+    class Refused(Exception):
+        status_code = 401
+
+    class Busy(Exception):
+        status_code = 429
+
+    for exc, permanent in ((Refused("x"), True), (Busy("x"), False), (TimeoutError("x"), False)):
+        wrapped = RuntimeError("stage failed")
+        wrapped.__cause__ = exc
+        assert vr._refused(wrapped) is permanent
+    assert vr.Unavailable("no_client_key", permanent=True).permanent and not vr.Unavailable("unreachable").permanent

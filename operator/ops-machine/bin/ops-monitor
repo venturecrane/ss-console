@@ -23,11 +23,11 @@
 #     page (lead_seat nothing-asked). A refusal, or a seat too old to take it, resumes the lead to end it another way.
 #     A chronology no measured recipe run can bring (check.json `chronology_not_measured`, `fixable: false`,
 #     result_bar.py), the row neither gone nor filed, is a person's instead: one pending task, one page, the row
-#     closed, the lead not resumed for it; so is a document the independent read's ceiling cannot cover
-#     (`verify_over_cap`, result_verify.py). A crashed or unavailable check resumes the lead as any finding does,
-#     and so does a statement the read finds differs from its page (`fact_differs_from_page`, `fact_not_on_page`).
-#     A read that could not be had (every finding `facts_not_verified`: handover_from_worker `verify_unavailable`)
-#     holds nothing and is tried again next tick, the lead not resumed; one pending over an hour pages SMD once.
+#     closed, the lead not resumed for it. A crashed or unavailable check resumes the lead as any finding does,
+#     and so does a statement the independent read finds differs from its page (`fact_differs_from_page`,
+#     `fact_not_on_page`, result_verify.py). A read that could not be had (every finding `facts_not_verified`:
+#     handover_from_worker `verify_unavailable`) holds nothing and is tried again next tick, the lead not resumed;
+#     the check itself sets the read aside and files after 40 minutes of that (verify_wait.py).
 #   - anything else, a session that died with no outcome included: resumed, to carry on (three in a row page SMD
 #     once). A pending ending is acted on before anything else, and one waiting over an hour pages SMD once.
 #   - a filed row whose reply did not go (a `reply_*` code) is finished again next tick, paged once if it keeps
@@ -283,12 +283,10 @@ finish() {  # finish <lead dir> <row>: what the lead's READY TO FILE asks of cod
     *) echo "code:$code" ;;
   esac
 }
-unfixable() {  # unfixable <row>: a finding the lead cannot fix, or nothing: the chronology bar's (result_bar.py
-  # chronology_not_measured, fixable false: no recipe run can bring a measured chronology) or the independent read's
-  # (result_verify.py verify_over_cap: the ceiling does not cover reading it). A crashed or unavailable check is not
-  # it: the lead is resumed with those, as always.
-  jq -r '[.findings[]? | select(.fixable == false and (.code == "chronology_not_measured" or .code == "verify_over_cap"))
-    | .code] | first // empty' \
+unfixable() {  # unfixable <row>: the chronology bar's own finding the lead cannot fix (result_bar.py
+  # chronology_not_measured, fixable false: no recipe run can bring a measured chronology), or nothing. A crashed or
+  # unavailable check is not it: the lead is resumed with those, as always.
+  jq -r '[.findings[]? | select(.fixable == false and .code == "chronology_not_measured") | .code] | first // empty' \
     "$HOME/workrunner/$1/check.json" 2>/dev/null
 }
 act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait, or resume:<what to tell the lead>

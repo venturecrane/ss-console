@@ -81,7 +81,35 @@ class Verdict:
 
 
 class Unavailable(Exception):
-    """The model could not be reached, or answered twice in a shape that does not parse."""
+    """The model could not be reached, or answered twice in a shape that does not parse. ``permanent`` when waiting
+    will not clear it: no key the reader can use, or a request the model refuses (a 4xx other than 408 and 429)."""
+
+    def __init__(self, why: str, *, permanent: bool = False) -> None:
+        super().__init__(why)
+        self.permanent = permanent
+
+
+def _refused(exc: BaseException | None) -> bool:
+    """Whether the failure, or what caused it, is a status the model will give again: a 4xx but 408 and 429."""
+    for _ in range(6):
+        if exc is None:
+            return False
+        status = getattr(exc, "status_code", None)
+        if isinstance(status, int):
+            return 400 <= status < 500 and status not in (408, 429)
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+#: One call's bounds, so a read under the monitor's lock cannot hold a tick for long: one attempt, this long at
+#: most, and this much retrying of a network failure. What it does not finish is read on the next check.
+CALL_S, RETRY_S = 240.0, 60.0
+
+
+def _deadline(max_tokens: int) -> float:
+    from jobs.deadline import deadline_for  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    return min(CALL_S, deadline_for(max_tokens))
 
 
 def models() -> tuple[str, str]:
@@ -153,7 +181,9 @@ def _door(home: Path, client: Any) -> Any:
     from jobs.ledger import Ledger  # pyright: ignore[reportMissingImports] - the jobs runner
     from jobs.llm import Doorway  # pyright: ignore[reportMissingImports] - the jobs runner
 
-    return Doorway(ledger=Ledger(ledger_path(home)), client=client, log=_log)
+    return Doorway(
+        ledger=Ledger(ledger_path(home)), client=client, log=_log, deadline=_deadline, retry_budget_s=RETRY_S
+    )
 
 
 def read(page: str, statements: list[str], before: list[str], *, model: str, home: Path,
@@ -165,15 +195,15 @@ def read(page: str, statements: list[str], before: list[str], *, model: str, hom
         return []
     use = _client(client)
     if not _has_key(use):
-        raise Unavailable("no_client_key")
+        raise Unavailable("no_client_key", permanent=True)
     door = _door(Path(home), use)
     messages = [{"role": "user", "content": [{"type": "text", "text": _user_text(page, statements, before)}]}]
     for _attempt in range(2):
         try:
             result = door.call(STAGE, model=model, system=BRIEF, messages=messages,
-                               max_tokens=_max_tokens(len(statements)), effort=EFFORT)  # fmt: skip
+                               max_tokens=_max_tokens(len(statements)), effort=EFFORT, attempts=1)  # fmt: skip
         except Exception as exc:  # no answer after the doorway's own retries: the model is unreachable
-            raise Unavailable(type(exc).__name__) from exc
+            raise Unavailable(type(exc).__name__, permanent=_refused(exc)) from exc
         try:
             return parse(str(result.text or ""), len(statements))
         except (ValueError, TypeError):

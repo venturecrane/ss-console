@@ -172,9 +172,9 @@ Before anything is filed, code has a reader that wrote none of the document read
 against the page it rests on. A refusal (`fact_differs_from_page`, `fact_not_on_page`) names the paragraph, the
 source file and page, and which part differs (`what`: amount, date, name, code, quote, action). Clear it only by
 correcting the sentence to what that page prints, naming in `claims` the page that does state it, or taking the
-sentence out; never by arguing it in the reply. `facts_not_verified` (the reading could not be had) and
-`verify_over_cap` (it would cost more than is left) are not yours to fix: leave the document as it is and end READY
-TO FILE; code tries the reading again before filing, or hands the row to SMD.
+sentence out; never by arguing it in the reply. `facts_not_verified` (the reading could not be had yet) is not
+yours to fix: leave the document as it is and end READY TO FILE; code tries the reading again before filing. The
+reading takes minutes on a long document: run `check` with a ten-minute timeout.
 
 ## How you end
 
