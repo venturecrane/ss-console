@@ -111,20 +111,24 @@ def _more(name: str, p: rs.Paragraph, firm: set[str], seen: set[str]) -> list[vs
     return out
 
 
-#: A firm text's first and last lines that are its letterhead and signature block: their names are the firm's own.
+#: A firm text's first and last lines that are its letterhead and signature block.
 LETTERHEAD_LINES, SIGNATURE_LINES = 8, 12
 _KINDS = frozenset({"body", "footnote", "endnote", *MORE_PARTS})
 
 
-def own_names(firm_texts: Sequence[str], every_para: Sequence[rs.Paragraph]) -> frozenset[str]:
-    """The names the firm's own letterhead and signature block print (as verify_statements ``keys`` judges a name):
-    the file's headers and footers, and each firm text's first :data:`LETTERHEAD_LINES` and last
-    :data:`SIGNATURE_LINES` lines."""
-    texts = [p.text for p in every_para if p.part in ("header", "footer")]
-    for t in firm_texts:
-        lines = [x for x in str(t or "").splitlines() if x.strip()]
-        texts += lines[:LETTERHEAD_LINES] + lines[-SIGNATURE_LINES:]
-    return frozenset(v for t in texts for k, v in vs.keys(t) if k == "w")
+def own_names(firm_texts: Sequence[str]) -> frozenset[str]:
+    """The names that are the firm's own (as verify_statements ``keys`` judges a name): those EVERY one of the firm's
+    texts handed to this check prints in its first :data:`LETTERHEAD_LINES` and last :data:`SIGNATURE_LINES` lines,
+    so a name one example carried over from its own matter is never exempt; with fewer than two texts, none. The
+    filed file's own headers and footers are never a source."""
+    texts = [t for t in firm_texts if str(t or "").strip()]
+    if len(texts) < 2:
+        return frozenset()
+    sets = []
+    for t in texts:
+        lines = [x for x in str(t).splitlines() if x.strip()]
+        sets.append({v for x in lines[:LETTERHEAD_LINES] + lines[-SIGNATURE_LINES:] for k, v in vs.keys(x) if k == "w"})
+    return frozenset(set.intersection(*sets))
 
 
 def states_fact(text: str, own: frozenset[str]) -> bool:
@@ -154,7 +158,7 @@ def statements(name: str, data: bytes, paras: Sequence[rs.Paragraph], firm_texts
     its prose cells' sentences (module doc), a header's, footer's or text box's sentences, and any read sentence
     none of them holds, on its own. ``paras`` the paragraphs read; ``every_para`` all the file prints (a row's
     unchanged cells are its context), ``paras`` where not given."""
-    own = own_names(firm_texts, every_para or paras)
+    own = own_names(firm_texts)
     firm, asked = firm_split(paras, firm_texts, own)
     firm_texts = sorted(firm)  # only the paragraphs that state no fact are left out (:func:`firm_split`)
     read = _readable(paras, firm)
@@ -202,7 +206,7 @@ def conserve(every_para: Sequence[rs.Paragraph], paras: Sequence[rs.Paragraph], 
     firm's text holds their paragraph; the readers leave both kinds out),
     ``filtered`` (``no_letters``; ``authority_only``, a sentence that is legal authority alone, which the readers take
     out), ``dropped`` (any other, ``not_in_a_line``: the checking agent notes it, ``checker_unasked``)."""
-    own = own_names(firm_texts, every_para)
+    own = own_names(firm_texts)
     firm, asked = firm_split(paras, firm_texts, own)
     read = {(p.part, p.n) for p in paras}
     held = "\x00".join(vs.flat(st.text) for st in lines)
@@ -232,47 +236,62 @@ def conserve(every_para: Sequence[rs.Paragraph], paras: Sequence[rs.Paragraph], 
 
 
 #: A row's page is handed as the lines near the row's values and names: a window each side of every place the page
-#: prints one, at most EXCERPT_MAX in all (about a quarter of a page); a page not much longer than that is handed whole.
+#: prints one, at most EXCERPT_MAX in all (about a quarter of a page): first the first place each of the row's amounts
+#: is printed, then its other amounts, then its dates and names, each window narrowed to the room left; a page not
+#: much longer than that is handed whole.
 EXCERPT_RADIUS, EXCERPT_MAX = 250, 1_100
+#: The narrowest window kept each side of a value when room runs short.
+EXCERPT_NEAR = 60
 EXCERPT_HEAD = "(an excerpt: the lines of this page near the row's values and names)"
 
 
-def _spots(page: str, row: str) -> list[int]:
+def _spots(page: str, row: str) -> tuple[list[int], list[int], list[int]]:
+    """(the first place the page prints each of the row's amounts, the other places it prints one, where one of its
+    dates or names)."""
     from packs.law_ca.chronology import values
     from workrunner_adapters import verify_found
 
-    low, at = page.lower(), []
+    low, first, money, other = page.lower(), [], [], []
     for c in rs.cents(row):
-        at += [m.start() for m in vs._DOLLARS.finditer(page) if c in rs.cents(m.group(0) if "$" in m.group(0)
-               else "$" + m.group(0))]  # fmt: skip
-        at += [m.start() for m in verify_found._amount(c).finditer(page)]
+        at = [m.start() for m in vs._DOLLARS.finditer(page) if c in rs.cents(m.group(0) if "$" in m.group(0)
+              else "$" + m.group(0))]  # fmt: skip
+        at = sorted(set(at + [m.start() for m in verify_found._amount(c).finditer(page)]))
+        first += at[:1]
+        money += at[1:]
     dates = rs.dates(row)
-    at += [a for a, _b, iso in values.date_spans(page) if iso in dates]
+    other += [a for a, _b, iso in values.date_spans(page) if iso in dates]
     for w in rs._words_of([row]) - rs.ordinary():
         if len(w) >= 4 and (i := low.find(w)) >= 0:
-            at.append(i)
-    return sorted(set(at))
+            other.append(i)
+    taken = set(first)
+    return sorted(taken), sorted(set(money) - taken), sorted(set(other) - taken - set(money))
+
+
+def _union(spans: list[list[int]]) -> list[list[int]]:
+    out: list[list[int]] = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
 
 
 def excerpt(page: str, row: str) -> str:
-    """The lines of ``page`` near what ``row`` says (its amounts, dates and names), each window once, in page order;
-    the page whole when it is short or none of them is on it."""
-    if len(page) <= EXCERPT_MAX * 1.2 or not (spots := _spots(page, row)):
+    """The lines of ``page`` near what ``row`` says, each window once, in page order: the window around the first
+    place each of its amounts is printed first, then those around its other amounts, its dates and its names, each
+    narrowed to the room left; the page whole when it is short or none of them is on it."""
+    first, money, other = _spots(page, row)
+    if len(page) <= EXCERPT_MAX * 1.2 or not (first or other):
         return page
     spans: list[list[int]] = []
-    for i in spots:
-        a, b = max(0, i - EXCERPT_RADIUS), min(len(page), i + EXCERPT_RADIUS)
-        if spans and a <= spans[-1][1]:
-            spans[-1][1] = max(spans[-1][1], b)
-        else:
-            spans.append([a, b])
-    out, room = [], EXCERPT_MAX
-    for a, b in spans:
-        if room <= 0:
+    for i in [*first, *money, *other]:  # amounts before dates and names, each window narrowed to the room left
+        room = EXCERPT_MAX - sum(b - a for a, b in spans)
+        if room < 2 * EXCERPT_NEAR:
             break
-        out.append(page[a : min(b, a + room)].strip())
-        room -= b - a
-    return EXCERPT_HEAD + "\n" + "\n...\n".join(out)
+        r = min(EXCERPT_RADIUS, room // 2)
+        spans = _union([*spans, [max(0, i - r), min(len(page), i + r)]])
+    return EXCERPT_HEAD + "\n" + "\n...\n".join(page[a:b].strip() for a, b in spans)
 
 
 def count(units: Sequence[Any]) -> int:

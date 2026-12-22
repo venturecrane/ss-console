@@ -2,8 +2,9 @@
 filed documents at once (facts_sections.py cuts the sections; this fills them).
 
 BUDGET (:func:`allowed`). Seeds may cost, at the price a first call is held to (check_call ``project``), at most
-:data:`SEED_USD_SHARE` of the check's authored limit (check_questions ``check_max``) and never more than what the
-limit leaves once every section has been read without seeds and check_agent ``round2_reserve`` is held for the
+:data:`SEED_USD_SHARE` of the limit the check's purse is given (check_spend ``limit_of``: the row's side ceiling and
+the authored ``monitor.check_max_usd``) and never more than what the
+limit leaves once every section has been read without seeds and check_spend ``round2_reserve`` is held for the
 checker's own asks: the documents always read whole under the limit, and the seeds take only what is left. With no limit authored, or no price table read, :data:`SEED_DOC_SHARE` of the
 documents' lead text, at least :data:`SEED_DOC_FLOOR` characters.
 
@@ -57,16 +58,27 @@ def _price(ctx: Ctx) -> float | None:
         return None
 
 
+def _limit(ctx: Ctx) -> float | None:
+    """The limit the check's purse is given at its most (check_spend ``limit_of``: the row's side ceiling and the
+    authored ``monitor.check_max_usd``), None when neither can be read."""
+    from workrunner_adapters import check_questions, check_spend
+
+    try:
+        return check_spend.limit_of(ctx.home)
+    except Exception:  # noqa: BLE001 - the side ceiling unread (no conversation laid out): the authored limit alone
+        return check_questions.check_max()
+
+
 def allowed(ctx: Ctx, cuts: list[Any]) -> tuple[int, float | None]:
     """(the characters seeds may add across the row, the dollars that is or None) (module doc). ``cuts``: each
     file's sections as facts_sections ``_cut`` gives them, before seeding."""
-    from workrunner_adapters import check_call, check_questions
+    from workrunner_adapters import check_call, check_spend
     from workrunner_adapters import facts_question as fq
     from workrunner_adapters import facts_sections
 
     lead = sum(facts_sections.size(m)[0] for cut in cuts for s in cut for m in {m: None for ms in s.per for m in ms})
     fallback = max(SEED_DOC_FLOOR, int(SEED_DOC_SHARE * lead))
-    top, price = check_questions.check_max(), _price(ctx)
+    top, price = _limit(ctx), _price(ctx)
     if top is None or not price:
         return fallback, None
     try:
@@ -77,9 +89,7 @@ def allowed(ctx: Ctx, cuts: list[Any]) -> tuple[int, float | None]:
         whole = sum(check_call.project(u, fq.QUESTION, model, prefix) for u in facts_sections.unseeded(ctx, cuts))
     except Exception:  # noqa: BLE001 - a unit not priced: the char rule stands in
         return fallback, None
-    from workrunner_adapters import check_agent
-
-    usd = max(0.0, min(SEED_USD_SHARE * top, (1 - SPARE - check_agent.ROUND2_SHARE) * top - whole))
+    usd = max(0.0, min(SEED_USD_SHARE * top, (1 - SPARE - check_spend.ROUND2_SHARE) * top - whole))
     ctx.memo["seed_whole_now"] = whole
     return int(usd / price), usd
 
@@ -89,7 +99,7 @@ def cost(m: Material) -> int:
     return len(m.text) + len(m.label) + 40
 
 
-def place(ctx: Ctx, cuts: list[Any], row: bool = True) -> None:
+def place(ctx: Ctx, cuts: list[Any]) -> None:
     """Seed every file's sections (module doc), in place: each section's ``per`` gains its seeded pages."""
     from workrunner_adapters import facts_question as fq
     from workrunner_adapters import facts_sections
@@ -127,9 +137,8 @@ def place(ctx: Ctx, cuts: list[Any], row: bool = True) -> None:
         whys[k] = "seeded" if "seeded" in got.values() else got.get(True, whys[k])
     price = _price(ctx)
     whole = ctx.memo.pop("seed_whole_now", None)
-    if row:  # the row's own figures, for the dry run; a planted copy's are its own
-        ctx.memo["seed_budget"] = (spent * price if price else None, usd)
-        ctx.memo["seed_whole"] = whole
+    ctx.memo["seed_budget"] = (spent * price if price else None, usd)  # the row's own figures, for the dry run
+    ctx.memo["seed_whole"] = whole
 
 
 def limits_line(ctx: Ctx) -> str:
@@ -139,9 +148,9 @@ def limits_line(ctx: Ctx) -> str:
     whole = ctx.memo.get("seed_whole")
     if whole is None:
         return "sections_first_call_usd unknown limit_for_full_seeds_usd unknown"
-    from workrunner_adapters import check_agent
+    from workrunner_adapters import check_spend
 
-    full = whole / (1 - SPARE - check_agent.ROUND2_SHARE - SEED_USD_SHARE)  # the hold and the share grow with it
+    full = whole / (1 - SPARE - check_spend.ROUND2_SHARE - SEED_USD_SHARE)  # the hold and the share grow with it
     return f"sections_first_call_usd {whole:.2f} limit_for_full_seeds_usd {full:.2f}"
 
 

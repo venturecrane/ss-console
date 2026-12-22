@@ -223,18 +223,42 @@ def test_seeds_go_best_first_across_the_document_within_a_dollar_budget(tmp_path
 
 
 def test_the_seed_budget_is_a_share_of_the_check_s_limit_and_what_it_leaves(tmp_path: Path, monkeypatch: Any) -> None:
-    from workrunner_adapters import check_questions
+    from workrunner_adapters import check_questions, prepare_reads
 
     home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": ["Cover.", "Other.", TRUE]})
     ctx = Ctx(home, {"id": "r"}, {}, [file_of(doc(WRONG))], _ctx(home).saved, {}, {})
     cuts = [facts_sections._cut(ctx, ctx.files[0])]
+    monkeypatch.setattr(prepare_reads, "side_ceiling", lambda _h: 50.0)
     monkeypatch.setattr(check_questions, "check_max", lambda *a: 9.0)
     chars, usd = facts_seeds.allowed(ctx, cuts)
     assert usd == pytest.approx(facts_seeds.SEED_USD_SHARE * 9.0) and chars > 0
     monkeypatch.setattr(check_questions, "check_max", lambda *a: 0.01)  # the sections alone pass it: nothing left
     assert facts_seeds.allowed(ctx, cuts) == (0, 0.0)
-    monkeypatch.setattr(check_questions, "check_max", lambda *a: None)  # no limit authored: the share of the text
+    monkeypatch.setattr(check_questions, "check_max", lambda *a: None)  # no limit authored: the side ceiling's
+    assert facts_seeds.allowed(ctx, cuts)[1] == pytest.approx(facts_seeds.SEED_USD_SHARE * 50.0)
+
+    def unread(_h: Path) -> float:
+        raise OSError("no conversation laid out")
+
+    monkeypatch.setattr(prepare_reads, "side_ceiling", unread)  # neither read: the share of the text
     assert facts_seeds.allowed(ctx, cuts) == (facts_seeds.SEED_DOC_FLOOR, None)
+    facts_question.close(ctx)
+
+
+def test_seeds_are_figured_against_the_limit_the_purse_gets_the_row_s_side_ceiling_too(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    from workrunner_adapters import check_agent, check_questions, prepare_reads
+
+    monkeypatch.setattr(check_questions, "check_max", lambda *a, **k: 9.0)
+    monkeypatch.setattr(facts_seeds, "_price", lambda ctx: 1e-6)
+    home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": ["Cover.", "Other.", TRUE]})
+    ctx = Ctx(home, {"id": "r"}, {}, [file_of(doc(WRONG))], _ctx(home).saved, {}, {})
+    got = []
+    for ceiling in (50.0, 0.05):
+        monkeypatch.setattr(prepare_reads, "side_ceiling", lambda _h, c=ceiling: c)
+        got.append(facts_seeds.allowed(ctx, [facts_sections._cut(ctx, ctx.files[0])])[1])
+    assert got[1] is not None and got[1] < got[0] and got[1] <= check_agent.limit_of(home, 5.0)
     facts_question.close(ctx)
 
 

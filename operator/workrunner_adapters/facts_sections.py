@@ -301,7 +301,8 @@ def _cut(ctx: Ctx, f: Any) -> list[Section]:
 
 def _seeded(ctx: Ctx, f: Any) -> list[Section]:
     """The file's sections with their seeds, placed once across every filed Word file of the row (facts_seeds
-    ``place``); a file not among them (a planted copy) is seeded on its own."""
+    ``place``); a file not among them is never seeded on an allowance of its own (a planted copy is read with exactly
+    its real section's pages, facts_plants ``plant_units``)."""
     from workrunner_adapters import facts_seeds
     from workrunner_adapters.result_drafts import word
 
@@ -310,11 +311,11 @@ def _seeded(ctx: Ctx, f: Any) -> list[Section]:
     if at_f not in memo:
         files = [g for g in ctx.files if word(g.name)]
         here = [(g.name, hashlib.sha256(bytes(g.data)).hexdigest()) for g in files]
-        group = (
-            list(zip(here, files, strict=True)) if at_f in here and not any(h in memo for h in here) else [(at_f, f)]
-        )
-        cuts = {h: _cut(ctx, g) for h, g in group}
-        facts_seeds.place(ctx, list(cuts.values()), row=len(group) > 1 or at_f in here)
+        if at_f not in here or any(h in memo for h in here):
+            memo[at_f] = _cut(ctx, f)
+            return memo[at_f]
+        cuts = {h: _cut(ctx, g) for h, g in zip(here, files, strict=True)}
+        facts_seeds.place(ctx, list(cuts.values()))
         memo.update(cuts)
     return memo[at_f]
 

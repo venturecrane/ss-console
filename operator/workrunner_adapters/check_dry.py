@@ -162,7 +162,7 @@ def where(ctx: Ctx, said: str) -> str:
         paras = facts_parts.read(bytes(f.data), f.base if f.base is not None else ctx.bases.get(f.src))
         every = facts_parts.paragraphs(bytes(f.data))
         read = {(p.part, p.n) for p in paras}
-        own = facts_tables.own_names(firm_texts, every)
+        own = facts_tables.own_names(firm_texts)
         firm, asked = facts_tables.firm_split(paras, firm_texts, own)
         for p in every:
             flat = vs.flat(p.text)

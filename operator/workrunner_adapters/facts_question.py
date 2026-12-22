@@ -10,8 +10,8 @@ labels (verify_tables ``labels``). Each sentence is numbered in its section: ``[
 LEADS (:func:`leads`). The pages the lead's passed claims and bills cite for a section's sentences (verify_statements
 ``place``), as file and page only: never a claim's text or its quote. At most :data:`LEAD_CHARS` of page text or
 :data:`LEAD_PICTURES` pictures a call (:func:`batches`): more leads make more calls of the same section, and every
-lead of one sentence is in one call; a sentence whose leads alone pass the cap is split, and its ``wrong`` stands only
-when no other call that held one of its leads answered without a finding on it (check_agent). A page whose only
+lead of one sentence is in one call; a sentence whose leads alone pass the cap is split, and one call's ``wrong`` on it goes to the confirming read,
+which reads every other lead page of it (:func:`confirm`); another call's silence is not a reading. A page whose only
 text is the lead's own reading, or none, goes as its picture (verify_pictures.py, through :func:`pictures_of`
 alone), a thin page with the file's own text layer beside it; with no picture, it goes as its label alone
 ("unshown"): the lead's reading is never handed to the checker, in a page, a search or a confirming read.
@@ -40,6 +40,7 @@ from workrunner_adapters import check_call, verify_reader
 from workrunner_adapters import facts_sections as fs
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.check_questions import Answer, Ctx, Guarded, Material, NoRoom, Question, Unit
+from workrunner_adapters.facts_tables import EXCERPT_HEAD
 
 VERSION = "facts-v6"
 #: The model table's keys: the checker, and the confirming second read (the other model).
@@ -299,6 +300,38 @@ def handed(unit: Unit, ctx: Ctx, file: str, page: int) -> Material | None:
     return None
 
 
+_KIND_OF = {"amount": "c", "date": "d", "other": "n", "name": "w", "code": "t"}
+
+
+def disputed(what: str, sentence: str, has: str) -> list[str]:
+    """The values of the kind a ``wrong`` turns on that the sentence states (those its ``has`` names, when it names
+    any of them), else its quoted runs: the writer's side of the dispute, without the writer's other words."""
+    kind = _KIND_OF.get(what, "")
+    mine = {v for t, v in vs.keys(sentence) if t == kind}
+    named = mine & {v for t, v in vs.keys(has) if t == kind}
+    return sorted(named or mine) or sorted(vs.quotes(sentence))
+
+
+def dispute_key(file: str, label: str, f: dict[str, Any], sentence: str) -> str:
+    """The bound's key of one refusal: the page's side of the dispute (the reference and page, what it turns on, the
+    values of that kind the page's printed words state, else those words) and the disputed value, never the sentence's words, so a rewording keeps its count and a sentence
+    that now states what the page prints is not refused and drops it (check_bound)."""
+    what, prints = str(f["what"]), str(f.get("prints", ""))
+    kind = _KIND_OF.get(what, "")
+    printed = sorted(v for t, v in vs.keys(prints) if t == kind) or [vs.flat(prints)]  # its values, not its wording
+    side = [VERSION, file, label, what, printed, disputed(what, sentence, str(f.get("has", "")))]
+    return hashlib.sha256(json.dumps(side).encode()).hexdigest()
+
+
+def whole(ctx: Ctx, m: Material | None) -> Material | None:
+    """The page ``m`` was cut from, whole (its text or its picture), so the check that the words are on the page and
+    the confirming read never judge a row by its excerpt (facts_tables ``excerpt``); ``m`` itself when it is whole."""
+    if m is None or m.kind != "text" or not m.text.startswith(EXCERPT_HEAD):
+        return m
+    src, _sep, n = m.label.rpartition(" | page ")
+    return (material(ctx, src, int(n)) if n.isdigit() else None) or m
+
+
 def _where(unit: Unit, n: int) -> tuple[vs.Statement, dict[str, Any]]:
     st = unit.context["lines"][n - 1]
     return st, {"file": unit.context["file"], "part": st.part, "paragraph": st.paragraph}
@@ -310,10 +343,6 @@ def posture(ctx: Ctx, unit: Unit, findings: list[dict[str, Any]]
     refusals, notes = [], []
     for f in findings:
         st, at = _where(unit, f["n"])
-        if f.get("_cleared"):  # a split sentence another call holding its leads answered clean
-            if f["verdict"] == "wrong":
-                notes.append({"code": UNCONFIRMED, **at, "what": f["what"]})
-            continue
         if f["verdict"] == "unsupported":
             notes.append({"code": UNSUPPORTED, "file": at["file"], "paragraph": [st.paragraph]})
             continue
@@ -321,14 +350,12 @@ def posture(ctx: Ctx, unit: Unit, findings: list[dict[str, Any]]
         if f["verdict"] == "cannot_read":
             notes.append({"code": UNREADABLE, **at, **ref, "what": f["what"]})
             continue
-        m = handed(unit, ctx, f["file"], f["page"])
+        m = whole(ctx, handed(unit, ctx, f["file"], f["page"]))  # an excerpt handed: its page whole, for both checks
         said = vs.flat(f.get("prints", ""))
         if m is None or not said or (m.kind != "picture" and said not in vs.flat(m.text)):
             notes.append({"code": UNCONFIRMED, **at, **ref, "what": f["what"]})
             continue
-        occ = (unit.context.get("occ") or [0] * f["n"])[f["n"] - 1]
-        key = hashlib.sha256(json.dumps([VERSION, at["file"], st.part, vs.flat(st.text), m.label, f["what"],
-                                         occ]).encode()).hexdigest()  # fmt: skip
+        key = dispute_key(at["file"], m.label, f, st.text)
         found = {"code": REFUSE, **at, "reference": m.label.rpartition(" | page ")[0], "page": f["page"],
                  "what": f["what"], "say": SAY.replace("this paragraph", st.part) if st.part.startswith("table ") else SAY,
                  "key": key, "_digest": unit.context.get("digest", ""),
@@ -372,15 +399,16 @@ def confirm(ctx: Ctx, unit: Unit, refusal: dict[str, Any], guarded: Guarded
     ``states`` it (each read only once the one before differs, each holding its own cost); else its note."""
     m, st = refusal["_confirm"]
     note = {"code": UNCONFIRMED, **{k: refusal[k] for k in ("file", "part", "paragraph", "reference", "page", "what")}}
-    if _read(ctx, m, st, guarded) != "differs":
-        return None, note
+    held = {**note, "_key": refusal["key"]}  # not read for want of room: the bound keeps its count (check_bound)
+    if (first := _read(ctx, m, st, guarded)) != "differs":
+        return None, held if first is None else note
     for at in leads(ctx, [st]):
         other = material(ctx, *at)
         if other is None or other.kind == "unshown" or other.label == m.label:
             continue
         verdict = _read(ctx, other, st, guarded)
         if verdict is None or verdict == "states":
-            return None, note  # another page the sentence rests on states it, or could not be read: not refused
+            return None, held if verdict is None else note  # another lead page states it, or could not be read
     return refusal, None
 
 

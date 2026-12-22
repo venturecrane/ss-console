@@ -102,6 +102,7 @@ def test_one_sentence_s_leads_split_or_together_never_refuse_a_true_sentence(
     home = home_of(tmp_path, {"a.pdf": ["Statement. Billed 500.00 for the study. " + "x" * 80],
                               "b.pdf": ["Receipt. Paid 500.00 by insurer. " + "y" * 80]})  # fmt: skip
     model = Model(_honest)
+    world.verdict = lambda _st, page: "states" if "Billed 500.00" in page else "differs"  # an honest reader
     found, notes, _s = run(home, [file_of(doc("Harbor billed $500.00 for the study."))], model,
                            {"bills": [bill("$500.00", "a.pdf", 1), bill("$500.00", "b.pdf", 1)]})  # fmt: skip
     assert found == [] and len([c for c in model.calls if not c[1].endswith(":plant")]) == (2 if cap == 100 else 1)
@@ -387,7 +388,7 @@ def test_a_new_ending_on_an_unchanged_file_counts_and_an_idle_check_does_not(tmp
     assert "fact_stands_after_review" in [n["code"] for n in got[3][1]]
 
 
-def test_an_object_quoted_before_the_answer_is_passed_over_and_a_dropped_item_keeps_round_one(
+def test_an_object_quoted_before_the_answer_is_passed_over_and_a_malformed_round_two_is_partial(
     tmp_path: Path, world: Confirm
 ) -> None:
     from workrunner_adapters import facts_answer
@@ -403,10 +404,10 @@ def test_an_object_quoted_before_the_answer_is_passed_over_and_a_dropped_item_ke
     def rule(_u: Unit, r: int) -> Any:
         if r == 1:
             return {"findings": [w], "asks": [{"n": 1, "open": {"file": BILLS, "page": 2}}]}
-        return {"findings": [{**w, "verdict": "differs"}]}  # not a verdict of the brief: dropped
+        return {"findings": [{**w, "verdict": "differs"}]}  # not a verdict of the brief: the answer is malformed
 
-    found, _n, _s = run(home, [file_of(doc(FIRST))], Model(rule), GOOD)
-    assert [f["code"] for f in found] == ["fact_differs_from_page"]
+    found, notes, _s = run(home, [file_of(doc(FIRST))], Model(rule), GOOD)
+    assert found == [] and {"code": "checker_partial", "at": [0, 1]} in notes  # asked once more, then partial
 
 
 def test_a_matter_of_pictures_alone_is_read_and_one_with_nothing_to_show_is_not(

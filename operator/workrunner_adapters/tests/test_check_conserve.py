@@ -165,17 +165,39 @@ def test_the_firm_s_own_text_is_left_out_only_when_it_states_no_fact(tmp_path: P
     data = docs.docx("".join(docs.para(docs.run(t)) for t in ["Plaintiff responds as follows.", CARRIED, signer,
                                                             "A new sentence of this matter."]))  # fmt: skip
     example = "\n".join(["Plaintiff responds as follows.", CARRIED, *["Routine form words."] * 20, signer])
+    other = "\n".join(["Another firm form.", *["Other routine words."] * 20, signer])  # the firm's second example
     every = facts_parts.paragraphs(data)
-    lines = facts_tables.statements("L.docx", data, every, [example], {}, every)
+    lines = facts_tables.statements("L.docx", data, every, [example, other], {}, every)
     texts = [st.text for st in lines]
     assert CARRIED in texts and "A new sentence of this matter." in texts  # asked although the example holds it
     assert "Plaintiff responds as follows." not in texts and not any("Wexley" in t for t in texts)  # no fact: out
-    c = facts_tables.conserve(every, every, [example], lines)
+    c = facts_tables.conserve(every, every, [example, other], lines)
     assert c["excluded"] == {"firm_text": 2} and c["asked_despite_match"] == 1 and c["dropped"] == {}
     assert check_dry.conserved_line(1, c).endswith("(firm_text 2 asked_despite_match 1)")
-    own = facts_tables.own_names([example], every)
+    own = facts_tables.own_names([example, other])
     assert facts_tables.states_fact("Seen by Corwin Abernathy.", own)  # a name the firm's blocks do not print
     assert not facts_tables.states_fact("Signed, Dana Wexley.", own)  # the signer's own name
+
+
+def test_a_name_is_the_firm_s_own_only_when_every_example_prints_it_in_its_blocks() -> None:
+    from workrunner_adapters import facts_parts
+
+    carried = "Re: Our client Peter Quillfeather and his claim against Ravager Freight."
+    head = ["Smallwood Law", "100 Main Street", "Phoenix"]
+    one = "\n".join(
+        [*head, carried, *[f"Routine form words {i}." for i in range(40)], "Very truly yours,", "Dana Wexley"]
+    )
+    two = "\n".join([*head, "Re: Our client Avery Lindqvist.", *[f"Form {i}." for i in range(40)], "Dana Wexley"])
+    data = docs.docx("".join(docs.para(docs.run(t)) for t in [carried, "Smallwood Law", "A new sentence."]))
+    every = facts_parts.paragraphs(data)
+    for firm in ([one], [one, two]):  # one example: no name exempt; two: the carried client is in only one
+        lines = facts_tables.statements("L.docx", data, every, firm, {}, every)
+        assert carried in [st.text for st in lines]
+        c = facts_tables.conserve(every, every, firm, lines)
+        assert c["dropped"] == {} and c["asked_despite_match"] >= 1
+    own = facts_tables.own_names([one, two])  # a list of the firm's texts alone: the filed file is never a source
+    assert "wexley" in own and not {"quillfeather", "ravager", "lindqvist"} & own
+    assert facts_tables.own_names([one]) == frozenset()  # a single example exempts nothing by its position
 
 
 def test_a_row_s_leads_include_the_page_its_own_claim_cites_however_few_values_it_shares(tmp_path: Path) -> None:

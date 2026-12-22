@@ -31,7 +31,8 @@ what is left; seeds never take :data:`ROUND2_SHARE` of the limit (:func:`round2_
 second round, a confirming read) holds its own projection against the purse while it runs and is not made when it
 does not fit, which leaves its section unread (``checker_partial``, ``at: [read, total]``) or its refusal a note.
 One call goes first, so the shared prefix is written to the cache once. One check of a row at a time
-(check_bound ``row_lock``). A malformed answer is asked once more, then its unit counts in ``checker_partial``. Four
+(check_bound ``row_lock``). A malformed answer is asked once more after every first call has been made, then its unit
+counts in ``checker_partial``. A call cut short after it may have been billed stays charged at its projection. Four
 calls at once (verify_pool.py), the 480-second wall, and the 40-minute wait (verify_wait.py) are the readers': an
 unreachable model is ``facts_not_verified`` until the wait passes, then ``verify_unreached`` and the document files;
 an unreachable seat is ``verify_unreached`` at once. A matter with no page to read against is ``checker_partial`` at
@@ -55,22 +56,19 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import check_bound, check_call, check_questions, check_tally, facts_plants, prepare_reads
+from workrunner_adapters import check_bound, check_call, check_tally, facts_plants, prepare_reads
 from workrunner_adapters import facts_sections, still_ours
 from workrunner_adapters import verify_pool, verify_reader, verify_wait
 from workrunner_adapters.check_bound import QUOTES, SEEN, bound
 from workrunner_adapters.check_cache import CACHE, Cache, _dedupe, _material, key
-from workrunner_adapters.check_questions import Answer, Ctx, Material, NoRoom, Question, Unit, questions
+from workrunner_adapters.check_questions import Answer, Ctx, NoRoom, Question, Unit, questions
+from workrunner_adapters.check_spend import ROUND2_SHARE, billed, choose, first_costs, limit_of, projected
+from workrunner_adapters.check_spend import round2_reserve
 
 WALL_S = 480.0
 PARTIAL, UNREACHED, CRASHED = "checker_partial", "verify_unreached", "verify_crashed"
 NOT_VERIFIED = "facts_not_verified"
 NOT_VERIFIED_SAY = "The document's facts could not be read against their pages now; nothing to change."
-#: The confirming reads a unit is projected at, and the size of a page an ask may add.
-CONFIRMS_EACH, ASKED_PAGE = 2, 3000
-#: The share of the check's limit held back from first calls for second rounds (a page opened or searched for)
-#: and confirming reads, so a long document's asks still have room; the planted copies spend what is left after.
-ROUND2_SHARE = 0.15
 Call = Callable[..., str]
 Answered = tuple[list[dict[str, Any]], Unit] | None
 
@@ -114,12 +112,14 @@ class Run:
             return float(self.purse.spent)
 
     def _release(self, cost: float, before: float | None, landed: bool) -> None:
+        """Settle a held call: one that landed or may have been billed (check_spend ``billed``) and that no ledger row
+        priced is counted at its projection, so later calls never see room a cut-short call already spent."""
         if self.purse is None or before is None:
             return
         with self._lock:
             self.purse.committed = max(0.0, self.purse.committed - cost)
             if landed and self.purse.spent <= before + 1e-12:
-                self.purse.charge(cost)  # an answer no ledger row priced: counted at its projection
+                self.purse.charge(cost)
 
     def guarded(self, fn: Callable[..., Any], *args: Any, _cost: float = 0.0, **kw: Any) -> Any:
         """``fn`` as one of the run's paid calls: none starts after a failure, the wall or a refusing gate, and none
@@ -133,6 +133,9 @@ class Run:
                 got = fn(*args, **kw)
                 landed = True
                 return got
+            except BaseException as exc:
+                landed = billed(exc)
+                raise
             finally:
                 self._release(_cost, before, landed)
         finally:
@@ -143,21 +146,27 @@ class Run:
         shown = got(token) if callable(got) else None
         return shown if isinstance(shown, str) else None
 
-    def answer(self, unit: Unit) -> Answer | None:
-        """The parsed answer, asked once more when malformed; None when it is malformed twice or a call has no
-        room."""
+    def _try(self, unit: Unit) -> tuple[bool, Answer | None]:
+        """(whether the answer was malformed, the parsed answer or None when it was or the call had no room)."""
         cost = check_call.project(unit, self.q, self.model, self.prefix)
-        for _attempt in range(2):
-            try:
-                text = self.guarded(self.call, unit, self.q, model=self.model, home=self.ctx.home, prefix=self.prefix,
-                                    render=self._render, _cost=cost)  # fmt: skip
-            except NoRoom:
-                self.starved.add(unit.key)
-                return None
-            try:
-                return self.q.parse(str(text), unit)
-            except (ValueError, TypeError, KeyError, AttributeError):
-                continue  # the answer's words are never kept
+        try:
+            text = self.guarded(self.call, unit, self.q, model=self.model, home=self.ctx.home, prefix=self.prefix,
+                                render=self._render, _cost=cost)  # fmt: skip
+        except NoRoom:
+            self.starved.add(unit.key)
+            return False, None
+        try:
+            return False, self.q.parse(str(text), unit)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return True, None  # the answer's words are never kept
+
+    def answer(self, unit: Unit, tries: int = 2) -> Answer | None:
+        """The parsed answer, asked once more when malformed; None when it is malformed ``tries`` times or a call
+        has no room."""
+        for _attempt in range(tries):
+            bad, got = self._try(unit)
+            if not bad:
+                return got
         return None
 
     def one(self, unit: Unit) -> Answered:
@@ -168,13 +177,16 @@ class Run:
         return self.rest(unit, self.first(unit))
 
     def first(self, unit: Unit) -> Any:
-        """A unit's first round: ``("done", answered)`` from the cache, or ``("first", answer or None)``."""
+        """A unit's first round: ``("done", answered)`` from the cache, ``("retry", None)`` when its one answer was
+        malformed (asked again in :meth:`rest`, after every other unit's first call), or ``("first", answer or
+        None)``."""
         k = key(self.q, self.model, self.prefix, unit)
         if (got := self.cache.get(k)) is not None:
             self.hits.add(unit.key)
             added = [m for x in got.get("added", []) if (m := _material(x)) is not None]
             return "done", (got["findings"], Unit(unit.key, unit.text, [*unit.material, *added], unit.context))
-        return "first", self.answer(unit)
+        bad, got = self._try(unit)
+        return ("retry", None) if bad else ("first", got)
 
     def rest(self, unit: Unit, state: Any) -> Answered:
         """A unit's further rounds after its first (:meth:`first`), and its answer cached."""
@@ -183,6 +195,8 @@ class Run:
         kind, first = state
         if kind == "done":
             return first
+        if kind == "retry":
+            first = self.answer(unit, tries=1)
         if first is None:
             return None
         findings, last, asks = first.findings, unit, first.asks
@@ -211,6 +225,13 @@ def _clean(f: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in f.items() if k != "key" and not k.startswith("_")}
 
 
+def _one(refusal: dict[str, Any]) -> tuple[Any, ...]:
+    """One refusal of one sentence: its bound key and where the sentence is, so a sentence split across calls is
+    refused once and two sentences sharing a dispute are each sent back."""
+    said = (refusal.get("_quote") or {}).get("sentence", "")
+    return refusal["key"], refusal.get("file"), refusal.get("part"), refusal.get("paragraph"), said
+
+
 def _merge(notes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Notes once each; a note with a list of paragraphs merged per (code, file)."""
     out: list[dict[str, Any]] = []
@@ -227,46 +248,6 @@ def _merge(notes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def first_costs(run: Run, units: list[Unit]) -> list[float]:
-    """Each unit's first call at its most; nothing when cached. Sections are chosen on this alone."""
-    return [0.0 if run.cache.get(key(run.q, run.model, run.prefix, u)) is not None
-            else check_call.project(u, run.q, run.model, run.prefix) for u in units]  # fmt: skip
-
-
-def projected(run: Run, units: list[Unit]) -> list[float]:
-    """Each unit's most, for the reservation: nothing when cached; else its first round asked twice, its further
-    rounds with as many asked pages as a section may add (each a picture, the dearer), each asked twice, and its
-    confirming reads (``CONFIRMS_EACH`` single-page picture reads by the other model). Each call is still held
-    against the purse on its own (``Run.guarded``)."""
-    from packs.law_ca.documents import models as model_table
-    from workrunner_adapters import facts_question as fq
-
-    confirm = verify_reader.project("x" * ASKED_PAGE, ["x" * 300], model_table.of(fq.CONFIRM_KEY), picture=True)
-    out = []
-    for u, first in zip(units, first_costs(run, units), strict=True):
-        if not first:
-            out.append(0.0)
-            continue
-        cost = 2 * first
-        if "planted" not in u.context:
-            extra = [Material("picture", f"asked {i}", "x", layer="x" * ASKED_PAGE) for i in range(fq.EXTRA_PAGES)]
-            wider = Unit(u.key, u.text, [*u.material, *extra], u.context)
-            cost += 2 * (run.q.rounds - 1) * check_call.project(wider, run.q, run.model, run.prefix)
-            cost += CONFIRMS_EACH * confirm
-        out.append(cost)
-    return out
-
-
-def choose(costs: list[float], ceiling: float) -> int:
-    """How many units, in order, the ceiling covers."""
-    total, n = 0.0, 0
-    for c in costs:
-        if total + c > ceiling + 1e-9:
-            break
-        total, n = total + c, n + 1
-    return n
-
-
 def _plants(run: Run, units: list[Unit]) -> list[Unit]:
     """Planted copies of the units read, in order, up to facts_plants ``SECTIONS``."""
     out: list[Unit] = []
@@ -276,12 +257,6 @@ def _plants(run: Run, units: list[Unit]) -> list[Unit]:
             break
         out += run.q.plants(run.ctx, u, seed) or []
     return out
-
-
-def round2_reserve(ceiling: float, first: float = 0.0) -> float:
-    """What first calls costing ``first`` leave for second rounds and confirming reads, at most :data:`ROUND2_SHARE`
-    of the limit; seeds never take it, plants run only from what those leave."""
-    return max(0.0, min(ROUND2_SHARE * max(0.0, ceiling), ceiling - first))
 
 
 def ask_question(run: Run, units: list[Unit], ceiling: float | None
@@ -306,8 +281,7 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
         if (a := answered.get(u.key)) is None:
             continue
         r, n = run.q.posture(run.ctx, a[1], findings[u.key])
-        refusals += [(a[1], x) for x in r if (x["key"], x.get("paragraph")) not in keys
-                     and not keys.add((x["key"], x.get("paragraph")))]  # fmt: skip
+        refusals += [(a[1], x) for x in r if (at := _one(x)) not in keys and not keys.add(at)]  # a split one once
         notes += n
     if run.q.confirm is not None:
         confirm = run.q.confirm
@@ -396,13 +370,6 @@ def _not_verified(ctx: Ctx) -> list[dict[str, Any]]:
             for f in ctx.files if word(f.name)]  # fmt: skip
 
 
-def limit_of(home: Path, want: float) -> float:
-    """What the check may spend: its projection, never past the row's side ceiling or the workspace's authored
-    ``monitor.check_max_usd``."""
-    top = check_questions.check_max()
-    return min(want, prepare_reads.side_ceiling(home), *([top] if top is not None else []))
-
-
 def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], gate: Callable[[], None],
              lines: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     from packs.law_ca.documents import models as model_table
@@ -443,7 +410,8 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
                 run.purse = purse
                 left = None if purse is None else max(0.0, purse.left - purse.spent)
                 refusals, noted, done = ask_question(run, units, left)
-                sent, stands, said = bound(home, run.q, refusals, done, len(lines), ending)
+                unsettled = {str(n["_key"]) for n in noted if "_key" in n}
+                sent, stands, said = bound(home, run.q, refusals, done, len(lines), ending, unsettled)
                 findings += sent
                 notes += [*stands, *noted]
                 lines += said

@@ -1,13 +1,13 @@
 """The checking agent's row files (check_agent.py): the bound of two send-backs, the quote file, and the one-check-at-
 a-time lock of a row.
 
-THE BOUND (:func:`bound`, ``<home>/check-seen.json``). Each refusal by its key (the question's: for facts the file,
-part, sentence, the page, what it turns on and which time the sentence occurs in its section, never a paragraph number, so a
-renumbering does not reset it) to ``[count, digest, ending]``: the count rises only when the staged file's content
+THE BOUND (:func:`bound`, ``<home>/check-seen.json``). Each refusal by its key (the question's: for facts the page's
+side of the dispute and the disputed value, facts_question ``dispute_key``, never the sentence's words or a paragraph
+number, so a rewording or a renumbering does not reset it) to ``[count, digest, ending]``: the count rises only when the staged file's content
 or the lead's ending (the handover result the check was given) differs from the one last counted, so a fix attempt
 or a new ending each count once, and the lead's own idle re-check of the same file and result never advances it. Past
 check_questions ``REFUSALS`` it stands as the question's note. A check that read every unit drops the keys of its
-question it did not find again.
+question it did not find again, except one it could not confirm for want of room (``held``).
 
 THE QUOTE FILE (:func:`quotes`, ``<home>/facts-check.txt``): one numbered line per refusal and standing note, the
 lines of every question in order (each question's ``say`` names its own line); written or removed on every path a
@@ -45,10 +45,11 @@ def seen(home: Path) -> dict[str, list[Any]]:
     return out
 
 
-def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, offset: int = 0, ending: str = ""
+def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, offset: int = 0, ending: str = "",
+          held: frozenset[str] | set[str] = frozenset()
           ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     """(refusals still sent back, those that stand as notes, the quote lines), the lines numbered from ``offset + 1``
-    (module doc)."""
+    (module doc). ``held``: keys of refusals this check could not settle (no room to confirm), kept as they were."""
     before, now = seen(home), {}
     mine = f"{q.name}:"
     out, stands, quotes = [], [], []
@@ -66,7 +67,7 @@ def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, 
             stands.append({"code": q.stands, **keep, "was": r["code"], "say": f"{q.stands_say} {at}".strip()})
         else:
             out.append({**r, "say": f"{r.get('say', '')} {at} Sent back {n} of {REFUSALS}.".strip()})
-    kept = {k: v for k, v in before.items() if not (whole and k.startswith(mine))} | now
+    kept = {k: v for k, v in before.items() if not (whole and k.startswith(mine) and k[len(mine) :] not in held)} | now
     (home / SEEN).write_text(json.dumps(kept), encoding="utf-8")
     return out, stands, quotes
 

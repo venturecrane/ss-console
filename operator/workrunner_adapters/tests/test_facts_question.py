@@ -83,23 +83,28 @@ def test_an_answer_with_no_json_object_is_malformed(text: str) -> None:
     json.dumps({"findings": [], "asks": "open everything"}),
     json.dumps({"findings": "none"}),
 ])  # fmt: skip
-def test_a_bad_item_is_dropped_and_the_answer_kept(text: str) -> None:
-    assert fq.parse(text, _unit(["A line."], [])).findings == []
+def test_a_bad_item_makes_the_whole_answer_malformed(text: str) -> None:
+    with pytest.raises(ValueError):  # never dropped silently: asked once more, then the section counts as partial
+        fq.parse(text, _unit(["A line."], []))
 
 
-def test_the_first_object_is_read_bad_items_dropped_and_an_unknown_part_is_other() -> None:
+def test_the_last_object_is_read_and_an_unknown_part_is_other() -> None:
     good = {"n": 1, "verdict": "wrong", "what": "amounts", "file": "a.pdf", "page": 1, "prints": "Paid 5.00"}
-    text = "Here is my answer:\n" + json.dumps({"findings": [good, {"n": 99, "verdict": "unsupported"}]}) + " done {x}"
+    text = "Here is my answer:\n" + json.dumps({"findings": [good]}) + " done {x}"
     (f,) = fq.parse(text, _unit(["A line."], [])).findings
     assert f["what"] == "other" and f["n"] == 1 and f["prints"] == "Paid 5.00"
+    with pytest.raises(ValueError):
+        fq.parse(json.dumps({"findings": [good, {"n": 99, "verdict": "unsupported"}]}), _unit(["A line."], []))
 
 
 def test_an_answer_keeps_its_fixed_words_only_and_at_most_six_asks() -> None:
     asks = [{"n": 1, "open": {"file": "a.pdf", "page": n}} for n in range(1, 9)]
     text = "```json\n" + json.dumps({"findings": [{"n": 1, "verdict": "unsupported", "what": "date", "why": "x"}],
-                                     "asks": [*asks, {"n": 1, "search": {"value": ""}}]}) + "\n```"  # fmt: skip
+                                     "asks": asks}) + "\n```"  # fmt: skip
     got = fq.parse(text, _unit(["A line."], []))
     assert got.findings == [{"n": 1, "verdict": "unsupported", "what": "date"}] and len(got.asks) == 6
+    with pytest.raises(ValueError):  # an ask that opens nothing and searches for nothing
+        fq.parse(json.dumps({"findings": [], "asks": [{"n": 1, "search": {"value": ""}}]}), _unit(["A line."], []))
 
 
 def test_a_wrong_finding_refuses_only_on_a_handed_page_that_prints_its_words(tmp_path: Path) -> None:

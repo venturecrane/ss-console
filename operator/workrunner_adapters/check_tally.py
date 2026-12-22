@@ -12,22 +12,15 @@ Answered = tuple[list[dict[str, Any]], Unit] | None
 
 
 def cleared(real: list[Unit], answered: dict[str, Answered]) -> dict[str, list[dict[str, Any]]]:
-    """Each answered unit's findings on the sentences it owns; on a split sentence, a finding is marked ``_cleared``
-    when another call that held some of its leads answered without one."""
+    """Each answered unit's findings on the sentences it owns. On a split sentence, one call's silence is not a
+    reading: another call's ``wrong`` stands to the confirming read, which reads every other lead page of the
+    sentence (facts_question ``confirm``)."""
     out: dict[str, list[dict[str, Any]]] = {}
-    holders: dict[tuple[Any, Any, int], list[str]] = {}
     for u in real:
         if (a := answered.get(u.key)) is None:
             continue
         owns = u.context.get("owns")
         out[u.key] = [f for f in a[0] if not isinstance(owns, dict) or f.get("n") in owns]
-        for n, how in owns.items() if isinstance(owns, dict) else []:
-            if how == "split":
-                holders.setdefault((u.context.get("file"), u.context.get("section"), n), []).append(u.key)
-    for (_f, _s, n), keys in holders.items():
-        if any(all(f.get("n") != n for f in out[k]) for k in keys):
-            for k in keys:
-                out[k] = [{**f, "_cleared": True} if f.get("n") == n else f for f in out[k]]
     return out
 
 
