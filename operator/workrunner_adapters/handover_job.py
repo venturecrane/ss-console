@@ -152,6 +152,18 @@ def named_slots(name: str) -> tuple[list[tuple[str, str]], bool]:
     return [(klass, "")], klass in KIND_OF
 
 
+def same_slot(a: str, b: str) -> bool:
+    """Whether two names (a row's slot kind, a library folder's name, a name the lead asked by) stand for one library
+    slot: the same name, or names :func:`named_slots` reads as sharing a slot, by the folder each slot is laid in (a
+    row's ``discovery_responses`` and the lead's ``discovery_response``; a demand's variant by its slot or its
+    folder)."""
+
+    def folders(name: str) -> set[str]:
+        return {sub or kind for kind, sub in named_slots(name)[0]}
+
+    return a == b or bool(folders(a) & folders(b))
+
+
 #: The later emails asking for the same work, added to this row at intake (workspace_broker/job_intake.py
 #: ``attach``): their ids and words, beside the request, rewritten at every lay-out so one added since is read.
 ALSO_FILE = "also.txt"

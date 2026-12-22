@@ -82,8 +82,9 @@ def test_the_signers_own_or_the_firms_takes_the_other_attorneys_out_of_the_row(
     assert len(_names(examples)) == 3
     end, home, out = _library(tmp_path, seat, capsys)
     assert end == "1" and _names(examples) == kept
-    assert _record(home, "memo")[library_lead.REMOVED] == 2
-    assert any(x.startswith("TAKEN OUT OF inputs/examples: 2 other attorneys'") for x in out)
+    assert _names(home / "inputs" / "base") == []  # the form the claim made of Kit's example went too
+    assert _record(home, "memo")[library_lead.REMOVED] == 3 == library_lead.removed(home / "library" / "memo")
+    assert any(x.startswith("TAKEN OUT OF inputs/: 3 other attorneys'") for x in out)  # Kit's, Lee's, Kit's form
     assert library_lead.whose_findings(home, _row("memo"), ["Memo.docx"]) == ([], [])
 
 
@@ -129,7 +130,7 @@ def test_a_row_laid_out_before_this_is_refused_until_library_runs_again(tmp_path
     findings, notes = library_lead.whose_findings(home, _row("memo"), ["Memo.docx", "Exhibit 1 - invented.docx"])
     assert [(f["code"], f["file"]) for f in findings] == [(library_lead.PRESENT, "Memo.docx")] and notes == []
     _library(tmp_path, seat, capsys)
-    assert _names(examples) == kept and _record(home, "memo")[library_lead.REMOVED] == 4
+    assert _names(examples) == kept and _record(home, "memo")[library_lead.REMOVED] == 6
     assert library_lead.whose_findings(home, _row("memo"), ["Memo.docx"]) == ([], [])
 
 
@@ -144,6 +145,7 @@ def test_a_revision_row_and_kinds_of_set_take_out_only_the_other_attorneys(tmp_p
     _end, home, _out = _library(tmp_path, seat, capsys)
     assert [n for n in _names(examples) if "kit moss" in n] == []
     assert len(_names(examples)) == 3 and _record(home, seat.kind)[library_lead.REMOVED] == 2
+    assert _names(home / "inputs" / "base") == ["base - ann roe - 1.docx"]  # the claim's form, the signer's own: kept
     assert library_lead.whose_findings(home, {**_row(seat.kind), "delivered": ["f-1"]}, ["Responses.docx"]) == ([], [])
 
 
@@ -180,3 +182,94 @@ def test_a_signer_whose_key_holds_the_separator_keeps_their_own(tmp_path):
         (tmp_path / library_name("examples", n, {"attorney": who, "set_type": "special - sets"})).write_bytes(b"x")
     gone = [p.name for p in library_lead.others_laid(tmp_path, "dana lee - whitlow")]
     assert len(gone) == 1 and "priya okafor" in gone[0]
+
+
+class _Named(_Seat):
+    """A row whose class is the pack's kind word (2026-12-16: ``discovery_responses``), the library asked by the
+    lead's own word for it."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        got = super().__call__(op, args)
+        return got | {"row": {**got["row"], "document_class": "discovery_responses"}} if op == "handover_row" else got
+
+
+def test_a_row_named_by_the_packs_kind_word_is_paired_with_the_library_slot_the_lead_asked_for(
+    tmp_path: Path, capsys: Any
+) -> None:
+    """FALSIFIER: pair a library folder with the claim's by name alone and nothing is taken out, nor refused."""
+    seat = _Named(ANN, [_e(b"ann rfa", RFA, "ann roe"), _e(b"kit rfa", RFA, "kit moss")])
+    home = tmp_path / "workrunner" / ROW
+    examples = _claim(home, seat)
+    row = {"id": ROW, "document_class": "discovery_responses"}
+    (tmp_path / "inbox").mkdir(exist_ok=True)
+    (tmp_path / "inbox" / f"task-monitor-20261215T000000-{ROW}.md").write_text("A firm request.\n")
+    row_tools.run("library", seat, home, ROW, ["discovery_response"])
+    assert [n for n in _names(examples) if "kit moss" in n] == [] and _names(examples)
+    _claim(home, seat)  # put back
+    findings, _notes = library_lead.whose_findings(home, row, ["Responses.docx"])
+    assert [f["code"] for f in findings] == [library_lead.PRESENT]
+
+
+class _Demand(_Seat):
+    """A demand row: one slot for each variant, each laid out in its own sub-folder."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        got = super().__call__(op, args)
+        if op != "handover_row":
+            return got
+        row = {k: v for k, v in got["row"].items() if k != "document_class"}
+        return got | {"row": row | {"envelope": {"lane": "demand"}}}
+
+
+def test_a_demand_rows_variant_is_paired_by_its_folder_whatever_name_the_lead_asked_by(
+    tmp_path: Path, capsys: Any
+) -> None:
+    """A shape the fix was not built from: the claim's sub-folder per variant, the lead asking by the lane's name.
+    The other variant, which the library answered nothing for, keeps what the claim laid out."""
+    seat = _Demand(ANN, [KIT, FIRM], kind="demand_letter.pre_suit")
+    home = tmp_path / "workrunner" / ROW
+    pre, lit = home / "inputs" / "examples" / "pre_suit", home / "inputs" / "examples" / "litigation"
+    for folder in (pre, lit):
+        base = home / "inputs" / "base" / folder.name
+        folder.mkdir(parents=True)
+        base.mkdir(parents=True)
+        seat.op_library(seat.kind, str(base), str(folder))
+    (tmp_path / "inbox").mkdir(exist_ok=True)
+    (tmp_path / "inbox" / f"task-monitor-20261215T000000-{ROW}.md").write_text("A firm request.\n")
+    row_tools.run("library", seat, home, ROW, ["demand"])
+    assert _names(pre) == ["example - any set - firm - 2.docx"] and len(_names(lit)) == 2
+
+
+class _Unreached(_Seat):
+    """The seat answers the library and never the voice: the call stops after the slot's record was rewritten."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": False, "error": "seat_unreachable"} if op == "voice" else super().__call__(op, args)
+
+
+def test_the_count_of_what_was_taken_out_outlives_a_call_that_stops_early(tmp_path: Path, capsys: Any) -> None:
+    """FALSIFIER: keep the count in the choice record alone and a call that stops after rewriting it loses it."""
+    seat = _Seat(ANN, [KIT, LEE, FIRM], kind="memo")
+    _claim(tmp_path / "workrunner" / ROW, seat)
+    _library(tmp_path, seat, capsys)
+    stopped = _Unreached(ANN, [KIT, LEE, FIRM], kind="memo")
+    end, home, _out = _library(tmp_path, stopped, capsys)
+    assert end.startswith("voice_") and library_lead.removed(home / "library" / "memo") == 3
+    assert _record(home, "memo")[library_lead.REMOVED] == 3
+    _library(tmp_path, seat, capsys)
+    assert _record(home, "memo")[library_lead.REMOVED] == 3
+
+
+def test_once_the_library_answered_the_check_reads_none_of_the_claims_forms(tmp_path: Path, capsys: Any) -> None:
+    """result_structure.references: a slot whose examples the library emptied falls back to no form of the claim's,
+    every attorney's. FALSIFIER: read the claim's base once its examples are gone and Kit's form stands as the paper."""
+    from workrunner_adapters import result_structure
+
+    seat = _Seat(ANN, [_e(b"ann", None, "ann roe")], base=[_e(b"kit form", None, "kit moss")], kind="memo")
+    home = tmp_path / "workrunner" / ROW
+    _claim(home, seat)
+    (home / "inputs" / "examples" / "example - any set - ann roe - 1.docx").unlink()
+    assert home / "inputs" / "base" in result_structure.references(home, _row("memo"))
+    _library(tmp_path, seat, capsys)
+    _claim(home, seat)  # put back
+    assert not [p for p in result_structure.references(home, _row("memo")) if "inputs" in p.parts]
