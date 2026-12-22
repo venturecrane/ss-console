@@ -192,12 +192,16 @@ def test_vendored_pricing_covers_declared_models():
     # claude-sonnet-5-5: smd-staging's main model from 2026-10-13 (the trial
     # before A&P's main moves off claude-sonnet-4-6).
     # claude-haiku-5-5: the session auto-title model from #448.
+    # claude-opus-5-6 / claude-sonnet-5-6: priced 2026-12-22, ahead of any seat
+    # naming them, so a seat that does is never unmetered.
     baseline = {
         "claude-sonnet-4-6",
         "claude-opus-4-8",
         "claude-opus-5-5",
         "claude-sonnet-5-5",
         "claude-haiku-5-5",
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
     }
     assert baseline <= priced, (
         f"baseline fleet models missing from vendored pricing: {baseline - priced}"

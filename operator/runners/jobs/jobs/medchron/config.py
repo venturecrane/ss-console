@@ -236,7 +236,16 @@ CHRON_ROUTES = {"direct", "sessions"}
 #: The model that looks at a flagged page's picture (stages/whose_page.py) when
 #: models.tiers.identity is absent: the one the 2026-11-23 proof ran on.
 IDENTITY_MODEL = "claude-opus-5-5"
-NO_FORCED_TOOL_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-", "claude-mythos-5-")
+#: Opus 5.6 and Sonnet 5.6 are listed with their 5.5 predecessors: a point release in the family is taken to
+#: keep the rule until measured otherwise, so a firm file naming one is refused here, not answered with a 400.
+NO_FORCED_TOOL_MODELS = (
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+    "claude-fable-5-",
+    "claude-mythos-5-",
+)
 PRE_INCIDENT_ITEMIZE_ALL = "itemize_all"
 PRE_INCIDENT_POLICIES = {"include", "summarize_only", PRE_INCIDENT_ITEMIZE_ALL}
 ENTRY_DETAILS = {"standard", "full"}
