@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import time
@@ -67,6 +68,9 @@ NOT_NOW = ("broker_unreachable", "unreadable", "made_failed", "made_no_payload")
 _SEAT_ERRORS = (OSError, RuntimeError, ValueError, subprocess.SubprocessError)
 #: Runs a file version's download, or a matter's listing, may fail running before it is given up.
 MAX_FAILS = 3
+#: A file's failure to be judged, and the code it is kept under once it failed MAX_FAILS runs (until its
+#: version changes): a failed download, and no answer for it at all (its batch failed on the seat, or left it out).
+GIVE_UP = {"download_failed": "unreadable", "judge_failed": "unjudgeable"}
 #: Answers that say the keeper's request was malformed, not that the paper is unfit: a defect to fix in code.
 #: The file is never refused for good on one; the pass ends ``submit_defect`` and the next daily pass retries.
 #: Each one spends a try (``stock_plan.MAX_TRIES``): it is never refunded.
@@ -172,7 +176,7 @@ class Keeper:
         ctx = replace(ctx, firm=P.firm_digests(self._get("verdicts.json", {}), written))  # this pass's firm files
         self._tally()
         state["bad"] = self._recheck(ledger, rows, ctx, state)
-        if self.counts.get("unjudged") or self.counts.get("failed"):
+        if self.counts.get("failed"):
             return "running"  # a file not yet judged may be the newest: nothing is stocked past it
         if not self._stock(ledger, rows, ctx):
             return "running"
@@ -333,19 +337,25 @@ class Keeper:
             if self._out_of_time():
                 return False
             batch = items[at : at + JUDGE_BATCH]
-            items = [b["item"] for b in batch]
             got = self._call(
-                self.seat.judge, items, ctx.roster, ctx.owner, sorted(ctx.firm), ctx.exclusive, ctx.seat_since
+                self.seat.judge,
+                [b["item"] for b in batch],
+                ctx.roster,
+                ctx.owner,
+                sorted(ctx.firm),
+                ctx.exclusive,
+                ctx.seat_since,
             )
             if not got.get("ok"):
-                self._bump("unjudged", len(batch))
-                continue
-            by_id = {(j.get("file_id"), j.get("kind")): j for j in got.get("judged") or []}
+                self._bump(f"judge_error_{_token(got.get('error'))}")
+            by_id = {(j.get("file_id"), j.get("kind")): j for j in (got.get("judged") or []) if got.get("ok")}
             for b in batch:
                 found = by_id.get((b["item"]["file_id"], b["item"].get("kind")))
-                if found is None:
-                    self._bump("unjudged")
-                    continue
+                # No answer for it (the batch failed, or it was left out) is a failure of this file, given up after
+                # MAX_FAILS runs like a failed download: a pass never waits on the same unjudged file for good.
+                found = (
+                    found if found is not None else {"code": "judge_failed", "ours": None, "ours_code": "not_judged"}
+                )
                 self._keep(b, P.settle(found, b["item"], ctx), verdicts)
             self._put("verdicts.json", verdicts)
         return True
@@ -355,16 +365,16 @@ class Keeper:
         download is not kept until it has failed :data:`MAX_FAILS` runs; then it is kept as ``unreadable``."""
         from jobs.firmbase.uploader import UNSURE
 
-        if found.get("code") == "download_failed":
+        if found.get("code") in GIVE_UP:
             fails = self._get("fails.json", {})
-            tag = f"{b['item']['file_id']}|{b['item'].get('version') or ''}"
+            tag = _fail_tag(b["item"])
             fails[tag] = int(fails.get(tag) or 0) + 1
             self._put("fails.json", fails)
             if fails[tag] < MAX_FAILS:
                 self._bump("failed")
                 return
-            found = {**found, "code": "unreadable"}
-        self._bump(found["code"] if found.get("code") == "unreadable" else "judged")
+            found = {**found, "code": GIVE_UP[str(found["code"])]}
+        self._bump(found["code"] if found.get("code") in GIVE_UP.values() else "judged")
         if found.get("ours_code") in UNSURE:
             self._bump(str(found["ours_code"]))
         if b["key"]:
@@ -380,7 +390,12 @@ class Keeper:
         sources = self._get("sources.json", {})
         items, state["unchecked"] = P.held_items(ledger, rows, ctx, self._get("verdicts.json", {}), sources)
         self._bump("held_unchecked", state["unchecked"])
-        if not self._judge([i for i in items if not i["cached"]], ctx):
+        fails = self._get("fails.json", {})
+        for i in items:
+            if not i["cached"] and int(fails.get(_fail_tag(i["item"])) or 0) >= MAX_FAILS:
+                i["fresh"] = {"code": "unjudgeable", "ours": None}  # given up at this version: not judged again
+                self._bump("held_unjudgeable")
+        if not self._judge([i for i in items if not i["cached"] and "fresh" not in i], ctx):
             raise Stop("running")
         verdicts = self._get("verdicts.json", {})
         bad = []
@@ -446,11 +461,23 @@ class Keeper:
             self._put("tries.json", tries)
         else:
             submitted[fid]["status"] = status
+            if status == "refused":
+                submitted[fid]["code"] = _token(reasons[0] if reasons else "")  # which refusal, for the record
+                self._bump(f"refused_{submitted[fid]['code']}")
         self._put("submitted.json", submitted)
         if status == "rejected" and any(EXAMPLES_OFF_MARK in r for r in reasons):
             raise Stop("examples_not_enforced")
         if status in NOT_NOW or status == "seat_error":
             raise Stop("seat_unreachable")
+
+
+def _fail_tag(item: dict[str, Any]) -> str:
+    return f"{item['file_id']}|{item.get('version') or ''}"
+
+
+def _token(value: Any) -> str:
+    text = str(value or "unknown")
+    return text if re.fullmatch(r"[a-z0-9_]{1,40}", text) else "unknown"
 
 
 # -- the command -------------------------------------------------------------------------------------
