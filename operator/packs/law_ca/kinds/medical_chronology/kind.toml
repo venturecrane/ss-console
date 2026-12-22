@@ -234,7 +234,7 @@ mode = "agent"
 # agent program's default on a client's key, Opus 5.5), no tier changed. One line per step for a comparison to
 # flip. Haiku 5.5 tested 2026-12-13 on 18 pages, rejected for page reading: handwriting 0.571 word similarity
 # (Sonnet 5 re-read 0.853), 6.9% names missed (Sonnet 0); dense forms 8/29 fields missed (Sonnet 1/29). No step moves to Haiku.
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 after = ["inventory"]
 check = true
@@ -256,7 +256,7 @@ id = "read"
 mode = "agent"
 # Page reading stays on Opus 5.5: Sonnet 5 compared 2026-12-13 on 12 pages and rejected, less steady between its own two
 # reads (names changed 15 vs 0 on handwriting, 22 vs 7 on forms; numbers 13 vs 0 on handwriting).
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 after = ["pages"]
 check = true
@@ -274,7 +274,7 @@ timeout_s = 600
 id = "labels"
 mode = "agent"
 # Transcription and labels. Stays on Opus 5.5: Sonnet 5 compared 2026-12-13 and rejected as less steady (see the read step).
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 reads = ["matter"]
 after = ["pages", "whose"]
@@ -294,7 +294,7 @@ timeout_s = 1800
 id = "facts"
 mode = "agent"
 # The fact list and its gap turn. Not a candidate before the bar is re-measured on it: missed facts are the bar.
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 after = ["pages", "visits"]
 check = true
@@ -310,7 +310,7 @@ timeout_s = 600
 id = "write"
 mode = "agent"
 # Each entry from its rows (code checks every number). Cheaper tier: candidate (Sonnet 5.5, on the bar's sample).
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 reads = ["matter", "ask", "revise"]
 after = ["pages", "whose", "visits", "merge"]
@@ -323,7 +323,7 @@ timeout_s = 28800
 id = "revise"
 mode = "agent"
 # The measured reviser (0.58% missing). Not a candidate: it is what holds the bar.
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 after = ["pages", "labels", "visits", "merge", "write"]
 check = true
@@ -333,7 +333,7 @@ timeout_s = 28800
 id = "check"
 mode = "agent"
 # The page check's one repair (prose entries only). Cheaper tier: candidate (rare; Sonnet 5.5).
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 reads = ["matter"]
 after = ["pages", "whose", "labels", "visits", "write", "revise"]
@@ -346,7 +346,7 @@ timeout_s = 28800
 id = "measure"
 mode = "agent"
 # The bar's two readers. Not a candidate: a weaker reader would pass a chronology it should hold.
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 after = ["pages", "visits", "merge", "revise", "check"]
 check = true
@@ -357,7 +357,7 @@ timeout_s = 28800
 id = "cite"
 mode = "agent"
 # The image reads of cited values. Stays on Opus 5.5: Sonnet 5 compared 2026-12-13 and rejected as less steady (see the read step).
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 reads = ["matter"]
 after = ["pages", "whose", "write", "check", "measure"]
@@ -370,7 +370,7 @@ timeout_s = 7200
 id = "group"
 mode = "agent"
 # One run proposing provider groups, checked by code. Cheaper tier: candidate (Sonnet 5.5).
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 reads = ["matter", "revise", "client_name", "client_other_names", "co_clients", "provider_aliases", "provider_suffix"]
 after = ["pages", "labels", "visits", "measure", "cite"]
@@ -391,7 +391,7 @@ id = "compose"
 mode = "agent"
 # An agent session (it writes a Word file from the library): named for a direct call it never makes. Not a candidate
 # until the narrative-only compose is measured.
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 paid = true
 reads = ["matter", "revise", "client_name", "client_birth_date", "treatment_gap_days", "incident_date"]
 after = ["library", "pages", "whose", "visits", "merge", "revise", "check", "measure", "cite", "exhibits"]
