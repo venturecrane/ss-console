@@ -206,14 +206,29 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     drafter tells them apart. Only letters, digits, spaces and dashes of the ledger's own words are kept.
     """
 
-    def word(value: object, default: str) -> str:
-        kept = "".join(c if c.isalnum() or c in " -" else " " for c in str(value or "")).split()
-        return " ".join(kept) or default
-
-    whose = word(entry.get("attorney"), "firm")
+    whose = whose_word(entry.get("attorney"))
     if key == "base":
         return f"base - {whose} - {n}.docx"
-    return f"example - {word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
+    return f"example - {_word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
+
+
+def _word(value: object, default: str) -> str:
+    kept = "".join(c if c.isalnum() or c in " -" else " " for c in str(value or "")).split()
+    return " ".join(kept) or default
+
+
+def whose_word(attorney: object) -> str:
+    """Whose a library file is, as :func:`library_name` writes it: the ledger's attorney key's words, ``firm`` for none."""
+    return _word(attorney, "firm")
+
+
+def library_whose(name: str) -> str | None:
+    """Whose a file :func:`library_name` named is, as :func:`whose_word` wrote it; None for a name it did not make."""
+    stem, _dot, ext = name.rpartition(".")
+    parts = stem.split(" - ")
+    if ext.lower() != "docx" or len(parts) < 3 or parts[0] not in ("base", "example") or not parts[-1].isdigit():
+        return None
+    return parts[-2]
 
 
 def _lay(src: str, target: Path, *, keep: bool) -> None:
