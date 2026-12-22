@@ -20,6 +20,7 @@
         ]
       },
       "workrunner": {
+        "stock_keeper": true,
         "enabled_kinds": [
           "discovery_response",
           "mediation_brief",
