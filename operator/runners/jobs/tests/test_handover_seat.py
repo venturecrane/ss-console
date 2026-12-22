@@ -341,3 +341,14 @@ def test_settings_already_set_are_left_alone_and_no_gateway_adds_nothing(tmp_pat
     none: dict[str, str] = {}
     handover_seat.connector_env(none, tmp_path, os.getuid() + 1)  # the gateway is another user's process
     assert none == {}
+
+
+def test_a_stated_preference_reaches_the_broker_with_only_its_five_fields(tmp_path) -> None:
+    """The workspace's ask for a signer's sentence kept as their rule (preference_record): no other field passes."""
+    request, calls = _broker({})
+    path = tmp_path / "p.json"
+    record = {"owed_id": OWED, "quote": "Every caption in small capitals.", "kind": "memo", "signer": "Avery Q", "x": 1}
+    path.write_text(json.dumps({**record, "about": "layout"}))
+    handover_seat.run(["prefer", str(path)], request)
+    keys = ("owed_id", "quote", "kind", "signer")
+    assert calls == [{"action": "preference_record", **{k: record[k] for k in keys}, "about": "layout"}]

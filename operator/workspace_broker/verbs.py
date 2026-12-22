@@ -73,6 +73,8 @@ from . import (
     msgraph_drafts,
     note_send,
     note_verbs,
+    preference_purge,
+    preference_record,
     records_order_acts,
     records_verbs,
     rule_record_stated,
@@ -221,6 +223,12 @@ VERBS: tuple[Verb, ...] = (
     # the same install path; and reads whether the store converged. Root only.
     Verb("rule_retire_by_smd", _only(ROOT), rule_retire_verbs.retire_verb),
     Verb("rule_retire_probe", _only(ROOT), rule_retire_verbs.probe_verb),
+    # A signer's sentence from their own revision request kept as their rule for the kind, on the
+    # recorder's checks and path (the workspace, after the revision is filed); and SMD's removal of
+    # those rules, with its probe. Root only.
+    Verb("preference_record", _only(ROOT), preference_record.record_verb),
+    Verb("preference_purge", _only(ROOT), preference_purge.purge_verb),
+    Verb("preference_purge_probe", _only(ROOT), preference_purge.probe_verb),
     # Which own rules a sent read-back carried, and which one a reply answers.
     Verb("establish_readback_sent", _only(AGENT), establish_verbs.readback),
     Verb("establish_readback_for", _only(AGENT), establish_verbs.readback),

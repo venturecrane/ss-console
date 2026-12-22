@@ -210,7 +210,12 @@ def check(
 
 
 def install(intake: Any, run_id: str, sub: dict[str, Any]) -> dict[str, Any]:
-    """Remove ``retire.id`` from the property's adjustments, re-checked here."""
+    """Remove ``retire.id`` from the property's adjustments, re-checked here. A run carrying
+    ``withdraw`` in place of ``retire`` withdraws rules stated in a revision (``withdraw.py``)."""
+    if "withdraw" in sub and "retire" not in sub:
+        from establish_intake import withdraw
+
+        return withdraw.install(intake, run_id, sub)
     from establish_intake.intake import (
         _ADJUSTMENT_ID,
         _SAFE_SEGMENT,

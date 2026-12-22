@@ -331,7 +331,7 @@ def _bounded_str(value: Any, limit: int = _MAX_SHORT_TEXT) -> str | None:
     return value[:limit]
 
 
-def build_result_row(run_id: str, result: dict[str, Any]) -> dict[str, Any]:
+def build_result_row(run_id: str, result: dict[str, Any], actor: str = "operator") -> dict[str, Any]:
     """Build the ESTABLISHMENT_RESULT audit row from a bounded field set.
 
     The retained record carries the verdict, the demoted rules with the
@@ -340,7 +340,9 @@ def build_result_row(run_id: str, result: dict[str, Any]) -> dict[str, Any]:
     which is deleted after this row is appended. Demotion entries arrive as
     ``{rule_id, documents, detail}`` (the intake's selftest gate); ``detail``
     is deliberately NOT retained — it is compiler prose that may quote, and
-    retained records carry names, ids, and counts only.
+    retained records carry names, ids, and counts only. ``actor``: who the
+    row says applied it, the mark for a rule a signer's revision request
+    stated (``preference_marker.result_row``).
     """
     demotions: list[dict[str, Any]] = []
     raw_demotions = result.get("demotions")
@@ -368,7 +370,7 @@ def build_result_row(run_id: str, result: dict[str, Any]) -> dict[str, Any]:
     }
     return {
         "action_type": ESTABLISHMENT_RESULT_ACTION_TYPE,
-        "actor": "operator",
+        "actor": actor,
         "actor_role": "agent",
         "metadata": json.dumps(metadata, sort_keys=True, separators=(",", ":")),
     }
