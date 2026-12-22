@@ -1,6 +1,6 @@
 """The facts checker's answer read in its fixed words (facts_question.py): lenient on the shape around it, strict on
-each item. The first JSON object in the answer is read; an item that is not a finding or an ask in the fixed words is
-dropped and the rest kept; a ``what`` outside verify_reader ``PARTS`` is ``other``. Only an answer with no JSON
+each item. The first JSON object in the answer holding ``findings`` or ``asks`` is read; an item that is not a finding or an ask in the fixed words is
+dropped and the rest kept; a ``what`` outside verify_reader ``PARTS`` is ``other``. Only an answer with no such
 object in it is malformed (asked once more by check_agent).
 """
 
@@ -48,7 +48,8 @@ def _ask(a: Any) -> dict[str, Any] | None:
 
 
 def first_object(text: str) -> dict[str, Any] | None:
-    """The first JSON object in the answer's words (prose or a fence around it is passed over)."""
+    """The first JSON object in the answer's words that holds ``findings`` or ``asks`` (prose, a fence, or an object
+    quoted from a page before it are passed over)."""
     decoder = json.JSONDecoder()
     at = text.find("{")
     while at >= 0:
@@ -56,7 +57,7 @@ def first_object(text: str) -> dict[str, Any] | None:
             value, _end = decoder.raw_decode(text, at)
         except ValueError:
             value = None
-        if isinstance(value, dict):
+        if isinstance(value, dict) and ("findings" in value or "asks" in value):
             return value
         at = text.find("{", at + 1)
     return None
@@ -64,16 +65,18 @@ def first_object(text: str) -> dict[str, Any] | None:
 
 def parse(text: str, unit: Unit) -> Answer:
     """The answer's findings and asks in the fixed words; an item that is not is dropped. ValueError only for an
-    answer with no JSON object in it."""
+    answer with no JSON object holding findings or asks."""
     value = first_object(str(text))
     if value is None:
         raise ValueError("no JSON object in the answer")
     found, asks = value.get("findings", []), value.get("asks", [])
     count = len(unit.context.get("lines", []))
-    kept = [f for item in (found if isinstance(found, list) else []) if (f := _finding(item, count)) is not None]
-    return Answer(
-        kept, [a for x in (asks if isinstance(asks, list) else [])[: _asks_max()] if (a := _ask(x)) is not None]
-    )
+    items = found if isinstance(found, list) else []
+    kept = [f for item in items if (f := _finding(item, count)) is not None]
+    dropped = [n for item in items if isinstance(item, dict) and _finding(item, count) is None
+               and type(n := item.get("n")) is int]  # fmt: skip
+    asks_in = asks if isinstance(asks, list) else []
+    return Answer(kept, [a for x in asks_in[: _asks_max()] if (a := _ask(x)) is not None], dropped)
 
 
 def _asks_max() -> int:

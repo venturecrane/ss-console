@@ -11,6 +11,9 @@ so no width is ever worked out; any other row gets no label and is read as befor
 under the wrong heading). A column's heading is its cell in the first row, and only when that cell holds no digit (a
 first row of values is no heading). The row's label is its first cell that says a word (a leading number column is no
 label), which has its column's heading alone; a row where no cell says a word gets no label. No name, heading or kind of table is typed in.
+
+``rows`` gives each table row whole, as one text with its labels, for the checking agent (facts_tables.py): a cell's
+value is judged with its row and columns.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from __future__ import annotations
 import bisect
 import re
 import zipfile
+from dataclasses import dataclass
 from io import BytesIO
 
 from packs.law_ca import wordxml
@@ -74,4 +78,59 @@ def labels(data: bytes) -> dict[int, tuple[str, str]]:
     return out
 
 
-__all__ = ["labels"]
+@dataclass(frozen=True)
+class Row:
+    """One body row of a table (numbered from 1, the heading row 1): the body paragraph numbers in it, and its text
+    with its labels (:func:`rows`)."""
+
+    table: int
+    row: int
+    paragraphs: tuple[int, ...]
+    text: str
+    #: The table's heading row: its words are the labels of the others, never a statement.
+    heading: bool = False
+
+
+def rows(data: bytes) -> list[Row]:
+    """Every table row (a heading row marked ``heading``), as one text that carries its labels: in a plain row (as :func:`labels`
+    reads it) each cell said under its column's heading, ``heading: value; ...``; in any other row its cells in
+    order, ``a | b | c``, with the table's headings after it as ``(columns: ...)`` so no value is put under a
+    heading by guess. A first row with a digit is no heading and is a row like the rest. Nothing for a file that is
+    no Word file; a table inside a cell is read as its outer cell's text."""
+    try:
+        with zipfile.ZipFile(BytesIO(data)) as z:
+            xml = z.read(BODY).decode("utf-8", errors="replace")
+    except (zipfile.BadZipFile, KeyError):
+        return []
+    starts = [p.start for p in wordxml.spans(xml, "w:p")]
+    out: list[Row] = []
+    for t, tbl in enumerate(wordxml.spans(xml, "w:tbl"), 1):
+        trs = wordxml.spans(xml, "w:tr", tbl.start, tbl.end)
+        if not trs:
+            continue
+        top = [_words(xml[tc.start : tc.end]) for tc in wordxml.spans(xml, "w:tc", trs[0].start, trs[0].end)]
+        heads = not any(re.search(r"\d", w) for w in top) and len(trs) > 1
+        for r, tr in enumerate(trs, 1):
+            cells = wordxml.spans(xml, "w:tc", tr.start, tr.end)
+            said = [_words(xml[tc.start : tc.end]) for tc in cells]
+            if not any(said):
+                continue
+            if (
+                heads
+                and len(said) == len(top)
+                and _plain(xml[tr.start : tr.end])
+                and _plain(xml[trs[0].start : trs[0].end])
+            ):
+                text = "; ".join(f"{h}: {w}" if h else w for h, w in zip(top, said, strict=True) if w)
+            else:
+                text = " | ".join(w for w in said if w) + (
+                    f" (columns: {' | '.join(w for w in top if w)})" if heads else ""
+                )
+            if heads and r == 1:
+                text = " | ".join(w for w in said if w)
+            ns = tuple(n + 1 for n in range(bisect.bisect_left(starts, tr.start), bisect.bisect_left(starts, tr.end)))
+            out.append(Row(t, r, ns, text, heads and r == 1))
+    return out
+
+
+__all__ = ["Row", "labels", "rows"]

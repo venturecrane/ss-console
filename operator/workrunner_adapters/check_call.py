@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import direct_model, verify_pictures, verify_reader
-from workrunner_adapters.check_questions import Question, Unit
+from workrunner_adapters.check_questions import Material, Question, Unit
 from workrunner_adapters.prepare_reads import _client, _has_key
 
 #: The paid route (the checking agent, on the row's own cap, reserved and settled by check_agent): it runs a model
@@ -43,6 +43,8 @@ TYPICAL_OUT, ASK_SHARE = 2500, 1.25
 EFFORT = "high"
 #: What the checker is told of a page it cannot be shown: what rests on it can only be ``cannot_read``.
 UNSHOWN = "(this page's picture could not be shown)"
+#: How a page code found by the sentence's words is named to the checker (facts_words.py).
+SEEDED = "found by search, not cited by the writer"
 #: What one picture costs in input tokens at most (verify_pictures, read through its module so a change follows).
 PICTURE_TOKENS = int(getattr(verify_pictures, "PICTURE_TOKENS", 4800))
 
@@ -70,6 +72,8 @@ def content(unit: Unit, render: Callable[[str], str | None]) -> tuple[list[dict[
     blocks: list[dict[str, Any]] = []
     missed = 0
     for m in unit.material:
+        found = f"{m.label} ({SEEDED})" if m.seeded else m.label
+        m = Material(m.kind, found, m.text, m.sha, m.layer)
         if m.kind == "unshown":
             blocks.append({"type": "text", "text": f"PAGE {m.label}: {UNSHOWN}"})
         elif m.kind == "picture":

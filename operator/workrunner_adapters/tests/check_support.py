@@ -55,7 +55,7 @@ class Confirm:
         self.calls.append((model, page, list(statements), picture))
         self.layers = [*getattr(self, "layers", []), layer]
         v = self.verdict(statements[0], page) if callable(self.verdict) else self.verdict
-        return [Verdict(v, "amount")]
+        return [Verdict(str(v), "amount")]
 
 
 def wrong_on(word: str, file: str, page: int, prints: str, what: str = "amount") -> Any:
@@ -114,7 +114,7 @@ def run(home: Path, files: list[File], model: Model, good: dict[str, list[Any]] 
         ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     saved = Saved(home, prepared(home))
     row = {"id": "owed-7", "envelope": {"lane": kw.pop("lane", "medchron")}}  # no amount-source rule, as a chronology
-    return check_agent.check(home, row, {}, files, saved, good or {}, kw.pop("bases", {}), replay=kw.pop("replay", False),
+    return check_agent.check(home, row, kw.pop("result", {}), files, saved, good or {}, kw.pop("bases", {}), replay=kw.pop("replay", False),
                              call=model, **kw)  # fmt: skip
 
 

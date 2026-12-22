@@ -254,5 +254,7 @@ def test_a_thin_page_sends_its_files_own_layer_beside_the_picture_and_projects_i
     _image, text = fake.calls[0]["messages"][0]["content"]
     assert text["text"].startswith(f"PRINTED TEXT LAYER:\n<<<\n{layer}\n>>>\n\nSTATEMENTS:\n")
     assert "PRINTED TEXT LAYER" in vr.PICTURE_BRIEF
+    assert "The picture decides only what the layer does not hold" in vr.PICTURE_BRIEF  # the layer is exact
+    assert vr.PICTURE_BRIEF_VERSION == "verify-picture-v3"
     bare = vr.project(TOKEN, STATEMENTS, "claude-sonnet-5-5", picture=True)
     assert vr.project(TOKEN, STATEMENTS, "claude-sonnet-5-5", picture=True, layer=layer * 200) > bare

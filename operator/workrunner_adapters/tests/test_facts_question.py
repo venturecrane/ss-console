@@ -48,7 +48,7 @@ def test_leads_are_file_and_page_only_and_a_table_cell_keeps_its_labels(tmp_path
     data = docs.docx(docs.table([docs.cell(docs.para(docs.run("Provider"))), docs.cell(docs.para(docs.run("Paid")))],
                                 [docs.cell(docs.para(docs.run("Harbor"))), docs.cell(docs.para(docs.run("$1,840.00")))]))  # fmt: skip
     (unit,) = fq.units(ctx, file_of(data))
-    assert "Harbor | Paid: $1,840.00" in unit.text
+    assert "(table 1 row 2) Provider: Harbor; Paid: $1,840.00" in unit.text  # the row whole, with its labels
     assert sorted(m.label for m in unit.material) == ["b.pdf | page 1", "b.pdf | page 2"]
     assert all("quote" not in m.text and m.kind == "text" for m in unit.material)
 

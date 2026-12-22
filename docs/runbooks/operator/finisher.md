@@ -437,14 +437,17 @@ inside the reader itself. To see how often a document was filed unread, count th
 With `monitor.verify` set to `"agent"` in place of `true`, the same step is the checking agent
 (`workrunner_adapters/check_agent.py`; the switch is read by `check_questions.py`, `verify_gate.py` dispatches; `true`
 is the two readers, unchanged). A checker that did not write the document (`check:facts` in the law pack's
-`models.toml`) reads each section of it, about 12,000 characters, against the pages the lead's claims and bills cite
-for it, the request thread, the matter's typed fields and the file index, and may ask to open a page or search the
+`models.toml`) reads each section of it, about 12,000 characters (a table row whole, each value under its column
+heading), against the pages the lead's claims and bills cite for it and, for a fact no claim of its own places, up to
+two pages found by the sentence's own words (`facts_words.py`, named to the checker as found by search), the request thread, the matter's typed fields and the file index, and may ask to open a page or search the
 whole matter (`facts_question.py`, `facts_asks.py`). A fact it finds wrong refuses (`fact_differs_from_page`) only
-when a single-page read by the other model (`verify:a`) agrees; the words the page prints are in
+when a single-page read by the other model (`verify:a`) agrees and no other page the sentence rests on states it;
+the words the page prints are in
 `~/workrunner/<row id>/facts-check.txt`, never in `check.json`. A page whose only text is the lead's own reading is
-never handed to the checker. The same refusal goes back at most twice, counted only when the staged file changed
-(`check-seen.json`, `check_bound.py`), then files as the note `fact_stands_after_review`, which tells the lead to name
-the statement in its reply. Planted dates and amounts are read after the real sections each check (`facts_plants.py`):
+never handed to the checker. The same refusal goes back at most twice, counted only when the staged file or the lead's
+ending changed (`check-seen.json`, `check_bound.py`), then files as the note `fact_stands_after_review`, which tells the lead to name
+the statement in its reply. Planted dates and amounts are read after the real sections and their confirming reads, with what room is left
+(`facts_plants.py`; a run with none to read records planted 0 and its reason):
 the note `checker_catch_rate` (`at: [caught, planted, false_flags, sentences]`) and `worker-runs/check-rate.jsonl`. A
 check spends at most the row's side ceiling and the workspace's `monitor.check_max_usd`; every call holds its own most
 against that while it runs, and sections past it are the note `checker_partial`. Answers are cached in

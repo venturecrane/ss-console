@@ -2,9 +2,10 @@
 a-time lock of a row.
 
 THE BOUND (:func:`bound`, ``<home>/check-seen.json``). Each refusal by its key (the question's: for facts the file,
-part, sentence, the page, what it turns on and which time the sentence occurs, never a paragraph number, so a
-renumbering does not reset it) to ``[count, digest]``: the count rises only when the staged file's content differs
-from the one last counted, so an idle re-check of the same file never advances it. Past
+part, sentence, the page, what it turns on and which time the sentence occurs in its section, never a paragraph number, so a
+renumbering does not reset it) to ``[count, digest, ending]``: the count rises only when the staged file's content
+or the lead's ending (the handover result the check was given) differs from the one last counted, so a fix attempt
+or a new ending each count once, and the lead's own idle re-check of the same file and result never advances it. Past
 check_questions ``REFUSALS`` it stands as the question's note. A check that read every unit drops the keys of its
 question it did not find again.
 
@@ -30,7 +31,7 @@ SEEN, QUOTES, LOCK = "check-seen.json", "facts-check.txt", ".check.lock"
 
 
 def seen(home: Path) -> dict[str, list[Any]]:
-    """``check-seen.json`` as ``{key: [count, digest]}``; a bare count (an older file) has no digest."""
+    """``check-seen.json`` as ``{key: [count, digest, ending]}``; an older entry has no digest or ending."""
     try:
         got = json.loads((home / SEEN).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -38,13 +39,13 @@ def seen(home: Path) -> dict[str, list[Any]]:
     out: dict[str, list[Any]] = {}
     for k, v in got.items() if isinstance(got, dict) else []:
         if type(v) is int:
-            out[k] = [v, ""]
-        elif isinstance(v, list) and len(v) == 2 and type(v[0]) is int and isinstance(v[1], str):
-            out[k] = [v[0], v[1]]
+            out[k] = [v, "", ""]
+        elif isinstance(v, list) and len(v) in (2, 3) and type(v[0]) is int and all(isinstance(x, str) for x in v[1:]):
+            out[k] = [v[0], v[1], v[2] if len(v) == 3 else ""]
     return out
 
 
-def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, offset: int = 0
+def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, offset: int = 0, ending: str = ""
           ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     """(refusals still sent back, those that stand as notes, the quote lines), the lines numbered from ``offset + 1``
     (module doc)."""
@@ -53,10 +54,10 @@ def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, 
     out, stands, quotes = [], [], []
     for r in refusals:
         k, digest = mine + str(r["key"]), str(r.get("_digest", ""))
-        if k not in now:
-            count, was = before.get(k, [0, ""])
-            n = count if count and digest and was == digest else count + 1
-            now[k] = [min(n, REFUSALS + 1), digest]
+        if k not in now:  # the same sentence in two paragraphs is one fact: one count, each sent back
+            count, was, ended = before.get(k, [0, "", ""])
+            n = count if count and digest and was == digest and ended == ending else count + 1
+            now[k] = [min(n, REFUSALS + 1), digest, ending]
         n = now[k][0]
         quotes.append(q.quote(r) if q.quote else "")
         at = f"Line {offset + len(quotes)} of {QUOTES} in this row's folder gives what the page prints."

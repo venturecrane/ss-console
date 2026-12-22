@@ -42,7 +42,7 @@ def test_example_1_a_paid_amount_in_a_billed_column_is_refused_with_its_quote_li
 ) -> None:
     home = home_of(tmp_path, {BILLS: ["Cover.", BILL_PAGE]})
     data = _table(("Provider", "Billed"), ("Harbor Imaging", "$1,840.00"))
-    model = Model(wrong_on("Harbor Imaging | Billed", BILLS, 2, "Paid 1,840.00"))
+    model = Model(wrong_on("Billed: $1,840.00", BILLS, 2, "Paid 1,840.00"))
     found, notes, skipped = run(home, [file_of(data)], model, {"bills": [bill("$1,840.00", BILLS, 2)]})
     assert [(f["code"], f["reference"], f["page"], f["what"]) for f in found] == [
         ("fact_differs_from_page", BILLS, 2, "amount")
@@ -50,7 +50,9 @@ def test_example_1_a_paid_amount_in_a_billed_column_is_refused_with_its_quote_li
     assert set(found[0]) == {"code", "file", "part", "paragraph", "reference", "page", "what", "say"}
     assert "Line 1 of facts-check.txt" in found[0]["say"] and "Sent back 1 of 2" in found[0]["say"]
     assert "Paid 1,840.00" not in json.dumps(found) and "Paid 1,840.00" in (home / "facts-check.txt").read_text()
-    assert any("Harbor Imaging | Billed: $1,840.00" in text for _m, _k, text, _l, _p in model.calls)
+    assert any("Provider: Harbor Imaging; Billed: $1,840.00" in text for _m, _k, text, _l, _p in model.calls)
+    assert found[0]["part"] == "table 1 row 2" and "A fact in table 1 row 2 is not" in found[0]["say"]
+    assert (home / "facts-check.txt").read_text().startswith("1. Letter.docx, table 1 row 2: the document says")
     assert any(f"{BILLS} | page 2" in labels for _m, _k, _t, labels, _p in model.calls)
     assert world.calls and world.calls[0][0] == "confirmer-y"  # the other model confirmed it
     assert codes(notes) == [] and skipped == []
@@ -360,8 +362,9 @@ def test_dry_prints_counts_only_and_makes_no_call(tmp_path: Path, world: Confirm
     out = capsys.readouterr().out
     assert "sections 1" in out and "lead_pages text 1 picture 0" in out and "sections_over_call_cap 0" in out
     assert "plantable_sentences 2" in out and "calls 2 plants 1" in out
-    assert "key 4 in_section yes source_among_leads yes findable_by_search yes" in out
-    assert "key 9 in_section no source_among_leads no findable_by_search no" in out
+    assert "key 4 in_section y source_among_leads y source_in_seeded n source_rank_words 1" in out
+    assert "key 9 in_section n source_among_leads n source_in_seeded n source_rank_words none" in out
+    assert "sections 1 table_rows 0" in out and "seeded_pages 0" in out
     assert "Harbor" not in out and "Quill" not in out and not (home / check_agent.CACHE).exists()
     gone = tmp_path / "gone"
     gone.mkdir()

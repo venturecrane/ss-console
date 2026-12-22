@@ -9,6 +9,7 @@ firm examples (verify_found ``other_texts``), read with the independent read's o
 written (verify_found ``prints_amount``), a date in any common form (``prints_date``), anything else as its words.
 At most :data:`HITS` hits, ranked by how many of the words near the value in the sentence, and of the sentence
 itself, the page shares; the top :data:`OPENED` pages are opened, and the hits are listed with how many there were.
+A ``words`` search ranks the pages by how many of the words they print (facts_words ``rank``).
 
 A section gains at most facts_question ``EXTRA_PAGES`` pages from its asks; a page it was already handed is not
 handed again. No name, value or document is typed in here.
@@ -45,6 +46,12 @@ def _matches(value: str, kind: str) -> Any:
     return lambda t: len(flat) >= 3 and flat in vs.flat(t)
 
 
+def _first(text: str, words: str) -> str:
+    """The first of the words the text prints, to centre its snippet on."""
+    low = text.lower()
+    return next((w for w in _WORD.findall(words.lower()) if w in low), "")
+
+
 def _snippet(text: str, value: str) -> str:
     flat = " ".join(text.split())
     at = flat.lower().find(vs.flat(value))
@@ -58,6 +65,11 @@ def search(ctx: Ctx, value: str, kind: str, near: str, sentence: str = "") -> tu
 
     test, want = _matches(value, kind), _words(f"{near} {sentence}") - _words(value)
     pl = fq.plan(ctx)
+    if kind == "words":  # the pages that print the most of the words (facts_words.py)
+        from workrunner_adapters import facts_words
+
+        found = facts_words.hits(ctx, value, sentence)
+        return [(name, n, _snippet(text, _first(text, value))) for _s, name, n, text in found[:HITS]], len(found)
     hits: list[tuple[int, str, int, str]] = []
     for name in sorted(pl["pages"]):
         for n, text in enumerate(pl["pages"][name], 1):

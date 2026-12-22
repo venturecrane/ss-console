@@ -10,9 +10,11 @@ large document is read whole). Any fault prints only its kind. A row whose sourc
 removed prints ``sources gone``.
 
 ``--key``: a workspace-only JSON list of ``{"line": n, "sentence": "...", "file": "...", "page": n}`` (a known
-error's sentence and the page that states the truth). For each it prints only its line number and yes/no for: its
-sentence is in a section, its source page is among that section's leads, and its page is findable by search (it
-prints one of the sentence's amounts or dates).
+error's sentence and the page that states the truth). For each it prints only its line number, y/n for: its sentence
+is in a section (``in_section``), its source page is among that section's own leads (``source_among_leads``) or among
+the pages code seeded by the sentence's words (``source_in_seeded``), and where the page stands in the words search
+for the sentence (``source_rank_words``, from 1, or ``none``). It also counts the table rows read (``table_rows``)
+and the seeded pages.
 """
 
 from __future__ import annotations
@@ -24,12 +26,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import result_sweep as rs
-from workrunner_adapters import verify_found
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.check_questions import Ctx, Unit, questions
 
-YES = {True: "yes", False: "no"}
+YN = {True: "y", False: "n"}
 
 
 def gone(home: Path) -> bool:
@@ -60,14 +60,14 @@ def _ctx(home: Path, result: dict[str, Any]) -> Ctx | None:
     return Ctx(home, row, result, files, saved, good, bases)
 
 
-def findable(ctx: Ctx, sentence: str, file: str, page: int) -> bool:
-    """The page prints one of the sentence's amounts or dates, as the search reads them."""
+def rank_of(ctx: Ctx, sentence: str, file: str, page: int) -> str:
+    """Where the page stands in the words search for the sentence (facts_words ``rank``), from 1; ``none``."""
     from workrunner_adapters import facts_question as fq
+    from workrunner_adapters import facts_words
 
-    pl = fq.plan(ctx)
-    text = fq.page_text(pl["pages"], pl["alias"].get(file, file), page)
-    return bool(text.strip()) and (any(verify_found.prints_amount(text, c) for c in rs.cents(sentence))
-                                   or any(verify_found.prints_date(text, d) for d in rs.dates(sentence)))  # fmt: skip
+    want = (fq.plan(ctx)["alias"].get(file, file), page)
+    got = [(name, n) for name, n, _s in facts_words.rank(ctx, sentence)]
+    return str(got.index(want) + 1) if want in got else "none"
 
 
 def keyed(ctx: Ctx, units: list[Unit], key: list[Any]) -> list[str]:
@@ -79,13 +79,16 @@ def keyed(ctx: Ctx, units: list[Unit], key: list[Any]) -> list[str]:
         if not isinstance(k, dict):
             continue
         said, file, page = vs.flat(str(k.get("sentence") or "")), str(k.get("file") or ""), k.get("page")
-        mine = [u for u in units if said and any(said in vs.flat(st.text) or vs.flat(st.text) in said
-                                                 for st in u.context.get("lines", []) if vs.flat(st.text))]  # fmt: skip
+        hold = [(u, st) for u in units for st in u.context.get("lines", [])
+                if said and vs.flat(st.text) and (said in vs.flat(st.text) or vs.flat(st.text) in said)]  # fmt: skip
+        mine = [u for u, _st in hold]
         want = f"{alias.get(file, file)} | page {page}"
-        among = any(m.label == want for u in mine for m in u.material)
-        found = type(page) is int and findable(ctx, str(k.get("sentence") or ""), file, page)
-        out.append(f"key {k.get('line')} in_section {YES[bool(mine)]} source_among_leads {YES[among]} "
-                   f"findable_by_search {YES[found]}")  # fmt: skip
+        among = any(m.label == want and not m.seeded for u in mine for m in u.material)
+        seeded = any(m.label == want and m.seeded for u in mine for m in u.material)
+        text = hold[0][1].text if hold else str(k.get("sentence") or "")
+        rank = rank_of(ctx, text, file, page) if type(page) is int else "none"
+        out.append(f"key {k.get('line')} in_section {YN[bool(mine)]} source_among_leads {YN[among]} "
+                   f"source_in_seeded {YN[seeded]} source_rank_words {rank}")  # fmt: skip
     return out
 
 
@@ -110,7 +113,7 @@ def _fits(run: Any, units: list[Unit]) -> str:
 def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
     """What check_agent ``check`` would read, as counts (module doc)."""
     from packs.law_ca.documents import models as model_table
-    from workrunner_adapters import check_agent, check_call, facts_plants
+    from workrunner_adapters import check_agent, check_call, facts_plants, facts_tables
     from workrunner_adapters import facts_question as fq
 
     if gone(home) or (ctx := _ctx(home, result)) is None:
@@ -127,6 +130,7 @@ def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
             sections = {(u.context["file"], u.context["section"]) for u in units}
             over = sum(1 for s in sections if sum((u.context["file"], u.context["section"]) == s for u in units) > 1)
             pages = {m.label: m.kind for u in units for m in u.material}
+            seeded = {m.label for u in units for m in u.material if m.seeded}
             lines = [st for u in units if u.key.endswith("#0") for st in u.context["lines"]]
             try:
                 ceiling = f"{sum(check_agent.projected(run, [*units, *plants])):.2f}"
@@ -134,10 +138,10 @@ def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
             except Exception:  # noqa: BLE001 - the price table or model names unread: the count says so, never a guess
                 ceiling = typical = "unknown"
             out.append(_fits(run, units))
-            out += [f"question {q.name}", f"sections {len(sections)}",
+            out += [f"question {q.name}", f"sections {len(sections)} table_rows {facts_tables.count(units)}",
                     f"lead_pages text {sum(k == 'text' for k in pages.values())} "
                     f"picture {sum(k == 'picture' for k in pages.values())}",
-                    f"sections_over_call_cap {over}", f"calls {len(units) + len(plants)} plants {len(plants)}",
+                    f"seeded_pages {len(seeded)}", f"sections_over_call_cap {over}", f"calls {len(units) + len(plants)} plants {len(plants)}",
                     f"typical_usd {typical} ceiling_usd {ceiling}",
                     f"plantable_sentences {sum(facts_plants.plantable(st) for st in lines)}"]  # fmt: skip
             if key_text and q is fq.QUESTION:
@@ -174,4 +178,4 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 1 if lines == ["sources gone"] else 0
 
 
-__all__ = ["dry", "findable", "keyed", "main"]
+__all__ = ["dry", "keyed", "main", "rank_of"]

@@ -34,7 +34,7 @@ bound, the asking again of a malformed answer, the bound of two send-backs, and 
 
     Ctx(home, row, result, files, saved, good, bases, memo)
     Unit(key, text, material, context)
-    Material(kind, label, text, sha, layer) # kind "text" | "picture" | "unshown"; a picture's text is its
+    Material(kind, label, text, sha, layer, seeded) # kind "text" | "picture" | "unshown"; a picture's text is its
                                             # verify_pictures token, ``layer`` a thin page's own text layer;
                                             # "unshown" a page whose only text is the lead's reading (no text)
     Answer(findings, asks)
@@ -67,10 +67,12 @@ class Material:
     sha: str = ""
     #: A thin page's own text layer, shown beside its picture.
     layer: str = ""
+    #: Found by code's words search, not cited by the writer (facts_words.py).
+    seeded: bool = False
 
     def __post_init__(self) -> None:
         if not self.sha:
-            said = f"{self.kind}\0{self.label}\0{self.text}\0{self.layer}"
+            said = f"{self.kind}\0{self.label}\0{self.text}\0{self.layer}" + ("\0seeded" if self.seeded else "")
             object.__setattr__(self, "sha", hashlib.sha256(said.encode()).hexdigest())
 
 
@@ -92,6 +94,9 @@ class Unit:
 class Answer:
     findings: list[dict[str, Any]] = field(default_factory=list)
     asks: list[dict[str, Any]] = field(default_factory=list)
+    #: The sentences an item was about that was dropped as not in the fixed words: an earlier round's answer on
+    #: them stands.
+    dropped: list[int] = field(default_factory=list)
 
 
 @dataclass

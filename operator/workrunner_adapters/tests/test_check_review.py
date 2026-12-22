@@ -25,8 +25,8 @@ GOOD = {"bills": [bill("$1,840.00", BILLS, 1)]}
 LEAD = "=== scan.pdf | page 1 | read by the lead ===\nLEADWORDS billed $1,840.00 on March 4, 2025.\n"
 
 
-def _lead_home(tmp_path: Path) -> Path:
-    home = home_of(tmp_path, {"scan.pdf": [""]})
+def _lead_home(tmp_path: Path, more: dict[str, list[str]] | None = None) -> Path:
+    home = home_of(tmp_path, {"scan.pdf": [""], **(more or {})})
     (home / "pages" / "id-0").mkdir(parents=True)
     (home / "pages" / "id-0" / "1.txt").write_text(LEAD, encoding="utf-8")
     return home
@@ -34,6 +34,12 @@ def _lead_home(tmp_path: Path) -> Path:
 
 def test_the_lead_s_own_reading_never_reaches_the_checker(tmp_path: Path, world: Confirm) -> None:
     home = _lead_home(tmp_path)
+    alone = Model()
+    assert run(home, [file_of(doc(FIRST))], alone, {"bills": [bill("$1,840.00", "scan.pdf", 1)]})[1] == [
+        {"code": "checker_partial", "at": [0, 1]}
+    ]
+    assert alone.calls == []  # nothing the checker may be shown: nothing is paid
+    home = _lead_home(tmp_path / "b", {"t.pdf": ["Billed 1,840.00 on the statement."]})
     seen: list[str] = []
 
     def rule(unit: Unit, r: int) -> dict[str, Any]:
@@ -109,7 +115,7 @@ def test_a_split_sentence_every_holder_finds_wrong_still_refuses(tmp_path: Path,
     model = Model(wrong_on("$500.00", "a.pdf", 1, "Paid 500.00"))
     found, _n, _s = run(home, [file_of(doc("Harbor billed $500.00 for the study."))], model,
                         {"bills": [bill("$500.00", "a.pdf", 1), bill("$500.00", "b.pdf", 1)]})  # fmt: skip
-    assert [f["code"] for f in found] == ["fact_differs_from_page"] and len(world.calls) == 1
+    assert [f["code"] for f in found] == ["fact_differs_from_page"] and len(world.calls) == 2  # both its pages
 
 
 def test_an_idle_recheck_never_advances_the_bound_and_a_renumbering_never_resets_it(tmp_path: Path,
@@ -297,3 +303,148 @@ def test_the_dry_run_prints_only_the_kind_of_a_fault(tmp_path: Path, monkeypatch
     assert check_dry.main(["dry", str(tmp_path), "--result", str(tmp_path / "r.json")]) == 2
     out = capsys.readouterr().out
     assert out.strip() == "dry run failed: OSError" and "Client" not in out
+
+
+def test_confirms_come_before_the_plants_and_starved_plants_record_no_measure(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 0.025)
+    home = home_of(tmp_path, {BILLS: [PAGE]})
+    text = " ".join(f"Item {i} billed $1,840.00 on the statement." for i in range(30))
+
+    def rule(unit: Unit, _r: int) -> Any:
+        return {"findings": [{"n": n, "verdict": "wrong", "what": "amount", "file": BILLS, "page": 1,
+                              "prints": "Paid 1,840.00"} for n in numbered(unit.text)]}  # fmt: skip
+
+    model = Model(rule)
+    found, notes, _s = run(home, [file_of(doc(text))], model, GOOD)
+    assert len(found) == len(world.calls) == 15  # 0.01 for the section, then 0.001 each while room is left
+    assert not any(k.endswith(":plant") for _m, k, _t, _l, _p in model.calls)
+    assert {"code": "checker_catch_rate", "at": [0, 0, 0, 0]} in notes
+    (line,) = (home / prepare_reads.RUNS / "check-rate.jsonl").read_text().splitlines()
+    assert json.loads(line)["reason"] == "no_room" and json.loads(line)["planted"] == 0
+
+
+def test_a_second_round_with_no_room_keeps_the_first_round_s_refusal(tmp_path: Path, world: Confirm,
+                                                                     monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 0.015)
+    home = home_of(tmp_path, {BILLS: [PAGE, "Other page."]})
+
+    def rule(_u: Unit, r: int) -> Any:
+        f = {"n": 1, "verdict": "wrong", "what": "amount", "file": BILLS, "page": 1, "prints": "Paid 1,840.00"}
+        return {"findings": [f], "asks": [{"n": 1, "open": {"file": BILLS, "page": 2}}] if r == 1 else []}
+
+    model = Model(rule)
+    found, notes, skipped = run(home, [file_of(doc(FIRST))], model, GOOD)
+    assert [f["code"] for f in found] == ["fact_differs_from_page"] and len(model.calls) == 1
+    assert "checker_partial" not in [n["code"] for n in notes] and skipped == []
+    assert check_agent.Cache(home).answers == {}  # not cached: a check with room asks the second round
+
+
+def test_a_check_refused_the_row_lock_waits_as_the_readers_do_and_leaves_the_quote_file(
+    tmp_path: Path, world: Confirm
+) -> None:
+    import fcntl
+    import os
+
+    from workrunner_adapters import verify_wait
+
+    home = home_of(tmp_path, {BILLS: [PAGE]})
+    (home / check_bound.QUOTES).write_text("1. another check's line\n")
+    model = Model()
+    with open(home / check_bound.LOCK, "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        first = run(home, [file_of(doc(FIRST))], model, GOOD)
+        assert [f["code"] for f in first[0]] == ["facts_not_verified"] and (home / verify_wait.MARK).exists()
+        old = os.stat(home / verify_wait.MARK).st_mtime - verify_wait.WAIT_S - 60
+        os.utime(home / verify_wait.MARK, (old, old))
+        assert run(home, [file_of(doc(FIRST))], model, GOOD) == ([], [{"code": "verify_unreached"}], ["verify"])
+    assert model.calls == [] and (home / check_bound.QUOTES).read_text() == "1. another check's line\n"
+
+
+def test_a_refusal_holds_only_when_no_other_page_of_the_sentence_states_it(tmp_path: Path, world: Confirm) -> None:
+    home = home_of(tmp_path, {"a.pdf": ["Statement. Billed 500.00 for the study."],
+                              "b.pdf": ["Receipt. Paid 500.00 by insurer."]})  # fmt: skip
+    good = {"bills": [bill("$500.00", "a.pdf", 1), bill("$500.00", "b.pdf", 1)]}
+    world.verdict = lambda _st, page: "differs" if "Paid" in page else "states"
+    model = Model(wrong_on("$500.00", "b.pdf", 1, "Paid 500.00"))
+    found, notes, _s = run(home, [file_of(doc("Harbor billed $500.00 for the study."))], model, good)
+    assert found == [] and "fact_not_confirmed" in [n["code"] for n in notes] and len(world.calls) == 2
+    world.verdict = "differs"  # neither page states it: the refusal stands
+    home2 = home_of(tmp_path / "b", {"a.pdf": ["Paid 500.00 first."], "b.pdf": ["Receipt. Paid 500.00 by insurer."]})
+    found2, _n, _s2 = run(home2, [file_of(doc("Harbor billed $500.00 for the study."))], model, good)
+    assert [f["code"] for f in found2] == ["fact_differs_from_page"]
+
+
+def test_a_new_ending_on_an_unchanged_file_counts_and_an_idle_check_does_not(tmp_path: Path, world: Confirm) -> None:
+    home = home_of(tmp_path, {BILLS: [PAGE]})
+    model = Model(wrong_on("$1,840.00", BILLS, 1, "Paid 1,840.00"))
+    files = [file_of(doc(FIRST))]
+    ends = [{"status": "ready", "say": f"ending {i}"} for i in (1, 1, 2, 3)]
+    got = [run(home, files, model, GOOD, result=e) for e in ends]
+    assert [g[0][0]["say"][-17:] if g[0] else "stands" for g in got] == [
+        "Sent back 1 of 2.", "Sent back 1 of 2.", "Sent back 2 of 2.", "stands"]  # fmt: skip
+    assert "fact_stands_after_review" in [n["code"] for n in got[3][1]]
+
+
+def test_an_object_quoted_before_the_answer_is_passed_over_and_a_dropped_item_keeps_round_one(
+    tmp_path: Path, world: Confirm
+) -> None:
+    from workrunner_adapters import facts_answer
+
+    unit = Unit("k", "t", [], {"lines": [1, 2]})
+    w = {"n": 1, "verdict": "wrong", "what": "amount", "file": BILLS, "page": 1, "prints": "Paid 1,840.00"}
+    quoted = 'The page prints {"amount": 1840} as a field. ' + json.dumps({"findings": [w]})
+    assert facts_answer.parse(quoted, unit).findings == [w]
+    with pytest.raises(ValueError):
+        facts_answer.parse('{"result": "ok"}', unit)
+    home = home_of(tmp_path, {BILLS: [PAGE, "Other page."]})
+
+    def rule(_u: Unit, r: int) -> Any:
+        if r == 1:
+            return {"findings": [w], "asks": [{"n": 1, "open": {"file": BILLS, "page": 2}}]}
+        return {"findings": [{**w, "verdict": "differs"}]}  # not a verdict of the brief: dropped
+
+    found, _n, _s = run(home, [file_of(doc(FIRST))], Model(rule), GOOD)
+    assert [f["code"] for f in found] == ["fact_differs_from_page"]
+
+
+def test_a_matter_of_pictures_alone_is_read_and_one_with_nothing_to_show_is_not(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = home_of(tmp_path, {"scan.pdf": ["", ""]})
+    good = {"bills": [bill("$310.00", "scan.pdf", 2)]}
+    model = Model()
+    assert run(home, [file_of(doc("The visit cost $310.00 in all."))], model, good)[1] == [
+        {"code": "checker_partial", "at": [0, 1]}]  # fmt: skip
+    assert model.calls == []
+    monkeypatch.setattr(facts_question, "pictures_of", lambda *a, **_k: {at: f"<<picture>> t {at[1]}" for at in a[4]})
+    monkeypatch.setattr(facts_question, "render", lambda _ctx, _t: "aW52")
+    _f, notes, _s = run(home_of(tmp_path / "b", {"scan.pdf": ["", ""]}), [file_of(doc("The visit cost $310.00 in all."))],
+                        model, good)  # fmt: skip
+    assert len(model.calls) == 1 and {"code": "checker_catch_rate", "at": [0, 0, 0, 0]} in notes
+    rows = (tmp_path / "b" / "workrunner" / "owed-7" / prepare_reads.RUNS / "check-rate.jsonl").read_text()
+    assert json.loads(rows.splitlines()[-1]) | {"at": ""} == {
+        "at": "", "question": "facts", "caught": 0, "planted": 0, "false_flags": 0, "sentences": 0,
+        "reason": "none_plantable", "unplanted": 1}  # fmt: skip
+
+
+def test_deleting_a_repeat_in_another_section_does_not_restart_the_count(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(facts_question, "SECTION_CHARS", 80)
+    home = home_of(tmp_path, {BILLS: [PAGE]})
+    model = Model(wrong_on("$1,840.00", BILLS, 1, "Paid 1,840.00"))
+    pad = "A plain middle paragraph that fills its own section."
+    first = run(home, [file_of(doc(FIRST, pad, FIRST))], model, GOOD)[0]
+    assert [f["say"][-17:] for f in first] == ["Sent back 1 of 2."] * 2
+    later = run(home, [file_of(doc(pad, FIRST))], model, GOOD)[0]
+    assert [f["say"][-17:] for f in later] == ["Sent back 2 of 2."]
+
+
+def test_the_picture_decides_only_what_the_layer_does_not_hold() -> None:
+    from workrunner_adapters import verify_reader
+
+    assert "the picture decides only what the layer does not hold" in facts_question.BRIEF
+    assert "The picture decides only what the layer does not hold" in verify_reader.PICTURE_BRIEF
+    assert facts_question.VERSION == "facts-v3"

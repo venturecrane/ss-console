@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import threading
 import time
 from collections.abc import Callable, Sequence
@@ -51,7 +52,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import check_bound, check_call, check_questions, facts_plants, prepare_reads, still_ours
+from workrunner_adapters import check_bound, check_call, check_questions, check_tally, facts_plants, prepare_reads
+from workrunner_adapters import still_ours
 from workrunner_adapters import verify_pool, verify_reader, verify_wait
 from workrunner_adapters.check_bound import QUOTES, SEEN, bound
 from workrunner_adapters.check_cache import CACHE, Cache, _dedupe, _material, key
@@ -87,6 +89,8 @@ class Run:
     purse: Any = None
     #: The units answered from the cache this run.
     hits: set[str] = field(default_factory=set)
+    #: The units a call of which had no room this run.
+    starved: set[str] = field(default_factory=set)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def _may_start(self) -> None:
@@ -142,6 +146,7 @@ class Run:
                 text = self.guarded(self.call, unit, self.q, model=self.model, home=self.ctx.home, prefix=self.prefix,
                                     render=self._render, _cost=cost)  # fmt: skip
             except NoRoom:
+                self.starved.add(unit.key)
                 return None
             try:
                 return self.q.parse(str(text), unit)
@@ -151,8 +156,9 @@ class Run:
 
     def one(self, unit: Unit) -> Answered:
         """(the unit's final findings, the unit as last read), from the cache where it is there; None when an answer
-        was malformed twice or had no room. Each further round's answer replaces the earlier one for every sentence it
-        covers (asked about or found). A planted copy is read once, and only the numbers it flagged are kept."""
+                was malformed twice or its first call had no room (a later round with no room leaves the earlier answer,
+        not cached). Each further round's answer replaces the earlier one for every sentence it
+                covers (asked about or found). A planted copy is read once, and only the numbers it flagged are kept."""
         planted = "planted" in unit.context
         k = key(self.q, self.model, self.prefix, unit)
         if (got := self.cache.get(k)) is not None:
@@ -170,9 +176,11 @@ class Run:
             note = "\n\nTHIS IS YOUR LAST ROUND: make no asks." if r + 1 == self.q.rounds else ""
             last = Unit(f"{unit.key}:r{r + 1}", unit.text + note, [*last.material, *more], unit.context)
             got2 = self.answer(last)
+            if got2 is None and last.key in self.starved:  # no room for another round: round one's answer stands
+                return _dedupe(findings), last
             if got2 is None:
                 return None
-            covered = {a.get("n") for a in asks} | {f["n"] for f in got2.findings}
+            covered = ({a.get("n") for a in asks} - set(got2.dropped)) | {f["n"] for f in got2.findings}
             findings = [f for f in findings if f["n"] not in covered] + got2.findings
             asks = got2.asks
         findings = _dedupe(findings)
@@ -253,60 +261,18 @@ def _plants(run: Run, units: list[Unit]) -> list[Unit]:
     return out
 
 
-def _cleared(real: list[Unit], answered: dict[str, Answered]) -> dict[str, list[dict[str, Any]]]:
-    """Each answered unit's findings on the sentences it owns; on a split sentence, a finding is marked ``_cleared``
-    when another call that held some of its leads answered without one."""
-    out: dict[str, list[dict[str, Any]]] = {}
-    holders: dict[tuple[Any, Any, int], list[str]] = {}
-    for u in real:
-        if (a := answered.get(u.key)) is None:
-            continue
-        owns = u.context.get("owns")
-        out[u.key] = [f for f in a[0] if not isinstance(owns, dict) or f.get("n") in owns]
-        for n, how in owns.items() if isinstance(owns, dict) else []:
-            if how == "split":
-                holders.setdefault((u.context.get("file"), u.context.get("section"), n), []).append(u.key)
-    for (_f, _s, n), keys in holders.items():
-        if any(all(f.get("n") != n for f in out[k]) for k in keys):
-            for k in keys:
-                out[k] = [{**f, "_cleared": True} if f.get("n") == n else f for f in out[k]]
-    return out
-
-
-def _rate(run: Run, real: list[Unit], plants: list[Unit], answered: dict[str, Answered]) -> dict[str, Any] | None:
-    """The catch-rate record of the planted copies read this run (facts_plants ``record``)."""
-    caught = planted = false = sentences = 0
-    read = False
-    for p in plants:
-        if (a := answered.get(p.key)) is None or p.key in run.hits:
-            continue
-        read = True
-        base = next((answered.get(u.key) for u in real if f"{u.key}:plant" == p.key), None)
-        flagged = {f["n"] for f in (base[0] if base else [])}
-        owns = p.context.get("owns")
-        owned = {n for n, how in owns.items() if how == "whole"} if isinstance(owns, dict) else set()
-        mine = [n for n in p.context["planted"] if n not in flagged]
-        planted += len(mine)
-        caught += len(facts_plants.caught(mine, a[0]))
-        false += len({f["n"] for f in a[0]} & owned - set(p.context["planted"]) - flagged)
-        sentences += len(owned)
-    return facts_plants.record(run.ctx.home, run.q.name, caught, planted, false, sentences, read)
-
-
 def ask_question(run: Run, units: list[Unit], ceiling: float | None
                  ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:  # fmt: skip
     """(refusals after confirming, notes, whether every unit was read) of one question. The units are read in the
     document's order while their first calls fit; one call goes first so the shared prefix is written to the cache
-    once; the planted copies are read after the real ones."""
+    once; the confirming reads come next, and the planted copies spend only what is left after them."""
     take = len(units) if ceiling is None else choose(first_costs(run, units), ceiling)
     real = units[:take]
     fresh = [u for u in real if run.cache.get(key(run.q, run.model, run.prefix, u)) is None][:1]
     answered: dict[str, Answered] = {}
     for group in (fresh, [u for u in real if u not in fresh]):
         answered |= dict(zip([u.key for u in group], run.pool.each(run.one, group), strict=True))
-    plants = _plants(run, [u for u in real if answered.get(u.key) is not None])
-    answered |= dict(zip([u.key for u in plants], run.pool.each(run.one, plants), strict=True))
-    findings = _cleared(real, answered)
+    findings = check_tally.cleared(real, answered)
     refusals: list[tuple[Unit, dict[str, Any]]] = []
     notes: list[dict[str, Any]] = []
     keys: set[Any] = set()
@@ -314,7 +280,8 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
         if (a := answered.get(u.key)) is None:
             continue
         r, n = run.q.posture(run.ctx, a[1], findings[u.key])
-        refusals += [(a[1], x) for x in r if x["key"] not in keys and not keys.add(x["key"])]
+        refusals += [(a[1], x) for x in r if (x["key"], x.get("paragraph")) not in keys
+                     and not keys.add((x["key"], x.get("paragraph")))]  # fmt: skip
         notes += n
     if run.q.confirm is not None:
         confirm = run.q.confirm
@@ -325,7 +292,9 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
         backed = run.pool.each(check_one, refusals)
         refusals = [(u, r) for (u, _x), (r, _n) in zip(refusals, backed, strict=True) if r is not None]
         notes += [n for _r, n in backed if n is not None]
-    if rated := _rate(run, real, plants, answered):
+    plants = _plants(run, [u for u in real if answered.get(u.key) is not None])  # after the confirms: what is left
+    answered |= dict(zip([u.key for u in plants], run.pool.each(run.one, plants), strict=True))
+    if rated := check_tally.rate(run, real, plants, answered):
         notes.append(rated)
     read = sum(1 for u in real if answered.get(u.key) is not None)
     if read < len(units):
@@ -340,9 +309,10 @@ def check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequen
     """(findings, notes, skipped), as result_verify ``check`` gives them (module doc). The quote file is rewritten
     or removed on every way out."""
     lines: list[str] = []
+    keep: list[bool] = []  # set when another check holds the row: its quote file is not this check's to touch
     try:
         return _check(home, row, result, files, saved, good, bases or {}, replay=replay, call=call, wall_s=wall_s,
-                      clock=clock, lines=lines)  # fmt: skip
+                      clock=clock, lines=lines, keep=keep)  # fmt: skip
     except (still_ours.RowHeld, still_ours.RowClosed):
         return [], [], []  # a person holds the row, or it is no longer the workspace's: nothing more is paid
     except prepare_reads.Unreachable:
@@ -350,8 +320,9 @@ def check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequen
     except Exception:  # noqa: BLE001 - a fault of this code never blocks the filing: noted, the check goes on as before
         return [], [{"code": CRASHED}], ["verify"]
     finally:
-        with contextlib.suppress(OSError):
-            check_bound.quotes(home, lines)
+        if not keep:
+            with contextlib.suppress(OSError):
+                check_bound.quotes(home, lines)
 
 
 def _unsourced(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Any,
@@ -367,7 +338,7 @@ def _unsourced(home: Path, row: dict[str, Any], result: dict[str, Any], files: S
 
 def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Any,
            good: dict[str, list[Any]], bases: dict[str, bytes], *, replay: bool, call: Call, wall_s: float,
-           clock: Callable[[], float], lines: list[str]
+           clock: Callable[[], float], lines: list[str], keep: list[bool]
            ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     from workrunner_adapters.row_recipe import refused
 
@@ -380,7 +351,10 @@ def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Seque
     ctx = Ctx(home, row, result, files, saved, good, bases)
     try:
         with check_bound.row_lock(home) as alone:
-            if not alone:  # another check of this row is running: this one pays nothing
+            if not alone:  # another check of this row is running: this one pays nothing, and waits as the readers do
+                keep.append(True)
+                if verify_wait.over(home, False):
+                    return [], [{"code": UNREACHED}], ["verify"]
                 return _not_verified(ctx), [], []
             return _ask_all(ctx, call, wall_s, clock, gate, lines)
     finally:
@@ -422,10 +396,12 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     if not runs:
         return [], [], []
     pages = facts_question.plan(ctx)["pages"]
-    if not any(t.strip() for texts in pages.values() for t in texts):  # nothing to read against: nothing is paid
+    handed = any(m.kind in ("text", "picture") for _r, us in runs for u in us for m in u.material)
+    if not handed and not any(t.strip() and not facts_question.lead_read(t) for ts in pages.values() for t in ts):
         return [], [{"code": PARTIAL, "at": [0, total]}], ["verify"]
     want = sum(sum(projected(r, [*u, *_plants(r, u)])) for r, u in runs)
     findings, notes, whole = [], [], True
+    ending = hashlib.sha256(json.dumps(ctx.result, sort_keys=True, default=str).encode()).hexdigest()
     held = purse = None
     if want > 0:
         limit = limit_of(home, want)
@@ -441,7 +417,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
                 run.purse = purse
                 left = None if purse is None else max(0.0, purse.left - purse.spent)
                 refusals, noted, done = ask_question(run, units, left)
-                sent, stands, said = bound(home, run.q, refusals, done, len(lines))
+                sent, stands, said = bound(home, run.q, refusals, done, len(lines), ending)
                 findings += sent
                 notes += [*stands, *noted]
                 lines += said
