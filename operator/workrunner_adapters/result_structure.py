@@ -162,7 +162,11 @@ def references(home: Path, row: Mapping[str, Any]) -> list[Path]:
     lib, inputs = home / "library", home / "inputs" / "base"
     out = [f for f in result_format.examples_dirs(home, dict(row)) if _docx(f)]
     out += [f for f in sorted(lib.glob("*/examples")) if _docx(f)]
-    bases = [*sorted(lib.glob("*/base")), inputs, *sorted(p for p in inputs.glob("*") if p.is_dir())]
+    from workrunner_adapters.library_lead import answered
+
+    claimed = [inputs, *sorted(p for p in inputs.glob("*") if p.is_dir())]
+    gone = answered(home, dict(row))  # once ``library`` answered for a slot, nothing the claim laid of it is read
+    bases = [*sorted(lib.glob("*/base")), *(b for b in claimed if b not in gone)]
     out += [b for b in bases if _docx(b) and not _docx(_beside(b, home))]
     return list(dict.fromkeys(out))
 

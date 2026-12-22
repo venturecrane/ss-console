@@ -118,7 +118,11 @@ def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
             return held
     laid = home / "inputs" / "examples"
     # Once ``library`` has answered for a slot, what it gave is the answer, nothing included.
-    given = {sub for kind, sub in slots if (home / "library" / (sub or kind) / "examples" / CHOICE).is_file()}
+    from workrunner_adapters.library_lead import answered
+
+    given = {
+        sub for _kind, sub in slots if laid / sub in answered(home, row)
+    }  # by the slot, whatever name it was asked by
     if not slots and any((home / "library").glob(f"*/examples/{CHOICE}")):  # a row that names no kind: for any
         given = {""}
     return [

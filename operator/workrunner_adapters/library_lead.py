@@ -173,6 +173,8 @@ def record(home: Path) -> list[dict[str, Any]]:
 #: In a slot's choice record (library_choice ``CHOICE``): how many other attorneys' examples laid out with the row at
 #: the claim were taken out of it, and that the signer could not be read, so every attorney's stand.
 REMOVED, UNREAD = "others_removed", "signer_unread"
+#: Beside a slot's folders (``library/<slot>/``): the count of what was taken out, kept whatever a later call answers.
+COUNT = "others_removed.json"
 PRESENT, WHOSE_UNREAD = "other_attorney_examples_present", "whose_signer_unread"
 PRESENT_SAY = (
     "Another attorney's finished examples of this kind are still in inputs/examples, beside the signer's own or the "
@@ -209,13 +211,33 @@ def settled(folder: Path) -> str:
     return key if key and tiers & _own_tiers() else ""
 
 
-def claimed(home: Path, row: dict[str, Any], folder: Path) -> Path | None:
-    """The folder under ``inputs/examples`` the claim laid out every attorney's files of ``folder``'s slot in (the
-    slot result_format.examples_dirs pairs them by); None for a slot the claim laid nothing of."""
-    from workrunner_adapters.handover_job import library_slots
+def claimed(row: dict[str, Any], folder: Path) -> str | None:
+    """The sub-folder of ``inputs/examples`` and ``inputs/base`` the claim laid out every attorney's files of
+    ``folder``'s slot in ("" the folders themselves): the row's slot that stands for the same library slot as the
+    folder's name (handover_job.same_slot, by the names the lead may ask by); None for a slot the claim laid nothing
+    of."""
+    from workrunner_adapters.handover_job import library_slots, same_slot
 
-    subs = [sub for kind, sub in library_slots(row) if (sub or kind) == folder.name]
-    return home / "inputs" / "examples" / subs[0] if subs else None
+    subs = [sub for kind, sub in library_slots(row) if (sub or kind) == folder.name or same_slot(kind, folder.name)]
+    return subs[0] if subs else None
+
+
+def _claimed_files(home: Path, row: dict[str, Any], folder: Path, key: str) -> list[Path]:
+    """The other attorneys' examples and forms the claim laid out of ``folder``'s slot, for signer ``key``."""
+    sub = claimed(row, folder)
+    if sub is None:
+        return []
+    return [p for top in ("examples", "base") for p in others_laid(home / "inputs" / top / sub, key)]
+
+
+def answered(home: Path, row: dict[str, Any]) -> set[Path]:
+    """The claim's folders (``inputs/examples[/x]`` and ``inputs/base[/x]``) of every slot ``library`` has answered
+    for: once it has, what it gave is the answer, and nothing the claim laid out of that slot is read."""
+    out: set[Path] = set()
+    for record in sorted((home / "library").glob(f"*/examples/{library_choice.CHOICE}")):
+        if (sub := claimed(row, record.parent.parent)) is not None:
+            out |= {home / "inputs" / top / sub for top in ("examples", "base")}
+    return out
 
 
 def others_laid(examples: Path | None, key: str) -> list[Path]:
@@ -237,23 +259,30 @@ def others_laid(examples: Path | None, key: str) -> list[Path]:
 
 
 def removed(folder: Path) -> int:
-    """How many other attorneys' examples of the slot the row's earlier ``library`` calls took out."""
-    n = _choice(folder).get(REMOVED)
+    """How many other attorneys' files of the slot the row's earlier ``library`` calls took out (``COUNT`` beside the
+    slot's folders, which no later call rewrites, whatever it answers)."""
+    try:
+        n = json.loads((folder / COUNT).read_text(encoding="utf-8")).get(REMOVED)
+    except (OSError, ValueError, AttributeError):
+        return 0
     return n if isinstance(n, int) and n > 0 else 0
 
 
-def retire(home: Path, row: dict[str, Any], folder: Path, *, kept: int, unread: bool) -> int:
+def retire(home: Path, row: dict[str, Any], folder: Path, *, unread: bool) -> int:
     """Once ``library`` has answered for ``folder``'s slot with the signer's own or the firm's examples, the other
-    attorneys' copies the claim laid out of it are no longer the row's: removed, and their count kept in the slot's
-    choice record with ``kept`` (the earlier calls', read before this one rewrote it). Nothing is removed when the
-    signer was not read or has neither, and a second call finds nothing more. The number removed now."""
+    attorneys' examples and forms the claim laid out of it are no longer the row's: removed, and their count kept
+    beside the slot (``COUNT``) and in its choice record. Nothing is removed when the signer was not read or has
+    neither, and a second call finds nothing more. The number removed now."""
     key = "" if unread else settled(folder)
-    gone = others_laid(claimed(home, row, folder), key)
+    gone = _claimed_files(home, row, folder, key) if key else []
     for p in gone:
         p.unlink(missing_ok=True)
+    total = removed(folder) + len(gone)
+    if total:
+        (folder / COUNT).write_text(json.dumps({REMOVED: total}), encoding="utf-8")
     doc = _choice(folder)
-    if doc and (key or kept or unread):
-        doc |= ({REMOVED: kept + len(gone)} if key or kept else {}) | ({UNREAD: True} if unread else {})
+    if doc and (total or unread):
+        doc |= ({REMOVED: total} if total else {}) | ({UNREAD: True} if unread else {})
         (folder / "examples" / library_choice.CHOICE).write_text(json.dumps(doc, indent=2, sort_keys=True))
     return len(gone)
 
@@ -269,13 +298,19 @@ def whose_findings(
     from records_contract import exhibits
 
     from workrunner_adapters import handed
-    from workrunner_adapters.handover_job import library_slots
+    from workrunner_adapters.handover_job import named_slots
 
     drafted = [n for n in new if not companion.is_note(n) and exhibits.number_of(n) is None]
-    folders = [home / "library" / (sub or kind) for kind, sub in library_slots(row) if handed.drafting(kind)]
+    records = sorted((home / "library").glob(f"*/examples/{library_choice.CHOICE}"))
+    folders = [
+        r.parent.parent
+        for r in records
+        if claimed(row, r.parent.parent) is not None
+        and any(handed.drafting(k) for k, _sub in named_slots(r.parent.parent.name)[0])
+    ]
     if not drafted or not folders:
         return [], []
-    if any(others_laid(claimed(home, row, f), settled(f)) for f in folders):
+    if any(_claimed_files(home, row, f, settled(f)) for f in folders):
         return [{"code": PRESENT, "file": n, "say": PRESENT_SAY} for n in drafted], []
     if any(_choice(f).get(UNREAD) for f in folders):
         return [], [{"code": WHOSE_UNREAD, "say": UNREAD_SAY}]
@@ -284,8 +319,10 @@ def whose_findings(
 
 __all__ = [
     "OTHERS",
+    "COUNT",
     "OTHER_ATTORNEY",
     "PRESENT",
+    "answered",
     "REMOVED",
     "UNREAD",
     "WHOSE_UNREAD",
