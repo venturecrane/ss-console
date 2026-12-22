@@ -298,3 +298,30 @@ def test_a_staged_row_that_failed_its_check_is_ended_back_to_smd_by_hand_closed(
     again = hand_closed.close(OWED, home_root=tmp_path / "workrunner", inbox=_inbox, why="check_failed",
                               seat=closed, end_code="check_blocked")  # fmt: skip
     assert again["row"] == "left:already_delivered" and closed.ended == ""
+
+
+def test_preferences_are_asked_only_once_the_delivery_is_kept_and_a_seat_that_hangs_changes_nothing(
+    tmp_path: Path, _inbox: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: asked before keep_as_delivered, a seat call of up to 900 s held the row open and undelivered."""
+    from workrunner_adapters import result_preferences
+
+    assert _stage(tmp_path, RowSeat()) == handover_staged.ENDING
+    _inbox.mkdir(parents=True, exist_ok=True)
+    (_inbox / f"pending-20310304T100000-{OWED}.md").write_text("task\n")
+    home = tmp_path / "workrunner" / OWED
+    seen: list[tuple[bool, bool, int]] = []
+
+    def asked(_seat: Any, h: Path, owed: str, **_: Any) -> list:
+        seen.append(((h / ".DELIVERED").exists(), (h / "delivered.json").exists(), len(list(_inbox.glob("closed-*")))))
+        raise RuntimeError("the seat hung")  # after_delivery never raises; even if it did, the delivery stands
+
+    real = result_preferences.after_delivery
+    monkeypatch.setattr(result_preferences, "after_delivery", asked)
+    seat = RowSeat(_base(_out(tmp_path)))
+    with pytest.raises(RuntimeError):
+        _finish(tmp_path, seat)
+    assert seen == [(True, True, 1)], "every piece of delivery bookkeeping is done before it is asked"
+    monkeypatch.setattr(result_preferences, "after_delivery", real)
+    assert _finish(tmp_path, RowSeat(_base(_out(tmp_path)))) == "already_delivered"
+    assert json.loads((home / "delivered.json").read_text())["owed_id"] == OWED

@@ -73,6 +73,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -304,14 +305,17 @@ class RealSeat(
 
     # -- transport ------------------------------------------------------------------------------------
 
-    def _root(self, argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
+    def _root(
+        self, argv: list[str], stdin: bytes = b"", timeout_s: int = TIMEOUT_S
+    ) -> subprocess.CompletedProcess[bytes]:
         """One command as root on the seat, from an empty environment, as the hand-work runbooks run it,
         under the seat's own bound (seat_errors ``seat_command``): a command that runs past it is stopped on
-        the seat, never left running there after the workspace gives up."""
+        the seat, never left running there after the workspace gives up. ``timeout_s``: a shorter bound for a
+        call nothing waits on (seat_handover ``op_handover_prefer``)."""
 
         return run_call(
-            ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, TIMEOUT_S, self.mark)],
-            TIMEOUT_S,
+            ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, timeout_s, self.mark)],
+            timeout_s,
             run=logged_run(self.log),
             sleep=time.sleep,
             clock=time.monotonic,
@@ -597,15 +601,18 @@ class RealSeat(
         return f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}"
 
     @contextmanager
-    def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:
+    def _placed(self, path: str, data: bytes, owner: str = "", timeout_s: int | None = None) -> Iterator[bool]:
         """A file in the seat's /tmp for one command (root's, or ``owner``'s for the connector), removed when
-        the call ends, whatever its end: a draft's bytes never wait there for the Machine's next restart."""
+        the call ends, whatever its end: a draft's bytes never wait there for the Machine's next restart.
+        ``timeout_s``: the shorter bound of the call it is placed for (``_root``)."""
         give = f"; chown {owner} {path}" if owner else ""
-        put = self._root(["sh", "-c", f"umask 077; cat > {path}{give}"], stdin=data)
+        # Passed only when given: a stand-in ``_root`` (the tests') takes no bound.
+        root = partial(self._root, timeout_s=timeout_s) if timeout_s else self._root
+        put = root(["sh", "-c", f"umask 077; cat > {path}{give}"], stdin=data)
         try:
             yield put.returncode == 0
         finally:
-            self._root(["rm", "-f", path])
+            root(["rm", "-f", path])
 
     def op_measures(
         self, lane: str, job: str, limits: dict[str, Any], measures: dict[str, Any] | None = None

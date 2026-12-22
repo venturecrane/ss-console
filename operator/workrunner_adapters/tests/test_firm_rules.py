@@ -124,6 +124,15 @@ def test_the_requesting_attorneys_own_rule_is_included_beside_the_firm_wide_ones
     assert "2. [wording] Mine: underline each heading." in lines
 
 
+def test_an_attorneys_own_rule_says_when_they_stated_it_and_a_firm_wide_one_does_not() -> None:
+    """So the lead can weigh two of one attorney's rules that disagree: the later stands (2026-12-22)."""
+    dated = {"rules": [{**r, "stated_on": "March 3, 2026"} for r in SCOPED["rules"][:2]]}
+    text, _count = firm_rules.compose("discovery_response", json.dumps(dated).encode(), b"", "Pat Asker", None)
+    lines = text.splitlines()[2:]
+    assert "1. [wording] Firm-wide: number every page." in lines
+    assert "2. [wording] Mine: underline each heading. (stated March 3, 2026)" in lines
+
+
 def test_a_rule_scoped_to_another_attorney_is_never_included() -> None:
     assert not any("Another's" in line for line in _lines("Pat Asker"))
     assert not any("Mine" in line or "Another's" in line for line in _lines(None))
@@ -392,3 +401,24 @@ def test_an_attorney_that_could_not_be_read_leaves_the_firms_own_rules_and_says_
     text = (tmp_path / "inputs" / "rules.txt").read_text()
     assert "Pat's" not in text
     assert "LEFT OUT: 1 rule recorded for one attorney; this matter's attorney could not be read." in text
+
+
+@pytest.mark.parametrize(
+    ("asked", "kind", "rule"), [("discovery_responses", "discovery_response", "w1"), ("legal_memo", "memo", "w2")]
+)
+def test_a_row_or_lead_that_names_the_packs_kind_gets_the_rules_recorded_under_the_class(
+    asked: str, kind: str, rule: str, tmp_path: Path
+) -> None:
+    """FALSIFIER (rev-4): rules are recorded by class (``discovery_response``) and a row carries the pack's kind
+    (``discovery_responses``); read as written, a stated rule reached no row and rules.txt said none were recorded."""
+    assert firm_rules.kind_of(asked) == (kind, None)
+    assert firm_rules.kind_of("demand_letter.pre_suit") == ("demand_letter", "pre_suit")
+    assert firm_rules.kind_of("letter") == ("letter", None)
+    text = next(r["text"] for r in WORDING["rules"] if r["rule_id"] == rule)
+    seat = RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
+    files = {"wording.json": json.dumps(WORDING).encode(), "layout.json": json.dumps(LAYOUT).encode()}
+    seat._read_file = lambda path: files.get(Path(path).name)  # type: ignore[method-assign]
+    for every in (False, True):
+        dest = tmp_path / f"rules-{every}.txt"
+        assert seat("rules", {"kind": asked, "dest": str(dest), "every": every})["ok"]
+        assert text in dest.read_text(encoding="utf-8").split(firm_rules.OTHER_KINDS[:30])[0], every

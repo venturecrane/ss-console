@@ -74,13 +74,23 @@ def attorney_of(roster_json: bytes, email: str | None) -> str | None:
 
 def kind_of(slot: str) -> tuple[str, str | None]:
     """(the kind, its variant) of a library slot's name (``demand_letter.pre_suit``): the firm's rules are recorded by
-    kind, its library files by slot. A name that is no slot is a kind as it is."""
+    kind, its library files by slot. A name that is no slot is the kind before its first dot. The pack's name for a
+    document class (``discovery_responses``, ``legal_memo``) is that class (:func:`class_of`): rules are recorded
+    under the class, and a row or a lead may name the pack's kind."""
     from operator_connector_sdk.library import ledger  # pyright: ignore[reportMissingImports] - the jobs venv's
 
     try:
-        return ledger.parse_slot(slot)
-    except ValueError:
-        return slot, None
+        kind, variant = ledger.parse_slot(slot)
+    except ValueError:  # a folder's name with a suffix (``discovery_response.1``) is its kind's
+        kind, variant = slot.partition(".")[0], None
+    return class_of(kind), variant
+
+
+def class_of(kind: str) -> str:
+    """The seat's document class a pack's kind does (seat_job ``KIND_OF``, read backwards); any other name as it is."""
+    from workrunner_adapters.seat_job import KIND_OF  # the runner's driver, which imports this module
+
+    return next((c for c, k in KIND_OF.items() if k == kind), kind)
 
 
 def reader_of(kind: str, variant: str | None = None) -> str | None:
@@ -170,10 +180,13 @@ def _place(
     out: _Found, typ: str, rule: dict[str, Any], of: dict[str, Any] | None, kind: str, attorney: str | None,
     reader: str | None,
 ) -> None:  # fmt: skip
-    """One rule put where it belongs; ``of``: the record that says whose it is, None when that is not known."""
+    """One rule put where it belongs; ``of``: the record that says whose it is, None when that is not known. A rule
+    scoped to one attorney says when they stated it (``(stated <date>)``), so the lead can weigh two of theirs."""
     clauses = _clauses(rule) if typ == "layout" else [" ".join(str(rule.get("text") or "").split())]
     if not any(clauses):
         return
+    if of and of.get("attorney") and of.get("stated_on"):
+        clauses = [*clauses[:-1], f"{clauses[-1]} (stated {of['stated_on']})"]
     kinds = [str(k) for k in rule["doc_kinds" if typ == "wording" else "doc_classes"]]
     here = kind in kinds or (typ == "layout" and not kinds)
     if of is None:

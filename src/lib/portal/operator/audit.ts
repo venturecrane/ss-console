@@ -175,6 +175,7 @@ export const AUDIT_ACTION_TYPES = [
   'RULE_CLOSED_BY_SMD',
   'RULE_RECORDED_BY_SMD',
   'RULE_RETIRED_BY_SMD',
+  'PREFERENCE_PURGED',
   // ADR 0089: staff send-as, written by the workspace broker.
   'SEND_AS_PROPOSED',
   'SEND_AS_REVISED',

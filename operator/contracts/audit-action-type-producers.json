@@ -672,6 +672,11 @@
       "producerFile": "operator/workspace_broker/rule_retire_verbs.py",
       "reason": "2026-12-02. Appended once, at the read-back that sees a rule SMD retired through rule_retire_by_smd gone from the store and the surviving rule kept; a retire the intake refused writes none. Ids only plus SMD's own reason: retired and surviving ids, match, property, run id, retired_by; never a rule's words."
     },
+    "PREFERENCE_PURGED": {
+      "side": "ss-console",
+      "producerFile": "operator/workspace_broker/preference_purge.py",
+      "reason": "2026-12-22. Appended once, at the read-back that sees the rules SMD removed through preference_purge (rules a signing attorney stated in their own revision requests, preference_record.py) gone from the store, after their rows in the broker's rule store are deleted; a removal the intake refused writes none. Ids and the document kind only; never a rule's words or the attorney."
+    },
     "RULE_CLOSED_BY_SMD": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/establishment_constants.py",

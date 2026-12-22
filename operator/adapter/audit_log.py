@@ -477,6 +477,9 @@ ACCEPTED_ACTION_TYPES = frozenset(
         # SMD retired a rule stored twice as a duplicate of the one that stays
         # (rule_retire_by_smd, root only, through the install path).
         "RULE_RETIRED_BY_SMD",
+        # SMD removed the rules an attorney stated in their revision requests
+        # (preference_purge, root only, through the install path).
+        "PREFERENCE_PURGED",
         # ADR 0089 staff send-as, written by the workspace broker.
         "SEND_AS_PROPOSED",
         "SEND_AS_REVISED",
