@@ -54,17 +54,23 @@ def complete(saved: Any, pages: dict[str, list[str]]) -> bool:
     return all(t.strip() for texts in pages.values() for t in texts)
 
 
-def elsewhere(home: Path, row: dict[str, Any], good: dict[str, list[Any]], prep: Any
-              ) -> tuple[set[int], set[str], dt.date | None]:  # fmt: skip
-    """(amounts, dates, the firm's date today): what the sweep lets a document take from somewhere other than a
-    record page. A statement's figure among them is not looked for on pages."""
+def other_texts(home: Path, row: dict[str, Any], prep: Any) -> list[str]:
+    """The texts a document may take a value from that are no record page: the request and its thread, the base,
+    the matter's typed-in fields, the firm's examples."""
     from workrunner_adapters import result_format
     from workrunner_adapters.result_check import _texts
 
     texts = [*_texts(home / "inputs" / "request"), *_texts(home / "inputs" / "base")]
     record = getattr(prep, "folder", home / "prepared") / "record.json"  # the matter's typed-in fields
     texts += [record.read_text(encoding="utf-8", errors="replace")] if record.is_file() else []
-    texts += [rs.text_of(p.read_bytes()) for p in result_format.examples(home, row)]
+    return texts + [rs.text_of(p.read_bytes()) for p in result_format.examples(home, row)]
+
+
+def elsewhere(home: Path, row: dict[str, Any], good: dict[str, list[Any]], prep: Any
+              ) -> tuple[set[int], set[str], dt.date | None]:  # fmt: skip
+    """(amounts, dates, the firm's date today): what the sweep lets a document take from somewhere other than a
+    record page. A statement's figure among them is not looked for on pages."""
+    texts = other_texts(home, row, prep)
     cited = [
         c
         for x in [*good.get("claims", []), *good.get("bills", [])]

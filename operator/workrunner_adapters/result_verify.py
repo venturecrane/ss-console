@@ -53,6 +53,7 @@ reads nothing with a model and prints counts only (verify_dry.py).
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import fcntl
 import functools
@@ -495,8 +496,16 @@ def unsourced(home: Path, row: dict[str, Any], result: dict[str, Any], files: Se
     own = {n: rs.cents(rs.text_of(b)) for n, b in was.items() if b}  # a revision's live file states its own amounts
     barred = [f.name for f in words if f.base is None and bases.get(f.src)]  # the chronology bar matched it
     held = [i.st for doc in pl.docs for i in doc.items]  # a claim covers it
+    texts = verify_found.other_texts(home, row, saved.prep)
+    free = frozenset(k for t in texts for k in vs.page_keys(t)) | {("c", str(c)) for c in have}
+    theirs = {n: vs.page_keys(rs.text_of(b)) for n, b in was.items() if b}
+    today = rs.firm_today(str(getattr(saved.prep, "timezone", "") or ""))
+
+    def near(iso: str) -> bool:  # the firm's day unknown: a date alone is never held
+        return today is None or abs((dt.date.fromisoformat(iso) - today).days) <= verify_found.NEAR_DAYS
+
     return [*verify_carried.findings(every, have, lane, own, barred),
-            *verify_carried.named_only(held, pl.claims, lane, barred)]  # fmt: skip
+            *verify_carried.named_only(held, pl.claims, lane, barred, free, theirs, near)]  # fmt: skip
 
 
 def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved, good: dict[str, list[Any]],
