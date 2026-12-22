@@ -114,9 +114,16 @@ class StockSeat:
         return self._hermes(LISTING_SCRIPT, {"matters": list(matter_ids)[:CHUNK]})
 
     def judge(
-        self, items: list[dict[str, Any]], roster: list[str], own_owner: str | None, firm: list[str]
+        self,
+        items: list[dict[str, Any]],
+        roster: list[str],
+        own_owner: str | None,
+        firm: list[str],
+        exclusive: bool = True,
+        seat_since: str = "",
     ) -> dict[str, Any]:
-        payload = {"items": items[:JUDGE_BATCH], "roster": roster, "own_owner": own_owner, "firm_digests": firm}
+        payload = {"items": items[:JUDGE_BATCH], "roster": roster, "own_owner": own_owner, "firm_digests": firm,
+                   "exclusive": exclusive, "seat_since": seat_since}  # fmt: skip
         return self._hermes(JUDGE_SCRIPT, payload)
 
     def record(self, after_ts: str, after_id: str) -> dict[str, Any]:
