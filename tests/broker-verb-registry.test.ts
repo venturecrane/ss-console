@@ -179,6 +179,10 @@ const EXPECTED_VERBS = [
   'library_setup_accept_submit',
   'library_setup_choose',
   'library_setup_submit',
+  // SMD's stocking of one example (library_stock_verbs.py), sent by the seat
+  // command jobs.library_stock_seat. Root only.
+  'library_stock_status',
+  'library_stock_submit',
   // The litigation status job's request edge (litigation_verbs.py): submit's
   // table gate admits gateway, agent and root because it has two forms (the
   // handler pins a request to gateway-or-root and a scheduled run to the cron
