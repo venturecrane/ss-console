@@ -55,9 +55,8 @@ Each check is an existing one, never a copy:
   ``chronology_entry_removed``); a small correction of a delivered chronology is exempt, a rehearsal's is a note.
 * last, only when nothing above refuses and the workspace switches it on (workspaces.json ``monitor.verify``): each
   factual statement of each Word file read against the page it rests on by readers that did not write it
-  (result_verify.py): ``fact_differs_from_page`` (both readers find the page says otherwise),
-  ``fact_not_on_page`` (a claimed page both find silent), and ``facts_not_verified`` / ``verify_over_cap``
-  (``fixable: false``: no reading could be had, or the ceiling does not cover it). A fault in the reader itself is
+  (result_verify.py): ``fact_differs_from_page`` (both readers find the cited page says otherwise) and
+  ``facts_not_verified`` (``fixable: false``: no reading could be had yet; it waits 40 minutes at most). A fault in the reader itself is
   the note ``verify_crashed`` with ``verify`` skipped, never a refusal. Off, in a replay or a rehearsal it adds nothing.
 What the lead read, and how, is the lead's; a document needs no library example to be checked.
 

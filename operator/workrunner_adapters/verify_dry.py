@@ -3,7 +3,7 @@
     python -m workrunner_adapters.result_verify dry <row home> --result <result.json> [--key <key file>]
 
 No model call and no file written. Prints the documents, paragraphs read, statements (valued and riders) and the
-kinds of value they carry, how they were placed (by a claim, by search, nowhere), the distinct pages with saved text
+kinds of value they carry, how they were placed (by a claim, or nowhere), the distinct pages with saved text
 and without, the calls reader A would make (reader B makes at most as many) and their projected most. A row whose
 sources were removed (a delivered row past its keeping) prints ``sources gone``, never a pass.
 
@@ -144,8 +144,7 @@ def dry(home: Path, result: dict[str, Any], key: str = "") -> list[str]:
         cost = "unknown"
     out = [f"documents {len(pl.docs)}", f"paragraphs {pl.paragraphs}",
            f"statements {sum(i.st.valued for i in every)} riders {sum(not i.st.valued for i in every)}", _kinds(every),
-           f"placed claimed {sum(i.places[0].how == 'claimed' for i in placed)} "
-           f"searched {sum(i.places[0].how == 'searched' for i in placed)} "
+           f"placed claimed {len(placed)} "
            f"unplaced {sum(i.st.valued for d in pl.docs for i in d.loose)}",
            f"pages with_text {with_text} without {len(seen) - with_text}",
            f"page_calls a {calls} b_at_most {calls}", f"projected_usd {cost}"]  # fmt: skip

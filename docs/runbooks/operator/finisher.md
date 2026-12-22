@@ -414,10 +414,10 @@ stays open and the workspace's, and its deadline moves to 72 hours from the stag
 (`handover.STAGED_DEADLINE`), so the 3-hour clock never ends a result that only waits on its finish.
 
 The check's last step, only when nothing else refused and the workspace has `monitor.verify` in workspaces.json, is
-the independent read (`workrunner_adapters/result_verify.py`): readers that did not write the document read each
-factual statement against the page it rests on (text pages only). Its codes in `check.json`:
-`fact_differs_from_page` (both readers find the page says otherwise; the lead is resumed with it),
-`fact_not_on_page` (a page the lead claimed, both find silent; resumed), `facts_not_verified` (`fixable: false`:
+the independent read (`workrunner_adapters/result_verify.py`): two readers that did not write the document read
+each statement a passed claim or bill covers against the page that claim cites (text pages only; a statement no
+claim covers is read nowhere). Its codes in `check.json`: `fact_differs_from_page` (both readers find the cited
+page gives the fact with another value or in another role; the lead is resumed with it), `facts_not_verified` (`fixable: false`:
 no reading could be had; when it is the only finding the stage ends `verify_unavailable`, nothing is held, the lead
 is not resumed and the monitor tries again next tick). Only a statement two readers found wrong holds a filing. A
 read that cannot be had is set aside and the document is filed as it was before the read existed, with a note and

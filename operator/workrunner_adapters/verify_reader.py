@@ -61,7 +61,9 @@ For each statement, answer only whether THIS PAGE states it. Choose exactly one 
   differs: an amount shown as paid when the statement says billed (or billed when it says paid); a date of
   service given as a date of report; an action discussed or considered when the statement says it was
   recommended or performed; a different person, provider or party than the one the statement names.
-- "silent": the page says nothing either way about what the statement says.
+- "silent": the page says nothing either way about what the statement says. A page that states only part of
+  the statement and contradicts none of it is "states" when that part is what the page is about, never "differs":
+  answer "differs" only when the page itself gives the same fact with a different value or in a different role.
 - "no_fact": the statement carries no fact a page could state (a heading, a request, a legal argument).
 
 And the part of the statement your verdict turns on, exactly one of: "amount", "date", "name", "code", "quote",

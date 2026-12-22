@@ -24,8 +24,8 @@
 #     A chronology no measured recipe run can bring (check.json `chronology_not_measured`, `fixable: false`,
 #     result_bar.py), the row neither gone nor filed, is a person's instead: one pending task, one page, the row
 #     closed, the lead not resumed for it. A crashed or unavailable check resumes the lead as any finding does,
-#     and so does a statement the independent read finds differs from its page (`fact_differs_from_page`,
-#     `fact_not_on_page`, result_verify.py). A read that could not be had (every finding `facts_not_verified`:
+#     and so does a statement the independent read finds differs from the page it cites
+#     (`fact_differs_from_page`, result_verify.py). A read that could not be had (every finding `facts_not_verified`:
 #     handover_from_worker `verify_unavailable`) holds nothing and is tried again next tick, the lead not resumed;
 #     the check itself sets the read aside and files after 40 minutes of that (verify_wait.py).
 #   - anything else, a session that died with no outcome included: resumed, to carry on (three in a row page SMD

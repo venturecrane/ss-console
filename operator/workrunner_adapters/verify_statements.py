@@ -6,14 +6,12 @@ out by the sweep's own pattern (``result_sweep._AUTHORITY``), that carries a val
 name, a quoted run or a letter-digit token, each read by result_sweep's own readers. Citation numbers are no value:
 a record cite's exhibit, page and line numbers (``Ex. 4 at 12``, ``12:4-9``) are taken out first, and a bare whole
 number under 100 is never a value (date fragments, line and page numbers are most of them). A sentence with no value
-is kept as a rider (``valued`` False): it is read on the pages its paragraph's other sentences were placed on, and
-can be refused only when both readers say the page says otherwise. A paragraph the firm's examples or base also
+is kept (``valued`` False) and counted, and is read nowhere. A paragraph the firm's examples or base also
 hold, and every header and footer, is no statement: it is the firm's own text.
 
 A PLACE is a page a statement is read on: a passed claim or bill whose value is in the sentence gives a ``claimed``
-page; otherwise the three pages whose values the sentence shares most (``searched``), among every saved page of
-every unwalled file and the request's own texts (as the file :data:`REQUEST`). A sentence no page shares a value
-with is placed nowhere: nothing is read and nothing is refused (a total the letter added up itself).
+page, and that is the only kind of place. A sentence no passed claim's value is in is placed nowhere: nothing is
+read and nothing is refused (a total the letter added up itself, a sentence of names only).
 
 No name, value, kind of document or matter is typed in here: every value is found by the readers above.
 """
@@ -32,11 +30,8 @@ from packs.law_ca.documents.revise import changes
 from workrunner_adapters import result_sweep as rs
 
 #: The source name a request's own text is placed under (no file is named with parentheses round it alone).
-REQUEST = "(request)"
 #: The parts of a Word file read: headers and footers are the firm's letterhead, never a matter fact.
 READ_PARTS = frozenset({"body", "footnote", "endnote"})
-#: How many searched pages a statement is read on at most.
-SEARCHED = 3
 #: A whole number below this is no value by itself (a page, line or exhibit number, a day of a month).
 SMALL = 100
 _QUOTE = re.compile(r"[“\"]([^”\"]{3,})[”\"]")
@@ -69,8 +64,8 @@ class Statement:
 
 @dataclass(frozen=True)
 class Place:
-    """A page a statement is read on: its source file (or :data:`REQUEST`), the page number from 1, and how it was
-    found (``claimed`` or ``searched``)."""
+    """A page a statement is read on: its source file the page number from 1, and how it was
+    found (``claimed``)."""
 
     source: str
     page: int
@@ -166,26 +161,11 @@ def claimed(statement: Statement, claims: Sequence[Any]) -> list[Place]:
     return out
 
 
-def _score(want: frozenset[tuple[str, str]], said: list[str], page: str) -> int:
-    if not page.strip():
-        return 0
-    return len(want & page_keys(page)) + sum(q in flat(page) for q in said)
-
-
-def place(
-    statement: Statement, claims: Sequence[Any], pages_by_file: dict[str, list[str]], request_texts: Sequence[str]
-) -> list[Place]:
-    """Where ``statement`` is read (module doc): its claimed pages, else its three best searched pages, else none."""
-    if not statement.valued:
-        return []
-    found = claimed(statement, claims)
-    if found:
-        return found
-    want, said = keys(statement.text), quotes(statement.text)
-    pool = [(name, n, t) for name, pages in pages_by_file.items() for n, t in enumerate(pages, 1)]
-    pool += [(REQUEST, n, t) for n, t in enumerate(request_texts, 1)]
-    scored = [(s, i, name, n) for i, (name, n, t) in enumerate(pool) if (s := _score(want, said, t)) > 0]
-    return [Place(name, n, "searched") for _s, _i, name, n in sorted(scored, key=lambda x: (-x[0], x[1]))[:SEARCHED]]
+def place(statement: Statement, claims: Sequence[Any]) -> list[Place]:
+    """Where ``statement`` is read: the pages its own passed claims and bills cite, and nowhere else. A sentence no
+    claim's value is in is read nowhere and never refused: a page found by search can print the same name or
+    amount in another role, and a true sentence must not be refused on a page its author never cited."""
+    return claimed(statement, claims) if statement.valued else []
 
 
 # -- the planted control -----------------------------------------------------------------------------------
@@ -197,25 +177,35 @@ def _long_date(iso: str) -> str:
 
 
 def plants(statement: Statement, page_text: str, seed: Any) -> list[str]:
-    """Every control the page offers for the statement (one of its amounts or dates swapped for another value of
-    that shape the same page prints), each once, in an order fixed by ``seed``."""
-    text = statement.text
-    other_cents = sorted(rs.cents(page_text) - rs.cents(text))
-    other_dates = sorted(rs.dates(page_text) - rs.dates(text))
+    """Every control for the statement on the page: one of its amounts or dates replaced by a value of that shape
+    the page does NOT print, so the page can never state the control and a reader that answers ``states`` for it
+    did not read; each once, in an order fixed by ``seed``."""
+    import datetime
+
+    text, rng = statement.text, random.Random(str(seed))
+    on_page_cents, on_page_dates = rs.cents(page_text) | rs.cents(text), rs.dates(page_text) | rs.dates(text)
     options: list[tuple[int, int, str]] = []
     for m in _DOLLARS.finditer(text):
-        options += [(m.start(), m.end(), values.money(c)) for c in other_cents]
-    for a, b, _iso in values.date_spans(text):
-        options += [(a, b, _long_date(d)) for d in other_dates]
-    random.Random(str(seed)).shuffle(options)
+        for c in sorted(rs.cents(m.group(0) if "$" in m.group(0) else "$" + m.group(0))):
+            for add in rng.sample(range(1_00, 900_00), 2):
+                new = c + add
+                while new in on_page_cents:
+                    new += 1_37
+                options.append((m.start(), m.end(), values.money(new)))
+    for a, b, iso in values.date_spans(text):
+        for days in rng.sample(range(40, 300), 2):
+            new = datetime.date.fromisoformat(iso) + datetime.timedelta(days=days)
+            while new.isoformat() in on_page_dates:
+                new += datetime.timedelta(days=1)
+            options.append((a, b, _long_date(new.isoformat())))
+    rng.shuffle(options)
     return list(dict.fromkeys(text[:a] + new + text[b:] for a, b, new in options))
 
 
 def plant(statement: Statement, page_text: str, seed: Any) -> str | None:
-    """The control: the statement with one of its amounts or dates swapped for another value of that shape the same
-    page prints, chosen by ``seed``; None when the page prints no other value of a shape the statement holds."""
+    """The first of :func:`plants`; None when the statement holds no amount and no date."""
     return next(iter(plants(statement, page_text, seed)), None)
 
 
-__all__ = ["READ_PARTS", "REQUEST", "Place", "Statement", "claimed", "keys", "page_keys", "place", "plant", "plants",
+__all__ = ["READ_PARTS", "Place", "Statement", "claimed", "keys", "page_keys", "place", "plant", "plants",
            "statements", "valued"]  # fmt: skip

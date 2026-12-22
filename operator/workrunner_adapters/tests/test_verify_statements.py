@@ -34,39 +34,33 @@ def test_legal_authority_is_taken_out_and_cite_numbers_are_no_value() -> None:
 
 def test_a_bill_whose_amount_is_in_the_sentence_gives_its_claimed_page() -> None:
     bill = {"amount": "$4,210.00", "file": "bills.pdf", "page": 3, "quote": "Paid $4,210.00"}
-    got = vs.place(_st("Valley Imaging billed $4,210.00."), [bill], {"bills.pdf": ["", "", "x"]}, [])
+    got = vs.place(_st("Valley Imaging billed $4,210.00."), [bill])
     assert got == [vs.Place("bills.pdf", 3, "claimed")]
 
 
-def test_with_no_claim_the_three_pages_sharing_most_values_are_searched() -> None:
-    pages = {
-        "a.pdf": ["Dr. Okafor saw her.", "March 4, 2025: Dr. Okafor discussed surgery.", "nothing here"],
-        "b.pdf": ["Okafor", "March 4, 2025", "Okafor on March 4, 2025, surgery"],
-    }
-    got = vs.place(_st("Dr. Okafor recommended surgery on March 4, 2025."), [], pages, ["a request"])
-    assert got == [vs.Place("a.pdf", 2, "searched"), vs.Place("b.pdf", 3, "searched"),
-                   vs.Place("a.pdf", 1, "searched")]  # fmt: skip
+def test_a_sentence_no_claim_covers_is_read_nowhere() -> None:
+    """FALSIFIER: place it on a page found by search and a true sentence is refused on a page that prints the
+    same name in another role."""
+    claim = {"text": "April 9, 2025", "file": "r.pdf", "page": 2, "quote": "Seen April 9, 2025."}
+    assert vs.place(_st("Dr. Okafor recommended surgery on March 4, 2025."), [claim]) == []
+    assert vs.place(_st("Medical expenses total $18,655.40."), []) == []
+    assert vs.place(_st("Dr. Ines Calloway performed the surgery."), [claim]) == []
 
 
-def test_a_total_no_page_prints_is_placed_nowhere() -> None:
-    pages = {"bills.pdf": ["Charges $1,200.00", "Charges $310.00"]}
-    assert vs.place(_st("Medical expenses total $18,655.40."), [], pages, []) == []
+def test_a_claim_in_another_format_still_gives_its_page() -> None:
+    claim = {"text": "3/4/25", "file": "r.pdf", "page": 1, "quote": "Paid 1200.00 on 3/4/25."}
+    assert vs.place(_st("She paid $1,200 on March 4, 2025."), [claim]) == [vs.Place("r.pdf", 1, "claimed")]
 
 
-def test_the_request_text_is_a_source_too() -> None:
-    got = vs.place(_st("The claim number is QX-55120."), [], {}, ["Please note claim QX-55120."])
-    assert got == [vs.Place(vs.REQUEST, 1, "searched")]
+def test_the_control_holds_a_value_the_page_does_not_print() -> None:
+    """FALSIFIER: swap in a value the page prints and the control can be true (the billed amount for the paid)."""
+    from workrunner_adapters import result_sweep as rs
 
-
-def test_a_formatted_value_still_finds_its_page() -> None:
-    pages = {"r.pdf": ["Paid 1200.00 on 3/4/25."]}
-    got = vs.place(_st("She paid $1,200 on March 4, 2025."), [], pages, [])
-    assert got == [vs.Place("r.pdf", 1, "searched")]
-
-
-def test_the_control_swaps_one_value_for_another_the_page_prints() -> None:
-    made = vs.plant(_st("Valley Imaging billed $4,210.00."), "Charges $6,900.00. Paid $4,210.00.", "seed")
-    assert made == "Valley Imaging billed $6,900.00."
-    dated = vs.plant(_st("She was seen on March 4, 2025."), "Seen 3/4/2025. Report 3/9/2025.", "seed")
-    assert dated == "She was seen on March 9, 2025."
-    assert vs.plant(_st("She was seen on March 4, 2025."), "Seen 3/4/2025.", "seed") is None
+    page = "Charges $2,000.00. Paid $1,284.50. Seen 3/4/2025. Report 3/9/2025."
+    for seed in range(40):
+        for text in ("Valley Imaging billed $1,284.50.", "She was seen on March 4, 2025."):
+            made = vs.plants(_st(text), page, seed)
+            assert len(made) >= 2 and text not in made
+            for m in made:
+                assert (rs.cents(m) - rs.cents(page)) or (rs.dates(m) - rs.dates(page))
+    assert vs.plant(_st("Dr. Okafor recommended surgery."), page, "seed") is None

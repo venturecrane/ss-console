@@ -9,9 +9,10 @@ WHAT IS READ. The sweep's paragraphs of each Word file (a new document's all, a 
 chronology matched to a measured run only those changed from the run's file), split into statements and placed on
 pages (verify_statements.py). Reader A reads each distinct page once per twelve statements resting on it; reader B,
 another model, re-reads in reverse order every statement no page ``states``. Only a negative both readers give on
-the same page counts: ``fact_differs_from_page`` when both say ``differs``; ``fact_not_on_page`` when both say
-``silent`` on a page a claim or bill cites (a searched page that is silent is no finding). A page with no saved text
-is not read (result_cites' ``quote_unchecked`` note stands for it).
+the same page counts, and only one finding refuses: ``fact_differs_from_page``, when both say ``differs`` on a page
+the document's own passed claim or bill cites for that statement. A statement no claim covers is read nowhere, and a
+page that is silent refuses nothing: a true sentence is never refused on a page its author did not cite. A page with
+no saved text is not read (result_cites' ``quote_unchecked`` note stands for it).
 
 THE CONTROL. One statement per document is planted with one value swapped for another the same page prints
 (verify_statements ``plant``) and read by reader A beside the rest; A answering ``states`` for it is asked once
@@ -41,6 +42,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -51,7 +53,7 @@ from workrunner_adapters import prepare_reads, still_ours, verify_reader, verify
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.result_cites import _HEAD, FILED, Saved
 
-CODES = ("fact_differs_from_page", "fact_not_on_page", "facts_not_verified")
+CODES = ("fact_differs_from_page", "facts_not_verified")
 VERIFIED = "verified.json"
 #: The wall bound: work not finished by then is ``facts_not_verified``, its verdicts so far kept in the cache.
 WALL_S = 480.0
@@ -61,8 +63,6 @@ WORKSPACES = Path(__file__).resolve().parents[1] / "ops-machine" / "workspaces.j
 SAY = {
     "fact_differs_from_page": "A fact in this paragraph is not what the page it rests on prints. Correct it to what the "
     "page prints, name the page that states it in claims, or take it out.",
-    "fact_not_on_page": "The page cited for this paragraph does not state it. Correct it to what the page prints, name "
-    "the page that states it in claims, or take it out.",
     "facts_not_verified": "The document's facts could not be read against their pages now; nothing to change.",
 }
 Read = Callable[..., list[Any]]
@@ -155,20 +155,13 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
     from workrunner_adapters.result_drafts import word
 
     pages, alias = sources(home, saved)
-    claims, requests = _claims(good, alias, pages), _texts(home / "inputs" / "request")
+    claims = _claims(good, alias, pages)
     firm = [rs.text_of(p.read_bytes()) for p in result_format.examples(home, row)] + _texts(home / "inputs" / "base")
-    out = Plan([], {**pages, vs.REQUEST: requests})
+    out = Plan([], pages)
     for f in (f for f in files if word(f.name)):
         paras, _dropped = _changed(f, f.base if f.base is not None else bases.get(f.src))
         out.paragraphs += len(paras)
-        items = [
-            Item(s, vs.place(s, claims, pages, requests)) for s in vs.statements([(f.name, p) for p in paras], [*firm])
-        ]
-        for item in items:  # a sentence with no value rides on the pages its paragraph's others were placed on
-            if not item.st.valued:
-                kin = [p for o in items if o.st.valued and (o.st.part, o.st.paragraph) == (item.st.part, item.st.paragraph)
-                       for p in o.places]  # fmt: skip
-                item.places = list(dict.fromkeys(kin))
+        items = [Item(s, vs.place(s, claims)) for s in vs.statements([(f.name, p) for p in paras], [*firm])]
         doc = Doc(f.name, [i for i in items if i.places], loose=[i for i in items if not i.places])
         doc.control = _control(doc, out.pages, hashlib.sha256(f.data).hexdigest())
         out.docs.append(doc)
@@ -234,11 +227,14 @@ class Cache:
         return verify_reader.Verdict(v[0], v[1]) if v else None
 
     def put(self, model: str, got: list[tuple[str, str, verify_reader.Verdict]]) -> None:
-        from workrunner_adapters.seat_home import write_whole
-
         for statement, page, v in got:
             self.verdicts[self.key(model, statement, page)] = [v.verdict, v.part]
-        write_whole(self.path, json.dumps({"verdicts": self.verdicts, "calls": self.calls}, indent=0))
+        other = Cache(self.path.parent)  # another check of this row may have written since: keep its verdicts too
+        self.verdicts = {**other.verdicts, **self.verdicts}
+        self.calls = max(self.calls, other.calls)
+        mine = self.path.with_name(f".{self.path.name}.{os.getpid()}.tmp")
+        mine.write_text(json.dumps({"verdicts": self.verdicts, "calls": self.calls}, indent=0), encoding="utf-8")
+        os.replace(mine, self.path)
 
 
 # -- the run -----------------------------------------------------------------------------------------------
@@ -342,8 +338,6 @@ def decide(doc: Doc, a: dict[tuple[int, vs.Place], Any], b: dict[tuple[int, vs.P
             continue
         both = [(p, a[(i, p)], b[(i, p)]) for p in item.places if (i, p) in a and (i, p) in b]
         hit = next((("fact_differs_from_page", p, x) for p, x, y in both if x.verdict == y.verdict == "differs"), None)
-        hit = hit or next((("fact_not_on_page", p, x) for p, x, y in both if item.st.valued and p.how == "claimed"
-                           and x.verdict == y.verdict == "silent"), None)  # fmt: skip
         if hit is not None:
             code, p, x = hit
             found = {"code": code, "file": doc.name, "part": item.st.part, "paragraph": item.st.paragraph,
