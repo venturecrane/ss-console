@@ -42,9 +42,13 @@ def complete(saved: Any, pages: dict[str, list[str]]) -> bool:
     if prep is None or not prep.files or not pages:
         return False
     for name, entry in prep.files.items():
+        if entry.get("duplicate_of") in prep.files:
+            continue  # a copy of a listed file: its pages are that file's, checked under its own name
         count = entry.get("pages")
         if entry.get("walled") or type(count) is not int or count < 1 or len(pages.get(name, [])) < count:
             return False
+    copies = {n for n, e in prep.files.items() if e.get("duplicate_of") in prep.files}
+    pages = {n: t for n, t in pages.items() if n not in copies}
     if any(name not in prep.files for name in pages):
         return False  # a file only the lead read: how many pages it has is not known, so neither is what it states
     return all(t.strip() for texts in pages.values() for t in texts)

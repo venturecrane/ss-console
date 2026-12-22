@@ -571,6 +571,11 @@ def test_a_figure_is_not_looked_for_when_the_record_is_not_whole_or_it_may_come_
     (lead / "pages" / "id-x").mkdir(parents=True)
     (lead / "pages" / "id-x" / "1.txt").write_text("=== lead.pdf | page 1 ===\nCover sheet.\n")
     assert unread(lead)
+    copy = _home(tmp_path / "copy", {BILLS: ["Cover.", "Index.", BILL_PAGE], "bills (1).pdf": ["x"]})
+    index = json.loads((copy / "prepared" / "index.json").read_text())  # a second copy of a listed file is no gap
+    index["files"][1] |= {"duplicate_of": BILLS, "text": index["files"][0]["text"], "pages": 3}
+    (copy / "prepared" / "index.json").write_text(json.dumps(index))
+    assert not unread(copy)
     typed = _home(tmp_path / "typed", {BILLS: [BILL_PAGE]})  # a matter field gives the figure
     (typed / "prepared" / "record.json").write_text(json.dumps({"offer": "$4,210.00"}))
     assert unread(typed)
