@@ -140,6 +140,10 @@ EOF
 # Keep the monitor agent running while a firm job request waits for it.
 */5 * * * * /opt/ops/bin/ops-monitor >> /home/ops/logs/monitor.log 2>&1
 EOF
+    grep -q ops-library-keeper "$HOME_DIR/.crontab" || cat >> "$HOME_DIR/.crontab" <<'EOF'
+# Keep the firm's Document Library stocked with each attorney's own finished papers (off unless switched on).
+23 * * * * /opt/ops/bin/ops-library-keeper >> /home/ops/logs/library-keeper.log 2>&1
+EOF
   else
     # smd-ops only: the tick (bin/ops-finisher-tick) wakes client workspaces
     # from here; a client workspace never runs it. Its line is the image's copy

@@ -13,7 +13,15 @@
  * wrote state/stop-requested.
  */
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,6 +30,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SCRIPT = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-idle-stop')
+const KEEPER = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-library-keeper')
 
 const dirs: string[] = []
 afterEach(() => {
@@ -232,6 +241,66 @@ describe('ops-idle-stop', () => {
     expect(run({ ...quiet, lastBusyAgoSec: 59 * MIN + 30 }).stopRequested).toBe(false)
     const r = run({ ...quiet, lastBusyAgoSec: 60 * MIN + 5 })
     expect(r.out).toContain('idle 60m; requesting stop')
+    expect(r.stopRequested).toBe(true)
+  })
+
+  // The library keeper (bin/ops-library-keeper, hourly): a pass runs up to 20 minutes an invocation, and a
+  // workspace whose first pass is not done keeps waking for it. Measured 2026-12-21 on a firm of 880 matters:
+  // listing 22 minutes, judging about 1,800 candidates 13 minutes, each submit about 35 seconds.
+  it('a library keeper mid-pass is busy: the Machine never stops under it', () => {
+    const r = run({
+      windows: [`main:0 ${now() - 300 * MIN}`],
+      ps: [
+        ...IDLE_PS,
+        '40 14 ops-library-kee /bin/bash /opt/ops/bin/ops-library-keeper',
+        '41 40 python /home/ops/dev/ss-console/operator/runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper run /home/ops/workrunner',
+      ],
+      lastBusyAgoSec: 70 * MIN,
+    })
+    expect(r.out).toContain('busy: job running: 40 ops-library-kee')
+    expect(r.stopRequested).toBe(false)
+  })
+
+  it('a library keeper whose pass is fresh exits at once, so it does not keep the Machine up', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ops-keeper-'))
+    dirs.push(root)
+    const home = join(root, 'home')
+    const reg = join(root, 'repo', 'operator', 'ops-machine')
+    mkdirSync(reg, { recursive: true })
+    mkdirSync(join(home, 'workrunner', 'library-keeper'), { recursive: true })
+    const ws = { app: 'ops-x', seat_app: 'hermes-x', workrunner: { stock_keeper: true } }
+    writeFileSync(join(reg, 'workspaces.json'), JSON.stringify({ workspaces: { x: ws } }))
+    writeFileSync(
+      join(home, 'workrunner', 'library-keeper', 'pass.json'),
+      JSON.stringify({ complete_at: now() - 3600, started: 0 })
+    )
+    // The checkout's code, with the contract package the jobs venv installs; the switch from the fake registry.
+    const op = join(REPO_ROOT, 'operator')
+    const py = join(root, 'python')
+    writeFileSync(
+      py,
+      `#!/bin/bash\nexport PYTHONPATH="${op}:${op}/runners/jobs:${op}/connectors/_contract"\ncd "${op}"\nexec python3 "$@"\n`
+    )
+    chmodSync(py, 0o755)
+    const started = Date.now()
+    const out = execFileSync('bash', [KEEPER], {
+      env: {
+        PATH: process.env.PATH,
+        HOME: home,
+        OPS_REPO: join(root, 'repo'),
+        OPS_KEEPER_PY: py,
+        OPS_SEAT_APP: 'hermes-x',
+      },
+      encoding: 'utf8',
+    })
+    expect(out).toContain('rc=0 stock keeper: fresh')
+    expect(Date.now() - started).toBeLessThan(5000)
+    expect(readFileSync(join(home, 'workrunner', 'library-keeper', 'pass.json'), 'utf8')).toContain(
+      'complete_at'
+    )
+    // It has exited: nothing of it is in the process table, and the idle hour runs out as before.
+    const r = run({ windows: [`main:0 ${now() - 300 * MIN}`], lastBusyAgoSec: 70 * MIN })
+    expect(r.out).toContain('idle 70m; requesting stop')
     expect(r.stopRequested).toBe(true)
   })
 })

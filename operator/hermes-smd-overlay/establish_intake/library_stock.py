@@ -21,6 +21,9 @@ between refuses, as it does for a firm's own acceptance. An example (contract
 slot's list, so it needs no ``--replace-current``. It is refused, check-only
 included, while the seat's ``logic_in_code.library_examples`` switch is not an
 exact ``enforce`` (the same check the writer makes, ``library_accept.refusals``).
+An example's sidecar may carry ``source_matter_id``, the matter its filed paper
+sits on; it is read and not written to the ledger (an older image refuses a
+ledger holding a key it does not know), and a sidecar without it stocks the same.
 
 Usage, as root with the intake's environment::
 

@@ -14,6 +14,13 @@ of 25 does). ``may_adopt``: such a file is a base only under a record of his acc
 of exactly these bytes; an Operator render nobody accepted never is, or our layout
 guesses become the firm's standard.
 
+The marks are three (2026-12-21), read apart by ``marked_by_properties``,
+``marked_by_smd_styles`` and ``marked_by_generic_styles`` (all at once by ``marks``):
+``operator_authored`` is their union, for a caller holding bytes alone. Marks are
+wrong both ways (an Operator upload with an empty creator and none of our names; a
+firm's paper carrying the renderer's generic style names), so where the seat's own
+write record or the file's owner can speak, ``uploader.verdict`` decides instead.
+
 ``clean_package``: what names another matter or a person does not travel into
 the next client's document: the custom properties (a document system's matter
 and file ids), the people, title and subject in the core properties, the titles
@@ -33,16 +40,18 @@ from lxml import etree
 from smokeball_connector.docx_format_types import NAMED_STYLES
 
 from .base import Source
+from .uploader import Marks
 
 CORE = "docProps/core.xml"
 CUSTOM = "docProps/custom.xml"
 ROOT_RELS = "_rels/.rels"
 _OPERATOR = re.compile(r"(?i)\bSMD\b|\boperator\b|python-docx")
-#: Our role styles by name: under their names before 2026-12-09 ("SMD Body"), the renderer's names now
-#: (``NAMED_STYLES``: the file carries no name of ours, records_contract.file_marks), and the brief styles.
-_OUR_STYLES = re.compile(
-    r"(?i)^(SMD |Brief ?(Body|Heading))|^(?:" + "|".join(re.escape(n) for n in NAMED_STYLES) + r")$"
-)
+#: Our own role styles by name: under their names before 2026-12-09 ("SMD Body") and the brief styles.
+_SMD_STYLES = re.compile(r"(?i)^(SMD |Brief ?(Body|Heading))")
+#: The renderer's generic names now (``NAMED_STYLES``: the file carries no name of ours,
+#: records_contract.file_marks). A firm's own paper can carry them too (measured 2026-12-21), so they decide
+#: only where nothing outside the file speaks (``uploader.verdict``).
+_GENERIC_STYLES = re.compile(r"(?i)^(?:" + "|".join(re.escape(n) for n in NAMED_STYLES) + r")$")
 _W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _APP = "docProps/app.xml"
 _PEOPLE = {"creator", "lastModifiedBy", "title", "subject", "description", "keywords", "category"}
@@ -61,14 +70,50 @@ def _core(data: bytes) -> dict[str, str]:
     return {etree.QName(e).localname: e.text or "" for e in etree.fromstring(data)}
 
 
-def operator_authored(blob: bytes) -> bool:
-    """The file's properties name the Operator or its renderer, or it holds our styles."""
-    z = zipfile.ZipFile(io.BytesIO(blob))
+def _properties_name_us(z: zipfile.ZipFile) -> bool:
     core = _core(z.read(CORE))
-    if any(_OPERATOR.search(core.get(k, "")) for k in ("creator", "lastModifiedBy")):
-        return True
+    return any(_OPERATOR.search(core.get(k, "")) for k in ("creator", "lastModifiedBy"))
+
+
+def _style_names(z: zipfile.ZipFile) -> list[str]:
     styles = etree.fromstring(z.read("word/styles.xml"))
-    return any(_OUR_STYLES.match(n.get(f"{_W}val") or "") for n in styles.iter(f"{_W}name"))
+    return [n.get(f"{_W}val") or "" for n in styles.iter(f"{_W}name")]
+
+
+def marked_by_properties(blob: bytes) -> bool:
+    """The file's creator or last saver names the Operator or its renderer."""
+    return _properties_name_us(zipfile.ZipFile(io.BytesIO(blob)))
+
+
+def marked_by_smd_styles(blob: bytes) -> bool:
+    """The file holds our own style names (``SMD ...``, the brief styles)."""
+    return any(_SMD_STYLES.match(n) for n in _style_names(zipfile.ZipFile(io.BytesIO(blob))))
+
+
+def marked_by_generic_styles(blob: bytes) -> bool:
+    """The file holds the renderer's generic style names, which a firm's own paper can carry too."""
+    return any(_GENERIC_STYLES.match(n) for n in _style_names(zipfile.ZipFile(io.BytesIO(blob))))
+
+
+def marks(blob: bytes) -> Marks:
+    """All three of the file's own marks, the file opened once (``uploader.verdict`` weighs them)."""
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    names = _style_names(z)
+    return Marks(
+        _properties_name_us(z),
+        any(_SMD_STYLES.match(n) for n in names),
+        any(_GENERIC_STYLES.match(n) for n in names),
+    )
+
+
+def operator_authored(blob: bytes) -> bool:
+    """The file's properties name the Operator or its renderer, or it holds our styles: the union of the three
+    marks, for a caller that has the file's bytes alone (``uploader.verdict`` when a write record or an owner
+    is there to speak)."""
+    z = zipfile.ZipFile(io.BytesIO(blob))
+    if _properties_name_us(z):
+        return True
+    return any(_SMD_STYLES.match(n) or _GENERIC_STYLES.match(n) for n in _style_names(z))
 
 
 def may_adopt(blob: bytes, source: Source) -> bool:

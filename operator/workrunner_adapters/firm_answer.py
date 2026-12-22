@@ -24,8 +24,10 @@ seat (seat_answers.py ``answer_thread``: every message received after the questi
      attachments the seat could not list (``attachments_unread``) is not judged yet: the job keeps waiting and
      the thread is read again on each offer, until the question's own deadline;
    - ``library``: the firm's Document Library holding it (seat_job.py ``example_arrived`` runs first). A
-     reply while it still holds none is not usable: a file attached as the example goes into the library
-     only by SMD's stocking (jobs library-stock and the root writer), which no workspace path reaches.
+     reply while it still holds none is not usable: a file attached to a reply is never stocked from here. The
+     library takes a firm's own finished paper only by stocking: SMD's (jobs library-stock and the root
+     writer), or the workspace's library keeper (stock_keeper.py, switched on per workspace), which stocks
+     the attorneys' own finals from the firm's matters through the same root writer.
 3. Usable: the answer is recorded through the runner's own signal (workrunner/core/signals.py ``answer``) and
    the job goes on from the step that asked, the answer in its inputs (``ctx.answer``). Not usable, or a
    question that declares no answer: the job ends ``needs_smd:<code>``. The firm is never asked again: a job
@@ -72,16 +74,22 @@ _EMPTY = frozenset(
 _WORD = re.compile(r"[A-Za-z][A-Za-z'.-]*")
 
 
-def switched_on(repo: Path, seat_app: str) -> bool:
-    """This workspace's switch: its entry in workspaces.json carries ``workrunner.firm_answers: true``."""
+def workrunner_switch(repo: Path, seat_app: str, name: str) -> bool:
+    """One of this workspace's switches: its entry in workspaces.json carries ``workrunner.<name>: true``;
+    absent, false or unreadable is off."""
     try:
         doc = json.loads((repo / "operator" / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
     for entry in (doc.get("workspaces") or {}).values():
         if isinstance(entry, dict) and entry.get("seat_app") == seat_app:
-            return (entry.get("workrunner") or {}).get("firm_answers") is True
+            return (entry.get("workrunner") or {}).get(name) is True
     return False
+
+
+def switched_on(repo: Path, seat_app: str) -> bool:
+    """This workspace's switch: its entry in workspaces.json carries ``workrunner.firm_answers: true``."""
+    return workrunner_switch(repo, seat_app, "firm_answers")
 
 
 def on() -> bool:
@@ -288,4 +296,5 @@ __all__ = [
     "switched_on",
     "take",
     "waiting",
+    "workrunner_switch",
 ]
