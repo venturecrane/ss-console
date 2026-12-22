@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, NamedTuple
@@ -17,7 +19,7 @@ from typing import Any, NamedTuple
 import pytest
 
 from packs.law_ca.tests import test_format_named as docs
-from workrunner_adapters import result_format, result_structure as rs
+from workrunner_adapters import result_check, result_format, result_structure as rs, result_structure_replay as replay
 
 ROW = {"id": "owed-1", "matter_id": "m-1", "document_class": "mediation_brief"}
 FIRM = "keeper@lamps.invalid"
@@ -327,9 +329,15 @@ def test_held_lists_open_rows_refused_by_a_structure_code(tmp_path: Path, fake: 
     done.mkdir()
     (done / "check.json").write_text(json.dumps({"ok": False, "findings": [{"code": "signer_not_named"}]}))
     (done / ".DELIVERED").write_text("x\n")
+    for rid, age in (("r6", 3600), ("r7", replay.PASSED_DAYS * 86400 + 60)):  # filed past one: lately, long ago
+        (root / rid).mkdir()
+        doc = {"ok": True, "findings": [], "notes": [{"code": rs.PASSED, "was": "section_missing"}]}
+        (root / rid / "check.json").write_text(json.dumps(doc))
+        (root / rid / ".DELIVERED").write_text("x\n")
+        os.utime(root / rid / ".DELIVERED", (time.time() - age, time.time() - age))
     assert rs.main(["held", str(root)]) == 0
     assert capsys.readouterr().out.splitlines() == ["STRUCTURE r1 section_added", "STRUCTURE r2 format_differs",
-                                                    "STRUCTURELISTED"]  # fmt: skip
+                                                    "STRUCTURE r6 passed_over", "STRUCTURELISTED"]  # fmt: skip
 
 
 # -- the real comparison, when it is in the tree -------------------------------------------------------------------
@@ -380,13 +388,31 @@ def test_a_paper_of_neither_kind_is_a_note_and_the_paper_of_the_rows_kind_is_hel
     assert (chart.findings, _codes(chart.notes), chart.share) == ([], [rs.NOT_KIND], 0.0)
 
 
-def test_a_paper_of_the_rows_own_kind_that_dropped_most_sections_is_still_held(tmp_path: Path, fake: Fake) -> None:
+def _lines_only(c: rs.Checked) -> list[tuple[str, str, list[str]]]:
+    return [(f["code"], f["part"], f["differences"]) for f in c.findings]
+
+
+def test_a_paper_of_the_rows_own_kind_that_dropped_most_sections_is_told_in_lines_never_refused(
+    tmp_path: Path, fake: Fake
+) -> None:
+    """FALSIFIER: hold it hard and a paper sharing a third of its slot's headings is refused by section_missing every
+    check (2026-12-22: one at 13% was refused 13 times); a declared departure the firm never asked is not refused."""
     home = _two_kinds(tmp_path, fake)
     thin = docs.made(docs.letter(address=1))
     fake.heads[thin] = ["the wall"]  # one of three: under the share, of the row's own slot and the nearest to it
-    got = rs.findings(home, ROW, [("Brief.docx", thin, None), ("Map.docx", MAP, None)], {})
-    assert (got.each[0].slot, _codes(got.each[0].findings)) == ("mediation_brief", ["section_missing"])
+    fake.diffs = [Diff("section_missing", section="The Lamps", say="lamps gone"),
+                  Diff("section_added", section="Orchard History", say="history added")]  # fmt: skip
+    _request(home, request="Draft the brief.")
+    result = _declare(home, ASKED, section="Orchard History", code="section_added")
+    got = rs.findings(home, ROW, [("Brief.docx", thin, None), ("Map.docx", MAP, None)], result)
+    brief = got.each[0]
+    assert (brief.slot, brief.share) == ("mediation_brief", pytest.approx(1 / 3))
+    assert _lines_only(brief) == [("format_differs", "structure", ["lamps gone", "history added"])]
+    assert brief.findings[0]["say"] == rs.THIN_SAY
     assert _codes(got.each[1].notes) == [rs.NOT_KIND]
+    fake.heads[thin] = ["the wall", "the lamps"]  # two of three: at the share, so held hard as before
+    assert _codes(rs.findings(home, ROW, [("Brief.docx", thin, None)], result).findings) == [
+        "section_missing", "departure_not_in_request", "section_added"]  # fmt: skip
 
 
 def test_of_two_thin_papers_only_the_nearest_is_held_to_the_rows_own_slot(tmp_path: Path, fake: Fake) -> None:
@@ -394,7 +420,7 @@ def test_of_two_thin_papers_only_the_nearest_is_held_to_the_rows_own_slot(tmp_pa
     thin, thinner = docs.made(docs.letter(address=1)), docs.made(docs.letter(address=0))
     fake.heads |= {thin: ["the wall"], thinner: []}
     got = rs.findings(home, ROW, [("Brief.docx", thinner, None), ("Cover.docx", thin, None)], {})
-    assert [_codes(c.findings) for c in got.each] == [[], ["section_missing"]]
+    assert [_codes(c.findings) for c in got.each] == [[], ["format_differs"]]
     assert _codes(got.each[0].notes) == [rs.NOT_KIND]
 
 
@@ -405,3 +431,49 @@ def test_the_slot_is_chosen_by_share_before_format(tmp_path: Path, fake: Fake) -
     fake.heads[like_letter] = ["items", "signatures"]
     got = rs.findings(home, ROW, [("Checklist.docx", like_letter, None)], {})
     assert (got.slot, got.share) == ("case_checklist", 1.0)
+
+
+# -- a refusal that never ends: twice, then passed over ------------------------------------------------------------
+
+
+def test_a_hard_finding_found_unchanged_refuses_twice_then_passes_as_a_note(tmp_path: Path, fake: Fake) -> None:
+    """FALSIFIER: count nothing and a section the firm's papers have, left out on purpose or by a wrong comparison,
+    refuses the row on every check and the request is never filed; end the row on the second check's repeat and the
+    third never runs. A difference that changes (another section) is counted afresh."""
+    home = _home(tmp_path)
+    made = home.parent / "Brief.docx"
+    made.write_bytes(EXAMPLE)
+    fake.diffs = [Diff("section_missing", section="The Lamps", paragraph=4)]
+    result = {"form": "new_document", "files": [{"path": str(made)}]}
+
+    def check() -> dict[str, Any]:
+        result_check.run(home, ROW, result, owed="owed-1")
+        doc = json.loads((home / result_check.CHECK_JSON).read_text())
+        mine = [f for f in doc["findings"] if f.get("part") == "structure"]
+        over = [n for n in doc["notes"] if n["code"] == rs.PASSED]
+        return {"ok": doc["ok"], "repeat": doc["repeat"], "refused": _codes(mine), "over": over,
+                "seen": sorted(doc.get("structure_seen", {}).values())}  # fmt: skip
+
+    first, second = check(), check()
+    assert first == {"ok": False, "repeat": False, "refused": ["section_missing"], "over": [], "seen": [1]}
+    assert second == {"ok": False, "repeat": False, "refused": ["section_missing"], "over": [], "seen": [2]}
+    third = check()
+    assert (third["ok"], third["refused"], third["seen"]) == (True, [], [3])
+    (note,) = third["over"]
+    assert (note["was"], note["section"], note["file"], note["say"]) == (
+        "section_missing", "The Lamps", "Brief.docx", rs.PASSED_SAY)  # fmt: skip
+    assert check()["ok"] is True  # the check before filing, run on the same paper, passes it too
+    fake.diffs = [Diff("section_missing", section="The Keeper", paragraph=4)]
+    assert check() == {"ok": False, "repeat": False, "refused": ["section_missing"], "over": [], "seen": [1]}
+
+
+def test_passed_over_counts_each_finding_by_file_code_section_and_table_alone(tmp_path: Path) -> None:
+    one = {"code": "table_missing", "file": "A.docx", "part": "structure", "table": 2, "paragraph": 9}
+    line = {"code": result_format.FORMAT_DIFFERS, "file": "A.docx", "part": "structure"}
+    key, previous = rs._seen_key(one), tmp_path / "check.json"  # the count's own key
+    previous.write_text(json.dumps({"structure_seen": {key: 2}}))
+    refused, over, seen = rs.passed_over(previous, [one | {"paragraph": 3}, line])
+    assert (refused, [n["was"] for n in over], seen) == ([line], ["table_missing"], {key: 3})
+    previous.write_text(json.dumps({"structure_seen": {key: "2"}}))
+    refused, over, seen = rs.passed_over(previous, [one, one | {"table": 3}])
+    assert (len(refused), over, sorted(seen.values())) == (2, [], [1, 1])

@@ -48,8 +48,22 @@ def _run(home: Path, data: bytes, row: dict[str, Any] = DEMAND) -> dict[str, Any
     made.write_bytes(data)
     result_check.run(home, row, {"form": "new_document", "files": [{"path": str(made)}]}, owed="owed-1")
     got = json.loads((home / result_check.CHECK_JSON).read_text())
+    # The sections-and-tables check's own (result_structure.py, tested in test_result_structure.py) apart, by where
+    # each stands: each test here says what it expects of them.
+    shaped = [(k, x["code"]) for k in ("findings", "notes") for x in got[k] if _structural(x)]
+    got = {k: [x for x in got[k] if not _structural(x)] if k in ("findings", "notes") else v for k, v in got.items()}
     # These letters keep their example's initials line, which is noted too (test_attorney_marks.py).
-    return {**got, "notes": [n for n in got["notes"] if n["code"] != attorney_marks.LEFT]}
+    return {**got, "notes": [n for n in got["notes"] if n["code"] != attorney_marks.LEFT], "structure": shaped}
+
+
+def _structural(x: dict[str, Any]) -> bool:
+    return x.get("part") == "structure" or str(x["code"]).startswith("structure_")
+
+
+#: A letter without its courier line, against one example that has it: the format check names the line, and the
+#: sections check, with one paper, says the heading is missing once as a ``format_differs`` line of its own.
+SOFT_ONCE, SOFT_THEN = [("findings", "format_differs")], [("notes", "format_differs")]
+NO_LIBRARY = [("notes", "structure_no_library")]
 
 
 def test_a_lanes_row_is_checked_as_its_kind_against_its_slots_example_and_told_what_differs(
@@ -68,16 +82,17 @@ def test_a_lanes_row_is_checked_as_its_kind_against_its_slots_example_and_told_w
     assert found["reference"] == "litigation/example 1.docx"
     assert "not that kind of document (notes, an index, a list) is left as it is" in found["say"]
     assert len(found["differences"]) == 2 and all("missing here" in d for d in found["differences"])
+    assert got["structure"] == SOFT_ONCE
     # Named once, then the lead's to judge, on every later run: its own check and the one before filing.
     for _ in range(3):
         again = _run(home, draft)
         assert again["ok"] is True and [n["code"] for n in again["notes"]] == ["format_differs"]
-        assert again["notes"][0]["differences"] == found["differences"]
+        assert again["notes"][0]["differences"] == found["differences"] and again["structure"] == SOFT_THEN
 
 
 def test_a_document_formatted_like_its_example_passes_with_nothing_said(tmp_path: Path) -> None:
     got = _run(_home(tmp_path), docs.made(docs.letter(address=4)))
-    assert got["ok"] is True and got["notes"] == []
+    assert got["ok"] is True and got["notes"] == [] and got["structure"] == []
 
 
 def test_no_example_compared_is_a_note_in_plain_words_and_never_a_refusal(tmp_path: Path) -> None:
@@ -87,6 +102,7 @@ def test_no_example_compared_is_a_note_in_plain_words_and_never_a_refusal(tmp_pa
     got = _run(home, docs.REFERENCE)
     assert got["ok"] is True
     assert got["notes"] == [{"code": "no_example_compared", "file": "Letter.docx", "say": result_format.NO_EXAMPLE_SAY}]
+    assert got["structure"] == NO_LIBRARY  # nothing to compare its sections with either
 
 
 def test_the_example_is_the_signers_own_else_the_newest(tmp_path: Path) -> None:
@@ -154,8 +170,14 @@ def test_a_plainer_kind_looked_at_before_does_not_hide_what_a_demand_lacks(tmp_p
         result_format.record_asked(home, [(kind, "")])
     draft = docs.made(docs.letter(mail="", typist=""))
     assert docs.differences(draft, memo) == []
-    (found,) = [f for f in _run(home, draft)["findings"] if f["code"] == "format_differs"]
+    got = _run(home, draft)
+    (found,) = [f for f in got["findings"] if f["code"] == "format_differs"]
     assert len(found["differences"]) == 2 and all("missing here" in d for d in found["differences"])
+    # The sections check holds it to the letter's slot too, not the memo's: it is the letter's kind (its row's own
+    # slot, and of its headings), and with one paper of the kind the missing heading is said once, as a line.
+    assert got["structure"] == SOFT_ONCE
+    (line,) = json.loads((home / result_check.CHECK_JSON).read_text())["findings"][-1:]
+    assert line["part"] == "structure" and line["reference"].startswith("litigation/")
 
 
 def test_a_new_version_answers_only_for_what_its_live_file_did_not_differ_in(tmp_path: Path) -> None:
@@ -205,11 +227,12 @@ def test_table_rows_missing_from_the_pages_are_one_more_line_with_an_example_or_
     monkeypatch.setattr(result_format, "render", lambda _d: [kept])
     bare = tmp_path / "bare" / "owed-1"
     voice_fake.laid(bare / "inputs" / "examples" / "litigation")  # no example, its voice all the same
-    for home, note in ((_home(tmp_path, example=data), []), (bare, ["no_example_compared"])):
+    for home, note, shaped in ((_home(tmp_path, example=data), [], []), (bare, ["no_example_compared"], NO_LIBRARY)):
         got = _run(home, data)
         (found,) = got["findings"]
         assert (found["code"], found["differences"]) == ("format_differs", [_said(7)])
         assert result_format.ROWS_SAY in found["say"] and [n["code"] for n in got["notes"]] == note
+        assert got["structure"] == shaped  # the same document as its example: its sections differ in nothing
         assert _run(home, data)["ok"] is True  # looked at once, then the lead's to judge
 
 
@@ -415,6 +438,7 @@ def test_an_error_in_either_comparison_is_a_note_never_a_crash(tmp_path: Path, m
     got = _run(home, docs.REFERENCE)
     assert got["ok"] is True
     assert [n["code"] for n in got["notes"]] == ["no_example_compared", "render_unchecked"]
+    assert got["structure"] == [("notes", "structure_unchecked")]  # the sections check chooses by nearest too
     assert "invented" not in capsys.readouterr().err  # the error's kind only
 
 
@@ -436,11 +460,13 @@ def test_nothing_here_refuses_a_filing_for_good(tmp_path: Path, monkeypatch) -> 
         return [text]
 
     monkeypatch.setattr(result_format, "render", drawn)
-    (found,) = _run(home, draft)["findings"]
-    assert found["code"] == "format_differs"
+    first = _run(home, draft)
+    (found,) = first["findings"]
+    assert found["code"] == "format_differs" and first["structure"] == SOFT_ONCE
     assert found["differences"][-1] == _said(1) and len(found["differences"]) > 2
     second = _run(home, draft)
     assert second["ok"] is True and second["notes"][0]["differences"][-1] == _said(2)
+    assert second["structure"] == SOFT_THEN
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
 
     def seat(op: str, _args: dict[str, Any]) -> dict[str, Any]:

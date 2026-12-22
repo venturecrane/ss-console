@@ -6,6 +6,9 @@ The check holds a drafted paper's sections and tables to the firm's base and fin
 refused it by one of those codes is not filed. The workspace's own checkout prints, with no seat call:
 
 * ``STRUCTURE <row> <code>``: one line for each structure code an open row's last check refused it by;
+* ``STRUCTURE <row> passed_over``: a row filed in the last two days although its check before filing found a structure
+  difference: refused twice unchanged, it passed the third time (result_structure.passed_over), so a person looks at
+  the filed paper once; an item at once, kind :data:`PASSED_KIND`, NEW once and "still open" while listed;
 * ``STRUCTURELISTED`` last, only when it ran.
 
 Ids and codes only; no paper's words are printed. Each row is an item once it has been seen held past
@@ -26,6 +29,9 @@ from typing import Any, Optional
 from bin.lib import work_health as wh
 
 KIND = "draft_held_on_firm_structure"
+PASSED_KIND = "draft_filed_past_firm_structure"
+#: The code ``held`` prints for a row filed past a structure refusal (result_structure_replay.PASSED_WORD).
+PASSED = "passed_over"
 RANK = 23
 HELD_AFTER = timedelta(hours=2)
 GAP = "rows held on the firm's structure not checked: the listing did not run."
@@ -71,6 +77,9 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh
     first = reading.get("structure_seen") or {}
     for row, codes in sorted((reading.get("structure") or {}).items()):
         since = _when(first.get(row), now)
+        if PASSED in codes:
+            out.append(_passed(ws, row, since))
+            continue
         if now - since < HELD_AFTER:
             continue
         hours = int((now - since).total_seconds() // 3600)
@@ -90,4 +99,18 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh
     return out
 
 
-__all__ = ["COMMAND", "GAP", "HELD_AFTER", "KIND", "items", "parse", "seen"]
+def _passed(ws: dict[str, str], row: str, since: datetime) -> wh.Item:
+    what = (
+        f"MISS: row {row} on the ops workspace {ws['app']} was filed although its draft departs from the sections or "
+        "tables of the firm's own papers of its kind: refused twice unchanged, the check passed it the third time."
+    )
+    todo = (
+        f"Open that row's filed paper (ops {ws['slug']}) and compare it with the firm's base and examples of its kind: "
+        "if it is wrong, fix the paper and file a new version; if it is right, the comparison is the fault."
+    )
+    filed = wh.item(ws["seat"], PASSED_KIND, f"{ws['app']}:{row}:{PASSED}", since, what, todo)
+    filed.rank = RANK
+    return filed
+
+
+__all__ = ["COMMAND", "GAP", "HELD_AFTER", "KIND", "PASSED", "PASSED_KIND", "items", "parse", "seen"]

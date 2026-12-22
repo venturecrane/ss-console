@@ -86,3 +86,13 @@ def test_the_command_prints_nothing_on_a_workspace_with_no_checkout(tmp_path: Pa
     out = subprocess.run(argv, env={"HOME": str(home), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)  # noqa: S603 - runs our own listing in tmp_path
     assert (out.returncode, out.stdout) == (0, "LISTED\n")
     assert "result_structure held" in tasks.LIST
+
+
+def test_a_row_filed_past_a_structure_refusal_is_an_item_at_once_never_said_to_be_held(tmp_path: Path) -> None:
+    """FALSIFIER: read as a held row, it would wait two hours and then say nothing was filed, which is false."""
+    repo, cache = _repo(tmp_path), tmp_path / "c.json"
+    listing = f"STRUCTURE {OTHER} {structure.PASSED}\nVOICELISTED\nSTRUCTURELISTED\nLISTED\n"
+    items, gaps = tasks.items(repo, NOW, cache, _runner(listing))
+    (it,) = [i for i in items if i.kind in (structure.KIND, structure.PASSED_KIND)]
+    assert it.kind == structure.PASSED_KIND and OTHER in it.key and gaps == {}
+    assert "was filed" in it.what and "nothing is filed" not in it.what and "ops example-firm" in it.todo

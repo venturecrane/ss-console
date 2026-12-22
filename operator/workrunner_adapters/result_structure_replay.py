@@ -8,7 +8,8 @@
 before filing runs them, and prints one line per Word file: ``ROW <row id> <slot> refs=<n> soft=<0|1>
 share=<0.00> <code>=<n>...`` (``slot`` the library folder compared, a kind word; ``none`` when none was), then
 ``TOTAL <code>=<n>``. ``held`` prints ``STRUCTURE <row id> <code>`` for each open row its last check refused by a
-structure code, then ``STRUCTURELISTED``. Ids, kind words, codes and counts only: never a file name or a word of a
+structure code, ``STRUCTURE <row id> passed_over`` for each row delivered in the last :data:`PASSED_DAYS` days whose
+check before filing passed a structure refusal over (``structure_passed_over``), then ``STRUCTURELISTED``. Ids, kind words, codes and counts only: never a file name or a word of a
 document.
 """
 
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
@@ -40,6 +42,11 @@ def delivered(home: Path) -> tuple[dict[str, Any], list[rs.Made]]:
         made.append((path.name, path.read_bytes(), base))
     return row, made
 
+
+#: How long after delivery a row filed past a structure refusal stays on the hourly triage's list.
+PASSED_DAYS = 2
+#: The word the triage reads for such a row, in the ``STRUCTURE <row> <code>`` shape.
+PASSED_WORD = "passed_over"
 
 Line = tuple[str, str, int, bool, float, dict[str, int]]
 
@@ -81,16 +88,28 @@ def replay(root: Path, row_id: str = "") -> dict[str, Any]:
     return {"rows": rows, "codes": dict(sorted(total.items()))}
 
 
-def held(root: Path) -> list[str]:
+def _filed_over(check: Path, doc: Any, now: float) -> bool:
+    """A row delivered lately whose check before filing passed a structure refusal over."""
+    try:
+        lately = now - (check.parent / ".DELIVERED").stat().st_mtime < PASSED_DAYS * 86400
+    except OSError:
+        return False
+    notes = doc.get("notes") or [] if isinstance(doc, dict) else []
+    return lately and any(isinstance(n, dict) and n.get("code") == rs.PASSED for n in notes)
+
+
+def held(root: Path, now: float | None = None) -> list[str]:
     """``STRUCTURE <row> <code>`` for each open row under ``root`` whose last check refused it by a structure code,
-    then ``STRUCTURELISTED``: what the hourly triage lists. Ids and codes only."""
-    mine, out = rs.codes() | {result_format.FORMAT_DIFFERS}, []
+    ``STRUCTURE <row> passed_over`` for each row lately filed past one, then ``STRUCTURELISTED``: what the hourly
+    triage lists. Ids and codes only."""
+    mine, out, at = rs.codes() | {result_format.FORMAT_DIFFERS}, [], time.time() if now is None else now
     for check in sorted(root.glob("*/check.json")):
-        if (check.parent / ".DELIVERED").exists():
-            continue
         try:
             doc = json.loads(check.read_text(encoding="utf-8"))
         except (OSError, ValueError):
+            continue
+        if (check.parent / ".DELIVERED").exists():
+            out += [f"STRUCTURE {check.parent.name} {PASSED_WORD}"] if _filed_over(check, doc, at) else []
             continue
         found = doc.get("findings") or [] if isinstance(doc, dict) and doc.get("ok") is False else []
         hits = {str(f.get("code")) for f in found if isinstance(f, dict) and f.get("code") in mine
@@ -123,4 +142,4 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["delivered", "held", "main", "replay"]
+__all__ = ["PASSED_DAYS", "PASSED_WORD", "delivered", "held", "main", "replay"]

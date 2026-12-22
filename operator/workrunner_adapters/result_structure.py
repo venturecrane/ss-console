@@ -14,10 +14,14 @@ result_format's own measure (``nearest``); and a new version's live file as its 
 what it changed. Never a note beside a document or an exhibit copy, as the voice check (result_format.voice_findings).
 A paper is held to a slot only when it is of that slot's kind (:func:`kin`): the nearest of everything the library
 holds is always something, and on 2026-12-22 three papers with no slot of their own were refused against another
-kind's (section_missing 13, 2 and 6 times); such a paper is a note.
+kind's (section_missing 13, 2 and 6 times); such a paper is a note. One held to its slot only as the row's own kind
+(it carries under half of the slot's sections) is told each difference as a ``format_differs`` line, never refused by
+its code (2026-12-22: one such paper, sharing 13% of its slot's headings, was refused 13 times).
 
 A difference the firm's papers agree on (two or more of them) refuses, every time, by its own code. One that a single
 paper shows is said as a ``format_differs`` line: refused once, then the lead's to judge (result_check ``_written``).
+A refusal by its own code that the next checks find unchanged refuses twice, then passes as ``structure_passed_over``
+(:func:`passed_over`): no number of rows proves a refusal is never false, and one that never ends stops the request.
 The lead may depart from the firm's papers only where the firm asked for it: a ``departs`` entry in result.json quoting
 the firm's own words, found in a message the firm sent (the request, a later ask attached to it, the thread), never in
 one of ours. A new document that never names its signer, where the paper it follows names its own, is a note for the
@@ -33,6 +37,7 @@ and counts only.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -54,7 +59,9 @@ DECLARED, NOT_ASKED, UNMATCHED = (
     "departure_not_in_request",
     "structure_departure_unmatched",
 )
-SIGNER, NOT_KIND = "signer_not_named", "structure_not_this_kind"
+SIGNER, NOT_KIND, PASSED = "signer_not_named", "structure_not_this_kind", "structure_passed_over"
+#: How many checks running a hard structure finding unchanged refuses before it passes as a :data:`PASSED` note.
+REFUSALS = 2
 #: The share of a slot's fixed headings a paper carries for it to be of that slot's kind (:func:`kin`).
 KIN = 0.5
 #: A departure's quote of the firm must be at least this many words: a phrase shorter is found anywhere.
@@ -81,6 +88,13 @@ SAY = {
 NOT_ASKED_SAY = (
     "A departure from the firm's papers is declared only by quoting the firm's own words (four words or more) from a "
     "message the firm sent in this request's thread: {why} Match the firm's papers, or quote the firm exactly."
+)
+THIN_SAY = (
+    "It carries few of the sections of the firm's papers it was compared with, so they may be of another kind: fix "
+    "it to match, or say why it stands."
+)
+PASSED_SAY = (
+    "Refused twice unchanged, so it passes this time: it stands as you left it. Look at it once more before filing."
 )
 SOFT_SAY = (
     "Only one of the firm's papers of this kind shows this: fix it to match, or say why it stands. "
@@ -316,9 +330,12 @@ class Checked(NamedTuple):
     each: tuple[Checked, ...] = ()  # each file's own, in findings' answer
 
 
-def _judged(name: str, diffs: list[Any], near: Compared, result: Mapping[str, Any], home: Path) -> Checked:
+def _judged(name: str, diffs: list[Any], near: Compared, result: Mapping[str, Any], home: Path,
+            thin: bool = False) -> Checked:  # fmt: skip
     """Each difference refused by its code, said as a ``format_differs`` line where one paper shows it, or noted as a
-    departure the firm asked for; and each declared departure that is not the firm's or matches nothing."""
+    departure the firm asked for; and each declared departure that is not the firm's or matches nothing. ``thin``: the
+    paper carries under :data:`KIN` of the rule (held to it as the row's own kind only), so every difference is a
+    line, never a refusal by its code."""
     entries, said = [e for e in _departs(result) if Path(str(e.get("file") or "")).name == name], None
     out, notes, soft, used = [], [], [], set()
     for diff in diffs:
@@ -333,14 +350,15 @@ def _judged(name: str, diffs: list[Any], near: Compared, result: Mapping[str, An
                 notes.append(_finding(DECLARED, name, diff, near, SAY[DECLARED]) | {"code": DECLARED})
                 continue
             first = " ".join(norm(str(hit[1].get("asked") or "")).split()[:6])
-            out.append(_finding(NOT_ASKED, name, diff, near, NOT_ASKED_SAY.format(why=why)) | {"what": first})
-        if diff.soft:
+            if not thin:
+                out.append(_finding(NOT_ASKED, name, diff, near, NOT_ASKED_SAY.format(why=why)) | {"what": first})
+        if diff.soft or thin:
             soft.append(str(diff.say))
         else:
             out.append(_finding(str(diff.code), name, diff, near))
     if soft:
         line = {"code": result_format.FORMAT_DIFFERS, "file": name, "part": "structure", "reference": near.name}
-        out.append(line | {"differences": soft, "say": SOFT_SAY})
+        out.append(line | {"differences": soft, "say": THIN_SAY if thin else SOFT_SAY})
     notes += [{"code": UNMATCHED, "file": name, "say": SAY[UNMATCHED]} for i, _e in enumerate(entries) if i not in used]
     return Checked(out, notes)
 
@@ -392,7 +410,7 @@ def one(home: Path, name: str, data: bytes, live: bytes | None, result: Mapping[
     if not kin:  # nearest of all the library holds, and of another kind: nothing of its own to compare with
         return Checked([], [{"code": NOT_KIND, "file": name, "say": SAY[NOT_KIND]}], share=pick.share, name=name)
     near, rule = pick.near, pick.rule
-    got = _judged(name, pick.differences, near, result, home)
+    got = _judged(name, pick.differences, near, result, home, thin=pick.share < KIN)
     if live is None:
         got = got._replace(notes=got.notes + signer_notes(home, name, data, near))
     return got._replace(references=int(rule.references), soft=bool(rule.soft), slot=near.slot, share=pick.share,
@@ -448,6 +466,51 @@ def findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: M
                    max(c.share for c in each), each=tuple(each))  # fmt: skip
 
 
+def _seen_key(f: Mapping[str, Any]) -> str:
+    said = "|".join(str(f.get(k) or "") for k in ("file", "code", "section", "table"))
+    return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16]
+
+
+def last(path: Path) -> dict[str, Any]:
+    """The last check's check.json (result_check ``CHECK_JSON``), or nothing when there is none to read."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return doc if isinstance(doc, dict) else {}
+
+
+def counted(f: Mapping[str, Any]) -> bool:
+    """A structure refusal by its own code: refused :data:`REFUSALS` times, then passed over (:func:`passed_over`)."""
+    return f.get("part") == "structure" and f.get("code") != result_format.FORMAT_DIFFERS
+
+
+def passed_over(previous: Path, found: list[Finding]) -> tuple[list[Finding], list[Finding], dict[str, int]]:
+    """(the structure findings that still refuse, those passed over as notes, the count to keep in check.json), against
+    the last check's check.json at ``previous``.
+
+    A hard structure finding (one refusing by its own code, never a ``format_differs`` line, which result_check
+    passes once said) counts each check that finds it again unchanged: the same file, code, section and table, from
+    the last check's ``structure_seen``. It refuses :data:`REFUSALS` times, then passes as a :data:`PASSED` note with
+    its own keys (``was``: its code): twelve rows cannot prove a refusal is never false, and one that never ends stops
+    a client's request. A finding not found this check leaves the count."""
+    kept = last(previous).get("structure_seen")
+    before = kept if isinstance(kept, dict) else {}
+    refused, over, seen = [], [], {}
+    for f in found:
+        if not counted(f):
+            refused.append(f)
+            continue
+        key = _seen_key(f)
+        prior = before.get(key)
+        n = seen.setdefault(key, (prior if isinstance(prior, int) and not isinstance(prior, bool) else 0) + 1)
+        if n > REFUSALS:
+            over.append({**f, "code": PASSED, "was": f.get("code"), "say": PASSED_SAY})
+        else:
+            refused.append(f)
+    return refused, over, seen
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """``replay`` and ``held``: result_structure_replay.py, kept apart from the check."""
     from workrunner_adapters import result_structure_replay
@@ -460,4 +523,4 @@ if __name__ == "__main__":
 
 
 __all__ = ["Checked", "Chosen", "chosen", "codes", "compared", "findings", "firm_words", "kin", "main", "norm", "one",
-           "own_slots", "references", "share", "signer_notes"]  # fmt: skip
+           "own_slots", "counted", "last", "passed_over", "references", "share", "signer_notes"]  # fmt: skip
