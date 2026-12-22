@@ -764,3 +764,62 @@ def test_verdicts_judged_under_the_old_rule_are_settled_again_without_a_download
     assert counts["resettled"] >= len(old) and counts["rejudged"] == 0
     judged = [f for f in got if f in old]
     assert len(judged) == len(old & set(world.submitted))  # downloaded only to be made into the example
+
+
+# -- the first real pass's loop (2026-12-22) ---------------------------------------------------------------
+
+
+def test_held_examples_whose_judging_always_fails_are_given_up_and_the_pass_completes(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER (the first real pass): the held re-check's judge batch failed on the seat every run; it was
+    counted unjudged and the pass returned running before stocking, forever, on the same five files."""
+    seat = W.seat(world, monkeypatch)
+    assert _keeper(world, seat).run() == "ok"
+    held = len(world.examples)
+    _new_pass(world)
+    real = seat.judge
+    monkeypatch.setattr(
+        seat,
+        "judge",
+        lambda items, *a: real(items, *a) if items[0].get("kind") else {"ok": False, "error": "no_payload"},
+    )
+    codes = [_keeper(world, seat).run() for _ in range(K.MAX_FAILS)]
+    assert codes == ["running"] * (K.MAX_FAILS - 1) + ["ok"]
+    assert _state(world)["counts"]["judge_error_no_payload"] >= 1
+    assert _state(world)["counts"]["unjudgeable"] == held
+    _new_pass(world)
+    assert _keeper(world, seat).run() == "ok"  # given up at this version: the next pass does not wait on them
+    assert _state(world)["counts"].get("failed") is None
+
+
+def test_every_batch_of_wanted_files_is_judged_not_only_the_first(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: the batch loop overwrote its own list after the first batch, so every later batch was empty and
+    its files were neither judged nor counted."""
+    monkeypatch.setattr(seat_stock, "JUDGE_BATCH", 2)
+    assert _keeper(world, W.seat(world, monkeypatch)).run() == "ok" and set(world.submitted) == W.EXPECTED
+
+
+def test_a_seat_whose_verdict_takes_fewer_inputs_still_judges(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FALSIFIER: the workspace's judge script passed a verdict input the seat's older jobs package did not
+    take, so every batch crashed with no answer."""
+    from jobs.firmbase import uploader
+
+    real = uploader.verdict
+
+    def older(fid, owner, written, own, marks=None, copy=False, firm=frozenset(), sha=None, created=None):  # type: ignore[no-untyped-def]
+        return real(fid, owner, written, own, marks, copy, firm, sha, created)
+
+    monkeypatch.setattr(uploader, "verdict", older)
+    assert _keeper(world, W.seat(world, monkeypatch)).run() == "ok" and set(world.submitted) == W.EXPECTED
+
+
+def test_a_refused_submission_keeps_its_refusal_code(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FALSIFIER: a refused paper was skipped for good with no record of why."""
+    world.answer = lambda side: {"status": "refused", "reasons": ["kind_has_no_examples", "words"]}
+    _keeper(world, W.seat(world, monkeypatch)).run()
+    sub = S.read_json(S.home(world.root / "wr") / "submitted.json", {})
+    assert sub and {e["code"] for e in sub.values()} == {"kind_has_no_examples"}
+    assert _state(world)["counts"]["refused_kind_has_no_examples"] == len(sub)
