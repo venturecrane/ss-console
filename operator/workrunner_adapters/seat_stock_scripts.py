@@ -96,11 +96,16 @@ say({"ok": True, "listed": got})
 JUDGE_SCRIPT = (
     _HEAD
     + """
+import inspect
 from jobs.firmbase import adopt, own_papers, uploader
 from jobs.firmbase.hunt_rules import RULES
 from jobs.library_setup import stock
 from smokeball_connector.form_letter_facts import responsible_attorney
 firm = frozenset(q.get("firm_digests") or [])
+# A seat whose jobs package predates a verdict input judges without it; the workspace settles those codes again.
+TAKES = set(inspect.signature(uploader.verdict).parameters)
+EXTRA = {k: v for k, v in (("exclusive", q.get("exclusive", True) is not False),
+                           ("seat_since", q.get("seat_since") or None)) if k in TAKES}
 resp = {}
 def responsible(mid):
     if mid not in resp:
@@ -117,24 +122,20 @@ def written(w):
 def made_of(kind, blob, set_type):
     made, _answer = stock.example_made(kind, blob, set_type, ours=False)
     return (None, 0) if made is None else (hashlib.sha256(made.data).hexdigest(), len(made.data))
-out = []
-for it in q["items"]:
+def judge_one(it, one):
     fid, mid, kind = it["file_id"], it["matter_id"], it.get("kind")
-    one = {"file_id": fid, "version": it.get("version") or "", "kind": kind, "ours": None, "ours_code": "not_judged"}
     try:
         info, blob = c.download_file(mid, fid)
     except Exception:
-        out.append({**one, "code": "download_failed"})
-        continue
+        return {**one, "code": "download_failed"}
     sha = hashlib.sha256(blob).hexdigest()
     try:
         marks = adopt.marks(blob)
     except Exception:
-        out.append({**one, "code": "unreadable", "sha256": sha})
-        continue
+        return {**one, "code": "unreadable", "sha256": sha}
     ours, ours_code = uploader.verdict(fid, it.get("owner") or None, written(it.get("written") or {}),
         q.get("own_owner") or None, marks, bool(it.get("library_copy")), firm, sha, it.get("created") or None,
-        exclusive=q.get("exclusive", True) is not False, seat_since=q.get("seat_since") or None)
+        **EXTRA)
     one.update(ours=ours, ours_code=ours_code, sha256=sha, marks=list(marks))
     if kind:
         row = {"id": fid, "matter_id": mid, "versionId": it.get("version") or "", "dateModified": it.get("saved") or "",
@@ -151,7 +152,15 @@ for it in q["items"]:
             else:
                 pick["made_sha"] = made if made != sha else None
                 one["code"], one["pick"], one["made_size"] = "pick", pick, size
-    out.append(one)
+    return one
+out = []
+for it in q["items"]:
+    one = {"file_id": it["file_id"], "version": it.get("version") or "", "kind": it.get("kind"), "ours": None,
+           "ours_code": "not_judged"}
+    try:
+        out.append(judge_one(it, one))
+    except Exception as exc:  # one file never sinks its batch: it is a failure of that file alone
+        out.append({**one, "code": "judge_failed", "error": type(exc).__name__})
 say({"ok": True, "judged": out})
 """
 )
