@@ -9,9 +9,12 @@ what to compare and says what it found as the check's findings).
 What is compared: every library slot laid out in the row's home that holds a base or examples (result_format's
 example folders among them), a slot with a base and no example standing as its one paper (2026-12-22: the delivered
 paper the check was built for was of a base-only slot, which result_format's example folders never include, and was
-compared with nothing); the paper a document is nearest to, by result_format's own measure (``nearest``); and a new
-version's live file as its base, so a revision answers only for what it changed. Only a drafting kind's new and revised documents (handed.drafting),
-never a note beside them or an exhibit copy, as the voice check (result_format.voice_findings).
+compared with nothing); the slot whose rule the paper carries most of, then the paper it is nearest to by
+result_format's own measure (``nearest``); and a new version's live file as its base, so a revision answers only for
+what it changed. Never a note beside a document or an exhibit copy, as the voice check (result_format.voice_findings).
+A paper is held to a slot only when it is of that slot's kind (:func:`kin`): the nearest of everything the library
+holds is always something, and on 2026-12-22 three papers with no slot of their own were refused against another
+kind's (section_missing 13, 2 and 6 times); such a paper is a note.
 
 A difference the firm's papers agree on (two or more of them) refuses, every time, by its own code. One that a single
 paper shows is said as a ``format_differs`` line: refused once, then the lead's to judge (result_check ``_written``).
@@ -24,17 +27,15 @@ lead (``signer_not_named``), never a refusal: whose block signs it would be a gu
 Codes, names, section words and numbers only: no matter text is said. ``replay`` and ``held`` print ids, kinds, codes
 and counts only.
 
-    python -m workrunner_adapters.result_structure replay <workrunner dir> [--row ID]
+    python -m workrunner_adapters.result_structure replay <workrunner dir> [--row ID]   (result_structure_replay.py)
     python -m workrunner_adapters.result_structure held <workrunner dir>
 """
 
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import sys
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from email.utils import parseaddr
 from pathlib import Path
@@ -53,7 +54,9 @@ DECLARED, NOT_ASKED, UNMATCHED = (
     "departure_not_in_request",
     "structure_departure_unmatched",
 )
-SIGNER = "signer_not_named"
+SIGNER, NOT_KIND = "signer_not_named", "structure_not_this_kind"
+#: The share of a slot's fixed headings a paper carries for it to be of that slot's kind (:func:`kin`).
+KIN = 0.5
 #: A departure's quote of the firm must be at least this many words: a phrase shorter is found anywhere.
 MIN_WORDS = 4
 #: Where the request and its thread are laid (handover_job.lay_out, flow.REQUEST_FILES; handover_job.ALSO_FILE).
@@ -70,6 +73,8 @@ SAY = {
     UNCHECKED: "Its sections and tables were not compared with the firm's papers: compare them yourself.",
     DECLARED: "Departs from the firm's papers where the firm asked for it, as declared.",
     UNMATCHED: "A declared departure matches no difference from the firm's papers: nothing to declare.",
+    NOT_KIND: "Its sections and tables were compared with no paper of its kind: the closest the library holds is of "
+    "another kind. Compare it yourself with the closest document the firm has of its kind.",
     SIGNER: "The signer's full name is nowhere in this document, and the example it follows names its signer. Sign it "
     "as the example is signed, with the signer's name.",
 }
@@ -176,12 +181,29 @@ class Chosen(NamedTuple):
     near: Compared
     rule: Any
     differences: list[Any]
+    share: float
+    lines: int
+
+
+def share(data: bytes, rule: Any) -> float:
+    """How much of a slot's kind a paper is, by the slot's own rule: the share of its fixed headings the paper carries;
+    with none, 1.0 when a table the rule holds by its header words is a table of the paper, else 0.0."""
+    s = _structure()
+    try:
+        got = s.outline(data)
+    except s.Unreadable:
+        return 0.0
+    if rule.fixed:
+        heads = {sec.heading.name for sec in got.sections if sec.heading is not None}
+        return len(heads & set(rule.fixed)) / len(rule.fixed)
+    held = {t.header for t in rule.tables if t.header}
+    return 1.0 if held & {x.header for x in got.raw if getattr(x, "header", None)} else 0.0
 
 
 def chosen(folders: list[Path], data: bytes, live: bytes | None) -> Chosen | None:
-    """The slot a document is compared with: the one whose paper it differs least from in format, as result_format
-    chooses, and among those equal the one whose papers its sections and tables differ least from (a form and a
-    letter can be set alike). The first folder wins a tie. None when no paper could be read."""
+    """The slot a document is compared with: the one whose rule it carries most of (:func:`share`); among those equal
+    the one whose paper it differs least from in format, as result_format measures it, then the one whose sections
+    and tables it differs least from. The first folder wins a tie. None when no paper could be read."""
     s, best, key = _structure(), None, None
     for folder in folders:
         got = compared(folder, data, live)
@@ -189,10 +211,18 @@ def chosen(folders: list[Path], data: bytes, live: bytes | None) -> Chosen | Non
             continue
         near, lines = got
         rule = s.rule(near.base, near.examples)
-        diffs = list(s.differences(data, rule, live))
-        if key is None or (lines, len(diffs)) < key:
-            best, key = Chosen(near, rule, diffs), (lines, len(diffs))
+        diffs, part = list(s.differences(data, rule, live)), share(data, rule)
+        if key is None or (-part, lines, len(diffs)) < key:
+            best, key = Chosen(near, rule, diffs, part, lines), (-part, lines, len(diffs))
     return best
+
+
+def own_slots(home: Path, row: Mapping[str, Any]) -> set[str]:
+    """The slot names the row lays out for its own kind and the lead last pulled (each ``sub`` or ``kind``)."""
+    from workrunner_adapters.handover_job import library_slots
+
+    asked = result_format._asked(home)  # the lead's last pull, read as the voice check reads it
+    return {sub or kind for kind, sub in [*asked, *library_slots(dict(row))]}
 
 
 # -- what the firm asked for -----------------------------------------------------------------------------------
@@ -281,6 +311,9 @@ class Checked(NamedTuple):
     references: int = 0
     soft: bool = False
     slot: str = "none"
+    share: float = 0.0
+    name: str = ""
+    each: tuple[Checked, ...] = ()  # each file's own, in findings' answer
 
 
 def _judged(name: str, diffs: list[Any], near: Compared, result: Mapping[str, Any], home: Path) -> Checked:
@@ -351,124 +384,80 @@ def signer_notes(home: Path, name: str, data: bytes, near: Compared) -> list[Fin
     return [{"code": SIGNER, "file": name, "reference": near.name, "signer": who, "say": SAY[SIGNER]}] if named else []
 
 
-def one(home: Path, name: str, data: bytes, live: bytes | None, result: Mapping[str, Any],
-        folders: list[Path]) -> Checked:  # fmt: skip
-    """One drafted Word file's findings and notes, with the count of the firm's papers its rule was made from."""
-    pick = chosen(folders, data, live)
+def one(home: Path, name: str, data: bytes, live: bytes | None, result: Mapping[str, Any], pick: Chosen | None,
+        kin: bool) -> Checked:  # fmt: skip
+    """One Word file's findings and notes against the slot chosen for it, when the file is of that slot's kind."""
     if pick is None:
-        return Checked([], [{"code": NO_EXAMPLE, "file": name, "say": SAY[NO_EXAMPLE]}])
+        return Checked([], [{"code": NO_EXAMPLE, "file": name, "say": SAY[NO_EXAMPLE]}], name=name)
+    if not kin:  # nearest of all the library holds, and of another kind: nothing of its own to compare with
+        return Checked([], [{"code": NOT_KIND, "file": name, "say": SAY[NOT_KIND]}], share=pick.share, name=name)
     near, rule = pick.near, pick.rule
     got = _judged(name, pick.differences, near, result, home)
     if live is None:
         got = got._replace(notes=got.notes + signer_notes(home, name, data, near))
-    return got._replace(references=int(rule.references), soft=bool(rule.soft), slot=near.slot)
+    return got._replace(references=int(rule.references), soft=bool(rule.soft), slot=near.slot, share=pick.share,
+                        name=name)  # fmt: skip
+
+
+def _picked(drafted: list[Made], folders: list[Path]) -> list[Chosen | None | Exception]:
+    out: list[Chosen | None | Exception] = []
+    for _name, data, live in drafted:
+        try:
+            out.append(chosen(folders, data, live))
+        except Exception as exc:  # noqa: BLE001 - its kind only is said: its words may be a client's
+            out.append(exc)
+    return out
+
+
+def kin(picks: list[Chosen | None | Exception], own: set[str]) -> list[bool]:
+    """Whether each file is of the kind of the slot chosen for it: it carries at least :data:`KIN` of the slot's rule,
+    or the slot is one of the row's own (or the lead's last pull) and the file is the one of the files made nearest
+    to it (a paper of the row's own kind that dropped most of its sections is still held to them)."""
+    rank = {i: (p.share, -p.lines) for i, p in enumerate(picks) if isinstance(p, Chosen) and p.near.slot in own}
+    best: dict[str, int] = {}
+    for i, key in rank.items():
+        slot = picks[i].near.slot  # type: ignore[union-attr]
+        if slot not in best or key > rank[best[slot]]:
+            best[slot] = i
+    return [isinstance(p, Chosen) and (p.share >= KIN or best.get(p.near.slot) == i) for i, p in enumerate(picks)]
 
 
 def findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: Mapping[str, Any]) -> Checked:
     """Each Word file a row made compared with the firm's papers of its kind, whatever the row's kind (a chronology
     and a list have a form too): (findings, notes, the most papers a rule was made from, whether any was made from
-    one). A note and an exhibit copy are not compared; a row with no papers of its kind laid out is one note; an error is a note."""
+    one, and ``each`` file's own answer). A note and an exhibit copy are not compared; a row with no papers laid out
+    is one note; a file of no kind the library holds is a note; an error is a note."""
     drafted = [(n, d, b) for n, d, b in made if n.lower().endswith(".docx") and _drafted(n)]
     if not drafted:
         return Checked([], [])
     folders = references(home, row)
     if not folders:
         return Checked([], [{"code": NO_LIBRARY, "say": SAY[NO_LIBRARY]}])
-    out, notes, refs, soft, slot = [], [], 0, False, "none"
-    for name, data, live in drafted:
+    picks = _picked(drafted, folders)
+    each: list[Checked] = []
+    for (name, data, live), pick, held in zip(drafted, picks, kin(picks, own_slots(home, row)), strict=True):
         try:
-            got = one(home, name, data, live, result, folders)
+            if isinstance(pick, Exception):
+                raise pick
+            each.append(one(home, name, data, live, result, pick, held))
         except Exception as exc:  # noqa: BLE001 - its kind only is said: its words may be a client's
             print(f"result_structure: {type(exc).__name__}", file=sys.stderr)
-            got = Checked([], [{"code": UNCHECKED, "file": name, "say": SAY[UNCHECKED]}])
-        out, notes = out + got.findings, notes + got.notes
-        refs, soft, slot = max(refs, got.references), soft or got.soft, got.slot
-    return Checked(out, notes, refs, soft, slot)
-
-
-# -- replay and the hourly list ---------------------------------------------------------------------------------
-
-
-def _delivered(home: Path) -> tuple[dict[str, Any], list[Made]]:
-    """A delivered row's record (its id, matter and library kind) and each file it filed, from the bytes its check
-    passed (``checked/<sha256>/<name>``), a new version with its live file as ``row_tools fetch`` laid it out."""
-    staged = json.loads((home / "staged" / "staged.json").read_text(encoding="utf-8"))
-    kinds = [str(e.get("kind") or "") for e in staged.get("library") or [] if isinstance(e, dict)]
-    row = {"id": home.name, "matter_id": staged.get("matter_id"), "document_class": next(iter(kinds), "")}
-    made: list[Made] = []
-    for f in staged.get("files") or []:
-        path = home / "checked" / str(f.get("sha256") or "") / str(f.get("name") or "")
-        if not path.is_file():
-            continue
-        live = next(iter(sorted((home / "case-files" / "files").glob(f"{f.get('target')} *"))), None)
-        base = live.read_bytes() if f.get("kind") == "version" and live is not None and live.is_file() else None
-        made.append((path.name, path.read_bytes(), base))
-    return row, made
-
-
-def replay(root: Path, row_id: str = "") -> dict[str, Any]:
-    """``findings`` at $0 over every Word file each delivered row under ``root`` (the workspace's workrunner/) filed,
-    on its filed bytes against the library the row was handed: ``{"rows": [(row id, slot, refs, soft, {code: n})],
-    "codes": {code: n}}``, one entry per file, its slot the library folder compared (``none``: no paper compared).
-    A finding's code and a note's code are both counted."""
-    rows, total = [], Counter[str]()
-    for done in sorted(root.glob("*/.DELIVERED")):
-        home = done.parent
-        if row_id and home.name != row_id:
-            continue
-        try:
-            row, made = _delivered(home)
-        except (OSError, ValueError, AttributeError):
-            continue
-        for one_file in (m for m in made if m[0].lower().endswith(".docx")):
-            got = findings(home, row, [one_file], {})
-            count = Counter(str(f["code"]) for f in [*got.findings, *got.notes])
-            total += count
-            rows.append((home.name, got.slot, got.references, got.soft, dict(count)))
-    return {"rows": rows, "codes": dict(sorted(total.items()))}
-
-
-def held(root: Path) -> list[str]:
-    """``STRUCTURE <row> <code>`` for each open row under ``root`` whose last check refused it by a structure code,
-    then ``STRUCTURELISTED``: what the hourly triage lists. Ids and codes only."""
-    mine, out = codes() | {result_format.FORMAT_DIFFERS}, []
-    for check in sorted(root.glob("*/check.json")):
-        if (check.parent / ".DELIVERED").exists():
-            continue
-        try:
-            doc = json.loads(check.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        found = doc.get("findings") or [] if isinstance(doc, dict) and doc.get("ok") is False else []
-        hits = {str(f.get("code")) for f in found if isinstance(f, dict) and f.get("code") in mine
-                and (f.get("code") != result_format.FORMAT_DIFFERS or f.get("part") == "structure")}  # fmt: skip
-        out += [f"STRUCTURE {check.parent.name} {c}" for c in sorted(hits)]
-    return [*out, "STRUCTURELISTED"]
+            each.append(Checked([], [{"code": UNCHECKED, "file": name, "say": SAY[UNCHECKED]}], name=name))
+    return Checked([f for c in each for f in c.findings], [n for c in each for n in c.notes],
+                   max(c.references for c in each), any(c.soft for c in each), each[-1].slot,
+                   max(c.share for c in each), each=tuple(each))  # fmt: skip
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.result_structure")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("replay")
-    r.add_argument("dir")
-    r.add_argument("--row", default="")
-    sub.add_parser("held").add_argument("dir")
-    a = ap.parse_args(argv)
-    if a.cmd == "held":
-        print("\n".join(held(Path(a.dir))))
-        return 0
-    got = replay(Path(a.dir), a.row)
-    for rid, kind, refs, soft, count in got["rows"]:
-        said = "".join(f" {c}={n}" for c, n in sorted(count.items()))
-        print(f"ROW {rid} {kind} refs={refs} soft={int(soft)}{said}")
-    for code, n in got["codes"].items():
-        print(f"TOTAL {code}={n}")
-    return 0
+    """``replay`` and ``held``: result_structure_replay.py, kept apart from the check."""
+    from workrunner_adapters import result_structure_replay
+
+    return result_structure_replay.main(argv)
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["Checked", "Chosen", "chosen", "codes", "compared", "findings", "firm_words", "held", "main", "norm", "one", "references", "replay",
-           "signer_notes"]  # fmt: skip
+__all__ = ["Checked", "Chosen", "chosen", "codes", "compared", "findings", "firm_words", "kin", "main", "norm", "one",
+           "own_slots", "references", "share", "signer_notes"]  # fmt: skip

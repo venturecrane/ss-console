@@ -44,10 +44,24 @@ class Fake:
         self.calls: list[dict[str, Any]] = []
         self.CODES = CODES
         self.same_is_none = False  # a draft that is one of the rule's papers differs in nothing
+        self.heads: dict[bytes, list[str]] = {}  # each paper's headings, by its bytes: "the wall" when not set
+        self.Unreadable = ValueError
+
+    def _heads(self, data: bytes) -> list[str]:
+        return self.heads.get(data, ["the wall"])
+
+    def outline(self, data: bytes) -> Any:
+        if not data.startswith(b"PK"):
+            raise ValueError("not a Word file")
+        return SimpleNamespace(sections=[SimpleNamespace(heading=SimpleNamespace(name=h)) for h in self._heads(data)],
+                               raw=[])  # fmt: skip
 
     def rule(self, base: bytes | None, examples: list[bytes]) -> Any:
         refs = len(examples) + (base is not None)
-        return SimpleNamespace(soft=refs == 1, references=refs, base=base, examples=list(examples))
+        papers = [*examples, *([base] if base is not None else [])]
+        fixed = tuple(sorted(set.intersection(*(set(self._heads(p)) for p in papers)))) if papers else ()
+        return SimpleNamespace(soft=refs == 1, references=refs, base=base, examples=list(examples), fixed=fixed,
+                               tables=())  # fmt: skip
 
     def differences(self, draft: bytes, rule: Any, live: bytes | None = None) -> list[Diff]:
         self.calls.append({"live": live, "rule": rule})
@@ -227,13 +241,27 @@ def test_a_slot_with_only_a_base_is_a_reference_and_the_nearest_slot_is_compared
     assert (got.slot, got.references, got.soft, got.findings) == ("mediation_brief", 2, False, [])
 
 
-def test_real_comparison_compares_a_base_only_kinds_paper_with_that_base(tmp_path: Path) -> None:
+def _headed(*heads: str) -> bytes:
+    """An invented checklist: each heading bold and underlined, two lines under it, set unlike the letters."""
+    part = "".join(docs.line(h, docs.B, docs.U, font="Arial") + docs.BLANK
+                   + docs.line(f"Keep the {h.lower()} lamp lit and the orchard gate shut.", font="Arial") + docs.BLANK
+                   + docs.line(docs.OTHER, font="Arial") + docs.BLANK for h in heads)  # fmt: skip
+    return docs.made(part)
+
+
+def test_real_comparison_holds_a_base_only_kinds_paper_and_notes_a_paper_of_neither_kind(tmp_path: Path) -> None:
     _real()
     home = _two_slots(tmp_path)
-    got = rs.findings(home, ROW, [("Checklist.docx", CHECKLIST, None)], {})
-    assert (got.slot, got.references, got.soft, got.findings) == ("case_checklist", 1, True, [])
-    letter = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], {})
-    assert (letter.slot, letter.findings) == ("mediation_brief", [])
+    form = _headed("ITEMS", "WITNESSES", "SIGNATURES", "FILING")
+    (home / "library" / "case_checklist" / "base" / "form.docx").write_bytes(form)
+    got = rs.findings(home, ROW, [("Checklist.docx", form, None)], {})
+    assert (got.slot, got.references, got.soft, got.findings, got.share) == ("case_checklist", 1, True, [], 1.0)
+    short = _headed("ITEMS", "WITNESSES", "SIGNATURES")
+    got = rs.findings(home, ROW, [("Checklist.docx", short, None)], {})
+    assert got.slot == "case_checklist" and [f["code"] for f in got.findings] == ["format_differs"]
+    letter = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None), ("Map.docx", MAP, None)], {})
+    assert (letter.each[0].slot, letter.findings) == ("mediation_brief", [])
+    assert _codes(letter.each[1].notes) == [rs.NOT_KIND]
 
 
 def test_an_unreadable_draft_is_a_note_never_a_crash(tmp_path: Path, fake: Fake) -> None:
@@ -260,7 +288,9 @@ def _delivered(root: Path, rid: str, *papers: tuple[str, bytes], library: bool =
     return final
 
 
-LINE = re.compile(r"^(ROW [A-Za-z0-9_-]+ [a-z_.-]+ refs=\d+ soft=[01]( [a-z_]+=\d+)*|TOTAL [a-z_]+=\d+)$")
+LINE = re.compile(
+    r"^(ROW [A-Za-z0-9_-]+ [a-z_.-]+ refs=\d+ soft=[01] share=\d\.\d\d( [a-z_]+=\d+)*|TOTAL [a-z_]+=\d+)$"
+)
 
 
 def test_replay_prints_ids_kinds_codes_and_counts_only(tmp_path: Path, fake: Fake, capsys) -> None:
@@ -273,9 +303,10 @@ def test_replay_prints_ids_kinds_codes_and_counts_only(tmp_path: Path, fake: Fak
     out = capsys.readouterr().out.splitlines()
     assert out and all(LINE.match(x) for x in out), out
     rows = [x for x in out if x.startswith("ROW")]
-    assert rows == ["ROW row-a1 mediation_brief refs=2 soft=0 section_added=1", "ROW row-a1 none refs=0 soft=0",
-                    "ROW row-b2 mediation_brief refs=2 soft=0 section_added=1",
-                    "ROW row-c3 none refs=0 soft=0 structure_no_library=1"]  # fmt: skip
+    assert rows == ["ROW row-a1 mediation_brief refs=2 soft=0 share=1.00 section_added=1",
+                    "ROW row-a1 none refs=0 soft=0 share=0.00",
+                    "ROW row-b2 mediation_brief refs=2 soft=0 share=1.00 section_added=1",
+                    "ROW row-c3 none refs=0 soft=0 share=0.00 structure_no_library=1"]  # fmt: skip
     assert "TOTAL section_added=2" in out
     assert not any(w in "\n".join(out) for w in ("Orchard", "History", "Fenwick", "Brief"))
     assert rs.main(["replay", str(root), "--row", "row-b2"]) == 0
@@ -322,3 +353,55 @@ def test_real_comparison_passes_a_document_made_like_its_examples(tmp_path: Path
     _real()
     got = rs.findings(_home(tmp_path), ROW, [("Brief.docx", EXAMPLE, None)], {})
     assert got.findings == [], got.findings
+
+
+# -- a paper is held only to a slot of its own kind ----------------------------------------------------------------
+
+LETTER_HEADS = ["the wall", "the lamps", "the keeper"]
+MAP = docs.made("".join(docs.line(f"Map square {n}", font="Courier", size="16") for n in range(5)))
+
+
+def _two_kinds(tmp_path: Path, fake: Fake) -> Path:
+    """Slot A, the row's own kind (two letters), and slot B, another kind (its base only)."""
+    home = _two_slots(tmp_path)
+    other = docs.made(docs.letter(address=2))
+    fake.heads = {EXAMPLE: LETTER_HEADS, other: LETTER_HEADS, CHECKLIST: ["items", "signatures"],
+                  MAP: ["legend"]}  # fmt: skip
+    fake.diffs = [Diff("section_missing", section="The Lamps")]
+    return home
+
+
+def test_a_paper_of_neither_kind_is_a_note_and_the_paper_of_the_rows_kind_is_held(tmp_path: Path, fake: Fake) -> None:
+    """FALSIFIER: hold every paper to its nearest slot and the map is refused against another kind's headings."""
+    home = _two_kinds(tmp_path, fake)
+    got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None), ("Map.docx", MAP, None)], {})
+    brief, chart = got.each
+    assert (brief.slot, _codes(brief.findings), brief.share) == ("mediation_brief", ["section_missing"], 1.0)
+    assert (chart.findings, _codes(chart.notes), chart.share) == ([], [rs.NOT_KIND], 0.0)
+
+
+def test_a_paper_of_the_rows_own_kind_that_dropped_most_sections_is_still_held(tmp_path: Path, fake: Fake) -> None:
+    home = _two_kinds(tmp_path, fake)
+    thin = docs.made(docs.letter(address=1))
+    fake.heads[thin] = ["the wall"]  # one of three: under the share, of the row's own slot and the nearest to it
+    got = rs.findings(home, ROW, [("Brief.docx", thin, None), ("Map.docx", MAP, None)], {})
+    assert (got.each[0].slot, _codes(got.each[0].findings)) == ("mediation_brief", ["section_missing"])
+    assert _codes(got.each[1].notes) == [rs.NOT_KIND]
+
+
+def test_of_two_thin_papers_only_the_nearest_is_held_to_the_rows_own_slot(tmp_path: Path, fake: Fake) -> None:
+    home = _two_kinds(tmp_path, fake)
+    thin, thinner = docs.made(docs.letter(address=1)), docs.made(docs.letter(address=0))
+    fake.heads |= {thin: ["the wall"], thinner: []}
+    got = rs.findings(home, ROW, [("Brief.docx", thinner, None), ("Cover.docx", thin, None)], {})
+    assert [_codes(c.findings) for c in got.each] == [[], ["section_missing"]]
+    assert _codes(got.each[0].notes) == [rs.NOT_KIND]
+
+
+def test_the_slot_is_chosen_by_share_before_format(tmp_path: Path, fake: Fake) -> None:
+    """A checklist set like the letters is still the checklist's kind: its headings are the checklist's."""
+    home = _two_kinds(tmp_path, fake)
+    like_letter = docs.made(docs.letter(address=4))
+    fake.heads[like_letter] = ["items", "signatures"]
+    got = rs.findings(home, ROW, [("Checklist.docx", like_letter, None)], {})
+    assert (got.slot, got.share) == ("case_checklist", 1.0)

@@ -17,6 +17,9 @@ for days unseen. Now every task is an item here once it has waited too long:
 Each is a stable key per task, so it is NEW once and "still open" after, until
 the task is taken or answered.
 
+And one line for each open row the check holds on the firm's own sections and tables
+(``STRUCTURE`` lines, work_health_workspace_structure.py, 2026-12-21).
+
 And one line for a delivered row that filed a new Word document (not a note or
 an exhibit copy) whose kept record (``staged/staged.json`` ``library[].voice``,
 library_lead.record) shows a drafting kind's voice not laid out (``none``) or
@@ -48,6 +51,7 @@ from bin.lib import seat_bound
 from bin.lib import work_health as wh
 from bin.lib import work_health_workspace_disk as disk
 from bin.lib import work_health_workspace_stock as stock
+from bin.lib import work_health_workspace_structure as structure
 
 KIND = "hand_work_waiting"
 RANK = 23
@@ -72,6 +76,7 @@ LIST = (
     'cd "$HOME" && for f in inbox/pending-*.md inbox/task-*.md; do [ -e "$f" ] || continue; '
     'b=$(basename "$f"); o=-; [ -e "outbox/$b" ] && o=out; echo "TASK $(stat -c %Y "$f") $o $b"; done; '
     + NO_VOICE
+    + structure.COMMAND
     + "echo LISTED"
 )
 _LINE = re.compile(r"^TASK ([0-9]{1,12}) (out|-) ((?:pending|task)-[0-9A-Za-z_.-]{1,120}\.md)$")
@@ -115,7 +120,9 @@ def read_one(ws: dict[str, str], now: datetime, run: disk.Runner = disk._run) ->
     if tasks is None:
         return None, f"the hand-work tasks on {ws['app']} could not be listed"
     voiced = "VOICELISTED" in out.split()
-    return {"tasks": tasks, "no_voice": parse_voice(out), "voice_read": voiced, "read_at": now.isoformat()}, ""
+    held = structure.parse(out)
+    return {"tasks": tasks, "no_voice": parse_voice(out), "voice_read": voiced, "structure": held or {},
+            "structure_read": held is not None, "read_at": now.isoformat()}, ""  # fmt: skip
 
 
 def _taken_at(name: str, mtime: int) -> datetime:
@@ -199,7 +206,10 @@ def items(
     for ws in workspaces:
         reading, why = read_one(ws, now, run)
         if reading is not None:
+            reading["structure_seen"] = structure.seen(cache.get(ws["app"]), reading["structure"], now)
             cache[ws["app"]] = reading
+            if not reading.get("structure_read"):
+                gaps.setdefault(ws["seat"], []).append(structure.GAP)
             if not reading.get("voice_read"):
                 gaps.setdefault(ws["seat"], []).append(
                     "delivered documents' voice not checked: the listing did not run."
@@ -212,7 +222,7 @@ def items(
             gaps.setdefault(ws["seat"], []).append(f"hand-work tasks not checked: {why}.")
         last = cache.get(ws["app"])
         if last is not None:
-            out += task_items(ws, last, now) + voice_items(ws, last, now)
+            out += task_items(ws, last, now) + voice_items(ws, last, now) + structure.items(ws, last, now)
         out += stock.items(ws, cache, now)  # this hour's reading, or the last one taken
     disk.save_cache(cache_path, cache)
     return out, gaps

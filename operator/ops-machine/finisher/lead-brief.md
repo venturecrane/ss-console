@@ -98,6 +98,15 @@ PART` means write in the voice of the examples; it is not refused. You decide wh
   library's examples of the kind, `library/<kind>/examples`; the firm's example where the signer has none): read
   those before you mark one. `exhibit` takes a number where it says `<letter>`. One a document says it produces and no file holds is built now, or the sentence
   is changed.
+  It also holds each drafted paper's sections and tables to the firm's base and finished examples of its kind:
+  `section_added` (a heading none of them has), `section_missing` (a heading all of them have), `section_reordered`
+  (headings out of the order they all share), `section_renamed` (another heading where theirs stands),
+  `table_missing` (a table they all have under that heading), `table_columns_differ` (other columns than theirs) and
+  `table_rows_keyed_differently` (rows listed by another thing than theirs, a letter where they list a name). Fix the
+  paper to match the firm's. One only a single paper of the firm's shows comes as `format_differs`: fix it, or say why
+  it stands. The only way past the others is a departure the firm asked for, declared in result.json as
+  `"departs": [{"file", "code", "section", "asked"}]`, `asked` the firm's own words (four words or more) from a
+  message the firm sent. Never declare one the firm did not ask for.
 - `exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]...`: the way to build an exhibit; a patient
   the card lacks (a decedent): `--patient-of-record "<name>|<why>"`, the same on the entry, name and why in the reply.
   Every bill on the case goes in a bills exhibit, or into the reply with why it was left out.
