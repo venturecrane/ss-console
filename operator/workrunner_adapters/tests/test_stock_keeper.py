@@ -143,8 +143,13 @@ def test_a_fresh_pass_and_a_switch_off_make_no_seat_call(world: W.World, monkeyp
     for off in (None, False):
         switch(off)
         assert K.keep(world.root / "wr", "hermes-x", False, 60, seat=seat) == "off"
-        assert K.keep(world.root / "wr", "hermes-x", True, 60, seat=seat) == "off"
     assert world.calls == []
+    # The dry run is the reading taken before the switch: it runs with the switch off, submits nothing and
+    # leaves the real state untouched.
+    assert K.keep(world.root / "wr", "hermes-x", True, 10**6, seat=seat) != "off"
+    assert world.calls and world.submitted == []
+    assert not S.read_json(S.home(world.root / "wr") / "pass.json", {})
+    world.calls.clear()
     switch(True)
     assert K.keep(world.root / "wr", "hermes-x", False, 10**6, seat=seat) == "ok"
     world.calls.clear()
