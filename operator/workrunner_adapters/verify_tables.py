@@ -6,7 +6,8 @@ say it, "Valley Imaging | Billed: $1,200.00" is not stated by a page that shows 
 each body paragraph that sits in a table cell those words, so a statement made from it carries them.
 
 A column's heading is its cell in the table's first row, and only when that cell holds no digit (a first row of
-values is no heading). The row's label is its first cell, which has its column's heading alone. A cell in the first
+values is no heading). The row's label is its first cell that says a word (a leading
+number column is no label), which has its column's heading alone. A cell in the first
 row is its own words. No name, heading or kind of table is typed in.
 """
 
@@ -34,10 +35,14 @@ def _words(xml: str) -> str:
     return " ".join(wordxml.runs_text(xml[first[0].start : first[0].end]).split())[:LABEL_MAX] if first else ""
 
 
+_CONTENT = re.compile(r"<w:(?:p|tbl|sdt)[ >/]")
+
+
 def _own(xml: str) -> str:
-    """A cell's own properties: up to the end of its ``w:tcPr``, never a nested table's."""
-    end = xml.find("</w:tcPr>")
-    return xml[: end if end != -1 else 0]
+    """A cell's own properties: what comes before its first paragraph, table or content control, so a nested
+    table's properties are never read as the cell's (a cell's ``w:tcPr`` may be empty or missing)."""
+    first = _CONTENT.search(xml)
+    return xml[: first.start() if first else len(xml)]
 
 
 def labels(data: bytes) -> dict[int, tuple[str, str]]:
@@ -67,9 +72,14 @@ def labels(data: bytes) -> dict[int, tuple[str, str]]:
             continue
         head = {at: w for at, tc in rows[0] if (w := _words(xml[tc.start : tc.end])) and not re.search(r"\d", w)}
         for cells in rows[1:]:
-            first = _words(xml[cells[0][1].start : cells[0][1].end]) if cells and cells[0][0] == 0 else ""
+            first = ""  # the row's label: its first cell that says a word, and only in a row that starts at column 0
+            for _at, tc in cells if cells and cells[0][0] == 0 else []:
+                first = _words(xml[tc.start : tc.end])
+                if re.search(r"[A-Za-z]{3}", first):
+                    break
+            lead = next((i for i, (_a, tc) in enumerate(cells) if _words(xml[tc.start : tc.end]) == first), 0)
             for i, (at, tc) in enumerate(cells):
-                label = ((first if i else ""), head.get(at, ""))
+                label = ((first if i != lead else ""), head.get(at, ""))
                 if not any(label) or "<w:tbl" in xml[tc.start : tc.end]:
                     continue
                 for n in range(bisect.bisect_left(starts, tc.start), bisect.bisect_left(starts, tc.end)):
