@@ -307,6 +307,41 @@
   },
   {
     "detail": {
+      "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [400, 2000, 0.05],
+      "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
+      "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
+        400, 2000, 0.05
+      ],
+      "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
+        400,
+        2000,
+        null
+      ]
+    },
+    "homes": [
+      "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json",
+      "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json",
+      "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json",
+      "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json"
+    ],
+    "id": "claude-opus-5-6",
+    "kind": "rate cards or loaders disagree"
+  },
+  {
+    "detail": {
+      "accepted_everywhere_in": ["demand", "drafting", "litigation"],
+      "refused_somewhere_in": {
+        "medchron:models.tiers.audit": [
+          "models.tiers.audit: claude-opus-5-6 rejects a forced tool_choice, which the audit's verdict call requires; keep the audit tier on a model that accepts it"
+        ]
+      }
+    },
+    "homes": ["demand", "drafting", "litigation", "medchron"],
+    "id": "claude-opus-5-6",
+    "kind": "firm validators disagree"
+  },
+  {
+    "detail": {
       "output_ceiling": null,
       "validators_refusing": [
         "drafting:models.audit",
@@ -398,6 +433,41 @@
     },
     "homes": ["demand", "drafting", "litigation", "medchron"],
     "id": "claude-sonnet-5-5",
+    "kind": "firm validators disagree"
+  },
+  {
+    "detail": {
+      "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json": [200, 1000, 0.05],
+      "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json": "refused: BudgetError: <CARD>: _meta.multipliers is missing ['batch', 'cache_write_5m', 'cache_read']; the cap cannot price batch or cache rows without them (ss#2613)",
+      "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json": [
+        200, 1000, 0.05
+      ],
+      "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json": [
+        200,
+        1000,
+        null
+      ]
+    },
+    "homes": [
+      "budget.Pricing.load x adapter/cost_telemetry/anthropic_pricing.json",
+      "budget.Pricing.load x hermes-smd-overlay/shared/anthropic_pricing.json",
+      "drafting.evidence_cost.load_pricing x adapter/cost_telemetry/anthropic_pricing.json",
+      "drafting.evidence_cost.load_pricing x hermes-smd-overlay/shared/anthropic_pricing.json"
+    ],
+    "id": "claude-sonnet-5-6",
+    "kind": "rate cards or loaders disagree"
+  },
+  {
+    "detail": {
+      "accepted_everywhere_in": ["demand", "drafting", "litigation"],
+      "refused_somewhere_in": {
+        "medchron:models.tiers.audit": [
+          "models.tiers.audit: claude-sonnet-5-6 rejects a forced tool_choice, which the audit's verdict call requires; keep the audit tier on a model that accepts it"
+        ]
+      }
+    },
+    "homes": ["demand", "drafting", "litigation", "medchron"],
+    "id": "claude-sonnet-5-6",
     "kind": "firm validators disagree"
   },
   {

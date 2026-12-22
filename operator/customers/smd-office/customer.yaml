@@ -48,7 +48,7 @@ fly_region: lax # Phoenix-adjacent; Fly has no phx region
 
 # ---- RUNTIME ----
 # The main model SMD's current seats run (smd-guide).
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 
 # One gateway, no lanes: the fleet floor (#3917), as scott ran.
 machine:
@@ -138,7 +138,7 @@ personas:
           # A model reads the remaining threads (on 2026-11-16, after one paid
           # rehearsal on this mailbox; code floors bound every action).
           classify: true
-          classify_model: claude-sonnet-5-5
+          classify_model: claude-sonnet-5-6
           receipts_label: 'Receipts'
           # Per run, in fractional cents; also bounded by the seat's daily cap below.
           cost_fence_cents: 150

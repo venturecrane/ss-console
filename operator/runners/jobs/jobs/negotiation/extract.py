@@ -22,7 +22,7 @@ import json
 import re
 from typing import Any
 
-MODEL = "claude-opus-5-5"
+MODEL = "claude-opus-5-6"
 STAGE = "negotiation_read"
 MAX_TEXT = 60_000
 HEAD = 40_000

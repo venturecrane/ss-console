@@ -162,7 +162,7 @@ def test_no_statement_or_page_word_is_written_under_home_and_the_spend_is_on_the
 
 def test_models_are_the_two_keys_of_the_one_table() -> None:
     assert vr.models() == (model_table.of("verify:a"), model_table.of("verify:b"))
-    assert vr.models() == ("claude-sonnet-5-5", "claude-opus-5-5")
+    assert vr.models() == ("claude-sonnet-5-6", "claude-opus-5-6")
 
 
 def test_project_is_positive_and_grows_with_the_page_and_the_statements() -> None:

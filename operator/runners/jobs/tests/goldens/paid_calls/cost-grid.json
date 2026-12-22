@@ -346,6 +346,63 @@
     {
       "row": {
         "in": 1000000,
+        "model": "claude-opus-5-6"
+      },
+      "usd": 4.0
+    },
+    {
+      "row": {
+        "model": "claude-opus-5-6",
+        "out": 1000000
+      },
+      "usd": 20.0
+    },
+    {
+      "row": {
+        "cache_read": 1000000,
+        "model": "claude-opus-5-6"
+      },
+      "usd": 0.2
+    },
+    {
+      "row": {
+        "cache_write": 1000000,
+        "model": "claude-opus-5-6"
+      },
+      "usd": 5.0
+    },
+    {
+      "row": {
+        "cache_read": 8910,
+        "cache_write": 1112,
+        "in": 1234,
+        "model": "claude-opus-5-6",
+        "out": 567
+      },
+      "usd": 0.023618
+    },
+    {
+      "row": {
+        "batch": true,
+        "cache_read": 8910,
+        "cache_write": 1112,
+        "in": 1234,
+        "model": "claude-opus-5-6",
+        "out": 567
+      },
+      "usd": 0.011809
+    },
+    {
+      "row": {
+        "in": 0,
+        "model": "claude-opus-5-6",
+        "out": 0
+      },
+      "usd": 0.0
+    },
+    {
+      "row": {
+        "in": 1000000,
         "model": "claude-sonnet-4-6"
       },
       "usd": 3.0
@@ -510,6 +567,63 @@
       "row": {
         "in": 0,
         "model": "claude-sonnet-5-5",
+        "out": 0
+      },
+      "usd": 0.0
+    },
+    {
+      "row": {
+        "in": 1000000,
+        "model": "claude-sonnet-5-6"
+      },
+      "usd": 2.0
+    },
+    {
+      "row": {
+        "model": "claude-sonnet-5-6",
+        "out": 1000000
+      },
+      "usd": 10.0
+    },
+    {
+      "row": {
+        "cache_read": 1000000,
+        "model": "claude-sonnet-5-6"
+      },
+      "usd": 0.1
+    },
+    {
+      "row": {
+        "cache_write": 1000000,
+        "model": "claude-sonnet-5-6"
+      },
+      "usd": 2.5
+    },
+    {
+      "row": {
+        "cache_read": 8910,
+        "cache_write": 1112,
+        "in": 1234,
+        "model": "claude-sonnet-5-6",
+        "out": 567
+      },
+      "usd": 0.011809
+    },
+    {
+      "row": {
+        "batch": true,
+        "cache_read": 8910,
+        "cache_write": 1112,
+        "in": 1234,
+        "model": "claude-sonnet-5-6",
+        "out": 567
+      },
+      "usd": 0.0059045
+    },
+    {
+      "row": {
+        "in": 0,
+        "model": "claude-sonnet-5-6",
         "out": 0
       },
       "usd": 0.0
