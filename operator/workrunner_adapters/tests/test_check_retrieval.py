@@ -6,8 +6,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from packs.law_ca.tests import revise_support as docs
-from workrunner_adapters import (check_agent, check_call, facts_asks, facts_question, facts_sections, facts_tables,
+from workrunner_adapters import (check_agent, check_call, facts_asks, facts_question, facts_sections, facts_seeds, facts_tables,
                                  facts_words, verify_tables)  # fmt: skip
 from workrunner_adapters.check_questions import Ctx, Unit
 from workrunner_adapters.tests.check_support import (Confirm, Model, bill, doc, file_of, home_of, numbered, run,
@@ -153,8 +155,9 @@ def test_seeding_is_left_to_the_ask_when_the_words_do_not_single_a_page_out(tmp_
 
 
 def test_the_document_s_seeding_has_a_budget(tmp_path: Path, monkeypatch: Any) -> None:
-    monkeypatch.setattr(facts_sections, "SEED_DOC_FLOOR", 1)
-    monkeypatch.setattr(facts_sections, "SEED_DOC_SHARE", 0.0)
+    monkeypatch.setattr(facts_seeds, "SEED_USD_SHARE", 0.0)
+    monkeypatch.setattr(facts_seeds, "SEED_DOC_FLOOR", 1)
+    monkeypatch.setattr(facts_seeds, "SEED_DOC_SHARE", 0.0)
     home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": ["Cover.", "Other.", TRUE]})
     ctx = Ctx(home, {"id": "r"}, {}, [file_of(doc(WRONG))], _ctx(home).saved, {}, {})
     (unit,) = facts_question.units(ctx, ctx.files[0])
@@ -194,4 +197,42 @@ def test_the_measure_finds_a_sentence_in_a_later_batch_and_a_cell_in_its_row(tmp
     out = check_dry.keyed(ctx, units, key)
     assert out[0].startswith("key 1 in_section y source_among_leads y source_in_seeded n source_rank_words")
     assert out[1].startswith("key 2 in_section y source_among_leads y")
+    facts_question.close(ctx)
+
+
+STRONG_TRUE = "Lakeside Orthopedic Group statement of account for Corwin Abernathy. Billed 520.00 for the consult."
+
+
+def test_seeds_go_best_first_across_the_document_within_a_dollar_budget(tmp_path: Path, monkeypatch: Any) -> None:
+    pages = ["Cover.", "Other.", TRUE, STRONG_TRUE.replace("Lakeside Orthopedic Group", "Brightwater Spine Center")]
+    home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": pages})
+    later = "Brightwater Spine Center billed Corwin Abernathy $455.00 for the consult."
+    ctx = Ctx(home, {"id": "r"}, {}, [file_of(doc(WRONG, later))], _ctx(home).saved, {}, {})
+    page = facts_question.material(ctx, "acct.pdf", 4)
+    assert page is not None
+    one = facts_seeds.cost(page)  # room for one page: the stronger match takes it
+    monkeypatch.setattr(facts_seeds, "allowed", lambda _c, _cuts: (one, 0.5))
+    (unit,) = facts_question.units(ctx, ctx.files[0])
+    assert [m.label for m in unit.material if m.seeded] == [
+        "acct.pdf | page 4"
+    ]  # the later sentence's, not the first's
+    whys = ctx.memo["seed_why"]
+    assert sorted(whys.values()) == ["doc_budget", "seeded"]
+    assert facts_seeds.usd_line(ctx).endswith("/0.50")
+    facts_question.close(ctx)
+
+
+def test_the_seed_budget_is_a_share_of_the_check_s_limit_and_what_it_leaves(tmp_path: Path, monkeypatch: Any) -> None:
+    from workrunner_adapters import check_questions
+
+    home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": ["Cover.", "Other.", TRUE]})
+    ctx = Ctx(home, {"id": "r"}, {}, [file_of(doc(WRONG))], _ctx(home).saved, {}, {})
+    cuts = [facts_sections._cut(ctx, ctx.files[0])]
+    monkeypatch.setattr(check_questions, "check_max", lambda *a: 9.0)
+    chars, usd = facts_seeds.allowed(ctx, cuts)
+    assert usd == pytest.approx(facts_seeds.SEED_USD_SHARE * 9.0) and chars > 0
+    monkeypatch.setattr(check_questions, "check_max", lambda *a: 0.01)  # the sections alone pass it: nothing left
+    assert facts_seeds.allowed(ctx, cuts) == (0, 0.0)
+    monkeypatch.setattr(check_questions, "check_max", lambda *a: None)  # no limit authored: the share of the text
+    assert facts_seeds.allowed(ctx, cuts) == (facts_seeds.SEED_DOC_FLOOR, None)
     facts_question.close(ctx)

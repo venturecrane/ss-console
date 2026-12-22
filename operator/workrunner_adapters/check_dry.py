@@ -117,8 +117,11 @@ def keyed(ctx: Ctx, units: list[Unit], key: list[Any]) -> list[str]:
 
 
 def conserved_line(n: int, c: dict[str, Any]) -> str:
-    """``file#n sentences_in_file N in_units N excluded N filtered N dropped N`` and each reason's count."""
+    """``file#n sentences_in_file N in_units N excluded N filtered N dropped N`` and each reason's count, with
+    ``asked_despite_match M`` (asked though the firm's own text holds them) beside ``firm_text``."""
     why = " ".join(f"{k} {v}" for k, v in sorted({**c["excluded"], **c["filtered"], **c["dropped"]}.items()))
+    if c.get("asked_despite_match"):  # sentences of the firm's own text asked because they state a fact
+        why = (why + " " if why else "") + f"asked_despite_match {c['asked_despite_match']}"
     return (f"file#{n} sentences_in_file {c['sentences']} in_units {c['in_units']} "
             f"excluded {sum(c['excluded'].values())} filtered {sum(c['filtered'].values())} "
             f"dropped {sum(c['dropped'].values())}" + (f" ({why})" if why else ""))  # fmt: skip
@@ -150,15 +153,18 @@ def where(ctx: Ctx, said: str) -> str:
     from workrunner_adapters import facts_question as fq
 
     key = vs.flat(facts_tables._clean(said)) or vs.flat(said)
-    firm = vs._firm_paragraphs(fq.plan(ctx)["firm"])
+    firm_texts = fq.plan(ctx)["firm"]
     match, found = False, ""
     for n, f in numbered(ctx):
         if f is None:
             continue
         cells = {m for r in verify_tables.rows(bytes(f.data)) for m in r.paragraphs}
-        read = {(p.part, p.n) for p in facts_parts.read(bytes(f.data), f.base if f.base is not None
-                                                        else ctx.bases.get(f.src))}  # fmt: skip
-        for p in facts_parts.paragraphs(bytes(f.data)):
+        paras = facts_parts.read(bytes(f.data), f.base if f.base is not None else ctx.bases.get(f.src))
+        every = facts_parts.paragraphs(bytes(f.data))
+        read = {(p.part, p.n) for p in paras}
+        own = facts_tables.own_names(firm_texts, every)
+        firm, asked = facts_tables.firm_split(paras, firm_texts, own)
+        for p in every:
             flat = vs.flat(p.text)
             sents = [vs.flat(s) for s in changes.sentences(p.text) if s.strip()]
             match = match or any(key and (key == x or key in x or (len(x) >= HELD_MIN and x in key)) for x in sents)
@@ -169,7 +175,7 @@ def where(ctx: Ctx, said: str) -> str:
                 "unchanged_from_base"
                 if (p.part, p.n) not in read
                 else "firm_text"
-                if flat in firm
+                if flat in firm or (flat in asked and not facts_tables.states_fact(facts_tables._clean(said), own))
                 else "authority_only"
                 if not facts_tables._LETTERS.search(facts_tables._clean(said))
                 else "other"
@@ -237,7 +243,7 @@ def _fits(run: Any, units: list[Unit]) -> str:
 def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
     """What check_agent ``check`` would read, as counts (module doc)."""
     from packs.law_ca.documents import models as model_table
-    from workrunner_adapters import check_agent, check_call, facts_plants, facts_tables
+    from workrunner_adapters import check_agent, check_call, facts_plants, facts_seeds, facts_tables
     from workrunner_adapters import facts_question as fq
 
     if gone(home) or (ctx := _ctx(home, result)) is None:
@@ -266,7 +272,8 @@ def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
             out += [f"question {q.name}", f"sections {len(sections)} table_rows {facts_tables.count(units)}",
                     f"lead_pages text {sum(k == 'text' for k in pages.values())} "
                     f"picture {sum(k == 'picture' for k in pages.values())}",
-                    f"seeded_pages {len(seeded)} seed_budget_usd {seed_usd} table_usd {table_usd}", f"sections_over_call_cap {over}", f"calls {len(units) + len(plants)} plants {len(plants)}",
+                    f"seeded_pages {len(seeded)} seed_budget_usd {facts_seeds.usd_line(ctx)} seed_typical_usd {seed_usd} "
+                    f"table_usd {table_usd}", f"sections_over_call_cap {over}", f"calls {len(units) + len(plants)} plants {len(plants)}",
                     f"typical_usd {typical} ceiling_usd {ceiling}",
                     f"lines_asked {len(lines)} plantable_sentences {sum(facts_plants.plantable(st) for st in lines)}"]  # fmt: skip
             if q is fq.QUESTION:

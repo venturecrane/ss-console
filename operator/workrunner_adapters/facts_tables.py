@@ -111,6 +111,42 @@ def _more(name: str, p: rs.Paragraph, firm: set[str], seen: set[str]) -> list[vs
     return out
 
 
+#: A firm text's first and last lines that are its letterhead and signature block: their names are the firm's own.
+LETTERHEAD_LINES, SIGNATURE_LINES = 8, 12
+_KINDS = frozenset({"body", "footnote", "endnote", *MORE_PARTS})
+
+
+def own_names(firm_texts: Sequence[str], every_para: Sequence[rs.Paragraph]) -> frozenset[str]:
+    """The names the firm's own letterhead and signature block print (as verify_statements ``keys`` judges a name):
+    the file's headers and footers, and each firm text's first :data:`LETTERHEAD_LINES` and last
+    :data:`SIGNATURE_LINES` lines."""
+    texts = [p.text for p in every_para if p.part in ("header", "footer")]
+    for t in firm_texts:
+        lines = [x for x in str(t or "").splitlines() if x.strip()]
+        texts += lines[:LETTERHEAD_LINES] + lines[-SIGNATURE_LINES:]
+    return frozenset(v for t in texts for k, v in vs.keys(t) if k == "w")
+
+
+def states_fact(text: str, own: frozenset[str]) -> bool:
+    """The sentence states a fact of this matter: an amount, a date, a number or a code (verify_statements
+    ``FACT_KINDS``), or a name the firm's own blocks do not print (:func:`own_names`)."""
+    return any(k in vs.FACT_KINDS or (k == "w" and v not in own) for k, v in vs.keys(text))
+
+
+def firm_split(paras: Sequence[rs.Paragraph], firm_texts: Sequence[str], own: frozenset[str]
+               ) -> tuple[set[str], set[str]]:  # fmt: skip
+    """(quiet, asked) of the file's paragraphs the firm's examples or base hold whole, flattened: ``quiet`` states no
+    fact and is left out as firm text; ``asked`` states one (the example's fact carried over is the miss to find), and
+    its sentences that state a fact are asked despite the match."""
+    firm = vs._firm_paragraphs(firm_texts)
+    quiet, asked = set(), set()
+    for p in paras:
+        if (flat := vs.flat(p.text)) and flat in firm:
+            said = [_clean(x) for x in changes.sentences(p.text)]
+            (asked if any(states_fact(x, own) for x in said) else quiet).add(flat)
+    return quiet, asked
+
+
 def statements(name: str, data: bytes, paras: Sequence[rs.Paragraph], firm_texts: Sequence[str],
                labels: dict[tuple[str, int], tuple[str, str]], every_para: Sequence[rs.Paragraph] = ()
                ) -> list[vs.Statement]:  # fmt: skip
@@ -118,9 +154,12 @@ def statements(name: str, data: bytes, paras: Sequence[rs.Paragraph], firm_texts
     its prose cells' sentences (module doc), a header's, footer's or text box's sentences, and any read sentence
     none of them holds, on its own. ``paras`` the paragraphs read; ``every_para`` all the file prints (a row's
     unchanged cells are its context), ``paras`` where not given."""
-    firm = {f for t in firm_texts for line in str(t or "").splitlines() if (f := vs.flat(line))}
+    own = own_names(firm_texts, every_para or paras)
+    firm, asked = firm_split(paras, firm_texts, own)
+    firm_texts = sorted(firm)  # only the paragraphs that state no fact are left out (:func:`firm_split`)
     read = _readable(paras, firm)
     every = {p.n: p for p in (every_para or paras) if p.part == "body"}
+    flat_of = {(p.part, p.n): vs.flat(p.text) for p in paras}
     of_row = {n: row for row in verify_tables.rows(data) for n in row.paragraphs}
     parts: list[list[vs.Statement] | tuple[Any, list[vs.Statement]]] = []
     done: set[tuple[int, int]] = set()
@@ -146,7 +185,8 @@ def statements(name: str, data: bytes, paras: Sequence[rs.Paragraph], firm_texts
             raw = changes.sentences(read[n].text)
             out += [st for st in vs.statements([(name, read[n])], firm_texts, labels)
                     if vs.flat(_clean(raw[st.sentence - 1])) not in held]  # fmt: skip
-    return out
+    return [st for st in out if flat_of.get((st.part if st.part in _KINDS else "body", st.paragraph)) not in asked
+            or states_fact(st.text, own)]  # fmt: skip
 
 
 def _bump(d: dict[str, int], k: str) -> None:
@@ -157,13 +197,17 @@ def conserve(every_para: Sequence[rs.Paragraph], paras: Sequence[rs.Paragraph], 
              lines: Sequence[vs.Statement]) -> dict[str, Any]:  # fmt: skip
     """Of every sentence the file prints (``every_para``, facts_parts ``paragraphs``), how many a line asked holds,
     and the rest by reason: ``excluded`` (``unchanged_from_base``, a revision's paragraph its base holds;
-    ``firm_text``, a paragraph the firm's own examples or base hold whole; both what the readers leave out too),
+    ``firm_text``, a paragraph the firm's own examples or base hold whole that states no fact, or such a paragraph's
+    sentence that states none (:func:`firm_split`); ``asked_despite_match`` counts the sentences asked though the
+    firm's text holds their paragraph; the readers leave both kinds out),
     ``filtered`` (``no_letters``; ``authority_only``, a sentence that is legal authority alone, which the readers take
     out), ``dropped`` (any other, ``not_in_a_line``: the checking agent notes it, ``checker_unasked``)."""
-    firm = {f for t in firm_texts for line in str(t or "").splitlines() if (f := vs.flat(line))}
+    own = own_names(firm_texts, every_para)
+    firm, asked = firm_split(paras, firm_texts, own)
     read = {(p.part, p.n) for p in paras}
     held = "\x00".join(vs.flat(st.text) for st in lines)
-    got: dict[str, Any] = {"sentences": 0, "in_units": 0, "excluded": {}, "filtered": {}, "dropped": {}}
+    got: dict[str, Any] = {"sentences": 0, "in_units": 0, "excluded": {}, "filtered": {}, "dropped": {},
+                           "asked_despite_match": 0}  # fmt: skip
     for p in every_para:
         if not vs.flat(p.text):
             continue
@@ -177,6 +221,9 @@ def conserve(every_para: Sequence[rs.Paragraph], paras: Sequence[rs.Paragraph], 
             clean = _clean(sentence)
             if clean and vs.flat(clean) in held:
                 got["in_units"] += 1
+                got["asked_despite_match"] += vs.flat(p.text) in asked
+            elif vs.flat(p.text) in asked and not states_fact(clean, own):
+                _bump(got["excluded"], "firm_text")
             elif not _LETTERS.search(clean):
                 _bump(got["filtered"], "authority_only" if _LETTERS.search(sentence) else "no_letters")
             else:
@@ -234,6 +281,9 @@ def count(units: Sequence[Any]) -> int:
 
 
 __all__ = [
+    "firm_split",
+    "own_names",
+    "states_fact",
     "EXCERPT_HEAD",
     "EXCERPT_MAX",
     "PROSE_WORDS",

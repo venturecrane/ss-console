@@ -153,3 +153,45 @@ def test_each_key_line_says_why_its_page_was_or_was_not_seeded(tmp_path: Path) -
                                             "file": "acct.pdf", "page": 2}])  # fmt: skip
     assert "source_in_seeded y" in line and line.endswith("seed seeded")  # its lead in the same file hid nothing
     facts_question.close(ctx)
+
+
+CARRIED = "Harbor Imaging billed $640.00 on May 2, 2025."  # the example's fact, carried into this matter's letter
+
+
+def test_the_firm_s_own_text_is_left_out_only_when_it_states_no_fact(tmp_path: Path) -> None:
+    from workrunner_adapters import facts_parts
+
+    signer = "Very truly yours, Dana Wexley."
+    data = docs.docx("".join(docs.para(docs.run(t)) for t in ["Plaintiff responds as follows.", CARRIED, signer,
+                                                            "A new sentence of this matter."]))  # fmt: skip
+    example = "\n".join(["Plaintiff responds as follows.", CARRIED, *["Routine form words."] * 20, signer])
+    every = facts_parts.paragraphs(data)
+    lines = facts_tables.statements("L.docx", data, every, [example], {}, every)
+    texts = [st.text for st in lines]
+    assert CARRIED in texts and "A new sentence of this matter." in texts  # asked although the example holds it
+    assert "Plaintiff responds as follows." not in texts and not any("Wexley" in t for t in texts)  # no fact: out
+    c = facts_tables.conserve(every, every, [example], lines)
+    assert c["excluded"] == {"firm_text": 2} and c["asked_despite_match"] == 1 and c["dropped"] == {}
+    assert check_dry.conserved_line(1, c).endswith("(firm_text 2 asked_despite_match 1)")
+    own = facts_tables.own_names([example], every)
+    assert facts_tables.states_fact("Seen by Corwin Abernathy.", own)  # a name the firm's blocks do not print
+    assert not facts_tables.states_fact("Signed, Dana Wexley.", own)  # the signer's own name
+
+
+def test_a_row_s_leads_include_the_page_its_own_claim_cites_however_few_values_it_shares(tmp_path: Path) -> None:
+    from workrunner_adapters.tests.check_support import claim
+
+    pages = ["Cover.", "Harbor Imaging billed 640.00 on 05/02/2025.", "Harbor Imaging billed 640.00 on 05/02/2025.",
+             "Routine.", "Harbor Imaging visit of 05/02/2025."]  # fmt: skip
+    home = home_of(tmp_path, {"acct.pdf": pages})
+    full = "Harbor Imaging billed $640.00 on May 2, 2025."
+    good = {"claims": [claim(full, "acct.pdf", 2), claim(full, "acct.pdf", 3),
+                       claim("Harbor Imaging was seen on May 2, 2025.", "acct.pdf", 5)]}  # fmt: skip
+    table = docs.table([_cell("Provider"), _cell("Date"), _cell("Billed")],
+                       [_cell("Harbor Imaging"), _cell("05/02/2025"), _cell("$640.00")])  # fmt: skip
+    data = docs.docx(table)
+    ctx = Ctx(home, {"id": "r"}, {}, [file_of(data)], _ctx(home, data).saved, good, {})
+    (row,) = [st for st in facts_sections.statements(ctx, ctx.files[0]) if st.part == "table 1 row 2"]
+    got = facts_sections.own_leads(ctx, row)
+    assert ("acct.pdf", 5) in got and {("acct.pdf", 2), ("acct.pdf", 3)} <= set(got)  # the writer's stated sources
+    facts_question.close(ctx)
