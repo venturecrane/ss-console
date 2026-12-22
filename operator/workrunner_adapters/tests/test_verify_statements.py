@@ -124,3 +124,26 @@ def test_a_nested_table_and_a_row_that_starts_late_never_move_a_heading() -> Non
     )
     xml = docs.table(head).replace("</w:tbl>", late + "</w:tbl>")
     assert sorted(verify_tables.labels(docs.docx(xml)).values()) == [("", "Billed"), ("", "Paid")]
+
+
+def test_an_empty_cell_property_and_a_leading_number_column_never_move_a_label() -> None:
+    """FALSIFIER: find the cell's properties by their closing tag and an empty ``w:tcPr`` reads a nested table's
+    span; take the first cell as the row's label and a numbered row has no provider to find on a page."""
+    from packs.law_ca.tests import revise_support as docs
+    from workrunner_adapters import verify_tables
+
+    def said(w: str) -> str:
+        return docs.para(docs.run(w))
+
+    wide = '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' + said("Imaging center") + "</w:tc>"
+    head = [docs.cell(said(w)) for w in ("Provider", "Billed", "Paid")]
+    for props in ("<w:tcPr/>", ""):
+        first = f"<w:tc>{props}" + said("Valley Imaging") + docs.table([wide]) + said("") + "</w:tc>"
+        got = verify_tables.labels(
+            docs.docx(docs.table(head, [first, docs.cell(said("$6,900.00")), docs.cell(said("$4,210.00"))]))
+        )
+        assert sorted(got.values()) == [("Valley Imaging", "Billed"), ("Valley Imaging", "Paid")], props
+    numbered = docs.table([docs.cell(said(w)) for w in ("No.", "Provider", "Billed")],
+                          [docs.cell(said(w)) for w in ("1", "Valley Imaging", "$500.00")])  # fmt: skip
+    assert sorted(verify_tables.labels(docs.docx(numbered)).values()) == [
+        ("", "Provider"), ("Valley Imaging", "Billed"), ("Valley Imaging", "No.")]  # fmt: skip
