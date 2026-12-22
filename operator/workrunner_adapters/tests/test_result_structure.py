@@ -120,11 +120,11 @@ def test_no_library_for_the_kind_is_one_note(tmp_path: Path, fake: Fake) -> None
     assert got.findings == [] and _codes(got.notes) == [rs.NO_LIBRARY] and fake.calls == []
 
 
-def test_not_a_drafting_kind_a_note_or_an_exhibit_is_not_compared(tmp_path: Path, fake: Fake) -> None:
+def test_a_row_of_any_kind_is_compared_and_an_exhibit_is_not(tmp_path: Path, fake: Fake) -> None:
     home = _home(tmp_path)
     fake.diffs = [Diff("section_added", section="X")]
-    demand = {"id": "owed-1", "matter_id": "m-1", "envelope": {"lane": "demand"}}
-    assert rs.findings(home, demand, [("Brief.docx", EXAMPLE, None)], {}).findings == []
+    other = {"id": "owed-1", "matter_id": "m-1", "envelope": {"lane": "demand"}}
+    assert _codes(rs.findings(home, other, [("Brief.docx", EXAMPLE, None)], {}).findings) == ["section_added"]
     assert rs.findings(home, ROW, [("Exhibit 3.docx", EXAMPLE, None)], {}).findings == []
 
 

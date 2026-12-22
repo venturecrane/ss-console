@@ -109,14 +109,6 @@ def _base_dir(folder: Path) -> Path:
     return folder.parent.parent / "base" / folder.name if folder.parent.name == "examples" else folder / "base"
 
 
-def _drafting(home: Path, row: Mapping[str, Any]) -> bool:
-    from workrunner_adapters import handed
-    from workrunner_adapters.handover_job import library_slots
-
-    asked = result_format._asked(home)  # the lead's last pull, read as the voice check reads it
-    return any(handed.drafting(kind) for kind, _sub in asked or library_slots(dict(row)))
-
-
 def _drafted(name: str) -> bool:
     """A document the lead drafted: never a note beside it or an exhibit copy (result_format.voice_findings)."""
     from packs.law_ca.discovery import companion
@@ -373,11 +365,11 @@ def one(home: Path, name: str, data: bytes, live: bytes | None, result: Mapping[
 
 
 def findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: Mapping[str, Any]) -> Checked:
-    """Each drafted Word file of a drafting kind's row compared with the firm's papers of its kind: (findings,
-    notes, the most papers a rule was made from, whether any was made from one). A row of no drafting kind, a note
-    and an exhibit copy are not compared; a row with no papers of its kind laid out is one note; an error is a note."""
+    """Each Word file a row made compared with the firm's papers of its kind, whatever the row's kind (a chronology
+    and a list have a form too): (findings, notes, the most papers a rule was made from, whether any was made from
+    one). A note and an exhibit copy are not compared; a row with no papers of its kind laid out is one note; an error is a note."""
     drafted = [(n, d, b) for n, d, b in made if n.lower().endswith(".docx") and _drafted(n)]
-    if not drafted or not _drafting(home, row):
+    if not drafted:
         return Checked([], [])
     folders = references(home, row)
     if not folders:
