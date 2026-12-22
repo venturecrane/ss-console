@@ -59,10 +59,19 @@ SUBMIT_WAIT_S = 240
 _ID = re.compile(r"^[0-9A-Za-z_.:-]{1,80}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 _SPOOL = re.compile(r"^/tmp/smd-stock-[0-9A-Za-z_]{1,40}$")
+#: The longest the script's one argument word may be. Linux refuses any single word over 128 KiB
+#: (MAX_ARG_STRLEN) with E2BIG, on the workspace and again on the seat, and the probe wraps the word in more
+#: words: a call past this is refused here, by name (``payload_too_large``), before it runs.
+ARG_WORD_MAX = 100_000
 
 
 def _b64(value: Any) -> str:
     return base64.b64encode(json.dumps(value, sort_keys=True).encode()).decode()
+
+
+def script_word(script: str, payload: Any) -> str:
+    """The one word the jobs python runs: the script with its payload as base64 JSON in its argv."""
+    return f"import sys;sys.argv=['seat',{json.dumps(_b64(payload))}];exec({script!r})"
 
 
 def _last_json(stdout: bytes) -> dict[str, Any] | None:
@@ -87,12 +96,19 @@ class StockSeat:
     # -- transport ---------------------------------------------------------------------------------
 
     def _hermes(self, script: str, payload: Any) -> dict[str, Any]:
-        """One script in the seat's jobs python as the hermes user, through seat-probe.sh, bounded on the seat."""
+        """One script in the seat's jobs python as the hermes user: its one word, refused here when past what
+        the OS takes (``ARG_WORD_MAX``)."""
+        word = script_word(script, payload)
+        if len(word) > ARG_WORD_MAX:
+            return {"ok": False, "error": "payload_too_large"}
+        return self._run(word)
+
+    def _run(self, code: str) -> dict[str, Any]:
+        """The word run through seat-probe.sh, bounded on the seat."""
         from workrunner_adapters.seat_calls import BY, TIMEOUT_S
         from workrunner_adapters.seat_errors import probe_env, run_call
 
         s = self.seat
-        code = f"import sys;sys.argv=['seat',{json.dumps(_b64(payload))}];exec({script!r})"
         done = run_call(
             [str(s.probe), s.slug, s.layout["JOBS_PYTHON"], "-c", code],
             TIMEOUT_S,

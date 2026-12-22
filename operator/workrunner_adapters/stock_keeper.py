@@ -44,6 +44,7 @@ ops-machine/workspaces.json absent or false), ``run`` and ``dry`` do nothing and
 from __future__ import annotations
 
 import argparse
+import errno
 import os
 import re
 import subprocess
@@ -113,11 +114,15 @@ class Keeper:
         self.counts[code] = self.counts.get(code, 0) + by
 
     def _call(self, fn: Callable[..., dict[str, Any]], *args: Any) -> dict[str, Any]:
+        from workrunner_adapters.seat_errors import transient
+
         try:
             got = fn(*args)
-        except _SEAT_ERRORS as exc:
-            return {"ok": False, "error": type(exc).__name__}
-        return got if isinstance(got, dict) else {"ok": False, "error": "no_payload"}
+        except _SEAT_ERRORS as exc:  # a code, never the message (it may carry the command line or a path)
+            return {"ok": False, "error": _exc_code(exc), "transient": transient(exc)}
+        if not isinstance(got, dict) or got.get("error") == "no_payload":  # no answer came back: maybe the link
+            return {**(got if isinstance(got, dict) else {}), "ok": False, "error": "no_payload", "transient": True}
+        return got
 
     def _out_of_time(self) -> bool:
         return self.clock() >= self.deadline
@@ -329,7 +334,10 @@ class Keeper:
         return out
 
     def _judge(self, items: list[dict[str, Any]], ctx: P.Context) -> bool:
-        """Each wanted file judged on the seat, in batches, every verdict saved as it comes; False out of time."""
+        """Each wanted file judged on the seat, in batches, every verdict saved as it comes; False out of time. A
+        batch the call itself failed on, the same way again (not the connection: ``transient``), is judged a file
+        at a time, so one file whose request cannot be judged never fails the rest; a file that then fails alone
+        while another succeeds is given up at once (``final``), never after MAX_FAILS wasted runs."""
         from workrunner_adapters.seat_stock import JUDGE_BATCH
 
         verdicts = self._get("verdicts.json", {})
@@ -337,28 +345,50 @@ class Keeper:
             if self._out_of_time():
                 return False
             batch = items[at : at + JUDGE_BATCH]
-            got = self._call(
-                self.seat.judge,
-                [b["item"] for b in batch],
-                ctx.roster,
-                ctx.owner,
-                sorted(ctx.firm),
-                ctx.exclusive,
-                ctx.seat_since,
-            )
-            if not got.get("ok"):
+            got = self._judged(batch, ctx)
+            if got.get("ok") or got.get("transient") or len(batch) < 2:
+                self._settle(batch, got, ctx, verdicts, final=False)
+            else:
                 self._bump(f"judge_error_{_token(got.get('error'))}")
-            by_id = {(j.get("file_id"), j.get("kind")): j for j in (got.get("judged") or []) if got.get("ok")}
-            for b in batch:
-                found = by_id.get((b["item"]["file_id"], b["item"].get("kind")))
-                # No answer for it (the batch failed, or it was left out) is a failure of this file, given up after
-                # MAX_FAILS runs like a failed download: a pass never waits on the same unjudged file for good.
-                found = (
-                    found if found is not None else {"code": "judge_failed", "ours": None, "ours_code": "not_judged"}
-                )
-                self._keep(b, P.settle(found, b["item"], ctx), verdicts)
+                if not self._alone(batch, ctx, verdicts):
+                    self._put("verdicts.json", verdicts)
+                    return False
             self._put("verdicts.json", verdicts)
         return True
+
+    def _judged(self, batch: list[dict[str, Any]], ctx: P.Context) -> dict[str, Any]:
+        items = [b["item"] for b in batch]
+        firm = P.firm_for(items, ctx.firm)  # only the digests this batch can use: never the firm's whole set
+        return self._call(self.seat.judge, items, ctx.roster, ctx.owner, firm, ctx.exclusive, ctx.seat_since)
+
+    def _alone(self, batch: list[dict[str, Any]], ctx: P.Context, verdicts: dict[str, Any]) -> bool:
+        """The batch judged a file at a time; False out of time. When every file fails alone too, the call is
+        what fails, not the files: each is counted a failed run as before (``judge_failed_alone``)."""
+        got = []
+        for b in batch:
+            if self._out_of_time():
+                break
+            got.append((b, self._judged([b], ctx)))
+        some = any(g.get("ok") for _b, g in got)
+        if not some:
+            self._bump("judge_failed_alone")
+        for b, g in got:
+            self._settle([b], g, ctx, verdicts, final=some and not g.get("transient"))
+        return len(got) == len(batch)
+
+    def _settle(
+        self, batch: list[dict[str, Any]], got: dict[str, Any], ctx: P.Context, verdicts: dict[str, Any], final: bool
+    ) -> None:
+        """Each file's answer kept. No answer for it (its call failed, or left it out) is a failure of this file,
+        given up after MAX_FAILS runs like a failed download, or at once when ``final``."""
+        if not got.get("ok"):
+            self._bump(f"judge_error_{_token(got.get('error'))}")
+        by_id = {(j.get("file_id"), j.get("kind")): j for j in (got.get("judged") or []) if got.get("ok")}
+        for b in batch:
+            found = by_id.get((b["item"]["file_id"], b["item"].get("kind")))
+            if found is None:
+                found = {"code": "judge_failed", "ours": None, "ours_code": "not_judged", "final": final}
+            self._keep(b, P.settle(found, b["item"], ctx), verdicts)
 
     def _keep(self, b: dict[str, Any], found: dict[str, Any], verdicts: dict[str, Any]) -> None:
         """One verdict kept by its key (a held file with no version: on the item, for this pass alone). A failed
@@ -368,7 +398,7 @@ class Keeper:
         if found.get("code") in GIVE_UP:
             fails = self._get("fails.json", {})
             tag = _fail_tag(b["item"])
-            fails[tag] = int(fails.get(tag) or 0) + 1
+            fails[tag] = MAX_FAILS if found.pop("final", False) else int(fails.get(tag) or 0) + 1
             self._put("fails.json", fails)
             if fails[tag] < MAX_FAILS:
                 self._bump("failed")
@@ -473,6 +503,16 @@ class Keeper:
 
 def _fail_tag(item: dict[str, Any]) -> str:
     return f"{item['file_id']}|{item.get('version') or ''}"
+
+
+def _exc_code(exc: BaseException) -> str:
+    """An exception as a code: its type in snake case (seat_errors ``error_code``, its cause dropped), and for an
+    OS error its errno name (``o_s_error_e2big``: an argument past what the OS takes)."""
+    from workrunner_adapters.seat_errors import error_code
+
+    code = error_code(exc).split(":", 1)[0]
+    name = errno.errorcode.get(exc.errno or 0, "") if isinstance(exc, OSError) else ""
+    return _token(f"{code}_{name.lower()}" if name else code)
 
 
 def _token(value: Any) -> str:
