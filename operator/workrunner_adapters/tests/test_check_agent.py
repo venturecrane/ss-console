@@ -369,3 +369,38 @@ def test_dry_prints_counts_only_and_makes_no_call(tmp_path: Path, world: Confirm
     gone = tmp_path / "gone"
     gone.mkdir()
     assert check_agent.main(["dry", str(gone), "--result", str(tmp_path / "result.json")]) == 1
+
+
+def test_first_calls_take_the_whole_limit_drain_first_and_plants_come_last(tmp_path: Path, world: Confirm,
+                                                                           monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    from workrunner_adapters import check_agent
+
+    monkeypatch.setattr(facts_question, "SECTION_CHARS", 60)
+    monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 0.021)  # two first calls fit, little more
+    letter = [file_of(doc(FIRST, "A second paragraph of the letter, Harbor Imaging, $1,840.00 paid."))]
+    good = {"bills": [bill("$1,840.00", BILLS, 1)]}
+
+    def rule(unit: Unit, r: int) -> dict[str, Any]:
+        if r == 1 and not unit.key.endswith(":plant"):
+            return {"findings": [], "asks": [{"n": 1, "open": {"file": BILLS, "page": 2}}]}
+        return {"findings": []}
+
+    model = Model(rule)
+    _f, notes, _s = run(home_of(tmp_path, {BILLS: [BILL_PAGE, "Other page."]}), letter, model, good)
+    keys = [k for _m, k, _t, _l, _p in model.calls]
+    assert not [n for n in notes if n["code"] == "checker_partial"]  # every section's first call is made
+    firsts = [n for n, k in enumerate(keys) if not k.endswith((":r2", ":r3", ":plant"))]
+    later = [n for n, k in enumerate(keys) if k.endswith((":r2", ":r3"))]
+    assert len(firsts) == 2 and (not later or min(later) > max(firsts))  # first calls drain before a second round
+    assert not [k for k in keys if k.endswith(":plant")]  # what is left is under the hold: no planted copy
+    assert check_agent.round2_reserve(0.021, 0.02) == pytest.approx(0.001)  # what the first calls leave
+    monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 0.06)  # room for second rounds too
+    model = Model(rule)
+    run(home_of(tmp_path / "b", {BILLS: [BILL_PAGE, "Other page."]}), letter, model, good)
+    keys = [k for _m, k, _t, _l, _p in model.calls]
+    firsts = [n for n, k in enumerate(keys) if not k.endswith((":r2", ":r3", ":plant"))]
+    later = [n for n, k in enumerate(keys) if k.endswith((":r2", ":r3"))]
+    plants = [n for n, k in enumerate(keys) if k.endswith(":plant")]
+    assert len(firsts) == 2 and later and min(later) > max(firsts)  # no second round while a first call waits
+    assert not plants or min(plants) > max(later)  # plants only after the second rounds
+    assert check_agent.round2_reserve(9.0, 1.0) == pytest.approx(check_agent.ROUND2_SHARE * 9.0)

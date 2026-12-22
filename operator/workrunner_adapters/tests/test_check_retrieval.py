@@ -236,3 +236,20 @@ def test_the_seed_budget_is_a_share_of_the_check_s_limit_and_what_it_leaves(tmp_
     monkeypatch.setattr(check_questions, "check_max", lambda *a: None)  # no limit authored: the share of the text
     assert facts_seeds.allowed(ctx, cuts) == (facts_seeds.SEED_DOC_FLOOR, None)
     facts_question.close(ctx)
+
+
+def test_a_seed_is_only_the_rank_one_page_and_only_when_no_cited_page_prints_the_value(tmp_path: Path) -> None:
+    pages = ["Cover.", "Lakeside Orthopedic Group, billed 410.00.", TRUE]
+    home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": pages})
+    cited = Ctx(
+        home, {"id": "r"}, {}, [file_of(doc(WRONG))], _ctx(home).saved, {"bills": [bill("$410.00", "acct.pdf", 2)]}, {}
+    )
+    (unit,) = facts_question.units(cited, cited.files[0])
+    assert not [m for m in unit.material if m.seeded]  # its cited page prints its amount: the writer's source stands
+    assert list(cited.memo["seed_why"].values()) == ["lead_has_value"]
+    facts_question.close(cited)
+    elsewhere = Ctx(home, {"id": "r"}, {}, [file_of(doc(WRONG))], _ctx(home).saved,
+                    {"bills": [bill("$410.00", "notes.pdf", 1)]}, {})  # fmt: skip
+    (unit,) = facts_question.units(elsewhere, elsewhere.files[0])
+    assert [m.label for m in unit.material if m.seeded] == ["acct.pdf | page 3"]  # one page, the strongest match's
+    facts_question.close(elsewhere)

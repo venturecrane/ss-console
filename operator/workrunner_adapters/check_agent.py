@@ -25,7 +25,9 @@ its changed paragraphs' sections; an interrupted check resumes.
 
 SPEND AND TIME. Reserved before the first call as kind ``verify`` (prepare_reads ``reserve``), settled from the
 readers' ledger, at most the row's side ceiling and the workspace's authored ``monitor.check_max_usd``
-(:func:`limit_of`). Sections are taken in the document's order while their first calls fit; every call (a retry, a
+(:func:`limit_of`). Sections are taken in the document's order while their first calls fit the whole limit; every
+first call is made before any second round, then second rounds and confirming reads, then the planted copies from
+what is left; seeds never take :data:`ROUND2_SHARE` of the limit (:func:`round2_reserve`); every call (a retry, a
 second round, a confirming read) holds its own projection against the purse while it runs and is not made when it
 does not fit, which leaves its section unread (``checker_partial``, ``at: [read, total]``) or its refusal a note.
 One call goes first, so the shared prefix is written to the cache once. One check of a row at a time
@@ -66,6 +68,9 @@ NOT_VERIFIED = "facts_not_verified"
 NOT_VERIFIED_SAY = "The document's facts could not be read against their pages now; nothing to change."
 #: The confirming reads a unit is projected at, and the size of a page an ask may add.
 CONFIRMS_EACH, ASKED_PAGE = 2, 3000
+#: The share of the check's limit held back from first calls for second rounds (a page opened or searched for)
+#: and confirming reads, so a long document's asks still have room; the planted copies spend what is left after.
+ROUND2_SHARE = 0.15
 Call = Callable[..., str]
 Answered = tuple[list[dict[str, Any]], Unit] | None
 
@@ -157,16 +162,27 @@ class Run:
 
     def one(self, unit: Unit) -> Answered:
         """(the unit's final findings, the unit as last read), from the cache where it is there; None when an answer
-                was malformed twice or its first call had no room (a later round with no room leaves the earlier answer,
-        not cached). Each further round's answer replaces the earlier one for every sentence it
-                covers (asked about or found). A planted copy is read once, and only the numbers it flagged are kept."""
-        planted = "planted" in unit.context
+        was malformed twice or its first call had no room (a later round with no room leaves the earlier answer, not
+        cached). Each further round's answer replaces the earlier one for every sentence it covers (asked about or
+        found). A planted copy is read once, and only the numbers it flagged are kept."""
+        return self.rest(unit, self.first(unit))
+
+    def first(self, unit: Unit) -> Any:
+        """A unit's first round: ``("done", answered)`` from the cache, or ``("first", answer or None)``."""
         k = key(self.q, self.model, self.prefix, unit)
         if (got := self.cache.get(k)) is not None:
             self.hits.add(unit.key)
             added = [m for x in got.get("added", []) if (m := _material(x)) is not None]
-            return got["findings"], Unit(unit.key, unit.text, [*unit.material, *added], unit.context)
-        first = self.answer(unit)
+            return "done", (got["findings"], Unit(unit.key, unit.text, [*unit.material, *added], unit.context))
+        return "first", self.answer(unit)
+
+    def rest(self, unit: Unit, state: Any) -> Answered:
+        """A unit's further rounds after its first (:meth:`first`), and its answer cached."""
+        planted = "planted" in unit.context
+        k = key(self.q, self.model, self.prefix, unit)
+        kind, first = state
+        if kind == "done":
+            return first
         if first is None:
             return None
         findings, last, asks = first.findings, unit, first.asks
@@ -262,17 +278,26 @@ def _plants(run: Run, units: list[Unit]) -> list[Unit]:
     return out
 
 
+def round2_reserve(ceiling: float, first: float = 0.0) -> float:
+    """What first calls costing ``first`` leave for second rounds and confirming reads, at most :data:`ROUND2_SHARE`
+    of the limit; seeds never take it, plants run only from what those leave."""
+    return max(0.0, min(ROUND2_SHARE * max(0.0, ceiling), ceiling - first))
+
+
 def ask_question(run: Run, units: list[Unit], ceiling: float | None
                  ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:  # fmt: skip
     """(refusals after confirming, notes, whether every unit was read) of one question. The units are read in the
-    document's order while their first calls fit; one call goes first so the shared prefix is written to the cache
-    once; the confirming reads come next, and the planted copies spend only what is left after them."""
+    document's order while their first calls fit the whole limit; one call goes first so the shared prefix is written
+    to the cache once; every first call is made before any second round; the confirming reads come next, and the
+    planted copies spend only what is left after them."""
     take = len(units) if ceiling is None else choose(first_costs(run, units), ceiling)
     real = units[:take]
     fresh = [u for u in real if run.cache.get(key(run.q, run.model, run.prefix, u)) is None][:1]
-    answered: dict[str, Answered] = {}
-    for group in (fresh, [u for u in real if u not in fresh]):
-        answered |= dict(zip([u.key for u in group], run.pool.each(run.one, group), strict=True))
+    firsts: dict[str, Any] = {}
+    for group in (fresh, [u for u in real if u not in fresh]):  # every first call drains before any second round
+        firsts |= dict(zip([u.key for u in group], run.pool.each(run.first, group), strict=True))
+    rests = run.pool.each(lambda u: run.rest(u, firsts[u.key]), real)
+    answered: dict[str, Answered] = {u.key: a for u, a in zip(real, rests, strict=True)}
     findings = check_tally.cleared(real, answered)
     refusals: list[tuple[Unit, dict[str, Any]]] = []
     notes: list[dict[str, Any]] = []
@@ -455,6 +480,8 @@ if __name__ == "__main__":
 
 
 __all__ = [
+    "ROUND2_SHARE",
+    "round2_reserve",
     "CACHE",
     "QUOTES",
     "SEEN",

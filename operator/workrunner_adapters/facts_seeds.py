@@ -3,18 +3,21 @@ filed documents at once (facts_sections.py cuts the sections; this fills them).
 
 BUDGET (:func:`allowed`). Seeds may cost, at the price a first call is held to (check_call ``project``), at most
 :data:`SEED_USD_SHARE` of the check's authored limit (check_questions ``check_max``) and never more than what the
-limit leaves once every section has been read without seeds: the documents always read whole under the limit, and
-the seeds take only what is left. With no limit authored, or no price table read, :data:`SEED_DOC_SHARE` of the
+limit leaves once every section has been read without seeds and check_agent ``round2_reserve`` is held for the
+checker's own asks: the documents always read whole under the limit, and the seeds take only what is left. With no limit authored, or no price table read, :data:`SEED_DOC_SHARE` of the
 documents' lead text, at least :data:`SEED_DOC_FLOOR` characters.
 
+WHAT (:func:`candidates`). Only a sentence's rank-1 page, only when its words match is strong (facts_words ``why``)
+and the page is as high as any, and only when no page its writer cited prints one of its values (an amount, date,
+number or code): the writer cited nothing that could state it.
+
 ORDER (:func:`place`). Best first across every document, never in document order, so an early section cannot spend
-what a later one needs: first every sentence's top page that its writer did not cite (a strong words match, the
-page as high as any), strongest match first; then the near seconds. A top page is limited by its section's call room
-alone (the cut reserved room for it); a near second also by :data:`SEED_SHARE` of its section's lead text (at least
-:data:`SEED_FLOOR`).
+what a later one needs: strongest match first. A page is limited by its section's call room (the cut reserved room
+for it).
 
 WHY (``seed_why``). Each sentence's reason, for the dry run: facts_words ``why``'s (``no_fact_kind``, ``weak``,
-``tie``, ``top_is_lead``), or what became of its first page: ``seeded``, ``in_section`` (the section holds it
+``tie``, ``top_is_lead``), ``lead_has_value`` (a page its writer cited prints one of its values), ``not_top`` (its
+first page is not as high as any), or what became of its page: ``seeded``, ``in_section`` (the section holds it
 already), ``other`` (no text page), ``section_budget`` (no room in its call), ``doc_budget`` (the budget is spent).
 
 No name, value, matter or document is typed in here.
@@ -28,14 +31,15 @@ from typing import Any
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.check_questions import Ctx, Material
 
-#: The share of the check's limit seeds may cost: a second look, beside what the writers cited.
-SEED_USD_SHARE = 0.15
+#: The share of the check's limit seeds may cost: small, because a words match alone rarely finds a matter's
+#: true source (measured on a real matter); the checker's own asks in its second round are the route to the rest.
+SEED_USD_SHARE = 0.03
 #: The share of the limit kept spare beside the seeds, for a call's rounding to whole tokens.
 SPARE = 0.005
 #: A near second's text per section, as a share of its lead text, and at least about two pages.
 SEED_SHARE, SEED_FLOOR = 0.25, 10_000
-#: With no limit or price read: the documents' seeding as a share of their lead text, at least about fifteen pages.
-SEED_DOC_SHARE, SEED_DOC_FLOOR = 0.15, 60_000
+#: With no limit or price read: the documents' seeding as a share of their lead text, at least about three pages.
+SEED_DOC_SHARE, SEED_DOC_FLOOR = 0.03, 12_000
 
 
 def _price(ctx: Ctx) -> float | None:
@@ -73,7 +77,9 @@ def allowed(ctx: Ctx, cuts: list[Any]) -> tuple[int, float | None]:
         whole = sum(check_call.project(u, fq.QUESTION, model, prefix) for u in facts_sections.unseeded(ctx, cuts))
     except Exception:  # noqa: BLE001 - a unit not priced: the char rule stands in
         return fallback, None
-    usd = max(0.0, min(SEED_USD_SHARE * top, (1 - SPARE) * top - whole))
+    from workrunner_adapters import check_agent
+
+    usd = max(0.0, min(SEED_USD_SHARE * top, (1 - SPARE - check_agent.ROUND2_SHARE) * top - whole))
     ctx.memo["seed_whole_now"] = whole
     return int(usd / price), usd
 
@@ -133,7 +139,10 @@ def limits_line(ctx: Ctx) -> str:
     whole = ctx.memo.get("seed_whole")
     if whole is None:
         return "sections_first_call_usd unknown limit_for_full_seeds_usd unknown"
-    return f"sections_first_call_usd {whole:.2f} limit_for_full_seeds_usd {whole / (1 - SPARE - SEED_USD_SHARE):.2f}"
+    from workrunner_adapters import check_agent
+
+    full = whole / (1 - SPARE - check_agent.ROUND2_SHARE - SEED_USD_SHARE)  # the hold and the share grow with it
+    return f"sections_first_call_usd {whole:.2f} limit_for_full_seeds_usd {full:.2f}"
 
 
 def usd_line(ctx: Ctx) -> str:
@@ -150,9 +159,14 @@ def candidates(ctx: Ctx, st: vs.Statement, ms: list[Material]) -> tuple[list[tup
     pages, why = facts_words.why(ctx, st, own, [])
     if not pages:
         return [], why, set(), 0.0
+    facts = {k for k in vs.keys(st.text) if k[0] in vs.FACT_KINDS}
+    if any(facts & vs.page_keys(m.text or m.layer) for m in ms):  # a page its writer cited prints one of its values
+        return [], "lead_has_value", set(), 0.0
     got = facts_words.scored(ctx, st.text, own, st.before)
     best = facts_words.tops(ctx, st, own) if why == "seeded" else set()
-    return pages, why, best, got[0][0] if got else 0.0
+    if pages[0] not in best:  # only the rank-1 page, and only as high as any (a strong match's top)
+        return [], why if why != "seeded" else "not_top", set(), 0.0
+    return pages[:1], why, best, got[0][0] if got else 0.0
 
 
 __all__ = ["SEED_DOC_FLOOR", "SEED_DOC_SHARE", "SEED_FLOOR", "SEED_SHARE", "SEED_USD_SHARE", "SPARE", "allowed", "candidates", "cost", "limits_line",

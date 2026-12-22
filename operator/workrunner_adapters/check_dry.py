@@ -223,21 +223,24 @@ def spent(ctx: Ctx, units: list[Unit], q: Any, model: str, prefix: str) -> tuple
 
 
 def _fits(run: Any, units: list[Unit]) -> str:
-    """The authored per-check maximum and how many of the document's sections, in order, fit under it on their
-    first calls (the check's own choice, check_agent ``ask_question``)."""
+    """The authored per-check maximum, how many of the document's sections, in order, fit under it on their first
+    calls (the check's own choice, check_agent ``ask_question``), and what those first calls leave for second rounds
+    and confirming reads (check_agent ``round2_reserve``)."""
     from workrunner_adapters import check_agent, check_questions
 
     top = check_questions.check_max()
     if top is None:
         return "check_max_usd none (the side ceiling alone)"
     try:
-        take = check_agent.choose(check_agent.first_costs(run, units), top)
+        costs = check_agent.first_costs(run, units)
+        take = check_agent.choose(costs, top)
     except Exception:  # noqa: BLE001 - the price table or model names unread: the count says so, never a guess
         return f"check_max_usd {top:.2f} sections_under_max unknown"
     every = list(dict.fromkeys((u.context["file"], u.context["section"]) for u in units))
     whole = {(u.context["file"], u.context["section"]) for u in units[:take]} - {
         (u.context["file"], u.context["section"]) for u in units[take:]}  # fmt: skip
-    return f"check_max_usd {top:.2f} sections_under_max {len(whole)} of {len(every)}"
+    return (f"check_max_usd {top:.2f} sections_under_max {len(whole)} of {len(every)} "
+            f"round2_reserve_usd {check_agent.round2_reserve(top, sum(costs[:take])):.2f}")  # fmt: skip
 
 
 def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
