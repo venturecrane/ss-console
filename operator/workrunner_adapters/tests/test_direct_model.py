@@ -309,6 +309,27 @@ def test_a_call_with_no_answer_after_the_doorways_retries_is_an_error_reply_not_
     assert reply.content == {"error": "APIStatusError"} and reply.cost_micros == 0
 
 
+@pytest.mark.parametrize(
+    ("why", "name"),
+    [
+        ("HTTP 400 invented", "APIStatusError"),
+        ("HTTP 413 " + "x" * 900, "RequestTooLarge"),
+        ("HTTP 422", "APIStatusError"),
+    ],
+)
+def test_a_call_that_found_no_answer_says_why_in_the_runs_log(tmp_path: Path, why: str, name: str) -> None:
+    def refuse(**_params: Any) -> Any:
+        raise WA.api_error(why)
+
+    api, said = Api(), []
+    api.messages.create = refuse
+    port = _port(tmp_path, api)
+    port.log = said.append
+    assert port.call(IDEM, _request()).content == {"error": name}
+    assert len(said) == 1 and f"found no answer: {name}: " in said[0] and ("HTTP 4" in said[0] or "size" in said[0])
+    assert len(said[0]) < 400
+
+
 class Wrapper:
     """``sudo -n workrunner-agent`` as the client runs it: what it answers each argv."""
 
