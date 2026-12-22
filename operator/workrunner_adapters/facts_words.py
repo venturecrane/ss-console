@@ -14,11 +14,13 @@ kind the sentence states (an amount for an amount, a date for a date, the same d
 page that states the same thing with another value. A page in a file the section's own leads come from gains
 :data:`SAME_FILE`. A page ranks when it prints at least :func:`least` of the distinctive words.
 
-SEEDS (:func:`seeds`): only for a sentence that states a fact (verify_statements ``FACT_KINDS``) with no lead of its
-own, or whose leads are all in other files than the top page's; never when the rank is weak (the top page prints
-fewer than :data:`STRONG` distinctive words, or more than :data:`TIES` other pages score as high): that is left to
-the checker's own ask. Then the top :data:`SEEDED` pages, or for a sentence with leads the top page alone. A seeded
-page is handed as "found by search, not cited by the writer" (check_call ``content``). The sentence (and the one
+SEEDS (:func:`seeds`, its reason :func:`why`): for a sentence that states a fact (verify_statements ``FACT_KINDS``),
+the pages among the top :data:`SEEDED` of a strong rank that are not its own leads (one below the top only when it
+scores :data:`CLOSE` of the top's), whatever file its leads are in (a
+lead in the same file as the truth is how a wrong citation would hide it); none when the rank is weak (the top page
+prints fewer than :data:`STRONG` distinctive words) or tied (more than :data:`TIES` other pages score as high): that
+is left to the checker's own ask. A seeded page is handed as "found by search, not cited by the writer" (check_call
+``content``). The sentence (and the one
 before it) is the only search input: never a claim's text or quote.
 
 No name, value, matter or document is typed in here.
@@ -39,6 +41,9 @@ from workrunner_adapters.check_questions import Ctx
 #: Seeded pages per sentence: where the sentence's words single a page out it is the top one or two; each more page is
 #: up to a page of text more in the call.
 SEEDED = 2
+#: A page below the top one is seeded only when it scores this share of the top page's score: a near second, not
+#: merely the next page.
+CLOSE = 0.8
 #: A word on more than this share of the matter's pages says nothing of which page.
 COMMON_SHARE = 0.5
 #: What a nearby value of the sentence's kind, and a page in a file the section cites, add (a moderately rare word's
@@ -147,18 +152,34 @@ def strong(got: list[tuple[float, int, str, int]]) -> bool:
     return sum(1 for s, *_r in got[1:] if s >= got[0][0] - 1e-9) <= TIES
 
 
+def why(ctx: Ctx, st: vs.Statement, own: Sequence[tuple[str, int]], near: Sequence[tuple[str, int]]
+        ) -> tuple[list[tuple[str, int]], str]:  # fmt: skip
+    """(the pages to seed for the sentence, and why: ``seeded``, ``no_fact_kind``, ``weak``, ``tie`` or
+    ``top_is_lead``), module doc."""
+    if not any(k in vs.FACT_KINDS for k, _v in vs.keys(st.text)):
+        return [], "no_fact_kind"
+    got = scored(ctx, st.text, [*own, *near], st.before)
+    if not got or got[0][1] < STRONG:
+        return [], "weak"
+    if not strong(got):
+        return [], "tie"
+    new = [(name, n) for sc, _k, name, n in got[:SEEDED] if (name, n) not in set(own) and sc >= CLOSE * got[0][0]]
+    tops = {(name, n) for sc, _k, name, n in got if sc >= got[0][0] - 1e-9}
+    if tops & set(own):  # a page the writer cited scores as high as any: the reason names what became of the top
+        return new, "top_is_lead"
+    return (new, "seeded") if new else ([], "top_is_lead")
+
+
+def tops(ctx: Ctx, st: vs.Statement, near: Sequence[tuple[str, int]] = ()) -> set[tuple[str, int]]:
+    """The pages that score as high as the best for the sentence (a tie of at most :data:`TIES` more)."""
+    got = scored(ctx, st.text, near, st.before)
+    return {(name, n) for sc, _k, name, n in got if got and sc >= got[0][0] - 1e-9}
+
+
 def seeds(ctx: Ctx, st: vs.Statement, own: Sequence[tuple[str, int]], near: Sequence[tuple[str, int]]
           ) -> list[tuple[str, int]]:  # fmt: skip
     """The pages code hands a sentence before round one, found by its words (module doc)."""
-    if not any(k in vs.FACT_KINDS for k, _v in vs.keys(st.text)):
-        return []
-    got = scored(ctx, st.text, [*own, *near], st.before)
-    if not strong(got):
-        return []
-    top = [(name, n) for _s, _k, name, n in got]
-    if not own:
-        return top[:SEEDED]
-    return [] if top[0][0] in {f for f, _p in own} else top[:1]
+    return why(ctx, st, own, near)[0]
 
 
 def hits(ctx: Ctx, words: str, sentence: str) -> list[tuple[int, str, int, str]]:
@@ -169,4 +190,4 @@ def hits(ctx: Ctx, words: str, sentence: str) -> list[tuple[int, str, int, str]]
     return [(k, name, n, texts[name][n - 1]) for name, n, k in rank(ctx, words, before=sentence)]
 
 
-__all__ = ["COMMON_SHARE", "SEEDED", "distinctive", "hits", "rank", "scored", "seeds", "strong"]
+__all__ = ["COMMON_SHARE", "SEEDED", "distinctive", "hits", "rank", "scored", "seeds", "strong", "tops", "why"]

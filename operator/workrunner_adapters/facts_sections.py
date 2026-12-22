@@ -4,7 +4,7 @@ words (facts_words.py).
 
 SECTIONS (:func:`sections`). A section closes at about facts_question ``SECTION_CHARS`` of the document's words, and
 also before its leads (the distinct pages its statements' claims and bills cite) would pass one call's cap
-(``LEAD_CHARS`` of text, ``LEAD_PICTURES`` pictures): a long table, each row with its own page, is cut by rows into
+(``LEAD_CHARS`` of text, its seeded pages counted, ``LEAD_PICTURES`` pictures): a long table, each row with its own page, is cut by rows into
 sections a call holds, and a page shared by many rows is handed once in their call. Whole paragraphs where they fit.
 
 LEADS (:func:`own_leads`). A body sentence's are the pages of every passed claim or bill whose value is in it
@@ -13,9 +13,11 @@ the claims that are most its own: of those whose value is in it, the ones that s
 or a common amount alone names no row), at most :data:`ROW_LEADS` pages. A row's text pages are handed as the lines
 near what the whole row says (facts_tables ``excerpt``), one material for every line of the row.
 
-SEEDS (:func:`seeded`). The pages facts_words ``seeds`` finds for a sentence, never a page the section already holds,
-each once in the section, at most :data:`SEED_SHARE` of the section's lead text (at least :data:`SEED_FLOOR`) and
-within the room left under the call's cap, and all of a document's at most :data:`SEED_DOC_SHARE` of its lead text
+SEEDS (:func:`_seed`, as the section is cut). The pages facts_words ``why`` finds for a sentence, never a page the
+section already holds, each once in the section; a sentence's top page (when it is not the sentence's own lead) limited
+only by the call's room, any other at most :data:`SEED_SHARE` of the section's lead text (at least
+:data:`SEED_FLOOR`) and within the room its section's call has left; a top page a full call has no room for starts the
+statement's own section (the one way a seed costs a call), and all of a document's at most :data:`SEED_DOC_SHARE` of its lead text
 (at least :data:`SEED_DOC_FLOOR`): seeding is a second look for what no claim cites, never a second reading of the
 matter.
 
@@ -37,27 +39,31 @@ UNASKED = "checker_unasked"
 ROW_LEADS = 2
 #: Seeded text per section, as a share of its lead text: a second look, a quarter of what the writer cited.
 SEED_SHARE = 0.25
-#: ... and at least about one page, so a section whose sentences cite nothing still gets one.
-SEED_FLOOR = 4_000
-#: Seeded text per document: a tenth of all its lead text, at least about fifteen pages: a section may take its
-#: quarter, but a document's seeding stays a small second look beside what its writer cited.
-SEED_DOC_SHARE, SEED_DOC_FLOOR = 0.1, 60_000
+#: ... and at least two pages of a long record (a medical page runs past 4,000 characters), so a section whose
+#: sentences cite little still gets its sentence's top page and the near second.
+SEED_FLOOR = 10_000
+#: Seeded text per document: a sixth of all its lead text, at least about fifteen pages: a document's seeding stays
+#: a second look beside what its writer cited.
+SEED_DOC_SHARE, SEED_DOC_FLOOR = 0.15, 60_000
+#: The share of the document's seeding kept for sentences' top pages: a page below the top, or for a sentence its
+#: writer cited, is seeded only from the rest, so a wrong citation's true page is not crowded out by second looks.
+EXTRA_KEEP = 0.5
 
 
 def _read(ctx: Ctx, f: Any) -> tuple[list[vs.Statement], dict[str, Any]]:
     """The file's statements and their conservation count (facts_tables ``conserve``), once per file (``memo``)."""
+    from workrunner_adapters import facts_parts, facts_tables, verify_tables
     from workrunner_adapters import facts_question as fq
-    from workrunner_adapters import facts_tables, verify_tables
-    from workrunner_adapters.result_check import _changed
 
     memo = ctx.memo.setdefault("statements", {})
     at = (f.name, hashlib.sha256(bytes(f.data)).hexdigest())  # a planted copy has the name and other words
     if at not in memo:
-        paras, _dropped = _changed(f, f.base if f.base is not None else ctx.bases.get(f.src))
+        every = facts_parts.paragraphs(bytes(f.data))
+        paras = facts_parts.read(bytes(f.data), f.base if f.base is not None else ctx.bases.get(f.src))
         labs = {(f.name, n): w for n, w in verify_tables.labels(f.data).items()}
         firm = fq.plan(ctx)["firm"]
-        lines = facts_tables.statements(f.name, bytes(f.data), paras, firm, labs)
-        memo[at] = (lines, facts_tables.conserve(paras, firm, lines))
+        lines = facts_tables.statements(f.name, bytes(f.data), paras, firm, labs, every)
+        memo[at] = (lines, facts_tables.conserve(every, paras, firm, lines))
     return memo[at]
 
 
@@ -70,12 +76,36 @@ def conserved(ctx: Ctx, f: Any) -> dict[str, Any]:
     return _read(ctx, f)[1]
 
 
+def not_asked(ctx: Ctx, f: Any) -> str:
+    """Why a filed file is asked nothing ("" when it is asked): ``not_a_word_file``, ``prints_nothing``, or
+    ``nothing_read`` (every sentence it prints excluded: unchanged from its base or the firm's own text)."""
+    from workrunner_adapters.result_drafts import word
+
+    if not word(f.name):
+        return "not_a_word_file"
+    lines, c = _read(ctx, f)
+    if lines:
+        return ""
+    return "prints_nothing" if not c["sentences"] else "nothing_read"
+
+
 def unasked(ctx: Ctx) -> list[dict[str, Any]]:
-    """The ``checker_unasked`` note of each file a sentence of which no line asks (none when every one is asked)."""
-    got = ctx.memo.get("statements", {})
-    filed = {(f.name, hashlib.sha256(bytes(f.data)).hexdigest()) for f in ctx.files}  # never a planted copy
-    return [{"code": UNASKED, "file": name, "at": [c["in_units"], c["sentences"]], "dropped": c["dropped"]}
-            for (name, sha), (_l, c) in sorted(got.items()) if c["dropped"] and (name, sha) in filed]  # fmt: skip
+    """The ``checker_unasked`` note of each filed Word file a sentence of which no line asks, or that is asked
+    nothing at all (none when every one is asked)."""
+    from workrunner_adapters.result_drafts import word
+
+    out = []
+    for f in ctx.files:
+        if not word(f.name):
+            continue
+        _lines, c = _read(ctx, f)
+        if why := not_asked(ctx, f):
+            out.append({"code": UNASKED, "file": f.name, "not_asked": why, "at": [0, c["sentences"]],
+                        "excluded": c["excluded"]})  # fmt: skip
+        elif c["dropped"]:
+            out.append({"code": UNASKED, "file": f.name, "at": [c["in_units"], c["sentences"]],
+                        "dropped": c["dropped"]})  # fmt: skip
+    return out
 
 
 def line(n: int, st: vs.Statement, shown: bool = False) -> str:
@@ -171,6 +201,9 @@ def _cut(ctx: Ctx, f: Any) -> list[tuple[list[vs.Statement], list[list[Material]
             anchors[key] = f"{anchors.get(key, '')} {st.text}".strip()
     for st in statements(ctx, f):
         groups.setdefault((st.part, st.paragraph), []).append(st)
+    mats = {id(st): _materials(ctx, own_leads(ctx, st), st, anchors) for g in groups.values() for st in g}
+    doc_lead = sum(size(m)[0] for m in {m: None for ms in mats.values() for m in ms})
+    budget = [max(SEED_DOC_FLOOR, int(SEED_DOC_SHARE * doc_lead))] * 2  # [left, whole]
     out: list[tuple[list[vs.Statement], list[list[Material]]]] = []
     now: list[vs.Statement] = []
     per: list[list[Material]] = []
@@ -190,48 +223,82 @@ def _cut(ctx: Ctx, f: Any) -> list[tuple[list[vs.Statement], list[list[Material]
         now, per, held, words = [], [], {}, 0
 
     for group in groups.values():
-        mats = [_materials(ctx, own_leads(ctx, st), st, anchors) for st in group]
-        if now and over(sum(len(s.text) + 40 for s in group), mats):
+        if now and over(sum(len(s.text) + 40 for s in group), [mats[id(st)] for st in group]):
             close()
-        for st, ms in zip(group, mats, strict=True):  # a paragraph longer than a section is split by sentence
+        for st in group:  # a paragraph longer than a section is split by sentence
+            ms = mats[id(st)]
             if now and over(len(st.text) + 40, [ms]):
                 close()
+            spent = budget[0]
+            seeds = _seed(ctx, st, ms, {**held, **dict.fromkeys(ms)}, budget)
+            if now and _why(ctx, st) == CALL_ROOM:  # a found page the call has no room for: a section of its own
+                budget[0] = spent
+                close()
+                seeds = _seed(ctx, st, ms, dict.fromkeys(ms), budget)
+            if _why(ctx, st) == CALL_ROOM:
+                ctx.memo["seed_why"][_k(st)] = "section_budget"
+            ms = ms + seeds
+            held.update(dict.fromkeys(ms))
             now.append(st)
             per.append(ms)
-            held.update(dict.fromkeys(ms))
             words += len(st.text) + 40
     close()
     return out
 
 
-def seeded(ctx: Ctx, lines: list[vs.Statement], per: list[list[Material]], budget: list[int]
-           ) -> list[list[Material]]:  # fmt: skip
-    """Each statement's leads with the pages seeded for it (module doc); ``budget`` the document's seeded chars left,
-    spent here."""
+def _seed(ctx: Ctx, st: vs.Statement, ms: list[Material], held: dict[Material, None], budget: list[int]
+          ) -> list[Material]:  # fmt: skip
+    """The pages seeded for one statement (module doc), within its section's share, the call's room and the
+    document's budget (``budget``, spent here); why, kept for the dry run (``seed_why``)."""
     from workrunner_adapters import facts_question as fq
     from workrunner_adapters import facts_words
 
-    have = {m.label for ms in per for m in ms}
-    lead = sum(size(m)[0] for m in {m: None for ms in per for m in ms})
-    room = min(max(SEED_FLOOR, int(SEED_SHARE * lead)), fq.LEAD_CHARS - lead)
-    near = [tuple(m.label.rsplit(" | page ", 1)) for ms in per for m in ms]
-    near_at = [(f, int(p)) for f, p in near if p.isdigit()]
-    out = []
-    for st, ms in zip(lines, per, strict=True):
-        got = list(ms)
-        own = [(f, int(p)) for m in ms if (p := m.label.rsplit(" | page ", 1)[-1]).isdigit()
-               for f in [m.label.rsplit(" | page ", 1)[0]]]  # fmt: skip
-        for at in facts_words.seeds(ctx, st, own, near_at):
-            m = fq.material(ctx, *at)
-            if m is None or m.kind != "text" or m.label in have:
-                continue
-            if len(m.text) > room or len(m.text) > budget[0]:
-                break
-            have.add(m.label)
-            room, budget[0] = room - len(m.text), budget[0] - len(m.text)
-            got.append(replace(m, seeded=True, sha=""))
-        out.append(got)
-    return out
+    def at(m: Material) -> tuple[str, int] | None:
+        f, _s, p = m.label.rpartition(" | page ")
+        return (f, int(p)) if p.isdigit() else None
+
+    lead = sum(size(m)[0] for m in held if not m.seeded)
+    seeds = sum(size(m)[0] for m in held if m.seeded)
+    share, call = max(SEED_FLOOR, int(SEED_SHARE * lead)) - seeds, fq.LEAD_CHARS - lead - seeds
+    have = {m.label for m in held}
+    own = [a for m in ms if (a := at(m))]
+    pages, why = facts_words.why(ctx, st, own, [a for m in held if not m.seeded and (a := at(m))])  # near: as below
+    near = [a for m in held if not m.seeded and (a := at(m))]
+    best = facts_words.tops(ctx, st, [*own, *near]) if why == "seeded" else set()
+    got: list[Material] = []
+    for page in pages:
+        m = fq.material(ctx, *page)
+        first = why == "seeded" and not got
+        top = page in best  # a page as high as any, not the sentence's lead: only the call's room limits it
+        room = call if top else min(share, call)
+        if m is None or m.kind != "text":
+            why = "other" if first else why
+            continue
+        if m.label in have:  # another sentence's lead or seed: it is in the call already
+            why = "in_section" if first else why
+            continue
+        left = budget[0] if top else budget[0] - EXTRA_KEEP * budget[1]  # the top pages' share is kept for them
+        if len(m.text) > room or len(m.text) > left:
+            stop = "doc_budget" if len(m.text) > left else CALL_ROOM if len(m.text) > call else "section_budget"
+            why = stop if first else why
+            break
+        have.add(m.label)
+        share, call, budget[0] = share - len(m.text), call - len(m.text), budget[0] - len(m.text)
+        got.append(replace(m, seeded=True, sha=""))
+    ctx.memo.setdefault("seed_why", {})[_k(st)] = why
+    return got
+
+
+#: A seed's reason while the cut decides: its section's call has no room left for it.
+CALL_ROOM = "call_room"
+
+
+def _k(st: vs.Statement) -> tuple[str, str, int, int]:
+    return (st.file, st.part, st.paragraph, st.sentence)
+
+
+def _why(ctx: Ctx, st: vs.Statement) -> str:
+    return str(ctx.memo.get("seed_why", {}).get(_k(st), ""))
 
 
 def units(ctx: Ctx, f: Any) -> list[Unit]:
@@ -242,21 +309,18 @@ def units(ctx: Ctx, f: Any) -> list[Unit]:
         return []
     out = []
     digest = hashlib.sha256(bytes(f.data)).hexdigest()
-    cut = _cut(ctx, f)
-    lead = sum(size(m)[0] for _l, per in cut for m in {m: None for ms in per for m in ms})
-    budget = [max(SEED_DOC_FLOOR, int(SEED_DOC_SHARE * lead))]
-    for k, (lines, per) in enumerate(cut):
+    for k, (lines, per) in enumerate(_cut(ctx, f)):
         occ: list[int] = []
         seen: dict[str, int] = {}
         for st in lines:  # which time this sentence occurs in its section: deleting a repeat elsewhere changes nothing
             occ.append(seen.get(vs.flat(st.text), 0))
             seen[vs.flat(st.text)] = occ[-1] + 1
-        for b, (given, owns) in enumerate(fq.batches(seeded(ctx, lines, per, budget))):
+        for b, (given, owns) in enumerate(fq.batches(per)):
             out.append(Unit(f"{f.name}#{k}#{b}", text_of(lines), given,
                             {"file": f.name, "section": k, "lines": lines, "owns": owns, "occ": occ,
                              "digest": digest}))  # fmt: skip
     return out
 
 
-__all__ = ["ROW_LEADS", "UNASKED", "conserved", "unasked", "SEED_SHARE", "leads", "line", "own_leads", "sections", "seeded", "size", "statements",
+__all__ = ["ROW_LEADS", "UNASKED", "conserved", "not_asked", "unasked", "SEED_SHARE", "leads", "line", "own_leads", "sections", "size", "statements",
            "text_of", "units"]  # fmt: skip

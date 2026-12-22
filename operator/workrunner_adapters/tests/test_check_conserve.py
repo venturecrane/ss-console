@@ -4,6 +4,8 @@ Every name, value and page here is invented."""
 
 from __future__ import annotations
 
+import io
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -72,7 +74,7 @@ def test_a_sentence_no_line_asks_is_a_note_never_silent(tmp_path: Path, monkeypa
     (note,) = facts_sections.unasked(ctx)
     assert note["code"] == "checker_unasked" and note["dropped"] == {"not_in_a_line": 1}
     assert note["at"][1] - note["at"][0] == 1
-    out = check_dry.conserved_line("Letter.docx", facts_sections.conserved(ctx, ctx.files[0]))
+    out = check_dry.conserved_line(1, facts_sections.conserved(ctx, ctx.files[0]))
     assert out.endswith("dropped 1 (not_in_a_line 1)")
     facts_question.close(ctx)
 
@@ -86,4 +88,68 @@ def test_the_measure_finds_a_sentence_inside_a_cell_of_several(tmp_path: Path) -
     one, two = check_dry.keyed(ctx, units, key)
     assert one.startswith("key 1 in_section y source_among_leads y")
     assert two.startswith("key 2 in_section y source_among_leads y")
+    facts_question.close(ctx)
+
+
+BOXED = "Paid $75.00 to Harbor on May 2, 2025."  # 37 characters, in a text box only
+
+
+def _boxed_file() -> bytes:
+    """A body paragraph anchoring a text box (Word's own copy and its fallback copy), a nested table, and a header."""
+    box = f"<w:txbxContent>{docs.para(docs.run(BOXED))}</w:txbxContent>"
+    anchor = (f"<w:p><w:r><mc:AlternateContent><mc:Choice Requires=\"wps\"><w:drawing>{box}</w:drawing></mc:Choice>"
+              f"<mc:Fallback><w:pict>{box}</w:pict></mc:Fallback></mc:AlternateContent></w:r>"
+              f"<w:r><w:t>See the note.</w:t></w:r></w:p>")  # fmt: skip
+    inner = docs.table([_cell("Quarry Clinic"), _cell("Seen once on June 3, 2025.")])
+    outer = docs.table([_cell("Visits"), docs.cell(docs.para(docs.run("Listed:")), inner)])
+    data = docs.docx(docs.para(docs.run("The visits follow.")) + anchor + outer)
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as z, zipfile.ZipFile(out, "w") as w:
+        for item in z.infolist():
+            w.writestr(item, z.read(item.filename))
+        w.writestr("word/header1.xml", f"<w:hdr {docs.NS}>{docs.para(docs.run('Case No. 24-0071.'))}</w:hdr>")
+    return out.getvalue()
+
+
+def test_a_text_box_a_nested_table_and_a_header_are_asked_each_once_in_its_own_part(tmp_path: Path) -> None:
+    home = home_of(tmp_path, {"acct.pdf": ["Paid 75.00 on 05/02/2025.", "Paid 75.00."]})
+    ctx = _ctx(home, _boxed_file())
+    lines = [st for u in facts_question.units(ctx, ctx.files[0]) for st in u.context["lines"]]
+    by = {st.text: st.part for st in lines}
+    assert by[BOXED] == "textbox" and by["See the note."] == "body"  # the anchor says only its own words
+    assert sum(BOXED in st.text for st in lines) == 1  # Word's fallback copy is not asked again
+    assert by["Case No. 24-0071."] == "header"
+    assert any("Seen once on June 3, 2025." in st.text for st in lines)  # the nested table, in its outer cell
+    c = facts_sections.conserved(ctx, ctx.files[0])
+    assert c["dropped"] == {} and c["in_units"] == c["sentences"]
+    facts_question.close(ctx)
+
+
+def test_a_revision_s_unchanged_text_is_counted_and_a_file_asked_nothing_is_a_note(tmp_path: Path) -> None:
+    home = home_of(tmp_path, {"acct.pdf": ["Paid 75.00."]})
+    same = _file()
+    ctx = Ctx(home, {"id": "r"}, {}, [file_of(same, base=same)], _ctx(home, same).saved, {}, {})
+    assert facts_question.units(ctx, ctx.files[0]) == []
+    (note,) = facts_sections.unasked(ctx)
+    assert note["not_asked"] == "nothing_read" and note["excluded"]["unchanged_from_base"] == note["at"][1] > 0
+    assert check_dry.files_lines(ctx) == ["file#1 not_asked nothing_read"]
+    key = [{"line": 7, "sentence": SHORT, "file": "acct.pdf", "page": 1}]
+    (line,) = check_dry.keyed(ctx, [], key)
+    assert line.endswith("seed none where body file#1 flat_match y excluded unchanged_from_base")
+    (gone,) = check_dry.keyed(ctx, [], [{"line": 8, "sentence": "Never printed.", "file": "acct.pdf", "page": 1}])
+    assert gone.endswith("where nowhere flat_match n")
+    facts_question.close(ctx)
+
+
+def test_each_key_line_says_why_its_page_was_or_was_not_seeded(tmp_path: Path) -> None:
+    pages = ["Cover.", "Harbor Imaging statement. Billed 640.00 on 05/02/2025."]
+    home = home_of(tmp_path, {"acct.pdf": pages, "notes.pdf": [f"Routine page {i}." for i in range(6)]})
+    data = docs.docx(docs.para(docs.run("Harbor Imaging billed $610.00 on May 2, 2025.")))
+    ctx = Ctx(
+        home, {"id": "r"}, {}, [file_of(data)], _ctx(home, data).saved, {"bills": [bill("$610.00", "acct.pdf", 1)]}, {}
+    )
+    units = facts_question.units(ctx, ctx.files[0])
+    (line,) = check_dry.keyed(ctx, units, [{"line": 1, "sentence": "Harbor Imaging billed $610.00 on May 2, 2025.",
+                                            "file": "acct.pdf", "page": 2}])  # fmt: skip
+    assert "source_in_seeded y" in line and line.endswith("seed seeded")  # its lead in the same file hid nothing
     facts_question.close(ctx)

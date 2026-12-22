@@ -108,16 +108,90 @@ def keyed(ctx: Ctx, units: list[Unit], key: list[Any]) -> list[str]:
         near = [(f, int(p)) for u in mine for m in u.material if not m.seeded
                 for f, p in [m.label.rsplit(" | page ", 1)] if p.isdigit()]  # fmt: skip
         rank = rank_of(ctx, hold[0][1], file, page, near) if hold and type(page) is int else "none"
-        out.append(f"key {k.get('line')} in_section {YN[bool(mine)]} source_among_leads {YN[among]} "
-                   f"source_in_seeded {YN[seeded]} source_rank_words {rank}")  # fmt: skip
+        why = ctx.memo.get("seed_why", {})
+        seed = next((w for _u, st in hold if (w := why.get((st.file, st.part, st.paragraph, st.sentence)))), "none")
+        line = (f"key {k.get('line')} in_section {YN[bool(mine)]} source_among_leads {YN[among]} "
+                f"source_in_seeded {YN[seeded]} source_rank_words {rank} seed {seed}")  # fmt: skip
+        out.append(line if mine else f"{line} {where(ctx, said)}")
     return out
 
 
-def conserved_line(name: str, c: dict[str, Any]) -> str:
-    """``file <name> sentences_in_file N in_units N filtered N dropped N`` and each reason's count."""
-    why = " ".join(f"{k} {v}" for k, v in sorted({**c["filtered"], **c["dropped"]}.items()))
-    return (f"file {name} sentences_in_file {c['sentences']} in_units {c['in_units']} "
-            f"filtered {sum(c['filtered'].values())} dropped {sum(c['dropped'].values())}" + (f" ({why})" if why else ""))  # fmt: skip
+def conserved_line(n: int, c: dict[str, Any]) -> str:
+    """``file#n sentences_in_file N in_units N excluded N filtered N dropped N`` and each reason's count."""
+    why = " ".join(f"{k} {v}" for k, v in sorted({**c["excluded"], **c["filtered"], **c["dropped"]}.items()))
+    return (f"file#{n} sentences_in_file {c['sentences']} in_units {c['in_units']} "
+            f"excluded {sum(c['excluded'].values())} filtered {sum(c['filtered'].values())} "
+            f"dropped {sum(c['dropped'].values())}" + (f" ({why})" if why else ""))  # fmt: skip
+
+
+def _at(path: str) -> str:
+    try:
+        return str(Path(path).resolve())
+    except (OSError, ValueError):
+        return path
+
+
+def numbered(ctx: Ctx) -> list[tuple[int, Any]]:
+    """The result's files numbered from 1 as it lists them, each the file read (None for one not found), then any
+    file read that it does not list."""
+    listed = [_at(str(f.get("path") or "")) for f in (ctx.result.get("files") or []) if isinstance(f, dict)]
+    by_src = {_at(str(f.src)): f for f in ctx.files}
+    rest = [f for f in ctx.files if _at(str(f.src)) not in listed]
+    return list(enumerate([by_src.get(src) for src in listed] + rest, 1))
+
+
+def where(ctx: Ctx, said: str) -> str:
+    """Where a key sentence no section holds is in the filed files: ``where <part> file#n`` (part ``body``,
+    ``table``, ``header``, ``footer``, ``footnote``, ``endnote``, ``textbox``) or ``where nowhere``, then
+    ``flat_match y/n`` (the flattened key is, or holds, or is held by, a flattened sentence a file prints) and, where
+    found, why no line asks it (``excluded unchanged_from_base|firm_text|authority_only|other``)."""
+    from packs.law_ca.documents.revise import changes
+    from workrunner_adapters import facts_parts, facts_tables, verify_tables
+    from workrunner_adapters import facts_question as fq
+
+    key = vs.flat(facts_tables._clean(said)) or vs.flat(said)
+    firm = vs._firm_paragraphs(fq.plan(ctx)["firm"])
+    match, found = False, ""
+    for n, f in numbered(ctx):
+        if f is None:
+            continue
+        cells = {m for r in verify_tables.rows(bytes(f.data)) for m in r.paragraphs}
+        read = {(p.part, p.n) for p in facts_parts.read(bytes(f.data), f.base if f.base is not None
+                                                        else ctx.bases.get(f.src))}  # fmt: skip
+        for p in facts_parts.paragraphs(bytes(f.data)):
+            flat = vs.flat(p.text)
+            sents = [vs.flat(s) for s in changes.sentences(p.text) if s.strip()]
+            match = match or any(key and (key == x or key in x or (len(x) >= HELD_MIN and x in key)) for x in sents)
+            if found or not key or key not in flat:
+                continue
+            part = "table" if p.part == "body" and p.n in cells else p.part
+            why = (
+                "unchanged_from_base"
+                if (p.part, p.n) not in read
+                else "firm_text"
+                if flat in firm
+                else "authority_only"
+                if not facts_tables._LETTERS.search(facts_tables._clean(said))
+                else "other"
+            )
+            found = f"where {part} file#{n} flat_match {{m}} excluded {why}"  # fmt: skip
+    return (found or "where nowhere flat_match {m}").replace("{m}", YN[match])
+
+
+def files_lines(ctx: Ctx) -> list[str]:
+    """One line per file of the result, numbered from 1 as the result lists them: its conservation count, or
+    ``file#n not_asked <reason>`` (``not_resolved`` for one the result names that was not found to read)."""
+    from workrunner_adapters import facts_sections
+
+    out = []
+    for n, f in numbered(ctx):
+        if f is None:
+            out.append(f"file#{n} not_asked not_resolved")
+        elif why := facts_sections.not_asked(ctx, f):
+            out.append(f"file#{n} not_asked {why}")
+        else:
+            out.append(conserved_line(n, facts_sections.conserved(ctx, f)))
+    return out
 
 
 def spent(ctx: Ctx, units: list[Unit], q: Any, model: str, prefix: str) -> tuple[str, str]:
@@ -163,9 +237,8 @@ def _fits(run: Any, units: list[Unit]) -> str:
 def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
     """What check_agent ``check`` would read, as counts (module doc)."""
     from packs.law_ca.documents import models as model_table
-    from workrunner_adapters import check_agent, check_call, facts_plants, facts_sections, facts_tables
+    from workrunner_adapters import check_agent, check_call, facts_plants, facts_tables
     from workrunner_adapters import facts_question as fq
-    from workrunner_adapters.result_drafts import word
 
     if gone(home) or (ctx := _ctx(home, result)) is None:
         return ["sources gone"]
@@ -197,8 +270,7 @@ def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
                     f"typical_usd {typical} ceiling_usd {ceiling}",
                     f"lines_asked {len(lines)} plantable_sentences {sum(facts_plants.plantable(st) for st in lines)}"]  # fmt: skip
             if q is fq.QUESTION:
-                out += [conserved_line(f.name, facts_sections.conserved(ctx, f)) for f in ctx.files
-                        if word(f.name)]  # fmt: skip
+                out += files_lines(ctx)
             if key_text and q is fq.QUESTION:
                 try:
                     key = json.loads(key_text)

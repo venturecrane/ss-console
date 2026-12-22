@@ -63,15 +63,19 @@ def test_a_sentence_with_no_claim_is_seeded_with_the_page_its_words_are_on(tmp_p
     assert world.calls  # the same confirming read as a cited page: seeding never refuses on its own
 
 
-def test_seeding_needs_a_fact_and_its_own_lead_elsewhere_and_skips_words_common_to_the_matter(tmp_path: Path) -> None:
+def test_seeding_needs_a_fact_and_a_top_page_not_its_lead_and_skips_words_common_to_the_matter(tmp_path: Path) -> None:
     home = home_of(tmp_path, {"notes.pdf": FILLER, "acct.pdf": ["Cover.", "Other.", TRUE]})
     ctx = _ctx(home)
     st = facts_question.vs.Statement("L", "body", 1, 1, WRONG, "", True)
     assert facts_words.seeds(ctx, st, [], []) == [("acct.pdf", 3)]  # only one page holds two of its words
     plain = facts_question.vs.Statement("L", "body", 1, 1, "Lakeside Orthopedic Group was courteous.", "", True)
     assert facts_words.seeds(ctx, plain, [], []) == []  # no amount, date, number or code: nothing to seed
-    assert facts_words.seeds(ctx, st, [("acct.pdf", 1)], []) == []  # its lead is in the top page's file
-    assert facts_words.seeds(ctx, st, [("notes.pdf", 2)], []) == [("acct.pdf", 3)]  # lead in another file: one
+    # a lead in the top page's file, not the top page: the true page is seeded all the same (a wrong citation in the
+    # right file hid it before); the top page as its own lead seeds nothing
+    assert facts_words.seeds(ctx, st, [("acct.pdf", 1)], []) == [("acct.pdf", 3)]
+    assert facts_words.why(ctx, st, [("acct.pdf", 3)], []) == ([], "top_is_lead")
+    assert facts_words.seeds(ctx, st, [("notes.pdf", 2)], []) == [("acct.pdf", 3)]
+    assert facts_words.why(ctx, plain, [], [])[1] == "no_fact_kind"
     assert "routine" not in facts_words.distinctive(ctx, "Routine office notes for Lakeside.")
 
 

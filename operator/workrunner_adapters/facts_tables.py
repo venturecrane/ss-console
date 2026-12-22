@@ -91,18 +91,45 @@ def _row_lines(name: str, row: Any, read: dict[int, rs.Paragraph], every: dict[i
     return out
 
 
+#: The parts the readers leave out (verify_statements ``READ_PARTS``) that the checker asks too: a header or footer
+#: prints a caption, a case number or a name, and a text box prints whatever its writer put in it.
+MORE_PARTS = frozenset({"header", "footer", "textbox"})
+
+
+def _more(name: str, p: rs.Paragraph, firm: set[str], seen: set[str]) -> list[vs.Statement]:
+    """A header's, footer's or text box's sentences, as verify_statements says a body's; a header repeated in the
+    file's sections is asked once."""
+    if not vs.flat(p.text) or vs.flat(p.text) in firm or vs.flat(p.text) in seen:
+        return []
+    seen.add(vs.flat(p.text))
+    out, before = [], ""
+    for i, sentence in enumerate(changes.sentences(p.text), 1):
+        text = _clean(sentence)
+        if _LETTERS.search(text):
+            out.append(vs.Statement(name, p.part, p.n, i, text, before, vs.valued(text)))
+            before = text
+    return out
+
+
 def statements(name: str, data: bytes, paras: Sequence[rs.Paragraph], firm_texts: Sequence[str],
-               labels: dict[tuple[str, int], tuple[str, str]]) -> list[vs.Statement]:  # fmt: skip
+               labels: dict[tuple[str, int], tuple[str, str]], every_para: Sequence[rs.Paragraph] = ()
+               ) -> list[vs.Statement]:  # fmt: skip
     """The file's statements in order: a body sentence as verify_statements gives it, a table row's value line and
-    its prose cells' sentences (module doc), and any read sentence none of them holds, on its own."""
+    its prose cells' sentences (module doc), a header's, footer's or text box's sentences, and any read sentence
+    none of them holds, on its own. ``paras`` the paragraphs read; ``every_para`` all the file prints (a row's
+    unchanged cells are its context), ``paras`` where not given."""
     firm = {f for t in firm_texts for line in str(t or "").splitlines() if (f := vs.flat(line))}
-    read, every = _readable(paras, firm), {p.n: p for p in paras if p.part == "body"}
+    read = _readable(paras, firm)
+    every = {p.n: p for p in (every_para or paras) if p.part == "body"}
     of_row = {n: row for row in verify_tables.rows(data) for n in row.paragraphs}
     parts: list[list[vs.Statement] | tuple[Any, list[vs.Statement]]] = []
     done: set[tuple[int, int]] = set()
+    seen: set[str] = set()
     for p in paras:
         row = of_row.get(p.n) if p.part == "body" else None
-        if row is None:
+        if p.part in MORE_PARTS:
+            parts.append(_more(name, p, firm, seen))
+        elif row is None:
             parts.append(vs.statements([(name, p)], firm_texts, labels))
         elif (row.table, row.row) not in done:
             done.add((row.table, row.row))
@@ -122,23 +149,38 @@ def statements(name: str, data: bytes, paras: Sequence[rs.Paragraph], firm_texts
     return out
 
 
-def conserve(paras: Sequence[rs.Paragraph], firm_texts: Sequence[str], lines: Sequence[vs.Statement]
-             ) -> dict[str, Any]:  # fmt: skip
-    """Of every sentence of the paragraphs read, how many a line asked holds, and the rest by reason (module doc)."""
+def _bump(d: dict[str, int], k: str) -> None:
+    d[k] = d.get(k, 0) + 1
+
+
+def conserve(every_para: Sequence[rs.Paragraph], paras: Sequence[rs.Paragraph], firm_texts: Sequence[str],
+             lines: Sequence[vs.Statement]) -> dict[str, Any]:  # fmt: skip
+    """Of every sentence the file prints (``every_para``, facts_parts ``paragraphs``), how many a line asked holds,
+    and the rest by reason: ``excluded`` (``unchanged_from_base``, a revision's paragraph its base holds;
+    ``firm_text``, a paragraph the firm's own examples or base hold whole; both what the readers leave out too),
+    ``filtered`` (``no_letters``; ``authority_only``, a sentence that is legal authority alone, which the readers take
+    out), ``dropped`` (any other, ``not_in_a_line``: the checking agent notes it, ``checker_unasked``)."""
     firm = {f for t in firm_texts for line in str(t or "").splitlines() if (f := vs.flat(line))}
+    read = {(p.part, p.n) for p in paras}
     held = "\x00".join(vs.flat(st.text) for st in lines)
-    got: dict[str, Any] = {"sentences": 0, "in_units": 0, "filtered": {}, "dropped": {}}
-    for p in paras:
-        if p.part not in vs.READ_PARTS or not vs.flat(p.text) or vs.flat(p.text) in firm:
+    got: dict[str, Any] = {"sentences": 0, "in_units": 0, "excluded": {}, "filtered": {}, "dropped": {}}
+    for p in every_para:
+        if not vs.flat(p.text):
             continue
-        for sentence in _sentences(p.text):
-            got["sentences"] += 1
-            if vs.flat(sentence) in held:
+        said = [s for s in changes.sentences(p.text) if s.strip()]
+        got["sentences"] += len(said)
+        if (p.part, p.n) not in read or vs.flat(p.text) in firm:
+            for _s in said:
+                _bump(got["excluded"], "unchanged_from_base" if (p.part, p.n) not in read else "firm_text")
+            continue
+        for sentence in said:
+            clean = _clean(sentence)
+            if clean and vs.flat(clean) in held:
                 got["in_units"] += 1
-            elif not _LETTERS.search(sentence):
-                got["filtered"]["no_letters"] = got["filtered"].get("no_letters", 0) + 1
+            elif not _LETTERS.search(clean):
+                _bump(got["filtered"], "authority_only" if _LETTERS.search(sentence) else "no_letters")
             else:
-                got["dropped"]["not_in_a_line"] = got["dropped"].get("not_in_a_line", 0) + 1
+                _bump(got["dropped"], "not_in_a_line")
     return got
 
 
