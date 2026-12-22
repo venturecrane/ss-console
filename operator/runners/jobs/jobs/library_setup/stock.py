@@ -102,9 +102,14 @@ class Example:
     counts: dict[str, int] = field(default_factory=dict)
 
 
-def example_made(kind: str, blob: bytes, set_type: str | None) -> tuple[Example | None, dict[str, Any]]:
+def example_made(
+    kind: str, blob: bytes, set_type: str | None, ours: bool | None = None
+) -> tuple[Example | None, dict[str, Any]]:
     """(the example or None, the answer). The paper is kept whole; one the
-    Operator wrote is refused (our words must never become the firm's voice)."""
+    Operator wrote is refused (our words must never become the firm's voice).
+    ``ours``: the caller's own decision that the Operator wrote it, from the
+    seat's write record and the file's owner (``firmbase.uploader.verdict``),
+    in place of the file's marks; None reads the marks (``operator_authored``)."""
     from ..drafting.set_types import SET_TYPES
     from ..drafting import set_items
     from ..firmbase.adopt import operator_authored
@@ -116,7 +121,7 @@ def example_made(kind: str, blob: bytes, set_type: str | None) -> tuple[Example 
         return None, {"status": "refused", "code": "set_type_required"}
     if set_type is not None and set_type not in allowed:
         return None, {"status": "refused", "code": "set_type_not_for_kind"}
-    if operator_authored(blob):
+    if operator_authored(blob) if ours is None else ours:
         return None, {"status": "refused", "code": "operator_authored"}
     from .fonts import drop_embedded_fonts
 
@@ -206,8 +211,17 @@ def made_for(
 
 
 def write(
-    out: Path, made: Any, kind: str, source_file_id: str, version: str, attorney: str | None, contract: str = "styles"
+    out: Path,
+    made: Any,
+    kind: str,
+    source_file_id: str,
+    version: str,
+    attorney: str | None,
+    contract: str = "styles",
+    source_matter_id: str | None = None,
 ) -> None:
+    """The made file and its sidecar. ``source_matter_id``, the matter the source file sits on, is written only
+    when given: a sidecar without it reads, and dumps, as before."""
     out.mkdir(parents=True, exist_ok=True)
     (out / MADE).write_bytes(made.data)
     side = {
@@ -220,6 +234,8 @@ def write(
         "set_type": made.set_type,
         "counts": made.counts,
     }
+    if source_matter_id:
+        side["source_matter_id"] = source_matter_id
     (out / SIDECAR).write_text(json.dumps(side, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
@@ -245,7 +261,16 @@ def cmd(args: argparse.Namespace) -> int:
         blob = Path(args.docx).read_bytes()
         made, answer, contract = _made(args, blob, identity, blocks)
         if made is not None:
-            write(Path(args.out), made, args.kind, args.source_file_id, args.source_version, args.attorney, contract)
+            write(
+                Path(args.out),
+                made,
+                args.kind,
+                args.source_file_id,
+                args.source_version,
+                args.attorney,
+                contract,
+                getattr(args, "source_matter_id", None),  # a Namespace built by hand has none
+            )
             answer["wrote"] = str(Path(args.out))
     print(json.dumps(answer, indent=2, sort_keys=True))
     return 0 if made is not None else 1
@@ -263,6 +288,7 @@ def add_parser(sub: Any) -> None:
     )
     p.add_argument("--docx", required=True, help="the firm's filed paper, a .docx from the matter's file")
     p.add_argument("--source-file-id", required=True, help="the paper's file id in the case system")
+    p.add_argument("--source-matter-id", default=None, help="the matter the paper sits on in the case system")
     p.add_argument("--source-version", default="filed")
     p.add_argument("--attorney", default=None, help="an attorney key for that attorney's own slot; none for the firm")
     p.add_argument("--out", required=True, help="the directory to write the made file into")

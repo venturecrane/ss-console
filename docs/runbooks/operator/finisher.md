@@ -532,8 +532,10 @@ what the reply has attached, the job keeps waiting and reads the thread again, u
 deadline. Not usable, the job waits
 `needs_smd:<code>`: read the reply in the thread and finish the request by hand. The firm is asked once
 per job; a second question in the same job also waits `needs_smd:<code>`. An example the firm attaches
-instead of adding it to its library is stocked by SMD (`jobs library-stock --example`); no workspace path
-stocks it.
+instead of adding it to its library is stocked through the broker: `jobs library-stock --example` makes the
+pair, and the root seat command `python -m jobs.library_stock_seat submit --dir <dir>` hands it to the
+root-only verb `library_stock_submit` (`operator/workspace_broker/library_stock_verbs.py`), which spools it for
+the root writer; the job's own answer path does not call it.
 
 ## The work runner's records requests
 

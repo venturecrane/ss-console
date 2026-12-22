@@ -21,6 +21,9 @@ between refuses, as it does for a firm's own acceptance. An example (contract
 slot's list, so it needs no ``--replace-current``. It is refused, check-only
 included, while the seat's ``logic_in_code.library_examples`` switch is not an
 exact ``enforce`` (the same check the writer makes, ``library_accept.refusals``).
+An example's sidecar may carry ``source_matter_id``, the matter its filed paper
+sits on; the ledger keeps it as provenance, and a sidecar without it stocks as
+before.
 
 Usage, as root with the intake's environment::
 
@@ -90,6 +93,10 @@ def acceptance(
         # A frame's sidecar names the set type it was made from; only an example's is its slot's.
         set_type=str(side["set_type"])
         if side.get("set_type") and side["contract"] == L.EXAMPLE
+        else None,
+        # Optional (provenance): the matter the example's filed paper came from.
+        source_matter_id=str(side["source_matter_id"])
+        if side.get("source_matter_id") and side["contract"] == L.EXAMPLE
         else None,
     )
 

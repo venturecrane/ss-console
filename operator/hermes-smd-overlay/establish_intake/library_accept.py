@@ -49,6 +49,13 @@ makes and files the library file; the broker spools a run in the shape of
 (``_install_library``), which :func:`read_run` reads. All of it is behind the
 seat's ``logic_in_code.library_setup`` switch; off, no run is ever spooled.
 
+SMD's stocking of an example (not behind that switch, only the examples switch)
+reaches the same dispatch from the firm's ops
+workspace: the root seat command ``jobs.library_stock_seat`` hands the pair to
+the root-only broker verb ``library_stock_submit``
+(``workspace_broker/library_stock_verbs.py``), which spools contract ``example``
+only, with the optional ``source_matter_id`` the ledger keeps as provenance.
+
 No model call. Claimed ``accepted_by`` is provenance, not authorization, as
 ``instructed_by`` is for the other scopes.
 """
@@ -174,6 +181,7 @@ SUBMISSION_FIELDS: dict[str, str] = {
     "acceptance.replaces": "the slot's accepted file this replaces {file_id, version, sha256}, or null",
     "acceptance.chart_source": "a memo's tables' look from another file {from, file_id, sha256}, or null",
     "acceptance.set_type": "an example's set type (EXAMPLE_SET_TYPES), or null",
+    "acceptance.source_matter_id": "the matter an example's filed paper came from, or null",
 }
 
 _ACCEPTANCE_KEYS = frozenset(
@@ -195,6 +203,7 @@ class Acceptance:
     replaces: L.Replaced | None = None
     chart_source: dict[str, str] | None = None
     set_type: str | None = None
+    source_matter_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -239,22 +248,34 @@ def parse_submission(sub: Any, data: bytes) -> tuple[Acceptance | None, list[str
     if isinstance(raw, dict) and "chart_source" not in raw:
         # Optional: a broker built before memos took another file's chart look sends none.
         raw = {**raw, "chart_source": None}
-    if isinstance(raw, dict) and "set_type" not in raw:
-        # Optional: only an example names one, and a broker built before examples sends none.
-        raw = {**raw, "set_type": None}
+    for optional in ("set_type", "source_matter_id"):
+        if isinstance(raw, dict) and optional not in raw:
+            # Optional: only an example names one, and a broker built before it sends none.
+            raw = {**raw, optional: None}
     if not isinstance(raw, dict) or set(raw) != _ACCEPTANCE_KEYS:
         return None, [f"acceptance must carry exactly {sorted(_ACCEPTANCE_KEYS)}"]
     problems = [
         f"acceptance.{k} must be a string"
         for k in sorted(
-            _ACCEPTANCE_KEYS - {"attorney", "fixed_strings", "replaces", "chart_source", "set_type"}
+            _ACCEPTANCE_KEYS
+            - {
+                "attorney",
+                "fixed_strings",
+                "replaces",
+                "chart_source",
+                "set_type",
+                "source_matter_id",
+            }
         )
         if not isinstance(raw[k], str)
     ]
     if raw["attorney"] is not None and not isinstance(raw["attorney"], str):
         problems.append("acceptance.attorney must be a string or null")
-    if raw["set_type"] is not None and not isinstance(raw["set_type"], str):
-        problems.append("acceptance.set_type must be a string or null")
+    problems += [
+        f"acceptance.{k} must be a string or null"
+        for k in ("set_type", "source_matter_id")
+        if raw[k] is not None and not isinstance(raw[k], str)
+    ]
     fixed = raw["fixed_strings"]
     if not isinstance(fixed, list) or not all(isinstance(s, str) for s in fixed):
         problems.append("acceptance.fixed_strings must be a list of strings")
@@ -281,6 +302,7 @@ def parse_submission(sub: Any, data: bytes) -> tuple[Acceptance | None, list[str
             if isinstance(raw["chart_source"], dict)
             else None,
             set_type=raw["set_type"],
+            source_matter_id=raw["source_matter_id"],
         ),
         [],
     )
@@ -453,6 +475,7 @@ def _entry(acc: Acceptance, digest: str) -> L.Entry:
         accepted_at=acc.accepted_at,
         chart_source=acc.chart_source,
         set_type=acc.set_type,
+        source_matter_id=acc.source_matter_id,
     )
 
 

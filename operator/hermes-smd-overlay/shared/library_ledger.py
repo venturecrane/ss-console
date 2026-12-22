@@ -41,6 +41,11 @@ the list. One entry per (kind, attorney or none) slot:
                  admission and never its response to requests for production.
                  Absent for an example of any set type and on every other entry,
                  so a ledger written before it existed reads, and dumps, the same
+    source_matter_id OPTIONAL, an example only: the id of the matter whose filed
+                 paper the example was made from (provenance only, never read
+                 for drafting), so a keeper can tell which matters it has looked
+                 at. Absent on every other entry and on an example stocked
+                 before it existed, so an older ledger reads, and dumps, the same
     court_form   REQUIRED on a court_form entry and absent on every other:
                  ``{"form", "revision", "case_class", "answering_kind",
                  "source_file_id"}``: the court form's number (``DISC-001``), its
@@ -158,6 +163,7 @@ _REPLACED_KEYS = frozenset({"file_id", "version", "sha256"})
 CHART_SOURCE = "chart_source"
 CHART_FROM = ("firm_memo", "body_look")
 SET_TYPE = "set_type"
+SOURCE_MATTER = "source_matter_id"
 RETIRED = "retired"
 _RETIRED_KEYS = frozenset({"by", "at", "why"})
 #: A court form entry's own description (module doc).
@@ -170,7 +176,7 @@ CASE_CLASSES = ("motor_vehicle", "other")
 ANSWERING_KINDS = ("person", "company")
 _FORM_NUMBER = re.compile(r"^[A-Z]{2,8}-\d{3}$")
 _REVISION = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_OPTIONAL_KEYS = frozenset({CHART_SOURCE, SET_TYPE, RETIRED, COURT_FORM})
+_OPTIONAL_KEYS = frozenset({CHART_SOURCE, SET_TYPE, RETIRED, COURT_FORM, SOURCE_MATTER})
 _TOP_KEYS = frozenset({"schema_version", "entries", "superseded"})
 
 
@@ -210,6 +216,8 @@ class Entry:
     retired: dict[str, str] | None = None
     #: A court form's own description (module doc); only ever on a court_form entry.
     court_form: dict[str, Any] | None = None
+    #: The matter an example's filed paper came from (module doc); only ever on an example.
+    source_matter_id: str | None = None
 
     @property
     def slot(self) -> tuple[str, str | None]:
@@ -404,6 +412,8 @@ def _entry_problems(where: str, raw: Any) -> list[str]:
         out.append(f"{where}.accepted_at is not ISO 8601 UTC")
     out += chart_source_problems(where, raw.get(CHART_SOURCE))
     out += _set_type_problems(where, raw)
+    if SOURCE_MATTER in raw and (raw["contract"] != EXAMPLE or not _text(raw[SOURCE_MATTER])):
+        out.append(f"{where}.source_matter_id is an example's matter id only")
     out += court_form_problems(where, raw)
     out += retired_problems(where, raw.get(RETIRED, None), RETIRED in raw)
     return out + _replaced_problems(where, raw["replaces"])
@@ -525,6 +535,7 @@ def _entry(raw: dict[str, Any]) -> Entry:
         set_type=raw.get(SET_TYPE),
         retired=dict(raw[RETIRED]) if raw.get(RETIRED) else None,
         court_form=dict(raw[COURT_FORM]) if raw.get(COURT_FORM) else None,
+        source_matter_id=raw.get(SOURCE_MATTER),
     )
 
 
@@ -553,6 +564,8 @@ def _entry_json(entry: Entry) -> dict[str, Any]:
     if entry.court_form is not None:  # as given: the validator names any shape that is not one
         cf = entry.court_form
         out[COURT_FORM] = dict(cf) if isinstance(cf, dict) else cf
+    if entry.source_matter_id is not None:  # written only when present: older ledgers dump the same
+        out[SOURCE_MATTER] = entry.source_matter_id
     return out
 
 
@@ -720,6 +733,7 @@ __all__ = [
     "RETIRED",
     "SCHEMA_VERSION",
     "SET_TYPE",
+    "SOURCE_MATTER",
     "STYLES",
     "LISTED_CONTRACTS",
     "TYPED_EXAMPLE_KINDS",
