@@ -41,7 +41,7 @@ from workrunner_adapters import facts_sections as fs
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.check_questions import Answer, Ctx, Guarded, Material, NoRoom, Question, Unit
 
-VERSION = "facts-v5"
+VERSION = "facts-v6"
 #: The model table's keys: the checker, and the confirming second read (the other model).
 MODEL_KEY = "check:facts"
 CONFIRM_KEY = verify_reader.KEY_A
@@ -100,7 +100,8 @@ shown, so it is no ground for "unsupported" or "wrong" on anything else; ask to 
 A page given as a picture may come with the file's own text layer: what the layer carries is exact, as the file
 types it; the picture decides only what the layer does not hold.
 
-You may ask to see more, at most {ASKS_MAX} asks in all, each naming the sentence [n] it is for: "open" a page of a
+When no handed page states a fact a sentence gives, ask before you answer "unsupported": "search" its words or its
+value, or "open" a page the index points to. You may ask to see more, at most {ASKS_MAX} asks in all, each naming the sentence [n] it is for: "open" a page of a
 file the index lists, or "search" the whole matter for a value (kind "amount", "date" or "other"), or for the
 pages that print the most of some words (kind "words", the value a few names or labels from the sentence). Code answers them and you are asked again with what
 you asked to see added. On your last round asks are ignored.

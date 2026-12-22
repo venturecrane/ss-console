@@ -74,6 +74,7 @@ def allowed(ctx: Ctx, cuts: list[Any]) -> tuple[int, float | None]:
     except Exception:  # noqa: BLE001 - a unit not priced: the char rule stands in
         return fallback, None
     usd = max(0.0, min(SEED_USD_SHARE * top, (1 - SPARE) * top - whole))
+    ctx.memo["seed_whole_now"] = whole
     return int(usd / price), usd
 
 
@@ -82,7 +83,7 @@ def cost(m: Material) -> int:
     return len(m.text) + len(m.label) + 40
 
 
-def place(ctx: Ctx, cuts: list[Any]) -> None:
+def place(ctx: Ctx, cuts: list[Any], row: bool = True) -> None:
     """Seed every file's sections (module doc), in place: each section's ``per`` gains its seeded pages."""
     from workrunner_adapters import facts_question as fq
     from workrunner_adapters import facts_sections
@@ -119,7 +120,20 @@ def place(ctx: Ctx, cuts: list[Any]) -> None:
     for k, got in fates.items():  # seeded if any page was; else what became of its first page
         whys[k] = "seeded" if "seeded" in got.values() else got.get(True, whys[k])
     price = _price(ctx)
-    ctx.memo["seed_budget"] = (spent * price if price else None, usd)
+    whole = ctx.memo.pop("seed_whole_now", None)
+    if row:  # the row's own figures, for the dry run; a planted copy's are its own
+        ctx.memo["seed_budget"] = (spent * price if price else None, usd)
+        ctx.memo["seed_whole"] = whole
+
+
+def limits_line(ctx: Ctx) -> str:
+    """``sections_first_call_usd W limit_for_full_seeds_usd L``: what every section costs at first-call prices
+    before seeds (what the allowance is figured against), and the limit at which the allowance reaches its full
+    :data:`SEED_USD_SHARE`; ``unknown`` when not priced."""
+    whole = ctx.memo.get("seed_whole")
+    if whole is None:
+        return "sections_first_call_usd unknown limit_for_full_seeds_usd unknown"
+    return f"sections_first_call_usd {whole:.2f} limit_for_full_seeds_usd {whole / (1 - SPARE - SEED_USD_SHARE):.2f}"
 
 
 def usd_line(ctx: Ctx) -> str:
@@ -141,5 +155,5 @@ def candidates(ctx: Ctx, st: vs.Statement, ms: list[Material]) -> tuple[list[tup
     return pages, why, best, got[0][0] if got else 0.0
 
 
-__all__ = ["SEED_DOC_FLOOR", "SEED_DOC_SHARE", "SEED_FLOOR", "SEED_SHARE", "SEED_USD_SHARE", "SPARE", "allowed", "candidates", "cost",
+__all__ = ["SEED_DOC_FLOOR", "SEED_DOC_SHARE", "SEED_FLOOR", "SEED_SHARE", "SEED_USD_SHARE", "SPARE", "allowed", "candidates", "cost", "limits_line",
            "place", "usd_line"]  # fmt: skip

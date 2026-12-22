@@ -195,3 +195,26 @@ def test_a_row_s_leads_include_the_page_its_own_claim_cites_however_few_values_i
     got = facts_sections.own_leads(ctx, row)
     assert ("acct.pdf", 5) in got and {("acct.pdf", 2), ("acct.pdf", 3)} <= set(got)  # the writer's stated sources
     facts_question.close(ctx)
+
+
+def test_a_row_keeps_its_most_shared_page_beside_its_own_and_every_call_holds_its_lines_leads(tmp_path: Path,
+                                                                                            monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    from workrunner_adapters.tests.check_support import claim
+
+    pages = ["Cover.", "Billed 640.00.", "Harbor Imaging visit of 05/02/2025.", "Routine."]  # page 2: no other value
+    home = home_of(tmp_path, {"acct.pdf": pages})
+    good = {"bills": [bill("$640.00", "acct.pdf", 2)], "claims": [claim("Seen on May 2, 2025.", "acct.pdf", 3)]}
+    rows = [[_cell("Provider"), _cell("Date"), _cell("Billed"), _cell("Notes")]]
+    rows += [[_cell(f"Harbor Imaging {i}"), _cell("05/02/2025"), _cell("$640.00"), _cell(LONG)] for i in range(40)]
+    data = docs.docx(docs.table(*rows))
+    ctx = Ctx(home, {"id": "r"}, {}, [file_of(data)], _ctx(home, data).saved, good, {})
+    (row, *_r) = [st for st in facts_sections.statements(ctx, ctx.files[0]) if st.part == "table 1 row 2"]
+    got = facts_sections.own_leads(ctx, row)
+    assert ("acct.pdf", 3) in got and ("acct.pdf", 2) in got  # its own claim's page, and the bill's beside it
+    monkeypatch.setattr(facts_question, "SECTION_CHARS", 900)  # cut small: many sections, every line keeps its leads
+    units = facts_question.units(ctx, ctx.files[0])
+    assert len({u.context["section"] for u in units}) > 3
+    assert facts_sections.missing_own(ctx, units) == 0
+    broken = [type(u)(u.key, u.text, u.material[1:], u.context) for u in units]  # a call short of a lead is counted
+    assert facts_sections.missing_own(ctx, broken) > 0
+    facts_question.close(ctx)

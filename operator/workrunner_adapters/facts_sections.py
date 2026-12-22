@@ -9,9 +9,10 @@ sections a call holds, and a page shared by many rows is handed once in their ca
 
 LEADS (:func:`own_leads`). A body sentence's are the pages of every passed claim or bill whose value is in it
 (verify_statements ``place``). A table row's value line's, and each sentence of its prose cells', are read against the
-row's whole text: every page a claim of the row's own cites (its writer's stated source), at most :data:`ROW_OWN`;
-a row with no claim of its own gets the claims that share the most of its values (a date or a common amount alone
-names no row), at most :data:`ROW_LEADS` pages. A row's text pages are handed as the lines near what the whole row
+row's whole text: every page a claim of the row's own cites (its writer's stated source), at most :data:`ROW_OWN`,
+and the pages of the claims that share the most of its values (a date or a common amount alone names no row), at
+most :data:`ROW_LEADS`; a prose cell's sentence also gets the pages its own words' claims cite, as a body sentence
+does. A call always holds every lead of every line it owns whole (:func:`missing_own`, which the dry run counts). A row's text pages are handed as the lines near what the whole row
 says (facts_tables ``excerpt``), one material for every line of the row.
 
 SEEDS. The cut reserves room in each statement's call for its top seed page (facts_seeds ``candidates``); the seeds
@@ -120,7 +121,8 @@ def _row_places(ctx: Ctx, row: str, claims: list[Any]) -> list[tuple[str, int]]:
     """A table row's pages (module doc): every page a claim of its own cites (a claim whose value the row's whole
     text holds and that names it: a text claim stating an amount, date, number or code, or a bill whose cited page
     prints another of the row's values beside its amount), at
-    most :data:`ROW_OWN`, those sharing most first; with none of its own, the :data:`ROW_LEADS` sharing most."""
+    most :data:`ROW_OWN`, those sharing most first, and always the :data:`ROW_LEADS` sharing most (a re-cut or a new
+    claim never takes a page away)."""
     from workrunner_adapters import facts_question as fq
 
     whole = vs.Statement("", "row", 0, 0, row, "", True)
@@ -139,12 +141,10 @@ def _row_places(ctx: Ctx, row: str, claims: list[Any]) -> list[tuple[str, int]]:
         amounts = {("c", str(c)) for b in bills for c in rs.cents(str(b.get("amount") or ""))}
         if texts or (bills and (have - amounts) & printed):
             own.append((scored[-1][0], p.source, p.page))
-    if own:
-        return [(f, n) for _s, f, n in sorted(own, key=lambda o: -o[0])][:ROW_OWN]
-    if not scored:
-        return []
-    top = max(s for s, _f, _p in scored)
-    return [(f, p) for s, f, p in scored if s == top][:ROW_LEADS]
+    mine_first = [(f, n) for _s, f, n in sorted(own, key=lambda o: -o[0])][:ROW_OWN]
+    top = max((s for s, _f, _p in scored), default=0)
+    shared = [(f, p) for s, f, p in scored if s == top][:ROW_LEADS] if scored else []
+    return list(dict.fromkeys([*mine_first, *shared]))  # its own claims' pages, and those that share the most
 
 
 def own_leads(ctx: Ctx, st: vs.Statement, anchors: dict[str, str] | None = None) -> list[tuple[str, int]]:
@@ -158,7 +158,10 @@ def own_leads(ctx: Ctx, st: vs.Statement, anchors: dict[str, str] | None = None)
         if anchors is None:
             anchors = next((_anchors(ctx, f) for f in ctx.files if f.name == st.file), {})
         text = anchors.get(row, st.text)
-        return _row_places(ctx, text, claims) if vs.valued(text) else []
+        got = _row_places(ctx, text, claims) if vs.valued(text) else []
+        if not facts_tables.is_row(st):  # a prose cell's sentence carries its own subject: its own claims too
+            got += [at for p in vs.place(st, claims) if (at := (p.source, p.page)) not in got]
+        return got
     out: list[tuple[str, int]] = []
     for p in vs.place(st, claims):
         out += [] if (p.source, p.page) in out else [(p.source, p.page)]
@@ -311,7 +314,7 @@ def _seeded(ctx: Ctx, f: Any) -> list[Section]:
             list(zip(here, files, strict=True)) if at_f in here and not any(h in memo for h in here) else [(at_f, f)]
         )
         cuts = {h: _cut(ctx, g) for h, g in group}
-        facts_seeds.place(ctx, list(cuts.values()))
+        facts_seeds.place(ctx, list(cuts.values()), row=len(group) > 1 or at_f in here)
         memo.update(cuts)
     return memo[at_f]
 
@@ -322,6 +325,24 @@ def unseeded(ctx: Ctx, cuts: list[list[Section]]) -> list[Unit]:
 
     return [Unit(f"u#{k}#{b}", text_of(s.lines), given, {})
             for cut in cuts for k, s in enumerate(cut) for b, (given, _o) in enumerate(fq.batches(s.per))]  # fmt: skip
+
+
+def missing_own(ctx: Ctx, units: list[Unit]) -> int:
+    """How many asked lines' own leads (:func:`own_leads`, those a page exists for) are not all in the call that owns
+    the line whole, or, for a line whose leads alone pass a call's cap, in its section's calls together: 0 always."""
+    calls: dict[Any, list[Unit]] = {}
+    for u in units:
+        if "planted" not in u.context and "lines" in u.context:
+            calls.setdefault((u.context["file"], u.context["section"]), []).append(u)
+    out = 0
+    for us in calls.values():
+        anchors = next((_anchors(ctx, f) for f in ctx.files if f.name == us[0].context["file"]), {})
+        for n, st in enumerate(us[0].context["lines"], 1):
+            want = {m.label for m in _materials(ctx, own_leads(ctx, st, anchors), st, anchors)}
+            whole = [u for u in us if u.context["owns"].get(n) == "whole"]
+            have = {m.label for u in (whole[:1] or us) for m in u.material}
+            out += not want <= have
+    return out
 
 
 def units(ctx: Ctx, f: Any) -> list[Unit]:
@@ -346,5 +367,5 @@ def units(ctx: Ctx, f: Any) -> list[Unit]:
     return out
 
 
-__all__ = ["ROW_LEADS", "ROW_OWN", "UNASKED", "Section", "at", "conserved", "key", "leads", "line", "not_asked",
+__all__ = ["ROW_LEADS", "ROW_OWN", "UNASKED", "Section", "at", "conserved", "key", "leads", "line", "missing_own", "not_asked",
            "own_leads", "sections", "size", "statements", "text_of", "unasked", "units", "unseeded"]  # fmt: skip

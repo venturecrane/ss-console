@@ -243,7 +243,7 @@ def _fits(run: Any, units: list[Unit]) -> str:
 def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
     """What check_agent ``check`` would read, as counts (module doc)."""
     from packs.law_ca.documents import models as model_table
-    from workrunner_adapters import check_agent, check_call, facts_plants, facts_seeds, facts_tables
+    from workrunner_adapters import check_agent, check_call, facts_plants, facts_sections, facts_seeds, facts_tables
     from workrunner_adapters import facts_question as fq
 
     if gone(home) or (ctx := _ctx(home, result)) is None:
@@ -269,13 +269,21 @@ def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
                 ceiling = typical = "unknown"
             out.append(_fits(run, units))
             table_usd, seed_usd = spent(ctx, units, q, model, prefix)
-            out += [f"question {q.name}", f"sections {len(sections)} table_rows {facts_tables.count(units)}",
-                    f"lead_pages text {sum(k == 'text' for k in pages.values())} "
-                    f"picture {sum(k == 'picture' for k in pages.values())}",
-                    f"seeded_pages {len(seeded)} seed_budget_usd {facts_seeds.usd_line(ctx)} seed_typical_usd {seed_usd} "
-                    f"table_usd {table_usd}", f"sections_over_call_cap {over}", f"calls {len(units) + len(plants)} plants {len(plants)}",
-                    f"typical_usd {typical} ceiling_usd {ceiling}",
-                    f"lines_asked {len(lines)} plantable_sentences {sum(facts_plants.plantable(st) for st in lines)}"]  # fmt: skip
+            out += [
+                f"question {q.name}",
+                f"sections {len(sections)} table_rows {facts_tables.count(units)}",
+                f"lead_pages text {sum(k == 'text' for k in pages.values())} "
+                f"picture {sum(k == 'picture' for k in pages.values())}",
+                f"seeded_pages {len(seeded)} seed_budget_usd {facts_seeds.usd_line(ctx)} seed_typical_usd {seed_usd} "
+                f"table_usd {table_usd}",
+                f"sections_over_call_cap {over}",
+                f"calls {len(units) + len(plants)} plants {len(plants)}",
+                f"typical_usd {typical} ceiling_usd {ceiling}",
+                f"lines_asked {len(lines)} plantable_sentences {sum(facts_plants.plantable(st) for st in lines)}",
+            ]
+            if q is fq.QUESTION:
+                out.append(f"lines_missing_own_lead {facts_sections.missing_own(ctx, units)} "
+                           f"{facts_seeds.limits_line(ctx)}")  # fmt: skip
             if q is fq.QUESTION:
                 out += files_lines(ctx)
             if key_text and q is fq.QUESTION:
