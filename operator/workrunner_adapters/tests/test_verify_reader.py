@@ -196,3 +196,51 @@ def test_a_refused_request_is_permanent_and_an_outage_is_not() -> None:
         wrapped.__cause__ = exc
         assert vr._refused(wrapped) is permanent
     assert vr.Unavailable("no_client_key", permanent=True).permanent and not vr.Unavailable("unreachable").permanent
+
+
+# -- a page given as its picture (verify_pictures.py) ------------------------------------------------------------
+
+PICTURE = "iVBORw0KGgoinventedpicture"
+TOKEN = "<<picture>> verify-picture-v1 render-v1 abc 3 lead_only"
+
+
+def test_a_picture_is_sent_as_an_image_block_then_the_statements_and_never_the_page_string(tmp_path: Path) -> None:
+    fake = Fake(_good(("silent", "amount"), ("states", "date")))
+    got = vr.read(TOKEN, STATEMENTS, BEFORE, model="claude-sonnet-5-5", home=tmp_path, client=fake, picture=PICTURE)
+    assert got == [vr.Verdict("silent", "amount"), vr.Verdict("states", "date")]
+    (params,) = fake.calls
+    assert [b["text"] for b in params["system"]] == [vr.PICTURE_BRIEF]
+    image, text = params["messages"][0]["content"]
+    assert image == {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": PICTURE}}
+    assert text["type"] == "text" and text["text"].startswith("STATEMENTS:\n")
+    assert TOKEN not in json.dumps(params) and "PAGE:" not in text["text"]
+
+
+def test_the_picture_brief_has_its_own_version_and_the_text_brief_is_unchanged() -> None:
+    assert vr.BRIEF_VERSION == "verify-v2" and vr.PICTURE_BRIEF_VERSION != vr.BRIEF_VERSION
+    assert vr.PICTURE_BRIEF_VERSION in vr.PICTURE_BRIEF and vr.BRIEF_VERSION not in vr.PICTURE_BRIEF
+    assert "picture" in vr.PICTURE_BRIEF and "picture" not in vr.BRIEF
+    assert "handwritten" in vr.PICTURE_BRIEF and "with certainty" in vr.PICTURE_BRIEF
+
+
+def test_a_picture_projection_counts_the_picture_and_not_the_page_string() -> None:
+    from workrunner_adapters.verify_pictures import PICTURE_TOKENS
+
+    text = vr.project(TOKEN, STATEMENTS, "claude-sonnet-5-5")
+    pic = vr.project(TOKEN, STATEMENTS, "claude-sonnet-5-5", picture=True)
+    long_token = vr.project(TOKEN * 50, STATEMENTS, "claude-sonnet-5-5", picture=True)
+    assert pic > text and long_token == pic  # the page string is excluded from a picture's projection
+    assert PICTURE_TOKENS == 4800
+
+
+def test_a_picture_projection_covers_what_a_picture_call_is_charged(tmp_path: Path) -> None:
+    from jobs.budget import Pricing  # pyright: ignore[reportMissingImports] - the jobs runner
+
+    from workrunner_adapters import direct_model
+
+    fake = Fake(_good(("states", "amount"), ("states", "date")))
+    vr.read(TOKEN, STATEMENTS, BEFORE, model="claude-sonnet-5-5", home=tmp_path, client=fake, picture=PICTURE)
+    (row,) = [json.loads(x) for x in vr.ledger_path(tmp_path).read_text(encoding="utf-8").splitlines()]
+    assert Pricing.load(direct_model.PRICING).price_row(row) <= vr.project(
+        TOKEN, STATEMENTS, "claude-sonnet-5-5", picture=True
+    )

@@ -4,7 +4,9 @@
 
 No model call and no file written. Prints the documents, paragraphs read, statements (valued and riders) and the
 kinds of value they carry, how they were placed (by a claim, or nowhere), the distinct pages with saved text
-and without, the calls reader A would make (reader B makes at most as many) and their projected most. A row whose
+and without, the calls reader A would make (reader B makes at most as many) and their projected most, and the
+picture pages (verify_pictures.py): how many of the placed pages, of which kind (the lead's own reading only, no
+text, a thin text layer over a scan, the last counted only), how many could not be shown, and their calls. A row whose
 sources were removed (a delivered row past its keeping) prints ``sources gone``, never a pass.
 
 ``--key``: a workspace-only JSONL file of hand corrections, one object per line (``file``, ``counted_as`` a
@@ -118,6 +120,19 @@ def _kinds(every: list[rv.Item]) -> str:
     return "kinds " + " ".join(f"{k} {n}" for k, n in kinds.items())
 
 
+def _pictures(home: Path, saved: Saved, pl: rv.Plan, seen: set[tuple[str, int]]) -> list[str]:
+    """The picture pages (verify_pictures.py) as counts: which kind, which could not be shown, the calls they take."""
+    from workrunner_adapters import verify_pictures as vp
+
+    c, alias = pl.counts, rv.sources(home, saved)[1]
+    thin = vp.thin_layer(home, pl.pages, alias, seen, pl.pictures)
+    calls = sum(1 for d in pl.docs for p, _i in rv.chunks(d, pl.shown) if vp.is_token(rv.text_at(pl.shown, p)))
+    return [f"picture_pages {sum(len(p.at) for p in pl.pictures.values())} of {len(seen)} placed "
+            f"(lead_only {c.get('lead_only', 0)} blank {c.get('blank', 0)} thin_layer {thin})",
+            f"no_source_file {c.get('no_source_file', 0)} unrendered {c.get('unrendered', 0)} non_pdf {c.get('non_pdf', 0)}",
+            f"picture_calls a {calls}"]  # fmt: skip
+
+
 def dry(home: Path, result: dict[str, Any], key: str = "") -> list[str]:
     """What result_verify ``check`` would read, as counts (module doc)."""
     from workrunner_adapters import result_bar
@@ -138,7 +153,7 @@ def dry(home: Path, result: dict[str, Any], key: str = "") -> list[str]:
     placed = [i for d in pl.docs for i in d.items if i.st.valued]
     seen = {(p.source, p.page) for d in pl.docs for i in d.items for p in i.places}
     with_text = sum(1 for s, n in seen if rv.text_at(pl.pages, vs.Place(s, n, "")).strip())
-    calls = sum(len(rv.chunks(d, pl.pages)) for d in pl.docs)
+    calls = sum(len(rv.chunks(d, pl.shown)) for d in pl.docs)
     try:
         cost = f"{rv.projected(rv.Cache(home), verify_reader.models(), pl):.4f}"
     except Exception:  # noqa: BLE001 - the price table or model names unread: the count says so, never a guess
@@ -148,7 +163,7 @@ def dry(home: Path, result: dict[str, Any], key: str = "") -> list[str]:
            f"placed claimed {len(placed)} "
            f"unplaced {sum(i.st.valued for d in pl.docs for i in d.loose)}",
            f"pages with_text {with_text} without {len(seen) - with_text}",
-           f"page_calls a {calls} b_at_most {calls}", f"projected_usd {cost}"]  # fmt: skip
+           f"page_calls a {calls} b_at_most {calls}", f"projected_usd {cost}", *_pictures(home, saved, pl, seen)]  # fmt: skip
     from workrunner_adapters import verify_found
 
     loose = rv.unsourced(home, row, result, files, saved, good, bases, pl)

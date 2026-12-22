@@ -415,7 +415,10 @@ stays open and the workspace's, and its deadline moves to 72 hours from the stag
 
 The check's last step, only when nothing else refused and the workspace has `monitor.verify` in workspaces.json, is
 the independent read (`workrunner_adapters/result_verify.py`): two readers that did not write the document read
-each statement a passed claim or bill covers against the page that claim cites (text pages only; a statement no
+each statement a passed claim or bill covers against the page that claim cites (a page whose only text is the
+lead's own reading, or that has none, is shown to both readers as its picture rendered from the fetched file,
+never as that reading, `verify_pictures.py`; a finding on it carries `read_from: picture`, and a page no picture
+can be made of is read as before with the note `picture_not_shown`; a statement no
 claim covers is read nowhere; a bare figure in a table cell is read with its row label and column heading,
 `verify_tables.py`). One document's page reads run four at a time (`verify_pool.py`), under the same wall, gate, spend reservation and cache, so a long document's read can finish inside the wait. Before any reading, a dollar amount in a document that no bill, claim or declared sum of the lead's carries, and that comes from no request, base, example or typed field, goes back to the lead to name its page or take it out (`amount_has_no_source`, `verify_carried.py`; never for a chronology). A paragraph that states a fact (a date, a number, a code or an amount) which only a claim that names a person or a provider covers goes back the same way (`fact_cited_by_name_only`). A statement no claim covers that holds an amount or a date is read on every page that prints its figure, and refused only when both readers say every one of them gives it another role; it is read only when the whole record is saved with text and the figure can come from nowhere else (`verify_found.py`). Its codes in `check.json`: `fact_differs_from_page` (both readers find the cited
 page gives the fact with another value or in another role; the lead is resumed with it), `facts_not_verified` (`fixable: false`:

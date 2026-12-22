@@ -16,8 +16,12 @@ amount or a date is read on EVERY page that prints its figure, and only when the
 and the figure can have come from nowhere else (verify_found.py); it is refused only when both readers say
 ``differs`` about the amount or date on every one of those pages: no page gives the figure the role the sentence
 gives it. One page that states it, or is silent, refuses nothing; the lead clears a refusal by citing the
-page that states it. Any other statement no claim covers is read nowhere. A page with
-no saved text is not read (result_cites' ``quote_unchecked`` note stands for it).
+page that states it. Any other statement no claim covers is read nowhere.
+
+PICTURE PAGES (verify_pictures.py). A placed page whose only text is the lead's own reading, or that has no text, is
+read by both readers from its picture, rendered from the fetched source file, never from the lead's reading; its
+finding carries ``"read_from": "picture"``. A page no picture can be had of is read as before (a page with no text
+is then not read, result_cites' ``quote_unchecked`` note stands for it) with the note ``picture_not_shown``.
 
 EVERY AMOUNT HAS A SOURCE (verify_carried.py). Before anything is read, a dollar amount no bill, claim or sum of
 the lead's carries is the finding ``amount_has_no_source`` (never for a chronology): the lead names its page, and the
@@ -72,6 +76,7 @@ from workrunner_adapters import (
     still_ours,
     verify_carried,
     verify_found,
+    verify_pictures,
     verify_pool,
     verify_reader,
     verify_tables,
@@ -133,6 +138,13 @@ class Plan:
     pages: dict[str, list[str]]
     paragraphs: int = 0
     claims: list[dict[str, Any]] = field(default_factory=list)
+    #: The pages as the readers get them: each picture page's text replaced by its token (verify_pictures.py).
+    shown: dict[str, list[str]] = field(default_factory=dict)
+    pictures: dict[str, verify_pictures.Picture] = field(default_factory=dict)
+    counts: Any = field(default_factory=dict)  # verify_pictures.find's counts
+
+    def __post_init__(self) -> None:
+        self.shown = self.shown or self.pages  # a plan made with no pictures shows its pages as they are
 
 
 def sources(home: Path, saved: Saved) -> tuple[dict[str, list[str]], dict[str, str]]:
@@ -189,6 +201,7 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
     out = Plan([], pages, claims=claims)
     whole = verify_found.complete(saved, pages)
     other = verify_found.elsewhere(home, row, good, saved.prep) if whole else None
+    placed: list[tuple[Any, list[Item], dict[tuple[str, int], Any]]] = []
     for f in (f for f in files if word(f.name)):
         paras, _dropped = _changed(f, f.base if f.base is not None else bases.get(f.src))
         out.paragraphs += len(paras)
@@ -202,6 +215,12 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
                 item.st, pages, other or (set(), set(), None)
             )  # no claim covers it: every page that prints it
             item.places, item.cited = got, {(p.source, p.page): parts for p in got}
+        placed.append((f, items, labs))
+    every = {(p.source, p.page) for _f, items, _l in placed for i in items for p in i.places}
+    out.pictures, out.counts = verify_pictures.find(home, saved, pages, alias, every)
+    out.shown = verify_pictures.shown(pages, out.pictures)
+    blank = {at for pic in out.pictures.values() if pic.kind == "blank" for at in pic.at}
+    for f, items, labs in placed:
         for item in items:  # a table figure is read only on a page that prints its row's label: a bill is matched by
             # its amount alone, and the same amount on another provider's page is not this row's
             beside = labs.get((item.st.file, item.st.paragraph), ("", ""))[0] if item.st.part == "body" else ""
@@ -210,10 +229,12 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
                 item.places = [
                     p
                     for p in item.places
-                    if p.how == "found" or words <= set(re.findall(r"[a-z]{3,}", text_at(pages, p).lower()))
-                ]  # a found page is never dropped: only all of them together settle the figure
+                    if p.how == "found"
+                    or (p.source, p.page) in blank
+                    or words <= set(re.findall(r"[a-z]{3,}", text_at(pages, p).lower()))
+                ]  # a found page is never dropped: only all of them together settle the figure; nor a picture
         doc = Doc(f.name, [i for i in items if i.places], loose=[i for i in items if not i.places])
-        doc.control = _control(doc, out.pages, hashlib.sha256(f.data).hexdigest())
+        doc.control = _control(doc, out.pages, hashlib.sha256(f.data).hexdigest(), out.shown)
         out.docs.append(doc)
     return out
 
@@ -223,20 +244,25 @@ def text_at(pages: dict[str, list[str]], place: vs.Place) -> str:
     return got[place.page - 1] if 1 <= place.page <= len(got) else ""
 
 
-def _control(doc: Doc, pages: dict[str, list[str]], seed: str) -> tuple[vs.Place, tuple[str, ...]] | None:
+def _control(doc: Doc, pages: dict[str, list[str]], seed: str, shown: dict[str, list[str]] | None = None
+             ) -> tuple[vs.Place, tuple[str, ...]] | None:  # fmt: skip
     """The document's control: a placed statement with one value swapped for another its page prints, chosen by
     ``seed``, and a second such swap where the page offers one (a swap may happen to be true of the page: the retry
-    plants another, so one true by chance does not void the reading)."""
+    plants another, so one true by chance does not void the reading). On a page with text where there is one, else
+    on a picture page (``shown``), its values swapped for ones the lead's reading of it does not print."""
     from workrunner_adapters import result_sweep as rs
 
     valued = sorted(  # of one amount or date only: with two, a page that states the other may be said to state it
         (i for i in doc.items if i.st.valued and len(rs.cents(i.st.text)) + len(rs.dates(i.st.text)) == 1),
         key=lambda i: hashlib.sha256(f"{seed}{i.st.text}".encode()).hexdigest(),
     )
-    for item in valued:
-        for p in item.places:
-            if text_at(pages, p).strip() and (made := vs.plants(item.st, text_at(pages, p), seed)):
-                return p, tuple(made[:2])
+    for pictured in (False, True):
+        for item in valued:
+            for p in item.places:
+                if verify_pictures.is_token(text_at(shown or pages, p)) != pictured:
+                    continue
+                if (pictured or text_at(pages, p).strip()) and (made := vs.plants(item.st, text_at(pages, p), seed)):
+                    return p, tuple(made[:2])
     return None
 
 
@@ -324,6 +350,22 @@ class Run:
     spent: list[float] = field(default_factory=list)
     #: The chunks' calls side by side, and the first failure among them (verify_pool.py).
     pool: verify_pool.Pool = field(default_factory=verify_pool.Pool)
+    pictures: dict[str, verify_pictures.Picture] = field(default_factory=dict)
+    #: Verdicts given here and never cached: ``silent`` for a picture that would not render at call time.
+    local: dict[tuple[str, str, str], verify_reader.Verdict] = field(default_factory=dict)
+    unshown: set[str] = field(default_factory=set)
+
+    def known(self, model: str, statement: str, page: str) -> verify_reader.Verdict:
+        return self.local.get((model, statement, page)) or self.cache.known(model, statement, page)
+
+    def picture(self, page: str) -> str | None:
+        """The picture of a picture page's token, rendered now; None when it does not render (and not tried again)."""
+        got = (
+            verify_pictures.render(self.pictures[page]) if page in self.pictures and page not in self.unshown else None
+        )
+        if got is None:
+            self.unshown.add(page)
+        return got
 
     def ask(self, model: str, page: str, entries: list[tuple[str, str]], *, control: tuple[str, ...] | None = None
             ) -> list[verify_reader.Verdict] | None:  # fmt: skip
@@ -331,9 +373,15 @@ class Run:
         tried twice); None when the control was answered ``states`` twice (a void reading)."""
         known = [self.cache.get(model, s, page) for s, _b in entries]
         todo = [i for i, v in enumerate(known) if v is None]
+        need = bool(todo) or bool(control and not any(self.cache.get(model, c, page) for c in control))
+        image = self.picture(page) if verify_pictures.is_token(page) and need else None
+        if verify_pictures.is_token(page) and need and image is None:
+            silent = verify_reader.Verdict("silent", "other")  # not shown: answered here, never cached
+            self.local |= {(model, entries[i][0], page): silent for i in todo}
+            return [v or silent for v in known]
         if control and (todo or not any(self.cache.get(model, c, page) for c in control)):
             for planted in (*control, *control)[:2]:
-                got = self._call(model, page, [*(entries[i] for i in todo), (planted, "")])
+                got = self._call(model, page, [*(entries[i] for i in todo), (planted, "")], image)
                 if got[-1].verdict != "states":
                     self.cache.put(
                         model,
@@ -346,7 +394,7 @@ class Run:
             else:
                 return None
         elif todo:
-            got = self._call(model, page, [entries[i] for i in todo])
+            got = self._call(model, page, [entries[i] for i in todo], image)
             self.cache.put(model, [(entries[i][0], page, v) for i, v in zip(todo, got, strict=True)])
         return [v or self.cache.known(model, s, page) for v, (s, _b) in zip(known, entries, strict=True)]
 
@@ -355,10 +403,13 @@ class Run:
             raise _Late
         self.gate()
 
-    def _call(self, model: str, page: str, entries: list[tuple[str, str]]) -> list[verify_reader.Verdict]:
+    def _call(self, model: str, page: str, entries: list[tuple[str, str]], image: str | None = None
+              ) -> list[verify_reader.Verdict]:  # fmt: skip
         self.pool.start(self._may_start)  # no call starts once one failed, the wall passed or the gate refused
         try:
-            got = self.read(page, [s for s, _b in entries], [b for _s, b in entries], model=model, home=self.home)
+            shown = {"picture": image} if image is not None else {}  # a fake reader of text takes no picture
+            got = self.read(page, [s for s, _b in entries], [b for _s, b in entries], model=model, home=self.home,
+                            **shown)  # fmt: skip
         finally:
             self.pool.done()
         self.cache.count()
@@ -390,7 +441,7 @@ def _a_verdicts(
         todo = [
             (text_at(pages, p), [(doc.items[i].st.text, doc.items[i].st.before) for i in idx], c) for p, idx, c in batch
         ]
-        known = functools.partial(run.cache.known, run.models[0])
+        known = functools.partial(run.known, run.models[0])
         for (p, idx, _c), got in zip(batch, verify_pool.once_each(run.pool, ask, known, todo), strict=True):
             if got is None:
                 return None
@@ -411,14 +462,16 @@ def _b_verdicts(run: Run, doc: Doc, pages: dict[str, list[str]], a: dict[tuple[i
 
     chunked = [(text_at(pages, p), [(doc.items[i].st.text, doc.items[i].st.before) for i in want], None)
                for p, want in todo]  # fmt: skip
-    known = functools.partial(run.cache.known, run.models[1])
+    known = functools.partial(run.known, run.models[1])
     for (p, want), got in zip(todo, verify_pool.once_each(run.pool, ask, known, chunked), strict=True):
         out |= {(i, p): v for i, v in zip(want, got or [], strict=False)}
     return out
 
 
-def decide(doc: Doc, a: dict[tuple[int, vs.Place], Any], b: dict[tuple[int, vs.Place], Any]) -> list[dict[str, Any]]:
-    """The findings both readers agree on (module doc), one per statement, the same finding once."""
+def decide(doc: Doc, a: dict[tuple[int, vs.Place], Any], b: dict[tuple[int, vs.Place], Any],
+           shown: dict[str, list[str]] | None = None) -> list[dict[str, Any]]:  # fmt: skip
+    """The findings both readers agree on (module doc), one per statement, the same finding once; one read from a
+    picture page (``shown``) says so."""
     out: list[dict[str, Any]] = []
     for i, item in enumerate(doc.items):
         if any(a.get((i, p)) is not None and a[(i, p)].verdict == "states" for p in item.places):
@@ -433,6 +486,8 @@ def decide(doc: Doc, a: dict[tuple[int, vs.Place], Any], b: dict[tuple[int, vs.P
             code, p, x = hit
             found = {"code": code, "file": doc.name, "part": item.st.part, "paragraph": item.st.paragraph,
                      "reference": p.source, "page": p.page, "what": x.part, "say": SAY[code]}  # fmt: skip
+            if verify_pictures.is_token(text_at(shown or {}, p)):
+                found |= {"read_from": "picture", "say": f"{SAY[code]} {verify_pictures.SAY}"}
             out += [] if found in out else [found]
     return out
 
@@ -448,8 +503,9 @@ def projected(cache: Cache, models: tuple[str, str], pl: Plan) -> float:
     total = 0.0
     for doc in pl.docs:
         control = doc.control
-        for p, idx in chunks(doc, pl.pages):
-            page = text_at(pl.pages, p)
+        for p, idx in chunks(doc, pl.shown):
+            page = text_at(pl.shown, p)
+            pic = {"picture": True} if verify_pictures.is_token(page) else {}  # a projection of text takes no flag
             texts = [doc.items[i].st.text for i in idx]
             todo = [t for t in texts if cache.get(models[0], t, page) is None]
             planted: tuple[str, ...] = ()
@@ -457,13 +513,13 @@ def projected(cache: Cache, models: tuple[str, str], pl: Plan) -> float:
                 planted, control = control[1], None  # beside the page's first chunk only, as _a_verdicts plants it
             if planted and (todo or not any(cache.get(models[0], c, page) for c in planted)):
                 tries = (*planted, *planted)[:2]
-                total += sum(verify_reader.project(page, [*todo, c], models[0]) for c in tries)
+                total += sum(verify_reader.project(page, [*todo, c], models[0], **pic) for c in tries)
                 todo = []
             if todo:
-                total += verify_reader.project(page, todo, models[0])
+                total += verify_reader.project(page, todo, models[0], **pic)
             done = {t for t in texts if (v := cache.get(models[0], t, page)) is not None and v.verdict == "states"}
             more = [t for t in texts if t not in done and cache.get(models[1], t, page) is None]
-            total += verify_reader.project(page, more, models[1]) if more else 0.0
+            total += verify_reader.project(page, more, models[1], **pic) if more else 0.0
     return total
 
 
@@ -518,6 +574,15 @@ def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Seque
     gate = still_ours.Gate(None, home.name, still_ours.ops_home(home))
     gate()  # a person holds the row: no call at all
     pl = plan(home, row, files, saved, good, bases)
+    found, notes, skipped = _read_plan(home, row, result, files, saved, good, bases, pl, read=read, wall_s=wall_s,
+                                       clock=clock, gate=gate)  # fmt: skip
+    return found, [*notes, *verify_pictures.notes(pl.counts)], skipped  # a picture not shown is a note, never a hold
+
+
+def _read_plan(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved,
+               good: dict[str, list[Any]], bases: dict[str, bytes], pl: Plan, *, read: Read, wall_s: float,
+               clock: Callable[[], float], gate: Callable[[], None]
+               ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     if found := unsourced(home, row, result, files, saved, good, bases, pl):
         return found, [], []  # back to the lead before anything is paid to read it
     if not any(doc.items for doc in pl.docs):
@@ -525,7 +590,8 @@ def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Seque
     started, models, cache = clock(), verify_reader.models(), Cache(home)
     limit = projected(cache, models, pl)
     if limit <= 0:
-        return _answer(home, _read_all(Run(home, read, cache, models, started + wall_s, clock, gate), pl))
+        return _answer(home, _read_all(Run(home, read, cache, models, started + wall_s, clock, gate,
+                                           pictures=pl.pictures), pl))  # fmt: skip
     if prepare_reads.side_ceiling(home) < limit:  # not read, and never a reason a document is not filed
         return [], [{"code": "verify_over_cap"}], ["verify"]
     purse = prepare_reads.Purse(limit, gate)
@@ -534,7 +600,10 @@ def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Seque
     try:
         with verify_wait.cut_short(_Late):
             return _answer(
-                home, _read_all(Run(home, read, cache, models, started + wall_s, clock, purse.still_ours), pl)
+                home,
+                _read_all(
+                    Run(home, read, cache, models, started + wall_s, clock, purse.still_ours, pictures=pl.pictures), pl
+                ),  # fmt: skip
             )
     finally:
         prepare_reads.settle(held, purse.spent)
@@ -572,11 +641,11 @@ def _read_all(run: Run, pl: Plan) -> tuple[list[dict[str, Any]], bool, bool]:
         if not doc.items:
             continue
         try:
-            a = _a_verdicts(run, doc, pl.pages)
+            a = _a_verdicts(run, doc, pl.shown)
             if a is None:  # the control answered as stated twice: this document's reading is set aside
                 missed = True
                 continue
-            out += decide(doc, a, _b_verdicts(run, doc, pl.pages, a))
+            out += decide(doc, a, _b_verdicts(run, doc, pl.shown, a), pl.shown)
         except (verify_reader.Unavailable, _Late) as exc:  # unreachable or out of time: this and every later one
             return out + [_unverified(d.name) for d in pl.docs[n:] if d.items], missed, getattr(exc, "permanent", False)
     return out, missed, False

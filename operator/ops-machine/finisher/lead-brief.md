@@ -196,7 +196,9 @@ that page gives the fact with another value or in another role (paid, not billed
 it only by correcting the sentence to what that page prints, citing in `claims` the page that does state it, or taking
 the sentence out; never by arguing it in the reply. `facts_not_verified` (the reading could not be had yet) is not
 yours to fix: leave the document as it is and end READY TO FILE; code tries the reading again before filing. The
-reading takes minutes on a long document: run `check` with a ten-minute timeout.
+reading takes minutes on a long document: run `check` with a ten-minute timeout. A page you read yourself (`save`),
+or one with no text, is shown to the readers as its picture, never as your reading; a refusal on it says
+`read_from: picture`: open the page again and correct the sentence to what it prints.
 
 ## How you end
 

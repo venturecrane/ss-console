@@ -64,7 +64,7 @@ def _world(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(rehearse_seat.ENV, raising=False)
     monkeypatch.setattr(rv, "enabled", lambda *a, **k: True)
     monkeypatch.setattr(verify_reader, "models", lambda: ("reader-a", "reader-b"))
-    monkeypatch.setattr(verify_reader, "project", lambda page, statements, model: 0.01 * len(statements))
+    monkeypatch.setattr(verify_reader, "project", lambda page, statements, model, **kw: 0.01 * len(statements))
 
 
 def _home(tmp_path: Path, pages: dict[str, list[str]], walled: tuple[str, ...] = ()) -> Path:
@@ -777,3 +777,132 @@ def test_a_fact_no_record_page_prints_is_not_held_to_a_stated_claim(tmp_path: Pa
     assert [f["code"] for f in _run(home, [_file(new)], Reader(), good)[0]] == ["fact_cited_by_name_only"]
     coded = _doc(*FILLER, "Dr. Okafor billed the visit under code 99213.")  # a code and a number are facts too
     assert [f["code"] for f in _run(home, [_file(coded)], Reader(), good)[0]] == ["fact_cited_by_name_only"]
+
+
+# -- picture pages (verify_pictures.py) ------------------------------------------------------------------------
+
+SCAN = "Invented scanned statement. Paid $4,210.00."
+
+
+class PictureReader(Reader):
+    """The fake reader, given the page as its picture where the check sends one: every picture recorded."""
+
+    def __init__(self, *a: Any, **kw: Any) -> None:
+        super().__init__(*a, **kw)
+        self.pictures: list[str | None] = []
+
+    def __call__(self, page: str, statements: list[str], before: list[str], *, model: str, home: Path,
+                 client: Any = None, picture: str | None = None) -> list[Verdict]:  # fmt: skip
+        self.pictures.append(picture)
+        return super().__call__(page, statements, before, model=model, home=home)
+
+
+def _scan_home(tmp_path: Path, name: str = "Scan.pdf", data: bytes | None = None) -> Path:
+    """A row whose only reading of a fetched scan's page 1 is the lead's own (row_tools ``save``)."""
+    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
+
+    from workrunner_adapters import verify_pictures as vp
+
+    home = _home(tmp_path, {BILLS: ["Cover."]})
+    if data is None:
+        doc = pymupdf.open()
+        doc.new_page().insert_text((72, 72), SCAN)
+        data = doc.tobytes()
+    (home / "case-files" / "files").mkdir(parents=True)
+    (home / "case-files" / "files" / f"fid-s {name}").write_bytes(data)
+    (home / "pages" / "fid-s").mkdir(parents=True)
+    (home / "pages" / "fid-s" / "1.txt").write_text(f"=== {name} | page 1 | {vp.LEAD_MARK} ===\n{SCAN}\n")
+    return home
+
+
+SCAN_BILL = {"amount": "$4,210.00", "file": "fid-s", "page": 1, "quote": "Paid $4,210.00"}
+
+
+def test_both_readers_differing_on_a_picture_page_refuse_and_say_it_was_read_from_the_picture(tmp_path: Path) -> None:
+    from workrunner_adapters import verify_pictures as vp
+
+    home = _scan_home(tmp_path)
+    reader = PictureReader(_differs_on("billed", "amount"), careless=True)
+    found, notes, skipped = _run(home, [_file(_doc(*FILLER, "Invented Clinic billed $4,210.00."))], reader,
+                                 {"bills": [SCAN_BILL]})  # fmt: skip
+    assert notes == [] and skipped == []
+    (f,) = found
+    assert (f["code"], f["reference"], f["page"], f["read_from"]) == ("fact_differs_from_page", "fid-s", 1, "picture")
+    assert f["say"].endswith(vp.SAY)
+    assert reader.pictures and all(reader.pictures)  # every call carried the picture
+    assert all(vp.is_token(page) for _m, page, _s in reader.calls)
+    assert SCAN not in json.dumps(reader.calls)  # the lead's reading never reaches a reader
+
+    again = PictureReader(boom=True)  # the second check: every verdict from the cache, no call at all
+    assert _run(home, [_file(_doc(*FILLER, "Invented Clinic billed $4,210.00."))], again,
+                {"bills": [SCAN_BILL]})[0] == found  # fmt: skip
+    assert again.calls == []
+
+
+def test_a_one_page_jpeg_exhibit_with_a_lead_reading_is_read_from_its_picture(tmp_path: Path) -> None:
+    """The variation the fix was not built from: a photograph, not a scanned PDF."""
+    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs runner's venv has it
+
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 80, 120), False)
+    pix.clear_with(200)
+    home = _scan_home(tmp_path, "Receipt photo.jpg", pix.tobytes("jpeg"))
+    reader = PictureReader(lambda m, s, p: ("states" if "$4,210.00" in s else "differs", "amount"), careless=True)
+    found, notes, _s = _run(home, [_file(_doc(*FILLER, "Invented Clinic was paid $4,210.00."))], reader,
+                            {"bills": [SCAN_BILL]})  # fmt: skip
+    assert found == [] and notes == [] and reader.pictures and all(reader.pictures)
+
+
+def test_a_picture_that_will_not_render_at_call_time_is_silent_and_never_cached(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workrunner_adapters import verify_pictures as vp
+
+    home = _scan_home(tmp_path)
+    monkeypatch.setattr(vp, "render", lambda picture: None)
+    reader = PictureReader(_differs_on("billed", "amount"), careless=True)
+    found, notes, skipped = _run(home, [_file(_doc(*FILLER, "Invented Clinic billed $4,210.00."))], reader,
+                                 {"bills": [SCAN_BILL]})  # fmt: skip
+    assert (found, notes, skipped, reader.calls) == ([], [], [], [])
+    assert not rv.Cache(home).verdicts
+
+
+def test_a_picture_page_no_picture_can_be_made_of_is_read_as_before_with_one_note(tmp_path: Path) -> None:
+    home = _scan_home(tmp_path)
+    for p in (home / "case-files" / "files").iterdir():
+        p.unlink()  # the source file is gone: the lead's reading is read, as before this check showed pictures
+    reader = Reader(_differs_on("billed", "amount"), careless=True)
+    found, notes, _s = _run(home, [_file(_doc(*FILLER, "Invented Clinic billed $4,210.00."))], reader,
+                            {"bills": [SCAN_BILL]})  # fmt: skip
+    assert [f.get("read_from") for f in found] == [None]
+    assert notes == [{"code": "picture_not_shown", "count": 1}]
+
+
+def test_a_document_with_no_picture_page_reads_exactly_as_before(tmp_path: Path) -> None:
+    home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
+    files = [_file(_doc(*FILLER, "Valley Imaging billed $4,210.00 for the scan."))]
+    saved = Saved(home, prepared(home))
+    pl = rv.plan(home, {"id": "owed-7"}, files, saved, {"bills": [BILL]}, {})
+    assert pl.shown == pl.pages and pl.pictures == {} and not pl.counts
+
+
+def test_a_picture_page_with_more_than_twelve_statements_is_read_twelve_at_a_time() -> None:
+    token = "<<picture>> verify-picture-v1 render-v1 abc 1 blank"
+    place = vs.Place("fid-s", 1, "claimed")
+    items = [rv.Item(vs.Statement("L.docx", "body", n, 1, f"Paid ${n},000.00.", "", True), [place])
+             for n in range(1, 26)]  # fmt: skip
+    got = rv.chunks(rv.Doc("L.docx", items), {"fid-s": [token]})
+    assert [len(idx) for _p, idx in got] == [12, 12, 1]
+
+
+def test_dry_counts_the_picture_pages_and_makes_no_call(tmp_path: Path, capsys) -> None:
+    home = _scan_home(tmp_path)
+    letter = tmp_path / "staged" / "Letter.docx"
+    letter.parent.mkdir()
+    letter.write_bytes(_doc("Invented Clinic billed $4,210.00."))
+    result = {"form": "new_document", "files": [{"path": str(letter), "name": "Letter.docx"}], "bills": [SCAN_BILL]}
+    (tmp_path / "result.json").write_text(json.dumps(result))
+    assert verify_dry.main(["dry", str(home), "--result", str(tmp_path / "result.json")]) == 0
+    out = capsys.readouterr().out
+    assert "picture_pages 1 of 1 placed (lead_only 1 blank 0 thin_layer 0)" in out
+    assert "no_source_file 0 unrendered 0 non_pdf 0" in out and "picture_calls a 1" in out
+    assert "Invented" not in out and not (home / rv.VERIFIED).exists()
