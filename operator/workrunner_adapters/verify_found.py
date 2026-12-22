@@ -45,6 +45,8 @@ def complete(saved: Any, pages: dict[str, list[str]]) -> bool:
         count = entry.get("pages")
         if entry.get("walled") or type(count) is not int or count < 1 or len(pages.get(name, [])) < count:
             return False
+    if any(name not in prep.files for name in pages):
+        return False  # a file only the lead read: how many pages it has is not known, so neither is what it states
     return all(t.strip() for texts in pages.values() for t in texts)
 
 
@@ -56,6 +58,8 @@ def elsewhere(home: Path, row: dict[str, Any], good: dict[str, list[Any]], prep:
     from workrunner_adapters.result_check import _texts
 
     texts = [*_texts(home / "inputs" / "request"), *_texts(home / "inputs" / "base")]
+    record = getattr(prep, "folder", home / "prepared") / "record.json"  # the matter's typed-in fields
+    texts += [record.read_text(encoding="utf-8", errors="replace")] if record.is_file() else []
     texts += [rs.text_of(p.read_bytes()) for p in result_format.examples(home, row)]
     cited = [
         c
@@ -69,13 +73,15 @@ def elsewhere(home: Path, row: dict[str, Any], good: dict[str, list[Any]], prep:
 
 @functools.lru_cache(maxsize=4096)
 def _amount(cents: int) -> re.Pattern[str]:
-    digits = r"[,\s]{0,2}".join(str(cents // 100))
-    return re.compile(rf"(?<![\d.,]){digits}(?:[.\s]\s?\d\d)?(?![\d,]\d|\d)")
+    seen = {"0": "[0Oo]", "1": "[1lI]"}  # a scan's letter for a digit
+    digits = r"[,\s]{0,2}".join(seen.get(d, d) for d in str(cents // 100))
+    return re.compile(rf"(?<![\d.,]){digits}(?:[.\s]\s?[\dOo]{{2}})?(?![\d,]\d|\d)")
 
 
 def prints_amount(page: str, cents: int) -> bool:
-    """The page prints the amount's whole dollars as a number of its own, however written."""
-    return bool(_amount(cents).search(page))
+    """The page prints the amount: as the system's own reader reads it (in words too), or its whole dollars as a
+    number of its own, however written. Never narrower than the reader that read the sentence."""
+    return cents in rs.cents(page) or bool(_amount(cents).search(page))
 
 
 @functools.lru_cache(maxsize=4096)
@@ -87,13 +93,16 @@ def _date(iso: str) -> re.Pattern[str]:
         rf"(?<!\d){y}\s?[./-]?\s?{m:02d}\s?[./-]?\s?{d:02d}(?!\d)",
         rf"(?<!\d){m:02d}{d:02d}{yy}(?!\d)",
         rf"\b{_ABBR[m - 1]}[a-z]*\.?\s*0?{d}(?!\d)",
-        rf"(?<!\d)0?{d}(?:st|nd|rd|th)?\s+(?:day\s+of\s+)?{_ABBR[m - 1]}",
+        rf"(?<!\d)0?{d}(?:st|nd|rd|th)?[\s-]*(?:day\s+)?(?:of\s+)?{_ABBR[m - 1]}",
     ]
     return re.compile("|".join(forms), re.I)
 
 
 def prints_date(page: str, iso: str) -> bool:
-    """The page prints the date's month and day in any of the common forms, with or without its year."""
+    """The page prints the date: as the system's own reader reads it (a full date, or its month and day), or in any
+    other common form, with or without its year. Never narrower than the reader that read the sentence."""
+    if iso in rs.dates(page) or (int(iso[5:7]), int(iso[8:10])) in rs.month_days(page):
+        return True
     return bool(_date(iso).search(page))
 
 

@@ -534,6 +534,8 @@ def _amount_differs(m: str, s: str, p: str) -> tuple[str, str]:
         {BILLS: ["Total charges 4,210", "Paid $4,210.00"]},  # the support writes the number another way
         {BILLS: ["Charges $4, 210.00 for the scan", "Paid $4,210.00"]},  # a space inside the number
         {BILLS: ["Total charges 4210 00", "Paid $4,210.00"]},  # cents in their own box
+        {BILLS: ["Total charges $4,21O.OO", "Paid $4,210.00"]},  # a scan's letter O for a zero
+        {BILLS: ["Charges of four thousand two hundred ten dollars", "Paid $4,210.00"]},  # in words
         {"police.pdf": ["Collision on March 4, 2025."], BILLS: ["Billed $4,210.00"],
          "ledger.pdf": ["03/04/2025 deposit received $4,210.00"]},  # a third page prints both by chance
     ],
@@ -565,6 +567,13 @@ def test_a_figure_is_not_looked_for_when_the_record_is_not_whole_or_it_may_come_
     (asked / "inputs" / "request").mkdir(parents=True)
     (asked / "inputs" / "request" / "thread.txt").write_text("Please use $4,210.00 for the scan.")
     assert unread(asked)
+    lead = _home(tmp_path / "lead", {BILLS: [BILL_PAGE]})  # a file only the lead read, of unknown length
+    (lead / "pages" / "id-x").mkdir(parents=True)
+    (lead / "pages" / "id-x" / "1.txt").write_text("=== lead.pdf | page 1 ===\nCover sheet.\n")
+    assert unread(lead)
+    typed = _home(tmp_path / "typed", {BILLS: [BILL_PAGE]})  # a matter field gives the figure
+    (typed / "prepared" / "record.json").write_text(json.dumps({"offer": "$4,210.00"}))
+    assert unread(typed)
     summed = _home(tmp_path / "summed", {BILLS: [BILL_PAGE, "Charges $4,000.00.", "Charges $210.00."]})
     bills = [{"amount": "$4,000.00", "file": BILLS, "page": 2, "quote": "Charges $4,000.00"},
              {"amount": "$210.00", "file": BILLS, "page": 3, "quote": "Charges $210.00"}]  # fmt: skip
@@ -595,3 +604,15 @@ def test_a_found_table_figure_keeps_every_page_whatever_its_row_label(tmp_path: 
     pages = {BILLS: ["Desert Orthopedics statement. Billed $4,210.00.", "Referral to Desert Ortho. Paid $4,210.00."]}
     data = _table_doc(("Provider", "Billed"), ("Desert Ortho", "$4,210.00"))
     assert _run(_home(tmp_path, pages), [_file(data)], Reader(_amount_differs))[0] == []
+
+
+def test_the_loose_reader_is_never_narrower_than_the_systems_own() -> None:
+    from workrunner_adapters import verify_found as vf
+
+    for form in ("DOS: 04-MAR-2025", "04-Mar-25", "4-Mar-2025", "4th of March, 2025", "03/04/2025", "3.4.25",
+                 "Mar 4,2025", "March 4th", "20250304", "the 4th day of March, 2025"):  # fmt: skip
+        assert vf.prints_date(form, "2025-03-04"), form
+    assert not vf.prints_date("04/03/2026 and May 4, 2025", "2025-03-04")
+    for form in ("$4,210.00", "4,210", "4210 00", "$4, 210.00", "USD 4210", "4,210.-", "4,2l0.00", "($4,210.00)"):
+        assert vf.prints_amount(form, 421000), form
+    assert not any(vf.prints_amount(x, 421000) for x in ("14,210.00", "4,210,000", "42.10", "page 4, 210 lines 3"[:6]))
