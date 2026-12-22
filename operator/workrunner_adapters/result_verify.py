@@ -12,9 +12,10 @@ so a figure is read under the heading it was put under. Reader A reads each dist
 another model, re-reads in reverse order every statement no page ``states``. Only a negative both readers give on
 the same page counts, and only one finding refuses: ``fact_differs_from_page``, when both say ``differs`` on a page
 the document's own passed claim or bill cites for that statement, about a part that page was cited for. A statement no claim covers that holds an
-amount or a date is read on EVERY page that prints its figures (verify_statements ``found``), and refused only when
-both readers say ``differs`` about the amount or date on every one of them: no page gives the figure the role the
-sentence gives it. One page that states it, or is silent, refuses nothing; the lead clears a refusal by citing the
+amount or a date is read on EVERY page that prints its figure, and only when the whole record is saved with text
+and the figure can have come from nowhere else (verify_found.py); it is refused only when both readers say
+``differs`` about the amount or date on every one of those pages: no page gives the figure the role the sentence
+gives it. One page that states it, or is silent, refuses nothing; the lead clears a refusal by citing the
 page that states it. Any other statement no claim covers is read nowhere. A page with
 no saved text is not read (result_cites' ``quote_unchecked`` note stands for it).
 
@@ -55,7 +56,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import prepare_reads, still_ours, verify_reader, verify_tables, verify_wait
+from workrunner_adapters import prepare_reads, still_ours, verify_found, verify_reader, verify_tables, verify_wait
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.result_cites import _HEAD, FILED, Saved
 
@@ -165,6 +166,8 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
     claims = _claims(good, alias, pages)
     firm = [rs.text_of(p.read_bytes()) for p in result_format.examples(home, row)] + _texts(home / "inputs" / "base")
     out = Plan([], pages)
+    whole = verify_found.complete(saved, pages)
+    other = verify_found.elsewhere(home, row, good, saved.prep) if whole else None
     for f in (f for f in files if word(f.name)):
         paras, _dropped = _changed(f, f.base if f.base is not None else bases.get(f.src))
         out.paragraphs += len(paras)
@@ -173,8 +176,10 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
             Item(s, vs.place(s, claims), vs.cited(s, claims))
             for s in vs.statements([(f.name, p) for p in paras], [*firm], labs)
         ]
-        for item in (i for i in items if not i.places):  # no claim covers it: every page that prints its figures
-            got, parts = vs.found(item.st, pages)
+        for item in [i for i in items if not i.places and other is not None]:
+            got, parts = verify_found.found(
+                item.st, pages, other or (set(), set(), None)
+            )  # no claim covers it: every page that prints it
             item.places, item.cited = got, {(p.source, p.page): parts for p in got}
         for item in items:  # a table figure is read only on a page that prints its row's label: a bill is matched by
             # its amount alone, and the same amount on another provider's page is not this row's
@@ -182,8 +187,10 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
             words = set(re.findall(r"[a-z]{3,}", beside.lower()))
             if words and item.st.text.startswith(beside):
                 item.places = [
-                    p for p in item.places if words <= set(re.findall(r"[a-z]{3,}", text_at(pages, p).lower()))
-                ]
+                    p
+                    for p in item.places
+                    if p.how == "found" or words <= set(re.findall(r"[a-z]{3,}", text_at(pages, p).lower()))
+                ]  # a found page is never dropped: only all of them together settle the figure
         doc = Doc(f.name, [i for i in items if i.places], loose=[i for i in items if not i.places])
         doc.control = _control(doc, out.pages, hashlib.sha256(f.data).hexdigest())
         out.docs.append(doc)
@@ -366,7 +373,7 @@ def decide(doc: Doc, a: dict[tuple[int, vs.Place], Any], b: dict[tuple[int, vs.P
         both = [(p, a[(i, p)], b[(i, p)]) for p in item.places if (i, p) in a and (i, p) in b]
         wrong = [(p, x) for p, x, y in both if x.verdict == y.verdict == "differs"
                  and {x.part, y.part} <= item.cited.get((p.source, p.page), frozenset())]  # fmt: skip
-        if all(p.how == "found" for p in item.places) and len(wrong) < len(item.places):
+        if verify_found.all_found(item.places) and len(wrong) < len(item.places):
             wrong = []  # no claim cites a page for it: only EVERY page that prints the figure, each differing, refuses
         hit = ("fact_differs_from_page", *wrong[0]) if wrong else None
         if hit is not None:
