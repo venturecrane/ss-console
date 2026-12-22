@@ -48,7 +48,7 @@ def _runner(
 
 def test_a_task_nobody_took_past_the_bound_is_a_miss(tmp_path: Path) -> None:
     """FALSIFIER: without this check a hand-work task sits in ~/inbox with nothing telling anyone."""
-    listing = f"TASK {_at(3)} - pending-20261214T150000-{ROW}.md\nVOICELISTED\nLISTED\n"
+    listing = f"TASK {_at(3)} - pending-20261214T150000-{ROW}.md\nVOICELISTED\nSTRUCTURELISTED\nLISTED\n"
     items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(listing))
     (it,) = items
     assert (it.seat, it.kind) == ("example-firm", tasks.KIND) and gaps == {}
@@ -120,7 +120,7 @@ def test_a_new_document_delivered_with_no_voice_kept_is_a_miss_for_a_day(tmp_pat
     carries the codes (a voice not read is let through by the check, so it is seen here) and no words."""
     listing = (
         f"NOVOICE {_at(2)} {ROW} voice_not_read\nNOVOICE {_at(30)} 01OLDOLDOLDOLDOLDOLDOLDOLD none\n"
-        "NOVOICE 12 01BADBADBADBADBADBADBADBAD Some Words\nVOICELISTED\nLISTED\n"
+        "NOVOICE 12 01BADBADBADBADBADBADBADBAD Some Words\nVOICELISTED\nSTRUCTURELISTED\nLISTED\n"
     )
     items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(listing))
     (it,) = items

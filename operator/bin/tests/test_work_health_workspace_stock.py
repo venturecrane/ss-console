@@ -12,7 +12,7 @@ from bin.lib import work_health_workspace_stock as stock
 from bin.lib import work_health_workspace_tasks as tasks
 
 NOW = datetime(2026, 12, 21, 18, 0, tzinfo=timezone.utc)
-LISTING = "VOICELISTED\nLISTED\n"
+LISTING = "VOICELISTED\nSTRUCTURELISTED\nLISTED\n"
 
 
 def _repo(tmp_path: Path, on: bool = True) -> Path:

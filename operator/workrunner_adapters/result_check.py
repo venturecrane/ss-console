@@ -4,8 +4,9 @@ Called first thing in handover_from_worker ``stage_result``, the only way a ``st
 staged result proves this check passed. It writes ``<home>/check.json`` every time:
 ``{"ok", "repeat", "sha256": [the sorted sha256 of every file checked, the bytes that are held], "findings":
 [{"code", "fixable", "file"?, "part"?, "paragraph"?, "claim"?, "bill"?, "row"?, "page"?,
-"reference"?, "differences"?: [...], "who"?, "what"?, "at"?: [...], "signer"?, "say"?}], "notes": [...],
-"skipped"?: [...]}``, every key but ``skipped`` always written. Codes, names, parts and paragraph numbers only,
+"reference"?, "differences"?: [...], "section"?, "table"?, "who"?, "what"?, "at"?: [...], "signer"?, "was"?, "say"?}],
+"notes": [...], "skipped"?: [...], "structure_seen"?: {digest: n}}``, every key but ``skipped`` and
+``structure_seen`` always written. Codes, names, parts and paragraph numbers only,
 never matter text. A finding refuses; a note (a name or number no matter source gives, or one only in the firm's
 examples) is for the lead to judge and never refuses. ``fixable: false`` marks what the lead cannot fix
 (``check_unavailable``, ``check_crashed``, and ``chronology_not_measured`` once no recipe run can bring a measured one;
@@ -14,7 +15,12 @@ agent ends the row rather than send it back again; except that a repeat whose fi
 passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most); beside
 another finding it is a note too, and only the other refuses. Each
 ``format_differs`` names its ``differences`` from one example (result_format.py); table rows on no
-rendered page among them; the example missing is a note.
+rendered page among them; the example missing is a note. A drafted document's sections and tables are compared
+with the firm's base and examples of its kind (result_structure.py): a difference two or more papers agree on refuses
+by its own code, one a single paper shows is a ``format_differs`` line (part ``structure``). A refusal by a structure
+code found again unchanged (the same file, code, section and table: ``structure_seen``, a count per finding carried from
+the last check, held at 3 so the same check writes the same check.json) refuses twice, then passes as the note
+``structure_passed_over`` (``was``: its code); a crashed check keeps the count.
 
 THE LEAD NAMES WHAT IS FILED. Each file keeps its own name, type and folder (a folder not given is code's,
 jobs/drafting/folder.py). A new version's base is the live file's own bytes, by the file id the lead names: the copy
@@ -84,7 +90,8 @@ from packs.general.handover import flow
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import code_checks
-from workrunner_adapters import attorney_marks, exhibit_check, result_bar, result_format, result_sweep as rs
+from workrunner_adapters import attorney_marks, exhibit_check, result_bar, result_format, result_structure
+from workrunner_adapters import result_sweep as rs
 from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
 from workrunner_adapters.result_sums import PAID, SUMS, file_sums, sum_findings
 from workrunner_adapters.handover_job import row_kind
@@ -115,7 +122,7 @@ AMOUNT_SAY = (
 )
 CITED = (("claims", "claim", "text"), ("bills", "bill", "amount"))
 _KEYS = ("code", "class", "file", "url", "part", "paragraph", "claim", "bill", "sum", "row", "answer", "page",
-         "reference", "differences", "who", "what", "at", "signer", "say")  # fmt: skip
+         "reference", "differences", "section", "table", "who", "what", "at", "signer", "was", "say")  # fmt: skip
 _RECORD = {
     "claim_number": re.compile(r"(?i)claim\s*(?:no\.?|number|#)\s*:?\s*([A-Z0-9-]*\d[A-Z0-9-]*)"),
     "insurer": re.compile(r"(?i)(?:insurer|carrier|insurance company)\s*:\s*([^\n]+)"),
@@ -459,9 +466,13 @@ def _file_checks(
     pack: str,
     home: Path,
     examples: dict[bytes, result_format.Near] | None = None,
+    result: dict[str, Any] | None = None,
+    seen: dict[str, int] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[File]]:
     """The shared check on every file, and the Word checks on its ready bytes, what differs from the firm's example
-    named and its tables read off the rendered pages (result_format.py): (findings, notes, the files as held)."""
+    named and its tables read off the rendered pages (result_format.py), and its sections and tables
+    (result_structure.py; ``seen`` filled with each structure refusal's count for check.json): (findings, notes, the
+    files as held)."""
     matter = str(row.get("matter_id") or "")
     checks = flow.checks_for(pack, result_format.examples_dirs(home, row), row_kind(row))
     handed = frozenset(f.file_id for f in files if f.file_id) | frozenset(
@@ -480,7 +491,10 @@ def _file_checks(
     out += result_format.voice_findings(
         home, row, [(f.name, Path(f.src)) for f in held if word(f.name) and not f.file_id]
     )
-    return out, notes, held
+    shaped = result_structure.findings(home, row, made, result or {})
+    refused, over, counted = result_structure.passed_over(home / CHECK_JSON, shaped.findings)
+    (seen if seen is not None else {}).update(counted)
+    return out + refused, notes + shaped.notes + over, held
 
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
@@ -518,7 +532,8 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     findings, notes = findings + more, notes + noted
     findings += found + message_findings(str(result.get(MESSAGE) or ""), [f.name for f in files])
     examples: dict[bytes, result_format.Near] = {}
-    more, noted, files = _file_checks(files, row, pack, home, examples)
+    seen: dict[str, int] = {}
+    more, noted, files = _file_checks(files, row, pack, home, examples, result, seen)
     if looks is not None:
         for f in files:
             near = examples.get(f.data)
@@ -545,7 +560,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     if not findings:
         found, noted, unread = verify_gate.verified(home, row, result, files, saved, good, bar_bases, replay)
         findings, notes, skipped = findings + found, notes + noted, skipped + unread
-    done = _written(home, findings, notes, files, skipped)
+    done = _written(home, findings, notes, files, skipped, seen)
     done.lines = lines
     return done
 
@@ -643,14 +658,10 @@ def _key(f: dict[str, Any]) -> tuple[Any, ...]:
 
 
 def _written(home: Path, findings: list[dict[str, Any]], notes: list[dict[str, Any]], files: list[File],
-             skipped: list[str]) -> Checked:  # fmt: skip
+             skipped: list[str], counted: dict[str, int] | None = None) -> Checked:  # fmt: skip
     cleaned = [_clean(f) for f in findings]
     shas = sorted(hashlib.sha256(f.data).hexdigest() for f in files)
-    try:
-        last = json.loads((home / CHECK_JSON).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        last = {}
-    last = last if isinstance(last, dict) else {}
+    last = result_structure.last(home / CHECK_JSON)
     before = {_key(f) for f in last.get("findings") or [] if isinstance(f, dict)}
     # A format finding the last check already passed to the agent is in its notes: the lead's own check and the one
     # before filing are two runs on one document, and the second never refuses what the first one let through.
@@ -665,6 +676,7 @@ def _written(home: Path, findings: list[dict[str, Any]], notes: list[dict[str, A
     done = Checked(ok=not cleaned, findings=cleaned, skipped=skipped, repeat=repeat, notes=kept_notes)
     doc: dict[str, Any] = {"ok": done.ok, "repeat": repeat, "sha256": shas, "findings": cleaned, "notes": kept_notes}
     doc |= {"skipped": skipped} if skipped else {}
+    doc |= {"structure_seen": counted} if counted else {}
     write_whole(home / CHECK_JSON, json.dumps(doc, indent=1))
     if done.ok:
         done.files = _held(home, files)
@@ -675,6 +687,8 @@ def crashed(home: Path) -> None:
     """check.json when the check or the staging raised: failed, and not the worker's to fix."""
     doc = {"ok": False, "repeat": False, "sha256": [], "findings": [{"code": "check_crashed", "fixable": False}],
            "notes": []}  # fmt: skip
+    kept = result_structure.last(home / CHECK_JSON).get("structure_seen")
+    doc |= {"structure_seen": kept} if isinstance(kept, dict) and kept else {}
     write_whole(home / CHECK_JSON, json.dumps(doc, indent=1))
 
 
