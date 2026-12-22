@@ -23,6 +23,7 @@ from workrunner_adapters import (
     handover_from_worker,
     handover_job,
     handover_staged,
+    library_lead,
     result_check,
     result_format,
     row_tools,
@@ -1012,6 +1013,28 @@ def test_a_new_document_drafted_without_the_leads_library_is_refused_every_run_u
     os.utime(draft, (later, later))
     end, _seat = _stage(tmp_path, home, row, result, monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
+
+
+def test_a_new_document_beside_another_attorneys_examples_is_refused_until_library_takes_them_out(
+    tmp_path, monkeypatch
+) -> None:
+    """The check holds whose example (library_lead.whose_findings), wired into the check. FALSIFIER: leave it out of
+    result_check and a row whose claim copies of another attorney's paper stayed is filed."""
+    home = _home(tmp_path)
+    row = {**_row(), "document_class": "mediation_brief"}
+    folder = voice_fake.lead(home, "mediation_brief", "ann roe")
+    record = {"attorney": {"key": "ann roe"}, "examples": [{"name": "example - any set - ann roe - 1.docx",
+              "set_type": None, "tier": "attorney"}]}  # fmt: skip
+    (folder / "examples" / "choice.json").write_text(json.dumps(record))
+    other = home / "inputs" / "examples" / "example - any set - kit moss - 9.docx"
+    other.write_bytes(_brief(*GOOD_TEXT))
+    result = _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS)
+    end, seat = _stage(tmp_path, home, row, result, monkeypatch)
+    _refused(end, seat, home)
+    assert library_lead.PRESENT in _codes(home)
+    other.unlink()
+    end, _seat = _stage(tmp_path, home, row, result, monkeypatch)
+    assert library_lead.PRESENT not in _codes(home), _check(home)
 
 
 def test_a_row_laid_out_before_the_voice_was_kept_is_filed_as_before(tmp_path, monkeypatch) -> None:

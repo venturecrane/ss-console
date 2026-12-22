@@ -168,4 +168,126 @@ def record(home: Path) -> list[dict[str, Any]]:
     return out
 
 
-__all__ = ["OTHERS", "OTHER_ATTORNEY", "lay_out", "record", "said"]
+# -- whose examples stay in the row -----------------------------------------------------------------------------
+
+#: In a slot's choice record (library_choice ``CHOICE``): how many other attorneys' examples laid out with the row at
+#: the claim were taken out of it, and that the signer could not be read, so every attorney's stand.
+REMOVED, UNREAD = "others_removed", "signer_unread"
+PRESENT, WHOSE_UNREAD = "other_attorney_examples_present", "whose_signer_unread"
+PRESENT_SAY = (
+    "Another attorney's finished examples of this kind are still in inputs/examples, beside the signer's own or the "
+    "firm's in library/. Run row_tools library again for the kind (with --for the signer), which takes them out, and "
+    "draft this document again from library/<kind>/ only."
+)
+UNREAD_SAY = (
+    "The signer could not be read, so every attorney's examples of this kind are laid out: this document follows one "
+    "of them. Make sure it is the signer's own, or run row_tools library again with --for the signer."
+)
+
+
+def _own_tiers() -> frozenset[str]:
+    """The tiers that are the signer's own or the firm's paper of the document's kind (pick.py's first four)."""
+    from operator_connector_sdk.library import pick  # pyright: ignore[reportMissingImports] - the jobs venv's
+
+    return frozenset((pick.ATTORNEY, pick.FIRM, pick.ATTORNEY_ANY_SET, pick.FIRM_ANY_SET))
+
+
+def _choice(folder: Path) -> dict[str, Any]:
+    """``folder/examples``'s choice record (``folder`` a row's ``library/<slot>``), {} for none."""
+    from packs.law_ca.documents import chosen
+
+    return chosen.read(folder / "examples")
+
+
+def settled(folder: Path) -> str:
+    """The attorney key a slot's last ``library`` answer chose files for, when it gave the signer's own or the firm's
+    examples of the kind; "" for no answer, no signer, a hold, or none of either (the ``others/`` fallback)."""
+    doc = _choice(folder)
+    who = doc.get("attorney")
+    key = str(who.get("key") or "") if isinstance(who, dict) and not who.get("hold") else ""
+    tiers = {str(e.get("tier")) for e in doc.get("examples") or [] if isinstance(e, dict)}
+    return key if key and tiers & _own_tiers() else ""
+
+
+def claimed(home: Path, row: dict[str, Any], folder: Path) -> Path | None:
+    """The folder under ``inputs/examples`` the claim laid out every attorney's files of ``folder``'s slot in (the
+    slot result_format.examples_dirs pairs them by); None for a slot the claim laid nothing of."""
+    from workrunner_adapters.handover_job import library_slots
+
+    subs = [sub for kind, sub in library_slots(row) if (sub or kind) == folder.name]
+    return home / "inputs" / "examples" / subs[0] if subs else None
+
+
+def others_laid(examples: Path | None, key: str) -> list[Path]:
+    """The Word files in ``examples`` that another attorney than ``key`` signed: neither theirs nor the firm's, by
+    the names the claim gave them (seat_calls.library_name). Any other file is kept."""
+    from workrunner_adapters.seat_calls import library_whose, whose_word
+
+    if examples is None or not key or not examples.is_dir():
+        return []
+    mine = {whose_word(key), whose_word(None)}
+    names = sorted(p for p in examples.iterdir() if p.suffix.lower() == ".docx")
+    return [p for p in names if (w := library_whose(p.name)) is not None and w not in mine]
+
+
+def removed(folder: Path) -> int:
+    """How many other attorneys' examples of the slot the row's earlier ``library`` calls took out."""
+    n = _choice(folder).get(REMOVED)
+    return n if isinstance(n, int) and n > 0 else 0
+
+
+def retire(home: Path, row: dict[str, Any], folder: Path, *, kept: int, unread: bool) -> int:
+    """Once ``library`` has answered for ``folder``'s slot with the signer's own or the firm's examples, the other
+    attorneys' copies the claim laid out of it are no longer the row's: removed, and their count kept in the slot's
+    choice record with ``kept`` (the earlier calls', read before this one rewrote it). Nothing is removed when the
+    signer was not read or has neither, and a second call finds nothing more. The number removed now."""
+    key = "" if unread else settled(folder)
+    gone = others_laid(claimed(home, row, folder), key)
+    for p in gone:
+        p.unlink(missing_ok=True)
+    doc = _choice(folder)
+    if doc and (key or kept or unread):
+        doc |= ({REMOVED: kept + len(gone)} if key or kept else {}) | ({UNREAD: True} if unread else {})
+        (folder / "examples" / library_choice.CHOICE).write_text(json.dumps(doc, indent=2, sort_keys=True))
+    return len(gone)
+
+
+def whose_findings(
+    home: Path, row: dict[str, Any], new: list[str]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """For a row's NEW drafted Word documents (``new``, their names) of a drafting kind: a refusal of each while a
+    slot's ``library`` answer gave the signer's own or the firm's examples and another attorney's are still laid out
+    with the row (an older row, a copy put back), and one note when the signer could not be read and every
+    attorney's are laid out. (findings, notes)."""
+    from packs.law_ca.discovery import companion
+    from records_contract import exhibits
+
+    from workrunner_adapters import handed
+    from workrunner_adapters.handover_job import library_slots
+
+    drafted = [n for n in new if not companion.is_note(n) and exhibits.number_of(n) is None]
+    folders = [home / "library" / (sub or kind) for kind, sub in library_slots(row) if handed.drafting(kind)]
+    if not drafted or not folders:
+        return [], []
+    if any(others_laid(claimed(home, row, f), settled(f)) for f in folders):
+        return [{"code": PRESENT, "file": n, "say": PRESENT_SAY} for n in drafted], []
+    if any(_choice(f).get(UNREAD) for f in folders):
+        return [], [{"code": WHOSE_UNREAD, "say": UNREAD_SAY}]
+    return [], []
+
+
+__all__ = [
+    "OTHERS",
+    "OTHER_ATTORNEY",
+    "PRESENT",
+    "REMOVED",
+    "UNREAD",
+    "WHOSE_UNREAD",
+    "lay_out",
+    "others_laid",
+    "record",
+    "retire",
+    "said",
+    "settled",
+    "whose_findings",
+]

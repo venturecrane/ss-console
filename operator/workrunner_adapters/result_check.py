@@ -90,7 +90,7 @@ from packs.general.handover import flow
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import code_checks
-from workrunner_adapters import attorney_marks, exhibit_check, result_bar, result_format, result_structure
+from workrunner_adapters import attorney_marks, exhibit_check, library_lead, result_bar, result_format, result_structure
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters.result_cites import _HEAD, Saved, cite_findings
 from workrunner_adapters.result_sums import PAID, SUMS, file_sums, sum_findings
@@ -488,13 +488,13 @@ def _file_checks(
         held.append(kept)
     made = [(f.name, f.data, f.base) for f in held if word(f.name)]
     out, notes = result_format.named(home, row, made, out, examples=examples)
-    out += result_format.voice_findings(
-        home, row, [(f.name, Path(f.src)) for f in held if word(f.name) and not f.file_id]
-    )
+    new = [(f.name, Path(f.src)) for f in held if word(f.name) and not f.file_id]
+    out += result_format.voice_findings(home, row, new)
+    whose, unread = library_lead.whose_findings(home, row, [name for name, _src in new])  # whose examples stand
     shaped = result_structure.findings(home, row, made, result or {})
     refused, over, counted = result_structure.passed_over(home / CHECK_JSON, shaped.findings)
     (seen if seen is not None else {}).update(counted)
-    return out + refused, notes + shaped.notes + over, held
+    return out + whose + refused, notes + unread + shaped.notes + over, held
 
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
