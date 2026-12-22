@@ -169,3 +169,14 @@ def test_whose_a_laid_file_is_is_read_from_the_name_the_claim_gave_it(name: str,
     assert library_whose(name) == whose
     entry = {"attorney": "Mary O'Brien", "set_type": "requests_for_admission"}
     assert library_whose(library_name("examples", 4, entry)) == "Mary O Brien"
+
+
+def test_a_signer_whose_key_holds_the_separator_keeps_their_own(tmp_path):
+    """A key with the name's own separator in it: the signer's and the firm's files stay, another's goes."""
+    from workrunner_adapters import library_lead
+    from workrunner_adapters.seat_calls import library_name
+
+    for n, who in enumerate(["dana lee - whitlow", "priya okafor", None], 1):
+        (tmp_path / library_name("examples", n, {"attorney": who, "set_type": "special - sets"})).write_bytes(b"x")
+    gone = [p.name for p in library_lead.others_laid(tmp_path, "dana lee - whitlow")]
+    assert len(gone) == 1 and "priya okafor" in gone[0]

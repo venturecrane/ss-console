@@ -225,9 +225,15 @@ def others_laid(examples: Path | None, key: str) -> list[Path]:
 
     if examples is None or not key or not examples.is_dir():
         return []
-    mine = {whose_word(key), whose_word(None)}
+    mine = tuple(f" - {w} - " for w in (whose_word(key), whose_word(None)))
     names = sorted(p for p in examples.iterdir() if p.suffix.lower() == ".docx")
-    return [p for p in names if (w := library_whose(p.name)) is not None and w not in mine]
+    # A name is the signer's or the firm's when it ENDS with that word and a number: a key that itself holds the
+    # separator is still matched whole, where reading the word out of the name would cut it short.
+    return [
+        p
+        for p in names
+        if library_whose(p.name) is not None and not any(p.stem.rpartition(" - ")[0].endswith(m[:-3]) for m in mine)
+    ]
 
 
 def removed(folder: Path) -> int:
