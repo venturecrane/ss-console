@@ -36,7 +36,7 @@ from workrunner_adapters.prepare_reads import RUNS, _client, _has_key
 #: (paid_guard.py, tests/test_paid_guard.py).
 PAID_ROUTE = True
 
-BRIEF_VERSION = "verify-v1"
+BRIEF_VERSION = "verify-v2"
 VERDICTS = ("states", "differs", "silent", "no_fact")
 PARTS = ("amount", "date", "name", "code", "quote", "action", "other")
 #: The call keys of the two readers in the law pack's one model table (documents/models.toml).
@@ -52,7 +52,9 @@ EFFORT = "high"
 BRIEF = f"""You are an independent reader checking statements against one page of a source record ({BRIEF_VERSION}).
 
 You are given the text of ONE page and a numbered list of statements. Each statement may come with the sentence
-that came before it in its document, as context only: judge the statement, never the context.
+that came before it in its document, as context only: judge the statement, never the context. A statement taken
+from a table is written "row label | column heading: value": the labels are part of what it says, so "Billed: $500"
+says $500 was billed, and a page that shows $500 only as paid gives that fact in a different role.
 
 For each statement, answer only whether THIS PAGE states it. Choose exactly one verdict:
 - "states": the page states what the statement says. A different format of the same value is the same value:
