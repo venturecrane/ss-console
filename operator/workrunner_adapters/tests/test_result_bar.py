@@ -92,19 +92,26 @@ def test_a_measured_run_with_one_date_corrected_passes(tmp_path) -> None:
     assert bar_findings(home) == []
 
 
-def test_a_freehand_chronology_after_the_recipe_failed_again_is_not_measured_and_is_smds(tmp_path) -> None:
+def test_a_freehand_chronology_after_the_recipe_can_no_longer_resume_is_not_measured_and_is_smds(tmp_path) -> None:
     """FALSIFIER (the 2026-12-21 request): take the bar out of result_check.run and this stages."""
     home = home_of(tmp_path)
-    recipe(home, 1, "failed:work_failed")
-    recipe(home, 2, "failed:work_failed")
+    recipe(home, 1, "failed:help_work_failed")
+    recipe(home, 2, "failed:step_in:help_work_failed")
     check(home, row(), staged(tmp_path, chronology(entries(30, first=40))))
     (got,) = bar_findings(home)
     assert got["code"] == "chronology_not_measured" and got["fixable"] is False and "recipe" in got["say"]
 
 
-def test_after_one_failed_run_the_lead_can_still_run_it_again(tmp_path) -> None:
+@pytest.mark.parametrize("ends", [
+    ["failed:deadline"],
+    ["failed:help_work_failed", "failed:matter_listing_seat_unreachable"],  # a seat that did not answer is no failure
+    ["failed:help_work_failed", "failed:no_client", "refused:over_cap"],  # nor a mistyped name, nor a refusal
+    ["failed:step_in:help_work_failed", "failed:stalled"],  # a later run began afresh
+])  # fmt: skip
+def test_while_the_recipe_can_be_run_again_the_lead_is_sent_back_to_it(tmp_path, ends) -> None:
     home = home_of(tmp_path)
-    recipe(home, 1, "failed:deadline")
+    for n, end in enumerate(ends, 1):
+        recipe(home, n, end)
     check(home, row(), staged(tmp_path, chronology(entries(12, first=60))))
     (got,) = bar_findings(home)
     assert got["code"] == "chronology_not_measured" and got["fixable"] is True

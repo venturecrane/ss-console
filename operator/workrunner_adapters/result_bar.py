@@ -57,8 +57,6 @@ CHRONOLOGY_KIND = "medical_chronology"
 #: The share of a measured file's paragraphs a lead may change or add; a revision of a delivered chronology within it
 #: is a correction, not a new chronology.
 SHARE = 0.10
-#: The runs of the recipe the brief gives a lead after a failed one before the chronology is SMD's.
-RETRIES = 1
 SAY = {
     NOT_MEASURED: "A chronology is staged only from a finished recipe run that met the bar (row_tools recipe <row> "
     "chronology), corrected against the sources; never written from scratch. Read recipe/recipe-<n>/why.json and run "
@@ -151,8 +149,10 @@ def runs(home: Path) -> list[Run]:
 
 
 def _fixable(home: Path) -> bool:
-    """Whether the lead can still bring a measured run: one runs now, or the recipe has not yet failed past the
-    brief's retry; never when a run on the row ended cleared by a person or not met (a rerun returns that run)."""
+    """Whether the lead can still bring a measured run. Not when a run on the row ended cleared by a person or not
+    met (a rerun returns that run), and not when the latest run can no longer be resumed (the route's own
+    ``failed:step_in:``). Every other ending (a failed step, a deadline, a seat that did not answer, a name the
+    lead mistyped, a refusal) leaves the recipe to be run again: ops-monitor's own repeat page stops a loop."""
     from workrunner_adapters import side_run
     from workrunner_adapters.row_recipe import KIND
 
@@ -160,10 +160,8 @@ def _fixable(home: Path) -> bool:
         return True
     if any(not r.met for r in runs(home)):
         return False
-    failed = 0
-    for _, end in endings(home):
-        failed = 0 if end.startswith("done ") else failed + 1
-    return failed <= RETRIES
+    ended = endings(home)
+    return not (ended and ended[-1][1].startswith("failed:step_in:"))
 
 
 def short(data: bytes | None) -> bool:
@@ -239,7 +237,9 @@ def check(
     delivers = bool(files) or result.get("form") == "new_document" or _in_reply(str(result.get("message") or ""))
     if on_row and delivers and not passed and not out:
         out.append({"code": NOT_MEASURED})
-    fixable = _fixable(home)
+    # A new_document with no file is the lead's own word that it cannot finish (the brief's ending): SMD's at once.
+    gave_up = not files and result.get("form") == "new_document"
+    fixable = _fixable(home) and not gave_up
     out = [{**x, "say": SAY[x["code"]], "fixable": fixable or x["code"] != NOT_MEASURED} for x in out]
     if refused(home):  # a rehearsal: the recipe never runs there, so the lead's judgment stands
         return [], [{k: v for k, v in x.items() if k != "fixable"} for x in out], {}, False
