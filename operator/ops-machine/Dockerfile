@@ -17,7 +17,7 @@ FROM docker.io/library/debian:13.4
 ARG FLYCTL_VERSION=0.5.27
 ARG INFISICAL_VERSION=0.43.141
 ARG GH_VERSION=2.102.0
-ARG CLAUDE_CODE_VERSION=2.1.301
+ARG CLAUDE_CODE_VERSION=2.1.355
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
