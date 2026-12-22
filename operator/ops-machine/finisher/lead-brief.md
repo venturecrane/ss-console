@@ -89,12 +89,17 @@ PART` means write in the voice of the examples; it is not refused. You decide wh
   seeing it belongs. `full name only` is most often a letterhead or a cc.
   It also writes `exhibits.txt` (the path it prints): every place your documents speak of an exhibit, the files in the
   result, and the firm's own letters and rules for exhibits. Read it and settle every line: which file that exhibit is
-  (here, already on the case by its id, or another paper's own), and whether it is under the letter the firm's rules
-  give it. One a document says it produces and no file holds is built now, or the sentence is changed.
+  (here, already on the case by its id, or another paper's own), and whether it is marked as it should be. The firm's
+  letters are its rule for a production of documents in discovery only. Any other paper marks its exhibits (letters
+  or numbers, one per source or grouped) as the signer's own finished papers of that kind mark theirs (the
+  library's examples of the kind, `library/<kind>/examples`; the firm's example where the signer has none): read
+  those before you mark one. `exhibit` takes a number where it says `<letter>`. One a document says it produces and no file holds is built now, or the sentence
+  is changed.
 - `exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]...`: the way to build an exhibit; a patient
   the card lacks (a decedent): `--patient-of-record "<name>|<why>"`, the same on the entry, name and why in the reply.
   Every bill on the case goes in a bills exhibit, or into the reply with why it was left out.
-  A photograph or other picture file goes in as it is, under the letter `FIRM'S EXHIBITS` gives it. Keep is the
+  A photograph or other picture file goes in as it is, under the letter `FIRM'S EXHIBITS` gives it in a production
+  of documents, or marked as the signer's finished papers mark theirs in any other paper. Keep is the
   default: a page leaves only where `exhibit` prints it LEFT OUT (a file that is wholly a copy, a rule), or as another
   person's page; one page held twice stays. Any other page that seems not to belong stays in and is named in the reply
   (file, page, what it is), for the attorney to take out: never leave it out on your own opinion. Say in the reply what

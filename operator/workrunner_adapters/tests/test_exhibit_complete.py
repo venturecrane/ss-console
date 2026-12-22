@@ -669,7 +669,10 @@ def test_check_lays_each_place_an_exhibit_is_named_beside_the_files_and_the_firm
     seat = Ruled({"exhibits": {"letters": letters}})
     _photo().save(_files(home) / "p-1 Scene.jpg")
     assert _run(home, "other", "D", "p-1", seat=seat) == "2 pages"
-    assert "FIRM'S EXHIBITS A MEDICAL RECORDS (medical_records); C PHOTOGRAPHS (photographs)" in capsys.readouterr().out
+    assert (
+        "FIRM'S EXHIBITS, FOR A PRODUCTION OF DOCUMENTS IN DISCOVERY: A MEDICAL RECORDS (medical_records); C PHOTOGRAPHS (photographs)"
+        in capsys.readouterr().out
+    )
     said = (
         "Responding party produces the photographs attached as Exhibit D. Responding party produces the photographs"
         " attached as Exhibit D. See Exh. 4 to the deposition, and Ex. B-2. EXHIBIT IS ATTACHED."
@@ -682,10 +685,33 @@ def test_check_lays_each_place_an_exhibit_is_named_beside_the_files_and_the_firm
     assert "  1 x  Ex. B-2. EXHIBIT IS ATTACHED." in text
     assert "FILES IN THIS RESULT:\n  Responses.docx" in text
     assert f"BUILT FOR THIS ROW, NOT IN THIS RESULT:\n  {_built(home, 'D')}" in text
-    assert "THE FIRM'S EXHIBIT LETTERS: A MEDICAL RECORDS (medical_records); C PHOTOGRAPHS (photographs)" in text
+    assert (
+        "THE FIRM'S EXHIBIT LETTERS, FOR A PRODUCTION OF DOCUMENTS IN DISCOVERY: A MEDICAL RECORDS (medical_records); C PHOTOGRAPHS (photographs)"
+        in text
+    )
     assert "2a. Photographs are produced as Exhibit C.\n   2b. Say so once." in text
     assert "Number every page" not in text and "court's name" not in text
     assert "xhibit" not in json.dumps(json.loads((home / "check.json").read_text())["findings"])
+
+
+@pytest.mark.parametrize("mark", ["1", "12", "B"])
+def test_the_firms_letters_are_said_to_be_a_productions_and_any_other_mark_builds(home, tmp_path, capsys, mark) -> None:
+    """A demand's exhibits are numbered as its signer numbers them: the letters never read as every paper's rule."""
+    seat = Ruled({"exhibits": {"letters": LETTERS}})
+    assert _run(home, "records", mark, "f-r1", seat=seat) == "4 pages"
+    said = capsys.readouterr().out
+    assert f"FIRM'S EXHIBITS, {exhibit_names.LETTERS_FOR}: " in said and exhibit_names.OTHER_PAPERS in said
+    assert _built(home, mark).name == f"Exhibit {mark}.pdf"
+    cover = pymupdf.open(_built(home, mark))[0]
+    box = cover.search_for(f"EXHIBIT {mark}")[0]
+    # A one-letter title has always stood 25pt left of centre; a longer mark's title stands at the same place.
+    assert abs((box.x0 + box.x1) / 2 - (cover.rect.width / 2 - 25)) < 6
+    doc = _word(tmp_path / "Paper.docx", f"See Exhibit {mark}.")
+    _out, text = _checked(
+        home, [(doc, "Paper.docx"), (_built(home, mark), f"Exhibit {mark}.pdf")], "Attached.", seat, capsys
+    )
+    assert f"THE FIRM'S EXHIBIT LETTERS, {exhibit_names.LETTERS_FOR}: " in text
+    assert f"  {exhibit_names.OTHER_PAPERS}\n" in text and "NOT IN THIS RESULT" not in text
 
 
 def test_a_built_exhibit_filed_from_another_path_is_in_the_result(home, tmp_path, capsys) -> None:
@@ -694,7 +720,7 @@ def test_a_built_exhibit_filed_from_another_path_is_in_the_result(home, tmp_path
     shutil.copy(_built(home, "A"), moved)
     out, text = _checked(home, [(moved, moved.name)], "Exhibit A - Records.pdf is attached.", Ruled({}), capsys)
     assert "NOT IN THIS RESULT" not in out + text
-    assert "THE FIRM'S EXHIBIT LETTERS: none set" in text
+    assert "THE FIRM'S EXHIBIT LETTERS, FOR A PRODUCTION OF DOCUMENTS IN DISCOVERY: none set" in text
 
 
 def test_a_signer_the_seat_could_not_read_is_said_beside_the_firm_wide_rules(home, tmp_path, capsys) -> None:
@@ -708,7 +734,7 @@ def test_a_signer_the_seat_could_not_read_is_said_beside_the_firm_wide_rules(hom
 def test_rules_the_seat_could_not_read_are_said(home, tmp_path, capsys) -> None:
     doc = _word(tmp_path / "Letter.docx", "Nothing is produced.")
     _out, text = _checked(home, [(doc, "Letter.docx")], "Letter.docx is attached.", kit.Seat(), capsys)
-    assert "EXHIBIT LETTERS: could not be read: run check again" in text
+    assert f"EXHIBIT LETTERS, {exhibit_names.LETTERS_FOR}: could not be read: run check again" in text
     assert "SPEAK OF EXHIBITS:\n  could not be read: run check again" in text
 
 
