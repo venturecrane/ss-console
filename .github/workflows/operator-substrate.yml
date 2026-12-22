@@ -445,6 +445,7 @@ jobs:
           # And whole-case listings taking turns through the jobs runner's own ssh seat (2026-12-16).
           # And a chronology page read from its image too when its text layer does not account for its ink (2026-12-21).
           # And the library keeper's own seat scripts, run on an invented firm's Word files (2026-12-21).
+          # And the independent read of each statement against its page, with the jobs runner's own libraries (2026-12-22).
           # poppler-utils: a cut counts and splits its pages with poppler, as the
           # workspace and the seat image (operator/templates/Dockerfile) have it.
           if [ "$HALF" = 1 ]; then
@@ -459,7 +460,8 @@ jobs:
               workrunner_adapters/tests/test_exhibit_tool.py workrunner_adapters/tests/test_pdf_by_bytes.py \
               workrunner_adapters/tests/test_fetch_by_id.py workrunner_adapters/tests/test_case_turn.py \
               workrunner_adapters/tests/test_exhibit_complete.py workrunner_adapters/tests/test_page_reading_ink.py \
-              workrunner_adapters/tests/test_stock_keeper.py
+              workrunner_adapters/tests/test_stock_keeper.py workrunner_adapters/tests/test_result_verify.py \
+              workrunner_adapters/tests/test_verify_reader.py workrunner_adapters/tests/test_verify_statements.py
           fi
 
       # Every broker verb the runner's source names is frozen in the wire

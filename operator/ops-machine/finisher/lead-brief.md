@@ -168,6 +168,15 @@ Each "now", "changed" or "added" in it is true against the version you started f
 own tools or what they could not show. Legal work only: open every authority and deadline at the source, and name
 deadlines in served papers and private information about to be served.
 
+Before anything is filed, code has two readers that wrote none of the document read each statement a claim or bill
+of yours covers against the page that claim cites. A refusal (`fact_differs_from_page`) names the paragraph, the
+source file and page, and which part differs (`what`: amount, date, name, code, quote, action): both readers found
+that page gives the fact with another value or in another role (paid, not billed; discussed, not recommended). Clear
+it only by correcting the sentence to what that page prints, citing in `claims` the page that does state it, or taking
+the sentence out; never by arguing it in the reply. `facts_not_verified` (the reading could not be had yet) is not
+yours to fix: leave the document as it is and end READY TO FILE; code tries the reading again before filing. The
+reading takes minutes on a long document: run `check` with a ten-minute timeout.
+
 ## How you end
 
 Write `~/work/<slug>/handover-<row>/result.json`:
