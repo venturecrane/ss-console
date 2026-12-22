@@ -25,26 +25,41 @@ _SPAN = re.compile(r'<w:gridSpan\s+w:val="(\d+)"')
 BODY = "word/document.xml"
 
 
+_BEFORE = re.compile(r'<w:gridBefore\s+w:val="(\d+)"')
+
+
 def _words(xml: str) -> str:
-    return " ".join(wordxml.text_of(xml).split())[:LABEL_MAX]
+    """A cell's label: the words of its first paragraph (a table nested in it is not its label)."""
+    first = wordxml.spans(xml, "w:p")[:1]
+    return " ".join(wordxml.runs_text(xml[first[0].start : first[0].end]).split())[:LABEL_MAX] if first else ""
 
 
-def labels(data: bytes) -> dict[int, str]:
-    """Each table-cell body paragraph's number (as result_sweep ``paragraphs`` counts the body) to its row label and
-    column heading, joined ``row | column``; nothing for a paragraph outside a table or a file that is no Word file."""
+def _own(xml: str) -> str:
+    """A cell's own properties: up to the end of its ``w:tcPr``, never a nested table's."""
+    end = xml.find("</w:tcPr>")
+    return xml[: end if end != -1 else 0]
+
+
+def labels(data: bytes) -> dict[int, tuple[str, str]]:
+    """Each table-cell body paragraph's number (as result_sweep ``paragraphs`` counts the body) to (its row's label,
+    its column's heading), either empty; nothing for a paragraph outside a table, in a cell that holds a table of its
+    own, or in a file that is no Word file."""
     try:
         with zipfile.ZipFile(BytesIO(data)) as z:
             xml = z.read(BODY).decode("utf-8", errors="replace")
     except (zipfile.BadZipFile, KeyError):
         return {}
     starts = [p.start for p in wordxml.spans(xml, "w:p")]  # a table's paragraphs are outermost ones too
-    out: dict[int, str] = {}
+    out: dict[int, tuple[str, str]] = {}
     for tbl in wordxml.spans(xml, "w:tbl"):
         rows: list[list[tuple[int, wordxml.Span]]] = []
         for tr in wordxml.spans(xml, "w:tr", tbl.start, tbl.end):
-            at, cells = 0, []
-            for tc in wordxml.spans(xml, "w:tc", tr.start, tr.end):
-                wide = _SPAN.search(xml, tc.start, tc.end)
+            cells: list[tuple[int, wordxml.Span]] = []
+            tcs = wordxml.spans(xml, "w:tc", tr.start, tr.end)
+            skipped = _BEFORE.search(xml, tr.start, tcs[0].start if tcs else tr.end)  # columns left empty before
+            at = int(skipped.group(1)) if skipped else 0
+            for tc in tcs:
+                wide = _SPAN.search(_own(xml[tc.start : tc.end]))
                 cells.append((at, tc))
                 at += int(wide.group(1)) if wide else 1
             rows.append(cells)
@@ -52,10 +67,10 @@ def labels(data: bytes) -> dict[int, str]:
             continue
         head = {at: w for at, tc in rows[0] if (w := _words(xml[tc.start : tc.end])) and not re.search(r"\d", w)}
         for cells in rows[1:]:
-            first = _words(xml[cells[0][1].start : cells[0][1].end]) if cells else ""
+            first = _words(xml[cells[0][1].start : cells[0][1].end]) if cells and cells[0][0] == 0 else ""
             for i, (at, tc) in enumerate(cells):
-                label = " | ".join(x for x in ((first if i else ""), head.get(at, "")) if x)
-                if not label:
+                label = ((first if i else ""), head.get(at, ""))
+                if not any(label) or "<w:tbl" in xml[tc.start : tc.end]:
                     continue
                 for n in range(bisect.bisect_left(starts, tc.start), bisect.bisect_left(starts, tc.end)):
                     out[n + 1] = label

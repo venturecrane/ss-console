@@ -79,7 +79,8 @@ def test_a_table_cell_is_labelled_by_its_row_and_its_columns_heading() -> None:
         + docs.table(cells("March 3, 2025", "$50.00"), cells("April 9, 2025", "$75.00"))
     )
     got = verify_tables.labels(data)
-    assert got == {5: "Provider", 6: "Valley Imaging | Billed", 7: "Valley Imaging | Paid", 11: "April 9, 2025"}
+    assert got == {5: ("", "Provider"), 6: ("Valley Imaging", "Billed"), 7: ("Valley Imaging", "Paid"),
+                   11: ("April 9, 2025", "")}  # fmt: skip
     # a row's first cell has its column's heading alone; the first rows are their own words; a first row of
     # values is no heading
     assert verify_tables.labels(b"not a word file") == {}
@@ -90,7 +91,36 @@ def test_a_bare_value_in_a_cell_is_said_with_its_labels_and_a_sentence_is_not() 
         ("L.docx", Paragraph("body", 6, "$6,900.00")),
         ("L.docx", Paragraph("body", 7, "She was seen and paid $40.00.")),
     ]
-    labels = {("L.docx", 6): "Valley Imaging | Billed", ("L.docx", 7): "Valley Imaging | Notes"}
+    labels = {("L.docx", 6): ("Valley Imaging", "Billed"), ("L.docx", 7): ("Valley Imaging", "Notes")}
     got = [s.text for s in vs.statements(paras, [], labels)]
     assert got == ["Valley Imaging | Billed: $6,900.00", "She was seen and paid $40.00."]
     assert vs.statements(paras[:1], []) == []  # with no label a bare figure is no statement at all
+
+
+def test_a_nested_table_and_a_row_that_starts_late_never_move_a_heading() -> None:
+    """FALSIFIER: count a nested table's span, or start a late row at the first column, and a figure under Billed
+    is read as Paid: a correct document refused."""
+    from packs.law_ca.tests import revise_support as docs
+    from workrunner_adapters import verify_tables
+
+    def cell(*inner: str) -> str:
+        return docs.cell(*inner)
+
+    def said(w: str) -> str:
+        return docs.para(docs.run(w))
+
+    wide = '<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>' + said("Imaging center") + "</w:tc>"
+    nested = docs.table([wide])
+    head = [cell(said("Provider")), cell(said("Billed")), cell(said("Paid"))]
+    row = [cell(said("Valley Imaging"), nested, said("")), cell(said("$6,900.00")), cell(said("$4,210.00"))]
+    got = verify_tables.labels(docs.docx(docs.table(head, row)))
+    assert ("Valley Imaging", "Billed") in got.values() and ("Valley Imaging", "Paid") in got.values()
+    assert sorted(got.values()) == [("Valley Imaging", "Billed"), ("Valley Imaging", "Paid")]  # the nested cell: none
+    late = (
+        '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>'
+        + cell(said("$6,900.00"))
+        + cell(said("$4,210.00"))
+        + "</w:tr>"
+    )
+    xml = docs.table(head).replace("</w:tbl>", late + "</w:tbl>")
+    assert sorted(verify_tables.labels(docs.docx(xml)).values()) == [("", "Billed"), ("", "Paid")]

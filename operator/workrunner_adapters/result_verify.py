@@ -45,6 +45,7 @@ import hashlib
 import fcntl
 import json
 import os
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -164,12 +165,19 @@ def plan(home: Path, row: dict[str, Any], files: Sequence[Any], saved: Saved, go
     for f in (f for f in files if word(f.name)):
         paras, _dropped = _changed(f, f.base if f.base is not None else bases.get(f.src))
         out.paragraphs += len(paras)
+        labs = {(f.name, n): w for n, w in verify_tables.labels(f.data).items()}
         items = [
             Item(s, vs.place(s, claims), vs.cited(s, claims))
-            for s in vs.statements(
-                [(f.name, p) for p in paras], [*firm], {(f.name, n): w for n, w in verify_tables.labels(f.data).items()}
-            )
+            for s in vs.statements([(f.name, p) for p in paras], [*firm], labs)
         ]
+        for item in items:  # a table figure is read only on a page that prints its row's label: a bill is matched by
+            # its amount alone, and the same amount on another provider's page is not this row's
+            beside = labs.get((item.st.file, item.st.paragraph), ("", ""))[0] if item.st.part == "body" else ""
+            words = set(re.findall(r"[a-z]{3,}", beside.lower()))
+            if words and item.st.text.startswith(beside):
+                item.places = [
+                    p for p in item.places if words <= set(re.findall(r"[a-z]{3,}", text_at(pages, p).lower()))
+                ]
         doc = Doc(f.name, [i for i in items if i.places], loose=[i for i in items if not i.places])
         doc.control = _control(doc, out.pages, hashlib.sha256(f.data).hexdigest())
         out.docs.append(doc)
