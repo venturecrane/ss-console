@@ -49,8 +49,9 @@ def recent_years() -> int:
 @dataclass(frozen=True)
 class Context:
     """What judging a file needs besides the file: the roster's attorneys and their tag (:func:`roster_tag`),
-    the write record, the Operator's own owner id (or None), the digests known to be the firm's own files, and
-    the Document Library's location."""
+    the write record, the id the Operator writes under (or None), the digests known to be the firm's own files,
+    the Document Library's location, whether the owner id is the Operator's alone (``owner_known``) or shared
+    (``owner_shared``), and the seat's first recorded action (``seat_since``, "" unknown)."""
 
     roster: list[str]
     written: Any
@@ -58,6 +59,8 @@ class Context:
     firm: frozenset[str]
     library: Mapping[str, str]
     tag: str = ""
+    exclusive: bool = True
+    seat_since: str = ""
 
 
 def roster_tag(names: Iterable[str], record: bool = True) -> str:
@@ -158,6 +161,41 @@ def _item(kind: str | None, row: Mapping[str, Any], ctx: Context, matter: str | 
         "library_copy": library_copy(row, ctx.library, matter),
         "written": _slice(ctx.written, fid),
     }
+
+
+#: The cached verdicts whose code an owner or the seat's start decided: settled again every pass from the cached
+#: marks and bytes, so a rule or an input that changes (the owner id shared, the seat's start read) needs no download.
+RESETTLE = ("operator_owner", "firm_by_owner", "firm_before_seat", "before_record_owner_unknown")
+
+
+def resettle(
+    rows: Sequence[Mapping[str, Any]], verdicts: Mapping[str, Any], ctx: Context
+) -> tuple[dict[str, Any], list[str]]:
+    """(the verdicts settled again, the keys to judge again). Only a verdict in :data:`RESETTLE` with its marks
+    cached and its file listed at the same version. One that was ours and is now the firm's has no pick cached:
+    it is judged again (downloaded); every other change is made here."""
+    from jobs.firmbase.uploader import Marks, verdict
+
+    by = {(str(r.get("id")), str(r.get("versionId") or "")): r for r in rows}
+    out, again = {}, []
+    for k, v in verdicts.items():
+        marks, row = v.get("marks"), by.get((str(v.get("file_id")), str(v.get("version") or "")))
+        if v.get("ours_code") not in RESETTLE or row is None or not isinstance(marks, list) or len(marks) != 3:
+            continue
+        it = _item(v.get("kind"), row, ctx)
+        ours, code = verdict(str(v.get("file_id")), it["owner"], ctx.written, ctx.owner, Marks(*map(bool, marks)),
+            it["library_copy"], ctx.firm, v.get("sha256") or None, it["created"] or None,
+            exclusive=ctx.exclusive, seat_since=ctx.seat_since or None)  # fmt: skip
+        if (ours, code) == (v.get("ours"), v.get("ours_code")):
+            continue
+        if v.get("ours") and not ours:
+            again.append(k)
+            continue
+        new = settle({**v, "ours": ours, "ours_code": code}, it, ctx)
+        if new.get("ours") and new.pop("pick", None) is not None:
+            new["code"] = "operator_paper"
+        out[k] = new
+    return out, again
 
 
 def key(kind: str | None, row: Mapping[str, Any], tag: str = "") -> str:
@@ -329,6 +367,8 @@ __all__ = [
     "library_copy",
     "owner",
     "planned",
+    "RESETTLE",
+    "resettle",
     "roster_tag",
     "settle",
     "wanted",

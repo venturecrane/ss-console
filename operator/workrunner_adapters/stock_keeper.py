@@ -162,10 +162,15 @@ class Keeper:
         rows = self._rows(matters)
         written = P.written(record["rows"], bool(record.get("read")), record.get("first_ts") or "")
         owner, owner_code = P.owner(rows, written)
-        ctx = P.Context(roster, written, owner, P.firm_digests(self._get("verdicts.json", {}), written), lib, tag)
+        firm = P.firm_digests(self._get("verdicts.json", {}), written)
+        ctx = P.Context(
+            roster, written, owner, firm, lib, tag, owner_code == "owner_known", record.get("seat_since") or ""
+        )
+        self._resettle(rows, ctx)
         if not self._judge(P.wanted(rows, ctx, self._get("verdicts.json", {}), self.counts), ctx):
             return "running"
         ctx = replace(ctx, firm=P.firm_digests(self._get("verdicts.json", {}), written))  # this pass's firm files
+        self._tally()
         state["bad"] = self._recheck(ledger, rows, ctx, state)
         if self.counts.get("unjudged") or self.counts.get("failed"):
             return "running"  # a file not yet judged may be the newest: nothing is stocked past it
@@ -182,6 +187,25 @@ class Keeper:
         if not (record.get("read") and record.get("first_ts")):
             return "no_record"  # a new firm: no write record yet, so none of its files is told apart by one
         return owner_code if owner_code in ("owner_shared", "owner_mixed") else "ok"
+
+    def _resettle(self, rows: list[dict[str, Any]], ctx: P.Context) -> None:
+        """Cached verdicts an owner or the seat's start decided, settled again with this pass's inputs; the few
+        that need their file again are dropped (judged this pass)."""
+        verdicts = self._get("verdicts.json", {})
+        new, again = P.resettle(rows, verdicts, ctx)
+        if new or again:
+            verdicts.update(new)
+            for k in again:
+                verdicts.pop(k, None)
+            self._put("verdicts.json", verdicts)
+        self._bump("resettled", len(new))
+        self._bump("rejudged", len(again))
+
+    def _tally(self) -> None:
+        """How the kept verdicts were decided by owner and seat start, for the pass's counts."""
+        codes = [str(v.get("ours_code")) for v in self._get("verdicts.json", {}).values()]
+        for code in ("firm_before_seat", "firm_by_owner", "before_record_owner_unknown"):
+            self.counts[f"kept_{code}"] = codes.count(code)
 
     def _retag(self, tag: str) -> str:
         """The roster's tag; verdicts kept under another roster's go (each file is judged again)."""
@@ -237,6 +261,7 @@ class Keeper:
                 r for r in new if r.get("path") or r.get("phase") == "delivered"
             ]
             doc["first_ts"], doc["read"] = got.get("first_ts") or doc.get("first_ts") or "", True
+            doc["seat_since"] = got.get("seat_since") or doc.get("seat_since") or ""
             if new:
                 doc["cursor"] = [new[-1]["ts"], new[-1]["id"]]
             if not got.get("more") or not new:
@@ -308,7 +333,10 @@ class Keeper:
             if self._out_of_time():
                 return False
             batch = items[at : at + JUDGE_BATCH]
-            got = self._call(self.seat.judge, [b["item"] for b in batch], ctx.roster, ctx.owner, sorted(ctx.firm))
+            items = [b["item"] for b in batch]
+            got = self._call(
+                self.seat.judge, items, ctx.roster, ctx.owner, sorted(ctx.firm), ctx.exclusive, ctx.seat_since
+            )
             if not got.get("ok"):
                 self._bump("unjudged", len(batch))
                 continue

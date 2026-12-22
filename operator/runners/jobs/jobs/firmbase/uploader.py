@@ -31,8 +31,19 @@ WHERE THE RECORD SPEAKS. The record began at its first row (``Written.since``): 
 at or after that, never for one created before. For an older file the owner alone speaks: ours when it is the
 Operator's own owner, the firm's when that owner is known and differs, and ``before_record_owner_unknown``
 (not the firm's, not ours: cannot tell, never stocked) when it is not known. When the own owner is not known
-(:func:`own_owner` ``owner_shared``, ``owner_mixed``), files created after the record began are still decided
-by the record, the deliveries and the marks.
+(:func:`own_owner` ``owner_mixed``), files created after the record began are still decided by the record, the
+deliveries and the marks.
+
+A SHARED OWNER (2026-12-22, measured on a live seat). The Operator may upload under a firm member's own login:
+every file it created carries one id, and that id also owns the member's own papers (``owner_shared``). The
+weaker fact still holds: a file whose owner is NOT that id was not uploaded by the Operator (``firm_by_owner``);
+a file owned by it says nothing. :func:`own_owner` names the id in both cases; ``exclusive`` says which.
+
+THE SEAT'S START (``seat_since``, the earliest row of any kind in the seat's audit log). The Operator did nothing
+on a firm before its first recorded action, so a file created before then is the firm's (``firm_before_seat``),
+whoever owns it. Only a file created between the seat's start and the record's, owned by a shared id, stays
+``before_record_owner_unknown``. With no seat start known the rule does not apply. The bytes, the record and
+the strong marks run first and win.
 
 A COPY IN THE FIRM'S DOCUMENT LIBRARY is the exception: the Operator uploads the firm's own finals there on
 purpose, so a record of that upload, or that owner, says nothing of who wrote the words (``library_copy``).
@@ -64,7 +75,8 @@ CODES = (
     "marked_by_generic_styles",  # the generic renderer style names, with no record and no owner to say otherwise
     "firm_by_record",  # the record or the owner was there to speak, and neither nor the strong marks name us
     "firm_by_marks",  # no record and no owner: the file's marks alone, and they name nobody of ours
-    "firm_by_owner",  # created before the record began, and its owner is not the Operator's known own
+    "firm_by_owner",  # created before the record began, and its owner is not the id the Operator writes under
+    "firm_before_seat",  # created before the seat's first recorded action: the Operator did nothing there yet
     "before_record_owner_unknown",  # created before the record began, and the Operator's own owner is not known
     "not_judged",  # no record or owner spoke and the file's marks were not read
 )
@@ -78,7 +90,7 @@ OWNER_CODES = (
     "owner_known",  # every created file has one owner id, and it owns no older file of anyone else's
     "owner_none",  # no created file's owner was read
     "owner_mixed",  # the created files have more than one owner id
-    "owner_shared",  # the one id also owns a file outside the created set from before the record began
+    "owner_shared",  # the one id also owns a file outside the created set that the record speaks for
 )
 
 #: A file write's path: ``/matters/{m}/documents/files`` (an upload) or ``.../files/{f}/content`` (its content).
@@ -214,9 +226,10 @@ class Written:
 def own_owner(
     created_owner_ids: Iterable[str | None], outside_owner_ids: Iterable[str | None]
 ) -> tuple[str | None, str]:
-    """(the Operator's own owner id or None, the code). Known only when every created file read has one and the
-    same owner id, and no file outside the created set from before the record's first row is owned by it (a
-    shared id, a person's or an integration's, would name the firm's own papers as ours)."""
+    """(the id the Operator writes under or None, the code). Named when every created file read has one and the
+    same owner id. ``owner_known`` when no file outside the created set that the record speaks for is owned by
+    it; ``owner_shared`` when one is (a person's or an integration's login: a file owned by it is no evidence
+    either way, but a file owned by another id is not the Operator's upload)."""
     created = list(created_owner_ids)
     ids = {str(i) for i in created if i}
     if not ids:
@@ -225,7 +238,7 @@ def own_owner(
         return None, "owner_mixed"  # two ids, or a created file with none
     (one,) = ids
     if one in {str(i) for i in outside_owner_ids if i}:
-        return None, "owner_shared"
+        return one, "owner_shared"
     return one, "owner_known"
 
 
@@ -239,20 +252,24 @@ def verdict(
     known_firm_digests: frozenset[str] = frozenset(),
     sha256: str | None = None,
     created_at: str | None = None,
+    exclusive: bool = True,
+    seat_since: str | None = None,
 ) -> tuple[bool, str]:
     """(the Operator wrote it, the code, one of :data:`CODES`). The bytes, the record, then the owner, unless the
     file is a copy in the firm's Document Library; then the file's marks: its properties, our own style names;
     then where the record speaks (a file created at or after it began, the module doc), else the owner, else
     cannot tell; and the generic style names only when neither the record nor an owner was available.
     ``known_firm_digests``: the sha256 of files known to be the firm's own; a file the Operator uploaded holding
-    only those bytes is ``operator_copy_of_firm``, not ours. ``sha256`` and ``created_at``: the file's own."""
+    only those bytes is ``operator_copy_of_firm``, not ours. ``sha256`` and ``created_at``: the file's own.
+    ``exclusive``: ``own_owner_id`` is the Operator's alone (``owner_known``), not shared (``owner_shared``).
+    ``seat_since``: the seat's first recorded action, or None (module doc)."""
     if not library_copy and written.read:
         if sha256 and sha256 not in known_firm_digests and written.wrote_first(sha256, created_at):
             return True, "operator_bytes"
         code = written.by_record(file_id, known_firm_digests, created_at, sha256)
         if code:
             return code != "operator_copy_of_firm", code
-    if not library_copy and owner_id and own_owner_id and owner_id == own_owner_id:
+    if not library_copy and exclusive and owner_id and own_owner_id and owner_id == own_owner_id:
         return True, "operator_owner"
     if marks is None:
         return False, "not_judged"
@@ -262,13 +279,25 @@ def verdict(
         return True, "marked_by_smd_styles"
     if written.read and (library_copy or not written.before(created_at)):
         return False, "firm_by_record"
-    if owner_id and own_owner_id:
-        return False, "firm_by_owner"
-    if written.read:
-        return False, "before_record_owner_unknown"
+    if written.read or (owner_id and own_owner_id):
+        return before_record(owner_id, own_owner_id, created_at, seat_since)
     if marks.generic_styles:
         return True, "marked_by_generic_styles"
     return False, "firm_by_marks"
+
+
+def before_record(
+    owner_id: str | None, own_owner_id: str | None, created_at: str | None, seat_since: str | None
+) -> tuple[bool, str]:
+    """A file the record cannot speak for, with no mark of ours and not the exclusive own owner's (module doc,
+    A SHARED OWNER and THE SEAT'S START): the firm's when created before the seat's start or owned by another id
+    than the one the Operator writes under; else cannot tell."""
+    made, start = _at(created_at), _at(seat_since)
+    if made is not None and start is not None and made < start:
+        return False, "firm_before_seat"
+    if owner_id and own_owner_id and owner_id != own_owner_id:
+        return False, "firm_by_owner"
+    return False, "before_record_owner_unknown"
 
 
 def _at(value: str | None) -> datetime | None:
@@ -305,4 +334,14 @@ def _delivered(
             digests.setdefault(fid, set()).add(sha)
 
 
-__all__ = ["CODES", "DELIVERY_SPAN", "OWNER_CODES", "UNSURE", "Marks", "Written", "own_owner", "verdict"]
+__all__ = [
+    "CODES",
+    "DELIVERY_SPAN",
+    "OWNER_CODES",
+    "UNSURE",
+    "Marks",
+    "Written",
+    "before_record",
+    "own_owner",
+    "verdict",
+]
