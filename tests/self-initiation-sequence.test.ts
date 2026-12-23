@@ -9,7 +9,7 @@
  * routine_names materialization shape).
  *
  * The failure class this pins: an authored-but-unbound sequence act. The
- * conductor delegates each act by reading /app/skills/<slug>/SKILL.md and the
+ * conductor delegates each act by reading <<SKILLS_DIR>>/<slug>/SKILL.md and the
  * seat refuses skills its personas do not bind, so a sequence naming an
  * unbound skill fails silently at the exact moment the firm is being onboarded.
  *

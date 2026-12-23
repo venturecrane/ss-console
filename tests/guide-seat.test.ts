@@ -56,7 +56,7 @@ describe('smd-guide seat config (ADR 0105)', () => {
       },
     ])
     const router = readFileSync(resolve('operator/skills/product-guide/SKILL.md'), 'utf8')
-    expect(router).toContain('/app/skills/pitch-practice/SKILL.md')
+    expect(router).toContain('<<SKILLS_DIR>>/pitch-practice/SKILL.md')
   })
 
   it('schedules the library-change email once a day, decided by its pre_run', () => {

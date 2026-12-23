@@ -139,7 +139,7 @@ is the admin's explicit ask ("re-establish the voice"), never the conductor's in
 ### 2. Run the open acts, in sequence order
 
 For each act still open, **read its skill body with `read_file` on
-`/app/skills/<slug>/SKILL.md` and carry it out exactly as written.** If you cannot read a
+`<<SKILLS_DIR>>/<slug>/SKILL.md` and carry it out exactly as written.** If you cannot read a
 skill file this turn, say so plainly rather than approximating its output - a status board
 line "could not load the procedure" is honest; an improvised result is the exact
 false-confidence failure this class of skill exists to prevent.

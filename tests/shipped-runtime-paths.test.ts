@@ -433,8 +433,6 @@ const KNOWN_MISSING_SKILL_REFERENCES: readonly string[] = [
   'operator/skills/conflict-intake-router/references/test-cases.md',
   'operator/skills/document-receipt-logger/references/output-format.md',
   'operator/skills/document-receipt-logger/references/test-cases.md',
-  'operator/skills/matter-inbox-router/references/output-format.md',
-  'operator/skills/matter-inbox-router/references/test-cases.md',
   'operator/skills/matter-status-digest/references/output-format.md',
   'operator/skills/matter-status-digest/references/test-cases.md',
 ]

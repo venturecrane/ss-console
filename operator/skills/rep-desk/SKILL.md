@@ -193,8 +193,8 @@ material.
 seat for SMD to scope, built ONLY from their lead record and notes for that
 company and from two library documents. Read the lead record and every note
 whose name starts with the company's name, then `read_file` on
-`/app/skills/product-guide/references/industry-packs.md` and
-`/app/skills/product-guide/references/jobs.md`. If they keep no lead of that
+`<<SKILLS_DIR>>/product-guide/references/industry-packs.md` and
+`<<SKILLS_DIR>>/product-guide/references/jobs.md`. If they keep no lead of that
 name, say so in one line and stop.
 
 The reply is to the person only, never addressed to the prospect, and in this

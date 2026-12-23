@@ -272,6 +272,21 @@ def refresh_profiles(hermes_home: str | Path, customer_yaml: str | Path) -> list
     return refreshed
 
 
+def unfilled_profile_pages(hermes_home: str | Path) -> list[Path]:
+    """Every file in any persona's skills that still holds ``<<SKILLS_DIR>>``."""
+    from shared import skill_pages
+
+    profiles = Path(hermes_home) / "profiles"
+    if not profiles.is_dir():
+        return []
+    return [
+        page
+        for skills in sorted(profiles.glob("*/skills"))
+        if skills.is_dir() and not _is_link(skills)
+        for page in skill_pages.unfilled_files(skills)
+    ]
+
+
 def _clear_profile_links(skills_root: Path) -> None:
     """Drop any profile skill dir that is, or contains, a symlink, so the
     re-install below writes a real tree and never through a link."""
@@ -308,7 +323,8 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Exit 0 synced, 1 sync failed (nothing half-replaced), 2 usage or uid 0."""
+    """Exit 0 synced, 1 sync failed (nothing half-replaced) or a persona skills
+    file still holds ``<<SKILLS_DIR>>``, 2 usage or uid 0."""
     args = _parser().parse_args(argv)
     logging.basicConfig(
         level=os.environ.get("SMD_SKILLS_LOG_LEVEL", "INFO"),
@@ -335,6 +351,14 @@ def main(argv: list[str] | None = None) -> int:
         result.profiles_refreshed = refresh_profiles(
             args.refresh_profiles, args.enabled_skills_from
         )
+        unfilled = unfilled_profile_pages(args.refresh_profiles)
+        if unfilled:
+            # A failed release: the applier keeps the previous version current
+            # and retries next tick. An unfilled page names a path no copy has.
+            # A persona whose refresh raised keeps its previous, filled pages,
+            # so it is logged above and does not fail the release on its own.
+            logger.error("sync: pages still holding <<SKILLS_DIR>>: %s", [str(p) for p in unfilled])
+            return 1
     logger.info(
         "sync: seeded %d, pruned retired %s, pruned omitted %s, profiles %s",
         len(result.seeded),
