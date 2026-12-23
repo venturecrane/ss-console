@@ -229,3 +229,205 @@ def test_the_brief_no_longer_names_a_code_it_handed_to_its_say():
     cut = {c for c, _ in CUT_TO_SAYS} - {"refused"}  # a bare word the brief may use in its own sense
     named = sorted(_named_codes(_brief()) & cut)
     assert not named, f"the brief again names codes their own say now carries: {named}"
+
+
+# -- the third cut (2026-12-23): what a tool's own output now says, beside the line it explains --------------------
+#: (the brief's sentence, in short; the tool whose real output now carries it, by its tool_says name). Each is proved
+#: by running that tool on the path where its line is printed, and on one where it is not: below, and for ``exhibit``
+#: and exhibits.txt in test_exhibit_complete.py (the PDF library is the jobs venv's).
+CUT_TO_TOOL = [
+    ("a queued-as-its-own-request message is not the lead's to answer", "thread", "QUEUED"),
+    ("an answers <id> message is read before answering another", "thread", "ANSWERS"),
+    ("a file not fetched: open it another way or say why it was left out", "thread", "NOT_FETCHED"),
+    ("no case on the row: find it with cases, set it with matter", "thread", "NO_CASE"),
+    ("SEAT NOTE: the acts are the Operator's; listed before called done; side questions in own words", "thread",
+     "SEAT_NOTE_HEAD"),
+    ("a Not done: note line: say it waits, a go-ahead within a day, copy its [act] line", "thread", "SEAT_NOT_DONE"),
+    ("no case matched: other spellings and parties, then ask", "cases", "NO_MATCH"),
+    ("carry on while prepare runs; ask again; ready means prepared/index.json", "prepare", "PREPARE_RUNS"),
+    ("while the recipe runs, end with no OUTCOME line", "recipe", "RECIPE_RUNS"),
+    ("follow the firm's rules file word for word", "library", "RULES"),
+    ("a check note with a say: do what it says", "check", "SAYS"),
+    ("see the compared-with example is the right kind; compare paragraph by paragraph; say which", "check", "COMPARED"),
+    ("no example: compare with the closest finished paper; say which", "check", "NO_EXAMPLE"),
+    ("what to compare in each pair; matter facts are not differences", "check", "PAIRS"),
+    ("settle each ATTORNEY in line before ending", "check", "ATTORNEY"),
+    ("full name only is most often a letterhead or a cc", "check", "FULL_NAME"),
+    ("render each document and read every page", "check", "RENDER"),
+    ("exhibits.txt: which file each exhibit is, marked right; a produced one no file holds", "check", "EXHIBITS_HEAD"),
+    ("the firm's letters rule only a production; other papers as the signer's own mark theirs", "exhibit",
+     "OTHER_PAPERS"),
+    ("every bill in a bills exhibit or named in the reply", "exhibit", "BILLS"),
+    ("say in the reply what was left out and why", "exhibit", "LEFT_OUT"),
+    ("settle every other line exhibit prints by opening the page", "exhibit", "OPEN_PAGE"),
+]  # fmt: skip
+
+
+def test_every_sentence_the_third_cut_took_out_has_its_words_in_the_tool():
+    """FALSIFIER: empty one of the tool_says words a row names."""
+    from workrunner_adapters import tool_says
+
+    for _said, verb, name in CUT_TO_TOOL:
+        value = getattr(tool_says, name)
+        assert verb in row_tools.VERBS and all(str(v).strip() for v in (value if isinstance(value, tuple) else [value]))
+
+
+def test_the_brief_no_longer_names_a_mark_its_tool_now_explains():
+    """A line's meaning is said by the tool that prints the line, not taught again up front. FALSIFIER: put
+    `queued-as-its-own-request` back in the brief."""
+    from workrunner_adapters import tool_says
+
+    marks = [tool_says.QUEUED_MARK, tool_says.NOT_FETCHED_MARK, tool_says.ATTORNEY_MARK, tool_says.FULL_NAME_MARK,
+             tool_says.NOT_DONE_MARK, tool_says.BILL_MARK, f"{tool_says.ANSWERS_MARK} <id>"]  # fmt: skip
+    assert [m for m in marks if m in _brief()] == []
+
+
+def _thread_out(tmp_path: Path, capsys: pytest.CaptureFixture[str], row: dict, msgs: list, sent: list) -> list[str]:
+    from workrunner_adapters.tests.test_row_tools import ROW, Seat, _home
+
+    home = _home(tmp_path)
+    row_tools.run("thread", Seat(msgs, row=row, sent=sent), home, ROW, [])
+    return capsys.readouterr().out.splitlines()
+
+
+def test_thread_says_what_each_marked_line_means_once_and_only_when_one_is_printed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: drop one of the prints after thread's MESSAGE or file lines, or print it unconditionally."""
+    from workrunner_adapters import tool_says
+    from workrunner_adapters.tests.test_row_tools import ROW_DATA, _msg
+
+    big = {**_msg("two@firm-invented.law"), "attachments": [{"attachment_id": "a1", "name": "Scan.pdf", "size": 9}]}
+    queued = {**_msg("three@firm-invented.law"), "queued": True}
+    ours = {**_msg("ops@operator-invented.example"), "received_at": "2026-12-15T12:00:00Z", "answers": "g-any"}
+    out = _thread_out(tmp_path, capsys, {**ROW_DATA, "matter_id": ""}, [big, queued], [ours])
+    marked = [x for x in out if x.startswith(("MESSAGE ", tool_says.NOT_FETCHED_MARK))]
+    assert any(tool_says.QUEUED_MARK in x for x in marked) and any(f" {tool_says.ANSWERS_MARK} " in x for x in marked)
+    for words in (tool_says.QUEUED, tool_says.ANSWERS, tool_says.NOT_FETCHED, tool_says.NO_CASE):
+        assert out.count(words) == 1, words
+    (tmp_path / "plain").mkdir()
+    plain = _thread_out(tmp_path / "plain", capsys, ROW_DATA, [], [])
+    assert not {tool_says.QUEUED, tool_says.ANSWERS, tool_says.NOT_FETCHED, tool_says.NO_CASE} & set(plain)
+
+
+@pytest.mark.parametrize("waiting", [True, False])
+def test_the_seat_note_file_says_how_to_use_it_and_the_not_done_words_only_beside_such_a_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], waiting: bool
+) -> None:
+    """FALSIFIER: write the note bare, or the Not done words always or never."""
+    from workrunner_adapters import tool_says
+    from workrunner_adapters.tests.test_row_tools import ROW_DATA
+
+    text = "Moved the invented letter.\n" + (f"{tool_says.NOT_DONE_MARK} an invented order [act 0000abcd]" * waiting)
+    row = {**ROW_DATA, "envelope": {"seat_notes": [{"request_ref": "<CA-1@firm-invented.law>", "text": text}]}}
+    out = _thread_out(tmp_path, capsys, row, [], [])
+    assert tool_says.SEAT_NOTE_READ in out
+    laid = (tmp_path / "workrunner").glob(f"*/inputs/request/{handover_job.SEAT_NOTE_FILE}")
+    head, _, note = next(laid).read_text().partition(f"\n{tool_says.NOTE_STARTS}\n")
+    assert all(line in head for line in tool_says.SEAT_NOTE_HEAD) and "Moved the invented letter." in note
+    assert (tool_says.SEAT_NOT_DONE in head) is waiting
+
+
+def test_cases_says_what_to_do_when_nothing_matched(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """FALSIFIER: drop NO_MATCH's print, or print it on a match too."""
+    from workrunner_adapters import tool_says
+    from workrunner_adapters.tests.test_row_tools import ROW, ROW_DATA, Seat, _home
+
+    home, seat = _home(tmp_path), Seat(row={**ROW_DATA, "matter_id": ""})
+    assert row_tools.run("cases", seat, home, ROW, ["nobody"]) == "0"
+    assert tool_says.NO_MATCH in capsys.readouterr().out.splitlines()
+    assert row_tools.run("cases", seat, home, ROW, ["invented", "store"]) == "1"
+    assert tool_says.NO_MATCH not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("end", ["started", "running", "refused:recipe_running"])
+def test_prepare_and_the_recipe_say_how_to_go_on_while_they_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], end: str
+) -> None:
+    """The real starters, the detached start stood in for. FALSIFIER: drop either print, or print it on a refusal."""
+    from workrunner_adapters import row_recipe, side_run, tool_says
+
+    home = tmp_path / "row"
+    home.mkdir()
+    monkeypatch.setattr(side_run, "start", lambda *_a, **_k: end)
+    monkeypatch.setattr(side_run, "holder", lambda _h: None)
+    assert row_tools.prepare(home, "row", []) == end
+    assert (tool_says.PREPARE_RUNS in capsys.readouterr().out) is (end in tool_says.RUNNING)
+    monkeypatch.setattr(row_recipe, "refused", lambda _h: "")
+    monkeypatch.setattr(row_recipe, "units", lambda *_a: [{"unit": "invented"}])
+    assert row_recipe.start(None, home, {"id": "row"}, [row_recipe.CHRONOLOGY], []) == end
+    assert (tool_says.RECIPE_RUNS in capsys.readouterr().out) is (end in tool_says.RUNNING)
+
+
+def test_library_says_to_follow_the_rules_file_word_for_word_beside_its_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: drop RULES from the line after rules.txt's path."""
+    from workrunner_adapters import tool_says
+    from workrunner_adapters.tests.test_row_tools import ROW, ROW_DATA, Seat, _home
+
+    class Ruled(Seat):
+        def __call__(self, op: str, args: dict) -> dict:
+            if op == "lead_attorney":
+                return {"ok": True, "whose": {}}
+            if op == "library":
+                (Path(args["examples_dir"]) / "letter example.docx").write_bytes(b"invented")
+                return {"ok": True}
+            if op == "rules":
+                Path(args["dest"]).write_text("1. An invented rule.\n")
+                return {"ok": True}
+            return super().__call__(op, args)
+
+    home = _home(tmp_path)
+    assert row_tools.run("library", Ruled(row=ROW_DATA), home, ROW, ["letter_invented"]) == "1"
+    out = capsys.readouterr().out.splitlines()
+    at = out.index(str(home / "library" / "letter_invented" / "rules.txt"))
+    assert out[at + 1] == tool_says.RULES
+
+
+def _checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, lines: list[str], told: list[str],
+             notes: list[dict], example: bytes | None) -> list[str]:  # fmt: skip
+    """``row_tools check``'s printed lines, with what the check and the pictures gave stood in for."""
+    from workrunner_adapters import result_check
+    from workrunner_adapters.result_check import Look
+
+    doc = tmp_path / "Letter.docx"
+    doc.write_bytes(b"invented")
+    result = tmp_path / "handover-row" / "result.json"
+    result.parent.mkdir()
+    result.write_text(json.dumps({"form": "new_document", "files": [{"path": str(doc)}]}))
+
+    def run(_h, _r, _s, owed="", looks=None):
+        looks.append(Look("Letter.docx", b"invented", example))
+        return result_check.Checked(ok=True, findings=[], notes=notes, lines=lines)
+
+    monkeypatch.setattr(result_check, "run", run)
+    monkeypatch.setattr(page_pairs, "told", lambda _h, _l: told)
+    assert row_tools.check(tmp_path / "home", {"id": "row"}, result) == "ok"
+    return capsys.readouterr().out.splitlines()
+
+
+def test_check_says_what_each_kind_of_line_it_printed_means(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The lines as attorney_marks and page_pairs shape them (their markers are tool_says's). FALSIFIER: drop a word
+    from after_check, or the render line."""
+    from workrunner_adapters import tool_says
+
+    marks = [
+        f"{tool_says.ATTORNEY_MARK} Letter.docx: A. Other: bar; signs: B. Signer; body 2",
+        f"{tool_says.ATTORNEY_MARK} Letter.docx: {tool_says.FULL_NAME_MARK}: A. Other (body 3); signs: B. Signer",
+    ]
+    told = [page_pairs.OPEN, f"Letter.docx: {tool_says.COMPARED_MARK} x/example 1.docx; its pages beside that one's: p"]
+    out = _checked(tmp_path, monkeypatch, capsys, marks, told, [{"code": "x", "say": "Do x."}], b"example")
+    for words in ("SAYS", "COMPARED", "PAIRS", "ATTORNEY", "FULL_NAME"):
+        assert out.count(getattr(tool_says, words)) == 1, words
+    assert tool_says.NO_EXAMPLE not in out
+    (render,) = [x for x in out if x.startswith(tool_says.RENDER.split("{", 1)[0])]
+    assert str(tmp_path / "Letter.docx") in render and str(tmp_path / "handover-row" / "render") in render
+    (tmp_path / "bare").mkdir()
+    alone = [page_pairs.OPEN, "Letter.docx: no example; its own pages alone: p"]
+    bare = _checked(tmp_path / "bare", monkeypatch, capsys, [], alone, [], None)
+    assert tool_says.NO_EXAMPLE in bare
+    none = {tool_says.SAYS, tool_says.COMPARED, tool_says.PAIRS, tool_says.ATTORNEY, tool_says.FULL_NAME}
+    assert not none & set(bare)

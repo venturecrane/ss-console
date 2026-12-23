@@ -5,7 +5,7 @@ WHY (a delivered set, 2026-12-16): a response said its documents were produced a
 files filed, and its photographs were under another letter than the firm's rule gives them; nothing said either. Code
 cannot say them: "Exhibit D" in a response can be this result's own, one already on the case, one to a deposition or
 one to another filing, and the words around it are what tells which. So ``row_tools check`` writes
-``<home>/exhibits.txt`` and the lead settles every line (finisher/lead-brief.md). Nothing here reads the words: each
+``<home>/exhibits.txt`` and the lead settles every line (its head says how: tool_says ``EXHIBITS_HEAD``). Nothing here reads the words: each
 place is its own short piece of text, each different one once, with how many times it stands there.
 
 The file holds the documents' own words, so its path and counts are what is printed (row_tools' rule, as ``cases``).
@@ -22,6 +22,7 @@ from typing import Any
 from packs.law_ca import wordxml
 from workrunner_adapters import exhibit_check as xc
 from workrunner_adapters.seat_home import write_whole
+from workrunner_adapters.tool_says import EXHIBITS_HEAD, OTHER_PAPERS
 
 OUT = "exhibits.txt"
 #: Where a document speaks of an exhibit, and how much of the text after it is shown.
@@ -29,12 +30,10 @@ _SAID = re.compile(r"(?i)\b(?:exhibits?\b|exhs?\.|exs?\.)")
 PIECE = 60
 #: Said beside the rules when whose paper it is could not be read (row_library ``exhibit_rules``).
 SIGNER_UNREAD = "THE SIGNER COULD NOT BE READ: these are the firm-wide rules only; run check again"
-#: What the firm's letters are for (its ``response_scope``: which exhibit each produced document goes in), and what
-#: marks the exhibits of every other paper. Said wherever the letters are, so they are never read as every paper's.
+#: What the firm's letters are for (its ``response_scope``: which exhibit each produced document goes in). Said
+#: wherever the letters are, beside what marks the exhibits of every other paper (tool_says ``OTHER_PAPERS``), so
+#: they are never read as every paper's.
 LETTERS_FOR = "FOR A PRODUCTION OF DOCUMENTS IN DISCOVERY"
-OTHER_PAPERS = ("ANY OTHER PAPER: these letters are not its rule. Mark its exhibits (letters or numbers, one a "
-                "source or grouped) as the signer's own finished papers of that kind mark theirs: the library's "
-                "examples of the kind, laid in the row's library folder.")  # fmt: skip
 #: The parts of a Word file its reader sees.
 _PARTS = re.compile(r"word/(?:document|footnotes|endnotes|header\d*|footer\d*)\.xml")
 
@@ -91,7 +90,7 @@ def write(home: Path, result: dict[str, Any], firm: dict[str, Any] | None, rules
     texts += [(name, _words(p)) for p, name in files if _sha(p) not in built]  # an exhibit's own pages are not ours
     named = [(who, got) for who, text in texts if (got := places(text))]
     absent = [p for sha, p in built.items() if sha not in held]
-    out = ["EXHIBITS THE DOCUMENTS NAME: settle each one against the files and the firm's rules below."]
+    out = [EXHIBITS_HEAD]
     for who, got in named:
         out += ["", f"{who}:", *(f"  {n} x  {piece}" for piece, n in got)]
     out += [] if named else ["", "  none"]

@@ -9,7 +9,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import attorney_marks, firm_rules, handed, library_who
+from workrunner_adapters import attorney_marks, firm_rules, handed, library_who, tool_says
 from workrunner_adapters.sitting_end import unreached
 from workrunner_adapters.library_lead import OTHERS, retire, said
 from workrunner_adapters.seat_calls import SeatCall
@@ -130,7 +130,8 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
             print(f"TAKEN OUT OF inputs/: {gone} other attorneys' examples and forms of {kind}; draft from {folder}")
         held |= set(got.get("kinds") or [])
         ruled = laid_out["rules"]
-        for line in [*([str(rules)] if ruled.get("ok") and rules.is_file() else []), *firm_rules.said(kind, ruled)]:
+        given = ruled.get("ok") and rules.is_file()
+        for line in [*([str(rules), tool_says.RULES] if given else []), *firm_rules.said(kind, ruled)]:
             print(line)
         for f in laid:  # the finished papers first: a new document starts as a copy of one
             print(f if f.parent.name == "examples" else f"{BLANK_FORM} {f}")

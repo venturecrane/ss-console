@@ -42,7 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import person, whose
-from workrunner_adapters import exhibit_check as xc, exhibit_copies, exhibit_names
+from workrunner_adapters import exhibit_check as xc, exhibit_copies, exhibit_names, tool_says
 from workrunner_adapters.row_tools import CASE_FILES, filed_reading, write_whole
 
 KINDS = {
@@ -174,7 +174,7 @@ def _firm_says(firm: dict[str, Any] | None, files: dict[str, Path], home: Path) 
     table = xp.table(firm)
     if table:
         print(f"FIRM'S EXHIBITS, {exhibit_names.LETTERS_FOR}: {exhibit_names.letters(firm)}")
-        print(exhibit_names.OTHER_PAPERS)
+    print(tool_says.OTHER_PAPERS)  # with letters or none: how every paper but a production marks its exhibits
     listing = xc.load(home / CASE_FILES / xc.LISTING)
     listed = {str(f.get("id")): f for f in listing if isinstance(f, dict)} if isinstance(listing, list) else {}
     for fid, path in files.items() if table else []:
@@ -296,6 +296,10 @@ def _decided(home: Path, out: Path, kind: str, files: dict[str, Path], copies: d
     for r in rows:
         if (part := r.get("missing_part")) in NOT_WHOLE and r["decision"] in X.KEPT:
             print(f"{NOT_WHOLE[part].format(r['id'], r['page'])}; kept as it is; open it, and say so in the reply")
+    if report["left_out"] or copies or any(r.get("copy_of") for r in rows):  # left out, by a rule or as a copy
+        print(tool_says.LEFT_OUT)
+    if report["review"] or report["read"]:
+        print(tool_says.OPEN_PAGE)
     if report["read"]:
         return f"needs_read {len(report['read'])}"  # read and save those pages, then build again
     try:
@@ -453,10 +457,14 @@ def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: 
                 filed_reading(home, pdf.name, data, n, text)
     gone = ({str(r["id"]) for r in rows} - held) | copies
     if kind == xc.BILLS:
+        left = False
         listing = xc.load(home / CASE_FILES / xc.LISTING)
         for r in listing if isinstance(listing, list) else []:
             if isinstance(r, dict) and xc.bill(r, home) and str(r.get("id")) not in held | gone:
-                print(f"BILL NOT IN EXHIBIT {r.get('id')}")  # add it, or name it in the reply with why it is left out
+                print(f"{tool_says.BILL_MARK} {r.get('id')}")
+                left = True
+        if left:
+            print(tool_says.BILLS)  # add it, or name it in the reply with why it is left out
     print(built[0]["path"])
     return f"{built[0]['pages']} pages"
 

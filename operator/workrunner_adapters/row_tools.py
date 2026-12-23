@@ -74,7 +74,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import lead_says, row_files, row_library, still_ours
+from workrunner_adapters import lead_says, row_files, row_library, still_ours, tool_says
 from workrunner_adapters.seat_calls import SeatCall, error_code
 from workrunner_adapters.seat_errors import case_turns, shown_name, unreachable
 from workrunner_adapters.seat_home import write_whole as _write_whole
@@ -196,6 +196,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     note = write_seat_notes(row, home / "inputs" / "request")
     if note is not None:
         print(f"SEAT NOTE {note}")
+        print(tool_says.SEAT_NOTE_READ)
     mail = seat("handover_mail", {"owed_id": str(row["id"])})
     if not lay_out_request_again(seat, row, home / "inputs" / "request", mail):
         return "mail_unread"
@@ -218,6 +219,8 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
             f" (id {row['inferred_matter_id']}); confirm it from the thread and the parties, then run"
             f" row_tools matter {row['id']} <number> <id>"
         )
+    elif not row.get("matter_id"):
+        print(tool_says.NO_CASE)
     before = [mail["request"]] + [m for m in mail.get("thread") or [] if isinstance(m, dict)]
     after = [{**m, "ours": False} for m in msgs]  # the seat's received list: the firm's mail only
     sent = got.get("sent") if got.get("ok") else None
@@ -227,21 +230,28 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         print("sent messages could not be read")
     seen: set[str] = set()
     ours = ours_to_answer(seat, home, msgs)
+    marked: set[str] = set()  # which markers a MESSAGE line carried: each one's words follow, once
     for m in sorted(before + after, key=lambda m: str(m.get("received_at") or "")):
         mid = str(m.get("graph_message_id") or m.get("internet_message_id") or "")
         if mid and mid not in seen:
             seen.add(mid)
             who = "unknown" if not isinstance(m.get("ours"), bool) else ("ours" if m["ours"] else "theirs")
-            queued = " queued-as-its-own-request" if _queued(m, ours) else ""
+            queued = f" {tool_says.QUEUED_MARK}" if _queued(m, ours) else ""
+            marked |= {tool_says.QUEUED} if queued else set()
+            marked |= {tool_says.ANSWERS} if _answered(m) else set()
             print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}{_answered(m)}")
+    for words in (tool_says.QUEUED, tool_says.ANSWERS):
+        if words in marked:
+            print(words)
     # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
     sys.stdout.flush()
     if not any("attachments" in m or "attachments_unread" in m for m in before):  # an older seat lists none
         print(row_files.OLD_SEAT_FILES)
-    for line in row_files.fetch_files(
-        seat, files, before + msgs
-    ):  # the lead opens it another way, or says it was left out
+    fetched = row_files.fetch_files(seat, files, before + msgs)
+    for line in fetched:
         print(line)
+    if any(line.startswith(tool_says.NOT_FETCHED_MARK + " ") for line in fetched):
+        print(tool_says.NOT_FETCHED)  # the lead opens it another way, or says it was left out
     return str(len(msgs))
 
 
@@ -249,7 +259,8 @@ def _answered(m: dict[str, Any]) -> str:
     """Which email one of our messages answered, as the seat recorded it; nothing from a seat that does not say."""
     if m.get("ours") is not True or "answers" not in m:
         return ""
-    return f" answers {m['answers']}" if m["answers"] else " answers-which-email-unknown"
+    mark = tool_says.ANSWERS_MARK
+    return f" {mark} {m['answers']}" if m["answers"] else f" {mark}-which-email-unknown"
 
 
 def _address(m: dict[str, Any]) -> str:
@@ -448,6 +459,8 @@ def cases(seat: SeatCall, home: Path, rest: list[str]) -> str:
     lines += ["(more)"] if got.get("more") is True else []  # a search was cut off: narrow the words
     write_whole(home / "cases.txt", "".join(f"{x}\n" for x in lines))
     print(home / "cases.txt")
+    if not found:
+        print(tool_says.NO_MATCH)
     return str(len(found))
 
 
@@ -461,9 +474,12 @@ def prepare(home: Path, rid: str, argv: list[str]) -> str:
         print(home / PREPARED / INDEX)
         return "ready"
     if (side_run.holder(home) or ("",))[0] == "prepare":
+        print(tool_says.PREPARE_RUNS)
         return "running"
     begun = [*argv, "prepare-run", rid]  # a failed reading is said, never started (and paid) again
-    return reading_failed(home / PREPARE_OUT, rid) or side_run.start(home, "prepare", begun, home / PREPARE_OUT)
+    return reading_failed(home / PREPARE_OUT, rid) or tool_says.said_while(
+        side_run.start(home, "prepare", begun, home / PREPARE_OUT), tool_says.PREPARE_RUNS
+    )
 
 
 def reading_failed(out: Path, rid: str) -> str:
@@ -546,7 +562,15 @@ def check(home: Path, row: dict[str, Any], result: Path, seat: SeatCall | None =
     looks: list[result_check.Look] = []
     done = result_check.run(home, row, said, owed=str(row.get("id") or ""), looks=looks)
     print("\n".join([str(home / result_check.CHECK_JSON), *done.lines]))
-    for line in [*page_pairs.told(home, looks), *(_exhibits_named(seat, home, row, said) if seat else [])]:
+    pairs = page_pairs.told(home, looks)
+    for line in [*pairs, *(_exhibits_named(seat, home, row, said) if seat else [])]:
+        print(line)
+    paired = page_pairs.OPEN in pairs and any(look.example is not None for look in looks)
+    has_say = bool(done.findings or done.notes)  # every one carries its say (lead_says ``said``)
+    for line in tool_says.after_check([*done.lines, *pairs], said=has_say, paired=paired):
+        print(line)
+    docs = [Path(str(f.get("path") or "")) for f in said.get("files") or [] if isinstance(f, dict)]
+    if line := tool_says.render(str(row.get("id") or home.name), result.parent / "render", docs):
         print(line)
     return "ok" if done.ok else f"failed {len(done.findings)}"
 

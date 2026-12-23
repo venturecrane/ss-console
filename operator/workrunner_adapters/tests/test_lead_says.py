@@ -468,7 +468,7 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
         "str(got.get('error') or 'cases_unread')": "the seat's code",
     },
     ("row_tools", "prepare"): {
-        "reading_failed(home / PREPARE_OUT, rid) or side_run.start(home, 'prepare', begun, home / PREPARE_OUT)": (
+        "reading_failed(home / PREPARE_OUT, rid) or tool_says.said_while(side_run.start(home, 'prepare', begun, home / PREPARE_OUT), tool_says.PREPARE_RUNS)": (
             "reading_failed, then side_run start, both scanned"
         ),
     },
@@ -509,6 +509,7 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
     ("side_run", "start"): {"why": "_claim, scanned"},
     ("row_recipe", "start"): {
         "got": "side_run start, scanned",
+        "tool_says.said_while(got, tool_says.RECIPE_RUNS)": "side_run start, scanned, as it is",
         "status(home)": "the status line (silent)",
         "why": "refused: REHEARSAL",
         "done[-1]": "a run's 'done <file>'",

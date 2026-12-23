@@ -68,6 +68,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters import tool_says
 from workrunner_adapters.recipe_state import clear_work_failed, resumable, settled, stepped_in, why
 
 #: The paid route: a real request's chronology on the row's own cap, the seat route's own walled worker. It does not
@@ -136,7 +137,7 @@ def start(seat: Any, home: Path, row: dict[str, Any], rest: list[str], argv: lis
     if got == "started" and (held := side_run.holder(home)):
         (home / FOLDER / held[1]).mkdir(parents=True, exist_ok=True)
         (home / FOLDER / held[1] / UNIT).write_text(unit, encoding="utf-8")
-    return got
+    return tool_says.said_while(got, tool_says.RECIPE_RUNS)
 
 
 def _text(path: Path) -> str:
