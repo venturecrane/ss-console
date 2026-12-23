@@ -148,7 +148,7 @@ slim_one() {
   while IFS= read -r -d '' f; do
     name=$(basename "$f"); ext=""
     case "$name" in *.*) ext=$(printf '%s' "${name##*.}" | tr '[:upper:]' '[:lower:]') ;; esac
-    bytes=$(wc -c < "$f" 2>/dev/null | tr -d ' ')
+    bytes=$(wc -c 2>/dev/null < "$f" | tr -d ' ')
     bytes=${bytes:-0}
     case "$ext" in
       txt|json|jsonl|md|csv|tsv|yaml|yml|log|py|db|sqlite) continue ;;
