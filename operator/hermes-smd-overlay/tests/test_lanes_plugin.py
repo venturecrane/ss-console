@@ -615,3 +615,28 @@ def test_every_allowance_read_says_when_the_seat_proceeds_past_it(broker, tool, 
 def test_the_submit_text_says_a_spent_allowance_is_never_a_reason_not_to_submit():
     low = _descriptions()["medchron_job_submit"].lower()
     assert "never a reason not to submit" in low and "never an operations request" in low
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_registered_submits_say_the_workspace_takes_them_only_on_a_switched_seat(
+    monkeypatch, tmp_path, on
+):
+    """As registered (not as each module builds them): on a seat that hands requests to its workspace the demand
+    and drafting submits carry the workspace sentence, which the routing page reads to skip their skills; on any
+    other seat both are registered exactly as their modules author them."""
+    plugin = load_plugin("hermes-smd-lanes")
+    body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
+        "handover_reasons:\n  - request\n" if on else ""
+    )
+    (tmp_path / "lane-proofs.yaml").write_text(body, encoding="utf-8")
+    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(tmp_path))
+    tools = _tools()
+    for name, authored in (
+        ("demand_job_submit", plugin.demand.TOOLS["demand_job_submit"][0]),
+        ("drafting_job_submit", plugin.drafting.TOOLS["drafting_job_submit"][0]),
+    ):
+        description = tools[name]["description"]
+        if on:
+            assert description.endswith(plugin.demand.HANDED_NOTE), name
+        else:
+            assert description == authored, name

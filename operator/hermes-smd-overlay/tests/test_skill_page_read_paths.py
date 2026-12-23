@@ -202,22 +202,27 @@ def test_a_release_with_an_unfilled_page_fails(tmp_path):
     assert sync.main(args) == 1
 
 
-def test_a_profile_that_fails_to_refresh_fails_the_release(tmp_path, monkeypatch):
+def test_a_profile_that_fails_to_refresh_with_no_unfilled_page_still_releases(
+    tmp_path, monkeypatch
+):
+    """As before this change: one persona failing is logged and the release goes
+    current. Its previous pages hold no token, so only an unfilled page fails it."""
     src = tmp_path / "src"
     (src / "alpha").mkdir(parents=True)
-    (src / "alpha" / "SKILL.md").write_text("body\n")
+    (src / "alpha" / "SKILL.md").write_text("see <<SKILLS_DIR>>/alpha/SKILL.md\n")
     home = _released_home(tmp_path, src)
     cfg = _customer(tmp_path, {"p": ["alpha"]})
+    args = ["--source", str(src), "--dest", str(home / "skills"), "--enabled-skills-from", str(cfg)]
+    args += ["--refresh-profiles", str(home), "--allow-root"]
+    assert sync.main(args) == 0
 
     def boom(*_a, **_k):
         raise OSError("disk full")
 
-    monkeypatch.setattr(skill_pages, "install_skill", boom)
     from bootstrap import translate
 
     monkeypatch.setattr(translate, "_install_skill", boom)
-    failed: list[str] = []
-    assert sync.refresh_profiles(home, cfg, failed) == []
-    assert failed == ["p"]
-    args = ["--source", str(src), "--dest", str(home / "skills"), "--enabled-skills-from", str(cfg)]
-    assert sync.main([*args, "--refresh-profiles", str(home), "--allow-root"]) == 1
+    assert sync.refresh_profiles(home, cfg) == []
+    assert sync.main(args) == 0
+    (home / "profiles" / "p" / "skills" / "alpha" / "left.md").write_text("<<SKILLS_DIR>>\n")
+    assert sync.main(args) == 1
