@@ -2388,7 +2388,7 @@ def _yaml_bytes(data: dict[str, Any]) -> bytes:
 # cron store), so it lives in shared/ where both callers reach it.
 # Aliased under the private names this module's call sites already use; the
 # stamp's own tests address shared.spec_stamp directly.
-from shared.skill_pages import finish_installed_skill as _finish_installed_skill  # noqa: E402
+from shared.skill_pages import install_skill as _install_skill  # noqa: E402
 from shared.spec_stamp import render_pointer_block as _spec_pointer_block  # noqa: E402
 
 
@@ -2450,16 +2450,10 @@ def _install_persona_skills(
                 f"persona {persona.get('slug')!r}: skill {name!r} body not found "
                 f"at {src} (cannot install into profile)"
             )
-        # dirs_exist_ok=True refreshes the body in place on every boot so a
-        # catalog update is reflected without churning unrelated builtin dirs.
-        shutil.copytree(src, dest_root / name, dirs_exist_ok=True)
-        # Stamp and fill AFTER the copy: copytree just overwrote the pages with
-        # the catalog's unstamped, unfilled copies, so either applied before this
-        # line would be gone. Re-applied every boot and release by construction,
-        # which is also why the stamp must replace rather than append
-        # (shared.spec_stamp.stamp_skill_md), and why the token is filled with
-        # dest_root, the directory a skills release refreshes.
-        _finish_installed_skill(dest_root / name, dest_root, spec_block)
+        # The copy (refreshed in place every boot and release), each page's
+        # <<SKILLS_DIR>> written filled with dest_root as it is copied (the
+        # directory a skills release refreshes), then the spec stamp.
+        _install_skill(src, dest_root / name, dest_root, spec_block)
         installed += 1
     # Prune: a skill this profile no longer enables must not stay loadable here.
     removable = {p.name for p in skills_dir.iterdir() if p.is_dir()} | set(prune)

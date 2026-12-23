@@ -234,13 +234,16 @@ def sync_skills(
     return result
 
 
-def refresh_profiles(hermes_home: str | Path, customer_yaml: str | Path) -> list[str]:
+def refresh_profiles(
+    hermes_home: str | Path, customer_yaml: str | Path, failed: list[str] | None = None
+) -> list[str]:
     """Re-install each existing persona profile's skills from the volume catalog.
 
     Uses translate's own functions (``_drop_unrunnable``, ``_install_persona_skills``,
     ``_refresh_staged_scripts``) so a live release lands exactly as a boot
     would land it, staged pre_run copies included. One persona failing is
-    logged and does not stop the rest.
+    logged and does not stop the rest; its slug goes on ``failed``, which
+    :func:`main` turns into a failed release.
     """
 
     from bootstrap import translate
@@ -269,7 +272,24 @@ def refresh_profiles(hermes_home: str | Path, customer_yaml: str | Path) -> list
             refreshed.append(str(slug))
         except Exception as exc:  # noqa: BLE001 — one profile never blocks the rest
             logger.error("sync: refreshing profile %s failed: %s", slug, exc)
+            if failed is not None:
+                failed.append(str(slug))
     return refreshed
+
+
+def unfilled_profile_pages(hermes_home: str | Path) -> list[Path]:
+    """Every file in any persona's skills that still holds ``<<SKILLS_DIR>>``."""
+    from shared import skill_pages
+
+    profiles = Path(hermes_home) / "profiles"
+    if not profiles.is_dir():
+        return []
+    return [
+        page
+        for skills in sorted(profiles.glob("*/skills"))
+        if skills.is_dir() and not _is_link(skills)
+        for page in skill_pages.unfilled_files(skills)
+    ]
 
 
 def _clear_profile_links(skills_root: Path) -> None:
@@ -308,7 +328,8 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Exit 0 synced, 1 sync failed (nothing half-replaced), 2 usage or uid 0."""
+    """Exit 0 synced, 1 sync or profile refresh failed (an unfilled page counts),
+    2 usage or uid 0."""
     args = _parser().parse_args(argv)
     logging.basicConfig(
         level=os.environ.get("SMD_SKILLS_LOG_LEVEL", "INFO"),
@@ -332,9 +353,20 @@ def main(argv: list[str] | None = None) -> int:
         if not args.enabled_skills_from:
             logger.error("sync: --refresh-profiles needs --enabled-skills-from customer.yaml")
             return 2
+        failed: list[str] = []
         result.profiles_refreshed = refresh_profiles(
-            args.refresh_profiles, args.enabled_skills_from
+            args.refresh_profiles, args.enabled_skills_from, failed
         )
+        unfilled = unfilled_profile_pages(args.refresh_profiles)
+        if failed or unfilled:
+            # A failed release: the applier keeps the previous version current
+            # and retries next tick. An unfilled page names a path no copy has.
+            logger.error(
+                "sync: profile refresh failed for %s; pages still holding <<SKILLS_DIR>>: %s",
+                failed,
+                [str(p) for p in unfilled],
+            )
+            return 1
     logger.info(
         "sync: seeded %d, pruned retired %s, pruned omitted %s, profiles %s",
         len(result.seeded),
