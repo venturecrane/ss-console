@@ -1489,6 +1489,8 @@ def _relay_transmit_or_hold(
     # authored digests cover the very strings the send call receives
     # (ss-console#2501) rather than a second reconstruction of them.
     wire = _transmitted_body(adapter, text[1], text[2])
+    # This send's own nonce, made here and handed down, never kept on the thread (reply_confirm).
+    ref = reply_confirm.new_ref() if bound is None and adapter == _ADAPTER_MSGRAPH else ""
     sent_id = _relay_transmit(
         bound,
         adapter,
@@ -1500,24 +1502,12 @@ def _relay_transmit_or_hold(
         matter,
         sender_class,
         body_digest,
+        dispatch_ref=ref,
     )
     if sent_id is _RELAY_DECIDED:
         # A lost answer keeps what the one sent path needs, for when the broker says it went (reply_confirm).
-        _UNCONFIRMED.keep(
-            getattr(_CURRENT_CALL, "dispatch_ref", ""),
-            (
-                session_id,
-                origin,
-                reply_key,
-                route[0],
-                text[0],
-                wire,
-                matter,
-                adapter,
-                recipient_class,
-                internal,
-            ),
-        )
+        sent_args = (session_id, origin, reply_key, route[0], text[0], wire, matter, adapter)
+        _UNCONFIRMED.keep(ref, (*sent_args, recipient_class, internal))
         return
     _relay_sent(
         session_id,
@@ -1672,8 +1662,10 @@ def _relay_transmit(
     matter: tuple[Any, Any],
     sender_class: str,
     body_digest: str,
+    dispatch_ref: str = "",
 ) -> Any:
-    """The sent message's id, or ``_RELAY_DECIDED`` once the send was refused or failed."""
+    """The sent message's id, or ``_RELAY_DECIDED`` once the send was refused or failed. ``dispatch_ref``: the
+    nonce the caller made for this Graph reply (empty for any other send, which no lookup can then confirm)."""
     wire_text, wire_html = wire
     reply_to, redirected, shared_people = route
     cited_matter_ref, prepared = matter
@@ -1697,8 +1689,6 @@ def _relay_transmit(
                 matter_ref=cited_matter_ref,
             )
         if adapter == _ADAPTER_MSGRAPH:
-            # This send's nonce on the broker's dispatch row: a lost answer is looked up by it (reply_confirm).
-            _CURRENT_CALL.dispatch_ref = reply_confirm.new_ref()
             return _send_msgraph_reply(
                 origin.message_id,
                 wire_text,
@@ -1706,7 +1696,7 @@ def _relay_transmit(
                 session_id=session_id,
                 matter_ref=cited_matter_ref,
                 to=reply_to if redirected else None,
-                dispatch_ref=_CURRENT_CALL.dispatch_ref,
+                dispatch_ref=dispatch_ref,
                 attachments=(
                     matter_file_reply.Prepared.descriptors(prepared.batches[0])
                     if prepared
@@ -1740,8 +1730,9 @@ def _relay_transmit(
             # below, because delivery is not confirmed.
             _commit_reply(reply_key, origin)
             _ACT_BODIES.note(session_id, wire_text, wire_html)
-            # Asked about later by its nonce: if the broker sent it, it is counted as sent (reply_confirm).
-            _UNCONFIRMED.mark(getattr(_CURRENT_CALL, "dispatch_ref", ""))
+            # Asked about later by its own nonce: if the broker sent it, it is counted as sent (reply_confirm).
+            # A send with no nonce of its own (a bound job reply, AgentMail) is never confirmed by a guess.
+            _UNCONFIRMED.mark(dispatch_ref)
         _send_failed(
             why,
             origin,

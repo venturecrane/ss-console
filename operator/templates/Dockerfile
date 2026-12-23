@@ -546,6 +546,8 @@ COPY operator/hermes-smd-overlay/shared/wording_rules_store.py /opt/workspace-br
 # And the closed classifier of a reply that promises a follow-up (shared.reply_could_not, stdlib only): the broker
 # writes that reply's owed row before it sends it, and refuses the send when it cannot (workspace_broker/promise_owed.py).
 COPY operator/hermes-smd-overlay/shared/reply_could_not.py /opt/workspace-broker/shared/reply_could_not.py
+# With the one rule for who that reply leaves waiting (shared.smd_addresses, stdlib only), the rule the seat reads too.
+COPY operator/hermes-smd-overlay/shared/smd_addresses.py /opt/workspace-broker/shared/smd_addresses.py
 RUN touch /opt/workspace-broker/operator_connector_sdk/__init__.py /opt/workspace-broker/operator_connector_sdk/library/__init__.py \
  /opt/workspace-broker/shared/__init__.py
 # The records contract goes into the broker's venv too (a path install, --no-deps: stdlib only, by rule), so the

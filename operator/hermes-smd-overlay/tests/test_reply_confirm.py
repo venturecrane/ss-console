@@ -155,9 +155,66 @@ def test_an_agentmail_seat_keeps_nothing(mod: Any, monkeypatch) -> None:
         raise mod.relay.RelayOutcomeUnknown("lost answer")
 
     monkeypatch.setattr(mod.relay, "send_reply", lost)
-    mod._CURRENT_CALL.__dict__.clear()
     _run(mod)
     assert mod._UNCONFIRMED.due() == []
+
+
+def _two_calls_one_thread(mod: Any, monkeypatch, second: str) -> list[str]:
+    """A Graph reply that went (its nonce on the broker's dispatch row), then on the same thread a ``second``
+    send whose answer is lost. Returns the nonces any lookup was asked about."""
+    _posture(monkeypatch, mod)
+    first: list[str] = []
+    monkeypatch.setattr(
+        mod,
+        "_send_msgraph_reply",
+        lambda *a, dispatch_ref="", **k: first.append(dispatch_ref) or "s-A",
+    )
+    _run(mod)
+    assert len(first) == 1 and len(first[0]) == REF_LEN
+
+    def lost(*_a: Any, **_k: Any) -> str:
+        raise mod.relay.RelayOutcomeUnknown("lost answer")
+
+    if second == "bound":
+        monkeypatch.setattr(mod, "_send_bound_reply", lost)
+        mod._relay_transmit_or_hold(
+            _Cfg(),
+            "s1",
+            _origin(),
+            SimpleNamespace(job_id="01JINVENTED"),
+            "k2",
+            ROUTE,
+            TEXT,
+            (None, None),
+            None,
+            False,
+        )
+    else:
+        _posture(monkeypatch, mod, adapter="agentmail")
+        monkeypatch.setattr(mod.relay, "send_reply", lambda **_k: lost())
+        _run(mod)
+    asked: list[str] = []
+    # A broker that says yes to anything: only a nonce some send of THIS reply carried may be confirmed.
+    assert (
+        mod.reply_confirm.settle_once(mod._UNCONFIRMED, ask=lambda r: asked.append(r) or "s-A") == 0
+    )
+    return asked
+
+
+@pytest.mark.parametrize("second", ["bound", "agentmail"])
+def test_a_lost_answer_is_never_confirmed_by_an_earlier_sends_nonce(
+    mod: Any, monkeypatch, second: str
+) -> None:
+    """FALSIFIER (review of #4864): the nonce lived on the thread, so a bound job reply whose answer was lost on the
+    thread of an earlier Graph reply was kept under that reply's nonce, and the sweeper recorded the job's document
+    as delivered with the earlier reply's id. A send with no nonce of its own is never kept: its failure stands
+    and SMD is paged, as before the confirm."""
+    assert _two_calls_one_thread(mod, monkeypatch, second) == []
+    assert mod._UNCONFIRMED.due() == []
+    assert _sent_rows(mod) == [] or all(
+        r["metadata"].get("sent_message_id") == "s-A" for r in _sent_rows(mod)
+    )
+    assert _names(mod).count("_send_failed") == 1
 
 
 # -- a promise the broker could not record

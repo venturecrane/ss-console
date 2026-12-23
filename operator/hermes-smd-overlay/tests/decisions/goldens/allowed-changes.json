@@ -3,7 +3,6 @@
   "existing/test_champion_audience": [
     "tests/test_champion_audience.py::test_the_seats_own_replies_and_an_open_citation_go_out[text0].timeline.0.events.29.args.1"
   ],
-  "existing/test_champion_wall": [],
   "synthetic/relay.guard": [
     "limit_named.0.events",
     "limit_named.0.registers._ACT_BODIES",
@@ -37,7 +36,6 @@
     "files_sent.0.events.52.kwargs.metadata.body_digest_authored_html",
     "files_sent.0.events.52.kwargs.metadata.sender_key",
     "files_sent.0.events.53.args.12.sha",
-    "files_sent.0.registers._CURRENT_CALL.dispatch_ref",
     "files_two_replies.0.events.41.kwargs.dispatch_ref",
     "files_two_replies.0.events.46.result",
     "files_two_replies.0.events.49.result.body_digest_authored",
@@ -46,7 +44,6 @@
     "files_two_replies.0.events.52.kwargs.metadata.body_digest_authored_html",
     "files_two_replies.0.events.52.kwargs.metadata.sender_key",
     "files_two_replies.0.events.53.args.12.sha",
-    "files_two_replies.0.registers._CURRENT_CALL.dispatch_ref",
     "msgraph_sent.0.events.38.kwargs.dispatch_ref",
     "msgraph_sent.0.events.42.result",
     "msgraph_sent.0.events.45.result.body_digest_authored",
@@ -54,8 +51,7 @@
     "msgraph_sent.0.events.47.kwargs.metadata.body_digest_authored",
     "msgraph_sent.0.events.47.kwargs.metadata.body_digest_authored_html",
     "msgraph_sent.0.events.47.kwargs.metadata.sender_key",
-    "msgraph_sent.0.events.48.args.12",
-    "msgraph_sent.0.registers._CURRENT_CALL.dispatch_ref"
+    "msgraph_sent.0.events.48.args.12"
   ],
   "existing/test_reply_binding": [
     "tests/test_reply_binding.py::test_a_bound_delivery_discards_its_working_draft.timeline.2.registers._JOB_REPLIES._settled.ulid#1",
@@ -294,7 +290,6 @@
     "tests/test_reply_binding.py::test_a_draft_after_its_reply_went_out_is_discarded.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_reply_binding.py::test_a_draft_after_its_reply_went_out_is_discarded.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_reply_binding.py::test_a_draft_after_its_reply_went_out_is_discarded.timeline.0.events.49.args.12",
-    "tests/test_reply_binding.py::test_a_draft_after_its_reply_went_out_is_discarded.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_reply_binding.py::test_a_draft_left_for_staff_is_kept.timeline.2.events.38.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_a_draft_left_for_staff_is_kept.timeline.2.events.39.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_a_draft_left_for_staff_is_kept.timeline.2.events.43.result",
@@ -304,7 +299,6 @@
     "tests/test_reply_binding.py::test_a_draft_left_for_staff_is_kept.timeline.2.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_reply_binding.py::test_a_draft_left_for_staff_is_kept.timeline.2.events.48.kwargs.metadata.sender_key",
     "tests/test_reply_binding.py::test_a_draft_left_for_staff_is_kept.timeline.2.events.49.args.12",
-    "tests/test_reply_binding.py::test_a_draft_left_for_staff_is_kept.timeline.2.registers._CURRENT_CALL",
     "tests/test_reply_binding.py::test_a_draft_the_checklist_held_is_discarded_when_its_redraft_is_sent.timeline.2.events.38.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_a_draft_the_checklist_held_is_discarded_when_its_redraft_is_sent.timeline.2.events.39.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_a_draft_the_checklist_held_is_discarded_when_its_redraft_is_sent.timeline.2.events.43.result",
@@ -314,7 +308,6 @@
     "tests/test_reply_binding.py::test_a_draft_the_checklist_held_is_discarded_when_its_redraft_is_sent.timeline.2.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_reply_binding.py::test_a_draft_the_checklist_held_is_discarded_when_its_redraft_is_sent.timeline.2.events.48.kwargs.metadata.sender_key",
     "tests/test_reply_binding.py::test_a_draft_the_checklist_held_is_discarded_when_its_redraft_is_sent.timeline.2.events.49.args.12",
-    "tests/test_reply_binding.py::test_a_draft_the_checklist_held_is_discarded_when_its_redraft_is_sent.timeline.2.registers._CURRENT_CALL",
     "tests/test_reply_binding.py::test_a_failed_discard_never_fails_the_reply.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_a_failed_discard_never_fails_the_reply.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_a_failed_discard_never_fails_the_reply.timeline.0.events.43.result",
@@ -324,7 +317,6 @@
     "tests/test_reply_binding.py::test_a_failed_discard_never_fails_the_reply.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_reply_binding.py::test_a_failed_discard_never_fails_the_reply.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_reply_binding.py::test_a_failed_discard_never_fails_the_reply.timeline.0.events.49.args.12",
-    "tests/test_reply_binding.py::test_a_failed_discard_never_fails_the_reply.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.0.events.43.result",
@@ -334,7 +326,6 @@
     "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.0.events.49.args.12",
-    "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.4.events.18.kwargs.metadata.body_digest",
     "tests/test_reply_binding.py::test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart.timeline.4.events.19.args.12",
     "tests/test_reply_binding.py::test_a_sent_reply_discards_its_working_draft.timeline.0.events.38.kwargs.dispatch_ref",
@@ -346,7 +337,6 @@
     "tests/test_reply_binding.py::test_a_sent_reply_discards_its_working_draft.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_reply_binding.py::test_a_sent_reply_discards_its_working_draft.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_reply_binding.py::test_a_sent_reply_discards_its_working_draft.timeline.0.events.49.args.12",
-    "tests/test_reply_binding.py::test_a_sent_reply_discards_its_working_draft.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.0.events.43.result",
@@ -356,7 +346,6 @@
     "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.0.events.49.args.12",
-    "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.4.events.18.kwargs.metadata.body_digest",
     "tests/test_reply_binding.py::test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery.timeline.4.events.19.args.12",
     "tests/test_reply_binding.py::test_held_drafts_a_sent_redraft_superseded_are_discarded_with_it.timeline.4.events.38.kwargs.dispatch_ref",
@@ -368,7 +357,6 @@
     "tests/test_reply_binding.py::test_held_drafts_a_sent_redraft_superseded_are_discarded_with_it.timeline.4.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_reply_binding.py::test_held_drafts_a_sent_redraft_superseded_are_discarded_with_it.timeline.4.events.48.kwargs.metadata.sender_key",
     "tests/test_reply_binding.py::test_held_drafts_a_sent_redraft_superseded_are_discarded_with_it.timeline.4.events.49.args.12",
-    "tests/test_reply_binding.py::test_held_drafts_a_sent_redraft_superseded_are_discarded_with_it.timeline.4.registers._CURRENT_CALL",
     "tests/test_reply_binding.py::test_two_replies_to_one_email_in_ordinary_turns_hold_the_second.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_two_replies_to_one_email_in_ordinary_turns_hold_the_second.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_reply_binding.py::test_two_replies_to_one_email_in_ordinary_turns_hold_the_second.timeline.0.events.43.result",
@@ -377,8 +365,7 @@
     "tests/test_reply_binding.py::test_two_replies_to_one_email_in_ordinary_turns_hold_the_second.timeline.0.events.48.kwargs.metadata.body_digest_authored",
     "tests/test_reply_binding.py::test_two_replies_to_one_email_in_ordinary_turns_hold_the_second.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_reply_binding.py::test_two_replies_to_one_email_in_ordinary_turns_hold_the_second.timeline.0.events.48.kwargs.metadata.sender_key",
-    "tests/test_reply_binding.py::test_two_replies_to_one_email_in_ordinary_turns_hold_the_second.timeline.0.events.49.args.12",
-    "tests/test_reply_binding.py::test_two_replies_to_one_email_in_ordinary_turns_hold_the_second.timeline.0.registers._CURRENT_CALL.dispatch_ref"
+    "tests/test_reply_binding.py::test_two_replies_to_one_email_in_ordinary_turns_hold_the_second.timeline.0.events.49.args.12"
   ],
   "synthetic/relay.pair": [
     "champion_wall+limit_named.0.steps",
@@ -823,7 +810,6 @@
     "tests/test_matter_file_reply.py::test_lane_a_reply_with_nothing_staged_carries_no_files.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_matter_file_reply.py::test_lane_a_reply_with_nothing_staged_carries_no_files.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_matter_file_reply.py::test_lane_a_reply_with_nothing_staged_carries_no_files.timeline.0.events.49.args.12",
-    "tests/test_matter_file_reply.py::test_lane_a_reply_with_nothing_staged_carries_no_files.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_a_tool_argument_can_never_carry_a_file.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_a_tool_argument_can_never_carry_a_file.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_a_tool_argument_can_never_carry_a_file.timeline.0.events.43.result",
@@ -833,7 +819,6 @@
     "tests/test_matter_file_reply.py::test_lane_a_tool_argument_can_never_carry_a_file.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_matter_file_reply.py::test_lane_a_tool_argument_can_never_carry_a_file.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_matter_file_reply.py::test_lane_a_tool_argument_can_never_carry_a_file.timeline.0.events.49.args.12",
-    "tests/test_matter_file_reply.py::test_lane_a_tool_argument_can_never_carry_a_file.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_an_outsider_on_the_reply_roster_gets_no_files.timeline.3.events.38.kwargs.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_an_outsider_on_the_reply_roster_gets_no_files.timeline.3.events.39.kwargs.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_an_outsider_on_the_reply_roster_gets_no_files.timeline.3.events.43.result",
@@ -842,7 +827,6 @@
     "tests/test_matter_file_reply.py::test_lane_an_outsider_on_the_reply_roster_gets_no_files.timeline.3.events.48.kwargs.metadata.body_digest_authored",
     "tests/test_matter_file_reply.py::test_lane_an_outsider_on_the_reply_roster_gets_no_files.timeline.3.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_matter_file_reply.py::test_lane_an_outsider_on_the_reply_roster_gets_no_files.timeline.3.events.48.kwargs.metadata.sender_key",
-    "tests/test_matter_file_reply.py::test_lane_an_outsider_on_the_reply_roster_gets_no_files.timeline.3.registers._CURRENT_CALL",
     "tests/test_matter_file_reply.py::test_lane_files_never_ride_a_reply_to_a_later_email.timeline.1.events.38.kwargs.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_files_never_ride_a_reply_to_a_later_email.timeline.1.events.39.kwargs.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_files_never_ride_a_reply_to_a_later_email.timeline.1.events.43.result",
@@ -852,7 +836,6 @@
     "tests/test_matter_file_reply.py::test_lane_files_never_ride_a_reply_to_a_later_email.timeline.1.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_matter_file_reply.py::test_lane_files_never_ride_a_reply_to_a_later_email.timeline.1.events.48.kwargs.metadata.sender_key",
     "tests/test_matter_file_reply.py::test_lane_files_never_ride_a_reply_to_a_later_email.timeline.1.events.49.args.12",
-    "tests/test_matter_file_reply.py::test_lane_files_never_ride_a_reply_to_a_later_email.timeline.1.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_staff_request_gets_its_files_in_two_replies.timeline.1.events.44.kwargs.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_staff_request_gets_its_files_in_two_replies.timeline.1.events.45.kwargs.dispatch_ref",
     "tests/test_matter_file_reply.py::test_lane_staff_request_gets_its_files_in_two_replies.timeline.1.events.50.result",
@@ -863,8 +846,7 @@
     "tests/test_matter_file_reply.py::test_lane_staff_request_gets_its_files_in_two_replies.timeline.1.events.56.kwargs.metadata.sender_key",
     "tests/test_matter_file_reply.py::test_lane_staff_request_gets_its_files_in_two_replies.timeline.1.events.57.args.12.sha",
     "tests/test_matter_file_reply.py::test_lane_staff_request_gets_its_files_in_two_replies.timeline.1.events.60.kwargs.metadata.body_digest",
-    "tests/test_matter_file_reply.py::test_lane_staff_request_gets_its_files_in_two_replies.timeline.1.events.61.args.12",
-    "tests/test_matter_file_reply.py::test_lane_staff_request_gets_its_files_in_two_replies.timeline.1.registers._CURRENT_CALL.dispatch_ref"
+    "tests/test_matter_file_reply.py::test_lane_staff_request_gets_its_files_in_two_replies.timeline.1.events.61.args.12"
   ],
   "existing/test_reply": [
     "tests/test_reply.py::test_a_sent_reply_that_declines_carries_its_code_never_its_words.timeline",
@@ -1164,7 +1146,6 @@
     "tests/test_matter_file_facts.py::test_lane_a_file_name_in_capitals_never_holds_the_reply.timeline.3.events.56.kwargs.metadata.body_digest_authored_html",
     "tests/test_matter_file_facts.py::test_lane_a_file_name_in_capitals_never_holds_the_reply.timeline.3.events.56.kwargs.metadata.sender_key",
     "tests/test_matter_file_facts.py::test_lane_a_file_name_in_capitals_never_holds_the_reply.timeline.3.events.57.args.12.sha",
-    "tests/test_matter_file_facts.py::test_lane_a_file_name_in_capitals_never_holds_the_reply.timeline.3.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_a_files_reply_carries_the_code_written_facts.timeline.3.events.44.kwargs.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_a_files_reply_carries_the_code_written_facts.timeline.3.events.45.kwargs.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_a_files_reply_carries_the_code_written_facts.timeline.3.events.50.result",
@@ -1175,7 +1156,6 @@
     "tests/test_matter_file_facts.py::test_lane_a_files_reply_carries_the_code_written_facts.timeline.3.events.56.kwargs.metadata.sender_key",
     "tests/test_matter_file_facts.py::test_lane_a_files_reply_carries_the_code_written_facts.timeline.3.events.57.args.12.$str",
     "tests/test_matter_file_facts.py::test_lane_a_files_reply_carries_the_code_written_facts.timeline.3.events.57.args.12.sha",
-    "tests/test_matter_file_facts.py::test_lane_a_files_reply_carries_the_code_written_facts.timeline.3.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_a_reply_that_never_searched_or_staged_is_untouched.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_a_reply_that_never_searched_or_staged_is_untouched.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_a_reply_that_never_searched_or_staged_is_untouched.timeline.0.events.43.result",
@@ -1185,7 +1165,6 @@
     "tests/test_matter_file_facts.py::test_lane_a_reply_that_never_searched_or_staged_is_untouched.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_matter_file_facts.py::test_lane_a_reply_that_never_searched_or_staged_is_untouched.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_matter_file_facts.py::test_lane_a_reply_that_never_searched_or_staged_is_untouched.timeline.0.events.49.args.12",
-    "tests/test_matter_file_facts.py::test_lane_a_reply_that_never_searched_or_staged_is_untouched.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_no_reply_sends_with_the_marker_or_without_its_facts[False-good].timeline.3.events.44.kwargs.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_no_reply_sends_with_the_marker_or_without_its_facts[False-good].timeline.3.events.45.kwargs.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_no_reply_sends_with_the_marker_or_without_its_facts[False-good].timeline.3.events.50.result",
@@ -1195,7 +1174,6 @@
     "tests/test_matter_file_facts.py::test_lane_no_reply_sends_with_the_marker_or_without_its_facts[False-good].timeline.3.events.56.kwargs.metadata.body_digest_authored_html",
     "tests/test_matter_file_facts.py::test_lane_no_reply_sends_with_the_marker_or_without_its_facts[False-good].timeline.3.events.56.kwargs.metadata.sender_key",
     "tests/test_matter_file_facts.py::test_lane_no_reply_sends_with_the_marker_or_without_its_facts[False-good].timeline.3.events.57.args.12.sha",
-    "tests/test_matter_file_facts.py::test_lane_no_reply_sends_with_the_marker_or_without_its_facts[False-good].timeline.3.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_without_review_a_searched_no_files_reply_sends_with_its_facts.timeline.2.events.44.kwargs.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_without_review_a_searched_no_files_reply_sends_with_its_facts.timeline.2.events.45.kwargs.dispatch_ref",
     "tests/test_matter_file_facts.py::test_lane_without_review_a_searched_no_files_reply_sends_with_its_facts.timeline.2.events.49.result",
@@ -1204,8 +1182,7 @@
     "tests/test_matter_file_facts.py::test_lane_without_review_a_searched_no_files_reply_sends_with_its_facts.timeline.2.events.54.kwargs.metadata.body_digest_authored",
     "tests/test_matter_file_facts.py::test_lane_without_review_a_searched_no_files_reply_sends_with_its_facts.timeline.2.events.54.kwargs.metadata.body_digest_authored_html",
     "tests/test_matter_file_facts.py::test_lane_without_review_a_searched_no_files_reply_sends_with_its_facts.timeline.2.events.54.kwargs.metadata.sender_key",
-    "tests/test_matter_file_facts.py::test_lane_without_review_a_searched_no_files_reply_sends_with_its_facts.timeline.2.events.55.args.12",
-    "tests/test_matter_file_facts.py::test_lane_without_review_a_searched_no_files_reply_sends_with_its_facts.timeline.2.registers._CURRENT_CALL.dispatch_ref"
+    "tests/test_matter_file_facts.py::test_lane_without_review_a_searched_no_files_reply_sends_with_its_facts.timeline.2.events.55.args.12"
   ],
   "existing/test_reply_text_delivery": [
     "tests/test_reply_text_delivery.py::test_a_couples_joint_thread_text_reply_is_shared.timeline.0.events.15.result",
@@ -1283,7 +1260,6 @@
     "tests/test_authored_body_digest.py::test_a_composer_authored_html_body_is_digested_as_sent.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_authored_body_digest.py::test_a_composer_authored_html_body_is_digested_as_sent.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_authored_body_digest.py::test_a_composer_authored_html_body_is_digested_as_sent.timeline.0.events.49.args.12",
-    "tests/test_authored_body_digest.py::test_a_composer_authored_html_body_is_digested_as_sent.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_authored_body_digest.py::test_authored_digest_is_sha256_of_the_bytes_graph_received.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_authored_body_digest.py::test_authored_digest_is_sha256_of_the_bytes_graph_received.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_authored_body_digest.py::test_authored_digest_is_sha256_of_the_bytes_graph_received.timeline.0.events.43.result",
@@ -1293,7 +1269,6 @@
     "tests/test_authored_body_digest.py::test_authored_digest_is_sha256_of_the_bytes_graph_received.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_authored_body_digest.py::test_authored_digest_is_sha256_of_the_bytes_graph_received.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_authored_body_digest.py::test_authored_digest_is_sha256_of_the_bytes_graph_received.timeline.0.events.49.args.12",
-    "tests/test_authored_body_digest.py::test_authored_digest_is_sha256_of_the_bytes_graph_received.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_authored_body_digest.py::test_the_authored_bytes_are_contained_in_a_graph_composed_body.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_authored_body_digest.py::test_the_authored_bytes_are_contained_in_a_graph_composed_body.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_authored_body_digest.py::test_the_authored_bytes_are_contained_in_a_graph_composed_body.timeline.0.events.43.result",
@@ -1302,8 +1277,7 @@
     "tests/test_authored_body_digest.py::test_the_authored_bytes_are_contained_in_a_graph_composed_body.timeline.0.events.48.kwargs.metadata.body_digest_authored",
     "tests/test_authored_body_digest.py::test_the_authored_bytes_are_contained_in_a_graph_composed_body.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_authored_body_digest.py::test_the_authored_bytes_are_contained_in_a_graph_composed_body.timeline.0.events.48.kwargs.metadata.sender_key",
-    "tests/test_authored_body_digest.py::test_the_authored_bytes_are_contained_in_a_graph_composed_body.timeline.0.events.49.args.12",
-    "tests/test_authored_body_digest.py::test_the_authored_bytes_are_contained_in_a_graph_composed_body.timeline.0.registers._CURRENT_CALL.dispatch_ref"
+    "tests/test_authored_body_digest.py::test_the_authored_bytes_are_contained_in_a_graph_composed_body.timeline.0.events.49.args.12"
   ],
   "existing/test_device_senders": [
     "tests/test_device_senders.py::test_a_held_redirect_is_stored_with_its_person.timeline.0.events.39.kwargs.dispatch_ref",
@@ -1315,7 +1289,6 @@
     "tests/test_device_senders.py::test_a_held_redirect_is_stored_with_its_person.timeline.0.events.49.kwargs.metadata.body_digest_authored_html",
     "tests/test_device_senders.py::test_a_held_redirect_is_stored_with_its_person.timeline.0.events.49.kwargs.metadata.sender_key",
     "tests/test_device_senders.py::test_a_held_redirect_is_stored_with_its_person.timeline.0.events.50.args.12.sha",
-    "tests/test_device_senders.py::test_a_held_redirect_is_stored_with_its_person.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to0].timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to0].timeline.0.events.40.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to0].timeline.0.events.44.result",
@@ -1325,7 +1298,6 @@
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to0].timeline.0.events.49.kwargs.metadata.body_digest_authored_html",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to0].timeline.0.events.49.kwargs.metadata.sender_key",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to0].timeline.0.events.50.args.12.sha",
-    "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to0].timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to1].timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to1].timeline.0.events.40.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to1].timeline.0.events.44.result",
@@ -1335,7 +1307,6 @@
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to1].timeline.0.events.49.kwargs.metadata.body_digest_authored_html",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to1].timeline.0.events.49.kwargs.metadata.sender_key",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to1].timeline.0.events.50.args.12.sha",
-    "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to1].timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to2].timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to2].timeline.0.events.40.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to2].timeline.0.events.44.result",
@@ -1345,7 +1316,6 @@
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to2].timeline.0.events.49.kwargs.metadata.body_digest_authored_html",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to2].timeline.0.events.49.kwargs.metadata.sender_key",
     "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to2].timeline.0.events.50.args.12.sha",
-    "tests/test_device_senders.py::test_a_scan_reply_goes_to_the_authored_person[to2].timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_device_senders.py::test_an_ordinary_sender_is_answered_exactly_as_before.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_an_ordinary_sender_is_answered_exactly_as_before.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_an_ordinary_sender_is_answered_exactly_as_before.timeline.0.events.43.result",
@@ -1355,7 +1325,6 @@
     "tests/test_device_senders.py::test_an_ordinary_sender_is_answered_exactly_as_before.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_device_senders.py::test_an_ordinary_sender_is_answered_exactly_as_before.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_device_senders.py::test_an_ordinary_sender_is_answered_exactly_as_before.timeline.0.events.49.args.12",
-    "tests/test_device_senders.py::test_an_ordinary_sender_is_answered_exactly_as_before.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_device_senders.py::test_the_floors_classify_the_person_not_the_device.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_the_floors_classify_the_person_not_the_device.timeline.0.events.40.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_the_floors_classify_the_person_not_the_device.timeline.0.events.44.result",
@@ -1365,7 +1334,6 @@
     "tests/test_device_senders.py::test_the_floors_classify_the_person_not_the_device.timeline.0.events.49.kwargs.metadata.body_digest_authored_html",
     "tests/test_device_senders.py::test_the_floors_classify_the_person_not_the_device.timeline.0.events.49.kwargs.metadata.sender_key",
     "tests/test_device_senders.py::test_the_floors_classify_the_person_not_the_device.timeline.0.events.50.args.12.sha",
-    "tests/test_device_senders.py::test_the_floors_classify_the_person_not_the_device.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.0.events.40.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.0.events.44.result",
@@ -1375,7 +1343,6 @@
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.0.events.49.kwargs.metadata.body_digest_authored_html",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.0.events.49.kwargs.metadata.sender_key",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.0.events.50.args.12.sha",
-    "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.2.events.39.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.2.events.40.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.2.events.44.result",
@@ -1385,7 +1352,6 @@
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.2.events.49.kwargs.metadata.body_digest_authored_html",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.2.events.49.kwargs.metadata.sender_key",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.2.events.50.args.12.sha",
-    "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.2.registers._CURRENT_CALL",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.4.events.39.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.4.events.40.kwargs.dispatch_ref",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.4.events.44.result",
@@ -1394,8 +1360,7 @@
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.4.events.49.kwargs.metadata.body_digest_authored",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.4.events.49.kwargs.metadata.body_digest_authored_html",
     "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.4.events.49.kwargs.metadata.sender_key",
-    "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.4.events.50.args.12.sha",
-    "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.4.registers._CURRENT_CALL"
+    "tests/test_device_senders.py::test_the_rate_limit_counts_against_the_person.timeline.4.events.50.args.12.sha"
   ],
   "existing/test_matter_file_review": [
     "tests/test_matter_file_review.py::test_lane_review_first_a_waiting_reply_spends_nothing.timeline.7.events.44.kwargs.dispatch_ref",
@@ -1407,7 +1372,6 @@
     "tests/test_matter_file_review.py::test_lane_review_first_a_waiting_reply_spends_nothing.timeline.7.events.56.kwargs.metadata.body_digest_authored_html",
     "tests/test_matter_file_review.py::test_lane_review_first_a_waiting_reply_spends_nothing.timeline.7.events.56.kwargs.metadata.sender_key",
     "tests/test_matter_file_review.py::test_lane_review_first_a_waiting_reply_spends_nothing.timeline.7.events.57.args.12.sha",
-    "tests/test_matter_file_review.py::test_lane_review_first_a_waiting_reply_spends_nothing.timeline.7.registers._CURRENT_CALL",
     "tests/test_matter_file_review.py::test_without_review_authored_the_reply_sends_at_once.timeline.1.events.44.kwargs.dispatch_ref",
     "tests/test_matter_file_review.py::test_without_review_authored_the_reply_sends_at_once.timeline.1.events.45.kwargs.dispatch_ref",
     "tests/test_matter_file_review.py::test_without_review_authored_the_reply_sends_at_once.timeline.1.events.50.result",
@@ -1416,8 +1380,7 @@
     "tests/test_matter_file_review.py::test_without_review_authored_the_reply_sends_at_once.timeline.1.events.56.kwargs.metadata.body_digest_authored",
     "tests/test_matter_file_review.py::test_without_review_authored_the_reply_sends_at_once.timeline.1.events.56.kwargs.metadata.body_digest_authored_html",
     "tests/test_matter_file_review.py::test_without_review_authored_the_reply_sends_at_once.timeline.1.events.56.kwargs.metadata.sender_key",
-    "tests/test_matter_file_review.py::test_without_review_authored_the_reply_sends_at_once.timeline.1.events.57.args.12.sha",
-    "tests/test_matter_file_review.py::test_without_review_authored_the_reply_sends_at_once.timeline.1.registers._CURRENT_CALL.dispatch_ref"
+    "tests/test_matter_file_review.py::test_without_review_authored_the_reply_sends_at_once.timeline.1.events.57.args.12.sha"
   ],
   "existing/test_msgraph_transports": [
     "tests/test_msgraph_transports.py::test_a_composer_authored_html_body_wins.timeline.0.events.38.kwargs.dispatch_ref",
@@ -1429,7 +1392,6 @@
     "tests/test_msgraph_transports.py::test_a_composer_authored_html_body_wins.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_msgraph_transports.py::test_a_composer_authored_html_body_wins.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_msgraph_transports.py::test_a_composer_authored_html_body_wins.timeline.0.events.49.args.12.sha",
-    "tests/test_msgraph_transports.py::test_a_composer_authored_html_body_wins.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_dispatches_via_graph_reply.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_dispatches_via_graph_reply.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_dispatches_via_graph_reply.timeline.0.events.43.result",
@@ -1439,7 +1401,6 @@
     "tests/test_msgraph_transports.py::test_msgraph_reply_dispatches_via_graph_reply.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_msgraph_transports.py::test_msgraph_reply_dispatches_via_graph_reply.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_msgraph_transports.py::test_msgraph_reply_dispatches_via_graph_reply.timeline.0.events.49.args.12.sha",
-    "tests/test_msgraph_transports.py::test_msgraph_reply_dispatches_via_graph_reply.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_escapes_model_authored_markup.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_escapes_model_authored_markup.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_escapes_model_authored_markup.timeline.0.events.43.result",
@@ -1449,10 +1410,8 @@
     "tests/test_msgraph_transports.py::test_msgraph_reply_escapes_model_authored_markup.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_msgraph_transports.py::test_msgraph_reply_escapes_model_authored_markup.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_msgraph_transports.py::test_msgraph_reply_escapes_model_authored_markup.timeline.0.events.49.args.12.sha",
-    "tests/test_msgraph_transports.py::test_msgraph_reply_escapes_model_authored_markup.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_fails_closed_when_broker_unreachable.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_fails_closed_when_broker_unreachable.timeline.0.events.39.kwargs.dispatch_ref",
-    "tests/test_msgraph_transports.py::test_msgraph_reply_fails_closed_when_broker_unreachable.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_report_structure_as_structure.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_report_structure_as_structure.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_report_structure_as_structure.timeline.0.events.43.result",
@@ -1462,7 +1421,6 @@
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_report_structure_as_structure.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_report_structure_as_structure.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_report_structure_as_structure.timeline.0.events.49.args.12.sha",
-    "tests/test_msgraph_transports.py::test_msgraph_reply_renders_report_structure_as_structure.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_the_body_so_line_structure_survives.timeline.0.events.38.kwargs.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_the_body_so_line_structure_survives.timeline.0.events.39.kwargs.dispatch_ref",
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_the_body_so_line_structure_survives.timeline.0.events.43.result",
@@ -1471,8 +1429,7 @@
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_the_body_so_line_structure_survives.timeline.0.events.48.kwargs.metadata.body_digest_authored",
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_the_body_so_line_structure_survives.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_msgraph_transports.py::test_msgraph_reply_renders_the_body_so_line_structure_survives.timeline.0.events.48.kwargs.metadata.sender_key",
-    "tests/test_msgraph_transports.py::test_msgraph_reply_renders_the_body_so_line_structure_survives.timeline.0.events.49.args.12.sha",
-    "tests/test_msgraph_transports.py::test_msgraph_reply_renders_the_body_so_line_structure_survives.timeline.0.registers._CURRENT_CALL.dispatch_ref"
+    "tests/test_msgraph_transports.py::test_msgraph_reply_renders_the_body_so_line_structure_survives.timeline.0.events.49.args.12.sha"
   ],
   "existing/test_transport_render_parity": [
     "tests/test_transport_render_parity.py::test_a_composer_authored_html_wins_on_both_reply_transports.timeline.0.events.38.kwargs.dispatch_ref",
@@ -1484,7 +1441,6 @@
     "tests/test_transport_render_parity.py::test_a_composer_authored_html_wins_on_both_reply_transports.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_transport_render_parity.py::test_a_composer_authored_html_wins_on_both_reply_transports.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_transport_render_parity.py::test_a_composer_authored_html_wins_on_both_reply_transports.timeline.0.events.49.args.12.sha",
-    "tests/test_transport_render_parity.py::test_a_composer_authored_html_wins_on_both_reply_transports.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_transport_render_parity.py::test_a_composer_authored_html_wins_on_both_reply_transports.timeline.2.events.41.result",
     "tests/test_transport_render_parity.py::test_a_composer_authored_html_wins_on_both_reply_transports.timeline.2.events.44.result.body_digest_authored",
     "tests/test_transport_render_parity.py::test_a_composer_authored_html_wins_on_both_reply_transports.timeline.2.events.44.result.body_digest_authored_html",
@@ -1501,7 +1457,6 @@
     "tests/test_transport_render_parity.py::test_a_prose_reply_renders_on_msgraph_and_leaves_agentmail_byte_identical.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_transport_render_parity.py::test_a_prose_reply_renders_on_msgraph_and_leaves_agentmail_byte_identical.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_transport_render_parity.py::test_a_prose_reply_renders_on_msgraph_and_leaves_agentmail_byte_identical.timeline.0.events.49.args.12.sha",
-    "tests/test_transport_render_parity.py::test_a_prose_reply_renders_on_msgraph_and_leaves_agentmail_byte_identical.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_transport_render_parity.py::test_a_prose_reply_renders_on_msgraph_and_leaves_agentmail_byte_identical.timeline.2.events.41.result",
     "tests/test_transport_render_parity.py::test_a_prose_reply_renders_on_msgraph_and_leaves_agentmail_byte_identical.timeline.2.events.44.result.body_digest_authored",
     "tests/test_transport_render_parity.py::test_a_prose_reply_renders_on_msgraph_and_leaves_agentmail_byte_identical.timeline.2.events.46.kwargs.metadata.body_digest_authored",
@@ -1516,7 +1471,6 @@
     "tests/test_transport_render_parity.py::test_a_report_reply_renders_on_msgraph_and_reaches_agentmail_as_markdown.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_transport_render_parity.py::test_a_report_reply_renders_on_msgraph_and_reaches_agentmail_as_markdown.timeline.0.events.48.kwargs.metadata.sender_key",
     "tests/test_transport_render_parity.py::test_a_report_reply_renders_on_msgraph_and_reaches_agentmail_as_markdown.timeline.0.events.49.args.12.sha",
-    "tests/test_transport_render_parity.py::test_a_report_reply_renders_on_msgraph_and_reaches_agentmail_as_markdown.timeline.0.registers._CURRENT_CALL.dispatch_ref",
     "tests/test_transport_render_parity.py::test_a_report_reply_renders_on_msgraph_and_reaches_agentmail_as_markdown.timeline.2.events.41.result",
     "tests/test_transport_render_parity.py::test_a_report_reply_renders_on_msgraph_and_reaches_agentmail_as_markdown.timeline.2.events.44.result.body_digest_authored",
     "tests/test_transport_render_parity.py::test_a_report_reply_renders_on_msgraph_and_reaches_agentmail_as_markdown.timeline.2.events.46.kwargs.metadata.body_digest_authored",
@@ -1530,8 +1484,7 @@
     "tests/test_transport_render_parity.py::test_the_msgraph_reply_escapes_model_authored_markup.timeline.0.events.48.kwargs.metadata.body_digest_authored",
     "tests/test_transport_render_parity.py::test_the_msgraph_reply_escapes_model_authored_markup.timeline.0.events.48.kwargs.metadata.body_digest_authored_html",
     "tests/test_transport_render_parity.py::test_the_msgraph_reply_escapes_model_authored_markup.timeline.0.events.48.kwargs.metadata.sender_key",
-    "tests/test_transport_render_parity.py::test_the_msgraph_reply_escapes_model_authored_markup.timeline.0.events.49.args.12.sha",
-    "tests/test_transport_render_parity.py::test_the_msgraph_reply_escapes_model_authored_markup.timeline.0.registers._CURRENT_CALL.dispatch_ref"
+    "tests/test_transport_render_parity.py::test_the_msgraph_reply_escapes_model_authored_markup.timeline.0.events.49.args.12.sha"
   ],
   "synthetic/relay.condition": [
     "device_redirect_sent.0.events.39.kwargs.dispatch_ref",
@@ -1542,7 +1495,6 @@
     "device_redirect_sent.0.events.48.kwargs.metadata.body_digest_authored_html",
     "device_redirect_sent.0.events.48.kwargs.metadata.sender_key",
     "device_redirect_sent.0.events.49.args.12.sha",
-    "device_redirect_sent.0.registers._CURRENT_CALL.dispatch_ref",
     "send_promise_unrecorded.0.events.38.controlled",
     "send_promise_unrecorded.0.events.38.kwargs.dispatch_ref",
     "send_promise_unrecorded.0.events.38.raised",
@@ -1551,11 +1503,9 @@
     "send_promise_unrecorded.0.events.40.kwargs.metadata.reason",
     "send_promise_unrecorded.0.events.41.args.12",
     "send_promise_unrecorded.0.events.42.kwargs.reason",
-    "send_promise_unrecorded.0.registers._CURRENT_CALL.dispatch_ref",
     "send_promise_unrecorded.0.registers._HOLD_NOTICES._pending.call-1.new.reason",
     "send_promise_unrecorded.1.returned.$str",
     "send_promise_unrecorded.1.returned.sha",
-    "send_unknown_msgraph.0.events.38.kwargs.dispatch_ref",
-    "send_unknown_msgraph.0.registers._CURRENT_CALL.dispatch_ref"
+    "send_unknown_msgraph.0.events.38.kwargs.dispatch_ref"
   ]
 }

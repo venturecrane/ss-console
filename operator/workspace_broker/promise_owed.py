@@ -16,26 +16,42 @@ seat whose switch hands it over, as the email's hand-over row). When that row ca
 dispatch row exists and the email stays unanswered for the no-reply hand-over (``shared/no_reply_handover.py``) or
 SMD's NO REPLY card. A reply with no such code is sent exactly as before.
 
+WHO IS OWED (review, 2026-12-23). One rule, ``shared.smd_addresses.owed_to``, the one the seat's own owed row reads
+(``shared.smd_owed.owe_reply``): a promise to SMD's own address leaves no firm person waiting and writes nothing.
+The broker reads who the reply answers from the email itself (the participant lookup, one read, only for a
+promising reply); a lookup that cannot complete counts as owed, because a promise nobody can show was SMD's own is
+backed.
+
+A PROMISE THAT DID NOT LAND. When the row this send wrote stands and the vendor call then fails, the row says so
+(:func:`promise_undelivered`: not sent when the vendor refused it, may not have reached them when the answer was
+lost), so whoever answers the email does not refer to a promise the person never saw.
+
 Ids and codes only: the text is read here and never written anywhere.
 """
 
 from __future__ import annotations
 
+import logging
+import sqlite3
 from collections.abc import Callable
 from typing import Any
 
 # The overlay's stdlib classifier, copied into the broker image beside the roster's reader (Dockerfile); one copy,
 # so the broker reads a reply exactly as the seat stamps it.
-from shared import reply_could_not  # pyright: ignore[reportMissingImports]
+from shared import reply_could_not, smd_addresses  # pyright: ignore[reportMissingImports]
 
-from . import smd_owed
+from . import participant_lookup, smd_owed
 from .agentmail_ops import AgentMailRefused
 from .broker_context import BrokerContext
 from .msgraph_ops import MsGraphRefused
+from .participant_fence import Anchor, FenceRefused
 
 #: The reply verbs whose words the Operator's turn wrote. A job's bound reply and SMD's own sends are the
 #: broker's words and go through their own verbs.
 VERBS = frozenset({"msgraph_reply", "agentmail_reply"})
+#: Each verb's channel, as the participant lookup names it.
+_CHANNEL = {"msgraph_reply": "msgraph", "agentmail_reply": "agentmail"}
+logger = logging.getLogger(__name__)
 
 
 class PromiseUnrecorded(MsGraphRefused, AgentMailRefused):
@@ -64,25 +80,103 @@ def guarded(
 
     def send(payload: dict[str, Any]) -> Any:
         code = code_of(payload)
-        if code:
-            owe(broker, request, payload, code)
-        return reply(payload)
+        wrote = owe(broker, action, request, payload, code) if code else False
+        try:
+            return reply(payload)
+        except Exception as exc:
+            if wrote:
+                ref = str(payload.get("message_id") or "").strip()
+                promise_undelivered(broker.audit_db_path, ref, sure=isinstance(exc, (MsGraphRefused, AgentMailRefused)))
+            raise
 
     return send
 
 
-def owe(broker: BrokerContext, request: dict[str, Any], payload: dict[str, Any], code: str) -> None:
-    """Write the owed row for the email ``payload`` answers, or raise :class:`PromiseUnrecorded`."""
+#: What :func:`promise_undelivered` adds to the owed row (``smd_owed``)'s detail, so whoever takes it does not refer to a promise the
+#: person never saw.
+UNDELIVERED_SENT = "; the reply saying so was not sent, so they have not been told anything"
+UNDELIVERED_UNKNOWN = "; the reply saying so may not have reached them: do not refer to it"
+
+
+def owed_now(db_path: str | None, request_ref: str) -> bool:
+    """Whether an open item already owes this email (``smd_owed.owe_not_fulfilled`` then writes no second row)."""
+    return bool(db_path) and smd_owed._open_for(str(db_path), request_ref)
+
+
+def promise_undelivered(db_path: str | None, request_ref: str, *, sure: bool) -> int:
+    """The reply whose owed row was just written did not go out (``sure``: the vendor refused it, so it was not
+    sent) or its answer was lost (it may not have reached them): every open could-not row of this email says so,
+    once. Called only for a row this send wrote. The number of rows marked; never raises."""
+    if not db_path or not request_ref:
+        return 0
+    marker = UNDELIVERED_SENT if sure else UNDELIVERED_UNKNOWN
+    try:
+        conn = smd_owed._connect(db_path)
+        try:
+            with conn:
+                cur = conn.execute(
+                    "UPDATE smd_owed SET detail = substr(detail || ?, 1, ?) WHERE request_ref = ? AND kind = ? "
+                    "AND closed_at IS NULL AND instr(detail, ?) = 0 AND instr(detail, ?) = 0",
+                    (
+                        marker,
+                        smd_owed.DETAIL_MAX,
+                        request_ref,
+                        smd_owed.KIND_NOT_FULFILLED,
+                        UNDELIVERED_SENT,
+                        UNDELIVERED_UNKNOWN,
+                    ),
+                )
+                return int(cur.rowcount or 0)
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        logger.exception("smd_owed: an undelivered promise for %s could not be marked", request_ref[-16:])
+        return 0
+
+
+def answers_owed(broker: BrokerContext, action: str, ref: str) -> bool:
+    """Whether the person the reply answers is owed (``smd_addresses.owed_to``), read from the email ``ref``
+    itself. A lookup that cannot complete is owed."""
+    channel = _CHANNEL.get(action, "")
+    kind = participant_lookup.CHANNEL_KIND.get(channel)
+    if not kind:
+        return True
+    try:
+        sender = participant_lookup.resolver(broker, channel)(Anchor(kind, ref)).sender
+    except (FenceRefused, AttributeError, ValueError):
+        return True
+    return smd_addresses.owed_to(sender)
+
+
+def owe(broker: BrokerContext, action: str, request: dict[str, Any], payload: dict[str, Any], code: str) -> bool:
+    """Write the owed row for the email ``payload`` answers, or raise :class:`PromiseUnrecorded`. True when this
+    send wrote the row (no item already owed the email); False when nothing was written: the email was already owed,
+    or the reply answers SMD's own address (:func:`answers_owed`)."""
     ref = str(payload.get("message_id") or "").strip()
+    if ref and not answers_owed(broker, action, ref):
+        return False
     matter_ref = request.get("matter_ref")
     matter = smd_owed.inferred_matter({"id": matter_ref, "number": ""}) if isinstance(matter_ref, str) else {}
     ledger = broker.ledger
     append = ledger.append if ledger is not None else None
+    fresh = bool(ref) and not owed_now(broker.audit_db_path, ref)
     if not ref or not smd_owed.owe_not_fulfilled(broker.audit_db_path, append, ref, code, **matter):
         raise PromiseUnrecorded(
             "promise_unrecorded: this reply says the Operator will follow up, and that follow-up could not be "
             "recorded, so nothing was sent."
         )
+    return fresh
 
 
-__all__ = ["VERBS", "PromiseUnrecorded", "code_of", "guarded", "owe"]
+__all__ = [
+    "UNDELIVERED_SENT",
+    "UNDELIVERED_UNKNOWN",
+    "VERBS",
+    "PromiseUnrecorded",
+    "answers_owed",
+    "code_of",
+    "guarded",
+    "owe",
+    "owed_now",
+    "promise_undelivered",
+]

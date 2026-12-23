@@ -13,6 +13,7 @@ import pytest
 from shared import reply_could_not, request_answers
 from workspace_broker import handover, promise_owed, smd_owed
 from workspace_broker.tests.test_reply_binding import (
+    YAML,
     AGENT_UID,
     GATEWAY_PID,
     GRAPH_ID,
@@ -284,3 +285,156 @@ def test_only_the_gateway_may_ask(tmp_path) -> None:
     broker = _broker(tmp_path, FakeMailbox())
     with pytest.raises(PermissionError):
         broker.handle({"action": "reply_dispatched", "dispatch_ref": REF}, peer_pid=7, peer_uid=AGENT_UID)
+
+
+# -- who is owed: one rule, shared.smd_addresses.owed_to, read by the seat and the broker (review of #4864)
+
+SMD_SENDER = "someone@smd.services"
+
+
+def _from(address: str) -> FakeMailbox:
+    return FakeMailbox(**{"from": {"emailAddress": {"address": address}}})
+
+
+def _switch_on(monkeypatch) -> None:
+    monkeypatch.setattr(handover, "switched_on", lambda *_a, **_k: True, raising=False)
+
+
+def test_a_promise_to_smds_own_address_is_sent_and_owes_nothing(tmp_path, monkeypatch) -> None:
+    """SMD writing to a switched seat and getting the promise: no owed row, so no hand-over row the workspace
+    would work as firm work. The seat's owe_reply skips the same reply by the same rule."""
+    _switch_on(monkeypatch)
+    box = _from(SMD_SENDER)
+    broker = _broker(
+        tmp_path, box, YAML.replace("    - '@firm.example'", "    - '@firm.example'\n    - '@smd.services'")
+    )
+    _reply(broker, PROMISE)
+    assert len(box.replies()) == 1
+    assert _owed(broker) == []
+    from shared import smd_owed as seat_owed
+
+    sent = []
+    seat_owed.owe_reply(
+        "REPLY_SENT",
+        {"could_not": "look_into", "in_reply_to": IMID, "recipient": SMD_SENDER},
+        send=lambda p: sent.append(p) or {"ok": True, "smd_told": True},
+    )
+    assert sent == []
+
+
+def test_both_sides_read_the_one_rule(tmp_path, monkeypatch) -> None:
+    """FALSIFIER of a second copy: the rule turned to "nobody is owed" in its one home changes both sides."""
+    from shared import smd_addresses
+    from shared import smd_owed as seat_owed
+
+    monkeypatch.setattr(smd_addresses, "owed_to", lambda _r: False)
+    box = FakeMailbox()
+    broker = _broker(tmp_path, box)
+    _reply(broker, PROMISE)
+    assert len(box.replies()) == 1 and _owed(broker) == []
+    sent = []
+    seat_owed.owe_reply(
+        "REPLY_SENT",
+        {"could_not": "look_into", "in_reply_to": IMID, "recipient": "paralegal@firm.example"},
+        send=lambda p: sent.append(p) or {"ok": True, "smd_told": True},
+    )
+    assert sent == []
+
+
+def test_the_rule_itself() -> None:
+    from shared import smd_addresses
+
+    assert not smd_addresses.owed_to(" Team@SMD.Services ")
+    assert not smd_addresses.owed_to("scott@smdurgan.com")
+    for owed in ("paralegal@firm.example", "x@smd.services.example", "", None, "@smd.services", "a@b@smd.services"):
+        assert smd_addresses.owed_to(owed), owed
+
+
+def test_a_sender_that_cannot_be_read_is_owed(tmp_path, monkeypatch) -> None:
+    from workspace_broker.participant_fence import FenceRefused
+
+    def unreadable(_broker, _channel):
+        def resolve(_anchor):
+            raise FenceRefused("participants_unverifiable", "invented: the mailbox did not answer")
+
+        return resolve
+
+    monkeypatch.setattr(promise_owed.participant_lookup, "resolver", unreadable)
+    box = _from(SMD_SENDER)
+    broker = _broker(
+        tmp_path, box, YAML.replace("    - '@firm.example'", "    - '@firm.example'\n    - '@smd.services'")
+    )
+    _reply(broker, PROMISE)
+    assert [k for k, _r, _w in _owed(broker)] == [smd_owed.KIND_NOT_FULFILLED]
+
+
+def test_a_plain_reply_reads_no_sender(tmp_path, monkeypatch) -> None:
+    def never(*_a, **_k):
+        raise AssertionError("read")
+
+    monkeypatch.setattr(promise_owed, "answers_owed", never)
+    box = FakeMailbox()
+    _reply(_broker(tmp_path, box), PLAIN)
+    assert len(box.replies()) == 1
+
+
+# -- a promise that did not land says so on its row (review of #4864)
+
+
+def _details(broker) -> list[str]:
+    conn = sqlite3.connect(broker.audit_db_path)
+    try:
+        return [r[0] for r in conn.execute("SELECT detail FROM smd_owed")]
+    finally:
+        conn.close()
+
+
+def _failed_outcomes(broker) -> list[str]:
+    return [r.get("outcome") for r in _rows(broker, "CONFIRM_SEND_FAILED")]
+
+
+def test_a_promise_whose_answer_was_lost_says_it_may_not_have_reached_them(tmp_path) -> None:
+    box = FakeMailbox()
+    box.post_status = 503
+    broker = _broker(tmp_path, box)
+    with pytest.raises(Exception):
+        _reply(broker, PROMISE)
+    assert _failed_outcomes(broker) == ["transport_error"]
+    (detail,) = _details(broker)
+    assert detail.endswith(promise_owed.UNDELIVERED_UNKNOWN) and detail.count(";") == 1
+
+
+def test_a_promise_the_vendor_refused_says_it_was_not_sent(tmp_path) -> None:
+    """The variation: refused inside the send (a sender this seat may not answer), after the row was written."""
+    box = _from("stranger@elsewhere.example")
+    broker = _broker(tmp_path, box)
+    with pytest.raises(Exception):
+        _reply(broker, PROMISE)
+    assert _failed_outcomes(broker) == ["refused"] and box.replies() == []
+    (detail,) = _details(broker)
+    assert detail.endswith(promise_owed.UNDELIVERED_SENT)
+
+
+def test_a_refused_and_a_lost_send_are_told_apart() -> None:
+    assert promise_owed.UNDELIVERED_SENT != promise_owed.UNDELIVERED_UNKNOWN
+    assert "not sent" in promise_owed.UNDELIVERED_SENT and "may not have reached" in promise_owed.UNDELIVERED_UNKNOWN
+
+
+def test_a_failed_send_leaves_an_earlier_delivered_promise_as_it_was(tmp_path) -> None:
+    """The email was already owed by a promise that went out: a second promise that fails marks nothing."""
+    box = FakeMailbox()
+    broker = _broker(tmp_path, box)
+    _reply(broker, PROMISE)
+    before = _details(broker)
+    box.post_status = 503
+    with pytest.raises(Exception):
+        _reply(broker, DECLINE)
+    assert _details(broker) == before
+
+
+def test_a_promise_that_went_is_not_marked(tmp_path) -> None:
+    box = FakeMailbox()
+    broker = _broker(tmp_path, box)
+    _reply(broker, PROMISE)
+    (detail,) = _details(broker)
+    assert promise_owed.UNDELIVERED_SENT not in detail and promise_owed.UNDELIVERED_UNKNOWN not in detail
