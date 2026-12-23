@@ -55,6 +55,26 @@ if not on:
 left = sorted(n for n in os.listdir("/app/skills") if n not in on and os.path.lexists(os.path.join("/opt/data/skills", n)))
 sys.exit("omitted skills on the volume: " + " ".join(left) if left else 0)
 '|
+check_report |skill-pages-filled| |# skill-pages-filled
+root="${SMD_SMOKE_DATA_ROOT:-/opt/data}"
+bad=0
+checked=0
+for skills in "$root"/profiles/*/skills; do
+  [ -d "$skills" ] || continue
+  checked=$((checked + 1))
+  hits="$(grep -rlF '<<SKILLS_DIR>>' "$skills" 2>/dev/null)"
+  if [ -n "$hits" ]; then
+    printf '%s\n' "$hits" | sed 's/^/unfilled: /'
+    bad=1
+  fi
+  hits="$(find "$skills" -type f ! -readable 2>/dev/null)"
+  if [ -n "$hits" ]; then
+    printf '%s\n' "$hits" | sed 's/^/unreadable: /'
+    bad=1
+  fi
+done
+echo "checked: $checked persona skills folder(s)"
+exit "$bad"|
 check_script |hermes-plugins-installed| |R=
 "$R/opt/hermes/.venv/bin/python3" - "$R/opt/data" <<'PY'
 import glob, sys, yaml
