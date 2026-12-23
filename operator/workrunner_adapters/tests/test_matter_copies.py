@@ -31,10 +31,14 @@ class MatterSeat:
         self.files = dict(files or {})
         self.ops: list[str] = []
         self.die_on = ""
+        self.slow_on = ""  # a file name whose upload lands but is not read back at once (the direct route's begin)
+        self.fail: set[str] = set()  # ops that answer with an error
         self.record: dict[str, Any] | None = None
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         self.ops.append(op)
+        if op in self.fail:
+            return {"ok": False, "error": "seat_unreachable"}
         if op == "handover_row":
             return {"ok": True, "supports": ["message"], "row": {"id": OWED, "reason": "request", "matter_id": MATTER,
                                                                  "envelope": {"lane": "drafting"}, "delivered": []}}  # fmt: skip
@@ -55,7 +59,18 @@ class MatterSeat:
 
     def _file(self, args: dict[str, Any]) -> dict[str, Any]:
         data = Path(args["path"]).read_bytes()
+        begun = Path(args.get("begun") or "")
+        if args.get("begun") and begun.exists():  # resumed by id: the same file, never a second upload
+            fid = json.loads(begun.read_text())["file_id"]
+            return {"ok": True, "folder_id": "fo-1", "file_id": fid, "name": args["name"], "bytes": len(data),
+                    "sha256": _sha(self.files[fid][1])}  # fmt: skip
         fid = f"fi-{len(self.files) + 1}"
+        if args["name"] == self.slow_on:  # its begin recorded, the bytes landed, the read-back timed out
+            self.slow_on = ""
+            begun.parent.mkdir(parents=True, exist_ok=True)
+            begun.write_text(json.dumps({"file_id": fid, "sha256": _sha(data)}))
+            self.files[fid] = (args["name"], data, "Operator Filings")
+            return {"ok": False, "error": "not_read_back"}
         self.files[fid] = (args["name"], data, "Operator Filings")
         if args["name"] == self.die_on:
             self.die_on = ""
@@ -205,3 +220,84 @@ def test_the_finishs_cut_short_ending_tells_the_lead_what_to_do(tmp_path: Path, 
     _seat, _result_ = _cut_short(tmp_path, home)
     mark = finish_from.cut_mark(home / handover_staged.FINISH_HOME)
     assert mark is not None and mark["name"] == "Clinic Copy.txt" and mark["end"] == matter_copies.CUT_SHORT
+
+
+# -- review of #4860: a begun upload is resumed by code; identity unread is never a pass ------------------------------
+
+
+def test_a_read_back_that_timed_out_on_a_begun_upload_is_resumed_by_id_and_lands_once(
+    tmp_path: Path, home: Path
+) -> None:
+    """FALSIFIER: write the cut mark for every unproven filing (finish_from ``file_all``) and the begun upload is
+    handed to the lead, whose same files are refused twice and go to SMD."""
+    seat = MatterSeat()
+    assert _stage(seat, home, _result(tmp_path, {"Letter.txt": LETTER, "Big.txt": NOTES})) == handover_staged.ENDING
+    seat.slow_on = "Big.txt"
+    assert _finish(seat, home) == finish_from.UPLOAD_WAIT  # code waits a tick: nothing is the lead's
+    assert finish_from.cut_mark(home / handover_staged.FINISH_HOME) is None
+    assert _finish(seat, home) == "delivered"
+    assert sorted(n for n, _d, _f in seat.files.values()) == ["Big.txt", "Letter.txt"]  # one copy each
+
+
+def test_a_changed_staging_after_a_begun_upload_resumes_the_old_finish_never_a_second_copy(
+    tmp_path: Path, home: Path
+) -> None:
+    """A lead that changes a byte to get past: the begun finish runs on, by id. FALSIFIER: let a cut mark stand
+    beside a begun record and the changed file is filed beside the one already landing."""
+    seat = MatterSeat()
+    assert _stage(seat, home, _result(tmp_path, {"Big.txt": NOTES})) == handover_staged.ENDING
+    seat.slow_on = "Big.txt"
+    assert _finish(seat, home) == finish_from.UPLOAD_WAIT
+    assert _stage(seat, home, _result(tmp_path, {"Big.txt": SAME_LENGTH})) == "finish_begun"
+    assert _finish(seat, home) == "delivered"
+    assert [(n, d) for n, d, _f in seat.files.values()] == [("Big.txt", NOTES)]
+
+
+def test_a_second_cut_short_on_a_new_staging_is_fixable_again(tmp_path: Path, home: Path) -> None:
+    """The second-time hand-off counts per cut-short staging. FALSIFIER: drop the ``staged ==`` condition from
+    handover_from_worker ``cut_short`` and a new cut short is handed to SMD at its first refusal."""
+    seat, result = _cut_short(tmp_path, home)
+    seat.files.pop("fi-2")
+    for _ in range(2):
+        assert _stage(seat, home, result) == handover_from_worker.CHECK_FAILED  # refused, then SMD's
+    assert _findings(home)[0]["fixable"] is False
+    changed = _result(tmp_path, {"Letter.txt": LETTER, "Summary.txt": b"An invented summary.\n", "Notes.txt": b"x\n"})
+    assert _stage(seat, home, changed) == handover_staged.ENDING
+    seat.die_on = "Notes.txt"
+    with pytest.raises(KeyboardInterrupt):
+        _finish(seat, home)
+    assert _finish(seat, home) == matter_copies.CUT_SHORT
+    seat.files.pop([i for i, (n, _d, _f) in seat.files.items() if n == "Notes.txt"][0])
+    assert _stage(seat, home, changed) == handover_from_worker.CHECK_FAILED
+    (found,) = _findings(home)
+    assert found["code"] == matter_copies.UNCHANGED and found["fixable"] is True
+
+
+def test_a_copy_is_found_by_the_bytes_as_staged_as_well_as_the_bytes_code_would_file() -> None:
+    """FALSIFIER: compare only the bytes code would file (``held``) in ``copies``, and a file the matter holds as the
+    lead staged it is filed again."""
+    on = matter_copies.Against(lambda: [{"id": "f-1", "name": "A.txt", "size": len(NOTES)}], {"f-1": _sha(NOTES)}.get)
+    (found,) = matter_copies.copies([("A.txt", NOTES, NOTES + b"scrubbed")], on)
+    assert found["code"] == matter_copies.COPY
+
+
+def test_a_matter_whose_files_cannot_be_listed_files_nothing_and_waits(tmp_path: Path, home: Path) -> None:
+    """A stale or missing listing is not evidence of absence. FALSIFIER: read a failed listing as empty and the
+    file is staged blind."""
+    seat = MatterSeat({"f-9": ("Clinic Notes.txt", NOTES, "")})
+    seat.fail = {"matter_listing"}
+    assert _stage(seat, home, _result(tmp_path, {"Copy.txt": NOTES})) == handover_from_worker.MATTER_UNREAD
+    (found,) = _findings(home)
+    assert found["code"] == matter_copies.UNREAD and '"Copy.txt"' in found["say"]
+    _nothing_held_or_sent(seat, home)
+
+
+def test_a_same_size_file_whose_bytes_cannot_be_read_files_nothing_and_waits(tmp_path: Path, home: Path) -> None:
+    """FALSIFIER: read an unanswered read_sha as "different" and a file that landed is filed again."""
+    seat = MatterSeat({"f-9": ("Clinic Notes.txt", NOTES, "")})
+    seat.fail = {"read_sha"}
+    assert _stage(seat, home, _result(tmp_path, {"Copy.txt": NOTES})) == handover_from_worker.MATTER_UNREAD
+    assert seat.ops.count("read_sha") == matter_copies.READ_TRIES
+    _nothing_held_or_sent(seat, home)
+    seat.fail = set()
+    assert _stage(seat, home, _result(tmp_path, {"Other.txt": LETTER})) == handover_staged.ENDING  # no same size

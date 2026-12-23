@@ -52,6 +52,9 @@ CHECK_FAILED = "check_failed"
 #: not sent back, since nothing in the document is wrong; bin/ops-monitor tries again on its next tick.
 VERIFY_UNREAD = "facts_not_verified"
 VERIFY_UNAVAILABLE = "verify_unavailable"
+#: Whether the matter already holds a new file could not be read (matter_copies ``UNREAD``): nothing held, the lead
+#: not resumed, checked again next tick (bin/ops-monitor ``unreached``), paged once it waits past the hour.
+MATTER_UNREAD = "matter_unread"
 
 
 def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str = "law_ca") -> str:
@@ -97,8 +100,10 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
     if cut is not None and any(f.get("code") == matter_copies.UNCHANGED for f in checked.findings):
         write_whole(home / RESTAGE, json.dumps({**cut, "again": True}, indent=1, sort_keys=True))  # the next is SMD's
     if not checked.ok:
-        unread = all(f.get("code") == VERIFY_UNREAD for f in checked.findings)
-        return VERIFY_UNAVAILABLE if unread else CHECK_FAILED
+        codes = {str(f.get("code")) for f in checked.findings}
+        if codes <= {VERIFY_UNREAD}:
+            return VERIFY_UNAVAILABLE
+        return MATTER_UNREAD if codes <= {VERIFY_UNREAD, matter_copies.UNREAD} else CHECK_FAILED
     if cut is not None and finish.exists():  # passed: the cut-short finish set aside, its receipts kept
         finish.rename(home / f"{handover_staged.FINISH_HOME}-cut-{time.time_ns()}")
     result = {**result, "files": checked.files}  # code's names and the checked bytes, never the worker's
