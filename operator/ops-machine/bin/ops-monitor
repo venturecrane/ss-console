@@ -301,14 +301,19 @@ to_smd() {  # to_smd <lead dir> <row> <ending>: SMD's, by the inbox task the hou
   page "monitor $2 $3"
   echo "done:person:$3"
 }
+waited_out() {  # waited_out <lead dir>: non-empty once its ending has waited past the hour a wait is paged at
+  find "$1/pending" -mmin +60 2>/dev/null
+}
 closed_quietly() {  # closed_quietly <lead dir> <row> <form> <lead_seat's answer>: ALREADY ANSWERED and NOTHING ASKED
   # alike. ok: closed. mailbox_unread: the seat could not read the thread now, so nobody is written to: tried again
   # next tick, no lead paid, unless the row was taken back meanwhile (it is closed as tend's own loop closes one).
-  # no_mailbox: the seat has no mailbox at all (handover_settle), which no tick mends: SMD's.
+  # no_mailbox: the broker started without its mailbox (workspace_broker server.py), which a respawn of the broker
+  # mends: waited like mailbox_unread, and SMD's only once its ending has waited past the hour a wait is paged at.
   case "$4" in
     ok) echo "done:closed:$3" ;;
-    mailbox_unread) if gone "$2"; then echo "done:closed:elsewhere"; else echo "wait:$4"; fi ;;
-    no_mailbox) to_smd "$1" "$2" "$4" ;;
+    mailbox_unread | no_mailbox) if gone "$2"; then echo "done:closed:elsewhere"
+      elif [ "$4" = no_mailbox ] && [ -n "$(waited_out "$1")" ]; then to_smd "$1" "$2" "$4"
+      else echo "wait:$4"; fi ;;
     *) echo "code:$4" ;;
   esac
 }
@@ -445,7 +450,7 @@ tend() {  # tend <conversation>
     r=$(echo "$p" | awk '{ print $2 }')
     case "$got" in
       wait:*)  # the page names what the seat last answered (a code, never a client's words)
-        if [ -n "$(find "$d/pending" -mmin +60 2>/dev/null)" ] && [ ! -e "$d/pending.paged" ]; then
+        if [ -n "$(waited_out "$d")" ] && [ ! -e "$d/pending.paged" ]; then
           m=$(printf '%s' "${got#wait:}" | tr -cd 'a-z0-9_:.-' | cut -c1-80)
           page "monitor $r pending_over_an_hour ${m:-no_code}"; : > "$d/pending.paged"
         fi

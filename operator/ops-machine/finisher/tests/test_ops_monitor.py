@@ -1240,18 +1240,54 @@ def _smd_tasks(e: dict) -> list[Path]:
     return list((Path(e["HOME"]) / "inbox").glob(f"pending-*-{ROW}-person.md"))
 
 
-def test_a_seat_with_no_mailbox_hands_the_quiet_ending_to_smd_once_and_starts_no_lead(tmp_path: Path) -> None:
-    """FALSIFIER (review 4, first finding): wait on no_mailbox and the row waits forever, one healthcheck after an
-    hour and then silence, with no inbox task for the hourly triage; resume on it and a lead is paid every tick."""
+def _age_pending(e: dict) -> None:
+    (pending,) = (Path(e["HOME"]) / "state" / "monitor").glob("lead-*/pending")
+    os.utime(pending, (pending.stat().st_atime - 3700, pending.stat().st_mtime - 3700))
+
+
+def test_a_seat_with_no_mailbox_waits_then_hands_the_quiet_ending_to_smd_once_and_starts_no_lead(
+    tmp_path: Path,
+) -> None:
+    """no_mailbox is a broker that started without its mailbox, which a respawn mends: it waits (no lead paid, no
+    page, no task) and goes to SMD only past the hour a wait is paged at. FALSIFIER (2026-12-23 review): hand it to SMD
+    on its first tick, and a respawn's few minutes become a person's task; never hand it, and it waits forever."""
     for form in ("quiet", "nothing"):
         t = tmp_path / form
         e = _quiet_end(t, form)
-        _answers(t, "quiet", "no_mailbox", "no_mailbox")
+        _answers(t, "quiet", "no_mailbox", "no_mailbox", "no_mailbox", "no_mailbox")
         _tick(e)
+        _tick(e)
+        _tick(e)
+        assert _smd_tasks(e) == [] and _closed(e) == [] and _lines(t / "pages") == [], form
+        _age_pending(e)
         _tick(e)
         _tick(e)
         assert len(_smd_tasks(e)) == 1 and len(_lines(t / "agents")) == 1, form
         assert any("person:no_mailbox" in x for x in _closed(e)) and len(_lines(t / "pages")) == 1, form
+
+
+def test_a_mailbox_back_after_a_respawn_closes_the_quiet_ending_and_a_row_taken_back_meanwhile_is_elsewhere(
+    tmp_path: Path,
+) -> None:
+    """FALSIFIER: skip ``gone`` on no_mailbox and a row a person took back waits the hour for nothing."""
+    t = tmp_path / "back"
+    e = _quiet_end(t, "quiet")
+    _answers(t, "quiet", "no_mailbox", "no_mailbox", "ok")
+    _tick(e)
+    _tick(e)
+    _tick(e)
+    assert _closed(e) == [] and _smd_tasks(e) == []
+    _tick(e)
+    assert any("closed:already_answered" in x for x in _closed(e)) and _smd_tasks(e) == []
+    t = tmp_path / "taken"
+    e = _quiet_end(t, "quiet")
+    _answers(t, "quiet", "no_mailbox", "no_mailbox")
+    _answers(t, "refresh", "0", "row_not_the_workspaces")
+    _tick(e)
+    _tick(e)
+    assert _closed(e) == []
+    _tick(e)
+    assert any("closed:elsewhere" in x for x in _closed(e)) and _smd_tasks(e) == []
 
 
 def test_a_quiet_ending_the_seat_could_not_read_waits_then_closes_when_it_answers(tmp_path: Path) -> None:

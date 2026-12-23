@@ -1,0 +1,158 @@
+"""Codes that reach the lead from a closed set the code itself defines, each with its own words (2026-12-23 review).
+
+WHY. The test that lists every end a row verb returns (test_lead_says) let three kinds of end through unworded,
+because a return it could not read as a literal was accepted with a note: the seat's hold code (``library --for``),
+a keep refused for a reason after its first word (``refused set_type_required``), and a seat call that failed on its
+way (``matter`` and ``cases`` pass the code through). Each of those comes from a set code defines: the holds
+``Whose`` is built with, the literal reasons the keep's checks return, and the codes a seat call gives when it is
+caught (seat_errors ``transport_codes``). This reads each set from the code that makes it, never from a typed list,
+and holds every member to words that are not the generic.
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib
+from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from typing import Any
+
+import pytest
+
+from workrunner_adapters import lead_says, library_choice, library_find, library_who, seat_calls, seat_errors
+from workrunner_adapters.tests.test_lead_says import RESOLVED
+
+OPERATOR = Path(__file__).resolve().parents[2]
+
+
+def _tree(path: Path) -> ast.Module:
+    return ast.parse(path.read_text(encoding="utf-8"))
+
+
+def _named(node: ast.expr, module: ModuleType) -> set[str]:
+    """A returned or passed value read as codes: a literal, a module constant, or each side of a conditional."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return {node.value} if lead_says.CODE.fullmatch(node.value) else set()
+    if isinstance(node, ast.Name) and isinstance(value := getattr(module, node.id, None), str):
+        return {value}
+    if isinstance(node, ast.IfExp):
+        return _named(node.body, module) | _named(node.orelse, module)
+    if isinstance(node, ast.Tuple):
+        return {c for e in node.elts for c in _named(e, module)}
+    return set()
+
+
+def _caller() -> ModuleType:
+    return importlib.import_module("operator_connector_sdk.library.caller")
+
+
+def holds() -> set[str]:
+    """Every hold a ``Whose`` is built with (library_who, library_choice), the matter attorney's own holds (caller
+    ``MatterAttorney``'s second argument) where one is passed through as ``found.hold``."""
+    out: set[str] = set()
+    for module in (library_who, library_choice):
+        for call in ast.walk(_tree(Path(module.__file__))):
+            if isinstance(call, ast.Call) and getattr(call.func, "id", "") == "Whose":
+                for kw in call.keywords:
+                    out |= _named(kw.value, module) if kw.arg == "hold" else set()
+    caller = _caller()
+    for call in ast.walk(_tree(Path(caller.__file__))):
+        if isinstance(call, ast.Call) and getattr(call.func, "id", "") == "MatterAttorney" and len(call.args) > 1:
+            out |= _named(call.args[1], caller)
+    return out
+
+
+#: The keep's refusals: what ``keep`` returns after ``refused`` and the checks it runs return (library_find), and the
+#: seat's own set rule read before it (jobs/library_setup/stock ``set_type_refusal``).
+KEEP_CHECKS = [
+    (library_find, ("keep", "resolve", "checks", "_the_file", "_room", "_held", "kind_problem", "signed_check")),
+    (None, ("set_type_refusal",)),
+]
+STOCK = OPERATOR / "runners" / "jobs" / "jobs" / "library_setup" / "stock.py"
+
+
+def keep_refusals() -> set[str]:
+    out: set[str] = set()
+    for module, names in KEEP_CHECKS:
+        tree = _tree(Path(module.__file__) if module else STOCK)
+        for fn in ast.walk(tree):
+            if isinstance(fn, ast.FunctionDef) and fn.name in names:
+                for r in ast.walk(fn):
+                    if isinstance(r, ast.Return) and r.value is not None:
+                        out |= _named(r.value, module or ModuleType("stock"))
+    return out - {"kept"}
+
+
+#: A ``closed: <set>`` note in test_lead_says ``RESOLVED``: the set of codes that return can give.
+CLOSED: dict[str, Callable[[], set[str] | frozenset[str]]] = {
+    "holds": holds,
+    "transport": seat_errors.transport_codes,
+}
+#: The verb each scanned function's ends are given for.
+VERB_OF = {("row_tools", "matter"): "matter", ("row_tools", "cases"): "cases", ("row_library", "library"): "library"}
+
+
+def _closed() -> list[tuple[str, str, str]]:
+    """(verb, set name, code) for every ``closed:`` return in RESOLVED."""
+    out = []
+    for (module, fn), returns in RESOLVED.items():
+        for why in returns.values():
+            if why.startswith("closed: "):
+                name = why.removeprefix("closed: ").split(" ", 1)[0]
+                out += [(VERB_OF[module, fn], name, code) for code in sorted(CLOSED[name]())]
+    return out
+
+
+def test_every_closed_set_is_read_from_code_and_is_not_empty() -> None:
+    """FALSIFIER: a closed set that reads nothing (a renamed ``Whose``, a moved check) passes nothing unworded."""
+    assert {name for _v, name, _c in CASES} == set(CLOSED)
+    assert {"signer_not_one_attorney", "roster_unreadable", "attorney_not_rostered"} <= holds()
+    assert {"set_type_required", "set_type_not_for_kind", "signed_as_needed"} <= keep_refusals()
+
+
+#: Read once: the transport set holds each loaded type, so a later read can hold more.
+CASES = _closed()
+
+
+@pytest.mark.parametrize(("verb", "name", "code"), CASES, ids=[f"{v}.{c}" for v, _n, c in CASES])
+def test_every_code_of_a_closed_set_has_its_own_words(verb: str, name: str, code: str) -> None:
+    """FALSIFIER: take ``("library", "signer_not_one_attorney")`` out of lead_says_rows ``ROW_BY_VERB``."""
+    line = lead_says.row_words(code, verb, [])
+    assert line.strip() and lead_says.ROW_GENERIC not in line, (verb, name, code)
+
+
+@pytest.mark.parametrize("code", sorted(keep_refusals()))
+def test_every_reason_a_keep_is_refused_has_its_own_words(code: str) -> None:
+    """row_examples ``keep`` prints ``row_line`` of the reason after ``EXAMPLE refused <reason>``. FALSIFIER: take
+    ``set_type_required`` out of lead_says_rows ``ROW_SAYS``."""
+    line = lead_says.row_line(code)
+    assert lead_says.ROW_GENERIC not in line, code
+
+
+def test_a_seat_call_that_fails_on_its_way_gives_a_code_of_the_transport_set() -> None:
+    """The set is the one the seat call really gives: each type it catches, raised in a call, comes back as a code
+    ``transport_codes`` holds, said with the transport words. FALSIFIER: catch one more type in seat_calls without it
+    in seat_errors ``CAUGHT``."""
+    for kind in seat_errors.CAUGHT:
+
+        def boom(**_a: Any) -> dict[str, Any]:
+            raise kind("invented")  # called inside this iteration
+
+        seat = SimpleNamespace(op_invented_write=boom, log=lambda _line: None)
+        got = seat_calls.RealSeat.__call__(seat, "invented_write", {})  # pyright: ignore[reportArgumentType]
+        code = str(got["error"])
+        assert code.split(":", 1)[0] in seat_errors.transport_codes(), code
+        assert lead_says.known(code, "matter") == lead_says.known(code, "cases"), code
+
+
+def test_a_verbs_own_crash_is_said_as_a_crash_whatever_a_finding_of_that_name_says() -> None:
+    """row_tools prints ``<verb>_failed <code>`` when the verb raised (``CRASHED``); a check finding ``check_failed``
+    keeps its own words. FALSIFIER: look the exact code up before the verb's crash."""
+    crash = lead_says.known("check_failed", "check")
+    assert crash == lead_says.FAILED_SUFFIX[1] and crash != lead_says.known("check_failed")
+
+
+def test_a_fact_refusal_asks_for_a_fresh_reader_of_every_fact() -> None:
+    """The brief no longer says it, so the refusal must. FALSIFIER: drop FRESH from the fact_differs_from_page say."""
+    assert lead_says.FRESH in lead_says.SAYS["fact_differs_from_page"]
