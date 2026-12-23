@@ -36,4 +36,21 @@ def verified(home: Path, row: dict[str, Any], result: dict[str, Any], files: lis
         return [], [{"code": "verify_crashed"}], ["verify"]
 
 
-__all__ = ["verified"]
+def switched_on() -> bool:
+    """Whether this workspace asks the independent read at all: the checking agent or the two readers. A fault in
+    the switch reads as on, so a check that skipped the read is still noted (check_refuse ``not_read``)."""
+    try:
+        from workrunner_adapters import check_questions
+
+        if check_questions.mode() == check_questions.AGENT:
+            return True
+        from workrunner_adapters import result_verify
+
+        return bool(result_verify.enabled())
+    except ImportError:
+        return False
+    except Exception:  # noqa: BLE001 - an unreadable switch: treated as on, so a skipped read is noted, never silent
+        return True
+
+
+__all__ = ["switched_on", "verified"]

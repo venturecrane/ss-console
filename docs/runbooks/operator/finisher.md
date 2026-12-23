@@ -451,7 +451,10 @@ check spends at most the row's side ceiling and the workspace's `monitor.check_m
 against that while it runs, and sections past it are the note `checker_partial`. A check that reads none of the
 document (a person holds the row, the row closed, a rehearsal, or its sentences made no section to ask) is the same
 note at `[0, sentences]`, with `what` naming the reason and `verify` skipped, never a silent pass; only a document
-that prints no sentence passes it quietly (`check_exits.py`). Answers are cached in
+that prints no sentence passes it quietly (`check_exits.py`). The read is asked once nothing that will refuse is
+left: a repeated `format_differs` line passes as a note before that choice, never after it, so the lead's later
+checks and the check before filing read the facts too; a check that still ends ok on a workspace with the read on
+and never asked it carries the note `verify_not_run` with `verify` skipped (`check_refuse.py`). Answers are cached in
 `checked.json`. Counts at no cost, with how many sections fit under the maximum:
 `python -m workrunner_adapters.check_agent dry <row home> [--result <result.json>] [--key <key file>]` (without
 `--result`, the row's `staged/staged.json`; a row whose sources are gone says which).
