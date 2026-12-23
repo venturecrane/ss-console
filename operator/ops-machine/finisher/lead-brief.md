@@ -71,7 +71,8 @@ PART` means write in the voice of the examples; it is not refused. You decide wh
   again, then draft from it. A paper is an attorney's when that attorney signs it: the signature block at its end
   (a `/s/` line, or the name under "Respectfully submitted" or "Sincerely"), or for a paper nobody signs the line
   showing the firm wrote it (its letterhead, from line or footer). `--signed-as` is that line as the paper has it,
-  naming the attorney. A paper addressed TO one of our attorneys, or signed by another firm, is not ours, and a
+  naming the attorney, without the `[margin]` tag the find puts before a header or footer line; a keep without it
+  is refused `signed_as_needed`. A paper addressed TO one of our attorneys, or signed by another firm, is not ours, and a
   joint stipulation is not an example. An unsigned paper with no line of the firm's takes `--signed-as none
 --authored-because matter_attorney`, kept only as the matter's responsible attorney's. When you are not sure
   whose it is, keep none of it. `signed_as_not_in_paper` means the line is not in the paper or does not name that

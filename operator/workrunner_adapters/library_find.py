@@ -345,6 +345,8 @@ SIGNED_AS_MAX = 200
 #: What a reader says when an unsigned paper shows no line of the firm's: whose it is is the matter's.
 SIGNED_NONE = "none"
 MATTER_ATTORNEY = "matter_attorney"
+#: A keep that quotes no line at all: refused before anything is read, as one with no reason is.
+SIGNED_AS_NEEDED = "signed_as_needed"
 _SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "esq"}
 _FOLDS = str.maketrans({**dict.fromkeys("\u2018\u2019\u201a\u201b\u2032`", "'"),
                         **dict.fromkeys("\u201c\u201d\u201e\u201f\u2033", '"'),
@@ -356,10 +358,21 @@ def fold(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).translate(_FOLDS).split()).casefold()
 
 
+#: The tag :func:`extract` puts before a header or footer line; a quote of one is taken without it.
+MARGIN = "[margin]"
+
+
 def surname(name: str) -> str:
-    """A roster name's surname, folded: its last word that is not a suffix."""
+    """A roster name's surname, folded: its last word that is not a suffix (a hyphenated one whole)."""
     words = [w for w in re.findall(r"[^\W\d_][\w'-]*", fold(name)) if w.strip(".") not in _SUFFIXES]
     return words[-1] if words else ""
+
+
+def _names(quoted: str, last: str) -> bool:
+    """``quoted`` names the surname ``last`` as a whole word, a hyphen counting as part of a word (a surname of
+    "doe" is not in "doe-smith"), and a hyphenated surname spelled with a space instead ("smith jones") is it."""
+    parts = [re.escape(p) for p in last.split("-") if p]
+    return bool(parts) and re.search(rf"(?<![\w-])(?:{'[- ]'.join(parts)})(?![\w-])", quoted) is not None
 
 
 def text_of(blob: bytes) -> str:
@@ -387,6 +400,10 @@ def signed_check(text: str, name: str, signed_as: str, because: str, responsible
     from operator_connector_sdk.library.caller import attorney_key
 
     quoted = fold(signed_as)
+    if quoted.startswith(MARGIN):  # copied from the extract with its tag: the paper's line is what follows it
+        quoted = quoted[len(MARGIN) :].strip()
+    if not quoted:
+        return SIGNED_AS_NEEDED
     if quoted == SIGNED_NONE:
         ok = (
             because == MATTER_ATTORNEY
@@ -395,9 +412,9 @@ def signed_check(text: str, name: str, signed_as: str, because: str, responsible
         )
         return "" if ok else "signed_as_not_in_paper"
     last = surname(name)
-    if not quoted or len(signed_as.strip()) > SIGNED_AS_MAX or not last or quoted not in fold(text):
+    if len(quoted) > SIGNED_AS_MAX or not last or quoted not in fold(text):
         return "signed_as_not_in_paper"
-    return "" if re.search(rf"(?<!\w){re.escape(last)}(?!\w)", quoted) else "signed_as_not_in_paper"
+    return "" if _names(quoted, last) else "signed_as_not_in_paper"
 
 
 def show(c: Mapping[str, Any]) -> str:
@@ -532,6 +549,8 @@ def keep(
         return f"refused {refusal}"
     if not why:
         return "refused why_needed"
+    if not fold(signed_as):
+        return f"refused {SIGNED_AS_NEEDED}"
     mark = f"{cand['id']}|{cand['sha256']}"
     with _kept_lock(keeper):
         refusal, name = checks(seat_stock, keeper, cand, attorney, key, set_type, signed_as, because)
@@ -581,7 +600,9 @@ __all__ = [
     "CANDIDATES",
     "EXTRACT_MAX_BYTES",
     "FIND_MAX",
+    "MARGIN",
     "MATTER_ATTORNEY",
+    "SIGNED_AS_NEEDED",
     "SIGNED_AS_MAX",
     "SIGNED_NONE",
     "HEAD",

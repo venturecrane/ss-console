@@ -562,7 +562,40 @@ def test_an_unsigned_paper_is_the_matters_attorneys_only(world: W.World, monkeyp
         ("Example Law Group", AVERY, "Example Law Group", False),  # the firm's line, no surname
         ("Quill-Featherstone", AVERY, "Quill-Featherstone", False),  # a longer surname is not hers
         ("", AVERY, "", False),
+        ("By: Avery Quill Feather", AVERY, "By: Avery Quill Feather", True),  # a space for the hyphen
+        ("Dana Doe-Smith", "Dana Doe", "Dana Doe-Smith", False),  # "Doe" is not "Doe-Smith"
+        ("Dana Doe, for Ray Doe-Smith", "Dana Doe", "Dana Doe, for Ray Doe-Smith", True),  # her own word is there
+        ("Quill-Feather Law", AVERY, "[margin] Quill-Feather Law", True),  # copied with the extract's tag
     ],
 )
 def test_the_quote_check_folds_and_needs_the_surname(text: str, name: str, quoted: str, ok: bool) -> None:
     assert (F.signed_check(text, name, quoted, "", lambda: None) == "") is ok
+
+
+def test_a_paper_whose_only_firm_line_is_its_footer_is_kept_by_that_line(
+    world: W.World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: the find shows a footer line tagged ``[margin]`` and the check compared the quote with the paper's
+    own words, so a footer copied exactly as shown was refused. A keep with no line at all is refused first."""
+    import io
+
+    import docx
+
+    doc = docx.Document()
+    doc.core_properties.author = doc.core_properties.last_modified_by = "Office Staff"  # as the world's papers
+    for i in range(40):
+        doc.add_paragraph(f"Row {i} | a | b")
+    doc.sections[0].footer.paragraphs[0].text = f"Prepared by {AVERY} of Example Law Group"
+    buf = io.BytesIO()
+    doc.save(buf)
+    world.add("M10", "F1", "Claim Chart.docx", buf.getvalue(), "2026-10-08T00:00:00Z")
+    _listed(world, "M10")
+    seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
+    assert row_examples.find(seat, home, CHART, stock) == "1"
+    shown = next(line for line in capsys.readouterr().out.splitlines() if line.startswith(F.MARGIN))
+    where = {"attorney": AVERY, "why": "w", "describe": "A claim chart", "new_kind": True}
+    before = list(world.submitted)
+    assert row_examples.keep(seat, home, {"id": ROW}, CHART, "F1", where, stock) == "refused"
+    assert "signed_as_needed" in capsys.readouterr().out and world.submitted == before
+    monkeypatch.setattr("workrunner_adapters.row_library.library", lambda *_a: "1")
+    assert row_examples.keep(seat, home, {"id": ROW}, CHART, "F1", {**where, "signed_as": shown}, stock) == "1"
