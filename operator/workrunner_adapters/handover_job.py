@@ -49,6 +49,8 @@ DELIVER_MARGIN_S = 300
 #: spend limits. we need a working product first."). A kind's own cap below it is raised to it; above it (the
 #: chronology's) is kept.
 DEFAULT_CAP_USD = 200.0
+#: In ``inputs/delivered``: the earlier drafts a request naming no listed document could not be given.
+UNREAD = "UNREAD.txt"
 STARTED = time.monotonic()
 
 
@@ -66,7 +68,11 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     if row.get("delivered"):
         folders["delivered"] = inputs / "delivered"
         job = {"matter_id": row["matter_id"], "revise": {"files": row["delivered"], "folder_id": ""}}
-        delivered = lay_out_delivered(seat, job, inputs)
+        classless = not row.get("document_class") and (row.get("envelope") or {}).get("lane") == "drafting"
+        delivered = lay_out_delivered(seat, job, inputs, partial=classless)
+        if delivered.get("unread"):  # named in what the lead is given, never the firm
+            names = "\n".join(sorted(delivered["unread"].values()))
+            write_whole(folders["delivered"] / UNREAD, f"These earlier drafts could not be read:\n{names}\n")
         if "error" in delivered:
             return {"folders": folders, "ok": False, "delivered": None, "error": "inputs_unreadable"}
     if (inputs / ".ready").exists():

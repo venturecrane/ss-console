@@ -84,7 +84,7 @@ def test_a_malformed_call_is_the_models_to_correct_once_then_owed(owed_seat) -> 
     firm was acknowledged, the model corrected its call, a job ran, and the
     owed item said to draft it by hand. FALSIFIER: owe the first attempt."""
     broker, db, _yaml, _q = owed_seat
-    bad = {**_envelope(), "matter_number": ""}  # (a class outside the list is never owed: test_job_intake_safeguards)
+    bad = {**_envelope(), "document_class": "sonnet"}
     first = call(broker, "drafting_job_submit", envelope=bad)
     assert first["code"] == "envelope_invalid" and first["correct_call"] is True
     assert "smd_told" not in first and _open(db) == []

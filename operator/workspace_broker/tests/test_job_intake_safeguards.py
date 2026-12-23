@@ -266,7 +266,7 @@ def test_a_chronology_with_no_class_or_number_never_closes_a_drafting_item(tmp_p
 # -- a drafting ask naming none of the listed documents (2026-12-23) ----------------------------------------------
 # The document class was the gate to the hand-over: an ask outside the listed documents was refused before it, and
 # the firm told a limit. On a seat that hands requests over it now opens the row with no class; elsewhere it is
-# today's refusal, the model's to correct every time and never owed.
+# refused as before (envelope_invalid: the model's to correct once, then owed).
 
 THIRD = "<CAthird-ask@mail.firm.example>"
 
@@ -296,14 +296,14 @@ def test_an_ask_naming_no_listed_document_is_handed_with_no_class(seat, switch, 
 
 def test_an_ask_naming_no_listed_document_never_reaches_the_class_label(seat, switch, monkeypatch) -> None:
     """With only memos switched on, the per-class check never looks a class-less ask up (a KeyError before)."""
-    from workspace_broker import drafting_verbs
+    from workspace_broker import drafting_unlisted
 
     class Labels(dict):
         def __getitem__(self, key):
             assert key != "", "CLASS_LABEL read for a class-less ask"
             return super().__getitem__(key)
 
-    monkeypatch.setattr(drafting_verbs, "CLASS_LABEL", Labels(drafting_verbs.CLASS_LABEL))
+    monkeypatch.setattr(drafting_unlisted, "CLASS_LABEL", Labels(drafting_unlisted.CLASS_LABEL))
     broker, db, yaml_path, queue = seat
     yaml_path.write_text(drafting_t._yaml(classes="'memo'"))
     switch(True)
@@ -312,23 +312,30 @@ def test_an_ask_naming_no_listed_document_never_reaches_the_class_label(seat, sw
     assert [r["document_class"] for r in _rows(db)] == [""] and drafting_t.queued(queue) == []
 
 
-def test_off_the_switch_an_ask_naming_no_listed_document_is_refused_every_time_and_never_owed(seat, switch) -> None:
-    """A seat that does not hand requests over: today's refusal, twice, the model's call to correct both times.
-    FALSIFIER: answer it as envelope_invalid and the second try is owed (SMD paged, the firm acknowledged)."""
-    from workspace_broker import smd_owed
-
-    broker, db, _yaml, queue = seat
+def test_off_the_switch_an_ask_naming_no_listed_document_is_refused_as_before(seat, switch) -> None:
+    """A seat that does not hand requests over: the broker answers as it did before, envelope_invalid, the model's
+    to correct once and owed the second time, for an administrator and for anyone else alike (the envelope is
+    read before who asked, as before). FALSIFIER: admit "" off the switch and a seat job is queued with no class."""
+    broker, db, yaml_path, queue = seat
     switch(False)
-    for _ in range(2):
-        got = _unlisted(broker, THIRD, "motion_in_limine")
-        assert got["accepted"] is False and got["code"] == "class_unlisted" and got["correct_call"] is True, got
-        assert "smd_told" not in got and "document_class must be one of" in got["reason"]
+    off = _unlisted(broker, "<CAoff-memo@mail.firm.example>", "Memo")  # another spelling: as before too
+    assert off["code"] == "envelope_invalid", off
+    for who in ("admin@firm.example", "stranger@firm.example"):
+        ref = f"<CAoff-{who[:5]}@mail.firm.example>"
+        first = _unlisted(broker, ref, "motion_in_limine", requested_by=who)
+        assert first["code"] == "envelope_invalid" and first["correct_call"] is True, first
+        again = _unlisted(broker, ref, "")
+        assert again["code"] == "envelope_invalid" and again["smd_told"] is True, again
     assert _rows(db) == [] and drafting_t.queued(queue) == []
+    # A listed class switched off leaves no mark off the switch (no class-less ask can follow it there).
+    yaml_path.write_text(drafting_t._yaml(classes="'mediation_brief'"))
+    assert drafting_t.submit(broker, request_ref=THIRD, document_class="memo")["code"] == "class_not_enabled"
+    conn = sqlite3.connect(db)
     try:
-        owed = _owed(db, THIRD)
-    except sqlite3.OperationalError:
-        owed = []
-    assert [r for r in owed if r["kind"] == smd_owed.KIND_DRAFTING] == []
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    finally:
+        conn.close()
+    assert "drafting_class_refusals" not in tables
 
 
 def test_a_listed_class_switched_off_is_still_refused_on_a_switched_seat_under_its_class(seat, switch) -> None:
@@ -361,3 +368,36 @@ def test_a_class_less_ask_whose_row_cannot_open_is_owed_never_a_seat_job(seat, s
     got = _unlisted(broker, THIRD, "")
     assert got["accepted"] is False and got["code"] == "class_unlisted_unhanded" and got["smd_told"] is True, got
     assert drafting_t.queued(queue) == []
+
+
+@pytest.mark.parametrize("spelled", ["Memo", "memo ", "MEMO", "a memo", "deposition_outline", "Deposition-Outline"])
+def test_a_listed_class_in_another_spelling_is_judged_under_its_class(seat, switch, spelled) -> None:
+    """Review 1 of #4846: a near-miss spelling of a listed class was handed over class-less, stepping round the
+    firm's per-class switch. It is that class: refused while switched off, queued under it while on. The spellings
+    are derived from the class names and their labels (drafting_unlisted ``listed_class``), none typed in."""
+    from workspace_broker.drafting_unlisted import listed_class
+
+    named = listed_class(spelled)
+    assert named in ("memo", "depo_outline")
+    broker, db, yaml_path, queue = seat
+    switch(True)
+    yaml_path.write_text(drafting_t._yaml(classes="'mediation_brief'"))
+    off = _unlisted(broker, THIRD, spelled)
+    assert off["code"] == "class_not_enabled" and off["document_class"] == named and _rows(db) == [], off
+    yaml_path.write_text(drafting_t._yaml(classes=f"'{named}'"))
+    on = _unlisted(broker, "<CAfourth-ask@mail.firm.example>", spelled)
+    assert on.get("handed_to_workspace") is True and [r["document_class"] for r in _rows(db)] == [named], on
+
+
+def test_leaving_the_class_out_after_a_switched_off_refusal_is_refused_the_same_way(seat, switch) -> None:
+    """Review 1 of #4846: the same email, refused for a class switched off, resubmitted with no class was handed
+    over. It is judged under the class it was refused for; a genuinely different email is still handed."""
+    broker, db, yaml_path, queue = seat
+    yaml_path.write_text(drafting_t._yaml(classes="'mediation_brief'"))
+    switch(True)
+    first = drafting_t.submit(broker, request_ref=THIRD, document_class="memo")
+    assert first["code"] == "class_not_enabled", first
+    second = _unlisted(broker, THIRD, "")
+    assert second["code"] == "class_not_enabled" and second["document_class"] == "memo" and _rows(db) == [], second
+    other = _unlisted(broker, "<CAfifth-ask@mail.firm.example>", "motion_in_limine")
+    assert other.get("handed_to_workspace") is True and [r["document_class"] for r in _rows(db)] == [""], other

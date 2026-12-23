@@ -152,14 +152,20 @@ def test_the_schema_has_no_requester_field_and_enumerates_the_classes(drafting) 
     assert not {"requested_by", "request_ref", "request_text"} & set(props)
     assert schema["additionalProperties"] is False
     assert props["document_class"]["enum"] == CLASSES
-    # The class may be left out: an ask naming none of these is submitted all the same (2026-12-23).
-    assert set(schema["required"]) == {"matter_id", "matter_number"}
-    assert "Leave it out when none of these" in props["document_class"]["description"]
+    assert set(schema["required"]) == {"matter_id", "matter_number", "document_class"}
+
+
+def _switched(monkeypatch, tmp_path, on: bool) -> None:
+    """The seat's lane-proofs file: ``request`` among its hand-over reasons, or not."""
+    body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
+        "handover_reasons:\n  - request\n" if on else ""
+    )
+    (tmp_path / "lane-proofs.yaml").write_text(body, encoding="utf-8")
+    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(tmp_path))
 
 
 class _Broker(_Client):
-    """The broker's answer to a class-less submit: ``handed`` (a seat that hands requests over), ``unlisted`` (one
-    that does not), ``invalid`` (handed over but its envelope malformed), or ``down`` (no answer)."""
+    """The broker's answer to a submit: ``handed`` (handed to the firm's workspace) or ``down`` (no answer)."""
 
     def __init__(self, answer: str) -> None:
         super().__init__()
@@ -169,24 +175,20 @@ class _Broker(_Client):
         self.envelopes.append(envelope)
         if self.answer == "down":
             raise JobsBrokerError("invented: the broker did not answer")
-        if self.answer == "unlisted":
-            return {"ok": True, "accepted": False, "code": "class_unlisted", "correct_call": True,
-                    "reason": "document_class must be one of [...]"}  # fmt: skip
-        if self.answer == "invalid":
-            return {"ok": True, "accepted": False, "code": "envelope_invalid", "correct_call": True,
-                    "reason": "matter must be {id, number}"}  # fmt: skip
         return {"ok": True, "accepted": False, "code": "handed_to_workspace", "handed_to_workspace": True,
                 "smd_told": False}  # fmt: skip
 
 
 @pytest.fixture
-def broker_of(monkeypatch):
-    """The drafting plugin with its broker answering as ``answer`` says (:class:`_Broker`)."""
+def broker_of(monkeypatch, tmp_path):
+    """The drafting plugin with its broker answering as ``answer`` says (:class:`_Broker`), on a seat that hands
+    requests over (``on``) or not."""
     from tests.conftest import load_plugin
 
     mod = load_plugin("hermes-smd-lanes").drafting
 
-    def make(answer: str) -> tuple[object, _Broker]:
+    def make(answer: str, *, on: bool = True) -> tuple[object, _Broker]:
+        _switched(monkeypatch, tmp_path, on)
         client = _Broker(answer)
         monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
         return mod, client
@@ -196,54 +198,101 @@ def broker_of(monkeypatch):
     _clear()
 
 
+#: The refusal of a class outside the list before 2026-12-23, typed here so a change to it fails this test.
+MAIN_REFUSAL = json.dumps(
+    {"accepted": False, "reason": f"document_class must be one of {CLASSES}; nothing was queued"}
+)
+
+
 @pytest.mark.parametrize(
     "args", [{"document_class": "demand"}, {"document_class": "Motion in limine"}, {}]
 )
-def test_off_the_switch_a_class_outside_the_list_is_refused_as_before(broker_of, args) -> None:
-    """A seat that does not hand requests over: the broker refuses a class-less ask (``class_unlisted``) and the
-    model reads today's refusal, asking the firm which document; nothing is said for it and nothing is owed."""
-    mod, client = broker_of("unlisted")
+def test_off_the_switch_a_class_outside_the_list_is_refused_byte_for_byte_as_before(
+    broker_of, args
+) -> None:
+    """A seat that does not hand requests over answers exactly as before, before the matter number and before who
+    asked is looked at (the broker's check, never reached), and the broker is never asked. FALSIFIER: send it to the
+    broker and a broker write happens off the switch."""
+    mod, client = broker_of("handed", on=False)
     _email()
     plain = {k: v for k, v in MATTER.items() if k != "document_class"}
-    out = json.loads(mod.drafting_job_submit({**plain, **args}))
-    assert out == {"accepted": False, "code": "class_unlisted", "reason": mod.UNLISTED_REFUSAL}
-    assert [e["document_class"] for e in client.envelopes] == [""]  # submitted once, with no class
+    for call in ({**plain, **args}, {**args}):
+        assert mod.drafting_job_submit(call) == MAIN_REFUSAL
+    assert client.envelopes == []
 
 
-@pytest.mark.parametrize("args", [{"document_class": "motion_in_limine"}, {}])
+def test_off_the_switch_the_tool_is_offered_as_before(broker_of) -> None:
+    mod, _client = broker_of("handed", on=False)
+    assert mod.for_seat(mod.TOOLS) is mod.TOOLS
+
+
+def test_on_a_switched_seat_the_class_may_be_left_out(broker_of) -> None:
+    """The model sees the class as optional only where the tool takes an ask without one."""
+    mod, _client = broker_of("handed")
+    description, schema, handler = mod.for_seat(mod.TOOLS)["drafting_job_submit"]
+    assert (
+        set(schema["required"]) == {"matter_id", "matter_number"}
+        and handler is mod.drafting_job_submit
+    )
+    assert schema["properties"]["document_class"]["enum"] == CLASSES
+    assert description.endswith(mod.CLASS_LESS_NOTE)
+    assert (
+        "Leave it out when none of these" in schema["properties"]["document_class"]["description"]
+    )
+    assert set(mod.TOOLS["drafting_job_submit"][1]["required"]) == {
+        "matter_id",
+        "matter_number",
+        "document_class",
+    }
+
+
+@pytest.mark.parametrize(
+    "args", [{"document_class": "motion_in_limine"}, {"document_class": "Memo"}, {}]
+)
 def test_on_a_switched_seat_a_class_less_ask_is_submitted_once_and_says_nothing(
     broker_of, args
 ) -> None:
     """FALSIFIER: refuse a class outside the list in the tool (as before) and the broker never sees it: the firm is
-    told a limit instead of the request going to its workspace."""
+    told a limit instead of the request going to its workspace. The class is sent as asked: the broker reads it."""
     mod, client = broker_of("handed")
     _email()
     plain = {k: v for k, v in MATTER.items() if k != "document_class"}
     out = json.loads(mod.drafting_job_submit({**plain, **args}))
     assert out["say"] == "none" and out["code"] == "handed_to_workspace", out
     (env,) = client.envelopes
-    assert (
-        env["document_class"] == "" and env["request_ref"] == IMID and env["requested_by"] == ADMIN
-    )
+    assert env["document_class"] == args.get("document_class", "")
+    assert env["request_ref"] == IMID and env["requested_by"] == ADMIN
     assert env["matter"] == {"id": MATTER["matter_id"], "number": "900201"}
 
 
-def test_a_class_less_ask_with_no_matter_asks_for_it_only_where_it_is_handed(broker_of) -> None:
-    """The order a seat that does not hand requests over always had: the class refusal before the matter number."""
-    mod, _client = broker_of("invalid")
+def test_on_a_switched_seat_a_class_less_ask_with_no_matter_asks_for_it(broker_of) -> None:
+    mod, client = broker_of("handed")
     _email()
     out = json.loads(mod.drafting_job_submit({}))
-    assert out["code"] == "matter_number_missing" and out["say"] == mod.MATTER_NUMBER_SAY
-    mod, _client = broker_of("unlisted")
-    assert json.loads(mod.drafting_job_submit({}))["reason"] == mod.UNLISTED_REFUSAL
+    assert (
+        out["code"] == "matter_number_missing"
+        and out["say"] == mod.MATTER_NUMBER_SAY
+        and client.envelopes == []
+    )
 
 
-def test_a_class_less_ask_the_broker_never_answered_is_refused_as_before(broker_of) -> None:
+def test_a_class_less_ask_the_broker_never_answered_ends_as_a_listed_one_does(broker_of) -> None:
+    """Review 2 of #4846: the broker down answers a class-less ask as it answers a listed class (``_broker_answer``):
+    silent, the same say. Neither records anything owed in the tool; the broker never saw it."""
     mod, _client = broker_of("down")
     _email()
-    assert json.loads(mod.drafting_job_submit({"matter_id": MATTER["matter_id"], "matter_number": "900201"})) == {
-        "accepted": False, "code": "broker_unanswered", "reason": mod.UNLISTED_REFUSAL
-    }  # fmt: skip
+    plain = {k: v for k, v in MATTER.items() if k != "document_class"}
+    listed = json.loads(mod.drafting_job_submit(dict(MATTER)))
+    _email()
+    classless = json.loads(mod.drafting_job_submit(plain))
+    assert listed["code"] == classless["code"] == "broker_unanswered"
+    assert listed["say"] == classless["say"] == "none"
+    assert listed["instruction"] == classless["instruction"]
+    assert classless["forbid"] == {
+        "matter": "900201",
+        "words": [],
+    }  # no word "document" to block an honest reply
+    assert "smd_told" not in listed and "smd_told" not in classless
 
 
 def test_the_description_forbids_drafting_in_the_turn(drafting) -> None:
@@ -686,19 +735,12 @@ def _refusal(code: str, **extra) -> dict:
             "handed_to_workspace",
         ),
         (
-            _refusal("class_unlisted", correct_call=True),
-            {"matter_number": "900201"},
-            {},
-            "class_unlisted",
-        ),
-        (
             {"ok": True, "accepted": False},
             MATTER,
             {},
             "not_accepted",
         ),  # an older broker: no code at all
         (None, MATTER, {}, "broker_unanswered"),
-        (None, {"matter_number": "900201"}, {}, "broker_unanswered"),
         (
             _refusal("x"),
             {"matter_id": MATTER["matter_id"], "document_class": "memo"},
@@ -706,6 +748,18 @@ def _refusal(code: str, **extra) -> dict:
             "matter_number_missing",
         ),
         (_refusal("x"), MATTER, {"imid": ""}, "request_ref_unavailable"),
+        (
+            _refusal("x"),
+            {**MATTER, "document_class": "demand"},
+            {},
+            "class_unlisted",
+        ),  # off the switch, as before
+        (
+            _refusal("Invented Client - Brief 2031.docx"),
+            MATTER,
+            {},
+            "other",
+        ),  # a code shaped like a filename
         (_refusal("x"), MATTER, {"text": ""}, "request_words_unreadable"),
     ],
 )
@@ -749,3 +803,35 @@ def load_audit():  # type: ignore[no-untyped-def]
     from tests.conftest import load_plugin
 
     return load_plugin("hermes-smd-audit").emit
+
+
+def test_the_audit_records_only_closed_codes() -> None:
+    """Review 1 of #4846: a code is recorded only when it is one of the closed set (membership, not shape)."""
+    from shared import submit_codes
+
+    audit = load_audit()
+    for parsed, want in [
+        ({"accepted": False, "code": "Invented Client - Brief.docx", "reason": "x"}, "other"),
+        ({"accepted": False, "code": "class_not_enabled", "reason": "x"}, "class_not_enabled"),
+        (
+            {"accepted": False, "reason": "Invented_Client_Brief.docx"},
+            "not_accepted",
+        ),  # a token-shaped sentence
+        ({"accepted": False, "reason": "handed_to_workspace"}, "handed_to_workspace"),
+        ({"accepted": False, "code": ["not", "a", "string"]}, "other"),
+    ]:
+        assert audit._outcome_from_result(json.dumps(parsed)) == ("shortfall", want), parsed
+    assert submit_codes.OTHER == "other"
+
+
+def test_the_closed_set_holds_every_code_the_broker_can_refuse_with() -> None:
+    """FALSIFIER: a broker code added without its place here would be recorded as ``other``."""
+    import sys
+    from pathlib import Path
+
+    from shared import submit_codes
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from workspace_broker import drafting_verbs  # noqa: E402 - the operator tree, on the path above
+
+    assert drafting_verbs.REFUSAL_CODES <= submit_codes.SUBMIT_CODES

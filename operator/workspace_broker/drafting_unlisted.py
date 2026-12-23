@@ -3,39 +3,57 @@
 On a seat whose ``handover_reasons`` holds ``request``, a Named Administrator's drafting ask that names none of the
 seven documents (the model left the class out, or named another document) goes to the firm's workspace as a
 hand-over row with class "", like any other request; every safeguard of the submit still runs first
-(``drafting_verbs.DraftingVerbs._submit``). On a seat that does not, it gets the refusal it always got.
+(``drafting_verbs.DraftingVerbs._submit``). On a seat that does not, it is refused as it always was
+(``envelope_invalid``: the model's to correct once, then owed).
+
+A value that names a listed class in other spelling ("Memo", "deposition outline", the class's own label words) is
+that class, judged under it (its switch included): :func:`listed_class`, the one reading of a class's name.
 """
 
 from __future__ import annotations
 
+import logging
+import re
+import sqlite3
 from typing import Any
 
 from . import handover, job_intake
-from .drafting_ledger import DOCUMENT_CLASSES
+from .audit_ledger import _iso_utc
+from .drafting_ledger import CLASS_LABEL, DOCUMENT_CLASSES
+
+logger = logging.getLogger(__name__)
 
 #: A drafting ask naming none of the listed documents on a seat that hands requests over, whose hand-over row
 #: could not be opened: SMD's (no seat job runs without a class).
 UNHANDED = "class_unlisted_unhanded"
-#: The same ask on a seat that does not hand requests over: the model's call to correct, every time, never owed.
-UNLISTED = "class_unlisted"
-UNLISTED_REFUSAL = {
-    "ok": True,
-    "accepted": False,
-    "code": UNLISTED,
-    "correct_call": True,
-    "reason": f"document_class must be one of {list(DOCUMENT_CLASSES)}",
-}
 
 
-def unlisted(raw: Any) -> tuple[Any, dict[str, Any] | None]:
-    """A drafting ask naming none of the listed documents (the model left the class out, or named another
-    document) is carried with no class (""), never a stand-in a library kind could be read as. On a seat that
-    does not hand requests over it gets today's refusal instead: the model's to correct, never owed."""
-    if not (isinstance(raw, dict) and "document_class" in raw and raw["document_class"] not in DOCUMENT_CLASSES):
-        return raw, None
-    if not job_intake.handing() and handover.REQUEST not in handover.switched_on():
-        return raw, dict(UNLISTED_REFUSAL)
-    return {**raw, "document_class": ""}, None
+def _key(value: str) -> str:
+    """A name as compared: case and outer spaces dropped, a leading article dropped, spaces and hyphens as ``_``."""
+    return re.sub(r"[\s_-]+", "_", re.sub(r"^(a|an)\s+", "", value.strip().casefold()))
+
+
+#: Every spelling of a listed class: its own name, and its label's words ("a memo"), keyed
+#: the way :func:`_key` reads a value. Derived from the ledger's tables; no name is typed in here.
+_NAMES = {_key(c): c for c in DOCUMENT_CLASSES} | {_key(label): c for c, label in CLASS_LABEL.items()}
+
+
+def listed_class(value: Any) -> str:
+    """The listed class ``value`` names, in any of its spellings; "" when it names none."""
+    return _NAMES.get(_key(value), "") if isinstance(value, str) else ""
+
+
+def unlisted(raw: Any) -> tuple[Any, bool]:
+    """On a seat that hands requests over: ``raw`` with its class read (:func:`listed_class`), and whether a
+    class-less ask ("") is admitted (a value naming none of the listed documents). Elsewhere ``raw`` as sent, and
+    the envelope check answers it as before."""
+    if not isinstance(raw, dict) or "document_class" not in raw or raw["document_class"] in DOCUMENT_CLASSES:
+        return raw, False
+    if handover.REQUEST not in handover.switched_on():
+        return raw, False  # as before 2026-12-23, word for word
+    if named := listed_class(raw["document_class"]):
+        return {**raw, "document_class": named}, False
+    return {**raw, "document_class": ""}, True
 
 
 def unhanded(klass: str) -> bool:
@@ -43,3 +61,52 @@ def unhanded(klass: str) -> bool:
     over whose row could not be opened, so job_intake runs the lane again; or a submit not the gateway's): no
     seat job runs without a class, so SMD owes it."""
     return klass == "" and not job_intake.handing()
+
+
+#: The class each email's drafting submit was last refused for being switched off (``class_not_enabled``), so a
+#: later submit of the same email with the class left out is judged under it (drafting_verbs ``_switched_off``).
+CREATE_CLASS_REFUSED_SQL = (
+    "CREATE TABLE IF NOT EXISTS drafting_class_refusals (request_ref TEXT PRIMARY KEY, document_class TEXT NOT NULL, "
+    "at TEXT NOT NULL)"
+)
+
+
+def class_refused(db_path: str | None, request_ref: str, document_class: str = "") -> str:
+    """With ``document_class``: record that this email was refused it. Without: the class it was refused, or "".
+    Never raises; unreadable reads as "" (the switch check then runs on the class sent, as before)."""
+    if not request_ref or not db_path:
+        return ""
+    try:
+        conn = sqlite3.connect(db_path, timeout=5.0)
+        try:
+            with conn:
+                conn.execute(CREATE_CLASS_REFUSED_SQL)
+                if document_class:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO drafting_class_refusals VALUES (?, ?, ?)",
+                        (request_ref, document_class, _iso_utc()),
+                    )
+                    return document_class
+                row = conn.execute(
+                    "SELECT document_class FROM drafting_class_refusals WHERE request_ref=?", (request_ref,)
+                ).fetchone()
+            return str(row[0]) if row else ""
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        logger.exception("smd_owed: the switched-off class mark could not be read")
+        return ""
+
+
+def switched_off(db_path: str | None, envelope: dict[str, Any], enabled: Any) -> tuple[str, str] | None:
+    """Why a listed class the firm has not switched on is refused, and the class; else None. A class-less ask
+    ("", handed over) is judged under the class this same email was last refused for being switched off, so
+    leaving the class out never steps round the switch; with none, it names no class to switch on."""
+    ref = str(envelope["request_ref"])
+    klass = envelope["document_class"] or class_refused(db_path, ref)
+    if not klass or klass in enabled:
+        return None
+    if handover.REQUEST in handover.switched_on():  # only where a class-less ask can follow; elsewhere as before
+        class_refused(db_path, ref, klass)
+    label = CLASS_LABEL[klass]
+    return f"{label[0].upper()}{label[1:]} isn't switched on for your firm; nothing was queued", klass

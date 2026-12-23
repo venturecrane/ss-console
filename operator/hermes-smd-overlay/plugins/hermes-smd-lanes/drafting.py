@@ -63,11 +63,11 @@ import json
 import logging
 from typing import Any
 
-from shared import attachment_spool, email_adapter, msgraph_attachments, request_index
+from shared import attachment_spool, email_adapter, lane_proofs, msgraph_attachments, request_index
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
 from . import allowance, demand, drafting_filed
-from .demand import STRING, _matter, _origin, _schema
+from .demand import STRING, _matter, _origin, _refuse, _schema
 
 logger = logging.getLogger(__name__)
 
@@ -273,6 +273,8 @@ def refusal_say(code: str, klass: str, number: str, *, smd_told: bool = False) -
 def _forbid(klass: str, number: str) -> dict[str, Any]:
     """What a reply may not claim on a "none" turn: this matter's document of
     this class, by its name and its last word ("mediation brief", "brief")."""
+    if not klass:  # a request naming no listed document: no word of its own, and "document" would block honest replies
+        return {"matter": number, "words": []}
     name = _DOCUMENT.get(klass, "document")
     return {"matter": number, "words": sorted({name, name.split()[-1]})}
 
@@ -478,14 +480,9 @@ def _broker_answer(
     return resp, demand.whole_handed(resp, origin)
 
 
-#: ss-console ``drafting_verbs.UNLISTED``: a drafting ask naming none of the listed documents, on a seat that does
-#: not hand requests over to the firm's workspace.
-UNLISTED_CODE = "class_unlisted"
-#: The refusal the model reads then, as before 2026-12-23 (the firm is asked which document it means).
-UNLISTED_REFUSAL = (
-    f"document_class must be one of {list(DOCUMENT_CLASSES)}; nothing was queued. None of these is what the "
-    "email asked for: ask the firm which of them it means."
-)
+#: The refusal of a class outside the list on a seat that does not hand requests over, word for word as before
+#: 2026-12-23 (the audit plugin reads it by this phrase, ``emit._MEDCHRON_REASON_CODES``).
+UNLISTED_REFUSAL = f"document_class must be one of {list(DOCUMENT_CLASSES)}; nothing was queued"
 
 
 def _envelope(origin: Any, args: dict[str, Any], klass: str) -> dict[str, Any]:
@@ -500,23 +497,10 @@ def _envelope(origin: Any, args: dict[str, Any], klass: str) -> dict[str, Any]:
     }
 
 
-def _class_less(origin: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
-    """A drafting ask naming none of the listed documents, submitted with no class BEFORE this tool's own checks:
-    the broker decides (handed to the firm's workspace on a seat that hands requests over). (its answer, the
-    tool's answer when it ends here): today's refusal on a seat that does not (``UNLISTED_CODE``) or when the
-    broker did not answer, as when this tool refused every such ask itself."""
-    try:
-        resp = JobsBrokerClient().drafting_submit(_envelope(origin, args, ""))
-    except JobsBrokerError:
-        logger.exception("drafting_job_submit: the broker did not answer")
-        return {}, _coded(UNLISTED_REFUSAL, "broker_unanswered")
-    if resp.get("code") == UNLISTED_CODE:
-        return resp, _coded(UNLISTED_REFUSAL, UNLISTED_CODE)
-    return resp, None
-
-
 def _not_accepted(origin: Any, resp: dict[str, Any], klass: str, number: str, carry: bool) -> str:
-    """The tool's answer when the broker accepted nothing: each with its closed ``code``."""
+    """The tool's answer when the broker accepted nothing: each with its closed ``code``, said of the class the broker
+    judged it under (another spelling of a listed class, or the class this email was refused before)."""
+    klass = str(resp.get("document_class") or klass)
     if resp.get("underway") and resp.get("job_id") and carry:
         # This email collided with a draft still running: it is about that
         # draft, and the reply must say whether its words got there. The
@@ -552,17 +536,12 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     the caller already carried it there)."""
     # The model's own arguments first: a call it can correct is told how, and
     # says nothing to the firm.
-    klass = str(args.get("document_class") or "").strip()
-    asked: dict[str, Any] = {}
-    if klass not in DOCUMENT_CLASSES:
-        # None of the listed documents (left out, or another named): submitted with no class. The broker decides:
-        # handed to the firm's workspace on a seat that hands requests over, else today's refusal
-        # (``UNLISTED_CODE``). Asked first, before this tool's own checks, so a seat that does not hand them
-        # over refuses it as it always did.
-        klass = ""
-        asked, ended = _class_less(origin, args)
-        if ended is not None:
-            return ended
+    asked = str(args.get("document_class") or "").strip()
+    klass = asked if asked in DOCUMENT_CLASSES else ""
+    if not klass and not lane_proofs.hands_over_requests():
+        return _refuse(UNLISTED_REFUSAL)  # as before: the broker is not asked
+    # On a seat that hands requests over, a class outside the list is sent as asked: the broker reads it (another
+    # spelling of a listed class is that class, judged under it) or hands it over with no class.
     number = _number(args.get("matter_number"))
     if not number:
         # The reply is a fixed sentence asking for the number (review 2026-11-19):
@@ -575,17 +554,14 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
         return _refused_say("request_ref_unavailable", klass, number)
     if not (origin.reply_text or "").strip():
         return _refused_say("request_words_unreadable", klass, number)
-    envelope = _envelope(origin, args, klass)
+    envelope = _envelope(origin, args, klass or asked)
     if klass in ATTACHMENT_CLASSES:
         attached, why = _request_attachments(origin)
         if why:
             return _refused_say(why, klass, number)
         if attached:
             envelope["attachments"] = attached
-    if not klass:  # the class-less ask was submitted whole above: its answer is this submit's
-        resp, early = asked, demand.whole_handed(asked, origin)
-    else:
-        resp, early = _broker_answer(origin, envelope, klass, number)
+    resp, early = _broker_answer(origin, envelope, klass, number)
     if early is not None:
         return early
     if carry and resp.get("underway_job_id"):
@@ -648,8 +624,8 @@ def drafting_allowance(args: dict[str, Any], **_: Any) -> str:
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     "drafting_job_submit": (
         "Queue a litigation draft on a matter (a mediation brief, a discovery set, discovery "
-        "responses, a memo, a deposition outline, or any other litigation document, with no class) for "
-        "the Named Administrator whose email opened this turn. Never draft in the turn: this queues a job that drafts on the Machine's runner "
+        "responses, a memo, or a deposition outline) for the Named Administrator whose email opened "
+        "this turn. Never draft in the turn: this queues a job that drafts on the Machine's runner "
         "and files the document in the matter. Resolve the matter first. Who asked, the email's id "
         "and the request's words are taken from the email itself, never from you. A reply asking "
         "for changes to a draft already filed is submitted the SAME way, with the same class: the "
@@ -668,10 +644,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                 "document_class": {
                     "type": "string",
                     "enum": list(DOCUMENT_CLASSES),
-                    "description": (
-                        "Which document was asked for. One job per document. Leave it out when none of "
-                        "these is the document asked for: the request is submitted all the same."
-                    ),
+                    "description": "Which document was asked for. One job per document.",
                 },
                 "file_to_matter_id": {
                     "type": "string",
@@ -679,7 +652,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                 },
                 "file_to_matter_number": STRING,
             },
-            ["matter_id", "matter_number"],
+            ["matter_id", "matter_number", "document_class"],
         ),
         drafting_job_submit,
     ),
@@ -716,6 +689,31 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         drafting_allowance,
     ),
 }
+
+
+#: On a seat that hands a firm person's job requests to its workspace (``lane_proofs.hands_over_requests``), the
+#: submit takes a drafting ask naming none of the listed documents too: the class is optional, and the model is told
+#: to leave it out when none fits. Everywhere else the tool is :data:`TOOLS`' entry, as before 2026-12-23.
+CLASS_LESS_NOTE = (
+    " Any other litigation document is submitted the same way with document_class left out: the request goes to "
+    "the firm's own workspace, and the answer's say is followed as for any other."
+)
+
+
+def for_seat(tools: dict[str, Any]) -> dict[str, Any]:
+    """``tools`` with the submit this seat offers (:data:`CLASS_LESS_NOTE`)."""
+    if "drafting_job_submit" not in tools or not lane_proofs.hands_over_requests():
+        return tools
+    description, schema, handler = tools["drafting_job_submit"]
+    props = {**schema["properties"]}
+    props["document_class"] = {
+        **props["document_class"],
+        "description": "Which document was asked for, when it is one of these. One job per document. Leave it "
+        "out when none of these is the document asked for.",
+    }
+    optional = {**schema, "properties": props, "required": ["matter_id", "matter_number"]}
+    return {**tools, "drafting_job_submit": (description + CLASS_LESS_NOTE, optional, handler)}
+
 
 __all__ = [
     "DOCUMENT_CLASSES",

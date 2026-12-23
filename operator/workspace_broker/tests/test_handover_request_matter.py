@@ -267,3 +267,15 @@ def test_the_ledger_reads_every_class_delivered_on_a_matter_only_when_asked_for_
     assert [r["id"] for r in ledger.delivered_on_matter("M-1", None)] == ["J2", "J1"]
     assert [r["id"] for r in ledger.delivered_on_matter("M-1", "memo")] == ["J1"]
     assert ledger.delivered_on_matter("M-1", "") == []
+
+
+def test_a_class_less_request_is_shown_at_most_the_ten_newest_earlier_drafts(db, filed_brief) -> None:
+    """Review 1 of #4846: every class's drafts on a busy matter has no end; a class-less row is shown ten, the
+    newest hand-over files first. FALSIFIER: drop the cap and this row lists all twelve."""
+    for n in range(11):
+        ref = f"<req-K{n}@firm.example>"
+        _ask(db, ref, klass="memo")
+        handover_return.deliver(db, None, _owed(db, ref), "new_document", _file(f"F-K{n:02d}", f"{n:x}" * 64), [])
+    _ask(db, "<req-K-last@firm.example>", klass="")
+    shown = [f["file_id"] for f in handover_return.read_row(db, _owed(db, "<req-K-last@firm.example>"))["delivered"]]
+    assert len(shown) == 10 and "F-K00" not in shown and "F-SEAT" not in shown and "F-K10" in shown

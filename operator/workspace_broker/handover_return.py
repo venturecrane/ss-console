@@ -128,13 +128,13 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
                 if f.get("file_id"):
                     out.setdefault(str(f["file_id"]), {**f, "prior_job_id": j})
     except (sqlite3.Error, OSError, ValueError, TypeError):
-        return list(out.values())
-    return list(out.values())
+        pass  # what was read so far
+    # Of every class (a drafting request naming none): the ten newest hand-over files first, then seat jobs'.
+    return list(out.values())[: 10 if env.get("lane") == "drafting" and not klass else None]
 
 
 def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, owed_id: str) -> list[dict[str, Any]]:
-    """Every document an earlier hand-over of the same lane and document class (``klass`` None: of any class)
-    delivered on ``matter``, newest first, each ``{role, file_id, name, size, sha256}`` as its delivery read it
+    """Every document an earlier hand-over of the same lane and document class (``klass`` None: of any class) delivered on ``matter``, newest first, each ``{role, file_id, name, size, sha256}`` as its delivery read it
     back; [] when none or unread."""
     conn = _connect(db_path)
     try:

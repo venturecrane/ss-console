@@ -196,3 +196,34 @@ def test_a_class_less_drafting_row_is_given_no_kinds_rules(tmp_path, envelope, k
     (asked,) = seat.rules
     assert {k: asked[k] for k in want} == want and ("every" in asked) == ("every" in want)
     assert handover_job.library_slots(row) == ([(klass, "")] if klass else [])
+
+
+class _OneGone(FakeSeat):
+    """Two earlier drafts on the matter; the second is gone from it (moved or deleted)."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "handover_row":
+            got = super().__call__(op, args)
+            gone = {"file_id": "fi-1", "name": "Old Brief.docx", "role": "draft"}
+            return {**got, "row": {**got["row"], "delivered": [*got["row"]["delivered"], gone]}}
+        if op == "pull_files":
+            if not args.get("partial"):
+                return {"ok": False, "error": "delivered_file_missing", "failed": {"fi-1": "not_found"}}
+            got = super().__call__(op, args)
+            return {**got, "failed": {"fi-1": "not_found"}}
+        return super().__call__(op, args)
+
+
+@pytest.mark.parametrize(("envelope", "opens"), [({"lane": "drafting"}, True), ({}, False)])
+def test_a_class_less_row_opens_with_an_earlier_draft_unreadable_and_names_it(tmp_path, envelope, opens) -> None:
+    """Review 1 of #4846: a request naming no listed document is shown every earlier draft on its matter, so one old
+    file moved or deleted must not end the row: it opens, and the lead is told which draft could not be read. The
+    control: a stopped job's row (no lane) still needs every one of its own files."""
+    seat = _OneGone(delivered=True)
+    row = {**seat("handover_row", {"owed_id": OWED})["row"], "envelope": envelope}
+    got = handover_job.lay_out(seat, row, tmp_path / "inputs")
+    assert got["ok"] is opens, got
+    if opens:
+        note = (tmp_path / "inputs" / "delivered" / handover_job.UNREAD).read_text()
+        assert "Old Brief.docx" in note and "Responses.docx" not in note
+        assert list(got["delivered"]["files"]) == ["fi-0"]
