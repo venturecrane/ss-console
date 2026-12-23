@@ -533,14 +533,24 @@ def projected(cache: Cache, models: tuple[str, str], pl: Plan) -> float:
 
 def check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved,
           good: dict[str, list[Any]], bases: dict[str, bytes], *, replay: bool, read: Read = verify_reader.read,
-          wall_s: float = WALL_S, clock: Callable[[], float] = time.monotonic,
+          wall_s: float = WALL_S, clock: Callable[[], float] = time.monotonic, asked: list[int] | None = None,
           ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
-    """(findings, notes, skipped) of the independent reading (module doc)."""
+    """(findings, notes, skipped) of the independent reading (module doc). ``asked`` is given how many items were
+    read (check_refuse ``not_read``). A way out that reads nothing says so, as the checking agent's do
+    (check_exits.py): nothing more is paid, and the filing is told."""
+    from workrunner_adapters import check_exits
+    from workrunner_adapters.check_questions import Ctx
+
+    ctx = Ctx(home, row, result, files, saved, good, bases or {})
     try:
         return _check(home, row, result, files, saved, good, bases or {}, replay=replay, read=read, wall_s=wall_s,
-                      clock=clock)  # fmt: skip
-    except (still_ours.RowHeld, still_ours.RowClosed, prepare_reads.Unreachable):
-        return [], [], []  # a person holds the row, or it is no longer the workspace's: nothing more is paid
+                      clock=clock, asked=asked if asked is not None else [], ctx=ctx)  # fmt: skip
+    except still_ours.RowHeld:
+        return check_exits.unread(ctx, check_exits.HELD)
+    except still_ours.RowClosed:
+        return check_exits.unread(ctx, check_exits.CLOSED)
+    except prepare_reads.Unreachable:
+        return [], [{"code": UNREACHED}], ["verify"]  # the seat did not answer: noted, never a silent pass
     except Exception:  # noqa: BLE001 - a fault of this code never blocks the filing: noted, the check goes on as before
         return [], [{"code": "verify_crashed"}], ["verify"]
 
@@ -573,15 +583,19 @@ def unsourced(home: Path, row: dict[str, Any], result: dict[str, Any], files: Se
 
 
 def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Saved, good: dict[str, list[Any]],
-           bases: dict[str, bytes], *, replay: bool, read: Read, wall_s: float, clock: Callable[[], float]
-           ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
+           bases: dict[str, bytes], *, replay: bool, read: Read, wall_s: float, clock: Callable[[], float],
+           asked: list[int], ctx: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
+    from workrunner_adapters import check_exits
     from workrunner_adapters.row_recipe import refused
 
-    if replay or not enabled() or refused(home):
+    if replay or not enabled():
         return [], [], []
+    if refused(home):
+        return check_exits.unread(ctx, check_exits.REHEARSAL)
     gate = still_ours.Gate(None, home.name, still_ours.ops_home(home))
     gate()  # a person holds the row: no call at all
     pl = plan(home, row, files, saved, good, bases)
+    asked.append(sum(len(doc.items) for doc in pl.docs))
     try:
         found, notes, skipped = _read_plan(home, row, result, files, saved, good, bases, pl, read=read,
                                            wall_s=wall_s, clock=clock, gate=gate)  # fmt: skip
@@ -602,7 +616,7 @@ def _read_plan(home: Path, row: dict[str, Any], result: dict[str, Any], files: S
                ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     if found := unsourced(home, row, result, files, saved, good, bases, pl):
         return found, [], []  # back to the lead before anything is paid to read it
-    if not any(doc.items for doc in pl.docs):
+    if not any(doc.items for doc in pl.docs):  # no statement holds a cited page: run's guard says what that left
         return [], [], []
     started, models, cache = clock(), verify_reader.models(), Cache(home)
     limit = projected(cache, models, pl)

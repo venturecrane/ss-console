@@ -1073,7 +1073,10 @@ def _reader(monkeypatch, *, on: bool = True, answer: Any = None, crash: bool = F
     calls: list[dict[str, Any]] = []
     fake = types.ModuleType("workrunner_adapters.result_verify")
 
-    def check(home: Path, row: Any, result: Any, files: Any, saved: Any, good: Any, bases: Any, *, replay: bool) -> Any:
+    def check(home: Path, row: Any, result: Any, files: Any, saved: Any, good: Any, bases: Any, *, replay: bool,
+              asked: list[int] | None = None) -> Any:  # fmt: skip
+        if asked is not None:
+            asked.append(1)  # the fake read its one item
         calls.append({"home": home, "row": row, "result": result, "files": files, "saved": saved, "good": good,
                       "bases": bases, "replay": replay})  # fmt: skip
         if crash:

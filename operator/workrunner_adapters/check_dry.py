@@ -1,13 +1,14 @@
 """The dry count of the checking agent (check_agent.py), at $0: what ``check`` would read on a row, as counts.
 
-    python -m workrunner_adapters.check_agent dry <row home> --result <result.json> [--key <key file>]
+    python -m workrunner_adapters.check_agent dry <row home> [--result <result.json>] [--key <key file>]
 
 No model call, no network and no file written. Prints COUNTS ONLY, never a word of the matter or a name: the
 sections, the lead pages handed as text and as pictures, the sections whose leads are over one call's cap, the calls
 (planted copies included), the typical and ceiling dollars, the plantable sentences, and the workspace's
 ``monitor.check_max_usd`` with how many of the document's sections fit under it (so a $0 replay shows whether a
 large document is read whole). Any fault prints only its kind. A row whose sources were
-removed prints ``sources gone``.
+removed prints ``sources gone: <which>`` (folder names and counts). Without ``--result`` a real row's staged result
+(``staged/staged.json``) is read, else ``result.json``.
 
 ``--key``: a workspace-only JSON list of ``{"line": n, "sentence": "...", "file": "...", "page": n}`` (a known
 error's sentence and the page that states the truth). For each it prints only its line number, y/n for: its sentence
@@ -33,8 +34,23 @@ from workrunner_adapters.check_questions import Ctx, Unit, questions
 YN = {True: "y", False: "n"}
 
 
+#: Where a row's matter text can be: the prepared matter, saved pages, the request, the files ``row_tools fetch`` laid out.
+SOURCES = ("prepared", "pages", "inputs", "case-files")
+#: A real row's staged result (handover_staged), then a result handed by name.
+RESULTS = ("staged/staged.json", "result.json")
+
+
 def gone(home: Path) -> bool:
-    return not any((home / d).is_dir() for d in ("prepared", "pages", "inputs"))
+    return not any((home / d).is_dir() for d in SOURCES)
+
+
+def why_gone(home: Path, result: dict[str, Any]) -> str:
+    """Which source is gone, as counts and folder names only ("" when none is)."""
+    if gone(home):
+        return f"sources gone: none of {', '.join(SOURCES)} in the row"
+    paths = [Path(str(f.get("path") or "")) for f in result.get("files") or [] if isinstance(f, dict)]
+    missing = sum(1 for p in paths if not p.is_file())
+    return f"sources gone: {missing} of {len(paths)} result files not on disk" if missing else ""
 
 
 def _row(home: Path) -> dict[str, Any]:
@@ -249,8 +265,10 @@ def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
     from workrunner_adapters import check_agent, check_call, facts_plants, facts_sections, facts_seeds, facts_tables
     from workrunner_adapters import facts_question as fq
 
-    if gone(home) or (ctx := _ctx(home, result)) is None:
-        return ["sources gone"]
+    if why := why_gone(home, result):
+        return [why]
+    if (ctx := _ctx(home, result)) is None:
+        return ["sources gone: the result's files could not be resolved"]
     out: list[str] = []
     try:
         for q in questions():
@@ -305,11 +323,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("dry")
     d.add_argument("home")
-    d.add_argument("--result", required=True)
+    d.add_argument("--result", default="", help=f"default: the row's {' or '.join(RESULTS)}")
     d.add_argument("--key", default="")
     a = ap.parse_args(argv)
+    given = (
+        Path(a.result) if a.result else next((Path(a.home) / r for r in RESULTS if (Path(a.home) / r).is_file()), None)
+    )
+    if given is None:
+        print(f"no result: none of {', '.join(RESULTS)} in the row")
+        return 2
     try:
-        result = json.loads(Path(a.result).read_text(encoding="utf-8"))
+        result = json.loads(given.read_text(encoding="utf-8"))
         key = Path(a.key).read_text(encoding="utf-8") if a.key else ""
     except (OSError, ValueError):
         print("result or key unreadable")
@@ -320,7 +344,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"dry run failed: {type(exc).__name__}")
         return 2
     print("\n".join(lines))
-    return 1 if lines == ["sources gone"] else 0
+    return 1 if len(lines) == 1 and lines[0].startswith("sources gone") else 0
 
 
 __all__ = ["dry", "keyed", "main", "rank_of"]
