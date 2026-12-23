@@ -23,8 +23,12 @@ FINDINGS (:func:`parse`, :func:`posture`). The checker lists problems only. ``wr
 handed to that call, the words it says the page prints are on that page's text (a picture page has no text to hold
 them to), a single-page read by the other model (verify_reader ``read``, :data:`CONFIRM_KEY`) answers ``differs``,
 and no other lead page of that sentence ``states`` it (:func:`confirm`): ``fact_differs_from_page``. An unconfirmed ``wrong`` is the note ``fact_not_confirmed``;
-``unsupported`` the note ``facts_unsupported``, one per file with its paragraphs; ``cannot_read`` the note
-``fact_not_readable``. The page's words go to the quote file (:func:`quote`), never to check.json.
+``cannot_read`` the note ``fact_not_readable``. ``unsupported`` refuses as ``facts_unsupported`` (one per paragraph,
+:data:`UNSUPPORTED_SAY`: cite the page that states it, or take it out) once per file per row (check_bound ``_limit``):
+every later check of that file gives every unsupported sentence, old or new, as the note ``facts_unsupported``, one per
+file with its paragraphs, saying :data:`UNSUPPORTED_NOTE_SAY`. It depends on no wording, so no rewording, removed value
+or missed re-read sends it back again, and a document costs one more pass per file at most. The page's words go to the quote file
+(:func:`quote`), never to check.json.
 
 No name, value, matter or document is typed in here.
 """
@@ -60,6 +64,17 @@ STANDS = "fact_stands_after_review"
 STANDS_SAY = (
     "Your reply must say, in one plain line, which statement could not be confirmed against the file: name the "
     "document and the statement."
+)
+#: What the lead is told the one time a sentence no page supports is sent back.
+UNSUPPORTED_SAY = (
+    "No page cited for this paragraph states a fact it gives. Cite in claims the page that does state it, or take "
+    "the fact out. A statement that something did not happen or does not exist: look in the request thread and the "
+    "file for the contrary before you keep it."
+)
+#: What the note says on every later check of a file whose round was spent.
+UNSUPPORTED_NOTE_SAY = (
+    "No page cited states a fact in these paragraphs. This will not be refused: cite "
+    "the page, take the fact out, or keep it only where you have opened the page that states it."
 )
 SAY = (
     "A fact in this paragraph is not what the page it rests on prints. Correct it to what the page prints, cite in "
@@ -314,6 +329,19 @@ def _where(unit: Unit, n: int) -> tuple[vs.Statement, dict[str, Any]]:
     return st, {"file": unit.context["file"], "part": st.part, "paragraph": st.paragraph}
 
 
+def _part_say(say: str, st: vs.Statement) -> str:
+    return say.replace("this paragraph", st.part) if st.part.startswith("table ") else say
+
+
+def unsupported(unit: Unit, st: vs.Statement, at: dict[str, Any], what: str) -> dict[str, Any]:
+    """An unsupported sentence as a refusal of its file's one round (check_bound ``_limit``), else its note
+    (``_stands``)."""
+    return {"code": UNSUPPORTED, **at, "what": what, "say": _part_say(UNSUPPORTED_SAY, st), "key": UNSUPPORTED,
+            "_quote": {"sentence": st.text}, "_limit": 1,
+            "_stands": {"code": UNSUPPORTED, "file": at["file"], "paragraph": [st.paragraph],
+                        "say": UNSUPPORTED_NOTE_SAY}}  # fmt: skip
+
+
 def posture(ctx: Ctx, unit: Unit, findings: list[dict[str, Any]]
             ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:  # fmt: skip
     """(refusal candidates, notes) of a unit's findings (module doc). A candidate goes on to :func:`confirm`."""
@@ -321,7 +349,7 @@ def posture(ctx: Ctx, unit: Unit, findings: list[dict[str, Any]]
     for f in findings:
         st, at = _where(unit, f["n"])
         if f["verdict"] == "unsupported":
-            notes.append({"code": UNSUPPORTED, "file": at["file"], "paragraph": [st.paragraph]})
+            refusals.append(unsupported(unit, st, at, f["what"]))
             continue
         ref = {"reference": f["file"], "page": f["page"]} if "file" in f else {}
         if f["verdict"] == "cannot_read":
@@ -334,7 +362,7 @@ def posture(ctx: Ctx, unit: Unit, findings: list[dict[str, Any]]
             continue
         key = facts_dispute.dispute_key(VERSION, at["file"], m.label, f, st.text)
         found = {"code": REFUSE, **at, "reference": m.label.rpartition(" | page ")[0], "page": f["page"],
-                 "what": f["what"], "say": SAY.replace("this paragraph", st.part) if st.part.startswith("table ") else SAY,
+                 "what": f["what"], "say": _part_say(SAY, st),
                  "key": key, "_page_key": facts_dispute.page_key(VERSION, at["file"], m.label, f),
                  "_digest": unit.context.get("digest", ""),
                  "_quote": {"sentence": st.text, "prints": f.get("prints", ""), "has": f.get("has", "")},
@@ -374,7 +402,10 @@ def _read(ctx: Ctx, m: Material, st: vs.Statement, guarded: Guarded) -> str | No
 def confirm(ctx: Ctx, unit: Unit, refusal: dict[str, Any], guarded: Guarded
             ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:  # fmt: skip
     """The refusal when the other model answers ``differs`` on its page and no other lead page of the sentence
-    ``states`` it (each read only once the one before differs, each holding its own cost); else its note."""
+    ``states`` it (each read only once the one before differs, each holding its own cost); else its note. A refusal
+    with nothing to confirm (an unsupported sentence: no page to read it against) is itself."""
+    if "_confirm" not in refusal:
+        return refusal, None
     m, st = refusal["_confirm"]
     note = {"code": UNCONFIRMED, **{k: refusal[k] for k in ("file", "part", "paragraph", "reference", "page", "what")}}
     held = {**note, "_key": refusal["key"], "_page_key": refusal.get("_page_key", "")}  # kept as counted (check_bound)
@@ -419,6 +450,6 @@ QUESTION = Question(
 )  # fmt: skip
 
 
-__all__ = ["BRIEF", "CONFIRM_KEY", "MODEL_KEY", "QUESTION", "SAY", "STANDS", "STANDS_SAY", "VERSION",
+__all__ = ["BRIEF", "CONFIRM_KEY", "MODEL_KEY", "QUESTION", "SAY", "STANDS", "STANDS_SAY", "UNSUPPORTED_NOTE_SAY", "UNSUPPORTED_SAY", "VERSION",
            "batches", "close", "confirm", "lead_read", "leads", "material", "parse", "plan", "posture", "prefix", "quote",
-           "render", "sections", "units"]  # fmt: skip
+           "render", "sections", "units", "unsupported"]  # fmt: skip

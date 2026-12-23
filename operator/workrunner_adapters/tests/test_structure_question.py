@@ -189,7 +189,7 @@ def test_the_same_refusal_on_a_third_changed_check_passes_over(tmp_path: Path) -
         unit = _one(home, paper(heads))
         answer = sq.parse(_answer(_item(_id(unit, "OURS"))), unit).findings
         refusals, _n = sq.posture(_ctx(home), unit, answer)
-        sent, stands, _q = check_bound.bound(home, sq.QUESTION, refusals, True)
+        sent, stands, _q, _once = check_bound.bound(home, sq.QUESTION, refusals, True)
         assert (len(sent), len(stands)) == ((1, 0) if k < 2 else (0, 1))  # renumbered, it is the same finding
     assert stands[0]["code"] == "structure_passed_over" and stands[0]["was"] == "section_added"
 
@@ -357,7 +357,7 @@ def test_a_reader_that_rewords_or_renames_its_slot_cannot_reset_the_send_backs(t
         (unit,) = sq.units(Ctx(home, row, {}, [], None, {}, {}), File("src", paper([*HEADS, f"OURS {k}"]), "T.docx"))
         got = sq.parse(_answer(_item(where, kind_slot=slot)), unit).findings
         refusals, _n = sq.posture(_ctx(home), unit, got)
-        sent, stands, _q = check_bound.bound(home, sq.QUESTION, refusals, True)
+        sent, stands, _q, _once = check_bound.bound(home, sq.QUESTION, refusals, True)
         assert (len(sent), len(stands)) == ((1, 0) if k < 2 else (0, 1))
     assert stands[0]["code"] == "structure_passed_over"
 

@@ -10,6 +10,14 @@ or a new ending each count once, and the lead's own idle re-check of the same fi
 check_questions ``REFUSALS`` it stands as the question's note. A check that read every unit drops the keys of its
 question it did not find again, except one it could not confirm for want of room (``held``).
 
+A refusal with its own ``_limit`` (facts: an unsupported sentence) is counted once per file per row, never per sentence:
+the key ``once:<digest of the question's name and the file>`` (no sentence, no value), kept out of that drop. The first
+check of a row that finds any in a file sends each back (one finding per paragraph); every later check of that file
+gives each as its own note (``_stands``), however the sentences were reworded, removed or added, and whatever a re-read
+missed between. It has no line of the quote file (no page words). That round is not written by :func:`bound` but
+returned, and written by :func:`commit` only once the whole check has returned its findings, so a check cut short or
+crashed after it never spends the round unseen.
+
 THE QUOTE FILE (:func:`quotes`, ``<home>/facts-check.txt``): one numbered line per refusal and standing note, the
 lines of every question in order (each question's ``say`` names its own line); written or removed on every path a
 check returns by, so a ``say`` never points at a stale line.
@@ -21,6 +29,7 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import hashlib
 import json
 from collections.abc import Iterator
 from pathlib import Path
@@ -46,16 +55,31 @@ def seen(home: Path) -> dict[str, list[Any]]:
     return out
 
 
+def once_key(q: Question, file: Any) -> str:
+    """The key of a file's one round (module doc)."""
+    return "once:" + hashlib.sha256(json.dumps([q.name, str(file)]).encode()).hexdigest()
+
+
 def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, offset: int = 0, ending: str = "",
           held: frozenset[str] | set[str] = frozenset()
-          ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
-    """(refusals still sent back, those that stand as notes, the quote lines), the lines numbered from ``offset + 1``
-    (module doc). ``held``: keys of refusals this check could not settle (no room to confirm), kept as they were."""
-    before, now = seen(home), {}
+          ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str], dict[str, list[Any]]]:  # fmt: skip
+    """(refusals still sent back, those that stand as notes, the quote lines, the once-only counts for
+    :func:`commit`), the lines numbered from ``offset + 1`` (module doc). ``held``: keys of refusals this check could
+    not settle (no room to confirm), kept as they were."""
+    before, now, once = seen(home), {}, {}
     mine = f"{q.name}:"
     out, stands, quotes = [], [], []
+    sent: set[tuple[Any, ...]] = set()
     for r in refusals:
-        digest, n = str(r.get("_digest", "")), 0
+        digest, n, limit = str(r.get("_digest", "")), 0, r.get("_limit")
+        if limit is not None:
+            k = once_key(q, r.get("file"))
+            if (n := before.get(k, [0])[0]) >= int(limit):
+                stands.append(dict(r["_stands"]))  # past its round: a note, whatever the sentence is now
+            elif (at := (r["code"], r.get("file"), r.get("part"), r.get("paragraph"))) not in sent and not sent.add(at):
+                once[k] = [n + 1, "", ""]
+                out.append({**r, "say": f"{r.get('say', '')} Sent back {n + 1} of {limit}.".strip()})
+            continue
         for k in [mine + str(r["key"]), *([mine + str(r["_page_key"])] if r.get("_page_key") else [])]:
             if k not in now:  # the same sentence in two paragraphs is one fact: one count, each sent back
                 count, was, ended = before.get(k, [0, "", ""])
@@ -72,7 +96,13 @@ def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, 
             out.append({**r, "say": f"{r.get('say', '')} {at} Sent back {n} of {REFUSALS}.".strip()})
     kept = {k: v for k, v in before.items() if not (whole and k.startswith(mine) and k[len(mine) :] not in held)} | now
     (home / SEEN).write_text(json.dumps(kept), encoding="utf-8")
-    return out, stands, quotes
+    return out, stands, quotes, once
+
+
+def commit(home: Path, once: dict[str, list[Any]]) -> None:
+    """Write the once-only counts :func:`bound` returned, once the check's findings are on their way (module doc)."""
+    if once:
+        (home / SEEN).write_text(json.dumps(seen(home) | once), encoding="utf-8")
 
 
 def quotes(home: Path, lines: list[str]) -> None:
@@ -99,4 +129,4 @@ def row_lock(home: Path) -> Iterator[bool]:
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
-__all__ = ["LOCK", "QUOTES", "SEEN", "bound", "quotes", "row_lock", "seen"]
+__all__ = ["LOCK", "QUOTES", "SEEN", "bound", "commit", "once_key", "quotes", "row_lock", "seen"]

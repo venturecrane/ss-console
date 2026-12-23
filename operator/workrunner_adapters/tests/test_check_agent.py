@@ -77,7 +77,9 @@ def test_example_2_a_date_on_a_scan_is_refused_read_from_the_picture(tmp_path: P
     assert world.calls[0][3] == "aW52ZW50ZWQ="  # the confirming read saw the picture, never the lead's reading
 
 
-def test_example_3_an_uncited_amount_no_page_prints_is_a_note(tmp_path: Path, world: Confirm) -> None:
+def test_example_3_an_uncited_amount_no_page_prints_goes_back_once_then_is_a_note(
+    tmp_path: Path, world: Confirm
+) -> None:
     home = home_of(tmp_path, {BILLS: [BILL_PAGE]})
 
     def rule(unit: Unit, _r: int) -> dict[str, Any]:
@@ -86,9 +88,18 @@ def test_example_3_an_uncited_amount_no_page_prints_is_a_note(tmp_path: Path, wo
 
     found, notes, _s = run(home, [file_of(doc("Intro.", "The copay was $312.50.", "Another $312.50 was paid."))],
                            Model(rule))  # fmt: skip
+    assert [(f["code"], f["paragraph"]) for f in found] == [("facts_unsupported", 2), ("facts_unsupported", 3)]
+    assert codes(notes) == []
+    found, notes, _s = run(home, [file_of(doc("Intro.", "The copay was $312.50 then.", "Another $312.50 was paid."))],
+                           Model(rule))  # fmt: skip
     assert found == []
     assert [n for n in notes if n["code"] == "facts_unsupported"] == [
-        {"code": "facts_unsupported", "file": "Letter.docx", "paragraph": [2, 3]}
+        {
+            "code": "facts_unsupported",
+            "file": "Letter.docx",
+            "paragraph": [2, 3],
+            "say": facts_question.UNSUPPORTED_NOTE_SAY,
+        }
     ]
 
 
