@@ -16,7 +16,7 @@ stays on main and gives only the notes), with the workspace's jobs venv linked i
 The checkout and the case folders sit outside every folder the session is denied (the real home's
 ``REAL_DIRS``, the hand answers, the real notes), e.g. ~/rehearsal; ``setup`` refuses otherwise, and refuses
 with one plain line when the linked python cannot run this checkout's code (``python_refusal``). The case home's
-~/dev/ss-console is a link to this checkout, so ops-start opens the lead here: the branch's CLAUDE.md, briefs and
+~/dev/ss-console is a link to this checkout, so ops-start opens the lead here: the branch's briefs and
 code. A detached checkout makes ops-start's pull a no-op.
 
 ``setup`` makes the case home (``<case folder>/home``, marked ``REHEARSAL``), lays the request out as
@@ -108,7 +108,7 @@ def setup(c: Case) -> int:
     checkout.parent.mkdir(parents=True, exist_ok=True)
     if checkout.is_symlink():
         checkout.unlink()
-    checkout.symlink_to(c.repo)  # ops-start cds here: the branch's CLAUDE.md, briefs and code
+    checkout.symlink_to(c.repo)  # ops-start cds here: the branch's briefs and code
     from workrunner_adapters.handover_job import to_monitor
 
     seat = c.seat()
