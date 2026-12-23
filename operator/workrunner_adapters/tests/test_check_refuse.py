@@ -20,11 +20,11 @@ def reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """The read switched on; each call of it recorded, answering nothing wrong."""
     calls: list[str] = []
 
-    def verified(home: Path, *a: Any, **k: Any) -> verify_gate.Answer:
+    def read(home: Path, *a: Any, **k: Any) -> tuple[verify_gate.Answer, int]:
         calls.append(home.name)
-        return [], [], []
+        return ([], [], []), 3  # three sections read, nothing wrong
 
-    monkeypatch.setattr(verify_gate, "verified", verified)
+    monkeypatch.setattr(verify_gate, "read", read)
     monkeypatch.setattr(verify_gate, "switched_on", lambda: True)
     return calls
 
@@ -84,3 +84,24 @@ def test_a_check_that_ends_ok_without_the_read_says_so(
     monkeypatch.setattr(verify_gate, "switched_on", lambda: False)  # switched off: as before, nothing to say
     got = _lead(rc._home(tmp_path / "off"), rc._new(tmp_path / "off", rc._brief(*rc.GOOD_TEXT), rc.CLAIMS))
     assert check_refuse.NOT_RUN not in json.dumps(got)
+
+
+def test_an_empty_answer_from_a_read_that_read_nothing_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FALSIFIER, from what the read RETURNED: the agent switched on, an answer with no finding, note or skip and no
+    section read (a way out a future change leaves silent) is noted; the same answer after a real read is not."""
+    from workrunner_adapters import check_agent, check_questions
+
+    monkeypatch.setattr(check_questions, "mode", lambda *a, **k: check_questions.AGENT)
+    monkeypatch.setattr(check_agent, "check", lambda *a, **k: ([], [], []))  # leaves no evidence of a read
+    home = rc._home(tmp_path)
+    got = _lead(home, rc._new(tmp_path, rc._brief(*rc.GOOD_TEXT), rc.CLAIMS))
+    assert got["ok"] is True and check_refuse.NOT_RUN in {n["code"] for n in got["notes"]}
+    assert "verify" in got["skipped"]
+
+    def read_all(*a: Any, asked: list[int], **k: Any) -> verify_gate.Answer:
+        asked.append(2)
+        return [], [], []
+
+    monkeypatch.setattr(check_agent, "check", read_all)
+    got = _lead(rc._home(tmp_path / "read"), rc._new(tmp_path / "read", rc._brief(*rc.GOOD_TEXT), rc.CLAIMS))
+    assert got["ok"] is True and check_refuse.NOT_RUN not in json.dumps(got)

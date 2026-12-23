@@ -5,8 +5,9 @@ turned a format finding the last check had already passed to the agent into a no
 to become a note still kept the read from being called, so the lead's second and every later check, and the check
 before filing, came out ok with no read of the facts at all, on 2 of 3 real checked requests on its first day. Now
 :func:`decide` owns that choice, result_check calls the read on what it decided refuses, and `_written` writes the
-same decision, so the two cannot disagree. :func:`not_read` is the guard behind it: a check that ends ok on a
-switched-on workspace without having asked the read says so in a note, whatever path got it there.
+same decision, so the two cannot disagree. :func:`not_read` is the guard behind it, decided from what the read
+returned: a check that ends ok on a switched-on workspace with an empty answer from a read that read nothing (no
+units, verify_gate ``read``), or with no read at all, says so in a note, whatever path got it there.
 
 No name, value, matter or document is typed in here.
 """
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from workrunner_adapters import result_format, result_structure
+from workrunner_adapters.check_questions import Ctx
 
 FORMAT_DIFFERS = result_format.FORMAT_DIFFERS
 #: The note a check that ends ok without the independent read carries, with ``verify`` skipped.
@@ -64,17 +66,22 @@ def repeat(check_json: Path, cleaned: list[dict[str, Any]]) -> bool:
     return bool(cleaned) and last.get("ok") is False and {key(f) for f in cleaned} <= before
 
 
-def not_read(
-    asked: bool, refusing: list[Any], files: list[Any], replay: bool
-) -> tuple[list[dict[str, Any]], list[str]]:
-    """(notes, skipped) for a check about to end ok with Word files on a workspace where the read is switched on and
-    never asked: never silent, whatever path got here."""
-    from workrunner_adapters import verify_gate
-    from workrunner_adapters.result_drafts import word
+def not_read(answer: Any, units: int, refusing: list[Any], ctx: Any, replay: bool
+             ) -> tuple[list[dict[str, Any]], list[str]]:  # fmt: skip
+    """(notes, skipped) for a check about to end ok on a workspace where the read is switched on, decided from what
+    the read RETURNED (``answer``, None when it was never asked) and its evidence (``units`` read, verify_gate
+    ``read``): an answer with no finding, note or skip that read nothing, beside Word files with a sentence to ask
+    (check_exits ``askable``), is noted, whatever path got there. Never a crash."""
+    from workrunner_adapters import check_exits, verify_gate
 
-    if asked or refusing or replay or not any(word(f.name) for f in files) or not verify_gate.switched_on():
+    if refusing or replay or units > 0 or (answer is not None and any(answer)):
         return [], []
+    try:
+        if not verify_gate.switched_on() or check_exits.askable(ctx) == 0:
+            return [], []
+    except Exception:  # noqa: BLE001 - a count that fails is still a note: never silent for want of one
+        pass
     return [{"code": NOT_RUN, "say": NOT_RUN_SAY}], ["verify"]
 
 
-__all__ = ["NOT_RUN", "Decided", "asks", "decide", "key", "not_read", "repeat"]
+__all__ = ["NOT_RUN", "Ctx", "Decided", "asks", "decide", "key", "not_read", "repeat"]

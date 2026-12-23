@@ -8,7 +8,17 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import check_agent, check_exits, rehearse_seat, result_check, still_ours
+from workrunner_adapters import (
+    check_agent,
+    check_exits,
+    check_questions,
+    facts_sections,
+    prepare_reads,
+    rehearse_seat,
+    result_check,
+    result_verify,
+    still_ours,
+)
 from workrunner_adapters.tests.check_support import Confirm, Model, claim, doc, file_of, home_of, run, world
 
 __all__ = ["world"]
@@ -30,7 +40,10 @@ def _unread(out: tuple[list[Any], list[dict[str, Any]], list[str]], what: str) -
     assert findings == [] and skipped == ["verify"]
     (note,) = notes
     assert note["code"] == check_agent.PARTIAL and note["what"] == what and note["at"] == [0, 2]
-    assert "2 sentences" in note["say"]
+    if what in check_exits.SAYS:  # the row is not filed from here: no hand check asked of the lead
+        assert note["say"] == check_exits.SAYS[what] and "check them yourself" not in note["say"]
+    else:
+        assert "2 sentences" in note["say"] and "check them yourself" in note["say"]
 
 
 def test_a_row_a_person_holds_is_noted_never_a_silent_pass(tmp_path: Path, world: Confirm) -> None:
@@ -122,3 +135,56 @@ def test_dry_reads_a_real_rows_staged_result_and_says_which_source_is_gone(
     (home / "case-files" / "files").mkdir(parents=True)
     assert check_dry.main(["dry", str(home)]) == 1
     assert capsys.readouterr().out.strip() == "sources gone: 1 of 1 result files not on disk"
+
+
+def test_a_revision_that_changes_no_sentence_is_quiet_by_its_count(tmp_path: Path, world: Confirm) -> None:
+    """Proof of "nothing to ask" from the conservation count, never from an early return: every sentence the
+    revision prints is its base's, so all are excluded and none is askable."""
+    from workrunner_adapters.check_questions import Ctx
+    from workrunner_adapters.result_cites import Saved
+    from workrunner_adapters.result_check import prepared
+
+    home = home_of(tmp_path, {"visit.pdf": ["Visit note.", "Seen May 6, 2024."]})
+    same = doc(*LETTER)
+    f = file_of(same, base=same)
+    ctx = Ctx(home, {"id": "owed-7"}, {}, [f], Saved(home, prepared(home)), {}, {})
+    counted = facts_sections.conserved(ctx, f)
+    assert counted["sentences"] == 2 and counted["excluded"] == {"unchanged_from_base": 2}
+    assert check_exits.askable(ctx) == 0
+    model = Model(lambda u, r: {"findings": []})
+    assert run(home, [f], model, {}) == ([], [], []) and model.calls == []
+
+
+def _readers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exc: Exception) -> dict[str, Any]:
+    """The two readers switched on, their read stopped by ``exc`` (the reviewer's probe)."""
+    from workrunner_adapters.tests import test_result_check as rc
+
+    monkeypatch.setattr(check_questions, "mode", lambda *a, **k: check_questions.READERS)
+    monkeypatch.setattr(result_verify, "enabled", lambda *a, **k: True)
+
+    def stopped(*a: Any, **k: Any) -> Any:
+        raise exc
+
+    monkeypatch.setattr(result_verify, "_check", stopped)
+    home = rc._home(tmp_path)
+    result_check.run(home, rc._row(), rc._new(tmp_path, rc._brief(*rc.GOOD_TEXT), rc.CLAIMS), owed="owed-1")
+    return rc._check(home)
+
+
+@pytest.mark.parametrize(
+    "exc,code",
+    [(still_ours.RowHeld("owed-1"), check_exits.HELD), (still_ours.RowClosed("already_delivered"), check_exits.CLOSED)],
+)
+def test_the_readers_say_a_held_or_closed_row_was_not_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exc: Exception, code: str
+) -> None:
+    got = _readers(tmp_path, monkeypatch, exc)
+    assert "verify" in got["skipped"]
+    assert [(n["what"], n["say"]) for n in got["notes"] if n["code"] == check_agent.PARTIAL] == [
+        (code, check_exits.SAYS[code])
+    ]
+
+
+def test_the_readers_say_an_unreachable_seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    got = _readers(tmp_path, monkeypatch, prepare_reads.Unreachable("seat"))
+    assert "verify" in got["skipped"] and "verify_unreached" in {n["code"] for n in got["notes"]}

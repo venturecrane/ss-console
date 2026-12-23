@@ -565,12 +565,14 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     # as a note never keeps the facts from being read.
     every = [_clean(f) for f in findings]
     refusing, passed = check_refuse.decide(home / CHECK_JSON, every)
-    asked = check_refuse.asks(refusing)
-    if asked:
-        found, noted, unread = verify_gate.verified(home, row, result, files, saved, good, bar_bases, replay)
+    answer, units = None, 0
+    if check_refuse.asks(refusing):
+        answer, units = verify_gate.read(home, row, result, files, saved, good, bar_bases, replay)
+        found, noted, unread = answer
         found = [_clean(f) for f in found]
         every, refusing, notes, skipped = every + found, refusing + found, notes + noted, skipped + unread
-    noted, unread = check_refuse.not_read(asked, refusing, files, replay)
+    ctx = check_refuse.Ctx(home, row, result, files, saved, good, bar_bases or {})
+    noted, unread = check_refuse.not_read(answer, units, refusing, ctx, replay)
     notes, skipped = notes + noted + passed, skipped + [s for s in unread if s not in skipped]
     done = _written(home, refusing, notes, files, skipped, seen, check_refuse.repeat(home / CHECK_JSON, every))
     done.lines = lines

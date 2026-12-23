@@ -1,5 +1,6 @@
-"""A row worked from fetched files alone: the pages its claims cite are read by the cite check and the checking agent
-(fetched_pages.py). Invented values only. Needs the jobs venv's PDF libraries: runs in `runner half 1`."""
+"""A row worked from fetched files alone: the pages its claims cite are laid out for the checking agent to read
+(fetched_pages.py), and never become grounds for a code refusal. Invented values only. Needs the jobs venv's PDF
+libraries: runs in `runner half 1`."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from typing import Any
 import pytest
 
 from workrunner_adapters import check_agent, fetched_pages, prepare_reads, result_check
-from workrunner_adapters.tests.check_support import Confirm, doc, world
+from workrunner_adapters.tests.check_support import Confirm, Model, doc, home_of, world, wrong_on
 
 pymupdf = pytest.importorskip("pymupdf")
 pytest.importorskip("pypdf")
@@ -34,7 +35,7 @@ def _scan() -> bytes:
     return d.tobytes()
 
 
-def _row(tmp_path: Path) -> Path:
+def _row(tmp_path: Path, **more: bytes) -> Path:
     """No prepared/, no pages/: only what ``row_tools fetch`` laid out."""
     home = tmp_path / "workrunner" / "owed-7"
     files = home / fetched_pages.FILES
@@ -42,6 +43,8 @@ def _row(tmp_path: Path) -> Path:
     (files / "fid-v visit.pdf").write_bytes(_pdf("Cover.", "Index.", VISIT))
     (files / "fid-b bills.pdf").write_bytes(_pdf(BILL))
     (files / "fid-s scan.pdf").write_bytes(_scan())
+    for name, data in more.items():
+        (files / f"fid-{name} {name}.pdf").write_bytes(data)
     (home / "cap_usd").write_text("50")
     return home
 
@@ -61,32 +64,104 @@ def _check(home: Path, result: dict[str, Any]) -> dict[str, Any]:
     return json.loads((home / result_check.CHECK_JSON).read_text())
 
 
-def test_cited_pages_of_fetched_files_are_read_by_name_or_by_id(tmp_path: Path, world: Confirm,
-                                                               monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+def _answer(monkeypatch: pytest.MonkeyPatch, model: Any) -> None:
+    """The checker's model call is a keyword default of check_agent.check: the test answers in its place."""
     monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 5.0)
-    home = _row(tmp_path)
-    asked: list[str] = []
     defaults = check_agent.check.__kwdefaults__
-    assert defaults is not None  # the checker's model call is a keyword default; the test answers in its place
-    monkeypatch.setitem(defaults, "call", lambda unit, *a, **k: asked.append(unit.text) or '{"findings": []}')
+    assert defaults is not None
+    monkeypatch.setitem(defaults, "call", model)
+
+
+class Kinds(Model):
+    """A checker that also records how each page was handed to it: its text or its picture."""
+
+    def __init__(self) -> None:
+        super().__init__(lambda u, r: {"findings": [], "asks": []})
+        self.kinds: list[tuple[str, str]] = []
+
+    def __call__(self, unit: Any, *a: Any, **k: Any) -> str:
+        self.kinds += [(m.kind, m.label) for m in unit.material]
+        return super().__call__(unit, *a, **k)
+
+
+def _quotes(got: dict[str, Any]) -> tuple[list[str], list[str]]:
+    return [f["code"] for f in got["findings"]], [n["code"] for n in got["notes"] if n["code"].startswith("quote")]
+
+
+def test_cited_pages_of_fetched_files_are_read_by_name_or_by_id(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Kinds()
+    _answer(monkeypatch, model)
+    home = _row(tmp_path)
     cites = [{"text": "The plaintiff was seen on May 6, 2024.", "file": "visit.pdf", "page": 3,
               "quote": "seen on May 6, 2024"},
              {"text": "Billed 2,975.00", "file": "fid-b", "page": 1, "quote": "Billed 2,975.00"}]  # fmt: skip
     got = _check(home, _result(home, cites, "The plaintiff was seen on May 6, 2024.", "Imaging billed $2,975.00."))
-    assert [n for n in got["notes"] if n["code"] == "quote_unchecked"] == []
-    assert "verify" not in got.get("skipped", [])
-    assert asked  # the checker read the document against the pages the lead cited
+    assert _quotes(got) == ([], [])  # both quotes found on the laid pages: checked
+    assert "verify" not in got.get("skipped", []) and model.calls  # the checker read the document against them
+    assert ("text", "visit.pdf | page 3") in model.kinds  # the page the lead cited, as the checker's own material
     assert sorted(p.parent.name + "/" + p.name for p in (home / "pages").glob("*/*.txt")) == [
         "fid-b/1.txt",
         "fid-v/3.txt",
     ]
 
 
-def test_a_misquote_on_a_fetched_page_is_refused_not_left_unchecked(tmp_path: Path, world: Confirm) -> None:
+def test_a_wrong_fact_on_a_laid_page_is_caught_by_the_checker_never_by_a_code_rule(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _answer(monkeypatch, Model(wrong_on("May 7, 2024", "visit.pdf", 3, "May 6, 2024", "date")))
     home = _row(tmp_path)
     cites = [{"text": "Seen May 7, 2024.", "file": "visit.pdf", "page": 3, "quote": "seen on May 7, 2024"}]
-    got = _check(home, _result(home, cites, "Seen May 7, 2024."))
-    assert [f["code"] for f in got["findings"]] == ["quote_not_on_page"]
+    got = _check(home, _result(home, cites, "The plaintiff was seen on May 7, 2024."))
+    assert "quote_not_on_page" not in json.dumps(got) and "quote_unchecked" in _quotes(got)[1]
+    assert [f["code"] for f in got["findings"]] == ["fact_differs_from_page"]  # the checker's, confirmed
+
+
+@pytest.mark.parametrize(
+    "pages,quote",
+    [
+        (["The plaintiff began physical treat-\nment on May 6, 2024."], "began physical treatment on May 6, 2024"),
+        (["The plaintiff was seen on", "May 6, 2024 for neck pain."], "seen on May 6, 2024"),
+    ],
+    ids=["a word broken at a line", "a quote across two pages"],
+)
+def test_a_right_quote_a_laid_page_cannot_match_is_a_note_never_a_refusal(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch, pages: list[str], quote: str
+) -> None:
+    _answer(monkeypatch, Model(lambda u, r: {"findings": [], "asks": []}))
+    home = _row(tmp_path, record=_pdf(*pages))
+    cites = [{"text": "Seen May 6, 2024.", "file": "record.pdf", "page": 1, "quote": quote}]
+    got = _check(home, _result(home, cites, "The plaintiff was seen on May 6, 2024."))
+    assert _quotes(got) == ([], ["quote_unchecked"]) and got["ok"] is True
+
+
+def test_a_text_layer_over_a_scan_with_errors_is_a_note_and_the_checker_sees_the_picture(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    d = pymupdf.open()
+    p = d.new_page()
+    p.draw_rect(pymupdf.Rect(60, 60, 540, 700), color=(0, 0, 0), fill=(0.9, 0.9, 0.9))
+    p.insert_text((72, 72), "The plaintiff was seen on Mav 6, 2O24 for neck pain.", render_mode=3)
+    model = Kinds()
+    _answer(monkeypatch, model)
+    home = _row(tmp_path, ocr=d.tobytes())
+    cites = [{"text": "Seen May 6, 2024.", "file": "ocr.pdf", "page": 1, "quote": "seen on May 6, 2024"}]
+    got = _check(home, _result(home, cites, "The plaintiff was seen on May 6, 2024."))
+    assert _quotes(got) == ([], ["quote_unchecked"]) and got["ok"] is True  # the lead read it off the picture
+    assert model.kinds == [("picture", "ocr.pdf | page 1")]  # the checker reads the scan itself, not its layer
+
+
+def test_a_prepared_row_lays_nothing_even_for_a_cite_by_file_id(tmp_path: Path) -> None:
+    from workrunner_adapters.result_check import prepared
+
+    home = home_of(tmp_path, {"visit.pdf": ["Cover.", "", VISIT]})  # prepare left page 2 blank: a picture's
+    files = home / fetched_pages.FILES
+    files.mkdir(parents=True)
+    (files / "id-0 visit.pdf").write_bytes(_pdf("Cover.", "Index.", VISIT))
+    cites = {"claims": [{"file": "id-0", "page": 2}, {"file": "id-0", "page": 3}, {"file": "visit.pdf", "page": 3}]}
+    assert fetched_pages.lay_cited(home, cites, prepared(home)) == 0
+    assert not (home / "pages").exists()
 
 
 def test_a_scanned_page_is_not_laid_out_and_a_name_two_files_share_is_never_guessed(tmp_path: Path) -> None:
@@ -97,3 +172,6 @@ def test_a_scanned_page_is_not_laid_out_and_a_name_two_files_share_is_never_gues
     assert not (home / "pages").exists()
     assert fetched_pages.lay_cited(home, {"claims": [{"file": "fid-v", "page": 3}]}) == 1
     assert fetched_pages.lay_cited(home, {"claims": [{"file": "fid-v", "page": 3}]}) == 0  # laid once
+    assert fetched_pages.laid(home) == {("fid-v", 3)}
+    (home / "pages" / "fid-v" / "3.txt").write_text("=== visit.pdf | page 3 ===\nThe lead's own reading.\n")
+    assert fetched_pages.laid(home) == set()  # saved over: a page the lead read is its own, refusals and all

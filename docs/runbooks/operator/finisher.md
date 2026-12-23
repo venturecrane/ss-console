@@ -449,15 +449,22 @@ the statement in its reply. Planted dates and amounts are read after the real se
 the note `checker_catch_rate` (`at: [caught, planted, false_flags, sentences]`) and `worker-runs/check-rate.jsonl`. A
 check spends at most the row's side ceiling and the workspace's `monitor.check_max_usd`; every call holds its own most
 against that while it runs, and sections past it are the note `checker_partial`. A check that reads none of the
-document (a person holds the row, the row closed, a rehearsal, or its sentences made no section to ask) is the same
-note at `[0, sentences]`, with `what` naming the reason and `verify` skipped, never a silent pass; only a document
-that prints no sentence passes it quietly (`check_exits.py`). The read is asked once nothing that will refuse is
-left: a repeated `format_differs` line passes as a note before that choice, never after it, so the lead's later
-checks and the check before filing read the facts too; a check that still ends ok on a workspace with the read on
-and never asked it carries the note `verify_not_run` with `verify` skipped (`check_refuse.py`). A row worked from fetched files alone (no prepare, no `read`) is read the same way: before
-the check, each page a claim or bill cites by file id or name is laid out from `case-files/files/` as `row_tools read`
-lays it with no prepare (the page's own text layer, `pages/<file id>/<n>.txt`), so its quote is checked and the
-checker reads it; a scanned page is never laid out as text, and the checker draws its picture (`fetched_pages.py`).
+document (a person holds the row, the row closed, a rehearsal, or its sentences made no section to ask), by the
+checking agent or by the two readers, is the same note at `[0, sentences]`, with `what` naming the reason and
+`verify` skipped, never a silent pass. For a held row, a closed row and a rehearsal its `say` tells the lead only
+that the check was not run and that nothing is filed from here; otherwise it asks the lead to check the facts
+itself. The one quiet way out is a document with no sentence to ask, counted: the sentences it prints less those
+left out by design, unchanged from a revision's base or the firm's own text (`check_exits.py`). The read is asked
+once nothing that will refuse is left: a repeated `format_differs` line passes as a note before that choice, never
+after it, so the lead's later checks and the check before filing read the facts too. A check that ends ok on a
+workspace with the read on, where the read was not asked, or answered nothing and read no section, carries the note
+`verify_not_run` with `verify` skipped (`check_refuse.py`). A row worked from fetched files alone (no prepare, no
+`read`): before the check, each page a claim or bill cites by file id or name is laid out from `case-files/files/`
+(the page's own text layer, `pages/<file id>/<n>.txt`) and marked as laid by the check (`laid.json` beside it,
+each page's digest). The checking agent reads it, a text layer over a scan as the page's picture; a quote found on it
+counts as checked, and one not found stays `quote_unchecked`, a note, never a refusal (a scan's layer, a word broken
+at a line and a quote across two pages all miss there). A page saved over it is the lead's own again. Nothing is laid
+on a prepared row (`fetched_pages.py`).
 Answers are cached in
 `checked.json`. Counts at no cost, with how many sections fit under the maximum:
 `python -m workrunner_adapters.check_agent dry <row home> [--result <result.json>] [--key <key file>]` (without

@@ -322,10 +322,11 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
 
 def check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Any,
           good: dict[str, list[Any]], bases: dict[str, bytes], *, replay: bool, call: Call = check_call.ask,
-          wall_s: float = WALL_S, clock: Callable[[], float] = time.monotonic,
+          wall_s: float = WALL_S, clock: Callable[[], float] = time.monotonic, asked: list[int] | None = None,
           ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     """(findings, notes, skipped), as result_verify ``check`` gives them (module doc). The quote file is rewritten
-    or removed on every way out."""
+    or removed on every way out. ``asked`` is given how many units were answered, cached or new, once every unit was
+    (check_refuse ``not_read``: the evidence that an empty answer is a read)."""
     lines: list[str] = []
     keep: list[bool] = []  # set when another check holds the row: its quote file is not this check's to touch
     if replay:
@@ -342,6 +343,8 @@ def check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequen
     except Exception:  # noqa: BLE001 - a fault of this code never blocks the filing: noted, the check goes on as before
         return [], [{"code": CRASHED}], ["verify"]
     finally:
+        if asked is not None:
+            asked.append(int(ctx.memo.get("asked", 0)))
         if not keep:
             with contextlib.suppress(OSError):
                 check_bound.quotes(home, lines)
@@ -407,7 +410,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
                              started + wall_s, clock, gate), units))  # fmt: skip
     total = sum(len(u) for _r, u in runs)
     if not runs:
-        return check_exits.unread(ctx, check_exits.NO_UNITS)  # nothing at all only when no sentence is printed
+        return check_exits.unread(ctx, check_exits.NO_UNITS)  # quiet only when no sentence is to be asked
     pages = facts_question.plan(ctx)["pages"]
     handed = any(m.kind in ("text", "picture") for _r, us in runs for u in us for m in u.material)
     if not handed and not any(t.strip() and not facts_question.lead_read(t) for ts in pages.values() for t in ts):
@@ -445,6 +448,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
         if held is not None and purse is not None:
             prepare_reads.settle(held, purse.spent)
     verify_wait.clear(home)
+    ctx.memo["asked"] = total if whole else 0
     notes = _merge(notes) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent
     skipped = ["verify"] if any(n["code"] == PARTIAL or n.get("dropped") for n in notes) else []  # fewer than all
     return [_clean(f) for f in findings], [_clean(n) for n in notes], skipped

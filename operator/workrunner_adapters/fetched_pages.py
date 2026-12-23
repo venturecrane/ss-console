@@ -5,7 +5,9 @@ prepared matter and, unless the lead ran ``row_tools read``, no saved page: ever
 ``quote_unchecked`` and the checking agent has no page to read against. :func:`lay` is the one code that lays a fetched
 PDF page's own text layer out as that page's reading (``pages/<file id>/<n>.txt``, its header naming the file), as
 ``row_tools read`` does when no prepare ran; :func:`lay_cited` lays out every page the result's claims and bills cite,
-before the check reads them (result_check.py), so the cite check and the checker read the same pages the lead cited.
+before the check reads them (result_check.py), marked as laid by the check: the checking agent reads them, and the
+cite check counts a quote found on one as checked but never refuses a quote it does not find there (it stays
+``quote_unchecked``, a note). Nothing is laid on a prepared row.
 A page with no text layer (a scan, an image file) is never laid out: its reading stays the paid read's or the lead's
 own (``row_tools save``), and the checker draws its picture (verify_pictures.py).
 
@@ -15,6 +17,8 @@ No name, value, matter or document is typed in here.
 from __future__ import annotations
 
 import glob
+import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +26,8 @@ from typing import Any
 FILES = Path("case-files") / "files"
 #: Where a page's reading is saved (result_cites ``Saved``).
 PAGES = "pages"
+#: The sidecar naming the pages :func:`lay_cited` laid, beside them: ``{page: sha256 of its saved text}``.
+LAID = "laid.json"
 
 
 def found(home: Path, key: str) -> Path | None:
@@ -60,17 +66,50 @@ def lay(home: Path, fid: str, path: Path, pages: list[int]) -> tuple[list[Path],
     return laid, [n for n in pages if not texts.get(n)]
 
 
-def lay_cited(home: Path, result: dict[str, Any], prepared: Any = None) -> int:
-    """How many pages the result's claims and bills cite were laid out from their fetched files: only a page no route
-    saved (not prepare's, not already in ``pages/``), of a file the cite names by its file id or name."""
-    from workrunner_adapters.result_check import CITED
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
+
+def _marks(home: Path, fid: str) -> dict[str, str]:
+    try:
+        got = json.loads((home / PAGES / fid / LAID).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): str(v) for k, v in got.items()} if isinstance(got, dict) else {}
+
+
+def laid(home: Path) -> set[tuple[str, int]]:
+    """Every (file id, page) whose saved text is still the one :func:`lay_cited` laid: its sidecar (``pages/<file
+    id>/laid.json``, each page's digest) names it and the page holds those very words. A page a read or the lead
+    saved over it is no longer one, whatever the sidecar says."""
+    out: set[tuple[str, int]] = set()
+    root = home / PAGES
+    for folder in sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []:
+        for n, digest in _marks(home, folder.name).items():
+            try:
+                text = saved_page(home, folder.name, int(n)).read_text(encoding="utf-8")
+            except (OSError, ValueError):
+                continue
+            if _digest(text) == digest:
+                out.add((folder.name, int(n)))
+    return out
+
+
+def lay_cited(home: Path, result: dict[str, Any], prepared: Any = None) -> int:
+    """How many pages the result's claims and bills cite were laid out from their fetched files, each marked as laid
+    by the check (:func:`laid`): only on a row prepare never laid out (a prepared row's pages are prepare's own, and
+    a page prepare left blank goes to the checker as its picture), only a page no route saved, of a file the cite
+    names by its file id or name. Such a page is the checking agent's to read, never grounds for a code refusal
+    (result_cites ``Saved.laid``): a text layer over a scan, a word broken at a line, a quote across two pages."""
+    from workrunner_adapters.result_check import CITED
+    from workrunner_adapters.seat_home import write_whole
+
+    if prepared is not None:
+        return 0
     want: dict[Path, set[int]] = {}
     for key, _kind, _value in CITED:
         for item in result.get(key) or []:
             if not isinstance(item, dict) or not isinstance(item.get("file"), str) or type(item.get("page")) is not int:
-                continue
-            if prepared is not None and item["file"] in prepared.files:
                 continue
             if (path := found(home, item["file"])) is not None:
                 want.setdefault(path, set()).add(item["page"])
@@ -78,8 +117,12 @@ def lay_cited(home: Path, result: dict[str, Any], prepared: Any = None) -> int:
     for path, pages in sorted(want.items()):
         fid = path.name.partition(" ")[0]
         todo = sorted(n for n in pages if n >= 1 and not saved_page(home, fid, n).is_file())
-        count += len(lay(home, fid, path, todo)[0]) if todo else 0
+        made = lay(home, fid, path, todo)[0] if todo else []
+        if made:
+            marks = _marks(home, fid) | {p.stem: _digest(p.read_text(encoding="utf-8")) for p in made}
+            write_whole(home / PAGES / fid / LAID, json.dumps(marks, sort_keys=True))
+        count += len(made)
     return count
 
 
-__all__ = ["FILES", "PAGES", "found", "lay", "lay_cited", "saved_page"]
+__all__ = ["FILES", "LAID", "PAGES", "found", "laid", "lay", "lay_cited", "saved_page"]
