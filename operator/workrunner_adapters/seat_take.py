@@ -27,7 +27,7 @@ from typing import Any
 
 from records_contract import plan_refusals
 
-from workrunner_adapters.seat_errors import SeatUnreachable
+from workrunner_adapters.seat_errors import CRASHED, SeatUnreachable
 
 #: Who every line names (``--by``): the work runner, the same on every command.
 BY = "workrunner"
@@ -149,7 +149,7 @@ def never_answered(done: subprocess.CompletedProcess[bytes], got: dict[str, Any]
     and no Python traceback (the command crashing on the seat is the seat's own failure): the ssh connection
     failing, as while a release restarts the Machine (2026-12-14)."""
     seat_own = done.returncode in (DONE, REFUSED, PARTWAY, ALREADY)
-    return not got and not seat_own and b"Traceback (most recent call last)" not in done.stderr
+    return not got and not seat_own and CRASHED not in done.stderr
 
 
 def unanswered(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any] | None:

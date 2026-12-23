@@ -64,6 +64,7 @@ from typing import Any
 
 from workrunner_adapters import stock_keeper_state as S
 from workrunner_adapters import stock_plan as P
+from workrunner_adapters.seat_errors import BROKER_NOT_UP
 
 FRESH_S = 20 * 3600
 BUDGET_S = 20 * 60
@@ -71,7 +72,7 @@ BUDGET_S = 20 * 60
 #: ``EXAMPLES_HELD``; a test holds this to that sentence).
 EXAMPLES_OFF_MARK = "logic_in_code.library_examples"
 #: Answers that say the seat could not take a submission now: the run stops stocking, the file stays unsent.
-NOT_NOW = ("broker_unreachable", "unreadable", "made_failed", "made_no_payload")
+NOT_NOW = (BROKER_NOT_UP, "unreadable", "made_failed", "made_no_payload")
 _SEAT_ERRORS = (OSError, RuntimeError, ValueError, subprocess.SubprocessError)
 #: Runs a file version's download, or a matter's listing, may fail running before it is given up.
 MAX_FAILS = 3
