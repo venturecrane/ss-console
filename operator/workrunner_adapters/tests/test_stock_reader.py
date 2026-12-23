@@ -185,9 +185,11 @@ def test_one_pass_at_a_time_and_it_yields_to_any_other_work(world: W.World, monk
     assert seen == []
     other = os.getpgrp() + 1
     for listing in (f"{other} /opt/ops/bin/ops-job /opt/ops/bin/claude -p x", f"{other} claude --resume",
-                    f"{other} bash ops-workrunner-run 5", f"{other} python -m x.stock_keeper reader /w", ""):  # fmt: skip
+                    f"{other} bash ops-workrunner-run 5", ""):  # fmt: skip
         assert R.others_running(world.root, ps=lambda listing=listing: listing), listing
     assert not R.others_running(world.root, ps=lambda: f"{other} bash\n{other} sleep 1")
+    # another reader invocation is settled by the lock, never other work (it would make a running pass yield)
+    assert not R.others_running(world.root, ps=lambda: f"{other} python -m x.stock_keeper reader /w")
     assert not R.others_running(world.root, ps=lambda: f"{other} claude -p x", mine=other)  # the reader itself
 
 
@@ -701,7 +703,7 @@ def test_less_than_a_pass_left_ends_the_fill_without_a_launch(world: W.World, mo
 def test_a_pass_reads_as_many_papers_as_its_setting_says(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, wr = _caps(world, monkeypatch, {"first_fill_max_usd": 5, "pass_files": 1}), world.root / "wr"
     stock, sizes, real = _stock(world, monkeypatch), [], F.pull
-    monkeypatch.setattr(F, "pull", lambda seat, picks, *a: sizes.append(len(picks)) or real(seat, picks, *a))
+    monkeypatch.setattr(F, "pull", lambda seat, picks, *a, **k: sizes.append(len(picks)) or real(seat, picks, *a, **k))
     launcher, _seen = _reader(world, stock, {})
     for _ in range(3):
         R.run(wr, "hermes-x", repo, Seat(world), stock, launcher, running=lambda: False)

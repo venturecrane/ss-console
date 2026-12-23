@@ -88,6 +88,16 @@ def load_allowlist() -> dict[str, str]:
     return {str(k): str(v) for k, v in allow.items()}
 
 
+def split(findings: list[dict], allow: dict[str, str]) -> tuple[list[dict], list[dict]]:
+    """``(blocking, tolerated)``: a finding whose id or alias is in ``allow`` is tolerated."""
+    blocking: list[dict] = []
+    tolerated: list[dict] = []
+    for finding in findings:
+        ids = {finding["id"], *finding["aliases"]}
+        (tolerated if ids & set(allow) else blocking).append(finding)
+    return blocking, tolerated
+
+
 def hermes_pin(dockerfile: Path = DOCKERFILE) -> tuple[str, list[str]]:
     """(HERMES_UPSTREAM_SHA, the extras of the image's ``uv sync --frozen``), read from the Dockerfile."""
     text = dockerfile.read_text(encoding="utf-8")
@@ -339,14 +349,7 @@ def main() -> int:
         findings += audit(req)
     with tempfile.TemporaryDirectory() as tmp:
         findings += audit_hermes_venv(Path(tmp))
-    blocking: list[dict] = []
-    tolerated: list[dict] = []
-    for finding in findings:
-        ids = {finding["id"], *finding["aliases"]}
-        if ids & set(allow):
-            tolerated.append(finding)
-        else:
-            blocking.append(finding)
+    blocking, tolerated = split(findings, allow)
     print(f"pip-audit: scanned {len(files)} requirement file(s) and the Hermes venv")
     for f in tolerated:
         print(f"  tolerated {f['id']} in {f['package']}=={f['version']} ({f['file']}) until the allowlist expires")

@@ -51,13 +51,24 @@ def live_files(rows: list[Any]) -> list[Any]:
 
 def without_deleted_files(resp: Any) -> Any:
     """``live_files`` over a listing envelope, with the dropped rows counted."""
+    return _without_deleted(resp, "deletedFilesExcluded")
+
+
+def without_deleted_tasks(resp: Any) -> Any:
+    """The same rule over ``GET /tasks`` (ss#2155). The vendor's task carries
+    ``isDeleted`` ("True when the task is deleted") and its list takes no
+    exclude-deleted parameter, so the rows are dropped here."""
+    return _without_deleted(resp, "deletedTasksExcluded")
+
+
+def _without_deleted(resp: Any, count_key: str) -> Any:
     if not isinstance(resp, dict) or not isinstance(resp.get("value"), list):
         return resp
     kept = live_files(resp["value"])
     dropped = len(resp["value"]) - len(kept)
     if dropped:
         resp["value"] = kept
-        resp["deletedFilesExcluded"] = dropped
+        resp[count_key] = dropped
     return resp
 
 

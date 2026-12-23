@@ -162,13 +162,39 @@ def unreached_delivery(end: str) -> str:
     return "seat_unreachable:deliver" if code != end and unreachable(code) else end
 
 
+#: What a seat call (seat_calls ``RealSeat.__call__``) catches and answers as ``{"ok": False, "error":
+#: error_code(exc)}``: the call failed on its way, never the seat saying no.
+CAUGHT: tuple[type[BaseException], ...] = (OSError, ValueError, RuntimeError, subprocess.SubprocessError)
+#: A seat command whose output held no answer (seat_calls ``_payload``): nothing came back.
+NO_PAYLOAD = "no_payload"
+
+
+def type_code(kind: type[BaseException]) -> str:
+    """An exception type's name as a code, as :func:`error_code` writes it: ``TimeoutExpired`` -> ``timeout_expired``."""
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", kind.__name__).lower()
+
+
+def transport_codes() -> frozenset[str]:
+    """Every code a seat call gives when the call itself failed on its way (:data:`CAUGHT`, by :func:`type_code`,
+    each loaded subclass included), a broker not up, or no answer back: never the seat or the data saying no. Read
+    when a code is said, so the type that was raised is loaded."""
+    seen: set[type[BaseException]] = set()
+    todo = list(CAUGHT)
+    while todo:
+        kind = todo.pop()
+        if kind not in seen:
+            seen.add(kind)
+            todo += kind.__subclasses__()
+    return frozenset({type_code(k) for k in seen} | UNREACHABLE | {BROKER_NOT_UP, NO_PAYLOAD})
+
+
 def error_code(exc: BaseException) -> str:
     """The failure as a code with its cause: the exception's type and, for the seat's own failures whose
     words this code or the jobs runner wrote (SeatError, SeatUnreachable), the message's leading words up
     to its first colon. What follows that colon (a probe's stderr, a path) is never kept, and no other
     message is: a timeout's or an OS error's text carries the command line or a path, which may name a
     client's file."""
-    kind = re.sub(r"(?<!^)(?=[A-Z])", "_", type(exc).__name__).lower()
+    kind = type_code(type(exc))
     if type(exc).__name__ not in ("SeatError", "SeatUnreachable"):
         return kind
     head = str(exc).split(":", 1)[0].lower()
