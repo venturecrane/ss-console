@@ -16,8 +16,12 @@ WHAT HOLDS. Each sentence it names refuses (:data:`ASKS`), every time it is foun
 stands as a note and goes out); its words are a line of the quote file (check_bound ``unbounded``), never in
 check.json. A reply read clean is recorded by the sha256 of its exact text (:data:`RECORD`), and a check that is
 about to pass a reply with no clean read of that text refuses it (:func:`unread`, :data:`NOT_READ`, ``fixable``
-false: nothing filed or sent, the lead not sent back, tried again next tick, handover_from_worker). A changed reply
-is read again; the reply restaged after a new email is read the same way (handover_from_worker ``restage_message``).
+false: nothing filed or sent, the lead not sent back, tried again next tick, handover_from_worker). That wait is the
+facts' own: once the check is set aside (verify_wait's bound passed: ``verify_unreached``; or ``verify_crashed``) the
+reply is filed and sent unread, with the note :data:`UNREAD` in check.json and ``unread`` in the record; a purse with
+no room for the reply is that note at once (``Question.unread``), never a wait. Undelivered work is the worse miss: a
+reply read and found to ask still refuses every time. A changed reply is read again; the reply restaged after a new
+email is read the same way (handover_from_worker ``restage_message``).
 
 NOT ASKED. An empty message (the seat words its own sentence), and the one reply that may ask: an answer that files
 nothing on a row with no case set and no finish begun (the case could not be found: tool_says ``NO_MATCH``). Only
@@ -32,6 +36,7 @@ import hashlib
 import json
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +44,9 @@ from workrunner_adapters.check_questions import Answer, Ctx, Material, Question,
 
 VERSION = "reply-v1"
 MODEL_KEY = "check:reply"
-ASKS, NOT_READ = "reply_asks", "reply_not_read"
+ASKS, NOT_READ, UNREAD = "reply_asks", "reply_not_read", "reply_unread"
+#: The check's own notes that it was set aside (check_agent ``UNREACHED`` after verify_wait's bound, ``CRASHED``).
+SET_ASIDE = ("verify_unreached", "verify_crashed")
 #: The row's record of the last reply read clean: the sha256 of its exact text.
 RECORD = "reply-read.json"
 #: The seat's tag on an act's line (rule_dispatch ``[act <id>]``): that line is the seat's words, never asked.
@@ -72,6 +79,7 @@ NOT_READ_SAY = (
     "Your reply could not be read for asks now, so nothing is filed or sent from this check. Change nothing to get "
     "past it: end READY TO FILE; code reads it again before filing."
 )
+UNREAD_SAY = "Your reply could not be read for asks in time, so it goes as written: nothing for you to do."
 
 
 def sha(text: str) -> str:
@@ -156,9 +164,17 @@ def _units(_ctx: Ctx, _file: Any) -> list[Unit]:
     return []  # a question of the result, never of one file
 
 
+def _left(_unit: Unit) -> dict[str, Any]:
+    return {
+        "code": UNREAD,
+        "was": "spend_cap",
+        "say": UNREAD_SAY,
+    }  # the purse had no room for the reply: sent unread, at once
+
+
 QUESTION = Question(
     name="reply", version=VERSION, brief=BRIEF, model_key=MODEL_KEY, rounds=1, units=_units, parse=parse,
-    fulfil=fulfil, posture=posture, quote=quote, whole=whole, bounded=False,
+    fulfil=fulfil, posture=posture, quote=quote, whole=whole, bounded=False, unread=_left,
 )  # fmt: skip
 
 
@@ -171,18 +187,28 @@ def read_clean(home: Path, message: str) -> bool:
     return isinstance(got, dict) and got.get("sha256") == sha(message) and got.get("asks") == 0
 
 
-def unread(home: Path, row: dict[str, Any], result: dict[str, Any]) -> list[dict[str, Any]]:
-    """The refusal of a reply about to pass with no clean read of its exact text, where the checking agent is on
-    and the reply is one it asks (:func:`whole`); [] otherwise, and in a rehearsal (nothing filed or sent)."""
+def unread(home: Path, row: dict[str, Any], result: dict[str, Any], noted: Sequence[dict[str, Any]] = ()
+           ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:  # fmt: skip
+    """(refusals, notes) for a reply about to pass with no clean read of its exact text, given the check's ``noted``:
+    the refusal :data:`NOT_READ` while the check waits; once it was set aside (:data:`SET_ASIDE`) or had no room
+    (:data:`UNREAD` already noted), no refusal, the note, and the record says so. ([], []) where the checking agent
+    is off, in a rehearsal (nothing filed or sent), for a reply it does not ask (:func:`whole`) or one read clean."""
     from workrunner_adapters import check_questions
     from workrunner_adapters.row_recipe import refused
+    from workrunner_adapters.seat_home import write_whole
 
     ctx = Ctx(home, row, result, [], None, {}, {})
     if check_questions.mode() != check_questions.AGENT or refused(home) or not whole(ctx):
-        return []
-    if read_clean(home, _message(ctx)):
-        return []
-    return [{"code": NOT_READ, "part": "reply", "fixable": False, "say": NOT_READ_SAY}]
+        return [], []
+    message = _message(ctx)
+    if read_clean(home, message):
+        return [], []
+    codes = [str(n.get("code")) for n in noted]
+    why = "spend_cap" if UNREAD in codes else next((c for c in codes if c in SET_ASIDE), None)
+    if why is None:
+        return [{"code": NOT_READ, "part": "reply", "fixable": False, "say": NOT_READ_SAY}], []
+    write_whole(home / RECORD, json.dumps({"sha256": sha(message), "asks": None, "unread": why}))
+    return [], [] if UNREAD in codes else [{"code": UNREAD, "was": why, "say": UNREAD_SAY}]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -197,5 +223,5 @@ if __name__ == "__main__":
 
 
 __all__ = ["ACT", "ASKS", "ASKS_SAY", "BRIEF", "MODEL_KEY", "NOT_READ", "NOT_READ_SAY", "QUESTION", "RECORD",
-           "VERSION", "main", "may_ask", "parse", "posture", "quote", "read_clean", "sentences", "sha", "unread",
+           "SET_ASIDE", "UNREAD", "UNREAD_SAY", "VERSION", "main", "may_ask", "parse", "posture", "quote", "read_clean", "sentences", "sha", "unread",
            "whole"]  # fmt: skip

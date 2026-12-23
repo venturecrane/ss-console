@@ -453,8 +453,11 @@ and a reader that did not write it names each one that asks the person to do, co
 something. Each refuses (`reply_asks`) every time it is found, never standing as a note, its words a line of
 `facts-check.txt`. A reply passes only once its exact text was read and found to ask nothing (`reply-read.json`);
 until then the check refuses `reply_not_read` (`fixable: false`): nothing is staged, the lead is not resumed, and
-the monitor tries again next tick (`verify_unavailable`), so an unread reply waits for the reader or the row's
-deadline, never goes out. The reply restaged after a new email is read the same way. Not read: an empty message, and
+the monitor tries again next tick (`verify_unavailable`). That wait is the facts' own: once the check is set aside
+(`verify_unreached` after the 40-minute bound, or at once for a cause waiting cannot clear; `verify_crashed`), the
+row files and sends with the reply unread, the note `reply_unread` (`was`: the cause) in check.json and `unread` in
+`reply-read.json`. A purse with no room for the reply is that note at once (`was: spend_cap`), never a wait:
+undelivered work is the worse miss. A reply read and found to ask still refuses every time. The reply restaged after a new email is read the same way. Not read: an empty message, and
 an answer that files nothing on a row with no case set and nothing filed (asking which case). A
 check spends at most the row's side ceiling and the workspace's `monitor.check_max_usd`; every call holds its own most
 against that while it runs, and sections past it are the note `checker_partial`. A check that reads none of the
