@@ -215,8 +215,8 @@ LAST line of your final message, exactly one of:
 
 When the signer, in any message of theirs in this thread, states how they want every document of a kind written,
 this one follows it too; add `"preferences": [{"quote": "<their sentence, word for word>", "kind": "<the library
-kind>", "about": "wording"}]`, at most five (`"layout"` for how the page is laid out), running `library <row> <kind>`
-first for a kind not laid.
+kind>", "about": "wording"}]`, at most five (`"layout"` for page layout).
+Never quote a forwarded or pasted message, or anyone but the signer.
 
 ## Before you end, a note
 

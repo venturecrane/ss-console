@@ -119,12 +119,53 @@ def test_the_signers_standing_rule_is_kept_from_any_request(tmp_path: Path, form
     assert kept == [{"quote": SAYS, "kind": KIND, "about": "wording", "signer": SIGNER}] and notes == []
 
 
-def test_an_answer_with_no_library_laid_is_told_to_lay_it_first(tmp_path: Path) -> None:
-    """VARIATION: an answer, no document drafted, no library laid: no signer is known, so nothing is kept, and the
-    note says how to lay the kind's library for the attorney first."""
-    kept, notes = _check(_home(tmp_path, SAYS, laid=False), SAYS, form="answer")
-    assert kept == [] and [n["what"] for n in notes] == [rp.NO_SIGNER_LAID]
-    assert rp.NO_SIGNER_LAID.startswith(rp.NOT_SIGNER) and "--for" in rp.NO_SIGNER_LAID
+def test_an_answer_with_no_library_laid_drops_as_not_signer_and_is_listed(tmp_path: Path) -> None:
+    """VARIATION: an answer, no document drafted, no library laid: no signer is known, so nothing is kept, the note is
+    the not-signer one, and the hourly listing names the row (``no_signer``); a paralegal on a laid row is not."""
+    home = _home(tmp_path, SAYS, laid=False)
+    kept, notes = _check(home, SAYS, form="answer")
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SIGNER]
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.NO_SIGNER]]
+    other = _home(tmp_path / "b", SAYS, who="assist@firm.example")
+    assert _check(other, SAYS)[1] and rp.listed(tmp_path / "b") == ["PREFERENCESLISTED"]
+
+
+def test_a_rule_for_another_kind_is_kept_without_laying_its_library_and_the_rows_checks_are_untouched(
+    tmp_path: Path,
+) -> None:
+    """VARIATION: discovery responses being drafted, and the attorney also states a rule for demand letters. It is
+    kept under the store's kind for demand letters with the row's own signer, and the row's library (its asked.json
+    and its signer's choice) is exactly as laid: nothing laid another kind's papers to keep it."""
+    from workrunner_adapters import result_format
+
+    home = _home(tmp_path, f"Please draft the responses. {SAYS}\n\n{SAYS_TOO}")
+    asked = home / "library" / result_format.ASKED
+    asked.write_text(json.dumps([[KIND, ""]]))
+    before = {p: p.read_bytes() for p in (home / "library").rglob("*") if p.is_file()}
+    notes = rp.checked(home, {"form": "new_document", "preferences": [
+        {"quote": SAYS, "kind": KIND}, {"quote": SAYS_TOO, "kind": "demand_letter.pre_suit"}]})  # fmt: skip
+    kept = json.loads((home / rp.KEPT).read_text())
+    assert notes == [] and [(k["kind"], k["signer"]) for k in kept] == [(KIND, SIGNER), ("demand_letter", SIGNER)]
+    assert {p: p.read_bytes() for p in (home / "library").rglob("*") if p.is_file()} == before
+    assert not (home / "library" / "demand_letter").exists()
+
+
+@pytest.mark.parametrize("name", [rp.DROPPED, rp.RECORDED])
+def test_a_record_cut_off_is_listed_unreadable_never_clean(tmp_path: Path, name: str) -> None:
+    """FALSIFIER: a truncated record read as an empty list, so the listing printed its sentinel and nothing else."""
+    home = _home(tmp_path, SAYS)
+    (home / name).parent.mkdir(parents=True, exist_ok=True)
+    (home / name).write_text('[{"answer": 1, "co')
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.UNREADABLE]]
+
+
+def test_a_check_that_breaks_is_listed_and_clears_a_stale_drop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path, SAYS)
+    _check(home, SAYS, kind="medical_chronology")
+    monkeypatch.setattr(rp, "_their_texts", lambda *_: (_ for _ in ()).throw(LookupError("broken")))
+    rp.checked(home, {"form": "revision", "preferences": [{"quote": SAYS, "kind": KIND}]})
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, "not_checked"]]
+    assert not list(home.glob(".*.tmp"))
 
 
 @pytest.mark.parametrize("form", FORMS)
@@ -133,12 +174,13 @@ def test_a_forwarded_message_is_dropped_whatever_the_form(tmp_path: Path, form: 
     assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SENTENCE]
 
 
-def test_too_short_too_long_and_another_kind_are_dropped(tmp_path: Path) -> None:
+def test_too_short_and_too_long_are_dropped_and_another_store_kind_is_kept(tmp_path: Path) -> None:
     long = "Use the long form for every caption. " * 9
     more = "Write rule number one the way the firm writes it."
     home = _home(tmp_path, "\n\n".join(["Shorter, please.", long, more]))
     assert [n["what"] for n in _check(home, "Shorter, please.", long.strip())[1]] == [rp.SIZE, rp.SIZE]
-    assert [n["what"] for n in _check(home, more, kind="letter")[1]] == [rp.NOT_KIND]
+    assert _check(home, more, kind="letter") == ([{"quote": more, "kind": "letter", "about": "wording",
+                                                   "signer": SIGNER}], [])  # a kind the row never laid: kept  # fmt: skip
     assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]  # the lead can fix these: never listed
 
 
