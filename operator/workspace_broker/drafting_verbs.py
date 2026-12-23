@@ -213,6 +213,34 @@ REFUSAL_DUPLICATE_CODE = "already_queued"
 REFUSAL_CODES = REFUSAL_FIRM_CODES | REFUSAL_OUR_CODES | {REFUSAL_DUPLICATE_CODE}
 
 
+def _unlisted(raw: Any) -> tuple[Any, dict[str, Any] | None]:
+    """A drafting ask naming none of the listed documents (the model left the class out, or named another
+    document) is carried with no class (""), never a stand-in a library kind could be read as. On a seat that
+    does not hand requests over it gets today's refusal instead: the model's to correct, never owed."""
+    if not (isinstance(raw, dict) and "document_class" in raw and raw["document_class"] not in DOCUMENT_CLASSES):
+        return raw, None
+    if not job_intake.handing() and handover.REQUEST not in handover.switched_on():
+        return raw, dict(UNLISTED_REFUSAL)
+    return {**raw, "document_class": ""}, None
+
+
+def _switched_off(klass: str, settings: Any) -> str:
+    """Why a listed class the firm has not switched on is refused, else "". A class-less ask ("", handed over)
+    names no class to switch on: the per-class switch governs the listed documents only, and CLASS_LABEL is
+    never read for ""."""
+    if not klass or klass in enabled_classes_of(settings):
+        return ""
+    label = CLASS_LABEL[klass]
+    return f"{label[0].upper()}{label[1:]} isn't switched on for your firm; nothing was queued"
+
+
+def _unhanded(klass: str) -> bool:
+    """Every safeguard passed for a class-less ask that is not being handed over (a seat that hands requests
+    over whose row could not be opened, so job_intake runs the lane again; or a submit not the gateway's): no
+    seat job runs without a class, so SMD owes it."""
+    return klass == "" and not job_intake.handing()
+
+
 class DraftingVerbs:
     def __init__(
         self,
@@ -291,7 +319,8 @@ class DraftingVerbs:
         if action == "drafting_job_status":
             return self._status(request, full=peer_uid == 0)
         if action == "drafting_job_submit":
-            return self._submit(request, peer_uid)
+            raw, early = _unlisted(request.get("envelope") or {})
+            return early if early is not None else self._submit({**request, "envelope": raw}, peer_uid)
         if action == "drafting_job_record":
             return self._record(request)
         if action == "drafting_job_resume":
@@ -403,14 +432,6 @@ class DraftingVerbs:
 
     def _submit(self, request: dict[str, Any], peer_uid: int | None = None, *, waited: bool = False) -> dict[str, Any]:
         raw = request.get("envelope") or {}
-        unlisted = isinstance(raw, dict) and "document_class" in raw and raw["document_class"] not in DOCUMENT_CLASSES
-        if unlisted:
-            # A drafting ask naming none of the listed documents (the model left the class out, or named
-            # another document): carried with no class (""), never a stand-in a library kind could be read as.
-            raw = {**raw, "document_class": ""}
-            if not job_intake.handing() and handover.REQUEST not in handover.switched_on():
-                # A seat that does not hand requests over: today's refusal, the model's to correct, never owed.
-                return dict(UNLISTED_REFUSAL)
         refused = functools.partial(self._refused, raw)
         try:
             envelope = validate_envelope(raw, unlisted=True)
@@ -454,14 +475,8 @@ class DraftingVerbs:
             )
         # After the requester check, so someone who may not ask never learns
         # which classes the firm has switched on.
-        # A class-less ask ("", handed over) names no class to switch on: the per-class switch governs the
-        # listed documents only, and CLASS_LABEL is never read for "".
-        if klass and klass not in enabled_classes_of(settings):
-            label = CLASS_LABEL[klass]
-            return refused(
-                f"{label[0].upper()}{label[1:]} isn't switched on for your firm; nothing was queued",
-                "class_not_enabled",
-            )
+        if off := _switched_off(klass, settings):
+            return refused(off, "class_not_enabled")
         if not self._filing_target_ok(envelope, settings):
             return refused(
                 "a draft is filed on the matter it reads, or on the firm's own authored "
@@ -487,10 +502,7 @@ class DraftingVerbs:
                 f"{state['cycle']}); nothing was queued",
                 "allowance_spent",
             )
-        if klass == "" and not job_intake.handing():
-            # Every safeguard passed, but the ask was not handed over (a seat that hands requests over whose row
-            # could not be opened, so job_intake runs the lane again; or a submit not the gateway's): no seat job
-            # runs without a class, so SMD owes it.
+        if _unhanded(klass):
             return refused("this drafting ask names none of the listed documents and was not handed over", UNHANDED)
         try:
             job_id = self._db.submit(

@@ -515,6 +515,37 @@ def _class_less(origin: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str 
     return resp, None
 
 
+def _not_accepted(origin: Any, resp: dict[str, Any], klass: str, number: str, carry: bool) -> str:
+    """The tool's answer when the broker accepted nothing: each with its closed ``code``."""
+    if resp.get("underway") and resp.get("job_id") and carry:
+        # This email collided with a draft still running: it is about that
+        # draft, and the reply must say whether its words got there. The
+        # job's id stays here; the model is never handed it.
+        return json.dumps(
+            {
+                "accepted": False,
+                "code": "underway",
+                **json.loads(_add_to_request(origin, resp["job_id"])),
+            },
+            ensure_ascii=False,
+        )
+    code = str(resp.get("code") or "")
+    if resp.get("correct_call"):
+        # The call itself was malformed (first time for this email): the
+        # model corrects it; nothing is said and nothing is owed yet.
+        return _coded(
+            f"the submission was not valid ({resp.get('reason')}); correct it and submit again",
+            code or "envelope_invalid",
+        )
+    if code == DUPLICATE_CODE:
+        return _duplicate(resp, klass, number)
+    # Every other code, and none at all (an older broker), is SMD's side:
+    # the acknowledgment only if the broker recorded it as owed.
+    return _refused_say(
+        code or "not_accepted", klass, number, smd_told=resp.get("smd_told") is True
+    )
+
+
 def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     """The submit from a verified origin. ``carry``: an email about filed
     documents is also carried to a draft of the class still running (False when
@@ -560,33 +591,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     if carry and resp.get("underway_job_id"):
         drafting_filed.reach_underway(resp, lambda j, **kw: _add_to_request(origin, j, **kw))
     if not resp.get("accepted"):
-        if resp.get("underway") and resp.get("job_id") and carry:
-            # This email collided with a draft still running: it is about that
-            # draft, and the reply must say whether its words got there. The
-            # job's id stays here; the model is never handed it.
-            return json.dumps(
-                {
-                    "accepted": False,
-                    "code": "underway",
-                    **json.loads(_add_to_request(origin, resp["job_id"])),
-                },
-                ensure_ascii=False,
-            )
-        code = str(resp.get("code") or "")
-        if resp.get("correct_call"):
-            # The call itself was malformed (first time for this email): the
-            # model corrects it; nothing is said and nothing is owed yet.
-            return _coded(
-                f"the submission was not valid ({resp.get('reason')}); correct it and submit again",
-                code or "envelope_invalid",
-            )
-        if code == DUPLICATE_CODE:
-            return _duplicate(resp, klass, number)
-        # Every other code, and none at all (an older broker), is SMD's side:
-        # the acknowledgment only if the broker recorded it as owed.
-        return _refused_say(
-            code or "not_accepted", klass, number, smd_told=resp.get("smd_told") is True
-        )
+        return _not_accepted(origin, resp, klass, number, carry)
     logger.info(
         "drafting_job_submit: queued %s (%s)", resp.get("job_id"), resp.get("mode") or "draft"
     )
