@@ -99,7 +99,7 @@ from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
-from workrunner_adapters import look_only, verify_gate
+from workrunner_adapters import look_only, result_preferences, verify_gate
 from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
@@ -548,7 +548,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     findings += [{"code": "ssn_in_file", "file": f.name} for f in hits if word(f.name)]
     notes += [{"code": "ssn_in_file", "file": f.name} for f in hits if not word(f.name)]
     marked, lines = attorney_marks.look(home, row, [(f.name, f.data) for f in files if word(f.name)])
-    notes += marked
+    notes += marked + result_preferences.checked(home, result)  # the signer's own sentences only; never refuses
     revised = [(f.name, f.data, f.base) for f in files if word(f.name) and f.file_id and f.base is not None]
     found, noted = look_only.findings(home / CHECK_JSON, revised, file_marks.scrub)
     findings, notes = findings + found, notes + noted

@@ -35,6 +35,7 @@
 
 import type { AuditEntry } from './audit'
 import { CLIENT_TIER_SENTENCE } from './tier-language'
+import { STATED_PREFERENCE_LINE, isStatedInRevision } from './stated-preference'
 
 export interface ClientActivityCategory {
   /** Stable filter value used in URLs. */
@@ -282,6 +283,8 @@ export const SUPPRESSED_ACTION_REASONS: Readonly<Record<string, string>> = {
     'INTERNAL. An invite-code attempt on a guide seat, accepted or refused, with its outcome. Guide seats are SMD-run seats with no client feed; the welcome itself shows through its sent line. Complete in the audit record.',
   SENDER_ENROLLMENT_CODE_ISSUED:
     "INTERNAL. An invite code sent to a guide seat's administrator, by id and terms. The message itself shows through its sent line. Complete in the audit record.",
+  PREFERENCE_PURGED:
+    "INTERNAL. SMD removed rules kept from an attorney's own revision requests, when the firm asked or the attorney left. Kept on the audit record.",
   RULE_RETIRED_BY_SMD:
     'INTERNAL. SMD took out a copy of a firm rule that was stored twice; the rule itself stays, so nothing the firm stated changed. Kept on the audit record.',
   // Record-before-send (2026-10-20), the email twin of SMOKEBALL_WRITE.
@@ -442,7 +445,10 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   RULE_DECLINED: () => 'An administrator declined a rule',
   RULE_LAPSED: () => 'A rule request lapsed unanswered',
   ESTABLISHMENT_SUBMITTED: (e) => (e.actor === 'smd' ? '' : 'Committed a rule you confirmed'),
-  ESTABLISHMENT_RESULT: () => 'Applied a rule to how work is written',
+  // A rule kept from an attorney's own revision request (stated-preference.ts): its
+  // recorder's row says what happened, once, and this row renders nothing.
+  ESTABLISHMENT_RESULT: (e) =>
+    isStatedInRevision(e) ? '' : 'Applied a rule to how work is written',
   // ss#2536. Two lines for the two halves of an act, and the first one has to
   // read as a QUESTION: nothing happened, somebody was asked. The second says
   // the thing was done, which is a fact about the firm's own records and the
@@ -513,7 +519,10 @@ const CLIENT_LANGUAGE: Record<string, SummaryBuilder> = {
   // SMD records rules by hand on a seat with the rules-by-hand stopgap.
   RULE_CLOSED_BY_SMD: () => 'SMD closed a stated rule',
   // SMD recorded a rule the firm asked for in writing.
-  RULE_RECORDED_BY_SMD: () => "SMD recorded a firm rule from an attorney's email",
+  RULE_RECORDED_BY_SMD: (e) =>
+    isStatedInRevision(e)
+      ? STATED_PREFERENCE_LINE
+      : "SMD recorded a firm rule from an attorney's email",
   ESCALATION_FIRED: (e) => e.reason ?? 'Flagged something for your attention',
   ESCALATION_ACKNOWLEDGED: () => 'An escalation was acknowledged',
   AGENT_STOPPED: () => 'Your operator was paused',

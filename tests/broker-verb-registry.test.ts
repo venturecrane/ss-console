@@ -274,6 +274,11 @@ const EXPECTED_VERBS = [
   // through the install path, and reads whether the store converged (rule_retire_verbs.py).
   'rule_retire_by_smd',
   'rule_retire_probe',
+  // Root only: a signer's sentence from their revision request kept as their rule for the kind
+  // (preference_record.py), and SMD's removal of those rules with its probe (preference_purge.py).
+  'preference_record',
+  'preference_purge',
+  'preference_purge_probe',
   // ADR 0089 staff send-as on the staff member's emailed approval.
   'send_as_decide',
   // The approve buttons (amendment 5a). Not gateway-only: the seat's web gate is

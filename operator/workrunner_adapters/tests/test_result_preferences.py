@@ -1,0 +1,339 @@
+"""The signer's own sentences in a revision request kept as preferences, and nobody else's (result_preferences.py).
+Every name, address and sentence here is invented."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from workrunner_adapters import firm_rules, result_preferences as rp
+
+SIGNER = "Avery Quill"
+ME = "avery@firm.example"
+SAYS = "Put the verification on its own page in every response we serve."
+SAYS_TOO = "Number the general objections and refer to them by number afterwards!"
+KIND = "discovery_response"
+
+
+def _home(tmp_path: Path, request: str, *, who: str = ME, signer: str = SIGNER, subject: str = "RE: Responses") -> Path:
+    home = tmp_path / "row"
+    (home / "inputs" / "request").mkdir(parents=True)
+    (home / "inputs" / "request" / "request.txt").write_text(
+        f"From: {who}\nReceived: 2026-12-01T10:00:00Z\nSubject: {subject}\n\n{request}"
+    )
+    (home / "requester").write_text(who)
+    lib = home / "library"
+    (lib / f"{KIND}.1" / "examples").mkdir(parents=True)
+    (lib / f"{KIND}.1" / "examples" / "choice.json").write_text(json.dumps({"attorney": {"name": signer}}))
+    people = [
+        {"name": "Avery  Quill", "marks": [["email address", ME]]},
+        {"name": "Morgan Vale", "marks": [["email address", "morgan@firm.example"]]},
+    ]
+    (lib / "attorney-marks.json").write_text(json.dumps(people))
+    return home
+
+
+def _check(home: Path, *quotes: str, form: str = "revision", kind: str = KIND) -> tuple[list, list]:
+    notes = rp.checked(home, {"form": form, "preferences": [{"quote": q, "kind": kind} for q in quotes]})
+    return json.loads((home / rp.KEPT).read_text()), notes
+
+
+def test_the_signers_own_sentence_is_kept(tmp_path: Path) -> None:
+    home = _home(tmp_path, f"Hi,\n\nFix the date please. {SAYS}\n\nThanks")
+    kept, notes = _check(home, SAYS)
+    assert kept == [{"quote": SAYS, "kind": KIND, "about": "wording", "signer": SIGNER}] and notes == []
+
+
+def test_a_message_after_the_claim_counts_and_two_that_disagree_are_both_kept(tmp_path: Path) -> None:
+    home = _home(tmp_path, f"Hi,\n\n{SAYS}")
+    (home / "thread").mkdir()
+    later = {"messages": [{"sender": f"Avery <{ME}>", "text": f"{SAYS_TOO}\n\nOn Monday someone wrote:\n> old"}]}
+    (home / "thread" / "after-claim.json").write_text(json.dumps(later))
+    kept, notes = _check(home, SAYS, SAYS_TOO)
+    assert [k["quote"] for k in kept] == [SAYS, SAYS_TOO] and notes == []
+
+
+@pytest.mark.parametrize(
+    "request_text",
+    [
+        "Hi,\n\nFix the date please.",  # not there at all
+        f"Fix the date please.\n\nOn Monday, Morgan Vale wrote:\n{SAYS}",  # only in the quoted history
+        f"Fix the date please.\n\n> {SAYS}",  # only on a quoted line
+        f"Please make every response put the verification on its own page in every response we serve.",  # part of one
+    ],
+)
+def test_a_sentence_they_did_not_write_whole_is_dropped(tmp_path: Path, request_text: str) -> None:
+    kept, notes = _check(_home(tmp_path, request_text), SAYS)
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SENTENCE]
+
+
+def test_a_later_message_counts_only_for_its_own_words(tmp_path: Path) -> None:
+    """A reply after the claim that quotes another's sentence below its own: the quoted one is not theirs."""
+    home = _home(tmp_path, "Hi,\n\nFix the date please.")
+    (home / "thread").mkdir()
+    later = {"messages": [{"sender": ME, "text": f"See below.\n\nOn Monday, Morgan Vale wrote:\n{SAYS}"}]}
+    (home / "thread" / "after-claim.json").write_text(json.dumps(later))
+    kept, notes = _check(home, SAYS)
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SENTENCE]
+
+
+def test_a_forwarded_request_is_dropped(tmp_path: Path) -> None:
+    kept, notes = _check(_home(tmp_path, SAYS, subject="Fwd: Responses"), SAYS)
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SENTENCE]
+
+
+@pytest.mark.parametrize(
+    ("who", "signer"),
+    [("assist@firm.example", SIGNER), (ME, "Robin Ledger"), (ME, "Morgan Vale"), ("morgan@firm.example", SIGNER)],
+)
+def test_only_the_attorney_who_signs_it(tmp_path: Path, who: str, signer: str) -> None:
+    """A paralegal, a staff signer's document, another attorney's document, another attorney asking."""
+    kept, notes = _check(_home(tmp_path, SAYS, who=who, signer=signer), SAYS)
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SIGNER]
+
+
+def test_not_a_revision_keeps_nothing(tmp_path: Path) -> None:
+    kept, notes = _check(_home(tmp_path, SAYS), SAYS, form="new_document")
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_REVISION]
+
+
+def test_too_short_too_long_another_kind_and_a_fourth_are_dropped(tmp_path: Path) -> None:
+    long = "Use the long form for every caption. " * 9
+    more = [f"Write rule number {n} the way the firm writes it." for n in range(4)]
+    home = _home(tmp_path, "\n\n".join(["Shorter, please.", long, *more]))
+    assert [n["what"] for n in _check(home, "Shorter, please.", long.strip())[1]] == [rp.SIZE, rp.SIZE]
+    assert [n["what"] for n in _check(home, more[0], kind="letter")[1]] == [rp.NOT_KIND]
+    kept, notes = _check(home, *more)
+    assert len(kept) == rp.MAX_KEPT and [n["what"] for n in notes] == [rp.TOO_MANY]
+
+
+def test_a_dropped_one_never_refuses_and_notes_use_only_check_keys(tmp_path: Path) -> None:
+    from workrunner_adapters.result_check import _KEYS
+
+    _, notes = _check(_home(tmp_path, "Hi"), SAYS)
+    assert notes and all(set(n) <= set(_KEYS) for n in notes)
+
+
+class Clock:
+    """A clock the test moves: each seat call takes ``step`` seconds."""
+
+    def __init__(self, step: float = 0.0) -> None:
+        self.now, self.step = 0.0, step
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _seat(answers: list, calls: list, clock: Clock | None = None):
+    def seat(verb: str, body: dict) -> dict:
+        calls.append((verb, body))
+        if clock is not None:
+            clock.now += clock.step
+        got = answers.pop(0) if answers else {"ok": True, "accepted": True}
+        if isinstance(got, BaseException):
+            raise got
+        return got
+
+    return seat
+
+
+def test_after_the_reply_each_kept_one_is_asked_once_with_its_about(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS)
+    _check(home, SAYS)
+    calls: list = []
+    out = rp.after_delivery(_seat([{"ok": True, "accepted": True, "proposal_id": "p1"}], calls), home, "owed-1")
+    assert calls == [
+        ("handover_prefer", {"owed_id": "owed-1", "quote": SAYS, "kind": KIND, "signer": SIGNER, "about": "wording"})
+    ]
+    assert out == [
+        {
+            "kind": KIND,
+            "owed_id": "owed-1",
+            "ok": True,
+            "accepted": True,
+            "proposal_id": "p1",
+            "state": "kept",
+            "tries": 1,
+        }
+    ]
+    assert json.loads((home / rp.RECORDED).read_text()) == out
+    rp.after_delivery(_seat([], calls), home, "owed-1")
+    assert len(calls) == 1  # kept for good: never asked again
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"ok": False, "error": "usage"},  # a seat still on the release before the verb
+        {"ok": False, "error": "no_payload"},
+        OSError("unreached"),
+        {"ok": True, "accepted": False, "reason": "the installed rules cannot be read now", "technical": True},
+    ],
+)
+def test_one_the_seat_never_answered_is_asked_again_at_the_next_delivery_of_another_row(
+    tmp_path: Path, answer: object
+) -> None:
+    home = _home(tmp_path, SAYS)
+    _check(home, SAYS)
+    calls: list = []
+    rp.after_delivery(_seat([answer], calls), home, "owed-1")
+    assert json.loads((home / rp.RECORDED).read_text())[0]["state"] == "retry"
+    other = tmp_path / "another-row"
+    other.mkdir()
+    rp.after_delivery(_seat([{"ok": True, "accepted": True}], calls), other, "owed-2")
+    assert [b["owed_id"] for _, b in calls] == ["owed-1", "owed-1"]  # the first row's, asked again with its own id
+    assert json.loads((home / rp.RECORDED).read_text())[0] == {
+        "kind": KIND, "owed_id": "owed-1", "ok": True, "accepted": True, "state": "kept", "tries": 2
+    }  # fmt: skip
+
+
+def test_the_retries_stop_after_max_tries_and_a_refusal_is_never_asked_again(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS)
+    _check(home, SAYS)
+    calls: list = []
+    for _ in range(rp.MAX_TRIES + 2):
+        rp.after_delivery(_seat([{"ok": False, "error": "usage"}], calls), home, "owed-1")
+    assert len(calls) == rp.MAX_TRIES
+    refused = _home(tmp_path / "b", SAYS)
+    _check(refused, SAYS)
+    more: list = []
+    for _ in range(3):
+        rp.after_delivery(
+            _seat([{"ok": True, "accepted": False, "reason": "not theirs", "technical": False}], more),
+            refused,
+            "owed-3",
+        )
+    assert len(more) == 1 and json.loads((refused / rp.RECORDED).read_text())[0]["state"] == "refused"
+
+
+def test_the_pass_stops_asking_at_its_budget_and_keeps_the_rest_for_later(tmp_path: Path) -> None:
+    home = _home(tmp_path, f"{SAYS}\n\n{SAYS_TOO}")
+    _check(home, SAYS, SAYS_TOO)
+    clock, calls = Clock(step=200.0), []
+    rp.after_delivery(_seat([], calls, clock), home, "owed-1", budget_s=150.0, clock=clock)
+    assert len(calls) == 1
+    assert [r["state"] for r in json.loads((home / rp.RECORDED).read_text())] == ["kept", "retry"]
+    rp.after_delivery(_seat([], calls), home, "owed-1", budget_s=0.0, clock=Clock())
+    assert len(calls) == 1, "a pass with no time left asks nothing, a retry included"
+    rp.after_delivery(_seat([], calls), home, "owed-1")
+    assert [b["quote"] for _, b in calls] == [SAYS, SAYS_TOO]
+
+
+def test_a_seat_that_answers_nothing_usable_never_raises(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS)
+    _check(home, SAYS)
+    assert rp.after_delivery(lambda *_: None, home, "owed-1")[0]["error"] == "no_answer"  # type: ignore[arg-type,return-value]
+    (home / rp.RECORDED).write_text("{not json")
+    assert rp.after_delivery(_seat([RuntimeError("odd")], []), home, "owed-1")[0]["error"] == "RuntimeError"
+    (home / rp.KEPT).write_text('[{"quote": ["not text"]}]')
+    rp.after_delivery(_seat([TypeError("bad")], []), home, "owed-1")  # whatever the file holds: no raise
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"quote": SAYS, "kind": [KIND]},
+        {"quote": SAYS, "kind": {"k": KIND}},
+        {"quote": [SAYS], "kind": KIND},
+        {"quote": SAYS, "kind": KIND, "about": "tone"},
+        SAYS,
+        7,
+    ],
+)
+def test_a_preference_of_the_wrong_shape_is_a_note_and_never_raises(tmp_path: Path, entry: object) -> None:
+    home = _home(tmp_path, SAYS)
+    notes = rp.checked(home, {"form": "revision", "preferences": [entry]})
+    assert [n["what"] for n in notes] == [rp.NOT_SHAPE]
+    assert json.loads((home / rp.KEPT).read_text()) == []
+
+
+def test_a_check_that_breaks_keeps_none_and_says_so(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path, SAYS)
+    monkeypatch.setattr(rp, "_their_texts", lambda *_: (_ for _ in ()).throw(LookupError("broken")))
+    notes = rp.checked(home, {"form": "revision", "preferences": [{"quote": SAYS, "kind": KIND}]})
+    assert [n["what"] for n in notes] == [rp.NOT_CHECKED]
+    assert json.loads((home / rp.KEPT).read_text()) == []
+    assert rp.checked(home, None)[0]["what"] == rp.NOT_CHECKED  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("slot", "named", "kept_as"),
+    [
+        ("discovery_response.2", "discovery_responses", "discovery_response"),  # the pack's name for the class
+        ("memo", "legal_memo", "memo"),
+        ("demand_letter.pre_suit", "demand_letter.pre_suit", "demand_letter"),  # a variant slot: its kind
+        ("osc_response", "OSC response", "osc_response"),
+    ],
+)
+def test_a_kind_is_kept_as_the_stores_kind(tmp_path: Path, slot: str, named: str, kept_as: str) -> None:
+    home = _home(tmp_path, SAYS)
+    (home / "library" / slot / "examples").mkdir(parents=True, exist_ok=True)
+    kept, notes = _check(home, SAYS, kind=named)
+    assert notes == [] and [k["kind"] for k in kept] == [kept_as]
+
+
+@pytest.mark.parametrize("kind", ["medical_chronology", "matter_documents", "negotiation_offers", "sonnet"])
+def test_a_kind_the_store_cannot_hold_is_a_note_even_when_its_library_was_laid(tmp_path: Path, kind: str) -> None:
+    from jobs import wording_rules_store
+
+    home = _home(tmp_path, SAYS)
+    (home / "library" / kind / "examples").mkdir(parents=True)
+    assert kind not in wording_rules_store.KINDS
+    kept, notes = _check(home, SAYS, kind=kind)
+    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_STORE_KIND]
+
+
+def test_every_kind_kept_is_one_the_root_store_holds_for_every_library_slot_a_row_can_lay() -> None:
+    from jobs import wording_rules_store
+    from workrunner_adapters.seat_job import KIND_OF
+
+    for name in [*KIND_OF, *KIND_OF.values(), "demand_letter.pre_suit", "medical_chronology", "litigation_status"]:
+        assert rp.canonical(name) in ("", *wording_rules_store.KINDS)
+    assert {rp.canonical(c) for c in KIND_OF} <= set(wording_rules_store.KINDS)
+
+
+@pytest.mark.parametrize(
+    ("name", "kept_as"),
+    [("legal_memo", "memo"), ("Discovery Responses", "discovery_response"), ("demand_letter.pre_suit", "demand_letter"),
+     ("discovery_response.1", "discovery_response"), ("legal_memo.2.3", "memo"), ("sonnet.1", "")],
+)  # fmt: skip
+def test_a_kind_is_kept_only_as_the_kind_its_rules_are_read_by(name: str, kept_as: str) -> None:
+    """FALSIFIER (rev-4): two maps; a folder's suffixed name was kept under a kind its rules were never read by."""
+    assert rp.canonical(name) == kept_as
+    assert firm_rules.kind_of("_".join(name.lower().split()))[0] == (kept_as or "sonnet")
+
+
+def test_a_layout_sentence_carries_its_about(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS)
+    rp.checked(home, {"form": "revision", "preferences": [{"quote": SAYS, "kind": KIND, "about": "layout"}]})
+    assert json.loads((home / rp.KEPT).read_text())[0]["about"] == "layout"
+
+
+def test_the_seats_call_for_a_preference_is_bounded_short_and_carries_its_about(tmp_path: Path) -> None:
+    """FALSIFIER: the call ran under the seat's 900 s bound like a filing's."""
+    from workrunner_adapters import seat_calls, seat_handover
+
+    seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
+    bounds: list = []
+    placed: list = []
+
+    def root(argv: list, stdin: bytes = b"", timeout_s: int = seat_calls.TIMEOUT_S):
+        bounds.append(timeout_s)
+        placed.append(stdin)
+        import subprocess
+
+        return subprocess.CompletedProcess(argv, 0, stdout=b'@@SEAT@@{"ok": true, "accepted": true}\n')
+
+    seat._root = root  # type: ignore[method-assign]
+    seat.broker_env = lambda: "SOCK=/x"  # type: ignore[method-assign]
+    owed = "01J" + "0" * 23
+    out = seat.op_handover_prefer(owed, SAYS, KIND, SIGNER, about="layout")
+    assert out == {"ok": True, "accepted": True}
+    assert (
+        bounds
+        and set(bounds) == {seat_handover.PREFER_TIMEOUT_S}
+        and seat_handover.PREFER_TIMEOUT_S < seat_calls.TIMEOUT_S
+    )
+    assert json.loads(placed[0])["about"] == "layout"

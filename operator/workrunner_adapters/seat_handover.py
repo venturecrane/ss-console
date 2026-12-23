@@ -12,6 +12,8 @@ verb of workspace_broker/handover_return.py, with the broker's socket named from
   by the broker (``job_note_send``);
 - ``handover_end``: the row ended could-not with one code, back to SMD, paged;
 - ``handover_stop_open``: row g, a recipe job's declared stop opened as a hand-over row;
+- ``handover_prefer``: a sentence the signer wrote in their revision request kept as their rule for the kind, once
+  the revision is filed and replied (``jobs.handover_seat prefer``, the broker's ``preference_record``);
 - ``cases``: the matters matching a name or number, the connector's own matter search (a read, no row).
 
 Ids and codes in the log; the row's envelope reaches only this job's home.
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 from typing import Any
 
 from workrunner_adapters.seat_errors import SeatUnreachable
@@ -29,6 +32,8 @@ from workrunner_adapters.seat_errors import SeatUnreachable
 HANDOVER_READS = frozenset({"handover_row", "handover_mail", "cases"})
 _ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
+#: One preference's call (``op_handover_prefer``): the delivery went before it, so it never waits the seat's 900 s.
+PREFER_TIMEOUT_S = 120
 
 
 class HandoverOps:
@@ -36,9 +41,10 @@ class HandoverOps:
 
     layout: dict[str, str]
 
-    def _handover(self, *args: str) -> dict[str, Any]:
+    def _handover(self, *args: str, timeout_s: int | None = None) -> dict[str, Any]:
         argv = ["env", self.broker_env(), self.layout["JOBS_PYTHON"], "-m", "jobs.handover_seat", *args]  # type: ignore[attr-defined]
-        done = self._root(argv)  # type: ignore[attr-defined]
+        bound = {"timeout_s": timeout_s} if timeout_s else {}
+        done = self._root(argv, **bound)  # type: ignore[attr-defined]
         try:
             return self._payload(done.stdout)  # type: ignore[attr-defined]
         except ValueError as exc:
@@ -72,12 +78,15 @@ class HandoverOps:
             return {"ok": False, "error": "bad_id"}
         return self._handover("end", owed_id, code)
 
-    def _placed_call(self, verb: str, name: str, record: dict[str, Any]) -> dict[str, Any]:
+    def _placed_call(
+        self, verb: str, name: str, record: dict[str, Any], timeout_s: int | None = None
+    ) -> dict[str, Any]:
         path = f"/tmp/workrunner-handover-{name}.json"
-        with self._placed(path, json.dumps(record).encode()) as placed:  # type: ignore[attr-defined]
+        bound = {"timeout_s": timeout_s} if timeout_s else {}
+        with self._placed(path, json.dumps(record).encode(), **bound) as placed:  # type: ignore[attr-defined]
             if not placed:
                 return {"ok": False, "error": "record_not_placed"}
-            return self._handover(verb, path)
+            return self._handover(verb, path, timeout_s=timeout_s)
 
     def op_handover_deliver(self, record: dict[str, Any]) -> dict[str, Any]:
         owed = str(record.get("owed_id") or "")
@@ -100,6 +109,17 @@ class HandoverOps:
         if not words or len(words) > 120:
             return {"ok": False, "error": "bad_words"}
         return self._connector(CASES_SCRIPT, words)  # type: ignore[attr-defined]
+
+    def op_handover_prefer(
+        self, owed_id: str, quote: str, kind: str, signer: str, about: str = "wording"
+    ) -> dict[str, Any]:
+        """One preference of the lead's, for the seat to check is the signer's own and keep (handover_finish),
+        under :data:`PREFER_TIMEOUT_S`: nothing waits on it, and one not answered is asked again later."""
+        if not _ID.match(owed_id):
+            return {"ok": False, "error": "bad_id"}
+        record = {"owed_id": owed_id, "quote": quote, "kind": kind, "signer": signer, "about": about}
+        name = f"prefer-{owed_id}-{secrets.token_hex(4)}"
+        return self._placed_call("prefer", name, record, timeout_s=PREFER_TIMEOUT_S)
 
     def op_handover_stop_open(self, record: dict[str, Any]) -> dict[str, Any]:
         job = str(record.get("job_id") or "")
