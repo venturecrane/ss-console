@@ -542,6 +542,11 @@ def _shortfall_code(parsed: dict) -> str | None:
             return None
         return _code_token(reason) or "unreadable"
     if parsed.get("accepted") is False:
+        # A lane's closed refusal code (the drafting submit's ``code``, 2026-12-23), or a reason that is itself a
+        # token (``handed_to_workspace``): which refusal it was, never its sentence.
+        coded = _code_token(parsed.get("code")) or _code_token(parsed.get("reason"))
+        if coded is not None:
+            return coded
         reason = parsed.get("reason")
         text = reason.lower() if isinstance(reason, str) else ""
         for phrase, code in _MEDCHRON_REASON_CODES:

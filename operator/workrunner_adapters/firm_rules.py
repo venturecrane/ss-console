@@ -261,7 +261,7 @@ def for_lead(
     )
     if n:
         parts += [HEAD.strip(), _numbered(found.mine, 0, False)]
-    elif not found.unread:
+    elif not found.unread and kind:  # no kind (a request naming none): every rule is under the kinds it is for
         parts.append(f"No rule is recorded for this kind of document ({kind}).")
     if found.others:
         parts += [OTHER_KINDS, _numbered(found.others, n, True)]

@@ -95,8 +95,13 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
         # never a stop here; one the seat never answered waits like the library.
         got = got if not got["voice"].get("ok") and unreached(got["voice"]) else got["library"]
         library = library if not library.get("ok") else got
-    rules_kind = klass or LANE_KINDS.get(str((row.get("envelope") or {}).get("lane") or ""), "") or "memo"
-    rules = seat("rules", {"kind": rules_kind, "dest": str(folders["rules"]), **signer.rules})
+    lane = str((row.get("envelope") or {}).get("lane") or "")
+    rules_kind = klass or LANE_KINDS.get(lane, "") or ("" if lane == "drafting" else "memo")
+    # A drafting request naming none of the listed documents: no kind's rules are picked for it. The firm's rules,
+    # each with the kinds it is recorded for (firm_rules ``for_lead``); the lead reads the request and names the
+    # kind itself (``row_tools library <row> <kind>``).
+    every = {} if rules_kind else {"every": True}
+    rules = seat("rules", {"kind": rules_kind, "dest": str(folders["rules"]), **signer.rules, **every})
     ok = bool(request) and all(x.get("ok") for x in (library, rules))
     if ok:
         (inputs / ".ready").write_text("ready\n")

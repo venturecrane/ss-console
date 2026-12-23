@@ -163,3 +163,36 @@ def test_without_the_mailbox_the_seats_recorded_words_are_used_and_without_eithe
     assert words["ok"] and EMAIL in (tmp_path / "a" / "request" / "request.txt").read_text()
     bare = handover_job.lay_out(FakeSeat(mail=False), row, tmp_path / "b")
     assert not bare["ok"] and bare["error"] == "inputs_unreadable"
+
+
+class _RulesSeat(FakeSeat):
+    """FakeSeat, keeping each rules lookup it is asked for."""
+
+    def __init__(self, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.rules: list[dict[str, Any]] = []
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "rules":
+            self.rules.append(dict(args))
+        return super().__call__(op, args)
+
+
+@pytest.mark.parametrize(
+    ("envelope", "klass", "want"),
+    [
+        ({"lane": "drafting"}, "", {"kind": "", "every": True}),  # a drafting ask naming no listed document
+        ({"lane": "drafting"}, "mediation_brief", {"kind": "mediation_brief"}),  # its class's, as before
+        ({}, "", {"kind": "memo"}),  # a row of no lane and no class: as before
+    ],
+)
+def test_a_class_less_drafting_row_is_given_no_kinds_rules(tmp_path, envelope, klass, want) -> None:
+    """A drafting request naming none of the listed documents is laid out with the firm's rules, each under the kinds
+    it is recorded for, never the memo's as if it were one; the lead names its kind (row_tools library). FALSIFIER:
+    the old fallback, "memo", gives it the firm's memo rules."""
+    seat = _RulesSeat()
+    row = {**seat("handover_row", {"owed_id": OWED})["row"], "document_class": klass, "envelope": envelope}
+    assert handover_job.lay_out(seat, row, tmp_path / "inputs")["ok"]
+    (asked,) = seat.rules
+    assert {k: asked[k] for k in want} == want and ("every" in asked) == ("every" in want)
+    assert handover_job.library_slots(row) == ([(klass, "")] if klass else [])

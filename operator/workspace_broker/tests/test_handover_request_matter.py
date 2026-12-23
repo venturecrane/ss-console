@@ -192,3 +192,46 @@ def test_an_emails_second_submit_on_its_own_row_opens_no_other(db, monkeypatch) 
     assert len(_rows(db)) == 1
     _ask(db, "<req-L2@firm.example>", klass="mediation_brief")  # another email still opens its own
     assert len(_rows(db)) == 2
+
+
+# -- a drafting request naming none of the listed documents (2026-12-23) ------------------------------------------
+
+
+@pytest.fixture
+def filed_brief(monkeypatch):
+    """A mediation brief a seat job filed on MATTER (the drafting ledger's delivered rows and their read-back)."""
+    from workspace_broker.drafting_ledger import DraftingLedger
+
+    brief = {"role": "draft", "file_id": "F-SEAT", "name": "Invented Brief.docx", "size": 900, "sha256": "f" * 64}
+    jobs = {("mediation_brief", MATTER): [{"id": PRIOR, "created_at": "2026-12-01T00:00:00.000Z"}]}
+    monkeypatch.setattr(DraftingLedger, "delivered_on_matter", lambda _s, m, c, limit=10: jobs.get((c, m), []))
+    monkeypatch.setattr(DraftingLedger, "proven_files", lambda _s, j: [brief] if j == PRIOR else None)
+    return brief
+
+
+def test_a_class_less_revise_lays_out_the_matters_earlier_filed_drafts(db, filed_brief) -> None:
+    """A reply asking for changes to "what you sent" that names no listed document: the row carries no class, and is
+    shown every draft filed on the matter, a seat job's and an earlier hand-over's of another class, as a classed
+    revision is shown its class's. FALSIFIER: keep the class filter and it is shown only earlier class-less
+    hand-overs (none), so the lead starts with nothing to revise."""
+    _ask(db, "<req-G1@firm.example>", klass="memo")
+    handover_return.deliver(db, None, _owed(db, "<req-G1@firm.example>"), "new_document", _file("F-MEMO", "1" * 64), [])
+    _ask(db, "<req-G2@firm.example>", klass="")
+    row = handover_return.read_row(db, _owed(db, "<req-G2@firm.example>"))
+    assert row["document_class"] == ""
+    assert sorted(f["file_id"] for f in row["delivered"]) == ["F-MEMO", "F-SEAT"]
+    (seat,) = [f for f in row["delivered"] if f["file_id"] == "F-SEAT"]
+    assert seat["prior_job_id"] == PRIOR
+
+
+def test_a_classed_request_is_still_shown_only_its_class(db, filed_brief) -> None:
+    """The control: a memo request is never shown the matter's filed brief."""
+    _ask(db, "<req-H1@firm.example>", klass="memo")
+    assert handover_return.read_row(db, _owed(db, "<req-H1@firm.example>"))["delivered"] == []
+
+
+def test_a_class_in_other_words_is_kept_as_no_class(db) -> None:
+    """The row never carries a stand-in: a class outside the listed documents is "" (a library kind otherwise)."""
+    _ask(db, "<req-I1@firm.example>", klass="motion_in_limine")
+    (row,) = _rows(db)
+    assert row["document_class"] == ""

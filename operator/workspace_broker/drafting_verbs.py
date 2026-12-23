@@ -161,6 +161,19 @@ REVISION_UNDERWAY = "revision_underway"
 #: The same email's revision failed after filing some new versions: SMD resumes
 #: it; a fresh job would make the same edits twice.
 PARTLY_FILED = "revision_partly_filed"
+#: A drafting ask naming none of the listed documents on a seat that hands requests over, whose hand-over row
+#: could not be opened: SMD's (no seat job runs without a class).
+UNHANDED = "class_unlisted_unhanded"
+#: The same ask on a seat that does not hand requests over: the model's call to correct, every time, never owed.
+UNLISTED = "class_unlisted"
+UNLISTED_REFUSAL = {
+    "ok": True,
+    "accepted": False,
+    "code": UNLISTED,
+    "correct_call": True,
+    "reason": f"document_class must be one of {list(DOCUMENT_CLASSES)}",
+}
+
 #: The closed ``code`` each submit refusal carries beside its ``reason``, so the
 #: overlay answers the firm from a code, never from the reason's prose. The
 #: firm's own causes (the overlay words each one plainly for the requester):
@@ -179,6 +192,7 @@ REFUSAL_OUR_CODES = frozenset(
         "filing_target",
         "revise_of_root_only",
         "cap_root_only",
+        UNHANDED,
         "revise_of_unknown",
         "mailbox_unanswered",
         "prior_unidentified",
@@ -389,9 +403,17 @@ class DraftingVerbs:
 
     def _submit(self, request: dict[str, Any], peer_uid: int | None = None, *, waited: bool = False) -> dict[str, Any]:
         raw = request.get("envelope") or {}
+        unlisted = isinstance(raw, dict) and "document_class" in raw and raw["document_class"] not in DOCUMENT_CLASSES
+        if unlisted:
+            # A drafting ask naming none of the listed documents (the model left the class out, or named
+            # another document): carried with no class (""), never a stand-in a library kind could be read as.
+            raw = {**raw, "document_class": ""}
+            if not job_intake.handing() and handover.REQUEST not in handover.switched_on():
+                # A seat that does not hand requests over: today's refusal, the model's to correct, never owed.
+                return dict(UNLISTED_REFUSAL)
         refused = functools.partial(self._refused, raw)
         try:
-            envelope = validate_envelope(raw)
+            envelope = validate_envelope(raw, unlisted=True)
         except EnvelopeError as exc:
             return refused(str(exc), "envelope_invalid")
         revise_of = str(raw.get("revise_of") or "") if isinstance(raw, dict) else ""
@@ -432,7 +454,9 @@ class DraftingVerbs:
             )
         # After the requester check, so someone who may not ask never learns
         # which classes the firm has switched on.
-        if klass not in enabled_classes_of(settings):
+        # A class-less ask ("", handed over) names no class to switch on: the per-class switch governs the
+        # listed documents only, and CLASS_LABEL is never read for "".
+        if klass and klass not in enabled_classes_of(settings):
             label = CLASS_LABEL[klass]
             return refused(
                 f"{label[0].upper()}{label[1:]} isn't switched on for your firm; nothing was queued",
@@ -463,6 +487,11 @@ class DraftingVerbs:
                 f"{state['cycle']}); nothing was queued",
                 "allowance_spent",
             )
+        if klass == "" and not job_intake.handing():
+            # Every safeguard passed, but the ask was not handed over (a seat that hands requests over whose row
+            # could not be opened, so job_intake runs the lane again; or a submit not the gateway's): no seat job
+            # runs without a class, so SMD owes it.
+            return refused("this drafting ask names none of the listed documents and was not handed over", UNHANDED)
         try:
             job_id = self._db.submit(
                 envelope, allowance=state["allowance"], anchor_day=anchor, effective_from=effective_from, revise=revise

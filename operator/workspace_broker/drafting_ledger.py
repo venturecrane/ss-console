@@ -238,8 +238,11 @@ def _matter(raw: Any, field: str) -> dict[str, str]:
     return {"id": mid, "number": number}
 
 
-def validate_envelope(req: Any) -> dict[str, Any]:
-    """The submit envelope, normalized, or ``EnvelopeError``."""
+def validate_envelope(req: Any, *, unlisted: bool = False) -> dict[str, Any]:
+    """The submit envelope, normalized, or ``EnvelopeError``. ``unlisted``: a ``document_class`` of "" (an ask
+    naming none of the listed documents) is admitted; the broker passes it only for an ask it hands over to the
+    firm's workspace, and the ledger only while handing (:func:`job_intake.handing`), so no seat job is ever
+    written without a class."""
     keys = {"matter", "file_to", "requested_by", "request_ref", "request_text", "document_class"}
     # The sentence is the model's to correct its call by; cap_cents, root's own,
     # is left out of it (the frozen verb goldens hold its wording).
@@ -268,7 +271,7 @@ def validate_envelope(req: Any) -> dict[str, Any]:
     if not (isinstance(text, str) and text.strip() and len(text) <= MAX_REQUEST_TEXT):
         raise EnvelopeError(f"request_text must be the request verbatim, 1 to {MAX_REQUEST_TEXT} characters")
     klass = req["document_class"]
-    if klass not in DOCUMENT_CLASSES:
+    if klass not in DOCUMENT_CLASSES and not (unlisted and klass == ""):
         raise EnvelopeError(f"document_class must be one of {list(DOCUMENT_CLASSES)}")
     out = {
         "matter": matter,
@@ -549,7 +552,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         """Row, then queue file, so a job file on disk always has its row.
         ``revise``: the broker's resolution of a delivered brief this job
         revises in place (no draft is counted against the allowance)."""
-        env = validate_envelope(envelope)
+        env = validate_envelope(envelope, unlisted=job_intake.handing())
         klass = env["document_class"]
         job_id = _ulid()
         now = _iso_utc()

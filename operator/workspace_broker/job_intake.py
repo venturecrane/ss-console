@@ -155,8 +155,17 @@ def asked(envelope: dict[str, Any]) -> Asked:
         words=str(envelope.get("request_text") or ""),
         matter_id=mid,
         matter_number=number[:64],
-        document_class=str(envelope.get("document_class") or ""),
+        document_class=_listed(envelope.get("document_class")),
     )
+
+
+def _listed(value: Any) -> str:
+    """A drafting envelope's class when it is one of the listed documents, else "": a row never carries a stand-in
+    (an "other" would be read as a library kind by the workspace, ``paper_slot.own``)."""
+    from .drafting_ledger import DOCUMENT_CLASSES  # the drafting ledger imports this module
+
+    klass = str(value or "")
+    return klass if klass in DOCUMENT_CLASSES else ""
 
 
 def _passes(broker: BrokerContext, action: str, request: dict[str, Any], peer_pid: int) -> bool:

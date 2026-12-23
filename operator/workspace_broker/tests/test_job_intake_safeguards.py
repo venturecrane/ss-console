@@ -261,3 +261,103 @@ def test_a_chronology_with_no_class_or_number_never_closes_a_drafting_item(tmp_p
     assert smd_owed.record(db, None, handover.KIND_JOB_REQUEST, SECOND, "x", page=False,
                            close_first=("drafting", "mediation_brief", "900201"))  # fmt: skip
     assert [r["closed_at"] is None for r in _owed(db, SECOND) if r["kind"] == smd_owed.KIND_DRAFTING] == [False]
+
+
+# -- a drafting ask naming none of the listed documents (2026-12-23) ----------------------------------------------
+# The document class was the gate to the hand-over: an ask outside the listed documents was refused before it, and
+# the firm told a limit. On a seat that hands requests over it now opens the row with no class; elsewhere it is
+# today's refusal, the model's to correct every time and never owed.
+
+THIRD = "<CAthird-ask@mail.firm.example>"
+
+
+def _unlisted(broker, ref: str, klass: str = "", **over):
+    """A drafting envelope whose class is ``klass``. The tool always sends the key ("" when the model left the
+    class out, test_drafting_tools); an envelope without it is malformed, as before."""
+    env = drafting_t._envelope(request_ref=ref, request_text=f"Invented ask {ref}: draft a motion in limine.", **over)
+    env["document_class"] = klass
+    return drafting_t.call(broker, "drafting_job_submit", envelope=env)
+
+
+@pytest.mark.parametrize("klass", ["", "motion_in_limine", "Motion in limine", "other"])
+def test_an_ask_naming_no_listed_document_is_handed_with_no_class(seat, switch, klass) -> None:
+    """FALSIFIER: keep the class as the hand-over's gate (validate_envelope's list) and no row opens. A class in
+    other words ("Motion in limine", a stand-in "other") is carried as "", never as a library kind."""
+    broker, db, _yaml, queue = seat
+    switch(True)
+    got = _unlisted(broker, THIRD, klass)
+    assert got.get("handed_to_workspace") is True and got["code"] == "handed_to_workspace", got
+    assert got["smd_told"] is False and drafting_t.queued(queue) == []
+    (row,) = _rows(db)
+    assert row["request_ref"] == THIRD and row["document_class"] == ""
+    env = json.loads(row["envelope_json"])
+    assert env["lane"] == "drafting" and env["matter"]["number"] == "900201"
+
+
+def test_an_ask_naming_no_listed_document_never_reaches_the_class_label(seat, switch, monkeypatch) -> None:
+    """With only memos switched on, the per-class check never looks a class-less ask up (a KeyError before)."""
+    from workspace_broker import drafting_verbs
+
+    class Labels(dict):
+        def __getitem__(self, key):
+            assert key != "", "CLASS_LABEL read for a class-less ask"
+            return super().__getitem__(key)
+
+    monkeypatch.setattr(drafting_verbs, "CLASS_LABEL", Labels(drafting_verbs.CLASS_LABEL))
+    broker, db, yaml_path, queue = seat
+    yaml_path.write_text(drafting_t._yaml(classes="'memo'"))
+    switch(True)
+    got = _unlisted(broker, THIRD, "")
+    assert got.get("handed_to_workspace") is True, got
+    assert [r["document_class"] for r in _rows(db)] == [""] and drafting_t.queued(queue) == []
+
+
+def test_off_the_switch_an_ask_naming_no_listed_document_is_refused_every_time_and_never_owed(seat, switch) -> None:
+    """A seat that does not hand requests over: today's refusal, twice, the model's call to correct both times.
+    FALSIFIER: answer it as envelope_invalid and the second try is owed (SMD paged, the firm acknowledged)."""
+    from workspace_broker import smd_owed
+
+    broker, db, _yaml, queue = seat
+    switch(False)
+    for _ in range(2):
+        got = _unlisted(broker, THIRD, "motion_in_limine")
+        assert got["accepted"] is False and got["code"] == "class_unlisted" and got["correct_call"] is True, got
+        assert "smd_told" not in got and "document_class must be one of" in got["reason"]
+    assert _rows(db) == [] and drafting_t.queued(queue) == []
+    try:
+        owed = _owed(db, THIRD)
+    except sqlite3.OperationalError:
+        owed = []
+    assert [r for r in owed if r["kind"] == smd_owed.KIND_DRAFTING] == []
+
+
+def test_a_listed_class_switched_off_is_still_refused_on_a_switched_seat_under_its_class(seat, switch) -> None:
+    """The variation: a class that IS one of the listed documents, not switched on for the firm (here the Order to
+    Show Cause response), is never turned into a class-less hand-over: the per-class switch still governs it."""
+    broker, db, _yaml, queue = seat
+    switch(True)
+    got = drafting_t.submit(broker, request_ref=THIRD, document_class="osc_response")
+    assert got["accepted"] is False and got["code"] == "class_not_enabled", got
+    assert "Order to Show Cause" in got["reason"] and _rows(db) == [] and drafting_t.queued(queue) == []
+
+
+def test_a_class_less_ask_from_someone_not_an_administrator_is_still_refused(seat, switch) -> None:
+    """Who may ask is unchanged: a class-less ask from a person not named as an administrator is the lane's own
+    refusal, and nothing is handed over."""
+    broker, db, _yaml, queue = seat
+    switch(True)
+    got = _unlisted(broker, THIRD, "", requested_by="stranger@firm.example")
+    assert got["accepted"] is False and got["code"] == "not_admin" and _rows(db) == []
+
+
+def test_a_class_less_ask_whose_row_cannot_open_is_owed_never_a_seat_job(seat, switch, monkeypatch) -> None:
+    """On a switched seat whose row could not be opened, job_intake runs the lane again off the hand-over: no seat
+    job is written without a class; the ask is SMD's (owed), never dropped."""
+    from workspace_broker import job_intake
+
+    monkeypatch.setattr(job_intake, "hand", lambda *a, **k: None)
+    broker, db, _yaml, queue = seat
+    switch(True)
+    got = _unlisted(broker, THIRD, "")
+    assert got["accepted"] is False and got["code"] == "class_unlisted_unhanded" and got["smd_told"] is True, got
+    assert drafting_t.queued(queue) == []

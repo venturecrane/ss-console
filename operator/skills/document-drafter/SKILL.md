@@ -158,11 +158,14 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
 1. **Resolve the one matter** the email names, by matter number through `list_matters`,
    or by client name to exactly one matter. When it resolves to none or to more than
    one, reply asking which matter, naming the candidates by number, and submit nothing.
-2. **Resolve the class** from the table above. When the email's words fit two classes
-   or none ("draft the discovery" with nothing saying whether it is ours to serve or
-   theirs to answer), reply asking which, in one sentence, and submit nothing.
-3. **Submit** with `drafting_job_submit` (`matter_id`, `matter_number`,
-   `document_class`). Pass `file_to_matter_id` / `file_to_matter_number` only when the
+2. **Resolve the class** from the table above. Where the drafting submit tool is bound,
+   every drafting ask is submitted through it, with the class when one of the listed
+   documents fits and without one when none does (or when the words fit two, as "draft
+   the discovery" with nothing saying whether it is ours to serve or theirs to answer):
+   nothing is asked of the firm. Only when the tool's answer says to ask which document
+   is meant do you ask, in one sentence.
+3. **Submit** with `drafting_job_submit` (`matter_id`, `matter_number`, and
+   `document_class` when one fits). Pass `file_to_matter_id` / `file_to_matter_number` only when the
    email itself names a different matter to file on. You do not pass who asked, the
    email's id, or the request's words: the tool takes all three from the email that
    opened this turn, and the job reads the requester's words as its drafting
