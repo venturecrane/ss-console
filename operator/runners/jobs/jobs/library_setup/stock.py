@@ -132,6 +132,20 @@ class Example:
     counts: dict[str, int] = field(default_factory=dict)
 
 
+def set_type_refusal(kind: str, set_type: str | None) -> str:
+    """'' or why ``set_type`` does not go with ``kind``: a discovery set or
+    response names its set from the registry's own words; any other kind none."""
+    from ..drafting.set_types import SET_TYPES
+    from ..drafting import set_items
+
+    allowed = {"discovery_set": tuple(set_items.WORDS), "discovery_response": tuple(SET_TYPES)}.get(kind, ())
+    if allowed and set_type is None:
+        return "set_type_required"
+    if set_type is not None and set_type not in allowed:
+        return "set_type_not_for_kind"
+    return ""
+
+
 def example_made(
     kind: str, blob: bytes, set_type: str | None, ours: bool | None = None
 ) -> tuple[Example | None, dict[str, Any]]:
@@ -140,17 +154,12 @@ def example_made(
     ``ours``: the caller's own decision that the Operator wrote it, from the
     seat's write record and the file's owner (``firmbase.uploader.verdict``),
     in place of the file's marks; None reads the marks (``operator_authored``)."""
-    from ..drafting.set_types import SET_TYPES
-    from ..drafting import set_items
     from ..firmbase.adopt import operator_authored
 
     if not example_kind(kind):
         return None, {"status": "refused", "code": "kind_has_no_examples"}
-    allowed = {"discovery_set": tuple(set_items.WORDS), "discovery_response": tuple(SET_TYPES)}.get(kind, ())
-    if allowed and set_type is None:
-        return None, {"status": "refused", "code": "set_type_required"}
-    if set_type is not None and set_type not in allowed:
-        return None, {"status": "refused", "code": "set_type_not_for_kind"}
+    if code := set_type_refusal(kind, set_type):
+        return None, {"status": "refused", "code": code}
     if operator_authored(blob) if ours is None else ours:
         return None, {"status": "refused", "code": "operator_authored"}
     from .fonts import drop_embedded_fonts
