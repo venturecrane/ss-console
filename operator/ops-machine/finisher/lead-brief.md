@@ -151,8 +151,8 @@ reader checks every fact, with errors planted in a copy to prove it catches them
 paragraph (fonts and sizes, table layout, alignment, spacing, the signature block), with the finished example of its
 kind signed by the person who will sign this one (`library`), else the firm's own, else the closest one you have;
 say in the reply which you followed. Follow the firm's rules file word for word, punctuation included.
-Then have a helper that wrote none of it go through `rules.txt` one rule at a time, and `voice.txt` one point at a time,
-against the finished documents:
+Then have a helper that wrote none of it go through `rules.txt` and each preference named one rule at a time, and
+`voice.txt` one point at a time, against the finished documents:
 met (where), broken (the document's own words and place), or does not apply (why). It answers for every rule, and
 checks numbers and index references against the paper being answered. Fix each break the rule itself settles, and
 have what changed checked again. One that only the attorney can settle goes in the attorney notes and the reply.
@@ -213,10 +213,10 @@ LAST line of your final message, exactly one of:
     OUTCOME: ALREADY ANSWERED <row> <message id>
     OUTCOME: NOTHING ASKED <row>
 
-When the signer's revision request states how they want every document of this kind written (not a fix to this one),
-add `"preferences": [{"quote": "<their sentence, word for word>", "kind": "<the library kind>", "about": "wording"}]`,
-at most three; `"about"` is `"layout"` when the sentence is about how the page is laid out, not its words.
-Never quote a forwarded or pasted message, or anyone but the signer.
+When the signer, in any message of theirs in this thread, states how they want every document of a kind written,
+this one follows it too; add `"preferences": [{"quote": "<their sentence, word for word>", "kind": "<the library
+kind>", "about": "wording"}]`, at most five (`"layout"` for how the page is laid out), running `library <row> <kind>`
+first for a kind not laid.
 
 ## Before you end, a note
 

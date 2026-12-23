@@ -12,8 +12,8 @@ verb of workspace_broker/handover_return.py, with the broker's socket named from
   by the broker (``job_note_send``);
 - ``handover_end``: the row ended could-not with one code, back to SMD, paged;
 - ``handover_stop_open``: row g, a recipe job's declared stop opened as a hand-over row;
-- ``handover_prefer``: a sentence the signer wrote in their revision request kept as their rule for the kind, once
-  the revision is filed and replied (``jobs.handover_seat prefer``, the broker's ``preference_record``);
+- ``handover_prefer``: a sentence the signer wrote in a message of theirs in the request's thread kept as their rule
+  for a kind, once the request is filed and replied (``jobs.handover_seat prefer``, the broker's ``preference_record``);
 - ``cases``: the matters matching a name or number, the connector's own matter search (a read, no row).
 
 Ids and codes in the log; the row's envelope reaches only this job's home.
