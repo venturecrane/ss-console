@@ -1,0 +1,122 @@
+"""The text layer of a fetched file's pages, laid out as saved pages (2026-12-22).
+
+A row the lead works from fetched files alone (``row_tools fetch``: ``case-files/files/<file id> <name>``) has no
+prepared matter and, unless the lead ran ``row_tools read``, no saved page: every quote it cites is
+``quote_unchecked`` and the checking agent has no page to read against. :func:`lay` is the one code that lays a fetched
+PDF page's own text layer out as that page's reading (``pages/<file id>/<n>.txt``, its header naming the file), for
+``row_tools read`` when no prepare ran and for :func:`lay_cited`, which lays out every page the result's claims and
+bills cite before the check reads them (result_check.py). Only a page the check laid is marked (:func:`laid`): the
+checking agent reads it, and the cite check counts a quote found on one as checked but never refuses a quote it does
+not find there (it stays ``quote_unchecked``, a note, as before the page existed). A page the lead's own ``row_tools
+read`` laid, or a reading it saved (``row_tools save``) or a paid read gave, is unmarked: a quote missed there is
+refused (``quote_not_on_page``). Nothing is laid on a prepared row by the check.
+A page with no text layer (a scan, an image file) is never laid out: its reading stays the paid read's or the lead's
+own (``row_tools save``), and the checker draws its picture (verify_pictures.py).
+
+No name, value, matter or document is typed in here.
+"""
+
+from __future__ import annotations
+
+import glob
+import hashlib
+from pathlib import Path
+from typing import Any
+
+#: Where ``row_tools fetch`` lays the case's files out: ``<file id> <name>``.
+FILES = Path("case-files") / "files"
+#: Where a page's reading is saved (result_cites ``Saved``).
+PAGES = "pages"
+#: The mark beside a page :func:`lay_cited` laid, ``pages/<file id>/<n>.laid``: the sha256 of the text it laid. One
+#: small file per page, so two checks laying pages of one row at once never drop each other's marks.
+LAID = ".laid"
+
+
+def found(home: Path, key: str) -> Path | None:
+    """The one fetched file a cite names, by its file id or its name; None when none or more than one is."""
+    files = home / FILES
+    if not key or not files.is_dir():
+        return None
+    by_id = [p for p in files.glob(f"{glob.escape(key)} *") if p.is_file()]
+    by_name = [p for p in files.iterdir() if p.is_file() and p.name.partition(" ")[2] == key]
+    hits = sorted(set(by_id or by_name))
+    return hits[0] if len(hits) == 1 else None
+
+
+def saved_page(home: Path, fid: str, page: int) -> Path:
+    return home / PAGES / fid / f"{page}.txt"
+
+
+def lay(home: Path, fid: str, path: Path, pages: list[int], mark: bool = False) -> tuple[list[Path], list[int]]:
+    """(each page laid out, the pages still not read): each page's own text layer, read by the jobs venv's PDF
+    library; none for a file that is no PDF, or when the library is missing. ``mark``: the check's own lay
+    (:func:`lay_cited`), each page marked as laid by it."""
+    from workrunner_adapters.chron_records import is_pdf
+    from workrunner_adapters.seat_home import write_whole
+
+    try:
+        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
+
+        sheets = PdfReader(str(path)).pages if is_pdf(path) else []
+        texts = {n: (sheets[n - 1].extract_text() or "").strip() for n in pages if 1 <= n <= len(sheets)}
+    except Exception:  # noqa: BLE001 - ImportError, an image or an unreadable PDF: no text layer is read
+        texts = {}
+    name, laid = path.name.partition(" ")[2], []
+    for n, text in sorted((n, t) for n, t in texts.items() if t):
+        page, body = saved_page(home, fid, n), f"=== {name} | page {n} ===\n{text}\n"
+        page.parent.mkdir(parents=True, exist_ok=True)
+        if mark:  # first: a lay cut off between the two leaves a mark with no page (nothing), never an unmarked page
+            write_whole(page.with_suffix(LAID), _digest(body))
+        else:  # the lead's own read takes the page over: an earlier check's mark on the same text must not outlive it
+            page.with_suffix(LAID).unlink(missing_ok=True)
+        write_whole(page, body)
+        laid.append(page)
+    return laid, [n for n in pages if not texts.get(n)]
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def laid(home: Path) -> set[tuple[str, int]]:
+    """Every (file id, page) whose saved text is still the one :func:`lay_cited` laid: its mark names that text's
+    digest. A page a read or the lead saved over it is no longer one, whatever the mark says."""
+    out: set[tuple[str, int]] = set()
+    for mark in sorted((home / PAGES).glob(f"*/*{LAID}")) if (home / PAGES).is_dir() else []:
+        if not mark.stem.isdigit():
+            continue
+        try:
+            same = _digest(mark.with_suffix(".txt").read_text(encoding="utf-8")) == mark.read_text().strip()
+        except OSError:
+            continue
+        if same:
+            out.add((mark.parent.name, int(mark.stem)))
+    return out
+
+
+def lay_cited(home: Path, result: dict[str, Any], prepared: Any = None) -> int:
+    """How many pages the result's claims and bills cite were laid out from their fetched files, each marked as laid
+    by the check (:func:`laid`): only on a row prepare never laid out (a prepared row's pages are prepare's own, and
+    a page prepare left blank goes to the checker as its picture), only a page no route saved, of a file the cite
+    names by its file id or name. Such a page is the checking agent's to read, never grounds for a code refusal
+    (result_cites ``Saved.laid``): a text layer over a scan, a word broken at a line, a quote across two pages."""
+    from workrunner_adapters.result_check import CITED
+
+    if prepared is not None:
+        return 0
+    want: dict[Path, set[int]] = {}
+    for key, _kind, _value in CITED:
+        for item in result.get(key) or []:
+            if not isinstance(item, dict) or not isinstance(item.get("file"), str) or type(item.get("page")) is not int:
+                continue
+            if (path := found(home, item["file"])) is not None:
+                want.setdefault(path, set()).add(item["page"])
+    count = 0
+    for path, pages in sorted(want.items()):
+        fid = path.name.partition(" ")[0]
+        todo = sorted(n for n in pages if n >= 1 and not saved_page(home, fid, n).is_file())
+        count += len(lay(home, fid, path, todo, mark=True)[0]) if todo else 0
+    return count
+
+
+__all__ = ["FILES", "LAID", "PAGES", "found", "laid", "lay", "lay_cited", "saved_page"]

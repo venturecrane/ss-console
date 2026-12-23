@@ -80,7 +80,8 @@ PART` means write in the voice of the examples; it is not refused. You decide wh
   there is no finished paper at all.
   A rule in `rules.txt` recorded for another kind of document: follow the signer's own filed example first; where it
   doesn't settle a point both share, such as the caption, use the rule, and say so in the attorney notes.
-- `check <row> <result.json>`: code's check before you end; read `check.json`. `format_differs` names each
+- `check <row> <result.json>`: code's check before you end; read `check.json`. A note that carries a `say` (such as
+  `checker_partial`: the checker read too little of the document): do what it says before you end. `format_differs` names each
   difference from one example: fix it, or say why it stands; it refuses once. A `page_not_read` (a scan, a photo):
   open it and save your reading, one line for a photo, under the case file the page came from (`save <row> <file id>
 <that file's page> <reading>`), then build again: kept there, it holds through every later build. Give the PDF's

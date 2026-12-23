@@ -76,6 +76,7 @@ pages as sources, since a past document has no claims) and prints counts only.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -100,7 +101,7 @@ from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
-from workrunner_adapters import check_questions, look_only, result_preferences, verify_gate
+from workrunner_adapters import check_questions, check_refuse, fetched_pages, look_only, result_preferences, verify_gate
 from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
@@ -523,6 +524,9 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         findings += found
     except (OSError, KeyError, TypeError, ValueError):
         files, findings = [], [*findings, {"code": "result_file_unreadable"}]
+    if not replay:  # the pages the lead cited from fetched files, read as row_tools read reads them (fetched_pages)
+        with contextlib.suppress(OSError):
+            fetched_pages.lay_cited(home, result, prep)
     saved = Saved(home, prep, fetch)
     for f in files:
         if f.name.lower().endswith(".pdf"):
@@ -561,10 +565,20 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         findings, notes = findings + found, notes + noted
     else:
         skipped.append("document_sweep")
-    if not findings:
-        found, noted, unread = verify_gate.verified(home, row, result, files, saved, good, bar_bases, replay)
-        findings, notes, skipped = findings + found, notes + noted, skipped + unread
-    done = _written(home, findings, notes, files, skipped, seen)
+    # The read is asked on what will refuse, decided once (check_refuse.py): a repeated format finding about to pass
+    # as a note never keeps the facts from being read.
+    every = [_clean(f) for f in findings]
+    refusing, passed = check_refuse.decide(home / CHECK_JSON, every)
+    answer, units = None, 0
+    if check_refuse.asks(refusing):
+        answer, units = verify_gate.read(home, row, result, files, saved, good, bar_bases, replay)
+        found, noted, unread = answer
+        found = [_clean(f) for f in found]
+        every, refusing, notes, skipped = every + found, refusing + found, notes + noted, skipped + unread
+    ctx = check_refuse.Ctx(home, row, result, files, saved, good, bar_bases or {})
+    noted, unread = check_refuse.not_read(answer, units, refusing, ctx, replay)
+    notes, skipped = notes + noted + passed, skipped + [s for s in unread if s not in skipped]
+    done = _written(home, refusing, notes, files, skipped, seen, check_refuse.repeat(home / CHECK_JSON, every))
     done.lines = lines
     return done
 
@@ -649,36 +663,14 @@ def message_findings(message: str, filed: list[str]) -> list[dict[str, Any]]:
                   if _flat(n) not in said and _flat(Path(n).stem) not in said]  # fmt: skip
 
 
-def _key(f: dict[str, Any]) -> tuple[Any, ...]:
-    return (
-        f.get("code"),
-        f.get("file"),
-        f.get("part"),
-        f.get("paragraph"),
-        f.get("claim"),
-        f.get("bill"),
-        f.get("row"),
-    )
-
-
-def _written(home: Path, findings: list[dict[str, Any]], notes: list[dict[str, Any]], files: list[File],
-             skipped: list[str], counted: dict[str, int] | None = None) -> Checked:  # fmt: skip
-    cleaned = [_clean(f) for f in findings]
+def _written(home: Path, refusing: list[dict[str, Any]], notes: list[dict[str, Any]], files: list[File],
+             skipped: list[str], counted: dict[str, int] | None = None, repeat: bool = False) -> Checked:  # fmt: skip
+    """check.json as run decided it: ``refusing`` are the findings that refuse (check_refuse ``decide``), never
+    filtered again here, so what the read was asked on and what is written cannot disagree."""
     shas = sorted(hashlib.sha256(f.data).hexdigest() for f in files)
-    last = result_structure.last(home / CHECK_JSON)
-    before = {_key(f) for f in last.get("findings") or [] if isinstance(f, dict)}
-    # A format finding the last check already passed to the agent is in its notes: the lead's own check and the one
-    # before filing are two runs on one document, and the second never refuses what the first one let through.
-    before |= {_key(n) for n in last.get("notes") or [] if isinstance(n, dict) and n.get("code") == FORMAT_DIFFERS}
-    repeat = bool(cleaned) and last.get("ok") is False and {_key(f) for f in cleaned} <= before
     kept_notes = [{**{k: n[k] for k in _KEYS if n.get(k) not in (None, "")}} for n in notes]
-    # The same format finding twice: the firm's own examples vary, so the agent judges it, not a person, whatever
-    # else is found beside it.
-    seen = [f for f in cleaned if f["code"] == FORMAT_DIFFERS and _key(f) in before]
-    kept_notes += [{k: v for k, v in f.items() if k != "fixable"} for f in seen]
-    cleaned = [f for f in cleaned if f not in seen]
-    done = Checked(ok=not cleaned, findings=cleaned, skipped=skipped, repeat=repeat, notes=kept_notes)
-    doc: dict[str, Any] = {"ok": done.ok, "repeat": repeat, "sha256": shas, "findings": cleaned, "notes": kept_notes}
+    done = Checked(ok=not refusing, findings=refusing, skipped=skipped, repeat=repeat, notes=kept_notes)
+    doc: dict[str, Any] = {"ok": done.ok, "repeat": repeat, "sha256": shas, "findings": refusing, "notes": kept_notes}
     doc |= {"skipped": skipped} if skipped else {}
     doc |= {"structure_seen": counted} if counted else {}
     write_whole(home / CHECK_JSON, json.dumps(doc, indent=1))
