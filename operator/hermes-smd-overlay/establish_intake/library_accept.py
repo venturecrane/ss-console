@@ -135,6 +135,42 @@ def open_example_kind(kind: str) -> bool:
     return bool(re.fullmatch(OPEN_EXAMPLE_KIND, kind or "")) and kind not in REGISTRY
 
 
+#: The examples one slot (kind, set type, attorney) holds at most, and the most
+#: open kinds a firm's ledger holds: the workspace keeps under both
+#: (workrunner_adapters/library_find.PER_ATTORNEY and MAX_KINDS, pinned by test),
+#: and this writer, the last gate, refuses past them.
+EXAMPLES_PER_SLOT = 3
+MAX_OPEN_KINDS = 80
+
+
+def _singular(word: str) -> str:
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if word.endswith("sses"):
+        word = word[:-2]
+    elif word.endswith("s") and not word.endswith("ss") and len(word) > 2:
+        word = word[:-1]
+    return word[:-1] if len(word) > 3 and word.endswith("e") else word
+
+
+def kind_form(name: str) -> str:
+    """One comparison form of a kind's name (casefolded, each word's plural ending
+    dropped, every other character gone): two names in one form are one kind. The
+    workspace's ``library_find.form``, pinned to this by test."""
+    return "".join(_singular(w) for w in re.findall(r"[a-z0-9]+", (name or "").casefold()))
+
+
+def _registry_twin(kind: str) -> str:
+    """The registry kind or slot an open kind is a spelling of, or ''."""
+    if not open_example_kind(kind):
+        return ""
+    want = kind_form(kind)
+    for slot in (*REGISTRY, *EXAMPLE_KINDS):
+        if kind_form(slot) == want or kind_form(slot.split(".", 1)[0]) == want:
+            return slot
+    return ""
+
+
 #: The set types an example of each discovery kind may name: the sets the
 #: drafting job writes (``jobs/drafting/set_items.WORDS``) and, for a response,
 #: the sets it answers (``jobs/drafting/set_types.SET_TYPES``). Pinned to both by
@@ -383,6 +419,10 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
             f"at most {MAX_FIXED_STRINGS} fixed strings of at most {MAX_FIXED_CHARS} characters"
         )
     out += _set_type_refusals(acc) + _example_held(acc)
+    if acc.contract == L.EXAMPLE and (twin := _registry_twin(acc.kind)):
+        out.append(
+            f"kind_is_a_registry_kind: {acc.kind!r} is a spelling of {twin!r}; nothing written"
+        )
     if len(acc.data) > lib.MAX_COPY_BYTES:
         # The applier refuses a larger copy, and with it the whole new ledger.
         out.append(
@@ -440,10 +480,41 @@ def _set_type_refusals(acc: Acceptance) -> list[str]:
     return []
 
 
-def _slot_problems(ledger: L.Ledger, acc: Acceptance) -> list[str]:
+def _example_ledger_problems(ledger: L.Ledger, acc: Acceptance, digest: str) -> list[str]:
+    """An example's refusals the ledger decides: one file under two kinds, a
+    second spelling of a kind it holds, a full slot, too many open kinds."""
+    out: list[str] = []
+    examples = [e for e in ledger.entries if e.is_example]
+    if any(e.sha256 == digest and e.kind != acc.kind for e in examples):
+        out.append(
+            "sha_held_under_another_kind: this file is an example of another kind; nothing written"
+        )
+    open_kinds = {e.kind for e in examples if open_example_kind(e.kind)}
+    twin = next(
+        (k for k in open_kinds if k != acc.kind and kind_form(k) == kind_form(acc.kind)), ""
+    )
+    if twin:
+        out.append(f"kind_is_a_held_kind: {acc.kind!r} is a spelling of {twin!r}; nothing written")
+    same = ledger.examples_for(acc.kind, acc.set_type, acc.attorney)
+    if len(same) >= EXAMPLES_PER_SLOT and all(e.sha256 != digest for e in same):
+        out.append(f"slot_full: the slot holds {EXAMPLES_PER_SLOT} examples; nothing written")
+    if (
+        open_example_kind(acc.kind)
+        and acc.kind not in open_kinds
+        and len(open_kinds) >= MAX_OPEN_KINDS
+    ):
+        out.append(
+            f"kinds_cap: the library holds {MAX_OPEN_KINDS} kinds no list names; nothing written"
+        )
+    return out
+
+
+def _slot_problems(ledger: L.Ledger, acc: Acceptance, digest: str = "") -> list[str]:
     if acc.contract == L.EXAMPLE:
         # An example joins its slot's list; it replaces nothing.
-        return [] if acc.replaces is None else ["an example replaces nothing; nothing written"]
+        if acc.replaces is not None:
+            return ["an example replaces nothing; nothing written"]
+        return _example_ledger_problems(ledger, acc, digest)
     current = ledger.entry_for(acc.kind, acc.attorney)
     now = L.Replaced(current.file_id, current.version, current.sha256) if current else None
     if now == acc.replaces:
@@ -544,7 +615,7 @@ def accept_file(acc: Acceptance, vault: Vault) -> AcceptResult:
     current, ledger, fault = _current_ledger(vault)
     if ledger is None:
         return AcceptResult(STATUS_ERROR, (fault,), digest)
-    slot = _slot_problems(ledger, acc)
+    slot = _slot_problems(ledger, acc, digest)
     if slot:
         return AcceptResult(STATUS_REJECTED, tuple(slot), digest)
     try:

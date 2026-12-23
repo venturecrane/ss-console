@@ -51,7 +51,3 @@ repropose = "claude-opus-5-5"
 # filed document checked against the matter file by a model that did not write it, Opus 5.5 to start (quality first);
 # a fact it finds wrong is confirmed by one single-page read on the other model, verify:a (facts_question CONFIRM_KEY).
 "check:facts" = "claude-opus-5-5"
-# The library keeper's reader (workrunner_adapters/stock_reader.py, off unless workspaces.json
-# workrunner.stock_reader names its caps): which of the firm's finished Word papers are examples, whose, and of what
-# kind, from each one's first and last paragraphs. The cheapest model the check's readers use (verify:a).
-"stock:reader" = "claude-sonnet-5-5"

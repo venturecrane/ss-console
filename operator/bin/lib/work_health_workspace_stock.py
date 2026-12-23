@@ -12,7 +12,6 @@ roster attorney's own finished papers, and every pass judges again the examples 
 * ``STOCKUNRULED <slot> <reason>``: a library slot the keeper has no rule for, each with the reason its code
   gives (``firmbase/hunt_rules.UNRULED``; a slot with none is a failing test, never a line);
 * ``STOCKSEATBEHIND <kind>``: a kind the seat's own image did not know yet, so its papers wait for its release;
-* ``STOCKREADER <ending>``: the reader pass's last ending (stock_reader.py; absent while it is off);
 * ``STOCKKIND new <key>``: a kind the firm's papers named this day;
 * ``STOCKLISTED`` last, only when it ran.
 
@@ -58,7 +57,6 @@ _UNCHECKED = re.compile(r"^STOCK(UNCHECKED|UNLISTED) ([0-9]{1,6})$")
 _BAD = re.compile(r"^STOCKBAD ([a-z0-9_.]{1,80}) ([0-9A-Za-z_.:-]{1,80}) ([a-z0-9_.]{1,80})$")
 _UNRULED = re.compile(r"^STOCKUNRULED ([a-z0-9_.]{1,80}) ([a-z0-9_.]{1,80})$")
 _BEHIND = re.compile(r"^STOCKSEATBEHIND ([a-z0-9_.]{1,80})$")
-_READER = re.compile(r"^STOCKREADER ([a-z0-9_. ]{1,200})$")
 _KIND = re.compile(r"^STOCKKIND new ([a-z0-9_.]{1,80})$")
 
 
@@ -79,11 +77,9 @@ def parse(text: str) -> Optional[dict[str, Any]]:
         return None
     out: dict[str, Any] = {
         "epoch": 0, "code": "unknown", "bad": [], "unchecked": 0, "unlisted": 0, "unruled": {}, "behind": [],
-        "reader": "", "new_kinds": [],
+        "new_kinds": [],
     }  # fmt: skip
     for line in lines:
-        if reader := _READER.match(line):
-            out["reader"] = reader.group(1)
         if kind := _KIND.match(line):
             out["new_kinds"].append(kind.group(1))
         run, bad, unchecked = _RUN.match(line), _BAD.match(line), _UNCHECKED.match(line)

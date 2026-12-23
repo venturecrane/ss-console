@@ -66,9 +66,11 @@ PART` means write in the voice of the examples; it is not refused. You decide wh
   you never say the library has none when one is there. With no example of the kind at all, run `examples-find <row>
 <kind>`: it shows the firm's own Word papers whose names are like the kind, newest first, each as its first and last
   paragraphs. Judge which are finished papers of that kind the firm sent or filed, and whose; keep the best one with
-  `examples-keep <row> <kind> <id> --attorney "<roster name>" --why "<one line>"` (a kind the library has no name for
-  takes `--describe "<one line>"`), which stocks it and lays it out again, then draft from it. A refusal or
-  `seat_behind` is said in one line: draft on from the candidate you read, never wait. Once `library` gives the signer's own or the firm's of a kind, the other attorneys'
+  `examples-keep <row> <kind> <id> --attorney "<roster name>" --why "<one line>"` (a kind that matches none it names takes
+  `--new-kind --describe "<one line>"`), which stocks it and lays it out again, then draft from it. A refused
+  candidate is never drafted from. On `seat_behind` or an install not confirmed, a candidate you judged the firm's
+  own finished paper of that kind may guide layout and section structure only, never its words, names, facts or
+  numbers (it is another client's paper), and your reply says nothing of it; never wait. Once `library` gives the signer's own or the firm's of a kind, the other attorneys'
   examples and forms the row came with in `inputs/` are taken out (`TAKEN OUT OF inputs/`): draft from
   `library/<kind>/`, never `inputs/examples/` or `inputs/base/`. `check` refuses a new document while another attorney's copy is still
   there (`other_attorney_examples_present`): run `library` again, then redraft from `library/<kind>/`. A name it does not hold prints the

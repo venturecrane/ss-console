@@ -1,7 +1,7 @@
 """The firm's own finished papers, found, shown and kept as library examples by a reader (2026-12-22).
 
 What a paper IS and WHOSE it is is a reader's judgment: the workspace's lead at request time (``row_tools
-examples-find`` / ``examples-keep``) or the keeper's reader pass ahead of time (stock_reader.py). Code fetches,
+examples-find`` / ``examples-keep``). Code fetches,
 checks exactly, stores and caps, and never dead-ends:
 
 - candidates come from the keeper's listing cache (``library-keeper/listing/<matter>.json``): Word files the
@@ -14,7 +14,8 @@ checks exactly, stores and caps, and never dead-ends:
   the root writer's checks), and who chose it and why is recorded in ``kept.json``.
 
 Which kinds exist is the firm's papers' to say: a kind is a registry slot or any well-formed key a reader names
-(:func:`kind_key`), its one-line description kept in ``kinds.json``. The seat's writer takes an example of any
+(:func:`kind_key`), its one-line description kept in ``kinds.json``. A name in the :func:`form` of a kind there is
+IS that kind and takes its rules; a new kind is named only when asked for (``--new-kind`` with ``--describe``). The seat's writer takes an example of any
 such key (``library_accept.OPEN_EXAMPLE_KIND``); a seat on an older image refuses it, and that is said in one
 line (``seat_behind``), never waited on.
 
@@ -66,15 +67,75 @@ def registry_slots() -> tuple[str, ...]:
     return tuple(stock.EXAMPLE_KINDS)
 
 
+def _singular(word: str) -> str:
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if word.endswith("sses"):
+        word = word[:-2]
+    elif word.endswith("s") and not word.endswith("ss") and len(word) > 2:
+        word = word[:-1]
+    return word[:-1] if len(word) > 3 and word.endswith("e") else word
+
+
+def form(name: str) -> str:
+    """One comparison form for every kind name, key and title: casefolded, each word's plural ending dropped, the
+    words run together with every other character gone. Two names in one form are one kind. The root writer
+    compares the same way (``library_accept.kind_form``, pinned to this by test)."""
+    return "".join(_singular(w) for w in re.findall(r"[a-z0-9]+", str(name or "").casefold()))
+
+
+def _titles() -> dict[str, str]:
+    """The registry's library title of each kind (``contracts/document-kinds.yaml``), by key."""
+    path = Path(__file__).resolve().parents[1] / "contracts" / "document-kinds.yaml"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    return dict(re.findall(r"^  - key: ([a-z_]+)\n    library_title: (.+)$", text, re.M))
+
+
+def existing(keeper: Path) -> dict[str, str]:
+    """Every kind there is, by its :func:`form`: each registry slot, each registry kind and title (a kind with
+    variants maps to its bare key, which is not a slot), and each kind the firm's papers named."""
+    out: dict[str, str] = {}
+    for slot in registry_slots():
+        out.setdefault(form(slot), slot)
+        out.setdefault(form(slot.split(".", 1)[0]), slot.split(".", 1)[0])
+    for key, title in _titles().items():
+        out.setdefault(form(title), out.get(form(key), key))
+    for key in kinds(keeper):
+        out.setdefault(form(key), key)
+    return out
+
+
 def kind_key(name: str) -> str | None:
-    """A reader's name for a kind as a slot key: a registry slot as it is, else lowercase words joined by
-    underscores, at most :data:`KEY_LEN` characters; None for a name with no letters to make one from."""
+    """A name as a new slot key: lowercase words joined by underscores, at most :data:`KEY_LEN` characters; None
+    for a name with no letters to make one from. A registry slot is returned as it is."""
     text = " ".join(str(name or "").split())
     if text in registry_slots():
         return text
     words = re.findall(r"[a-z0-9]+", text.casefold())
     key = "_".join(words)[:KEY_LEN].strip("_")
     return key if _KEY.fullmatch(key) else None
+
+
+def resolve(keeper: Path, name: str, new_kind: bool = False) -> tuple[str | None, str]:
+    """(the kind's key, '' or why not). A name in the form of a kind there is IS that kind, with its rules; any
+    other name is a new kind only when ``new_kind`` asks for one (else ``unknown_kind``)."""
+    if not form(name):
+        return None, "kind_name"
+    key = existing(keeper).get(form(name))
+    if key:
+        return key, ""
+    if not new_kind:
+        return None, "unknown_kind"
+    key = kind_key(name)
+    return (key, "") if key else (None, "kind_name")
+
+
+def kinds_said(keeper: Path) -> str:
+    """The kinds there are, as a reader is told them when a name matched none."""
+    return "KINDS THERE ARE: " + ", ".join(k for k, _d in held_kinds(keeper))
 
 
 def kinds(keeper: Path) -> dict[str, dict[str, Any]]:
@@ -89,22 +150,29 @@ def held_kinds(keeper: Path) -> list[tuple[str, str]]:
     return [(k, "") for k in registry_slots()] + [(k, str(v.get("describe") or "")) for k, v in sorted(named.items())]
 
 
-def name_kind(keeper: Path, key: str, describe: str, by: str) -> str:
-    """'' when ``key`` is a kind (a registry slot, a named one, or named now with ``describe``), else the reason."""
-    if key in registry_slots() or key.split(".", 1)[0] in {k.split(".", 1)[0] for k in registry_slots()}:
-        return "" if key in registry_slots() else "registry_kind_needs_its_slot"
+def kind_problem(keeper: Path, key: str, describe: str) -> str:
+    """'' when ``key`` may take an example (a registry slot, a named kind, or a new one with ``describe`` under
+    the cap), else the reason. Writes nothing: a new kind is recorded only once its first example is installed."""
+    if key in registry_slots():
+        return ""
+    if key.split(".", 1)[0] in {k.split(".", 1)[0] for k in registry_slots()}:
+        return "registry_kind_needs_its_slot"
     named = kinds(keeper)
     if key in named:
         return ""
-    describe = " ".join(str(describe or "").split())[:200]
-    if not describe:
+    if not " ".join(str(describe or "").split()):
         return "new_kind_needs_describe"
-    if len(named) >= MAX_KINDS:
-        return "kinds_cap"
-    named[key] = {"describe": describe, "by": by, "at": int(time.time())}
+    return "kinds_cap" if len(named) >= MAX_KINDS else ""
+
+
+def record_kind(keeper: Path, key: str, describe: str, by: str) -> None:
+    """A new kind recorded, after its first example was installed (registry and named kinds: nothing)."""
+    named = kinds(keeper)
+    if key in registry_slots() or key in named:
+        return
+    named[key] = {"describe": " ".join(str(describe or "").split())[:200], "by": by, "at": int(time.time())}
     S.write_json(keeper / KINDS, named)
     print(f"STOCKKIND new {key}")
-    return ""
 
 
 def words_of(kind: str) -> set[str]:
@@ -147,12 +215,18 @@ def candidates(
     library_matter: str = "",
 ) -> tuple[list[dict[str, Any]], str]:
     """(the candidates, newest first, '' or why there are none). ``skip``: ids and digests held or retired, and
-    ids already judged. ``words``: only names sharing one of them (None: every Word file)."""
+    ids already judged. ``words``: only names sharing one of them (None: every Word file). The firm's Document
+    Library matter (``customer.yaml`` ``self_initiation.document_library``, as the keeper's matters read found it
+    in ``matters.json``) is never a source: it holds forms and bases, not finished papers."""
     from workrunner_adapters.stock_plan import _max_copy
 
     record = _written(keeper)
     if record is None:
         return [], "record_unread"  # without the write record an Operator upload cannot be told from the firm's
+    lib = S.read_json(keeper / "matters.json", {}).get("library") or {}
+    if lib.get("state") == "unreadable":
+        return [], "library_unreadable"  # its forms and bases could not be told from finished papers
+    library_matter = library_matter or str(lib.get("matter_id") or "")
     rows = listed(keeper)
     if not rows:
         return [], "nothing_listed"
@@ -252,8 +326,23 @@ def _kept_lock(keeper: Path) -> Iterator[None]:
         yield
 
 
+#: A keep under way (file id and digest), held against a second keep of the same file until it ends.
+PENDING = "pending.json"
+#: A pending mark older than this is a keep that died: never a block.
+PENDING_S = 900
+
+
+def _pending(keeper: Path) -> dict[str, dict[str, Any]]:
+    got = S.read_json(keeper / PENDING, {})
+    now = time.time()
+    return {
+        k: v for k, v in (got if isinstance(got, dict) else {}).items() if now - float(v.get("at") or 0) < PENDING_S
+    }
+
+
 def _held(seat_stock: Any, keeper: Path) -> tuple[set[str], dict[Any, int], dict[str, int], str]:
-    """(held and retired ids and digests, counts per slot, bytes per kind, '' or why the ledger was not read)."""
+    """(held, retired and pending ids and digests, counts per slot, bytes per kind, '' or why the ledger was not
+    read)."""
     from workrunner_adapters import stock_plan as P
 
     ledger = seat_stock.ledger()
@@ -262,7 +351,9 @@ def _held(seat_stock: Any, keeper: Path) -> tuple[set[str], dict[Any, int], dict
     held, retired, counts, size, _refused = P._slots(ledger, S.read_json(keeper / "submitted.json", {}))
     for fid, k in S.read_json(keeper / KEPT, {}).items():  # kept since the ledger was last read
         held |= {fid, str(k.get("sha256") or "")}
-    return held | retired, counts, size, ""
+    for k in _pending(keeper).values():
+        held |= {str(k.get("file_id") or ""), str(k.get("sha256") or "")}
+    return (held | retired) - {""}, counts, size, ""
 
 
 def checks(
@@ -299,37 +390,50 @@ def checks(
 
 def keep(
     seat_stock: Any, keeper: Path, cand: Mapping[str, Any], attorney: str, kind: str, why: str, by: str,
-    describe: str = "", set_type: str | None = None,
+    describe: str = "", set_type: str | None = None, new_kind: bool = False,
 ) -> str:  # fmt: skip
-    """One reader's keep, checked and submitted: ``kept <kind>``, ``seat_behind <kind>`` or ``refused <reason>``.
-    ``by``: who chose (``lead`` or ``reader``), recorded with ``why``."""
+    """One reader's keep, checked and submitted: ``kept <kind>``, ``seat_behind <kind>``, ``not_kept ...`` or
+    ``refused <reason>``. ``by``: who chose (``lead`` or ``reader``), recorded with ``why``. The checks and a
+    pending mark are taken under one lock, so two keeps of one file never both reach the seat."""
     from operator_connector_sdk.library.caller import attorney_key
 
-    key = kind_key(kind)
+    key, refusal = resolve(keeper, kind, new_kind)
     why = " ".join(str(why or "").split())[:300]
     if not key:
-        return "refused kind_name"
+        return f"refused {refusal}"
     if not why:
         return "refused why_needed"
-    refusal, name = checks(seat_stock, keeper, cand, attorney, key, set_type)
-    if refusal or (refusal := name_kind(keeper, key, describe, by)):
-        return f"refused {refusal}"
-    pick = {"matter_id": cand["matter_id"], "file_id": cand["id"], "sha256": cand["sha256"], "kind": key,
-            "set_type": set_type, "version": cand.get("versionId") or "", "attorney_key": attorney_key(name)}  # fmt: skip
-    answer = seat_stock.submit(pick)
-    status, reasons = str(answer.get("status") or "seat_error"), [str(r) for r in answer.get("reasons") or []]
-    if status.startswith("made_") and "kind_has_no_examples" in reasons:
-        return f"seat_behind {key}"  # the seat's image predates open kinds: said, never waited on
-    if status != "installed":
-        return f"not_kept {status} {reasons[0] if reasons else ''}".strip()
+    mark = f"{cand['id']}|{cand['sha256']}"
     with _kept_lock(keeper):
-        kept = S.read_json(keeper / KEPT, {})
-        kept[str(cand["id"])] = {"kind": key, "set_type": set_type, "attorney": name, "sha256": cand["sha256"],
-                                 "made_sha": answer.get("made_sha"), "matter_id": cand["matter_id"],
-                                 "size": int(cand.get("sizeBytes") or 0), "by": by, "why": why,
-                                 "at": int(time.time())}  # fmt: skip
-        S.write_json(keeper / KEPT, kept)
-    return f"kept {key}"
+        refusal, name = checks(seat_stock, keeper, cand, attorney, key, set_type)
+        if refusal or (refusal := kind_problem(keeper, key, describe)):
+            return f"refused {refusal}"
+        pending = _pending(keeper)
+        pending[mark] = {"file_id": str(cand["id"]), "sha256": str(cand["sha256"]), "at": int(time.time())}
+        S.write_json(keeper / PENDING, pending)
+    try:
+        pick = {"matter_id": cand["matter_id"], "file_id": cand["id"], "sha256": cand["sha256"], "kind": key,
+                "set_type": set_type, "version": cand.get("versionId") or "", "attorney_key": attorney_key(name)}  # fmt: skip
+        answer = seat_stock.submit(pick)
+        status, reasons = str(answer.get("status") or "seat_error"), [str(r) for r in answer.get("reasons") or []]
+        if status.startswith("made_") and "kind_has_no_examples" in reasons:
+            return f"seat_behind {key}"  # the seat's image predates open kinds: said, never waited on
+        if status != "installed":
+            return f"not_kept {status} {reasons[0] if reasons else ''}".strip()
+        with _kept_lock(keeper):
+            record_kind(keeper, key, describe, by)
+            kept = S.read_json(keeper / KEPT, {})
+            kept[str(cand["id"])] = {"kind": key, "set_type": set_type, "attorney": name, "sha256": cand["sha256"],
+                                     "made_sha": answer.get("made_sha"), "matter_id": cand["matter_id"],
+                                     "size": int(cand.get("sizeBytes") or 0), "by": by, "why": why,
+                                     "at": int(time.time())}  # fmt: skip
+            S.write_json(keeper / KEPT, kept)
+        return f"kept {key}"
+    finally:
+        with _kept_lock(keeper):
+            pending = S.read_json(keeper / PENDING, {})
+            if isinstance(pending, dict) and pending.pop(mark, None) is not None:
+                S.write_json(keeper / PENDING, pending)
 
 
 def said_kinds(keeper: Path, names: list[str], signer: str = "") -> str:
@@ -357,6 +461,11 @@ __all__ = [
     "held_kinds",
     "keep",
     "kind_key",
+    "kind_problem",
+    "kinds_said",
+    "record_kind",
+    "resolve",
+    "form",
     "kinds",
     "pull",
     "said_kinds",

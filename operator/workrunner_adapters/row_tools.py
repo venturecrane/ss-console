@@ -640,8 +640,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--since", default="")
     ap.add_argument("--for", dest="signer", default="", help="library: the attorney who signs")
-    for flag in ("--attorney", "--why", "--describe", "--set-type"):  # examples-keep (row_examples.py)
+    for flag in ("--attorney", "--why", "--describe", "--set-type", "--id"):  # examples-keep (row_examples.py)
         ap.add_argument(flag, default="")
+    ap.add_argument("--new-kind", action="store_true", help="examples-keep: a kind no name there is matches")
     ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
     ap.add_argument("--repo", default=str(Path.home() / "dev" / "ss-console"))
     ap.add_argument("--home", default=str(Path.home() / "workrunner"))
@@ -666,6 +667,8 @@ def main(argv: list[str] | None = None) -> int:
                 why=a.why,
                 describe=a.describe,
                 set_type=a.set_type,
+                id=a.id,
+                new_kind=a.new_kind,
             )
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()

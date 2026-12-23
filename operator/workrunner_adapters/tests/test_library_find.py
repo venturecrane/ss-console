@@ -1,14 +1,11 @@
-"""A kind the library holds no example of, filled from the firm's own papers by a reader (2026-12-22): the lead
-at request time (row_tools examples-find / examples-keep) and the keeper's reader pass ahead of time (stock_reader).
-What a paper is and whose is the reader's; code checks exactly, stores, caps and never dead-ends. The firm, its
-seat and its papers are the keeper's invented world (stock_world.py); the reader is a fake. Every name, id and word
-here is invented."""
+"""A kind the library holds no example of, filled from the firm's own papers by the lead at request time
+(row_tools examples-find / examples-keep, 2026-12-22). What a paper is and whose is the lead's; code checks exactly,
+stores, caps and never dead-ends. The firm, its seat and its papers are the keeper's invented world (stock_world.py).
+Every name, id and word here is invented."""
 
 from __future__ import annotations
 
 import hashlib
-import json
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +17,6 @@ pytest.importorskip("jobs.firmbase.own_papers", reason="the jobs runner is the j
 from workrunner_adapters import library_find as F
 from workrunner_adapters import row_examples, seat_stock, stock_keeper as K
 from workrunner_adapters import stock_keeper_state as S
-from workrunner_adapters import stock_reader as R
 from workrunner_adapters.tests import stock_world as W
 from workrunner_adapters.tests import voice_fake
 
@@ -128,9 +124,10 @@ def test_a_kind_no_list_names_goes_round_trip_from_the_lead_to_its_next_lay(
     out = capsys.readouterr().out
     assert "=== CANDIDATE N2" in out and "=== CANDIDATE N1" in out and "N3" not in out  # ours never shown
     assert out.index("CANDIDATE N2") < out.index("CANDIDATE N1")  # newest first
-    folder = row_examples.folder(home, LIEN)
+    folder = row_examples.folder(home, LIEN_KEY)
     assert sorted(p.name for p in folder.glob("*.docx")) == ["N1.docx", "N2.docx"]
-    where = {"attorney": AVERY.upper(), "why": "a signed notice to a lienholder", "describe": "A notice of lien"}
+    where = {"attorney": AVERY.upper(), "why": "a signed notice to a lienholder", "describe": "A notice of lien",
+             "new_kind": True}  # fmt: skip
     said = row_examples.keep(seat, home, {"id": ROW, "matter_id": "M09"}, LIEN, "N1", where, stock)
     assert said == "1", capsys.readouterr().out
     assert [(e["file_id"], e["kind"]) for e in world.examples if e["kind"] == LIEN_KEY] == [("N1", LIEN_KEY)]
@@ -145,10 +142,11 @@ def test_a_kind_no_list_names_goes_round_trip_from_the_lead_to_its_next_lay(
 @pytest.mark.parametrize(
     ("fid", "where", "said"),
     [
-        ("N9", {"attorney": AVERY, "why": "w"}, "not_from_this_find"),
-        ("N2", {"attorney": "Nobody Atall", "why": "w", "describe": "d"}, "refused"),
-        ("N2", {"attorney": BLAIR, "why": ""}, "refused"),
-        ("N2", {"attorney": BLAIR, "why": "w"}, "refused"),  # a new kind with no description
+        ("N9", {"attorney": AVERY, "why": "w", "new_kind": True}, "not_from_this_find"),
+        ("N2", {"attorney": "Nobody Atall", "why": "w", "describe": "d", "new_kind": True}, "refused"),
+        ("N2", {"attorney": BLAIR, "why": "", "new_kind": True}, "refused"),
+        ("N2", {"attorney": BLAIR, "why": "w", "new_kind": True}, "refused"),  # a new kind with no description
+        ("N2", {"attorney": BLAIR, "why": "w", "describe": "d"}, "unknown_kind"),  # a new kind not asked for
     ],
 )
 def test_a_keep_is_checked_exactly_and_nothing_is_submitted_when_it_fails(
@@ -170,7 +168,7 @@ def test_an_operator_upload_is_refused_even_when_the_record_grows_after_the_find
     doc["rows"].append({"phase": "result", "method": "PUT", "path": "/matters/M02/documents/files/N1/content",
                         "status": 200, "ts": "2026-09-02T00:00:00Z"})  # fmt: skip
     S.write_json(keeper / "record.json", doc)
-    where = {"attorney": AVERY, "why": "w", "describe": "d"}
+    where = {"attorney": AVERY, "why": "w", "describe": "d", "new_kind": True}
     assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "refused"
 
 
@@ -182,7 +180,7 @@ def test_a_seat_before_open_kinds_is_said_in_one_line_and_never_waited_on(
     seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
     row_examples.find(seat, home, LIEN, stock)
     monkeypatch.setattr(stock_mod, "open_example_kind", lambda _k: False)  # the seat's older stock
-    where = {"attorney": AVERY, "why": "w", "describe": "d"}
+    where = {"attorney": AVERY, "why": "w", "describe": "d", "new_kind": True}
     assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "seat_behind"
     assert "THE SEAT HAS NOT TAKEN THE RELEASE" in capsys.readouterr().out
 
@@ -192,18 +190,19 @@ def test_a_settled_row_keeps_none_of_the_papers_a_find_pulled(world: W.World, mo
 
     seat, home = Seat(world), _row_home(world)
     row_examples.find(seat, home, LIEN, _stock(world, monkeypatch))
-    assert row_examples.folder(home, LIEN).is_dir()
+    assert row_examples.folder(home, LIEN_KEY).is_dir()
     seat_home.drop_matter_side(home)
-    assert not row_examples.folder(home, LIEN).exists()
+    assert not row_examples.folder(home, LIEN_KEY).exists()
 
 
 def test_the_kinds_named_are_capped_and_the_cap_is_said(tmp_path: Path) -> None:
     keeper = tmp_path / "k"
     for i in range(F.MAX_KINDS):
-        assert F.name_kind(keeper, f"kind_{i:03d}", "d", "reader") == ""
-    assert F.name_kind(keeper, "one_more", "d", "reader") == "kinds_cap"
-    assert F.name_kind(keeper, "kind_001", "", "reader") == ""  # a kind already named needs no description
-    assert F.name_kind(keeper, "demand_letter", "d", "reader") == "registry_kind_needs_its_slot"
+        assert F.kind_problem(keeper, f"kind_{i:03d}", "d") == ""
+        F.record_kind(keeper, f"kind_{i:03d}", "d", "lead")
+    assert F.kind_problem(keeper, "one_more", "d") == "kinds_cap"
+    assert F.kind_problem(keeper, "kind_001", "") == ""  # a kind already named needs no description
+    assert F.kind_problem(keeper, "demand_letter", "d") == "registry_kind_needs_its_slot"
 
 
 @pytest.mark.parametrize(
@@ -239,98 +238,157 @@ def test_the_extract_shows_both_ends_tables_and_footers(tmp_path: Path) -> None:
     assert "line 99" in got and "cell text |" in got and "[margin] footer words" in got
 
 
-# ---- the reader pass ---------------------------------------------------------------------------------------------
+# ---- one kind, however it is spelled (review of 2026-12-22) ------------------------------------------------------
 
 
-def _caps(world: W.World, monkeypatch: pytest.MonkeyPatch, caps: dict[str, Any] | None) -> Path:
-    repo = world.root / "repo"
-    (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
-    wr: dict[str, Any] = {"stock_keeper": True, **({"stock_reader": caps} if caps is not None else {})}
-    ws = {"x": {"app": "ops-x", "seat_app": "hermes-x", "workrunner": wr}}
-    (repo / "operator" / "ops-machine" / "workspaces.json").write_text(json.dumps({"workspaces": ws}))
-    monkeypatch.setenv("OPS_REPO", str(repo))
-    return repo
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("Discovery Responses", "discovery_response"),
+        ("Demand_Letter.Pre_Suit", "demand_letter.pre_suit"),
+        ("Complaints", "complaint"),
+        ("Medical Chronologies", "medical_chronology"),
+        ("Deposition Outlines", "depo_outline"),  # the registry's library title
+        ("cross-complaint", "cross_complaint"),
+        ("Demand Letters", "demand_letter"),  # a kind with variants: its bare key, never a slot of its own
+    ],
+)
+def test_a_spelling_of_a_kind_there_is_is_that_kind(tmp_path: Path, name: str, key: str) -> None:
+    """FALSIFIER: only exact registry names mapped, so a plural or a separator made a new kind that dodged the
+    real kind's set type, variant and cap."""
+    assert F.resolve(tmp_path / "k", name) == (key, "")
+    assert F.resolve(tmp_path / "k", name, new_kind=True) == (key, "")  # asking for a new one changes nothing
 
 
-def _reader(world: W.World, stock: Any, judge: dict[str, tuple[str, str]], cost: float | None = 0.4):
-    """A fake reader: keeps or turns down each candidate it was shown, by the verbs, and spends ``cost``."""
-    wr, seen = world.root / "wr", []
-
-    def launcher(argv: list[str], _repo: Path) -> tuple[float | None, str]:
-        msg = argv[argv.index("-p") + 1]
-        seen.append(argv)
-        for fid in [line.split()[2] for line in msg.splitlines() if line.startswith("=== CANDIDATE ")]:
-            if fid in judge:
-                attorney, kind = judge[fid]
-                R.keep(wr, "hermes-x", fid, attorney, kind, "a signed paper", "A notice of lien", stock)
-            else:
-                R.verdict(wr, fid, "not")
-        return cost, ""
-
-    return launcher, seen
+def test_a_held_kinds_spelling_is_that_kind_and_a_new_kind_must_be_asked_for(tmp_path: Path) -> None:
+    keeper = tmp_path / "k"
+    F.record_kind(keeper, "notice_of_lien_example", "A notice of lien", "lead")
+    assert F.resolve(keeper, "Notices of Lien Example") == ("notice_of_lien_example", "")
+    assert F.resolve(keeper, "Letter of Protection Example") == (None, "unknown_kind")
+    assert F.resolve(keeper, "Letter of Protection Example", True) == ("letter_of_protection_example", "")
+    assert F.resolve(keeper, "!!!", True) == (None, "kind_name")
 
 
-def test_the_reader_never_launches_unless_its_caps_are_named(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
-    for caps in (None, {"first_fill_max_usd": 0, "daily_max_usd": 5}, {"first_fill_max_usd": "x"}):
-        repo = _caps(world, monkeypatch, caps)
-        launcher, seen = _reader(world, None, {})
-        assert R.run(world.root / "wr", "hermes-x", repo, launcher=launcher) == "STOCKREADER off"
-        assert seen == []
+def test_a_keep_of_an_unknown_kind_names_the_kinds_there_are(
+    world: W.World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
+    row_examples.find(seat, home, LIEN, stock)
+    assert "--new-kind" in capsys.readouterr().out
+    where = {"attorney": AVERY, "why": "w", "describe": "d"}
+    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "unknown_kind"
+    out = capsys.readouterr().out
+    assert "KINDS THERE ARE: " in out and "discovery_response" in out
 
 
-def test_the_reader_judges_once_keeps_by_code_and_stops_at_its_caps(
+def test_the_root_compares_kinds_in_the_same_form() -> None:
+    import importlib.util
+    import sys
+
+    if importlib.util.find_spec("establish_intake") is None:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hermes-smd-overlay"))
+    from establish_intake import library_accept as LA
+
+    names = ["Discovery Responses", "statuses", "addresses", "Notices", "Chronologies", "x.y_z", "Brief-s", "SBN 9"]
+    assert [F.form(n) for n in names] == [LA.kind_form(n) for n in names]
+    assert (F.PER_ATTORNEY, F.MAX_KINDS) == (LA.EXAMPLES_PER_SLOT, LA.MAX_OPEN_KINDS)
+
+
+# ---- the library matter, the verbs' words, two keeps at once ------------------------------------------------------
+
+
+def test_the_document_librarys_own_matter_is_never_a_source(world: W.World) -> None:
+    keeper = S.home(world.root / "wr")
+    doc = S.read_json(keeper / "matters.json", {})
+    rows, _ = F.candidates(keeper, set(), F.words_of(LIEN_KEY))
+    assert "N2" in {r["id"] for r in rows}
+    S.write_json(keeper / "matters.json", {**doc, "library": {"matter_id": "M03", "state": "ok"}})
+    rows, _ = F.candidates(keeper, set(), F.words_of(LIEN_KEY))
+    assert "N2" not in {r["id"] for r in rows} and "N1" in {r["id"] for r in rows}
+    S.write_json(keeper / "matters.json", {**doc, "library": {"matter_id": "", "state": "unreadable"}})
+    assert F.candidates(keeper, set(), F.words_of(LIEN_KEY)) == ([], "library_unreadable")
+
+
+@pytest.mark.parametrize("by_flag", [False, True])
+def test_examples_keep_takes_a_kind_of_many_words(
+    world: W.World, monkeypatch: pytest.MonkeyPatch, by_flag: bool
+) -> None:
+    seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
+    monkeypatch.setattr(row_examples, "_stock", lambda _s: stock)
+    assert row_examples.run("examples-find", seat, home, {"id": ROW}, LIEN.split(), {}) == "2"
+    where: dict[str, Any] = {"attorney": AVERY, "why": "w", "describe": "d", "new_kind": True}
+    rest = LIEN.split() + ([] if by_flag else ["N1"])
+    monkeypatch.setattr("workrunner_adapters.row_library.library", lambda *_a: "1")
+    assert (
+        row_examples.run("examples-keep", seat, home, {"id": ROW}, rest, {**where, "id": "N1" if by_flag else ""})
+        == "1"
+    )
+    assert row_examples.run("examples-keep", seat, home, {"id": ROW}, ["N1"], where) == "usage"
+
+
+def test_two_keeps_of_one_file_never_both_reach_the_seat(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """FALSIFIER: the held check ran outside the lock and kept.json was written only after install, so a lead
+    and another lead could both install one file, even under two kinds."""
+    seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
+    keeper = S.home(world.root / "wr")
+    row_examples.find(seat, home, LIEN, stock)
+    cand = F.found(row_examples.folder(home, LIEN_KEY))["N1"]
+    inner: list[str] = []
+    real = stock.submit
+
+    def submit(pick: dict[str, Any]) -> dict[str, Any]:
+        inner.append(F.keep(stock, keeper, cand, AVERY, "Lien Letter Example", "w", "lead", "d", new_kind=True))
+        return real(pick)
+
+    monkeypatch.setattr(stock, "submit", submit)
+    assert F.keep(stock, keeper, cand, AVERY, LIEN, "w", "lead", "d", new_kind=True) == f"kept {LIEN_KEY}"
+    assert inner == ["refused already_held"]
+    assert [e["file_id"] for e in world.examples if e["file_id"] == "N1"] == ["N1"]
+    assert S.read_json(keeper / F.PENDING, {}) == {}  # the mark is gone once the keep ends
+
+
+def test_a_failed_install_names_no_kind_and_leaves_no_mark(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
+    seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
+    keeper = S.home(world.root / "wr")
+    row_examples.find(seat, home, LIEN, stock)
+    cand = F.found(row_examples.folder(home, LIEN_KEY))["N1"]
+    monkeypatch.setattr(stock, "submit", lambda _p: {"status": "rejected", "reasons": ["seat_said_no"]})
+    assert F.keep(stock, keeper, cand, AVERY, LIEN, "w", "lead", "d", new_kind=True).startswith("not_kept rejected")
+    assert LIEN_KEY not in F.kinds(keeper) and S.read_json(keeper / F.PENDING, {}) == {}
+
+
+def test_a_seat_that_gives_nothing_marks_nothing_and_a_second_find_asks_again(
     world: W.World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """FALSIFIER: a reader the code did not cap or check spends the client's key without end and writes what it
-    likes; here every keep passes the checks of a lead's, a verdict is never read twice, and the caps hold."""
-    repo = _caps(world, monkeypatch, {"first_fill_max_usd": 1.0, "daily_max_usd": 0.5})
-    stock, seat, wr = _stock(world, monkeypatch), Seat(world), world.root / "wr"
-    launcher, seen = _reader(world, stock, {"N1": (AVERY, LIEN), "N2": ("Nobody Atall", LIEN)}, cost=0.3)
-    got = R.run(wr, "hermes-x", repo, seat, stock, launcher, running=lambda: False)
-    assert got.startswith("STOCKREADER ran ") and got.split()[3] == "1", got
-    argv = seen[0]
-    assert argv[argv.index("--max-budget-usd") + 1] == "0.50" and argv[argv.index("--model") + 1]
-    assert "--permission-mode" in argv and "--output-format" in argv and "-p" in argv
-    assert [e["file_id"] for e in world.examples if e["kind"] == LIEN_KEY] == ["N1"]
-    assert S.read_json(S.home(wr) / F.KEPT, {})["N1"]["by"] == "reader"
-    assert not (S.home(wr) / F.CANDIDATES).exists()
-    shown = sum(1 for line in argv[argv.index("-p") + 1].splitlines() if line.startswith("=== CANDIDATE "))
-    assert shown == min(R.MAX_CANDIDATES, shown) and "N3" not in argv[argv.index("-p") + 1]
-    # The day's cap: 0.30 spent of 0.50, so the next pass is given 0.20 and judges only what it has not.
-    blob = _signed("NOTICE OF LIEN", BLAIR, "n4")  # a paper the firm saved since
-    world.add("M05", "N4", "Notice of Lien Two.docx", blob, "2026-10-01T00:00:00Z")
-    cached = S.read_json(S.home(wr) / "listing" / "M05.json", {})
-    S.write_json(S.home(wr) / "listing" / "M05.json", {"rows": [*cached["rows"], world.files["M05"][-1]]})
-    launcher2, seen2 = _reader(world, stock, {}, cost=None)  # a run whose spend cannot be read counts all given
-    second = R.run(wr, "hermes-x", repo, seat, stock, launcher2, running=lambda: False)
-    assert seen2, second
-    msg2 = seen2[0][seen2[0].index("-p") + 1]
-    assert seen2[0][seen2[0].index("--max-budget-usd") + 1] == "0.20" and "CANDIDATE N1 " not in msg2
-    capped = R.run(wr, "hermes-x", repo, seat, stock, _reader(world, stock, {})[0], running=lambda: False)
-    assert capped.startswith("STOCKREADER capped 0.50 "), capped
+    seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
+    blobs = dict(world.blobs)
+    world.blobs.clear()
+    assert row_examples.find(seat, home, LIEN, stock) == "none_pulled"
+    assert not row_examples.folder(home, LIEN_KEY).exists()
+    world.blobs.update(blobs)
+    assert row_examples.find(seat, home, LIEN, stock) == "2"
 
 
-def test_the_reader_waits_while_anything_else_runs(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo = _caps(world, monkeypatch, {"first_fill_max_usd": 5, "daily_max_usd": 5})
-    launcher, seen = _reader(world, None, {})
-    got = R.run(world.root / "wr", "hermes-x", repo, Seat(world), None, launcher, running=lambda: True)
-    assert got == "STOCKREADER skipped others_running" and seen == []
-    assert R.others_running(world.root, ps=lambda: "x ops-workrunner-run y") and R.others_running(
-        world.root, ps=lambda: ""
-    )
-    assert not R.others_running(world.root, ps=lambda: "bash\nsleep 1")
+def test_a_rows_find_pulls_once_even_when_the_seat_is_behind(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
+    from jobs.library_setup import stock as stock_mod
+
+    seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
+    row_examples.find(seat, home, LIEN, stock)
+    monkeypatch.setattr(stock_mod, "open_example_kind", lambda _k: False)
+    where = {"attorney": AVERY, "why": "w", "describe": "d", "new_kind": True}
+    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "seat_behind"
+    pulled = list(seat.pulled)
+    assert row_examples.find(seat, home, LIEN, stock) == "2" and seat.pulled == pulled
 
 
-def test_reader_dry_prints_counts_only(world: W.World) -> None:
-    line = R.dry(world.root / "wr")
-    words = line.split()
-    assert words[:3] == ["STOCKREADER", "dry", "candidates"] and int(words[3]) > 0
-    assert int(words[5]) == int(words[3]) * F.EXTRACT_MAX_BYTES and words[7] == str(F.HEAD + F.TAIL)
-
-
-def test_the_reader_is_launched_as_a_lead_is_on_the_clients_key() -> None:
-    argv = R.command("msg", 1.234, Path("/repo"))
-    assert argv[1].endswith("/claude") and argv[2:4] == ["-p", "msg"] and "1.23" in argv
-    assert argv[argv.index("--settings") + 1].endswith("finisher/lead-settings.json")
-    assert R.BRIEF.is_file()
-    shutil.rmtree(Path("/nonexistent-never"), ignore_errors=True)
+def test_two_rows_finds_are_their_own(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
+    seat, stock = Seat(world), _stock(world, monkeypatch)
+    one, two = _row_home(world), world.root / "wr" / "01HFINDOTHEROTHEROTHEROTHE"
+    two.mkdir(parents=True)
+    row_examples.find(seat, one, LIEN, stock)
+    row_examples.find(seat, two, LIEN, stock)
+    monkeypatch.setattr("workrunner_adapters.row_library.library", lambda *_a: "1")
+    where = {"attorney": AVERY, "why": "w", "describe": "d", "new_kind": True}
+    assert row_examples.keep(seat, one, {"id": ROW}, LIEN, "N1", where, stock) == "1"
+    assert not row_examples.folder(one, LIEN_KEY).exists()
+    assert sorted(p.name for p in row_examples.folder(two, LIEN_KEY).glob("*.docx")) == ["N1.docx", "N2.docx"]
