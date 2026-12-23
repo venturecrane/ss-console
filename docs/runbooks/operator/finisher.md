@@ -448,9 +448,13 @@ the statement in its reply. Planted dates and amounts are read after the real se
 (`facts_plants.py`; a run with none to read records planted 0 and its reason):
 the note `checker_catch_rate` (`at: [caught, planted, false_flags, sentences]`) and `worker-runs/check-rate.jsonl`. A
 check spends at most the row's side ceiling and the workspace's `monitor.check_max_usd`; every call holds its own most
-against that while it runs, and sections past it are the note `checker_partial`. Answers are cached in
+against that while it runs, and sections past it are the note `checker_partial`. A check that reads none of the
+document (a person holds the row, the row closed, a rehearsal, or its sentences made no section to ask) is the same
+note at `[0, sentences]`, with `what` naming the reason and `verify` skipped, never a silent pass; only a document
+that prints no sentence passes it quietly (`check_exits.py`). Answers are cached in
 `checked.json`. Counts at no cost, with how many sections fit under the maximum:
-`python -m workrunner_adapters.check_agent dry <row home> --result <result.json> [--key <key file>]`.
+`python -m workrunner_adapters.check_agent dry <row home> [--result <result.json>] [--key <key file>]` (without
+`--result`, the row's `staged/staged.json`; a row whose sources are gone says which).
 
 `bin/ops-monitor` runs the finish; a person who holds the row runs the same one command:
 
