@@ -465,7 +465,7 @@ jobs:
               workrunner_adapters/tests/test_stock_keeper.py workrunner_adapters/tests/test_result_verify.py \
               workrunner_adapters/tests/test_stock_keeper_kinds.py workrunner_adapters/tests/test_library_find.py \
               workrunner_adapters/tests/test_verify_reader.py workrunner_adapters/tests/test_verify_statements.py \
-              workrunner_adapters/tests/test_verify_pictures.py
+              workrunner_adapters/tests/test_verify_pictures.py workrunner_adapters/tests/test_fetched_pages.py
           fi
 
       # Every broker verb the runner's source names is frozen in the wire
