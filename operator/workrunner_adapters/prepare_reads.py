@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 import time
 from collections.abc import Callable, Iterator
@@ -353,6 +354,20 @@ def asked(seat: Any, op: str, args: dict[str, Any], what: str) -> dict[str, Any]
     if not isinstance(got, dict) or transport(str(got.get("error") or "")):
         raise Unreachable(what)
     return got
+
+
+def pulled(seat: Any, matter_dir: Path, matter_id: str) -> str:
+    """The matter pulled into the empty ``matter_dir`` (row_tools ``prepare-run``): "" once pulled; a seat not
+    reached is never an answer (:func:`asked`): nothing is left laid out and the run ends
+    ``continue:prepare.unreachable.pull_matter``, so the next run pulls it again; the seat's refusal is
+    ``failed:pull_<its code>``."""
+    matter_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        got = asked(seat, "pull_matter", {"matter_id": matter_id, "dest": str(matter_dir)}, "pull_matter")
+    except Unreachable as gone:
+        shutil.rmtree(matter_dir, ignore_errors=True)  # a part pulled is never prepared as the whole matter
+        return f"continue:prepare.unreachable.{gone.what}"
+    return "" if got.get("ok") else f"failed:pull_{got.get('error') or 'refused'}"
 
 
 class _SeatStore(seat_order.SeatPageStore):
