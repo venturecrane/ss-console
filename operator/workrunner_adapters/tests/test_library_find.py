@@ -309,6 +309,24 @@ def test_the_document_librarys_own_matter_is_never_a_source(world: W.World) -> N
     assert F.candidates(keeper, set(), F.words_of(LIEN_KEY)) == ([], "library_unreadable")
 
 
+def test_a_listing_name_as_the_seat_writes_it_has_no_extension_and_is_still_found(world: W.World) -> None:
+    """The seat's listing keeps Word files only and writes each name without its extension, dots and all."""
+    keeper = S.home(world.root / "wr")
+
+    def row(rid: str, name: str, **extra: Any) -> dict[str, Any]:
+        return {"dateCreated": "2026-01-02", "dateModified": "2026-01-03", "folder_id": "FX", "id": rid,
+                "name": name, "ownerId": "OX", "sizeBytes": 4096, "versionId": "VX", **extra}  # fmt: skip
+
+    S.write_json(keeper / "listing" / "MZ9.json", {"rows": [
+        row("Z1", "resp. frogs v2.final"), row("Z2", "Resp Frogs Smithx"),
+        row("Z3", "resp frogs scan", fileExtension=".pdf")]})  # fmt: skip
+    counts: dict[str, int] = {}
+    rows, why = F.candidates(keeper, set(), F.words_of("frogs"), counts=counts)
+    ids = {r["id"] for r in rows}
+    assert why == "" and {"Z1", "Z2"} <= ids and "Z3" not in ids
+    assert counts["not_word"] == 1 and counts["kept"] == len(rows)
+
+
 @pytest.mark.parametrize("by_flag", [False, True])
 def test_examples_keep_takes_a_kind_of_many_words(
     world: W.World, monkeypatch: pytest.MonkeyPatch, by_flag: bool
