@@ -419,7 +419,8 @@ def test_a_finish_completes_a_new_file_whose_begin_was_recorded_and_hands_one_wi
     asked: list[dict[str, Any]] = []
 
     def call(op: str, args: dict[str, Any]) -> dict[str, Any]:
-        asked.append(args)
+        if op == "file":  # the matter's folders are read first (matter_folders.py)
+            asked.append(args)
         return {"ok": True, "folder_id": "fo", "file_id": "f-1", "name": "a.pdf", "bytes": 1, "sha256": "s"}
 
     assert finish_from.file_all(call, home, out, m, lambda _f: "F") == "help_filing_cut_short" and not asked

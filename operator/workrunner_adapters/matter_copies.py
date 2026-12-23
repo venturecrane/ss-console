@@ -100,6 +100,13 @@ class Against:
     cut: dict[str, Any] | None = None
     #: (a staged file's sha256, whether its match is unread now) -> whether it has been unread past the bound.
     waited: Callable[[str, bool], bool] = lambda _sha, _unread: False
+    #: The matter's folders and its files' folders (matter_folders ``FolderOps``), read once when a new file names one.
+    list_folders: Callable[[], dict[str, Any]] = dict
+
+    @cached_property
+    def folders(self) -> dict[str, Any]:
+        got = self.list_folders()
+        return got if got.get("ok") and isinstance(got.get("folders"), list) else {"folders": [], "files": []}
 
     @cached_property
     def listing(self) -> list[dict[str, Any]] | None:
@@ -162,7 +169,10 @@ def against(seat: SeatCall, row: dict[str, Any], home: Path, cut: dict[str, Any]
         _save(home / WAITS, waits)
         return time.time() - float(first) > WAIT_S
 
-    return Against(list_files, sha_of, dict((cut or {}).get("carried") or {}), cut, waited)
+    def folders() -> dict[str, Any]:
+        return seat("matter_folders", {"matter_id": matter}) if matter else {}
+
+    return Against(list_files, sha_of, dict((cut or {}).get("carried") or {}), cut, waited, folders)
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -228,13 +238,24 @@ def unchanged(shas: list[str], on: Against) -> list[dict[str, Any]]:
 
 
 def sort_out(
-    pairs: list[tuple[str, bytes, bytes, bool]], on: Against
+    pairs: list[tuple[str, bytes, bytes, str | None]], on: Against
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[bool], list[dict[str, Any]]]:
-    """``pairs``: each checked file's (name, bytes staged, bytes held, whether it is new). (the findings, the notes
-    (``IDENTITY_UNPROVEN``), for each file whether it is held to be filed, the receipts of the files carried as filed
-    already)."""
-    shas = [sha256(held).hexdigest() for _n, _r, held, _new in pairs]
-    found = copies([(n, raw, held) for n, raw, held, new in pairs if new], on) + unchanged(shas, on)
+    """``pairs``: each checked file's (name, bytes staged, bytes held, its folder name, or None for a new version).
+    (the findings, the notes (``IDENTITY_UNPROVEN``), for each file whether it is held to be filed, the receipts of
+    the files carried as filed already)."""
+    from workrunner_adapters import matter_folders
+
+    shas = [sha256(held).hexdigest() for _n, _r, held, _f in pairs]
+    new = [
+        (n, raw, held, fo)
+        for n, raw, held, fo in pairs
+        if fo is not None and sha256(held).hexdigest() not in on.carried
+    ]
+    found = copies([(n, raw, held) for n, raw, held, _fo in new], on) + unchanged(shas, on)
+    if new and on is not NOTHING:
+        found += matter_folders.ambiguous(
+            [(n, fo) for n, _r, _h, fo in new], on.folders["folders"], on.folders["files"]
+        )
     notes = [f for f in found if f.pop("note", False)]
     kept = [s not in on.carried for s in shas]
     return [f for f in found if f not in notes], notes, kept, [on.carried[s] for s in shas if s in on.carried]
@@ -246,7 +267,9 @@ def main(argv: list[str] | None = None) -> int:
     import sys
 
     given = sys.argv[1:] if argv is None else argv
-    print(BY_VERB.get(("finish", given[0]), "") if given else "")
+    from workrunner_adapters.lead_says import BY_VERB as WORDS  # every finish ending's words, one home
+
+    print(WORDS.get(("finish", given[0]), "") if given else "")
     return 0
 
 

@@ -549,7 +549,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     examples: dict[bytes, result_format.Near] = {}
     seen: dict[str, int] = {}
     raw, (more, noted, files) = files, _file_checks(files, row, pack, home, examples, result, seen)
-    pairs = [(h.name, r.data, h.data, not h.file_id) for r, h in zip(raw, files, strict=True)]
+    pairs = [(h.name, r.data, h.data, None if h.file_id else h.folder) for r, h in zip(raw, files, strict=True)]
     copied, unproven, kept, carried = matter_copies.sort_out(pairs, matter_copies.on_seat(seat, row, home))
     files, more, noted = [f for f, k in zip(files, kept, strict=True) if k], more + copied, noted + unproven
     if looks is not None:
