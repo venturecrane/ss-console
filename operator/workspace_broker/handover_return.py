@@ -46,7 +46,7 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any, Callable
 
-from . import answered_since, handover, handover_chron, handover_settle, smd_owed
+from . import answered_since, handover, handover_chron, handover_settle, seat_note, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 
@@ -249,6 +249,7 @@ def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
         "inferred_matter_id": str(guessed.get("id") or ""),
         "inferred_matter_number": str(guessed.get("number") or ""),
         "delivered": _delivered_files(db_path, env, str(row["document_class"] or ""), str(row["id"])),
+        "seat_turn_open": seat_note.still_open(env),  # the seat's turn on one of its emails still runs
     }
 
 
@@ -360,6 +361,7 @@ def deliver(
         handover_settle.quiet_ok(conn, lane, form, ops, answered_by)
     finally:
         conn.close()
+    seat_note.hold_reply(lane, form)  # refused while the seat's own turn on the email runs
     chronology_lane = lane is not None and _envelope(lane["envelope_json"]).get("lane") == CHRONOLOGY_LANE
     if chronology_lane and form not in ("answer", *handover_settle.QUIETS):
         _chron(handover_chron.pages, chronology)  # refused here, before any write, when missing or malformed

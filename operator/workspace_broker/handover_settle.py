@@ -172,18 +172,27 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
     # The workspace's stamp on a row that named no matter at all, or whose matter was the seat's guess (now
     # confirmed, so it is read and filed on); a number a job, intake or the person named stays settled.
     stamp = WORKSPACE if by in (WORKSPACE, smd_owed.INFERRED) or not (current or named) else by
-    env.update(fields["envelope"])
-    env.pop(smd_owed.SET_BY, None)
-    if stamp:
-        env[smd_owed.SET_BY] = stamp
     conn = smd_owed._connect(db_path)
     try:
-        with conn:
-            done = conn.execute(
-                "UPDATE smd_owed SET envelope_json = ?, matter_number = ? WHERE id = ? AND closed_at IS NULL "
-                "AND taker = ? AND staged_at = ''",
-                (json.dumps(env, sort_keys=True), fields["matter_number"], row["id"], handover.TAKER_WORKSPACE),
-            ).rowcount
+        # Re-read inside the write: a seat note or an added email landing since the read above stays.
+        conn.execute("BEGIN IMMEDIATE")
+        now = conn.execute("SELECT envelope_json FROM smd_owed WHERE id = ?", (row["id"],)).fetchone()
+        was, env = env, _envelope(now["envelope_json"]) if now is not None else {}
+        same = now is not None and all(env.get(k) == was.get(k) for k in (smd_owed.SET_BY, "matter"))
+        if same:
+            env.update(fields["envelope"])
+            env.pop(smd_owed.SET_BY, None)
+            if stamp:
+                env[smd_owed.SET_BY] = stamp
+        done = conn.execute(
+            "UPDATE smd_owed SET envelope_json = ?, matter_number = ? WHERE id = ? AND closed_at IS NULL "
+            "AND taker = ? AND staged_at = '' AND ?",
+            (json.dumps(env, sort_keys=True), fields["matter_number"], row["id"], handover.TAKER_WORKSPACE, same),
+        ).rowcount
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        raise
     finally:
         conn.close()
     if done != 1:
