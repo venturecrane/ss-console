@@ -579,13 +579,10 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         found, noted, unread = answer
         found = [_clean(f) for f in found]
         every, refusing, notes, skipped = every + found, refusing + found, notes + noted, skipped + unread
-    if (
-        not refusing and not replay
-    ):  # a reply with no clean read waits as the facts do, then goes unread (reply_question)
-        found, noted = reply_question.unread(home, row, result, notes)
-        found = [_clean(f) for f in found]
-        kept = [n for n in notes if n.get("code") != reply_question.UNREAD] if found else notes  # an ask never goes
-        every, refusing, notes = every + found, refusing + found, kept + noted
+    # A reply with no clean read waits as the facts do, then goes unread; one read as asking never goes (reply_question).
+    if not refusing and not replay:
+        found, notes = reply_question.guard(home, row, result, notes)
+        every, refusing = every + [_clean(f) for f in found], refusing + [_clean(f) for f in found]
     ctx = check_refuse.Ctx(home, row, result, files, saved, good, bar_bases or {})
     noted, unread = check_refuse.not_read(answer, units, refusing, ctx, replay)
     notes, skipped = notes + noted + passed, skipped + [s for s in unread if s not in skipped]

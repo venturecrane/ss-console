@@ -281,6 +281,13 @@ def unread(home: Path, row: dict[str, Any], result: dict[str, Any], noted: Seque
     return [], [] if UNREAD in codes else [{"code": UNREAD, "was": why, "say": UNREAD_SAY}]
 
 
+def guard(home: Path, row: dict[str, Any], result: dict[str, Any], notes: list[dict[str, Any]]
+          ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:  # fmt: skip
+    """(the refusals of :func:`unread`, the check's notes after it): a reply that refuses is never noted unread."""
+    found, noted = unread(home, row, result, notes)
+    return found, [n for n in notes if not found or n.get("code") != UNREAD] + noted
+
+
 def main(argv: list[str] | None = None) -> int:
     """``python -m workrunner_adapters.reply_question say``: the words for a reply that asks (bin/ops-monitor's
     resume after a restaged reply was refused)."""
@@ -293,6 +300,6 @@ if __name__ == "__main__":
 
 
 __all__ = ["ACT", "ACT_LINE", "ASKS", "ASKS_SAY", "BOUND", "BOUND_SAY", "BRIEF", "MODEL_KEY", "NOT_READ",
-           "NOT_READ_SAY", "QUESTION", "RECORD", "SET_ASIDE", "UNREAD", "UNREAD_SAY", "VERSION", "acts", "main",
+           "NOT_READ_SAY", "QUESTION", "RECORD", "SET_ASIDE", "UNREAD", "UNREAD_SAY", "VERSION", "acts", "guard", "main",
            "may_ask", "no_match", "parse", "posture", "quote", "read_clean", "record", "sentences", "sha", "unread",
            "whole"]  # fmt: skip
