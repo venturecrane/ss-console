@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -119,15 +120,94 @@ def test_the_signers_standing_rule_is_kept_from_any_request(tmp_path: Path, form
     assert kept == [{"quote": SAYS, "kind": KIND, "about": "wording", "signer": SIGNER}] and notes == []
 
 
-def test_an_answer_with_no_library_laid_drops_as_not_signer_and_is_listed(tmp_path: Path) -> None:
-    """VARIATION: an answer, no document drafted, no library laid: no signer is known, so nothing is kept, the note is
-    the not-signer one, and the hourly listing names the row (``no_signer``); a paralegal on a laid row is not."""
+def test_a_question_with_no_library_laid_keeps_the_attorneys_rule_with_the_seats_name_for_them(tmp_path: Path) -> None:
+    """VARIATION: an answer, no document, nothing laid, so neither a signer nor a roster in the row. The quote is kept
+    for the seat to name its requester (seat_handover ``attorney_of``), and the seat is sent that roster name as the
+    signer, the one preference_record accepts: the roster attorney of the requester's email. Nothing is listed."""
     home = _home(tmp_path, SAYS, laid=False)
     kept, notes = _check(home, SAYS, form="answer")
-    assert kept == [] and [n["what"] for n in notes] == [rp.NOT_SIGNER]
-    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.NO_SIGNER]]
+    assert notes == [] and kept == [{"quote": SAYS, "kind": KIND, "about": "wording", "signer": rp.ASK_SEAT,
+                                     "requester": ME}]  # fmt: skip
+    calls: list = []
+    rp.after_delivery(_seat([{"ok": True, "attorney": SIGNER}, {"ok": True, "accepted": True}], calls), home, "owed-1")
+    assert calls == [("attorney_of", {"email": ME}), ("handover_prefer", {"owed_id": "owed-1", "quote": SAYS,
+                     "kind": KIND, "signer": SIGNER, "about": "wording"})]  # fmt: skip
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+
+
+def test_a_question_whose_row_kept_the_roster_names_the_requester_from_it(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS)
+    for choice in (home / "library").glob("*/examples/choice.json"):
+        choice.unlink()  # a roster kept, nobody settled on
+    kept, notes = _check(home, SAYS, form="answer")
+    assert notes == [] and [k["signer"] for k in kept] == ["Avery  Quill"]
+
+
+def test_a_paralegals_question_with_nothing_laid_is_dropped_and_never_listed(tmp_path: Path) -> None:
+    """No alarm for a paralegal's question: by the row's kept roster at the check, by the seat's after delivery."""
     other = _home(tmp_path / "b", SAYS, who="assist@firm.example")
-    assert _check(other, SAYS)[1] and rp.listed(tmp_path / "b") == ["PREFERENCESLISTED"]
+    for choice in (other / "library").glob("*/examples/choice.json"):
+        choice.unlink()
+    assert [n["what"] for n in _check(other, SAYS, form="answer")[1]] == [rp.NOT_SIGNER]
+    assert rp.listed(tmp_path / "b") == ["PREFERENCESLISTED"]
+    home = _home(tmp_path, SAYS, who="assist@firm.example", laid=False)
+    assert _check(home, SAYS, form="answer") == ([{"quote": SAYS, "kind": KIND, "about": "wording",
+                                                   "signer": rp.ASK_SEAT, "requester": "assist@firm.example"}], [])  # fmt: skip
+    calls: list = []
+    rp.after_delivery(_seat([{"ok": True, "attorney": ""}], calls), home, "owed-1")
+    rp.after_delivery(_seat([], calls), home, "owed-1")
+    assert [v for v, _ in calls] == ["attorney_of"]  # never asked to keep it, and never asked again
+    assert json.loads((home / rp.RECORDED).read_text())[0]["state"] == rp.NOT_THEIRS_STATE
+    assert rp.listed(tmp_path) == ["PREFERENCESLISTED"]
+
+
+def test_a_seat_that_cannot_name_the_requester_is_asked_again_and_listed_after_its_tries(tmp_path: Path) -> None:
+    home = _home(tmp_path, SAYS, laid=False)
+    _check(home, SAYS, form="answer")
+    calls: list = []
+    for _ in range(rp.MAX_TRIES):
+        rp.after_delivery(_seat([OSError("unreached")], calls), home, "owed-1")
+    assert [v for v, _ in calls] == ["attorney_of"] * rp.MAX_TRIES
+    assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.SEAT_UNANSWERED]]
+
+
+def test_the_seats_roster_read_names_an_attorney_by_email_only(tmp_path: Path) -> None:
+    from workrunner_adapters import seat_calls
+    from workrunner_adapters.tests.test_firm_rules import ROSTER
+
+    seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
+    seat._read_file = lambda _path: json.dumps(ROSTER).encode()  # type: ignore[method-assign]
+    assert seat.op_attorney_of(" PAT@firm.example ") == {"ok": True, "attorney": "Pat Asker"}
+    assert seat.op_attorney_of("assist@firm.example") == {"ok": True, "attorney": ""}
+    seat._read_file = lambda _path: None  # type: ignore[method-assign]
+    assert seat.op_attorney_of("pat@firm.example") == {"ok": True, "attorney": ""}  # no roster installed
+
+
+def test_a_write_that_fails_leaves_the_old_record_and_no_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = tmp_path / rp.DROPPED
+    path.write_text("[]")
+    monkeypatch.setattr(rp.os, "replace", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
+    with pytest.raises(OSError):
+        rp._whole(path, [{"answer": 1, "code": "too_many"}])
+    assert path.read_text() == "[]" and not list(tmp_path.glob(".*.tmp"))
+
+
+def test_a_record_whose_time_cannot_be_read_is_listed_as_of_now(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: listed at epoch 0, the triage read it as two days old and dropped it unseen."""
+    home = _home(tmp_path, SAYS)
+    _check(home, SAYS, kind="medical_chronology")
+    real = Path.stat
+
+    def stat(self: Path, *a: object, **k: object):
+        if self.name == rp.DROPPED:
+            raise PermissionError("denied")
+        return real(self, *a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "stat", stat)
+    (line,) = rp.listed(tmp_path)[:-1]
+    assert line.split()[3] == rp.UNREADABLE and abs(int(line.split()[1]) - time.time()) < 60
 
 
 def test_a_rule_for_another_kind_is_kept_without_laying_its_library_and_the_rows_checks_are_untouched(
