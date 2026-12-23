@@ -324,8 +324,9 @@ def _side_by_side(call: Callable[[Any], dict[str, Any]], items: list[Any], at_on
                   ) -> list[dict[str, Any]]:  # fmt: skip
     """Each item's answer, in the items' order: one after another at 1, else at most ``at_once`` in flight. A stop
     (SIGTERM raised as an exit in this thread) starts no further call, tells the seat (its ``stopping``, which its
-    calls read before each retry, seat_calls.RealSeat) and waits for the running ones; it is then raised, so
-    nothing is counted as pulled."""
+    calls read before their own retries and its details passes, seat_calls.RealSeat; a download's own retries in
+    jobs/matter/pull.py ``fetch_all`` do not read it, so a running call may still pause there) and waits for the
+    running ones; it is then raised, so nothing is counted as pulled."""
     if at_once <= 1 or len(items) <= 1:
         return [call(i) for i in items]
     import threading

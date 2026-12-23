@@ -305,3 +305,29 @@ class _StopAll(Seat):
             if self.calls == 2:
                 raise SystemExit(143)
         return super().__call__(op, args)
+
+
+def test_a_seat_built_without_its_init_still_answers_a_failed_call_with_its_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``stopping`` is the class's own default: a seat made by ``__new__`` alone (as tests and the rehearsal door
+    make them) reads it before a retry, waits that retry out, and answers the error, never an AttributeError."""
+    from workrunner_adapters import seat_calls as C
+
+    seat = object.__new__(C.RealSeat)
+    seat.log = lambda _m: None
+    tries: list[int] = []
+
+    def boom() -> dict[str, Any]:
+        tries.append(1)
+        raise OSError("invented failure")
+
+    seat.op_boom = boom  # type: ignore[attr-defined]
+    pauses = iter([0.0, None])
+    monkeypatch.setattr(C, "again", lambda *_a: next(pauses))
+    out = seat("boom", {})
+    assert out["ok"] is False and out["error"] and len(tries) == 2
+    seat.stopping = lambda: True  # a stopping caller: the retry is not made
+    pauses = iter([0.0, None])
+    tries.clear()
+    assert seat("boom", {})["ok"] is False and len(tries) == 1

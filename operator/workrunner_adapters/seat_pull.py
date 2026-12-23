@@ -115,7 +115,7 @@ class PullOps:
         for _n in range(pull.RETRY_PASSES):
             again = [fid for fid, r in rows.items() if "ok" in r and pull.retryable(r)]
             if not again or (stopping is not None and stopping()):
-                break  # a stopping caller (library_find.pull) is answered now, never after another pause
+                break  # a stopping caller (library_find.pull) gets no further details pass; fetch_all's own retries remain
             time.sleep(pull.RETRY_PAUSE_SECONDS)
             rows.update(self._details(matter_id, again))
         if not partial and any("ok" in r for r in rows.values()):
