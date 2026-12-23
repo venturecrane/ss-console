@@ -65,7 +65,11 @@ def _check(home: Path, result: dict[str, Any]) -> dict[str, Any]:
 
 
 def _answer(monkeypatch: pytest.MonkeyPatch, model: Any) -> None:
-    """The checker's model call is a keyword default of check_agent.check: the test answers in its place."""
+    """The checking agent is this workspace's read, and its model call (a keyword default of check_agent.check) is
+    answered by the test."""
+    from workrunner_adapters import check_questions
+
+    monkeypatch.setattr(check_questions, "mode", lambda *a, **k: check_questions.AGENT)
     monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 5.0)
     defaults = check_agent.check.__kwdefaults__
     assert defaults is not None
@@ -172,9 +176,9 @@ def test_a_scanned_page_is_not_laid_out_and_a_name_two_files_share_is_never_gues
     assert not (home / "pages").exists()
     assert fetched_pages.lay_cited(home, {"claims": [{"file": "fid-v", "page": 3}]}) == 1
     assert fetched_pages.lay_cited(home, {"claims": [{"file": "fid-v", "page": 3}]}) == 0  # laid once
-    assert fetched_pages.laid(home) == {("fid-v", 3)}
+    assert fetched_pages.laid(home) == {("fid-v", 3): fetched_pages.BY_CHECK}
     (home / "pages" / "fid-v" / "3.txt").write_text("=== visit.pdf | page 3 ===\nThe lead's own reading.\n")
-    assert fetched_pages.laid(home) == set()  # saved over: a page the lead read is its own, refusals and all
+    assert fetched_pages.laid(home) == {}  # saved over: a page the lead read is its own, refusals and all
 
 
 def _ocr() -> bytes:
@@ -214,7 +218,68 @@ def test_two_lays_of_one_file_keep_each_pages_mark_and_a_mark_alone_is_nothing(t
     path = home / fetched_pages.FILES / "fid-v visit.pdf"
     fetched_pages.lay(home, "fid-v", path, [1])
     fetched_pages.lay(home, "fid-v", path, [3])
-    assert fetched_pages.laid(home) == {("fid-v", 1), ("fid-v", 3)}
+    assert fetched_pages.laid(home) == {("fid-v", 1): fetched_pages.BY_READ, ("fid-v", 3): fetched_pages.BY_READ}
     (home / "pages" / "fid-v" / "1.txt").unlink()
-    assert fetched_pages.laid(home) == {("fid-v", 3)}
+    assert fetched_pages.laid(home) == {("fid-v", 3): fetched_pages.BY_READ}
     assert sorted(p.name for p in (home / "pages" / "fid-v").iterdir()) == ["1.laid", "3.laid", "3.txt"]
+
+
+def _read_by_lead(home: Path, name: str) -> None:
+    """The lead's own ``row_tools read`` of page 1 on a row with no prepare (row_tools ``_by_hand``)."""
+    from workrunner_adapters import row_tools
+
+    path = next((home / fetched_pages.FILES).glob(f"fid-{name} *"))
+    assert row_tools._by_hand(home, f"fid-{name}", path, [1]) == []
+
+
+SEEN = "The plaintiff was seen on May 6, 2024 for neck pain."
+WRONG = [{"text": "Seen May 7, 2024.", "file": "record.pdf", "page": 1, "quote": "seen on May 7, 2024"}]
+
+
+def test_a_misquote_in_an_answer_on_a_page_the_leads_read_laid_is_refused_as_before(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reviewer's probe: an answer files no Word file, so the checking agent never reads its statement; the
+    code refusal is the only catch, and stands as it did before the page was marked."""
+    model = Model(lambda u, r: {"findings": [], "asks": []})
+    _answer(monkeypatch, model)
+    home = _row(tmp_path, record=_pdf(SEEN))
+    _read_by_lead(home, "record")
+    result = {"form": "answer", "message": "The plaintiff was seen on May 7, 2024.", "claims": WRONG}
+    got = _check(home, result)
+    assert got["ok"] is False and _quotes(got) == (["quote_not_on_page"], []) and model.calls == []
+
+
+def test_a_misquote_in_a_filed_word_sentence_goes_to_the_checker_which_catches_it(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Kinds()
+    model.rule = wrong_on("May 7, 2024", "record.pdf", 1, "May 6, 2024", "date")
+    _answer(monkeypatch, model)
+    home = _row(tmp_path, record=_pdf(SEEN))
+    _read_by_lead(home, "record")
+    got = _check(home, _result(home, WRONG, "The plaintiff was seen on May 7, 2024."))
+    assert _quotes(got) == (["fact_differs_from_page"], ["quote_unchecked"])  # the checker's catch, not code's
+    assert ("text", "record.pdf | page 1") in model.kinds  # the page the lead cited, as its lead page
+
+
+def test_with_the_checking_agent_off_a_misquote_on_a_page_the_leads_read_laid_is_refused(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workrunner_adapters import check_questions
+
+    monkeypatch.setattr(check_questions, "mode", lambda *a, **k: check_questions.OFF)
+    home = _row(tmp_path, record=_pdf(SEEN))
+    _read_by_lead(home, "record")
+    got = _check(home, _result(home, WRONG, "The plaintiff was seen on May 7, 2024."))
+    assert got["ok"] is False and _quotes(got)[0] == ["quote_not_on_page"]
+
+
+def test_a_miss_on_a_page_the_check_laid_stays_a_note_in_an_answer(tmp_path: Path) -> None:
+    """On main that page did not exist and the quote was unchecked: an answer's miss there is a note still."""
+    home = _row(tmp_path, record=_pdf(SEEN))
+    result = {"form": "answer", "message": "The plaintiff was seen on May 7, 2024.", "claims": WRONG}
+    got = _check(home, result)
+    assert _quotes(got) == ([], ["quote_unchecked"]) and fetched_pages.laid(home) == {
+        ("fid-record", 1): fetched_pages.BY_CHECK
+    }

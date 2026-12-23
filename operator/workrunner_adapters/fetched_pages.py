@@ -32,6 +32,10 @@ PAGES = "pages"
 #: The mark beside a page :func:`lay` laid, ``pages/<file id>/<n>.laid``: the sha256 of the text it laid. One small
 #: file per page, so two checks laying pages of one row at once never drop each other's marks.
 LAID = ".laid"
+#: Who laid a page, the mark's first word: the check itself (:func:`lay_cited`; on main that page did not exist, so a
+#: miss on it is a note, always) or the lead's own ``row_tools read`` (a miss is a note only where the checking agent
+#: reads the statement: cite_cover.py).
+BY_CHECK, BY_READ = "check", "read"
 
 
 def found(home: Path, key: str) -> Path | None:
@@ -49,7 +53,7 @@ def saved_page(home: Path, fid: str, page: int) -> Path:
     return home / PAGES / fid / f"{page}.txt"
 
 
-def lay(home: Path, fid: str, path: Path, pages: list[int]) -> tuple[list[Path], list[int]]:
+def lay(home: Path, fid: str, path: Path, pages: list[int], by: str = BY_READ) -> tuple[list[Path], list[int]]:
     """(each page laid out, the pages still not read): each page's own text layer, read by the jobs venv's PDF
     library; none for a file that is no PDF, or when the library is missing."""
     from workrunner_adapters.chron_records import is_pdf
@@ -67,7 +71,7 @@ def lay(home: Path, fid: str, path: Path, pages: list[int]) -> tuple[list[Path],
         page, body = saved_page(home, fid, n), f"=== {name} | page {n} ===\n{text}\n"
         page.parent.mkdir(parents=True, exist_ok=True)
         # The mark first: a lay cut off between the two leaves a mark with no page (nothing), never an unmarked page.
-        write_whole(page.with_suffix(LAID), _digest(body))
+        write_whole(page.with_suffix(LAID), f"{by} {_digest(body)}")
         write_whole(page, body)
         laid.append(page)
     return laid, [n for n in pages if not texts.get(n)]
@@ -77,19 +81,21 @@ def _digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def laid(home: Path) -> set[tuple[str, int]]:
-    """Every (file id, page) whose saved text is still the raw text layer :func:`lay` laid: its mark names that
-    text's digest. A page a read or the lead saved over it is no longer one, whatever the mark says."""
-    out: set[tuple[str, int]] = set()
+def laid(home: Path) -> dict[tuple[str, int], str]:
+    """Who laid each (file id, page) whose saved text is still the raw text layer :func:`lay` laid (:data:`BY_CHECK`
+    or :data:`BY_READ`): its mark names that text's digest. A page a read or the lead saved over it is no longer
+    one, whatever the mark says."""
+    out: dict[tuple[str, int], str] = {}
     for mark in sorted((home / PAGES).glob(f"*/*{LAID}")) if (home / PAGES).is_dir() else []:
         if not mark.stem.isdigit():
             continue
         try:
-            same = _digest(mark.with_suffix(".txt").read_text(encoding="utf-8")) == mark.read_text().strip()
+            by, _, digest = mark.read_text().strip().partition(" ")
+            same = _digest(mark.with_suffix(".txt").read_text(encoding="utf-8")) == digest
         except OSError:
             continue
-        if same:
-            out.add((mark.parent.name, int(mark.stem)))
+        if same and by in (BY_CHECK, BY_READ):
+            out[(mark.parent.name, int(mark.stem))] = by
     return out
 
 
@@ -114,8 +120,8 @@ def lay_cited(home: Path, result: dict[str, Any], prepared: Any = None) -> int:
     for path, pages in sorted(want.items()):
         fid = path.name.partition(" ")[0]
         todo = sorted(n for n in pages if n >= 1 and not saved_page(home, fid, n).is_file())
-        count += len(lay(home, fid, path, todo)[0]) if todo else 0
+        count += len(lay(home, fid, path, todo, BY_CHECK)[0]) if todo else 0
     return count
 
 
-__all__ = ["FILES", "LAID", "PAGES", "found", "laid", "lay", "lay_cited", "saved_page"]
+__all__ = ["BY_CHECK", "BY_READ", "FILES", "LAID", "PAGES", "found", "laid", "lay", "lay_cited", "saved_page"]
