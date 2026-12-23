@@ -156,6 +156,7 @@ def test_a_picture_too_large_to_open_is_refused_by_name(home, capsys, monkeypatc
     from jobs.drafting import exhibit_image  # pyright: ignore[reportMissingImports] - the jobs runner
 
     monkeypatch.setattr(exhibit_image, "MAX_PIXELS", 100_000)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", Image.MAX_IMAGE_PIXELS)  # opening sets PIL's own: put it back
     _photo((800, 600)).save(_files(home) / "p-1 Huge.png")
     assert _run(home, "other", "D", "p-1") == "cannot_open 1"
     assert "CANNOT OPEN p-1" in capsys.readouterr().out
