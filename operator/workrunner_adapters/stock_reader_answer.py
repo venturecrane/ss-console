@@ -231,8 +231,8 @@ def apply(keeper: Path, seat_stock: Any, got: dict[str, dict[str, Any]], run_out
     items, dropped = parse(run_out, set(ids))
     if items is None:
         return "bad_answer", 0, 0, 0
-    seat, told = PassSeat(seat_stock), getattr(seat_stock, "seat", None)
-    told = told if hasattr(told, "stopping") else _Told()  # what a stop is told to (library_find._side_by_side)
+    seat, real = PassSeat(seat_stock), getattr(seat_stock, "seat", None)
+    told: Any = real if hasattr(real, "stopping") else _Told()  # what a stop is told to (library_find._side_by_side)
 
     def run(lane: list[dict[str, Any]]) -> dict[str, Any]:
         said = []
