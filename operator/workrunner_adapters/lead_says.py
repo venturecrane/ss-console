@@ -154,10 +154,7 @@ SAYS: dict[str, str] = {
     f"sections in all): {FRESH} before the reply says they are right.",
     "checker_unasked": "Some sentences of this document were not asked of the checker (at: asked, in all): "
     f"{FRESH} before the reply says they are right.",
-    "checker_catch_rate": "Errors code planted in copies of this document, to test the checker (at: caught, "
-    "planted, sentences it flagged that were not planted, sentences in the copies). A section whose planted error was "
-    "missed is read once more; missed twice, the filing is held until the facts can be read again. Nothing in the "
-    "document changes for it.",
+    "checker_catch_rate": "Planted errors (at: caught, planted, false-flags, sentences): misses reread; twice holds filing.",
     "verify_unreached": "The facts could not be read against their pages in time, so the document is filed unread: "
     f"{FRESH} before the reply says they are right.",
     "verify_crashed": "The facts read failed, so the document's facts are unchecked: "
