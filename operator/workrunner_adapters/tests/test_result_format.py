@@ -12,7 +12,8 @@ import pytest
 
 from packs.general.handover import flow
 from packs.law_ca.tests import test_format_named as docs
-from workrunner_adapters import attorney_marks, result_check, result_format
+from packs.law_ca.documents.chosen import CHOICE
+from workrunner_adapters import attorney_marks, paper_slot, result_check, result_format
 from workrunner_adapters.tests import voice_fake
 
 ROWS = [[docs.a_cell("Keeper"), docs.a_cell("Lamps")]] + [
@@ -64,6 +65,7 @@ def _structural(x: dict[str, Any]) -> bool:
 #: sections check, with one paper, says the heading is missing once as a ``format_differs`` line of its own.
 SOFT_ONCE, SOFT_THEN = [("findings", "format_differs")], [("notes", "format_differs")]
 NO_LIBRARY = [("notes", "structure_no_library")]
+EMPTY = {"code": paper_slot.EMPTY, "file": "Letter.docx", "slot": "pre_suit", "say": paper_slot.SAY[paper_slot.EMPTY]}
 
 
 def test_a_lanes_row_is_checked_as_its_kind_against_its_slots_example_and_told_what_differs(
@@ -95,14 +97,14 @@ def test_a_document_formatted_like_its_example_passes_with_nothing_said(tmp_path
     assert got["ok"] is True and got["notes"] == [] and got["structure"] == []
 
 
-def test_no_example_compared_is_a_note_in_plain_words_and_never_a_refusal(tmp_path: Path) -> None:
+def test_no_example_of_its_kind_is_one_note_in_plain_words_and_never_a_refusal(tmp_path: Path) -> None:
     home = tmp_path / "workrunner" / "owed-1"
     (home / "inputs" / "examples" / "pre_suit").mkdir(parents=True)  # the slot is empty
     voice_fake.laid(home / "inputs" / "examples" / "pre_suit")  # but its voice was laid out with it
     got = _run(home, docs.REFERENCE)
     assert got["ok"] is True
-    assert got["notes"] == [{"code": "no_example_compared", "file": "Letter.docx", "say": result_format.NO_EXAMPLE_SAY}]
-    assert got["structure"] == NO_LIBRARY  # nothing to compare its sections with either
+    assert got["notes"] == [EMPTY]  # said once for its format and its sections both
+    assert got["structure"] == []
 
 
 def test_the_example_is_the_signers_own_else_the_newest(tmp_path: Path) -> None:
@@ -136,7 +138,11 @@ def test_the_slot_the_lead_last_asked_for_is_the_one_compared(tmp_path: Path) ->
     assert result_format.examples_dirs(home, DEMAND) == [home / "library" / "litigation" / "examples"]
     (memo / "example.docx").write_bytes(docs.REFERENCE)
     result_format.record_asked(home, [("memo", "")])  # with one, it is what the lead asked for last
-    assert result_format.examples_dirs(home, DEMAND) == result_format.examples_dirs(home, {"id": "owed-1"}) == [memo]
+    # Another kind than the row's is never what its paper is compared with; a row naming no kind takes the one pull.
+    assert result_format.examples_dirs(home, DEMAND) == [
+        home / "library" / s / "examples" for s in ("pre_suit", "litigation")
+    ]
+    assert result_format.examples_dirs(home, {"id": "owed-1"}) == [memo]
 
 
 def test_an_example_asked_for_by_another_name_than_the_rows_is_compared_and_paired(tmp_path: Path) -> None:
@@ -227,7 +233,7 @@ def test_table_rows_missing_from_the_pages_are_one_more_line_with_an_example_or_
     monkeypatch.setattr(result_format, "render", lambda _d: [kept])
     bare = tmp_path / "bare" / "owed-1"
     voice_fake.laid(bare / "inputs" / "examples" / "litigation")  # no example, its voice all the same
-    for home, note, shaped in ((_home(tmp_path, example=data), [], []), (bare, ["no_example_compared"], NO_LIBRARY)):
+    for home, note, shaped in ((_home(tmp_path, example=data), [], []), (bare, [paper_slot.EMPTY], [])):
         got = _run(home, data)
         (found,) = got["findings"]
         assert (found["code"], found["differences"]) == ("format_differs", [_said(7)])
@@ -500,8 +506,69 @@ def test_a_pleadings_caption_is_said_to_be_unchecked_and_never_refused(tmp_path:
         (home / "library" / "osc_response" / "examples" / "example.docx").write_bytes(revise_support.brief())
     got = _run(home, revise_support.brief(), row)
     note = {"code": "caption_not_checked", "file": "Letter.docx", "say": result_format.CAPTION_SAY}
-    assert got["notes"].count(note) == 1 and note["code"] not in {f["code"] for f in got["findings"]}
-    assert ("no_example_compared" in {n["code"] for n in got["notes"]}) is not example
+    assert got["notes"].count(note) == int(example) and note["code"] not in {f["code"] for f in got["findings"]}
+    assert (paper_slot.EMPTY in {n["code"] for n in got["notes"]}) is not example  # with none, nothing is compared
     made = [("Letter.docx", docs.REFERENCE, None), ("Pleading.docx", revise_support.brief(), None)]
     _found, notes = result_format.named(home, row, made, [])
-    assert [n["file"] for n in notes if n["code"] == "caption_not_checked"] == ["Pleading.docx"]
+    assert [n["file"] for n in notes if n["code"] == "caption_not_checked"] == ["Pleading.docx"] * example
+
+
+# -- a paper is compared with its own slot's papers only (paper_slot.py, 2026-12-22) ------------------------------
+
+OFF = docs.made(docs.letter(regarding=docs.line("RE: Fenwick v. Reeve", font="Arial")))  # set unlike the example
+
+
+def _stocked(home: Path, slot: str, example: bytes, signer: str = "") -> None:
+    folder = home / "library" / slot / "examples"
+    folder.mkdir(parents=True)
+    (folder / "example 1.docx").write_bytes(example)
+    who = {"name": signer, "key": "a-2"} if signer else {}
+    tier = "attorney" if signer else "firm"
+    (folder / CHOICE).write_text(json.dumps({"attorney": who, "examples": [{"name": "example 1.docx", "tier": tier}]}))
+    voice_fake.laid(folder)
+
+
+def _laid_empty(home: Path, slot: str) -> None:
+    folder = home / "library" / slot / "examples"
+    folder.mkdir(parents=True)
+    (folder / CHOICE).write_text(json.dumps({"attorney": {}, "base": [], "examples": [], "others": []}))
+    voice_fake.laid(folder)
+
+
+PETITION = {"id": "owed-1", "matter_id": "m-1", "document_class": "wharf_petition"}
+
+
+def test_an_empty_own_slot_beside_two_stocked_kinds_is_one_note_and_nothing_compared(tmp_path: Path) -> None:
+    """As it happened: the row's own slot laid with nothing, two other kinds stocked, one of them the lead's last pull
+    that held any. FALSIFIER: compare with the last pull's examples, or the nearest of all, and the paper is refused
+    for its format, its caption is said unchecked, and its signer is looked for in another kind's paper."""
+    home = tmp_path / "workrunner" / "owed-1"
+    _laid_empty(home, "wharf_petition")
+    _stocked(home, "lamp_notice", docs.REFERENCE, signer="Tamsin Reeve")
+    _stocked(home, "buoy_reply", docs.REFERENCE)
+    result_format.record_asked(home, [("buoy_reply", "")])
+    got = _run(home, OFF, PETITION)
+    note = {"code": paper_slot.EMPTY, "file": "Letter.docx", "slot": "wharf_petition",
+            "say": paper_slot.SAY[paper_slot.EMPTY]}  # fmt: skip
+    assert got["ok"] is True and got["findings"] == [] and got["structure"] == []
+    assert [n for n in got["notes"] if n["code"] == paper_slot.EMPTY] == [note]
+    assert not {"format_differs", "caption_not_checked", "signer_not_named"} & {n["code"] for n in got["notes"]}
+
+
+def test_a_stocked_own_slot_is_the_only_one_compared(tmp_path: Path) -> None:
+    home = tmp_path / "workrunner" / "owed-1"
+    _stocked(home, "wharf_petition", docs.REFERENCE)
+    _stocked(home, "lamp_notice", OFF)  # another kind, the very paper drafted: the nearest of all would pass it
+    result_format.record_asked(home, [("lamp_notice", "")])
+    assert result_format.examples_dirs(home, PETITION) == [home / "library" / "wharf_petition" / "examples"]
+    (found,) = [f for f in _run(home, OFF, PETITION)["findings"] if f["code"] == "format_differs"]
+    assert found["reference"] == "wharf_petition/example 1.docx" and found["differences"]
+
+
+def test_replay_a_paper_set_unlike_its_own_slots_example_is_still_refused(tmp_path: Path) -> None:
+    """The class of miss the format check was built for (2026-12-16) still fails: a paper differing from its own
+    slot's example, laid out as the claim laid it, with no other kind in the home."""
+    home = _home(tmp_path)
+    got = _run(home, OFF)
+    assert got["ok"] is False and [f["code"] for f in got["findings"]] == ["format_differs"]
+    assert got["findings"][0]["reference"].endswith("example 1.docx")

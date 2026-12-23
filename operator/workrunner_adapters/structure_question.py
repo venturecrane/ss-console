@@ -14,13 +14,16 @@ switches the checking agent on for a firm's workspace.
 THE UNIT (:func:`units`). One per NEW drafted Word paper of the row (no new version of a live file, no note beside a
 document, no exhibit copy: result_structure's exclusions). Its text is the draft's outline, read by code
 (structure ``outline``, the pure reader: headings in order, each table's header row, first-column kind, columns and
-rows), each line given an id (``D1``...). Its material: the outline of each of the firm's reference papers of every
-library slot the row's library call laid (handover_job ``same_slot`` over the row's slots and the lead's last pull,
-result_structure ``own_slots``; and the claim's laid folders, result_format ``examples_dirs``): the slot's base and
-up to :data:`EXAMPLES` examples, those its choice record (chosen ``CHOICE``) lists first, each labelled with its
-slot and given ids (``R1.1``...); and the firm's own messages of the request (result_departure ``firm_words``). With
-several slots every one is handed, labelled, and the reader says which kind the paper is. No reference paper: no
-unit and no call: :func:`notes`, called by the runner once per file, is the ``structure_no_library`` note.
+rows), each line given an id (``D1``...). Its material: the outline of each of the firm's reference papers of the
+paper's own slot (paper_slot ``own``, the one home the format check and the code check read too: never another
+kind's, 2026-12-22): the slot's base and up to :data:`EXAMPLES` examples, those its choice record (chosen ``CHOICE``)
+lists first, each labelled with its slot and given ids (``R1.1``...); and the firm's own messages of the request
+(result_departure ``firm_words``). With several own slots (a kind held in variants) every one is handed, labelled,
+and the reader says which the paper is; a row naming no kind with several kinds laid hands every one holding a
+paper, and the reader names the kind or none of them (``structure_not_this_kind``). No unit and no call where there
+is nothing of its own to compare with: :func:`notes`, called by the runner once per file, is then
+``no_firm_example_of_this_kind`` (its slot named and empty), ``slot_not_known`` (no pulled kind holds a paper) or,
+with nothing laid at all, ``structure_no_library``.
 ``units`` and ``notes`` never raise: a reference paper or folder that cannot be read is skipped (the others still
 handed), a draft that cannot be outlined has no unit, and either is the note ``structure_not_judged`` with each
 fault's class name in ``what``, so a fault here never costs the check its other questions.
@@ -173,33 +176,30 @@ def _listed(folder: Path, role: str) -> list[Path]:
     return list(dict.fromkeys([*first, *have]))
 
 
-def folders(home: Path, row: dict[str, Any]) -> list[tuple[str, Path, Path]]:
-    """(slot, base folder, examples folder) of every slot the row's library call laid: each ``library/<slot>`` a row
-    slot or the lead's last pull names (handover_job ``same_slot``), then the claim's laid folders
-    (result_format ``examples_dirs``). Never ``others/``."""
-    from workrunner_adapters import result_format
-    from workrunner_adapters.handover_job import library_slots, same_slot
-    from workrunner_adapters.library_lead import answered
+def folders(
+    home: Path, row: dict[str, Any]
+) -> tuple[list[tuple[str, Path | None, Path | None]], dict[str, Any] | None]:
+    """(slot, base folder, examples folder) of the paper's own slots (paper_slot.py: never another kind's), and the note
+    of a paper with nothing of its own to compare with. When its slot is not known, every slot the lead pulled that
+    holds a paper, for the reader to name the kind among (none of them is the note ``structure_not_this_kind``)."""
+    from workrunner_adapters import paper_slot
 
-    wanted, lib = rs.own_slots(home, row), home / "library"
-    out = [(d.name, d / "base", d / "examples") for d in (sorted(lib.iterdir()) if lib.is_dir() else [])
-           if d.is_dir() and any(same_slot(w, d.name) for w in wanted)]  # fmt: skip
-    given, gone = set(result_format.examples_dirs(home, row)), answered(home, row)
-    for kind, sub in library_slots(row):  # the claim's laid folders, once ``library`` has not answered for them
-        base, ex = home / "inputs" / "base" / sub, home / "inputs" / "examples" / sub
-        if any(same_slot(sub or kind, o[0]) for o in out) or ex in gone:
-            continue
-        out += [(sub or kind, base, ex)] if ex in given or (_docx(base) and not _docx(ex)) else []
-    return out
+    got = paper_slot.own(home, row)
+    slots = [(s.name, s.base, s.examples) for s in got.slots if s.base or s.examples]
+    if got.known:
+        return slots, got.note("")
+    return slots, None if slots else got.note("")
 
 
 Refs = list[tuple[str, str, str, list[Item]]]
 
 
-def _papers(base: Path, examples: Path, faults: list[str]) -> list[tuple[str, Path]]:
+def _papers(base: Path | None, examples: Path | None, faults: list[str]) -> list[tuple[str, Path]]:
     """A slot's base and examples as handed; a folder that cannot be listed is a fault, the other still read."""
     out: list[tuple[str, Path]] = []
     for role, folder, most in (("base", base, 1), ("examples", examples, EXAMPLES)):
+        if folder is None:
+            continue
         try:
             got = _listed(folder, role)[:most]
         except Exception as exc:  # noqa: BLE001 - an unreadable folder is noted; the slot's other papers stand
@@ -209,15 +209,16 @@ def _papers(base: Path, examples: Path, faults: list[str]) -> list[tuple[str, Pa
     return out
 
 
-def references(home: Path, row: dict[str, Any]) -> tuple[Refs, list[str]]:
-    """(slot, role, file name, outline lines) of each readable reference paper, ids ``R<k>.``, and the class name of
-    each fault met reading them: a paper or folder that cannot be read is skipped, every other one still used."""
+def references(home: Path, row: dict[str, Any]) -> tuple[Refs, list[str], dict[str, Any] | None]:
+    """(slot, role, file name, outline lines) of each readable reference paper, ids ``R<k>.``; the class name of each
+    fault met reading them: a paper or folder that cannot be read is skipped, every other one still used; and the
+    note of a paper with no slot of its own to compare with (:func:`folders`)."""
     out: Refs = []
     faults: list[str] = []
     try:
-        slots = folders(home, row)
+        slots, alone = folders(home, row)
     except Exception as exc:  # noqa: BLE001 - no slot could be listed: noted, never a fault of the check
-        return [], [_why(exc)]
+        return [], [_why(exc)], None
     for slot, base, examples in slots:
         for role, p in _papers(base, examples, faults):
             try:
@@ -226,7 +227,7 @@ def references(home: Path, row: dict[str, Any]) -> tuple[Refs, list[str]]:
                 lines, why = [], _why(exc)
             faults += [why] if why else []
             out += [(slot, role, p.name, lines)] if lines else []
-    return out, faults
+    return out, faults, alone
 
 
 def _drafted(f: Any) -> bool:
@@ -247,8 +248,8 @@ def _memo(ctx: Ctx) -> dict[str, Any]:
             firm = departure.firm_words(ctx.home)
         except Exception as exc:  # noqa: BLE001 - the firm's messages unread: noted, the papers still compared
             firm, faults = [], [_why(exc)]
-        refs, more = references(ctx.home, ctx.row)
-        ctx.memo["structure"] = {"refs": refs, "firm": firm, "faults": faults + more, "files": {}}
+        refs, more, alone = references(ctx.home, ctx.row)
+        ctx.memo["structure"] = {"refs": refs, "firm": firm, "faults": faults + more, "alone": alone, "files": {}}
     return ctx.memo["structure"]
 
 
@@ -266,6 +267,8 @@ def _prepare(ctx: Ctx, file: Any) -> tuple[list[Unit], list[dict[str, Any]]]:
         draft, why = _outline(bytes(file.data), "D")
         faults = [*memo["faults"], *([why] if why else [])]
         said = [_not_judged(name, faults)] if faults else []
+        if memo["alone"] is not None:  # nothing of its own kind to compare it with (paper_slot.py)
+            return [], [{**memo["alone"], "file": name}, *said]
         if not memo["refs"]:
             return [], said or [{"code": NO_LIBRARY, "file": name, "say": rs.SAY[NO_LIBRARY]}]
         if not draft:

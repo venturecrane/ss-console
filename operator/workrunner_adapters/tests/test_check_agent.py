@@ -34,7 +34,8 @@ def _table(*rows: tuple[str, ...]) -> bytes:
 
 
 def codes(
-    notes: list[dict[str, Any]], drop: tuple[str, ...] = ("checker_catch_rate", "structure_no_library")
+    notes: list[dict[str, Any]],
+    drop: tuple[str, ...] = ("checker_catch_rate", "structure_no_library", "no_firm_example_of_this_kind"),
 ) -> list[str]:
     return [n["code"] for n in notes if n["code"] not in drop]
 

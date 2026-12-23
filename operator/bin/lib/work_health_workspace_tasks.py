@@ -122,7 +122,8 @@ def read_one(ws: dict[str, str], now: datetime, run: disk.Runner = disk._run) ->
     voiced = "VOICELISTED" in out.split()
     held = structure.parse(out)
     return {"tasks": tasks, "no_voice": parse_voice(out), "voice_read": voiced, "structure": held or {},
-            "structure_read": held is not None, "read_at": now.isoformat()}, ""  # fmt: skip
+            "structure_read": held is not None, "stock_gaps": structure.stock_gaps(out),
+            "read_at": now.isoformat()}, ""  # fmt: skip
 
 
 def _taken_at(name: str, mtime: int) -> datetime:

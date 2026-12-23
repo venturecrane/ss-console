@@ -142,13 +142,15 @@ def test_no_library_for_the_kind_is_one_note(tmp_path: Path, fake: Fake) -> None
     home = tmp_path / "workrunner" / "owed-1"
     home.mkdir(parents=True)
     got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], {})
+    assert got.findings == [] and _codes(got.notes) == ["no_firm_example_of_this_kind"] and fake.calls == []
+    got = rs.findings(home, {"id": "owed-1"}, [("Brief.docx", EXAMPLE, None)], {})  # a row naming no kind
     assert got.findings == [] and _codes(got.notes) == [rs.NO_LIBRARY] and fake.calls == []
 
 
 def test_a_row_of_any_kind_is_compared_and_an_exhibit_is_not(tmp_path: Path, fake: Fake) -> None:
     home = _home(tmp_path)
     fake.diffs = [Diff("section_added", section="X")]
-    other = {"id": "owed-1", "matter_id": "m-1", "envelope": {"lane": "demand"}}
+    other = {"id": "owed-1", "matter_id": "m-1"}  # a row naming no kind: its paper carries the slot's sections
     assert _codes(rs.findings(home, other, [("Brief.docx", EXAMPLE, None)], {}).findings) == ["section_added"]
     assert rs.findings(home, ROW, [("Exhibit 3.docx", EXAMPLE, None)], {}).findings == []
 
@@ -313,6 +315,7 @@ def test_a_slot_with_only_a_base_is_a_reference_and_the_nearest_slot_is_compared
     assert home / "library" / "case_checklist" / "base" in rs.references(home, ROW)
     assert not any("others" in p.parts for p in rs.references(home, ROW))
     fake.diffs, fake.same_is_none = [Diff("section_missing", section="The Wall")], True
+    fake.heads[CHECKLIST] = ["items", "signatures"]  # the checklist's own headings, none of the brief's
     got = rs.findings(home, ROW, [("Checklist.docx", CHECKLIST, None)], {})
     assert (got.slot, got.references, got.soft, got.findings) == ("case_checklist", 1, True, [])
     got = rs.findings(home, ROW, [("Brief.docx", EXAMPLE, None)], {})
@@ -384,7 +387,7 @@ def test_replay_prints_ids_kinds_codes_and_counts_only(tmp_path: Path, fake: Fak
     assert rows == ["ROW row-a1 mediation_brief refs=2 soft=0 share=1.00 section_added=1",
                     "ROW row-a1 none refs=0 soft=0 share=0.00",
                     "ROW row-b2 mediation_brief refs=2 soft=0 share=1.00 section_added=1",
-                    "ROW row-c3 none refs=0 soft=0 share=0.00 structure_no_library=1"]  # fmt: skip
+                    "ROW row-c3 none refs=0 soft=0 share=0.00 no_firm_example_of_this_kind=1"]  # fmt: skip
     assert "TOTAL section_added=2" in out
     assert not any(w in "\n".join(out) for w in ("Orchard", "History", "Fenwick", "Brief"))
     assert rs.main(["replay", str(root), "--row", "row-b2"]) == 0
@@ -417,6 +420,24 @@ def test_held_lists_open_rows_refused_by_a_structure_code(tmp_path: Path, fake: 
     assert rs.main(["held", str(root)]) == 0
     assert capsys.readouterr().out.splitlines() == ["STRUCTURE r1 section_added", "STRUCTURE r2 format_differs",
                                                     "STRUCTURE r6 passed_over", "STRUCTURELISTED"]  # fmt: skip
+
+
+def test_held_lists_a_paper_compared_with_nothing_for_want_of_its_kind_as_a_stock_gap(tmp_path: Path, capsys) -> None:
+    """FALSIFIER: list refusals only and a request whose own kind the library holds none of passes unseen by SMD."""
+    root = tmp_path / "workrunner"
+    gap = {"code": "no_firm_example_of_this_kind", "file": "Petition.docx", "slot": "harbor_petition", "say": "x"}
+    for rid, delivered, age in (("g1", False, 0), ("g2", True, 3600), ("g3", True, replay.PASSED_DAYS * 86400 + 60)):
+        (root / rid).mkdir(parents=True)
+        (root / rid / "check.json").write_text(json.dumps({"ok": True, "findings": [], "notes": [gap]}))
+        if delivered:
+            (root / rid / ".DELIVERED").write_text("x\n")
+            os.utime(root / rid / ".DELIVERED", (time.time() - age, time.time() - age))
+    (root / "g4").mkdir()
+    bad = {**gap, "slot": "two words"}
+    (root / "g4" / "check.json").write_text(json.dumps({"ok": True, "findings": [], "notes": [bad]}))
+    assert rs.main(["held", str(root)]) == 0
+    assert capsys.readouterr().out.splitlines() == ["STOCKGAP g1 harbor_petition", "STOCKGAP g2 harbor_petition",
+                                                    "STRUCTURELISTED"]  # fmt: skip
 
 
 # -- the real comparison, when it is in the tree -------------------------------------------------------------------
@@ -599,3 +620,55 @@ def test_where_the_checking_agent_runs_the_code_check_is_skipped(tmp_path: Path,
     assert _checked(home, made)[0]["refused"] == [] and not fake.calls
     monkeypatch.setattr(check_questions, "mode", lambda *a, **k: check_questions.READERS)
     assert _checked(home, made)[0]["refused"] == ["section_missing"]
+
+
+# -- the signer, looked for in the paper's own slot only, anywhere the new document prints it ------------------------
+
+_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+
+
+def _p(text: str) -> str:
+    return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+
+def _signed(body: str, footer: str = "") -> bytes:
+    import io
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("word/document.xml", f"<w:document {_NS}><w:body>{body}</w:body></w:document>")
+        z.writestr("word/footer1.xml", f"<w:ftr {_NS}>{footer or _p('')}</w:ftr>")
+    return out.getvalue()
+
+
+def _near(home: Path) -> rs.Compared:
+    folder = home / "library" / "mediation_brief" / "examples"
+    return rs.Compared(folder, "mediation_brief/example 1.docx", EXAMPLE, [EXAMPLE], None, "mediation_brief")
+
+
+@pytest.mark.parametrize(
+    "draft",
+    [
+        _signed(_p("Yours in good order,") + "<w:tbl><w:tr><w:tc>" + _p("Orla Fenwick") + "</w:tc></w:tr></w:tbl>"),
+        _signed(_p("Yours in good order,"), footer=_p("Orla Fenwick, Keeper of Lamps")),
+    ],
+    ids=["a table cell", "a footer"],
+)
+def test_a_signer_printed_only_in_a_table_cell_or_a_footer_is_named(tmp_path: Path, draft: bytes) -> None:
+    """FALSIFIER: read the body's own paragraphs only and a signature block in a table, or a footer, reads as no
+    signer, and the lead is told to name one who is named."""
+    home = _home(tmp_path, own=True)
+    assert rs.signer_notes(home, "Brief.docx", _signed(_p("Yours in good order,")), _near(home))  # unsigned: noted
+    assert rs.signer_notes(home, "Brief.docx", draft, _near(home)) == []
+
+
+def test_no_signer_is_looked_for_in_another_kinds_paper(tmp_path: Path, fake: Fake) -> None:
+    """The row's own slot laid with nothing beside another kind's paper signed by its own attorney: FALSIFIER: look
+    in the nearest of all the library holds and the unsigned draft is said to lack that other paper's signer."""
+    home = _home(tmp_path, own=True)
+    empty = home / "library" / "harbor_petition" / "examples"
+    empty.mkdir(parents=True)
+    (empty / "choice.json").write_text(json.dumps({"attorney": {}, "base": [], "examples": [], "others": []}))
+    got = rs.findings(home, {**ROW, "document_class": "harbor_petition"}, [("Brief.docx", UNSIGNED, None)], {})
+    assert got.findings == [] and _codes(got.notes) == ["no_firm_example_of_this_kind"] and fake.calls == []

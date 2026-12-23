@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import test_format_named as docs
-from workrunner_adapters import check_bound, facts_plants
+from workrunner_adapters import check_bound, facts_plants, paper_slot
 from workrunner_adapters import structure_question as sq
 from workrunner_adapters.check_questions import Ctx, Unit
 from workrunner_adapters.result_check import File
@@ -19,6 +19,7 @@ from workrunner_adapters.tests.check_support import Model, file_of, home_of, run
 __all__ = ["world"]  # the fixture, used by name
 
 ROW = {"id": "owed-4", "document_class": "harbor_brief"}
+OWN = {"document_class": "harbor_brief"}  # the runner's row, of the kind its home's library holds
 SENDER = "warden@beacons.invalid"
 ASK = "Please leave out the closing remarks section from this brief for the tide hearing next week."
 HEADS = ["OPENING", "THE TIDE RECORD", "WHY THE BEACON STANDS", "CLOSING REMARKS"]
@@ -88,9 +89,9 @@ def test_one_slot_unit_hands_base_and_three_examples_and_the_firm_s_words(tmp_pa
     assert "[D3] heading: A SECTION OF OUR OWN" in unit.text and 'header "date | keeper | lamps"' in unit.text
 
 
-def test_two_slot_rows_hand_every_slot_labelled(tmp_path: Path) -> None:
+def test_a_row_naming_no_kind_with_two_kinds_laid_hands_both_for_the_reader_to_name(tmp_path: Path) -> None:
     home = _home(tmp_path, slots=2)
-    unit = _one(home, paper(HEADS))
+    (unit,) = sq.units(Ctx(home, {"id": "owed-4"}, {}, [], None, {}, {}), File("src", paper(HEADS), "Tide Brief.docx"))
     slots = {m.label.split(" | ")[0] for m in unit.material if m.label != sq.FIRM_LABEL}
     assert slots == {"harbor_brief", "lamp_ledger"}
     assert set(unit.context["slots"].values()) == slots
@@ -101,7 +102,34 @@ def test_no_library_makes_no_unit_and_one_note(tmp_path: Path) -> None:
     home.mkdir(parents=True)
     f = File("src", paper(HEADS), "Tide Brief.docx")
     assert sq.units(_ctx(home), f) == []
-    assert [n["code"] for n in sq.notes(_ctx(home), f)] == [sq.NO_LIBRARY]
+    assert [n["code"] for n in sq.notes(_ctx(home), f)] == [paper_slot.EMPTY]
+    assert sq.units(Ctx(home, {"id": "owed-4"}, {}, [], None, {}, {}), f) == []  # a row naming no kind, none laid
+    assert [n["code"] for n in sq.notes(Ctx(home, {"id": "owed-4"}, {}, [], None, {}, {}), f)] == [sq.NO_LIBRARY]
+
+
+def _other_kinds(home: Path) -> None:
+    """Two other kinds of the firm's papers stocked, and the row's own slot pulled with nothing in it."""
+    _slot(home, "lamp_ledger", paper(["LEDGER", "SIGNATURES"], table=False), [paper(["LEDGER", "SIGNATURES"])])
+    _slot(home, "buoy_list", None, [paper(["BUOYS"]), paper(["BUOYS"])])
+    _slot(home, "harbor_brief", None, [])
+    (home / "library" / "asked.json").write_text(json.dumps([["buoy_list", ""]]))  # the last pull that held any
+
+
+def test_an_empty_own_slot_beside_other_kinds_stocked_is_one_note_and_no_unit(tmp_path: Path) -> None:
+    home = tmp_path / "workrunner" / "owed-4"
+    _other_kinds(home)
+    f = File("src", paper(HEADS), "Tide Brief.docx")
+    assert sq.units(_ctx(home), f) == []
+    assert sq.notes(_ctx(home), f) == [{"code": paper_slot.EMPTY, "file": "Tide Brief.docx", "slot": "harbor_brief",
+                                        "say": paper_slot.SAY[paper_slot.EMPTY]}]  # fmt: skip
+
+
+def test_a_row_naming_no_kind_whose_pulls_hold_nothing_is_the_slot_not_known_note(tmp_path: Path) -> None:
+    home = tmp_path / "workrunner" / "owed-4"
+    _slot(home, "lamp_ledger", None, [])
+    _slot(home, "buoy_list", None, [])
+    ctx, f = Ctx(home, {"id": "owed-4"}, {}, [], None, {}, {}), File("src", paper(HEADS), "Tide Brief.docx")
+    assert sq.units(ctx, f) == [] and [n["code"] for n in sq.notes(ctx, f)] == [paper_slot.UNKNOWN]
 
 
 def test_a_revision_an_exhibit_and_a_note_beside_it_are_not_read(tmp_path: Path) -> None:
@@ -206,7 +234,7 @@ def test_a_structure_refusal_left_in_place_twice_ends_as_a_note_and_the_request_
 
     model = Model(rule)
     for k, heads in enumerate(([*HEADS, "OURS"], ["OURS", *HEADS], [*HEADS[:2], "OURS", *HEADS[2:]])):
-        found, notes, _s = run(home, [file_of(paper(heads))], model)
+        found, notes, _s = run(home, [file_of(paper(heads))], model, row=OWN)
         said = [n["code"] for n in notes]
         if k < 2:
             assert [f["code"] for f in found] == ["section_added"] and f"Sent back {k + 1} of 2" in found[0]["say"]
@@ -223,7 +251,7 @@ def _ran(tmp_path: Path, world: Any, spoil: Any) -> tuple[Model, list[dict[str, 
     (home / "library" / "asked.json").write_text(json.dumps([["harbor_brief", ""]]))
     spoil(home)
     model = Model(lambda unit, _r: [] if "#structure" in unit.key else {"findings": [], "asks": []})
-    found, notes, _s = run(home, [file_of(paper([*HEADS, "The keeper rang the bell at noon."]))], model)
+    found, notes, _s = run(home, [file_of(paper([*HEADS, "The keeper rang the bell at noon."]))], model, row=OWN)
     return model, found, notes
 
 

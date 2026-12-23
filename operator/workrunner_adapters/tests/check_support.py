@@ -114,6 +114,7 @@ def run(home: Path, files: list[File], model: Model, good: dict[str, list[Any]] 
         ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     saved = Saved(home, prepared(home))
     row = {"id": "owed-7", "envelope": {"lane": kw.pop("lane", "medchron")}}  # no amount-source rule, as a chronology
+    row |= kw.pop("row", {})
     return check_agent.check(home, row, kw.pop("result", {}), files, saved, good or {}, kw.pop("bases", {}), replay=kw.pop("replay", False),
                              call=model, **kw)  # fmt: skip
 

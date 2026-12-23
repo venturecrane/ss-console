@@ -123,7 +123,7 @@ AMOUNT_SAY = (
 )
 CITED = (("claims", "claim", "text"), ("bills", "bill", "amount"))
 _KEYS = ("code", "class", "file", "url", "part", "paragraph", "claim", "bill", "sum", "row", "answer", "page",
-         "reference", "differences", "section", "table", "who", "what", "at", "signer", "was", "say")  # fmt: skip
+         "reference", "differences", "section", "table", "who", "what", "at", "signer", "was", "slot", "say")  # fmt: skip
 _RECORD = {
     "claim_number": re.compile(r"(?i)claim\s*(?:no\.?|number|#)\s*:?\s*([A-Z0-9-]*\d[A-Z0-9-]*)"),
     "insurer": re.compile(r"(?i)(?:insurer|carrier|insurance company)\s*:\s*([^\n]+)"),
@@ -497,7 +497,8 @@ def _file_checks(
     shaped = result_structure.findings(home, row, made, result or {})
     refused, over, counted = result_structure.passed_over(home / CHECK_JSON, shaped.findings)
     (seen if seen is not None else {}).update(counted)
-    return out + whose + refused, notes + unread + shaped.notes + over, held
+    said = notes + unread + shaped.notes + over  # a paper with no slot of its own is said once by both checks
+    return out + whose + refused, [n for i, n in enumerate(said) if n not in said[:i]], held
 
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",

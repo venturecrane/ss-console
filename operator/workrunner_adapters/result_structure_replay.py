@@ -9,7 +9,8 @@ before filing runs them, and prints one line per Word file: ``ROW <row id> <slot
 share=<0.00> <code>=<n>...`` (``slot`` the library folder compared, a kind word; ``none`` when none was), then
 ``TOTAL <code>=<n>``. ``held`` prints ``STRUCTURE <row id> <code>`` for each open row (neither delivered nor closed) its last check refused by a
 structure code, ``STRUCTURE <row id> passed_over`` for each row delivered in the last :data:`PASSED_DAYS` days whose
-check before filing passed a structure refusal over (``structure_passed_over``), then ``STRUCTURELISTED``. Ids, kind words, codes and counts only: never a file name or a word of a
+check before filing passed a structure refusal over (``structure_passed_over``), ``STOCKGAP <row id> <slot>`` for each
+open or lately delivered row whose last check found a paper's own slot empty, then ``STRUCTURELISTED``. Ids, kind words, codes and counts only: never a file name or a word of a
 document.
 """
 
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import time
 from collections import Counter
 from collections.abc import Sequence
@@ -90,12 +92,28 @@ def replay(root: Path, row_id: str = "") -> dict[str, Any]:
     return {"rows": rows, "codes": dict(sorted(total.items()))}
 
 
-def _filed_over(check: Path, doc: Any, now: float) -> bool:
-    """A row delivered lately whose check before filing passed a structure refusal over."""
+def _lately(check: Path, now: float) -> bool:
     try:
-        lately = now - (check.parent / ".DELIVERED").stat().st_mtime < PASSED_DAYS * 86400
+        return now - (check.parent / ".DELIVERED").stat().st_mtime < PASSED_DAYS * 86400
     except OSError:
         return False
+
+
+_SLOT = re.compile(r"^[0-9A-Za-z_.-]{1,80}$")
+
+
+def _gaps(doc: Any) -> list[str]:
+    """The slots a check compared a drafted paper with nothing for, its own holding no paper (paper_slot ``EMPTY``)."""
+    from workrunner_adapters import paper_slot
+
+    notes = doc.get("notes") or [] if isinstance(doc, dict) else []
+    slots = {str(n.get("slot") or "") for n in notes if isinstance(n, dict) and n.get("code") == paper_slot.EMPTY}
+    return sorted(s for s in slots if _SLOT.match(s))
+
+
+def _filed_over(check: Path, doc: Any, now: float) -> bool:
+    """A row delivered lately whose check before filing passed a structure refusal over."""
+    lately = _lately(check, now)
     notes = doc.get("notes") or [] if isinstance(doc, dict) else []
     return lately and any(isinstance(n, dict) and n.get("code") == rs.PASSED for n in notes)
 
@@ -110,7 +128,10 @@ def held(root: Path, now: float | None = None) -> list[str]:
             doc = json.loads(check.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if (check.parent / ".DELIVERED").exists():
+        delivered = (check.parent / ".DELIVERED").exists()
+        if not (check.parent / CLOSED).exists() and (not delivered or _lately(check, at)):
+            out += [f"STOCKGAP {check.parent.name} {slot}" for slot in _gaps(doc)]
+        if delivered:
             out += [f"STRUCTURE {check.parent.name} {PASSED_WORD}"] if _filed_over(check, doc, at) else []
             continue
         if (check.parent / CLOSED).exists():  # closed another way (hand_closed): nothing of it is waiting
