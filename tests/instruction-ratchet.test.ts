@@ -37,6 +37,8 @@ describe('instruction-page census, on known answers', () => {
     expect(pythonString(source, 'OTHER')).toBe('four')
     expect(pythonString(source, 'MISSING')).toBeUndefined()
     expect(pythonString('    BRIEF = """indented"""\n', 'BRIEF')).toBeUndefined()
+    expect(pythonString('JOINED = """one \\\ntwo"""\n', 'JOINED')).toBe('one two')
+    expect(pythonString('RAW = r"""one \\\ntwo"""\n', 'RAW')).toBe('one \\\ntwo')
   })
 
   it('lowers a number and refuses to raise one', () => {
@@ -51,6 +53,15 @@ describe('instruction-page ratchet', () => {
     INSTRUCTION_BASELINE
   )
   const census = instructionCensus(Object.keys(baseline))
+
+  it('still lists the briefs the workspace lead and worker read, so deleting a line cannot drop a page from the cap', () => {
+    expect(Object.keys(baseline)).toEqual(
+      expect.arrayContaining([
+        'operator/ops-machine/finisher/lead-brief.md',
+        'operator/ops-machine/finisher/worker-brief.md',
+      ])
+    )
+  })
 
   it('lists pages and reads words in each, so an empty list or a blind count cannot pass', () => {
     expect(census.size).toBeGreaterThan(0)

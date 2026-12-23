@@ -11,6 +11,12 @@
  *     Python file (a prompt held in code), counted as written.
  * To put another page under the ratchet, add its key with its count today.
  *
+ * What the count cannot see: a prompt built from a listed string by
+ * concatenation, `.replace` or `{CONSTANT}` interpolation is counted only for
+ * the parts that are themselves listed strings. verify_reader.py's
+ * PICTURE_BRIEF is BRIEF with its inserted paragraph (PICTURE_READING, listed)
+ * and two short phrase swaps, which are not counted.
+ *
  * tests/instruction-ratchet.test.ts gates it: a page longer than its number
  * fails, so a sentence goes in only when as much comes out in the same change.
  * The fix for a failure is never a higher number: give the instruction its
@@ -34,8 +40,10 @@ export function wordCount(text: string): number {
  */
 export function pythonString(source: string, name: string): string | undefined {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return undefined
-  const m = new RegExp(`^${name}(?::[^=\\n]+)? = [rfRF]{0,2}"""([\\s\\S]*?)"""`, 'm').exec(source)
-  return m === null ? undefined : m[1]
+  const m = new RegExp(`^${name}(?::[^=\\n]+)? = ([rfRF]{0,2})"""([\\s\\S]*?)"""`, 'm').exec(source)
+  if (m === null) return undefined
+  // A backslash ending a line inside a string that is not raw joins the lines: it is not in the value.
+  return /[rR]/.test(m[1]) ? m[2] : m[2].replace(/\\\n/g, '')
 }
 
 /** The text a key names. Throws when the file or the string is gone: a stale key must not pass as zero. */
