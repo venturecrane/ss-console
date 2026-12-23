@@ -12,7 +12,8 @@ WHAT HOLDS A FILING. Only a refusal the question's own second read backs (facts:
 ``differs`` on the same page). The same refusal goes back at most check_questions ``REFUSALS`` times ("sent back n
 of 2" in its ``say``), counted only when the staged file changed since it was last counted, then stands as the
 question's note (``fact_stands_after_review``), whose ``say`` tells the lead its reply must name the statement in one
-plain line; the lead's words are its own (check_bound.py, ``<home>/check-seen.json``). A refusal's page words are in
+plain line; the lead's words are its own (check_bound.py, ``<home>/check-seen.json``). A file's one round of
+unsupported sentences (facts) is spent only when the whole check returns (check_bound ``commit``). A refusal's page words are in
 ``<home>/facts-check.txt`` (one line each, named by number in its ``say``), never in check.json; that file is
 rewritten or removed on every way a check returns.
 
@@ -426,7 +427,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     if not handed and not any(t.strip() and not facts_question.lead_read(t) for ts in pages.values() for t in ts):
         return [], [{"code": PARTIAL, "at": [0, total]}], ["verify"]
     want = sum(sum(projected(r, [*u, *_plants(r, u)])) for r, u in runs)
-    findings, notes, whole = [], [], True
+    findings, notes, whole, once = [], [], True, {}
     ending = hashlib.sha256(json.dumps(ctx.result, sort_keys=True, default=str).encode()).hexdigest()
     held = purse = None
     if want > 0:
@@ -445,7 +446,8 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
                 left = None if purse is None else max(0.0, purse.left - purse.spent)
                 refusals, noted, done = ask_question(run, units, left)
                 unsettled = {str(n[k]) for n in noted for k in ("_key", "_page_key") if n.get(k)}
-                sent, stands, said = bound(home, run.q, refusals, done, len(lines), ending, unsettled)
+                sent, stands, said, counted = bound(home, run.q, refusals, done, len(lines), ending, unsettled)
+                once |= counted
                 findings += sent
                 notes += [*stands, *noted]
                 lines += said
@@ -462,7 +464,9 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     ctx.memo["asked"] = total if whole else 0
     notes = _merge(notes + per_file) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent
     skipped = ["verify"] if any(n["code"] == PARTIAL or n.get("dropped") for n in notes) else []  # fewer than all
-    return [_clean(f) for f in findings], [_clean(n) for n in notes], skipped
+    found, said = [_clean(f) for f in findings], [_clean(n) for n in notes]
+    check_bound.commit(home, once)  # last: a check cut short or crashed before here spends no file's round
+    return found, said, skipped
 
 
 def dry(home: Path, result: dict[str, Any], key_text: str = "") -> list[str]:
