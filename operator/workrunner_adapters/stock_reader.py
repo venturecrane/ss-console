@@ -552,10 +552,7 @@ def _read(keeper: Path, workrunner: Path, seat_app: str, repo: Path, seat: Any, 
         answer = out.read_text(encoding="utf-8", errors="replace")
     except OSError:
         answer = ""
-    began = time.monotonic()
-    bad, acted, dropped = A.apply(keeper, seat_stock, got, answer)
-    secs["apply"] = _since(began)
-    _steps(keeper, at, secs)
+    bad, acted, dropped = _acts(keeper, at, seat_stock, got, answer, secs)
     bad = B.error_of(answer, bad)
     B.ended(keeper, at, bad if bad == "run_error" or (bad and cost == 0) else "")  # (bounds module)
     free = bad == "run_error" and cost == 0  # the model never answered and nothing was spent: not the papers'
@@ -571,12 +568,26 @@ def _read(keeper: Path, workrunner: Path, seat_app: str, repo: Path, seat: Any, 
     return f"STOCKREADER ran {stage} {acted} {kept} {cost:.2f}{f' dropped {dropped}' if dropped else ''}{tail}"
 
 
+def _acts(keeper: Path, at: float, seat_stock: Any, got: dict[str, Any], answer: str, secs: dict[str, float],
+          ) -> tuple[str, int, int]:  # fmt: skip
+    """The answer acted on (stock_reader_answer.apply): ('' or why not, acted, dropped). Its seconds and keeps go
+    into ``last_pass_s`` when the acts end, however they end."""
+    began = time.monotonic()
+    try:
+        bad, acted, dropped, secs["keeps"] = A.apply(keeper, seat_stock, got, answer)
+    finally:
+        secs["apply"] = _since(began)
+        _steps(keeper, at, secs)
+    return bad, acted, dropped
+
+
 def _since(began: float) -> float:
     return round(time.monotonic() - began, 1)
 
 
 def _steps(keeper: Path, at: float, secs: dict[str, float]) -> None:
-    """This pass's seconds so far (pull, model, apply), numbers only, in place of the last pass's."""
+    """This pass's seconds so far (pull, model, apply) and, once acted, its keeps: numbers only, in place of the
+    last pass's."""
     _update(keeper, at, lambda s: s.update({STEP_S: dict(secs)}))
 
 

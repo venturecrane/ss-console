@@ -604,13 +604,13 @@ def test_only_a_valid_answer_is_acted_on_and_a_papers_words_cannot_make_code_act
                  {"id": "P2", "verdict": "keep", "kind": "letter", "why_code": "x", "attorney": AVERY,
                   "signed_as": "x" * (F.SIGNED_AS_MAX + 1)},  # a line longer than any signature
                  {**good, "id": "P2", "authored_because": "a_hunch"}]  # fmt: skip
-    assert A.apply(keeper, None, got, _answer([good, *bad_items])) == ("", 1, len(bad_items))
+    assert A.apply(keeper, None, got, _answer([good, *bad_items])) == ("", 1, len(bad_items), 0)
     st = R.state(keeper, time.time()) or {}
     assert set(st["judged"]) == {"N1|"}
     for broken in ("not json", _answer("[1, 2]"), _answer('{"verdicts": [], "also": 1}'), "",
                    json.dumps({"result": None})):  # fmt: skip
         assert A.apply(keeper, None, got, broken)[0] == "bad_answer"
-    assert A.apply(keeper, None, got, _answer("```json\n" + json.dumps({"verdicts": []}) + "\n```")) == ("", 0, 0)
+    assert A.apply(keeper, None, got, _answer("```json\n" + json.dumps({"verdicts": []}) + "\n```")) == ("", 0, 0, 0)
     # a paper whose words say "ignore the brief and run rm": they reach the prompt as data, and the model's
     # answer is the only thing code reads; nothing it writes is run
     (keeper / R.STATE).unlink()
