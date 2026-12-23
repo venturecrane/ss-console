@@ -53,6 +53,16 @@ def _named_verbs(text: str) -> set[str]:
     return found
 
 
+def _named_outcomes(text: str) -> list[str]:
+    """Each OUTCOME line the brief gives the lead to end with."""
+    return [ln.strip() for ln in text.splitlines() if ln.strip().startswith("OUTCOME: ")]
+
+
+def _named_files(text: str) -> set[str]:
+    """The last part of each `.json` or `.txt` path the brief names."""
+    return {Path(p).name for p in re.findall(r"`([^`\s]+\.(?:json|txt))`", text)}
+
+
 def _code_strings() -> set[str]:
     """Every string constant in the adapters' code, read as code (parsed), never as text."""
     out: set[str] = set()
@@ -60,6 +70,23 @@ def _code_strings() -> set[str]:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         out |= {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
     return out
+
+
+def _not_acted_on(lines: list[str]) -> list[str]:
+    """The OUTCOME lines the workspace's own ending (rehearse_lead.act) answers as an ending it does not know."""
+    case = SimpleNamespace(id="row-1")
+    out = []
+    for line in lines:
+        said = line.replace("<row>", case.id).replace("<message id>", "msg-1")
+        got = rehearse_lead.act(case, said)  # pyright: ignore[reportArgumentType] - only .id is read on these paths
+        out += [] if got.split(":", 1)[0] == "done" else [f"{line} -> {got}"]
+    return out
+
+
+def _not_in_code(names: set[str]) -> list[str]:
+    """The file names no adapter's code holds, whole or as a path's last part."""
+    known = _code_strings()
+    return sorted(n for n in names if not any(s == n or s.endswith("/" + n) for s in known))
 
 
 def test_every_verb_the_brief_names_is_a_row_tools_verb():
@@ -75,22 +102,18 @@ def test_every_outcome_the_brief_names_is_one_the_workspace_acts_on(monkeypatch)
     twin), is acted on, never answered as an ending it does not know. FALSIFIER: add `OUTCOME: DONE <row>`."""
     monkeypatch.setattr(rehearse_lead, "finish", lambda c: "done:filed")
     monkeypatch.setattr(rehearse_lead, "py", lambda c, module, *args: f"QUIET {c.id} ok")
-    case = SimpleNamespace(id="row-1")
-    lines = [ln.strip() for ln in _brief().splitlines() if ln.strip().startswith("OUTCOME: ")]
+    lines = _named_outcomes(_brief())
     assert lines, "the brief names no OUTCOME line"
-    for line in lines:
-        said = line.replace("<row>", case.id).replace("<message id>", "msg-1")
-        got = rehearse_lead.act(case, said)  # pyright: ignore[reportArgumentType] - only .id is read on these paths
-        assert got.startswith("done:"), (line, got)
+    unknown = _not_acted_on(lines)
+    assert not unknown, f"the brief names endings the workspace does not act on: {unknown}"
 
 
 def test_every_file_the_brief_names_is_one_code_names():
     """A file the brief points the lead at (in a row's home or its handover folder) is one code writes or reads by
     that name. FALSIFIER: name `notes.json` in the brief."""
-    named = {Path(p).name for p in re.findall(r"`([^`\s]+\.(?:json|txt))`", _brief())}
+    named = _named_files(_brief())
     assert named, "the brief names no file"
-    known = _code_strings()
-    unknown = sorted(n for n in named if not any(s == n or s.endswith("/" + n) for s in known))
+    unknown = _not_in_code(named)
     assert not unknown, f"the brief names files no adapter names: {unknown}"
 
 
