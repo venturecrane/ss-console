@@ -462,14 +462,18 @@ def prepare(home: Path, rid: str, argv: list[str]) -> str:
         return "ready"
     if (side_run.holder(home) or ("",))[0] == "prepare":
         return "running"
-    last = (
-        (home / PREPARE_OUT).read_text(encoding="utf-8").strip().splitlines()[-1:]
-        if (home / PREPARE_OUT).exists()
-        else []
-    )
-    if last and last[0].startswith("failed:"):
-        return last[0]
-    return side_run.start(home, "prepare", [*argv, "prepare-run", rid], home / PREPARE_OUT)
+    begun = [*argv, "prepare-run", rid]  # a failed reading is said, never started (and paid) again
+    return reading_failed(home / PREPARE_OUT, rid) or side_run.start(home, "prepare", begun, home / PREPARE_OUT)
+
+
+def reading_failed(out: Path, rid: str) -> str:
+    """How this row's last detached reading failed, read from its own last line in ``out`` (:func:`ended`, as main
+    printed it): its ``failed:<code>``, or ``failed:<code>`` for one that raised (:data:`CRASHED`); "" for one that
+    did not fail, a line of another row, or no run yet."""
+    last = out.read_text(encoding="utf-8").strip().rpartition("\n")[2] if out.exists() else ""
+    head, crash = ended("prepare-run", rid, ""), CRASHED.format(verb="prepare-run", code="")
+    end = last.removeprefix(head) if last.startswith(head) else ""
+    return end if end.startswith("failed:") else f"failed:{end.removeprefix(crash)}" if end.startswith(crash) else ""
 
 
 def prepare_run(seat: SeatCall, home: Path, row: dict[str, Any], seat_app: str, repo: Path) -> str:
@@ -640,6 +644,15 @@ def seat_token(secrets: Path) -> None:
         os.environ[SEAT_TOKEN] = got.stdout
 
 
+def ended(verb: str, row: str, end: str) -> str:
+    """The last line of every verb (main): what the lead reads, and what :func:`reading_failed` reads back."""
+    return f"{verb.upper()} {row} {end}"
+
+
+#: A verb's ending when it raised (main), its code by :func:`seat_errors.error_code`.
+CRASHED = "{verb}_failed {code}"
+
+
 def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.seat_calls import RealSeat
 
@@ -693,8 +706,8 @@ def main(argv: list[str] | None = None) -> int:
             )
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()
-        end = f"{a.verb}_failed {error_code(exc)}"
-    print(f"{a.verb.upper()} {a.row} {end}")
+        end = CRASHED.format(verb=a.verb, code=error_code(exc))
+    print(ended(a.verb, a.row, end))
     return 0 if end[:1].isdigit() or end.startswith(("ok", "saved", "started", "running", "ready", "done")) else 1
 
 

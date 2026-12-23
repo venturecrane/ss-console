@@ -406,11 +406,80 @@ def test_prepare_starts_once_detached_and_never_waits(tmp_path: Path, monkeypatc
     assert row_tools.run("prepare", Seat(), home, ROW, []) == "running" and len(started) == 1
     assert started[0][1:5] == ["-m", "workrunner_adapters.row_tools", "prepare-run", ROW]
     (home / side_run.CLAIM).write_text("999999999|Thu Jan  1 00:00:00 2001|prepare|prepare-1\n")  # its run gone
-    (home / row_tools.PREPARE_OUT).write_text("failed:over_ceiling\n")
+    (home / row_tools.PREPARE_OUT).write_text(row_tools.ended("prepare-run", ROW, "failed:over_ceiling") + "\n")
     assert row_tools.run("prepare", Seat(), home, ROW, []) == "failed:over_ceiling"  # carry on without it
     (home / "prepared").mkdir()
     (home / "prepared" / "READY").write_text("")
     assert row_tools.run("prepare", Seat(), home, ROW, []) == "ready"
+
+
+class _Turns:
+    @staticmethod
+    def may_wait() -> Any:
+        import contextlib
+
+        return contextlib.nullcontext()
+
+
+def _reading_ended(tmp_path: Path, monkeypatch, capsys, row: str, end: str | Exception) -> Path:
+    """prepare.out as the detached reading leaves it: its stdout appended (side_run), main's own last line last."""
+
+    def ran(*_a: object, **_k: object) -> str:
+        if isinstance(end, Exception):
+            raise end
+        print(end)  # prepare_run prints its end before main's line
+        return end
+
+    monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
+    monkeypatch.setattr(row_tools, "case_turns", lambda: _Turns)
+    monkeypatch.setattr(row_tools, "run", ran)
+    repo = str(Path(__file__).resolve().parents[3])
+    row_tools.main(
+        ["prepare-run", row, "--seat-app", "hermes-x", "--repo", repo, "--home", str(tmp_path / "workrunner")]
+    )
+    home = tmp_path / "workrunner" / ROW
+    home.mkdir(parents=True, exist_ok=True)
+    with (home / row_tools.PREPARE_OUT).open("a", encoding="utf-8") as out:
+        out.write(capsys.readouterr().out)
+    return home
+
+
+def _starts(monkeypatch) -> list[tuple[Any, ...]]:
+    from workrunner_adapters import side_run
+
+    started: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(side_run, "start", lambda *a, **_k: started.append(a) or "started")
+    return started
+
+
+@pytest.mark.parametrize(
+    ("end", "said"),
+    [("failed:no_matter", "failed:no_matter"), ("failed:pull_not_found", "failed:pull_not_found"),
+     (RuntimeError("invented"), "failed:runtime_error")],
+)  # fmt: skip
+def test_a_failed_reading_is_said_and_never_started_again(tmp_path: Path, monkeypatch, capsys, end, said) -> None:
+    """FALSIFIER: read prepare.out's last line as a bare ``failed:`` and every reading that failed, whose last line
+    main prints as ``PREPARE-RUN <row> failed:...`` or ``PREPARE-RUN <row> prepare-run_failed <code>``, is started
+    again, and paid again, on every ``prepare``."""
+    home = _reading_ended(tmp_path, monkeypatch, capsys, ROW, end)
+    started = _starts(monkeypatch)
+    assert row_tools.prepare(home, ROW, []) == said
+    assert row_tools.prepare(home, ROW, []) == said and started == []
+
+
+@pytest.mark.parametrize("end", ["ready", "continue:prepare.unreachable.handover_row"])
+def test_a_reading_that_did_not_fail_is_started_again_as_before(tmp_path: Path, monkeypatch, capsys, end) -> None:
+    """A reading that ended short of failing (its READY not written, or to be continued) is begun again."""
+    home = _reading_ended(tmp_path, monkeypatch, capsys, ROW, end)
+    started = _starts(monkeypatch)
+    assert row_tools.prepare(home, ROW, []) == "started" and len(started) == 1
+
+
+def test_another_rows_failed_reading_is_not_this_rows(tmp_path: Path, monkeypatch, capsys) -> None:
+    """A line of another row's reading in this row's prepare.out is not this row's ending."""
+    home = _reading_ended(tmp_path, monkeypatch, capsys, ROW[:-1] + "S", "failed:no_matter")
+    started = _starts(monkeypatch)
+    assert row_tools.prepare(home, ROW, []) == "started" and len(started) == 1
 
 
 def test_the_detached_prepare_pulls_the_matter_first(tmp_path: Path, monkeypatch) -> None:
