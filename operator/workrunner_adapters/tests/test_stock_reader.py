@@ -215,7 +215,10 @@ def test_a_run_is_sent_sigterm_then_sigkill_and_holds_no_seat_token(
 def test_a_seat_that_gives_nothing_marks_nothing(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, wr = _caps(world, monkeypatch, CAPS), world.root / "wr"
     stock, seat = _stock(world, monkeypatch), Seat(world)
-    down = lambda op, args: {"ok": False} if op == "pull_files" else seat(op, args)  # noqa: E731
+
+    def down(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": False} if op == "pull_files" else seat(op, args)
+
     launcher, seen = _reader(world, stock, {})
     assert R.run(wr, "hermes-x", repo, down, stock, launcher, running=lambda: False) == "STOCKREADER none none_pulled"
     st = R.state(S.home(wr), time.time())
@@ -467,7 +470,10 @@ def test_the_reader_is_one_model_call_with_no_tools_no_settings_and_an_empty_fol
     every command, so a deny list was all that stood between a paper's words and the keeper's files. Now it is one
     call given no tools and no settings, its prompt on standard input, in an empty folder outside the checkout."""
     argv = L.command(1.234, "invented-model")
-    flag = lambda f: argv[argv.index(f) + 1]  # noqa: E731
+
+    def flag(f: str) -> str:
+        return argv[argv.index(f) + 1]
+
     assert argv[0].endswith("/claude") and argv[1] == "-p" and "--bare" in argv and "--strict-mcp-config" in argv
     assert flag("--tools") == "" and flag("--setting-sources") == "" and flag("--permission-mode") == "dontAsk"
     assert {"--disable-slash-commands", "--no-session-persistence"} <= set(argv) and flag("--max-budget-usd") == "1.23"
@@ -734,7 +740,10 @@ def test_a_stopped_run_is_charged_all_it_was_given_whatever_it_says(
     monkeypatch.setattr(R, "GRACE_S", 2)
     begun = time.monotonic()
     monkeypatch.setattr(R, "others_running", lambda *_a, **_k: time.monotonic() - begun > 1.5)  # after it started
-    real = lambda _argv, repo, out: L.launch([sys.executable, "-c", child], repo, out, world.root)  # noqa: E731
+
+    def real(_argv: list[str], repo: Path, out: Path) -> tuple[float | None, str]:
+        return L.launch([sys.executable, "-c", child], repo, out, world.root)
+
     got = R.run(wr, "hermes-x", repo, Seat(world), _stock(world, monkeypatch), real, running=lambda: False)
     assert got == line
     assert (R.state(S.home(wr), time.time()) or {})["lifetime_usd"] == pytest.approx(float(line.split()[-1]))
@@ -742,7 +751,10 @@ def test_a_stopped_run_is_charged_all_it_was_given_whatever_it_says(
 
 def test_only_a_launch_that_never_began_is_charged_nothing(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, wr = _caps(world, monkeypatch, {"first_fill_max_usd": 5}), world.root / "wr"
-    gone = lambda _argv, repo, out: L.launch([str(world.root / "no-such-program")], repo, out, world.root)  # noqa: E731
+
+    def gone(_argv: list[str], repo: Path, out: Path) -> tuple[float | None, str]:
+        return L.launch([str(world.root / "no-such-program")], repo, out, world.root)
+
     got = R.run(wr, "hermes-x", repo, Seat(world), _stock(world, monkeypatch), gone, running=lambda: False)
     assert got == "STOCKREADER limit not_started 0.00"
     assert (R.state(S.home(wr), time.time()) or {})["lifetime_usd"] == 0
@@ -762,10 +774,13 @@ def test_the_readers_own_processes_are_not_other_work_by_their_real_argv(tmp_pat
     shim = tmp_path / "bin" / "claude"
     shim.parent.mkdir()
     shim.symlink_to(sys.executable)
-    proc = subprocess.Popen([str(shim), "-c", "import time; time.sleep(30)", "-p", "x"], start_new_session=True)  # noqa: S603
+    proc = subprocess.Popen([str(shim), "-c", "import time; time.sleep(30)", "-p", "x"], start_new_session=True)  # noqa: S603 - a fake shim this test wrote; no shell
     try:
         time.sleep(0.3)
-        mine = lambda: "\n".join(l for l in R._ps().splitlines() if l.split()[:1] == [str(proc.pid)])  # noqa: E731,E741
+
+        def mine() -> str:
+            return "\n".join(row for row in R._ps().splitlines() if row.split()[:1] == [str(proc.pid)])
+
         assert "/claude " in mine()  # the shim's argv as ps shows it
         assert R.others_running(tmp_path, ps=mine) and not R.others_running(tmp_path, ps=mine, mine=proc.pid)
     finally:
@@ -820,7 +835,7 @@ def test_the_launch_line_passes_the_ops_shim_whole(tmp_path: Path, monkeypatch: 
     argv = L.command(1.5, "invented-model")
     env = {"HOME": str(tmp_path), "PATH": os.environ["PATH"], "OPS_CLAUDE_SHIM_DRY": "1",
            "SMD_OPS_WORKSPACE_MARKER": str(tmp_path / "marker")}  # fmt: skip
-    said = subprocess.run(["bash", *argv], env=env, capture_output=True, text=True, check=False).stdout  # noqa: S603
+    said = subprocess.run(["bash", *argv], env=env, capture_output=True, text=True, check=False).stdout  # noqa: S603 - bash on the shim's own launch line; no shell string
     assert said.startswith("account=client-key mode=exec") and "print=1" in said, said
     assert said.split("args=", 1)[1].strip() == " ".join(argv[1:])
     assert " --tools  --setting-sources  --strict-mcp-config " in said and "invented-test-key" not in said

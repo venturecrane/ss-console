@@ -68,7 +68,12 @@ from typing import Any
 
 from workrunner_adapters import library_find as F
 from workrunner_adapters import stock_keeper_state as S
+from workrunner_adapters import stock_reader_answer as A
+from workrunner_adapters import stock_reader_bounds as B
+from workrunner_adapters import stock_reader_launch as L
 from workrunner_adapters import stock_sample as Z
+from workrunner_adapters.stock_reader_answer import cacheable
+from workrunner_adapters.stock_reader_launch import launch
 
 SWITCH = "stock_reader"
 STATE = "reader.json"
@@ -415,12 +420,6 @@ STAGE_SAID = {
     "fill": "FILL. Papers of kinds already counted, a few per attorney. Keep each finished one of a firm attorney.",
 }
 
-
-from workrunner_adapters import stock_reader_answer as A  # noqa: E402 - its functions read this module's at call time
-from workrunner_adapters import stock_reader_bounds as B  # noqa: E402
-from workrunner_adapters import stock_reader_launch as L  # noqa: E402
-from workrunner_adapters.stock_reader_answer import cacheable  # noqa: E402
-from workrunner_adapters.stock_reader_launch import launch  # noqa: E402
 
 #: The launcher: (argv, the prompt file, the result file) -> (spent or None, '' or the limit that stopped it).
 Launcher = Callable[[list[str], Path, Path], tuple[float | None, str]]

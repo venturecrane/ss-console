@@ -59,7 +59,7 @@ def command(budget: float, model: str) -> list[str]:
 
 def help_text() -> str:
     try:
-        return subprocess.run([shim(), "--help"], capture_output=True, text=True, timeout=60, check=False,  # noqa: S603
+        return subprocess.run([shim(), "--help"], capture_output=True, text=True, timeout=60, check=False,  # noqa: S603 - the ops shim with --help only; no shell
                               env=env(), cwd=tempfile.gettempdir()).stdout  # fmt: skip
     except (OSError, subprocess.SubprocessError):
         return ""
