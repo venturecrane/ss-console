@@ -5,7 +5,7 @@ WHY THE TOKEN. A page that tells the model to ``read_file`` another skill's file
 used to name ``/app/skills/<slug>/...``: the image's copy, which a skills-only
 release never refreshes (a skills-only merge builds no image) and which carries
 no spec stamp. A seat on an older image read older procedures than the release
-it reported. The persona's own copy, ``/opt/data/profiles/<p>/skills``, is the
+it reported. The persona's own copy, ``<profile home>/skills``, is the
 one boot and release both write (``bootstrap.translate._install_persona_skills``,
 which ``skills_applier.sync.refresh_profiles`` calls), but its path holds the
 persona slug, which the shared catalog page cannot know. So a page writes
