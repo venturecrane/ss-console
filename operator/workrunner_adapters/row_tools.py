@@ -76,7 +76,7 @@ from typing import Any
 
 from workrunner_adapters import lead_says, row_files, row_library, still_ours
 from workrunner_adapters.seat_calls import SeatCall, error_code
-from workrunner_adapters.seat_errors import case_turns, shown_name
+from workrunner_adapters.seat_errors import case_turns, shown_name, unreachable
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
 VERBS = (
@@ -462,15 +462,20 @@ def prepare(home: Path, rid: str, argv: list[str]) -> str:
         return "ready"
     if (side_run.holder(home) or ("",))[0] == "prepare":
         return "running"
-    last = (
-        (home / PREPARE_OUT).read_text(encoding="utf-8").strip().splitlines()[-1:]
-        if (home / PREPARE_OUT).exists()
-        else []
-    )
-    end = last[0].removeprefix(f"PREPARE-RUN {rid} ") if last else ""  # the run's own last line (main)
-    if end.startswith("failed:"):
-        return end
-    return side_run.start(home, "prepare", [*argv, "prepare-run", rid], home / PREPARE_OUT)
+    begun = [*argv, "prepare-run", rid]  # a failed reading is said, never started (and paid) again
+    return reading_failed(home / PREPARE_OUT, rid) or side_run.start(home, "prepare", begun, home / PREPARE_OUT)
+
+
+def reading_failed(out: Path, rid: str) -> str:
+    """How this row's last detached reading failed, read from its own last line in ``out`` (:func:`ended`, as main
+    printed it): its ``failed:<code>``, or ``failed:<code>`` for one that raised (:data:`CRASHED`); "" for one that
+    did not fail, one that raised because the seat was not reached (seat_errors ``unreachable``: counted at its whole
+    ceiling, so the row's ceiling ends the retries ``refused:over_cap``), a line of another row, or no run yet."""
+    last = out.read_text(encoding="utf-8").strip().rpartition("\n")[2] if out.exists() else ""
+    head, crash = ended("prepare-run", rid, ""), CRASHED.format(verb="prepare-run", code="")
+    end = last.removeprefix(head) if last.startswith(head) else ""
+    code = end.removeprefix(crash) if end.startswith(crash) else ""  # one that raised as the seat went: run again
+    return end if end.startswith("failed:") else f"failed:{code}" if code and not unreachable(code) else ""
 
 
 def prepare_run(seat: SeatCall, home: Path, row: dict[str, Any], seat_app: str, repo: Path) -> str:
@@ -499,10 +504,10 @@ def _prepare_run(seat: SeatCall, home: Path, row: dict[str, Any], seat_app: str,
                  again: Any) -> str:  # fmt: skip
     matter_dir = home / "inputs" / "matter"
     if row.get("matter_id") and not any(matter_dir.glob("*")):
-        matter_dir.mkdir(parents=True, exist_ok=True)
-        got = seat("pull_matter", {"matter_id": str(row["matter_id"]), "dest": str(matter_dir)})
-        if not got.get("ok"):
-            return f"failed:pull_{got.get('error') or 'refused'}"
+        from workrunner_adapters.prepare_reads import pulled
+
+        if end := pulled(seat, matter_dir, str(row["matter_id"])):
+            return end
     if not row.get("matter_id"):
         return "failed:no_matter"
     return again(home, seat_app, repo, given)
@@ -641,6 +646,15 @@ def seat_token(secrets: Path) -> None:
         os.environ[SEAT_TOKEN] = got.stdout
 
 
+def ended(verb: str, row: str, end: str) -> str:
+    """The last line of every verb (main): what the lead reads, and what :func:`reading_failed` reads back."""
+    return f"{verb.upper()} {row} {end}"
+
+
+#: A verb's ending when it raised (main), its code by :func:`seat_errors.error_code`.
+CRASHED = "{verb}_failed {code}"
+
+
 def main(argv: list[str] | None = None) -> int:
     from workrunner_adapters.seat_calls import RealSeat
 
@@ -694,9 +708,9 @@ def main(argv: list[str] | None = None) -> int:
             )
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()
-        end = f"{a.verb}_failed {error_code(exc)}"
+        end = CRASHED.format(verb=a.verb, code=error_code(exc))
     print(lead_says.row_words(end, a.verb, a.rest), end="")  # a refusal's meaning and next step, with its code
-    print(f"{a.verb.upper()} {a.row} {end}")
+    print(ended(a.verb, a.row, end))
     return 0 if end[:1].isdigit() or end.startswith(("ok", "saved", "started", "running", "ready", "done")) else 1
 
 

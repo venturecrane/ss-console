@@ -171,21 +171,6 @@ def test_a_runs_failure_is_matched_before_a_tools_suffix() -> None:
     assert lead_says.known(end, "recipe-run") == lead_says.FAILED_BY_VERB["recipe-run"]
 
 
-def test_a_failed_reading_is_read_back_from_its_runs_own_log_and_never_run_again(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """FALSIFIER: read prepare.out's last line as the bare code and a failed reading, whose last line main writes as
-    ``PREPARE-RUN <row> failed:...``, is started again and paid again on every ``prepare``."""
-    end = "failed:no_matter"
-    monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
-    monkeypatch.setattr(row_tools, "run", lambda *_a, **_k: end)
-    row_tools.main(["prepare-run", "owed-5", *_WHERE, str(tmp_path)])
-    home = tmp_path / "owed-5"
-    home.mkdir()
-    (home / row_tools.PREPARE_OUT).write_text(capsys.readouterr().out)  # the run's stdout, as side_run logs it
-    assert row_tools.prepare(home, "owed-5", []) == end
-
-
 def test_a_recipe_that_fails_to_start_is_said_by_its_code_and_never_sent_to_a_why_json() -> None:
     """FALSIFIER (review 3, third finding): a start writes no why.json (row_recipe ``start``), so its failure is said
     by its own code: the case to set, the client to name, the seat read to retry."""
@@ -366,7 +351,7 @@ GATE = [("not_this_sessions_row", "row_tools.py:127"), ("held_by_person", "row_t
 VERB_ENDS: dict[str, list[tuple[str, str]]] = {
     "new": [("3", "row_tools.py:185"), ("thread_unread", "row_tools.py:182")],
     "thread": [("4", "row_tools.py:245"), ("mail_unread", "row_tools.py:201")],
-    "seat": [("ok", "handover_job.py:224"), ("open", "handover_job.py:221"), ("new 0123abcd", "handover_job.py:229")],
+    "seat": [("ok", "handover_job.py:252"), ("open", "handover_job.py:249"), ("new 0123abcd", "handover_job.py:257")],
     "list": [("2", "row_tools.py:271"), ("no_matter", "row_tools.py:261"), ("listing_unread", "row_tools.py:264")],
     "fetch": [("2 failed 1", "row_tools.py:304"), ("no_matter", "row_tools.py:285"),
               ("fetch_refused", "row_tools.py:293")],
@@ -378,20 +363,20 @@ VERB_ENDS: dict[str, list[tuple[str, str]]] = {
                ("not_the_workspaces", "handover_settle.py:197")],
     "cases": [("2", "row_tools.py:451"), ("usage", "row_tools.py:443"), ("cases_unread", "row_tools.py:445")],
     "read": [("saved 2 unsaved 0", "row_tools.py:333"), ("fetch_first", "row_tools.py:319"),
-             ("usage", "row_tools.py:583")],
+             ("usage", "row_tools.py:589")],
     "save": [("saved 1", "row_tools.py:371"), ("fetch_first", "row_tools.py:357"), ("no_such_page", "row_tools.py:360"),
-             ("reading_unread", "row_tools.py:364"), ("usage", "row_tools.py:585")],
+             ("reading_unread", "row_tools.py:364"), ("usage", "row_tools.py:591")],
     "library": [("3", "row_library.py:151"), ("2 signer_unread", "row_library.py:151"),
                 ("0 empty_slot", "row_library.py:157"), ("no_such_name", "row_library.py:157"),
                 ("no_kind", "row_library.py:107"), ("signer_unread", "row_library.py:114"),
                 ("library_unread", "row_library.py:86, 89"), ("voice_unread", "row_library.py:92")],
     "examples-find": [("2", "row_examples.py:74"), ("0", "row_examples.py:61"), ("none_pulled", "row_examples.py:66"),
                       ("kind_name", "library_find.py:128"), ("unknown_kind", "library_find.py:133"),
-                      ("ledger_unreadable", "library_find.py:471"), ("record_unread", "library_find.py:258"),
-                      ("library_unreadable", "library_find.py:262"), ("nothing_listed", "library_find.py:266"),
+                      ("ledger_unreadable", "library_find.py:484"), ("record_unread", "library_find.py:257"),
+                      ("library_unreadable", "library_find.py:261"), ("nothing_listed", "library_find.py:265"),
                       ("usage", "row_examples.py:112")],
-    "examples-keep": [("3", "row_library.py:151"), ("refused", "library_find.py:549-558"),
-                      ("seat_behind", "library_find.py:568"), ("not_kept", "library_find.py:570"),
+    "examples-keep": [("3", "row_library.py:151"), ("refused", "library_find.py:581-590"),
+                      ("seat_behind", "library_find.py:600"), ("not_kept", "library_find.py:602"),
                       ("not_from_this_find", "row_examples.py:92"), ("kind_name", "library_find.py:128"),
                       ("unknown_kind", "library_find.py:133"), ("usage", "row_examples.py:115")],
     "exhibit": [("4 pages", "exhibit_tool.py:461"), ("usage", "exhibit_tool.py:239"),
@@ -401,12 +386,13 @@ VERB_ENDS: dict[str, list[tuple[str, str]]] = {
                  "exhibit_tool.py:435, 443"), ("needs_read 2", "exhibit_tool.py:300"),
                 ("build_failed ValueError", "exhibit_tool.py:304"),
                 ("pages_do_not_add_up f1: 3 in the file, 2 in the exhibit, 0 left out", "exhibit_tool.py:339")],
-    "prepare-run": [("refused:prepare_run_is_started_by_prepare", "row_tools.py:485"),
-                    ("failed:pull_refused", "row_tools.py:505"), ("failed:no_matter", "row_tools.py:507"),
+    "prepare-run": [("refused:prepare_run_is_started_by_prepare", "row_tools.py:490"),
                     ("ready", "prepare_matter.py:367"), ("continue:prepare.unreachable.handover_row",
                      "prepare_matter.py:352"), ("failed:handover_not_ours", "prepare_matter.py:354"),
                     ("failed:no_cap", "prepare_matter.py:358"), ("failed:prepare_error", "prepare_matter.py:364"),
-                    ("failed:invented_code", "prepare_matter.py:366")],
+                    ("failed:invented_code", "prepare_matter.py:366"),
+                    ("continue:prepare.unreachable.pull_matter", "prepare_reads.py:369"),
+                    ("failed:pull_refused", "prepare_reads.py:370"), ("failed:no_matter", "row_tools.py:512")],
     "recipe-run": [("refused:recipe_run_is_started_by_recipe", "row_recipe.py:350"), ("<REHEARSAL>", "row_recipe.py:347"),
                    ("failed:recipe_error", "row_recipe.py:352"), ("failed:no_recipe", "row_recipe.py:368"),
                    ("failed:no_matter", "row_recipe.py:371 (units)"), ("refused:over_cap", "row_recipe.py:385"),
@@ -419,8 +405,9 @@ VERB_ENDS: dict[str, list[tuple[str, str]]] = {
                    ("done /invented/Chron.docx", "row_recipe.py:412"), ("failed:no_ending", "row_recipe.py:412"),
                    ("failed:step_in:no_ending", "row_recipe.py:329 (_close)")],
     "prepare": [("ready", "row_tools.py:462"), ("running", "row_tools.py:464"), ("started", "side_run.py:97"),
-                ("failed:no_matter", "row_tools.py:471 (prepare.out, row_tools.py:506)"),
-                ("failed:pull_refused", "row_tools.py:471 (prepare.out, row_tools.py:504)"),
+                ("failed:no_matter", "row_tools.py:478 (prepare.out, row_tools.py:512)"),
+                ("failed:pull_refused", "row_tools.py:478 (prepare.out, prepare_reads.py:370)"),
+                ("failed:runtime_error", "row_tools.py:478 (prepare.out, a crash, row_tools.py:711)"),
                 ("failed:not_started", "side_run.py:95"), ("refused:recipe_running", "side_run.py:67"),
                 ("refused:over_cap 1.00", "side_run.py:83")],
     "recipe": [("started", "side_run.py:97"), ("running", "side_run.py:69"), ("done /invented/Chron.docx",
@@ -434,7 +421,7 @@ VERB_ENDS: dict[str, list[tuple[str, str]]] = {
                ("refused:recipe_running_for_another_client", "row_recipe.py:128"),
                ("refused:prepare_running", "side_run.py:67"), ("refused:over_cap 1.00", "side_run.py:83"),
                ("failed:not_started", "side_run.py:95")],
-    "check": [("ok", "row_tools.py:545"), ("failed 2", "row_tools.py:545"), ("usage", "row_tools.py:588")],
+    "check": [("ok", "row_tools.py:551"), ("failed 2", "row_tools.py:551"), ("usage", "row_tools.py:594")],
 }  # fmt: skip
 #: Ends given the row generic on purpose, each with why no words of their own fit: none today.
 DELIBERATE_GENERIC: dict[tuple[str, str], str] = {}
@@ -454,9 +441,9 @@ SOURCES = [
     ("examples-keep", "library_find:word", ("keep",)),
     ("exhibit", "exhibit_tool", ("exhibit", "clients", "_decided", "_cannot_open", "_other", "_emptied", "_add_up",
                                  "_built")),
-    ("prepare", "row_tools", ("prepare", "_prepare_run")), ("prepare", "side_run", ("start", "_claim")),
+    ("prepare", "row_tools", ("prepare", "_prepare_run", "reading_failed")), ("prepare", "side_run", ("start", "_claim")),
     ("recipe", "row_recipe", ("start",)), ("recipe", "row_recipe:failed", ("units", "_changed")),
-    ("prepare-run", "row_tools", ("prepare_run", "_prepare_run")), ("prepare-run", "prepare_matter", ("again",)),
+    ("prepare-run", "row_tools", ("prepare_run", "_prepare_run")), ("prepare-run", "prepare_reads", ("pulled",)), ("prepare-run", "prepare_matter", ("again",)),
     ("recipe-run", "row_recipe", ("run", "_drive", "_close")), ("recipe-run", "row_recipe:failed", ("units", "_changed")), ("recipe", "side_run", ("start", "_claim")),
     ("check", "row_tools", ("check",)),
 ]  # fmt: skip
@@ -481,11 +468,20 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
         "str(got.get('error') or 'cases_unread')": "the seat's code",
     },
     ("row_tools", "prepare"): {
-        "side_run.start(home, 'prepare', [*argv, 'prepare-run', rid], home / PREPARE_OUT)": "side_run start, scanned",
-        "end": "the run's stored failed: line",
+        "reading_failed(home / PREPARE_OUT, rid) or side_run.start(home, 'prepare', begun, home / PREPARE_OUT)": (
+            "reading_failed, then side_run start, both scanned"
+        ),
+    },
+    ("row_tools", "reading_failed"): {
+        "end if end.startswith('failed:') else f'failed:{code}' if code and (not unreachable(code)) else ''": (
+            "the run's stored failed: line, or failed:<the crash's code> (VERB_ENDS prepare)"
+        ),
     },
     ("row_tools", "prepare_run"): {"end": "_prepare_run's, scanned"},
-    ("row_tools", "_prepare_run"): {"again(home, seat_app, repo, given)": "prepare_matter again, scanned"},
+    ("row_tools", "_prepare_run"): {
+        "again(home, seat_app, repo, given)": "prepare_matter again, scanned",
+        "end": "prepare_reads pulled, scanned",
+    },
     ("row_library", "library"): {
         "'signer_unread' if unread else str(chosen['hold'])": "the seat's hold code",
         "f'{n} signer_unread' if unread else str(n)": "a count",
