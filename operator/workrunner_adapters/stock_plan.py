@@ -218,14 +218,19 @@ def _firm_rows(rows: Sequence[Mapping[str, Any]], library: Mapping[str, str]) ->
 
 
 def wanted(
-    rows: Sequence[Mapping[str, Any]], ctx: Context, verdicts: Mapping[str, Any], counts: dict[str, int] | None = None
+    rows: Sequence[Mapping[str, Any]],
+    ctx: Context,
+    verdicts: Mapping[str, Any],
+    counts: dict[str, int] | None = None,
+    kinds: Sequence[str] = (),
 ) -> list[dict[str, Any]]:
-    """[{key, kind, item}] for each candidate not yet judged at its version, kinds in order, newest first."""
+    """[{key, kind, item}] for each candidate not yet judged at its version, kinds in order, newest first.
+    ``kinds``: only these (a pass for one kind), else every kind with a rule (``own_papers.kinds``)."""
     from jobs.firmbase import own_papers
 
     out = []
     firm = _firm_rows(rows, ctx.library)
-    for kind in own_papers.kinds():
+    for kind in kinds or own_papers.kinds():
         for row in own_papers.candidates(kind, firm, counts):
             k = key(kind, row, ctx.tag)
             if k not in verdicts:
@@ -334,14 +339,16 @@ def planned(
     counts: dict[str, int] | None = None,
     ctx: Context | None = None,
     tries: Mapping[str, int] | None = None,
+    kinds: Sequence[str] = (),
 ) -> list[dict[str, Any]]:
-    """The picks to submit, as dicts of ``own_papers.Pick``'s fields, every kind's in turn."""
+    """The picks to submit, as dicts of ``own_papers.Pick``'s fields, every kind's in turn (``kinds``: as
+    :func:`wanted`)."""
     from jobs.firmbase import own_papers
 
     held, retired, held_counts, held_bytes, refused = _slots(ledger, submitted)
     tag, library = (ctx.tag, ctx.library) if ctx else ("", {})
     out: list[dict[str, Any]] = []
-    for kind in own_papers.kinds():
+    for kind in kinds or own_papers.kinds():
         picks = []
         for row in own_papers.candidates(kind, _firm_rows(rows, library)):
             v = verdicts.get(key(kind, row, tag)) or {}
@@ -358,6 +365,8 @@ def planned(
             picks.append(own_papers.Pick(**v["pick"]))
         cap = max(0, BYTE_CAP - held_bytes.get(kind, 0))
         chosen = own_papers.plan(picks, held, retired, held_counts, TARGET, cap, counts)
+        # A file planned under this kind is held for the kinds after it: one paper never fills two slots.
+        held |= {x for p in chosen for x in (p.file_id, p.sha256) if x}
         out += [{f: getattr(p, f) for f in p.__dataclass_fields__} for p in chosen]
     return out
 

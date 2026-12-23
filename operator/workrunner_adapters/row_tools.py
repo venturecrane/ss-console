@@ -94,6 +94,8 @@ VERBS = (
     "recipe",
     "prepare-run",
     "recipe-run",
+    "examples-find",
+    "examples-keep",
 )
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
@@ -576,6 +578,10 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return exhibit(seat, home, row, rest)
     if verb in SIDE:
         return side(verb, seat, home, rid, row, rest, **where)
+    if verb.startswith("examples-"):  # a kind with no example: the firm's own found and kept (row_examples.py)
+        from workrunner_adapters import row_examples
+
+        return row_examples.run(verb, seat, home, row, rest, where)
     return check(home, row, Path(rest[0]), seat) if rest else "usage"
 
 
@@ -626,6 +632,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--since", default="")
     ap.add_argument("--for", dest="signer", default="", help="library: the attorney who signs")
+    for flag in ("--attorney", "--why", "--describe", "--set-type", "--id"):  # examples-keep (row_examples.py)
+        ap.add_argument(flag, default="")
+    ap.add_argument("--new-kind", action="store_true", help="examples-keep: a kind no name there is matches")
     ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
     ap.add_argument("--repo", default=str(Path.home() / "dev" / "ss-console"))
     ap.add_argument("--home", default=str(Path.home() / "workrunner"))
@@ -646,6 +655,12 @@ def main(argv: list[str] | None = None) -> int:
                 repo=a.repo,
                 home_root=a.home,
                 signer=a.signer,
+                attorney=a.attorney,
+                why=a.why,
+                describe=a.describe,
+                set_type=a.set_type,
+                id=a.id,
+                new_kind=a.new_kind,
             )
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()

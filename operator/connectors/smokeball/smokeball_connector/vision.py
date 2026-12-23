@@ -107,6 +107,8 @@ from .extract import (
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
 
+#: Kept on Opus 5.5 when the rest moved to 5.6 (2026-12-22): the model is part of every stored page's name
+#: (mixed_read.method_version), so a new one would read and bill every scanned page again.
 DEFAULT_MODEL = "claude-opus-5-5"
 #: that matter's scanned set tops out at 27 pages (the medical records at 14), so 40
 #: covers the live record with margin and still fences a 300-page deposition

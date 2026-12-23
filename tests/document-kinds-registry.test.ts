@@ -24,7 +24,13 @@ interface Kind {
   variant_readers?: Record<string, string>
 }
 
-const PRODUCERS = ['chat_tool', 'drafting_job', 'demand_job', 'chronology_job'] as const
+const PRODUCERS = [
+  'chat_tool',
+  'drafting_job',
+  'demand_job',
+  'chronology_job',
+  'workspace_lead',
+] as const
 
 const read = (p: string) => readFileSync(p, 'utf-8')
 
@@ -123,16 +129,15 @@ function disagreement(
 }
 
 /**
- * The slots a job reads a finished example for: every kind a job makes (drafting,
- * demand or chronology), a kind with variants as one slot per variant
- * (``demand_letter.pre_suit``). A kind only a chat turn makes is left out on
- * purpose: a chat turn starts from the kind's base and reads no example
- * (smokeball_connector/library_pick.py), so its example would never be read.
+ * The slots a finished example is stocked for: every kind of the registry, a kind
+ * with variants as one slot per variant (``demand_letter.pre_suit``). Every kind
+ * since 2026-12-22: the firm's ops workspace's lead lays out any kind's slot, its
+ * finished papers included (``row_tools library``), so a chat-made kind's example
+ * is read too. Until then only a job's kinds took one, and a complaint had no slot.
  */
-const JOB_PRODUCERS = ['drafting_job', 'demand_job', 'chronology_job']
-const EXAMPLE_SLOTS = registry.kinds
-  .filter((k) => k.produced_by.some((p) => JOB_PRODUCERS.includes(p)))
-  .flatMap((k) => (k.variants.length ? k.variants.map((v) => `${k.key}.${v}`) : [k.key]))
+const EXAMPLE_SLOTS = registry.kinds.flatMap((k) =>
+  k.variants.length ? k.variants.map((v) => `${k.key}.${v}`) : [k.key]
+)
 
 const PY_EXAMPLE_KINDS = /^EXAMPLE_KINDS = \(([\s\S]*?)^\)/m
 /** A Python ``EXAMPLE_KINDS`` tuple's members, a ``*NAME`` spread read from the same file's ``NAME = (...)``. */
@@ -155,10 +160,10 @@ function exampleKinds(path: string): string[] {
 }
 
 describe('the registry itself', () => {
-  it('declares sixteen kinds, each once, each with a known producer', () => {
+  it('declares nineteen kinds, each once, each with a known producer', () => {
     expect(registry.version).toBe(1)
-    expect(KINDS).toHaveLength(16)
-    expect(new Set(KINDS).size).toBe(16)
+    expect(KINDS).toHaveLength(19)
+    expect(new Set(KINDS).size).toBe(19)
     for (const k of registry.kinds) {
       expect(k.library_title, k.key).toMatch(/^[A-Z][A-Za-z ]+$/)
       expect(Array.isArray(k.variants), k.key).toBe(true)
@@ -256,13 +261,22 @@ describe('every copy of the kind list agrees with the registry', () => {
     // a pleadings chart and a response to an OSC by the drafting job's law-pack kinds alone,
     // which check every value they state on its cited page (packs/law_ca/documents/cited.py).
     // No chat turn renders them, so they are in the library's lists and not the renderer's.
-    const JOB_ONLY = ['medical_chronology', 'pleadings_chart', 'osc_response']
+    // The pleadings a court files (complaint, cross-complaint, answer) by the workspace's lead alone.
+    const JOB_ONLY = [
+      'medical_chronology',
+      'pleadings_chart',
+      'osc_response',
+      'complaint',
+      'cross_complaint',
+      'answer',
+    ]
     expect(byProducer('chronology_job')).toEqual(['medical_chronology'])
     expect(registry.kinds.find((k) => k.key === 'medical_chronology')?.produced_by).toEqual([
       'chronology_job',
     ])
     for (const key of ['pleadings_chart', 'osc_response'])
       expect(registry.kinds.find((k) => k.key === key)?.produced_by, key).toEqual(['drafting_job'])
+    expect(byProducer('workspace_lead')).toEqual(['complaint', 'cross_complaint', 'answer'])
     expect(KINDS.slice(-JOB_ONLY.length)).toEqual(JOB_ONLY)
     expect(
       disagreement(
@@ -291,7 +305,7 @@ describe('every copy of the kind list agrees with the registry', () => {
     ).toBeNull()
   })
 
-  it('every kind a job makes can be stocked with an example, in the job and on the seat', () => {
+  it('every kind of the registry can be stocked with an example, in the job and on the seat', () => {
     // A kind left out of either EXAMPLE_KINDS is refused when the firm stocks its
     // finished example, so its first job asks the firm for one and keeps asking.
     // Unseen variation: a job-made kind with no chat turn (pleadings_chart,
@@ -380,8 +394,10 @@ describe('the comparison can fail', () => {
     expect(disagreement(['memo', 'pleading'], KINDS, 'subset')).toMatch(/extra \["pleading"\]/)
   })
 
-  it('names a job-made kind an EXAMPLE_KINDS leaves out, and holds no chat-only kind', () => {
-    expect(EXAMPLE_SLOTS).not.toContain('letter')
+  it('names a kind an EXAMPLE_KINDS leaves out, a chat-made one and a pleading included', () => {
+    expect(EXAMPLE_SLOTS).toContain('letter')
+    expect(EXAMPLE_SLOTS).toContain('complaint')
+    expect(EXAMPLE_SLOTS).not.toContain('demand_letter')
     expect(
       disagreement(
         EXAMPLE_SLOTS.filter((k) => k !== 'osc_response'),

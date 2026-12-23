@@ -149,7 +149,11 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
         print("THE SIGNER COULD NOT BE READ: these are every attorney's; ask again for the signer's own")
     if n:
         return f"{n} signer_unread" if unread else str(n)
-    print(f"THE LIBRARY HOLDS {', '.join(sorted(held))}")  # ask again by one of these names
+    # Ask again by one of these names: each kind a reader named carries its description, the signer's first.
+    from workrunner_adapters import library_find, stock_keeper_state
+
+    keeper = stock_keeper_state.home(home.parent)
+    print(f"THE LIBRARY HOLDS {library_find.said_kinds(keeper, sorted(held), signer)}")
     return "0 empty_slot" if known else "no_such_name"
 
 

@@ -41,7 +41,7 @@ from operator_connector_sdk.library.caller import attorney_key
 
 from ..drafting import provenance, set_items, sets
 from ..drafting.set_types import SET_TYPES
-from .hunt_rules import RULES, SIGNATURE_LINES, classify, paragraphs, person
+from .hunt_rules import RULES, SIGNATURE_LINES, UNRULED, classify, paragraphs, person
 
 #: Every code :func:`judge` and :func:`plan` count a file under.
 SKIP_CODES = (
@@ -116,11 +116,20 @@ class Skip:
 
 
 def kinds() -> tuple[str, ...]:
-    """The kinds this chooses for: a library example slot (``stock.EXAMPLE_KINDS``)
-    and a name rule (``hunt_rules.RULES``) both. A kind with no rule is absent."""
+    """The kinds code chooses for, cheaply: a library example slot (``stock.EXAMPLE_KINDS``)
+    with a name rule (``hunt_rules.RULES``). Every other slot is in :func:`unruled`, with
+    why; a test holds every slot to one or the other."""
     from ..library_setup.stock import EXAMPLE_KINDS  # the stock imports this package
 
     return tuple(k for k in EXAMPLE_KINDS if k in RULES)
+
+
+def unruled() -> dict[str, str]:
+    """Each library example slot no code rule reads, to why: its reason in
+    ``hunt_rules.UNRULED``, else ``no_rule`` (a defect the parity test fails on)."""
+    from ..library_setup.stock import EXAMPLE_KINDS
+
+    return {k: UNRULED.get(k, "no_rule") for k in EXAMPLE_KINDS if k not in RULES}
 
 
 def not_final(name: str) -> bool:
