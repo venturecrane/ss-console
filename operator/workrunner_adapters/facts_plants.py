@@ -15,8 +15,11 @@ false flags (sentences not planted that the copy flagged and the real read did n
 go to ``worker-runs/check-rate.jsonl`` and to the note ``checker_catch_rate`` with ``at: [caught, planted,
 false_flags, sentences]``; planted 0 when every plant fell on a flagged sentence, and planted 0 with a ``reason``
 and the count ``unplanted`` in the line when the check had no room left to read them (``no_room``) or no unit read
-this run could be planted (``none_plantable``): no measure this run, said so. A low rate is a note only: each real finding stands or falls
-on its own confirmation. No name, value or document is typed in here.
+this run could be planted (``none_plantable``): no measure this run, said so. A planted copy gets the same rounds as
+its real section. A missed plant is not a note only: its section is read once more with another seed, and missed
+again the check is ``facts_not_verified`` (check_tally ``proven``, decided on cached answers too, so a rerun cannot
+turn a miss into a pass). Each real finding still stands or falls on its own confirmation. No name, value or document
+is typed in here.
 """
 
 from __future__ import annotations

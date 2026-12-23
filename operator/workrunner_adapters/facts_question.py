@@ -443,7 +443,7 @@ def plants(ctx: Ctx, unit: Unit, seed: str) -> list[Unit] | None:
 QUESTION = Question(
     name="facts", version=VERSION, brief=BRIEF, model_key=MODEL_KEY, rounds=2, units=units, parse=parse,
     fulfil=fulfil, posture=posture, plants=plants, confirm=confirm, stands=STANDS, stands_say=STANDS_SAY,
-    quote=quote, prefix=prefix,
+    quote=quote, prefix=prefix, proof=True,
 )  # fmt: skip
 
 

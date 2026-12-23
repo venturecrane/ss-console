@@ -445,8 +445,12 @@ the words the page prints are in
 never handed to the checker. The same refusal (the same page, what it turns on and the disputed value, however the sentence is reworded) goes back at most twice, counted only when the staged file or the lead's
 ending changed (`check-seen.json`, `check_bound.py`), then files as the note `fact_stands_after_review`, which tells the lead to name
 the statement in its reply. A fact no handed page, thread or typed field states goes back once per file per row (`facts_unsupported`, one per paragraph: cite the page that states it or take it out, and check a statement that something did not happen against the thread and the file); on every later check of that file each one, old or new, is the note `facts_unsupported` with its paragraphs and a `say` (the round is spent only by a check that returns its findings). Planted dates and amounts are read after the real sections and their confirming reads, with what room is left
-(`facts_plants.py`; a run with none to read records planted 0 and its reason):
-the note `checker_catch_rate` (`at: [caught, planted, false_flags, sentences]`) and `worker-runs/check-rate.jsonl`. A
+(`facts_plants.py`; a run with none to read records planted 0 and its reason), each with as many rounds as its real
+section: the note `checker_catch_rate` (`at: [caught, planted, false_flags, sentences]`) and
+`worker-runs/check-rate.jsonl`. A section whose planted error was missed is read once more with another seed; missed
+again, the check is `facts_not_verified` as for an unreachable model, decided on cached answers too so a rerun on the
+same files gives the same verdict (`check_tally.py`). A planted copy with no room for its reading is unread, never a
+miss. A
 check spends at most the row's side ceiling and the workspace's `monitor.check_max_usd`; every call holds its own most
 against that while it runs, and sections past it are the note `checker_partial`. A check that reads none of the
 document (a person holds the row, the row closed, a rehearsal, or its sentences made no section to ask), by the

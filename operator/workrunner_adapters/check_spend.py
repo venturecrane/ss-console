@@ -38,7 +38,7 @@ def first_costs(run: Any, units: list[Unit]) -> list[float]:
 
 def projected(run: Any, units: list[Unit]) -> list[float]:
     """Each unit's most, for the reservation: nothing when cached; else its first round asked twice, its further
-    rounds with as many asked pages as a section may add (each a picture, the dearer), each asked twice, and its
+    rounds (a planted copy's too) with as many asked pages as a section may add (each a picture, the dearer), each asked twice, and its
     confirming reads (``CONFIRMS_EACH`` single-page picture reads by the other model). Each call is still held
     against the purse on its own (check_agent ``Run.guarded``)."""
     from packs.law_ca.documents import models as model_table
@@ -50,11 +50,10 @@ def projected(run: Any, units: list[Unit]) -> list[float]:
         if not first:
             out.append(0.0)
             continue
-        cost = 2 * first
-        if "planted" not in u.context:
-            extra = [Material("picture", f"asked {i}", "x", layer="x" * ASKED_PAGE) for i in range(fq.EXTRA_PAGES)]
-            wider = Unit(u.key, u.text, [*u.material, *extra], u.context)
-            cost += 2 * (run.q.rounds - 1) * check_call.project(wider, run.q, run.model, run.prefix)
+        extra = [Material("picture", f"asked {i}", "x", layer="x" * ASKED_PAGE) for i in range(fq.EXTRA_PAGES)]
+        wider = Unit(u.key, u.text, [*u.material, *extra], u.context)
+        cost = 2 * first + 2 * (run.q.rounds - 1) * check_call.project(wider, run.q, run.model, run.prefix)
+        if "planted" not in u.context:  # a planted copy has the same rounds, and no confirming read
             cost += CONFIRMS_EACH * confirm
         out.append(cost)
     return out
