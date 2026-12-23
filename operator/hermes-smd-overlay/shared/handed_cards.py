@@ -35,10 +35,13 @@ into the caller for a seat without the table: no table or an older column set re
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
 from shared import job_lanes
+
+logger = logging.getLogger(__name__)
 
 #: The workspace's monitor looks for new rows every 5 minutes (ops-machine/crontab-workspace), so a row
 #: nobody has picked up half an hour after it was handed has nobody on it: the same 30 minutes the seat's
@@ -234,6 +237,52 @@ def _card(key: str, kind: str, base: dict, received: datetime, at: datetime, ext
     }
 
 
+def refused_kind(card: dict, status: int) -> bool:
+    """Whether the console refused a handed card as a kind it does not know (a 4xx: its deploy is behind
+    the seat's). The send leg then holds that kind for the rest of the tick."""
+    if not (400 <= status < 500 and card.get("kind") in KINDS):
+        return False
+    logger.error(
+        "request_cards: console refused a %s card (%d); holding that kind", card["kind"], status
+    )
+    return True
+
+
+def _done_card(
+    row: dict,
+    ended: str,
+    key: str,
+    base: dict,
+    received: datetime,
+    handed_at: datetime,
+    how: dict,
+    reached: bool,
+    now: datetime,
+) -> dict | None:
+    """The ``handed_done`` card of a row whose work ended, or None while it is not due (its reply on the
+    way, inside :data:`REPLY_WAIT`) or no longer carded (the ending older than :data:`WINDOW`)."""
+    at = ended_at(row, now)
+    if now - at >= WINDOW:
+        return None
+    if ended == "delivered" and not reached and now - at < REPLY_WAIT:
+        return None  # the reply is on its way: carded once it is recorded, or at REPLY_WAIT
+    # A job ending the lane table counts (``.claude/bin/lanes``): delivered, or could not. An email found
+    # answered already, asking nothing, covered by another's reply, or closed by SMD delivered no job of
+    # its own and names no outcome.
+    state = {"delivered": "delivered", "could_not": "failed"}.get(ended)
+    job = (
+        {"lane": row["lane"], "state": state, "reason": ended, "id": None, "kind": None}
+        if row["lane"] and state
+        else None
+    )
+    extra = {
+        "replies": 1 if reached else 0,
+        "job": job,
+        "handover": {**how, "ending": ended, "reply_sent": reached},
+    }
+    return _card(key, "handed_done", base, received, max(at, handed_at), extra)
+
+
 def cards(
     requests: list[dict],
     handed: list[dict],
@@ -269,46 +318,15 @@ def cards(
             "added": added,
             "claimed": row["claimed"],
         }
-
         if card_key(vid, "handed") not in done and now - handed_at < WINDOW:
-            out.append(
-                _card(
-                    card_key(vid, "handed"),
-                    "handed",
-                    base,
-                    received,
-                    handed_at,
-                    {"handover": {**how, "ending": None, "reply_sent": None}},
-                )
-            )
+            extra = {"handover": {**how, "ending": None, "reply_sent": None}}
+            out.append(_card(card_key(vid, "handed"), "handed", base, received, handed_at, extra))
         ended = ending(row)
-        at = ended_at(row, now) if ended is not None else now
-        if ended is not None and card_key(vid, "handed_done") not in done and now - at < WINDOW:
-            if ended == "delivered" and not reached and now - at < REPLY_WAIT:
-                continue  # the reply is on its way: carded once it is recorded, or at REPLY_WAIT
-            # A job ending the lane table counts (``.claude/bin/lanes``): delivered, or could not. An
-            # email found answered already, asking nothing, covered by another's reply, or closed by
-            # SMD delivered no job of its own and names no outcome.
-            state = {"delivered": "delivered", "could_not": "failed"}.get(ended)
-            job = (
-                {"lane": row["lane"], "state": state, "reason": ended, "id": None, "kind": None}
-                if row["lane"] and state
-                else None
-            )
-            out.append(
-                _card(
-                    card_key(vid, "handed_done"),
-                    "handed_done",
-                    base,
-                    received,
-                    max(at, handed_at),
-                    {
-                        "replies": 1 if reached else 0,
-                        "job": job,
-                        "handover": {**how, "ending": ended, "reply_sent": reached},
-                    },
-                )
-            )
+        if ended is not None and card_key(vid, "handed_done") not in done:
+            key = card_key(vid, "handed_done")
+            card = _done_card(row, ended, key, base, received, handed_at, how, reached, now)
+            if card is not None:
+                out.append(card)
         if (
             ended is None
             and not reached
@@ -316,16 +334,9 @@ def cards(
             and now - handed_at >= UNCLAIMED_AFTER
             and card_key(vid, "handed_waiting") not in done
         ):
-            out.append(
-                _card(
-                    card_key(vid, "handed_waiting"),
-                    "handed_waiting",
-                    base,
-                    received,
-                    now,
-                    {"handover": {**how, "ending": None, "reply_sent": False}},
-                )
-            )
+            extra = {"handover": {**how, "ending": None, "reply_sent": False}}
+            key = card_key(vid, "handed_waiting")
+            out.append(_card(key, "handed_waiting", base, received, now, extra))
     return out
 
 

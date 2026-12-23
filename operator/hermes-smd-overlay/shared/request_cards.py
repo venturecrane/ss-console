@@ -687,24 +687,8 @@ def decide(
         if job is not None and job["state"] in JOB_TERMINAL:
             ended = _parse_ts(job["updated_at"]) or now
             key = job_done_key(vid, job["state"], job["attempt"])
-            if key in done or _legacy_covers(vid, ended, done, done_at):
-                continue
-            cards.append(
-                {
-                    "card_key": key,
-                    "kind": "job_done",
-                    **base,
-                    "event_at": _iso(ended),
-                    "minutes": _minutes(received, ended),
-                    "reply_opening": None,
-                    "matter": _clip(job["matter"], 60),
-                    "tools": [],
-                    "replies": len(sent),
-                    "refused": 0,
-                    "failed": 0,
-                    "job": _job_done_body(job),
-                }
-            )
+            if key not in done and not _legacy_covers(vid, ended, done, done_at):
+                cards.append(_job_done_card(key, base, received, ended, job, len(sent)))
     cards.extend(
         handed_cards.cards(
             requests, handed, set(sent_by_vid) | answered, done, now, card_key, _base
@@ -717,6 +701,26 @@ def decide(
         cards.extend(held + in_turn)
     cards.sort(key=lambda c: (c["event_at"], c["card_key"]))
     return _named(cards, name_of)
+
+
+def _job_done_card(
+    key: str, base: dict, received: datetime, ended: datetime, job: dict, replies: int
+) -> dict:
+    """The ``job_done`` card of a request's job that ended."""
+    return {
+        "card_key": key,
+        "kind": "job_done",
+        **base,
+        "event_at": _iso(ended),
+        "minutes": _minutes(received, ended),
+        "reply_opening": None,
+        "matter": _clip(job["matter"], 60),
+        "tools": [],
+        "replies": replies,
+        "refused": 0,
+        "failed": 0,
+        "job": _job_done_body(job),
+    }
 
 
 def _job_done_body(job: dict) -> dict:
@@ -1044,6 +1048,25 @@ def _request_cards_due(
         return []
 
 
+def _post(card: dict, *, slug: str, key: str, url: str, post_fn: Callable[..., int]) -> int | None:
+    """POST one card; its HTTP status, or None when the POST raised (logged, retried next tick)."""
+    body = json.dumps(card).encode("utf-8")
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "X-Tenant-Slug": slug,
+        "Content-Type": "application/json",
+        "Content-Length": str(len(body)),
+    }
+    try:
+        status = post_fn(url, headers, body, POST_TIMEOUT_SECONDS)
+    except Exception as exc:  # noqa: BLE001 — one bad POST never stops the leg
+        logger.warning("request_cards: card POST failed: %s", exc)
+        return None
+    if status != 200:
+        logger.warning("request_cards: console returned %d for a %s card", status, card["kind"])
+    return status
+
+
 def send_due_cards(
     *,
     slug: str,
@@ -1113,32 +1136,12 @@ def send_due_cards(
                 continue
             store.note_attempt(card["card_key"], now_s)
             sent_this_tick += 1
-            body = json.dumps(card).encode("utf-8")
-            headers = {
-                "Authorization": f"Bearer {key}",
-                "X-Tenant-Slug": slug,
-                "Content-Type": "application/json",
-                "Content-Length": str(len(body)),
-            }
-            try:
-                status = post_fn(url, headers, body, POST_TIMEOUT_SECONDS)
-            except Exception as exc:  # noqa: BLE001 — one bad POST never stops the leg
-                logger.warning("request_cards: card POST failed: %s", exc)
-                continue
+            status = _post(card, slug=slug, key=key, url=url, post_fn=post_fn)
             if status == 200:
                 store.mark_done(card["card_key"], now_s)
                 landed += 1
-            elif 400 <= status < 500 and card["kind"] in handed_cards.KINDS:
+            elif status is not None and handed_cards.refused_kind(card, status):
                 unknown_kinds.add(card["kind"])
-                logger.error(
-                    "request_cards: console refused a %s card (%d); holding that kind this tick",
-                    card["kind"],
-                    status,
-                )
-            else:
-                logger.warning(
-                    "request_cards: console returned %d for a %s card", status, card["kind"]
-                )
         store.prune(now_s)
     except Exception:  # noqa: BLE001 — the leg must never take the ticker down
         logger.error("request_cards: leg failed", exc_info=True)
