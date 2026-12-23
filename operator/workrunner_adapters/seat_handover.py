@@ -14,8 +14,9 @@ verb of workspace_broker/handover_return.py, with the broker's socket named from
 - ``handover_stop_open``: row g, a recipe job's declared stop opened as a hand-over row;
 - ``handover_prefer``: a sentence the signer wrote in a message of theirs in the request's thread kept as their rule
   for a kind, once the request is filed and replied (``jobs.handover_seat prefer``, the broker's ``preference_record``);
-- ``attorney_of``: the roster attorney whose email is given, by name ("" for nobody), read from the seat's installed
-  roster (firm_rules ``attorney_of``, the roster the broker reads), for a preference kept on a row with no signer laid;
+- ``attorney_of``: the roster attorney whose email is given, by name ("" only when a roster was read and names
+  nobody; a missing or unusable roster is an error, asked again later), read from the seat's installed roster (the
+  roster the broker reads) under :data:`PREFER_TIMEOUT_S`, for a preference kept on a row with no signer laid;
 - ``cases``: the matters matching a name or number, the connector's own matter search (a read, no row).
 
 Ids and codes in the log; the row's envelope reaches only this job's home.
@@ -31,7 +32,7 @@ from typing import Any
 from workrunner_adapters.seat_errors import BROKER_NOT_UP, SENTINEL, SeatUnreachable, unanswered_call
 
 #: The hand-over ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
-HANDOVER_READS = frozenset({"handover_row", "handover_mail", "cases", "attorney_of"})
+HANDOVER_READS = frozenset({"handover_row", "handover_mail", "cases"})
 _ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 #: One preference's call (``op_handover_prefer``): the delivery went before it, so it never waits the seat's 900 s.
@@ -118,11 +119,25 @@ class HandoverOps:
         return self._connector(CASES_SCRIPT, words)  # type: ignore[attr-defined]
 
     def op_attorney_of(self, email: str) -> dict[str, Any]:
-        """``{"ok", "attorney"}``: the roster's attorney for the email, "" for nobody (result_preferences)."""
+        """``{"ok", "attorney"}``: the roster's attorney for the email, "" for nobody (result_preferences). A roster
+        not installed or not usable cannot say who is an attorney: ``roster_missing`` / ``roster_unusable``, never
+        "" (a real attorney's rule would read as a paralegal's). Asked once, under :data:`PREFER_TIMEOUT_S`: the
+        delivery went before it, and an unanswered one is asked again at a later delivery."""
+        from jobs.attorneys import roster  # pyright: ignore[reportMissingImports] - the jobs runner, stdlib only
+
         from workrunner_adapters import firm_rules
 
-        roster = self._read_file(firm_rules.roster_path()) or b""  # type: ignore[attr-defined]
-        return {"ok": True, "attorney": firm_rules.attorney_of(roster, str(email or "").strip().lower()) or ""}
+        data = self._read_file(firm_rules.roster_path(), timeout_s=PREFER_TIMEOUT_S)  # type: ignore[attr-defined]
+        if not data or not data.strip():
+            return {"ok": False, "error": "roster_missing"}
+        try:
+            found = roster.parse(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            found = None
+        if found is None or found.status != roster.OK:
+            return {"ok": False, "error": "roster_unusable"}
+        person = found.by_email(str(email or "").strip().lower())
+        return {"ok": True, "attorney": person.name if person is not None else ""}
 
     def op_handover_prefer(
         self, owed_id: str, quote: str, kind: str, signer: str, about: str = "wording"
