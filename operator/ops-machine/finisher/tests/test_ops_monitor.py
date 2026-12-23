@@ -47,7 +47,7 @@ PYEOF
 """
 PY = """#!/bin/sh
 case "$2" in *lead_spend) [ ! -e {t}/spend-unread ] || {{ echo "Traceback: invented"; exit 0; }} ;; esac
-case "$2" in *still_ours|*lead_spend|*row_recipe) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
+case "$2" in *still_ours|*lead_spend|*row_recipe|*lead_says) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
 echo "$2 $3 $4${{5:+ $5}}" >> {t}/py
 echo "${{FLY_API_TOKEN:-none}}" > {t}/py-fly
 ans() {{ if [ -s "{t}/$1" ]; then head -n 1 "{t}/$1"; sed -i.b 1d "{t}/$1"; else echo "$2"; fi; }}
@@ -1141,3 +1141,56 @@ def test_a_finish_refused_while_the_seats_turn_runs_waits_with_no_resume(tmp_pat
     for _ in range(3):
         _tick(env)
     assert len(_lines(tmp_path / "agents")) == 1 and any("filed" in x for x in _closed(env))
+
+
+#: What a say claims of who has the request next: SMD handed it, or the lead not the one to fix it.
+_HANDS = __import__("re").compile(r"\bSMD\b[^.]*\b(handed|takes|is paged)\b|handed (on )?to SMD|not yours to fix")
+#: The endings the lead may end a row with (the OUTCOME lines this script reads).
+_OUTCOMES = {"READY TO FILE", "ALREADY ANSWERED", "NOTHING ASKED"}
+
+
+def _handed_to_smd(t: Path, code: str) -> bool:
+    """Whether this script hands a row whose check refused with ``code`` (fixable false) to SMD, by running it."""
+    t.mkdir()
+    env = _env(t)
+    _request(env)
+    _say(t, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(t, "stage", "check_failed", "check_failed")
+    check = {"ok": False, "findings": [{"code": code, "fixable": False}]}
+    (Path(env["HOME"]) / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
+    _tick(env)
+    _tick(env)
+    return bool(list((Path(env["HOME"]) / "inbox").glob(f"pending-*-{ROW}-person.md")))
+
+
+def test_every_say_that_hands_the_request_on_is_one_this_script_hands_on(tmp_path: Path) -> None:
+    """FALSIFIER (the review's first high finding): tell the lead "SMD is handed the request" for a code this script
+    resumes the lead on, and the lead stops while nobody takes the request. The script is run, never read as text."""
+    from workrunner_adapters import check_exits, lead_says, result_bar
+
+    says = {**lead_says.SAYS, **result_bar.SAY, **check_exits.SAYS}
+    assert _HANDS.search("This is not yours to fix: SMD is handed the request.")  # the detector sees the old words
+    assert _handed_to_smd(tmp_path / "control-yes", "chronology_not_measured")  # the run can answer yes
+    assert not _handed_to_smd(tmp_path / "control-no", "check_crashed")  # and no
+    for code in sorted(c for c, say in says.items() if _HANDS.search(say)):
+        assert _handed_to_smd(tmp_path / code.replace(":", "-"), code), code
+
+
+def test_a_quiet_ending_the_seat_refuses_resumes_the_lead_with_its_words(tmp_path: Path) -> None:
+    """FALSIFIER: resume with the code alone and the lead reads only check.json, which says nothing of a quiet end."""
+    import re
+
+    for code in ("not_answered", "filed_needs_reply", "answered_by_missing", "invented_quiet_code"):
+        t = tmp_path / code
+        t.mkdir()
+        env = _env(t)
+        _request(env)
+        _say(t, f"OUTCOME: ALREADY ANSWERED {ROW} msg-sent-1")
+        _answers(t, "quiet", code)
+        _tick(env)
+        _tick(env)
+        told = _lines(t / "agents")[1]
+        words = told.split(f"({code}): ", 1)[1]
+        assert words.split(" --", 1)[0].strip() and _closed(env) == []
+        named = set(re.findall(r"\bend (?:OUTCOME: )?([A-Z]{2,}(?: [A-Z]{2,})+)", words))
+        assert named <= _OUTCOMES and (named or code == "invented_quiet_code"), (code, named)

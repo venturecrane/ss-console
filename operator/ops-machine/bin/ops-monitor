@@ -330,6 +330,8 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
           > "$HOME/inbox/pending-$(now)-$r-person.md"
         page "monitor $r $stuck"
         got="done:person:$stuck"
+      elif [ "${2%% *}" = quiet ]; then  # the seat's refusal of ALREADY ANSWERED, with its words (lead_says.py)
+        got="resume:the seat did not close $r as ALREADY ANSWERED ($got): $(py workrunner_adapters.lead_says "$got")"
       elif [ "${2%% *}" = nothing ]; then
         got="resume:the seat did not close $r as NOTHING ASKED ($got): take the email as a request. Do not end it NOTHING ASKED again; do what it asks, or answer it, and end READY TO FILE $r."
       else got="resume:ending your OUTCOME for $r gave the code $got. Read ~/workrunner/$r/check.json again now, written after your last run: each finding's say is what to change. Fix it, or say plainly why not, and end again"; fi ;;

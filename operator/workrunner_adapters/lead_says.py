@@ -20,15 +20,26 @@ import os
 import re
 from typing import Any
 
-#: The production words for a code with none: never a crash for want of words.
+#: The production words for a finding's code with none: never a crash for want of words.
 GENERIC = (
-    "{code}: read this finding's fields in check.json; fix what it names, or say in your final message why it stands"
+    "{code}: no words are held for this code. Change nothing to get past it and do not guess. Name the code in your "
+    "final message, end with your OUTCOME, and code checks again before filing."
 )
+#: The production words for a row tool's end with none: it is printed after its code, so it does not repeat it.
+ROW_GENERIC = (
+    "no words are held for this end. Change nothing to get past it and do not guess: name it in your final message, "
+    "never in the reply, and end with your OUTCOME; code checks again before filing."
+)
+#: How a lead that cannot go on yet ends: with no OUTCOME line it is resumed (bin/ops-monitor), to try it again.
+_AGAIN = "name the code in your final message, never in the reply, and end with no OUTCOME line, so you are resumed"
 #: What a code is: lower-case words joined by ``_``, ``:`` or ``-`` (a verb's end such as ``refused:over_cap``).
 CODE = re.compile(r"[a-z][a-z0-9_:-]*")
 #: A refused keep's last words, whatever its reason (row_examples ``keep``).
 NEVER_DRAFTED = "A refused candidate is never drafted from."
-_FRESH = "have a fresh reader who wrote none of it check every fact against the pages it cites"
+_FRESH = (
+    "have a fresh reader who wrote none of it check every fact against the pages it cites, with errors planted in a "
+    "copy to prove it catches them,"
+)
 
 SAYS: dict[str, str] = {
     # -- the result itself ---------------------------------------------------------------------------------------
@@ -44,10 +55,12 @@ SAYS: dict[str, str] = {
     "then build the revision on that copy and check again.",
     "base_not_live": "The file you built this revision on has changed on the case since: row_tools `fetch` it again "
     "and build the revision on the copy as it is now.",
-    "check_crashed": "The check itself failed, so nothing was checked and nothing is filed from it. This is not yours "
-    "to fix: SMD is handed the request.",
-    "check_unavailable": "A part of the check could not run, so nothing is filed from it. This is not yours to fix: "
-    "SMD is handed the request.",
+    "check_crashed": "The check itself did not run, so nothing is filed from it. Leave the document as it is and run "
+    "row_tools `check` again. If it fails again, say so in your final message and end READY TO FILE: code checks "
+    "again before filing.",
+    "check_unavailable": "The check itself did not run, so nothing is filed from it. Leave the document as it is and "
+    "run row_tools `check` again. If it fails again, say so in your final message and end READY TO FILE: code checks "
+    "again before filing.",
     "check_failed": "A part of the check failed on this file: check again; if it fails again, say so in your final "
     "message.",
     # -- the Word file -------------------------------------------------------------------------------------------
@@ -163,15 +176,28 @@ SAYS: dict[str, str] = {
     "own (from their papers, the firm's roster or this case) or seeing it belongs; a full name alone is most often a "
     "letterhead or a cc.",
     # -- the signer's preferences --------------------------------------------------------------------------------
-    "preference_dropped": "This preference was not kept ({what}): only the signer's own sentence in a message they "
-    "sent in this thread is kept, never a forwarded or pasted message. The revision is not refused.",
+    "preference_dropped": "This preference was not kept ({what}). Where the quote, kind or count is the reason, "
+    "correct the entry (their sentence word for word, a kind `library` laid out, three at most) and check again; "
+    "otherwise drop it. This document still follows it, and the reply says nothing of it. The revision is not "
+    "refused.",
+    # -- the quiet endings (lead_seat quiet, workspace_broker/handover_settle) ----------------------------------------
+    "not_answered": "That message is not our reply in this thread after the request: do the work and end READY TO "
+    "FILE.",
+    "answered_by_missing": "ALREADY ANSWERED names the sent message that answers the request: end OUTCOME: ALREADY "
+    "ANSWERED <row> <message id>, its id from row_tools `thread`.",
+    "filed_needs_reply": "Something of this request is already filed, so it is closed only by its reply: end READY TO "
+    "FILE.",
+    "mailbox_unread": "The request's thread could not be read now, so nothing was closed and nobody was written to: "
+    + _AGAIN
+    + ".",
     # -- row tools: the row ----------------------------------------------------------------------------------------
     "usage": "The verb was given the wrong arguments: run it again as the brief gives it.",
     "not_this_sessions_row": "This row is not one this workspace holds a task for: use the row of your task.",
     "held_by_person": "A person holds this request: do nothing more on it until they let go.",
     "no_matter": "The row has no case yet: find it with row_tools `cases`, set it with row_tools `matter`, then run "
     "this again.",
-    "operator_matter": "The Operator set another case for this request: keep its case, and say so in your reply.",
+    "operator_matter": "The Operator set another case for this request: keep its case, and say so in your final "
+    "message, never in the reply.",
     "staged": "The row's result is already staged, so its case is settled: keep it.",
     "matter_refused": "The seat did not set that case: check the number and id with row_tools `cases`, then try again.",
     "fetch_first": "That file is not fetched yet: row_tools `fetch` it first, then run this again.",
@@ -236,63 +262,117 @@ SAYS: dict[str, str] = {
     "client's name.",
     "client_no_surname": "That client's card gives no last name, so no chronology can be started for them: say so in "
     "your final message.",
+    # -- row tools: prepare and recipe refusals (side_run.py, row_tools ``prepare``, row_recipe.py) --------------------
+    "refused:prepare_running": "The case's reading (row_tools `prepare`) holds this row now, so the recipe did not "
+    "start: ask row_tools `prepare` until it says ready, then run row_tools `recipe` <row> chronology again.",
+    "refused:recipe_running": "A chronology recipe holds this row now, so the reading did not start: end with no "
+    "OUTCOME line; you are resumed when the recipe ends, and run row_tools `prepare` then if you still need it.",
+    "refused:recipe_running_for_another_client": "The recipe for another client of this case runs on this row now: "
+    "end with no OUTCOME line; you are resumed when it ends, then start this client's.",
+    "refused:over_cap": "This row's spending limit allows no more, so nothing was started. Do not run it again. Say in "
+    "your final message, never in the reply, what could not be done; a chronology the recipe cannot bring is a "
+    "new_document result with no file, its message saying why, ended READY TO FILE.",
+    "refused:prepare_run_is_started_by_prepare": "That is started only by row_tools `prepare`: run that instead.",
+    "refused:recipe_run_is_started_by_recipe": "That is started only by row_tools `recipe`: run that instead.",
 }
 
-#: Codes built at run time, by what they start with: (prefix, say).
+#: A run's failure by the verb that started it (row_tools ``prepare``, ``recipe``): verb -> say.
+FAILED_BY_VERB: dict[str, str] = {
+    "prepare": "The case's reading ended failed (the code after failed: says why) and is not run again on this row. "
+    "Carry on without it, except that a chronology, a demand, a treatment summary or damages is drafted only once "
+    "every page that bears on it has been read: read the rest yourself with row_tools `read` and `save`. With no case "
+    "set (failed:no_matter), set it with row_tools `matter` first.",
+    "recipe": "The chronology recipe ended failed (the code after failed: says why). Read recipe/recipe-<n>/why.json "
+    "in the row's folder and run row_tools `recipe` <row> chronology again; with no case set (failed:no_matter), set "
+    "it with row_tools `matter` first. If it still cannot finish, write a new_document result with no file, say why in "
+    "the message and end READY TO FILE: nothing is filed or sent.",
+}
 _SEAT = (
-    "The seat did not give it now (the code says why): run it again once; if it fails again, carry on "
-    "without it and say so."
+    "The seat did not give it now (the code says why): run it again once. If it fails again, change nothing to get "
+    f"past it: {_AGAIN} to try it again."
 )
+#: Codes built at run time, by what they start with: (prefix, say). ``refused:`` and ``failed:`` are matched before
+#: any suffix (:func:`known`), so ``failed:step_in:pull_failed`` is a run's failure, not a tool's.
 PREFIXES: tuple[tuple[str, str], ...] = (
-    *(
-        (start, _SEAT)
-        for start in (
-            "thread_",
-            "listing_",
-            "fetch_",
-            "library_",
-            "voice_",
-            "clients_",
-            "client_names_",
-            "matter_listing_",
-            "handover_row_",
-        )
-    ),
     (
         "refused:",
-        "The verb refused to start (the code after refused: says why): nothing was started; carry on without it.",
+        "The verb refused to start (the code after refused: says why), so nothing was started. Change nothing to get "
+        f"past it: {_AGAIN} to try it again.",
     ),
     (
         "failed:",
-        "The run failed (the code after failed: says why): read why, run it again once, and if it fails "
-        "again carry on without it.",
+        "The run ended failed (the code after failed: says why) and nothing came of it. Change nothing to get past "
+        f"it: {_AGAIN} to try it again.",
     ),
+    (
+        "library_",
+        "The Document Library could not be read now (the code says why): run row_tools `library` again. Never draft a "
+        "new document without it: a draft made without the firm's examples and voice is not in its format or voice, "
+        f"and `check` refuses it (voice_not_held). If it still cannot be read, {_AGAIN} to try it again.",
+    ),
+    (
+        "voice_",
+        "The signer's voice could not be read now (the code says why): run row_tools `library` again. Never draft a "
+        "new document without it: `check` refuses a draft made in no voice the library laid out (voice_not_held). If "
+        f"it still cannot be read, {_AGAIN} to try it again.",
+    ),
+    (
+        "fetch_",
+        "The seat did not give those files now (the code says why): run row_tools `fetch` again. A revision is built "
+        "only on the fetched live copy (else revise_base_not_fetched), and a file not fetched is never quoted. If it "
+        f"still fails, {_AGAIN} to try it again.",
+    ),
+    (
+        "thread_",
+        "The thread could not be read now (the code says why): run row_tools `thread` again; a thread you have not "
+        f"read is never answered. If it still fails, {_AGAIN} to try it again.",
+    ),
+    (
+        "listing_",
+        "The case's files could not be listed now (the code says why): run row_tools `list` again. If it still fails, "
+        f"{_AGAIN} to try it again.",
+    ),
+    *((start, _SEAT) for start in ("clients_", "client_names_", "matter_listing_", "handover_row_")),
+)
+#: A verb that raised (``<verb>_failed``, ``fetch_failed`` among them): matched before the seat-read prefixes.
+FAILED_SUFFIX = (
+    "_failed",
+    "The tool itself failed (the lines above say where): run it again once. If it fails again, change nothing to get "
+    f"past it: {_AGAIN} to try it again.",
 )
 #: Codes built at run time, by what they end with: (suffix, say).
 SUFFIXES: tuple[tuple[str, str], ...] = (
-    (
-        "_failed",
-        "The tool itself failed (the lines above say where): run it again once; if it fails again, say in "
-        "your final message what it could not do.",
-    ),
+    FAILED_SUFFIX,
     ("_unread", _SEAT),
     (
         "_not_record",
-        "This value in the letter is not the matter record's, nor in a document the wall kept: correct "
-        "it to the record, or take it out.",
+        "This value in the letter is not the matter record's, nor in a document the wall kept: correct it to the "
+        "record.",
     ),
 )
+_RUN_STARTS = ("refused:", "failed:")
+#: A recipe's ``failed:<code>`` whose code has its own act (row_recipe ``units``): which client, not a rerun.
+_OWN = ("no_client", "more_than_one_client_name_one", "client_no_surname")
 
 
-def known(code: str) -> str:
-    """The words for ``code``: exact, then by a declared suffix, then by a declared prefix; "" when there are none."""
+def known(code: str, verb: str = "") -> str:
+    """The words for ``code``: exact; then a run's ``refused:``/``failed:`` (by the verb that started it where it has
+    its own words); then ``_failed``; then the seat-read prefixes; then the other suffixes. "" when there are none."""
     code = str(code or "")
     if code in SAYS:
         return SAYS[code]
-    for end, say in SUFFIXES:
-        if code.endswith(end):
-            return say
-    return next((say for start, say in PREFIXES if code.startswith(start)), "")
+    if code.startswith(_RUN_STARTS):
+        why = code.removeprefix("failed:")
+        if code.startswith("failed:") and verb == "recipe" and why in _OWN:
+            return SAYS[why]
+        if code.startswith("failed:") and verb in FAILED_BY_VERB:
+            return FAILED_BY_VERB[verb]
+        return next(say for start, say in PREFIXES if code.startswith(start))
+    if code.endswith(FAILED_SUFFIX[0]):
+        return FAILED_SUFFIX[1]
+    if got := next((say for start, say in PREFIXES if code.startswith(start)), ""):
+        return got
+    return next((say for end, say in SUFFIXES if code.endswith(end)), "")
 
 
 def say_for(code: str) -> str:
@@ -311,11 +391,58 @@ def said(f: dict[str, Any]) -> dict[str, Any]:
     return {**f, "say": say_for(str(f.get("code") or "")).replace("{what}", str(f.get("what") or ""))}
 
 
-def row_line(end: str) -> str:
-    """The line row_tools prints before a verb's last line when the verb did not end well: its code and words. Only
-    an end shaped as a code (:data:`CODE`) is held to having words; any other gets :data:`GENERIC`."""
+def row_line(end: str, verb: str = "") -> str:
+    """The line row_tools prints before ``verb``'s last line when it did not end well: its code, then its words
+    (never the code twice). Only an end shaped as a code (:data:`CODE`) is held to having words: one with none
+    raises under tests; any other end, and one with none in production, gets :data:`ROW_GENERIC`."""
     token = str(end or "").split(" ", 1)[0].rstrip(":")
-    return f"{token}: {say_for(token) if CODE.fullmatch(token) else GENERIC.format(code=token)}"
+    if CODE.fullmatch(token) and (got := known(token, verb)):
+        return f"{token}: {got}"
+    if CODE.fullmatch(token) and os.environ.get("PYTEST_CURRENT_TEST"):
+        raise ValueError(f"no say for {token}")
+    return f"{token}: {ROW_GENERIC}"
 
 
-__all__ = ["CODE", "GENERIC", "NEVER_DRAFTED", "PREFIXES", "SAYS", "SUFFIXES", "known", "row_line", "said", "say_for"]
+def ended_well(end: str, verb: str = "", rest: list[str] | None = None) -> bool:
+    """A row tool's end that needs no words: a count, a word a verb ends well with, a run not started yet, or a
+    ``recipe <row> status`` line (where each run stands, read as it is)."""
+    if verb == "recipe" and (rest or [])[:1] == ["status"]:
+        return True
+    return end[:1].isdigit() or end.startswith(("ok", "saved", "started", "running", "ready", "done", "not_started"))
+
+
+def row_words(end: str, verb: str = "", rest: list[str] | None = None) -> str:
+    """What row_tools prints before ``verb``'s last line: :func:`row_line` and a newline, or "" when it ended well."""
+    return "" if ended_well(end, verb, rest) else row_line(end, verb) + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    """``python -m workrunner_adapters.lead_says <code> [ignored...]``: the code's words on one line (bin/ops-monitor's
+    resume for a quiet ending the seat refused). Never raises for a code with none: :data:`ROW_GENERIC`."""
+    import sys
+
+    given = (sys.argv[1:] if argv is None else argv)[:1]
+    print((known(given[0]) if given else "") or ROW_GENERIC)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+__all__ = [
+    "CODE",
+    "FAILED_BY_VERB",
+    "FAILED_SUFFIX",
+    "GENERIC",
+    "ROW_GENERIC",
+    "main",
+    "NEVER_DRAFTED",
+    "PREFIXES",
+    "SAYS",
+    "SUFFIXES",
+    "known",
+    "row_line",
+    "said",
+    "say_for",
+]

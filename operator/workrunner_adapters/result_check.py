@@ -10,7 +10,7 @@ staged result proves this check passed. It writes ``<home>/check.json`` every ti
 never matter text. A finding refuses; a note (a name or number no matter source gives, or one only in the firm's
 examples) is for the lead to judge and never refuses. ``fixable: false`` marks what the lead cannot fix
 (``check_unavailable``, ``check_crashed``, and ``chronology_not_measured`` once no recipe run can bring a measured one;
-bin/ops-monitor then hands the row to SMD with one page instead of resuming the lead). ``repeat``: every finding's code and paragraph were in the last failed check, so the
+bin/ops-monitor hands only that last to SMD, with one page; a crashed or unavailable check resumes the lead). ``repeat``: every finding's code and paragraph were in the last failed check, so the
 agent ends the row rather than send it back again; except that a repeat whose findings are all ``format_differs``
 passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most); beside
 another finding it is a note too, and only the other refuses. Each

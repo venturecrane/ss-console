@@ -61,6 +61,8 @@ TEXTS = [
     *(say for _start, say in lead_says.PREFIXES),
     *(say for _end, say in lead_says.SUFFIXES),
     lead_says.GENERIC,
+    lead_says.ROW_GENERIC,
+    *lead_says.FAILED_BY_VERB.values(),
     check_exits.SAY,
     *check_exits.SAYS.values(),
     check_refuse.NOT_RUN_SAY,
@@ -87,8 +89,8 @@ def _verbs(text: str) -> set[str]:
 
 
 def _endings(text: str) -> set[str]:
-    """The endings a say names: a run of capital words after ``end``."""
-    return set(re.findall(r"\b[Ee]nds? (?:with )?([A-Z]{2,}(?: [A-Z]{2,})+)", text))
+    """The endings a say names: a run of capital words after ``end`` (``end OUTCOME: <ending>`` too)."""
+    return set(re.findall(r"\b[Ee]nds? (?:with )?(?:OUTCOME: )?([A-Z]{2,}(?: [A-Z]{2,})+)", text))
 
 
 def _files(text: str) -> set[str]:
@@ -97,8 +99,11 @@ def _files(text: str) -> set[str]:
 
 def test_the_rule_finds_what_it_is_for() -> None:
     """FALSIFIER of the three rules below: each finds a verb, an ending and a file where one is named."""
-    said = "Run row_tools `fetch` then `save` <row>, read check.json and end READY TO FILE."
-    assert _verbs(said) == {"fetch", "save"} and _endings(said) == {"READY TO FILE"} and _files(said) == {"check.json"}
+    said = (
+        "Run row_tools `fetch` then `save` <row>, read check.json and end READY TO FILE, or end OUTCOME: NOTHING ASKED."
+    )
+    assert _verbs(said) == {"fetch", "save"} and _files(said) == {"check.json"}
+    assert _endings(said) == {"READY TO FILE", "NOTHING ASKED"}
 
 
 def test_every_verb_a_say_names_is_one_row_tools_has() -> None:
@@ -133,6 +138,57 @@ def test_a_code_with_no_words_raises_under_test_and_says_something_in_production
 def test_a_finding_that_carries_its_own_say_keeps_it() -> None:
     own = {"code": "format_differs", "say": "own"}
     assert lead_says.said(own) is own
+
+
+#: Every code a run-time family catches that reaches the lead, as the code builds it (row_tools, row_library,
+#: row_recipe, side_run, exhibit_tool, still_ours): grepped from the source, each with its own act where it needs one.
+FAMILY_CODES = (
+    "thread_unread", "listing_unread", "fetch_refused", "library_unread", "voice_unread", "clients_none",
+    "client_names_unread", "matter_listing_unread", "handover_row_unread", "refused:prepare_running",
+    "refused:recipe_running", "refused:recipe_running_for_another_client", "refused:over_cap",
+    "refused:prepare_run_is_started_by_prepare", "refused:recipe_run_is_started_by_recipe", "failed:no_matter",
+    "failed:not_started", "failed:no_ending", "failed:recipe_error", "failed:step_in:pull_failed", "mailbox_unread",
+    "claim_number_not_record", "fetch_failed",
+)  # fmt: skip
+
+
+def test_codes_that_need_different_acts_never_share_one_line() -> None:
+    """The seat-read family, the refusals and the runs' failures by verb: each that needs its own act has its own."""
+    own = ["library_unread", "voice_unread", "fetch_refused", "thread_unread", "listing_unread",
+           "refused:prepare_running", "refused:recipe_running", "refused:recipe_running_for_another_client",
+           "refused:over_cap", "fetch_failed"]  # fmt: skip
+    says = [lead_says.known(c) for c in own]
+    assert all(says) and len(set(says)) == len(own)
+    by_verb = {v: lead_says.known("failed:no_ending", v) for v in ("prepare", "recipe", "")}
+    assert len(set(by_verb.values())) == 3 and all(by_verb.values())
+    assert all(lead_says.known(c) for c in FAMILY_CODES)
+
+
+def test_a_runs_failure_is_matched_before_a_tools_suffix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """``failed:step_in:pull_failed`` is a run's failure (its verb's words), never the ``_failed`` of a tool."""
+    end = "failed:step_in:pull_failed"
+    assert lead_says.known(end) != lead_says.FAILED_SUFFIX[1]
+    monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
+    monkeypatch.setattr(row_tools, "run", lambda *_a, **_k: end)
+    row_tools.main(["recipe", "owed-5", "chronology", *_WHERE, str(tmp_path)])
+    *said, last = capsys.readouterr().out.strip().splitlines()
+    assert last == f"RECIPE owed-5 {end}" and said[-1] == f"{end}: {lead_says.FAILED_BY_VERB['recipe']}"
+
+
+def test_a_row_line_names_its_code_once_and_a_status_line_has_no_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("PYTEST_CURRENT_TEST")
+    line = lead_says.row_line("invented_end_with_no_words")
+    assert line.count("invented_end_with_no_words") == 1 and result_check.CHECK_JSON not in line
+    monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
+    for verb, rest, end in (("recipe", ["status"], "client failed:no_ending; other running"),
+                            ("recipe", ["status"], "not_started"), ("prepare", [], "running")):  # fmt: skip
+        monkeypatch.setattr(row_tools, "run", lambda *_a, e=end, **_k: e)
+        row_tools.main([verb, "owed-5", *rest, *_WHERE, str(tmp_path)])
+        assert capsys.readouterr().out.strip().splitlines() == [f"{verb.upper()} owed-5 {end}"]
 
 
 def test_codes_built_at_run_time_have_words_by_their_declared_rule() -> None:

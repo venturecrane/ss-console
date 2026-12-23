@@ -694,19 +694,13 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()
         end = f"{a.verb}_failed {error_code(exc)}"
-    if not ended_well(end):  # what a refusal means and what to do next, said with its code (lead_says.py)
-        print(lead_says.row_line(end))
+    print(lead_says.row_words(end, a.verb, a.rest), end="")  # a refusal's meaning and next step, with its code
     print(f"{a.verb.upper()} {a.row} {end}")
-    return 0 if ended_well(end) else 1
-
-
-def ended_well(end: str) -> bool:
-    """A verb's last word that is no refusal: a count, or one of the words a verb ends well with."""
-    return end[:1].isdigit() or end.startswith(("ok", "saved", "started", "running", "ready", "done"))
+    return 0 if end[:1].isdigit() or end.startswith(("ok", "saved", "started", "running", "ready", "done")) else 1
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["VERBS", "ended_well", "gate", "new_mail", "read_since", "run"]
+__all__ = ["VERBS", "gate", "new_mail", "read_since", "run"]
