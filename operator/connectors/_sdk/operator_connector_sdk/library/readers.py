@@ -70,6 +70,9 @@ KIND_READERS: dict[str, str] = {
     "medical_chronology": "internal",
     "pleadings_chart": "internal",
     "osc_response": "court",
+    "complaint": "court",
+    "cross_complaint": "court",
+    "answer": "court",
 }
 #: A variant whose reader is not its kind's, the registry's ``variant_readers``.
 VARIANT_READERS: dict[str, dict[str, str]] = {

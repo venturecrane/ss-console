@@ -143,14 +143,16 @@ def test_stocking_refuses_a_discovery_example_that_names_no_set_type(kind):
     assert stock.example_made(kind, _paper("filed"), None) == (None, {"status": "refused", "code": "set_type_required"})
 
 
-def test_stocking_an_untyped_example_of_a_kind_with_no_set_types_is_made():
-    made, _ = stock.example_made("memo", _paper("filed"), None)
+@pytest.mark.parametrize("kind", ["memo", "letter", "complaint", "cross_complaint", "answer", "motion_package"])
+def test_stocking_an_untyped_example_of_a_kind_with_no_set_types_is_made(kind):
+    made, _ = stock.example_made(kind, _paper("filed"), None)
     assert made is not None and made.set_type is None
 
 
-# A demand's example is its variant's own since 2026-12-09; a
-# demand with no variant, or a plain letter, still takes none.
-@pytest.mark.parametrize("kind", ["letter", "demand_letter"])
+# A demand's example is its variant's own since 2026-12-09; a demand with no
+# variant, or a kind the registry does not hold, still takes none. A letter takes
+# one since 2026-12-22 (every registry slot does: the workspace's lead reads it).
+@pytest.mark.parametrize("kind", ["demand_letter", "pleading"])
 def test_stocking_refuses_an_example_of_a_kind_nothing_drafts_from(kind, tmp_path, monkeypatch):
     assert stock.example_made(kind, _paper("filed"), None)[1]["code"] == "kind_has_no_examples"
     paper = tmp_path / "d.docx"

@@ -116,7 +116,9 @@ def _safe(value: object, pattern: re.Pattern[str]) -> str:
 
 
 def health_lines(workrunner: Path, on: bool) -> list[str]:
-    """The lines triage reads (module doc of stock_keeper): ``STOCKRUN``, each ``STOCKBAD``, ``STOCKUNCHECKED``,
+    """The lines triage reads (module doc of stock_keeper): ``STOCKRUN``, each ``STOCKUNRULED <slot> <reason>``
+    (a library slot the keeper has no rule for, ``own_papers.unruled``), each ``STOCKSEATBEHIND <kind>`` (a kind
+    the last complete pass could not judge on the seat's older image), each ``STOCKBAD``, ``STOCKUNCHECKED``,
     ``STOCKUNLISTED`` (matters whose listing was given up this pass), then ``STOCKLISTED``."""
     if not on:
         return ["STOCKRUN 0 off", "STOCKLISTED"]
@@ -126,12 +128,22 @@ def health_lines(workrunner: Path, on: bool) -> list[str]:
     epoch = int(done) if isinstance(done, (int, float)) and done > 0 else 0
     code = _safe(state.get("code") or ("running" if state.get("started") else "not_run"), _TOKEN)
     lines = [f"STOCKRUN {epoch} {code}"]
+    for kind, why in _unruled().items():  # a slot the keeper has no rule for, with the reason the code gives
+        lines.append(f"STOCKUNRULED {_safe(kind, _TOKEN)} {_safe(why, _TOKEN)}")
+    for kind in state.get("behind") or []:  # a kind the seat's own image does not know yet: stocked after its release
+        lines.append(f"STOCKSEATBEHIND {_safe(kind, _TOKEN)}")
     for bad in state.get("bad") or []:
         bad = bad if isinstance(bad, dict) else {}
         kind, fid = _safe(bad.get("kind"), _TOKEN), _safe(bad.get("file_id"), _FILE_ID)
         lines.append(f"STOCKBAD {kind} {fid} {_safe(bad.get('code'), _TOKEN)}")
     return [*lines, f"STOCKUNCHECKED {_count(state.get('unchecked'))}",
             f"STOCKUNLISTED {_count(state.get('unlisted_given_up'))}", "STOCKLISTED"]  # fmt: skip
+
+
+def _unruled() -> dict[str, str]:
+    from jobs.firmbase import own_papers
+
+    return own_papers.unruled()
 
 
 def _count(value: object) -> int:

@@ -137,9 +137,10 @@ def test_an_example_must_still_be_a_word_package(tmp_path: Path) -> None:
             "a discovery_set example must say which kind of set it is",
         ),
         (
-            # a demand's example is its variant's own since 2026-12-09; a plain letter still has none
-            {"kind": "letter", "set_type": None},
-            "no document of kind 'letter' is drafted from an example",
+            # a demand's example is its variant's own since 2026-12-09: the bare kind takes none. Every
+            # registry slot takes one since 2026-12-22 (a letter, a complaint: the workspace's lead reads them)
+            {"kind": "demand_letter", "set_type": None},
+            "no document of kind 'demand_letter' is drafted from an example",
         ),
     ],
 )
@@ -274,11 +275,14 @@ def test_a_base_is_accepted_with_the_switch_off(tmp_path: Path, monkeypatch) -> 
     assert LA.accept_file(base, _vault(tmp_path, fake)).status == "installed"
 
 
-def test_an_untyped_example_of_a_kind_with_no_set_types_is_accepted(tmp_path: Path) -> None:
+@pytest.mark.parametrize("kind", ["memo", "complaint", "cross_complaint", "answer", "letter", "motion_package"])
+def test_an_untyped_example_of_a_kind_with_no_set_types_is_accepted(tmp_path: Path, kind: str) -> None:
+    """Every registry slot takes the firm's finished paper since 2026-12-22: a complaint had no slot, so the
+    firm's own filed complaints could never be stocked and three were drafted from none."""
     fake = FakeVault()
-    out = LA.accept_file(_acc(kind="memo", set_type=None), _vault(tmp_path, fake))
+    out = LA.accept_file(_acc(kind=kind, set_type=None), _vault(tmp_path, fake))
     assert out.status == "installed", out.reasons
-    assert [e.kind for e in _ledger(fake).examples_for("memo", None, None)] == ["memo"]
+    assert [e.kind for e in _ledger(fake).examples_for(kind, None, None)] == [kind]
 
 
 def test_a_chronology_base_and_a_finished_chronology_are_accepted_for_the_firm(

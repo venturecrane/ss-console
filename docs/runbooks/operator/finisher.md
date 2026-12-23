@@ -611,7 +611,7 @@ What one pass does, resuming where the last invocation stopped (at most 20 minut
 4. Plans per kind: three examples per attorney (and set type), at most 4 MB per kind held and planned together, never a file already submitted, held or retired. Submits one at a time through `jobs.library_stock_seat submit`; an answer of `accepted_pending_install` or no answer holds the slot and is never sent again.
 5. Judges every held example again and keeps the ones the Operator wrote as STOCKBAD.
 
-A pass completed in the last 20 hours exits in under a second with no seat call. The first pass on a firm of about 880 matters takes about 22 minutes of listing, 13 minutes of judging and 35 seconds a submit, so it spreads over three or four hourly invocations; while it runs the workspace counts as busy and stays up (ops-idle-stop), and it stops an hour after. Later passes re-list only Open and Pending matters, usually within one invocation a day.
+A pass completed in the last 20 hours that covered every kind with a rule exits in under a second with no seat call. Every slot of the document-kind registry (`operator/contracts/document-kinds.yaml`) has a rule in `runners/jobs/jobs/firmbase/hunt_rules.py` or a stated reason in its `UNRULED` (a test fails otherwise), so a kind added there is stocked: a pass that did not cover a kind (its rule is new, a `--kind` pass, or the seat's image did not know it yet) is not fresh, and the next hourly tick runs one. Verdicts are kept per kind, file and version, so nothing is reset; only the new kind's files are judged. The first pass on a firm of about 880 matters takes about 22 minutes of listing, 13 minutes of judging and 35 seconds a submit, so it spreads over three or four hourly invocations; while it runs the workspace counts as busy and stays up (ops-idle-stop), and it stops an hour after. Later passes re-list only Open and Pending matters, usually within one invocation a day.
 
 ### Switch it on (or off)
 
@@ -619,13 +619,15 @@ Set `workrunner.stock_keeper` to `true` in the workspace's entry in `operator/op
 
 ### Run it dry
 
-On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It runs whatever the switch says, so it is the reading to take before switching a workspace on.
+On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It runs whatever the switch says, so it is the reading to take before switching a workspace on. `--kind <kind>` (`dry` or `run`) takes one kind alone; a `run` for one kind covers that kind only, so the next hourly tick runs every kind. To run new keeper code before the workspace's own checkout has it, use a separate checkout (never the one running leads read) with `OPS_REPO` and `PYTHONPATH` pointed at it, and the workspace's jobs venv and `--seat-app "$OPS_SEAT_APP"` (from `~/.ops-secrets`).
 
 ### Read its lines
 
 `... -m workrunner_adapters.stock_keeper health ~/workrunner` prints, with no seat call, what the hourly watch reads:
 
 - `STOCKRUN <epoch of the last complete pass, or 0> <code>`: `ok`, `running` (a pass under way), `not_run`, `off`, or the code it stopped on (`roster_unreadable`, `ledger_unreadable`, `examples_not_enforced`, `seat_unreachable`, `owner_shared`).
+- `STOCKUNRULED <slot> <reason>`: a library slot the keeper has no rule for, with the reason in the code (a demand's variant slots: which variant a finished demand was is not on its paper). Information, never an item.
+- `STOCKSEATBEHIND <kind>`: a kind the seat's image did not know in the last complete pass (its rule came in a release the seat has not taken): nothing of it was downloaded or kept, and it is stocked once the seat takes the release. Information, never an item.
 - `STOCKBAD <kind> <file id> <code>`: a held example judged the Operator's own paper. A field that is not a plain code prints as `unknown`.
 - `STOCKLISTED`, last.
 
