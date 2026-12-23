@@ -85,24 +85,12 @@ So the skill has two modes, and both are short.
 
 ## The document classes
 
-The request names one of these, in the firm's own words. Each maps to one class:
-
-| What the email asks for                                                                                                                            | Class                |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| a mediation brief, a mediation statement                                                                                                           | `mediation_brief`    |
-| propounded discovery: special interrogatories, form interrogatories, requests for admission (RFAs), requests for production (RFPs), a set to serve | `discovery_set`      |
-| the attorney's OWN sets of discovery, attached to the email as Word documents, to be put in the case caption or on pleading paper                  | `discovery_set`      |
-| our responses to their discovery: objections and answers to interrogatories, RFAs or RFPs served on our client                                     | `discovery_response` |
-| a drafted memo document (a case or legal memo to the file or the attorney); never a note in the record                                             | `memo`               |
-| a deposition outline, depo outline, questions for a deposition                                                                                     | `depo_outline`       |
-| a pleadings chart, a pleadings and parties chart: one matter's pleadings with its parties and their counsel                                        | `pleadings_chart`    |
-| a response to an Order to Show Cause (an OSC response) on one matter                                                                               | `osc_response`       |
-
-One email may ask for two documents (a memo and a depo outline): submit one job per
-class, each on its own call. An ask that fits none of these (a demand is never this
-skill; a motion, a letter to opposing counsel; a note or memo entry in the
-practice-management record, such as "add a note to file") submits nothing here and is
-never a paid job.
+The classes, and which asks each one takes, are in `drafting_job_submit`'s
+`document_class` description. One email may ask for two documents (a memo and a depo
+outline): submit one job per class, each on its own call. An ask that fits none of them
+(a demand is never this skill; a motion, a letter to opposing counsel; a note or memo
+entry in the practice-management record, such as "add a note to file") submits nothing
+here and is never a paid job.
 
 **The attorney's own sets.** When the email ATTACHES Word documents that are sets the
 attorney drafted himself and asks for them to be put in the caption or on pleading paper,
@@ -158,7 +146,7 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
 1. **Resolve the one matter** the email names, by matter number through `list_matters`,
    or by client name to exactly one matter. When it resolves to none or to more than
    one, reply asking which matter, naming the candidates by number, and submit nothing.
-2. **Resolve the class** from the table above. When the email's words fit two classes
+2. **Resolve the class** from that description. When the email's words fit two classes
    or none ("draft the discovery" with nothing saying whether it is ours to serve or
    theirs to answer), reply asking which, in one sentence, and submit nothing. Where
    `drafting_job_submit` accepts an ask with `document_class` left out (its schema does
