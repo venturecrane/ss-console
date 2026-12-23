@@ -445,7 +445,7 @@ jobs:
           # And whole-case listings taking turns through the jobs runner's own ssh seat (2026-12-16).
           # And a chronology page read from its image too when its text layer does not account for its ink (2026-12-21).
           # And the library keeper's own seat scripts, run on an invented firm's Word files (2026-12-21).
-          # And every kind's slot, and a reader's find and keep of the firm's own papers on that firm (2026-12-22).
+          # And every kind's slot, and the lead's find and keep of the firm's own papers on that firm (2026-12-22).
           # And the independent read of each statement against its page, with the jobs runner's own libraries (2026-12-22).
           # And a picture page drawn for that read, which needs the PDF library the substrate job lacks (2026-12-22).
           # poppler-utils: a cut counts and splits its pages with poppler, as the
