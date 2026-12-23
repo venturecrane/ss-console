@@ -1,7 +1,8 @@
 #!/bin/bash
 # ops-library-keeper (cron, hourly, client workspaces only): keeps the firm's Document Library stocked with each
 # roster attorney's own finished papers (operator/workrunner_adapters/stock_keeper.py; the runbook is
-# docs/runbooks/operator/finisher.md, "The library keeper"). No model is called; judging runs on the seat.
+# docs/runbooks/operator/finisher.md, "The library keeper"). No model is called by the keeper's own pass; judging
+# runs on the seat. The reader pass after it is off unless its cap is named (stock_reader.py).
 #
 # Off unless this workspace's workspaces.json entry says workrunner.stock_keeper: true: then it exits at once.
 # A pass completed in the last 20 hours exits in under a second with no seat call, so the hourly line costs
@@ -27,3 +28,13 @@ rc=$?
 cls=$(tail -n 1 "$err" 2>/dev/null | grep -oE '^[A-Za-z_.]+(Error|Exception|Interrupt|Exit)' | head -1)
 rm -f "$err"
 echo "$(date -u +%FT%TZ) rc=$rc ${out:0:400}${cls:+ ($cls)}"
+# Once a keeper pass is done, the reader pass (stock_reader.py): the first fill only, off and exiting at once unless
+# workspaces.json names its cap (workrunner.stock_reader), and never launching again once the fill is done; it runs
+# only when no lead and no job runs, on the client's key.
+case "$out" in
+  *"stock keeper: fresh"*)
+    said=$(PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs" OPS_REPO="$REPO" \
+      "$PY" -m workrunner_adapters.stock_keeper reader "$HOME/workrunner" --seat-app "${OPS_SEAT_APP:-}" 2>/dev/null | tail -n 1)
+    echo "$(date -u +%FT%TZ) ${said:0:200}"
+    ;;
+esac
