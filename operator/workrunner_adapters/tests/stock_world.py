@@ -136,7 +136,7 @@ class World:
 
 def firm(root: Path) -> World:
     """30 matters (20 Open, 5 Pending, 5 Closed lately), 200 Word files: per attorney four signed mediation briefs
-    and one named a draft, and two case memos on that attorney's matters; the rest letters no rule reads."""
+    and one named a draft, and two case memos on that attorney's matters; the rest notes no rule reads."""
     w = World(root)
     for i in range(1, 31):
         status = "Open" if i <= 20 else "Pending" if i <= 25 else "Closed"
@@ -156,7 +156,7 @@ def firm(root: Path) -> World:
     k = 0
     while sum(len(v) for v in w.files.values()) < 200:
         mid = w.matters[k % 30]["id"]
-        w.add(mid, f"L{k:03d}", f"Letter to adjuster {k}.docx", None, "2025-01-01T00:00:00Z")
+        w.add(mid, f"L{k:03d}", f"Intake notes {k}.docx", None, "2025-01-01T00:00:00Z")
         k += 1
     people = [{"name": n, "emails": [f"p{i}@firm.invalid"]} for i, n in enumerate(ATTORNEYS)]
     w.roster = json.dumps({"schema_version": 1, "attorneys": people}).encode()

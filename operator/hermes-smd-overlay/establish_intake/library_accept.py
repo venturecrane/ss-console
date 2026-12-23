@@ -108,6 +108,9 @@ DOCUMENT_CLASSES = (
     "medical_chronology",
     "pleadings_chart",
     "osc_response",
+    "complaint",
+    "cross_complaint",
+    "answer",
 )
 
 #: The registry's variants, for the kinds that have them (the rest have none).
@@ -133,23 +136,34 @@ EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
         "requests_for_admission",
     ),
 }
-#: The kinds a job reads examples for: every kind the registry says a job makes
+#: The kinds an example may be accepted for: every slot of the registry
 #: (``contracts/document-kinds.yaml``; ``jobs/library_setup/stock.EXAMPLE_KINDS``,
-#: both pinned to it by ``tests/document-kinds-registry.test.ts``):
-#: an example of any other kind, a demand's say, would sit in the library and
-#: never be read.
+#: both pinned to it by ``tests/document-kinds-registry.test.ts``), a kind with
+#: variants one slot per variant. Every kind since 2026-12-22: the firm's ops
+#: workspace's lead lays out any kind's slot, its finished papers included, so an
+#: example of any kind is read (until then a complaint had no slot to go in).
 EXAMPLE_KINDS = (
-    "mediation_brief",
     "discovery_set",
     "discovery_response",
-    "memo",
-    "depo_outline",
-    "pleadings_chart",
-    "osc_response",
-    "medical_chronology",
     # a demand's example is its variant's own (``jobs/demand/library_pick.pick_example``)
     "demand_letter.pre_suit",
     "demand_letter.litigation",
+    "mediation_brief",
+    "memo",
+    "depo_outline",
+    "letter",
+    "settlement_statement",
+    "separate_statement",
+    "motion_package",
+    "minors_compromise",
+    "trial_binder",
+    "production_list",
+    "medical_chronology",
+    "pleadings_chart",
+    "osc_response",
+    "complaint",
+    "cross_complaint",
+    "answer",
 )
 #: A demand prototype's tag, the only words its body may hold (``demand/house.py``).
 PROTO_TAG = re.compile(r"\APROTO:\w+\Z")

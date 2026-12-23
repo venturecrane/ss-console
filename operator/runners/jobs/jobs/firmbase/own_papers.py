@@ -20,8 +20,10 @@ names: in its signature (the last ``SIGNATURE_LINES`` paragraphs before any proo
 of service), else in its attorney block (the paragraphs above the court's name).
 Exactly one attorney of the firm's roster, or it is skipped. It never falls back to
 the matter's attorney: a paper staff filed that another firm's lawyer signed, on one
-of our attorney's matters, would be stocked as his (found live 2026-12-21). An
-unsigned kind is the matter's responsible attorney, when the roster lists them.
+of our attorney's matters, would be stocked as his (found live 2026-12-21). A
+letter (``ClassRule.caption`` false) is the attorney named after its closing alone:
+its top is its letterhead and its addressee, which name others. An unsigned kind is
+the matter's responsible attorney, when the roster lists them.
 
 Names here carry client names: a report of a choice prints codes and file ids.
 """
@@ -41,7 +43,7 @@ from operator_connector_sdk.library.caller import attorney_key
 
 from ..drafting import provenance, set_items, sets
 from ..drafting.set_types import SET_TYPES
-from .hunt_rules import RULES, SIGNATURE_LINES, classify, paragraphs, person
+from .hunt_rules import RULES, SIGNATURE_LINES, UNRULED, classify, paragraphs, person
 
 #: Every code :func:`judge` and :func:`plan` count a file under.
 SKIP_CODES = (
@@ -81,8 +83,14 @@ _PROOF = re.compile(
     r"(?:\s+(?:by|via|on|upon)\s+[a-z0-9.,/&\s-]{1,40})?|(?:service|mailing)\s+list)(?:\s*\([^)]{0,60}\))*[\W\d]*$"
 )
 _PROOF_LONGEST = 100
-#: "TO PLAINTIFF AND HER ATTORNEYS OF RECORD": the other side, named on a served paper.
-_OF_RECORD = re.compile(r"(?i)\battorneys?\s+of\s+record\b")
+#: "TO PLAINTIFF AND HER ATTORNEYS OF RECORD": the other side, named on a served paper;
+#: "cc: ..." under a letter's signature: the people it was copied to.
+_OF_RECORD = re.compile(r"(?i)\battorneys?\s+of\s+record\b|^\s*b?c\.?c\.?\s*[:.]")
+#: A letter's closing, a whole short line: its signer is named after it.
+_CLOSING = re.compile(
+    r"(?i)^\s*(very\s+truly\s+yours|yours\s+(very\s+)?truly|sincerely(\s+yours)?|respectfully(\s+(yours|submitted))?"
+    r"|(best|kind|warm)?\s*regards|thank\s+you)\s*[,.]?\s*$"
+)
 
 
 @dataclass(frozen=True)
@@ -116,11 +124,22 @@ class Skip:
 
 
 def kinds() -> tuple[str, ...]:
-    """The kinds this chooses for: a library example slot (``stock.EXAMPLE_KINDS``)
-    and a name rule (``hunt_rules.RULES``) both. A kind with no rule is absent."""
+    """The kinds this chooses for: every library example slot (``stock.EXAMPLE_KINDS``,
+    the registry's) that has a name rule (``hunt_rules.RULES``). A slot with none is
+    in :func:`unruled`, with why; a test holds every slot to one or the other, so a
+    kind added to the registry never starts empty unsaid (2026-12-22: the firm's
+    complaints had no slot and no rule, and three were drafted from none)."""
     from ..library_setup.stock import EXAMPLE_KINDS  # the stock imports this package
 
     return tuple(k for k in EXAMPLE_KINDS if k in RULES)
+
+
+def unruled() -> dict[str, str]:
+    """Each library example slot no rule reads, to why: its reason in
+    ``hunt_rules.UNRULED``, else ``no_rule`` (a defect the parity test fails on)."""
+    from ..library_setup.stock import EXAMPLE_KINDS
+
+    return {k: UNRULED.get(k, "no_rule") for k in EXAMPLE_KINDS if k not in RULES}
 
 
 def not_final(name: str) -> bool:
@@ -175,15 +194,23 @@ def _signature(paras: Sequence[str]) -> list[str]:
     return [p for p in paras[start:end] if not _OF_RECORD.search(p)]
 
 
+def _signed_off(paras: Sequence[str]) -> list[str]:
+    """A letter's signature: the lines after its last closing ("Very truly yours,"), never its letterhead or its
+    addressee; none without a closing."""
+    at = max((i for i, p in enumerate(paras) if _CLOSING.match(p)), default=None)
+    return [] if at is None else [p for p in paras[at + 1 : at + 1 + SIGNATURE_LINES] if not _OF_RECORD.search(p)]
+
+
 def _caption(paras: Sequence[str]) -> list[str]:
     """The attorney block: the first paragraphs, up to the court's name."""
     return [p for p in paras[: _head_end(paras)] if not _OF_RECORD.search(p)]
 
 
-def signer(paras: Sequence[str], roster: Sequence[str]) -> str | Skip:
+def signer(paras: Sequence[str], roster: Sequence[str], caption: bool = True) -> str | Skip:
     """The one roster attorney a signed paper names: its signature, else its
-    attorney block. The signature decides when it names one."""
-    for place in (_signature(paras), _caption(paras)):
+    attorney block (``caption``: a kind whose top names whose it is). The
+    signature decides when it names one."""
+    for place in (_signature(paras), _caption(paras)) if caption else (_signed_off(paras),):
         found = _named(place, roster)
         if len(found) > 1:
             return Skip("several_signers")
@@ -269,7 +296,8 @@ def judge(
     if not lo <= words <= hi:
         return Skip("words_out_of_band")
     roster = [n for n in roster_names if len((n or "").split()) > 1]
-    who = signer(paras, roster) if RULES[kind].signed else _matter_attorney(responsible, roster)
+    rule = RULES[kind]
+    who = signer(paras, roster, rule.caption) if rule.signed else _matter_attorney(responsible, roster)
     if isinstance(who, Skip):
         return who
     st = set_type(kind, str(row.get("name") or ""), paras)

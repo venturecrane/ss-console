@@ -70,24 +70,36 @@ DEMAND_KINDS = ("demand_letter.pre_suit", "demand_letter.litigation")
 FRAME_KINDS = ("discovery_response", "discovery_set")
 #: The chronology's kind (``chronology_make.KIND``): a base made from a finished chronology.
 CHRONOLOGY = "medical_chronology"
-#: The kinds an example may be stocked for: every kind a job makes in the
-#: document-kind registry (``contracts/document-kinds.yaml``, ``produced_by``
-#: drafting_job, demand_job or chronology_job), each of which reads its kind's
-#: examples; a chat turn reads a base only. Pinned equal to the registry by
+#: The kinds an example may be stocked for: every slot of the document-kind
+#: registry (``contracts/document-kinds.yaml``), a kind with variants one slot per
+#: variant. Every kind takes one since 2026-12-22: the firm's ops workspace's lead
+#: lays out any kind's slot, its finished papers included (``row_tools library``),
+#: and the library keeper stocks each slot by its rule (``firmbase.hunt_rules``,
+#: ``firmbase.own_papers.kinds``). Pinned equal to the registry by
 #: ``tests/document-kinds-registry.test.ts``, so a kind added there is stockable.
 #: A demand's example is its variant's (2026-12-09): the demand job takes the
 #: letter's format from the firm's finished demand of that variant
 #: (``jobs/demand/library_pick.pick_example``), never from another variant's.
 EXAMPLE_KINDS = (
-    "mediation_brief",
     "discovery_set",
     "discovery_response",
+    *DEMAND_KINDS,
+    "mediation_brief",
     "memo",
     "depo_outline",
+    "letter",
+    "settlement_statement",
+    "separate_statement",
+    "motion_package",
+    "minors_compromise",
+    "trial_binder",
+    "production_list",
+    "medical_chronology",
     "pleadings_chart",
     "osc_response",
-    "medical_chronology",
-    *DEMAND_KINDS,
+    "complaint",
+    "cross_complaint",
+    "answer",
 )
 EXAMPLE = "example"
 

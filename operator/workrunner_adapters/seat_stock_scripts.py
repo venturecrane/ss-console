@@ -93,8 +93,13 @@ say({"ok": True, "listed": got})
 """
 )
 
+#: A kind the keeper asks about that the seat's own jobs package does not know (its rule or its example slot came
+#: in a release the seat has not taken): the file is not judged and nothing is kept (``stock_keeper``).
+SEAT_BEHIND = "kind_not_on_seat"
+
 JUDGE_SCRIPT = (
     _HEAD
+    + f"\nSEAT_BEHIND = {SEAT_BEHIND!r}"
     + """
 import inspect
 from jobs.firmbase import adopt, own_papers, uploader
@@ -124,6 +129,8 @@ def made_of(kind, blob, set_type):
     return (None, 0) if made is None else (hashlib.sha256(made.data).hexdigest(), len(made.data))
 def judge_one(it, one):
     fid, mid, kind = it["file_id"], it["matter_id"], it.get("kind")
+    if kind and (kind not in RULES or kind not in stock.EXAMPLE_KINDS):
+        return {**one, "code": SEAT_BEHIND}  # this seat's jobs package predates the kind: nothing downloaded
     try:
         info, blob = c.download_file(mid, fid)
     except Exception:
