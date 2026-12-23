@@ -475,6 +475,57 @@ def test_a_reading_that_did_not_fail_is_started_again_as_before(tmp_path: Path, 
     assert row_tools.prepare(home, ROW, []) == "started" and len(started) == 1
 
 
+@pytest.mark.parametrize("answer", [{"ok": False, "error": "seat_unreachable:invented"}, ConnectionResetError()])
+def test_a_pull_the_seat_did_not_answer_is_run_again_with_nothing_left_laid_out(
+    tmp_path: Path, monkeypatch, capsys, answer
+) -> None:
+    """FALSIFIER: end a pull that never reached the seat ``failed:pull_<code>`` and, now a failure sticks, one
+    outage stops the row's reading for good. An outage is never an answer (prepare_reads ``asked``)."""
+    from workrunner_adapters import prepare_reads, side_run
+
+    class Down(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if op != "pull_matter":
+                return super().__call__(op, args)
+            (Path(args["dest"]) / "Part.pdf").write_bytes(b"invented part")  # some of it came before the fault
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+    home = _home(tmp_path)
+    monkeypatch.setenv(side_run.ENV, f"{ROW} {prepare_reads.reserve(home, 'prepare', 5.0).stem}")
+    end = row_tools.run("prepare-run", Down(), home, ROW, [], seat_app="hermes-x", repo="/r")
+    assert end == "continue:prepare.unreachable.pull_matter"
+    assert not any((home / "inputs" / "matter").glob("*"))  # the next run pulls the whole matter again
+    _reading_ended(tmp_path, monkeypatch, capsys, ROW, end)
+    started = _starts(monkeypatch)
+    assert row_tools.prepare(home, ROW, []) == "started" and len(started) == 1
+
+
+def test_a_pull_the_seat_refused_sticks(tmp_path: Path, monkeypatch, capsys) -> None:
+    """The seat's own refusal of the pull is its answer: said, never run again."""
+    from workrunner_adapters import prepare_reads, side_run
+
+    class Refuses(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            return {"ok": False, "error": "matter_not_found"} if op == "pull_matter" else super().__call__(op, args)
+
+    home = _home(tmp_path)
+    monkeypatch.setenv(side_run.ENV, f"{ROW} {prepare_reads.reserve(home, 'prepare', 5.0).stem}")
+    end = row_tools.run("prepare-run", Refuses(), home, ROW, [], seat_app="hermes-x", repo="/r")
+    assert end == "failed:pull_matter_not_found"
+    _reading_ended(tmp_path, monkeypatch, capsys, ROW, end)
+    started = _starts(monkeypatch)
+    assert row_tools.prepare(home, ROW, []) == end and started == []
+
+
+def test_a_reading_that_raised_as_the_seat_went_is_started_again(tmp_path: Path, monkeypatch, capsys) -> None:
+    """A run that raised because the seat was not reached (seat_errors ``unreachable``) is an outage, not an answer."""
+    home = _reading_ended(tmp_path, monkeypatch, capsys, ROW, ConnectionResetError("invented"))
+    started = _starts(monkeypatch)
+    assert row_tools.prepare(home, ROW, []) == "started" and len(started) == 1
+
+
 def test_another_rows_failed_reading_is_not_this_rows(tmp_path: Path, monkeypatch, capsys) -> None:
     """A line of another row's reading in this row's prepare.out is not this row's ending."""
     home = _reading_ended(tmp_path, monkeypatch, capsys, ROW[:-1] + "S", "failed:no_matter")

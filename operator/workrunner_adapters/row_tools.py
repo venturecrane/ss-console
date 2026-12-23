@@ -76,7 +76,7 @@ from typing import Any
 
 from workrunner_adapters import row_files, row_library, still_ours
 from workrunner_adapters.seat_calls import SeatCall, error_code
-from workrunner_adapters.seat_errors import case_turns, shown_name
+from workrunner_adapters.seat_errors import case_turns, shown_name, unreachable
 from workrunner_adapters.seat_home import write_whole as _write_whole
 
 VERBS = (
@@ -469,11 +469,13 @@ def prepare(home: Path, rid: str, argv: list[str]) -> str:
 def reading_failed(out: Path, rid: str) -> str:
     """How this row's last detached reading failed, read from its own last line in ``out`` (:func:`ended`, as main
     printed it): its ``failed:<code>``, or ``failed:<code>`` for one that raised (:data:`CRASHED`); "" for one that
-    did not fail, a line of another row, or no run yet."""
+    did not fail, one that raised because the seat was not reached (seat_errors ``unreachable``: counted at its whole
+    ceiling, so the row's ceiling ends the retries ``refused:over_cap``), a line of another row, or no run yet."""
     last = out.read_text(encoding="utf-8").strip().rpartition("\n")[2] if out.exists() else ""
     head, crash = ended("prepare-run", rid, ""), CRASHED.format(verb="prepare-run", code="")
     end = last.removeprefix(head) if last.startswith(head) else ""
-    return end if end.startswith("failed:") else f"failed:{end.removeprefix(crash)}" if end.startswith(crash) else ""
+    code = end.removeprefix(crash) if end.startswith(crash) else ""  # one that raised as the seat went: run again
+    return end if end.startswith("failed:") else f"failed:{code}" if code and not unreachable(code) else ""
 
 
 def prepare_run(seat: SeatCall, home: Path, row: dict[str, Any], seat_app: str, repo: Path) -> str:
@@ -502,10 +504,10 @@ def _prepare_run(seat: SeatCall, home: Path, row: dict[str, Any], seat_app: str,
                  again: Any) -> str:  # fmt: skip
     matter_dir = home / "inputs" / "matter"
     if row.get("matter_id") and not any(matter_dir.glob("*")):
-        matter_dir.mkdir(parents=True, exist_ok=True)
-        got = seat("pull_matter", {"matter_id": str(row["matter_id"]), "dest": str(matter_dir)})
-        if not got.get("ok"):
-            return f"failed:pull_{got.get('error') or 'refused'}"
+        from workrunner_adapters.prepare_reads import pulled
+
+        if end := pulled(seat, matter_dir, str(row["matter_id"])):
+            return end
     if not row.get("matter_id"):
         return "failed:no_matter"
     return again(home, seat_app, repo, given)
