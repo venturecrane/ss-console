@@ -165,22 +165,32 @@ def test_a_seat_that_cannot_name_the_requester_is_asked_again_and_listed_after_i
     home = _home(tmp_path, SAYS, laid=False)
     _check(home, SAYS, form="answer")
     calls: list = []
-    for _ in range(rp.MAX_TRIES):
-        rp.after_delivery(_seat([OSError("unreached")], calls), home, "owed-1")
+    for answer in [OSError("unreached"), {"ok": False, "error": "roster_missing"}] * (rp.MAX_TRIES // 2):
+        rp.after_delivery(_seat([answer], calls), home, "owed-1")
     assert [v for v, _ in calls] == ["attorney_of"] * rp.MAX_TRIES
     assert [ln.split()[2:] for ln in rp.listed(tmp_path)[:-1]] == [[home.name, rp.SEAT_UNANSWERED]]
 
 
 def test_the_seats_roster_read_names_an_attorney_by_email_only(tmp_path: Path) -> None:
-    from workrunner_adapters import seat_calls
+    from workrunner_adapters import seat_calls, seat_handover
     from workrunner_adapters.tests.test_firm_rules import ROSTER
 
     seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[3], log=lambda _line: None)
-    seat._read_file = lambda _path: json.dumps(ROSTER).encode()  # type: ignore[method-assign]
+    bounds: list = []
+
+    def read(_path: str, timeout_s: int = 0, data: bytes | None = json.dumps(ROSTER).encode()) -> bytes | None:
+        bounds.append(timeout_s)
+        return data
+
+    seat._read_file = read  # type: ignore[method-assign]
     assert seat.op_attorney_of(" PAT@firm.example ") == {"ok": True, "attorney": "Pat Asker"}
-    assert seat.op_attorney_of("assist@firm.example") == {"ok": True, "attorney": ""}
-    seat._read_file = lambda _path: None  # type: ignore[method-assign]
-    assert seat.op_attorney_of("pat@firm.example") == {"ok": True, "attorney": ""}  # no roster installed
+    assert seat.op_attorney_of("assist@firm.example") == {"ok": True, "attorney": ""}  # read, and names nobody
+    assert set(bounds) == {seat_handover.PREFER_TIMEOUT_S} and "attorney_of" not in seat_calls.READS
+    # FALSIFIER: a roster that could not be read was answered "", and a real attorney's rule ended as a paralegal's.
+    for data, error in ((None, "roster_missing"), (b"  ", "roster_missing"), (b"\xff\xfe", "roster_unusable"),
+                        (b"{not json", "roster_unusable"), (b'{"attorneys": 7}', "roster_unusable")):  # fmt: skip
+        seat._read_file = lambda _p, timeout_s=0, d=data: d  # type: ignore[method-assign]
+        assert seat.op_attorney_of("pat@firm.example") == {"ok": False, "error": error}, data
 
 
 def test_a_write_that_fails_leaves_the_old_record_and_no_temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
