@@ -5,6 +5,7 @@ not write it, against the matter file. Switched on by ``monitor.verify: "agent"`
 WHAT IS ASKED. Each declared question (check_questions.py; the first is the facts question, facts_question.py) cuts
 each filed Word file into units, and each unit is one fresh call (check_call.py: the key wrapper refuses tools, so
 the loop is code's). An answer may ask to see more; code fulfils it for free and the unit is read once more with it.
+A question's ``notes`` (each file's, needing no call) join the check's notes.
 Before any of it, result_verify ``unsourced`` runs as it does for the readers: those findings go back first.
 
 WHAT HOLDS A FILING. Only a refusal the question's own second read backs (facts: the other model answers
@@ -266,6 +267,11 @@ def _merge(notes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _unread(q: Question, units: list[Unit]) -> list[dict[str, Any]]:
+    """The question's own note of each unit left unread (``Question.unread``), when it has one."""
+    return [q.unread(u) for u in units] if q.unread is not None else []
+
+
 def _plants(run: Run, units: list[Unit]) -> list[Unit]:
     """Planted copies of the units read, in order, up to facts_plants ``SECTIONS``."""
     out: list[Unit] = []
@@ -316,7 +322,10 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
         notes.append(rated)
     read = sum(1 for u in real if answered.get(u.key) is not None)
     if read < len(units):
-        notes.append({"code": PARTIAL, "at": [read, len(units)]})
+        notes += [
+            {"code": PARTIAL, "at": [read, len(units)]},
+            *_unread(run.q, [u for u in units if u.key not in answered]),
+        ]
     return [r for _u, r in refusals], notes, read == len(units)
 
 
@@ -402,7 +411,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     ctx.memo["cache"] = cache
     ctx.memo["render"] = lambda token: facts_question.render(ctx, token)
     started = clock()
-    runs = []
+    runs, per_file = [], [n for q in questions() if q.notes for f in ctx.files for n in q.notes(ctx, f)]
     for q in questions():
         units = [u for f in ctx.files for u in q.units(ctx, f)]
         if units:
@@ -410,7 +419,8 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
                              started + wall_s, clock, gate), units))  # fmt: skip
     total = sum(len(u) for _r, u in runs)
     if not runs:
-        return check_exits.unread(ctx, check_exits.NO_UNITS)  # quiet only when no sentence is to be asked
+        found, said, skipped = check_exits.unread(ctx, check_exits.NO_UNITS)  # quiet only when nothing to ask
+        return found, _merge(said + per_file) if said else said, skipped  # beside it, a file's own notes
     pages = facts_question.plan(ctx)["pages"]
     handed = any(m.kind in ("text", "picture") for _r, us in runs for u in us for m in u.material)
     if not handed and not any(t.strip() and not facts_question.lead_read(t) for ts in pages.values() for t in ts):
@@ -422,7 +432,8 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     if want > 0:
         limit = limit_of(home, want)
         if limit <= 0:
-            return [], [{"code": PARTIAL, "at": [0, total]}], ["verify"]
+            unread = [n for r, us in runs for n in _unread(r.q, us)]
+            return [], _merge([{"code": PARTIAL, "at": [0, total]}, *unread, *per_file]), ["verify"]
         purse = prepare_reads.Purse(limit, gate)
         held = prepare_reads.reserve(home, "verify", limit)
         purse.watch(verify_reader.ledger_path(home))
@@ -449,7 +460,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
             prepare_reads.settle(held, purse.spent)
     verify_wait.clear(home)
     ctx.memo["asked"] = total if whole else 0
-    notes = _merge(notes) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent
+    notes = _merge(notes + per_file) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent
     skipped = ["verify"] if any(n["code"] == PARTIAL or n.get("dropped") for n in notes) else []  # fewer than all
     return [_clean(f) for f in findings], [_clean(n) for n in notes], skipped
 
