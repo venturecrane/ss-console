@@ -23,7 +23,7 @@ from shared import act_broker, broker_socket
 logger = logging.getLogger(__name__)
 
 _SOCKET_ENV = act_broker.SOCKET_ENV  # the overlay's one home for the name
-TIMEOUT_SECONDS = 10
+_TIMEOUT_SECONDS = 10
 VERB = "smd_owed_record"
 KIND_HELP = "help_question"
 KIND_RULE = "rule_stated"  # rules_by_hand, the stopgap of 2026-11-20
@@ -49,7 +49,7 @@ def _request(payload: dict[str, Any]) -> dict[str, Any]:
     socket_path = os.environ.get(_SOCKET_ENV, "")
     if not socket_path:
         return {"ok": True, "smd_told": False}  # no broker: nothing could be recorded
-    raw = broker_socket.request(socket_path, payload, timeout=TIMEOUT_SECONDS)
+    raw = broker_socket.request(socket_path, payload, timeout=_TIMEOUT_SECONDS)
     parsed = json.loads(raw.decode("utf-8"))
     return parsed if isinstance(parsed, dict) else {}
 
