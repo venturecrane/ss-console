@@ -74,7 +74,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import row_files, row_library, still_ours
+from workrunner_adapters import lead_says, row_files, row_library, still_ours
 from workrunner_adapters.seat_calls import SeatCall, error_code
 from workrunner_adapters.seat_errors import case_turns, shown_name, unreachable
 from workrunner_adapters.seat_home import write_whole as _write_whole
@@ -709,6 +709,7 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()
         end = CRASHED.format(verb=a.verb, code=error_code(exc))
+    print(lead_says.row_words(end, a.verb, a.rest), end="")  # a refusal's meaning and next step, with its code
     print(ended(a.verb, a.row, end))
     return 0 if end[:1].isdigit() or end.startswith(("ok", "saved", "started", "running", "ready", "done")) else 1
 

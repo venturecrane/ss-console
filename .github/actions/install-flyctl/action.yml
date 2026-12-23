@@ -1,0 +1,15 @@
+name: Install flyctl
+description: The one pinned flyctl every workflow installs. Needs the checkout first.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # Bounded and retried: on 2026-12-18 one connection hung for five minutes
+      # and failed the release controller's run (release-tick #7554).
+      run: |
+        set -euo pipefail
+        curl -fsSL --connect-timeout 10 --max-time 120 --retry 4 --retry-all-errors \
+          -o "$RUNNER_TEMP/flyctl.tar.gz" \
+          https://github.com/superfly/flyctl/releases/download/v0.4.115/flyctl_0.4.115_Linux_x86_64.tar.gz
+        tar -xzf "$RUNNER_TEMP/flyctl.tar.gz" -C /usr/local/bin flyctl
+        ln -sf flyctl /usr/local/bin/fly

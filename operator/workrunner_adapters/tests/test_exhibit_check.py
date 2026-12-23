@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca import wordxml
-from workrunner_adapters import exhibit_check as xc, result_check, row_tools
+from workrunner_adapters import exhibit_check as xc, lead_says, result_check, row_tools
 
 MATTER = "matter-invented-77"
 CLIENT = {"name": "Avery Testerman", "birth_date": "1981-03-14", "other_names": []}
@@ -277,7 +277,8 @@ def test_a_decedents_records_are_filed_once_the_lead_names_them_and_the_reply_sa
     por = {"name": "Rowan Quillfeather", "why": why}
     said = "Attached are Rowan Quillfeather's records, Exhibit A.pdf."
     got = _run(home, tmp_path, "Exhibit A.pdf", data, message=said, patient_of_record=por)
-    assert _mine(got) == [] and {"code": "patient_of_record", "file": "Exhibit A.pdf", "claim": why} in got["notes"]
+    noted = lead_says.said({"code": "patient_of_record", "file": "Exhibit A.pdf", "claim": why})
+    assert _mine(got) == [] and noted in got["notes"]
     unsaid = _run(home, tmp_path, "Exhibit A.pdf", data, message="Attached is Exhibit A.pdf.", patient_of_record=por)
     assert _mine(unsaid) == [("patient_of_record_not_in_reply", None)]
     part = _run(home, tmp_path, "Exhibit A.pdf", data, message=said, patient_of_record={**por, "name": "Rowan Quill"})
