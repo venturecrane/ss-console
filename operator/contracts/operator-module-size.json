@@ -12,7 +12,7 @@
     "operator/hermes-smd-overlay/bootstrap/validate.py": 1211,
     "operator/hermes-smd-overlay/establish_intake/intake.py": 1042,
     "operator/hermes-smd-overlay/firm_inputs_applier/applier.py": 527,
-    "operator/hermes-smd-overlay/plugins/hermes-smd-audit/emit.py": 664,
+    "operator/hermes-smd-overlay/plugins/hermes-smd-audit/emit.py": 663,
     "operator/hermes-smd-overlay/plugins/hermes-smd-escalation/reply_items.py": 547,
     "operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py": 3106,
     "operator/hermes-smd-overlay/plugins/hermes-smd-initiation/__init__.py": 558,

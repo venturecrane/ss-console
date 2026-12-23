@@ -101,10 +101,11 @@ def _envelope(raw: Any) -> dict[str, Any]:
 def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id: str = "") -> list[dict[str, Any]]:
     """The documents SMD delivered that the row's work may revise, each as it was proven on the matter; [] when
     none or unread. A stopped job's row: that job's files. A firm job request (its envelope names its lane,
-    job_intake): every document delivered on its matter, of its class when it names one, whichever route filed
-    it: a seat job (``drafting_jobs``, by its read-back), or an earlier hand-over (``handover_deliveries``,
-    newest first). One file id once: a hand-over's newest version of a file stands for it (a revision files a
-    new version under the same id)."""
+    job_intake): every document delivered on its matter, of its class when it names one (a drafting request that
+    names none, an ask outside the listed documents: of every class, since the email may be about any of them),
+    whichever route filed it: a seat job (``drafting_jobs``, by its read-back), or an earlier hand-over
+    (``handover_deliveries``, newest first). One file id once: a hand-over's newest version of a file stands for
+    it (a revision files a new version under the same id)."""
     job = str(env.get("revise_of") or env.get("job_id") or "")
     from .drafting_ledger import DraftingLedger
 
@@ -115,31 +116,33 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
         matter = _matter_id(db_path, env)
         if not matter:
             return []
-        for f in _handed_on_matter(db_path, matter, str(env.get("lane") or ""), klass, owed_id):
+        # A drafting request naming no class: every class's (None). A class "" of any other lane: none.
+        scope = None if env.get("lane") == "drafting" and not klass else klass
+        for f in _handed_on_matter(db_path, matter, str(env.get("lane") or ""), scope, owed_id):
             out.setdefault(f["file_id"], f)
         ledger = DraftingLedger(db_path, "")
         jobs = [job] if _ULID.match(job) else []
-        if klass:
-            jobs += [str(r["id"]) for r in ledger.delivered_on_matter(matter, klass) if str(r["id"]) != job]
+        jobs += [str(r["id"]) for r in ledger.delivered_on_matter(matter, scope) if str(r["id"]) != job]
         for j in jobs:
             for f in ledger.proven_files(j) or []:
                 if f.get("file_id"):
                     out.setdefault(str(f["file_id"]), {**f, "prior_job_id": j})
     except (sqlite3.Error, OSError, ValueError, TypeError):
-        return list(out.values())
-    return list(out.values())
+        pass  # what was read so far
+    # Of every class (a drafting request naming none): the ten newest hand-over files first, then seat jobs'.
+    return list(out.values())[: 10 if env.get("lane") == "drafting" and not klass else None]
 
 
-def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str, owed_id: str) -> list[dict[str, Any]]:
-    """Every document an earlier hand-over of the same lane and document class delivered on ``matter``, newest
-    first, each ``{role, file_id, name, size, sha256}`` as its delivery read it back; [] when none or unread."""
+def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, owed_id: str) -> list[dict[str, Any]]:
+    """Every document an earlier hand-over of the same lane and document class (``klass`` None: of any class) delivered on ``matter``, newest first, each ``{role, file_id, name, size, sha256}`` as its delivery read it
+    back; [] when none or unread."""
     conn = _connect(db_path)
     try:
         rows = conn.execute(
             "SELECT o.envelope_json, o.document_class, d.files_json FROM handover_deliveries d "
-            "JOIN smd_owed o ON o.id = d.owed_id WHERE d.owed_id != ? AND o.document_class = ? "
+            "JOIN smd_owed o ON o.id = d.owed_id WHERE d.owed_id != ? AND (? IS NULL OR o.document_class = ?) "
             "ORDER BY d.delivered_at DESC",
-            (owed_id, klass),
+            (owed_id, klass, klass),
         ).fetchall()
     except sqlite3.Error:
         return []  # no hand-over delivered yet on this seat: its table is not there

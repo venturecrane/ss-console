@@ -155,8 +155,22 @@ def asked(envelope: dict[str, Any]) -> Asked:
         words=str(envelope.get("request_text") or ""),
         matter_id=mid,
         matter_number=number[:64],
-        document_class=str(envelope.get("document_class") or ""),
+        document_class=_listed(envelope.get("document_class")),
     )
+
+
+def _refused_classes(db_path: str | None, ref: str) -> list[str]:
+    from .drafting_unlisted import refused_classes  # the drafting ledger imports this module
+
+    return refused_classes(db_path, ref)
+
+
+def _listed(value: Any) -> str:
+    """A drafting envelope's class when it is one of the listed documents, else "": a row never carries a stand-in
+    (an "other" would be read as a library kind by the workspace, ``paper_slot.own``)."""
+    from .drafting_unlisted import listed_class  # the drafting ledger imports this module
+
+    return listed_class(value)
 
 
 def _passes(broker: BrokerContext, action: str, request: dict[str, Any], peer_pid: int) -> bool:
@@ -186,6 +200,8 @@ def hand(
         kept["matter"] = {"id": mid, "number": got.matter_number}
     if got.words.strip():
         kept["request_text"] = got.words
+    if lane == "drafting" and not got.document_class and (off := _refused_classes(broker.audit_db_path, ref)):
+        kept["not_switched_on"] = off  # this email's listed kinds refused as switched off: not for this row
     if attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
         logger.info("job_intake: %s for %s added to the open row on its matter", lane, ref[-16:])
         return handed_answer()

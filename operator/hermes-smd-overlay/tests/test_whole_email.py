@@ -471,3 +471,39 @@ def test_a_send_to_someone_else_is_an_act_and_starts_the_count_again(relay_mod, 
         assert _calls(mod, "s-told", READ, N - 1) == [None] * (N - 1)
         assert _calls(mod, "s-told", NEW_MAIL, args={"to": [ADJUSTER]}) == [None]
     assert _rows(broker["db"]) == [] and broker["calls"] == []
+
+
+def test_a_class_less_drafting_ask_handed_on_a_whole_email_seat_sends_nothing(
+    relay_mod,  # noqa: F811
+    broker,
+    monkeypatch,
+) -> None:
+    """Review 2 of #4846: a drafting ask naming none of the listed documents, handed over on a seat whose option
+    gives the workspace the whole email, is the workspace's to answer: the drafting tool's real answer (no class,
+    through the real broker's intake) holds the seat's reply, and nothing is sent from the seat."""
+    mod, _d1, sent = relay_mod
+    lanes = load_plugin("hermes-smd-lanes")
+    origin = _turn("s-classless")
+
+    def submit(envelope):
+        assert (
+            envelope["document_class"] == "motion_in_limine"
+        )  # sent as asked; the broker reads it
+        _hand_request_row(broker["db"])
+        return job_intake.handed_answer()
+
+    client = type("C", (), {"drafting_submit": staticmethod(submit)})()
+    monkeypatch.setattr(lanes.drafting, "JobsBrokerClient", lambda *a, **k: client)
+    monkeypatch.setattr(lanes.drafting, "_origin", lambda *a, **k: origin)
+    args = {
+        "matter_id": "m-invented",
+        "matter_number": NUMBER,
+        "document_class": "motion_in_limine",
+    }
+    answer = json.loads(lanes.drafting.drafting_job_submit(args, session_id="s-classless"))
+    assert answer["say"] == "none" and answer["instruction"] == whole_email.INSTRUCTION, answer
+    assert whole_email.with_workspace(GRAPH)
+    (refused,) = _calls(mod, "s-classless", SEND)
+    assert refused == {"action": "block", "message": whole_email.SEND_REFUSAL}
+    assert mod._deliver_text_reply("s-classless", CLOSING, origin=origin) == "with_workspace"
+    assert sent == []

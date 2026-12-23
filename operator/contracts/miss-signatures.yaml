@@ -132,6 +132,7 @@ codes:
       admins_unreadable,
       allowance_unauthored,
       cap_root_only,
+      class_unlisted_unhanded,
       cycle_unreadable,
       envelope_invalid,
       filing_target,

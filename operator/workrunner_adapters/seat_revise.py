@@ -62,7 +62,7 @@ def laid_names(named: dict[str, str]) -> dict[str, str] | None:
     return out if len({v.casefold() for v in out.values()}) == len(out) else None
 
 
-def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict[str, Any]:
+def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path, *, partial: bool = False) -> dict[str, Any]:
     """A revision's delivered documents fetched by id as the firm has them now.
 
     Returns {"folder_id", "files": {file id: {"name", "base_sha256"}}}, or {"error": code} when they
@@ -82,16 +82,22 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path) -> dict
         return {"error": AMBIGUOUS}
     folder = inputs / "delivered"
     folder.mkdir(parents=True, exist_ok=True)
-    got = seat("pull_files", {"matter_id": job["matter_id"], "files": laid, "dest": str(folder)})
+    got = seat("pull_files", {"matter_id": job["matter_id"], "files": laid, "dest": str(folder), "partial": partial})
     if not got.get("ok"):
         return {"error": f"revise_{got.get('error') or 'not_pulled'}"}
     shas, roles, came = got["sha256"], roles_of(revise), deliveries_of(revise)
+    # ``partial`` (a request naming no listed document, shown every earlier draft on its matter): a draft that
+    # could not be read is named for the lead (``unread``), never a stop of the row.
+    unread = {fid: name for fid, name in laid.items() if fid not in shas}
+    laid = {fid: name for fid, name in laid.items() if fid in shas}
     files = {
         fid: {"name": name, "base_sha256": shas[fid], "bytes": (folder / name).stat().st_size, "role": roles.get(fid),
               **came.get(fid, {})}
         for fid, name in laid.items()
     }  # fmt: skip
-    out: dict[str, Any] = {"folder_id": str(revise.get("folder_id") or ""), "files": files}
+    out: dict[str, Any] = {"folder_id": str(revise.get("folder_id") or ""), "files": files} | (
+        {"unread": unread} if unread else {}
+    )
     forms = forms_of(revise)
     if forms:
         out["forms"] = forms  # named, never laid out: a revision never changes a filed court form
