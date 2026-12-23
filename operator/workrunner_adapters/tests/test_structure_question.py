@@ -213,3 +213,71 @@ def test_a_structure_refusal_left_in_place_twice_ends_as_a_note_and_the_request_
         else:
             assert found == [] and "structure_passed_over" in said  # nothing holds it: the request files
     assert any("#structure" in key and m == "reader-s" for m, key, *_r in model.calls)
+
+
+def _ran(tmp_path: Path, world: Any, spoil: Any) -> tuple[Model, list[dict[str, Any]], list[dict[str, Any]]]:
+    """One check through the runner with the firm's library spoiled by ``spoil(home)``: the facts question answers
+    nothing, the structure question nothing."""
+    home = home_of(tmp_path, {"tide.pdf": ["The tide record page."]})
+    _slot(home, "harbor_brief", paper(HEADS), [paper(HEADS), paper(HEADS)])
+    (home / "library" / "asked.json").write_text(json.dumps([["harbor_brief", ""]]))
+    spoil(home)
+    model = Model(lambda unit, _r: [] if "#structure" in unit.key else {"findings": [], "asks": []})
+    found, notes, _s = run(home, [file_of(paper([*HEADS, "The keeper rang the bell at noon."]))], model)
+    return model, found, notes
+
+
+def _facts_read(model: Model) -> bool:
+    return any("#structure" not in key and ":plant" not in key for _m, key, *_r in model.calls)
+
+
+def test_a_reference_that_is_not_a_word_file_is_skipped_and_noted(tmp_path: Path, world: Any) -> None:
+    examples = Path("library") / "harbor_brief" / "examples"
+    model, found, notes = _ran(tmp_path, world, lambda h: (h / examples / "final 1.docx").write_bytes(b"not a zip"))
+    (note,) = [n for n in notes if n["code"] == sq.NOT_JUDGED]
+    assert (note["file"], note["what"]) == ("Letter.docx", "Unreadable")  # the class name only, never its words
+    assert _facts_read(model) and found == []
+    structure = [labels for _m, key, _t, labels, _p in model.calls if key.endswith("#structure")]
+    assert structure and not any("final 1.docx" in lab for lab in structure[0])  # the others still handed
+
+
+def test_a_folder_that_cannot_be_listed_is_noted_and_the_facts_question_still_runs(tmp_path: Path, world: Any) -> None:
+    base = tmp_path / "workrunner" / "owed-7" / "library" / "harbor_brief" / "base"  # read by this question alone
+    try:
+        model, found, notes = _ran(tmp_path, world, lambda h: base.chmod(0))
+    finally:
+        base.chmod(0o755)
+    assert [n["what"] for n in notes if n["code"] == sq.NOT_JUDGED] == ["PermissionError"]
+    assert _facts_read(model) and found == []
+    structure = [labels for _m, key, _t, labels, _p in model.calls if key.endswith("#structure")]
+    assert structure and not any("| base |" in lab for lab in structure[0])  # the examples still handed
+
+
+def test_a_choice_record_that_is_a_list_is_read_as_none(tmp_path: Path, world: Any) -> None:
+    record = Path("library") / "harbor_brief" / "examples" / "choice.json"
+    model, _f, notes = _ran(tmp_path, world, lambda h: (h / record).write_text("[1, 2]"))
+    assert _facts_read(model) and any(key.endswith("#structure") for _m, key, *_r in model.calls)
+    assert not [n for n in notes if n["code"] == sq.NOT_JUDGED]
+
+
+def test_a_fault_anywhere_in_the_question_is_a_note_never_the_check_s_fault(tmp_path: Path, world: Any,
+                                                                           monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    def broken(*_a: Any) -> Any:
+        raise KeyError("invented")
+
+    monkeypatch.setattr(sq, "folders", broken)
+    monkeypatch.setattr(sq, "_unit", broken)
+    model, found, notes = _ran(tmp_path, world, lambda h: None)
+    assert [n["what"] for n in notes if n["code"] == sq.NOT_JUDGED] == ["KeyError"]
+    assert _facts_read(model) and found == [] and "verify_crashed" not in [n["code"] for n in notes]
+
+
+def test_no_room_left_for_the_structure_question_is_a_partial_note_never_a_silent_pass(
+    tmp_path: Path, world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workrunner_adapters import check_agent
+
+    monkeypatch.setattr(check_agent, "limit_of", lambda *_a, **_k: 0.01)  # the facts question's one call, no more
+    model, found, notes = _ran(tmp_path, world, lambda h: None)
+    assert _facts_read(model) and not any(key.endswith("#structure") for _m, key, *_r in model.calls)
+    assert {"code": "checker_partial", "at": [0, 1]} in notes and found == []

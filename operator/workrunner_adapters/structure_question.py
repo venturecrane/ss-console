@@ -21,6 +21,9 @@ up to :data:`EXAMPLES` examples, those its choice record (chosen ``CHOICE``) lis
 slot and given ids (``R1.1``...); and the firm's own messages of the request (result_departure ``firm_words``). With
 several slots every one is handed, labelled, and the reader says which kind the paper is. No reference paper: no
 unit and no call: :func:`notes`, called by the runner once per file, is the ``structure_no_library`` note.
+``units`` and ``notes`` never raise: a reference paper or folder that cannot be read is skipped (the others still
+handed), a draft that cannot be outlined has no unit, and either is the note ``structure_not_judged`` with each
+fault's class name in ``what``, so a fault here never costs the check its other questions.
 
 THE ANSWER (:func:`parse`): a JSON list, each item ``{kind_slot, code, where, firm_asked, sure}``; ``code`` one of
 :data:`CODES`; ``where`` names the outline line by its id. A ``firm_asked`` quote that is not the firm's own words
@@ -61,7 +64,7 @@ EXAMPLES, FIRM_CHARS = 3, 20_000
 #: How much of a heading a ``say`` quotes.
 QUOTE = 60
 NO_LIBRARY, NOT_KIND, DECLARED, STANDS = rs.NO_LIBRARY, rs.NOT_KIND, rs.DECLARED, rs.PASSED
-UNSURE = "structure_unsure"
+UNSURE, NOT_JUDGED = "structure_unsure", "structure_not_judged"
 FIRM_LABEL = "the firm's own messages in this request"
 _ID = re.compile(r"\b(D\d+|R\d+\.\d+)\b")
 
@@ -115,14 +118,11 @@ def _s() -> Any:
 
 
 def items(data: bytes, prefix: str) -> list[Item]:
-    """A Word paper's outline as lines (structure ``outline``); [] when it cannot be read."""
+    """A Word paper's outline as lines (structure ``outline``); raises when it cannot be read (:func:`_outline`)."""
     from packs.law_ca.documents.structure_tables import SAID
 
     s = _s()
-    try:
-        got = s.outline(data)
-    except s.Unreadable:
-        return []
+    got = s.outline(data)
     out: list[Item] = []
     tables = 0
     for x in got.raw:
@@ -136,6 +136,19 @@ def items(data: bytes, prefix: str) -> list[Item]:
                 f"{x.columns} columns, {x.rows} rows")  # fmt: skip
         out.append(Item(n, "table", f"table:{' | '.join(x.header) or x.first}", said))
     return out
+
+
+def _why(exc: BaseException) -> str:
+    """A fault as the note says it: its class name only, never its words (they may be a client's)."""
+    return type(exc).__name__
+
+
+def _outline(data: bytes, prefix: str) -> tuple[list[Item], str]:
+    """(the outline lines, "" ) or ([], the fault's class name) when the paper cannot be read."""
+    try:
+        return items(data, prefix), ""
+    except Exception as exc:  # noqa: BLE001 - a paper code cannot read is noted, never a fault of the check
+        return [], _why(exc)
 
 
 def shown(lines: list[Item]) -> str:
@@ -180,16 +193,40 @@ def folders(home: Path, row: dict[str, Any]) -> list[tuple[str, Path, Path]]:
     return out
 
 
-def references(home: Path, row: dict[str, Any]) -> list[tuple[str, str, str, list[Item]]]:
-    """(slot, role, file name, outline lines) of each readable reference paper, ids ``R<k>.``."""
-    out: list[tuple[str, str, str, list[Item]]] = []
-    for slot, base, examples in folders(home, row):
-        papers = [("base", p) for p in _listed(base, "base")[:1]]
-        papers += [(f"example {k}", p) for k, p in enumerate(_listed(examples, "examples")[:EXAMPLES], 1)]
-        for role, p in papers:
-            lines = items(p.read_bytes(), f"R{len(out) + 1}.")
-            out += [(slot, role, p.name, lines)] if lines else []
+Refs = list[tuple[str, str, str, list[Item]]]
+
+
+def _papers(base: Path, examples: Path, faults: list[str]) -> list[tuple[str, Path]]:
+    """A slot's base and examples as handed; a folder that cannot be listed is a fault, the other still read."""
+    out: list[tuple[str, Path]] = []
+    for role, folder, most in (("base", base, 1), ("examples", examples, EXAMPLES)):
+        try:
+            got = _listed(folder, role)[:most]
+        except Exception as exc:  # noqa: BLE001 - an unreadable folder is noted; the slot's other papers stand
+            faults.append(_why(exc))
+            continue
+        out += [("base", p) for p in got] if role == "base" else [(f"example {k}", p) for k, p in enumerate(got, 1)]
     return out
+
+
+def references(home: Path, row: dict[str, Any]) -> tuple[Refs, list[str]]:
+    """(slot, role, file name, outline lines) of each readable reference paper, ids ``R<k>.``, and the class name of
+    each fault met reading them: a paper or folder that cannot be read is skipped, every other one still used."""
+    out: Refs = []
+    faults: list[str] = []
+    try:
+        slots = folders(home, row)
+    except Exception as exc:  # noqa: BLE001 - no slot could be listed: noted, never a fault of the check
+        return [], [_why(exc)]
+    for slot, base, examples in slots:
+        for role, p in _papers(base, examples, faults):
+            try:
+                lines, why = _outline(p.read_bytes(), f"R{len(out) + 1}.")
+            except OSError as exc:
+                lines, why = [], _why(exc)
+            faults += [why] if why else []
+            out += [(slot, role, p.name, lines)] if lines else []
+    return out, faults
 
 
 def _drafted(f: Any) -> bool:
@@ -205,28 +242,61 @@ def _drafted(f: Any) -> bool:
 
 def _memo(ctx: Ctx) -> dict[str, Any]:
     if "structure" not in ctx.memo:
-        firm = departure.firm_words(ctx.home)
-        ctx.memo["structure"] = {"refs": references(ctx.home, ctx.row), "firm": firm}
+        faults: list[str] = []
+        try:
+            firm = departure.firm_words(ctx.home)
+        except Exception as exc:  # noqa: BLE001 - the firm's messages unread: noted, the papers still compared
+            firm, faults = [], [_why(exc)]
+        refs, more = references(ctx.home, ctx.row)
+        ctx.memo["structure"] = {"refs": refs, "firm": firm, "faults": faults + more, "files": {}}
     return ctx.memo["structure"]
 
 
+def _not_judged(name: str, faults: list[str]) -> dict[str, Any]:
+    return {"code": NOT_JUDGED, "file": name, "what": ", ".join(dict.fromkeys(faults)), "say": rs.SAY[rs.UNCHECKED]}
+
+
+def _prepare(ctx: Ctx, file: Any) -> tuple[list[Unit], list[dict[str, Any]]]:
+    """(the file's unit, its notes); never raises: a fault anywhere is the note :data:`NOT_JUDGED`."""
+    name = str(getattr(file, "name", ""))
+    try:
+        if not _drafted(file):
+            return [], []
+        memo = _memo(ctx)
+        draft, why = _outline(bytes(file.data), "D")
+        faults = [*memo["faults"], *([why] if why else [])]
+        said = [_not_judged(name, faults)] if faults else []
+        if not memo["refs"]:
+            return [], said or [{"code": NO_LIBRARY, "file": name, "say": rs.SAY[NO_LIBRARY]}]
+        if not draft:
+            return [], said
+        return [_unit(f"{name}#structure", name, draft, memo, hashlib.sha256(bytes(file.data)).hexdigest())], said
+    except Exception as exc:  # noqa: BLE001 - a fault of this question never costs the check its other questions
+        return [], [_not_judged(name, [_why(exc)])]
+
+
+def _prepared(ctx: Ctx, file: Any) -> tuple[list[Unit], list[dict[str, Any]]]:
+    """:func:`_prepare`, once per file of a check (the runner asks ``notes`` before ``units``)."""
+    try:
+        done = _memo(ctx)["files"]
+    except Exception as exc:  # noqa: BLE001 - the library unread is a note, never the check's fault
+        return [], [_not_judged(str(getattr(file, "name", "")), [_why(exc)])]
+    key = (str(getattr(file, "name", "")), id(file))
+    if key not in done:
+        done[key] = _prepare(ctx, file)
+    return done[key]
+
+
 def notes(ctx: Ctx, file: Any) -> list[dict[str, Any]]:
-    """The note of a drafted paper with no reference paper to compare with (no unit is made for it)."""
-    if not _drafted(file) or _memo(ctx)["refs"]:
-        return []
-    return [{"code": NO_LIBRARY, "file": file.name, "say": rs.SAY[NO_LIBRARY]}]
+    """The file's notes: ``structure_no_library`` with no reference paper to compare with, :data:`NOT_JUDGED` when
+    a reference, the firm's messages or the draft could not be read (each fault's class name in ``what``)."""
+    return list(_prepared(ctx, file)[1])
 
 
 def units(ctx: Ctx, file: Any) -> list[Unit]:
-    """One unit for a new drafted Word paper with reference papers to compare with (module doc); else none."""
-    if not _drafted(file):
-        return []
-    memo = _memo(ctx)
-    draft = items(bytes(file.data), "D")
-    if not memo["refs"] or not draft:
-        return []
-    return [_unit(f"{file.name}#structure", file.name, draft, memo,
-                  hashlib.sha256(bytes(file.data)).hexdigest())]  # fmt: skip
+    """One unit for a new drafted Word paper with reference papers to compare with (module doc); else none. Never
+    raises."""
+    return list(_prepared(ctx, file)[0])
 
 
 def _unit(key: str, name: str, draft: list[Item], memo: dict[str, Any], digest: str, **more: Any) -> Unit:
