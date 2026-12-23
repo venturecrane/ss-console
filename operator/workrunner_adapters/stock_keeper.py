@@ -646,24 +646,6 @@ def keep(
 READER_CMDS = ("reader", "reader-dry", "keep", "not")
 
 
-def _reader(args: argparse.Namespace) -> int:
-    from workrunner_adapters import stock_reader as R
-
-    if args.cmd == "reader-dry":
-        print(R.dry(args.workrunner))
-    elif args.cmd == "reader":
-        line = R.run(args.workrunner, args.seat_app, _repo())
-        R.remember(args.workrunner, line)
-        print(line)
-    elif args.cmd == "not":
-        R.verdict(args.workrunner, args.id, "not")
-        print("STOCKREADER not")
-    else:
-        said = R.keep(args.workrunner, args.seat_app, args.id, args.attorney, args.kind, args.why, args.describe)
-        print(f"EXAMPLE {said}")
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.stock_keeper")
     ap.add_argument("cmd", choices=("run", "dry", "health", "purge", "probe", *READER_CMDS))
@@ -676,7 +658,9 @@ def main(argv: list[str] | None = None) -> int:
         ap.add_argument(flag, default="")
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
     if args.cmd in READER_CMDS:
-        return _reader(args)
+        from workrunner_adapters import stock_reader
+
+        return stock_reader.cli(args, _repo())
     if args.cmd == "health":
         on = bool(args.seat_app) and S.switched_on(_repo(), args.seat_app)
         print("\n".join(S.health_lines(args.workrunner, on)))

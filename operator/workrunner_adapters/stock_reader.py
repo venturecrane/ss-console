@@ -45,7 +45,7 @@ STATE = "reader.json"
 MAX_CANDIDATES = 60
 #: The wall-clock limit on one reader run.
 WALL_S = 1800
-POLL_S = 10
+WATCH_EVERY_S = 10
 MODEL_KEY = "stock:reader"
 BRIEF = Path(__file__).resolve().parents[1] / "ops-machine" / "finisher" / "stock-brief.md"
 
@@ -182,7 +182,7 @@ def launch(argv: list[str], repo: Path, home: Path = Path.home()) -> tuple[float
         if stop:
             os.killpg(proc.pid, signal.SIGTERM)
             break
-        time.sleep(POLL_S)
+        time.sleep(WATCH_EVERY_S)
     out = proc.communicate(timeout=60)[0] if proc.stdout else b""
     try:
         cost = json.loads(out.decode("utf-8", "replace").strip().splitlines()[-1]).get("total_cost_usd")
@@ -271,11 +271,30 @@ def keep(workrunner: Path, seat_app: str, fid: str, attorney: str, kind: str, wh
     return said
 
 
+def cli(args: Any, repo: Path) -> int:
+    """``stock_keeper reader | reader-dry | keep | not`` (stock_keeper.READER_CMDS)."""
+    if args.cmd == "reader-dry":
+        print(dry(args.workrunner))
+    elif args.cmd == "reader":
+        line = run(args.workrunner, args.seat_app, repo)
+        remember(args.workrunner, line)
+        print(line)
+    elif args.cmd == "not":
+        verdict(args.workrunner, args.id, "not")
+        print("STOCKREADER not")
+    else:
+        print(
+            f"EXAMPLE {keep(args.workrunner, args.seat_app, args.id, args.attorney, args.kind, args.why, args.describe)}"
+        )
+    return 0
+
+
 __all__ = [
     "MAX_CANDIDATES",
     "SWITCH",
     "WALL_S",
     "caps",
+    "cli",
     "command",
     "dry",
     "keep",
