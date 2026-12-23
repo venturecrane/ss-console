@@ -261,6 +261,12 @@ class RealSeat(
 ):
     """The seat, from a client workspace, as the ops user (its seat token in FLY_API_TOKEN)."""
 
+    #: Read before each of this call's own retries (here and in seat_pull's details passes): a caller that is
+    #: stopping (library_find.pull side by side) is answered with the last error rather than after another of
+    #: those pauses. A download's own retries (jobs/matter/pull.py ``fetch_all``) do not read it. A class default,
+    #: so a seat built without ``__init__`` has it too.
+    stopping: Callable[[], bool] = staticmethod(lambda: False)
+
     # THE REHEARSAL SWITCH, the one seam (rehearse_seat.door): unset, this seat as always, refused for a case home
     # or case id; set, never a live seat: the case's replay seat or a refusal.
     def __new__(cls, *args: Any, **kwargs: Any) -> "RealSeat":
@@ -296,7 +302,7 @@ class RealSeat(
                 queued = case_turns().waited() - before  # a listing's turn is no part of a restart's wait
                 restart.since = None if restart.since is None else restart.since + queued
                 pause = again(op, exc, n, restart, tried_at + queued, time.monotonic())
-                if pause is not None:
+                if pause is not None and not self.stopping():
                     self.log(f"seat {op}: {out['error']}, try {n}, again in {pause:.0f} s")
                     time.sleep(pause)
                     continue
