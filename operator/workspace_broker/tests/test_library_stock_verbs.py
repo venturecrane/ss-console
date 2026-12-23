@@ -105,7 +105,10 @@ def test_the_spooled_run_is_one_the_root_writer_reads(broker):
         ({"contract": "marked"}, "bad_request"),
         ({"sha256": "b" * 64}, "sha_mismatch"),
         ({"data_b64": "not base64!"}, "not_base64"),
-        ({"kind": "settlement_statement"}, "kind_has_no_examples"),
+        (
+            {"kind": "demand_letter", "set_type": None},
+            "kind_has_no_examples",
+        ),  # a variant takes them, never the bare kind
         ({"kind": "a_kind_nobody_drafts", "set_type": None}, "kind_has_no_examples"),
         ({"kind": "discovery_set", "set_type": None}, "set_type_required"),
         ({"kind": "discovery_response", "set_type": None}, "set_type_required"),

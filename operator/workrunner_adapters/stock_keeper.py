@@ -17,9 +17,10 @@ through the root writer every firm acceptance goes through (``jobs.library_stock
 A PASS is everything above once. It is resumable: listing chunks, verdicts and submissions are saved as they
 are made (``stock_keeper_state``), and an invocation stops at its budget (:data:`BUDGET_S`) and the next one
 goes on. Open and Pending matters are listed again each pass; a Closed one once ever. Freshness is "a complete
-pass since that covered every kind with a rule": while the last one is newer than :data:`FRESH_S` and covered
-them, ``run`` exits making no seat call at all. A kind whose rule is new (or that a ``--kind`` pass, or a seat
-on an older image, left out) is not covered, so the next tick runs a pass: verdicts are kept per kind, file and
+pass of every kind under the rules as they are now": while the last one is newer than :data:`FRESH_S`, of every
+kind, and ran under the same rules file (its digest, :func:`rules_digest`, read with no import), ``run`` exits
+making no seat call at all. A kind whose rule is new (or that a ``--kind`` pass, or a seat on an older image,
+left out) is not covered, so the next tick runs a pass: verdicts are kept per kind, file and
 version, so nothing is reset and only the new kind's files are judged. A kind the seat's jobs package does not
 know yet is answered ``kind_not_on_seat`` before any download and nothing of it is kept.
 
@@ -49,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import hashlib
 import os
 import re
 import subprocess
@@ -157,7 +159,9 @@ class Keeper:
             # The kinds this pass covered: a kind it did not (a new rule, a pass for one kind, a kind the seat
             # does not know yet) leaves the pass not fresh, so the next tick runs a pass that covers it.
             covered = set(self.kinds or _all_kinds()) - self.behind
+            whole = not self.kinds and not self.behind
             state.update(complete_at=int(self.now()), started=0, kinds=sorted(covered), behind=sorted(self.behind))
+            state.update(whole=whole, rules=rules_digest())
         self._put("pass.json", state)
         self.log(f"stock keeper: {code} " + " ".join(f"{k}={v}" for k, v in sorted(self.counts.items())))
         return code
@@ -547,17 +551,32 @@ def _all_kinds() -> tuple[str, ...]:
     return own_papers.kinds()
 
 
+#: The keeper's rules, one file: every library slot has its rule or its stated reason there (the parity test).
+RULES_FILE = Path(__file__).resolve().parents[1] / "runners" / "jobs" / "jobs" / "firmbase" / "hunt_rules.py"
+
+
+def rules_digest() -> str:
+    """The rules a pass ran under, read as bytes: freshness is decided with no import of the rules' code (the
+    hourly line's fresh exit stays a file read)."""
+    try:
+        return hashlib.sha256(RULES_FILE.read_bytes()).hexdigest()[:16]
+    except OSError:
+        return ""
+
+
 def fresh(workrunner: Path, now: float, kinds: tuple[str, ...] = ()) -> bool:
-    """A complete pass newer than :data:`FRESH_S` that covered every kind with a rule. A pass that covered fewer
-    (one before a kind's rule came in, a ``--kind`` pass, one the seat did not know a kind in, or one older than
-    this record) is not fresh: the next tick runs a pass, and a newly ruled kind waits no day for it. ``kinds``:
-    only these need covering (a ``--kind`` run)."""
+    """A complete pass newer than :data:`FRESH_S`, of every kind, under the rules as they are now. A pass under
+    other rules (one before a kind's rule came in, or one older than this record), a ``--kind`` pass, or one the
+    seat did not know a kind in is not fresh: the next tick runs a pass, so a newly ruled kind waits no day for
+    it. ``kinds``: only these need covering (a ``--kind`` run)."""
     done = S.read_json(S.home(workrunner) / "pass.json", {})
     at = done.get("complete_at") if isinstance(done, dict) else None
     if not (isinstance(at, (int, float)) and now - at < FRESH_S and not done.get("started")):
         return False
-    covered = done.get("kinds")
-    return isinstance(covered, list) and set(kinds or _all_kinds()) <= set(covered)
+    if not done.get("rules") or done.get("rules") != rules_digest():
+        return False
+    covered = done.get("kinds") if isinstance(done.get("kinds"), list) else []
+    return done.get("whole") is True if not kinds else set(kinds) <= set(covered)
 
 
 def _repo() -> Path:
@@ -603,7 +622,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
     ap.add_argument("--budget-s", type=float, default=BUDGET_S)
     ap.add_argument("--matter", default="")
-    ap.add_argument("--kind", choices=_all_kinds(), help="run or dry for this one kind (its pass covers it alone)")
+    ap.add_argument("--kind", default="", help="run or dry for this one kind (its pass covers it alone)")
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
     if args.cmd == "health":
         on = bool(args.seat_app) and S.switched_on(_repo(), args.seat_app)
@@ -619,6 +638,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if left else 0
     if not args.seat_app.startswith("hermes-"):
         ap.error("--seat-app hermes-<slug> (or OPS_SEAT_APP) is required")
+    if args.kind and args.kind not in _all_kinds():
+        ap.error(f"--kind: one of {', '.join(_all_kinds())}")
     kinds = (args.kind,) if args.kind else ()
     print(f"stock keeper: {keep(args.workrunner, args.seat_app, args.cmd == 'dry', args.budget_s, kinds=kinds)}")
     return 0

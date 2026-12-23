@@ -114,6 +114,7 @@ def test_a_kind_ruled_after_the_last_pass_runs_at_the_next_tick_without_a_reset(
 
     old = tuple(k for k in own_papers.kinds() if k != "complaint")
     monkeypatch.setattr(own_papers, "kinds", lambda: old)  # the code before the complaint's rule
+    monkeypatch.setattr(K, "rules_digest", lambda: "rules-before-it")
     assert K.keep(world.root / "wr", "hermes-x", False, 10**6, seat=seat) == "ok"
     assert "C1" not in world.submitted
     assert K.keep(world.root / "wr", "hermes-x", False, 10**6, seat=seat) == "fresh"
