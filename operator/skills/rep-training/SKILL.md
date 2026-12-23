@@ -32,9 +32,9 @@ library.
 
 The material, read with `read_file` on these exact paths:
 
-- `/app/skills/product-guide/references/` and its `INDEX.md`: the product
+- `<<SKILLS_DIR>>/product-guide/references/` and its `INDEX.md`: the product
   library, the only source of product truth.
-- `/app/skills/rep-training/references/discovery.md`: the discovery lesson's
+- `<<SKILLS_DIR>>/rep-training/references/discovery.md`: the discovery lesson's
   page, when a lesson names it as its `training_page`.
 
 ## When this skill runs

@@ -810,8 +810,10 @@ _INBOUND_MCP_PROMPT = (
 # own skill copy: current after a skills-only release and spec-stamped, which
 # the image's /app/skills is not), names the failure branch (say so, do nothing
 # else), and fences the digest memo off from a DELIVER. The directory is filled
-# per persona by :func:`_inbound_handoff_prompt`.
-_HANDOFF_SKILLS_DIR_TOKEN = "<<SKILLS_DIR>>"
+# per persona by :func:`_inbound_handoff_prompt`. A skill page names another
+# skill's file with the same token, filled at install (shared/skill_pages.py).
+from shared.skill_pages import SKILLS_DIR_TOKEN as _HANDOFF_SKILLS_DIR_TOKEN  # noqa: E402
+
 _INBOUND_HANDOFF_PROMPT = (
     "[[handoff:{handoff_id}]] internal correlation token — do NOT repeat it or "
     "mention it in your reply.\n"
@@ -2386,8 +2388,8 @@ def _yaml_bytes(data: dict[str, Any]) -> bytes:
 # cron store), so it lives in shared/ where both callers reach it.
 # Aliased under the private names this module's call sites already use; the
 # stamp's own tests address shared.spec_stamp directly.
+from shared.skill_pages import finish_installed_skill as _finish_installed_skill  # noqa: E402
 from shared.spec_stamp import render_pointer_block as _spec_pointer_block  # noqa: E402
-from shared.spec_stamp import stamp_skill_md as _stamp_skill_md  # noqa: E402
 
 
 def _install_persona_skills(
@@ -2451,11 +2453,13 @@ def _install_persona_skills(
         # dirs_exist_ok=True refreshes the body in place on every boot so a
         # catalog update is reflected without churning unrelated builtin dirs.
         shutil.copytree(src, dest_root / name, dirs_exist_ok=True)
-        # Stamp AFTER the copy: copytree just overwrote SKILL.md with the
-        # catalog's unstamped copy, so a stamp applied before this line would be
-        # gone. Re-applied every boot by construction, which is also why the
-        # stamp must replace rather than append (see _stamp_skill_md).
-        _stamp_skill_md(dest_root / name / "SKILL.md", spec_block)
+        # Stamp and fill AFTER the copy: copytree just overwrote the pages with
+        # the catalog's unstamped, unfilled copies, so either applied before this
+        # line would be gone. Re-applied every boot and release by construction,
+        # which is also why the stamp must replace rather than append
+        # (shared.spec_stamp.stamp_skill_md), and why the token is filled with
+        # dest_root, the directory a skills release refreshes.
+        _finish_installed_skill(dest_root / name, dest_root, spec_block)
         installed += 1
     # Prune: a skill this profile no longer enables must not stay loadable here.
     removable = {p.name for p in skills_dir.iterdir() if p.is_dir()} | set(prune)
