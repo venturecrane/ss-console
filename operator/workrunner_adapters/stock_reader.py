@@ -16,8 +16,8 @@ reader never launches again. A ``reader.json`` that cannot be read refuses the p
 is never reset to nothing.
 
 A pass runs under its own lock, only when nothing else runs on the workspace (:func:`others_running`: a lead, a
-work-runner job, a hand-work session or any other claude; another reader invocation is settled by the lock, never
-yielded to), and yields if one starts. One ``stock_keeper reader`` invocation runs passes back to back
+job, a work-runner run or any claude in print mode; a hand-work session left open is not the firm's work, and
+another reader invocation is settled by the lock, never yielded to), and yields if one starts. One ``stock_keeper reader`` invocation runs passes back to back
 (:func:`tick`) while each ends ``ran`` and one more, at the last pass's pull and apply seconds and the model's wall
 limit, still ends inside :data:`TICK_S`; every pass makes all of its own checks before it launches. A pass
 reads at most :data:`stock_sample.PASS_MAX` papers chosen by code (stock_sample.py: by name signature, owner and
@@ -314,13 +314,21 @@ def _ps() -> str:
                           timeout=10).stdout  # fmt: skip
 
 
+#: The words that put claude in print mode: how every run the firm's work starts is made (ops-monitor's lead,
+#: the work-runner's agents, a job's model call), never an interactive session.
+PRINT_FLAGS = frozenset({"-p", "--print"})
+
+
 def others_running(home: Path = Path.home(), ps: Callable[[], str] = _ps, mine: int | None = None) -> bool:
-    """Anything else at work: a lead, a work-runner job, a hand-work session or any other claude; or the processes
-    cannot be listed (never read as "nothing runs"). ``mine``: the reader run's own process group, which is not
+    """The firm's own work under way: a live lead, any job (``ops-job``, which runs a lead's ``claude -p`` and every
+    job), a work-runner run, or a claude in print mode (:data:`PRINT_FLAGS`); or the processes cannot be listed
+    (never read as "nothing runs"). A claude in no job and not in print mode is a hand-work or other interactive
+    session, open or finished and left open: not the firm's work, so it never makes the reader yield. Told by how
+    each process was started, never by a session's name. ``mine``: the reader run's own process group, which is not
     another. Another ``stock_keeper reader`` invocation is not other work: the pass lock settles readers against
     each other (a second one ends ``skipped reader_running`` and launches nothing), so the next hourly invocation
     never makes a running pass yield and be charged its budget. Its model run, were it ever to start one, is a
-    claude like any other."""
+    claude in print mode like any other. Read before a launch and by the launch's watch (stock_reader_launch)."""
     if lead_alive(home):
         return True
     try:
@@ -334,12 +342,12 @@ def others_running(home: Path = Path.home(), ps: Callable[[], str] = _ps, mine: 
         if mine is not None and pgid == str(mine) or pgid == str(os.getpgrp()):
             continue  # the reader's own run, and the reader's own process group
         words = args.split()
-        first = os.path.basename(words[0]) if words else ""
         # any job, ops-job itself or as its shell's script
         job = any(os.path.basename(w) == "ops-job" for w in words[:2])
         if job or "ops-workrunner-run" in args:
             return True
-        if first == "claude" or "/claude " in args:
+        claude = any(os.path.basename(w) == "claude" for w in words[:2])  # claude, or the shim as a shell's script
+        if claude and PRINT_FLAGS & set(words):
             return True
     return False
 
@@ -672,6 +680,7 @@ __all__ = [
     "cli",
     "finish",
     "lead_alive",
+    "PRINT_FLAGS",
     "others_running",
     "remember",
     "run",
