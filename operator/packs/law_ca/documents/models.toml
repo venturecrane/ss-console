@@ -59,3 +59,7 @@ repropose = "claude-opus-5-6"
 # The checking agent's structure question (workrunner_adapters/structure_question.py): a drafted paper's sections
 # and tables read against the firm's papers of its kind, on the cheapest reader the checker uses (verify:a's model).
 "check:structure" = "claude-sonnet-5-6"
+# The library keeper's reader (workrunner_adapters/stock_reader.py, off unless workspaces.json
+# workrunner.stock_reader names its caps): which of a sample of the firm's Word papers are finished examples,
+# whose, and of what kind, from each one's first and last paragraphs. The cheapest model the check's readers use (verify:a).
+"stock:reader" = "claude-sonnet-5-6"

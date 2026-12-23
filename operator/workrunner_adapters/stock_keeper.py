@@ -644,15 +644,25 @@ def keep(
         return Keeper(got, root, dry=dry, budget_s=budget_s, kinds=retry or kinds, relist=not retry).run()
 
 
+#: The reader pass, its count and its first-fill reading (stock_reader.py). The reader's model has no tools and
+#: answers with one JSON document that code acts on (stock_reader_answer.py): it runs no command here.
+READER_CMDS = ("reader", "reader-dry", "kinds")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.stock_keeper")
-    ap.add_argument("cmd", choices=("run", "dry", "health", "purge", "probe"))
+    ap.add_argument("cmd", choices=("run", "dry", "health", "purge", "probe", *READER_CMDS))
     ap.add_argument("workrunner", type=Path)
     ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
     ap.add_argument("--budget-s", type=float, default=BUDGET_S)
     ap.add_argument("--matter", default="")
     ap.add_argument("--kind", default="", help="run or dry for this one kind (its pass covers it alone)")
+    ap.add_argument("--why", nargs="?", const="stages", default="", help="reader-dry: each step's count")
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.cmd in READER_CMDS:
+        from workrunner_adapters import stock_reader
+
+        return stock_reader.cli(args, _repo())
     if args.cmd == "health":
         on = bool(args.seat_app) and S.switched_on(_repo(), args.seat_app)
         print("\n".join(S.health_lines(args.workrunner, on)))

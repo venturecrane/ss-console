@@ -77,7 +77,7 @@ class Seat:
     from what the writer installed (as the seat's library script reads its ledger, by kind)."""
 
     def __init__(self, world: W.World) -> None:
-        self.w, self.pulled = world, []
+        self.w, self.pulled, self.why_not = world, [], "not_held"
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "pull_files":
@@ -85,7 +85,7 @@ class Seat:
             out, failed = {}, {}
             for fid, name in args["files"].items():
                 if fid not in self.w.blobs:
-                    failed[fid] = "not_read"
+                    failed[fid] = self.why_not  # seat_errors.why_not_read: a 404 unless a test says otherwise
                     continue
                 (Path(args["dest"]) / name).write_bytes(self.w.blobs[fid])
                 out[fid] = hashlib.sha256(self.w.blobs[fid]).hexdigest()
@@ -599,3 +599,21 @@ def test_a_paper_whose_only_firm_line_is_its_footer_is_kept_by_that_line(
     assert "signed_as_needed" in capsys.readouterr().out and world.submitted == before
     monkeypatch.setattr("workrunner_adapters.row_library.library", lambda *_a: "1")
     assert row_examples.keep(seat, home, {"id": ROW}, CHART, "F1", {**where, "signed_as": shown}, stock) == "1"
+
+
+def test_a_paper_is_kept_only_as_the_attorney_its_own_words_name(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: a keep took the attorney the reader said, so a paper signed by one attorney could be kept as
+    another's example. The line the reader quotes must be in the paper and name that attorney."""
+    keeper, seat, stock, home = S.home(world.root / "wr"), Seat(world), _stock(world, monkeypatch), _row_home(world)
+    assert row_examples.find(seat, home, LIEN, stock) == "2"
+    cand = F.found(row_examples.folder(home, LIEN_KEY))["N2"]  # signed by the second attorney
+    said = F.keep(stock, keeper, cand, AVERY, LIEN, "w", "lead", "A notice of lien", None, new_kind=True,
+                  signed_as=AVERY)  # fmt: skip
+    assert said == "refused signed_as_not_in_paper"
+    said = F.keep(stock, keeper, cand, AVERY, LIEN, "w", "lead", "A notice of lien", None, new_kind=True,
+                  signed_as=BLAIR)  # fmt: skip
+    assert said == "refused signed_as_not_in_paper"  # her line, not his surname
+    assert F.keep(stock, keeper, cand, BLAIR, LIEN, "w", "lead", "A notice of lien", None, new_kind=True,
+                  signed_as=BLAIR).startswith("kept")  # fmt: skip

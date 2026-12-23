@@ -174,7 +174,6 @@ def record_kind(keeper: Path, key: str, describe: str, by: str) -> None:
         return
     named[key] = {"describe": " ".join(str(describe or "").split())[:200], "by": by, "at": int(time.time())}
     S.write_json(keeper / KINDS, named)
-    print(f"STOCKKIND new {key}")
 
 
 def words_of(kind: str) -> set[str]:
@@ -285,8 +284,18 @@ def candidates(
     return out[:limit], ""
 
 
-def pull(seat: Any, rows: list[dict[str, Any]], dest: Path) -> dict[str, dict[str, Any]]:
-    """Each row's file pulled through the seat into ``dest`` as ``<id>.docx``: id -> {**row, path, sha256}."""
+#: The pull's codes for a file the seat will not give (seat_errors.why_not_read of a 403 or 404).
+GONE = frozenset({"refused", "not_held"})
+
+
+def pull(
+    seat: Any, rows: list[dict[str, Any]], dest: Path, refused: set[str] | None = None,
+    errors: set[str] | None = None,
+) -> dict[str, dict[str, Any]]:  # fmt: skip
+    """Each row's file pulled through the seat into ``dest`` as ``<id>.docx``: id -> {**row, path, sha256}.
+    ``refused``: filled with the ids the seat answered for and will not give (:data:`GONE`: refused or not held,
+    that file and not the seat; a 429 or 5xx passes and is never counted there). ``errors``: the ids the seat
+    answered with an error of its own for (a 5xx, a busy or full seat), counted on their own."""
     dest.mkdir(parents=True, exist_ok=True, mode=0o700)
     by_matter: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
@@ -299,6 +308,10 @@ def pull(seat: Any, rows: list[dict[str, Any]], dest: Path) -> dict[str, dict[st
             sha = (answer.get("sha256") or {}).get(str(r["id"])) if answer.get("ok") else None
             if sha:
                 got[str(r["id"])] = {**r, "path": str(dest / files[str(r["id"])]), "sha256": str(sha)}
+            elif refused is not None and answer.get("ok") and (answer.get("failed") or {}).get(str(r["id"])) in GONE:
+                refused.add(str(r["id"]))  # the seat's lasting no for this file; a busy or failing seat is not one
+            elif errors is not None and answer.get("ok") and str(r["id"]) in (answer.get("failed") or {}):
+                errors.add(str(r["id"]))  # the seat answered with an error of its own for this file (a 5xx)
     return got
 
 
@@ -490,47 +503,66 @@ def checks(
     """('' or the refusal, the roster's spelling of the attorney): every exact check before the seat is asked."""
     from operator_connector_sdk.library.caller import attorney_key
 
-    from workrunner_adapters.stock_plan import BYTE_CAP, _max_copy
+    from jobs.library_setup.stock import set_type_refusal
 
+    if code := set_type_refusal(key, set_type):
+        return code, ""  # the seat's own rule, read here first: a wrong set never costs a seat call
     roster = seat_stock.roster()
     if not roster.get("ok"):
         return "roster_unreadable", ""
     name = next((n for n in roster["names"] if attorney_key(n) == attorney_key(attorney)), "")
     if not name:
         return "not_on_roster", ""
-    record = _written(keeper)
-    if record is None:
-        return "record_unread", name
-    try:
-        blob = Path(str(cand.get("path") or "")).read_bytes()
-    except OSError:
-        return "file_unread", name
-    if hashlib.sha256(blob).hexdigest() != str(cand.get("sha256") or ""):
-        return "file_changed", name  # the bytes judged are the bytes the find pulled, or nothing is kept
-    try:
-        mine, code = Judge(keeper, record).verdict(cand, blob, str(cand["sha256"]))
-    except (zipfile.BadZipFile, KeyError, ValueError):
-        return "file_unread", name
-    if mine:
-        return ("cannot_tell" if code == "before_record_owner_unknown" else "operator_upload"), name
+    code, blob = _the_file(keeper, cand)
+    if code:
+        return code, name
     if fold(signed_as) == SIGNED_NONE and _signed_kind(key):
         return "signed_as_not_in_paper", name  # a kind that is signed is never the matter's by default
     if why := signed_check(text_of(blob), name, signed_as, because,
                            lambda: seat_stock.responsible(str(cand.get("matter_id") or ""))):  # fmt: skip
         return why, name
+    return _room(seat_stock, keeper, cand, key, set_type, name), name
+
+
+def _the_file(keeper: Path, cand: Mapping[str, Any]) -> tuple[str, bytes]:
+    """('' or the refusal, the bytes): the file is the one the find pulled, and not the Operator's (:class:`Judge`)."""
+    record = _written(keeper)
+    if record is None:
+        return "record_unread", b""
+    try:
+        blob = Path(str(cand.get("path") or "")).read_bytes()
+    except OSError:
+        return "file_unread", b""
+    if hashlib.sha256(blob).hexdigest() != str(cand.get("sha256") or ""):
+        return "file_changed", b""  # the bytes judged are the bytes the find pulled, or nothing is kept
+    try:
+        mine, code = Judge(keeper, record).verdict(cand, blob, str(cand["sha256"]))
+    except (zipfile.BadZipFile, KeyError, ValueError):
+        return "file_unread", b""
+    if mine:
+        return ("cannot_tell" if code == "before_record_owner_unknown" else "operator_upload"), b""
+    return "", blob
+
+
+def _room(seat_stock: Any, keeper: Path, cand: Mapping[str, Any], key: str, set_type: str | None, name: str) -> str:
+    """'' or the refusal: the file is not held already, and the attorney's slot and the kind's bytes have room."""
+    from operator_connector_sdk.library.caller import attorney_key
+
+    from workrunner_adapters.stock_plan import BYTE_CAP, _max_copy
+
     size = int(cand.get("sizeBytes") or 0)
     if size > _max_copy():
-        return "too_large", name
+        return "too_large"
     held, counts, sizes, why = _held(seat_stock, keeper)
     if why:
-        return why, name
+        return why
     if {str(cand["id"]), str(cand["sha256"])} & held:
-        return "already_held", name
+        return "already_held"
     if counts.get((key, set_type, attorney_key(name)), 0) >= PER_ATTORNEY:
-        return "slot_full", name
+        return "slot_full"
     if sizes.get(key, 0) + size > BYTE_CAP:
-        return "kind_bytes_full", name
-    return "", name
+        return "kind_bytes_full"
+    return ""
 
 
 def keep(
