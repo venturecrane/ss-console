@@ -616,6 +616,20 @@ def test_a_delivery_closes_only_its_row_and_the_lead_ends_the_other_naming_the_r
     assert any("already_answered" in x for x in _closed(env, ROW2))
 
 
+def test_a_row_the_lead_was_never_given_is_never_ended_by_naming_its_reply(tmp_path: Path) -> None:
+    """The unseen variation of a reply that answers several rows: the lead names, as already answered, a request of
+    its conversation it was never given (the seat holds it, this workspace has no task for it). FALSIFIER: act on
+    an OUTCOME for any row the lead names and a request no lead read is closed by a reply never written for it."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: ALREADY ANSWERED {ROW2} msg-our-reply")
+    _tick(env)
+    _tick(env)
+    assert not [x for x in _lines(tmp_path / "py") if "lead_seat" in x]
+    assert _closed(env) == [] and _closed(env, ROW2) == []
+    assert f"Your OUTCOME named {ROW2}, which is not an open row of this conversation" in _lines(tmp_path / "agents")[-1]
+
+
 def test_a_filing_refused_on_an_unconfirmed_case_resumes_the_lead(tmp_path: Path) -> None:
     """The seat's file check refuses a filing on a case only guessed (unproven_on_matter): the lead confirms the
     case and ends again, never closed."""
