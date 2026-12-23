@@ -25,6 +25,10 @@
  *       # the "built N times" census: each concept's count, target, rule and every instance
  *   npx tsx scripts/sprawl-audit.ts --write-concept-baseline
  *       # rewrite scripts/sprawl/concept-baseline.json from the tree; run after a count fell
+ *   npx tsx scripts/sprawl-audit.ts --instructions
+ *       # each listed instruction page's words today against its number
+ *   npx tsx scripts/sprawl-audit.ts --write-instruction-baseline
+ *       # lower scripts/sprawl/instruction-baseline.json to the tree; refuses to raise a number
  *
  * Tool versions are pinned so two runs measure with the same instrument.
  */
@@ -52,6 +56,7 @@ import {
   LITERAL_BASELINE,
   TEXT_PIN_BASELINE,
   generatedPaths,
+  parseLiteralBaseline,
   readSources,
   readTestFiles,
   trackedFiles,
@@ -59,6 +64,7 @@ import {
 import { TEXT_PIN_FALSE_POSITIVES, TEXT_PIN_POLICY_SCANS } from './sprawl/text-pin-allowlist'
 import { CONCEPT_BASELINE, conceptBaselineDoc, conceptCensus } from './sprawl/concepts'
 import { sourceTextPinLines } from './sprawl/text-pins'
+import { INSTRUCTION_BASELINE, instructionCensus, loweredBaseline } from './sprawl/instructions'
 
 const JSCPD = 'jscpd@4.3.0'
 const VULTURE = 'vulture==2.14'
@@ -74,16 +80,23 @@ type Args = {
   writePinBaseline: boolean
   concepts: boolean
   writeConceptBaseline: boolean
+  instructions: boolean
+  writeInstructionBaseline: boolean
 }
 
-const FLAGS = new Set([
-  '--write-literal-baseline',
-  '--strict',
-  '--text-pins',
-  '--write-text-pin-baseline',
-  '--concepts',
-  '--write-concept-baseline',
-])
+type Switch = Exclude<keyof Args, 'out' | 'compare' | 'since'>
+
+/** Each flag that takes no value, and the switch it sets. */
+const SWITCHES: Record<string, Switch> = {
+  '--write-literal-baseline': 'writeBaseline',
+  '--strict': 'strict',
+  '--text-pins': 'textPins',
+  '--write-text-pin-baseline': 'writePinBaseline',
+  '--concepts': 'concepts',
+  '--write-concept-baseline': 'writeConceptBaseline',
+  '--instructions': 'instructions',
+  '--write-instruction-baseline': 'writeInstructionBaseline',
+}
 
 function parseArgs(argv: string[]): Args {
   const args: Args = {
@@ -94,20 +107,21 @@ function parseArgs(argv: string[]): Args {
     writePinBaseline: false,
     concepts: false,
     writeConceptBaseline: false,
+    instructions: false,
+    writeInstructionBaseline: false,
   }
   for (let i = 0; i < argv.length; i++) {
+    const flag = Object.hasOwn(SWITCHES, argv[i]) ? SWITCHES[argv[i]] : undefined
+    if (flag !== undefined) {
+      args[flag] = true
+      continue
+    }
     const v = argv[i + 1]
-    if (argv[i] === '--write-literal-baseline') args.writeBaseline = true
-    else if (argv[i] === '--strict') args.strict = true
-    else if (argv[i] === '--text-pins') args.textPins = true
-    else if (argv[i] === '--write-text-pin-baseline') args.writePinBaseline = true
-    else if (argv[i] === '--concepts') args.concepts = true
-    else if (argv[i] === '--write-concept-baseline') args.writeConceptBaseline = true
-    else if (argv[i] === '--out') args.out = v
+    if (argv[i] === '--out') args.out = v
     else if (argv[i] === '--compare') args.compare = v
     else if (argv[i] === '--since') args.since = v
     else throw new Error(`unknown argument ${argv[i]}`)
-    if (!FLAGS.has(argv[i])) i++
+    i++
   }
   if (args.strict && !args.compare) throw new Error('--strict needs --compare <snapshot>')
   return args
@@ -349,8 +363,36 @@ function writeConceptBaseline(): void {
   console.log(`${CONCEPT_BASELINE}: ${rows.map((r) => `${r.id}=${r.count}`).join(' ')}`)
 }
 
+function instructionBaseline(): Record<string, number> {
+  return parseLiteralBaseline(readFileSync(INSTRUCTION_BASELINE, 'utf8'), INSTRUCTION_BASELINE)
+}
+
+/** Each listed instruction page: words today, and its number. */
+function printInstructions(): void {
+  const baseline = instructionBaseline()
+  for (const [key, n] of instructionCensus(Object.keys(baseline)))
+    console.log(`${n} words (allowed ${baseline[key]})  ${key}`)
+}
+
+/** Lower every listed page's number to its count today. Refuses a page that grew. */
+function writeInstructionBaseline(): void {
+  const baseline = instructionBaseline()
+  const lowered = loweredBaseline(instructionCensus(Object.keys(baseline)), baseline)
+  const doc = {
+    $comment:
+      'Words allowed in each page of instructions an agent reads at run time (scripts/sprawl/instructions.ts); gated by tests/instruction-ratchet.test.ts. Lower only: scripts/sprawl-audit.ts --write-instruction-baseline.',
+    ...lowered,
+  }
+  writeFileSync(INSTRUCTION_BASELINE, JSON.stringify(doc, null, 2) + '\n')
+  console.log(`${INSTRUCTION_BASELINE}: ${Object.keys(lowered).length} pages`)
+}
+
 const args = parseArgs(process.argv.slice(2))
-if (args.concepts) {
+if (args.instructions) {
+  printInstructions()
+} else if (args.writeInstructionBaseline) {
+  writeInstructionBaseline()
+} else if (args.concepts) {
   printConcepts()
 } else if (args.writeConceptBaseline) {
   writeConceptBaseline()

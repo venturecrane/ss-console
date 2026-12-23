@@ -84,19 +84,18 @@ Answer with strict JSON and nothing else: a list with one object per statement, 
 #: The brief when the page is given as its picture (verify_pictures.py): a scan, a photograph, a page with no text.
 #: Its own version, so the text brief's cache stands.
 PICTURE_BRIEF_VERSION = "verify-picture-v3"
+#: The paragraph the picture brief puts before BRIEF's "Everything on the page," (a named string, so the instruction
+#: census counts it: scripts/sprawl/instruction-baseline.json).
+PICTURE_READING = """Read only what the picture shows. When a value the statement turns on cannot be read with \
+certainty (faint, cut off, blurred, unclear handwriting), answer "silent". A handwritten value can confirm a \
+statement, never refute it: never answer "differs" on a handwritten value; answer "states" when it plainly matches, \
+else "silent". With the picture you may be given the page's PRINTED TEXT LAYER: the text the record file itself \
+carries for this page, often only part of it (a header, a stamp). What the layer carries is exact, as the file types \
+it: read it as the page's own words. The picture decides only what the layer does not hold."""
 PICTURE_BRIEF = (
     BRIEF.replace(f"({BRIEF_VERSION})", f"({PICTURE_BRIEF_VERSION})")
     .replace("You are given the text of ONE page", "You are given ONE page as a picture (a scan or a photograph)")
-    .replace(
-        "Everything on the page,",
-        "Read only what the picture shows. When a value the statement turns on cannot be read with certainty (faint, "
-        'cut off, blurred, unclear handwriting), answer "silent". A handwritten value can confirm a statement, never '
-        'refute it: never answer "differs" on a handwritten value; answer "states" when it plainly matches, else '
-        '"silent". With the picture you may be given the page\'s PRINTED TEXT LAYER: the text the record file itself '
-        "carries for this page, often only part of it (a header, a stamp). What the layer carries is exact, as the file "
-        "types it: read it as the page's own words. The picture decides only what the layer does not hold."
-        "\n\nEverything on the page,",
-    )
+    .replace("Everything on the page,", PICTURE_READING + "\n\nEverything on the page,")
 )
 
 
