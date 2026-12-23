@@ -461,17 +461,14 @@ after it, so the lead's later checks and the check before filing read the facts 
 workspace with the read on, where the read was not asked, or answered nothing and read no section, carries the note
 `verify_not_run` with `verify` skipped (`check_refuse.py`). A row worked from fetched files alone (no prepare, no
 `read`): before the check, each page a claim or bill cites by file id or name is laid out from `case-files/files/`
-(the page's own text layer, `pages/<file id>/<n>.txt`), as `row_tools read` lays a page when no prepare ran. Every
-such page is marked as a raw text layer with who laid it (`<n>.laid` beside it: `check` or `read`, and its digest,
-written before the page). The checking agent reads it, a text layer over a scan as the page's picture, and a quote
-found on it counts as checked. A quote not found on a page the check laid stays `quote_unchecked`, a note, as it was
-before that page existed. On a page the lead's own `row_tools read` laid it is refused as `quote_not_on_page`, unless
-the checking agent is the workspace's read and the claim's value sits in a sentence of a filed Word file it asks:
-then it is the note, and the claim is that sentence's lead page for the checker (`cite_cover.py`). So no result is
-weaker than before: an answer, a fact only in a filed PDF or sheet, or a workspace with the read off keeps the
-refusal (a scan's layer, a word broken at a line and a quote across two pages all miss there with the quote right).
-A page the lead saved with its own reading (`row_tools save`) is its own, refusals and all. The check lays nothing on
-a prepared row (`fetched_pages.py`).
+(the page's own text layer, `pages/<file id>/<n>.txt`), as `row_tools read` lays a page when no prepare ran, and
+marked as laid by the check (`<n>.laid` beside it, its digest, written before the page). The checking agent reads it,
+a text layer over a scan as the page's picture, and a quote found on it counts as checked. A quote not found on it
+stays `quote_unchecked`, a note, as it was before that page existed (a scan's layer, a word broken at a line and a
+quote across two pages all miss there with the quote right). A page the lead's own `row_tools read` laid, or a
+reading it saved (`row_tools save`), is unmarked: a quote missed there is refused as `quote_not_on_page`, as always.
+A page saved over one the check laid is the lead's own again. The check lays nothing on a prepared row
+(`fetched_pages.py`).
 Answers are cached in
 `checked.json`. Counts at no cost, with how many sections fit under the maximum:
 `python -m workrunner_adapters.check_agent dry <row home> [--result <result.json>] [--key <key file>]` (without

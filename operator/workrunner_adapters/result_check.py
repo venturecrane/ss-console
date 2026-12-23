@@ -100,7 +100,7 @@ from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
-from workrunner_adapters import check_refuse, cite_cover, fetched_pages, look_only, result_preferences, verify_gate
+from workrunner_adapters import check_refuse, fetched_pages, look_only, result_preferences, verify_gate
 from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
@@ -528,7 +528,6 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         if f.name.lower().endswith(".pdf"):
             saved.name_filed(f.name, f.data)
     found, good, notes = _cited(result, saved)
-    found, good, notes = cite_cover.passed(home, row, result, files, saved, found, good, notes)
     more, good[SUMS], good[PAID] = sum_findings(result, good.get("bills", []))
     findings += more
     # Every PDF and Word file filed: no labelled page of another person.

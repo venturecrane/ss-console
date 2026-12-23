@@ -43,10 +43,9 @@ class Saved:
     def __init__(self, home: Path, prep: Prepared | None, fetch: Callable[[str], str] | None = None) -> None:
         self.home, self.prep, self.law = home, prep, Law(home, fetch)
         self.read: dict[str, dict[int, str]] = {}
-        #: The pages laid from a fetched file's raw text layer (fetched_pages ``laid``), by every key the file goes by,
-        #: with who laid them: a miss on one the check laid is a note (:func:`_cite_codes`); on one the lead's read
-        #: laid, a refusal unless the checking agent reads the statement (cite_cover.py).
-        self.laid: dict[tuple[str, int], str] = {}
+        #: The pages the check itself laid from a fetched file (fetched_pages ``laid``), by every key the file goes by:
+        #: the checking agent's to read, never grounds for a code refusal (:func:`_cite_codes`).
+        self.laid: set[tuple[str, int]] = set()
         laid = fetched_pages.laid(home)
         for p in sorted((home / "pages").glob("*/*.txt")) if (home / "pages").is_dir() else []:
             if not p.stem.isdigit():
@@ -57,8 +56,7 @@ class Saved:
             named = [head.group("name").strip()] if head and not p.parent.name.startswith(FILED) else []
             for key in {p.parent.name, *named}:
                 self.read.setdefault(key, {})[int(p.stem)] = body
-                if (by := laid.get((p.parent.name, int(p.stem)))) is not None:
-                    self.laid[(key, int(p.stem))] = by
+                self.laid |= {(key, int(p.stem))} if (p.parent.name, int(p.stem)) in laid else set()
 
     def walled(self, name: str) -> bool:
         return self.prep is not None and self.prep.walled(name)
@@ -131,9 +129,9 @@ def _cite_codes(item: Any, saved: Saved, value: str) -> list[str]:
         out = [UNCHECKED]
     else:
         out = [] if on_page(saved.pages(item["file"]), item["page"], item["quote"]) else ["quote_not_on_page"]
-        # A page the check laid from a fetched file's raw text layer: a miss there is the checking agent's to judge
-        # (a layer over a scan, a word broken at a line, a quote across two pages), as it was unchecked before.
-        out = [UNCHECKED] if out and saved.laid.get((item["file"], item["page"])) == fetched_pages.BY_CHECK else out
+        # A page the check laid from the fetched file's text layer: a miss there is the checking agent's to judge
+        # (a layer over a scan, a word broken at a line, a quote across two pages), as it was before it was laid.
+        out = [UNCHECKED] if out and (item["file"], item["page"]) in saved.laid else out
     if value == "amount":
         held = rs.cents(item[value] if "$" in item[value] else "$" + item[value])
         holds = len(held) == 1 and held <= rs.cents(item["quote"])

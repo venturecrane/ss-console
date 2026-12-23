@@ -176,9 +176,9 @@ def test_a_scanned_page_is_not_laid_out_and_a_name_two_files_share_is_never_gues
     assert not (home / "pages").exists()
     assert fetched_pages.lay_cited(home, {"claims": [{"file": "fid-v", "page": 3}]}) == 1
     assert fetched_pages.lay_cited(home, {"claims": [{"file": "fid-v", "page": 3}]}) == 0  # laid once
-    assert fetched_pages.laid(home) == {("fid-v", 3): fetched_pages.BY_CHECK}
+    assert fetched_pages.laid(home) == {("fid-v", 3)}
     (home / "pages" / "fid-v" / "3.txt").write_text("=== visit.pdf | page 3 ===\nThe lead's own reading.\n")
-    assert fetched_pages.laid(home) == {}  # saved over: a page the lead read is its own, refusals and all
+    assert fetched_pages.laid(home) == set()  # saved over: a page the lead read is its own, refusals and all
 
 
 def _ocr() -> bytes:
@@ -189,26 +189,21 @@ def _ocr() -> bytes:
     return d.tobytes()
 
 
-def test_a_page_the_leads_own_read_laid_is_a_note_and_one_it_saved_itself_is_held_to_it(
+def test_a_page_the_leads_own_read_laid_refuses_a_missed_quote_as_main_does_left_for_a_later_piece(
     tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`row_tools read` with no prepare lays the raw text layer too (row_tools ``_by_hand``): marked the same, so the
-    same correct quote is a note there; a reading the lead saved itself (`row_tools save`) is its own, and refuses."""
+    """MAIN'S BEHAVIOUR, KEPT (a later piece may change it): a page the lead's own ``row_tools read`` laid
+    (row_tools ``_by_hand``) is unmarked, so even a correct quote its scan's text layer misreads is refused."""
     from workrunner_adapters import row_tools
 
     _answer(monkeypatch, Model(lambda u, r: {"findings": [], "asks": []}))
     home = _row(tmp_path, ocr=_ocr())
     path = home / fetched_pages.FILES / "fid-ocr ocr.pdf"
     assert row_tools._by_hand(home, "fid-ocr", path, [1]) == []
+    assert fetched_pages.laid(home) == set() and not list((home / "pages" / "fid-ocr").glob(f"*{fetched_pages.LAID}"))
     cites = [{"text": "Seen May 6, 2024.", "file": "ocr.pdf", "page": 1, "quote": "seen on May 6, 2024"}]
     got = _check(home, _result(home, cites, "The plaintiff was seen on May 6, 2024."))
-    assert _quotes(got) == ([], ["quote_unchecked"]) and got["ok"] is True
-    reading = tmp_path / "reading.txt"
-    reading.write_text("The plaintiff was seen on May 9, 2024 for neck pain.")
-    assert row_tools.save(home, "fid-ocr", "1", reading) == "saved 1"
-    cites = [{**cites[0], "file": "fid-ocr"}]  # a page the lead saved is found by its file id
-    got = _check(home, _result(home, cites, "The plaintiff was seen on May 6, 2024."))
-    assert "quote_not_on_page" in _quotes(got)[0]
+    assert got["ok"] is False and _quotes(got)[0] == ["quote_not_on_page"]
 
 
 def test_two_lays_of_one_file_keep_each_pages_mark_and_a_mark_alone_is_nothing(tmp_path: Path) -> None:
@@ -216,11 +211,11 @@ def test_two_lays_of_one_file_keep_each_pages_mark_and_a_mark_alone_is_nothing(t
     before the page, so a lay cut off between the two leaves a mark with no page, which marks nothing."""
     home = _row(tmp_path)
     path = home / fetched_pages.FILES / "fid-v visit.pdf"
-    fetched_pages.lay(home, "fid-v", path, [1])
-    fetched_pages.lay(home, "fid-v", path, [3])
-    assert fetched_pages.laid(home) == {("fid-v", 1): fetched_pages.BY_READ, ("fid-v", 3): fetched_pages.BY_READ}
+    fetched_pages.lay(home, "fid-v", path, [1], mark=True)
+    fetched_pages.lay(home, "fid-v", path, [3], mark=True)
+    assert fetched_pages.laid(home) == {("fid-v", 1), ("fid-v", 3)}
     (home / "pages" / "fid-v" / "1.txt").unlink()
-    assert fetched_pages.laid(home) == {("fid-v", 3): fetched_pages.BY_READ}
+    assert fetched_pages.laid(home) == {("fid-v", 3)}
     assert sorted(p.name for p in (home / "pages" / "fid-v").iterdir()) == ["1.laid", "3.laid", "3.txt"]
 
 
@@ -236,11 +231,11 @@ SEEN = "The plaintiff was seen on May 6, 2024 for neck pain."
 WRONG = [{"text": "Seen May 7, 2024.", "file": "record.pdf", "page": 1, "quote": "seen on May 7, 2024"}]
 
 
-def test_a_misquote_in_an_answer_on_a_page_the_leads_read_laid_is_refused_as_before(
+def test_a_misquote_in_an_answer_on_a_page_the_leads_read_laid_is_refused_as_on_main(
     tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The reviewer's probe: an answer files no Word file, so the checking agent never reads its statement; the
-    code refusal is the only catch, and stands as it did before the page was marked."""
+    code refusal is the only catch, and stands as on main."""
     model = Model(lambda u, r: {"findings": [], "asks": []})
     _answer(monkeypatch, model)
     home = _row(tmp_path, record=_pdf(SEEN))
@@ -250,36 +245,9 @@ def test_a_misquote_in_an_answer_on_a_page_the_leads_read_laid_is_refused_as_bef
     assert got["ok"] is False and _quotes(got) == (["quote_not_on_page"], []) and model.calls == []
 
 
-def test_a_misquote_in_a_filed_word_sentence_goes_to_the_checker_which_catches_it(
-    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    model = Kinds()
-    model.rule = wrong_on("May 7, 2024", "record.pdf", 1, "May 6, 2024", "date")
-    _answer(monkeypatch, model)
-    home = _row(tmp_path, record=_pdf(SEEN))
-    _read_by_lead(home, "record")
-    got = _check(home, _result(home, WRONG, "The plaintiff was seen on May 7, 2024."))
-    assert _quotes(got) == (["fact_differs_from_page"], ["quote_unchecked"])  # the checker's catch, not code's
-    assert ("text", "record.pdf | page 1") in model.kinds  # the page the lead cited, as its lead page
-
-
-def test_with_the_checking_agent_off_a_misquote_on_a_page_the_leads_read_laid_is_refused(
-    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from workrunner_adapters import check_questions
-
-    monkeypatch.setattr(check_questions, "mode", lambda *a, **k: check_questions.OFF)
-    home = _row(tmp_path, record=_pdf(SEEN))
-    _read_by_lead(home, "record")
-    got = _check(home, _result(home, WRONG, "The plaintiff was seen on May 7, 2024."))
-    assert got["ok"] is False and _quotes(got)[0] == ["quote_not_on_page"]
-
-
 def test_a_miss_on_a_page_the_check_laid_stays_a_note_in_an_answer(tmp_path: Path) -> None:
     """On main that page did not exist and the quote was unchecked: an answer's miss there is a note still."""
     home = _row(tmp_path, record=_pdf(SEEN))
     result = {"form": "answer", "message": "The plaintiff was seen on May 7, 2024.", "claims": WRONG}
     got = _check(home, result)
-    assert _quotes(got) == ([], ["quote_unchecked"]) and fetched_pages.laid(home) == {
-        ("fid-record", 1): fetched_pages.BY_CHECK
-    }
+    assert _quotes(got) == ([], ["quote_unchecked"]) and fetched_pages.laid(home) == {("fid-record", 1)}
