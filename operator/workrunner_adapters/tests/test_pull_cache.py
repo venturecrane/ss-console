@@ -130,7 +130,7 @@ def test_the_matter_listing_gives_each_files_last_change_from_the_vendors_own_ro
     got = seat("matter_listing", {"matter_id": MATTER})
     assert got == {"ok": True, "files": [
         {"id": "d-1", "name": "Intake.pdf", "ext": ".pdf", "size": 10, "folderId": "fo-1", "updated": "2026-12-02T10:00:00Z",
-         "created": "2026-11-01T09:00:00Z", "folder": "Medical Bills"},
+         "modified": "2026-12-02T10:00:00Z", "created": "2026-11-01T09:00:00Z", "folder": "Medical Bills"},
         {"id": "d-2", "name": "Bill.pdf", "ext": ".pdf", "size": 20, "folderId": "fo-1", "updated": "2026-11-03T09:00:00Z",
-         "created": "2026-11-03T09:00:00Z", "folder": "Medical Bills"},
+         "modified": None, "created": "2026-11-03T09:00:00Z", "folder": "Medical Bills"},  # no change time given
     ]}  # fmt: skip

@@ -41,6 +41,7 @@ class MatterSeat:
         self.die_on = ""
         self.slow_on = ""  # a file name whose upload lands but is not read back at once (the direct route's begin)
         self.fail: set[str] = set()  # ops that answer with an error
+        self.modified = True  # whether the listing gives each file's change time
         self.record: dict[str, Any] | None = None
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -51,7 +52,7 @@ class MatterSeat:
             return {"ok": True, "supports": ["message"], "row": {"id": OWED, "reason": "request", "matter_id": MATTER,
                                                                  "envelope": {"lane": "drafting"}, "delivered": []}}  # fmt: skip
         if op == "matter_listing":
-            rows = [{"id": i, "name": n, "size": len(d), "folder": fo, "updated": f"v{len(d)}-{_sha(d)[:6]}"}
+            rows = [{"id": i, "name": n, "size": len(d), "folder": fo, "modified": self.modified and f"v{len(d)}-{_sha(d)[:6]}"}
                     for i, (n, d, fo) in self.files.items()]  # fmt: skip
             return {"ok": True, "files": rows}
         if op == "read_sha":
@@ -368,3 +369,16 @@ def test_a_listed_file_of_no_bytes_is_never_read_as_a_match() -> None:
     asked: list[str] = []
     on = matter_copies.Against(lambda: [{"id": "f-1", "name": "A.txt", "size": 0}], lambda f: asked.append(f) or None)
     assert matter_copies.copies([("A.txt", b"", b"")], on) == [] and asked == []
+
+
+def test_a_listing_with_no_change_time_never_reuses_a_proven_read(tmp_path: Path, home: Path) -> None:
+    """A same-size edit with no change time to show it: read again. FALSIFIER: key the kept read by size alone (or
+    by the creation time) and an edit saved since is taken for the bytes read before."""
+    seat = MatterSeat({"f-9": ("Clinic Notes.txt", SAME_LENGTH, "")})
+    seat.modified = False
+    result = _result(tmp_path, {"Copy.txt": NOTES})
+    assert _stage(seat, home, result) == handover_staged.ENDING
+    seat.files["f-9"] = ("Clinic Notes.txt", NOTES, "")  # edited since, same size
+    shutil.rmtree(home / handover_staged.OUT)
+    assert _stage(seat, home, result) == handover_from_worker.CHECK_FAILED
+    assert seat.ops.count("read_sha") == 2 and _findings(home)[0]["code"] == matter_copies.COPY

@@ -11,7 +11,7 @@ row_tools ``check``).
    of the same byte count whose sha256, read by id now (seat ``read_sha``), equals the bytes the lead staged or the
    bytes code would file (the filing scrub can rewrite a PDF). The name is never read: a renamed copy is refused,
    and a different file under the same name never is, whatever its size. Each listed file is read at most once a
-   check, and a sha256 read is kept by file id, size and change time (``SHAS``), so it is not downloaded again. A
+   check, and a sha256 read is kept by file id, size and change time (``SHAS``; with no real change time, never kept), so it is not downloaded again. A
    listing, or a same-size file's bytes, that cannot be read holds the result (``UNREAD``) for at most
    verify_wait ``WAIT_S`` from the first such check (``WAITS``); past that the staged file is filed as new with a
    note that its identity was not proven (``IDENTITY_UNPROVEN``): a possible second copy, never an undelivered
@@ -141,7 +141,13 @@ def against(seat: SeatCall, row: dict[str, Any], home: Path, cut: dict[str, Any]
         if not got.get("ok"):
             return None
         files = files if isinstance(files, list) else []
-        version.update({str(f.get("id")): f"{f.get('size')}|{f.get('updated')}" for f in files if isinstance(f, dict)})
+        version.update(
+            {
+                str(f.get("id")): f"{f.get('size')}|{f['modified']}"
+                for f in files
+                if isinstance(f, dict) and f.get("modified")
+            }
+        )  # no change time: none kept
         return files
 
     def sha_of(fid: str) -> str | None:
