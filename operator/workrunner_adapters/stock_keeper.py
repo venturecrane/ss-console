@@ -588,7 +588,8 @@ def fresh(workrunner: Path, now: float, kinds: tuple[str, ...] = ()) -> bool:
         return False
     if not done.get("rules") or done.get("rules") != rules_digest():
         return False
-    covered = done.get("kinds") if isinstance(done.get("kinds"), list) else []
+    listed = done.get("kinds")
+    covered: list[Any] = listed if isinstance(listed, list) else []
     return done.get("whole") is True if not kinds else set(kinds) <= set(covered)
 
 

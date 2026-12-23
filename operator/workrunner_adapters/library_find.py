@@ -29,11 +29,9 @@ import fcntl
 import re
 import shutil
 import time
-import zipfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
-from xml.etree import ElementTree as ET
 
 from workrunner_adapters import stock_keeper_state as S
 
@@ -53,7 +51,6 @@ CANDIDATES = "candidates"
 FOUND = "found.json"
 KINDS = "kinds.json"
 KEPT = "kept.json"
-_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 #: Words a file name shares with every kind: never a reason to show it.
 _COMMON = frozenset({"the", "and", "for", "of", "to", "re", "docx", "final", "draft", "copy", "doc"})
 
@@ -261,33 +258,36 @@ def pull(seat: Any, rows: list[dict[str, Any]], dest: Path) -> dict[str, dict[st
     return got
 
 
-def _text(node: Any) -> str:
-    return "".join(t.text or "" for t in node.iter(f"{_W}t"))
+def _lines(doc: Any) -> list[str]:
+    """The body's paragraphs and table rows in order (a row's cells joined by ' | '), read by python-docx."""
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
 
-
-def _blocks(xml: bytes) -> list[str]:
-    """The body's paragraphs and table rows in order (a row's cells joined by ' | ')."""
-    body = ET.fromstring(xml).find(f"{_W}body")
     out: list[str] = []
-    for node in list(body) if body is not None else []:
-        if node.tag == f"{_W}p":
-            out.append(_text(node))
-        elif node.tag == f"{_W}tbl":
-            out += [" | ".join(_text(c) for c in row.iter(f"{_W}tc")) for row in node.iter(f"{_W}tr")]
+    for block in doc.iter_inner_content():
+        if isinstance(block, Paragraph):
+            out.append(block.text)
+        elif isinstance(block, Table):
+            out += [" | ".join(c.text for c in row.cells) for row in block.rows]
     return [" ".join(b.split()) for b in out if b.strip()]
 
 
 def extract(path: Path) -> str:
     """A paper as a reader sees it: its first :data:`HEAD` and last :data:`TAIL` paragraphs, then its headers'
     and footers' lines, at most :data:`EXTRACT_MAX_BYTES`. '' for a file that is not a Word package."""
+    import docx
+
     try:
-        with zipfile.ZipFile(path) as z:
-            body = _blocks(z.read("word/document.xml"))
-            edges = [n for n in z.namelist() if re.fullmatch(r"word/(header|footer)\d*\.xml", n)]
-            margins = [
-                " ".join(_text(p).split()) for n in sorted(edges) for p in ET.fromstring(z.read(n)).iter(f"{_W}p")
-            ]
-    except (OSError, KeyError, zipfile.BadZipFile, ET.ParseError):
+        doc = docx.Document(str(path))
+        body = _lines(doc)
+        margins = [
+            " ".join(p.text.split())
+            for s in doc.sections
+            for part in (s.header, s.footer)
+            if not part.is_linked_to_previous
+            for p in part.paragraphs
+        ]
+    except Exception:  # noqa: BLE001 - a file python-docx cannot open is shown as nothing, never a crash
         return ""
     shown = (
         body if len(body) <= HEAD + TAIL else [*body[:HEAD], f"[... {len(body) - HEAD - TAIL} more ...]", *body[-TAIL:]]
