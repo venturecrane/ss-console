@@ -87,9 +87,11 @@ from shared import (
     no_reply_handover,
     request_answers,
     request_card_kind,
+    request_card_words,
     request_index,
 )
 from shared.action_classes import TOOL_ACTION_CLASS_MAP
+from shared.request_card_words import TEXT_FIELDS, WITHHELD_SUBJECT, cards_carry_text, withhold_text
 
 logger = logging.getLogger(__name__)
 
@@ -997,53 +999,6 @@ def _authored_names() -> Callable[[str], str | None] | None:
         return None
 
 
-#: The card fields that carry a person's or the Operator's words, or a matter.
-#: A seat that authors ``escalation.request_card_text: false`` posts none of
-#: them: the card says who and what happened, never what was said.
-TEXT_FIELDS: tuple[str, ...] = (
-    "request_text",
-    "request_opening",
-    "reply_opening",
-    "reply_text",
-    "matter",
-)
-#: The subject a text-withheld card carries instead of the request's own.
-WITHHELD_SUBJECT = "(words not sent by this seat)"
-#: Subjects the seat writes itself, which carry no one's words and are kept.
-_SEAT_SUBJECTS = frozenset({"(no request on record)", "(no subject)"})
-
-
-def cards_carry_text(raw_config: object) -> bool:
-    """False only when the seat authors ``escalation.request_card_text: false``.
-    Anything else, an unreadable config included, is today's behaviour."""
-    if not isinstance(raw_config, dict):
-        return True
-    block = raw_config.get("escalation")
-    return not (isinstance(block, dict) and block.get("request_card_text") is False)
-
-
-def withhold_text(card: dict) -> dict:
-    """``card`` with every word field emptied and ``text_withheld`` set. The
-    sender, the outcome, the counts and the keys stay."""
-    out = dict(card)
-    for key in TEXT_FIELDS:
-        if key in out:
-            out[key] = None
-    if out.get("subject") not in _SEAT_SUBJECTS:
-        out["subject"] = WITHHELD_SUBJECT
-    out["text_withheld"] = True
-    return out
-
-
-def _seat_carries_text() -> bool:
-    try:
-        from shared.customer_config import CustomerConfig
-
-        return cards_carry_text(CustomerConfig.from_volume().raw)
-    except Exception:  # noqa: BLE001 - unreadable keeps today's cards
-        return True
-
-
 def _request_cards_due(
     store: CardStore,
     landed_at: dict[str, float],
@@ -1089,11 +1044,6 @@ def _request_cards_due(
         return []
 
 
-def _worded(cards: list[dict]) -> list[dict]:
-    """The cards as this seat may send them: without their words when it withholds them."""
-    return cards if _seat_carries_text() else [withhold_text(card) for card in cards]
-
-
 def send_due_cards(
     *,
     slug: str,
@@ -1137,7 +1087,7 @@ def send_due_cards(
             proofs_dir,
             name_of,
         )
-        cards = _worded(cards)
+        cards = request_card_words.worded(cards)
         started, sent_this_tick = monotonic_fn(), 0
         # A console that does not know a kind yet (its deploy behind the seat's) answers 4xx to every card
         # of it: after the first, the rest of that kind wait for the next tick and leave the slots to the

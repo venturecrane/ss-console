@@ -38,6 +38,8 @@ import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+from shared import job_lanes
+
 #: The workspace's monitor looks for new rows every 5 minutes (ops-machine/crontab-workspace), so a row
 #: nobody has picked up half an hour after it was handed has nobody on it: the same 30 minutes the seat's
 #: own requests are given.
@@ -67,8 +69,8 @@ REASONS = frozenset(
         "request",
     }
 )
-#: The lanes a row can name (a job request's envelope ``lane``, or a stopped job's kind).
-LANES = frozenset({"demand", "drafting", "litigation", "medchron", "records"})
+#: The lanes a row can name (a job request's envelope ``lane``, or a stopped job's kind): the one list.
+LANES = frozenset(job_lanes.JOB_LANES)
 _STOPPED_KIND_LANE = {
     "drafting_job_stopped": "drafting",
     "medchron_job_stopped": "medchron",
