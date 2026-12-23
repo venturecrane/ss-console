@@ -63,7 +63,7 @@ STANDS = "fact_stands_after_review"
 #: What the lead is told when a confirmed wrong fact stands after two send-backs (the owner's decision, 2026-12-22).
 STANDS_SAY = (
     "Your reply must say, in one plain line, which statement could not be confirmed against the file: name the "
-    "document and the statement."
+    "document and the statement in your own words, asking nothing and promising nothing."
 )
 #: What the lead is told the one time a sentence no page supports is sent back.
 UNSUPPORTED_SAY = (

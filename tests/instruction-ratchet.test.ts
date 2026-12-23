@@ -20,6 +20,7 @@ import {
   INSTRUCTION_BASELINE,
   instructionCensus,
   loweredBaseline,
+  pythonLiterals,
   pythonString,
   wordCount,
 } from '../scripts/sprawl/instructions'
@@ -41,6 +42,18 @@ describe('instruction-page census, on known answers', () => {
     expect(pythonString('RAW = r"""one \\\ntwo"""\n', 'RAW')).toBe('one \\\ntwo')
   })
 
+  it('reads every one-line string literal, never a comment or a docstring', () => {
+    const source = [
+      'def f():',
+      '    """a docstring"""',
+      `    return "one two" + f'three {x}'  # four`,
+      'X = {"k": "five \\" six"}',
+      '',
+    ].join('\n')
+    expect(wordCount(pythonLiterals(source))).toBe(8)
+    expect(pythonLiterals(source)).not.toMatch(/docstring|four/)
+  })
+
   it('lowers a number and refuses to raise one', () => {
     expect(loweredBaseline(new Map([['a', 3]]), { a: 5 })).toEqual({ a: 3 })
     expect(() => loweredBaseline(new Map([['a', 6]]), { a: 5 })).toThrow(/refusing to raise/)
@@ -54,11 +67,12 @@ describe('instruction-page ratchet', () => {
   )
   const census = instructionCensus(Object.keys(baseline))
 
-  it('still lists the briefs the workspace lead and worker read, so deleting a line cannot drop a page from the cap', () => {
+  it('still lists the briefs the workspace lead and worker read and the words its refusals say, so deleting a line cannot drop a page from the cap', () => {
     expect(Object.keys(baseline)).toEqual(
       expect.arrayContaining([
         'operator/ops-machine/finisher/lead-brief.md',
         'operator/ops-machine/finisher/worker-brief.md',
+        'operator/workrunner_adapters/lead_says.py::*',
       ])
     )
   })

@@ -156,7 +156,8 @@ SAYS: dict[str, str] = {
     # -- the facts read --------------------------------------------------------------------------------------------
     "fact_differs_from_page": "A fact in this paragraph is not what the page it rests on prints: the page gives the "
     "same fact with another value or in another role. Correct it to what the page prints, cite in claims the page "
-    "that does state it, or take it out; never argue it in the reply.",
+    "that does state it, or take it out; never argue it in the reply. Then have a fresh reader who wrote none of it "
+    "check every fact against the pages it cites before you check again.",
     "facts_not_verified": "The document's facts could not be read against their pages now. This is not yours: leave "
     "the document as it is and end READY TO FILE; code reads it again before filing.",
     "checker_partial": "The checker read too little of this document against the matter file (at: sections read, "
