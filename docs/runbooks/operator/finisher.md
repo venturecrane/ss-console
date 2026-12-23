@@ -453,10 +453,12 @@ the seat's own act lines in the row's seat note, and a reader that did not write
 is that the person should take an action, however it is worded (a question, a request, an instruction, a suggestion
 or a recommendation). Each refuses (`reply_asks`), never standing as a note, its words a line of
 `facts-check.txt`. Every text read is recorded by its sha256 with the sentences named (`reply-read.json`); a text
-recorded as asking is refused by every later check of it, read or not, and is never sent by any path. Once more
-than 2 different texts of a row were read as asking, the next is `reply_asks_bound` (`fixable: false`): the
+recorded as asking is refused by every later check of it, read or not, and once any reply of a row was found
+asking only a reply with a clean read of its exact text goes out: one that cannot be read is `reply_not_reread`
+(`fixable: false`, SMD's). Each refusal for asking is a send-back of the row, whatever the text; after 2, the next
+is `reply_asks_bound` (`fixable: false`): the
 monitor takes the row to SMD (`to_smd`, the inbox task listing the asking sentences), nothing filed or sent; at
-most 3 reads of the reply, about $0.37 at their most and $0.20 typical. A text never read refuses `reply_not_read`
+most 3 reads of the reply, about $0.37 at their most and $0.20 typical. On a row where no reply was found asking, a text never read refuses `reply_not_read`
 (`fixable: false`): nothing is staged, the lead is not resumed, and the monitor tries again next tick
 (`verify_unavailable`). That wait is the facts' own: once the check is set aside (`verify_unreached` after the
 40-minute bound, or at once for a cause waiting cannot clear; `verify_crashed`), the row files and sends with the

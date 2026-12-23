@@ -307,7 +307,7 @@ def test_a_reply_the_reader_finds_asking_is_never_filed_by_the_bound(tmp_path, m
     for _ in range(3):
         end, seat = rc._stage(tmp_path, home, rc._row(), asking, monkeypatch)
         rc._refused(end, seat, home)
-        assert reply_question.ASKS in rc._codes(home)
+        assert rc._codes(home) & {reply_question.ASKS, reply_question.BOUND}  # refused, at the bound SMD's
         _bound_passes(home) if (home / verify_wait.MARK).exists() else None
 
 
@@ -447,7 +447,7 @@ def test_a_reply_read_as_asking_is_refused_when_the_next_check_has_no_money(tmp_
         end, seat = rc._stage(tmp_path, home, rc._row(), _asking_result(tmp_path, rc.GOOD_TEXT[0] + " Again."),
                               monkeypatch)  # fmt: skip  # the lead changed the document, not the reply
         rc._refused(end, seat, home)
-        assert reply_question.ASKS in rc._codes(home), cause
+        assert rc._codes(home) & {reply_question.ASKS, reply_question.BOUND}, cause
         assert not [n for n in rc._check(home)["notes"] if n["code"] == reply_question.UNREAD], cause
         assert "Please confirm both dates" in _quoted(home), cause
         rec = reply_question.record(home)
@@ -481,3 +481,63 @@ def test_the_replys_estimate_holds_no_confirming_picture_read_it_never_makes(tmp
                           cache=SimpleNamespace(get=lambda _k: None))  # fmt: skip
     (first,) = check_spend.first_costs(run, [unit])
     assert first > 0 and check_spend.projected(run, [unit]) == [2 * first]  # asked twice at most, nothing else
+
+
+@pytest.mark.parametrize("change", [" ", "\n\nAlso, please confirm the hearing date."])
+@pytest.mark.parametrize("cause", ["spend_cap", "for good"])
+def test_once_a_reply_asked_no_reply_of_the_row_goes_out_unread(tmp_path, monkeypatch, world, change, cause) -> None:
+    """A trailing space, or a reworded ask: a new text, never read, on a row whose reply asked before."""
+    _reader(monkeypatch, Model(reader))
+    home = _staged_home(tmp_path)
+    end, seat = rc._stage(tmp_path, home, rc._row(), _asking_result(tmp_path), monkeypatch)
+    rc._refused(end, seat, home)
+    if cause == "spend_cap":
+        (home / "cap_usd").unlink()
+    else:
+        _reader(monkeypatch, Model(down="for good"))
+    message = DELIVERED.replace("Responses to Requests", "Its Own Name") + change
+    result = rc._new(tmp_path, rc._brief(rc.GOOD_TEXT[0] + " Again.", *rc.GOOD_TEXT[1:]), rc.CLAIMS, message=message)
+    end, seat = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
+    rc._refused(end, seat, home)  # nothing filed, nothing sent
+    # Never read now: SMD's (ops-monitor unfixable). Read now (the same sentences answer from the cache): asking.
+    assert rc._codes(home) & {reply_question.CLOSED, reply_question.ASKS, reply_question.BOUND}, rc._codes(home)
+    if change.strip():  # a new ask: its sentences are new, so it is never read from the cache
+        assert rc._codes(home) == {reply_question.CLOSED}
+    assert not [n for n in rc._check(home)["notes"] if n["code"] == reply_question.UNREAD]
+
+
+def test_the_same_asking_text_ended_again_and_again_reaches_the_bound(tmp_path, monkeypatch, world) -> None:
+    _reader(monkeypatch, Model(reader))
+    home = _staged_home(tmp_path)
+    codes = []
+    for _ in range(3):
+        end, seat = rc._stage(tmp_path, home, rc._row(), _asking_result(tmp_path), monkeypatch)
+        rc._refused(end, seat, home)
+        codes.append(sorted(rc._codes(home)))
+    assert codes == [[reply_question.ASKS]] * 2 + [[reply_question.BOUND]]
+    assert reply_question.record(home)["sent"] == 3
+
+
+def test_saying_whose_decision_something_is_passes_the_read(tmp_path, world: Confirm) -> None:
+    message = (
+        "We filed the brief as Brief.docx in Pleadings.\n\nThis is the attorney's decision; the draft takes position A."
+    )
+    home = _home(tmp_path)
+    found, _n, _s = run(home, [], decides, result=_result(message), row={"matter_id": "m-1"})
+    assert reply_question.ASKS not in _codes(found) and reply_question.read_clean(home, message)
+    asked = message.replace("This is the attorney's decision", "Please decide and tell us")
+    found, _n, _s = run(_home(tmp_path / "b"), [], decides, result=_result(asked), row={"matter_id": "m-1"})
+    assert reply_question.ASKS in _codes(found)
+
+
+def decides(unit: Unit, question: Any, **_k: Any) -> str:
+    """A stub reader held to its instruction: a sentence about a decision passes only where the brief names whose
+    decision something is as a fact and asking them to decide and tell us as an ask."""
+    brief = " ".join(question.brief.split())
+    fact = "whose decision something is" in brief and "saying that something is theirs to decide is not" in brief
+    out = []
+    for line in unit.text.splitlines():
+        n, _, sentence = line.partition("] ")
+        if "decide" in sentence or ("decision" in sentence and not fact):
+            out.append({"n": int(n[1:])})
+    return json.dumps({"findings": out})

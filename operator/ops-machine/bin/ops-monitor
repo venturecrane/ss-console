@@ -299,8 +299,9 @@ finish() {  # finish <lead dir> <row>: what the lead's READY TO FILE asks of cod
 }
 unfixable() {  # unfixable <row>: a finding the lead cannot fix, or nothing: the chronology bar's (result_bar.py
   # chronology_not_measured: no recipe run can bring a measured chronology) or a reply still asking past its bound
-  # (reply_question.py reply_asks_bound). A crashed or unavailable check is not it: the lead is resumed, as always.
-  jq -r '[.findings[]? | select(.fixable == false and (.code == "chronology_not_measured" or .code == "reply_asks_bound")) | .code] | first // empty' \
+  # (reply_question.py reply_asks_bound) or unread where one asked before (reply_not_reread). A crashed or
+  # unavailable check is not it: the lead is resumed, as always.
+  jq -r '[.findings[]? | select(.fixable == false and (.code == "chronology_not_measured" or .code == "reply_asks_bound" or .code == "reply_not_reread")) | .code] | first // empty' \
     "$HOME/workrunner/$1/check.json" 2>/dev/null
 }
 to_smd() {  # to_smd <lead dir> <row> <ending>: SMD's, by the inbox task the hourly triage reads and one page; the
@@ -352,7 +353,7 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
     code:*)
       got=${got#code:}
       if unreached "$got" || [ "$got" = seat_turn_open ]; then got="wait:$got"  # the seat's turn ends first, then the finish
-      elif [ "$got" = reply_asks_bound ]; then got=$(to_smd "$d" "$r" "$got")  # a restaged reply still asking past its bound
+      elif [ "$got" = reply_asks_bound ] || [ "$got" = reply_not_reread ]; then got=$(to_smd "$d" "$r" "$got")  # a restaged reply past its bound, or unread where one asked
       elif [ "$got" = reply_asks ]; then  # the reply restaged after a new email asks something (reply_question.py)
         got="resume:your new reply for $r was not sent: each sentence of it that asks is a numbered line of ~/workrunner/$r/facts-check.txt. $(py_plain workrunner_adapters.reply_question say) End READY TO FILE $r again"
       elif [ "${got#reply_}" != "$got" ]; then  # filed, its reply not sent: the finish sends it next tick

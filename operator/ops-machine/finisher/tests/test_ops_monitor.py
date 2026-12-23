@@ -223,6 +223,19 @@ def test_a_reply_still_asking_past_its_bound_is_smds_with_its_sentences_and_noth
     assert not any("seat_job" in c for c in _lines(tmp_path / "py"))  # nothing filed, nothing sent
 
 
+def test_a_reply_unread_on_a_row_whose_reply_asked_before_is_smds(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(tmp_path, "stage", "check_failed", "check_failed")
+    check = {"ok": False, "findings": [{"code": "reply_not_reread", "fixable": False, "part": "reply"}]}
+    (Path(env["HOME"]) / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
+    for _ in range(2):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 1 and any("person:reply_not_reread" in x for x in _closed(env))
+    assert not any("seat_job" in c for c in _lines(tmp_path / "py"))
+
+
 def test_a_restaged_reply_that_asks_resumes_the_lead_and_past_its_bound_is_smds(tmp_path: Path) -> None:
     """FALSIFIER: take every ``reply_`` code as a reply the finish sends next tick and an asking reply waits
     unseen: the lead is never told, and the row never reaches SMD."""
