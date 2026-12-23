@@ -267,6 +267,11 @@ def _merge(notes: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def _unread(q: Question, units: list[Unit]) -> list[dict[str, Any]]:
+    """The question's own note of each unit left unread (``Question.unread``), when it has one."""
+    return [q.unread(u) for u in units] if q.unread is not None else []
+
+
 def _plants(run: Run, units: list[Unit]) -> list[Unit]:
     """Planted copies of the units read, in order, up to facts_plants ``SECTIONS``."""
     out: list[Unit] = []
@@ -317,7 +322,10 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
         notes.append(rated)
     read = sum(1 for u in real if answered.get(u.key) is not None)
     if read < len(units):
-        notes.append({"code": PARTIAL, "at": [read, len(units)]})
+        notes += [
+            {"code": PARTIAL, "at": [read, len(units)]},
+            *_unread(run.q, [u for u in units if u.key not in answered]),
+        ]
     return [r for _u, r in refusals], notes, read == len(units)
 
 
@@ -418,7 +426,8 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     if want > 0:
         limit = limit_of(home, want)
         if limit <= 0:
-            return [], [{"code": PARTIAL, "at": [0, total]}], ["verify"]
+            unread = [n for r, us in runs for n in _unread(r.q, us)]
+            return [], _merge([{"code": PARTIAL, "at": [0, total]}, *unread, *per_file]), ["verify"]
         purse = prepare_reads.Purse(limit, gate)
         held = prepare_reads.reserve(home, "verify", limit)
         purse.watch(verify_reader.ledger_path(home))

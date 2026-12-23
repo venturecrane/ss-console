@@ -143,6 +143,8 @@ class Question:
     prefix: Callable[[Ctx], str] | None = None
     #: Notes of one file that need no call (``notes(ctx, file) -> list[note]``), once per file of every check.
     notes: Callable[[Ctx, Any], list[dict[str, Any]]] | None = None
+    #: The note of one unit the check's purse left unread (``unread(unit) -> note``), beside ``checker_partial``.
+    unread: Callable[[Unit], dict[str, Any]] | None = None
 
 
 def _monitor(slug_file: Path | None, workspaces: Path | None) -> dict[str, Any]:

@@ -226,7 +226,8 @@ def test_under_the_cap_sections_are_read_in_order_and_noted_partial(tmp_path: Pa
     assert given and float(given[0].read_text()) <= 0.015  # never over the row's side ceiling
     monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 0.0)
     nothing = run(home_of(tmp_path / "b", {BILLS: [BILL_PAGE]}), [file_of(doc(FIRST))], Model(down=True))
-    assert nothing == ([], [{"code": "checker_partial", "at": [0, 1]}], ["verify"])
+    assert (nothing[0], nothing[1][0], nothing[2]) == ([], {"code": "checker_partial", "at": [0, 1]}, ["verify"])
+    assert [n["code"] for n in nothing[1][1:]] == ["no_firm_example_of_this_kind"]  # a file's own notes still said
 
 
 def test_an_ask_is_fulfilled_free_and_a_page_it_opened_can_refuse_on_every_check(

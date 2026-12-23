@@ -4,6 +4,7 @@ invented; the model's answers are fake strings handed to ``parse``, as the facts
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -309,3 +310,78 @@ def test_no_room_left_for_the_structure_question_is_a_partial_note_never_a_silen
     model, found, notes = _ran(tmp_path, world, lambda h: None)
     assert _facts_read(model) and not any(key.endswith("#structure") for _m, key, *_r in model.calls)
     assert {"code": "checker_partial", "at": [0, 1]} in notes and found == []
+    (said,) = [n for n in notes if n["code"] == sq.NOT_JUDGED]  # the paper nobody read is named, never passed
+    assert (said["file"], said["what"]) == ("Letter.docx", "spend_cap")
+
+
+def test_no_room_for_any_call_still_names_the_paper_structure_did_not_judge(
+    tmp_path: Path, world: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from workrunner_adapters import check_agent
+
+    monkeypatch.setattr(check_agent, "limit_of", lambda *_a, **_k: 0.0)
+    model, found, notes = _ran(tmp_path, world, lambda h: None)
+    assert model.calls == [] and found == []
+    assert [(n["file"], n["what"]) for n in notes if n["code"] == sq.NOT_JUDGED] == [("Letter.docx", "spend_cap")]
+
+
+def test_a_firm_sentence_that_names_another_part_is_no_waiver(tmp_path: Path) -> None:
+    """A real sentence of the firm's, but about a section, not the table the finding is at: the finding stands."""
+    unit = _one(_home(tmp_path), paper(HEADS, columns=("Date", "Lamps")))
+    table = _id(unit, next(i.said for i in unit.context["draft"] if i.kind == "table"))
+    part = "from this brief for the tide hearing next week"
+    (f,) = sq.parse(_answer(_item(table, "table_differs", firm_asked=part)), unit).findings
+    assert f["firm_asked"] is None and f["quote_unmatched"]
+    closing = _id(unit, "CLOSING REMARKS")
+    (g,) = sq.parse(_answer(_item(closing, firm_asked=ASK)), unit).findings
+    assert g["firm_asked"] == ASK  # the sentence that names that heading is one
+    (h,) = sq.parse(_answer(_item("the part near the end", firm_asked=ASK)), unit).findings
+    assert h["firm_asked"] is None  # a finding at no line code knows is never waived
+
+
+def test_findings_at_no_line_each_keep_their_own_ordinal(tmp_path: Path) -> None:
+    unit = _one(_home(tmp_path), paper(HEADS))
+    got = sq.parse(_answer(_item("somewhere early"), _item("somewhere late"), _item("D1")), unit).findings
+    names = unit.context["names"]
+    assert [f["n"] for f in got] == [len(names) + 1, len(names) + 2, 1]
+
+
+def test_a_reader_that_rewords_or_renames_its_slot_cannot_reset_the_send_backs(tmp_path: Path) -> None:
+    """Each check the reader finds something new, at no line or under another slot's name: the file's own count ends
+    it on the third check."""
+    home = _home(tmp_path, slots=2)
+    row = {"id": "owed-4"}  # no kind: both slots handed, the reader may name either
+    stands: list[dict[str, Any]] = []
+    for k, (where, slot) in enumerate((("near the top", "harbor_brief"), ("a later part", "lamp_ledger"),
+                                       ("D2", "harbor_brief"))):  # fmt: skip
+        (unit,) = sq.units(Ctx(home, row, {}, [], None, {}, {}), File("src", paper([*HEADS, f"OURS {k}"]), "T.docx"))
+        got = sq.parse(_answer(_item(where, kind_slot=slot)), unit).findings
+        refusals, _n = sq.posture(_ctx(home), unit, got)
+        sent, stands, _q = check_bound.bound(home, sq.QUESTION, refusals, True)
+        assert (len(sent), len(stands)) == ((1, 0) if k < 2 else (0, 1))
+    assert stands[0]["code"] == "structure_passed_over"
+
+
+def test_a_draft_with_no_heading_or_table_is_compared_with_the_firm_s_papers(tmp_path: Path) -> None:
+    unit = _one(_home(tmp_path), docs.made(docs.line(docs.OTHER)))
+    assert unit.context["draft"] == [] and "(no headings or tables)" in unit.text
+    (f,) = sq.parse(_answer(_item(_id(unit, "OPENING", ref=True), "section_missing")), unit).findings
+    refusals, _n = sq.posture(_ctx(tmp_path), unit, [f])
+    assert [r["code"] for r in refusals] == ["section_missing"] and refusals[0]["section"] == "OPENING"
+
+
+def test_a_reference_that_raises_on_read_is_skipped_and_noted(tmp_path: Path, world: Any,
+                                                               monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    real = Path.read_bytes
+
+    def flaky(self: Path) -> bytes:
+        if self.name == "final 1.docx" and sys._getframe(1).f_globals["__name__"] == sq.__name__:
+            raise OSError("invented")  # this question's read alone: the facts question reads its own way
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", flaky)
+    model, found, notes = _ran(tmp_path, world, lambda h: None)
+    assert [n["what"] for n in notes if n["code"] == sq.NOT_JUDGED] == ["OSError"]
+    assert _facts_read(model) and found == []
+    structure = [labels for _m, key, _t, labels, _p in model.calls if key.endswith("#structure")]
+    assert structure and not any("final 1.docx" in lab for lab in structure[0])

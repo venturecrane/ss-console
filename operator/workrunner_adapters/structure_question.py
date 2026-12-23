@@ -25,18 +25,24 @@ is nothing of its own to compare with: :func:`notes`, called by the runner once 
 ``no_firm_example_of_this_kind`` (its slot named and empty), ``slot_not_known`` (no pulled kind holds a paper) or,
 with nothing laid at all, ``structure_no_library``.
 ``units`` and ``notes`` never raise: a reference paper or folder that cannot be read is skipped (the others still
-handed), a draft that cannot be outlined has no unit, and either is the note ``structure_not_judged`` with each
+handed), a draft that cannot be outlined has no unit (a draft
+outlined with no heading or table is a unit, compared as empty), and either is the note ``structure_not_judged`` with each
 fault's class name in ``what``, so a fault here never costs the check its other questions.
 
 THE ANSWER (:func:`parse`): a JSON list, each item ``{kind_slot, code, where, firm_asked, sure}``; ``code`` one of
-:data:`CODES`; ``where`` names the outline line by its id. A ``firm_asked`` quote that is not the firm's own words
-(result_departure ``why_not``, whole words) is not a waiver: the item stands as a finding. Malformed: ValueError.
+:data:`CODES`; ``where`` names the outline line by its id. A ``firm_asked`` quote is a waiver only when it is a whole
+sentence of the firm's own messages whose paragraph names the heading or table the finding is at, as code read that
+line (result_departure ``why_not``); any other quote, or a finding at no line code knows, stands as a finding. A
+finding at no line has its own ordinal past the outline's names. Malformed: ValueError.
 
 POSTURE (:func:`posture`). Sure, not asked for by the firm, of one of the firm's kinds: a refusal by its own code,
 whose ``say`` names the firm's heading or table and what to do. Asked for: ``structure_departure_declared``. Unsure:
 ``structure_unsure``. Of none of the firm's kinds: ``structure_not_this_kind``. A refusal found again on two checks
 of changed files stands as ``structure_passed_over`` (check_bound, the runner's bound of two send-backs), keyed by
-the difference alone (:func:`_key`): the slot, the code and the heading or table ordinal.
+what code knows of the difference (:func:`_key`): the file, the code and the line's compare name, never the reader's
+words or slot; and every refusal of a file also counts against one key of the file (:func:`_file_key`), so its
+send-backs end after two checks whatever the reader finds. A unit the check's purse left unread is the note
+``structure_not_judged`` (``unread``), never a silent pass.
 
 PLANTS (:func:`plants`): one copy of the unit with a section every reference of a slot carries dropped, a section
 none carries added (two of the paper's own headings joined) and a table a reference carries removed, by seed.
@@ -271,7 +277,7 @@ def _prepare(ctx: Ctx, file: Any) -> tuple[list[Unit], list[dict[str, Any]]]:
             return [], [{**memo["alone"], "file": name}, *said]
         if not memo["refs"]:
             return [], said or [{"code": NO_LIBRARY, "file": name, "say": rs.SAY[NO_LIBRARY]}]
-        if not draft:
+        if why:  # an outline code could not read; an outline of no lines is still compared
             return [], said
         return [_unit(f"{name}#structure", name, draft, memo, hashlib.sha256(bytes(file.data)).hexdigest())], said
     except Exception as exc:  # noqa: BLE001 - a fault of this question never costs the check its other questions
@@ -328,9 +334,18 @@ def _json(text: str) -> Any:
         return json.loads(text[a : b + 1])
 
 
-def firm_said(quote: str, firm: list[str]) -> bool:
-    """Whether ``quote`` is a whole sentence of the firm's own messages (result_departure ``why_not``)."""
-    return departure.why_not(quote, (), firm) not in (departure.SHORT, departure.NOWHERE)
+def _named(item: Item | None) -> tuple[str, ...]:
+    """The words of the line a finding is at as code read them: a heading's own words, a table's header row."""
+    if item is None:
+        return ()
+    return (item.name.removeprefix("table:"),) if item.kind == "table" else (item.said,)
+
+
+def firm_said(quote: str, firm: list[str], names: tuple[str, ...]) -> bool:
+    """Whether ``quote`` is a whole sentence of the firm's own messages whose paragraph names the heading or table
+    (``names``, as code read the line) the finding is at (result_departure ``why_not``): a sentence of the firm's
+    about something else, or a finding at no line code knows, is no waiver."""
+    return bool(names) and departure.why_not(quote, names, firm) == ""
 
 
 def _place(where: str, unit: Unit) -> Item | None:
@@ -342,7 +357,9 @@ def _place(where: str, unit: Unit) -> Item | None:
     return next((i for i in found.values() if name and i.name == name), None)
 
 
-def _finding(item: Any, unit: Unit) -> dict[str, Any]:
+def _finding(item: Any, unit: Unit, unplaced: int) -> dict[str, Any]:
+    """One finding; ``unplaced``: how many before it named no line, so each such finding has its own ordinal past
+    the outline's names (check_cache ``_dedupe`` keeps one per ordinal)."""
     if not isinstance(item, dict):
         raise ValueError("a finding that is not an object")
     code, slot, where, asked, sure = (item.get(k) for k in ("code", "kind_slot", "where", "firm_asked", "sure"))
@@ -353,8 +370,8 @@ def _finding(item: Any, unit: Unit) -> dict[str, Any]:
         raise ValueError("a finding of no slot handed, or a quote that is not words")
     at = _place(where, unit)
     names: list[str] = unit.context["names"]
-    waived = isinstance(asked, str) and firm_said(asked, unit.context["firm"])
-    return {"n": names.index(at.name) + 1 if at else 0, "verdict": code, "code": code, "kind_slot": slot,
+    waived = isinstance(asked, str) and firm_said(asked, unit.context["firm"], _named(at))
+    return {"n": names.index(at.name) + 1 if at else len(names) + 1 + unplaced, "verdict": code, "code": code, "kind_slot": slot,
             "where": where[:200], "at": at.id if at else "", "firm_asked": asked if waived else None,
             "quote_unmatched": isinstance(asked, str) and not waived, "sure": sure}  # fmt: skip
 
@@ -366,7 +383,10 @@ def parse(text: str, unit: Unit) -> Answer:
         got = got["findings"]
     if not isinstance(got, list):
         raise ValueError("an answer that is not a list")
-    return Answer([_finding(x, unit) for x in got], [])
+    out: list[dict[str, Any]] = []
+    for x in got:
+        out.append(_finding(x, unit, sum(1 for f in out if not f["at"])))
+    return Answer(out, [])
 
 
 # -- posture ------------------------------------------------------------------------------------------------------
@@ -393,14 +413,18 @@ def _where(f: dict[str, Any], unit: Unit) -> tuple[dict[str, Any], str]:
 
 
 def _key(f: dict[str, Any], unit: Unit) -> str:
-    """The bound's key: the structural difference alone (the slot, the code, and the heading as compared or the
-    table's ordinal), never the writer's words or a line id, so a rewording or a renumbering keeps its count."""
+    """The bound's key: what code knows of the difference alone (the file, the code, and the line it is at as code
+    read it: a heading's compare name, a table's header row), never the reader's words, the slot it named or a line
+    id, so neither a rewording, a renumbering nor the reader's own wording keeps a send-back alive."""
     item = unit.context["items"].get(f["at"])
-    if item is not None and item.kind == "table":
-        place = item.said.partition(":")[0]
-    else:
-        place = item.name if item else _s().heading_name(f["where"])
-    return hashlib.sha256(json.dumps([VERSION, f["kind_slot"], f["code"], place]).encode()).hexdigest()
+    place = item.name if item else ""
+    return hashlib.sha256(json.dumps([VERSION, unit.context["file"], f["code"], place]).encode()).hexdigest()
+
+
+def _file_key(unit: Unit) -> str:
+    """The bound's second key, one per file: every structure refusal of a file counts against it, so the file's
+    send-backs end after check_questions ``REFUSALS`` checks whatever keys the reader's findings fall under."""
+    return hashlib.sha256(json.dumps([VERSION, unit.context["file"], "file"]).encode()).hexdigest()
 
 
 def posture(ctx: Ctx, unit: Unit, findings: list[dict[str, Any]]
@@ -422,7 +446,8 @@ def posture(ctx: Ctx, unit: Unit, findings: list[dict[str, Any]]
         else:
             say = _SAY[f["code"]].format(slot=f["kind_slot"], x=said)
             refusals.append({**base, "code": f["code"], "reference": f["kind_slot"], "say": say,
-                             "key": _key(f, unit), "_digest": unit.context["digest"]})  # fmt: skip
+                             "key": _key(f, unit), "_page_key": _file_key(unit),
+                             "_digest": unit.context["digest"]})  # fmt: skip
     return refusals, out
 
 
@@ -430,6 +455,11 @@ def quote(refusal: dict[str, Any]) -> str:
     """The refusal's line of the quote file: its file, code and place (section words only, no matter text)."""
     place = refusal.get("section") or refusal.get("table") or ""
     return f'{refusal.get("file")}: {refusal.get("code")} at "{place}" against the firm\'s {refusal.get("reference")}'
+
+
+def unread(unit: Unit) -> dict[str, Any]:
+    """The note of a unit the check's purse left unread (check_agent): judged by nobody, said so."""
+    return {"code": NOT_JUDGED, "file": unit.context["file"], "what": "spend_cap", "say": rs.SAY[rs.UNCHECKED]}
 
 
 def fulfil(_ctx: Ctx, _unit: Unit, _asks: list[dict[str, Any]]) -> list[Material] | None:
@@ -492,6 +522,7 @@ def _refs_of(unit: Unit) -> list[tuple[str, str, str, list[Item]]]:
 QUESTION = Question(
     name="structure", version=VERSION, brief=BRIEF, model_key=MODEL_KEY, rounds=1, units=units, parse=parse,
     fulfil=fulfil, posture=posture, plants=plants, stands=STANDS, stands_say=rs.PASSED_SAY, quote=quote, notes=notes,
+    unread=unread,
 )  # fmt: skip
 
 
