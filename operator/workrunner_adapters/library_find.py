@@ -505,8 +505,6 @@ def checks(
 
     from jobs.library_setup.stock import set_type_refusal
 
-    from workrunner_adapters.stock_plan import BYTE_CAP, _max_copy
-
     if code := set_type_refusal(key, set_type):
         return code, ""  # the seat's own rule, read here first: a wrong set never costs a seat call
     roster = seat_stock.roster()
@@ -515,39 +513,56 @@ def checks(
     name = next((n for n in roster["names"] if attorney_key(n) == attorney_key(attorney)), "")
     if not name:
         return "not_on_roster", ""
-    record = _written(keeper)
-    if record is None:
-        return "record_unread", name
-    try:
-        blob = Path(str(cand.get("path") or "")).read_bytes()
-    except OSError:
-        return "file_unread", name
-    if hashlib.sha256(blob).hexdigest() != str(cand.get("sha256") or ""):
-        return "file_changed", name  # the bytes judged are the bytes the find pulled, or nothing is kept
-    try:
-        mine, code = Judge(keeper, record).verdict(cand, blob, str(cand["sha256"]))
-    except (zipfile.BadZipFile, KeyError, ValueError):
-        return "file_unread", name
-    if mine:
-        return ("cannot_tell" if code == "before_record_owner_unknown" else "operator_upload"), name
+    code, blob = _the_file(keeper, cand)
+    if code:
+        return code, name
     if fold(signed_as) == SIGNED_NONE and _signed_kind(key):
         return "signed_as_not_in_paper", name  # a kind that is signed is never the matter's by default
     if why := signed_check(text_of(blob), name, signed_as, because,
                            lambda: seat_stock.responsible(str(cand.get("matter_id") or ""))):  # fmt: skip
         return why, name
+    return _room(seat_stock, keeper, cand, key, set_type, name), name
+
+
+def _the_file(keeper: Path, cand: Mapping[str, Any]) -> tuple[str, bytes]:
+    """('' or the refusal, the bytes): the file is the one the find pulled, and not the Operator's (:class:`Judge`)."""
+    record = _written(keeper)
+    if record is None:
+        return "record_unread", b""
+    try:
+        blob = Path(str(cand.get("path") or "")).read_bytes()
+    except OSError:
+        return "file_unread", b""
+    if hashlib.sha256(blob).hexdigest() != str(cand.get("sha256") or ""):
+        return "file_changed", b""  # the bytes judged are the bytes the find pulled, or nothing is kept
+    try:
+        mine, code = Judge(keeper, record).verdict(cand, blob, str(cand["sha256"]))
+    except (zipfile.BadZipFile, KeyError, ValueError):
+        return "file_unread", b""
+    if mine:
+        return ("cannot_tell" if code == "before_record_owner_unknown" else "operator_upload"), b""
+    return "", blob
+
+
+def _room(seat_stock: Any, keeper: Path, cand: Mapping[str, Any], key: str, set_type: str | None, name: str) -> str:
+    """'' or the refusal: the file is not held already, and the attorney's slot and the kind's bytes have room."""
+    from operator_connector_sdk.library.caller import attorney_key
+
+    from workrunner_adapters.stock_plan import BYTE_CAP, _max_copy
+
     size = int(cand.get("sizeBytes") or 0)
     if size > _max_copy():
-        return "too_large", name
+        return "too_large"
     held, counts, sizes, why = _held(seat_stock, keeper)
     if why:
-        return why, name
+        return why
     if {str(cand["id"]), str(cand["sha256"])} & held:
-        return "already_held", name
+        return "already_held"
     if counts.get((key, set_type, attorney_key(name)), 0) >= PER_ATTORNEY:
-        return "slot_full", name
+        return "slot_full"
     if sizes.get(key, 0) + size > BYTE_CAP:
-        return "kind_bytes_full", name
-    return "", name
+        return "kind_bytes_full"
+    return ""
 
 
 def keep(
