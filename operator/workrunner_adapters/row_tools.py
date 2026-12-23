@@ -74,7 +74,8 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import lead_says, row_files, row_library, still_ours, tool_says
+from workrunner_adapters import lead_says, row_files, row_library, still_ours, thread_lines, tool_says
+from workrunner_adapters.thread_lines import ours_to_answer
 from workrunner_adapters.seat_calls import SeatCall, error_code
 from workrunner_adapters.seat_errors import case_turns, shown_name, unreachable
 from workrunner_adapters.seat_home import write_whole as _write_whole
@@ -120,6 +121,12 @@ def own_task(ops_home: Path, rid: str) -> bool:
     return any(inbox.glob(f"monitor-*-{rid}.md")) or any(inbox.glob(f"task-monitor-*-{rid}.md"))
 
 
+def print_said(lines: list[str]) -> None:
+    """Each line, then what tool_says says of the kinds of line among them."""
+    for line in [*lines, *tool_says.after_thread(lines)]:
+        print(line)
+
+
 def gate(seat: SeatCall, home: Path, rid: str) -> dict[str, Any] | str:
     """The row as the seat gives it now, or the code refusing the verb."""
     ops_home = still_ours.ops_home(home)
@@ -141,38 +148,6 @@ def read_since(home: Path, row: dict[str, Any]) -> str:
     return max([str(row.get("claimed_at") or ""), *seen])
 
 
-def _ref(value: Any) -> str:
-    return str(value or "").strip().strip("<>").lower()
-
-
-def ours_to_answer(seat: SeatCall, home: Path, msgs: list[dict[str, Any]]) -> set[str]:
-    """The queued emails that are this lead's all the same: the request of another open row of the conversation (a
-    job that came back to the workspace, its task here and its conversation the same), read from the seat only when
-    one is queued."""
-    from workrunner_adapters.handover_job import CONVERSATION
-
-    queued = {_ref(m.get("internet_message_id")) for m in msgs if m.get("queued") is True}
-    try:
-        key = (home / CONVERSATION).read_text(encoding="utf-8").strip()
-    except OSError:
-        return set()
-    if not queued - {""} or not home.parent.is_dir():
-        return set()
-    ops_home, refs = still_ours.ops_home(home), set()
-    for h in home.parent.iterdir():
-        try:
-            same = h != home and (h / CONVERSATION).read_text(encoding="utf-8").strip() == key
-        except OSError:
-            same = False
-        if same and own_task(ops_home, h.name) and isinstance(got := still_ours.read(seat, h.name), dict):
-            refs.add(_ref(got.get("request_ref")))
-    return queued & refs
-
-
-def _queued(m: dict[str, Any], ours: set[str]) -> bool:
-    return m.get("queued") is True and _ref(m.get("internet_message_id")) not in ours
-
-
 def new_mail(seat: SeatCall, row: dict[str, Any], since: str, home: Path | None = None) -> int | str:
     """Every message the seat gives as received in the row's conversation since then (the seat already leaves out
     the Operator's own), but one the seat took as a request of its own (``queued``: its own job answers it), unless
@@ -182,7 +157,7 @@ def new_mail(seat: SeatCall, row: dict[str, Any], since: str, home: Path | None 
         return f"thread_{got.get('error') or 'unread'}"
     msgs = [m for m in got.get("messages") or [] if isinstance(m, dict)]
     ours = ours_to_answer(seat, home, msgs) if home else set()
-    return sum(1 for m in msgs if not _queued(m, ours))
+    return sum(1 for m in msgs if not thread_lines.queued(m, ours))
 
 
 def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
@@ -228,43 +203,13 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         after += [{**m, "ours": True} for m in sent if isinstance(m, dict)]
     elif since:
         print("sent messages could not be read")
-    seen: set[str] = set()
-    ours = ours_to_answer(seat, home, msgs)
-    marked: set[str] = set()  # which markers a MESSAGE line carried: each one's words follow, once
-    for m in sorted(before + after, key=lambda m: str(m.get("received_at") or "")):
-        mid = str(m.get("graph_message_id") or m.get("internet_message_id") or "")
-        if mid and mid not in seen:
-            seen.add(mid)
-            who = "unknown" if not isinstance(m.get("ours"), bool) else ("ours" if m["ours"] else "theirs")
-            queued = f" {tool_says.QUEUED_MARK}" if _queued(m, ours) else ""
-            marked |= {tool_says.QUEUED} if queued else set()
-            marked |= {tool_says.ANSWERS} if _answered(m) else set()
-            print(f"MESSAGE {mid} {m.get('received_at') or '-'} {_address(m)} {who}{queued}{_answered(m)}")
-    for words in (tool_says.QUEUED, tool_says.ANSWERS):
-        if words in marked:
-            print(words)
+    print_said(thread_lines.messages(before + after, ours_to_answer(seat, home, msgs)))
     # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
     sys.stdout.flush()
     if not any("attachments" in m or "attachments_unread" in m for m in before):  # an older seat lists none
         print(row_files.OLD_SEAT_FILES)
-    fetched = row_files.fetch_files(seat, files, before + msgs)
-    for line in fetched:
-        print(line)
-    if any(line.startswith(tool_says.NOT_FETCHED_MARK + " ") for line in fetched):
-        print(tool_says.NOT_FETCHED)  # the lead opens it another way, or says it was left out
+    print_said(row_files.fetch_files(seat, files, before + msgs))  # one not fetched: opened another way, or said
     return str(len(msgs))
-
-
-def _answered(m: dict[str, Any]) -> str:
-    """Which email one of our messages answered, as the seat recorded it; nothing from a seat that does not say."""
-    if m.get("ours") is not True or "answers" not in m:
-        return ""
-    mark = tool_says.ANSWERS_MARK
-    return f" {mark} {m['answers']}" if m["answers"] else f" {mark}-which-email-unknown"
-
-
-def _address(m: dict[str, Any]) -> str:
-    return parseaddr(str(m.get("sender") or ""))[1].lower() or "-"
 
 
 def listing(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:

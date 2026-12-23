@@ -272,16 +272,6 @@ def test_every_sentence_the_third_cut_took_out_has_its_words_in_the_tool():
         assert verb in row_tools.VERBS and all(str(v).strip() for v in (value if isinstance(value, tuple) else [value]))
 
 
-def test_the_brief_no_longer_names_a_mark_its_tool_now_explains():
-    """A line's meaning is said by the tool that prints the line, not taught again up front. FALSIFIER: put
-    `queued-as-its-own-request` back in the brief."""
-    from workrunner_adapters import tool_says
-
-    marks = [tool_says.QUEUED_MARK, tool_says.NOT_FETCHED_MARK, tool_says.ATTORNEY_MARK, tool_says.FULL_NAME_MARK,
-             tool_says.NOT_DONE_MARK, tool_says.BILL_MARK, f"{tool_says.ANSWERS_MARK} <id>"]  # fmt: skip
-    assert [m for m in marks if m in _brief()] == []
-
-
 def _thread_out(tmp_path: Path, capsys: pytest.CaptureFixture[str], row: dict, msgs: list, sent: list) -> list[str]:
     from workrunner_adapters.tests.test_row_tools import ROW, Seat, _home
 

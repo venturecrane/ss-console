@@ -454,7 +454,7 @@ SOURCES = [
 RESOLVED: dict[tuple[str, str], dict[str, str]] = {
     ("row_tools", "gate"): {"still_ours.read(seat, rid)": "still_ours read, scanned (or the row itself)"},
     ("still_ours", "read"): {"got['row']": "the row, not an end"},
-    ("row_tools", "new_mail"): {"sum((1 for m in msgs if not _queued(m, ours)))": "a count"},
+    ("row_tools", "new_mail"): {"sum((1 for m in msgs if not thread_lines.queued(m, ours)))": "a count"},
     ("row_tools", "thread"): {"str(len(msgs))": "a count"},
     ("row_tools", "listing"): {"str(len(got.get('files') or []))": "a count"},
     ("row_tools", "save"): {"_save_filed(home, Path(fid), page, reading)": "'saved 1' or a code above (row_tools.py)"},

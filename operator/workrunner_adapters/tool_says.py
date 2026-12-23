@@ -35,6 +35,14 @@ NO_CASE = (
     "NO CASE this request has none set: when its work needs one, find it with row_tools cases from the thread and the "
     "parties, then set it with row_tools matter."
 )
+
+
+def after_thread(lines: list[str]) -> list[str]:
+    """What ``thread`` says of the lines it printed: each kind's words once, and only when one is there."""
+    marks = [(QUEUED, " " + QUEUED_MARK), (ANSWERS, " " + ANSWERS_MARK), (NOT_FETCHED, NOT_FETCHED_MARK + " ")]
+    return [words for words, mark in marks if any(mark in x for x in lines)]
+
+
 #: The line after ``SEAT NOTE <path>``: what to do with the note is at the head of that file (:func:`seat_note`).
 SEAT_NOTE_READ = "read that note before you write the reply; how to use it is at its top."
 
@@ -210,6 +218,7 @@ __all__ = [
     "RULES",
     "RUNNING",
     "said_while",
+    "after_thread",
     "SAYS",
     "SEAT_NOTE_HEAD",
     "SEAT_NOTE_READ",
