@@ -246,15 +246,58 @@ def test_on_a_switched_seat_the_class_may_be_left_out(broker_of) -> None:
     }
 
 
+#: Every ask the pages carried before the table moved to the tool (2026-12-23): document-drafter's table rows, and
+#: the asks the routing page's class row and bullet named. Typed here as data: the description must keep each.
+PAGE_ASKS = (
+    "a mediation brief, a mediation statement",
+    "propounded discovery: special interrogatories, form interrogatories, requests for admission (RFAs), requests "
+    "for production (RFPs), a set to serve",
+    "the attorney's OWN sets of discovery, attached to the email as Word documents, to be put in the case caption "
+    "or on pleading paper",
+    "our responses to their discovery: objections and answers to interrogatories, RFAs or RFPs served on our client",
+    "a drafted memo document (a case or legal memo to the file or the attorney); never a note in the record",
+    "a deposition outline, depo outline, questions for a deposition",
+    "a pleadings chart, a pleadings and parties chart: one matter's pleadings with its parties and their counsel",
+    "a response to an Order to Show Cause (an OSC response) on one matter",
+    "our answers and objections to a set served on our client",
+    "discovery responses",
+)
+
+
 def test_each_class_the_tool_takes_is_described_by_what_the_email_asks(drafting) -> None:
-    """The ask-to-class table has one home, built over the lane's own class list: every class the enum offers is in
-    the description with its asks, in the enum's order, and a class added to the list without its ask fails."""
+    """The ask-to-class table has one home, built over the lane's own class list: every class the enum offers has a
+    line of its own carrying each of its asks, in the enum's order; every ask the pages carried is still there."""
     mod, _client = drafting
     asks = mod.drafting_asks
     prop = mod.TOOLS["drafting_job_submit"][1]["properties"]["document_class"]
-    text = prop["description"]
-    at = [text.index(f"{klass}: {asks.ASKS[klass]}") for klass in prop["enum"]]
-    assert prop["enum"] == list(mod.DOCUMENT_CLASSES) and at == sorted(at)
+    lines = prop["description"].split("\n")
+    assert prop["enum"] == list(mod.DOCUMENT_CLASSES)
+    at = []
+    for klass in prop["enum"]:
+        (line,) = [ln for ln in lines if ln.startswith(f"- {klass}: ")]
+        phrases = line.removeprefix(f"- {klass}: ").split(" | ")
+        assert phrases == list(asks.ASKS[klass]) and all(p.strip() for p in phrases), klass
+        at.append(lines.index(line))
+    assert at == sorted(at)
+    flat = prop["description"].replace(" | ", ", ")
+    assert [ask for ask in PAGE_ASKS if ask not in flat] == []
+
+
+@pytest.mark.parametrize("bad", ["", "   ", None])
+def test_a_class_with_an_empty_or_missing_ask_fails(drafting, monkeypatch, bad) -> None:
+    """Any one class whose asks are empty, blank or gone is refused, as is a class list the table does not cover."""
+    mod, _client = drafting
+    asks = mod.drafting_asks
+    for klass in mod.DOCUMENT_CLASSES:
+        broken = dict(asks.ASKS)
+        if bad is None:
+            broken[klass] = ()
+        else:
+            broken[klass] = (*asks.ASKS[klass][:-1], bad)
+        monkeypatch.setattr(asks, "ASKS", broken)
+        with pytest.raises(ValueError):
+            asks.described(mod.DOCUMENT_CLASSES)
+    monkeypatch.undo()
     with pytest.raises(ValueError):
         asks.described((*mod.DOCUMENT_CLASSES, "motion_in_limine"))  # invented: a class with no ask
     with pytest.raises(ValueError):
