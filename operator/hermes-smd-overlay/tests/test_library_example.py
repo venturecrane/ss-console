@@ -275,8 +275,12 @@ def test_a_base_is_accepted_with_the_switch_off(tmp_path: Path, monkeypatch) -> 
     assert LA.accept_file(base, _vault(tmp_path, fake)).status == "installed"
 
 
-@pytest.mark.parametrize("kind", ["memo", "complaint", "cross_complaint", "answer", "letter", "motion_package"])
-def test_an_untyped_example_of_a_kind_with_no_set_types_is_accepted(tmp_path: Path, kind: str) -> None:
+@pytest.mark.parametrize(
+    "kind", ["memo", "complaint", "cross_complaint", "answer", "letter", "motion_package"]
+)
+def test_an_untyped_example_of_a_kind_with_no_set_types_is_accepted(
+    tmp_path: Path, kind: str
+) -> None:
     """Every registry slot takes the firm's finished paper since 2026-12-22: a complaint had no slot, so the
     firm's own filed complaints could never be stocked and three were drafted from none."""
     fake = FakeVault()
