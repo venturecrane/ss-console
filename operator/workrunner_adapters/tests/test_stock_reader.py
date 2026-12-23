@@ -701,7 +701,7 @@ def test_less_than_a_pass_left_ends_the_fill_without_a_launch(world: W.World, mo
 def test_a_pass_reads_as_many_papers_as_its_setting_says(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, wr = _caps(world, monkeypatch, {"first_fill_max_usd": 5, "pass_files": 1}), world.root / "wr"
     stock, sizes, real = _stock(world, monkeypatch), [], F.pull
-    monkeypatch.setattr(F, "pull", lambda seat, picks, *a: sizes.append(len(picks)) or real(seat, picks, *a))
+    monkeypatch.setattr(F, "pull", lambda seat, picks, *a, **k: sizes.append(len(picks)) or real(seat, picks, *a, **k))
     launcher, _seen = _reader(world, stock, {})
     for _ in range(3):
         R.run(wr, "hermes-x", repo, Seat(world), stock, launcher, running=lambda: False)

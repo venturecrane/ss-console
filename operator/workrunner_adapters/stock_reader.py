@@ -20,7 +20,8 @@ work-runner job, a hand-work session or any other claude, another reader pass), 
 ``stock_keeper reader`` invocation runs passes back to back (:func:`tick`) while each ends ``ran`` and one more
 fits in :data:`TICK_S`; every pass makes all of its own checks before it launches. A pass
 reads at most :data:`stock_sample.PASS_MAX` papers chosen by code (stock_sample.py: by name signature, owner and
-date, never everything) and pulls them through the seat into ``library-keeper/candidates/``. Code writes the
+date, never everything) and pulls them through the seat into ``library-keeper/candidates/``, :data:`PULL_AT_ONCE`
+matters side by side. Code writes the
 prompt (stock_reader_answer.prompt: the brief, the pass, the kinds the library holds, the roster, and every
 paper's extract under an opaque id) to ``candidates/prompt.md``. ONE model call with no tools, no settings and an
 empty working folder (stock_reader_launch.py) reads it on standard input, on the ops claude shim and the client's
@@ -103,6 +104,11 @@ MIN_PASS_USD = 1.0
 #: How long one hourly invocation may run passes back to back (:func:`tick`): a pass begins only while one more at
 #: its own wall limit still ends inside this, so the invocation ends before the next hourly one starts.
 TICK_S = 3300
+#: How many matters' files one pass pulls side by side. Two, the workspace's own bound on its heaviest reads of one
+#: live seat (jobs/case_turn.py: four at once stalled it, 2026-12-16); the reader runs only when nothing else does.
+PULL_AT_ONCE = 2
+#: The last pass's seconds per step, numbers only, in ``reader.json`` (:func:`_read`).
+STEP_S = "last_pass_s"
 
 
 def _usd(value: Any) -> float | None:
@@ -378,7 +384,7 @@ def gather(seat: Any, seat_stock: Any, keeper: Path, st: dict[str, Any], now: fl
         return {}, "seat_behind" if waiting else "nothing_left"  # files the seat is behind for are not "done"
     refused: set[str] = set()
     errors: set[str] = set()
-    got = F.pull(seat, picks, keeper / F.CANDIDATES, refused, errors)
+    got = F.pull(seat, picks, keeper / F.CANDIDATES, refused, errors, at_once=PULL_AT_ONCE)
     sig = Z.signatures(rows)
 
     def tried(s: dict[str, Any]) -> None:
@@ -496,7 +502,11 @@ def _read(keeper: Path, workrunner: Path, seat_app: str, repo: Path, seat: Any, 
     names = A.roster(seat_stock)
     if names is None:
         return "STOCKREADER none roster_unreadable"
+    secs: dict[str, float] = {}
+    began = time.monotonic()
     got, why = gather(seat, seat_stock, keeper, before, at, months, pass_files(repo, seat_app))
+    secs["pull"] = _since(began)
+    _steps(keeper, at, secs)
     if why == "nothing_left":
         return finish(keeper, at, "nothing_left")
     if why or not got:
@@ -510,18 +520,24 @@ def _read(keeper: Path, workrunner: Path, seat_app: str, repo: Path, seat: Any, 
     if not _update(keeper, at, lambda s: s.update(running={"budget": budget, "at": int(at)})):
         return "STOCKREADER state_unreadable"
     spent, stop, out = None, "crashed", keeper / F.CANDIDATES / "run.json"
+    began = time.monotonic()
     try:
         spent, stop = launcher(L.command(budget, models.of(MODEL_KEY)), path, out)
     finally:
         cost = owed(spent, stop, budget, out)
         charge(keeper, at, cost, floor)  # every ending, a crash included
+        secs["model"] = _since(began)
+        _steps(keeper, at, secs)
     if stop:
         return f"STOCKREADER limit {stop} {cost:.2f}"
     try:
         answer = out.read_text(encoding="utf-8", errors="replace")
     except OSError:
         answer = ""
+    began = time.monotonic()
     bad, acted, dropped = A.apply(keeper, seat_stock, got, answer)
+    secs["apply"] = _since(began)
+    _steps(keeper, at, secs)
     bad = B.error_of(answer, bad)
     B.ended(keeper, at, bad if bad == "run_error" or (bad and cost == 0) else "")  # (bounds module)
     free = bad == "run_error" and cost == 0  # the model never answered and nothing was spent: not the papers'
@@ -535,6 +551,15 @@ def _read(keeper: Path, workrunner: Path, seat_app: str, repo: Path, seat: Any, 
     kept = sum(1 for c in got.values() if str((st["judged"].get(_tag(c)) or {}).get("said", "")).startswith("kept"))
     stage = next((str(c.get("stage") or "") for c in got.values()), "")
     return f"STOCKREADER ran {stage} {acted} {kept} {cost:.2f}{f' dropped {dropped}' if dropped else ''}{tail}"
+
+
+def _since(began: float) -> float:
+    return round(time.monotonic() - began, 1)
+
+
+def _steps(keeper: Path, at: float, secs: dict[str, float]) -> None:
+    """This pass's seconds so far (pull, model, apply), numbers only, in place of the last pass's."""
+    _update(keeper, at, lambda s: s.update({STEP_S: dict(secs)}))
 
 
 def _only_this_pass(keeper: Path, at: float, before: dict[str, Any], got: dict[str, Any]) -> None:

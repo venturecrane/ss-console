@@ -34,7 +34,7 @@ import shutil
 import time
 import unicodedata
 import zipfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -290,20 +290,25 @@ GONE = frozenset({"refused", "not_held"})
 
 def pull(
     seat: Any, rows: list[dict[str, Any]], dest: Path, refused: set[str] | None = None,
-    errors: set[str] | None = None,
+    errors: set[str] | None = None, at_once: int = 1,
 ) -> dict[str, dict[str, Any]]:  # fmt: skip
     """Each row's file pulled through the seat into ``dest`` as ``<id>.docx``: id -> {**row, path, sha256}.
     ``refused``: filled with the ids the seat answered for and will not give (:data:`GONE`: refused or not held,
     that file and not the seat; a 429 or 5xx passes and is never counted there). ``errors``: the ids the seat
-    answered with an error of its own for (a 5xx, a busy or full seat), counted on their own."""
+    answered with an error of its own for (a 5xx, a busy or full seat), counted on their own. ``at_once``: how many
+    matters' calls run side by side (each call lays its files out under their own ids through a folder of its own,
+    seat_pull.py); the answers are read here, in this thread, so what is counted does not change."""
     dest.mkdir(parents=True, exist_ok=True, mode=0o700)
     by_matter: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
         by_matter.setdefault(str(r["matter_id"]), []).append(r)
+    groups = [(mid, group, {str(r["id"]): f"{r['id']}.docx" for r in group}) for mid, group in by_matter.items()]
+
+    def call(g: tuple[str, list[dict[str, Any]], dict[str, str]]) -> dict[str, Any]:
+        return seat("pull_files", {"matter_id": g[0], "files": g[2], "dest": str(dest), "partial": True})
+
     got: dict[str, dict[str, Any]] = {}
-    for mid, group in by_matter.items():
-        files = {str(r["id"]): f"{r['id']}.docx" for r in group}
-        answer = seat("pull_files", {"matter_id": mid, "files": files, "dest": str(dest), "partial": True})
+    for (_mid, group, files), answer in zip(groups, _side_by_side(call, groups, at_once), strict=True):
         for r in group:
             sha = (answer.get("sha256") or {}).get(str(r["id"])) if answer.get("ok") else None
             if sha:
@@ -313,6 +318,20 @@ def pull(
             elif errors is not None and answer.get("ok") and str(r["id"]) in (answer.get("failed") or {}):
                 errors.add(str(r["id"]))  # the seat answered with an error of its own for this file (a 5xx)
     return got
+
+
+def _side_by_side(call: Callable[[Any], dict[str, Any]], items: list[Any], at_once: int) -> list[dict[str, Any]]:
+    """Each item's answer, in the items' order: one after another at 1, else at most ``at_once`` in flight. A stop
+    (SIGTERM raised as an exit in this thread) starts no further call and waits for the running ones."""
+    if at_once <= 1 or len(items) <= 1:
+        return [call(i) for i in items]
+    from concurrent.futures import ThreadPoolExecutor
+
+    pool = ThreadPoolExecutor(max_workers=min(at_once, len(items)), thread_name_prefix="pull")
+    try:
+        return list(pool.map(call, items))
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
 
 
 def _lines(doc: Any) -> list[str]:

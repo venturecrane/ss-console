@@ -4,6 +4,8 @@ own, and any ending but ``ran`` stops the invocation. The firm, its seat and its
 from __future__ import annotations
 
 import functools
+import hashlib
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +16,7 @@ import pytest
 pytest.importorskip("docx", reason="python-docx is the jobs venv's")
 pytest.importorskip("jobs.firmbase.own_papers", reason="the jobs runner is the jobs venv's")
 
+from workrunner_adapters import library_find as F
 from workrunner_adapters import stock_keeper_state as S
 from workrunner_adapters import stock_reader as R
 from workrunner_adapters.tests import stock_world as W
@@ -130,3 +133,70 @@ def test_the_reader_command_prints_every_pass_and_ends_on_the_last(
     args = SimpleNamespace(cmd="reader", workrunner=tmp_path / "wr", seat_app="hermes-x")
     assert R.cli(args, tmp_path) == 0
     assert capsys.readouterr().out.splitlines() == said and said[-1] == "STOCKREADER skipped others_running"
+
+
+class _Pulls:
+    """A seat whose pulls take a moment each, and that counts how many run at once. Per matter: a file that
+    comes, one the matter does not hold and one the seat errs on."""
+
+    def __init__(self) -> None:
+        self.lock, self.now, self.most, self.matters = threading.Lock(), 0, 0, []
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        assert op == "pull_files"
+        with self.lock:
+            self.now += 1
+            self.most = max(self.most, self.now)
+            self.matters.append(args["matter_id"])
+        time.sleep(0.05)
+        got, failed = {}, {}
+        for fid, name in args["files"].items():
+            if fid.endswith("ok"):
+                (Path(args["dest"]) / name).write_bytes(fid.encode())
+                got[fid] = hashlib.sha256(fid.encode()).hexdigest()
+            else:
+                failed[fid] = "not_held" if fid.endswith("gone") else "seat_error"
+        with self.lock:
+            self.now -= 1
+        return {"ok": True, "sha256": got, "failed": failed}
+
+
+def _rows(matters: int) -> list[dict[str, Any]]:
+    return [{"id": f"P{m}{end}", "matter_id": f"MX{m}"} for m in range(matters) for end in ("ok", "gone", "busy")]
+
+
+@pytest.mark.parametrize(("at_once", "matters"), [(2, 7), (3, 7), (4, 2), (2, 1)])
+def test_a_pull_side_by_side_counts_each_file_as_one_after_another_does(
+    tmp_path: Path, at_once: int, matters: int
+) -> None:
+    """What came, what the matter does not hold and what the seat erred on are the same at any width, and no more
+    than the width run at once."""
+    ends: list[tuple[Any, ...]] = []
+    for width in (1, at_once):
+        seat, refused, errors = _Pulls(), set[str](), set[str]()
+        got = F.pull(seat, _rows(matters), tmp_path / f"w{width}", refused, errors, at_once=width)
+        assert seat.most <= min(width, matters) and sorted(seat.matters) == [f"MX{m}" for m in range(matters)]
+        ends.append(({k: v["sha256"] for k, v in got.items()}, refused, errors))
+        assert all((tmp_path / f"w{width}" / f"{k}.docx").read_bytes() == k.encode() for k in got)
+    assert ends[0] == ends[1] and len(ends[0][0]) == len(ends[0][1]) == len(ends[0][2]) == matters
+    if matters > 1 and at_once > 1:
+        seat = _Pulls()
+        F.pull(seat, _rows(matters), tmp_path / "again", at_once=at_once)
+        assert seat.most > 1  # side by side, not one after another
+
+
+def test_a_pass_records_its_seconds_per_step_as_numbers_only(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, wr = _caps(world, monkeypatch, {"first_fill_max_usd": 5}), world.root / "wr"
+    _papers(world)
+    stock, seat = _stock(world, monkeypatch), Seat(world)
+    launcher, _seen = _reader(world, stock, {})
+    assert R.run(wr, "hermes-x", repo, seat, stock, launcher, running=lambda: False).startswith("STOCKREADER ran ")
+    st = R.state(S.home(wr), time.time())
+    assert st is not None and set(st[R.STEP_S]) == {"pull", "model", "apply"}
+    assert all(type(v) is float and v >= 0 for v in st[R.STEP_S].values())
+    world.roster = b""  # a pass that stops before it pulls leaves the last pass's seconds as they were
+    S.write_json(S.home(wr) / R.STATE, {**st, R.STEP_S: {"pull": 1.5, "model": 2.5, "apply": 3.5}})
+    stopped = R.run(wr, "hermes-x", repo, seat, stock, launcher, running=lambda: False)
+    assert stopped == "STOCKREADER none roster_unreadable", stopped
+    after = R.state(S.home(wr), time.time())
+    assert after is not None and after[R.STEP_S] == {"pull": 1.5, "model": 2.5, "apply": 3.5}
