@@ -45,3 +45,24 @@ def test_while_the_seats_turn_runs_thread_says_so_once(tmp_path: Path, capsys) -
     (tmp_path / "ended").mkdir()
     _home_ended, ended = _thread(tmp_path / "ended", capsys, {**ROW_DATA, "seat_turn_open": False})
     assert handover_job.SEAT_TURN_OPEN not in ended
+
+
+def test_seat_waits_while_the_turn_runs_resumes_once_for_a_late_note_then_files(tmp_path: Path, capsys) -> None:
+    """``row_tools seat``, code's read before it files: open, then new once for notes the lead never read, then ok."""
+    home = _home(tmp_path)
+    notes = [{"request_ref": "<CAnote-2@mail.firm-invented.law>", "text": NOTE}]
+    assert row_tools.run("seat", Seat(row={**ROW_DATA, "seat_turn_open": True}), home, ROW, []) == "open"
+    late = {**ROW_DATA, "seat_turn_open": False, "envelope": {"seat_notes": notes}}
+    assert row_tools.run("seat", Seat(row=late), home, ROW, []) == "new"
+    assert row_tools.run("seat", Seat(row=late), home, ROW, []) == "ok"  # once, whether or not the lead re-read
+    more = {**late, "envelope": {"seat_notes": [*notes, {"request_ref": "<CAnote-3@x.law>", "text": "Another."}]}}
+    assert row_tools.run("seat", Seat(row=more), home, ROW, []) == "new"  # a note it was never told of
+
+
+def test_seat_files_at_once_when_the_lead_read_the_note_or_there_is_none(tmp_path: Path, capsys) -> None:
+    home = _home(tmp_path)
+    assert row_tools.run("seat", Seat(row=ROW_DATA), home, ROW, []) == "ok"
+    notes = [{"request_ref": "<CAnote-4@mail.firm-invented.law>", "text": NOTE}]
+    row = {**ROW_DATA, "envelope": {"seat_notes": notes}}
+    assert row_tools.run("thread", Seat(row=row), home, ROW, []) == "0"  # the lead read it
+    assert row_tools.run("seat", Seat(row=row), home, ROW, []) == "ok"

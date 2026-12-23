@@ -19,10 +19,18 @@ over.
 
 THE SEAT'S TURN STILL OPEN. The seat hands the email over while its turn runs on (it still files and moves), so
 its note comes at the turn's end, which may be after the lead is ready. :func:`opened` marks the email's turn open
-on the row (:data:`OPEN_KEY`, the email's id and the time) when the broker hands it over under the option; the
-turn's end (:func:`keep`, with or without a note) clears it. While it is open ``row_tools thread`` says so and
-the finish refuses the lead's reply (``handover_return.deliver``, code :data:`STILL_OPEN`). :data:`TURN_LIMIT`
-releases it: a turn that never ends (a gateway restart loses it) never holds the reply longer than that.
+on the row (:data:`OPEN_KEY`, the email's id and the time), only on the seat's own word naming the email it holds
+(:func:`verb`, ``seat_turn``; or the read bound's own offer of the email, which the seat makes for the email its
+turn reads): never on the broker's guess, since a lane's request is not always the turn's email. The turn's end
+(:func:`keep`, with or without a note) clears it. While it is open ``row_tools thread`` says so, the workspace's
+monitor holds the finish without starting the lead, and the finish refuses the lead's reply
+(``handover_return.deliver``, code :data:`STILL_OPEN`). :data:`TURN_LIMIT` releases it: a turn that never ends (a
+gateway restart loses it) never holds the reply longer than that.
+
+ANSWERED BY THE SEAT. A row the read bound opened (:data:`BOUND_KEY`) whose turn then answered the email itself
+(the seat stopped waiting for the offer's answer, or lost it: overlay ``whole_email.end_of_turn``) is closed when
+the seat says so (:func:`answered`, ``seat_answered``), so the lead never sends a second reply. Any other row the
+email is on keeps its work; only the turn's mark is cleared.
 
 Client text, the turn's own words: it lives where the row's request text lives (``smd_owed.envelope_json``,
 ``.claude/rules/removal-layers.md``) and goes when the row does.
@@ -48,28 +56,36 @@ OPEN_KEY = "seat_turns_open"
 #: ceiling of its own (its ``agent.max_turns`` counts tool calls), so this is the one home of the bound: past
 #: the longest reading turn seen (26 minutes, the miss this answers), with room.
 TURN_LIMIT = timedelta(minutes=30)
+#: On a row the read bound opened: the email it was opened for (:func:`answered` closes only such a row).
+BOUND_KEY = "opened_at_read_bound"
+#: The closed row's ``closed_why`` when the seat answered the email itself.
+ANSWERED_WHY = "the Operator answered the email itself after the read bound offered it"
 #: The finish's refusal while a turn is open (``handover_return.deliver``; a quiet ending sends nothing, so it
 #: is never held).
 STILL_OPEN = "seat_turn_open"
 STILL_OPEN_WHY = (
-    "the Operator's own turn on this email is still running and its note may not be here yet: run row_tools"
-    " thread again in a minute, read any SEAT NOTE, then end again"
+    "the Operator's own turn on this email is still running and its note may not be here yet: code files and"
+    " replies once it ends, and resumes you once if a note arrives after you read the thread"
 )
 
 
 def _holding_row(conn: sqlite3.Connection, request_ref: str) -> sqlite3.Row | None:
     rows = conn.execute(
-        "SELECT id, request_ref, envelope_json FROM smd_owed"
+        "SELECT id, kind, request_ref, envelope_json FROM smd_owed"
         " WHERE taker = ? AND reason != '' AND closed_at IS NULL ORDER BY created_at",
         (handover.TAKER_WORKSPACE,),
     ).fetchall()
     return next((row for row in rows if job_intake._holds(row, request_ref)), None)
 
 
+#: What an edit returns to close the row as well (:func:`answered`).
+CLOSE = "close"
+
+
 def _change(db_path: str | None, request_ref: str, edit: Any, *, switch: bool = True) -> bool:
-    """Apply ``edit(envelope)`` to the open workspace row holding ``request_ref``, read and written inside one
-    ``BEGIN IMMEDIATE``. True when the row is there; False with no row, a failed write, or (``switch``) the
-    option off. Never raises."""
+    """Apply ``edit(envelope, row)`` to the open workspace row holding ``request_ref``, read and written inside one
+    ``BEGIN IMMEDIATE``: truthy writes the envelope, :data:`CLOSE` also closes the row. True when the row is there;
+    False with no row, a failed write, or (``switch``) the option off. Never raises."""
     if not (db_path and request_ref) or (switch and not handover.whole_email_on()):
         return False
     try:
@@ -81,7 +97,14 @@ def _change(db_path: str | None, request_ref: str, edit: Any, *, switch: bool = 
                 conn.rollback()
                 return False
             env = job_intake._json(row["envelope_json"])
-            if edit(env):
+            changed = edit(env, row)
+            if changed == CLOSE:
+                conn.execute(
+                    "UPDATE smd_owed SET envelope_json = ?, closed_at = ?, closed_why = ? WHERE id = ?",
+                    (json.dumps(env, ensure_ascii=False), smd_owed._iso_utc(), ANSWERED_WHY,
+                     row["id"]),
+                )  # fmt: skip
+            elif changed:
                 conn.execute(
                     "UPDATE smd_owed SET envelope_json = ? WHERE id = ?",
                     (json.dumps(env, ensure_ascii=False), row["id"]),
@@ -98,16 +121,43 @@ def _change(db_path: str | None, request_ref: str, edit: Any, *, switch: bool = 
     return False
 
 
-def opened(db_path: str | None, request_ref: str, now: datetime | None = None) -> bool:
-    """The broker handed email ``request_ref`` over while the seat's turn on it runs: mark the turn open."""
+def opened(db_path: str | None, request_ref: str, now: datetime | None = None, *, at_bound: bool = False) -> bool:
+    """The seat holds email ``request_ref`` while its turn on it runs (its own word): mark the turn open.
+    ``at_bound``: the read bound's offer opened this row for the email (:func:`answered` may close it)."""
     at = (now or datetime.now(timezone.utc)).isoformat()
 
-    def edit(env: dict[str, Any]) -> bool:
+    def edit(env: dict[str, Any], _row: Any) -> bool:
         turns = env.get(OPEN_KEY)
         env[OPEN_KEY] = {**(turns if isinstance(turns, dict) else {}), request_ref: at}
+        if at_bound:
+            env[BOUND_KEY] = request_ref
         return True
 
     return _change(db_path, request_ref, edit)
+
+
+def answered(db_path: str | None, request_ref: str) -> bool:
+    """The seat answered email ``request_ref`` itself after the read bound offered it: the row the bound opened for
+    it is closed (:data:`ANSWERED_WHY`); on any other row only the email's turn mark is cleared. True when a row
+    held it. Never raises."""
+
+    def edit(env: dict[str, Any], row: Any) -> bool | str:
+        turns = env.get(OPEN_KEY)
+        if isinstance(turns, dict):
+            env[OPEN_KEY] = {k: v for k, v in turns.items() if k != request_ref}
+        bound = env.get(BOUND_KEY) == request_ref and row["request_ref"] == request_ref
+        return CLOSE if bound and row["kind"] == smd_owed.KIND_NO_REPLY else True
+
+    return _change(db_path, request_ref, edit, switch=False)
+
+
+def verb(db_path: str | None, kind: str, request_ref: str, request: dict[str, Any]) -> dict[str, Any]:
+    """``smd_owed_record`` for the seat's word on an email it holds (``smd_owed.SEAT_KINDS``)."""
+    if kind == smd_owed.KIND_SEAT_TURN:
+        return {"ok": True, "open": opened(db_path, request_ref)}
+    if kind == smd_owed.KIND_SEAT_ANSWERED:
+        return {"ok": answered(db_path, request_ref)}
+    return {"ok": True, "noted": keep(db_path, request_ref, str(request.get("text") or ""))}
 
 
 def keep(db_path: str | None, request_ref: str, text: str) -> bool:
@@ -116,7 +166,7 @@ def keep(db_path: str | None, request_ref: str, text: str) -> bool:
     says; False with no such row or a failed write. Never raises."""
     body = str(text or "").strip()[:TEXT_MAX]
 
-    def edit(env: dict[str, Any]) -> bool:
+    def edit(env: dict[str, Any], _row: Any) -> bool:
         changed = False
         turns = env.get(OPEN_KEY)
         if isinstance(turns, dict) and request_ref in turns:
@@ -163,6 +213,6 @@ def hold_reply(row: Any, form: str) -> None:
 
 
 __all__ = [
-    "KEY", "OPEN_KEY", "STILL_OPEN", "STILL_OPEN_WHY", "TEXT_MAX", "TURN_LIMIT", "hold_reply", "keep", "opened",
-    "still_open",
+    "ANSWERED_WHY", "BOUND_KEY", "KEY", "OPEN_KEY", "STILL_OPEN", "STILL_OPEN_WHY", "TEXT_MAX", "TURN_LIMIT",
+    "answered", "hold_reply", "keep", "opened", "still_open", "verb",
 ]  # fmt: skip

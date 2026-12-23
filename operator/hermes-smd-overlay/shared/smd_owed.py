@@ -37,6 +37,10 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 KIND_NO_REPLY = "request_no_reply"
 #: The seat's own turn's closing text on an email the workspace has (``shared.whole_email``).
 KIND_SEAT_NOTE = "seat_note"
+#: The seat holds an email for the workspace: its row marks the seat's turn open (``seat_turn_open``).
+KIND_SEAT_TURN = "seat_turn"
+#: The seat answered an email the bound offered (``seat_answered``): the row the bound opened is closed.
+KIND_SEAT_ANSWERED = "seat_answered"
 #: A no-reply hand-over asked by a turn still reading (``workspace_broker/smd_owed.py`` ``record_verb``).
 AT_READ_BOUND = "read_bound"
 
@@ -128,13 +132,26 @@ def hand_over_no_reply(
     off on this seat, a refusal, a raise) is False, and the caller sends SMD the
     no-reply alarm as before. ``matter``: the one matter the thread's own replies
     named (``request_answers.thread_matters``), or None. ``at_bound``: asked by a
-    turn still reading past the whole-email bound (``shared.whole_email``), which the
-    broker opens only on a seat whose switch is on. Never raises."""
+    turn still reading past the whole-email bound (:func:`offer_at_bound`). Never raises."""
+    return (
+        offer_at_bound(request_ref, send, matter) is True
+        if at_bound
+        else _hand_over(request_ref, send, matter, {}) is True
+    )
+
+
+def offer_at_bound(request_ref: Any, send: Any = None, matter: Any = None) -> bool | None:
+    """The whole-email bound's offer (``shared.whole_email``), which the broker opens only on a seat whose switch
+    is on, marking the email's seat turn open: True handed, False refused, None when the answer was lost (the
+    broker may have opened the row: the seat's turn end says how the email ended, ``seat_answered``)."""
+    return _hand_over(request_ref, send, matter, {"at": AT_READ_BOUND})
+
+
+def _hand_over(request_ref: Any, send: Any, matter: Any, bound: dict[str, Any]) -> bool | None:
     ref = str(request_ref or "").strip()
     if not ref:
         return False
     try:
-        bound = {"at": AT_READ_BOUND} if at_bound else {}
         answer = (send or _request)(
             {"action": VERB, "kind": KIND_NO_REPLY, "request_ref": ref, **_matter(matter), **bound}
         )
@@ -142,25 +159,41 @@ def hand_over_no_reply(
         logger.warning(
             "smd_owed: the no-reply request %s was not handed over", ref[-16:], exc_info=True
         )
-        return False
+        return None
     return isinstance(answer, dict) and answer.get("ok") is True and answer.get("handed") is True
 
 
 def seat_note(request_ref: Any, text: str, send: Any = None) -> bool:
     """The seat's turn on an email the workspace has is over: its closing text, if any, goes on that email's open
-    hand-over row (``envelope.seat_notes``, the first one kept) for the workspace lead's one reply, and the row
-    stops waiting on the turn. True only when the broker says the row has it. Never raises."""
+    hand-over row (``envelope.seat_notes``, a later text after the first) for the workspace lead's one reply, and
+    the row stops waiting on the turn. True only when the broker says the row has it. Never raises."""
+    return _seat(KIND_SEAT_NOTE, request_ref, "noted", send, text=str(text))
+
+
+def seat_turn_open(request_ref: Any, send: Any = None) -> bool:
+    """The seat holds email ``request_ref`` for the workspace (a lane's handed answer, ``shared.whole_email``): the
+    email's row marks the seat's turn open, so the lead's reply waits for its note. The only way a lane's hand-over
+    is marked: the broker never marks one on its own guess. True only when the broker marked it. Never raises."""
+    return _seat(KIND_SEAT_TURN, request_ref, "open", send)
+
+
+def seat_answered(request_ref: Any, send: Any = None) -> bool:
+    """The seat answered email ``request_ref`` itself after the bound offered it (the offer refused, unanswered or
+    its answer lost): the broker closes the row the bound opened for it, if any, and clears its mark, so the lead
+    never sends a second reply. True only when the broker took it. Never raises."""
+    return _seat(KIND_SEAT_ANSWERED, request_ref, "ok", send)
+
+
+def _seat(kind: str, request_ref: Any, key: str, send: Any, **extra: Any) -> bool:
     ref = str(request_ref or "").strip()
     if not ref:
         return False
     try:
-        answer = (send or _request)(
-            {"action": VERB, "kind": KIND_SEAT_NOTE, "request_ref": ref, "text": str(text)}
-        )
-    except Exception:  # noqa: BLE001 - a note not kept is logged, never raised
-        logger.warning("smd_owed: the seat's note for %s was not kept", ref[-16:], exc_info=True)
+        answer = (send or _request)({"action": VERB, "kind": kind, "request_ref": ref, **extra})
+    except Exception:  # noqa: BLE001 - logged, never raised
+        logger.warning("smd_owed: %s for %s was not taken", kind, ref[-16:], exc_info=True)
         return False
-    return isinstance(answer, dict) and answer.get("ok") is True and answer.get("noted") is True
+    return isinstance(answer, dict) and answer.get("ok") is True and answer.get(key) is True
 
 
 def open_page(send: Any = None) -> dict[str, Any]:
@@ -192,11 +225,16 @@ __all__ = [
     "KIND_NOT_RECORDED",
     "KIND_RULE",
     "KIND_RULE_UNRECORDED",
+    "KIND_SEAT_ANSWERED",
     "KIND_SEAT_NOTE",
+    "KIND_SEAT_TURN",
     "VERB",
     "hand_over_no_reply",
+    "offer_at_bound",
     "open_page",
     "owe_reply",
     "record",
+    "seat_answered",
     "seat_note",
+    "seat_turn_open",
 ]

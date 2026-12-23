@@ -54,14 +54,15 @@ def _refuse(reason: str) -> str:
     return json.dumps({"accepted": False, "reason": reason}, ensure_ascii=False)
 
 
-def whole_handed(resp: dict[str, Any], email_id: str) -> str | None:
+def whole_handed(resp: dict[str, Any], origin: Any) -> str | None:
     """On a seat whose broker hands over the WHOLE email (``whole_email`` on a handed answer, the seat's
-    ``handover_options``): the email ``email_id`` is the workspace's from here on (``shared.whole_email``), its
-    sends are refused, the turn's closing text goes to the workspace as a note, and the model is told so. None
-    for any other answer, and with no email id (the email cannot be held): the lane answers as before."""
+    ``handover_options``): the turn's own email (``origin``, :func:`_origin`'s, never a guess) is the workspace's
+    from here on (``shared.whole_email``), its sends are refused, the turn's closing text goes to the workspace as
+    a note, and the model is told so. None for any other answer, and with no such origin (the email cannot be
+    held): the lane answers as before."""
     if resp.get("handed_to_workspace") is not True or resp.get("whole_email") is not True:
         return None
-    if not whole_email.note_handed(email_id):
+    if not whole_email.note_handed(origin):
         return None
     return json.dumps(
         {
@@ -74,13 +75,13 @@ def whole_handed(resp: dict[str, Any], email_id: str) -> str | None:
     )
 
 
-def handed(resp: dict[str, Any], email_id: str = "") -> str | None:
+def handed(resp: dict[str, Any], origin: Any = None) -> str | None:
     """The broker passed this request to the firm's workspace at intake (workspace_broker/job_intake.py): no
     job was queued here and nothing is said about the request; the first thing the firm gets is the result.
     None for any other answer. The whole email held for the workspace: :func:`whole_handed`."""
     if resp.get("handed_to_workspace") is not True:
         return None
-    whole = whole_handed(resp, email_id)
+    whole = whole_handed(resp, origin)
     if whole is not None:
         return whole
     return json.dumps(
@@ -133,7 +134,7 @@ def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> s
         resp = JobsBrokerClient().demand_submit(envelope)
     except JobsBrokerError as exc:
         return _refuse(f"the request could not be queued: {exc}")
-    passed = handed(resp, origin.message_id)
+    passed = handed(resp, origin)
     if passed is not None:
         return passed
     if not resp.get("accepted"):

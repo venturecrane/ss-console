@@ -298,3 +298,45 @@ def test_a_note_written_while_the_lead_sets_the_matter_stays_on_the_row(ledger, 
     assert handover_settle.set_matter(db, row["id"], mid, "31-0042")["set"] is True
     env = json.loads(_rows(db)[0]["envelope_json"])
     assert env[seat_note.KEY] == [{"request_ref": REQUEST, "text": NOTE}] and env["matter"]["id"] == mid
+
+
+# --- the seat's own word: the open mark, and an email the seat answered itself --------------------------------------
+
+
+def _open(db: str) -> dict:
+    return json.loads(_rows(db)[0]["envelope_json"] or "{}").get(seat_note.OPEN_KEY) or {}
+
+
+def test_only_the_seats_word_marks_a_lanes_hand_over_open(ledger, switch) -> None:
+    db, _append, _pages = ledger
+    switch(handover.WHOLE_EMAIL)
+    assert _verb(db, kind=smd_owed.KIND_NO_REPLY, request_ref=REQUEST)["handed"] is True  # a row, unmarked
+    assert _open(db) == {}
+    assert _verb(db, kind=smd_owed.KIND_SEAT_TURN, request_ref=REQUEST) == {"ok": True, "open": True}
+    assert REQUEST in _open(db)
+    assert _verb(db, kind=smd_owed.KIND_SEAT_TURN, request_ref=ADDED) == {"ok": True, "open": False}  # no row
+
+
+def test_the_seat_answered_closes_only_the_row_the_bound_opened(ledger, switch) -> None:
+    db, _append, _pages = ledger
+    switch(handover.WHOLE_EMAIL)
+    ask = {"kind": smd_owed.KIND_NO_REPLY, "request_ref": REQUEST, "at": smd_owed.AT_READ_BOUND}
+    assert _verb(db, **ask)["handed"] is True
+    assert _verb(db, kind=smd_owed.KIND_SEAT_ANSWERED, request_ref=REQUEST) == {"ok": True}
+    (row,) = _rows(db)
+    assert row["closed_why"] == seat_note.ANSWERED_WHY and row["closed_at"]
+    env = json.loads(row["envelope_json"])
+    assert env[seat_note.OPEN_KEY] == {} and env[seat_note.BOUND_KEY] == REQUEST
+    # The email stays answered: the bound never opens it again.
+    assert _verb(db, **ask)["handed"] is True and len(_rows(db)) == 1
+
+
+def test_the_seat_answered_keeps_a_rows_other_work(ledger, switch) -> None:
+    """A row a lane's request opened (its document work) keeps it; only the email's turn mark is cleared."""
+    db, _append, _pages = ledger
+    switch(handover.WHOLE_EMAIL)
+    assert _verb(db, kind=smd_owed.KIND_NO_REPLY, request_ref=REQUEST)["handed"] is True
+    _verb(db, kind=smd_owed.KIND_SEAT_TURN, request_ref=REQUEST)
+    assert _verb(db, kind=smd_owed.KIND_SEAT_ANSWERED, request_ref=REQUEST) == {"ok": True}
+    (row,) = _rows(db)
+    assert not row["closed_at"] and _open(db) == {}

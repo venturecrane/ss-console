@@ -188,7 +188,7 @@ def hand(
         kept["request_text"] = got.words
     if attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
         logger.info("job_intake: %s for %s added to the open row on its matter", lane, ref[-16:])
-        return handed_answer(broker.audit_db_path, ref)
+        return handed_answer()
 
     # An owed item a refused earlier submit of this email recorded reads as "SMD has this email by hand". The
     # lane's own accept closes the items its job answers (smd_owed.close_for_job): the row closes the same ones,
@@ -211,18 +211,15 @@ def hand(
         logger.info("job_intake: %s for %s not handed over; the lane takes it", lane, ref[-16:])
         return None
     logger.info("job_intake: %s for %s handed to the workspace", lane, ref[-16:])
-    return handed_answer(broker.audit_db_path, ref)
+    return handed_answer()
 
 
-def handed_answer(db_path: str | None = None, ref: str = "") -> dict[str, Any]:
+def handed_answer() -> dict[str, Any]:
     """The answer a handed request's lane reads; with the seat's ``whole_email`` option on
-    (:func:`handover.whole_email_on`) it says so, the seat holds the whole email for the workspace, and the row
-    marks the seat's turn on email ``ref`` open until it ends (``seat_note.opened``)."""
+    (:func:`handover.whole_email_on`) it says so, and the seat holds the whole email for the workspace. The row's
+    seat-turn mark is the seat's to set, by its own call naming the email it holds (``seat_note.verb``): the
+    lane's request is not always the turn's email, so the broker never marks it here."""
     whole = {"whole_email": True} if handover.whole_email_on() else {}
-    if whole and db_path and ref:
-        from . import seat_note
-
-        seat_note.opened(db_path, ref)
     return {"ok": True, "accepted": False, "code": CODE, "handed_to_workspace": True, "smd_told": False, **whole}
 
 

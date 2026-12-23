@@ -2318,7 +2318,7 @@ def _end_of_turn_settle(
         _deliver_owed_act(session_id, pending=pending, origin=origin)
     except Exception as exc:  # noqa: BLE001
         logger.error("hermes-smd-reply: end-of-turn act delivery failed (%s)", exc)
-    whole_email.end_of_turn(origin)  # a held email whose turn left no text: its row stops waiting
+    whole_email.end_of_turn(origin, _REPLIED.committed)  # the email's row learns how its turn ended
     if act_delivery.owed_line(pending) is None:
         _text_reply_lost(session_id, origin, attempted, status)
 

@@ -468,7 +468,7 @@ def _broker_answer(
     except JobsBrokerError:
         logger.exception("drafting_job_submit: the broker did not answer")
         return {}, _refused_say("broker_unanswered", klass, number)
-    return resp, demand.whole_handed(resp, str(getattr(origin, "message_id", "") or ""))
+    return resp, demand.whole_handed(resp, origin)
 
 
 def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:

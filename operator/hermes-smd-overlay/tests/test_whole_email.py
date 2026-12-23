@@ -73,13 +73,13 @@ def _turn(session: str, graph: str = GRAPH, imid: str = IMID) -> inbound.Inbound
     return origin
 
 
-ORDER_READBACK = "Shall I order the invented clinic's records for this matter?"
+ORDER_READBACK = '[act 0a1b2c3d] Place an invented records order on matter 2031-INV-88. Reply "yes, place it" to proceed.'
 
 
 def _withheld(readback: str) -> pending_acts.PendingAct:
     """An act the trust gate held for the firm's go-ahead, as ``PENDING_ACTS`` records it."""
     return pending_acts.PendingAct(
-        proposal_id="prop-invented-1", tool="mcp_smokeball_place_records_order", readback=readback,
+        proposal_id="0a1b2c3d", tool="mcp_smokeball_place_records_order", readback=readback,
         created_at=time.time(),
     )  # fmt: skip
 
@@ -182,7 +182,7 @@ def test_off_the_handed_answer_and_the_lane_text_are_todays_byte_for_byte(broker
         "this request in your reply: do not acknowledge it, refuse it or explain it. Answer anything else the "
         'email asked."}'
     )
-    assert lanes.demand.handed(job_intake.handed_answer(), GRAPH) == today
+    assert lanes.demand.handed(job_intake.handed_answer(), _turn("s-today")) == today
     assert not whole_email.with_workspace(GRAPH)
 
 
@@ -212,7 +212,7 @@ def test_class_ask_with_a_file_ask_one_reply_the_leads(relay_mod, broker, monkey
     _turn("s-class")
     _hand_request_row(broker["db"])
     lanes = load_plugin("hermes-smd-lanes")
-    answer = json.loads(lanes.demand.handed(job_intake.handed_answer(), GRAPH))
+    answer = json.loads(lanes.demand.handed(job_intake.handed_answer(), _turn("s-class")))
     assert answer["say"] == "none" and answer["instruction"] == whole_email.INSTRUCTION
     assert _calls(mod, "s-class", MOVE) == [None]  # the file act runs
     assert _calls(mod, "s-class", LISTING) == [None]
@@ -241,8 +241,7 @@ def test_class_ask_with_a_file_ask_one_reply_the_leads(relay_mod, broker, monkey
 
 def test_two_refusals_stop_reads_and_replies_never_acts(relay_mod, broker) -> None:  # noqa: F811
     mod = relay_mod[0]
-    _turn("s-stop")
-    whole_email.note_handed(GRAPH)
+    whole_email.note_handed(_turn("s-stop"))
     assert (
         _calls(mod, "s-stop", SEND, 2)
         == [{"action": "block", "message": whole_email.SEND_REFUSAL}] * 2
@@ -429,8 +428,7 @@ def test_every_write_class_starts_the_count_again(relay_mod, broker) -> None:  #
 
 def test_a_send_to_someone_else_runs_one_to_the_sender_does_not(relay_mod, broker) -> None:  # noqa: F811
     mod = relay_mod[0]
-    _turn("s-third")
-    whole_email.note_handed(GRAPH)
+    whole_email.note_handed(_turn("s-third"))
     refused = {"action": "block", "message": whole_email.SEND_REFUSAL}
     # "Forward the defense letter to the adjuster": the lead can only answer the sender, so this stays the seat's.
     assert _calls(mod, "s-third", NEW_MAIL, args={"to": [f"Pat <{ADJUSTER}>"]}) == [None]
@@ -440,19 +438,30 @@ def test_a_send_to_someone_else_runs_one_to_the_sender_does_not(relay_mod, broke
     assert _calls(mod, "s-third", NEW_MAIL, args={"to": [ADJUSTER], "cc": [ASKER]}) == [refused]
 
 
-def test_a_send_whose_recipients_cannot_be_told_runs_as_before(relay_mod, broker) -> None:  # noqa: F811
+def test_unknown_recipients_run_unless_a_reply(relay_mod, broker) -> None:  # noqa: F811
     mod = relay_mod[0]
-    _turn("s-unknown")
-    whole_email.note_handed(GRAPH)
-    # A draft this session never saw, and a reply to another email: today's behaviour, logged.
+    whole_email.note_handed(_turn("s-unknown"))
+    refused = {"action": "block", "message": whole_email.SEND_REFUSAL}
+    # A draft this session never saw: today's behaviour, logged.
     assert _calls(mod, "s-unknown", "mcp_agentmail_send_draft", args={"draft_id": "d-never"}) == [
         None
     ]
-    assert _calls(mod, "s-unknown", SEND, args={"message_id": "AAMk-some-other-email="}) == [None]
-    # A reply naming this email is into its thread.
-    assert _calls(mod, "s-unknown", SEND, args={"message_id": GRAPH}) == [
-        {"action": "block", "message": whole_email.SEND_REFUSAL}
+    # A reply naming this email, or another message of the thread, answers someone in it: the lead's.
+    assert _calls(mod, "s-unknown", SEND, args={"message_id": GRAPH}) == [refused]
+    assert _calls(mod, "s-unknown", SEND, args={"message_id": "AAMk-some-other-email="}) == [
+        refused
     ]
+
+
+def test_a_reply_to_an_earlier_message_is_a_reply(relay_mod, broker) -> None:  # noqa: F811
+    """On an AgentMail seat: the family's reply to another message id is the email's answer, so no bound offer."""
+    mod = relay_mod[0]
+    _turn("s-agentmail")
+    assert _calls(mod, "s-agentmail", READ, N - 1) == [None] * (N - 1)
+    reply = "mcp_agentmail_reply_to_message"
+    assert _calls(mod, "s-agentmail", reply, args={"message_id": "earlier-in-thread"}) == [None]
+    assert _calls(mod, "s-agentmail", READ, 3) == [None] * 3
+    assert _rows(broker["db"]) == [] and broker["calls"] == []
 
 
 def test_a_send_to_someone_else_is_an_act_and_starts_the_count_again(relay_mod, broker) -> None:  # noqa: F811

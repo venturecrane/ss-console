@@ -16,13 +16,14 @@ WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the tur
   naming the sender) and every code-running tool is refused, and the turn's closing text is not sent to the
   person: it goes on the email's hand-over row as the seat's note (``seat_note``), which the workspace lead reads
   before it writes the one reply. A send to anyone else (forward a letter to an adjuster, tell a colleague) runs
-  as today: the lead answers only the sender. A send whose recipients cannot be told runs as today, logged.
+  as today: the lead answers only the sender. A send whose recipients cannot be told runs as today, logged,
+  except one of the reply family (a reply into the thread, named by message, ``outbound_recipient``'s module
+  note): that is a reply to someone in the thread, so it is refused like a reply to the sender.
 * **Reads closed.** :data:`READS_BEFORE_HANDOVER` reads of outside-authored text (``shared.fenced_reads``, the
   inbound fence's set: a matter document, an attachment, a letter, an email) since the turn's last act for the
-  firm (a write on its systems or work, ``shared.own_state_writes``, or a send to someone else; the Operator's
-  own to-do list, scratch files and memory do not count), with no reply sent: an email not yet with the
-  workspace is
-  offered to it through the same call the no-reply check makes (``shared.smd_owed.hand_over_no_reply``),
+  firm (a write on its systems or work, ``shared.own_state_writes``, or a send to someone else; Hermes's own
+  tools, its scratch files, to-do list and memory, do not count), with no reply sent: an email not yet with the
+  workspace is offered to it through the no-reply check's own hand-over (``shared.smd_owed.offer_at_bound``),
   without waiting for the turn to end. The broker opens that row only on a seat whose switch is on; refused,
   the email is never offered again from here and nothing is refused. Handed (or already with the workspace),
   further content reads are refused.
@@ -36,23 +37,32 @@ all refused with :data:`ALL_REFUSAL`, so a model that keeps calling ends its tur
 
 An act the trust gate withheld for the firm's go-ahead (a "Shall I ...?" read-back, ``pending_acts``) is never
 sent to the person while the email is held: every owed-act delivery passes :func:`hold_owed_act`, and the act
-goes in the note as not done (:data:`OWED_ACT_NOTE`), for the lead to say so without asking anything.
+goes in the note as not done (:data:`OWED_ACT_NOTE`) with its read-back line word for word. The pending act is
+left as it is: the lead's reply states that it is not done and carries the line, and the attorney's later reply
+quoting it completes it through the trust gate's usual confirm path (``rule_confirm.find_tags`` reads the quoted
+half; an administrator's yes within the broker row's day, after which the act lapses and is asked again).
 
-The bound's offer runs on a worker. While it is in flight a reply to the sender is refused as if handed, and the
-turn's end waits for it (at most the broker call's own ceiling, :func:`_offer_wait`) before it decides between sending the text and keeping it
-as the note; an email already answered is never offered, so the bound opens no row beside a sent reply.
+THE OPEN MARK, only on the seat's own word. The lead's reply waits while the seat's turn on the email runs
+(``workspace_broker/seat_note.py``). The row is marked open only by a call of the seat's that names the email it
+holds: :func:`note_handed` (a lane's handed answer, for the turn's own bound email) or the bound's own offer.
+Every turn's end clears it: the note (:func:`keep_as_note`), or :func:`end_of_turn`.
 
-The lead's reply waits for this turn's end: the broker marks the row's seat turn open when it hands the email
-over under the option, and the turn's end (:func:`keep_as_note`, or :func:`end_of_turn` when no text came)
-clears it (``workspace_broker/seat_note.py``, bounded by its ``TURN_LIMIT``).
+The bound's offer runs on this module's own worker, and so does every broker call here, in order: nothing waits
+on a broker answer at the turn's end. While the offer is in flight a reply to the sender is refused as if
+handed. A turn that ends with the offer still unanswered, or whose offer's answer was lost (the broker may have
+opened the row after the seat stopped waiting), is not held: its text goes to the person as today, and at its end
+the seat tells the broker how the email ended (:func:`end_of_turn`): answered by the seat, and the broker closes
+the row the bound opened for it; or not answered, and the row stays for the lead with its mark cleared. Because
+the worker is one queue, that word always reaches the broker after the offer. An email already answered is never
+offered.
 
-Not held here: a gateway restart mid-turn loses this record (the row's open mark then waits out the bound; a
-resumed turn's reply could go out beside the lead's, or have the lead's refused). A reply to an earlier message
-of the same conversation is not told from a reply to another email, so it runs as before. The look-into line a
-model may send before any hand-over is unchanged.
+Not held here: a gateway restart mid-turn loses this record (the row's open mark then waits out the bound, time
+and not paid runs: the workspace waits without starting its lead). A reply to an earlier message of the same
+conversation is not told from a reply to another email. The look-into line a model may send before any
+hand-over is unchanged.
 
 Memory only, bounded, thread-safe; ids and counts, never bodies. A pre_tool_call refusal makes no socket call
-(a slow policy hook fails closed in Hermes); the one broker call runs on a worker.
+(a slow policy hook fails closed in Hermes).
 """
 
 from __future__ import annotations
@@ -99,10 +109,13 @@ SEND_REFUSAL = (
     "Refused: the firm's workspace now has this email and sends its one reply to the sender. Send the sender "
     "nothing and run no code; do any filing, moving or copying it asks, then end with a note of what you did."
 )
-#: The note's line for an act the trust gate withheld for the firm's go-ahead (``{act}``: its read-back).
+#: The note's line for an act the trust gate withheld for the firm's go-ahead (``{act}``: its read-back, which
+#: carries the act's bracketed tag the go-ahead is matched by). The act stays pending on the seat and the broker.
 OWED_ACT_NOTE = (
-    "Not done: this act needs the firm's go-ahead first, and nobody was asked for it on this email. Say it was "
-    "not done; ask nothing. The act: {act}"
+    "Not done: this act waits for an administrator's go-ahead. In your reply say, as a statement and not a "
+    "question, that it has not been done and that a reply saying to go ahead within a day will get it done, and "
+    "copy the act's line below into your reply word for word, its bracketed tag included: the go-ahead is matched "
+    "to the act by it. The act's line: {act}"
 )
 ALL_REFUSAL = (
     "Refused: end the turn now. Do any filing, moving or copying the email asks first; read and send nothing "
@@ -119,13 +132,16 @@ class _Email:
     sent: bool = False
     refusals: int = 0
     offering: threading.Event | None = None  # set when the bound's offer is answered
+    unheld: bool = False  # the turn's end found the offer unanswered: the seat answers, the end settles the row
+    no_row: bool = False  # the offer opened nothing (refused, or never sent): nothing to settle
     owed: str = ""  # the note's line for a withheld act
     noted: bool = False  # the turn's note went to the row
+    ref: str = ""  # the email's RFC id, the broker's key for its row
 
 
 _LOCK = threading.Lock()
 _EMAILS: OrderedDict[str, _Email] = OrderedDict()
-#: The bound's broker call, off the hook (``post_tool_call`` is a bounded hook in Hermes).
+#: Every broker call of this module, in order and off the hooks (``post_tool_call`` is a bounded hook in Hermes).
 _WORKER = hook_worker.HookWorker("smd-whole-email")
 
 
@@ -141,18 +157,30 @@ def _get(email_id: str, *, create: bool = False) -> _Email | None:
     return rec
 
 
-def note_handed(email_id: str) -> bool:
-    """A lane's submit answered handed with ``whole_email``: email ``email_id`` is the workspace's. True when
-    noted; False with no id (the email cannot be held, and the lane answers as before)."""
-    mid = str(email_id or "").strip()
-    if not mid:
+def note_handed(origin: Any) -> bool:
+    """A lane's submit answered handed with ``whole_email``: the turn's own email (``origin``, the one
+    ``bound_this_turn`` gives, never a guess) is the workspace's, and the seat tells the broker it holds it (the
+    row's open mark, :mod:`shared.smd_owed` ``seat_turn_open``). True when noted; False without an origin with
+    both ids (the email cannot be held: the lane answers as before and nothing is marked)."""
+    mid = str(getattr(origin, "message_id", "") or "").strip()
+    ref = str(getattr(origin, "internet_message_id", "") or "").strip()
+    if not mid or not ref:
         return False
     with _LOCK:
         rec = _get(mid, create=True)
         if rec is not None:
-            rec.with_workspace = True
+            rec.with_workspace, rec.ref = True, ref
     answered_messages.note(mid)  # the seat's own end-of-turn text and alarms read it as answered
+    _WORKER.submit(_tell, "seat_turn_open", ref)
     return True
+
+
+def _tell(verb: str, ref: str, *args: Any) -> None:
+    """Worker: one call of :mod:`shared.smd_owed` (``verb``) about email ``ref``; a False answer is logged."""
+    from shared import smd_owed
+
+    if not getattr(smd_owed, verb)(ref, *args):
+        logger.info("whole_email: the broker did not take %s for %s", verb, ref[-16:])
 
 
 def with_workspace(email_id: str) -> bool:
@@ -202,8 +230,9 @@ def _reaches_sender(tool_name: str, args: Any, sid: str) -> bool | None:
     """Whether a send reaches this turn's email's sender. Recipients come from the one resolver the trust gate's
     send rules use (``shared.outbound_recipient``): a direct send's to/cc/bcc, a draft's, a sent draft's
     recorded ones. A send that resolver does not handle is the reply-to-sender family (its recipient is the
-    inbound sender, ``outbound_recipient``'s module note): it reaches the sender when it names this email or no
-    message at all. None when it cannot be told (logged; the caller lets it run)."""
+    inbound sender, ``outbound_recipient``'s module note): it always counts as reaching the sender, since a reply
+    naming another message of the thread still answers someone in it. None when a direct send's or a draft's
+    recipients cannot be told (logged; the caller lets it run)."""
     origin = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(sid) if sid else None
     sender = parseaddr(str(getattr(origin, "sender_address", "") or ""))[1].strip().lower()
     if tool_name in outbound_recipient.CLASSIFIED_SEND_TOOLS:
@@ -212,8 +241,12 @@ def _reaches_sender(tool_name: str, args: Any, sid: str) -> bool | None:
         found = outbound_recipient.extract_send_recipients(args) or None
     else:
         named = str(args.get("message_id") or "") if isinstance(args, dict) else ""
-        mail = str(getattr(origin, "message_id", "") or "")
-        return True if not named or named == mail else None
+        if named and named != str(getattr(origin, "message_id", "") or ""):
+            logger.info(
+                "whole_email: %s names another message of the thread; a reply all the same",
+                tool_name,
+            )
+        return True
     if not found or not sender:
         return None
     return sender in found
@@ -298,17 +331,14 @@ def observe(call: Any, *, is_send: bool) -> None:
                 return
             rec.offered = True  # asked once; a refusal is never asked again
             rec.offering = asked = threading.Event()
+            origin = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(sid)
+            rec.ref = str(getattr(origin, "internet_message_id", "") or "")
         if not _offer(email, sid):
+            with _LOCK:
+                rec.no_row = True  # never offered: nothing for the turn's end to settle
             asked.set()
     except Exception:  # noqa: BLE001 - observation only
         logger.warning("whole_email: observing a tool call failed", exc_info=True)
-
-
-def _offer_wait() -> float:
-    """The longest the turn's end waits for the bound's offer: the broker call's own ceiling, with a margin."""
-    from shared import smd_owed
-
-    return float(smd_owed.TIMEOUT_SECONDS) + 2.0
 
 
 def _offer(email: str, sid: str) -> bool:
@@ -338,19 +368,29 @@ def _hand_over(email: str, ref: str, matter: str | None) -> None:
             rec = _get(email)
             replied = rec is not None and rec.sent
         if replied or answered_messages.answered(email):
+            with _LOCK:
+                if rec is not None:
+                    rec.no_row = True
             logger.info(
                 "whole_email: %s was answered before the bound's offer; not offered", ref[-16:]
             )
             return
-        if not smd_owed.hand_over_no_reply(ref, matter=matter, at_bound=True):
-            logger.info(
-                "whole_email: the read bound did not hand %s over; nothing refused", ref[-16:]
-            )
+        handed = smd_owed.offer_at_bound(ref, matter=matter)
+        if handed is not True:
+            with _LOCK:
+                rec = _get(email)
+                if rec is not None and handed is False:
+                    rec.no_row = True  # refused: the turn's end has nothing to settle
+            logger.info("whole_email: the read bound did not hand %s over (%s)", ref[-16:], handed)
             return
         with _LOCK:
             rec = _get(email, create=True)
-            if rec is not None:
+            late = rec is None or rec.unheld or rec.sent
+            if rec is not None and not late:
                 rec.with_workspace = rec.reads_closed = True
+        if late:  # the turn's end did not wait for this answer: its own word settles the row (end_of_turn)
+            logger.info("whole_email: %s was handed after its turn stopped holding it", ref[-16:])
+            return
         answered_messages.note(email)
         logger.warning("whole_email: %s read past the bound; handed to the workspace", ref[-16:])
     finally:
@@ -360,15 +400,19 @@ def _hand_over(email: str, ref: str, matter: str | None) -> None:
                 rec.offering.set()
 
 
-def _settled(email: str) -> bool:
-    """Wait (at most :func:`_offer_wait`) for an offer of ``email`` still in flight; then whether the email is
-    the workspace's."""
+def _held(email: str) -> bool:
+    """Whether the email is the workspace's, without waiting: an offer still unanswered leaves it the seat's
+    (``unheld``), and the turn's end settles the row whatever the offer's answer (:func:`end_of_turn`)."""
     with _LOCK:
         rec = _get(email)
-        asked = rec.offering if rec is not None else None
-    if asked is not None and not asked.wait(_offer_wait()):
-        logger.warning("whole_email: the bound's offer of %s did not answer in time", email[-16:])
-    return with_workspace(email)
+        if rec is None:
+            return False
+        if not rec.with_workspace and rec.offering is not None and not rec.offering.is_set():
+            rec.unheld = True
+            logger.info(
+                "whole_email: the bound's offer of %s had no answer at the turn's end", email[-16:]
+            )
+        return rec.with_workspace
 
 
 def hold_owed_act(origin: Any, readback: str) -> bool:
@@ -377,7 +421,7 @@ def hold_owed_act(origin: Any, readback: str) -> bool:
     turn's note has already gone, else with it. Never raises."""
     email = str(getattr(origin, "message_id", "") or "")
     line = str(readback or "").strip()
-    if not email or not line or not _settled(email):
+    if not email or not line or not _held(email):
         return False
     try:
         note = OWED_ACT_NOTE.format(act=line)
@@ -395,20 +439,18 @@ def hold_owed_act(origin: Any, readback: str) -> bool:
 
 
 def _note(origin: Any, text: str) -> None:
-    from shared import smd_owed
-
-    ref = str(getattr(origin, "internet_message_id", "") or "")
-    if not smd_owed.seat_note(ref, text):
-        logger.warning("whole_email: the seat's note for %s did not reach its row", ref[-16:])
+    """The note (or, with no text, the turn's end alone) to the email's row, on the worker."""
+    _WORKER.submit(_tell, "seat_note", str(getattr(origin, "internet_message_id", "") or ""), text)
 
 
 def keep_as_note(origin: Any, text: str) -> bool:
     """End of turn: True when the turn's email is the workspace's, so its closing text is not sent; the text
     (already scrubbed by the caller) goes on the email's hand-over row as the seat's note, with any withheld act
     (:func:`hold_owed_act`). The broker is told even with no text: the turn is over, so the lead's reply no longer
-    waits on it (``seat_note.keep``). An offer of the bound's still in flight is waited for first. Never raises."""
+    waits on it (``seat_note.keep``). An offer of the bound's still unanswered is not waited for (:func:`_held`).
+    Never raises."""
     email = str(getattr(origin, "message_id", "") or "")
-    if not email or not _settled(email):
+    if not email or not _held(email):
         return False
     try:
         with _LOCK:
@@ -422,15 +464,36 @@ def keep_as_note(origin: Any, text: str) -> bool:
     return True
 
 
-def end_of_turn(origin: Any) -> None:
-    """The session ended: when the email is the workspace's and no note went yet (no closing text came), send
-    the row what there is (a withheld act, or nothing), so the lead's reply stops waiting. Never raises."""
+def end_of_turn(origin: Any, replied: Any = None) -> None:
+    """The session ended. When the email is the workspace's and no note went yet (no closing text came), the row
+    gets what there is (a withheld act, or nothing), so the lead's reply stops waiting. When the bound offered it
+    and it is not held (the offer was refused, unanswered or its answer lost), the broker is told how it ended, on
+    the worker, after the offer: answered by the seat (``seat_answered``: the row the bound opened is closed), or
+    not (``seat_note`` with no text: the row stays for the lead, its mark cleared). ``replied``: the reply
+    plugin's own record of a sent reply (called with the email's id), read with this module's. Never raises."""
     email = str(getattr(origin, "message_id", "") or "")
     with _LOCK:
         rec = _get(email) if email else None
-        due = rec is not None and not rec.noted and (rec.with_workspace or rec.offering is not None)
-    if due:
+        held = rec is not None and rec.with_workspace and not rec.noted
+        offered = rec is not None and not rec.with_workspace and rec.offered and bool(rec.ref)
+        ref = rec.ref if rec is not None else ""
+    if held:
         keep_as_note(origin, "")
+    elif offered:
+        _WORKER.submit(_settle_unheld, email, ref, replied)
+
+
+def _settle_unheld(email: str, ref: str, replied: Any = None) -> None:
+    """Worker, after the offer: an offered email the seat kept, answered or not."""
+    with _LOCK:
+        rec = _get(email)
+        if rec is None or rec.no_row:
+            return
+        sent = rec.sent
+    if sent or answered_messages.answered(email) or (callable(replied) and replied(email)):
+        _tell("seat_answered", ref)
+    else:
+        _tell("seat_note", ref, "")
 
 
 def _reset_for_tests() -> None:

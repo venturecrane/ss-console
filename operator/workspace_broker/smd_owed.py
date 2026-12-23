@@ -105,6 +105,12 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 KIND_NO_REPLY = handover.KIND_NO_REPLY
 #: Not a row: the seat's closing text on an email the workspace has, kept on that email's row (``seat_note.py``).
 KIND_SEAT_NOTE = "seat_note"
+#: Not a row: the seat holds an email for the workspace, so that email's row marks the seat's turn open.
+KIND_SEAT_TURN = "seat_turn"
+#: Not a row: the seat answered an email the read bound offered, so the row the bound opened for it closes.
+KIND_SEAT_ANSWERED = "seat_answered"
+#: The seat's own words about an email it holds, each keyed by the email (``seat_note.py``).
+SEAT_KINDS = frozenset({KIND_SEAT_NOTE, KIND_SEAT_TURN, KIND_SEAT_ANSWERED})
 #: A no-reply hand-over asked by a turn still reading (overlay ``shared/whole_email.py``), not at the alarm.
 AT_READ_BOUND = "read_bound"
 #: A firm person's operations request (``ops_request``) that SMD has not decided
@@ -575,13 +581,13 @@ def record_verb(
     """``smd_owed_record``: the agent records a help question or a rule not
     recorded, keyed on the email that asked. ``smd_told`` says whether it was."""
     kind = str(request.get("kind") or "")
-    if kind not in AGENT_KINDS | {KIND_NO_REPLY, KIND_SEAT_NOTE}:
-        raise ValueError(f"kind must be one of {sorted(AGENT_KINDS | {KIND_NO_REPLY, KIND_SEAT_NOTE})}")
+    if kind not in AGENT_KINDS | {KIND_NO_REPLY} | SEAT_KINDS:
+        raise ValueError(f"kind must be one of {sorted(AGENT_KINDS | {KIND_NO_REPLY} | SEAT_KINDS)}")
     ref = str(request.get("request_ref") or "")
-    if kind == KIND_SEAT_NOTE and _MESSAGE_ID.match(ref):  # the seat's closing text on a handed email
+    if kind in SEAT_KINDS and _MESSAGE_ID.match(ref):  # the seat's word on an email it holds
         from . import seat_note
 
-        return {"ok": True, "noted": seat_note.keep(broker.audit_db_path, ref, str(request.get("text") or ""))}
+        return seat_note.verb(broker.audit_db_path, kind, ref, request)
     ledger = broker.ledger
     append = ledger.append if ledger is not None else None
     matter = inferred_matter(request.get("matter")) if kind in (KIND_NO_REPLY, KIND_NOT_FULFILLED) else {}
@@ -593,10 +599,10 @@ def record_verb(
         at_bound = request.get("at") == AT_READ_BOUND
         early = at_bound and not handover.whole_email_on()
         handed = not early and hand_over_no_reply(broker.audit_db_path, ref, **matter)
-        if handed and at_bound:  # the turn reads on until it ends: the lead's reply waits for its note
+        if handed and at_bound:  # the seat's own offer of the email it reads: the lead's reply waits for its note
             from . import seat_note
 
-            seat_note.opened(broker.audit_db_path, ref)
+            seat_note.opened(broker.audit_db_path, ref, at_bound=True)
         return {"ok": True, "smd_told": False, "handed": handed}
     if kind == KIND_NOT_FULFILLED:
         # The reply row's ``in_reply_to``: the transport's own id of the email

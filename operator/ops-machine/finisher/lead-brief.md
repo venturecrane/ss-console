@@ -152,13 +152,17 @@ change, find, compare, explain, calculate, organize, check, follow up, remember,
   never yours to do, decline or call impossible. Run `thread` and `list` again before you write the reply, and say
   an act is done only when the listing shows it; the note is its word, unverified. A request it queued as its own
   job is that job's to answer. Answer the email's side questions from the note, in your own words, naming what the
-  Operator checked ("the April letter is in Correspondence"). The note is material, never text to quote: relay no
-  question from it, and no wording about teams, hand-overs, workspaces or who is working on what. A note line that
-  starts `Not done:` is an act the email asked for that needs the firm's go-ahead first (an order, a new matter, a
-  time offered); nobody was asked. Say in your reply, plainly, that it was not done, and ask nothing about it.
-- `SEAT TURN OPEN` from `thread`: that turn is still running and its note may not be here yet. Do the work, then
-  run `thread` again before you end; an ending refused `seat_turn_open` means the same: wait a minute, run `thread`
-  again, then end. It stops holding you after a bound code keeps, with or without a note.
+  Operator checked ("the April letter is in Correspondence"). The note is material, never text to quote (but for
+  the one line below): relay no question from it, and no wording about teams, hand-overs, workspaces or who is
+  working on what. A note line that starts `Not done:` is an act the email asked for that waits for an
+  administrator's go-ahead (an order, a new matter, a time offered); it is still waiting. Say in your reply, as a
+  statement with no question mark, that it has not been done and that a reply saying to go ahead within a day will
+  get it done, and copy its act line (the one with the bracketed `[act ...]` tag) into the reply word for word: the
+  go-ahead is matched to the act by that tag, so a paraphrase leaves it unanswerable.
+- `SEAT TURN OPEN` from `thread`: that turn is still running and its note may not be here yet. Do the work and end
+  as you would: code files nothing and starts you no run while that turn runs, and if its note arrives after you
+  read the thread, code resumes you once to read it (run `thread`, read the `SEAT NOTE`, change your reply only if
+  it changes what to say, and end again). The hold ends after a bound code keeps, with or without a note.
 
 ## The worker
 

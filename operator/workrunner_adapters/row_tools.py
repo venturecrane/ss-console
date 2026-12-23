@@ -96,6 +96,7 @@ VERBS = (
     "recipe",
     "prepare-run",
     "recipe-run",
+    "seat",
 )
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
@@ -569,6 +570,10 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return str(new_mail(seat, row, since or read_since(home, row), home))
     if verb == "thread":
         return thread(seat, home, row)
+    if verb == "seat":  # code's own read before it files (ops-monitor act): open, new or ok
+        from workrunner_adapters.handover_job import seat_turn
+
+        return seat_turn(row, home)
     if verb == "list":
         return listing(seat, home, row)
     if verb == "fetch":
