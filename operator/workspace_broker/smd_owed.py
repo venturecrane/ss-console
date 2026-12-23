@@ -103,6 +103,17 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: firm's workspace by the gateway's ticker. Only ever a hand-over row: off, nothing is written and the
 #: ticker sends SMD the alarm card as before.
 KIND_NO_REPLY = handover.KIND_NO_REPLY
+NO_REPLY_DETAIL = "nothing answered the request and no job took it at the no-reply alarm"
+#: Not a row: the seat's closing text on an email the workspace has, kept on that email's row (``seat_note.py``).
+KIND_SEAT_NOTE = "seat_note"
+#: Not a row: the seat holds an email for the workspace, so that email's row marks the seat's turn open.
+KIND_SEAT_TURN = "seat_turn"
+#: Not a row: the seat answered an email the read bound offered, so the row the bound opened for it closes.
+KIND_SEAT_ANSWERED = "seat_answered"
+#: The seat's own words about an email it holds, each keyed by the email (``seat_note.py``).
+SEAT_KINDS = frozenset({KIND_SEAT_NOTE, KIND_SEAT_TURN, KIND_SEAT_ANSWERED})
+#: A no-reply hand-over asked by a turn still reading (overlay ``shared/whole_email.py``), not at the alarm.
+AT_READ_BOUND = "read_bound"
 #: A firm person's operations request (``ops_request``) that SMD has not decided
 #: (``ops_owed.py``, 2026-12-12): open while the request is open, closed when it
 #: ends. It pages SMD and is listed by the triage until then, so an ask only SMD
@@ -239,6 +250,7 @@ def record(
     page: bool = True,
     alert_detail: str | None = None,
     close_first: tuple[str, str, str] | None = None,
+    refuse_if: Callable[[sqlite3.Connection], bool] | None = None,
     **fields: Any,
 ) -> bool:
     """Write the owed row and its audit row. True only when both landed; never raises.
@@ -254,7 +266,10 @@ def record(
 
     ``close_first``: ``(lane, document_class, matter_number)`` of a request whose lane passed every check and
     is handed on (job_intake.hand): the items its accepted job would answer (:func:`_close_answered`) are closed
-    in the same transaction, before the email is read as SMD's, and stay open unless the row is written."""
+    in the same transaction, before the email is read as SMD's, and stay open unless the row is written.
+
+    ``refuse_if``: called first, it takes the write lock (``BEGIN IMMEDIATE``) and reads under it; truthy writes
+    nothing and answers False (the read bound's offer of an email the seat already answered, ``seat_note.offer``)."""
     if not db_path or (page and append is None):
         logger.warning("smd_owed: no database or ledger, %s for %s not recorded", kind, request_ref[-16:])
         return False
@@ -265,6 +280,8 @@ def record(
         conn = _connect(db_path)
         try:
             with conn:
+                if refuse_if is not None and refuse_if(conn):  # the seat answered it itself: nothing is written
+                    return False
                 if close_first and reason:
                     lane, klass, number = close_first
                     _close_answered(conn, lane, request_ref, klass, number, f"handed to the workspace ({kind})")
@@ -571,9 +588,14 @@ def record_verb(
     """``smd_owed_record``: the agent records a help question or a rule not
     recorded, keyed on the email that asked. ``smd_told`` says whether it was."""
     kind = str(request.get("kind") or "")
-    if kind not in AGENT_KINDS | {KIND_NO_REPLY}:
-        raise ValueError(f"kind must be one of {sorted(AGENT_KINDS | {KIND_NO_REPLY})}")
+    if kind not in AGENT_KINDS | {KIND_NO_REPLY} | SEAT_KINDS:
+        raise ValueError(f"kind must be one of {sorted(AGENT_KINDS | {KIND_NO_REPLY} | SEAT_KINDS)}")
     ref = str(request.get("request_ref") or "")
+    bound = kind == KIND_NO_REPLY and request.get("at") == AT_READ_BOUND  # a turn still reading offers its email
+    if (kind in SEAT_KINDS or bound) and _MESSAGE_ID.match(ref):  # the seat's word on an email it holds
+        from . import seat_note
+
+        return seat_note.verb(broker.audit_db_path, kind, ref, request)
     ledger = broker.ledger
     append = ledger.append if ledger is not None else None
     matter = inferred_matter(request.get("matter")) if kind in (KIND_NO_REPLY, KIND_NOT_FULFILLED) else {}
@@ -601,8 +623,7 @@ def hand_over_no_reply(db_path: str | None, request_ref: str, **matter: Any) -> 
     is off on this seat, SMD already owes the email by hand, or the write failed), and then the caller
     alarms SMD as before. Writes no audit row and pages nobody. ``matter``: :func:`matter_fields` of the
     matter the thread's replies named, put on the row. Never raises."""
-    detail = "nothing answered the request and no job took it at the no-reply alarm"
-    return record(db_path, None, KIND_NO_REPLY, request_ref, detail, page=False, **matter)
+    return record(db_path, None, KIND_NO_REPLY, request_ref, NO_REPLY_DETAIL, page=False, **matter)
 
 
 def owe_not_fulfilled(

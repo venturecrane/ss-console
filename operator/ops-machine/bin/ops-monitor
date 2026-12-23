@@ -293,10 +293,19 @@ unfixable() {  # unfixable <row>: the chronology bar's own finding the lead cann
     "$HOME/workrunner/$1/check.json" 2>/dev/null
 }
 act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's code>, or resume:<what to tell the lead>
-  local d=$1 r got stuck
+  local d=$1 r got stuck notes
   r=$(echo "$2" | awk '{ print $2 }')
   case "$2" in
-    file\ *) got=$(finish "$d" "$r") ;;
+    file\ *) got=$(py workrunner_adapters.row_tools seat "$r")  # the seat's own turn on the email: code waits for it
+      case "$got" in
+        "SEAT $r open") got="wait:seat_turn_open" ;;  # its note may yet come: no lead resume, nothing paid, tried again next tick
+        "SEAT $r new "*) notes=${got#"SEAT $r new "}  # once per set of notes: a lead that did not read them is not paid for again
+          if [ "$(cat "$d/seat-resumed-$r" 2>/dev/null)" = "$notes" ]; then got=$(finish "$d" "$r")
+          else echo "$notes" > "$d/seat-resumed-$r"
+            got="resume:the Operator's own note on this email arrived after you read the thread: run row_tools thread $r, read its SEAT NOTE, change your reply if it changes what to say, and end again"
+          fi ;;
+        *) got=$(finish "$d" "$r") ;;  # ok, or the read failed: the finish refuses a reply the seat still holds
+      esac ;;
     quiet\ *) got=$(py workrunner_adapters.lead_seat quiet "$r" "$(echo "$2" | awk '{ print $3 }')"); got=${got#"QUIET $r "}
       [ "$got" = ok ] && got="done:closed:already_answered" || got="code:$got" ;;
     nothing\ *) got=$(py workrunner_adapters.lead_seat nothing-asked "$r"); got=${got#"QUIET $r "}
@@ -309,7 +318,7 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
   case "$got" in
     code:*)
       got=${got#code:}
-      if unreached "$got"; then got="wait:$got"
+      if unreached "$got" || [ "$got" = seat_turn_open ]; then got="wait:$got"  # the seat's turn ends first, then the finish
       elif [ "${got#reply_}" != "$got" ]; then  # filed, its reply not sent: the finish sends it next tick
         again "$d" "monitor $r $got"; got="wait:$got"
       elif gone "$r"; then  # the row is the seat's no more: filed only when this finish's receipts say so

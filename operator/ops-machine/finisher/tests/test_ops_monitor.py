@@ -52,7 +52,7 @@ echo "$2 $3 $4${{5:+ $5}}" >> {t}/py
 echo "${{FLY_API_TOKEN:-none}}" > {t}/py-fly
 ans() {{ if [ -s "{t}/$1" ]; then head -n 1 "{t}/$1"; sed -i.b 1d "{t}/$1"; else echo "$2"; fi; }}
 case "$2" in
-  *row_tools) echo "NEW $4 $(ans new 0)" ;;
+  *row_tools) case "$3" in seat) echo "SEAT $4 $(ans seat ok)" ;; *) echo "NEW $4 $(ans new 0)" ;; esac ;;
   *handover_from_worker) echo "STAGED $3 $(ans stage staged_for_check)" ;;
   *seat_job) echo "WORKRUNNER_END $3 $(ans finish delivered)" ;;
   *lead_seat) echo "QUIET $4 $(ans quiet ok)" ;;
@@ -147,6 +147,7 @@ def test_a_new_request_is_done_by_its_lead_and_filed_once(tmp_path: Path) -> Non
     _tick(env)
     calls = [c.split()[0] for c in _lines(tmp_path / "py")]
     assert calls == [
+        "workrunner_adapters.row_tools",  # seat: the seat's own turn on the email is over
         "workrunner_adapters.row_tools",
         "workrunner_adapters.handover_from_worker",
         "workrunner_adapters.row_tools",
@@ -155,7 +156,7 @@ def test_a_new_request_is_done_by_its_lead_and_filed_once(tmp_path: Path) -> Non
     assert any(f"MONITOR {ROW} filed" in x for x in _closed(env))
     assert list((Path(env["HOME"]) / "inbox").glob("closed-monitor-*")) and len(_lines(tmp_path / "agents")) == 1
     _tick(env)
-    assert len(_lines(tmp_path / "py")) == 4 and _lines(tmp_path / "pages") == []
+    assert len(_lines(tmp_path / "py")) == 5 and _lines(tmp_path / "pages") == []
 
 
 def test_a_plain_question_with_no_matter_and_no_conversation_is_answered(tmp_path: Path) -> None:
@@ -279,7 +280,9 @@ def test_a_new_firm_email_resumes_the_lead_and_nothing_is_staged(tmp_path: Path)
     _tick(env)
     _tick(env)
     assert "a new email arrived in this conversation since you last read" in _lines(tmp_path / "agents")[1]
-    assert [c.split()[0] for c in _lines(tmp_path / "py")] == ["workrunner_adapters.row_tools"]
+    assert [c.split()[:2] for c in _lines(tmp_path / "py")] == [["workrunner_adapters.row_tools", "seat"]] + [
+        ["workrunner_adapters.row_tools", "new"]
+    ]
 
 
 def test_a_firm_email_while_the_result_is_checked_stops_the_finish(tmp_path: Path) -> None:
@@ -1081,3 +1084,60 @@ def test_a_recipe_or_prepare_still_running_is_counted_whole_in_the_leads_budget(
     _say(tmp_path, "OUTCOME: READY TO FILE")
     _tick(env)
     assert "--max-budget-usd 175.00" in _lines(tmp_path / "agents")[0]
+
+
+def test_while_the_seats_turn_on_the_email_runs_code_waits_and_never_resumes_the_lead(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _answers(tmp_path, "seat", "open", "open", "ok")
+    for _ in range(3):  # the lead's start, then two ticks while the seat's turn runs
+        _tick(env)
+    assert not any("seat_job" in c for c in _lines(tmp_path / "py")) and _closed(env) == []
+    _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 1 and any("filed" in x for x in _closed(env))
+    assert sum("seat_job" in c for c in _lines(tmp_path / "py")) == 1
+
+
+def test_a_seat_note_that_arrived_after_the_lead_read_resumes_it_once(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _answers(tmp_path, "seat", "new 0a1b2c3d4e5f6a7b", "ok")
+    for _ in range(3):
+        _tick(env)
+    agents = _lines(tmp_path / "agents")
+    assert len(agents) == 2 and "own note on this email arrived after you read the thread" in agents[1]
+    assert any("filed" in x for x in _closed(env))
+
+
+def test_a_lead_that_never_reads_the_seats_note_is_resumed_once_for_it_then_filed(tmp_path: Path) -> None:
+    """A second ``new`` for the same notes files the lead's reply as it stands: never a paid resume per tick."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _answers(tmp_path, "seat", "new 0a1b2c3d4e5f6a7b", "new 0a1b2c3d4e5f6a7b", "new 0a1b2c3d4e5f6a7b")
+    for _ in range(4):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 2
+    assert any("filed" in x for x in _closed(env)) and sum("seat_job" in c for c in _lines(tmp_path / "py")) == 1
+
+
+def test_a_later_seat_note_resumes_the_lead_again(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _answers(tmp_path, "seat", "new 0a1b2c3d4e5f6a7b", "new 7b6a5f4e3d2c1b0a", "ok")
+    for _ in range(4):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 3 and any("filed" in x for x in _closed(env))
+
+
+def test_a_finish_refused_while_the_seats_turn_runs_waits_with_no_resume(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _answers(tmp_path, "finish", "seat_turn_open", "delivered")
+    for _ in range(3):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 1 and any("filed" in x for x in _closed(env))

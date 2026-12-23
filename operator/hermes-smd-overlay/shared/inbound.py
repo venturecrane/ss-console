@@ -997,6 +997,35 @@ def unvouched(session_id: str, sender_id: Any) -> bool:
     return not SESSION_INBOUND_ORIGIN.of_delivery(delivery, session_id)[1]
 
 
+def turn_session(session_id: Any = None) -> str:
+    """A tool call's session, or "" when it cannot be named with certainty: the
+    one reader for every hook and tool that acts for THIS turn's email
+    (``hermes-smd-lanes`` submits, ``shared.whole_email``).
+
+    The id Hermes hands a tool handler (``registry.dispatch`` passes
+    ``session_id``) keys the lookup; a hook whose fire site drops it (core's
+    ``pre_tool_call``) resolves by thread. Resolving with no id once read a
+    THREAD-local id that Hermes' fresh tool threads never noted, and the
+    process fallback then answered ``ambiguous`` on any seat that had run a cron
+    turn and an email turn, so no emailed request bound (2026-10-08). An
+    ambiguous or absent resolution, and a cron session, are never an email's."""
+    from shared import provenance
+    from shared.cron_attribution import parse_cron_session
+
+    sid, mode = provenance.resolve_session_with_mode(
+        session_id if isinstance(session_id, str) and session_id else None
+    )
+    trusted = mode in (provenance.MODE_KEYED, provenance.MODE_THREAD, provenance.MODE_PROCESS)
+    return sid if sid and trusted and not parse_cron_session(sid) else ""
+
+
+def turn_email_id(session_id: Any = None) -> str:
+    """The message id THIS turn's trusted prompt prefix named, "" for a turn no
+    email opened (a wake, a cron, an MCP turn) or one that cannot be named."""
+    sid = turn_session(session_id)
+    return SESSION_INBOUND_ORIGIN.turn_prompt_id(sid) if sid else ""
+
+
 __all__ = [
     "PENDING",
     "SESSION_TAINT",
@@ -1021,6 +1050,8 @@ __all__ = [
     "new_item_id",
     "origin_of_turn",
     "prompt_message_id",
+    "turn_email_id",
+    "turn_session",
     "unvouched",
     "wrap_inbound",
 ]

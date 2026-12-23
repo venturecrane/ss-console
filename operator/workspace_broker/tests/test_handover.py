@@ -324,6 +324,7 @@ def test_the_lane_proof_validator_knows_the_same_reasons() -> None:
     from jobs import lane_proof
 
     assert lane_proof.HANDOVER_REASONS == handover.REASONS
+    assert (lane_proof.HANDOVER_OPTIONS_KEY, lane_proof.HANDOVER_OPTIONS) == (handover.OPTIONS_KEY, handover.OPTIONS)
 
 
 #: The census's keep-out list (12-09): none of these may ever hand over, from any source.

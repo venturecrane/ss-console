@@ -45,6 +45,13 @@ firm person's job request is passed to the workspace when the model turn submits
 queued (``job_intake.py``): the email's hand-over row is opened instead, and no job runs on the seat. Its
 opening pages nobody; its could-not and its deadline page, as every row's do.
 
+THE WHOLE EMAIL (:func:`whole_email_on`, 2026-12-22). ``whole_email`` in ``handover_options`` in the same
+file: a handed job request's answer says so (``job_intake.hand``), and the seat then sends nothing of its own
+on that email, keeping its closing text as a note on the row (``seat_note``, ``seat_note.py``) for the lead's
+one reply; and a turn still reading the matter past the seat's bound (overlay ``shared/whole_email.py``) may
+open the email's ``no_reply`` row before the turn ends. It needs ``request`` and ``no_reply`` on beside it
+(:data:`WHOLE_EMAIL_NEEDS`). Off, absent, unreadable or without both: today's path exactly.
+
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
 and demand lanes' record verbs, and the firm's workspace through
 ``handover_stop_open``). ONE RULE (:func:`hands_over`, 12-14, declared in
@@ -171,6 +178,13 @@ COULD_NOT = frozenset(
 )
 #: The switch's key in the seat's lane-proofs.yaml.
 SWITCH_KEY = "handover_reasons"
+#: How a hand-over is made, beside the reasons (``jobs.lane_proof.HANDOVER_OPTIONS``, kept in step by a test).
+OPTIONS_KEY = "handover_options"
+WHOLE_EMAIL = "whole_email"
+OPTIONS = frozenset({WHOLE_EMAIL})
+#: The reasons the whole email needs on beside it (``jobs.lane_proof.WHOLE_EMAIL_NEEDS``, which refuses a file
+#: without them): a hand-edited file with either missing reads as the option off.
+WHOLE_EMAIL_NEEDS = frozenset({REQUEST, NO_REPLY})
 
 #: Each column and the one statement that adds it to a table made before it.
 COLUMNS = {
@@ -204,6 +218,12 @@ def ensure(conn: sqlite3.Connection) -> None:
 def switched_on() -> frozenset[str]:
     """The reasons this seat hands over; unknown names switch nothing on."""
     return frozenset(lane_takers.authored_list(SWITCH_KEY)) & REASONS
+
+
+def whole_email_on() -> bool:
+    """Whether this seat hands over the whole email (see the module); off when absent, unreadable, or without
+    both reasons it needs (:data:`WHOLE_EMAIL_NEEDS`) switched on."""
+    return WHOLE_EMAIL in lane_takers.authored_list(OPTIONS_KEY) and WHOLE_EMAIL_NEEDS <= switched_on()
 
 
 #: THE FILING FAMILY, one home for the seat and the workspace (``workrunner_adapters/handover_stops.py`` reads it):
@@ -276,7 +296,8 @@ def _stamp(dt: datetime) -> str:
 
 def held_for(conn: sqlite3.Connection, request_ref: str, internal: frozenset[str]) -> str:
     """``handed`` when the email already has a hand-over row (any state), ``owed`` when SMD owes it
-    by hand (an open row, SMD's own rule tasks aside), else ""."""
+    by hand (an open row, SMD's own rule tasks aside), else "". A row the seat answered itself holds nothing:
+    its reason is emptied at its close (``seat_note.answered``), which also takes it out of :data:`INDEX_SQL`."""
     if conn.execute("SELECT 1 FROM smd_owed WHERE request_ref=? AND reason != '' LIMIT 1", (request_ref,)).fetchone():
         return "handed"
     kinds = conn.execute("SELECT kind FROM smd_owed WHERE request_ref=? AND closed_at IS NULL", (request_ref,))
@@ -451,6 +472,8 @@ __all__ = [
     "KIND_NO_REPLY",
     "KIND_WORKSPACE_STOPPED",
     "NO_REPLY",
+    "OPTIONS",
+    "OPTIONS_KEY",
     "REQUEST",
     "REQUEST_DEADLINE",
     "REASONS",
@@ -466,6 +489,8 @@ __all__ = [
     "row_values",
     "switched_on",
     "sweep",
+    "WHOLE_EMAIL",
+    "whole_email_on",
     "admitted",
     "hands_over",
     "STOPPED_KINDS",

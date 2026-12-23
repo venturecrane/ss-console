@@ -25,6 +25,7 @@ again before a worker starts (:func:`refresh`).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -178,6 +179,54 @@ def write_also(row: dict[str, Any], request: Path) -> None:
         f"Email: {a.get('request_ref')}\n\n{str(a.get('request_text') or '').strip()}" for a in also
     )
     write_whole(request / ALSO_FILE, text + "\n")
+
+
+#: The seat's own turn's note on an email the workspace has (``workspace_broker/seat_note.py``), laid beside the
+#: request: what the Operator did or found on the file for that email, its word, unverified.
+SEAT_NOTE_FILE = "seat-note.txt"
+SEAT_NOTES = "seat_notes"
+#: ``row_tools thread``'s line while the seat's own turn on the row's email still runs (broker ``seat_note.py``).
+SEAT_TURN_OPEN = (
+    "SEAT TURN OPEN the Operator is still working on this email on the seat and its note may not be here yet:"
+    " end as you would; code files and replies once its turn ends, and resumes you to read its note if it arrives later"
+)
+
+
+def _seat_notes_text(row: dict[str, Any]) -> str:
+    notes = [n for n in (row.get("envelope") or {}).get(SEAT_NOTES) or [] if isinstance(n, dict)]
+    return "\n\n---\n\n".join(f"Email: {n.get('request_ref')}\n\n{str(n.get('text') or '').strip()}" for n in notes)
+
+
+def write_seat_notes(row: dict[str, Any], request: Path) -> Path | None:
+    """The row's seat notes, one per email, written beside the request; the path, or None when the row has none
+    (nothing is written, as before)."""
+    text = _seat_notes_text(row)
+    if not text:
+        return None
+    request.mkdir(parents=True, exist_ok=True)
+    write_whole(request / SEAT_NOTE_FILE, text + "\n")
+    return request / SEAT_NOTE_FILE
+
+
+def seat_turn(row: dict[str, Any], home: Path) -> str:
+    """Before code files the lead's READY TO FILE (``ops-monitor`` ``act``, ``row_tools seat``): ``open`` while the
+    seat's own turn on one of the row's emails still runs (code waits: the lead is not resumed, nothing is paid);
+    ``new <digest>`` while the row holds seat notes the lead has not read (the lead is resumed to read them; the
+    digest names that set of notes); else ``ok`` (code files). Read means laid out by the lead's own ``row_tools
+    thread`` after the notes arrived (it lays them out before it reads the mail, so a mail the seat cannot give
+    still counts): the ``seat-note.txt`` it writes is the evidence, never the monitor's decision to resume. The
+    monitor resumes once per digest (``ops-monitor`` ``seat-resumed``): a second ``new`` for the same notes files
+    the lead's reply as it stands, so a lead that never reads them costs one resume, not one per tick."""
+    if row.get("seat_turn_open") is True:
+        return "open"
+    text = _seat_notes_text(row)
+    if not text:
+        return "ok"
+    try:
+        laid_out = (home / "inputs" / "request" / SEAT_NOTE_FILE).read_text(encoding="utf-8").strip()
+    except OSError:
+        laid_out = ""
+    return "ok" if laid_out == text.strip() else f"new {hashlib.sha256(text.strip().encode()).hexdigest()[:16]}"
 
 
 def refresh_delivered(seat: SeatCall, home: Path, matter_id: str) -> list[str]:

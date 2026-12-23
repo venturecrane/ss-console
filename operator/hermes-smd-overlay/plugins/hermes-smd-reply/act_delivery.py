@@ -40,6 +40,8 @@ from collections import OrderedDict
 from collections.abc import Callable
 from typing import Any
 
+from shared import whole_email
+
 #: The fixed sentence the seat puts above the broker's line. No commitment, no
 #: date, no name: it says only that the Operator is waiting on this answer.
 PREAMBLE = (
@@ -136,13 +138,18 @@ def deliver_if_owed(
 ) -> str:
     """Deliver the owed line if no transmitted reply carried it.
 
-    Returns what happened: ``none`` (nothing owed), ``carried`` (a reply
-    already carried it), ``sent``, or ``failed``. ``send(message_id, body)``
+    Returns what happened: ``none`` (nothing owed), ``with_workspace`` (the
+    email is the firm's workspace's, so nothing is asked and the act goes in
+    the seat's note as not done, ``shared.whole_email.hold_owed_act``; every
+    owed-act delivery passes here), ``carried`` (a reply already carried it),
+    ``sent``, or ``failed``. ``send(message_id, body)``
     returns the sent message id or raises; the two callbacks write the ledger
     row (and, on failure, the page)."""
     line = owed_line(pending)
     if not line:
         return "none"
+    if whole_email.hold_owed_act(origin, line):
+        return "with_workspace"  # the workspace's lead sends the one reply; the act goes in its note, not done
     if ledger.carried(session_id, line):
         return "carried"
     if not ledger.claim(session_id, line):
