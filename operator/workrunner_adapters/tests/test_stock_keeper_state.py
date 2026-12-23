@@ -6,6 +6,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from jobs.firmbase import own_papers
+
 from workrunner_adapters import stock_keeper as K
 from workrunner_adapters import stock_keeper_state as S
 
@@ -37,10 +39,15 @@ def test_the_keeper_switch_is_a_plain_yes_or_no_where_a_workspace_sets_it() -> N
         assert S.switched_on(repo, entry["seat_app"]) is (set_to is True)
 
 
+#: The slots the keeper names with no rule, with the reason the code gives: printed on every reading.
+UNRULED = [f"STOCKUNRULED {k} {why}" for k, why in own_papers.unruled().items()]
+
+
 def test_health_off_never_run_and_running(tmp_path: Path) -> None:
     assert S.health_lines(tmp_path, False) == ["STOCKRUN 0 off", "STOCKLISTED"]
     assert S.health_lines(tmp_path, True) == [
         "STOCKRUN 0 not_run",
+        *UNRULED,
         "STOCKUNCHECKED 0",
         "STOCKUNLISTED 0",
         "STOCKLISTED",
@@ -48,6 +55,7 @@ def test_health_off_never_run_and_running(tmp_path: Path) -> None:
     S.write_json(S.home(tmp_path) / "pass.json", {"started": 5.0, "code": "running", "complete_at": 1700000000})
     assert S.health_lines(tmp_path, True) == [
         "STOCKRUN 1700000000 running",
+        *UNRULED,
         "STOCKUNCHECKED 0",
         "STOCKUNLISTED 0",
         "STOCKLISTED",
@@ -62,6 +70,7 @@ def test_health_prints_every_bad_example_and_never_drops_one(tmp_path: Path) -> 
     S.write_json(S.home(tmp_path) / "pass.json", {"started": 0, "code": "ok", "complete_at": 9, "bad": bad})
     assert S.health_lines(tmp_path, True) == [
         "STOCKRUN 9 ok",
+        *UNRULED,
         "STOCKBAD memo F-1 operator_created",
         "STOCKBAD unknown unknown unknown",
         "STOCKUNCHECKED 0",
@@ -85,11 +94,22 @@ def test_health_command_makes_no_seat_call_and_says_off(tmp_path: Path, capsys, 
 
 
 def test_a_fresh_pass_is_fresh_for_twenty_hours(tmp_path: Path) -> None:
-    S.write_json(S.home(tmp_path) / "pass.json", {"started": 0, "complete_at": 1000})
+    whole = {"whole": True, "rules": K.rules_digest()}
+    S.write_json(S.home(tmp_path) / "pass.json", {"started": 0, "complete_at": 1000, **whole})
     assert K.fresh(tmp_path, 1000 + K.FRESH_S - 1)
     assert not K.fresh(tmp_path, 1000 + K.FRESH_S)
-    S.write_json(S.home(tmp_path) / "pass.json", {"started": 2000, "complete_at": 1000})
+    S.write_json(S.home(tmp_path) / "pass.json", {"started": 2000, "complete_at": 1000, **whole})
     assert not K.fresh(tmp_path, 1001)  # a pass under way goes on
+
+
+def test_a_pass_under_other_rules_or_of_one_kind_is_not_fresh(tmp_path: Path) -> None:
+    """A rule added (or changed) since the last pass, a record from before rules were recorded, or a pass of one
+    kind: the next tick runs a pass. Decided from the rules file's bytes, with no import of the rules' code."""
+    path = S.home(tmp_path) / "pass.json"
+    for record in ({"rules": "0" * 16, "whole": True}, {}, {"rules": K.rules_digest(), "whole": False}):
+        S.write_json(path, {"started": 0, "complete_at": 1000, "kinds": ["memo"], **record})
+        assert not K.fresh(tmp_path, 1001), record
+    assert K.fresh(tmp_path, 1001, ("memo",)) and not K.fresh(tmp_path, 1001, ("letter",))
 
 
 def test_purge_and_probe_cover_both_folders(tmp_path: Path) -> None:

@@ -226,11 +226,27 @@ def test_plan_byte_cap_per_kind():
     assert counts == {"over_byte_cap": 1}
 
 
-def test_kinds_are_those_with_a_rule_and_a_slot():
-    got = O.kinds()
-    assert "medical_chronology" in got and "mediation_brief" in got
-    assert "osc_response" not in got and "pleadings_chart" not in got
-    assert set(got) <= set(hunt_rules.RULES)
+def test_every_library_slot_has_a_rule_or_a_stated_reason():
+    """Parity: every slot the library takes examples for (``stock.EXAMPLE_KINDS``) is ruled by code, or excluded
+    in the data with why; none is ``no_rule``, and no rule is for a slot the library does not have. The new kinds
+    are a reader's to judge, never a name rule's (review of 2026-12-22)."""
+    from jobs.library_setup.stock import EXAMPLE_KINDS
+
+    assert O.unruled() == hunt_rules.UNRULED
+    assert set(O.kinds()) | set(O.unruled()) == set(EXAMPLE_KINDS)
+    assert not set(O.kinds()) & set(O.unruled())
+    assert "no_rule" not in O.unruled().values()
+    assert set(hunt_rules.RULES) <= set(EXAMPLE_KINDS), "a rule for a slot the library does not have"
+    for kind in ("complaint", "cross_complaint", "answer", "letter", "osc_response", "pleadings_chart"):
+        assert O.unruled()[kind] == hunt_rules.JUDGED_BY_READER
+
+
+def test_the_parity_check_fails_on_a_slot_with_no_rule(monkeypatch):
+    from jobs.library_setup import stock
+
+    monkeypatch.setattr(stock, "EXAMPLE_KINDS", (*stock.EXAMPLE_KINDS, "petition_for_writ"))
+    assert O.unruled()["petition_for_writ"] == "no_rule"
+    assert "petition_for_writ" not in O.kinds()
 
 
 def test_signed_is_declared_beside_the_rule():

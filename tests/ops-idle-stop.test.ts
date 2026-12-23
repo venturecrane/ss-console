@@ -13,6 +13,7 @@
  * wrote state/stop-requested.
  */
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -29,6 +30,11 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
+const rulesDigest = () =>
+  createHash('sha256')
+    .update(readFileSync(join(REPO_ROOT, 'operator/runners/jobs/jobs/firmbase/hunt_rules.py')))
+    .digest('hex')
+    .slice(0, 16)
 const SCRIPT = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-idle-stop')
 const KEEPER = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-library-keeper')
 
@@ -272,7 +278,8 @@ describe('ops-idle-stop', () => {
     writeFileSync(join(reg, 'workspaces.json'), JSON.stringify({ workspaces: { x: ws } }))
     writeFileSync(
       join(home, 'workrunner', 'library-keeper', 'pass.json'),
-      JSON.stringify({ complete_at: now() - 3600, started: 0 })
+      // A pass of every kind under the rules as they are (the rules file's digest, read with no import).
+      JSON.stringify({ complete_at: now() - 3600, started: 0, whole: true, rules: rulesDigest() })
     )
     // The checkout's code, with the contract package the jobs venv installs; the switch from the fake registry.
     const op = join(REPO_ROOT, 'operator')

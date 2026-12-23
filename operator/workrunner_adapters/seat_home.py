@@ -69,6 +69,9 @@ def drop_matter_side(home: Path) -> bool:
     from workrunner_adapters import side_run
     from workrunner_adapters.prepare_reads import matter_side
 
+    from workrunner_adapters.row_examples import drop_all
+
+    drop_all(home)  # the firm's papers a find pulled for the lead (row_examples.py), whatever holds the row
     side = matter_side(home)
     if not side.exists():
         return True

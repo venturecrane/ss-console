@@ -282,6 +282,11 @@ OUTSIDE = {
         "(2026-12-12): it reads its variant's library slot through the seat's library call "
         "(workrunner_adapters/demand_sitting.library, tested in workrunner_adapters/tests)"
     ),
+    "workspace_lead": (
+        "a request handed to the firm's ops workspace is drafted there by its lead, which reads the kind's "
+        "library slot through the seat's library call (workrunner_adapters/row_library.py, row_tools library, "
+        "tested in workrunner_adapters/tests)"
+    ),
 }
 
 
