@@ -55,6 +55,11 @@ def _named_verbs(text: str) -> set[str]:
     return found
 
 
+def _named_codes(text: str) -> set[str]:
+    """Each code-shaped word the brief quotes in backticks."""
+    return set(re.findall(r"`([a-z_]+)`", text))
+
+
 def _named_outcomes(text: str) -> list[str]:
     """Each OUTCOME line the brief gives the lead to end with."""
     return [ln.strip() for ln in text.splitlines() if ln.strip().startswith("OUTCOME: ")]
@@ -221,6 +226,6 @@ def test_what_the_second_cut_took_out_is_said_by_its_finding(module: ModuleType,
 def test_the_brief_no_longer_names_a_code_it_handed_to_its_say():
     """A code cut from the brief stays out of it: its words are its own say's. FALSIFIER: name `page_not_read` in the
     brief again."""
-    text = _brief()
-    named = [c for c, _ in CUT_TO_SAYS if re.fullmatch(r"[a-z_]+", c) and f"`{c}`" in text and c != "refused"]
+    cut = {c for c, _ in CUT_TO_SAYS} - {"refused"}  # a bare word the brief may use in its own sense
+    named = sorted(_named_codes(_brief()) & cut)
     assert not named, f"the brief again names codes their own say now carries: {named}"
