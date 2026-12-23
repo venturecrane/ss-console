@@ -46,7 +46,7 @@ from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.check_questions import Answer, Ctx, Guarded, Material, NoRoom, Question, Unit
 from workrunner_adapters.facts_tables import EXCERPT_HEAD
 
-VERSION = "facts-v6"
+VERSION = "facts-v7"
 #: The model table's keys: the checker, and the confirming second read (the other model).
 MODEL_KEY = "check:facts"
 CONFIRM_KEY = verify_reader.KEY_A

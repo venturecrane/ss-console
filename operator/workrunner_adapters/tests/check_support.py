@@ -29,11 +29,11 @@ def numbered(unit_text: str) -> dict[int, str]:
 
 class Model:
     """A fake checker: ``rule(unit, round) -> dict`` (the answer) or a str (sent as it is); every call recorded;
-    ``down`` raises Unavailable. A facts planted copy's planted sentences are flagged besides what the rule finds
-    (a checker that catches what was planted, so a test of something else is not held by check_tally ``proven``),
-    unless ``catches`` is False: then the rule alone answers."""
+    ``down`` raises Unavailable. The rule alone answers every unit, planted copies too; with ``catches`` a facts
+    planted copy's planted sentences are flagged besides (a test of something else that is not to be held by
+    check_tally ``proven``)."""
 
-    def __init__(self, rule: Any = None, *, down: Any = False, catches: bool = True) -> None:
+    def __init__(self, rule: Any = None, *, down: Any = False, catches: bool = False) -> None:
         self.rule = rule or (lambda unit, r: {"findings": [], "asks": []})
         self.down, self.calls, self.catches = down, [], catches
 

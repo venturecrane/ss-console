@@ -448,9 +448,10 @@ the statement in its reply. A fact no handed page, thread or typed field states 
 (`facts_plants.py`; a run with none to read records planted 0 and its reason), each with as many rounds as its real
 section: the note `checker_catch_rate` (`at: [caught, planted, false_flags, sentences]`) and
 `worker-runs/check-rate.jsonl`. A section whose planted error was missed is read once more with another seed; missed
-again, the check is `facts_not_verified` as for an unreachable model, decided on cached answers too so a rerun on the
-same files gives the same verdict (`check_tally.py`). A planted copy with no room for its reading is unread, never a
-miss. A
+again, `facts_not_verified` is added beside every real refusal (which stands as it would), then `verify_unreached`
+once the wait has passed, decided on cached answers too so a rerun on the same files gives the same verdict
+(`check_tally.py`). A planted value is one the checker's own search finds nowhere. Room for one planted copy is held
+back from the real reads; a copy with no room is unread, never a miss, and counted as `unread` in the note. A
 check spends at most the row's side ceiling and the workspace's `monitor.check_max_usd`; every call holds its own most
 against that while it runs, and sections past it are the note `checker_partial`. A check that reads none of the
 document (a person holds the row, the row closed, a rehearsal, or its sentences made no section to ask), by the

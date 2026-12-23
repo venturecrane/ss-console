@@ -20,8 +20,9 @@ rewritten or removed on every way a check returns.
 PLANTED ERRORS (facts_plants.py): copies of up to six of the sections read, two swapped dates or amounts each, read
 after the real ones and given as many rounds; caught, planted, false flags and sentences to
 ``worker-runs/check-rate.jsonl`` and the note ``checker_catch_rate``. Never a finding, never on disk beyond which
-numbers were caught. A section whose plant was missed is read once more with another seed; missed again, the check is
-``facts_not_verified`` as for an unreachable model (check_tally ``proven``, decided on cached answers too).
+numbers were caught. Room for one planted copy is held back from the real reads (check_tally
+``reserve``). A section whose plant was missed is read once more with another seed; missed again, ``facts_not_verified``
+is added beside every real refusal, which stands as it would (check_tally ``proven``, decided on cached answers too).
 
 THE CACHE (``<home>/checked.json``): each unit's final findings by sha256 of (question version, brief, model, shared
 prefix, unit text, material). An unchanged section with unchanged material is not read again; a revision reads only
@@ -99,6 +100,8 @@ class Run:
     hits: set[str] = field(default_factory=set)
     #: The units a call of which had no room this run.
     starved: set[str] = field(default_factory=set)
+    #: Whether a section's planted errors were missed on two copies (check_tally ``proven``).
+    missed: bool = False
     _lock: threading.Lock = field(default_factory=threading.Lock)
     #: The ledgers' priced spend already set against a call of this run (``_release``): growth one call claimed is
     #: never taken again by a call that ran beside it.
@@ -288,8 +291,12 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
     document's order while their first calls fit the whole limit; one call goes first so the shared prefix is written
     to the cache once; every first call is made before any second round; the confirming reads come next, and the
     planted copies spend only what is left after them, then a second copy of each section whose plant was missed
-    (check_tally ``again``; missed twice is check_tally ``Missed``)."""
-    take = len(units) if ceiling is None else choose(first_costs(run, units), ceiling)
+    (check_tally ``again``; missed twice sets ``run.missed``). Room for one planted copy is held back from the real
+    reads (check_tally ``reserve``)."""
+    kept = check_tally.reserve(run, units, ceiling)
+    take = len(units) if ceiling is None else choose(first_costs(run, units), ceiling - kept)
+    if run.purse is not None:
+        run.purse.committed += kept
     real = units[:take]
     fresh = [u for u in real if run.cache.get(key(run.q, run.model, run.prefix, u)) is None][:1]
     firsts: dict[str, Any] = {}
@@ -316,6 +323,8 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
         backed = run.pool.each(check_one, refusals)
         refusals = [(u, r) for (u, _x), (r, _n) in zip(refusals, backed, strict=True) if r is not None]
         notes += [n for _r, n in backed if n is not None]
+    if run.purse is not None:
+        run.purse.committed = max(0.0, run.purse.committed - kept)  # the plants' room, held back until now
     seeds = [u for u in real if answered.get(u.key) is not None]
     plants = _plants(run, seeds)  # after the confirms: what is left
     answered |= dict(zip([u.key for u in plants], run.pool.each(run.one, plants), strict=True))
@@ -323,7 +332,7 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
     answered |= dict(zip([u.key for u in second], run.pool.each(run.one, second), strict=True))
     if rated := check_tally.rate(run, real, [*plants, *second], answered):
         notes.append(rated)
-    check_tally.proven(real, second, answered)
+    run.missed = not check_tally.proven(real, second, answered)
     read = sum(1 for u in real if answered.get(u.key) is not None)
     if read < len(units):
         notes += [
@@ -455,7 +464,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
                 notes += [*stands, *noted]
                 lines += said
                 whole = whole and done
-    except (verify_reader.Unavailable, _Late, verify_pool.Stopped, check_tally.Missed) as exc:
+    except (verify_reader.Unavailable, _Late, verify_pool.Stopped) as exc:
         lines.clear()
         if verify_wait.over(home, getattr(exc, "permanent", False)):
             return [], [{"code": UNREACHED}], ["verify"]
@@ -463,10 +472,15 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     finally:
         if held is not None and purse is not None:
             prepare_reads.settle(held, purse.spent)
-    verify_wait.clear(home)
+    if any(r.missed for r, _u in runs):  # added beside every real refusal, never in place of one
+        late = verify_wait.over(home, False)
+        findings += [] if late else _not_verified(ctx)
+        notes += [{"code": UNREACHED}] if late else []
+    else:
+        verify_wait.clear(home)
     ctx.memo["asked"] = total if whole else 0
     notes = _merge(notes + per_file) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent
-    skipped = ["verify"] if any(n["code"] == PARTIAL or n.get("dropped") for n in notes) else []  # fewer than all
+    skipped = ["verify"] if any(n["code"] in (PARTIAL, UNREACHED) or n.get("dropped") for n in notes) else []
     found, said = [_clean(f) for f in findings], [_clean(n) for n in notes]
     check_bound.commit(home, once)  # last: a check cut short or crashed before here spends no file's round
     return found, said, skipped

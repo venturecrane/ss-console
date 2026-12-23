@@ -4,9 +4,10 @@
 
 PROOF. A planted copy read whole that caught fewer of its plants than were planted (a plant on a sentence the real
 read flagged is not counted) is a missed plant. Its section is read once more, as one more planted copy with another
-seed. Caught there, the section is proven; missed again, the check is :class:`Missed` and the filing waits as for an
-unreachable model (check_agent ``_ask_all``). A copy with no room for its reading is unread: not proven, never a
-miss. Proof is decided from the cached answers as well as fresh ones, so a rerun on unchanged files reaches the same
+seed. Caught there, the section is proven; missed again, the check adds ``facts_not_verified`` (or, once the wait
+has passed, ``verify_unreached``) beside every real refusal, which stands as it would (check_agent ``_ask_all``).
+Room for one planted copy is held back from the real reads (:func:`reserve`). A copy with no
+room for its reading is unread: not proven, never a miss, and counted in the note's ``unread``. Proof is decided from the cached answers as well as fresh ones, so a rerun on unchanged files reaches the same
 verdict at no cost; the rate counts only fresh reads. Only a question that declares ``proof`` holds on a miss.
 
 No name, value, matter or document is typed in here.
@@ -22,12 +23,6 @@ from workrunner_adapters.check_questions import Unit
 
 Answered = tuple[list[dict[str, Any]], Unit] | None
 PLANT, AGAIN = ":plant", ":again"
-
-
-class Missed(Exception):
-    """A section's planted errors were missed on two copies: its reading is not trusted, and the filing waits."""
-
-    permanent = False
 
 
 def cleared(real: list[Unit], answered: dict[str, Answered]) -> dict[str, list[dict[str, Any]]]:
@@ -95,10 +90,22 @@ def again(run: Any, units: list[Unit], first: list[Unit], answered: dict[str, An
     return out
 
 
-def proven(real: list[Unit], second: list[Unit], answered: dict[str, Answered]) -> None:
-    """Raises :class:`Missed` when a section's second copy, read whole, missed a plant too."""
-    if any(_missed(p, real, answered) for p in second):
-        raise Missed
+def proven(real: list[Unit], second: list[Unit], answered: dict[str, Answered]) -> bool:
+    """False when a section's second copy, read whole, missed a plant too."""
+    return not any(_missed(p, real, answered) for p in second)
+
+
+def reserve(run: Any, units: list[Unit], ceiling: float | None) -> float:
+    """The room held back from the real reads for the first planted copy the units make, at its projection
+    (check_spend ``projected``); nothing when there is no limit, no plant, or when it and the first section's first
+    call do not both fit. A second copy is read from what is left after."""
+    from workrunner_adapters import check_spend
+
+    if ceiling is None or not (first := plants(run, units)[:1]):
+        return 0.0
+    cost = sum(check_spend.projected(run, first))
+    lead = check_spend.first_costs(run, units[:1])
+    return cost if cost + sum(lead) <= ceiling + 1e-9 else 0.0
 
 
 def rate(run: Any, real: list[Unit], plants: list[Unit], answered: dict[str, Answered]) -> dict[str, Any] | None:
@@ -115,11 +122,14 @@ def rate(run: Any, real: list[Unit], plants: list[Unit], answered: dict[str, Ans
         got = _count(p, a, real, answered)
         caught, planted, false, sentences = caught + got[0], planted + got[1], false + got[2], sentences + got[3]
     home, name = run.ctx.home, run.q.name
+    unread = len([p for p in plants if p.key in run.starved])  # a copy no room was left for: said, never silent
     if not read and (starved := [p for p in plants if p.key in run.starved]):  # no room left: "no measure" recorded
-        return facts_plants.record(home, name, 0, 0, 0, 0, True, reason="no_room", unplanted=len(starved))
+        return facts_plants.record(
+            home, name, 0, 0, 0, 0, True, reason="no_room", unplanted=len(starved), unread=unread
+        )
     if not plants and (done := [u for u in real if answered.get(u.key) is not None and u.key not in run.hits]):
         return facts_plants.record(home, name, 0, 0, 0, 0, True, reason="none_plantable", unplanted=len(done))
-    return facts_plants.record(run.ctx.home, run.q.name, caught, planted, false, sentences, read)
+    return facts_plants.record(run.ctx.home, run.q.name, caught, planted, false, sentences, read, unread=unread)
 
 
-__all__ = ["AGAIN", "PLANT", "Missed", "again", "cleared", "plants", "proven", "rate"]
+__all__ = ["AGAIN", "PLANT", "again", "cleared", "plants", "proven", "rate", "reserve"]

@@ -5,13 +5,14 @@ unreachable model, on a rerun too. Every name, amount, date and file here is inv
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from workrunner_adapters import check_call, prepare_reads
+from workrunner_adapters import check_call, prepare_reads, verify_wait
 from workrunner_adapters import result_sweep as rs
 from workrunner_adapters.check_questions import Unit
 from workrunner_adapters.tests.check_support import Confirm, Model, bill, doc, file_of, home_of, numbered, run, world
@@ -24,6 +25,7 @@ LETTER = (
     "A plain line of the letter.",
     "Quill Dental charged $77.10 later.",
 )
+OTHER = ("Quill Dental charged $77.10 later.", "Another plain line.", "Quill Dental charged $418.25 at intake.")
 GOOD = {"bills": [bill("$418.25", "ledger.pdf", 1), bill("$77.10", "ledger.pdf", 1)]}
 _AMOUNT = re.compile(r"\$[\d,]+\.\d\d")
 
@@ -63,7 +65,7 @@ def catches_only_the_second_copy(unit: Unit, _r: int) -> dict[str, Any]:
 
 
 def _go(home: Path, model: Model) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
-    return run(home, [file_of(doc(*LETTER)), file_of(doc(*LETTER), "Other.docx")], model, GOOD)
+    return run(home, [file_of(doc(*LETTER)), file_of(doc(*OTHER), "Other.docx")], model, GOOD)
 
 
 def _rate_lines(home: Path) -> list[dict[str, Any]]:
@@ -95,7 +97,7 @@ def test_a_reader_that_never_flags_a_plant_holds_the_filing_after_one_second_cop
         ("facts_not_verified", "Letter.docx", False),
         ("facts_not_verified", "Other.docx", False),
     ]
-    assert notes == [] and skipped == []
+    assert skipped == [] and not [n for n in notes if n["code"] == "verify_unreached"]
     keys = _keys(model)
     firsts = {k.removesuffix(":plant") for k in keys if k.endswith(":plant")}
     again = [k for k in keys if k.endswith(":again")]
@@ -135,3 +137,66 @@ def test_a_plant_whose_later_round_has_no_room_is_unread_never_a_miss(tmp_path: 
     (line,) = _rate_lines(home)
     assert line["reason"] == "no_room" and line["planted"] == 0 and line["unplanted"] >= 1
     assert [n["at"] for n in notes if n["code"] == "checker_catch_rate"] == [[0, 0, 0, 0]]
+
+
+def test_a_confirmed_wrong_fact_still_refuses_beside_a_plant_missed_twice(tmp_path: Path, world: Confirm) -> None:
+    home = home_of(tmp_path, PAGES)
+
+    def rule(unit: Unit, _r: int) -> dict[str, Any]:  # finds the real wrong amount, never a plant
+        if "planted" in unit.context:
+            return {"findings": []}
+        return {"findings": [{"n": n, "verdict": "wrong", "what": "amount", "file": "ledger.pdf", "page": 1,
+                              "prints": "Charged 418.25", "has": "another role"}
+                             for n, t in numbered(unit.text).items() if "$418.00" in t]}  # fmt: skip
+
+    letter = [file_of(doc("Quill Dental charged $418.00 at intake.", "Quill Dental charged $77.10 later."))]
+    found, notes, _s = run(home, letter, Model(rule), GOOD)
+    assert sorted(f["code"] for f in found) == ["fact_differs_from_page", "facts_not_verified"]
+    mark = home / verify_wait.MARK
+    old = mark.stat().st_mtime - verify_wait.WAIT_S - 5
+    os.utime(mark, (old, old))
+    found, notes, skipped = run(
+        home, letter, Model(rule), GOOD
+    )  # after the wait: the miss is a note, the refusal stands
+    assert [f["code"] for f in found] == ["fact_differs_from_page"]
+    assert "verify_unreached" in [n["code"] for n in notes] and skipped == ["verify"]
+
+
+def test_a_planted_value_another_file_prints_is_never_planted(tmp_path: Path, world: Confirm,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    from workrunner_adapters import facts_plants
+    from workrunner_adapters import verify_statements as vs
+
+    home = home_of(tmp_path, {**PAGES, "elsewhere.pdf": ["A later bill: charged 905.40 in full."]})
+    made: list[list[str]] = []
+
+    def plants(st: Any, page: str, seed: Any) -> list[str]:
+        got = [st.text.replace("$418.25", "$905.40"), st.text.replace("$418.25", "$612.30")]
+        made.append(got)
+        return got if "$418.25" in st.text else []
+
+    monkeypatch.setattr(vs, "plants", plants)
+    model = Model(never_flags)
+    run(home, [file_of(doc("Quill Dental charged $418.25 at intake."))], model, GOOD)
+    planted = [t for _m, k, t, _l, _p in model.calls if k.endswith(":plant")]
+    assert made and planted and "$612.30" in planted[0] and "$905.40" not in planted[0]  # another file prints it
+    monkeypatch.setattr(vs, "plants", lambda st, page, seed: [st.text.replace("$418.25", "$905.40")])
+    model = Model(never_flags)
+    run(home_of(tmp_path / "b", {**PAGES, "elsewhere.pdf": ["Charged 905.40."]}),
+        [file_of(doc("Quill Dental charged $418.25 at intake."))], model, GOOD)  # fmt: skip
+    assert not any(k.endswith(":plant") for k in _keys(model))  # no value the search cannot reach: not planted
+    assert facts_plants.plant_units(None, Unit("k", "", [], {"lines": []}), "s") is None
+
+
+def test_room_for_a_plant_is_held_back_from_the_real_reads(tmp_path: Path, world: Confirm,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    from workrunner_adapters import facts_question
+
+    monkeypatch.setattr(facts_question, "SECTION_CHARS", 60)
+    monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 0.2)  # 20 first calls, if nothing were held
+    home = home_of(tmp_path, PAGES)
+    letter = [file_of(doc(*[f"Quill Dental charged $418.25 at intake, visit {i}." for i in range(25)]))]
+    model = Model(lambda unit, r: {"findings": [], "asks": []}, catches=True)
+    found, notes, _s = run(home, letter, model, GOOD)
+    assert any(k.endswith(":plant") for k in _keys(model))  # the proof was read, not left last in line
+    assert "checker_partial" in [n["code"] for n in notes] and found == []
