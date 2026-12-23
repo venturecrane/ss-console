@@ -175,3 +175,46 @@ def test_a_scanned_page_is_not_laid_out_and_a_name_two_files_share_is_never_gues
     assert fetched_pages.laid(home) == {("fid-v", 3)}
     (home / "pages" / "fid-v" / "3.txt").write_text("=== visit.pdf | page 3 ===\nThe lead's own reading.\n")
     assert fetched_pages.laid(home) == set()  # saved over: a page the lead read is its own, refusals and all
+
+
+def _ocr() -> bytes:
+    d = pymupdf.open()
+    p = d.new_page()
+    p.draw_rect(pymupdf.Rect(60, 60, 540, 700), color=(0, 0, 0), fill=(0.9, 0.9, 0.9))
+    p.insert_text((72, 72), "The plaintiff was seen on Mav 6, 2O24 for neck pain.", render_mode=3)
+    return d.tobytes()
+
+
+def test_a_page_the_leads_own_read_laid_is_a_note_and_one_it_saved_itself_is_held_to_it(
+    tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`row_tools read` with no prepare lays the raw text layer too (row_tools ``_by_hand``): marked the same, so the
+    same correct quote is a note there; a reading the lead saved itself (`row_tools save`) is its own, and refuses."""
+    from workrunner_adapters import row_tools
+
+    _answer(monkeypatch, Model(lambda u, r: {"findings": [], "asks": []}))
+    home = _row(tmp_path, ocr=_ocr())
+    path = home / fetched_pages.FILES / "fid-ocr ocr.pdf"
+    assert row_tools._by_hand(home, "fid-ocr", path, [1]) == []
+    cites = [{"text": "Seen May 6, 2024.", "file": "ocr.pdf", "page": 1, "quote": "seen on May 6, 2024"}]
+    got = _check(home, _result(home, cites, "The plaintiff was seen on May 6, 2024."))
+    assert _quotes(got) == ([], ["quote_unchecked"]) and got["ok"] is True
+    reading = tmp_path / "reading.txt"
+    reading.write_text("The plaintiff was seen on May 9, 2024 for neck pain.")
+    assert row_tools.save(home, "fid-ocr", "1", reading) == "saved 1"
+    cites = [{**cites[0], "file": "fid-ocr"}]  # a page the lead saved is found by its file id
+    got = _check(home, _result(home, cites, "The plaintiff was seen on May 6, 2024."))
+    assert "quote_not_on_page" in _quotes(got)[0]
+
+
+def test_two_lays_of_one_file_keep_each_pages_mark_and_a_mark_alone_is_nothing(tmp_path: Path) -> None:
+    """One mark per page: two checks laying pages of one row at once never drop each other's. The mark is written
+    before the page, so a lay cut off between the two leaves a mark with no page, which marks nothing."""
+    home = _row(tmp_path)
+    path = home / fetched_pages.FILES / "fid-v visit.pdf"
+    fetched_pages.lay(home, "fid-v", path, [1])
+    fetched_pages.lay(home, "fid-v", path, [3])
+    assert fetched_pages.laid(home) == {("fid-v", 1), ("fid-v", 3)}
+    (home / "pages" / "fid-v" / "1.txt").unlink()
+    assert fetched_pages.laid(home) == {("fid-v", 3)}
+    assert sorted(p.name for p in (home / "pages" / "fid-v").iterdir()) == ["1.laid", "3.laid", "3.txt"]

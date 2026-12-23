@@ -188,3 +188,15 @@ def test_the_readers_say_a_held_or_closed_row_was_not_read(
 def test_the_readers_say_an_unreachable_seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     got = _readers(tmp_path, monkeypatch, prepare_reads.Unreachable("seat"))
     assert "verify" in got["skipped"] and "verify_unreached" in {n["code"] for n in got["notes"]}
+
+
+def test_a_held_say_names_ending_as_usual_never_an_ending_that_closes_the_row() -> None:
+    """FALSIFIER: "end without filing" reads as NOTHING ASKED (lead-brief.md), which closes a live request once the
+    hold lifts. Each say tells the lead to end as it otherwise would, and names no closing ending."""
+    assert check_exits.SAYS[check_exits.HELD] == (
+        "The facts check was not run because a person holds this request. End as you otherwise would (READY TO "
+        "FILE when the work is ready): code files it only once the person lets go, and the facts check runs then."
+    )
+    for say in check_exits.SAYS.values():
+        assert "End as you otherwise would" in say
+        assert not any(w in say.lower() for w in ("without filing", "nothing asked", "already answered", "do not file"))

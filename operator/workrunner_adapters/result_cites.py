@@ -43,7 +43,7 @@ class Saved:
     def __init__(self, home: Path, prep: Prepared | None, fetch: Callable[[str], str] | None = None) -> None:
         self.home, self.prep, self.law = home, prep, Law(home, fetch)
         self.read: dict[str, dict[int, str]] = {}
-        #: The pages the check itself laid from a fetched file (fetched_pages ``laid``), by every key the file goes by:
+        #: The pages laid from a fetched file's raw text layer (fetched_pages ``laid``), by every key the file goes by:
         #: the checking agent's to read, never grounds for a code refusal (:func:`_cite_codes`).
         self.laid: set[tuple[str, int]] = set()
         laid = fetched_pages.laid(home)
@@ -129,8 +129,8 @@ def _cite_codes(item: Any, saved: Saved, value: str) -> list[str]:
         out = [UNCHECKED]
     else:
         out = [] if on_page(saved.pages(item["file"]), item["page"], item["quote"]) else ["quote_not_on_page"]
-        # A page the check laid from the fetched file's text layer: a miss there is the checking agent's to judge
-        # (a layer over a scan, a word broken at a line, a quote across two pages), as it was before it was laid.
+        # A page laid from a fetched file's raw text layer: a miss there is the checking agent's to judge (a layer
+        # over a scan, a word broken at a line, a quote across two pages), never a code refusal.
         out = [UNCHECKED] if out and (item["file"], item["page"]) in saved.laid else out
     if value == "amount":
         held = rs.cents(item[value] if "$" in item[value] else "$" + item[value])

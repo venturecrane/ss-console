@@ -23,12 +23,15 @@ SAY = ("None of this document's{n} sentences was read against the matter file ({
 #: The lead's line where the row will not be filed from this run, so nothing is to be checked by hand: a held row's
 #: finish stops before filing or replying (handover_finish ``HELD``, bin/ops-monitor's ``--unless-held``), a closed
 #: row ends with its own ending (still_ours ``RowClosed``), and a rehearsal files and sends nothing.
+#: What the lead is told when the check was not run, for a reason that is not the document's. None of them names an
+#: ending: the lead ends as the work stands (READY TO FILE when it is ready), never NOTHING ASKED for want of a check.
+#: A held row's READY TO FILE waits out the hold (bin/ops-monitor), and its file is staged, so checked, again then.
 SAYS = {
-    HELD: "The facts check was not run: a person holds this row. End without filing; nothing is filed or sent "
-          "from here while they hold it.",
-    CLOSED: "The facts check was not run: this row is already delivered or no longer this workspace's. End without "
-            "filing; nothing more is filed on it.",
-    REHEARSAL: "The facts check is not run in a rehearsal: nothing is filed or sent.",
+    HELD: "The facts check was not run because a person holds this request. End as you otherwise would (READY TO "
+          "FILE when the work is ready): code files it only once the person lets go, and the facts check runs then.",
+    CLOSED: "The facts check was not run because this request is already delivered or is no longer this "
+            "workspace's. End as you otherwise would: code files nothing more on it from here.",
+    REHEARSAL: "The facts check is not run in a rehearsal. End as you otherwise would: nothing is filed or sent.",
 }  # fmt: skip
 
 
