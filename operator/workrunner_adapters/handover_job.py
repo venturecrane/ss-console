@@ -51,6 +51,21 @@ DELIVER_MARGIN_S = 300
 DEFAULT_CAP_USD = 200.0
 #: In ``inputs/delivered``: the earlier drafts a request naming no listed document could not be given.
 UNREAD = "UNREAD.txt"
+#: In ``inputs/request``: the kinds this email asked for that the firm has not switched on.
+NOT_ON = "NOT_SWITCHED_ON.txt"
+
+
+def not_switched_on(row: dict[str, Any]) -> str:
+    """The lead's one line naming the listed kinds this email was refused as not switched on for the firm (the
+    broker's ``not_switched_on``, job_intake ``hand``), or "" when none."""
+    from workspace_broker.drafting_ledger import CLASS_LABEL
+
+    kinds = [CLASS_LABEL[k] for k in (row.get("envelope") or {}).get("not_switched_on") or [] if k in CLASS_LABEL]
+    if not kinds:
+        return ""
+    return f"Not switched on for this firm, and not to be drafted on this row: {', '.join(kinds)}."
+
+
 STARTED = time.monotonic()
 
 
@@ -87,6 +102,8 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     hold = f"reason: {row.get('reason')}\nstop: {row.get('refusal_code')}\nkind: {row.get('kind')}\n"
     write_whole(folders["request"] / held, hold)
     write_also(row, folders["request"])
+    if off := not_switched_on(row):
+        write_whole(folders["request"] / NOT_ON, off + "\n")
     klass = str(row.get("document_class") or "")
     slots = library_slots(row)
     library = {"ok": True}

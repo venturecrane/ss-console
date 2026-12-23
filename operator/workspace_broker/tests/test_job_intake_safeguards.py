@@ -389,15 +389,50 @@ def test_a_listed_class_in_another_spelling_is_judged_under_its_class(seat, swit
     assert on.get("handed_to_workspace") is True and [r["document_class"] for r in _rows(db)] == [named], on
 
 
-def test_leaving_the_class_out_after_a_switched_off_refusal_is_refused_the_same_way(seat, switch) -> None:
-    """Review 1 of #4846: the same email, refused for a class switched off, resubmitted with no class was handed
-    over. It is judged under the class it was refused for; a genuinely different email is still handed."""
+def _envelope_of(db, ref: str) -> dict:
+    (row,) = [r for r in _rows(db) if r["request_ref"] == ref]
+    return json.loads(row["envelope_json"])
+
+
+def test_an_email_asking_for_a_switched_off_document_and_another_hands_the_other_over(seat, switch) -> None:
+    """Re-review of #4846: one email asks for a memo (switched off) and a motion in limine. The memo is refused once,
+    under its class; the other document is handed over, never refused for the memo, and its row names the memo as not
+    to be drafted. FALSIFIER: judge the class-less ask under the email's refused class and it is refused twice."""
     broker, db, yaml_path, queue = seat
     yaml_path.write_text(drafting_t._yaml(classes="'mediation_brief'"))
     switch(True)
     first = drafting_t.submit(broker, request_ref=THIRD, document_class="memo")
     assert first["code"] == "class_not_enabled", first
-    second = _unlisted(broker, THIRD, "")
-    assert second["code"] == "class_not_enabled" and second["document_class"] == "memo" and _rows(db) == [], second
-    other = _unlisted(broker, "<CAfifth-ask@mail.firm.example>", "motion_in_limine")
-    assert other.get("handed_to_workspace") is True and [r["document_class"] for r in _rows(db)] == [""], other
+    second = _unlisted(broker, THIRD, "motion_in_limine")
+    assert second.get("handed_to_workspace") is True, second
+    assert _envelope_of(db, THIRD)["not_switched_on"] == ["memo"]
+    assert drafting_t.queued(queue) == []
+
+
+def test_the_same_document_resent_without_its_class_is_handed_carrying_the_refused_kind(seat, switch) -> None:
+    broker, db, yaml_path, queue = seat
+    yaml_path.write_text(drafting_t._yaml(classes="'mediation_brief'"))
+    switch(True)
+    assert drafting_t.submit(broker, request_ref=THIRD, document_class="memo")["code"] == "class_not_enabled"
+    again = _unlisted(broker, THIRD, "")
+    assert again.get("handed_to_workspace") is True, again
+    assert _envelope_of(db, THIRD)["not_switched_on"] == ["memo"]
+    other = "<CAfifth-ask@mail.firm.example>"  # another email carries nothing
+    assert _unlisted(broker, other, "motion_in_limine").get("handed_to_workspace") is True
+    assert "not_switched_on" not in _envelope_of(db, other)
+
+
+def test_a_switched_off_mark_is_pruned_past_its_window(seat, switch, monkeypatch) -> None:
+    """A mark older than KEEP_DAYS is deleted at the next write; nothing else keeps the store."""
+    from workspace_broker import drafting_unlisted as du
+
+    broker, db, yaml_path, _queue = seat
+    du.class_refused(db, "<CAold@mail.firm.example>", "memo")
+    conn = sqlite3.connect(db)
+    with conn:
+        conn.execute("UPDATE drafting_class_refusals SET at='2000-01-01T00:00:00.000Z'")
+    conn.close()
+    assert du.refused_classes(db, "<CAold@mail.firm.example>") == ["memo"]
+    du.class_refused(db, "<CAnew@mail.firm.example>", "depo_outline")
+    assert du.refused_classes(db, "<CAold@mail.firm.example>") == []
+    assert du.refused_classes(db, "<CAnew@mail.firm.example>") == ["depo_outline"]

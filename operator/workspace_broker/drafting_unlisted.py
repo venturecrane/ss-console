@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import re
 import sqlite3
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from . import handover, job_intake
@@ -63,50 +64,66 @@ def unhanded(klass: str) -> bool:
     return klass == "" and not job_intake.handing()
 
 
-#: The class each email's drafting submit was last refused for being switched off (``class_not_enabled``), so a
-#: later submit of the same email with the class left out is judged under it (drafting_verbs ``_switched_off``).
+#: The listed classes each email's drafting submit was refused for being switched off (``class_not_enabled``), on a
+#: seat that hands requests over: a later class-less ask of the same email is handed over carrying them, so the
+#: workspace does not draft a kind the firm has not switched on (job_intake ``hand``). Ids, class names and times
+#: only, no client text; a mark older than :data:`KEEP_DAYS` is pruned at every write.
 CREATE_CLASS_REFUSED_SQL = (
-    "CREATE TABLE IF NOT EXISTS drafting_class_refusals (request_ref TEXT PRIMARY KEY, document_class TEXT NOT NULL, "
-    "at TEXT NOT NULL)"
+    "CREATE TABLE IF NOT EXISTS drafting_class_refusals (request_ref TEXT NOT NULL, document_class TEXT NOT NULL, "
+    "at TEXT NOT NULL, PRIMARY KEY (request_ref, document_class))"
 )
+#: How long a mark is kept: past it an email is not resubmitted.
+KEEP_DAYS = 30
 
 
-def class_refused(db_path: str | None, request_ref: str, document_class: str = "") -> str:
-    """With ``document_class``: record that this email was refused it. Without: the class it was refused, or "".
-    Never raises; unreadable reads as "" (the switch check then runs on the class sent, as before)."""
-    if not request_ref or not db_path:
-        return ""
+def class_refused(db_path: str | None, request_ref: str, document_class: str) -> None:
+    """Record that this email was refused ``document_class`` as switched off, pruning marks past :data:`KEEP_DAYS`.
+    Never raises (an unwritten mark leaves the row without the line, never a refusal)."""
+    if not (request_ref and db_path and document_class):
+        return
+    cutoff = (datetime.now(UTC) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     try:
         conn = sqlite3.connect(db_path, timeout=5.0)
         try:
             with conn:
                 conn.execute(CREATE_CLASS_REFUSED_SQL)
-                if document_class:
-                    conn.execute(
-                        "INSERT OR REPLACE INTO drafting_class_refusals VALUES (?, ?, ?)",
-                        (request_ref, document_class, _iso_utc()),
-                    )
-                    return document_class
-                row = conn.execute(
-                    "SELECT document_class FROM drafting_class_refusals WHERE request_ref=?", (request_ref,)
-                ).fetchone()
-            return str(row[0]) if row else ""
+                conn.execute("DELETE FROM drafting_class_refusals WHERE at < ?", (cutoff,))
+                conn.execute(
+                    "INSERT OR REPLACE INTO drafting_class_refusals VALUES (?, ?, ?)",
+                    (request_ref, document_class, _iso_utc()),
+                )
         finally:
             conn.close()
     except sqlite3.Error:
-        logger.exception("smd_owed: the switched-off class mark could not be read")
-        return ""
+        logger.exception("drafting_unlisted: the switched-off class mark could not be written")
+
+
+def refused_classes(db_path: str | None, request_ref: str) -> list[str]:
+    """The listed classes this email was refused as switched off, in order; [] when none or unreadable."""
+    if not (request_ref and db_path):
+        return []
+    try:
+        conn = sqlite3.connect(db_path, timeout=5.0)
+        try:
+            rows = conn.execute(
+                "SELECT document_class FROM drafting_class_refusals WHERE request_ref=? ORDER BY document_class",
+                (request_ref,),
+            ).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return []  # no mark written on this seat yet: its table is not there
+    return [str(r[0]) for r in rows if str(r[0]) in DOCUMENT_CLASSES]
 
 
 def switched_off(db_path: str | None, envelope: dict[str, Any], enabled: Any) -> tuple[str, str] | None:
     """Why a listed class the firm has not switched on is refused, and the class; else None. A class-less ask
-    ("", handed over) is judged under the class this same email was last refused for being switched off, so
-    leaving the class out never steps round the switch; with none, it names no class to switch on."""
-    ref = str(envelope["request_ref"])
-    klass = envelope["document_class"] or class_refused(db_path, ref)
+    ("", handed over) names no class to switch on and is never refused here: it is handed over carrying the
+    classes this email was refused (:func:`refused_classes`)."""
+    klass = envelope["document_class"]
     if not klass or klass in enabled:
         return None
     if handover.REQUEST in handover.switched_on():  # only where a class-less ask can follow; elsewhere as before
-        class_refused(db_path, ref, klass)
+        class_refused(db_path, str(envelope["request_ref"]), klass)
     label = CLASS_LABEL[klass]
     return f"{label[0].upper()}{label[1:]} isn't switched on for your firm; nothing was queued", klass

@@ -227,3 +227,18 @@ def test_a_class_less_row_opens_with_an_earlier_draft_unreadable_and_names_it(tm
         note = (tmp_path / "inputs" / "delivered" / handover_job.UNREAD).read_text()
         assert "Old Brief.docx" in note and "Responses.docx" not in note
         assert list(got["delivered"]["files"]) == ["fi-0"]
+
+
+@pytest.mark.parametrize(("off", "line"), [(["memo", "x"], "a memo"), ([], None)])
+def test_the_lead_is_told_which_kinds_are_not_switched_on(tmp_path, off, line) -> None:
+    """Re-review of #4846: a class-less row carrying the kinds its email was refused as switched off tells the lead,
+    in one line, not to draft them; a row carrying none writes nothing."""
+    seat = FakeSeat()
+    row = {**seat("handover_row", {"owed_id": OWED})["row"], "envelope": {"lane": "drafting", "not_switched_on": off}}
+    assert handover_job.lay_out(seat, row, tmp_path / "inputs")["ok"]
+    note = tmp_path / "inputs" / "request" / handover_job.NOT_ON
+    if line is None:
+        assert not note.exists()
+    else:
+        text = note.read_text()
+        assert line in text and "not to be drafted on this row" in text and "x" not in text.split(":")[1]
