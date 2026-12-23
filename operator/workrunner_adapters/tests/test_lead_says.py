@@ -598,14 +598,18 @@ def test_every_end_of_every_verb_is_silent_has_its_own_words_or_is_generic_on_pu
 
 
 def _keys_once(node: Any) -> list[str]:
-    """The keys a dict literal defines, ``**dict.fromkeys((...), v)`` spread in; ValueError on a key given twice
-    (Python keeps the last silently, so an earlier say is dead)."""
+    """The keys a dict literal defines, ``**dict.fromkeys((...), v)`` and ``**<module>.<NAME>`` (a dict another
+    adapter keeps beside its codes) spread in; ValueError on a key given twice (Python keeps the last silently, so an
+    earlier say is dead)."""
     import ast
+    import importlib
 
     keys: list[str] = []
     for k, v in zip(node.keys, node.values, strict=True):
         if k is None and isinstance(v, ast.Call) and isinstance(v.args[0], ast.Tuple):
             keys += [ast.literal_eval(e) for e in v.args[0].elts]
+        elif k is None and isinstance(v, ast.Attribute) and isinstance(v.value, ast.Name):
+            keys += list(getattr(importlib.import_module(f"workrunner_adapters.{v.value.id}"), v.attr))
         elif isinstance(k, ast.Constant):
             keys.append(k.value)
     if dup := sorted({k for k in keys if keys.count(k) > 1}):
@@ -631,3 +635,5 @@ def test_no_code_is_given_words_twice() -> None:
     assert set(_keys_once(both)) == set(lead_says.SAYS)
     with pytest.raises(ValueError, match="defined twice"):  # FALSIFIER: the check sees a duplicate, spread or not
         _keys_once(ast.parse('{"a": 1, **dict.fromkeys(("a", "b"), 2)}', mode="eval").body)
+    with pytest.raises(ValueError, match="defined twice"):  # and one spread from another adapter's dict
+        _keys_once(ast.parse('{"copy_of_matter_file": 1, **matter_copies.SAYS}', mode="eval").body)

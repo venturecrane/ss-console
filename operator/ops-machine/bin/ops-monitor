@@ -297,10 +297,12 @@ finish() {  # finish <lead dir> <row>: what the lead's READY TO FILE asks of cod
     *) echo "code:$code" ;;
   esac
 }
-unfixable() {  # unfixable <row>: the chronology bar's own finding the lead cannot fix (result_bar.py
-  # chronology_not_measured, fixable false: no recipe run can bring a measured chronology), or nothing. A crashed or
-  # unavailable check is not it: the lead is resumed with those, as always.
-  jq -r '[.findings[]? | select(.fixable == false and .code == "chronology_not_measured") | .code] | first // empty' \
+unfixable() {  # unfixable <row>: a finding the lead cannot fix, or nothing: the chronology bar's own (result_bar.py
+  # chronology_not_measured, fixable false: no recipe run can bring a measured chronology), or the staging a filing
+  # cut short sent again unchanged a second time (matter_copies.py, fixable false then). A crashed or unavailable check
+  # is not it: the lead is resumed with those, as always.
+  jq -r '[.findings[]? | select(.fixable == false and (.code == "chronology_not_measured"
+    or .code == "restage_unchanged_after_cut_short")) | .code] | first // empty' \
     "$HOME/workrunner/$1/check.json" 2>/dev/null
 }
 to_smd() {  # to_smd <lead dir> <row> <ending>: SMD's, by the inbox task the hourly triage reads and one page; the
@@ -327,7 +329,7 @@ closed_quietly() {  # closed_quietly <lead dir> <row> <form> <lead_seat's answer
   esac
 }
 act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's code>, or resume:<what to tell the lead>
-  local d=$1 r got stuck notes
+  local d=$1 r got stuck notes words
   r=$(echo "$2" | awk '{ print $2 }')
   case "$2" in
     file\ *) got=$(py workrunner_adapters.row_tools seat "$r")  # the seat's own turn on the email: code waits for it
@@ -360,6 +362,9 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
         got="resume:the seat did not close $r as ALREADY ANSWERED ($got): $(py workrunner_adapters.lead_says "$got" --verb quiet)"
       elif [ "${2%% *}" = nothing ]; then
         got="resume:the seat did not close $r as NOTHING ASKED ($got): take the email as a request. Do not end it NOTHING ASKED again; do what it asks, or answer it, and end READY TO FILE $r."
+      elif [ "${2%% *}" = file ] && words=$(py_plain workrunner_adapters.matter_copies "$got") \
+        && [ -n "$words" ]; then  # the finish's own ending, with its words (matter_copies.py): check.json says nothing of it
+        got="resume:ending your OUTCOME for $r gave the code $got: $words"
       else got="resume:ending your OUTCOME for $r gave the code $got. Read ~/workrunner/$r/check.json again now, written after your last run: each finding's say is what to change. Fix it, or say plainly why not, and end again"; fi ;;
   esac
   echo "$got"

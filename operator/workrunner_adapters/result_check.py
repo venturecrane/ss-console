@@ -84,7 +84,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from records_contract import file_marks, filing_check
 
@@ -102,8 +102,11 @@ from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters import check_questions, check_refuse, fetched_pages, look_only, result_preferences, verify_gate
-from workrunner_adapters import lead_says
+from workrunner_adapters import lead_says, matter_copies
 from workrunner_adapters.result_drafts import filed_as_new, word
+
+if TYPE_CHECKING:
+    from workrunner_adapters.seat_calls import SeatCall
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
 DEMAND_LANE, CHRONOLOGY_LANE = "demand", "medchron"
@@ -144,6 +147,7 @@ class Checked:
     repeat: bool = False
     notes: list[dict[str, Any]] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)  # printed for the lead, kept nowhere
+    carried: list[dict[str, Any]] = field(default_factory=list)  # filed already by a finish cut short (matter_copies)
 
 
 def _flat(text: str) -> str:
@@ -505,10 +509,12 @@ def _file_checks(
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
         replay: bool = False, looks: list[Look] | None = None,
-        fetch: Callable[[str], str] | None = None) -> Checked:  # fmt: skip
+        fetch: Callable[[str], str] | None = None, seat: SeatCall | None = None) -> Checked:  # fmt: skip
     """Every check on ``result``; ``check.json`` written whatever the answer. ``looks``: where the lead's own check
     asks for each file it read, to draw its pages (page_pairs.py); filing's does not. ``fetch``: how a law page a
-    claim cites is read (result_law.py; the network unless given)."""
+    claim cites is read (result_law.py; the network unless given). ``seat``: the matter's files are read through it
+    (matter_copies.py): a new file the matter holds is refused, a file a filing cut short filed is carried, not held
+    again."""
     prep, skipped = prepared(home), []
     findings: list[dict[str, Any]] = []
     form = result.get("form")
@@ -542,7 +548,10 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     findings += found + message_findings(str(result.get(MESSAGE) or ""), [f.name for f in files])
     examples: dict[bytes, result_format.Near] = {}
     seen: dict[str, int] = {}
-    more, noted, files = _file_checks(files, row, pack, home, examples, result, seen)
+    raw, (more, noted, files) = files, _file_checks(files, row, pack, home, examples, result, seen)
+    pairs = [(h.name, r.data, h.data, not h.file_id) for r, h in zip(raw, files, strict=True)]
+    copied, kept, carried = matter_copies.sort_out(pairs, matter_copies.on_seat(seat, row, home))
+    files, more = [f for f, k in zip(files, kept, strict=True) if k], more + copied
     if looks is not None:
         for f in files:
             near = examples.get(f.data)
@@ -580,7 +589,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     noted, unread = check_refuse.not_read(answer, units, refusing, ctx, replay)
     notes, skipped = notes + noted + passed, skipped + [s for s in unread if s not in skipped]
     done = _written(home, refusing, notes, files, skipped, seen, check_refuse.repeat(home / CHECK_JSON, every))
-    done.lines = lines
+    done.lines, done.carried = lines, carried
     return done
 
 

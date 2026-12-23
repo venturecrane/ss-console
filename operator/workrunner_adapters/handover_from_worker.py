@@ -21,6 +21,12 @@ is the live file by the id the lead names, its sha256 read by code (result_check
 
 AFTER A NEW EMAIL (the finish filed, then found a new firm email before the reply: handover_finish ``AWAITING``),
 a result is the lead's new reply only (:func:`restage_message`): no files, nothing filed again.
+
+AFTER A FILING CUT SHORT (the finish could not prove one filing landed: finish_from ``CUT_MARK``), a result is
+checked and staged afresh against the matter as it is now (matter_copies.py): each file the cut-short finish did
+file is carried, named in the record by its real id and never filed again; a file the matter holds is refused with
+where it sits; the same files as the cut-short staging are refused. Once it passes, the old finish is set aside
+(``finish-cut-<n>``, its receipts kept) and the new staging's finish files only the rest.
 """
 
 from __future__ import annotations
@@ -34,7 +40,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import handover_finish, handover_staged, result_check
+from workrunner_adapters import finish_from, handover_finish, handover_staged, matter_copies, result_check
 from workrunner_adapters.handover_finish import STAGE_LOCK  # the finish's own name for the lock, one home
 from workrunner_adapters.lead_seat import MESSAGE
 from workrunner_adapters.seat_calls import SeatCall
@@ -75,19 +81,26 @@ def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any
 
 
 def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str) -> str:
-    if (home / handover_staged.FINISH_HOME).exists() and not nothing_reached(home / handover_staged.FINISH_HOME):
+    finish = home / handover_staged.FINISH_HOME
+    cut = cut_short(home)
+    if finish.exists() and not nothing_reached(finish) and (cut is None or finish_from.cut_mark(finish) is None):
         return restage_message(home, result)
-    shutil.rmtree(home / handover_staged.FINISH_HOME, ignore_errors=True)  # a finish that filed and sent nothing
+    if cut is None:
+        shutil.rmtree(finish, ignore_errors=True)  # a finish that filed and sent nothing
     shutil.rmtree(home / handover_staged.OUT, ignore_errors=True)
     shutil.rmtree(home / result_check.CHECKED, ignore_errors=True)
     (home / "hand-work.task").touch()  # the lead holds this row: bin/ops-workrunner-run leaves no task for it again
     row = seat("handover_row", {"owed_id": owed_id})  # a read: the staged seat passes it through as it is
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"
-    checked = result_check.run(home, row["row"], result, pack=pack, owed=owed_id)
+    checked = result_check.run(home, row["row"], result, pack=pack, owed=owed_id, seat=seat)
+    if cut is not None and any(f.get("code") == matter_copies.UNCHANGED for f in checked.findings):
+        write_whole(home / RESTAGE, json.dumps({**cut, "again": True}, indent=1, sort_keys=True))  # the next is SMD's
     if not checked.ok:
         unread = all(f.get("code") == VERIFY_UNREAD for f in checked.findings)
         return VERIFY_UNAVAILABLE if unread else CHECK_FAILED
+    if cut is not None and finish.exists():  # passed: the cut-short finish set aside, its receipts kept
+        finish.rename(home / f"{handover_staged.FINISH_HOME}-cut-{time.time_ns()}")
     result = {**result, "files": checked.files}  # code's names and the checked bytes, never the worker's
     held = handover_staged.hold(seat, home)
     matter = str(row["row"].get("matter_id") or "")
@@ -103,6 +116,7 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
                 got = s("file", {**args, "path": f["path"]})
             keys = ("file_id", "name", "bytes", "sha256")
             files.append({k: got[k] for k in keys} | ({"revises": f["file_id"]} if f.get("file_id") else {}))
+        files += [dict(r) for r in checked.carried]  # filed by the finish cut short: named, never filed again
         record = {"owed_id": owed_id, "form": result["form"], "files": files, "answer": result.get("answer") or []}
         if str(result.get(MESSAGE) or "").strip():  # the lead's own reply; with none the seat sends its sentence
             record[MESSAGE] = str(result[MESSAGE])
@@ -119,6 +133,50 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
         return f"not_staged:{code}:{why}"  # nothing ended on the seat: the agent leaves the row for a person
 
     return handover_staged.stage(held, home, owed_id, matter, deliver, could_not)
+
+
+#: In the row's home: what a filing cut short left (:func:`cut_short`), kept until a later finish delivers.
+RESTAGE = "restage.json"
+
+
+def cut_short(home: Path) -> dict[str, Any] | None:
+    """What a finish cut short left, for the next staging (matter_copies ``Against``): ``carried``, each file it
+    filed by its sha256 (a receipt), ``staged``, the sorted sha256s of every file of its staging, and ``name``, the
+    file it could not prove. Read from the finish and its staging while the cut mark stands, then kept in the row's
+    home; None when no finish was cut short, or neither its staging nor that keep can be read (the finish is then
+    left as it is)."""
+    finish, out = home / handover_staged.FINISH_HOME, home / handover_staged.OUT
+    mark, prior = finish_from.cut_mark(finish), _kept(home)
+    if mark is None:
+        settled = not finish.exists() or nothing_reached(finish)  # set aside, or a later finish that filed nothing
+        return prior if settled else None
+    try:
+        m = json.loads((out / handover_staged.FINISH).read_text(encoding="utf-8"))
+        record = json.loads((out / "record.json").read_text(encoding="utf-8"))
+        receipts = json.loads((finish / finish_from.FINISH_FILED).read_text(encoding="utf-8") or "{}")
+    except (OSError, ValueError):
+        return prior  # its staging is gone once a later result was checked: what was read from it then
+    held = {str(f["dry_file_id"]) for f in m["filings"]}
+    carried = {str(f["sha256"]): f for f in record.get("files") or [] if str(f.get("file_id")) not in held}
+    for n, f in enumerate(m["filings"]):
+        if (r := receipts.get(str(n))) and not r.get("in_flight"):
+            keys = ("file_id", "name", "bytes", "sha256")
+            carried[str(r["sha256"])] = {k: r.get(k) for k in keys} | (
+                {"revises": f["file_id"]} if f["kind"] == "version" else {}
+            )
+    staged = sorted({*(str(f["sha256"]) for f in m["filings"]), *carried})
+    again = bool(prior and prior.get("staged") == staged and prior.get("again"))  # refused unchanged once already
+    cut = {"carried": carried, "staged": staged, "name": str(mark.get("name") or ""), "again": again}
+    write_whole(home / RESTAGE, json.dumps(cut, indent=1, sort_keys=True))
+    return cut
+
+
+def _kept(home: Path) -> dict[str, Any] | None:
+    try:
+        got = json.loads((home / RESTAGE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return got if isinstance(got, dict) else None
 
 
 def nothing_reached(finish: Path) -> bool:

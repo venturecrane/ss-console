@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from workrunner_adapters import lead_says, library_choice, library_find, library_who, seat_calls, seat_errors
-from workrunner_adapters import seat_handover
+from workrunner_adapters import finish_from, matter_copies, seat_handover
 from workrunner_adapters.tests.test_lead_says import RESOLVED
 
 OPERATOR = Path(__file__).resolve().parents[2]
@@ -177,3 +177,28 @@ def test_a_verbs_own_crash_is_said_as_a_crash_whatever_a_finding_of_that_name_sa
 def test_a_fact_refusal_asks_for_a_fresh_reader_of_every_fact() -> None:
     """The brief no longer says it, so the refusal must. FALSIFIER: drop FRESH from the fact_differs_from_page say."""
     assert lead_says.FRESH in lead_says.SAYS["fact_differs_from_page"]
+
+
+def _returned(module: ModuleType, fn_name: str) -> set[str]:
+    """Every code ``fn_name`` in ``module`` returns, read as :func:`_named` reads it, through a call to ``_cut``."""
+    out: set[str] = set()
+    for fn in ast.walk(_tree(Path(module.__file__))):  # type: ignore[arg-type]
+        if isinstance(fn, ast.FunctionDef) and fn.name == fn_name:
+            for r in ast.walk(fn):
+                if isinstance(r, ast.Return) and r.value is not None:
+                    v = r.value
+                    out |= _named(v.args[-1], module) if isinstance(v, ast.Call) and v.args else _named(v, module)
+    return out
+
+
+def test_every_ending_a_filing_leaves_for_the_lead_has_its_own_words() -> None:
+    """The finish's help endings (finish_from ``file_all``) and the matter refusals (matter_copies ``CODES``), read
+    from the code that makes them. FALSIFIER: drop the ``("finish", ...)`` entries from lead_says ``BY_VERB``, or
+    return a new help code from ``file_all``."""
+    helps = {c for c in _returned(finish_from, "file_all") if c.startswith("help_")}
+    assert helps == set(matter_copies.CUT_ENDS)
+    for code in helps:
+        assert lead_says.BY_VERB.get(("finish", code)), code
+    for code in matter_copies.CODES:
+        said = lead_says.said({"code": code, "what": '"Invented.pdf"'})["say"]
+        assert said and lead_says.ROW_GENERIC not in said and '"Invented.pdf"' in said, code

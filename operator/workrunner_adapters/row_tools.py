@@ -544,7 +544,7 @@ def check(home: Path, row: dict[str, Any], result: Path, seat: SeatCall | None =
     (home / exhibit_names.OUT).unlink(missing_ok=True)  # nor its exhibits
     said = json.loads(result.read_text(encoding="utf-8"))
     looks: list[result_check.Look] = []
-    done = result_check.run(home, row, said, owed=str(row.get("id") or ""), looks=looks)
+    done = result_check.run(home, row, said, owed=str(row.get("id") or ""), looks=looks, seat=seat)
     print("\n".join([str(home / result_check.CHECK_JSON), *done.lines]))
     for line in [*page_pairs.told(home, looks), *(_exhibits_named(seat, home, row, said) if seat else [])]:
         print(line)
