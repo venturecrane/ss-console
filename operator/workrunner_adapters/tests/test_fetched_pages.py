@@ -219,6 +219,18 @@ def test_two_lays_of_one_file_keep_each_pages_mark_and_a_mark_alone_is_nothing(t
     assert sorted(p.name for p in (home / "pages" / "fid-v").iterdir()) == ["1.laid", "3.laid", "3.txt"]
 
 
+def test_a_page_the_check_laid_and_the_lead_then_read_itself_is_the_leads_own(tmp_path: Path) -> None:
+    """The check lays a page (marked); the lead then opens the same page with its own read, which writes the same
+    text: the mark goes, so a missed quote on it refuses as before, not a note with no reader behind it."""
+    home = _row(tmp_path)
+    path = home / fetched_pages.FILES / "fid-v visit.pdf"
+    fetched_pages.lay(home, "fid-v", path, [1, 3], mark=True)
+    assert fetched_pages.laid(home) == {("fid-v", 1), ("fid-v", 3)}
+    fetched_pages.lay(home, "fid-v", path, [1])
+    assert fetched_pages.laid(home) == {("fid-v", 3)}
+    assert not (home / "pages" / "fid-v" / "1.laid").exists() and (home / "pages" / "fid-v" / "1.txt").exists()
+
+
 def _read_by_lead(home: Path, name: str) -> None:
     """The lead's own ``row_tools read`` of page 1 on a row with no prepare (row_tools ``_by_hand``)."""
     from workrunner_adapters import row_tools

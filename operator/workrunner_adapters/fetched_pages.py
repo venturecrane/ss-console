@@ -67,6 +67,8 @@ def lay(home: Path, fid: str, path: Path, pages: list[int], mark: bool = False) 
         page.parent.mkdir(parents=True, exist_ok=True)
         if mark:  # first: a lay cut off between the two leaves a mark with no page (nothing), never an unmarked page
             write_whole(page.with_suffix(LAID), _digest(body))
+        else:  # the lead's own read takes the page over: an earlier check's mark on the same text must not outlive it
+            page.with_suffix(LAID).unlink(missing_ok=True)
         write_whole(page, body)
         laid.append(page)
     return laid, [n for n in pages if not texts.get(n)]
