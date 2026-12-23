@@ -149,9 +149,9 @@ def test_every_run_names_its_model_and_every_call_key_has_one(tmp_path: Path) ->
     assert ctx.model_of == {k: models.of(k) for k in ("draft", "check", "redraft", "recheck")}
     every = {*job.DRAFT_RUNS, *job.CHECK_RUNS, *flow.REVISE_DRAFT_RUNS, *flow.REVISE_CHECK_RUNS}
     assert every <= set(models.MODELS)  # no run of a drafting job starts without a named model
-    assert {models.MODELS[k] for k in every} == {"claude-opus-5-5"}  # each set to what it ran on: no tier changed
+    assert {models.MODELS[k] for k in every} == {"claude-opus-5-6"}  # each set to what it ran on: no tier changed
     # A formatting request's two text reads (revise/format_reads.py), on the planner's second set read's tier.
-    assert {models.MODELS[k] for k in (*format_reads.CEILINGS,)} == {"claude-sonnet-5-5"}
+    assert {models.MODELS[k] for k in (*format_reads.CEILINGS,)} == {"claude-sonnet-5-6"}
 
 
 def test_the_page_tool_serves_a_page_by_its_file_and_number(tmp_path: Path) -> None:

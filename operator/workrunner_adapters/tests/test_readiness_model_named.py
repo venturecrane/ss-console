@@ -21,7 +21,7 @@ from workrunner.core import hashing
 from workrunner.core.work import WORK_RUN
 from workrunner_adapters import readiness_sweep
 from workrunner_adapters.chron_replay import Unreplayable
-from workrunner_adapters.stub_worker import UNNAMED_RAN_ON, Answers, StubWorker
+from workrunner_adapters.stub_worker import SUCCESSORS, UNNAMED_RAN_ON, Answers, StubWorker
 
 #: A drafting-shaped run, not the chronology's sort the fault was found on.
 SAVED = {
@@ -125,3 +125,80 @@ def test_a_kind_whose_candidates_stop_on_a_changed_step_says_so_never_a_bare_unt
     assert got["verdict"] == "untested"
     both = Counter({"saved_answer_stale:a": 1, "saved_answer_stale:b": 2})
     assert readiness_quick.changed_since_saved(both) == "step_changed_since_saved:b"
+
+
+# ---- a step moved to its model's successor (2026-12-22: Opus and Sonnet 5.5 steps moved to 5.6) ----------------
+# The pair below is read from replay_models.toml, so these tests hold whatever pair is listed there; the unrelated
+# pair is invented and never listed.
+OLD, NEW = next(iter(SUCCESSORS.items()))
+UNRELATED = ("claude-invented-1", "claude-invented-2")
+
+
+def _direct_state(tmp: Path, request: dict[str, Any]) -> Path:
+    db = tmp / "home" / "state" / "state.db"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE calls (id INTEGER PRIMARY KEY, job_id INTEGER, call_key TEXT, request_hash TEXT, "
+                 "reply_json TEXT, request_json TEXT)")  # fmt: skip
+    wire = {"content": [{"type": "text", "text": "seven"}], "usage": {"input_tokens": 3}}
+    conn.execute("INSERT INTO calls (job_id, call_key, request_hash, reply_json, request_json) VALUES (?,?,?,?,?)",
+                 (1, "answers:set", hashing.request_hash(request), json.dumps(wire), json.dumps(request)))  # fmt: skip
+    conn.commit()
+    conn.close()
+    return db
+
+
+def test_a_run_saved_on_a_model_serves_todays_ask_on_its_successor(tmp_path: Path) -> None:
+    answers = Answers(None, strict=True)
+    answers.dbs = [_state(tmp_path, {**SAVED, "model": OLD})]
+    picked = answers.pick(_today({**SAVED, "model": NEW}), work=True, model=NEW)
+    assert picked is not None and picked[2]["content"]["result"] == {"n": 3}
+    assert answers.counts == {"served_exact": 1}
+    assert answers.report()["served_across_model_successor_by_step"] == {"respond": 1}
+    assert "model_named_since_saved_by_step" not in answers.report()
+
+
+def test_an_unnamed_run_serves_todays_ask_on_the_successor_of_the_model_it_ran_on(tmp_path: Path) -> None:
+    to = SUCCESSORS[UNNAMED_RAN_ON]
+    answers = Answers(None, strict=True)
+    answers.dbs = [_state(tmp_path, None)]
+    assert answers.pick(_today({**SAVED, "model": to}), work=True, model=to) is not None
+    assert answers.report()["served_across_model_successor_by_step"] == {"respond": 1}
+
+
+@pytest.mark.parametrize(
+    "today",
+    [
+        {**SAVED, "model": NEW, "timeout_s": 901},
+        {**SAVED, "model": NEW, "brief": "Other words."},
+        {**SAVED, "model": NEW, "reads": SAVED["reads"][:1]},
+    ],
+)
+def test_a_successor_with_any_other_difference_is_still_stale(tmp_path: Path, today: dict[str, Any]) -> None:
+    answers = Answers(None, strict=True)
+    answers.dbs = [_state(tmp_path, {**SAVED, "model": OLD})]
+    with pytest.raises(Unreplayable, match="saved_answer_stale:respond"):
+        answers.pick(_today(today), work=True, model=NEW)
+    assert not answers.successor
+
+
+def test_an_unlisted_model_pair_is_still_stale(tmp_path: Path) -> None:
+    assert UNRELATED[0] not in SUCCESSORS
+    answers = Answers(None, strict=True)
+    answers.dbs = [_state(tmp_path, {**SAVED, "model": UNRELATED[0]})]
+    with pytest.raises(Unreplayable, match="saved_answer_stale:respond"):
+        answers.pick(_today({**SAVED, "model": UNRELATED[1]}), work=True, model=UNRELATED[1])
+    assert not answers.successor
+
+
+def test_a_direct_call_saved_on_a_model_is_served_exact_on_its_successor(tmp_path: Path) -> None:
+    saved = {"model": OLD, "max_tokens": 50, "messages": [{"role": "user", "content": "how many?"}]}
+    answers = Answers(None, strict=True)
+    answers.dbs = [_direct_state(tmp_path, saved)]
+    assert answers.pick(_today({**saved, "model": NEW}), work=False) is not None
+    assert answers.counts == {"served_exact": 1}
+    assert answers.report()["served_across_model_successor_by_step"] == {"respond": 1}
+    other = Answers(None, strict=True)
+    other.dbs = [_direct_state(tmp_path / "b", {**saved, "model": UNRELATED[0]})]
+    other.pick(_today({**saved, "model": UNRELATED[1]}), work=False)
+    assert other.counts == {"served_changed": 1} and not other.successor

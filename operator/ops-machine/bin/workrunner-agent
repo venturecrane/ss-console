@@ -391,7 +391,40 @@ def _image_key() -> str:
             parts.append(f"{path}:absent")
             continue
         parts.append(f"{path}:{real}:{info.st_size}:{info.st_mtime_ns}")
+    parts.append(_agent_identity(KEYED[0]))
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
+
+
+#: The largest agent file whose bytes the key reads (a native build is read by its package version alone).
+AGENT_HASH_MAX = 256 * 1024 * 1024
+
+
+def _agent_identity(path: str) -> str:
+    """The agent program the wrapper runs, by what it IS, not by its file's size and time: npm writes every file of a
+    package with one fixed time, and a new version's entry file can keep its size or hand off to a binary elsewhere,
+    so after 2.1.301 -> 2.1.355 (2026-12-22) the old key still matched and a pass on the old agent counted for the new
+    one. The resolved file, its bytes (up to ``AGENT_HASH_MAX``) and the version of the package it belongs to."""
+    real = os.path.realpath(path)
+    digest, version = "unread", "unknown"
+    try:
+        if os.stat(real).st_size <= AGENT_HASH_MAX:
+            with open(real, "rb") as fh:
+                digest = hashlib.file_digest(fh, "sha256").hexdigest()
+    except OSError:
+        digest = "absent"
+    here = os.path.dirname(real)
+    while here and here != os.path.dirname(here):
+        manifest = os.path.join(here, "package.json")
+        if os.path.isfile(manifest):
+            try:
+                with open(manifest, encoding="utf-8") as fh:
+                    doc = json.load(fh)
+                version = f"{doc.get('name', '?')}@{doc.get('version', '?')}"
+            except (OSError, ValueError):
+                version = "unreadable"
+            break
+        here = os.path.dirname(here)
+    return f"agent:{real}:{digest}:{version}"
 
 
 def subscription_canary() -> tuple[bool, str]:

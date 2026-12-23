@@ -5,3 +5,11 @@
 # program's own default, "the tier it ran on by default. No step changes tier." (c3f67a48e). A run saved
 # before then is the same ask as today's run on this model when naming it is the only difference.
 unnamed_ran_on = "claude-opus-5-5"
+
+# Each model a saved run named, and the model that took over its steps (2026-12-22: the Opus and Sonnet 5.5 steps
+# moved to 5.6, same price, no tier changed). A saved run that differs from today's ask ONLY by this swap is the same
+# ask (stub_worker.across_successor), served and counted apart as served across a model successor. A pair not listed
+# here is another ask.
+[successors]
+"claude-opus-5-5" = "claude-opus-5-6"
+"claude-sonnet-5-5" = "claude-sonnet-5-6"

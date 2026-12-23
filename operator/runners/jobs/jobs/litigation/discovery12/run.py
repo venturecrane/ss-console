@@ -48,7 +48,7 @@ REFUSAL = "refusal"
 DECLINED_REASON = "declined: the reading service declined this file twice (refusal)"
 #: A refused chunk is asked once more on this model before its case is declined
 #: (Captain, 2026-10-30: three cases of 230 refused twice on the read model).
-REFUSAL_RETRY_MODEL = "claude-opus-5-5"
+REFUSAL_RETRY_MODEL = "claude-opus-5-6"
 #: The classes a breakdown reads: discovery papers, and recent emails named
 #: for the case (``manifest.classify``).
 CLASSES = ("discovery", "email")

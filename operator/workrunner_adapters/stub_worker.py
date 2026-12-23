@@ -31,6 +31,9 @@ chron_replay.py): the step fails and no reply is made up. It also refuses a WORK
 request asked another way today (its reads, model or brief): ``saved_answer_stale:<step>``, an input failure of
 the replay, never the job's. A work run saved before #4600 named its step's model is the same ask when naming
 ``UNNAMED_RAN_ON`` is its only difference (``same_ask``): served exact, counted ``model_named_since_saved_by_step``.
+A run (work run or direct call) whose only difference is its model moved to that model's successor
+(replay_models.toml ``[successors]``, ``across_successor``) is served exact too, counted
+``served_across_model_successor_by_step``.
 A changed model call is still served, counted ``served_changed``, and a replay
 with any reads ``reached_filing_with_stale_answers``, never a pass.
 
@@ -131,6 +134,7 @@ class Answers:
         self.elapsed: Counter[str] = Counter()
         #: Work runs served exactly from a run saved before its step's model was named (``same_ask``), by step.
         self.model_named: Counter[str] = Counter()
+        self.successor: Counter[str] = Counter()  # served across a model successor (``across_successor``), by step
 
     def elapsed_for(self, request: dict[str, Any]) -> bool:
         """Whether this batch item's window runs out: its stage, as the firm's batch setting names it, is named."""
@@ -173,6 +177,11 @@ class Answers:
             if exact:
                 parts = idem_key.split(":")
                 self.model_named[parts[2] if len(parts) > 4 else "?"] += 1
+        if found and not exact:
+            exact = [r for r in found if across_successor(r[4], prefix, model if work else None)]
+            if exact:
+                parts = idem_key.split(":")
+                self.successor[parts[2] if len(parts) > 4 else "?"] += 1
         if found and not exact and work and self.strict:
             # A work run asked another way today (its reads, model or brief): the old run's files answer another
             # to-do list (a demand's 16 old files against today's 16 ids, 4 matching, 2026-12-13). Never served.
@@ -214,6 +223,7 @@ class Answers:
         out = {"answers_held": len(self.dbs), **dict(self.counts), "unanswered_by_stage": dict(self.missing)}
         out |= {"fallback_by_stage": dict(self.fallbacks)} if self.fallback else {}
         out |= {"model_named_since_saved_by_step": dict(self.model_named)} if self.model_named else {}
+        out |= {"served_across_model_successor_by_step": dict(self.successor)} if self.successor else {}
         return out | ({"window_elapsed_by_stage": dict(self.elapsed)} if self.window_out is not None else {})
 
 
@@ -224,7 +234,10 @@ STALE = "saved_answer_stale"
 #: program's own default (replay_models.toml, "the tier it ran on by default. No step changes tier."). Since then
 #: a run asked without a model carries its step's in the request it is hashed by (core/work.py ``ctx_work``), so
 #: every work run saved before then hashed apart from the same run asked today.
-UNNAMED_RAN_ON = str(tomllib.loads((Path(__file__).parent / "replay_models.toml").read_text("utf-8"))["unnamed_ran_on"])
+_REPLAY_MODELS = tomllib.loads((Path(__file__).parent / "replay_models.toml").read_text("utf-8"))
+UNNAMED_RAN_ON = str(_REPLAY_MODELS["unnamed_ran_on"])
+#: A saved run's model -> the model its steps moved to (replay_models.toml ``[successors]``).
+SUCCESSORS: dict[str, str] = {str(k): str(v) for k, v in (_REPLAY_MODELS.get("successors") or {}).items()}
 
 
 def _loaded(request: Any) -> Any:
@@ -241,6 +254,22 @@ def same_ask(saved: Any, prefix: str, model: str | None) -> bool:
     if model != UNNAMED_RAN_ON or not isinstance(saved, dict) or "model" in saved or not prefix:
         return False
     return hashing.request_hash({**saved, "model": model}).startswith(prefix)
+
+
+def across_successor(saved: Any, prefix: str, model: str | None) -> bool:
+    """Whether a saved request is today's ask with only its model moved to that model's successor (``SUCCESSORS``):
+    a saved run that named a model, swapped for its successor, hashes to today's exactly; a work run that named
+    none is matched when today's ``model`` is the successor of ``UNNAMED_RAN_ON``. Any other difference, or a pair
+    not listed, is still another ask."""
+    if not isinstance(saved, dict) or not prefix:
+        return False
+    if "model" in saved:
+        to = SUCCESSORS.get(str(saved["model"]))
+    else:
+        to = SUCCESSORS.get(UNNAMED_RAN_ON)
+        if model is None or model != to:
+            return False
+    return to is not None and hashing.request_hash({**saved, "model": to}).startswith(prefix)
 
 
 class StubWorker:
