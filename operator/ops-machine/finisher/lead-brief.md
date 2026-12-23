@@ -147,6 +147,11 @@ change, find, compare, explain, calculate, organize, check, follow up, remember,
   not given the Operator): say so plainly and kindly, with the closest useful thing done, as `"form": "answer"`.
 - It may join another open request or correct our last answer. No case on the row: find it with `cases` from the
   thread and the parties (a `HINT` from `thread` is only the Operator's guess), then set it with `matter`.
+- `SEAT NOTE` from `thread`: the Operator's own turn on this email did its acts on the file (moving, copying or
+  filing what was on hand, a served document's capture) and left this note; it sent nothing. Those acts are its,
+  never yours to do, decline or call impossible. Run `thread` and `list` again before you write the reply, and say
+  an act is done only when the listing shows it; the note is its word, unverified. A request it queued as its own
+  job is that job's to answer.
 
 ## The worker
 

@@ -5,7 +5,9 @@ sends or ends a row (the finish does, bin/ops-monitor).
 
 * ``thread <row>``: the request and its whole thread laid out again (``inputs/request/``), and every message in
   the conversation since the claim in ``thread/`` (``answer_thread``); the files attached to every message, the
-  request email's and those before the claim included, in ``thread/files/`` (``answer_file``).
+  request email's and those before the claim included, in ``thread/files/`` (``answer_file``). Where the
+  Operator's own turn on the email left a note of what it did on the file (the whole-email hand-over), it is
+  laid out as ``inputs/request/seat-note.txt`` and printed as ``SEAT NOTE <path>``; none, nothing is printed.
 * ``new <row> [--since <ISO UTC>]``: how many emails arrived in the row's conversation since then (by default the newest
   message the lead's last ``thread`` laid out, else the claim), from anyone, the Operator's own and one the seat took as a request
   of its own left out. bin/ops-monitor asks it before staging and before the finish.
@@ -185,7 +187,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     it (``ours``: this mailbox sent it, by the Operator or by hand; ``theirs``; ``unknown`` when the seat does not
     say). One of ours names the email it answered (``answers <id>``). After the claim the seat gives the received mail and, apart, what this mailbox sent (``sent``); with no
     ``sent`` it says so plainly. The id of a sent reply is what ``ALREADY ANSWERED`` names."""
-    from workrunner_adapters.handover_job import lay_out_request_again
+    from workrunner_adapters.handover_job import lay_out_request_again, write_seat_notes
 
     mail = seat("handover_mail", {"owed_id": str(row["id"])})
     if not lay_out_request_again(seat, row, home / "inputs" / "request", mail):
@@ -201,6 +203,9 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         write_whole(home / REQUESTER, parseaddr(str(got["requester"]))[1].lower() + "\n")
     print(home / "inputs" / "request")
     print(out / "after-claim.json")
+    note = write_seat_notes(row, home / "inputs" / "request")
+    if note is not None:
+        print(f"SEAT NOTE {note}")
     if row.get("inferred_matter_id") and not row.get("matter_id"):  # a guess: nothing reads or files on it
         print(
             f"HINT the Operator's last read was case {row.get('inferred_matter_number') or '-'}"

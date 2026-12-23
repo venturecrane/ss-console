@@ -45,6 +45,12 @@ firm person's job request is passed to the workspace when the model turn submits
 queued (``job_intake.py``): the email's hand-over row is opened instead, and no job runs on the seat. Its
 opening pages nobody; its could-not and its deadline page, as every row's do.
 
+THE WHOLE EMAIL (:func:`whole_email_on`, 2026-12-22). ``whole_email`` in ``handover_options`` in the same
+file: a handed job request's answer says so (``job_intake.hand``), and the seat then sends nothing of its own
+on that email, keeping its closing text as a note on the row (``seat_note``, ``seat_note.py``) for the lead's
+one reply; and a turn still reading the matter past the seat's bound (overlay ``shared/whole_email.py``) may
+open the email's ``no_reply`` row before the turn ends. Off, absent or unreadable: today's path exactly.
+
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
 and demand lanes' record verbs, and the firm's workspace through
 ``handover_stop_open``). ONE RULE (:func:`hands_over`, 12-14, declared in
@@ -171,6 +177,10 @@ COULD_NOT = frozenset(
 )
 #: The switch's key in the seat's lane-proofs.yaml.
 SWITCH_KEY = "handover_reasons"
+#: How a hand-over is made, beside the reasons (``jobs.lane_proof.HANDOVER_OPTIONS``, kept in step by a test).
+OPTIONS_KEY = "handover_options"
+WHOLE_EMAIL = "whole_email"
+OPTIONS = frozenset({WHOLE_EMAIL})
 
 #: Each column and the one statement that adds it to a table made before it.
 COLUMNS = {
@@ -204,6 +214,11 @@ def ensure(conn: sqlite3.Connection) -> None:
 def switched_on() -> frozenset[str]:
     """The reasons this seat hands over; unknown names switch nothing on."""
     return frozenset(lane_takers.authored_list(SWITCH_KEY)) & REASONS
+
+
+def whole_email_on() -> bool:
+    """Whether this seat hands over the whole email (see the module); off when absent or unreadable."""
+    return WHOLE_EMAIL in lane_takers.authored_list(OPTIONS_KEY)
 
 
 #: THE FILING FAMILY, one home for the seat and the workspace (``workrunner_adapters/handover_stops.py`` reads it):
@@ -451,6 +466,8 @@ __all__ = [
     "KIND_NO_REPLY",
     "KIND_WORKSPACE_STOPPED",
     "NO_REPLY",
+    "OPTIONS",
+    "OPTIONS_KEY",
     "REQUEST",
     "REQUEST_DEADLINE",
     "REASONS",
@@ -466,6 +483,8 @@ __all__ = [
     "row_values",
     "switched_on",
     "sweep",
+    "WHOLE_EMAIL",
+    "whole_email_on",
     "admitted",
     "hands_over",
     "STOPPED_KINDS",

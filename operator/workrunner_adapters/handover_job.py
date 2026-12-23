@@ -180,6 +180,24 @@ def write_also(row: dict[str, Any], request: Path) -> None:
     write_whole(request / ALSO_FILE, text + "\n")
 
 
+#: The seat's own turn's note on an email the workspace has (``workspace_broker/seat_note.py``), laid beside the
+#: request: what the Operator did or found on the file for that email, its word, unverified.
+SEAT_NOTE_FILE = "seat-note.txt"
+SEAT_NOTES = "seat_notes"
+
+
+def write_seat_notes(row: dict[str, Any], request: Path) -> Path | None:
+    """The row's seat notes, one per email, written beside the request; the path, or None when the row has none
+    (nothing is written, as before)."""
+    notes = [n for n in (row.get("envelope") or {}).get(SEAT_NOTES) or [] if isinstance(n, dict)]
+    if not notes:
+        return None
+    request.mkdir(parents=True, exist_ok=True)
+    text = "\n\n---\n\n".join(f"Email: {n.get('request_ref')}\n\n{str(n.get('text') or '').strip()}" for n in notes)
+    write_whole(request / SEAT_NOTE_FILE, text + "\n")
+    return request / SEAT_NOTE_FILE
+
+
 def refresh_delivered(seat: SeatCall, home: Path, matter_id: str) -> list[str]:
     """Before each worker start: every delivered document laid out for the row read again by id (``read_sha``);
     one the firm changed since is pulled again, so a worker sent back starts from the live version, never the one

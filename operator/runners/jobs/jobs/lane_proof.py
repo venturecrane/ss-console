@@ -377,6 +377,9 @@ HANDOVER_KEY = "handover_reasons"
 HANDOVER_REASONS = frozenset(
     {"change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped", "no_reply", "request"}
 )
+#: How a hand-over is made (handover.py ``OPTIONS_KEY``, ``OPTIONS``; kept in step the same way).
+HANDOVER_OPTIONS_KEY = "handover_options"
+HANDOVER_OPTIONS = frozenset({"whole_email"})
 
 
 def closed_head(closed: dict[str, str]) -> str:
@@ -408,12 +411,16 @@ def validate(path: Path) -> list[str]:
         return [f"unreadable: {type(exc).__name__}: {exc}"]
     if not isinstance(doc, dict):
         return ["the file is not a mapping"]
-    problems = [f"unknown top-level key {k!r}" for k in doc if k not in ("schema", "lanes", "revoked", HANDOVER_KEY)]
+    known = ("schema", "lanes", "revoked", HANDOVER_KEY, HANDOVER_OPTIONS_KEY)
+    problems = [f"unknown top-level key {k!r}" for k in doc if k not in known]
     if doc.get("schema") != 1:
         problems.append("schema must be 1")
     reasons = doc.get(HANDOVER_KEY, [])
     if not isinstance(reasons, list) or not set(reasons) <= HANDOVER_REASONS:
         problems.append(f"{HANDOVER_KEY} must be a list of {sorted(HANDOVER_REASONS)}")
+    options = doc.get(HANDOVER_OPTIONS_KEY, [])
+    if not isinstance(options, list) or not set(options) <= HANDOVER_OPTIONS:
+        problems.append(f"{HANDOVER_OPTIONS_KEY} must be a list of {sorted(HANDOVER_OPTIONS)}")
     lanes, revoked = doc.get("lanes"), doc.get("revoked")
     if not isinstance(lanes, dict):
         return [*problems, "lanes must be a mapping (use {} for none)"]
@@ -435,6 +442,8 @@ def validate(path: Path) -> list[str]:
 __all__ = [
     "AUTHORED_NAME",
     "HANDOVER_KEY",
+    "HANDOVER_OPTIONS",
+    "HANDOVER_OPTIONS_KEY",
     "HANDOVER_REASONS",
     "HOLD_PREFIX",
     "WORKSPACE_STATE",

@@ -127,6 +127,14 @@ def _state(session_id: str) -> _SessionVolume:
     return existing
 
 
+def is_review(session_id: str) -> bool:
+    """Whether ``session_id`` is marked as the gated review (read only; no register is made). The
+    whole-email read bound (``shared.whole_email``) leaves such a session alone: it reads at length
+    by contract, under this gate's own threshold."""
+    state = _sessions.get(session_id) if session_id else None
+    return state is not None and state.review
+
+
 def reset() -> None:
     """Test seam. Clears every register."""
     _sessions.clear()

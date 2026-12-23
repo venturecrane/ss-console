@@ -66,7 +66,7 @@ from typing import Any
 from shared import attachment_spool, email_adapter, msgraph_attachments, request_index
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
-from . import allowance, drafting_filed
+from . import allowance, demand, drafting_filed
 from .demand import STRING, _matter, _origin, _refuse, _schema
 
 logger = logging.getLogger(__name__)
@@ -457,6 +457,20 @@ def drafting_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) ->
     return _submit(origin, args)
 
 
+def _broker_answer(
+    origin: Any, envelope: dict[str, Any], klass: str, number: str
+) -> tuple[dict[str, Any], str | None]:
+    """The broker's answer to the submit, and the tool's answer when it ends here: the broker did not answer, or
+    the whole email is now the workspace's (``demand.whole_handed``; without ``whole_email`` on the answer, the
+    caller answers as before)."""
+    try:
+        resp = JobsBrokerClient().drafting_submit(envelope)
+    except JobsBrokerError:
+        logger.exception("drafting_job_submit: the broker did not answer")
+        return {}, _refused_say("broker_unanswered", klass, number)
+    return resp, demand.whole_handed(resp, str(getattr(origin, "message_id", "") or ""))
+
+
 def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     """The submit from a verified origin. ``carry``: an email about filed
     documents is also carried to a draft of the class still running (False when
@@ -494,11 +508,9 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
             return _refused_say(why, klass, number)
         if attached:
             envelope["attachments"] = attached
-    try:
-        resp = JobsBrokerClient().drafting_submit(envelope)
-    except JobsBrokerError:
-        logger.exception("drafting_job_submit: the broker did not answer")
-        return _refused_say("broker_unanswered", klass, number)
+    resp, early = _broker_answer(origin, envelope, klass, number)
+    if early is not None:
+        return early
     if carry and resp.get("underway_job_id"):
         drafting_filed.reach_underway(resp, lambda j, **kw: _add_to_request(origin, j, **kw))
     if not resp.get("accepted"):

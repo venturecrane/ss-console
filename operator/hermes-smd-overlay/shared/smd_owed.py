@@ -35,6 +35,10 @@ KIND_RULE_UNRECORDED = "rule_stated_unrecorded"
 KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: A request with no reply and no job at the no-reply alarm, handed to the firm's workspace.
 KIND_NO_REPLY = "request_no_reply"
+#: The seat's own turn's closing text on an email the workspace has (``shared.whole_email``).
+KIND_SEAT_NOTE = "seat_note"
+#: A no-reply hand-over asked by a turn still reading (``workspace_broker/smd_owed.py`` ``record_verb``).
+AT_READ_BOUND = "read_bound"
 
 
 def _request(payload: dict[str, Any]) -> dict[str, Any]:
@@ -115,19 +119,24 @@ def owe_reply(action_type: str, metadata: Any, send: Any = None, matter: Any = N
     return told
 
 
-def hand_over_no_reply(request_ref: Any, send: Any = None, matter: Any = None) -> bool:
+def hand_over_no_reply(
+    request_ref: Any, send: Any = None, matter: Any = None, *, at_bound: bool = False
+) -> bool:
     """Ask the broker to hand a request nothing answered to the firm's workspace
     (``workspace_broker/handover.py``, reason ``no_reply``). True only when the
     broker says its hand-over row is open; anything else (no broker, the reason
     off on this seat, a refusal, a raise) is False, and the caller sends SMD the
     no-reply alarm as before. ``matter``: the one matter the thread's own replies
-    named (``request_answers.thread_matters``), or None. Never raises."""
+    named (``request_answers.thread_matters``), or None. ``at_bound``: asked by a
+    turn still reading past the whole-email bound (``shared.whole_email``), which the
+    broker opens only on a seat whose switch is on. Never raises."""
     ref = str(request_ref or "").strip()
     if not ref:
         return False
     try:
+        bound = {"at": AT_READ_BOUND} if at_bound else {}
         answer = (send or _request)(
-            {"action": VERB, "kind": KIND_NO_REPLY, "request_ref": ref, **_matter(matter)}
+            {"action": VERB, "kind": KIND_NO_REPLY, "request_ref": ref, **_matter(matter), **bound}
         )
     except Exception:  # noqa: BLE001 - not handed over means SMD's alarm goes out, never a crash
         logger.warning(
@@ -135,6 +144,23 @@ def hand_over_no_reply(request_ref: Any, send: Any = None, matter: Any = None) -
         )
         return False
     return isinstance(answer, dict) and answer.get("ok") is True and answer.get("handed") is True
+
+
+def seat_note(request_ref: Any, text: str, send: Any = None) -> bool:
+    """Put the seat's closing text for an email the workspace has on that email's open hand-over row
+    (``envelope.seat_note``, the first one kept), for the workspace lead's one reply. True only when the
+    broker says it is there. Never raises."""
+    ref = str(request_ref or "").strip()
+    if not ref or not str(text or "").strip():
+        return False
+    try:
+        answer = (send or _request)(
+            {"action": VERB, "kind": KIND_SEAT_NOTE, "request_ref": ref, "text": str(text)}
+        )
+    except Exception:  # noqa: BLE001 - a note not kept is logged, never raised
+        logger.warning("smd_owed: the seat's note for %s was not kept", ref[-16:], exc_info=True)
+        return False
+    return isinstance(answer, dict) and answer.get("ok") is True and answer.get("noted") is True
 
 
 def open_page(send: Any = None) -> dict[str, Any]:
@@ -166,9 +192,11 @@ __all__ = [
     "KIND_NOT_RECORDED",
     "KIND_RULE",
     "KIND_RULE_UNRECORDED",
+    "KIND_SEAT_NOTE",
     "VERB",
     "hand_over_no_reply",
     "open_page",
     "owe_reply",
     "record",
+    "seat_note",
 ]

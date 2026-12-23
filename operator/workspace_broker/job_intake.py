@@ -25,7 +25,8 @@ are not listed in :data:`LANES`) are untouched. A plain question the Operator an
 submit, so it never reaches here.
 
 The answer the lane's tool reads: ``accepted`` false, ``code`` :data:`CODE`, ``handed_to_workspace`` true,
-``smd_told`` false. Each lane's tool says nothing to the firm about the request on that answer (``say:
+``smd_told`` false, and ``whole_email`` true where the seat's ``handover_options`` holds it
+(:func:`handed_answer`). Each lane's tool says nothing to the firm about the request on that answer (``say:
 "none"``): the first thing the firm receives is the result (silence reads as working). When the row cannot be
 opened (the switch off, SMD already owes the email by hand, the write failed), the lane's own handler runs
 again as today and writes its job, so a request is never dropped. Ids and codes only (Law 15).
@@ -187,7 +188,7 @@ def hand(
         kept["request_text"] = got.words
     if attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
         logger.info("job_intake: %s for %s added to the open row on its matter", lane, ref[-16:])
-        return {"ok": True, "accepted": False, "code": CODE, "handed_to_workspace": True, "smd_told": False}
+        return handed_answer()
 
     # An owed item a refused earlier submit of this email recorded reads as "SMD has this email by hand". The
     # lane's own accept closes the items its job answers (smd_owed.close_for_job): the row closes the same ones,
@@ -210,7 +211,14 @@ def hand(
         logger.info("job_intake: %s for %s not handed over; the lane takes it", lane, ref[-16:])
         return None
     logger.info("job_intake: %s for %s handed to the workspace", lane, ref[-16:])
-    return {"ok": True, "accepted": False, "code": CODE, "handed_to_workspace": True, "smd_told": False}
+    return handed_answer()
+
+
+def handed_answer() -> dict[str, Any]:
+    """The answer a handed request's lane reads; with the seat's ``whole_email`` option on
+    (:func:`handover.whole_email_on`) it says so, and the seat holds the whole email for the workspace."""
+    whole = {"whole_email": True} if handover.whole_email_on() else {}
+    return {"ok": True, "accepted": False, "code": CODE, "handed_to_workspace": True, "smd_told": False, **whole}
 
 
 #: Where a second email on an open request is kept on that row's envelope: its RFC id and words, in order.
@@ -347,6 +355,7 @@ def straight_to_workspace(handler: Handler) -> Handler:
 
 
 __all__ = [
-    "ALSO", "CODE", "LANES", "Asked", "Handed", "asked", "at_create", "attach", "hand", "handing", "routing",
+    "ALSO", "CODE", "LANES", "Asked", "Handed", "asked", "at_create", "attach", "hand", "handed_answer", "handing",
+    "routing",
     "straight_to_workspace",
 ]  # fmt: skip

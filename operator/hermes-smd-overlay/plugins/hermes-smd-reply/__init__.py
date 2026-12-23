@@ -115,8 +115,8 @@ from shared import (
     spec_gate,
     thread_recent,
     tool_gate,
+    whole_email,
 )
-from shared.action_classes import ActionClass, BannedToolError, classify_tool
 from shared.audit_client import audit_client_from_env
 from shared.audit_contract import INSERT_SQL as _INSERT_SQL
 from shared.audit_contract import (
@@ -887,6 +887,10 @@ def on_post_tool_call(**kwargs: Any) -> None:
     """
     # A send attempt, and a tool whose ``say`` is a required block (step 5a).
     relay_checks.note_turn(kwargs)
+    tool = str(kwargs.get("tool_name") or "")
+    whole_email.observe(
+        tool, kwargs.get("session_id"), is_send=_is_send_shaped(tool), status=kwargs.get("status")
+    )
     if (kwargs.get("tool_name") or "") == binding.TOOL_NAME:
         _record_binding(kwargs)
         return
@@ -918,11 +922,11 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
     except Exception:  # noqa: BLE001 - noting never blocks a call
         logger.debug("hermes-smd-reply: turn-send note failed", exc_info=True)
     try:
-        session_id = kwargs.get("session_id")
-        message = binding.wake_send_refusal(
-            session_id if isinstance(session_id, str) else "",
-            str(kwargs.get("tool_name") or ""),
-            kwargs.get("args"),
+        session_id, tool = kwargs.get("session_id"), str(kwargs.get("tool_name") or "")
+        message = whole_email.refusal(
+            tool, session_id, is_send=_is_send_shaped(tool)
+        ) or binding.wake_send_refusal(
+            session_id if isinstance(session_id, str) else "", tool, kwargs.get("args")
         )
     except Exception:  # noqa: BLE001 - never raise out of a hook
         logger.exception("hermes-smd-reply: wake send guard failed; not blocking")
@@ -2242,8 +2246,10 @@ def _end_of_turn_text(
         return
     if origin is not None and getattr(origin, "message_id", ""):
         _TEXT_SEEN.claim(origin.message_id)
+    # An email the workspace has gets one reply, the lead's: no act line; the turn's text goes as its note.
+    held = whole_email.with_workspace(getattr(origin, "message_id", ""))
     try:
-        act = _deliver_owed_act(session_id, pending=pending, origin=origin)
+        act = "none" if held else _deliver_owed_act(session_id, pending=pending, origin=origin)
     except Exception as exc:  # noqa: BLE001
         logger.error("hermes-smd-reply: end-of-turn act delivery failed (%s)", exc)
         return
@@ -2351,27 +2357,10 @@ def on_turn_end(**kwargs: Any) -> None:
 _TURN_SENDS = text_delivery.TurnSends()
 _TEXT_DELIVERED = text_delivery.DeliveredOnce()
 
-_SEND_CLASSES = frozenset(
-    {
-        ActionClass.EXTERNAL_SEND,
-        ActionClass.EXTERNAL_SEND_INTERNAL,
-        ActionClass.EXTERNAL_SEND_CLIENT,
-        ActionClass.EXTERNAL_SEND_VENDOR,
-        ActionClass.EXTERNAL_SEND_AS_STAFF,
-    }
-)
-
 
 def _is_send_shaped(tool_name: str) -> bool:
-    """A draft, a bound reply, or anything the registry classes as a send."""
-    if tool_name in _CREATE_DRAFT_TOOLS or tool_name == binding.TOOL_NAME:
-        return True
-    try:
-        return classify_tool(tool_name).action_class in _SEND_CLASSES
-    except BannedToolError:
-        return True  # a banned send is still an attempt to send
-    except Exception:  # noqa: BLE001 - an unclassifiable name is not a known send
-        return False
+    """A draft, a bound reply, or anything the registry classes as a send (``whole_email.is_send``)."""
+    return whole_email.is_send(tool_name, _CREATE_DRAFT_TOOLS | {binding.TOOL_NAME})
 
 
 def _note_turn_send(tool_name: Any, session_id: Any) -> None:
@@ -2403,6 +2392,8 @@ def _deliver_text_reply(
     if origin is None or not origin.message_id or not origin.sender_address:
         return "none"
     text = response if isinstance(response, str) else ""
+    if whole_email.keep_as_note(origin, text_delivery.scrub(text)):
+        return "with_workspace"  # the workspace's lead sends the email's one reply; the text is its note
     if silence.is_silent(text):
         return "silent"
     message_id = origin.message_id

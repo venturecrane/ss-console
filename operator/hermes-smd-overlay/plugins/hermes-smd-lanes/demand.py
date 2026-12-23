@@ -22,8 +22,7 @@ import json
 import logging
 from typing import Any
 
-from shared import inbound, provenance
-from shared.cron_attribution import parse_cron_session
+from shared import inbound, whole_email
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
 from . import allowance
@@ -31,26 +30,10 @@ from . import allowance
 logger = logging.getLogger(__name__)
 
 STRING = {"type": "string"}
-_TRUSTED_MODES = frozenset({provenance.MODE_KEYED, provenance.MODE_THREAD, provenance.MODE_PROCESS})
 
 
-def _turn_session(session_id: Any = None) -> str:
-    """This tool call's session, or "" when it cannot be named with certainty.
-
-    The id Hermes hands the handler (``registry.dispatch`` passes ``session_id``
-    beside ``task_id``) keys the lookup. Resolving with no id, as this did until
-    2026-10-08, reads a THREAD-local id, and Hermes runs every tool on a fresh
-    worker thread that never noted one; the process fallback then answers
-    ``ambiguous`` on any seat that has run a cron turn and an email turn, so no
-    emailed request ever bound (or, before that point, the last session to speak,
-    which may be another turn's). A cron session is never one an email opened.
-    """
-    sid, mode = provenance.resolve_session_with_mode(
-        session_id if isinstance(session_id, str) and session_id else None
-    )
-    if not sid or mode not in _TRUSTED_MODES or parse_cron_session(sid):
-        return ""
-    return sid
+#: This tool call's session and this turn's email id: the one reader in ``shared.inbound``.
+_turn_session = inbound.turn_session
 
 
 def _origin(session_id: Any = None) -> inbound.InboundOrigin | None:
@@ -64,23 +47,42 @@ def _origin(session_id: Any = None) -> inbound.InboundOrigin | None:
     return inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(sid) if sid else None
 
 
-def _turn_email_id(session_id: Any = None) -> str:
-    """The message id THIS turn's trusted prompt prefix named, "" for a turn no
-    email opened (a wake, a cron, an MCP turn) or one that cannot be named."""
-    sid = _turn_session(session_id)
-    return inbound.SESSION_INBOUND_ORIGIN.turn_prompt_id(sid) if sid else ""
+_turn_email_id = inbound.turn_email_id
 
 
 def _refuse(reason: str) -> str:
     return json.dumps({"accepted": False, "reason": reason}, ensure_ascii=False)
 
 
-def handed(resp: dict[str, Any]) -> str | None:
+def whole_handed(resp: dict[str, Any], email_id: str) -> str | None:
+    """On a seat whose broker hands over the WHOLE email (``whole_email`` on a handed answer, the seat's
+    ``handover_options``): the email ``email_id`` is the workspace's from here on (``shared.whole_email``), its
+    sends are refused, the turn's closing text goes to the workspace as a note, and the model is told so. None
+    for any other answer, and with no email id (the email cannot be held): the lane answers as before."""
+    if resp.get("handed_to_workspace") is not True or resp.get("whole_email") is not True:
+        return None
+    if not whole_email.note_handed(email_id):
+        return None
+    return json.dumps(
+        {
+            "accepted": False,
+            "reason": "handed_to_workspace",
+            "say": "none",
+            "instruction": whole_email.INSTRUCTION,
+        },
+        ensure_ascii=False,
+    )
+
+
+def handed(resp: dict[str, Any], email_id: str = "") -> str | None:
     """The broker passed this request to the firm's workspace at intake (workspace_broker/job_intake.py): no
     job was queued here and nothing is said about the request; the first thing the firm gets is the result.
-    None for any other answer."""
+    None for any other answer. The whole email held for the workspace: :func:`whole_handed`."""
     if resp.get("handed_to_workspace") is not True:
         return None
+    whole = whole_handed(resp, email_id)
+    if whole is not None:
+        return whole
     return json.dumps(
         {
             "accepted": False,
@@ -131,7 +133,7 @@ def demand_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> s
         resp = JobsBrokerClient().demand_submit(envelope)
     except JobsBrokerError as exc:
         return _refuse(f"the request could not be queued: {exc}")
-    passed = handed(resp)
+    passed = handed(resp, origin.message_id)
     if passed is not None:
         return passed
     if not resp.get("accepted"):

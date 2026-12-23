@@ -103,6 +103,10 @@ KIND_NOT_FULFILLED = "reply_not_fulfilled"
 #: firm's workspace by the gateway's ticker. Only ever a hand-over row: off, nothing is written and the
 #: ticker sends SMD the alarm card as before.
 KIND_NO_REPLY = handover.KIND_NO_REPLY
+#: Not a row: the seat's closing text on an email the workspace has, kept on that email's row (``seat_note.py``).
+KIND_SEAT_NOTE = "seat_note"
+#: A no-reply hand-over asked by a turn still reading (overlay ``shared/whole_email.py``), not at the alarm.
+AT_READ_BOUND = "read_bound"
 #: A firm person's operations request (``ops_request``) that SMD has not decided
 #: (``ops_owed.py``, 2026-12-12): open while the request is open, closed when it
 #: ends. It pages SMD and is listed by the triage until then, so an ask only SMD
@@ -571,17 +575,24 @@ def record_verb(
     """``smd_owed_record``: the agent records a help question or a rule not
     recorded, keyed on the email that asked. ``smd_told`` says whether it was."""
     kind = str(request.get("kind") or "")
-    if kind not in AGENT_KINDS | {KIND_NO_REPLY}:
-        raise ValueError(f"kind must be one of {sorted(AGENT_KINDS | {KIND_NO_REPLY})}")
+    if kind not in AGENT_KINDS | {KIND_NO_REPLY, KIND_SEAT_NOTE}:
+        raise ValueError(f"kind must be one of {sorted(AGENT_KINDS | {KIND_NO_REPLY, KIND_SEAT_NOTE})}")
     ref = str(request.get("request_ref") or "")
+    if kind == KIND_SEAT_NOTE and _MESSAGE_ID.match(ref):  # the seat's closing text on a handed email
+        from . import seat_note
+
+        return {"ok": True, "noted": seat_note.keep(broker.audit_db_path, ref, str(request.get("text") or ""))}
     ledger = broker.ledger
     append = ledger.append if ledger is not None else None
     matter = inferred_matter(request.get("matter")) if kind in (KIND_NO_REPLY, KIND_NOT_FULFILLED) else {}
     if kind == KIND_NO_REPLY:
         if not _MESSAGE_ID.match(ref):
             raise ValueError("request_ref must be the asking email's message id")
-        # SMD is not told here: ``handed`` False means the ticker sends SMD's alarm card itself.
-        return {"ok": True, "smd_told": False, "handed": hand_over_no_reply(broker.audit_db_path, ref, **matter)}
+        # SMD is not told here: ``handed`` False means the ticker sends SMD's alarm card itself. Asked by a turn
+        # still reading (overlay ``shared/whole_email.py``), only a seat with the whole-email option hands it.
+        early = request.get("at") == AT_READ_BOUND and not handover.whole_email_on()
+        handed = not early and hand_over_no_reply(broker.audit_db_path, ref, **matter)
+        return {"ok": True, "smd_told": False, "handed": handed}
     if kind == KIND_NOT_FULFILLED:
         # The reply row's ``in_reply_to``: the transport's own id of the email
         # answered, which on some transports is not an RFC 5322 id.
