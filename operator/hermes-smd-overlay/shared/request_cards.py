@@ -27,6 +27,9 @@ When a firm person emails an Operator seat, SMD (team@smd.services) gets:
   hour later from his forward to the Captain). The card carries the person's
   own opening words and the held job's id; the Operator cannot record a
   decision on a held job, so the reader of this card does;
+* a ``handed`` card when the request is handed to the firm's workspace (and why), a
+  ``handed_done`` card when the workspace's work on it ends, and ``handed_waiting``, the NO REPLY of a
+  handed request nobody on the workspace has picked up (``shared.handed_cards``, 2026-12-23);
 * a ``followup`` card for every reply SENT that no ``replied`` card counted:
   a later reply in the same request, or a reply to a message the index never
   held (2026-10-26: an Operator corrected itself in a second reply 50 minutes
@@ -78,6 +81,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from shared import (
+    handed_cards,
     lane_proofs,
     msgraph_held,
     no_reply_handover,
@@ -650,6 +654,10 @@ def decide(
         | {r["vendor_message_id"] for r in requests}
     )
     jobs = _job_rows(audit_conn, refs, horizon)
+    # A request handed to the firm's workspace is carded from its hand-over row (shared.handed_cards):
+    # it has no lane job and, with whole_email on, no reply of the seat's own.
+    handed = handed_cards.rows(audit_conn, now)
+    held_by = handed_cards.holders(handed)
 
     cards: list[dict] = []
     for req in requests:
@@ -668,6 +676,7 @@ def decide(
             not sent
             and vid not in answered
             and job is None
+            and handed_cards.holder_of(held_by, req) is None
             and no_reply_handover.due(req, now, replies)
             and card_key(vid, "no_reply") not in done
         ):
@@ -694,6 +703,11 @@ def decide(
                     "job": _job_done_body(job),
                 }
             )
+    cards.extend(
+        handed_cards.cards(
+            requests, handed, set(sent_by_vid) | answered, done, now, card_key, _base
+        )
+    )
     cards.extend(_held_reply_cards(requests, jobs, done))
     cards.extend(_followup_cards(requests, replies, done, done_at or {}, openings, texts, indexed))
     if proofs is not None:
@@ -1125,9 +1139,15 @@ def send_due_cards(
         )
         cards = _worded(cards)
         started, sent_this_tick = monotonic_fn(), 0
+        # A console that does not know a kind yet (its deploy behind the seat's) answers 4xx to every card
+        # of it: after the first, the rest of that kind wait for the next tick and leave the slots to the
+        # cards it does take (the handed kinds sort oldest, and would otherwise fill every slot).
+        unknown_kinds: set[str] = set()
         for card in cards:
             if sent_this_tick >= MAX_CARDS_PER_TICK:
                 break
+            if card["kind"] in unknown_kinds:
+                continue
             if monotonic_fn() - started >= TICK_BUDGET_SECONDS:
                 break
             first = state.get(card["card_key"], (None, 0, None))[0]
@@ -1158,6 +1178,13 @@ def send_due_cards(
             if status == 200:
                 store.mark_done(card["card_key"], now_s)
                 landed += 1
+            elif 400 <= status < 500 and card["kind"] in handed_cards.KINDS:
+                unknown_kinds.add(card["kind"])
+                logger.error(
+                    "request_cards: console refused a %s card (%d); holding that kind this tick",
+                    card["kind"],
+                    status,
+                )
             else:
                 logger.warning(
                     "request_cards: console returned %d for a %s card", status, card["kind"]

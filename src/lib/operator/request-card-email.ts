@@ -21,6 +21,13 @@ import {
   type CouldNotCode,
   type RequestCard,
 } from './request-card'
+import {
+  handedDetailLines,
+  handedHappened,
+  handedHeadline,
+  handedToDo,
+  isHandedKind,
+} from './request-card-handover'
 
 const SUBJECT_EXCERPT = 70
 
@@ -63,6 +70,7 @@ function laneWords(card: RequestCard): string {
 
 /** The subject's first words: the outcome, so a cut-off subject still says it. */
 function cardHeadline(card: RequestCard): string {
+  if (isHandedKind(card.kind)) return handedHeadline(card)
   const declined = card.couldNot ? ', NOT FULFILLED' : ''
   switch (card.kind) {
     case 'replied':
@@ -171,6 +179,7 @@ export function minutes(n: number): string {
 
 /** One plain sentence: what happened. */
 function whatHappened(card: RequestCard): string {
+  if (isHandedKind(card.kind)) return handedHappened(card, minutes)
   const told = card.couldNot ? ` and told them ${COULD_NOT_TEXT[card.couldNot]}` : ''
   switch (card.kind) {
     case 'replied':
@@ -194,6 +203,7 @@ function whatHappened(card: RequestCard): string {
 
 /** One plain sentence: what the reader does. "Nothing." is a real answer. */
 function whatToDo(card: RequestCard): string {
+  if (isHandedKind(card.kind)) return handedToDo(card)
   const handOff =
     'Read the reply below, then answer them or give this email to an agent to finish it.'
   switch (card.kind) {
@@ -289,6 +299,7 @@ function laneLines(slug: string, card: RequestCard): string[] {
 
 function outcomeLines(card: RequestCard): string[] {
   const at = phoenixTime(card.eventAt)
+  if (isHandedKind(card.kind)) return handedDetailLines(card, at)
   switch (card.kind) {
     case 'replied':
       return [`First reply: ${at} (${card.minutes} min after the request)`]

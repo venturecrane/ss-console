@@ -1,0 +1,340 @@
+"""Request cards for a request the seat handed to the firm's workspace (2026-12-23).
+
+The request cards (``shared/request_cards.py``) learn that a request was answered from the seat's own
+``REPLY_SENT`` rows, and that its work ended from the seat's lane job tables. A request handed to the
+firm's workspace (``workspace_broker/handover.py``: at intake, reason ``request``; at the no-reply alarm,
+reason ``no_reply``; a stopped job; a reply that could not help) has neither: no lane job is written, the
+seat sends nothing of its own on it (``whole_email``), and the workspace's one reply goes out through the
+broker. So from 2026-12-15, when job requests began going to the workspace at intake, such a request
+produced no ``job_done`` card, and from 2026-12-23, with ``whole_email`` on, no card at all: its no-reply
+alarm was offered to the hand-over, found the row already open, and was marked done unsent.
+
+Its cards are read here from the hand-over row itself (``smd_owed`` in the same audit db file the job
+tables live in, read-only), keyed on the request so the console groups them under it:
+
+* ``handed``: the request is with the workspace, and why (the row's reason, a closed code). One per
+  request, also for an email added to another request's open row (``also``).
+* ``handed_done``: the row's work ended. Delivered (its reply recorded as sent, or
+  :data:`REPLY_WAIT` after the row closed with none recorded, which the card says), answered already,
+  nothing asked, covered by another email's reply in the thread, or could not (back with SMD).
+* ``handed_waiting``: SMD's NO REPLY for a handed request. Due when no reply has reached the requester
+  and nobody on the workspace has picked the row up :data:`UNCLAIMED_AFTER` after it was handed. A row
+  the workspace has claimed (or one queued behind a claimed row of the same thread, or one waiting on
+  the seat's own turn) is being worked on, which is not a failure: its ending is carded instead, and the
+  seat's deadline for the work (``handover.REQUEST_DEADLINE``) ends it could-not if it never finishes.
+
+Only requests the request index holds are carded (every rostered person's email is indexed at intake).
+Which emails a row holds is read over :data:`HOLD_BACK`, the whole time the seat still looks at a request,
+so an old row keeps the seat's own NO REPLY off its emails. A ``handed`` or ``handed_done`` card is sent
+only while that change is within :data:`WINDOW`, so a release does not mail SMD days of old rows at once
+or ask it to answer a request delivered long ago; an open row nobody has picked up is alarmed at any age.
+Ids, codes and times are read from the row; its envelope's text never leaves this module. Never raises
+into the caller for a seat without the table: no table or an older column set reads as no rows.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+#: The workspace's monitor looks for new rows every 5 minutes (ops-machine/crontab-workspace), so a row
+#: nobody has picked up half an hour after it was handed has nobody on it: the same 30 minutes the seat's
+#: own requests are given.
+UNCLAIMED_AFTER = timedelta(minutes=30)
+#: A row closed as delivered whose reply is not yet recorded as sent is carded this long after it closed,
+#: saying so, rather than never.
+REPLY_WAIT = timedelta(minutes=30)
+#: How long a seat turn on a row's email counts as running: the broker's own bound
+#: (``workspace_broker/seat_note.TURN_LIMIT``, pinned equal by the tests), past which it stops waiting on it.
+SEAT_TURN_LIMIT = timedelta(minutes=30)
+#: How recent a row's hand-over or ending must be to be carded: long enough to ride out a seat that was
+#: down overnight, short enough that the first release mails only the last half day.
+WINDOW = timedelta(hours=12)
+#: How far back the rows are read: the request index's lookback (``shared/request_cards.LOOKBACK``, 7 days)
+#: plus a day, so every request the seat can still alarm on is checked against the row holding it.
+HOLD_BACK = timedelta(days=8)
+
+KINDS = ("handed", "handed_done", "handed_waiting")
+#: The row reasons (``workspace_broker/handover.py`` ``REASONS``); anything else reads as ``other``.
+REASONS = frozenset(
+    {
+        "change_to_filed",
+        "could_not_reply",
+        "unfamiliar_request",
+        "job_stopped",
+        "no_reply",
+        "request",
+    }
+)
+#: The lanes a row can name (a job request's envelope ``lane``, or a stopped job's kind).
+LANES = frozenset({"demand", "drafting", "litigation", "medchron", "records"})
+_STOPPED_KIND_LANE = {
+    "drafting_job_stopped": "drafting",
+    "medchron_job_stopped": "medchron",
+    "demand_job_stopped": "demand",
+}
+#: ``closed_why`` of a row the workspace ended (``workspace_broker/handover_settle.closed_why``,
+#: ``handover_return._cover``) -> the ending the card names.
+_ENDINGS = {
+    "handover_delivered": "delivered",
+    "handover_already_answered": "already_answered",
+    "handover_nothing_asked": "nothing_asked",
+}
+_COVERED = "handover_covered:"
+TAKER_WORKSPACE = "workspace"
+TAKER_SMD = "smd"
+
+_ROWS_SQL = (
+    "SELECT id, kind, created_at, request_ref, reason, taker, claimed_at, closed_at, closed_why,"
+    " conversation_id, envelope_json, deadline_at FROM smd_owed WHERE reason != '' AND substr(created_at,1,19) >= ?"
+    " ORDER BY created_at, id"
+)
+
+
+def _parse(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return parsed.astimezone(timezone.utc) if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _envelope(raw: object) -> dict:
+    try:
+        found = json.loads(raw) if isinstance(raw, str) and raw else {}
+    except ValueError:
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def _turns(value: object) -> list[object]:
+    return list(value.values()) if isinstance(value, dict) else []
+
+
+def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
+    """Every hand-over row opened within :data:`HOLD_BACK`, with only its ids, codes and times. A seat
+    without the table (or with a table older than the hand-over columns) has none."""
+    horizon = (now - HOLD_BACK).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    try:
+        found = conn.execute(_ROWS_SQL, (horizon,)).fetchall()
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc) or "no such column" in str(exc):
+            return []
+        raise
+    out = []
+    for oid, kind, created, ref, reason, taker, claimed, closed, why, conv, env_raw, due in found:
+        opened = _parse(created)
+        if opened is None or not isinstance(ref, str) or not ref:
+            continue
+        env = _envelope(env_raw)
+        also = env.get("also")
+        lane = env.get("lane") if env.get("lane") in LANES else _STOPPED_KIND_LANE.get(str(kind))
+        out.append(
+            {
+                "id": str(oid),
+                "opened": opened,
+                "ref": ref,
+                "also": [
+                    str(a["request_ref"])
+                    for a in (also if isinstance(also, list) else [])
+                    if isinstance(a, dict) and isinstance(a.get("request_ref"), str)
+                ],
+                "reason": reason if reason in REASONS else "other",
+                "lane": lane,
+                "taker": str(taker or ""),
+                "claimed": bool(claimed),
+                "claimed_at": _parse(claimed),
+                "deadline": _parse(due),
+                "closed": _parse(closed),
+                "why": str(why or ""),
+                "conversation": str(conv or ""),
+                "seat_turns": [
+                    t for t in map(_parse, _turns(env.get("seat_turns_open"))) if t is not None
+                ],
+            }
+        )
+    return out
+
+
+def holders(handed: list[dict]) -> dict[str, dict]:
+    """Each email a row holds (its request, or one added to it) -> that row."""
+    out: dict[str, dict] = {}
+    for row in handed:
+        out.setdefault(row["ref"], row)
+        for ref in row["also"]:
+            out.setdefault(ref, row)
+    return out
+
+
+def holder_of(held: dict[str, dict], req: dict) -> dict | None:
+    """The hand-over row that holds this indexed request, by its RFC id, or None."""
+    ref = req.get("internet_message_id")
+    return held.get(ref) if isinstance(ref, str) and ref else None
+
+
+def ending(row: dict) -> str | None:
+    """How the row's work ended, as a closed token, or None while it is still the workspace's."""
+    if row["closed"] is not None:
+        if row["why"].startswith(_COVERED):
+            return "covered"
+        return _ENDINGS.get(row["why"], "closed")
+    if row["taker"] == TAKER_SMD:
+        return "could_not"
+    return None
+
+
+def ended_at(row: dict, now: datetime) -> datetime:
+    """When the row's work ended: its close, or for one back with SMD (no close time) the latest of its
+    hand-over, its claim and a deadline that has passed (the deadline sweep's could-not)."""
+    if row["closed"] is not None:
+        return row["closed"]
+    times = [row["opened"], row["claimed_at"]]
+    if row["deadline"] is not None and row["deadline"] <= now:
+        times.append(row["deadline"])
+    return max(t for t in times if t is not None)
+
+
+def _worked(row: dict, handed: list[dict], now: datetime) -> bool:
+    """Whether someone is visibly on the row: the workspace claimed it, it waits behind a claimed open
+    row of the same thread (the tick queues it there), or the seat's own turn on the email still runs
+    (inside :data:`SEAT_TURN_LIMIT`; a turn a restart lost is not someone on it)."""
+    if row["claimed"] or any(now - t < SEAT_TURN_LIMIT for t in row["seat_turns"]):
+        return True
+    conv = row["conversation"]
+    return bool(conv) and any(
+        r is not row and r["conversation"] == conv and r["claimed"] and r["closed"] is None
+        for r in handed
+    )
+
+
+def _card(key: str, kind: str, base: dict, received: datetime, at: datetime, extra: dict) -> dict:
+    """One card in the request cards' wire shape (``shared.request_cards``)."""
+    return {
+        "card_key": key,
+        "kind": kind,
+        **base,
+        "event_at": at.astimezone(timezone.utc).isoformat(),
+        "minutes": max(0, int((at - received).total_seconds() // 60)),
+        "reply_opening": None,
+        "matter": None,
+        "tools": [],
+        "replies": 0,
+        "refused": 0,
+        "failed": 0,
+        "job": None,
+        **extra,
+    }
+
+
+def cards(
+    requests: list[dict],
+    handed: list[dict],
+    replied: set[str],
+    done: set[str],
+    now: datetime,
+    card_key,
+    base_of,
+) -> list[dict]:
+    """The handed, handed_done and handed_waiting cards due now. ``replied``: every request (by its
+    vendor id) a reply has reached, from the seat or through the broker. ``card_key(vid, kind)`` and
+    ``base_of(req)`` are ``shared.request_cards``'s, so these cards are keyed and worded as every other."""
+    held = holders(handed)
+    by_row: dict[str, list[str]] = {}
+    for req in requests:
+        row = holder_of(held, req)
+        if row is not None:
+            by_row.setdefault(row["id"], []).append(str(req["vendor_message_id"]))
+    out: list[dict] = []
+    for req in requests:
+        row = holder_of(held, req)
+        if row is None:
+            continue
+        vid = str(req["vendor_message_id"])
+        received = datetime.fromtimestamp(float(req["received_at"]), tz=timezone.utc)
+        base = base_of(req)
+        added = req.get("internet_message_id") != row["ref"]
+        handed_at = max(row["opened"], received)
+        reached = any(v in replied for v in by_row.get(row["id"], [vid]))
+        how = {
+            "reason": row["reason"],
+            "lane": row["lane"],
+            "added": added,
+            "claimed": row["claimed"],
+        }
+
+        if card_key(vid, "handed") not in done and now - handed_at < WINDOW:
+            out.append(
+                _card(
+                    card_key(vid, "handed"),
+                    "handed",
+                    base,
+                    received,
+                    handed_at,
+                    {"handover": {**how, "ending": None, "reply_sent": None}},
+                )
+            )
+        ended = ending(row)
+        at = ended_at(row, now) if ended is not None else now
+        if ended is not None and card_key(vid, "handed_done") not in done and now - at < WINDOW:
+            if ended == "delivered" and not reached and now - at < REPLY_WAIT:
+                continue  # the reply is on its way: carded once it is recorded, or at REPLY_WAIT
+            # A job ending the lane table counts (``.claude/bin/lanes``): delivered, or could not. An
+            # email found answered already, asking nothing, covered by another's reply, or closed by
+            # SMD delivered no job of its own and names no outcome.
+            state = {"delivered": "delivered", "could_not": "failed"}.get(ended)
+            job = (
+                {"lane": row["lane"], "state": state, "reason": ended, "id": None, "kind": None}
+                if row["lane"] and state
+                else None
+            )
+            out.append(
+                _card(
+                    card_key(vid, "handed_done"),
+                    "handed_done",
+                    base,
+                    received,
+                    max(at, handed_at),
+                    {
+                        "replies": 1 if reached else 0,
+                        "job": job,
+                        "handover": {**how, "ending": ended, "reply_sent": reached},
+                    },
+                )
+            )
+        if (
+            ended is None
+            and not reached
+            and not _worked(row, handed, now)
+            and now - handed_at >= UNCLAIMED_AFTER
+            and card_key(vid, "handed_waiting") not in done
+        ):
+            out.append(
+                _card(
+                    card_key(vid, "handed_waiting"),
+                    "handed_waiting",
+                    base,
+                    received,
+                    now,
+                    {"handover": {**how, "ending": None, "reply_sent": False}},
+                )
+            )
+    return out
+
+
+__all__ = [
+    "KINDS",
+    "REPLY_WAIT",
+    "UNCLAIMED_AFTER",
+    "WINDOW",
+    "cards",
+    "ending",
+    "holder_of",
+    "holders",
+    "rows",
+]
