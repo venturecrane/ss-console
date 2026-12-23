@@ -169,8 +169,8 @@ change, find, compare, explain, calculate, organize, check, follow up, remember,
   go-ahead is matched to the act by that tag, so a paraphrase leaves it unanswerable.
 - `SEAT TURN OPEN` from `thread`: that turn is still running and its note may not be here yet. Do the work and end
   as you would: code files nothing and starts you no run while that turn runs, and if its note arrives after you
-  read the thread, code resumes you to read it until your own `thread` has laid it out (run `thread`, read the
-  `SEAT NOTE`, change your reply only if it changes what to say, and end again). The hold ends after a bound code
+  read the thread, code resumes you once to read it (run `thread`, read the `SEAT NOTE`, change your reply only
+  if it changes what to say, and end again): an ending without that read files your reply as it stands. The hold ends after a bound code
   keeps, with or without a note.
 
 ## The worker

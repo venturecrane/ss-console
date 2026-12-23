@@ -25,6 +25,7 @@ again before a worker starts (:func:`refresh`).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -210,10 +211,12 @@ def write_seat_notes(row: dict[str, Any], request: Path) -> Path | None:
 def seat_turn(row: dict[str, Any], home: Path) -> str:
     """Before code files the lead's READY TO FILE (``ops-monitor`` ``act``, ``row_tools seat``): ``open`` while the
     seat's own turn on one of the row's emails still runs (code waits: the lead is not resumed, nothing is paid);
-    ``new`` while the row holds seat notes the lead has not read (the lead is resumed to read them); else ``ok``
-    (code files). Read means laid out by the lead's own ``row_tools thread`` after the notes arrived: the
-    ``seat-note.txt`` it writes is the evidence, never the monitor's decision to resume (a resume that died before
-    the lead read its message leaves the notes unread, and the next READY TO FILE resumes it again)."""
+    ``new <digest>`` while the row holds seat notes the lead has not read (the lead is resumed to read them; the
+    digest names that set of notes); else ``ok`` (code files). Read means laid out by the lead's own ``row_tools
+    thread`` after the notes arrived (it lays them out before it reads the mail, so a mail the seat cannot give
+    still counts): the ``seat-note.txt`` it writes is the evidence, never the monitor's decision to resume. The
+    monitor resumes once per digest (``ops-monitor`` ``seat-resumed``): a second ``new`` for the same notes files
+    the lead's reply as it stands, so a lead that never reads them costs one resume, not one per tick."""
     if row.get("seat_turn_open") is True:
         return "open"
     text = _seat_notes_text(row)
@@ -223,7 +226,7 @@ def seat_turn(row: dict[str, Any], home: Path) -> str:
         laid_out = (home / "inputs" / "request" / SEAT_NOTE_FILE).read_text(encoding="utf-8").strip()
     except OSError:
         laid_out = ""
-    return "ok" if laid_out == text.strip() else "new"
+    return "ok" if laid_out == text.strip() else f"new {hashlib.sha256(text.strip().encode()).hexdigest()[:16]}"
 
 
 def refresh_delivered(seat: SeatCall, home: Path, matter_id: str) -> list[str]:

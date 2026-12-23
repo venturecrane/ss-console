@@ -192,6 +192,10 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     ``sent`` it says so plainly. The id of a sent reply is what ``ALREADY ANSWERED`` names."""
     from workrunner_adapters.handover_job import SEAT_TURN_OPEN, lay_out_request_again, write_seat_notes
 
+    # The seat's notes first: a mail the seat cannot give now still leaves them read by this thread (seat_turn).
+    note = write_seat_notes(row, home / "inputs" / "request")
+    if note is not None:
+        print(f"SEAT NOTE {note}")
     mail = seat("handover_mail", {"owed_id": str(row["id"])})
     if not lay_out_request_again(seat, row, home / "inputs" / "request", mail):
         return "mail_unread"
@@ -206,9 +210,6 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         write_whole(home / REQUESTER, parseaddr(str(got["requester"]))[1].lower() + "\n")
     print(home / "inputs" / "request")
     print(out / "after-claim.json")
-    note = write_seat_notes(row, home / "inputs" / "request")
-    if note is not None:
-        print(f"SEAT NOTE {note}")
     if row.get("seat_turn_open") is True:  # the seat's turn on the email still runs; its note may yet arrive
         print(SEAT_TURN_OPEN)
     if row.get("inferred_matter_id") and not row.get("matter_id"):  # a guess: nothing reads or files on it

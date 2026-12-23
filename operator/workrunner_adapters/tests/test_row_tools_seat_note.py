@@ -53,13 +53,31 @@ def test_seat_waits_while_the_turn_runs_resumes_once_for_a_late_note_then_files(
     notes = [{"request_ref": "<CAnote-2@mail.firm-invented.law>", "text": NOTE}]
     assert row_tools.run("seat", Seat(row={**ROW_DATA, "seat_turn_open": True}), home, ROW, []) == "open"
     late = {**ROW_DATA, "seat_turn_open": False, "envelope": {"seat_notes": notes}}
-    assert row_tools.run("seat", Seat(row=late), home, ROW, []) == "new"
-    # The resume died before the lead read its message: the notes are still unread, so it is resumed again.
-    assert row_tools.run("seat", Seat(row=late), home, ROW, []) == "new"
+    unread = row_tools.run("seat", Seat(row=late), home, ROW, [])
+    assert unread.startswith("new ")
+    # Not read yet: the same set of notes names the same digest (the monitor resumes once for it).
+    assert row_tools.run("seat", Seat(row=late), home, ROW, []) == unread
     assert row_tools.run("thread", Seat(row=late), home, ROW, []) == "0"  # the lead read them
     assert row_tools.run("seat", Seat(row=late), home, ROW, []) == "ok"
     more = {**late, "envelope": {"seat_notes": [*notes, {"request_ref": "<CAnote-3@x.law>", "text": "Another."}]}}
-    assert row_tools.run("seat", Seat(row=more), home, ROW, []) == "new"  # a note it has not read
+    again = row_tools.run("seat", Seat(row=more), home, ROW, [])
+    assert again.startswith("new ") and again != unread  # a note it has not read: a new digest
+
+
+class _MailUnread(Seat):
+    def __call__(self, op, args):
+        return {"ok": False, "error": "seat_unreachable"} if op == "handover_mail" else super().__call__(op, args)
+
+
+def test_a_thread_whose_mail_cannot_be_read_still_lays_the_notes_out(tmp_path: Path, capsys) -> None:
+    """The lead ran its thread and was given the notes: a mail the seat cannot give now does not leave them unread,
+    so code is not resumed for them tick after tick."""
+    home = _home(tmp_path)
+    row = {**ROW_DATA, "envelope": {"seat_notes": [{"request_ref": "<CAnote-5@mail.firm-invented.law>", "text": NOTE}]}}
+    assert row_tools.run("thread", _MailUnread(row=row), home, ROW, []) == "mail_unread"
+    path = home / "inputs" / "request" / handover_job.SEAT_NOTE_FILE
+    assert f"SEAT NOTE {path}" in capsys.readouterr().out.splitlines()
+    assert row_tools.run("seat", Seat(row=row), home, ROW, []) == "ok"
 
 
 def test_seat_files_at_once_when_the_lead_read_the_note_or_there_is_none(tmp_path: Path, capsys) -> None:

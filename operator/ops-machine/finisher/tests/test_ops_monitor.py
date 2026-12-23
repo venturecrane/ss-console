@@ -1103,12 +1103,34 @@ def test_a_seat_note_that_arrived_after_the_lead_read_resumes_it_once(tmp_path: 
     env = _env(tmp_path)
     _request(env)
     _say(tmp_path, "OUTCOME: READY TO FILE")
-    _answers(tmp_path, "seat", "new", "ok")
+    _answers(tmp_path, "seat", "new 0a1b2c3d4e5f6a7b", "ok")
     for _ in range(3):
         _tick(env)
     agents = _lines(tmp_path / "agents")
     assert len(agents) == 2 and "own note on this email arrived after you read the thread" in agents[1]
     assert any("filed" in x for x in _closed(env))
+
+
+def test_a_lead_that_never_reads_the_seats_note_is_resumed_once_for_it_then_filed(tmp_path: Path) -> None:
+    """A second ``new`` for the same notes files the lead's reply as it stands: never a paid resume per tick."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _answers(tmp_path, "seat", "new 0a1b2c3d4e5f6a7b", "new 0a1b2c3d4e5f6a7b", "new 0a1b2c3d4e5f6a7b")
+    for _ in range(4):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 2
+    assert any("filed" in x for x in _closed(env)) and sum("seat_job" in c for c in _lines(tmp_path / "py")) == 1
+
+
+def test_a_later_seat_note_resumes_the_lead_again(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _answers(tmp_path, "seat", "new 0a1b2c3d4e5f6a7b", "new 7b6a5f4e3d2c1b0a", "ok")
+    for _ in range(4):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 3 and any("filed" in x for x in _closed(env))
 
 
 def test_a_finish_refused_while_the_seats_turn_runs_waits_with_no_resume(tmp_path: Path) -> None:
