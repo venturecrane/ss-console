@@ -177,17 +177,3 @@ def transcript_state(slug_dir: Path, rec_id: str, recorded: set[str] | None = No
         return UNRECORDED, size
     words = citable_words(path.read_text(encoding="utf-8", errors="replace"))
     return (CONTENTLESS if words < CONTENTLESS_WORDS else PRESENT), words
-
-
-def contentless_reason(words: int) -> str:
-    """The `compose_skip` a contentless scan carries into the coverage gate.
-
-    Measured, never authored: it states what was found and nothing else. It
-    quotes no part of the document, because this text reaches a client-facing
-    limitations section and the document's content is the firm's, not ours.
-    """
-    plural = "" if words == 1 else "s"
-    # Measured, never inferred. "No citable clinical content" was an inference,
-    # and it reaches a client's limitations section: a six-word prescription
-    # label that happened to go uncited would have carried a false sentence.
-    return f"read in full; {words} word{plural} of text; nothing in it was cited"

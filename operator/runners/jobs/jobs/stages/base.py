@@ -20,11 +20,6 @@ from ..ledger import Ledger
 from ..llm import Doorway
 
 
-class StageRefusal(RuntimeError):
-    """The stage refuses to continue for a reason a person must act on. The
-    driver maps it to the `refused` outcome with this message."""
-
-
 @dataclass
 class StageRun:
     job: Any  # the chronology envelope (its seat run was removed 2026-12-12)
@@ -82,11 +77,6 @@ class StageRun:
                 before_batch=self.before_batch,
             )
         return self._doorway
-
-    def network_failures(self) -> list[str]:
-        """The calls this stage's doorway gave up on after its network-retry
-        budget; empty when it never built one."""
-        return list(self._doorway.gave_up) if self._doorway is not None else []
 
     @property
     def slug(self) -> str:

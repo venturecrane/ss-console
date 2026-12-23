@@ -50,10 +50,6 @@ class Doc:
         pick = [*nums[:3], *([nums[-1]] if len(nums) > 3 else [])]
         return "\n".join(f"[p.{n}]\n{self.pages[n]}" for n in pick)
 
-    def excerpt_whole(self) -> bool:
-        """The one read's excerpt (:meth:`excerpt`) holds every page, uncut."""
-        return len(self.pages) <= 4 and len(self._picked()) <= EXCERPT_CHARS
-
     def excerpt(self) -> str:
         out = self._picked()
         return out if len(out) <= EXCERPT_CHARS else out[: EXCERPT_CHARS - 3000] + "\n...\n" + out[-3000:]

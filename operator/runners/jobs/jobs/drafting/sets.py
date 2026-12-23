@@ -116,11 +116,6 @@ def names_any_set(request: str) -> bool:
     return bool(variants(request)) or bool(_ANY_SET.search(request or ""))
 
 
-def wants_defaults(request: str) -> bool:
-    """The request asks for the firm's usual sets ("the usual", "our standard sets")."""
-    return bool(_USUAL.search(request or ""))
-
-
 def validate_defaults(body: object) -> list[str]:
     """``discovery_defaults``'s closed shape: ``{sets: [variant keys, no repeats]}``."""
     keys = [k for k, _label, _pat in VARIANTS]

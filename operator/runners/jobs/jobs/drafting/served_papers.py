@@ -24,7 +24,6 @@ from typing import Any, Callable
 
 from smokeball_connector.docgrammar import MARKER_RE
 
-from . import sets
 from .served_slice import TITLES
 
 _MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December"
@@ -208,10 +207,3 @@ def draft_asks(request: str) -> str:
 
 
 _FORM_REQUEST = re.compile(r"(?i)\bform\s+interrogator(?:y|ies)\b|\bf\.?\s?rogs?\b")
-
-
-def draft_kinds(request: str) -> list[str]:
-    """The kinds of set the request names as what to draft (``draft_asks``), in its order; empty: every set."""
-    asks = draft_asks(request)
-    kinds = [u.key for u in sets.variants(asks)]
-    return [*kinds, *(["form_interrogatories"] if _FORM_REQUEST.search(asks) else [])]

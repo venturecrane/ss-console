@@ -323,63 +323,6 @@ def held_line(asked: str, reason: str, looked: list[str] | None = None, files: d
     return f"- {facts_mod._tame(asked) or 'the record asked for'}: not established yet; {why}"
 
 
-def with_gaps(
-    block_text: str,
-    block_html: str,
-    results: dict[str, dict[str, Any]],
-    files: list[dict[str, Any]],
-    folds: dict[str, Any] | None = None,
-) -> tuple[str, str]:
-    """The facts block, plus each ATTACHED file with pages the model could not
-    read: a record found on the readable pages goes out (2026-11-03: 47 pages,
-    23 unreadable, the visit found on 1-2 and 6-39), and the reply says, in the
-    contract's gap words, how many pages of that file were not read. A file the
-    renderer already named in a "Not established" heading, or a record's own
-    entry, with the same count is not named twice. Each record's ``folds``
-    (:func:`one_heading`) end its line first."""
-    block_text, block_html = with_folds(block_text, block_html, folds, files)
-    lines = []
-    before = block_text.splitlines()
-    for fid in dict.fromkeys(str(f.get("file_id")) for f in files):
-        result = results.get(fid) or {}
-        counts = result.get("counts") or {}
-        name = facts_mod._name(result.get("name") or "the file")
-        for count, words in ((counts.get("unreadable"), "could not be read"), (counts.get("notReached"), "not read")):
-            n = int(count or 0)
-            verb = "" if words.startswith("could") else ("was " if n == 1 else "were ")
-            said = f"{facts_mod._plural(n, 'page')} of {name} {verb}{words}"
-            if n and not any(name in ln and f"{n:,} " in ln for ln in before):
-                lines.append(f"- {said}")
-    if not lines:
-        return block_text, block_html
-    head = "Could not be read:"
-    text = "\n\n".join(p for p in (block_text, head + "\n" + "\n".join(lines)) if p)
-    return text, block_html + facts_mod.html_blocks([(head, lines)])
-
-
-def with_held(
-    block_text: str,
-    block_html: str,
-    records: list[dict[str, Any]],
-    holds: dict[int, str],
-    looked: dict[int, list[str]] | None = None,
-    files: dict[str, Any] | None = None,
-) -> tuple[str, str]:
-    """The facts block with every held record under "Not established", so no
-    record the sender asked for is ever left out of the reply; each with
-    where it was looked for (:func:`one_heading`)."""
-    if not holds:
-        return block_text, block_html
-    lines = [
-        held_line(str(r.get("asked") or ""), holds[int(r["n"])], (looked or {}).get(int(r["n"])), files)
-        for r in records
-        if int(r["n"]) in holds
-    ]
-    head = "Not established, still to be read:"
-    text = "\n\n".join(p for p in (block_text, head + "\n" + "\n".join(lines)) if p)
-    return text, block_html + facts_mod.html_blocks([(head, lines)])
-
-
 def compose(block_text: str, block_html: str, *, held: bool) -> tuple[str, str]:
     """The reply's text and html. Delivered: the opening line and the block.
     Held: the block (words only, nothing attached) and the held line."""
