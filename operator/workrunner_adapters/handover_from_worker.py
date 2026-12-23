@@ -53,7 +53,8 @@ CHECK_FAILED = "check_failed"
 VERIFY_UNREAD = "facts_not_verified"
 VERIFY_UNAVAILABLE = "verify_unavailable"
 #: Whether the matter already holds a new file could not be read (matter_copies ``UNREAD``): nothing held, the lead
-#: not resumed, checked again next tick (bin/ops-monitor ``unreached``), paged once it waits past the hour.
+#: not resumed, checked again next tick (bin/ops-monitor ``unreached``) up to verify_wait ``WAIT_S`` from the first,
+#: then filed as new with a note (matter_copies ``IDENTITY_UNPROVEN``).
 MATTER_UNREAD = "matter_unread"
 
 

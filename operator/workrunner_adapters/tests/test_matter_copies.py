@@ -6,12 +6,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from workrunner_adapters import finish_from, handover_from_worker, handover_staged, lead_says, matter_copies
+from workrunner_adapters import (
+    seat_upload,
+    finish_from,
+    handover_from_worker,
+    handover_staged,
+    lead_says,
+    matter_copies,
+)
 from workrunner_adapters import result_check
 
 OWED = "01JF1N1SHC0PY0000000000000"
@@ -43,7 +51,8 @@ class MatterSeat:
             return {"ok": True, "supports": ["message"], "row": {"id": OWED, "reason": "request", "matter_id": MATTER,
                                                                  "envelope": {"lane": "drafting"}, "delivered": []}}  # fmt: skip
         if op == "matter_listing":
-            rows = [{"id": i, "name": n, "size": len(d), "folder": fo} for i, (n, d, fo) in self.files.items()]
+            rows = [{"id": i, "name": n, "size": len(d), "folder": fo, "updated": f"v{len(d)}-{_sha(d)[:6]}"}
+                    for i, (n, d, fo) in self.files.items()]  # fmt: skip
             return {"ok": True, "files": rows}
         if op == "read_sha":
             got = self.files.get(str(args["file_id"]))
@@ -70,7 +79,7 @@ class MatterSeat:
             begun.parent.mkdir(parents=True, exist_ok=True)
             begun.write_text(json.dumps({"file_id": fid, "sha256": _sha(data)}))
             self.files[fid] = (args["name"], data, "Operator Filings")
-            return {"ok": False, "error": "not_read_back"}
+            return {"ok": False, "error": seat_upload.UPLOAD_PENDING}  # the seat's answer: the next tick, by id
         self.files[fid] = (args["name"], data, "Operator Filings")
         if args["name"] == self.die_on:
             self.die_on = ""
@@ -297,7 +306,65 @@ def test_a_same_size_file_whose_bytes_cannot_be_read_files_nothing_and_waits(tmp
     seat = MatterSeat({"f-9": ("Clinic Notes.txt", NOTES, "")})
     seat.fail = {"read_sha"}
     assert _stage(seat, home, _result(tmp_path, {"Copy.txt": NOTES})) == handover_from_worker.MATTER_UNREAD
-    assert seat.ops.count("read_sha") == matter_copies.READ_TRIES
+    assert seat.ops.count("read_sha") == 1  # once a check, never twice
     _nothing_held_or_sent(seat, home)
     seat.fail = set()
     assert _stage(seat, home, _result(tmp_path, {"Other.txt": LETTER})) == handover_staged.ENDING  # no same size
+
+
+# -- an unread match has a bound: past it the document is filed as new, and said so --------------------------------
+
+
+def _past_the_bound(home: Path) -> None:
+    from workrunner_adapters import verify_wait
+
+    waits = home / matter_copies.WAITS
+    got = json.loads(waits.read_text())
+    waits.write_text(json.dumps({k: v - verify_wait.WAIT_S - 1 for k, v in got.items()}))
+
+
+def test_a_same_size_file_that_never_reads_holds_the_result_only_to_the_bound(tmp_path: Path, home: Path) -> None:
+    """FALSIFIER: no bound and a finished document waits for ever on a placeholder that never reads."""
+    seat = MatterSeat({"f-9": ("Clinic Notes.txt", NOTES, "")})
+    seat.fail = {"read_sha"}
+    result = _result(tmp_path, {"Copy.txt": NOTES})
+    assert _stage(seat, home, result) == handover_from_worker.MATTER_UNREAD
+    assert _stage(seat, home, result) == handover_from_worker.MATTER_UNREAD  # inside the bound: still held
+    _past_the_bound(home)
+    assert _stage(seat, home, result) == handover_staged.ENDING  # filed as new
+    notes = json.loads((home / result_check.CHECK_JSON).read_text())["notes"]
+    assert [n["code"] for n in notes if n["code"] == matter_copies.IDENTITY_UNPROVEN] == [
+        matter_copies.IDENTITY_UNPROVEN
+    ]
+
+
+def test_a_listing_that_never_reads_holds_the_result_only_to_the_bound(tmp_path: Path, home: Path) -> None:
+    """FALSIFIER: bound only the bytes read and a seat that never lists holds the document for ever."""
+    seat = MatterSeat({"f-9": ("Clinic Notes.txt", NOTES, "")})
+    seat.fail = {"matter_listing"}
+    result = _result(tmp_path, {"Copy.txt": NOTES})
+    assert _stage(seat, home, result) == handover_from_worker.MATTER_UNREAD
+    _past_the_bound(home)
+    assert _stage(seat, home, result) == handover_staged.ENDING
+
+
+def test_a_match_read_once_is_not_downloaded_again_while_the_file_is_unchanged(tmp_path: Path, home: Path) -> None:
+    """FALSIFIER: keep no proven read and every same-size file is downloaded on every check."""
+    seat = MatterSeat({"f-9": ("Clinic Notes.txt", SAME_LENGTH, "")})
+    result = _result(tmp_path, {"Copy.txt": NOTES})
+    assert _stage(seat, home, result) == handover_staged.ENDING
+    shutil.rmtree(home / handover_staged.OUT)
+    assert _stage(seat, home, result) == handover_staged.ENDING
+    assert seat.ops.count("read_sha") == 1
+    seat.files["f-9"] = ("Clinic Notes.txt", NOTES, "")  # changed since (same size, new change time): read again
+    shutil.rmtree(home / handover_staged.OUT)
+    assert _stage(seat, home, result) == handover_from_worker.CHECK_FAILED
+    assert seat.ops.count("read_sha") == 2 and _findings(home)[0]["code"] == matter_copies.COPY
+
+
+def test_a_listed_file_of_no_bytes_is_never_read_as_a_match() -> None:
+    """A placeholder left empty can never equal a staged file. FALSIFIER: count a size of 0 as a match to read and an
+    empty staged file waits on every placeholder."""
+    asked: list[str] = []
+    on = matter_copies.Against(lambda: [{"id": "f-1", "name": "A.txt", "size": 0}], lambda f: asked.append(f) or None)
+    assert matter_copies.copies([("A.txt", b"", b"")], on) == [] and asked == []

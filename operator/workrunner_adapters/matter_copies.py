@@ -10,9 +10,12 @@ row_tools ``check``).
    ``op_matter_listing``). A file is a copy only when its bytes are proven the same as a listed file's: a listed file
    of the same byte count whose sha256, read by id now (seat ``read_sha``), equals the bytes the lead staged or the
    bytes code would file (the filing scrub can rewrite a PDF). The name is never read: a renamed copy is refused,
-   and a different file under the same name never is, whatever its size. A listed file whose bytes cannot be read
-   now is not refused on a guess; with no seat, only a copy the workspace laid out (``row_tools fetch``, prepare's
-   Word files) is compared.
+   and a different file under the same name never is, whatever its size. Each listed file is read at most once a
+   check, and a sha256 read is kept by file id, size and change time (``SHAS``), so it is not downloaded again. A
+   listing, or a same-size file's bytes, that cannot be read holds the result (``UNREAD``) for at most
+   verify_wait ``WAIT_S`` from the first such check (``WAITS``); past that the staged file is filed as new with a
+   note that its identity was not proven (``IDENTITY_UNPROVEN``): a possible second copy, never an undelivered
+   document. A listed file of no bytes, or none listed, is never of a staged file's size.
 
 2. AFTER A FILING CUT SHORT (finish_from ``CUT_SHORT``: the finish could not prove one filing landed), the files the
    finish did file are carried (:attr:`Against.carried`): never filed again, never refused as copies, named in the
@@ -23,6 +26,8 @@ row_tools ``check``).
 
 from __future__ import annotations
 
+import json
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -38,9 +43,11 @@ UNCHANGED = "restage_unchanged_after_cut_short"
 #: Whether the matter holds a new file could not be read (its listing, or the bytes of a file of that size): the
 #: result waits whole and is checked again next tick (handover_from_worker ``MATTER_UNREAD``), never filed blind.
 UNREAD = "matter_files_unread"
+#: A note, never a refusal: a new file filed as new although whether the matter held it could not be read.
+IDENTITY_UNPROVEN = "matter_identity_unproven"
 CODES = (COPY, UNCHANGED, UNREAD)
-#: Each read of a file's bytes by id, tried this many times before it counts as unread.
-READ_TRIES = 2
+#: In the row's home: listed files' sha256s by id, size and change time; when each staged file was first unread.
+SHAS, WAITS = "matter-shas.json", "matter-unread.json"
 #: The refusal's own words: where the matter holds the file, and what to do instead.
 COPY_SAY = (
     "The matter already holds this file, byte for byte, as {what}. Stage nothing for it: take it out of result.json "
@@ -54,8 +61,12 @@ UNCHANGED_SAY = (
     "files: the row is then handed to SMD, and nothing more is filed or sent."
 )
 UNREAD_SAY = (
-    "Code could not read whether the matter already holds {what}, so nothing was filed or sent. Code reads the "
-    "matter again on its next round and files once it can tell."
+    "Code could not read whether the matter already holds {what}, so nothing was filed or sent yet. Code reads the "
+    "matter again on its next rounds, and files it as new if it still cannot tell."
+)
+IDENTITY_UNPROVEN_SAY = (
+    "Whether the matter already held {what} could not be read before the wait ran out, so it was filed as new; a "
+    "copy of it may sit on the matter beside it."
 )
 #: The finish's endings when it could not prove a filing landed (finish_from ``file_all``): a new file cut short
 #: before its begin was recorded (never searched for by name), and a filing not read back as sent.
@@ -70,7 +81,7 @@ CUT_SAY = (
     "matter already holds, and where, for you to cite there."
 )
 #: The words beside their codes, spread into lead_says ``SAYS`` and ``BY_VERB`` (verb ``finish``).
-SAYS = {COPY: COPY_SAY, UNCHANGED: UNCHANGED_SAY, UNREAD: UNREAD_SAY}
+SAYS = {COPY: COPY_SAY, UNCHANGED: UNCHANGED_SAY, UNREAD: UNREAD_SAY, IDENTITY_UNPROVEN: IDENTITY_UNPROVEN_SAY}
 BY_VERB = {("finish", end): CUT_SAY for end in CUT_ENDS}
 TOP = "the matter's top folder"
 
@@ -87,6 +98,8 @@ class Against:
     #: The cut-short staging: its sorted sha256s ("staged"), the file it could not prove ("name"), and whether the
     #: last check already refused it unchanged ("again").
     cut: dict[str, Any] | None = None
+    #: (a staged file's sha256, whether its match is unread now) -> whether it has been unread past the bound.
+    waited: Callable[[str, bool], bool] = lambda _sha, _unread: False
 
     @cached_property
     def listing(self) -> list[dict[str, Any]] | None:
@@ -108,25 +121,63 @@ def on_seat(seat: SeatCall | None, row: dict[str, Any], home: Path) -> Against:
 
 
 def against(seat: SeatCall, row: dict[str, Any], home: Path, cut: dict[str, Any] | None = None) -> Against:
-    """The matter as the seat lists it now (None when it cannot), its files' bytes read by id, once each, each read
-    tried ``READ_TRIES`` times (None when it never answers)."""
+    """The matter as the seat lists it now (None when it cannot), its files' bytes read by id at most once a check
+    (None when that read fails), a proven read kept by id, size and change time; the bound on an unread match."""
     matter = str(row.get("matter_id") or "")
     read: dict[str, str | None] = {}
+    version: dict[str, str] = {}
+    kept = _load(home / SHAS)
 
     def list_files() -> list[dict[str, Any]] | None:
         got = seat("matter_listing", {"matter_id": matter}) if matter else {"ok": True}
         files = got.get("files")
-        return None if not got.get("ok") else files if isinstance(files, list) else []
+        if not got.get("ok"):
+            return None
+        files = files if isinstance(files, list) else []
+        version.update({str(f.get("id")): f"{f.get('size')}|{f.get('updated')}" for f in files if isinstance(f, dict)})
+        return files
 
     def sha_of(fid: str) -> str | None:
-        for _ in range(READ_TRIES if fid not in read else 0):
+        if fid not in read:
+            was = kept.get(fid)
+            if isinstance(was, dict) and was.get("version") == version.get(fid) and was.get("sha256"):
+                read[fid] = str(was["sha256"])  # proven before, unchanged since: not downloaded again
+                return read[fid]
             back = seat("read_sha", {"matter_id": matter, "file_id": fid})
             read[fid] = str(back["sha256"]) if back.get("ok") and back.get("sha256") else None
-            if read[fid]:
-                break
+            if read[fid] and fid in version:
+                kept[fid] = {"version": version[fid], "sha256": read[fid]}
+                _save(home / SHAS, kept)
         return read[fid]
 
-    return Against(list_files, sha_of, dict((cut or {}).get("carried") or {}), cut)
+    def waited(sha: str, unread: bool) -> bool:
+        from workrunner_adapters.verify_wait import WAIT_S
+
+        waits = _load(home / WAITS)
+        if not unread:
+            if waits.pop(sha, None) is not None:
+                _save(home / WAITS, waits)
+            return False
+        first = waits.setdefault(sha, time.time())
+        _save(home / WAITS, waits)
+        return time.time() - float(first) > WAIT_S
+
+    return Against(list_files, sha_of, dict((cut or {}).get("carried") or {}), cut, waited)
+
+
+def _load(path: Path) -> dict[str, Any]:
+    try:
+        got = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def _save(path: Path, data: dict[str, Any]) -> None:
+    try:
+        path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    except OSError:
+        pass  # a cache and a clock: unsaved, the next check reads again and the bound starts later
 
 
 def _where(entry: dict[str, Any]) -> str:
@@ -143,20 +194,20 @@ def copies(new: list[tuple[str, bytes, bytes]], on: Against) -> list[dict[str, A
         mine = {sha256(raw).hexdigest(), sha256(held).hexdigest()}
         if mine & set(on.carried):
             continue
-        if on.listing is None:
-            out.append({"code": UNREAD, "file": name, "what": f'"{name}"'})
-            continue
-        sizes, unread = {len(raw), len(held)}, False
-        for entry in (e for e in on.listing if _size(e) in sizes):
+        sizes, unread = {len(raw), len(held)} - {0}, on.listing is None
+        for entry in (e for e in on.listing or [] if _size(e) in sizes):
             got = on.sha_of(str(entry.get("id") or ""))
             unread = unread or got is None
             if got in mine:
                 fid, there = str(entry.get("id")), str(entry.get("name") or "")
                 what = f'"{there}" in {_where(entry)} (file id {fid})'
                 out.append({"code": COPY, "file": name, "reference": there, "what": what})
+                unread = False
                 break
-        else:
-            out += [{"code": UNREAD, "file": name, "what": f'"{name}"'}] if unread else []
+        past = on.waited(sha256(held).hexdigest(), unread)
+        if unread:  # held until the bound; past it, filed as new and said so
+            out.append({"code": IDENTITY_UNPROVEN if past else UNREAD, "file": name, "what": f'"{name}"'} |
+                       ({"note": True} if past else {}))  # fmt: skip
     return out
 
 
@@ -178,12 +229,15 @@ def unchanged(shas: list[str], on: Against) -> list[dict[str, Any]]:
 
 def sort_out(
     pairs: list[tuple[str, bytes, bytes, bool]], on: Against
-) -> tuple[list[dict[str, Any]], list[bool], list[dict[str, Any]]]:
-    """``pairs``: each checked file's (name, bytes staged, bytes held, whether it is new). (the findings, for each file
-    whether it is held to be filed, the receipts of the files carried as filed already)."""
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[bool], list[dict[str, Any]]]:
+    """``pairs``: each checked file's (name, bytes staged, bytes held, whether it is new). (the findings, the notes
+    (``IDENTITY_UNPROVEN``), for each file whether it is held to be filed, the receipts of the files carried as filed
+    already)."""
     shas = [sha256(held).hexdigest() for _n, _r, held, _new in pairs]
     found = copies([(n, raw, held) for n, raw, held, new in pairs if new], on) + unchanged(shas, on)
-    return found, [s not in on.carried for s in shas], [on.carried[s] for s in shas if s in on.carried]
+    notes = [f for f in found if f.pop("note", False)]
+    kept = [s not in on.carried for s in shas]
+    return [f for f in found if f not in notes], notes, kept, [on.carried[s] for s in shas if s in on.carried]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -199,5 +253,5 @@ def main(argv: list[str] | None = None) -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 
-__all__ = ["CODES", "COPY", "COPY_SAY", "CUT_ENDS", "CUT_SAY", "CUT_SHORT", "UNPROVEN", "NOTHING", "UNCHANGED", "UNCHANGED_SAY", "UNREAD", "UNREAD_SAY", "Against", "against", "copies", "on_seat",
+__all__ = ["CODES", "COPY", "IDENTITY_UNPROVEN", "SHAS", "WAITS", "COPY_SAY", "CUT_ENDS", "CUT_SAY", "CUT_SHORT", "UNPROVEN", "NOTHING", "UNCHANGED", "UNCHANGED_SAY", "UNREAD", "UNREAD_SAY", "Against", "against", "copies", "on_seat",
            "sort_out", "unchanged"]  # fmt: skip
