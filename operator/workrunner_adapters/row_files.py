@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.tool_says import NOT_FETCHED_MARK
 
 #: What the lead is told when the seat's mail answer lists no file of any message (a seat older than the list):
 #: nothing on the request email or before the claim was fetched, so a file there is not silently missing.
@@ -43,11 +44,11 @@ def fetch_files(seat: SeatCall, files: Path, messages: list[dict[str, Any]]) -> 
                 ask = {"graph_message_id": gid, "attachment_id": aid, "dest": str(dest)}
                 if not (fetched := seat("answer_file", ask)).get("ok"):
                     code = fetched.get("error") or "refused"
-                    lines.append(f"FILE NOT FETCHED {name} {a.get('size') or '-'} bytes {code}")
+                    lines.append(f"{NOT_FETCHED_MARK} {name} {a.get('size') or '-'} bytes {code}")
             if dest.exists() and _inline_picture(a):
                 lines.append(f"FILE {dest.name} {a.get('size') or '-'} bytes inline picture")
         skipped = next((s for c in listed if (s := c.get("attachments_skipped"))), [])  # every copy names the same
-        lines += [f"FILE NOT FETCHED {k.get('name') or '-'} - bytes {k.get('type') or '-'}" for k in skipped]
+        lines += [f"{NOT_FETCHED_MARK} {k.get('name') or '-'} - bytes {k.get('type') or '-'}" for k in skipped]
     return lines
 
 
