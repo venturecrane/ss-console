@@ -10,8 +10,10 @@ trade:
 * ``marks``: no mark of ours in any part of the file (``records_contract/file_marks.py``);
 * ``cut``: every cut PDF page compared with its source page (no caller supplies one today: ``None`` blocks
   a cut document, as below);
-* the row's own, in code here: the document is on the handed-over matter, and a new version names only
-  a file the hand-over was given.
+* the row's own, in code here: the document is on the handed-over matter, a new version names only
+  a file the hand-over was given, and a Word file shows and keeps no data of another matter from the
+  document it was built from (``records_contract/borrowed.py`` ``another_matter``, read on the file as
+  made, before the scrub resets its hidden data: what the scrub removes cannot be compared after it).
 
 A PART THE CALLER COULD NOT SUPPLY BLOCKS. ``None`` for a part is ``check_unavailable:<part>``, a blocking
 finding: a caller whose pack supplies no such part files nothing that needs it.
@@ -32,6 +34,8 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from records_contract import borrowed
+
 PARTS = ("format", "marks", "cut")
 #: Every code a finding may carry. Each blocks: the check has no advisory findings.
 CODES = (
@@ -39,6 +43,7 @@ CODES = (
     "internal_mark_in_file",
     "cut_page_differs",
     "wrong_matter",
+    borrowed.CODE,
     "file_not_handed_over",
     "check_unavailable",
     "check_failed",
@@ -118,6 +123,9 @@ def check(
         if getattr(checks, part) is None and _needed(part, docs):
             out.append({"code": "check_unavailable", "file": "", "part": part})
     for doc in docs:
+        if _word(doc.name):
+            found = _run("borrowed", doc.name, lambda d=doc: borrowed.another_matter(d.data, matter))
+            out += found if found is not None else [{"code": borrowed.CODE, "file": doc.name, "part": "row"}]
         if checks.ready is not None and _office(doc.name):
             try:
                 doc = replace(doc, data=checks.ready(doc.data))

@@ -101,7 +101,7 @@ def open_as_base(blob: bytes | None, report: FormatReport):
     # A base filed from the old starter names us in its role styles and properties
     # (records_contract.file_marks): renamed and blanked here, so no document made
     # on it carries them.
-    clean = file_marks.scrub(blob)
+    clean = file_marks.scrub_ours(blob)
     if clean != blob:
         blob = clean
         report.notes.append("the base carried marks of ours (old role-style names or properties); cleaned")
