@@ -172,6 +172,61 @@ def test_an_operator_upload_is_refused_even_when_the_record_grows_after_the_find
     assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "refused"
 
 
+def _styled(blob: bytes, style: str) -> bytes:
+    """The same paper with one more paragraph style, named ``style``, in its styles part."""
+    import io
+    import zipfile
+
+    src, out = zipfile.ZipFile(io.BytesIO(blob)), io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for item in src.infolist():
+            data = src.read(item.filename)
+            if item.filename == "word/styles.xml":
+                extra = f'<w:style w:type="paragraph" w:styleId="X1"><w:name w:val="{style}"/></w:style>'
+                data = data.replace(b"</w:styles>", extra.encode() + b"</w:styles>")
+            z.writestr(item, data)
+    return out.getvalue()
+
+
+def test_the_keep_judges_the_file_as_the_keeper_does_and_refuses_every_operator_paper(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: the keep asked only whether the write record named the file's id, so a draft the Operator wrote
+    and someone saved again as a new file, a file under the Operator's own owner id, and a file carrying the
+    Operator's own styles were all kept as the firm's own work. The keeper's own judgment (uploader.verdict with
+    the file's bytes) refuses each; the firm's paper is still kept."""
+    keeper = S.home(world.root / "wr")
+    draft = _signed("NOTICE OF LIEN", AVERY, "n7")
+    world.add("M06", "N7", "Notice of Lien Resaved.docx", draft, "2026-10-02T00:00:00Z")
+    world.add("M07", "N8", "Notice of Lien Styled.docx", _styled(_signed("NOTICE OF LIEN", BLAIR, "n8"), "SMD Body"),
+              "2026-10-03T00:00:00Z")  # fmt: skip
+    for mid in ("M06", "M07"):
+        S.write_json(keeper / "listing" / f"{mid}.json", {"rows": [
+            {k: v for k, v in r.items() if k != "folder"} | {"folder_id": "F-root"} for r in world.files[mid]]})  # fmt: skip
+    doc = S.read_json(keeper / "record.json", {})
+    doc["rows"].append({"phase": "result", "method": "PUT", "path": "/matters/M09/documents/files/Z9/content",
+                        "status": 200, "ts": "2026-10-01T00:00:00Z",
+                        "body_sha256": hashlib.sha256(draft).hexdigest()})  # the Operator wrote these bytes first  # fmt: skip
+    S.write_json(keeper / "record.json", doc)
+    seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
+    assert row_examples.find(seat, home, LIEN, stock) == "4"  # N1, N2, N7, N8: the listing row alone cannot tell
+    where = {"attorney": AVERY, "why": "w", "describe": "A notice of lien", "new_kind": True}
+    before = list(world.submitted)
+    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N7", where, stock) == "refused"  # re-saved draft
+    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N8", {**where, "attorney": BLAIR}, stock) == "refused"
+    found_at = row_examples.folder(home, LIEN_KEY)
+    found = F.found(found_at)
+    found["N1"]["ownerId"] = "U-op"  # the id every file the Operator created carries
+    F.save_found(found_at, found)
+    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "refused"
+    assert world.submitted == before
+    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N2", {**where, "attorney": BLAIR}, stock) == "1"
+    judge = F.Judge(keeper, F._written(keeper))
+    assert judge.verdict(found["N2"], world.blobs["N2"], found["N2"]["sha256"]) == (False, "firm_by_record")
+    assert judge.verdict(F.found(found_at).get("N7") or {"id": "N7", "dateCreated": "2026-10-02T00:00:00Z"},
+                         draft, hashlib.sha256(draft).hexdigest())[1] == "operator_bytes"  # fmt: skip
+
+
 def test_a_seat_before_open_kinds_is_said_in_one_line_and_never_waited_on(
     world: W.World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
