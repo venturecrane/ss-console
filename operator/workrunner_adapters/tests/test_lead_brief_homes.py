@@ -21,8 +21,10 @@ import pytest
 from workrunner_adapters import (
     exhibit_check,
     exhibit_names,
+    facts_question,
     firm_rules,
     handover_job,
+    lead_says,
     library_lead,
     page_pairs,
     rehearse_lead,
@@ -51,6 +53,11 @@ def _named_verbs(text: str) -> set[str]:
     found |= set(re.findall(r"^- `([a-z][a-z-]*)[` ]", tools, re.MULTILINE))
     found |= set(re.findall(r"`(examples-[a-z]+)", text))
     return found
+
+
+def _named_codes(text: str) -> set[str]:
+    """Each code-shaped word the brief quotes in backticks."""
+    return set(re.findall(r"`([a-z_]+)`", text))
 
 
 def _named_outcomes(text: str) -> list[str]:
@@ -170,3 +177,66 @@ def test_a_page_built_without_says_what_to_do(tmp_path: Path):
     got = exhibit_check.damaged(tmp_path, "Exhibit A.pdf", data, "")
     assert [f["code"] for f in got] == ["damaged_page_left_out"]
     assert got[0]["say"].strip()
+
+
+#: The codes whose own words now carry what the brief said to do once they come back (2026-12-23, the second cut):
+#: (the code, the row_tools verb that ends with it, "" for a check finding or note). The brief keeps how to get the
+#: work right before a draft; what to do once refused is said by the code, at that moment.
+CUT_TO_SAYS = [
+    ("operator_matter", "matter"),  # keep the Operator's case and say so
+    ("failed:recipe", "recipe-run"),  # read why.json, run the recipe again, else a result with no file
+    ("signed_as_needed", "examples-keep"),  # a keep without --signed-as
+    ("signed_as_not_in_paper", "examples-keep"),  # look again, never guess
+    ("refused", "examples-keep"),  # a refused candidate is never drafted from
+    ("no_such_name", "library"),  # ask again by a name the library holds
+    ("page_not_read", ""),  # open the page, save the reading under its case file
+    ("not_answered", "quiet"),  # the seat refused ALREADY ANSWERED: do the work
+    ("fact_differs_from_page", ""),  # correct, cite or take out; never argue it
+    ("facts_not_verified", ""),  # not yours: end READY TO FILE
+    ("preference_dropped", ""),  # which preferences code keeps
+]
+#: The same, where the words are a module's own constant rather than lead_says's.
+CUT_TO_CONSTANTS = [
+    (result_structure, "HARD_SAY"),  # section_* / table_*: the only way past is a departure the firm asked for
+]
+
+
+def _ended(code: str, verb: str) -> str:
+    """What the lead is shown when ``verb`` ends with ``code``, or a check finding carries it: never the generic. A
+    ``-run`` verb's stdout is a log; bin/ops-monitor resumes the lead with ``lead_says <code> --verb <verb>``."""
+    if verb and not verb.endswith("-run"):
+        return lead_says.row_words(code, verb, "")
+    return lead_says.known(code, verb)
+
+
+@pytest.mark.parametrize(("code", "verb"), CUT_TO_SAYS, ids=[f"{v or 'check'}.{c}" for c, v in CUT_TO_SAYS])
+def test_what_the_second_cut_took_out_is_said_when_the_code_comes_back(code: str, verb: str):
+    """FALSIFIER: remove one of these codes' words from lead_says (strict mode then raises, or the line is empty)."""
+    said = _ended(code, verb)
+    assert said.strip() and lead_says.GENERIC not in said and lead_says.ROW_GENERIC not in said, (code, verb)
+
+
+@pytest.mark.parametrize(("module", "name"), CUT_TO_CONSTANTS, ids=[n for _, n in CUT_TO_CONSTANTS])
+def test_what_the_second_cut_took_out_is_said_by_its_finding(module: ModuleType, name: str):
+    """FALSIFIER: empty one of these."""
+    assert str(getattr(module, name)).strip(), (module.__name__, name)
+
+
+def test_the_brief_no_longer_names_a_code_it_handed_to_its_say():
+    """A code cut from the brief stays out of it: its words are its own say's. FALSIFIER: name `page_not_read` in the
+    brief again."""
+    cut = {c for c, _ in CUT_TO_SAYS} - {"refused"}  # a bare word the brief may use in its own sense
+    named = sorted(_named_codes(_brief()) & cut)
+    assert not named, f"the brief again names codes their own say now carries: {named}"
+
+
+#: Codes the brief keeps naming, as a rule the lead must know before the moment: a third send-back of a fact can be
+#: found in code's own check after the lead ends (handover_from_worker ``main`` runs result_check, whose bound counts a
+#: changed file, check_bound ``bound``), and that note then files with the document unread by the lead.
+KEPT_IN_BRIEF = {facts_question.STANDS}
+
+
+def test_the_brief_still_names_what_can_end_after_the_lead_does():
+    """FALSIFIER: cut the fact_stands_after_review sentence from the brief again."""
+    missing = sorted(KEPT_IN_BRIEF - _named_codes(_brief()))
+    assert not missing, f"the brief no longer names codes the lead must know before they can end: {missing}"

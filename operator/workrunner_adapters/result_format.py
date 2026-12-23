@@ -57,7 +57,9 @@ CAPTION_SAY = (
 )
 DIFFERS_SAY = (
     "Fix each of these, or say why it stands. They are measured against one finished example of the kind this job "
-    "makes: a file that is not that kind of document (notes, an index, a list) is left as it is, and you say so."
+    "makes: a file that is not that kind of document (notes, an index, a list) is left as it is, and you say so. "
+    "Where the example is not consistent with itself (one paragraph set unlike the rest), follow what it does most "
+    "of the time. A difference refuses once: found again unchanged, it passes to you as a note."
 )
 ROWS_SAY = (
     "Look at the page for the missing rows. Rows set not to break across pages, held to a fixed height, or merged "
@@ -147,7 +149,7 @@ def laid_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
 VOICE_NOT_HELD = "voice_not_held"
 VOICE_SAY = (
     "This new document was drafted without running row_tools library for its kind, or before the signer's voice was "
-    "first laid out by it. Run row_tools library with the kind's name (and --for the signer), read voice.txt beside "
+    "first laid out by it, even if the row came with examples. Run row_tools library with the kind's name (and --for the signer), read voice.txt beside "
     "the examples it lays out, and draft the document again from them."
 )
 

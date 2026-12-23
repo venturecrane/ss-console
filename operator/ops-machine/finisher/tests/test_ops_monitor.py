@@ -47,7 +47,7 @@ PYEOF
 """
 PY = """#!/bin/sh
 case "$2" in *lead_spend) [ ! -e {t}/spend-unread ] || {{ echo "Traceback: invented"; exit 0; }} ;; esac
-case "$2" in *still_ours|*lead_spend|*row_recipe) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
+case "$2" in *still_ours|*lead_spend|*row_recipe|*lead_says) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
 echo "$2 $3 $4${{5:+ $5}}" >> {t}/py
 echo "${{FLY_API_TOKEN:-none}}" > {t}/py-fly
 ans() {{ if [ -s "{t}/$1" ]; then head -n 1 "{t}/$1"; sed -i.b 1d "{t}/$1"; else echo "$2"; fi; }}
@@ -1199,3 +1199,181 @@ def test_a_finish_refused_while_the_seats_turn_runs_waits_with_no_resume(tmp_pat
     for _ in range(3):
         _tick(env)
     assert len(_lines(tmp_path / "agents")) == 1 and any("filed" in x for x in _closed(env))
+
+
+#: What a say claims of who has the request next: SMD handed it, or the lead not the one to fix it.
+_HANDS = __import__("re").compile(r"\bSMD\b[^.]*\b(handed|takes|is paged)\b|handed (on )?to SMD|not yours to fix")
+#: The endings the lead may end a row with (the OUTCOME lines this script reads).
+_OUTCOMES = {"READY TO FILE", "ALREADY ANSWERED", "NOTHING ASKED"}
+
+
+def _handed_to_smd(t: Path, code: str) -> bool:
+    """Whether this script hands a row whose check refused with ``code`` (fixable false) to SMD, by running it."""
+    t.mkdir()
+    env = _env(t)
+    _request(env)
+    _say(t, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(t, "stage", "check_failed", "check_failed")
+    check = {"ok": False, "findings": [{"code": code, "fixable": False}]}
+    (Path(env["HOME"]) / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
+    _tick(env)
+    _tick(env)
+    return bool(list((Path(env["HOME"]) / "inbox").glob(f"pending-*-{ROW}-person.md")))
+
+
+def test_every_say_that_hands_the_request_on_is_one_this_script_hands_on(tmp_path: Path) -> None:
+    """FALSIFIER (the review's first high finding): tell the lead "SMD is handed the request" for a code this script
+    resumes the lead on, and the lead stops while nobody takes the request. The script is run, never read as text.
+    No say today tells the lead SMD takes the request, so the per-code loop is empty by design: the two controls prove
+    the detector and the run can each fail, and a say that gains those words is run through this script."""
+    from workrunner_adapters import check_exits, lead_says, result_bar
+
+    says = [*lead_says.SAYS.items(), *((c, w) for (_v, c), w in lead_says.BY_VERB.items())]
+    says += [*result_bar.SAY.items(), *check_exits.SAYS.items()]  # a verb's own words are scanned beside the code's
+    assert _HANDS.search("This is not yours to fix: SMD is handed the request.")  # the detector sees the old words
+    assert _handed_to_smd(tmp_path / "control-yes", "chronology_not_measured")  # the run can answer yes
+    assert not _handed_to_smd(tmp_path / "control-no", "check_crashed")  # and no
+    for code in sorted({c for c, say in says if _HANDS.search(say)}):
+        assert _handed_to_smd(tmp_path / code.replace(":", "-"), code), code
+
+
+def test_a_quiet_ending_the_seat_refuses_resumes_the_lead_with_its_words(tmp_path: Path) -> None:
+    """FALSIFIER: resume with the code alone and the lead reads only check.json, which says nothing of a quiet end."""
+    import re
+
+    from workrunner_adapters import lead_says
+
+    for code in ("not_answered", "filed_needs_reply", "answered_by_missing", "refused", "invented_quiet_code"):
+        t = tmp_path / code
+        t.mkdir()
+        env = _env(t)
+        _request(env)
+        _say(t, f"OUTCOME: ALREADY ANSWERED {ROW} msg-sent-1")
+        _answers(t, "quiet", code)
+        _tick(env)
+        _tick(env)
+        told = _lines(t / "agents")[1]
+        words = told.split(f"({code}): ", 1)[1]
+        assert words.split(" --", 1)[0].strip() and _closed(env) == []
+        named = set(re.findall(r"\bend (?:OUTCOME: )?([A-Z]{2,}(?: [A-Z]{2,})+)", words))
+        assert named <= _OUTCOMES and (named or code == "invented_quiet_code"), (code, named)
+        assert code != "refused" or lead_says.BY_VERB["quiet", "refused"] in words  # never the keep's words
+
+
+def _quiet_end(t: Path, form: str) -> dict:
+    t.mkdir()
+    e = _env(t)
+    _request(e)
+    _say(t, f"OUTCOME: ALREADY ANSWERED {ROW} msg-sent-1" if form == "quiet" else f"OUTCOME: NOTHING ASKED {ROW}")
+    return e
+
+
+def _smd_tasks(e: dict) -> list[Path]:
+    return list((Path(e["HOME"]) / "inbox").glob(f"pending-*-{ROW}-person.md"))
+
+
+def _age_pending(e: dict) -> None:
+    (pending,) = (Path(e["HOME"]) / "state" / "monitor").glob("lead-*/pending")
+    os.utime(pending, (pending.stat().st_atime - 3700, pending.stat().st_mtime - 3700))
+
+
+def test_a_seat_with_no_mailbox_waits_then_hands_the_quiet_ending_to_smd_once_and_starts_no_lead(
+    tmp_path: Path,
+) -> None:
+    """no_mailbox is a broker that started without its mailbox, which a respawn mends: it waits (no lead paid, no
+    page, no task) and goes to SMD only past the hour a wait is paged at. FALSIFIER (2026-12-23 review): hand it to SMD
+    on its first tick, and a respawn's few minutes become a person's task; never hand it, and it waits forever."""
+    for form in ("quiet", "nothing"):
+        t = tmp_path / form
+        e = _quiet_end(t, form)
+        _answers(t, "quiet", "no_mailbox", "no_mailbox", "no_mailbox", "no_mailbox")
+        _tick(e)
+        _tick(e)
+        _tick(e)
+        assert _smd_tasks(e) == [] and _closed(e) == [] and _lines(t / "pages") == [], form
+        _age_pending(e)
+        _tick(e)
+        _tick(e)
+        assert len(_smd_tasks(e)) == 1 and len(_lines(t / "agents")) == 1, form
+        assert any("person:no_mailbox" in x for x in _closed(e)) and len(_lines(t / "pages")) == 1, form
+
+
+def test_a_mailbox_back_after_a_respawn_closes_the_quiet_ending_and_a_row_taken_back_meanwhile_is_elsewhere(
+    tmp_path: Path,
+) -> None:
+    """FALSIFIER: skip ``gone`` on no_mailbox and a row a person took back waits the hour for nothing."""
+    t = tmp_path / "back"
+    e = _quiet_end(t, "quiet")
+    _answers(t, "quiet", "no_mailbox", "no_mailbox", "ok")
+    _tick(e)
+    _tick(e)
+    _tick(e)
+    assert _closed(e) == [] and _smd_tasks(e) == []
+    _tick(e)
+    assert any("closed:already_answered" in x for x in _closed(e)) and _smd_tasks(e) == []
+    t = tmp_path / "taken"
+    e = _quiet_end(t, "quiet")
+    _answers(t, "quiet", "no_mailbox", "no_mailbox")
+    _answers(t, "refresh", "0", "row_not_the_workspaces")
+    _tick(e)
+    _tick(e)
+    assert _closed(e) == []
+    _tick(e)
+    assert any("closed:elsewhere" in x for x in _closed(e)) and _smd_tasks(e) == []
+
+
+def test_a_quiet_ending_the_seat_could_not_read_waits_then_closes_when_it_answers(tmp_path: Path) -> None:
+    """FALSIFIER: resume on mailbox_unread and the lead is woken to end with no OUTCOME, paid each tick; map every
+    code to a wait and a refusal the lead must act on is lost (not_answered still resumes)."""
+    t = tmp_path / "unread"
+    e = _quiet_end(t, "quiet")
+    _answers(t, "quiet", "mailbox_unread", "mailbox_unread", "ok")
+    _tick(e)
+    _tick(e)
+    _tick(e)
+    assert _closed(e) == [] and len(_lines(t / "agents")) == 1 and _smd_tasks(e) == []
+    _tick(e)
+    assert any("closed:already_answered" in x for x in _closed(e)) and len(_lines(t / "agents")) == 1
+    t = tmp_path / "control"
+    e = _quiet_end(t, "quiet")
+    _answers(t, "quiet", "not_answered", "not_answered")
+    _tick(e)
+    _tick(e)
+    _tick(e)
+    assert len(_lines(t / "agents")) > 1  # a refusal the lead acts on resumes it
+
+
+def test_a_row_taken_back_while_its_quiet_ending_waits_is_closed_as_elsewhere(tmp_path: Path) -> None:
+    """FALSIFIER (review 4, first finding): return on the wait before reading the row and a row a person took back
+    answers mailbox_unread every tick and is never closed."""
+    t = tmp_path / "taken"
+    e = _quiet_end(t, "quiet")
+    _answers(t, "quiet", "mailbox_unread", "mailbox_unread")
+    _answers(t, "refresh", "0", "row_not_the_workspaces")
+    _tick(e)
+    _tick(e)
+    assert _closed(e) == []
+    _tick(e)
+    assert any("closed:elsewhere" in x for x in _closed(e)) and len(_lines(t / "agents")) == 1
+
+
+def test_a_recipe_that_ended_failed_resumes_the_lead_with_the_words_for_its_why_json(tmp_path: Path) -> None:
+    """FALSIFIER (review 3, third finding): give the why.json line at the recipe's start and a start failure, which
+    writes none, sends the lead to a file that is not there; give it nowhere and a run that wrote one is not read."""
+    from workrunner_adapters import lead_says
+
+    words = lead_says.FAILED_BY_VERB["recipe-run"]
+    for ending, told in (("failed:stalled", True), ("done /invented/Chron.docx", False)):
+        t = tmp_path / ending.split()[0].replace(":", "-")
+        t.mkdir()
+        env = _env(t)
+        _request(env)
+        _say(t, "The chronology recipe is running.")
+        rh = Path(env["HOME"]) / "workrunner" / ROW
+        (rh / "recipe" / "recipe-1").mkdir(parents=True)
+        (rh / "recipe" / "recipe-1" / "unit").write_text("person")
+        (rh / "recipe" / "recipe-1" / "ending").write_text(ending)
+        _tick(env)
+        _tick(env)
+        resumed = _lines(t / "agents")[1]
+        assert f"{ROW} person {ending}" in resumed and (words in resumed) == told, (ending, resumed)

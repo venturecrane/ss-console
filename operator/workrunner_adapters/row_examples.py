@@ -20,6 +20,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from workrunner_adapters import lead_says
 from workrunner_adapters import library_find as F
 from workrunner_adapters import stock_keeper_state as S
 
@@ -94,6 +95,8 @@ def keep(
                   where.get("set_type") or None, new_kind=bool(where.get("new_kind")),
                   signed_as=str(where.get("signed_as") or ""), because=str(where.get("authored_because") or ""))  # fmt: skip
     print(f"EXAMPLE {said}")
+    if said.startswith("refused "):  # the reason's own words; row_tools says what the verb's end means
+        print(lead_says.row_line(said.split()[1]))
     if not said.startswith("kept"):
         if said.startswith("seat_behind"):  # the candidates stay: a second find in this row pulls nothing again
             print("THE SEAT HAS NOT TAKEN THE RELEASE THAT KEEPS THIS KIND: it is not kept; never wait on it")

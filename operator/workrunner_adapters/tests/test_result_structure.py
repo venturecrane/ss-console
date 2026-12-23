@@ -128,6 +128,7 @@ def test_a_difference_the_firms_papers_agree_on_refuses_by_its_own_code(tmp_path
     assert _codes(got.findings) == ["section_added", "table_rows_keyed_differently"]
     assert got.findings[0]["section"] == "Orchard History" and got.findings[1]["table"] == 1
     assert got.findings[0]["reference"].startswith("mediation_brief/") and got.references == 2 and not got.soft
+    assert all(f["say"].endswith(rs.HARD_SAY) for f in got.findings)  # the only way past is said with the refusal
 
 
 def test_one_paper_makes_a_soft_rule_said_as_a_format_line(tmp_path: Path, fake: Fake) -> None:
@@ -578,7 +579,7 @@ def test_a_row_looping_on_another_finding_writes_the_same_check_json_so_its_page
     made = home.parent / "Brief.docx"
     made.write_bytes(EXAMPLE)
     fake.diffs = [Diff("section_missing", section="The Lamps")]
-    monkeypatch.setattr(result_check, "message_findings", lambda *_a: [{"code": "invented_finding"}])
+    monkeypatch.setattr(result_check, "message_findings", lambda *_a: [{"code": "invented_finding", "say": "s"}])
     runs = [_checked(home, made) for _ in range(6)]
     assert [r[0]["seen"] for r in runs] == [[1], [2], [3], [3], [3], [3]]
     assert all(not r[0]["ok"] for r in runs) and runs[2][0]["over"]

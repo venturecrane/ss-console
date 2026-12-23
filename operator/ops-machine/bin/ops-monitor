@@ -303,6 +303,29 @@ unfixable() {  # unfixable <row>: the chronology bar's own finding the lead cann
   jq -r '[.findings[]? | select(.fixable == false and .code == "chronology_not_measured") | .code] | first // empty' \
     "$HOME/workrunner/$1/check.json" 2>/dev/null
 }
+to_smd() {  # to_smd <lead dir> <row> <ending>: SMD's, by the inbox task the hourly triage reads and one page; the
+  # row closed and the lead not resumed for it. Prints its done: line.
+  printf 'Row: %s\nEnding: %s\nLead session: %s\n' "$2" "$3" "$(cat "$1/sid" 2>/dev/null)" \
+    > "$HOME/inbox/pending-$(now)-$2-person.md"
+  page "monitor $2 $3"
+  echo "done:person:$3"
+}
+waited_out() {  # waited_out <lead dir>: non-empty once its ending has waited past the hour a wait is paged at
+  find "$1/pending" -mmin +60 2>/dev/null
+}
+closed_quietly() {  # closed_quietly <lead dir> <row> <form> <lead_seat's answer>: ALREADY ANSWERED and NOTHING ASKED
+  # alike. ok: closed. mailbox_unread: the seat could not read the thread now, so nobody is written to: tried again
+  # next tick, no lead paid, unless the row was taken back meanwhile (it is closed as tend's own loop closes one).
+  # no_mailbox: the broker started without its mailbox (workspace_broker server.py), which a respawn of the broker
+  # mends: waited like mailbox_unread, and SMD's only once its ending has waited past the hour a wait is paged at.
+  case "$4" in
+    ok) echo "done:closed:$3" ;;
+    mailbox_unread | no_mailbox) if gone "$2"; then echo "done:closed:elsewhere"
+      elif [ "$4" = no_mailbox ] && [ -n "$(waited_out "$1")" ]; then to_smd "$1" "$2" "$4"
+      else echo "wait:$4"; fi ;;
+    *) echo "code:$4" ;;
+  esac
+}
 act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's code>, or resume:<what to tell the lead>
   local d=$1 r got stuck notes
   r=$(echo "$2" | awk '{ print $2 }')
@@ -317,14 +340,10 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
           fi ;;
         *) got=$(finish "$d" "$r") ;;  # ok, or the read failed: the finish refuses a reply the seat still holds
       esac ;;
-    quiet\ *) got=$(py workrunner_adapters.lead_seat quiet "$r" "$(echo "$2" | awk '{ print $3 }')"); got=${got#"QUIET $r "}
-      [ "$got" = ok ] && got="done:closed:already_answered" || got="code:$got" ;;
-    nothing\ *) got=$(py workrunner_adapters.lead_seat nothing-asked "$r"); got=${got#"QUIET $r "}
-      case "$got" in
-        ok) got="done:closed:nothing_asked" ;;
-        mailbox_unread | no_mailbox) got="wait:$got" ;;  # the seat could not look: no answer, so nobody is written to
-        *) got="code:$got" ;;
-      esac ;;
+    quiet\ *) got=$(py workrunner_adapters.lead_seat quiet "$r" "$(echo "$2" | awk '{ print $3 }')")
+      got=$(closed_quietly "$d" "$r" already_answered "${got#"QUIET $r "}") ;;
+    nothing\ *) got=$(py workrunner_adapters.lead_seat nothing-asked "$r")
+      got=$(closed_quietly "$d" "$r" nothing_asked "${got#"QUIET $r "}") ;;
   esac
   case "$got" in
     code:*)
@@ -336,11 +355,9 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
         if [ "$GONE" = person ]; then got="done:closed:elsewhere"  # a person's now: never filed by this finish
         else case "$2" in file\ *) filed "$r" && got="done:filed" || got="done:closed:$got" ;; *) got="done:closed:$got" ;; esac; fi
       elif [ "${2%% *}" = file ] && [ "$got" = check_failed ] && stuck=$(unfixable "$r") && [ -n "$stuck" ]; then
-        # a chronology no recipe run can bring: SMD's, one page, the row closed, the lead not resumed for it
-        printf 'Row: %s\nEnding: %s\nLead session: %s\n' "$r" "$stuck" "$(cat "$d/sid" 2>/dev/null)" \
-          > "$HOME/inbox/pending-$(now)-$r-person.md"
-        page "monitor $r $stuck"
-        got="done:person:$stuck"
+        got=$(to_smd "$d" "$r" "$stuck")  # a chronology no recipe run can bring
+      elif [ "${2%% *}" = quiet ]; then  # the seat's refusal of ALREADY ANSWERED, with its words (lead_says.py)
+        got="resume:the seat did not close $r as ALREADY ANSWERED ($got): $(py workrunner_adapters.lead_says "$got" --verb quiet)"
       elif [ "${2%% *}" = nothing ]; then
         got="resume:the seat did not close $r as NOTHING ASKED ($got): take the email as a request. Do not end it NOTHING ASKED again; do what it asks, or answer it, and end READY TO FILE $r."
       else got="resume:ending your OUTCOME for $r gave the code $got. Read ~/workrunner/$r/check.json again now, written after your last run: each finding's say is what to change. Fix it, or say plainly why not, and end again"; fi ;;
@@ -386,6 +403,9 @@ recipe_ended() {  # recipe_ended <lead dir>: a chronology recipe on one of its r
   case "$got" in
     running) return 0 ;;
     "") return 1 ;;
+  esac
+  case "$got" in  # a run that ended failed left why.json beside its ending: its words (lead_says.py)
+    *failed:*) got="$got. $(py workrunner_adapters.lead_says failed: --verb recipe-run)" ;;
   esac
   start "$1" "The chronology recipe finished: $got. Check its output against the sources (row_tools recipe <row> status), and carry on."
 }
@@ -439,7 +459,7 @@ tend() {  # tend <conversation>
     r=$(echo "$p" | awk '{ print $2 }')
     case "$got" in
       wait:*)  # the page names what the seat last answered (a code, never a client's words)
-        if [ -n "$(find "$d/pending" -mmin +60 2>/dev/null)" ] && [ ! -e "$d/pending.paged" ]; then
+        if [ -n "$(waited_out "$d")" ] && [ ! -e "$d/pending.paged" ]; then
           m=$(printf '%s' "${got#wait:}" | tr -cd 'a-z0-9_:.-' | cut -c1-80)
           page "monitor $r pending_over_an_hour ${m:-no_code}"; : > "$d/pending.paged"
         fi

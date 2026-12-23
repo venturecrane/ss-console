@@ -37,7 +37,10 @@ CODE = "amount_has_no_source"
 SAY = (
     "A dollar amount in this paragraph has no source of yours: no bill, claim or sum carries it. Name the page that "
     "prints it (a charge in `bills`; any other amount in `claims`, its TEXT holding the amount as the document "
-    "writes it, a quote alone does not count), declare it in `sums` if it is worked out from bills, or take it out."
+    "writes it, a quote alone does not count), declare it in `sums` if it is worked out from bills, or take it out. "
+    "A charge, one bill file's charges added up, all the bills added up and a quoted amount pass on their own; any "
+    "other worked total or balance goes in `sums`. A figure the law fixes that no case document prints is a claim "
+    "with the official government page's url and quote."
 )
 #: The lane whose documents are measured by their own bar instead.
 CHRONOLOGY_LANE = "medchron"

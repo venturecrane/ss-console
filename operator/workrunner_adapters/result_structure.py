@@ -84,6 +84,13 @@ THIN_SAY = (
     "It carries few of the sections of the firm's papers it was compared with, so they may be of another kind: fix "
     "it to match, or say why it stands."
 )
+#: What every refusal by a structure code adds to its own line: fix the paper, and the only way past.
+HARD_SAY = (
+    "Fix the paper to match the firm's. The only way past is a departure the firm asked for, in result.json "
+    '"departs": one entry per finding, its "file", "code", "section" and "table" as the finding gives them, and '
+    '"asked", a sentence the firm wrote (eight words or more) in one paragraph of a message it sent that names that '
+    "heading, or for a table one of its header cells. Never declare one the firm did not ask for."
+)
 PASSED_SAY = (
     "Refused twice unchanged, so it passes this time: it stands as you left it. Look at it once more before filing."
 )
@@ -303,7 +310,7 @@ def _judged(name: str, pick: Chosen, result: Mapping[str, Any], home: Path, thin
         if diff.soft or thin:
             soft.append(str(diff.say))
         else:
-            out.append(_finding(str(diff.code), name, diff, near))
+            out.append(_finding(str(diff.code), name, diff, near, f"{diff.say} {HARD_SAY}"))
     if soft:
         line = {"code": result_format.FORMAT_DIFFERS, "file": name, "part": "structure", "reference": near.name}
         out.append(line | {"differences": soft, "say": THIN_SAY if thin else SOFT_SAY})

@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.documents.chosen import CHOICE
-from workrunner_adapters import attorney_marks, result_check, result_format, row_tools
+from workrunner_adapters import attorney_marks, lead_says, result_check, result_format, row_tools
 from workrunner_adapters.tests.test_library_lead import ROW, SHAPE, _asks, _Firm
 from workrunner_adapters.tests.test_library_lead import _run as _library
 
@@ -377,6 +377,6 @@ def test_the_lead_names_the_signer_to_library_and_check_prints_the_other_and_kee
     assert len(said) == 1 and f"full name only: {others} (body 2); signs: {signer or 'Ann Roe'}" in said[0]
     kept = (home / result_check.CHECK_JSON).read_text()
     (note,) = [n for n in json.loads(kept)["notes"] if n["code"] == MINE]
-    assert note == {"code": MINE, "file": "Letter.docx", "who": others, "what": ["name"], "at": ["body 2"],
-                    "signer": signer or "Ann Roe"}  # fmt: skip
+    assert note == lead_says.said({"code": MINE, "file": "Letter.docx", "who": others, "what": ["name"],
+                                   "at": ["body 2"], "signer": signer or "Ann Roe"})  # fmt: skip
     assert "kettle" not in kept and not [f for f in json.loads(kept)["findings"] if f["code"] == MINE]

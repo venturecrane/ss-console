@@ -41,9 +41,9 @@ def _unread(out: tuple[list[Any], list[dict[str, Any]], list[str]], what: str) -
     (note,) = notes
     assert note["code"] == check_agent.PARTIAL and note["what"] == what and note["at"] == [0, 2]
     if what in check_exits.SAYS:  # the row is not filed from here: no hand check asked of the lead
-        assert note["say"] == check_exits.SAYS[what] and "check them yourself" not in note["say"]
+        assert note["say"] == check_exits.SAYS[what] and "a fresh reader" not in note["say"]
     else:
-        assert "2 sentences" in note["say"] and "check them yourself" in note["say"]
+        assert "2 sentences" in note["say"] and "a fresh reader" in note["say"]
 
 
 def test_a_row_a_person_holds_is_noted_never_a_silent_pass(tmp_path: Path, world: Confirm) -> None:

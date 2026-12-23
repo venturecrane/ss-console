@@ -29,6 +29,7 @@ from workrunner_adapters import (
     row_tools,
     voice_inputs,
 )
+from workrunner_adapters.lead_says import said
 from workrunner_adapters.tests import voice_fake
 
 MATTER = "matter-0417-invented"
@@ -162,9 +163,10 @@ def test_a_quote_not_on_its_cited_page_fails(tmp_path, monkeypatch) -> None:
     moved = [CLAIMS[0], {**CLAIMS[1], "page": 3}]  # the charge is on page 2, cited to page 3
     end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), moved), monkeypatch)
     _refused(end, seat, home)
-    assert {"code": "quote_not_on_page", "claim": 1, "file": RECORDS, "page": 3, "fixable": True} in _check(home)[
-        "findings"
-    ]
+    assert (
+        said({"code": "quote_not_on_page", "claim": 1, "file": RECORDS, "page": 3, "fixable": True})
+        in _check(home)["findings"]
+    )
 
 
 def _one_digit_changed() -> list[dict[str, Any]]:
@@ -410,8 +412,8 @@ def test_a_words_revision_is_swept_only_on_its_changed_lines(tmp_path, monkeypat
                                                            "Plaintiff asks for $7,000.00."))  # fmt: skip
     end, seat = _stage(tmp_path, home2, _asked(), result, monkeypatch)
     _refused(end, seat, home2)
-    assert _check(home2)["findings"] == [{"code": "amount_not_cited", "file": "Brief.docx", "part": "body",
-                                          "paragraph": 5, "fixable": True}]  # fmt: skip
+    assert _check(home2)["findings"] == [said({"code": "amount_not_cited", "file": "Brief.docx", "part": "body",
+                                               "paragraph": 5, "fixable": True})]  # fmt: skip
 
 
 def test_a_row_with_no_prepared_matter_runs_the_file_checks_only(tmp_path, monkeypatch) -> None:
@@ -499,8 +501,8 @@ def test_a_name_no_source_gives_is_a_note_and_a_citation_is_nothing(tmp_path, mo
     result = _new(tmp_path, _brief(*GOOD_TEXT, cites, named), CLAIMS)
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     assert end == handover_staged.ENDING, _check(home)  # a name is for the agent to judge, never a refusal
-    assert _check(home)["notes"] == [{"code": "name_not_cited", "file": _held(home)["name"], "part": "body",
-                                      "paragraph": 5}]  # fmt: skip
+    assert _check(home)["notes"] == [said({"code": "name_not_cited", "file": _held(home)["name"], "part": "body",
+                                           "paragraph": 5})]  # fmt: skip
 
 
 def _asked(**more: Any) -> dict[str, Any]:
@@ -514,7 +516,7 @@ def test_a_revision_made_from_a_copy_that_is_not_the_live_one_is_refused(tmp_pat
     result["files"][0]["base_sha256"] = "f" * 64  # the bytes the worker edited are not the live copy
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
     _refused(end, seat, home)
-    assert _check(home)["findings"] == [{"code": "base_not_live", "file": "Brief.docx", "fixable": True}]
+    assert _check(home)["findings"] == [said({"code": "base_not_live", "file": "Brief.docx", "fixable": True})]
 
 
 def test_a_format_only_revision_is_read_on_the_bytes_that_are_held(tmp_path, monkeypatch) -> None:
@@ -582,7 +584,8 @@ def test_a_crash_in_the_check_leaves_check_json_failed_and_nothing_staged(tmp_pa
     with pytest.raises(RuntimeError):
         _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
     assert not (home / handover_staged.OUT).exists()
-    assert _check(home)["findings"] == [{"code": "check_crashed", "fixable": False}] and _check(home)["ok"] is False
+    crashed = said({"code": "check_crashed", "fixable": False})
+    assert _check(home)["findings"] == [crashed] and _check(home)["ok"] is False
 
 
 def test_a_stage_never_runs_while_the_finish_holds_the_rows_lock(tmp_path, monkeypatch) -> None:
@@ -607,7 +610,7 @@ def test_an_answer_is_swept_like_a_document(tmp_path, monkeypatch) -> None:
     result = {"form": "answer", "files": [], "claims": CLAIMS, "answer": ["She was seen on July 9, 2024."]}
     end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     _refused(end, seat, home)
-    assert _check(home)["findings"] == [{"code": "answer_not_cited", "answer": 0, "fixable": True}]
+    assert _check(home)["findings"] == [said({"code": "answer_not_cited", "answer": 0, "fixable": True})]
 
 
 def test_a_highlighted_value_is_swept_and_only_a_placeholder_is_not(tmp_path, monkeypatch) -> None:
@@ -725,7 +728,7 @@ def test_a_full_number_in_a_filed_sheet_is_the_leads_to_judge_and_in_a_word_file
     files = [{"path": str(path), "name": "Bills.csv", "folder_name": "Bills"}]
     end, _seat = _stage(tmp_path, home, _row(), {"form": "new_document", "files": files, "claims": CLAIMS}, monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
-    assert {"code": "ssn_in_file", "file": "Bills.csv"} in _check(home)["notes"]
+    assert said({"code": "ssn_in_file", "file": "Bills.csv"}) in _check(home)["notes"]
 
 
 def test_a_renamed_attorney_copy_is_revised_by_its_file_id(tmp_path, monkeypatch) -> None:
@@ -757,7 +760,9 @@ def test_a_quote_on_a_page_no_route_saved_is_a_note_and_one_the_lead_read_is_che
     result = _new(tmp_path, _brief(*GOOD_TEXT), claim)
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
-    assert _check(home)["notes"] == [{"code": "quote_unchecked", "claim": 0, "file": "Clinic Notes.pdf", "page": 2}]
+    assert _check(home)["notes"] == [
+        said({"code": "quote_unchecked", "claim": 0, "file": "Clinic Notes.pdf", "page": 2})
+    ]
     (home / "pages" / "f-5").mkdir(parents=True)
     (home / "pages" / "f-5" / "2.txt").write_text("=== Clinic Notes.pdf | page 2 ===\nNothing on that day.\n")
     end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
@@ -772,7 +777,9 @@ def test_the_reply_names_every_file_filed_and_carries_no_full_ssn(tmp_path, monk
     result = _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS, message="Attached is the brief you asked for.")
     end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     _refused(end, seat, home)
-    assert _check(home)["findings"] == [{"code": "reply_misses_file", "file": "Its Own Name.docx", "fixable": True}]
+    assert _check(home)["findings"] == [
+        said({"code": "reply_misses_file", "file": "Its Own Name.docx", "fixable": True})
+    ]
     result["message"] = "Its Own Name is filed. SSN 123-45-6789."
     end, seat = _stage(tmp_path, home, _row(), result, monkeypatch)
     _refused(end, seat, home)
@@ -834,7 +841,7 @@ def test_with_no_firm_timezone_the_date_written_is_never_the_machines(tmp_path, 
     end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT, f"Dated {today}."), CLAIMS),
                        monkeypatch)  # fmt: skip
     _refused(end, seat, home)
-    assert _codes(home) == {"date_not_cited"} and {"code": "date_written_unchecked"} in _check(home)["notes"]
+    assert _codes(home) == {"date_not_cited"} and said({"code": "date_written_unchecked"}) in _check(home)["notes"]
 
 
 def test_every_drafting_class_has_its_packs_format_check() -> None:
@@ -853,8 +860,8 @@ def test_a_revision_that_drops_a_paragraph_nobody_asked_to_drop_is_a_note(tmp_pa
     home, result = _revision(tmp_path, base, _brief(*GOOD_TEXT))
     end, _seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
-    assert _check(home)["notes"] == [{"code": "base_text_removed", "file": "Brief.docx", "part": "body",
-                                      "paragraph": 4}]  # fmt: skip
+    assert _check(home)["notes"] == [said({"code": "base_text_removed", "file": "Brief.docx", "part": "body",
+                                           "paragraph": 4})]  # fmt: skip
     home2, result = _revision(tmp_path / "2", base, _brief(*GOOD_TEXT))
     (home2 / "inputs" / "request").mkdir()
     (home2 / "inputs" / "request" / "request.txt").write_text(
@@ -1132,7 +1139,7 @@ def test_a_reading_that_could_not_be_had_holds_nothing_and_is_not_the_leads(tmp_
     assert end == handover_from_worker.VERIFY_UNAVAILABLE
     assert not (home / handover_staged.OUT).exists()
     assert not {"file", "file_version", "handover_deliver", "handover_stage"} & set(seat.ops)
-    assert _check(home)["findings"] == [unread]
+    assert _check(home)["findings"] == [said(unread)]
 
 
 def test_an_unread_statement_beside_one_that_differs_is_the_leads_to_fix(tmp_path, monkeypatch) -> None:
@@ -1149,4 +1156,4 @@ def test_a_fault_inside_the_reader_never_blocks_the_filing(tmp_path, monkeypatch
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
     assert end == handover_staged.ENDING, _check(home)
     check = _check(home)
-    assert check["notes"] == [{"code": "verify_crashed"}] and check["skipped"] == ["verify"]
+    assert check["notes"] == [said({"code": "verify_crashed"})] and check["skipped"] == ["verify"]
