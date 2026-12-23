@@ -42,7 +42,9 @@ Each check is an existing one, never a copy:
   saved is the note ``quote_unchecked``, never a refusal. Its value is in its quote (documents/cited ``holds``; a
   bill's amount in cents). Each claim's value is in the Word document.
 * the lead's reply (``message``): no full Social Security number, and every file filed named in it, each missing
-  one by name (``reply_misses_file``): a filed document is never left unannounced.
+  one by name (``reply_misses_file``): a filed document is never left unannounced. Where the checking agent is on,
+  it reads the reply for any sentence that asks the person for something (reply_question.py, ``reply_asks``), and
+  a reply with no clean read of its exact text does not pass (``reply_not_read``).
 * with prepare's matter (prepared/READY), the document itself and the answer, part by part (result_sweep.py): a
   revision only on its changed paragraphs, and a base paragraph it drops that the request does not name is the note
   ``base_text_removed``; no run of words from a walled file (demand/checks ``walled_findings``).
@@ -102,7 +104,7 @@ from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters import check_questions, check_refuse, fetched_pages, look_only, result_preferences, verify_gate
-from workrunner_adapters import lead_says
+from workrunner_adapters import lead_says, reply_question
 from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
@@ -576,6 +578,9 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         found, noted, unread = answer
         found = [_clean(f) for f in found]
         every, refusing, notes, skipped = every + found, refusing + found, notes + noted, skipped + unread
+    if not refusing and not replay:  # a reply with no clean read of its exact text is never staged (reply_question)
+        found = [_clean(f) for f in reply_question.unread(home, row, result)]
+        every, refusing = every + found, refusing + found
     ctx = check_refuse.Ctx(home, row, result, files, saved, good, bar_bases or {})
     noted, unread = check_refuse.not_read(answer, units, refusing, ctx, replay)
     notes, skipped = notes + noted + passed, skipped + [s for s in unread if s not in skipped]

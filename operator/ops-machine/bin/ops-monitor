@@ -358,6 +358,8 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
         got=$(to_smd "$d" "$r" "$stuck")  # a chronology no recipe run can bring
       elif [ "${2%% *}" = quiet ]; then  # the seat's refusal of ALREADY ANSWERED, with its words (lead_says.py)
         got="resume:the seat did not close $r as ALREADY ANSWERED ($got): $(py workrunner_adapters.lead_says "$got" --verb quiet)"
+      elif [ "$got" = reply_asks ]; then  # the reply restaged after a new email asks something (reply_question.py)
+        got="resume:your new reply for $r was not sent: each sentence of it that asks is a numbered line of ~/workrunner/$r/facts-check.txt. $(py_plain workrunner_adapters.reply_question say) End READY TO FILE $r again"
       elif [ "${2%% *}" = nothing ]; then
         got="resume:the seat did not close $r as NOTHING ASKED ($got): take the email as a request. Do not end it NOTHING ASKED again; do what it asks, or answer it, and end READY TO FILE $r."
       else got="resume:ending your OUTCOME for $r gave the code $got. Read ~/workrunner/$r/check.json again now, written after your last run: each finding's say is what to change. Fix it, or say plainly why not, and end again"; fi ;;
