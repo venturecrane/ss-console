@@ -40,7 +40,7 @@ import json
 from collections.abc import Iterable
 from typing import Any
 
-from workrunner_adapters import check_call, facts_dispute, verify_reader
+from workrunner_adapters import check_call, facts_dispute, lead_says, verify_reader
 from workrunner_adapters import facts_sections as fs
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.check_questions import Answer, Ctx, Guarded, Material, NoRoom, Question, Unit
@@ -63,7 +63,7 @@ STANDS = "fact_stands_after_review"
 #: What the lead is told when a confirmed wrong fact stands after two send-backs (the owner's decision, 2026-12-22).
 STANDS_SAY = (
     "Your reply must say, in one plain line, which statement could not be confirmed against the file: name the "
-    "document and the statement."
+    "document and the statement in your own words, asking nothing and promising nothing."
 )
 #: What the lead is told the one time a sentence no page supports is sent back.
 UNSUPPORTED_SAY = (
@@ -76,10 +76,7 @@ UNSUPPORTED_NOTE_SAY = (
     "No page cited states a fact in these paragraphs. This will not be refused: cite "
     "the page, take the fact out, or keep it only where you have opened the page that states it."
 )
-SAY = (
-    "A fact in this paragraph is not what the page it rests on prints. Correct it to what the page prints, cite in "
-    "claims the page that does state it, or take it out."
-)
+SAY = lead_says.SAYS[REFUSE]
 
 BRIEF = f"""You are an independent checker of a legal document's facts against the matter file ({VERSION}). You did
 not write the document. You are given, in the system text, the client's request and its thread, the matter's typed

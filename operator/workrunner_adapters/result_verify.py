@@ -73,6 +73,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import (
+    lead_says,
     prepare_reads,
     still_ours,
     verify_carried,
@@ -93,11 +94,7 @@ WALL_S = 480.0
 #: At most this many statements in one call.
 EACH = 12
 WORKSPACES = Path(__file__).resolve().parents[1] / "ops-machine" / "workspaces.json"
-SAY = {
-    "fact_differs_from_page": "A fact in this paragraph is not what the page it rests on prints. Correct it to what the "
-    "page prints, name the page that states it in claims, or take it out.",
-    "facts_not_verified": "The document's facts could not be read against their pages now; nothing to change.",
-}
+SAY = {code: lead_says.SAYS[code] for code in CODES}  # the lead's words for each, one home
 Read = Callable[..., list[Any]]
 
 

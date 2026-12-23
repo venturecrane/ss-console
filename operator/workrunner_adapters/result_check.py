@@ -10,7 +10,7 @@ staged result proves this check passed. It writes ``<home>/check.json`` every ti
 never matter text. A finding refuses; a note (a name or number no matter source gives, or one only in the firm's
 examples) is for the lead to judge and never refuses. ``fixable: false`` marks what the lead cannot fix
 (``check_unavailable``, ``check_crashed``, and ``chronology_not_measured`` once no recipe run can bring a measured one;
-bin/ops-monitor then hands the row to SMD with one page instead of resuming the lead). ``repeat``: every finding's code and paragraph were in the last failed check, so the
+bin/ops-monitor hands only that last to SMD, with one page; a crashed or unavailable check resumes the lead). ``repeat``: every finding's code and paragraph were in the last failed check, so the
 agent ends the row rather than send it back again; except that a repeat whose findings are all ``format_differs``
 passes, those findings kept as notes for the agent to judge (a good document costs one more worker pass at most); beside
 another finding it is a note too, and only the other refuses. Each
@@ -102,6 +102,7 @@ from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters import check_questions, check_refuse, fetched_pages, look_only, result_preferences, verify_gate
+from workrunner_adapters import lead_says
 from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
@@ -445,7 +446,7 @@ def _lane(row: dict[str, Any]) -> str:
 
 def _clean(f: dict[str, Any]) -> dict[str, Any]:
     fixable = f["code"] not in UNFIXABLE and f.get("fixable") is not False  # a check may know the lead cannot fix it
-    return {**{k: f[k] for k in (*_KEYS, "say") if f.get(k) not in (None, "")}, "fixable": fixable}
+    return lead_says.said({**{k: f[k] for k in _KEYS if f.get(k) not in (None, "")}, "fixable": fixable})
 
 
 def _cited(
@@ -668,7 +669,7 @@ def _written(home: Path, refusing: list[dict[str, Any]], notes: list[dict[str, A
     """check.json as run decided it: ``refusing`` are the findings that refuse (check_refuse ``decide``), never
     filtered again here, so what the read was asked on and what is written cannot disagree."""
     shas = sorted(hashlib.sha256(f.data).hexdigest() for f in files)
-    kept_notes = [{**{k: n[k] for k in _KEYS if n.get(k) not in (None, "")}} for n in notes]
+    kept_notes = [lead_says.said({k: n[k] for k in _KEYS if n.get(k) not in (None, "")}) for n in notes]
     done = Checked(ok=not refusing, findings=refusing, skipped=skipped, repeat=repeat, notes=kept_notes)
     doc: dict[str, Any] = {"ok": done.ok, "repeat": repeat, "sha256": shas, "findings": refusing, "notes": kept_notes}
     doc |= {"skipped": skipped} if skipped else {}
@@ -681,8 +682,8 @@ def _written(home: Path, refusing: list[dict[str, Any]], notes: list[dict[str, A
 
 def crashed(home: Path) -> None:
     """check.json when the check or the staging raised: failed, and not the worker's to fix."""
-    doc = {"ok": False, "repeat": False, "sha256": [], "findings": [{"code": "check_crashed", "fixable": False}],
-           "notes": []}  # fmt: skip
+    found = [lead_says.said({"code": "check_crashed", "fixable": False})]
+    doc = {"ok": False, "repeat": False, "sha256": [], "findings": found, "notes": []}
     kept = result_structure.last(home / CHECK_JSON).get("structure_seen")
     doc |= {"structure_seen": kept} if isinstance(kept, dict) and kept else {}
     write_whole(home / CHECK_JSON, json.dumps(doc, indent=1))
