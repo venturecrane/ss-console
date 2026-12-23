@@ -16,7 +16,9 @@ reader never launches again. A ``reader.json`` that cannot be read refuses the p
 is never reset to nothing.
 
 A pass runs under its own lock, only when nothing else runs on the workspace (:func:`others_running`: a lead, a
-work-runner job, a hand-work session or any other claude, another reader pass), and yields if one starts. It
+work-runner job, a hand-work session or any other claude, another reader pass), and yields if one starts. One
+``stock_keeper reader`` invocation runs passes back to back (:func:`tick`) while each ends ``ran`` and one more
+fits in :data:`TICK_S`; every pass makes all of its own checks before it launches. A pass
 reads at most :data:`stock_sample.PASS_MAX` papers chosen by code (stock_sample.py: by name signature, owner and
 date, never everything) and pulls them through the seat into ``library-keeper/candidates/``. Code writes the
 prompt (stock_reader_answer.prompt: the brief, the pass, the kinds the library holds, the roster, and every
@@ -98,6 +100,9 @@ SEAT_ERROR_TRIES = 6
 BRIEF = Path(__file__).resolve().parents[1] / "ops-machine" / "finisher" / "stock-brief.md"
 #: A pass with less than this left of the cap is not launched: the fill is done, capped.
 MIN_PASS_USD = 1.0
+#: How long one hourly invocation may run passes back to back (:func:`tick`): a pass begins only while one more at
+#: its own wall limit still ends inside this, so the invocation ends before the next hourly one starts.
+TICK_S = 3300
 
 
 def _usd(value: Any) -> float | None:
@@ -553,6 +558,19 @@ def write_report(keeper: Path, st: dict[str, Any], months: int = RECENT_MONTHS) 
     return doc
 
 
+def tick(workrunner: Path, seat_app: str, repo: Path, one: Callable[[Path, str, Path], str] | None = None,
+         clock: Callable[[], float] = time.monotonic, say: Callable[[str], None] = print) -> str:  # fmt: skip
+    """Passes back to back, each one :func:`run` with all its own checks (the lock, the cap, other work, the
+    spend), while each ends ``ran`` and one more fits in :data:`TICK_S`: every pass's line is remembered and
+    said, and the last is returned. Any other ending (the fill done, other work, a bad answer, a limit) stops."""
+    start, line = clock(), ""
+    while not line or (line.startswith("STOCKREADER ran ") and clock() - start + WALL_S + GRACE_S <= TICK_S):
+        line = (one or run)(workrunner, seat_app, repo)
+        remember(workrunner, line)
+        say(line)
+    return line
+
+
 def remember(workrunner: Path, line: str) -> None:
     """The pass's ending, for the hourly triage (``stock_keeper health``): kept only when the reader is on."""
     if line != "STOCKREADER off":
@@ -576,9 +594,7 @@ def cli(args: Any, repo: Path) -> int:
         print(Z.table(write_report(keeper, state(keeper, time.time()) or {}, recent_months(repo, args.seat_app))))
     elif args.cmd == "reader":
         signal.signal(signal.SIGTERM, _stopped)  # the pass's finally blocks run: its prompt and run files go
-        line = run(args.workrunner, args.seat_app, repo)
-        remember(args.workrunner, line)
-        print(line)
+        tick(args.workrunner, args.seat_app, repo)
     return 0
 
 
@@ -596,4 +612,5 @@ __all__ = [
     "remember",
     "run",
     "state",
+    "tick",
 ]
