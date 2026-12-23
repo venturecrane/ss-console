@@ -58,7 +58,7 @@ function authoredSeatCpus(): number {
   return Number(m[1])
 }
 
-/** `fly` and `uv` stubs; `fly` runs ONLY the staged-scripts program for real. */
+/** `fly` and `uv` stubs; `fly` runs ONLY the staged-scripts and skill-pages programs for real. */
 function stubDir(): string {
   const dir = tmp('boot-smoke-staged-stub-')
   const fly = `#!/usr/bin/env bash
@@ -75,6 +75,7 @@ case "$cmd" in
     prog="$(printf '%s' "$enc" | base64 -d)"
     case "$prog" in
       "# staged-scripts-current"*) printf '%s' "$prog" | sh; exit $? ;;
+      "# skill-pages-filled"*) printf '%s' "$prog" | sh; exit $? ;;
     esac
     ;;
 esac
@@ -177,6 +178,41 @@ describe('boot smoke step 6d: staged scripts current', () => {
     const staged = put(root, 'profiles/operator/scripts/retired-tracker/pre_run.py', STALE)
     const { out, code } = run(root)
     expect(out).toContain(`stale: ${staged} has no skill copy`)
+    expect(code).not.toBe(0)
+  }, 90_000)
+})
+
+/**
+ * Boot smoke step 6f: no persona skill file holds an unfilled <<SKILLS_DIR>>
+ * (overlay shared/skill_pages.py fills it at install with the directory a
+ * skills release refreshes). Same harness: the seat's own program runs on a
+ * fixture tree.
+ */
+describe('boot smoke step 6f: skill pages filled', () => {
+  it('a filled page passes', () => {
+    const root = tmp('pages-ok-')
+    put(
+      root,
+      'profiles/operator/skills/router/SKILL.md',
+      `read ${root}/profiles/operator/skills/x/SKILL.md\n`
+    )
+    const { out } = run(root)
+    expect(out).toContain('PASS: skill-pages-filled (checked: 1 persona skills folder(s))')
+  }, 90_000)
+
+  it('an unfilled file of any kind, in any persona, fails and is named', () => {
+    const root = tmp('pages-unfilled-')
+    put(root, 'profiles/operator/skills/router/SKILL.md', 'filled\n')
+    const page = put(
+      root,
+      'profiles/second/skills/guide/references/notes.txt',
+      'read <<SKILLS_DIR>>/x\n'
+    )
+    put(root, 'skills/guide/SKILL.md', 'the catalog copy keeps its token: <<SKILLS_DIR>>\n')
+    const { out, code } = run(root)
+    expect(out).toContain('FAIL: skill-pages-filled')
+    expect(out).toContain(`unfilled: ${page}`)
+    expect(out).not.toContain(`unfilled: ${root}/skills/`)
     expect(code).not.toBe(0)
   }, 90_000)
 })
