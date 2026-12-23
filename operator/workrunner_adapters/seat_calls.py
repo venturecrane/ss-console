@@ -279,6 +279,9 @@ class RealSeat(
         #: Every call this seat makes carries the workspace's mark: the release waits for it and holds new ones
         #: back while it restarts the seat (jobs.seat_bound, "A CLIENT WORKSPACE'S CALLS ARE MARKED AND DRAINED").
         self.mark = workspace_mark()
+        #: Read before each retry: a caller that is stopping (library_find.pull side by side) is answered with the
+        #: last error at once, never after another pause.
+        self.stopping: Callable[[], bool] = lambda: False
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         handler = getattr(self, f"op_{op}", None)
@@ -295,7 +298,7 @@ class RealSeat(
                 queued = case_turns().waited() - before  # a listing's turn is no part of a restart's wait
                 restart.since = None if restart.since is None else restart.since + queued
                 pause = again(op, exc, n, restart, tried_at + queued, time.monotonic())
-                if pause is not None:
+                if pause is not None and not self.stopping():
                     self.log(f"seat {op}: {out['error']}, try {n}, again in {pause:.0f} s")
                     time.sleep(pause)
                     continue

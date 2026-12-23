@@ -16,9 +16,10 @@ reader never launches again. A ``reader.json`` that cannot be read refuses the p
 is never reset to nothing.
 
 A pass runs under its own lock, only when nothing else runs on the workspace (:func:`others_running`: a lead, a
-work-runner job, a hand-work session or any other claude, another reader pass), and yields if one starts. One
-``stock_keeper reader`` invocation runs passes back to back (:func:`tick`) while each ends ``ran`` and one more
-fits in :data:`TICK_S`; every pass makes all of its own checks before it launches. A pass
+work-runner job, a hand-work session or any other claude; another reader invocation is settled by the lock, never
+yielded to), and yields if one starts. One ``stock_keeper reader`` invocation runs passes back to back
+(:func:`tick`) while each ends ``ran`` and one more, at the last pass's pull and apply seconds and the model's wall
+limit, still ends inside :data:`TICK_S`; every pass makes all of its own checks before it launches. A pass
 reads at most :data:`stock_sample.PASS_MAX` papers chosen by code (stock_sample.py: by name signature, owner and
 date, never everything) and pulls them through the seat into ``library-keeper/candidates/``, :data:`PULL_AT_ONCE`
 matters side by side. Code writes the
@@ -101,14 +102,16 @@ SEAT_ERROR_TRIES = 6
 BRIEF = Path(__file__).resolve().parents[1] / "ops-machine" / "finisher" / "stock-brief.md"
 #: A pass with less than this left of the cap is not launched: the fill is done, capped.
 MIN_PASS_USD = 1.0
-#: How long one hourly invocation may run passes back to back (:func:`tick`): a pass begins only while one more at
-#: its own wall limit still ends inside this, so the invocation ends before the next hourly one starts.
+#: How long one hourly invocation may run passes back to back (:func:`tick`): a pass begins only while one more,
+#: its pull, model and apply, still ends inside this, so the invocation ends before the next hourly one starts.
 TICK_S = 3300
 #: How many matters' files one pass pulls side by side. Two, the workspace's own bound on its heaviest reads of one
 #: live seat (jobs/case_turn.py: four at once stalled it, 2026-12-16); the reader runs only when nothing else does.
 PULL_AT_ONCE = 2
 #: The last pass's seconds per step, numbers only, in ``reader.json`` (:func:`_read`).
 STEP_S = "last_pass_s"
+#: The pull and apply seconds one more pass is given when no pass has recorded them (:func:`next_pass_s`).
+NO_RECORD_S = 600
 
 
 def _usd(value: Any) -> float | None:
@@ -312,9 +315,12 @@ def _ps() -> str:
 
 
 def others_running(home: Path = Path.home(), ps: Callable[[], str] = _ps, mine: int | None = None) -> bool:
-    """Anything else at work: a lead, a work-runner job, a hand-work session or any other claude, another reader
-    pass; or the processes cannot be listed (never read as "nothing runs"). ``mine``: the reader run's own
-    process group, which is not another."""
+    """Anything else at work: a lead, a work-runner job, a hand-work session or any other claude; or the processes
+    cannot be listed (never read as "nothing runs"). ``mine``: the reader run's own process group, which is not
+    another. Another ``stock_keeper reader`` invocation is not other work: the pass lock settles readers against
+    each other (a second one ends ``skipped reader_running`` and launches nothing), so the next hourly invocation
+    never makes a running pass yield and be charged its budget. Its model run, were it ever to start one, is a
+    claude like any other."""
     if lead_alive(home):
         return True
     try:
@@ -331,7 +337,7 @@ def others_running(home: Path = Path.home(), ps: Callable[[], str] = _ps, mine: 
         first = os.path.basename(words[0]) if words else ""
         # any job, ops-job itself or as its shell's script
         job = any(os.path.basename(w) == "ops-job" for w in words[:2])
-        if job or "ops-workrunner-run" in args or "stock_keeper reader" in args:
+        if job or "ops-workrunner-run" in args:
             return True
         if first == "claude" or "/claude " in args:
             return True
@@ -445,16 +451,28 @@ def run(workrunner: Path, seat_app: str, repo: Path, seat: Any = None, seat_stoc
     if cap is None:
         with _pass_lock(keeper) as mine:
             if mine:  # papers a pass left before the reader was turned off go now, never at its next switch-on
-                F.drop(keeper / F.CANDIDATES)
+                _drop_papers(keeper)
         return "STOCKREADER off"
     with _pass_lock(keeper) as mine:
         if not mine:
             return "STOCKREADER skipped reader_running"
-        F.drop(keeper / F.CANDIDATES)  # anything a pass that died left behind goes at once (module doc)
+        _drop_papers(keeper)  # anything a pass that died left behind goes at once (module doc)
         try:
             return _pass(keeper, workrunner, seat_app, repo, seat, seat_stock, launcher, at, running, cap)
         finally:
-            F.drop(keeper / F.CANDIDATES)
+            _drop_papers(keeper)
+
+
+#: The seat pull's own download folders (seat_pull.py), made beside ``candidates/``: whole papers. A pass killed
+#: outright (SIGKILL) can leave one; nothing else pulls into the keeper's folder.
+PULL_SPOOL = ".pull-files-*"
+
+
+def _drop_papers(keeper: Path) -> None:
+    """``candidates/`` and any pull download folder, under the pass lock."""
+    F.drop(keeper / F.CANDIDATES)
+    for spool in keeper.glob(PULL_SPOOL):
+        F.drop(spool)
 
 
 def _pass(keeper: Path, workrunner: Path, seat_app: str, repo: Path, seat: Any, seat_stock: Any,
@@ -586,14 +604,24 @@ def write_report(keeper: Path, st: dict[str, Any], months: int = RECENT_MONTHS) 
 def tick(workrunner: Path, seat_app: str, repo: Path, one: Callable[[Path, str, Path], str] | None = None,
          clock: Callable[[], float] = time.monotonic, say: Callable[[str], None] = print) -> str:  # fmt: skip
     """Passes back to back, each one :func:`run` with all its own checks (the lock, the cap, other work, the
-    spend), while each ends ``ran`` and one more fits in :data:`TICK_S`: every pass's line is remembered and
-    said, and the last is returned. Any other ending (the fill done, other work, a bad answer, a limit) stops."""
+    spend), while each ends ``ran`` and one more fits in :data:`TICK_S` (:func:`next_pass_s`): every pass's line is
+    remembered and said, and the last is returned. Any other ending (the fill done, other work, a bad answer, a
+    limit) stops."""
     start, line = clock(), ""
-    while not line or (line.startswith("STOCKREADER ran ") and clock() - start + WALL_S + GRACE_S <= TICK_S):
+    while not line or (line.startswith("STOCKREADER ran ") and clock() - start + next_pass_s(workrunner) <= TICK_S):
         line = (one or run)(workrunner, seat_app, repo)
         remember(workrunner, line)
         say(line)
     return line
+
+
+def next_pass_s(workrunner: Path) -> float:
+    """The most one more pass may take: the last pass's pull and apply seconds (``last_pass_s``) and the model's
+    wall limit with its grace; with no record of both, :data:`NO_RECORD_S` in their place."""
+    got = (state(S.home(workrunner), time.time()) or {}).get(STEP_S)
+    raw = [got.get(k) for k in ("pull", "apply")] if isinstance(got, dict) else []
+    steps = [float(v) for v in raw if isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0]
+    return (sum(steps) if len(steps) == 2 else NO_RECORD_S) + WALL_S + GRACE_S
 
 
 def remember(workrunner: Path, line: str) -> None:

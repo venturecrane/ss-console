@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -78,11 +80,22 @@ def test_a_pass_that_finds_nothing_left_is_the_one_pass_it_always_was(tmp_path: 
     assert _tick(tmp_path, one) == ("STOCKREADER first_fill_done capped 25.00", said) and len(said) == 1
 
 
-@pytest.mark.parametrize(("ends_at", "passes"), [(0.0, 9), (R.TICK_S - R.WALL_S - R.GRACE_S, 9),
-                                                 (R.TICK_S - R.WALL_S - R.GRACE_S + 1, 1), (R.TICK_S * 2, 1)])  # fmt: skip
-def test_a_pass_begins_only_while_one_more_ends_inside_the_hour(tmp_path: Path, ends_at: float, passes: int) -> None:
-    """The clock is read before each further pass: one that could run to its own wall limit past the hour's bound
-    is never begun."""
+@pytest.mark.parametrize(
+    ("ends_at", "steps", "passes"),
+    [(0.0, None, 9), (R.TICK_S - R.WALL_S - R.GRACE_S - R.NO_RECORD_S, None, 9),
+     (R.TICK_S - R.WALL_S - R.GRACE_S - R.NO_RECORD_S + 1, None, 1),
+     (R.TICK_S - R.WALL_S - R.GRACE_S - 700, {"pull": 400.0, "model": 999.0, "apply": 300.0}, 9),
+     (R.TICK_S - R.WALL_S - R.GRACE_S - 699, {"pull": 400.0, "model": 999.0, "apply": 300.0}, 1),
+     (R.TICK_S - R.WALL_S - R.GRACE_S - 5, {"pull": 2.0, "apply": 3.0}, 9),
+     (R.TICK_S - R.WALL_S - R.GRACE_S - 5, {"pull": 2.0, "apply": "3"}, 1), (R.TICK_S * 2, None, 1)],
+)  # fmt: skip
+def test_a_pass_begins_only_while_its_pull_model_and_apply_end_inside_the_hour(
+    tmp_path: Path, ends_at: float, steps: dict[str, Any] | None, passes: int
+) -> None:
+    """The clock is read before each further pass: one whose last recorded pull and apply, with the model run at
+    its own wall limit, could end past the hour's bound is never begun; with no usable record, a fixed margin."""
+    if steps is not None:
+        S.write_json(S.home(tmp_path / "wr") / R.STATE, {"lifetime_usd": 0.0, R.STEP_S: steps})
     one, said = _script([RAN] * 8 + ["STOCKREADER first_fill_done nothing_left 3.20", RAN])
     times = iter([0.0] + [ends_at] * 20)
     _tick(tmp_path, one, lambda: next(times))
@@ -200,3 +213,95 @@ def test_a_pass_records_its_seconds_per_step_as_numbers_only(world: W.World, mon
     assert stopped == "STOCKREADER none roster_unreadable", stopped
     after = R.state(S.home(wr), time.time())
     assert after is not None and after[R.STEP_S] == {"pull": 1.5, "model": 2.5, "apply": 3.5}
+
+
+def _launch_beside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listing: str, lead: bool) -> str:
+    """A model run of two seconds, watched every tenth of one, with the given processes beside it."""
+    monkeypatch.setattr(R, "WATCH_EVERY_S", 0.1)
+    real = R.others_running
+    monkeypatch.setattr(R, "others_running", lambda home, mine=None: real(home, ps=lambda: listing, mine=mine))
+    if lead:
+        pid_file = tmp_path / "state" / "monitor" / "lead-x" / "pid"
+        pid_file.parent.mkdir(parents=True)
+        pid_file.write_text(str(os.getpid()))
+    prompt = tmp_path / "prompt.md"
+    prompt.write_text("invented")
+    return R.launch([sys.executable, "-c", "import time; time.sleep(2)"], prompt, tmp_path / "run.json", tmp_path)[1]
+
+
+def test_a_second_reader_invocation_never_makes_a_running_pass_yield(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The next hourly invocation, or one by hand, is listed beside the model run in its own process group: the
+    run goes on (it would have been stopped and charged its whole budget)."""
+    other = os.getpgrp() + 7
+    beside = f"{other} /bin/bash /opt/ops/bin/ops-library-keeper\n{other} python -m workrunner_adapters.stock_keeper reader /w"
+    assert _launch_beside(tmp_path, monkeypatch, beside, lead=False) == ""
+
+
+@pytest.mark.parametrize("beside", ["{o} claude -p x", "{o} /opt/ops/bin/ops-job /opt/ops/bin/claude -p x", ""])
+def test_a_lead_or_any_other_claude_still_makes_it_yield(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, beside: str
+) -> None:
+    listing = beside.format(o=os.getpgrp() + 7) or f"{os.getpgrp() + 7} sleep 1"
+    assert _launch_beside(tmp_path, monkeypatch, listing, lead=not beside) == "yielded"
+
+
+def test_a_killed_passs_pull_folders_go_when_the_next_pass_holds_its_lock(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, wr = _caps(world, monkeypatch, {"first_fill_max_usd": 5}), world.root / "wr"
+    left = S.home(wr) / ".pull-files-abc123"
+    (left / "raw").mkdir(parents=True)
+    (left / "raw" / "Q1.docx").write_bytes(b"invented paper")
+    stock, seat = _stock(world, monkeypatch), Seat(world)
+    R.run(wr, "hermes-x", repo, seat, stock, _reader(world, stock, {})[0], running=lambda: True)
+    assert not left.exists() and not list(S.home(wr).glob(R.PULL_SPOOL))
+
+
+class _Stopping(_Pulls):
+    """A stop raised while the second matter's pull runs (as SIGTERM is raised in the pass's thread)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stopping = lambda: False
+        self.told: list[bool] = []
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if args["matter_id"] == "MX1":
+            raise SystemExit(143)
+        out = super().__call__(op, args)
+        self.told.append(self.stopping())
+        return out
+
+
+def test_a_stop_mid_pull_counts_nothing_as_pulled_and_tells_the_seat(
+    world: W.World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, wr = _caps(world, monkeypatch, {"first_fill_max_usd": 5}), world.root / "wr"
+    stock, seat = _stock(world, monkeypatch), _Stopping()
+    picks = [{"id": f"P{m}ok", "matter_id": f"MX{m}"} for m in range(6)]
+    with pytest.raises(SystemExit):
+        F.pull(seat, picks, S.home(wr) / F.CANDIDATES, set(), set(), at_once=2)
+    assert seat.stopping() is False  # the seat's own check is put back
+    assert len(seat.matters) < 6  # calls not yet begun at the stop are never begun
+    with pytest.raises(SystemExit):
+        R.run(wr, "hermes-x", repo, _StopAll(world), stock, _reader(world, stock, {})[0], running=lambda: False)
+    st = R.state(S.home(wr), time.time())
+    assert st is not None and not st.get("tries") and not st.get("seat_errors") and not st.get("judged")
+    assert not (S.home(wr) / F.CANDIDATES).exists() and not list(S.home(wr).glob(R.PULL_SPOOL))
+
+
+class _StopAll(Seat):
+    """The test world's seat, whose second pull call is stopped."""
+
+    def __init__(self, world: W.World) -> None:
+        super().__init__(world)
+        self.calls = 0
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "pull_files":
+            self.calls += 1
+            if self.calls == 2:
+                raise SystemExit(143)
+        return super().__call__(op, args)

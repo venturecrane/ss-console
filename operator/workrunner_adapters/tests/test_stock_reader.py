@@ -185,9 +185,11 @@ def test_one_pass_at_a_time_and_it_yields_to_any_other_work(world: W.World, monk
     assert seen == []
     other = os.getpgrp() + 1
     for listing in (f"{other} /opt/ops/bin/ops-job /opt/ops/bin/claude -p x", f"{other} claude --resume",
-                    f"{other} bash ops-workrunner-run 5", f"{other} python -m x.stock_keeper reader /w", ""):  # fmt: skip
+                    f"{other} bash ops-workrunner-run 5", ""):  # fmt: skip
         assert R.others_running(world.root, ps=lambda listing=listing: listing), listing
     assert not R.others_running(world.root, ps=lambda: f"{other} bash\n{other} sleep 1")
+    # another reader invocation is settled by the lock, never other work (it would make a running pass yield)
+    assert not R.others_running(world.root, ps=lambda: f"{other} python -m x.stock_keeper reader /w")
     assert not R.others_running(world.root, ps=lambda: f"{other} claude -p x", mine=other)  # the reader itself
 
 

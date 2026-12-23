@@ -308,7 +308,7 @@ def pull(
         return seat("pull_files", {"matter_id": g[0], "files": g[2], "dest": str(dest), "partial": True})
 
     got: dict[str, dict[str, Any]] = {}
-    for (_mid, group, files), answer in zip(groups, _side_by_side(call, groups, at_once), strict=True):
+    for (_mid, group, files), answer in zip(groups, _side_by_side(call, groups, at_once, seat), strict=True):
         for r in group:
             sha = (answer.get("sha256") or {}).get(str(r["id"])) if answer.get("ok") else None
             if sha:
@@ -320,18 +320,31 @@ def pull(
     return got
 
 
-def _side_by_side(call: Callable[[Any], dict[str, Any]], items: list[Any], at_once: int) -> list[dict[str, Any]]:
+def _side_by_side(call: Callable[[Any], dict[str, Any]], items: list[Any], at_once: int, seat: Any = None,
+                  ) -> list[dict[str, Any]]:  # fmt: skip
     """Each item's answer, in the items' order: one after another at 1, else at most ``at_once`` in flight. A stop
-    (SIGTERM raised as an exit in this thread) starts no further call and waits for the running ones."""
+    (SIGTERM raised as an exit in this thread) starts no further call, tells the seat (its ``stopping``, which its
+    calls read before each retry, seat_calls.RealSeat) and waits for the running ones; it is then raised, so
+    nothing is counted as pulled."""
     if at_once <= 1 or len(items) <= 1:
         return [call(i) for i in items]
+    import threading
     from concurrent.futures import ThreadPoolExecutor
 
+    stop, told = threading.Event(), hasattr(seat, "stopping")
+    before = seat.stopping if told else None
+    if told:
+        seat.stopping = stop.is_set
     pool = ThreadPoolExecutor(max_workers=min(at_once, len(items)), thread_name_prefix="pull")
     try:
-        return list(pool.map(call, items))
+        return list(pool.map(lambda i: {"ok": False, "error": "stopped"} if stop.is_set() else call(i), items))
+    except BaseException:
+        stop.set()
+        raise
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
+        if told:
+            seat.stopping = before
 
 
 def _lines(doc: Any) -> list[str]:
