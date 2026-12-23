@@ -71,7 +71,7 @@ _STORY = re.compile(r"word/(?:document|header\d*|footer\d*|footnotes|endnotes)\.
 _TEXT = re.compile(rb">([^<]+)<")
 _PROPERTY = re.compile(rb"<property\b[^>]*>.*?</property>|<property\b[^>]*/>", re.S)
 _REL = re.compile(rb"<Relationship\b[^>]*?/>|<Relationship\b[^>]*>.*?</Relationship>", re.S)
-_OVERRIDE = re.compile(rb"<Override\b[^>]*?/>")
+_TYPE_ENTRY = re.compile(rb"<Override\b[^>]*?/>")
 _TOKEN = re.compile(
     rb"<w:fldChar\b[^>]*>|<w:instrText\b[^>]*>([^<]*)</w:instrText>|<w:fldSimple\b[^>]*?/>"
     rb"|<w:fldSimple\b[^>]*>|</w:fldSimple>|<w:t(?:\s[^>]*)?>([^<]*)</w:t>"
@@ -212,7 +212,7 @@ def _reset_part(name: str, xml: bytes) -> bytes | None:
             xml = pattern.sub(b"", xml)
         return xml
     if name == TYPES:
-        return _OVERRIDE.sub(lambda m: b"" if b'PartName="/' + CUSTOM_XML.encode() in m.group(0) else m.group(0), xml)
+        return _TYPE_ENTRY.sub(lambda m: b"" if b'PartName="/' + CUSTOM_XML.encode() in m.group(0) else m.group(0), xml)
     if name.endswith(".rels") and name != SETTINGS_RELS:
         return _drop_rels(xml)
     if _STORY.match(name):
