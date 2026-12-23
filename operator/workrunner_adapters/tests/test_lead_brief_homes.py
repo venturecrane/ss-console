@@ -245,7 +245,7 @@ def test_the_brief_still_names_what_can_end_after_the_lead_does():
 # -- the third cut (2026-12-23): what a tool's own output now says, beside the line it explains --------------------
 #: (the brief's sentence, in short; the tool whose real output now carries it, by its tool_says name). Each is proved
 #: by running that tool on the path where its line is printed, on one where it is not, and again on the same row
-#: (printed once per row): below, and for ``exhibit`` and exhibits.txt in test_exhibit_complete.py (the PDF library
+#: (printed once per run of the lead): below, and for ``exhibit`` and exhibits.txt in test_exhibit_complete.py (the PDF library
 #: is the jobs venv's). A rule the lead needs before the call that would print it is not here: it stays in the brief
 #: (how other papers mark their exhibits, every bill in a bills exhibit, a picture file as any other exhibit).
 CUT_TO_TOOL = [
@@ -282,11 +282,40 @@ def test_every_sentence_the_third_cut_took_out_has_its_words_in_the_tool():
         assert verb in row_tools.VERBS and all(str(v).strip() for v in (value if isinstance(value, tuple) else [value]))
 
 
+def as_lead(home: Path, sid: str = "sess-invented-a", run: int = 1) -> Path:
+    """The row's lead as bin/ops-monitor lays it out: its session id and its run (prepare_reads ``_lead``)."""
+    from workrunner_adapters.prepare_reads import _lead
+
+    lead = _lead(home)
+    (lead / "runs").mkdir(parents=True, exist_ok=True)
+    (lead / "sid").write_text(sid + "\n")
+    (lead / "runs" / f"{run}.given").write_text("5.00\n")
+    return home
+
+
+def test_a_rule_is_said_once_to_each_run_of_each_lead_and_every_time_with_no_lead_known(tmp_path: Path) -> None:
+    """FALSIFIER: key the record by the row alone (a new session or a resume sees nothing), never record it, or
+    record it with no lead known (an SMD hand run would lose it)."""
+    from workrunner_adapters import tool_says
+
+    home = tmp_path / "workrunner" / "row"
+    home.mkdir(parents=True)
+    assert tool_says.once(home, ["A rule."]) == ["A rule."] == tool_says.once(home, ["A rule."])  # no lead known
+    as_lead(home)
+    assert tool_says.once(home, ["A rule.", "Another."]) == ["A rule.", "Another."]
+    assert tool_says.once(home, ["A rule.", "Another."]) == []  # the same run of the same lead
+    as_lead(home, run=2)  # the same lead resumed: its context may have been compacted
+    assert tool_says.once(home, ["A rule."]) == ["A rule."] and tool_says.once(home, ["A rule."]) == []
+    as_lead(home, sid="sess-invented-b", run=2)  # a fresh lead on the row (crash, failover)
+    assert tool_says.once(home, ["A rule.", "Another."]) == ["A rule.", "Another."]
+    assert tool_says.session(home).startswith("sess-invented-b:")
+
+
 def _thread_out(tmp_path: Path, capsys: pytest.CaptureFixture[str], row: dict, msgs: list, sent: list) -> list[str]:
     from workrunner_adapters.tests.test_row_tools import ROW, Seat, _home
 
     home = tmp_path / "workrunner" / ROW
-    home = home if home.is_dir() else _home(tmp_path)
+    home = home if home.is_dir() else as_lead(_home(tmp_path))
     row_tools.run("thread", Seat(msgs, row=row, sent=sent), home, ROW, [])
     return capsys.readouterr().out.splitlines()
 
@@ -350,7 +379,7 @@ def test_cases_says_what_to_do_when_nothing_matched(tmp_path: Path, capsys: pyte
     from workrunner_adapters import tool_says
     from workrunner_adapters.tests.test_row_tools import ROW, ROW_DATA, Seat, _home
 
-    home, seat = _home(tmp_path), Seat(row={**ROW_DATA, "matter_id": ""})
+    home, seat = as_lead(_home(tmp_path)), Seat(row={**ROW_DATA, "matter_id": ""})
     assert row_tools.run("cases", seat, home, ROW, ["nobody"]) == "0"
     assert tool_says.NO_MATCH in capsys.readouterr().out.splitlines()
     assert row_tools.run("cases", seat, home, ROW, ["invented", "store"]) == "1"
@@ -366,8 +395,9 @@ def test_prepare_and_the_recipe_say_how_to_go_on_while_they_run(
     """The real starters, the detached start stood in for. FALSIFIER: drop either print, or print it on a refusal."""
     from workrunner_adapters import row_recipe, side_run, tool_says
 
-    home = tmp_path / "row"
-    home.mkdir()
+    home = tmp_path / "workrunner" / "row"
+    home.mkdir(parents=True)
+    as_lead(home)
     monkeypatch.setattr(side_run, "start", lambda *_a, **_k: end)
     monkeypatch.setattr(side_run, "holder", lambda _h: None)
     assert row_tools.prepare(home, "row", []) == end
@@ -447,7 +477,9 @@ def _checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, lines: lis
     doc.write_bytes(b"invented")
     result = tmp_path / "handover-row" / "result.json"
     result.parent.mkdir(exist_ok=True)
-    (tmp_path / "home").mkdir(exist_ok=True)
+    home = tmp_path / "workrunner" / "home"  # its lead's folder beside it, under tmp_path (prepare_reads ``_lead``)
+    home.mkdir(parents=True, exist_ok=True)
+    as_lead(home)
     result.write_text(json.dumps({"form": "new_document", "files": [{"path": str(doc)}]}))
 
     def run(_h, _r, _s, owed="", looks=None):
@@ -456,7 +488,7 @@ def _checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, lines: lis
 
     monkeypatch.setattr(result_check, "run", run)
     monkeypatch.setattr(page_pairs, "told", lambda _h, _l: told)
-    assert row_tools.check(tmp_path / "home", {"id": "row"}, result) == "ok"
+    assert row_tools.check(home, {"id": "row"}, result) == "ok"
     return capsys.readouterr().out.splitlines()
 
 
@@ -477,7 +509,9 @@ def test_check_says_what_each_kind_of_line_it_printed_means(
         assert out.count(getattr(tool_says, words)) == 1, words
     assert tool_says.NO_EXAMPLE not in out
     again = _checked(tmp_path, monkeypatch, capsys, marks, told, [{"code": "x", "say": "Do x."}], b"example")
-    assert again == [x for x in out if x in set(marks) | set(told) or x.endswith(".json")]  # said once per row
+    assert again == [
+        x for x in out if x in set(marks) | set(told) or x.endswith(".json")
+    ]  # said once per run of the lead
     (render,) = [x for x in out if x.startswith(tool_says.RENDER.split("{", 1)[0])]
     assert str(tmp_path / "Letter.docx") in render and str(tmp_path / "handover-row" / "render") in render
     (tmp_path / "bare").mkdir()

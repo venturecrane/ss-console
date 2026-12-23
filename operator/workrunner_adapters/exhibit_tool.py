@@ -264,7 +264,7 @@ def exhibit(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
 
 def _said(home: Path, report: dict[str, Any], rows: list[dict[str, Any]], copies: bool, kept: Any) -> None:
     """Each page left out, to review or to read first, and each kept page that is not whole; then what to do with
-    them (tool_says), once per row."""
+    them (tool_says), once per run of the lead."""
     for k, label in (("left_out", "LEFT OUT"), ("review", "REVIEW"), ("read", "READ FIRST")):
         for x in report[k]:
             print(f"{label} {x['id']} pages {x['pages']} {x['why']}")

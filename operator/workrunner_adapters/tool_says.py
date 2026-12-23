@@ -2,8 +2,9 @@
 
 WHY. The lead's brief (ops-machine/finisher/lead-brief.md) explained what each of these lines means and what to do
 about it, pages before the lead met one, and a lead that forgot the sentence acted on a bare marker. Each is now
-printed by the tool only when the line or finding it explains is printed, and once per row (:func:`once`, recorded in
-the row's ``tool-said.txt``): a lead that runs a tool again is not told again. A rule the lead needs before the call
+printed by the tool only when the line or finding it explains is printed, and once per run of the lead (:func:`once`,
+recorded in the row's ``tool-said.txt`` by the lead's session and run): a lead that runs a tool again in the same run
+is not told again; a new lead, or the same lead resumed, is. A rule the lead needs before the call
 that would print it stays in the brief. The marker a line carries is held here too and used by the code that prints
 it, so the words name the marker exactly as code prints it. Nothing here is written into a file the check reads as a
 source (``inputs/``): the words are printed, never laid beside the request.
@@ -19,8 +20,8 @@ from collections.abc import Iterable
 from pathlib import Path
 from shlex import quote
 
-#: The row's record of the words already printed on it (one short key per line), in the row's own folder, beside
-#: ``inputs/`` and never in it: nothing reads it as the request.
+#: The row's record of the words already printed to a lead (one ``<session>:<run> <key>`` per line), in the row's own
+#: folder, beside ``inputs/`` and never in it: nothing reads it as the request.
 SAID_FILE = "tool-said.txt"
 
 
@@ -28,21 +29,30 @@ def _key(words: str) -> str:
     return hashlib.sha256(words.encode()).hexdigest()[:16]
 
 
+def session(home: Path) -> str:
+    """The lead that runs this row's tools now (prepare_reads ``lead_run``): a rule is said again to a new lead and at
+    the start of every run, so only a compaction inside one run can drop it. "" when no lead is known."""
+    from workrunner_adapters.prepare_reads import lead_run
+
+    return lead_run(home)
+
+
 def once(home: Path | None, words: Iterable[str]) -> list[str]:
-    """Each of ``words`` not yet printed on this row, recorded as printed now (``home``/:data:`SAID_FILE`). With no
-    row folder (a call outside a row), every one."""
+    """Each of ``words`` not yet printed to the lead running now (:func:`session`) on this row, recorded as printed
+    (``home``/:data:`SAID_FILE`). With no row folder or no lead known, every one: printed again beats not seen."""
     words = [w for w in dict.fromkeys(words) if w]
-    if home is None or not home.is_dir():
+    who = session(home) if home is not None and home.is_dir() else ""
+    if home is None or not who:
         return words
     path = home / SAID_FILE
     try:
-        had = set(path.read_text(encoding="utf-8").split())
+        had = set(path.read_text(encoding="utf-8").splitlines())
     except OSError:
         had = set()
-    new = [w for w in words if _key(w) not in had]
+    new = [w for w in words if f"{who} {_key(w)}" not in had]
     if new:
         with path.open("a", encoding="utf-8") as f:
-            f.write("".join(_key(w) + "\n" for w in new))
+            f.write("".join(f"{who} {_key(w)}\n" for w in new))
     return new
 
 
@@ -65,13 +75,13 @@ NOT_FETCHED = (
     "say in the reply why it was left out."
 )
 NO_CASE = (
-    "NO CASE this request has none set: when its work needs one, find it with row_tools cases from the thread and the "
+    "NO CASE is set: when the work needs one, find it with row_tools cases from the thread and the "
     "parties, then set it with row_tools matter."
 )
 
 
 def after_thread(lines: list[str], home: Path | None) -> list[str]:
-    """What ``thread`` says of the lines it printed: each kind's words when one is there, once per row. A mark counts
+    """What ``thread`` says of the lines it printed: each kind's words when one is there, once per run of the lead. A mark counts
     only on the line kind that carries it (a file's name may hold the same word)."""
     messages = [x for x in lines if x.startswith(MESSAGE)]
     said = [QUEUED] if any(" " + QUEUED_MARK in x for x in messages) else []
@@ -104,7 +114,7 @@ SEAT_NOT_DONE = (
 
 def seat_note(notes: str, home: Path | None) -> list[str]:
     """What ``thread`` prints after ``SEAT NOTE <path>``: how to use the note, and the words for a ``Not done:`` line
-    only when the note has one; once per row. The note file itself holds the Operator's notes alone."""
+    only when the note has one; once per run of the lead. The note file itself holds the Operator's notes alone."""
     waiting = any(line.strip().startswith(NOT_DONE_MARK) for line in notes.splitlines())
     return once(home, [*SEAT_NOTE_HEAD, *([SEAT_NOT_DONE] if waiting else [])])
 
@@ -121,7 +131,7 @@ RUNNING = ("started", "running")
 
 
 def said_while(end: str, words: str, home: Path | None) -> str:
-    """``end``, with ``words`` printed first (once per row) when it says a run is under way: ``started``,
+    """``end``, with ``words`` printed first (once per run of the lead) when it says a run is under way: ``started``,
     ``running``, or a status whose piece for one client ends ``running`` (row_recipe ``status``)."""
     if end in RUNNING or any(piece.rpartition(" ")[2] == RUNNING[1] for piece in end.split("; ")):
         for line in once(home, [words]):
@@ -187,7 +197,7 @@ def render(row: str, out: Path, docs: Iterable[Path]) -> str:
 
 
 def after_check(lines: list[str], *, said: bool, paired: bool, home: Path | None) -> list[str]:
-    """What ``row_tools check`` prints after its own lines: the words for each kind of line it printed, once per row.
+    """What ``row_tools check`` prints after its own lines: the words for each kind of line it printed, once per run of the lead.
     ``said``: check.json holds a finding or note with a say; ``paired``: a draft was drawn beside an example."""
     out = [SAYS] if said else []
     out += [COMPARED] if any(f": {COMPARED_MARK} " in line for line in lines) else []
@@ -204,7 +214,7 @@ EXHIBITS_HEAD = (
     "exhibit is (here, already on the case by its id, or another paper's own), and whether it is marked as it should "
     "be. One a document says it produces and no file holds is built now, or the sentence is changed."
 )
-LEFT_OUT = "Say in the reply what was left out of this exhibit and why."
+LEFT_OUT = "Say in the reply what this exhibit left out and why."
 OPEN_PAGE = "Settle every other line above by opening its page."
 
 
@@ -246,4 +256,5 @@ __all__ = [
     "once",
     "render",
     "seat_note",
+    "session",
 ]

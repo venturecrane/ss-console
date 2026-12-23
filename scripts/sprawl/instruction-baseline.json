@@ -6,7 +6,7 @@
   "operator/workrunner_adapters/lead_says_rows.py::*": 1557,
   "operator/workrunner_adapters/lead_says.py::*": 2628,
   "operator/workrunner_adapters/structure_question.py::BRIEF": 370,
-  "operator/workrunner_adapters/tool_says.py::*": 774,
+  "operator/workrunner_adapters/tool_says.py::*": 773,
   "operator/workrunner_adapters/verify_reader.py::BRIEF": 373,
   "operator/workrunner_adapters/verify_reader.py::PICTURE_READING": 110
 }

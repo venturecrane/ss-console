@@ -122,7 +122,7 @@ def own_task(ops_home: Path, rid: str) -> bool:
 
 
 def print_said(lines: list[str], home: Path | None = None) -> None:
-    """Each line, then what tool_says says of the kinds of line among them (once per row, with the row's folder)."""
+    """Each line, then what tool_says says of the kinds of line among them (once per run of the lead)."""
     for line in [*lines, *tool_says.after_thread(lines, home)]:
         print(line)
 

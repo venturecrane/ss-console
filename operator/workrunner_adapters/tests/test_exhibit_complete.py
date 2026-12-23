@@ -837,6 +837,9 @@ def test_exhibit_says_what_to_do_with_a_left_out_or_review_line_and_nothing_on_a
     again on a later build of the same row."""
     from workrunner_adapters import tool_says
 
+    from workrunner_adapters.tests.test_lead_brief_homes import as_lead
+
+    as_lead(home)
     assert _run(home, "records", "A", "f-r1") == "4 pages"
     clean = capsys.readouterr().out.splitlines()
     assert tool_says.LEFT_OUT not in clean and tool_says.OPEN_PAGE not in clean
@@ -848,7 +851,9 @@ def test_exhibit_says_what_to_do_with_a_left_out_or_review_line_and_nothing_on_a
     assert any(x.startswith("REVIEW m-1") for x in said) and said.count(tool_says.OPEN_PAGE) == 1
     assert _run(home, "records", "A", "m-1") == "3 pages"
     again = capsys.readouterr().out.splitlines()
-    assert any(x.startswith("REVIEW m-1") for x in again) and tool_says.OPEN_PAGE not in again  # once per row
+    assert (
+        any(x.startswith("REVIEW m-1") for x in again) and tool_says.OPEN_PAGE not in again
+    )  # once per run of the lead
 
 
 def test_check_heads_exhibits_txt_with_what_to_settle_on_each_line(home, tmp_path, capsys) -> None:
