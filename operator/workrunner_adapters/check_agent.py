@@ -39,7 +39,7 @@ an unreachable seat is ``verify_unreached`` at once. A matter with no page to re
 ``[0, total]``, nothing paid. A sentence of a file no line asks is ``checker_unasked`` (facts_sections ``unasked``,
 ``at: [asked, sentences]``). A fault of this code is ``verify_crashed``.
 
-    python -m workrunner_adapters.check_agent dry <row home> --result <result.json> [--key <key file>]
+    python -m workrunner_adapters.check_agent dry <row home> [--result <result.json>] [--key <key file>]
 
 counts only, no model call (check_dry.py).
 """
@@ -57,7 +57,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import check_bound, check_call, check_tally, facts_plants, prepare_reads
-from workrunner_adapters import facts_sections, still_ours
+from workrunner_adapters import check_exits, facts_sections, still_ours
 from workrunner_adapters import verify_pool, verify_reader, verify_wait
 from workrunner_adapters.check_bound import QUOTES, SEEN, bound
 from workrunner_adapters.check_cache import CACHE, Cache, _dedupe, _material, key
@@ -322,22 +322,29 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
 
 def check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Any,
           good: dict[str, list[Any]], bases: dict[str, bytes], *, replay: bool, call: Call = check_call.ask,
-          wall_s: float = WALL_S, clock: Callable[[], float] = time.monotonic,
+          wall_s: float = WALL_S, clock: Callable[[], float] = time.monotonic, asked: list[int] | None = None,
           ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     """(findings, notes, skipped), as result_verify ``check`` gives them (module doc). The quote file is rewritten
-    or removed on every way out."""
+    or removed on every way out. ``asked`` is given how many units were answered, cached or new, once every unit was
+    (check_refuse ``not_read``: the evidence that an empty answer is a read)."""
     lines: list[str] = []
     keep: list[bool] = []  # set when another check holds the row: its quote file is not this check's to touch
+    if replay:
+        return [], [], []  # a replay of a past result files nothing (result_replay.py): no check of a filing
+    ctx = Ctx(home, row, result, files, saved, good, bases or {})
     try:
-        return _check(home, row, result, files, saved, good, bases or {}, replay=replay, call=call, wall_s=wall_s,
-                      clock=clock, lines=lines, keep=keep)  # fmt: skip
-    except (still_ours.RowHeld, still_ours.RowClosed):
-        return [], [], []  # a person holds the row, or it is no longer the workspace's: nothing more is paid
+        return _check(ctx, call=call, wall_s=wall_s, clock=clock, lines=lines, keep=keep)
+    except still_ours.RowHeld:
+        return check_exits.unread(ctx, check_exits.HELD)  # nothing more is paid, and the filing is told so
+    except still_ours.RowClosed:
+        return check_exits.unread(ctx, check_exits.CLOSED)
     except prepare_reads.Unreachable:
         return [], [{"code": UNREACHED}], ["verify"]  # the seat did not answer: noted, never a silent pass
     except Exception:  # noqa: BLE001 - a fault of this code never blocks the filing: noted, the check goes on as before
         return [], [{"code": CRASHED}], ["verify"]
     finally:
+        if asked is not None:
+            asked.append(int(ctx.memo.get("asked", 0)))
         if not keep:
             with contextlib.suppress(OSError):
                 check_bound.quotes(home, lines)
@@ -354,19 +361,17 @@ def _unsourced(home: Path, row: dict[str, Any], result: dict[str, Any], files: S
         pl.docs_open.close()
 
 
-def _check(home: Path, row: dict[str, Any], result: dict[str, Any], files: Sequence[Any], saved: Any,
-           good: dict[str, list[Any]], bases: dict[str, bytes], *, replay: bool, call: Call, wall_s: float,
-           clock: Callable[[], float], lines: list[str], keep: list[bool]
+def _check(ctx: Ctx, *, call: Call, wall_s: float, clock: Callable[[], float], lines: list[str], keep: list[bool]
            ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     from workrunner_adapters.row_recipe import refused
 
-    if replay or refused(home):
-        return [], [], []
+    home = ctx.home
+    if refused(home):
+        return check_exits.unread(ctx, check_exits.REHEARSAL)
     gate = still_ours.Gate(None, home.name, still_ours.ops_home(home))
     gate()  # a person holds the row: no call at all
-    if found := _unsourced(home, row, result, files, saved, good, bases):
+    if found := _unsourced(home, ctx.row, ctx.result, ctx.files, ctx.saved, ctx.good, ctx.bases):
         return found, [], []  # back to the lead before anything is paid to read it
-    ctx = Ctx(home, row, result, files, saved, good, bases)
     try:
         with check_bound.row_lock(home) as alone:
             if not alone:  # another check of this row is running: this one pays nothing, and waits as the readers do
@@ -405,7 +410,7 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
                              started + wall_s, clock, gate), units))  # fmt: skip
     total = sum(len(u) for _r, u in runs)
     if not runs:
-        return [], [], []
+        return check_exits.unread(ctx, check_exits.NO_UNITS)  # quiet only when no sentence is to be asked
     pages = facts_question.plan(ctx)["pages"]
     handed = any(m.kind in ("text", "picture") for _r, us in runs for u in us for m in u.material)
     if not handed and not any(t.strip() and not facts_question.lead_read(t) for ts in pages.values() for t in ts):
@@ -443,8 +448,9 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
         if held is not None and purse is not None:
             prepare_reads.settle(held, purse.spent)
     verify_wait.clear(home)
+    ctx.memo["asked"] = total if whole else 0
     notes = _merge(notes) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent
-    skipped = ["verify"] if any(n["code"] == PARTIAL for n in notes) else []
+    skipped = ["verify"] if any(n["code"] == PARTIAL or n.get("dropped") for n in notes) else []  # fewer than all
     return [_clean(f) for f in findings], [_clean(n) for n in notes], skipped
 
 

@@ -16,7 +16,14 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import revise_support as docs
-from workrunner_adapters import prepare_reads, rehearse_seat, result_verify as rv, verify_dry, verify_reader
+from workrunner_adapters import (
+    check_exits,
+    prepare_reads,
+    rehearse_seat,
+    result_verify as rv,
+    verify_dry,
+    verify_reader,
+)
 from workrunner_adapters import verify_statements as vs
 from workrunner_adapters.result_check import File, prepared
 from workrunner_adapters.result_cites import Saved
@@ -168,7 +175,12 @@ def test_example_5_no_call_and_nothing_written_when_not_to_read(tmp_path: Path, 
         (tmp_path / "inbox" / "task-hand-1.md").write_text("take owed-7 by hand")
     data = _doc("Valley Imaging billed $4,210.00.")
     got = _run(home, [_file(data)], Reader(boom=True), {"bills": [BILL]}, replay=how == "replay")
-    assert got == ([], [], [])
+    if how in ("replay", "disabled"):
+        assert got == ([], [], [])
+    else:  # a held row or a rehearsal reads nothing and says so, as the checking agent does (check_exits.py)
+        what = {"rehearsal": check_exits.REHEARSAL, "held": check_exits.HELD}[how]
+        assert got == ([], [{"code": "checker_partial", "at": [0, 1], "what": what, "say": check_exits.SAYS[what]}],
+                       ["verify"])  # fmt: skip
     assert not (home / rv.VERIFIED).exists() and not (home / prepare_reads.RUNS).exists()
 
 
