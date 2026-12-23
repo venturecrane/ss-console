@@ -1,5 +1,11 @@
 {
   "disableAllHooks": true,
+  "claudeMdExcludes": [
+    "/home/ops/dev/ss-console/CLAUDE.md",
+    "/home/ops/dev/ss-console/**/CLAUDE.md",
+    "/home/ops/dev/ss-console/**/CLAUDE.local.md",
+    "/home/ops/dev/ss-console/.claude/rules/**"
+  ],
   "permissions": {
     "deny": [
       "Edit(~/state/monitor/**)",

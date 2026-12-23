@@ -235,8 +235,10 @@ launch() {  # launch <lead dir> <message>: the lead started, or resumed, detache
     echo "$sid" > "$d/sid"; resume=(--session-id "$sid")
   fi
   rm -f "$d/pending" "$d/pending.paged"
-  # From the repo, as the hand sessions that do this work run: Claude Code loads its CLAUDE.md and that project's
-  # notes, and finds the session again on resume (a session is looked up by the directory it ran in).
+  # From the repo: Claude Code loads that project's notes (the lead's own memory) and finds the session again on
+  # resume (a session is looked up by the directory it ran in). The repo's CLAUDE.md pages and .claude/rules are
+  # written for SMD's own sessions; the lead's settings leave them out (lead-settings.json claudeMdExcludes), for
+  # the lead and the worker it starts. The lead's brief is its whole instruction.
   (
     trap '' HUP
     cd "$REPO" && nohup env -u OPS_HAND_WORK -u FLY_API_TOKEN OPS_LEAD=1 OPS_WORKSPACE_SLUG="$SLUG" "${OPS_JOB:-/opt/ops/bin/ops-job}" \

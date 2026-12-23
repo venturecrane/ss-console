@@ -422,6 +422,32 @@ def test_the_leads_settings_turn_off_the_repos_hooks_and_leave_only_the_notes_fo
     assert any(hits(talk, g) for g in edits) and any(hits("~/.claude/settings.json", g) for g in edits)
 
 
+def test_the_leads_settings_leave_out_every_page_written_for_smds_own_sessions() -> None:
+    """The lead read the repo's CLAUDE.md pages and rules on every handed request, twice its own brief and in
+    places against it (2026-12-23). Every such page the repo tracks is left out by the lead's settings, at the
+    workspace's checkout. FALSIFIER: drop a claudeMdExcludes line, or track a CLAUDE.md or rules page no line
+    covers."""
+    import re
+
+    def hits(path: str, glob: str) -> bool:  # ** crosses folders, * stops at /
+        rx = re.escape(glob).replace(r"\*\*/", "(.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*")
+        return re.fullmatch(rx, path) is not None
+
+    repo = BIN.parents[2]
+    globs = json.loads((BIN.parent / "finisher" / "lead-settings.json").read_text())["claudeMdExcludes"]
+    tracked = subprocess.run(["git", "ls-files"], cwd=repo, capture_output=True, text=True, check=True).stdout.split(
+        "\n"
+    )
+    pages = [
+        p for p in tracked if p.rsplit("/", 1)[-1] in ("CLAUDE.md", "CLAUDE.local.md") or p.startswith(".claude/rules/")
+    ]
+    assert "CLAUDE.md" in pages and any(p.startswith(".claude/rules/") for p in pages)  # the listing is not blind
+    checkout = "/home/ops/dev/ss-console"  # ops-monitor's REPO on a workspace: $HOME/dev/ss-console as ops
+    assert [p for p in pages if not any(hits(f"{checkout}/{p}", g) for g in globs)] == []
+    assert not any(hits(f"{checkout}/operator/ops-machine/finisher/lead-brief.md", g) for g in globs)
+    assert not any(hits("/home/ops/.claude/projects/-home-ops-dev-ss-console/memory/MEMORY.md", g) for g in globs)
+
+
 def test_a_follow_up_after_a_delivery_gets_the_whole_stop_again(tmp_path: Path) -> None:
     """FALSIFIER: add up the conversation for ever and a thread of ordinary follow-ups reaches the stop."""
     env = _env(tmp_path)
