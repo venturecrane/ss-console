@@ -65,7 +65,8 @@ def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, 
         quotes.append(q.quote(r) if q.quote else "")
         at = f"Line {offset + len(quotes)} of {QUOTES} in this row's folder gives what the page prints."
         if n > REFUSALS:
-            keep = {x: r[x] for x in ("file", "part", "paragraph", "reference", "page", "what") if x in r}
+            keep = {x: r[x] for x in ("file", "part", "paragraph", "section", "table", "reference", "page", "what")
+                    if x in r}  # fmt: skip
             stands.append({"code": q.stands, **keep, "was": r["code"], "say": f"{q.stands_say} {at}".strip()})
         else:
             out.append({**r, "say": f"{r.get('say', '')} {at} Sent back {n} of {REFUSALS}.".strip()})

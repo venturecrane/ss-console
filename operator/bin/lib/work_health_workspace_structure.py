@@ -9,6 +9,10 @@ refused it by one of those codes is not filed. The workspace's own checkout prin
 * ``STRUCTURE <row> passed_over``: a row filed in the last two days although its check before filing found a structure
   difference: refused twice unchanged, it passed the third time (result_structure.passed_over), so a person looks at
   the filed paper once; an item at once, kind :data:`PASSED_KIND`, NEW once and "still open" while listed;
+* ``STOCKGAP <row> <slot>``: a row, open or filed in the last two days, whose last check compared a drafted paper
+  with nothing because its own slot of the firm's Document Library holds no form and no finished example
+  (``no_firm_example_of_this_kind``, workrunner_adapters/paper_slot.py, 2026-12-22): an item at once, kind
+  :data:`GAP_KIND`, NEW once and "still open" while listed, so the library is stocked with that kind;
 * ``STRUCTURELISTED`` last, only when it ran.
 
 Ids and codes only; no paper's words are printed. Each row is an item once it has been seen held past
@@ -32,6 +36,7 @@ KIND = "draft_held_on_firm_structure"
 PASSED_KIND = "draft_filed_past_firm_structure"
 #: The code ``held`` prints for a row filed past a structure refusal (result_structure_replay.PASSED_WORD).
 PASSED = "passed_over"
+GAP_KIND = "firm_library_has_no_example_of_kind"
 RANK = 23
 HELD_AFTER = timedelta(hours=2)
 GAP = "rows held on the firm's structure not checked: the listing did not run."
@@ -43,6 +48,7 @@ COMMAND = (
     '"$HOME/workrunner" 2>/dev/null); '
 )
 _LINE = re.compile(r"^STRUCTURE ([0-9A-Za-z_.-]{1,80}) ([a-z0-9_]{1,80})$")
+_GAP = re.compile(r"^STOCKGAP ([0-9A-Za-z_.-]{1,80}) ([0-9A-Za-z_.-]{1,80})$")
 
 
 def parse(text: str) -> Optional[dict[str, list[str]]]:
@@ -56,6 +62,16 @@ def parse(text: str) -> Optional[dict[str, list[str]]]:
         if m:
             out.setdefault(m.group(1), []).append(m.group(2))
     return {row: sorted(set(codes)) for row, codes in out.items()}
+
+
+def stock_gaps(text: str) -> dict[str, list[str]]:
+    """{row: [slots]} of the ``STOCKGAP`` lines, {} when the listing did not run."""
+    lines = [ln.strip() for ln in text.strip().splitlines()]
+    out: dict[str, list[str]] = {}
+    for m in (_GAP.match(line) for line in lines if "STRUCTURELISTED" in lines):
+        if m:
+            out.setdefault(m.group(1), []).append(m.group(2))
+    return {row: sorted(set(slots)) for row, slots in out.items()}
 
 
 def seen(last: Optional[dict[str, Any]], held: Optional[dict[str, list[str]]], now: datetime) -> dict[str, str]:
@@ -73,7 +89,8 @@ def _when(value: Any, default: datetime) -> datetime:
 
 def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh.Item]:
     """An item for each row of the listing held on the firm's structure past :data:`HELD_AFTER`."""
-    out = []
+    out = [_gap(ws, row, slot, now) for row, slots in sorted((reading.get("stock_gaps") or {}).items())
+           for slot in slots]  # fmt: skip
     first = reading.get("structure_seen") or {}
     for row, codes in sorted((reading.get("structure") or {}).items()):
         since = _when(first.get(row), now)
@@ -99,6 +116,20 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh
     return out
 
 
+def _gap(ws: dict[str, str], row: str, slot: str, now: datetime) -> wh.Item:
+    what = (
+        f"MISS: row {row} on the ops workspace {ws['app']} drafted a paper of the kind {slot}, and the firm's Document "
+        "Library holds no form and no finished example of that kind, so it was compared with nothing."
+    )
+    todo = (
+        f"Stock the library's {slot} slot from the firm's own filed papers of that kind (ops {ws['slug']}), then "
+        "compare that row's paper with them."
+    )
+    gap = wh.item(ws["seat"], GAP_KIND, f"{ws['app']}:{row}:{slot}", now, what, todo)
+    gap.rank = RANK
+    return gap
+
+
 def _passed(ws: dict[str, str], row: str, since: datetime) -> wh.Item:
     what = (
         f"MISS: row {row} on the ops workspace {ws['app']} was filed although its draft departs from the sections or "
@@ -113,4 +144,16 @@ def _passed(ws: dict[str, str], row: str, since: datetime) -> wh.Item:
     return filed
 
 
-__all__ = ["COMMAND", "GAP", "HELD_AFTER", "KIND", "PASSED", "PASSED_KIND", "items", "parse", "seen"]
+__all__ = [
+    "COMMAND",
+    "GAP",
+    "GAP_KIND",
+    "HELD_AFTER",
+    "KIND",
+    "PASSED",
+    "PASSED_KIND",
+    "items",
+    "parse",
+    "seen",
+    "stock_gaps",
+]

@@ -56,3 +56,6 @@ repropose = "claude-opus-5-6"
 # filed document checked against the matter file by a model that did not write it, Opus 5.6 to start (quality first);
 # a fact it finds wrong is confirmed by one single-page read on the other model, verify:a (facts_question CONFIRM_KEY).
 "check:facts" = "claude-opus-5-6"
+# The checking agent's structure question (workrunner_adapters/structure_question.py): a drafted paper's sections
+# and tables read against the firm's papers of its kind, on the cheapest reader the checker uses (verify:a's model).
+"check:structure" = "claude-sonnet-5-6"

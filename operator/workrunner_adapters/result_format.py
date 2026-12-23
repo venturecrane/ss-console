@@ -8,6 +8,9 @@ came only from a document class, which a row handed over by its lane has none of
 "format"; and nothing read the pages. So: the examples are the slots' own folders, no example compared is said
 in a note, each finding names what differs (packs/law_ca/documents/format_named.py), and the pages are read.
 
+A paper is compared with its own slot's examples only (paper_slot.py ``pair``, 2026-12-22): a paper whose slot holds
+nothing, or whose slot cannot be told, is one note and nothing else, never a comparison with another kind's papers.
+
 What is off is the lead's to fix or explain: result_check refuses it once and passes it the second time, missing
 table rows included. Nothing here refuses a document for good, and an error is a note. No word of either document
 is said.
@@ -102,8 +105,17 @@ def _asked(home: Path) -> list[tuple[str, str]]:
 
 
 def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
-    """The folders of the firm's examples the format check reads, one for each library slot that holds a Word
-    example: those of the lead's last pull that held any, whatever name it asked by and whatever the row calls its
+    """The folders of the firm's examples a paper's format is compared with: its own slot's only (paper_slot.py; none
+    when that slot holds none or is not known). Before 2026-12-22 it was :func:`laid_dirs`, which falls back to
+    another kind's slot."""
+    from workrunner_adapters import paper_slot
+
+    return paper_slot.own(home, row).examples
+
+
+def laid_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
+    """The folders of the firm's examples laid out for the row, as firm text the matter checks read (:func:`examples`),
+    one for each library slot that holds a Word example: those of the lead's last pull that held any, whatever name it asked by and whatever the row calls its
     kind (2026-12-16: a row's ``discovery_responses`` and the lead's ``discovery_response`` were one kind, and four
     finished papers were thrown away for the name); else every one it pulled of the row's, else, for a slot
     ``library`` was never asked for, the ones laid out with the row, which hold every attorney's. Never ``others/``
@@ -201,7 +213,8 @@ def voice_findings(home: Path, row: dict[str, Any], new: list[tuple[str, Path]])
 
 
 def examples(home: Path, row: dict[str, Any]) -> list[Path]:
-    return [p for folder in examples_dirs(home, row) for p in _docx(folder)]
+    """The firm's finished papers laid out for the row, of any kind: firm words, never what a paper is compared with."""
+    return [p for folder in laid_dirs(home, row) for p in _docx(folder)]
 
 
 def one_of(examples: list[bytes], data: bytes) -> bytes | None:
@@ -246,14 +259,24 @@ def named(home: Path, row: dict[str, Any], made: list[tuple[str, bytes, bytes | 
     note for each file nothing was compared with or whose pages were not read, an error in either included: nothing
     here refuses a document for good. ``made``: each Word file's (name, bytes, the live version's bytes a new version
     is built on). ``examples``: where the example each file was compared with is put, by the file's bytes."""
+    from workrunner_adapters import paper_slot
+
     off = {str(f.get("file")): f for f in found if f["code"] == FORMAT_DIFFERS}
     out, notes = [f for f in found if f["code"] != FORMAT_DIFFERS], []
+    shared = set(examples_dirs(home, row))  # what the shared check compared each file with
     for name, data, base in made:
         lines: list[str] = []
         says: list[str] = []
         finding: Finding = {"code": FORMAT_DIFFERS, "file": name, "part": "format"}
-        if not companion.is_note(name):  # our own note beside the document: the firm has no example of one
-            got = _tried(lambda d=data, b=base, n=name: _compared(examples_dirs(home, row), d, b, n in off))
+        paired = _tried(lambda n=name, d=data: paper_slot.pair(home, row, n, d)) if _is_word(data) else None
+        mine = [s.examples for s in paired.slots if s.examples] if paired is not None else []
+        if paired is not None and paired.carried and not (mine and set(mine) <= shared):  # held to another slot
+            off.pop(name, None)
+        if paired is not None and paired.note is not None and not companion.is_note(name):  # nothing of its kind
+            off.pop(name, None)
+            notes.append(paired.note)
+        elif not companion.is_note(name):  # our own note beside the document: the firm has no example of one
+            got = _tried(lambda d=data, b=base, n=name, m=mine: _compared(m, d, b, n in off))
             if got is None:
                 notes += [{"code": NO_EXAMPLE, "file": name, "say": NO_EXAMPLE_SAY}] if _is_word(data) else []
             elif got.lines:
@@ -435,6 +458,7 @@ __all__ = [
     "VOICE_NOT_HELD",
     "examples",
     "examples_dirs",
+    "laid_dirs",
     "lost_rows",
     "named",
     "nearest",

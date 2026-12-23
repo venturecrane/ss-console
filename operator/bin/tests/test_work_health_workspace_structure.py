@@ -96,3 +96,14 @@ def test_a_row_filed_past_a_structure_refusal_is_an_item_at_once_never_said_to_b
     (it,) = [i for i in items if i.kind in (structure.KIND, structure.PASSED_KIND)]
     assert it.kind == structure.PASSED_KIND and OTHER in it.key and gaps == {}
     assert "was filed" in it.what and "nothing is filed" not in it.what and "ops example-firm" in it.todo
+
+
+def test_a_stock_gap_is_an_item_at_once_naming_the_row_and_the_kind(tmp_path: Path) -> None:
+    """FALSIFIER: read STRUCTURE lines only and a paper compared with nothing, its kind missing from the firm's
+    library, is a line nobody at SMD sees."""
+    listing = f"STOCKGAP {ROW} harbor_petition\nSTOCKGAP bad row words\nVOICELISTED\nSTRUCTURELISTED\nLISTED\n"
+    assert structure.stock_gaps(listing) == {ROW: ["harbor_petition"]}
+    assert structure.stock_gaps(f"STOCKGAP {ROW} harbor_petition\n") == {}  # the listing did not run
+    items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(listing))
+    (it,) = [i for i in items if i.kind == structure.GAP_KIND]
+    assert ROW in it.key and "harbor_petition" in it.key and "harbor_petition" in it.what and gaps == {}
