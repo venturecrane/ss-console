@@ -216,6 +216,14 @@ class Inner:
     def broker_env(self) -> str:
         return "SOCK=/x"
 
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        """The RealSeat op a keep's check reads: a matter's responsible attorney."""
+        self.w.calls.append(op)
+        if op == "matter_attorney":
+            m = next((m for m in self.w.matters if m["id"] == args["matter_id"]), None)
+            return {"ok": True, "whose": {"name": STAFF.get(m["staff"]) if m else None}}
+        raise AssertionError(op)
+
     @staticmethod
     def _payload(stdout: bytes) -> dict[str, Any]:
         text = stdout.decode()
