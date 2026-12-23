@@ -262,6 +262,21 @@ def exhibit(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
         pages.close()
 
 
+def _said(report: dict[str, Any], rows: list[dict[str, Any]], copies: bool, kept: Any) -> None:
+    """Each page left out, to review or to read first, and each kept page that is not whole; then what to do with
+    them (tool_says), once each."""
+    for k, label in (("left_out", "LEFT OUT"), ("review", "REVIEW"), ("read", "READ FIRST")):
+        for x in report[k]:
+            print(f"{label} {x['id']} pages {x['pages']} {x['why']}")
+    for r in rows:
+        if (part := r.get("missing_part")) in NOT_WHOLE and r["decision"] in kept:
+            print(f"{NOT_WHOLE[part].format(r['id'], r['page'])}; kept as it is; open it, and say so in the reply")
+    if report["left_out"] or copies or any(r.get("copy_of") for r in rows):  # left out, by a rule or as a copy
+        print(tool_says.LEFT_OUT)
+    if report["review"] or report["read"]:
+        print(tool_says.OPEN_PAGE)
+
+
 def _decided(home: Path, out: Path, kind: str, files: dict[str, Path], copies: dict[str, str],
              pages: exhibit_copies.Pages, without: dict[str, set[int]], people: list[dict[str, Any]],
              por: dict[str, Any] | None) -> str:  # fmt: skip
@@ -290,16 +305,7 @@ def _decided(home: Path, out: Path, kind: str, files: dict[str, Path], copies: d
     if kind == xc.OTHER_KIND and (held := _emptied(rows)):
         return held
     X.write_map(out / "data", rows)
-    for k, label in (("left_out", "LEFT OUT"), ("review", "REVIEW"), ("read", "READ FIRST")):
-        for x in report[k]:
-            print(f"{label} {x['id']} pages {x['pages']} {x['why']}")
-    for r in rows:
-        if (part := r.get("missing_part")) in NOT_WHOLE and r["decision"] in X.KEPT:
-            print(f"{NOT_WHOLE[part].format(r['id'], r['page'])}; kept as it is; open it, and say so in the reply")
-    if report["left_out"] or copies or any(r.get("copy_of") for r in rows):  # left out, by a rule or as a copy
-        print(tool_says.LEFT_OUT)
-    if report["review"] or report["read"]:
-        print(tool_says.OPEN_PAGE)
+    _said(report, rows, bool(copies), X.KEPT)
     if report["read"]:
         return f"needs_read {len(report['read'])}"  # read and save those pages, then build again
     try:
