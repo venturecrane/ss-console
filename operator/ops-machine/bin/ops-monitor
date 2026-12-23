@@ -118,9 +118,11 @@ held_by_person() {  # held_by_person <row>: a person holds it (workrunner_adapte
   [ "$rc" -ne 3 ]
 }
 started_at() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//'; }
-alive() {  # alive <pid file>: the pid it names runs, and started when the file says
+alive() {  # alive <pid file>: the pid it names runs, and started when the file says. No file is not alive: launch
+  # removes it when the lead's run ends (and none is there before the first). The error redirect comes first, so a
+  # file missing is said nowhere (bash applies redirects left to right: `< f 2>/dev/null` prints the open error).
   local pid at
-  read -r pid at < "$1" 2>/dev/null || return 1
+  read -r pid at 2>/dev/null < "$1" || return 1
   [ -n "$pid" ] && [ -n "$at" ] && [ "$(started_at "$pid")" = "$at" ]
 }
 task_of() { compgen -G "$HOME/inbox/task-monitor-*-$1.md" | head -n 1; }
@@ -183,7 +185,7 @@ spent() {  # spent <lead dir> [<row home>...]: what the conversation has spent s
 given_all() {  # given_all <lead dir> [<row home>...]: every lead run since the last delivery at all it was given, and
   # every reservation on the rows at all it was given (a run with none at what it settled); never less than spent
   local d=$1 s=0 g h n base c
-  base=$(tr -cd '0-9' < "$d/base" 2>/dev/null); base=${base:-0}
+  base=$(tr -cd '0-9' 2>/dev/null < "$d/base"); base=${base:-0}
   for g in "$d"/runs/*.given; do
     [ -e "$g" ] || continue
     n=$(basename "$g" .given); [ "$n" -gt "$base" ] || continue
@@ -206,7 +208,7 @@ delivered() {  # delivered <lead dir>: the conversation's request was answered; 
 cap_of() {  # cap_of <rows...>: the largest runaway stop of the conversation's rows
   local r c m=0
   for r in "$@"; do
-    c=$(tr -cd '0-9.' < "$HOME/workrunner/$r/cap_usd" 2>/dev/null)
+    c=$(tr -cd '0-9.' 2>/dev/null < "$HOME/workrunner/$r/cap_usd")
     m=$(awk -v m="$m" -v c="${c:-0}" 'BEGIN { printf "%.2f", (c > m ? c : m) }')
   done
   echo "$m"

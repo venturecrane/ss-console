@@ -94,8 +94,24 @@ def logged_run(log: Callable[[str], None]) -> Callable[..., subprocess.Completed
     return run
 
 
+#: The mark a seat command prints before its one JSON answer (jobs.handover_seat and the scripts seat_calls runs).
+SENTINEL = "@@SEAT@@"
+
+
 class SeatUnreachable(RuntimeError):
     """A read whose answer never came back (no sentinel in the output): the connection, not the seat."""
+
+
+#: What a seat command that crashed prints on its stderr: the seat's own failure, never the connection.
+CRASHED = b"Traceback (most recent call last)"
+
+
+def unanswered_call(done: subprocess.CompletedProcess[bytes], mark: bytes) -> bool:
+    """A seat command whose answer never came back: not ``done`` cleanly, no ``mark`` it prints on every answer,
+    and no crash on its stderr (:data:`CRASHED`). The ssh connection failing, as while a release restarts the
+    Machine (2026-12-22: a quiet close read as ``record_not_placed``, then ``no_payload``, and resumed a lead
+    twice): the seat out of reach, asked again later, never the seat saying no."""
+    return done.returncode != 0 and mark not in done.stdout and CRASHED not in (done.stderr or b"")
 
 
 def transient(exc: BaseException) -> bool:

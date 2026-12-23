@@ -26,7 +26,7 @@ import re
 import secrets
 from typing import Any
 
-from workrunner_adapters.seat_errors import SeatUnreachable
+from workrunner_adapters.seat_errors import SENTINEL, SeatUnreachable, unanswered_call
 
 #: The hand-over ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 HANDOVER_READS = frozenset({"handover_row", "handover_mail", "cases"})
@@ -45,6 +45,8 @@ class HandoverOps:
         argv = ["env", self.broker_env(), self.layout["JOBS_PYTHON"], "-m", "jobs.handover_seat", *args]  # type: ignore[attr-defined]
         bound = {"timeout_s": timeout_s} if timeout_s else {}
         done = self._root(argv, **bound)  # type: ignore[attr-defined]
+        if unanswered_call(done, SENTINEL.encode()):  # jobs.handover_seat prints it on every answer, a refusal too
+            raise SeatUnreachable(f"no {args[0]} answer from the seat")
         try:
             return self._payload(done.stdout)  # type: ignore[attr-defined]
         except ValueError as exc:

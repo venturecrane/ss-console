@@ -87,7 +87,8 @@ from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
 from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
 from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
-from workrunner_adapters.seat_errors import SeatUnreachable as SeatUnreachable, error_code as error_code
+from workrunner_adapters.seat_errors import SENTINEL as SENTINEL, SeatUnreachable as SeatUnreachable
+from workrunner_adapters.seat_errors import error_code as error_code, unanswered_call
 from workrunner_adapters.seat_errors import (
     case_turns,
     probe_env,
@@ -151,7 +152,6 @@ RESTART_WAIT_S = 330.0
 TIMEOUT_S = 900
 SPECS = "/var/lib/smd-config/specs"
 CONNECTOR_PYTHON = "/opt/connectors/smokeball/.venv/bin/python3"
-SENTINEL = "@@SEAT@@"
 BY = "workrunner"
 #: jobs.stop's exit when its stop is requested and not yet recorded by the lane.
 NOT_YET_RECORDED = 3
@@ -608,8 +608,13 @@ class RealSeat(
         give = f"; chown {owner} {path}" if owner else ""
         # Passed only when given: a stand-in ``_root`` (the tests') takes no bound.
         root = partial(self._root, timeout_s=timeout_s) if timeout_s else self._root
-        put = root(["sh", "-c", f"umask 077; cat > {path}{give}"], stdin=data)
+        # A put the seat refused says so (NOT_PLACED); one with no answer at all never reached the seat, as while a
+        # release restarts it: the seat out of reach, asked again later, never "not placed" (unanswered_call).
+        refused = f"{SENTINEL}NOT_PLACED"
+        put = root(["sh", "-c", f"umask 077; {{ cat > {path}{give}; }} || {{ echo {refused}; exit 1; }}"], stdin=data)
         try:
+            if unanswered_call(put, refused.encode()):
+                raise SeatUnreachable("no answer from the seat placing a file")
             yield put.returncode == 0
         finally:
             root(["rm", "-f", path])

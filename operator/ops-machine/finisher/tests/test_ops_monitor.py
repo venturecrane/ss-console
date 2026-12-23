@@ -963,6 +963,33 @@ def test_a_row_with_no_conversation_file_writes_nothing_to_the_log(tmp_path: Pat
     assert "conversation: No such file" not in done.stderr
 
 
+def test_a_lead_with_no_pid_file_yet_or_any_more_and_no_spend_base_says_nothing(tmp_path: Path) -> None:
+    """FALSIFIER: put the error redirect after the input redirect again and every tick prints `pid: No such file`
+    (2026-12-22, a lead's run removing its pid file), or `base: No such file` while spend is unread."""
+    env = _env(tmp_path)
+    _request(env)
+    (tmp_path / "spend-unread").write_text("")  # counted from the files (given_all), no delivery base yet
+    said, cmd = "", [str(BIN / "ops-monitor")]
+    for _ in range(3):  # no lead yet; its run ended (pid file removed); resumed
+        done = subprocess.run(cmd, env=env, timeout=30, check=True, capture_output=True, text=True)  # noqa: S603 - the script under test, a fixed path
+        said += done.stderr
+    assert _lines(tmp_path / "agents") and "No such file" not in said, said
+
+
+def test_a_quiet_close_the_restarting_seat_never_answered_waits_with_no_resume(tmp_path: Path) -> None:
+    """The adapter's code for a put that never reached the seat (seat_calls ``_placed``): a plain wait, no lead run."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: ALREADY ANSWERED {ROW} msg-sent-1")
+    _answers(tmp_path, "quiet", "seat_unreachable:no_answer_from_the_seat_placing_a_file",
+             "seat_unreachable:no_deliver_answer_from_the_seat", "ok")  # fmt: skip
+    for _ in range(3):
+        _tick(env)
+    assert _closed(env) == [] and len(_lines(tmp_path / "agents")) == 1
+    _tick(env)
+    assert any("closed:already_answered" in x for x in _closed(env)) and len(_lines(tmp_path / "agents")) == 1
+
+
 def test_a_lead_that_ended_while_its_recipe_runs_is_left_and_resumed_with_its_ending(tmp_path: Path) -> None:
     """FALSIFIER: resume the lead at once and it is woken every tick to wait; stop the recipe when the lead ends and
     a walled run it began pays on unread while its row's half is lost."""
