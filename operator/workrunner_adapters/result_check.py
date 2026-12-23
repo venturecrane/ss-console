@@ -75,6 +75,7 @@ pages as sources, since a past document has no claims) and prints counts only.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import re
@@ -99,7 +100,7 @@ from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
-from workrunner_adapters import check_refuse, look_only, result_preferences, verify_gate
+from workrunner_adapters import check_refuse, fetched_pages, look_only, result_preferences, verify_gate
 from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
@@ -519,6 +520,9 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         findings += found
     except (OSError, KeyError, TypeError, ValueError):
         files, findings = [], [*findings, {"code": "result_file_unreadable"}]
+    if not replay:  # the pages the lead cited from fetched files, read as row_tools read reads them (fetched_pages)
+        with contextlib.suppress(OSError):
+            fetched_pages.lay_cited(home, result, prep)
     saved = Saved(home, prep, fetch)
     for f in files:
         if f.name.lower().endswith(".pdf"):

@@ -454,7 +454,11 @@ note at `[0, sentences]`, with `what` naming the reason and `verify` skipped, ne
 that prints no sentence passes it quietly (`check_exits.py`). The read is asked once nothing that will refuse is
 left: a repeated `format_differs` line passes as a note before that choice, never after it, so the lead's later
 checks and the check before filing read the facts too; a check that still ends ok on a workspace with the read on
-and never asked it carries the note `verify_not_run` with `verify` skipped (`check_refuse.py`). Answers are cached in
+and never asked it carries the note `verify_not_run` with `verify` skipped (`check_refuse.py`). A row worked from fetched files alone (no prepare, no `read`) is read the same way: before
+the check, each page a claim or bill cites by file id or name is laid out from `case-files/files/` as `row_tools read`
+lays it with no prepare (the page's own text layer, `pages/<file id>/<n>.txt`), so its quote is checked and the
+checker reads it; a scanned page is never laid out as text, and the checker draws its picture (`fetched_pages.py`).
+Answers are cached in
 `checked.json`. Counts at no cost, with how many sections fit under the maximum:
 `python -m workrunner_adapters.check_agent dry <row home> [--result <result.json>] [--key <key file>]` (without
 `--result`, the row's `staged/staged.json`; a row whose sources are gone says which).

@@ -323,23 +323,15 @@ def read(seat: SeatCall, home: Path, fid: str, pages: list[int]) -> str:
 
 
 def _by_hand(home: Path, fid: str, path: Path, pages: list[int]) -> list[int]:
-    """No prepare (failed, refused or not started): each PDF page's text layer laid out from the fetched file. A page
-    with no text (a scan, an image file) is never laid out as read: its reading is the paid read's, else the lead's
-    own (``save``). The pages still not read."""
-    from workrunner_adapters.chron_records import is_pdf
+    """No prepare (failed, refused or not started): each PDF page's text layer laid out from the fetched file
+    (fetched_pages ``lay``). A page with no text (a scan, an image file) is never laid out as read: its reading is the
+    paid read's, else the lead's own (``save``). The pages still not read."""
+    from workrunner_adapters import fetched_pages
 
-    try:
-        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
-
-        sheets = PdfReader(str(path)).pages if is_pdf(path) else []
-        texts = {n: (sheets[n - 1].extract_text() or "").strip() for n in pages if 1 <= n <= len(sheets)}
-    except Exception:  # noqa: BLE001 - ImportError, an image or an unreadable PDF: no text layer is read
-        texts = {}
-    name = path.name.partition(" ")[2]
-    for n, text in sorted((n, t) for n, t in texts.items() if t):
-        write_whole(home / "pages" / fid / f"{n}.txt", f"=== {name} | page {n} ===\n{text}\n")
-        print(home / "pages" / fid / f"{n}.txt")
-    return [n for n in pages if not texts.get(n)]
+    laid, unread = fetched_pages.lay(home, fid, path, pages)
+    for p in laid:
+        print(p)
+    return unread
 
 
 def save(home: Path, fid: str, page: str, reading: Path) -> str:
