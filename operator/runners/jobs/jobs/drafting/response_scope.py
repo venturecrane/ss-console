@@ -254,11 +254,6 @@ def text_needs(set_type: str | None, group: str | None = None) -> frozenset[str]
     return NEEDS.get(str(set_type), frozenset(CATEGORIES))
 
 
-def group_of_section(section: str) -> str | None:
-    """A form section's group (``SECTION_GROUP``); None reads every group's categories."""
-    return SECTION_GROUP.get(section)
-
-
 def readers(plan: Iterable[dict[str, Any]]) -> list[tuple[str, str | None]]:
     """Every (set type, form group) that reads text, a form set once per group."""
     out: list[tuple[str, str | None]] = []
@@ -558,32 +553,10 @@ def inventory(data: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def providers_of(facts: dict[str, Any]) -> list[str]:
-    """The Medicals tab's providers, the ranking's matter names."""
-    return [str(m.get("provider")) for m in facts.get("medicals") or [] if m.get("provider")]
-
-
 def unit_pack(unit_data: Path) -> str | None:
     """The compose seam: the unit's pack when the scope step wrote one."""
     p = unit_data / PACK
     return p.read_text(encoding="utf-8") if p.is_file() else None
-
-
-def write_packs(data: Path, plan: list[dict[str, Any]], facts: dict[str, Any]) -> str:
-    """Every unit's ``pack.md`` and ``pack.json`` in its directory; returns
-    the job's text (each distinct pack once), which the job keeps as
-    ``digest.md`` for the notes, the review and the repair checks."""
-    prov = providers_of(facts)
-    distinct: list[str] = []
-    for p in plan:
-        d = data / p["key"] if p.get("key") else data
-        d.mkdir(parents=True, exist_ok=True)
-        got = pack(data, p.get("variant"), providers=prov)
-        (d / PACK).write_text(got.text, encoding="utf-8")
-        (d / PACK_RECORD).write_text(json.dumps(got.record(), indent=1), encoding="utf-8")
-        if got.text not in distinct:
-            distinct.append(got.text)
-    return "\n\n".join(distinct)
 
 
 # ---- one touched unit of a change (``unit_writer``) ---------------------------------------

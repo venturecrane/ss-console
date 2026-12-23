@@ -29,12 +29,9 @@ prompt it was asked under, so a resume pays only for the batches not yet done.
 from __future__ import annotations
 
 import re
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, Callable
 
-from .summarize import sha
 
 #: The documented maximum output per call, streamed (the Models API's
 #: ``max_tokens`` for each id). A model not listed keeps the firm's lever.
@@ -280,46 +277,3 @@ def _scope(batch: list[Doc], first: bool, whole: bool) -> str:
         "instruction for cross-reference: a referral in a listed document to any provider is a row here; an item "
         f"found only in an unlisted document is another call's.{extra}\n\nDOCUMENTS IN SCOPE:\n{names}"
     )
-
-
-class GapAuditor:
-    def __init__(self, data: Path, call: Callable[..., Any], model: str, fallback: int, workers: int, log: Any):
-        self.dir = data / "gap"
-        self.call, self.max = call, output_max(model, fallback)
-        self.workers, self.log = workers, log
-
-    def run(self, system: str, free: dict[str, Any], digest: str) -> str:
-        docs = documents(digest)
-        plan = batches(docs)
-        whole = len(plan) == 1
-        self.dir.mkdir(parents=True, exist_ok=True)
-        ssha = sha(system)[:8]
-        first, rest = plan[0], plan[1:]
-        answers = [self._batch(system, ssha, first, True, whole)]  # alone: it writes the cache the rest read
-        with ThreadPoolExecutor(max_workers=max(1, self.workers)) as ex:
-            answers += list(ex.map(lambda b: self._batch(system, ssha, b, False, False), rest))
-        if len(plan) > 1:
-            self.log(f"  gap audit: {len(docs)} documents in {len(plan)} batches")
-        return render(merge(answers), free)
-
-    def _batch(self, system: str, ssha: str, batch: list[Doc], first: bool, whole: bool) -> str:
-        user = _scope(batch, first, whole)
-        cache = self.dir / f"batch-{ssha}-{sha(user)[:10]}.md"
-        if cache.is_file():
-            return cache.read_text(encoding="utf-8")
-        r = None
-        for attempt in (1, 2):
-            r = self.call(system, user, self.max, f"gap-{ssha}-{sha(user)[:8]}-{attempt}")
-            if complete(r.stop_reason, r.text):
-                cache.write_text(r.text, encoding="utf-8")
-                return r.text
-            if r.stop_reason == "max_tokens":
-                cache.with_suffix(".truncated.md").write_text(r.text, encoding="utf-8")  # for diagnosis only
-                break
-            self.log(f"  gap audit batch of {len(batch)} ended without its sentinel; attempt {attempt} of 2")
-        if r is not None and r.stop_reason == "max_tokens" and len(batch) > 1:
-            self.log(f"  gap audit batch of {len(batch)} documents reached the ceiling; split in two")
-            parts = halves(batch)
-            return "\n".join(self._batch(system, ssha, p, first and i == 0, False) for i, p in enumerate(parts))
-        what = "reached the output ceiling" if r is not None and r.stop_reason == "max_tokens" else "never finished"
-        raise GapAuditError(f"gap audit for {len(batch) or 'the whole'} document(s) {what}; nothing downstream ran")

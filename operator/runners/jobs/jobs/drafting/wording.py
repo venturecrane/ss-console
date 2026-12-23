@@ -145,19 +145,6 @@ def empty_lines(text: str) -> list[str]:
     return out
 
 
-def notes_findings(text: str) -> list[str]:
-    """Everything the notes may not carry: the system's words, a hedge, a line
-    that says nothing, a raw marker."""
-    out = [f'the system\'s word "{w}"' for w in vocabulary(text)]
-    out += [f'a hedge "{h}"' for h in hedges(text)]
-    out += [f"a line that says nothing: {ln[:80]!r}" for ln in empty_lines(text)]
-    if "{{" in text or "}}" in text:
-        out.append("a raw {{marker}}")
-    if re.search(r"(?i)\byour (?:markers?|flags?)\b", text):
-        out.append('a flag the drafting wrote called "your marker"')
-    return out
-
-
 def summary(text: str) -> str:
     """The notes' problems for a reason line: the system's words themselves
     (never client text), and counts of the rest (a hedge can name a person)."""

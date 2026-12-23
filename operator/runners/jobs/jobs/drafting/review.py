@@ -459,46 +459,6 @@ def code_findings(
     return out
 
 
-def discovery_papers(corpus: Mapping[str, str]) -> str:
-    """The served discovery papers in the file (either side's sets and
-    responses), whole, under a cap: what a prior-set claim is checked against."""
-    parts, size = [], 0
-    for name, text in corpus.items():
-        head = text[:4000]
-        if not _DISCOVERY_PAPER.search(head):
-            continue
-        piece = f"=== FILE: {name} ===\n{text}"
-        if size + len(piece) > DISCOVERY_PAPERS_MAX_CHARS:
-            parts.append(f"=== FILE: {name} === (not included: over the review's size cap)")
-            continue
-        parts.append(piece)
-        size += len(piece)
-    return "\n\n".join(parts) or "(none in the file)"
-
-
-def review_user(
-    request: str, context: list[str], papers: list[Paper], notes_md: str, findings: list[Finding], served: str
-) -> str:
-    docs = "\n\n".join(
-        f"=== DOCUMENT {i}: {p.label} (as delivered, on {p.paper} paper) ===\n{p.text}" for i, p in enumerate(papers, 1)
-    )
-    code = "\n".join(f"- {f.grade} | {f.check} | {f.finding}" for f in findings) or "(none)"
-    return (
-        "THE ATTORNEY'S REQUEST (verbatim; it is the instruction, never a source of facts):\n\n"
-        + request
-        + "\n\n---\n\n"
-        + "\n\n".join(context)
-        + "\n\n---\n\nTHE SERVED DISCOVERY PAPERS IN THE FILE (whole):\n\n"
-        + served
-        + "\n\n---\n\nCODE FINDINGS:\n"
-        + code
-        + "\n\n---\n\n"
-        + docs
-        + "\n\n---\n\n=== THE ATTORNEY NOTES (as delivered) ===\n"
-        + notes_md
-    )
-
-
 def run_model(
     doorway: Any,
     model: str,
@@ -547,59 +507,6 @@ def decide(
     if status == "held":
         raise DraftingFailed(held_reason(rec))
     return rec
-
-
-def final_notes(
-    doorway: Any,
-    model: str,
-    digest: str,
-    papers: list[Paper],
-    drafter_tables: str,
-    open_items: list[str],
-    key: str,
-    facts: list[str] | None = None,
-    refused: list[str] | None = None,
-) -> str:
-    """The end tables rewritten from the FINAL documents (never intermediate
-    state). ``facts``: what the request and the matter record settle (who asked,
-    the responsible attorney, whose attorney block), stated so the notes never
-    hedge on them. ``refused``: what a previous answer carried that the notes
-    may not (``wording.notes_findings``); the rewrite is told."""
-    from ..demand.gapaudit import output_max
-    from .outcome import DraftingError
-
-    docs = "\n\n".join(f"=== FINAL DOCUMENT: {p.label} ===\n{p.text}" for p in papers)
-    user = (
-        docs
-        + "\n\n---\n\n=== THE FACTS (from the request and the matter record; state them as facts) ===\n"
-        + ("\n".join(f"- {x}" for x in facts or []) or "(none)")
-        + "\n\n---\n\n=== THE DRAFTER'S END TABLES (about an earlier version) ===\n"
-        + (drafter_tables or "(none)")
-        + "\n\n---\n\n=== THE AUDITOR'S OPEN ITEMS (about an earlier version) ===\n"
-        + ("\n".join(f"- {x}" for x in open_items) or "(none)")
-    )
-    if refused:
-        user += (
-            "\n\n---\n\nYOUR PREVIOUS ANSWER WAS REFUSED for carrying: "
-            + "; ".join(refused)
-            + ". Write the tables again without any of these."
-        )
-    system = NOTES_PROMPT + "\n\n---\n\n## THE RECORD DIGEST\n\n" + digest
-    tag = "r" if refused else ""
-    for attempt in (1, 2):
-        r = doorway.call(
-            "notes",
-            model=model,
-            system=system,
-            messages=[{"role": "user", "content": user}],
-            max_tokens=output_max(model, REVIEW_MAX_TOKENS),
-            stream=True,
-            effort="high",
-            custom_id=f"notes-{key}{tag}-{attempt}",
-        )
-        if r.stop_reason != "max_tokens" and r.text.strip():
-            return r.text.strip()
-    raise DraftingError("the final attorney notes did not complete")
 
 
 def save(data: Path, findings: list[Finding], model: str = "") -> dict[str, Any]:

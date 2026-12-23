@@ -24,71 +24,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .answers import Answer, Cite, Item, Value
 
 UNIT_FILE = "form-answers.json"
 #: In a revise job's data dir: the prior job's saved units.
 PRIOR = "prior-form-answers.json"
-
-
-def answer_to(a: Answer) -> dict[str, Any]:
-    return {
-        "number": a.number,
-        "kind": a.kind,
-        "items": [
-            {
-                "name": it.name,
-                "parts": {
-                    k: {
-                        "text": v.text,
-                        "cites": [{"file": c.file, "page": c.page, "excerpt": c.excerpt} for c in v.cites],
-                    }
-                    for k, v in it.parts.items()
-                },
-            }
-            for it in a.items
-        ],
-    }
-
-
-def answer_from(raw: dict[str, Any]) -> Answer:
-    items = tuple(
-        Item(
-            it.get("name"),
-            {
-                k: Value(
-                    str(v["text"]), tuple(Cite(str(c["file"]), int(c["page"]), str(c["excerpt"])) for c in v["cites"])
-                )
-                for k, v in it["parts"].items()
-            },
-        )
-        for it in raw.get("items") or []
-    )
-    return Answer(str(raw["number"]), str(raw["kind"]), items)
-
-
-def unit_record(
-    *,
-    label: str,
-    draft_name: str,
-    form: str,
-    revision: str,
-    inputs: Any,
-    answers: tuple[Answer, ...],
-    stats: dict[str, Any],
-) -> dict[str, Any]:
-    return {
-        "label": label,
-        "draft_name": draft_name,
-        "form": form,
-        "form_revision": revision,
-        "checked": list(inputs.checked),
-        "responding_party": inputs.responding_party,
-        "admissions_served": inputs.admissions_served,
-        "definition_boxes": list(inputs.definition_boxes),
-        "answers": [answer_to(a) for a in answers],
-        **stats,
-    }
 
 
 #: The lane's store of delivered form sets' records, under its run dir.

@@ -87,26 +87,6 @@ def fill_item(text: str, word: str) -> str:
     return "".join(out) + text[at:]
 
 
-def _bare_words(text: str) -> str:
-    return " ".join(re.findall(r"\w+", fold(text)))
-
-
-def ground_groups(text: str) -> set[str]:
-    """The grounds of :data:`GROUNDS` that ``text`` names by any of their words."""
-    hay = f" {_bare_words(text)} "
-    return {g for g, names in GROUNDS.items() if any(f" {_bare_words(n)} " in hay for n in names)}
-
-
-def entry_groups(entry: Entry) -> set[str]:
-    """The grounds of :data:`GROUNDS` an entry is, by its short names. A work
-    product entry named "work product privilege" is not an attorney-client one."""
-    groups: set[str] = set().union(*(ground_groups(n) for n in entry.names)) if entry.names else set()
-    explicit = any(" attorney client " in f" {_bare_words(n).replace('_', ' ')} " for n in entry.names)
-    if "work_product" in groups and not explicit:
-        groups.discard("attorney_client")
-    return groups
-
-
 def norm(text: str) -> str:
     """Curly quotes and spacing folded, case kept."""
     return " ".join(str(text or "").translate(_FOLD).split())

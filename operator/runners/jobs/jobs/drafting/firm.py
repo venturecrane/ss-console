@@ -452,10 +452,6 @@ class DraftingFirm:
         (``exemplars.pick``); every one, in order, when none is tagged."""
         return [self.root / p for p in exemplars_mod.pick(self.data["classes"][cls]["exemplars"], cls, set_type)]
 
-    def exemplar_note(self, cls: str, set_type: str | None = None) -> list[str]:
-        """The attorney's line when no exemplar is of this unit's kind (``exemplars.note``)."""
-        return exemplars_mod.note(self.data["classes"][cls]["exemplars"], cls, set_type)
-
     def _pinned_base(self, cls: str, contract: str) -> tuple[Path, dict[str, str]] | None:
         b = (self.data["format"].get("firm_bases") or {}).get(cls)
         if not b or b.get("contract", MARKED_BASE) != contract:
