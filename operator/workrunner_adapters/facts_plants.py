@@ -5,8 +5,10 @@ MADE BY CODE (:func:`plant_units`). In a copy of a section, up to :data:`EACH` s
 date have it swapped for a value of that shape that neither the section's handed pages nor anything the checker's
 search can reach prints (verify_statements ``plants``, then facts_asks ``search`` for the value finds nothing), so a
 careful checker that searches is told no page prints it and finds each one; a sentence with no such value is not
-planted. Only a unit whose
-leads are all page text is planted (a picture's words are not known to code), and only sentences it holds whole. Up
+planted. A scanned page is opened, never searched, so the value is also checked absent from every page the checker
+can open, by the lead's own reading of a scan; a section handed pages of a file with a page no one has read (no text
+at all) is not planted, for what it prints is unknown (recorded ``none_plantable``, never a hold). Only a unit whose leads are all page text
+is planted (a picture's words are not known to code), and only sentences it holds whole. Up
 to :data:`SECTIONS` sections of a check, among those read, are planted, each copy read after the real ones.
 
 KEPT APART. A planted copy's answer is never a finding and never written; only whether each plant was caught is
@@ -53,7 +55,7 @@ def plant_units(ctx: Ctx, unit: Unit, seed: str) -> list[Unit] | None:
     from workrunner_adapters import facts_question as fq
 
     lines: list[vs.Statement] = list(unit.context.get("lines", []))
-    if any(m.kind != "text" for m in unit.material):
+    if any(m.kind != "text" for m in unit.material) or _blind(ctx, unit):
         return None
     owns = unit.context.get("owns")
     pages = "\n".join([*(m.text for m in unit.material), *(t for _f, _p, t in _reach(ctx))])
@@ -80,6 +82,28 @@ def _reach(ctx: Ctx | None) -> list[tuple[str, int, str]]:
     return facts_asks.corpus(ctx) if ctx is not None else []
 
 
+def _pages(ctx: Ctx | None) -> list[str]:
+    """The text code holds of every page the checker can open (facts_asks ``open_page``), the lead's own reading of a
+    scanned page included; nothing without a check's context."""
+    if ctx is None:
+        return []
+    from workrunner_adapters import facts_question as fq
+
+    return [t for texts in fq.plan(ctx)["pages"].values() for t in texts]
+
+
+def _blind(ctx: Ctx | None, unit: Unit) -> bool:
+    """Whether a file the section is handed pages of has a page with no text code can read (a scan no one has read,
+    the pages a reader opens around its own): what it prints is unknown, so no value can be checked absent from it."""
+    if ctx is None:
+        return False
+    from workrunner_adapters import facts_question as fq
+
+    pl = fq.plan(ctx)
+    files = {pl["alias"].get(f, f) for m in unit.material if (f := m.label.rsplit(" | page ", 1)[0])}
+    return any(not t.strip() for f in files for t in pl["pages"].get(f, []))
+
+
 def _put_in(was: str, made: str) -> tuple[str, str]:
     """(the value the plant put in, its kind): the amount or date of ``made`` that starts at or runs past where it
     first differs from ``was``."""
@@ -93,13 +117,17 @@ def _put_in(was: str, made: str) -> tuple[str, str]:
 
 def _unreachable(ctx: Ctx | None, was: str, made: str) -> bool:
     """Whether the value the plant put in is one the checker's own search (facts_asks ``search``) finds nowhere, so a
-    reader that searches for it is told no page prints it."""
+    reader that searches for it is told no page prints it, and no page it could open prints it either (the lead's
+    reading of a scan included)."""
     if ctx is None:
         return True
     from workrunner_adapters import facts_asks
 
     value, kind = _put_in(was, made)
-    return bool(value) and facts_asks.search(ctx, value, kind, "")[1] == 0
+    if not value or facts_asks.search(ctx, value, kind, "")[1]:
+        return False
+    test = facts_asks._matches(value, kind)
+    return not any(test(t) for t in _pages(ctx))  # a scan the search skips, as the lead read it
 
 
 def caught(planted: list[int], findings: list[dict[str, Any]]) -> list[int]:

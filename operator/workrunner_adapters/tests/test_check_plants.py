@@ -139,7 +139,8 @@ def test_a_plant_whose_later_round_has_no_room_is_unread_never_a_miss(tmp_path: 
     assert [n["at"] for n in notes if n["code"] == "checker_catch_rate"] == [[0, 0, 0, 0]]
 
 
-def test_a_confirmed_wrong_fact_still_refuses_beside_a_plant_missed_twice(tmp_path: Path, world: Confirm) -> None:
+def test_a_wrong_fact_is_said_alone_and_the_fixed_document_still_holds_on_its_missed_plant(tmp_path: Path,
+                                                                                          world: Confirm) -> None:  # fmt: skip
     home = home_of(tmp_path, PAGES)
 
     def rule(unit: Unit, _r: int) -> dict[str, Any]:  # finds the real wrong amount, never a plant
@@ -149,17 +150,42 @@ def test_a_confirmed_wrong_fact_still_refuses_beside_a_plant_missed_twice(tmp_pa
                               "prints": "Charged 418.25", "has": "another role"}
                              for n, t in numbered(unit.text).items() if "$418.00" in t]}  # fmt: skip
 
-    letter = [file_of(doc("Quill Dental charged $418.00 at intake.", "Quill Dental charged $77.10 later."))]
-    found, notes, _s = run(home, letter, Model(rule), GOOD)
-    assert sorted(f["code"] for f in found) == ["fact_differs_from_page", "facts_not_verified"]
+    wrong = [file_of(doc("Quill Dental charged $418.00 at intake.", "Quill Dental charged $77.10 later."))]
+    found, _n, _s = run(home, wrong, Model(rule), GOOD)
+    assert [f["code"] for f in found] == ["fact_differs_from_page"]  # only what the lead is to fix, nothing to leave
+    assert not (home / verify_wait.MARK).exists()
+    fixed = [file_of(doc("Quill Dental charged $418.25 at intake.", "Quill Dental charged $77.10 later."))]
+    found, _n, _s = run(home, fixed, Model(rule), GOOD)
+    assert [f["code"] for f in found] == ["facts_not_verified"]  # the fix filed nothing: the miss still holds
     mark = home / verify_wait.MARK
     old = mark.stat().st_mtime - verify_wait.WAIT_S - 5
     os.utime(mark, (old, old))
-    found, notes, skipped = run(
-        home, letter, Model(rule), GOOD
-    )  # after the wait: the miss is a note, the refusal stands
-    assert [f["code"] for f in found] == ["fact_differs_from_page"]
-    assert "verify_unreached" in [n["code"] for n in notes] and skipped == ["verify"]
+    found, notes, skipped = run(home, fixed, Model(rule), GOOD)
+    assert found == [] and "verify_unreached" in [n["code"] for n in notes] and skipped == ["verify"]
+
+
+def test_a_capped_long_document_reads_as_many_real_sections_as_with_no_plant(tmp_path: Path, world: Confirm,
+                                                                             monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    from workrunner_adapters import check_tally, facts_question
+
+    monkeypatch.setattr(facts_question, "SECTION_CHARS", 60)
+    monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 0.2)
+    letter = [file_of(doc(*[f"Quill Dental charged $418.25 at intake, visit {i}." for i in range(25)]))]
+
+    def real(model: Model) -> set[str]:
+        return {k.split(":")[0] for k in _keys(model) if ":plant" not in k and ":again" not in k}
+
+    with_plants = Model(never_flags)
+    found, notes, _s = run(home_of(tmp_path / "a", PAGES), letter, with_plants, GOOD)
+    plain = Model(never_flags)
+    with monkeypatch.context() as m:
+        m.setattr(check_tally, "plants", lambda run, units: [])
+        m.setattr("workrunner_adapters.check_agent._plants", lambda run, units: [])
+        run(home_of(tmp_path / "b", PAGES), letter, plain, GOOD)
+    assert real(with_plants) == real(plain) and len(real(plain)) < 25  # capped, and no real read given up
+    assert found == []  # a proof with no room is never a refusal or a hold
+    (rate,) = [n for n in notes if n["code"] == "checker_catch_rate"]
+    assert rate["at"] == [0, 0, 0, 0] and rate.get("unread", 0) >= 1  # said, never silent
 
 
 def test_a_planted_value_another_file_prints_is_never_planted(tmp_path: Path, world: Confirm,
@@ -188,15 +214,24 @@ def test_a_planted_value_another_file_prints_is_never_planted(tmp_path: Path, wo
     assert facts_plants.plant_units(None, Unit("k", "", [], {"lines": []}), "s") is None
 
 
-def test_room_for_a_plant_is_held_back_from_the_real_reads(tmp_path: Path, world: Confirm,
-                                                           monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
-    from workrunner_adapters import facts_question
+def test_a_value_printed_only_on_a_scan_is_never_planted(tmp_path: Path, world: Confirm,
+                                                         monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    from workrunner_adapters import verify_pictures as vp
+    from workrunner_adapters import verify_statements as vs
 
-    monkeypatch.setattr(facts_question, "SECTION_CHARS", 60)
-    monkeypatch.setattr(prepare_reads, "side_ceiling", lambda home: 0.2)  # 20 first calls, if nothing were held
-    home = home_of(tmp_path, PAGES)
-    letter = [file_of(doc(*[f"Quill Dental charged $418.25 at intake, visit {i}." for i in range(25)]))]
-    model = Model(lambda unit, r: {"findings": [], "asks": []}, catches=True)
-    found, notes, _s = run(home, letter, model, GOOD)
-    assert any(k.endswith(":plant") for k in _keys(model))  # the proof was read, not left last in line
-    assert "checker_partial" in [n["code"] for n in notes] and found == []
+    monkeypatch.setattr(vs, "plants", lambda st, page, seed: [st.text.replace("$418.25", "$905.40"),
+                                                              st.text.replace("$418.25", "$612.30")])  # fmt: skip
+    model = Model(never_flags)
+    home = home_of(tmp_path, {**PAGES, "scan.pdf": [""]})
+    out = home / "pages" / "id-1" / "1.txt"  # the lead's own reading of the scan, as row_tools ``save`` writes it
+    out.parent.mkdir(parents=True)
+    out.write_text(f"=== scan.pdf | page 1 | {vp.LEAD_MARK} ===\nA later bill: charged 905.40 in full.\n")
+    run(home, [file_of(doc("Quill Dental charged $418.25 at intake."))],
+        model, GOOD)  # fmt: skip
+    planted = [t for _m, k, t, _l, _p in model.calls if k.endswith(":plant")]
+    assert planted and "$612.30" in planted[0] and "$905.40" not in planted[0]  # opened, never searched: checked too
+    blind = Model(never_flags)
+    _f, notes, _s = run(home_of(tmp_path / "b", {"ledger.pdf": [*PAGES["ledger.pdf"], ""]}),
+                        [file_of(doc("Quill Dental charged $418.25 at intake."))], blind, GOOD)  # fmt: skip
+    assert not any(":plant" in k for k in _keys(blind)) and _f == []  # a page no one read: unknown, not planted
+    assert [n["at"] for n in notes if n["code"] == "checker_catch_rate"] == [[0, 0, 0, 0]]

@@ -20,9 +20,10 @@ rewritten or removed on every way a check returns.
 PLANTED ERRORS (facts_plants.py): copies of up to six of the sections read, two swapped dates or amounts each, read
 after the real ones and given as many rounds; caught, planted, false flags and sentences to
 ``worker-runs/check-rate.jsonl`` and the note ``checker_catch_rate``. Never a finding, never on disk beyond which
-numbers were caught. Room for one planted copy is held back from the real reads (check_tally
-``reserve``). A section whose plant was missed is read once more with another seed; missed again, ``facts_not_verified``
-is added beside every real refusal, which stands as it would (check_tally ``proven``, decided on cached answers too).
+numbers were caught. Real reads are never cut for a plant: a copy with no room left is unread, said in the note
+(``unread``), never a refusal or a hold. A section whose plant was missed is read once more with another seed; missed again, the check is
+``facts_not_verified`` when no real refusal stands; a refusal is said alone, and the check after the lead's fix holds
+(check_tally ``proven``, decided on cached answers too).
 
 THE CACHE (``<home>/checked.json``): each unit's final findings by sha256 of (question version, brief, model, shared
 prefix, unit text, material). An unchanged section with unchanged material is not read again; a revision reads only
@@ -291,12 +292,8 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
     document's order while their first calls fit the whole limit; one call goes first so the shared prefix is written
     to the cache once; every first call is made before any second round; the confirming reads come next, and the
     planted copies spend only what is left after them, then a second copy of each section whose plant was missed
-    (check_tally ``again``; missed twice sets ``run.missed``). Room for one planted copy is held back from the real
-    reads (check_tally ``reserve``)."""
-    kept = check_tally.reserve(run, units, ceiling)
-    take = len(units) if ceiling is None else choose(first_costs(run, units), ceiling - kept)
-    if run.purse is not None:
-        run.purse.committed += kept
+    (check_tally ``again``; missed twice sets ``run.missed``). No room is held back from the real reads for them."""
+    take = len(units) if ceiling is None else choose(first_costs(run, units), ceiling)
     real = units[:take]
     fresh = [u for u in real if run.cache.get(key(run.q, run.model, run.prefix, u)) is None][:1]
     firsts: dict[str, Any] = {}
@@ -323,8 +320,6 @@ def ask_question(run: Run, units: list[Unit], ceiling: float | None
         backed = run.pool.each(check_one, refusals)
         refusals = [(u, r) for (u, _x), (r, _n) in zip(refusals, backed, strict=True) if r is not None]
         notes += [n for _r, n in backed if n is not None]
-    if run.purse is not None:
-        run.purse.committed = max(0.0, run.purse.committed - kept)  # the plants' room, held back until now
     seeds = [u for u in real if answered.get(u.key) is not None]
     plants = _plants(run, seeds)  # after the confirms: what is left
     answered |= dict(zip([u.key for u in plants], run.pool.each(run.one, plants), strict=True))
@@ -472,11 +467,11 @@ def _ask_all(ctx: Ctx, call: Call, wall_s: float, clock: Callable[[], float], ga
     finally:
         if held is not None and purse is not None:
             prepare_reads.settle(held, purse.spent)
-    if any(r.missed for r, _u in runs):  # added beside every real refusal, never in place of one
+    if any(r.missed for r, _u in runs) and not findings:  # with refusals, the lead fixes those; the next check holds
         late = verify_wait.over(home, False)
         findings += [] if late else _not_verified(ctx)
         notes += [{"code": UNREACHED}] if late else []
-    else:
+    elif not findings:
         verify_wait.clear(home)
     ctx.memo["asked"] = total if whole else 0
     notes = _merge(notes + per_file) + facts_sections.unasked(ctx)  # a sentence no line asks: said, never silent

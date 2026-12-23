@@ -4,10 +4,9 @@
 
 PROOF. A planted copy read whole that caught fewer of its plants than were planted (a plant on a sentence the real
 read flagged is not counted) is a missed plant. Its section is read once more, as one more planted copy with another
-seed. Caught there, the section is proven; missed again, the check adds ``facts_not_verified`` (or, once the wait
-has passed, ``verify_unreached``) beside every real refusal, which stands as it would (check_agent ``_ask_all``).
-Room for one planted copy is held back from the real reads (:func:`reserve`). A copy with no
-room for its reading is unread: not proven, never a miss, and counted in the note's ``unread``. Proof is decided from the cached answers as well as fresh ones, so a rerun on unchanged files reaches the same
+seed. Caught there, the section is proven; missed again, the check is ``facts_not_verified`` (or, once the wait
+has passed, ``verify_unreached``) when no real refusal stands; a refusal is said alone (check_agent ``_ask_all``).
+Nothing is held back from the real reads for a planted copy: one with no room left for its reading is unread: not proven, never a miss, and counted in the note's ``unread``. Proof is decided from the cached answers as well as fresh ones, so a rerun on unchanged files reaches the same
 verdict at no cost; the rate counts only fresh reads. Only a question that declares ``proof`` holds on a miss.
 
 No name, value, matter or document is typed in here.
@@ -95,19 +94,6 @@ def proven(real: list[Unit], second: list[Unit], answered: dict[str, Answered]) 
     return not any(_missed(p, real, answered) for p in second)
 
 
-def reserve(run: Any, units: list[Unit], ceiling: float | None) -> float:
-    """The room held back from the real reads for the first planted copy the units make, at its projection
-    (check_spend ``projected``); nothing when there is no limit, no plant, or when it and the first section's first
-    call do not both fit. A second copy is read from what is left after."""
-    from workrunner_adapters import check_spend
-
-    if ceiling is None or not (first := plants(run, units)[:1]):
-        return 0.0
-    cost = sum(check_spend.projected(run, first))
-    lead = check_spend.first_costs(run, units[:1])
-    return cost if cost + sum(lead) <= ceiling + 1e-9 else 0.0
-
-
 def rate(run: Any, real: list[Unit], plants: list[Unit], answered: dict[str, Answered]) -> dict[str, Any] | None:
     """The catch-rate record of the planted copies read this run (facts_plants ``record``), second copies among
     them; when none could be read for want of room, or when no unit read this run could be planted, a record of
@@ -132,4 +118,4 @@ def rate(run: Any, real: list[Unit], plants: list[Unit], answered: dict[str, Ans
     return facts_plants.record(run.ctx.home, run.q.name, caught, planted, false, sentences, read, unread=unread)
 
 
-__all__ = ["AGAIN", "PLANT", "again", "cleared", "plants", "proven", "rate", "reserve"]
+__all__ = ["AGAIN", "PLANT", "again", "cleared", "plants", "proven", "rate"]
