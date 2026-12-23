@@ -187,7 +187,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     it (``ours``: this mailbox sent it, by the Operator or by hand; ``theirs``; ``unknown`` when the seat does not
     say). One of ours names the email it answered (``answers <id>``). After the claim the seat gives the received mail and, apart, what this mailbox sent (``sent``); with no
     ``sent`` it says so plainly. The id of a sent reply is what ``ALREADY ANSWERED`` names."""
-    from workrunner_adapters.handover_job import lay_out_request_again, write_seat_notes
+    from workrunner_adapters.handover_job import SEAT_TURN_OPEN, lay_out_request_again, write_seat_notes
 
     mail = seat("handover_mail", {"owed_id": str(row["id"])})
     if not lay_out_request_again(seat, row, home / "inputs" / "request", mail):
@@ -206,6 +206,8 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     note = write_seat_notes(row, home / "inputs" / "request")
     if note is not None:
         print(f"SEAT NOTE {note}")
+    if row.get("seat_turn_open") is True:  # the seat's turn on the email still runs; its note may yet arrive
+        print(SEAT_TURN_OPEN)
     if row.get("inferred_matter_id") and not row.get("matter_id"):  # a guess: nothing reads or files on it
         print(
             f"HINT the Operator's last read was case {row.get('inferred_matter_number') or '-'}"

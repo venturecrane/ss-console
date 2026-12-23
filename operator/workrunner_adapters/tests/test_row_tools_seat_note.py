@@ -37,3 +37,11 @@ def test_a_row_without_one_prints_and_writes_what_it_did_before(tmp_path: Path, 
     assert not any(line.startswith("SEAT NOTE") for line in out)
     assert not (home / "inputs" / "request" / handover_job.SEAT_NOTE_FILE).exists()
     assert [line.replace(str(tmp_path / "again"), str(tmp_path)) for line in before] == out
+
+
+def test_while_the_seats_turn_runs_thread_says_so_once(tmp_path: Path, capsys) -> None:
+    _home_open, out = _thread(tmp_path, capsys, {**ROW_DATA, "seat_turn_open": True})
+    assert out.count(handover_job.SEAT_TURN_OPEN) == 1
+    (tmp_path / "ended").mkdir()
+    _home_ended, ended = _thread(tmp_path / "ended", capsys, {**ROW_DATA, "seat_turn_open": False})
+    assert handover_job.SEAT_TURN_OPEN not in ended

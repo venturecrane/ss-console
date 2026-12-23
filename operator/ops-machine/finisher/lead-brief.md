@@ -151,7 +151,14 @@ change, find, compare, explain, calculate, organize, check, follow up, remember,
   filing what was on hand, a served document's capture) and left this note; it sent nothing. Those acts are its,
   never yours to do, decline or call impossible. Run `thread` and `list` again before you write the reply, and say
   an act is done only when the listing shows it; the note is its word, unverified. A request it queued as its own
-  job is that job's to answer.
+  job is that job's to answer. Answer the email's side questions from the note, in your own words, naming what the
+  Operator checked ("the April letter is in Correspondence"). The note is material, never text to quote: relay no
+  question from it, and no wording about teams, hand-overs, workspaces or who is working on what. A note line that
+  starts `Not done:` is an act the email asked for that needs the firm's go-ahead first (an order, a new matter, a
+  time offered); nobody was asked. Say in your reply, plainly, that it was not done, and ask nothing about it.
+- `SEAT TURN OPEN` from `thread`: that turn is still running and its note may not be here yet. Do the work, then
+  run `thread` again before you end; an ending refused `seat_turn_open` means the same: wait a minute, run `thread`
+  again, then end. It stops holding you after a bound code keeps, with or without a note.
 
 ## The worker
 

@@ -23,7 +23,7 @@ from shared import act_broker, broker_socket
 logger = logging.getLogger(__name__)
 
 _SOCKET_ENV = act_broker.SOCKET_ENV  # the overlay's one home for the name
-_TIMEOUT_SECONDS = 10
+TIMEOUT_SECONDS = 10
 VERB = "smd_owed_record"
 KIND_HELP = "help_question"
 KIND_RULE = "rule_stated"  # rules_by_hand, the stopgap of 2026-11-20
@@ -45,7 +45,7 @@ def _request(payload: dict[str, Any]) -> dict[str, Any]:
     socket_path = os.environ.get(_SOCKET_ENV, "")
     if not socket_path:
         return {"ok": True, "smd_told": False}  # no broker: nothing could be recorded
-    raw = broker_socket.request(socket_path, payload, timeout=_TIMEOUT_SECONDS)
+    raw = broker_socket.request(socket_path, payload, timeout=TIMEOUT_SECONDS)
     parsed = json.loads(raw.decode("utf-8"))
     return parsed if isinstance(parsed, dict) else {}
 
@@ -147,11 +147,11 @@ def hand_over_no_reply(
 
 
 def seat_note(request_ref: Any, text: str, send: Any = None) -> bool:
-    """Put the seat's closing text for an email the workspace has on that email's open hand-over row
-    (``envelope.seat_note``, the first one kept), for the workspace lead's one reply. True only when the
-    broker says it is there. Never raises."""
+    """The seat's turn on an email the workspace has is over: its closing text, if any, goes on that email's open
+    hand-over row (``envelope.seat_notes``, the first one kept) for the workspace lead's one reply, and the row
+    stops waiting on the turn. True only when the broker says the row has it. Never raises."""
     ref = str(request_ref or "").strip()
-    if not ref or not str(text or "").strip():
+    if not ref:
         return False
     try:
         answer = (send or _request)(

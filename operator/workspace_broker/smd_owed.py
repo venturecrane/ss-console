@@ -590,8 +590,13 @@ def record_verb(
             raise ValueError("request_ref must be the asking email's message id")
         # SMD is not told here: ``handed`` False means the ticker sends SMD's alarm card itself. Asked by a turn
         # still reading (overlay ``shared/whole_email.py``), only a seat with the whole-email option hands it.
-        early = request.get("at") == AT_READ_BOUND and not handover.whole_email_on()
+        at_bound = request.get("at") == AT_READ_BOUND
+        early = at_bound and not handover.whole_email_on()
         handed = not early and hand_over_no_reply(broker.audit_db_path, ref, **matter)
+        if handed and at_bound:  # the turn reads on until it ends: the lead's reply waits for its note
+            from . import seat_note
+
+            seat_note.opened(broker.audit_db_path, ref)
         return {"ok": True, "smd_told": False, "handed": handed}
     if kind == KIND_NOT_FULFILLED:
         # The reply row's ``in_reply_to``: the transport's own id of the email

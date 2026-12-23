@@ -184,6 +184,11 @@ def write_also(row: dict[str, Any], request: Path) -> None:
 #: request: what the Operator did or found on the file for that email, its word, unverified.
 SEAT_NOTE_FILE = "seat-note.txt"
 SEAT_NOTES = "seat_notes"
+#: ``row_tools thread``'s line while the seat's own turn on the row's email still runs (broker ``seat_note.py``).
+SEAT_TURN_OPEN = (
+    "SEAT TURN OPEN the Operator is still working on this email on the seat and its note may not be here yet:"
+    " run row_tools thread again before you end"
+)
 
 
 def write_seat_notes(row: dict[str, Any], request: Path) -> Path | None:

@@ -380,6 +380,10 @@ HANDOVER_REASONS = frozenset(
 #: How a hand-over is made (handover.py ``OPTIONS_KEY``, ``OPTIONS``; kept in step the same way).
 HANDOVER_OPTIONS_KEY = "handover_options"
 HANDOVER_OPTIONS = frozenset({"whole_email"})
+#: The reasons ``whole_email`` needs beside it (handover.py ``WHOLE_EMAIL_NEEDS``, kept in step the same way):
+#: without ``request`` a lane submit after the bound's hand-over would run the job on the seat while the lead
+#: does the email too; without ``no_reply`` the bound has no row to open.
+WHOLE_EMAIL_NEEDS = frozenset({"request", "no_reply"})
 
 
 def closed_head(closed: dict[str, str]) -> str:
@@ -421,6 +425,11 @@ def validate(path: Path) -> list[str]:
     options = doc.get(HANDOVER_OPTIONS_KEY, [])
     if not isinstance(options, list) or not set(options) <= HANDOVER_OPTIONS:
         problems.append(f"{HANDOVER_OPTIONS_KEY} must be a list of {sorted(HANDOVER_OPTIONS)}")
+    elif "whole_email" in options and not (isinstance(reasons, list) and WHOLE_EMAIL_NEEDS <= set(reasons)):
+        problems.append(
+            f"{HANDOVER_OPTIONS_KEY}: whole_email needs {' and '.join(sorted(WHOLE_EMAIL_NEEDS))} in {HANDOVER_KEY}"
+            " too, or a job could run on the seat while the workspace also answers the email"
+        )
     lanes, revoked = doc.get("lanes"), doc.get("revoked")
     if not isinstance(lanes, dict):
         return [*problems, "lanes must be a mapping (use {} for none)"]
@@ -444,6 +453,7 @@ __all__ = [
     "HANDOVER_KEY",
     "HANDOVER_OPTIONS",
     "HANDOVER_OPTIONS_KEY",
+    "WHOLE_EMAIL_NEEDS",
     "HANDOVER_REASONS",
     "HOLD_PREFIX",
     "WORKSPACE_STATE",

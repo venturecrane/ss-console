@@ -85,15 +85,16 @@ def test_the_handed_answer_says_whole_email_only_when_on(switch) -> None:
     assert job_intake.handed_answer()["whole_email"] is True
 
 
-def test_a_seat_note_lands_on_the_emails_row_first_kept(ledger, switch) -> None:
+def test_a_seat_note_lands_on_the_emails_row_and_a_later_one_goes_after_it(ledger, switch) -> None:
     db, _append, _pages = ledger
     switch(handover.WHOLE_EMAIL)
     assert _verb(db, kind=smd_owed.KIND_SEAT_NOTE, request_ref=REQUEST, text=NOTE) == {"ok": True, "noted": False}
     smd_owed.hand_over_no_reply(db, REQUEST)
     assert _verb(db, kind=smd_owed.KIND_SEAT_NOTE, request_ref=REQUEST, text=NOTE) == {"ok": True, "noted": True}
     assert _verb(db, kind=smd_owed.KIND_SEAT_NOTE, request_ref=REQUEST, text="later")["noted"] is True
+    assert _verb(db, kind=smd_owed.KIND_SEAT_NOTE, request_ref=REQUEST, text="later")["noted"] is True  # once
     (row,) = _rows(db)
-    assert json.loads(row["envelope_json"])[seat_note.KEY] == [{"request_ref": REQUEST, "text": NOTE}]
+    assert json.loads(row["envelope_json"])[seat_note.KEY] == [{"request_ref": REQUEST, "text": f"{NOTE}\n\nlater"}]
     assert len(_rows(db)) == 1  # a note opens no row
 
 
@@ -112,13 +113,17 @@ def test_an_email_added_to_anothers_row_gets_its_note_there(ledger, switch) -> N
     assert kept["request_ref"] == ADDED and len(kept["text"]) == seat_note.TEXT_MAX
 
 
-def test_off_a_seat_note_keeps_nothing(ledger, switch) -> None:
+def test_a_note_lands_even_when_the_switch_went_off_mid_turn(ledger, switch) -> None:
+    """The seat held the email and did not send its text: the row it was held for still gets the note."""
     db, _append, _pages = ledger
+    switch(handover.WHOLE_EMAIL)
+    assert _verb(db, kind=smd_owed.KIND_NO_REPLY, request_ref=REQUEST, at=smd_owed.AT_READ_BOUND)["handed"]
     switch()
-    smd_owed.hand_over_no_reply(db, REQUEST)
-    assert _verb(db, kind=smd_owed.KIND_SEAT_NOTE, request_ref=REQUEST, text=NOTE) == {"ok": True, "noted": False}
+    assert _verb(db, kind=smd_owed.KIND_SEAT_NOTE, request_ref=REQUEST, text=NOTE) == {"ok": True, "noted": True}
     (row,) = _rows(db)
-    assert seat_note.KEY not in json.loads(row["envelope_json"] or "{}")
+    env = json.loads(row["envelope_json"])
+    assert env[seat_note.KEY] == [{"request_ref": REQUEST, "text": NOTE}] and env[seat_note.OPEN_KEY] == {}
+    assert not seat_note.opened(db, REQUEST)  # off, nothing new is marked open
 
 
 def test_a_seat_note_needs_an_email_id(ledger, switch) -> None:
@@ -133,8 +138,163 @@ def test_the_validator_takes_the_option_and_refuses_an_unknown_one(tmp_path) -> 
     from jobs import lane_proof
 
     good = tmp_path / "good.yaml"
-    good.write_text("schema: 1\nlanes: {}\nrevoked: []\nhandover_options:\n  - whole_email\n", encoding="utf-8")
+    good.write_text(
+        "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons: [request, no_reply]\nhandover_options:\n  - whole_email\n",
+        encoding="utf-8",
+    )
     assert lane_proof.validate(good) == []
     bad = tmp_path / "bad.yaml"
     bad.write_text("schema: 1\nlanes: {}\nrevoked: []\nhandover_options:\n  - every_email\n", encoding="utf-8")
     assert lane_proof.validate(bad) == ["handover_options must be a list of ['whole_email']"]
+
+
+# --- the seat's turn still open --------------------------------------------------------------------------------------
+
+ANSWER = [{"sentence": "The invented letter is dated March 4.", "file_name": "Letter.pdf", "page": 1}]
+
+
+def _open_row(db: str, switch) -> str:
+    """A turn reading past the bound hands its email over under the option: the row waits on the seat's turn."""
+    switch(handover.WHOLE_EMAIL)
+    assert _verb(db, kind=smd_owed.KIND_NO_REPLY, request_ref=REQUEST, at=smd_owed.AT_READ_BOUND)["handed"]
+    (row,) = _rows(db)
+    return str(row["id"])
+
+
+def test_a_handed_email_waits_on_the_seats_turn_until_it_ends(ledger, switch) -> None:
+    from workspace_broker import handover_return
+
+    db, _append, _pages = ledger
+    owed = _open_row(db, switch)
+    assert handover_return.read_row(db, owed)["seat_turn_open"] is True
+    with pytest.raises(handover_return.Refused) as refused:
+        handover_return.deliver(db, None, owed, "answer", [], ANSWER)
+    assert refused.value.code == seat_note.STILL_OPEN
+    # The turn ends with no note at all: the row stops waiting, and the reply goes.
+    assert _verb(db, kind=smd_owed.KIND_SEAT_NOTE, request_ref=REQUEST, text="")["noted"] is True
+    assert handover_return.read_row(db, owed)["seat_turn_open"] is False
+    assert seat_note.KEY not in json.loads(_rows(db)[0]["envelope_json"])
+    assert handover_return.deliver(db, None, owed, "answer", [], ANSWER)["delivered"] is True
+
+
+def test_a_turn_that_never_ends_holds_the_reply_no_longer_than_the_bound(ledger, switch) -> None:
+    """A gateway restart loses the turn: no note ever comes, and the bound releases the reply."""
+    from datetime import datetime, timezone
+
+    from workspace_broker import handover_return
+
+    db, _append, _pages = ledger
+    owed = _open_row(db, switch)
+    env = json.loads(_rows(db)[0]["envelope_json"])
+    began = datetime.fromisoformat(env[seat_note.OPEN_KEY][REQUEST])
+    assert seat_note.still_open(env, began + seat_note.TURN_LIMIT - _second())
+    assert not seat_note.still_open(env, began + seat_note.TURN_LIMIT)
+    past = (datetime.now(timezone.utc) - seat_note.TURN_LIMIT - _second()).isoformat()
+    conn = sqlite3.connect(db)
+    with conn:
+        conn.execute("UPDATE smd_owed SET envelope_json = ?", (json.dumps({seat_note.OPEN_KEY: {REQUEST: past}}),))
+    conn.close()
+    assert handover_return.deliver(db, None, owed, "answer", [], ANSWER)["delivered"] is True
+
+
+def test_off_nothing_waits_on_a_turn(ledger, switch) -> None:
+    from workspace_broker import handover_return
+
+    db, _append, _pages = ledger
+    switch()
+    smd_owed.hand_over_no_reply(db, REQUEST)
+    (row,) = _rows(db)
+    assert seat_note.OPEN_KEY not in json.loads(row["envelope_json"] or "{}")
+    assert handover_return.read_row(db, str(row["id"]))["seat_turn_open"] is False
+    assert handover_return.deliver(db, None, str(row["id"]), "answer", [], ANSWER)["delivered"] is True
+
+
+def _second():
+    from datetime import timedelta
+
+    return timedelta(seconds=1)
+
+
+# --- the option needs both reasons it hands over by ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("reasons", [["no_reply"], ["request"], []])
+def test_the_validator_refuses_the_whole_email_without_both_its_reasons(tmp_path, reasons) -> None:
+    """Without ``request`` a lane submit after the bound's hand-over would run the job on the seat while the lead
+    does the email too (paid twice, two replies); without ``no_reply`` the bound has no row to open."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "jobs"))
+    from jobs import lane_proof
+
+    path = tmp_path / "lane-proofs.yaml"
+    path.write_text(
+        f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons: {json.dumps(reasons)}\nhandover_options: [whole_email]\n",
+        encoding="utf-8",
+    )
+    (problem,) = lane_proof.validate(path)
+    assert "whole_email needs no_reply and request in handover_reasons" in problem
+    assert lane_proof.WHOLE_EMAIL_NEEDS == handover.WHOLE_EMAIL_NEEDS
+
+
+@pytest.mark.parametrize("reasons", [(handover.NO_REPLY,), (handover.REQUEST,), ()])
+def test_a_hand_edited_file_without_both_reasons_reads_as_off(switch, reasons) -> None:
+    switch(handover.WHOLE_EMAIL, reasons=reasons)
+    assert not handover.whole_email_on()
+    assert "whole_email" not in job_intake.handed_answer()
+    switch(handover.WHOLE_EMAIL)
+    assert handover.whole_email_on()
+
+
+# --- a note never writes over another change to the row ---------------------------------------------------------------
+
+
+def test_an_email_added_while_the_note_is_written_stays_on_the_row(ledger, switch, monkeypatch) -> None:
+    """``job_intake._add`` on another connection while the note's transaction is open waits for it, then adds."""
+    import threading
+
+    db, _append, _pages = ledger
+    switch(handover.WHOLE_EMAIL)
+    smd_owed.hand_over_no_reply(db, REQUEST)
+    real, added = job_intake._holds, []
+    other = job_intake.Asked(
+        ref=ADDED, sender="x@firm.example", words="w", matter_id="", matter_number="", document_class=""
+    )
+
+    def holds(row, ref):
+        if not added:
+            worker = threading.Thread(
+                target=lambda: added.append(job_intake._add(db, row["id"], other, {"request_text": "second ask"}))
+            )
+            added.append(worker)
+            worker.start()
+            worker.join(0.5)  # the other writer gets every chance to write before this one does
+        return real(row, ref)
+
+    monkeypatch.setattr(job_intake, "_holds", holds)
+    assert seat_note.keep(db, REQUEST, NOTE)
+    added[0].join(10)
+    assert added[1:] == [True]
+    (row,) = _rows(db)
+    env = json.loads(row["envelope_json"])
+    assert env[seat_note.KEY] == [{"request_ref": REQUEST, "text": NOTE}]
+    assert [a["request_ref"] for a in env[job_intake.ALSO]] == [ADDED]
+
+
+def test_a_note_written_while_the_lead_sets_the_matter_stays_on_the_row(ledger, switch, monkeypatch) -> None:
+    from workspace_broker import handover_return, handover_settle
+
+    db, _append, _pages = ledger
+    switch(handover.WHOLE_EMAIL)
+    smd_owed.hand_over_no_reply(db, REQUEST)
+    (row,) = _rows(db)
+    real = handover_return.read_open
+
+    def read_then_note(path, owed):
+        got = real(path, owed)
+        assert seat_note.keep(db, REQUEST, NOTE)  # the seat's turn ends between the lead's read and its write
+        return got
+
+    monkeypatch.setattr(handover_return, "read_open", read_then_note)
+    mid = "4c1d9e2a-7b3f-4a5e-9d6c-1f2e3a4b5c6d"
+    assert handover_settle.set_matter(db, row["id"], mid, "31-0042")["set"] is True
+    env = json.loads(_rows(db)[0]["envelope_json"])
+    assert env[seat_note.KEY] == [{"request_ref": REQUEST, "text": NOTE}] and env["matter"]["id"] == mid

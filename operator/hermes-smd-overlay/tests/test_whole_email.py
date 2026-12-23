@@ -10,15 +10,18 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 from shared import (
     answered_messages,
+    fenced_reads,
     hook_worker,
     inbound,
     matter_binding,
+    pending_acts,
     request_index,
     whole_email,
 )
@@ -45,12 +48,19 @@ IMID_2 = "<CAwhole-two@mail.firm.example>"
 GRAPH_2 = "AAMkWHOLE-two="
 NUMBER = "2031-INV-88"
 READ = "mcp_smokeball_read_document"
+ATTACHMENT = "mcp_smokeball_read_attachment_text"
 MEMOS = "mcp_smokeball_get_memos_on_matter"
 MOVE = "mcp_smokeball_move_files_to_folder"
 FILE_EMAIL = "mcp_smokeball_file_attachment_to_matter"
+TASK = "mcp_smokeball_create_task"
+DELETE = "mcp_smokeball_delete_file"
+SUBMIT = "drafting_job_submit"
 LISTING = "mcp_smokeball_get_files_on_matter"
 SEND = "mcp_msgraph_mail_reply_message"
-CLOSING = "Moved the two adjuster letters into Correspondence. The brief is with the drafting team."
+NEW_MAIL = "mcp_msgraph_mail_send_message"
+ADJUSTER = "pat.adjuster@carrier.example"
+#: Facts the turn found, as a colleague would leave them: no wording about who is working on what.
+CLOSING = "Moved the two adjuster letters into Correspondence. The carrier's March letter is already on the file."
 N = whole_email.READS_BEFORE_HANDOVER
 
 
@@ -61,6 +71,17 @@ def _turn(session: str, graph: str = GRAPH, imid: str = IMID) -> inbound.Inbound
     inbound.SESSION_INBOUND_ORIGIN.record(session, origin)
     inbound.SESSION_INBOUND_ORIGIN.note_turn_prompt(session, graph)
     return origin
+
+
+ORDER_READBACK = "Shall I order the invented clinic's records for this matter?"
+
+
+def _withheld(readback: str) -> pending_acts.PendingAct:
+    """An act the trust gate held for the firm's go-ahead, as ``PENDING_ACTS`` records it."""
+    return pending_acts.PendingAct(
+        proposal_id="prop-invented-1", tool="mcp_smokeball_place_records_order", readback=readback,
+        created_at=time.time(),
+    )  # fmt: skip
 
 
 def _proofs(tmp_path: Path, *, whole: bool) -> None:
@@ -127,15 +148,15 @@ def _hand_request_row(db: str) -> None:
     assert got.get("handed_to_workspace") is True, got
 
 
-def _calls(mod, session: str, tool: str, n: int = 1) -> list:
+def _calls(mod, session: str, tool: str, n: int = 1, args: dict | None = None) -> list:
     """``n`` calls of ``tool`` in ``session`` through the plugin's hooks: each refusal, or None where it ran."""
     out = []
     for _ in range(n):
-        block = mod.on_pre_tool_call(tool_name=tool, args={}, session_id=session)
+        block = mod.on_pre_tool_call(tool_name=tool, args=dict(args or {}), session_id=session)
         out.append(block)
         mod.on_post_tool_call(
             tool_name=tool,
-            args={},
+            args=dict(args or {}),
             result="{}",
             session_id=session,
             status="blocked" if block else "ok",
@@ -200,25 +221,25 @@ def test_class_ask_with_a_file_ask_one_reply_the_leads(relay_mod, broker, monkey
     pages: list[str] = []
     monkeypatch.setattr(mod, "_page_text_hold", pages.append)
     origin = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn("s-class")
-    # An act line the model proposed is not sent either: the text goes as the note (the worker's own order).
-    owed = []
-    monkeypatch.setattr(mod, "_deliver_owed_act", lambda *a, **k: owed.append(1) or "sent")
-    mod._end_of_turn_text("s-class", CLOSING, origin, False, None)
-    assert (
-        owed == []
-        and mod._deliver_text_reply("s-class", CLOSING, origin=origin) == "with_workspace"
-    )
+    (opened,) = _rows(
+        broker["db"]
+    )  # handed under the option: the seat's turn is open until it ends
+    assert IMID in json.loads(opened["envelope_json"])[seat_note.OPEN_KEY]
+    # An act the trust gate withheld for a go-ahead is not asked either: it goes in the note as not done.
+    mod._end_of_turn_text("s-class", CLOSING, origin, False, _withheld(ORDER_READBACK))
+    assert mod._deliver_text_reply("s-class", CLOSING, origin=origin) == "with_workspace"
     assert sent == [] and not mod._text_reply_lost("s-class", origin, False, {}) and pages == []
     (row,) = _rows(broker["db"])
-    assert json.loads(row["envelope_json"])[seat_note.KEY] == [
-        {"request_ref": IMID, "text": CLOSING}
-    ]
+    env = json.loads(row["envelope_json"])
+    owed = whole_email.OWED_ACT_NOTE.format(act=ORDER_READBACK)
+    assert env[seat_note.KEY] == [{"request_ref": IMID, "text": f"{CLOSING}\n\n{owed}"}]
+    assert env[seat_note.OPEN_KEY] == {}  # the turn ended: the lead's reply no longer waits on it
     # The lead reads it with the row.
     got = handover_return.read_row(broker["db"], row["id"])
-    assert got["envelope"][seat_note.KEY][0]["text"] == CLOSING
+    assert got["envelope"][seat_note.KEY][0]["text"] == f"{CLOSING}\n\n{owed}"
 
 
-def test_after_two_refusals_every_tool_is_refused(relay_mod, broker) -> None:  # noqa: F811
+def test_two_refusals_stop_reads_and_replies_never_acts(relay_mod, broker) -> None:  # noqa: F811
     mod = relay_mod[0]
     _turn("s-stop")
     whole_email.note_handed(GRAPH)
@@ -226,7 +247,12 @@ def test_after_two_refusals_every_tool_is_refused(relay_mod, broker) -> None:  #
         _calls(mod, "s-stop", SEND, 2)
         == [{"action": "block", "message": whole_email.SEND_REFUSAL}] * 2
     )
-    assert _calls(mod, "s-stop", MOVE) == [{"action": "block", "message": whole_email.ALL_REFUSAL}]
+    stop = {"action": "block", "message": whole_email.ALL_REFUSAL}
+    assert _calls(mod, "s-stop", READ) == [stop] and _calls(mod, "s-stop", SEND) == [stop]
+    # A move, a filing, a task, a lane submit, a delete: never refused here, at any count.
+    for act in (MOVE, FILE_EMAIL, TASK, SUBMIT, DELETE):
+        assert _calls(mod, "s-stop", act, 3) == [None] * 3, act
+    assert _calls(mod, "s-stop", LISTING) == [None]
 
 
 # --- no document ask: the read bound --------------------------------------------------------------------------------
@@ -235,9 +261,16 @@ def test_after_two_refusals_every_tool_is_refused(relay_mod, broker) -> None:  #
 def test_the_25th_read_hands_the_email_over_once_then_reads_are_refused(relay_mod, broker) -> None:  # noqa: F811
     mod = relay_mod[0]
     _turn("s-reads")
-    assert _calls(mod, "s-reads", READ, N - 1) == [None] * (N - 1)
+    # The Captain's count: documents and attachments both (the inbound fence's set, one home).
+    assert _calls(mod, "s-reads", READ, N - 2) == [None] * (N - 2)
+    assert _calls(mod, "s-reads", ATTACHMENT) == [None]
+    assert (
+        _calls(mod, "s-reads", MEMOS, 5) == [None] * 5
+    )  # a memo list is the firm's own: not counted
     assert _rows(broker["db"]) == []
-    assert _calls(mod, "s-reads", MEMOS) == [None]  # the 25th: it ran, and the email is handed over
+    assert _calls(mod, "s-reads", ATTACHMENT) == [
+        None
+    ]  # the 25th: it ran, and the email is handed over
     (row,) = _rows(broker["db"])
     assert (row["request_ref"], row["reason"], row["kind"]) == (
         IMID,
@@ -253,10 +286,10 @@ def test_the_25th_read_hands_the_email_over_once_then_reads_are_refused(relay_mo
     assert _calls(mod, "s-reads", READ) == [
         {"action": "block", "message": whole_email.READ_REFUSAL}
     ]
-    assert _calls(mod, "s-reads", FILE_EMAIL) == [
-        {"action": "block", "message": whole_email.ALL_REFUSAL}
-    ]
+    assert _calls(mod, "s-reads", READ) == [{"action": "block", "message": whole_email.ALL_REFUSAL}]
+    assert _calls(mod, "s-reads", FILE_EMAIL) == [None]  # still, after the stop
     assert len(_rows(broker["db"])) == 1
+    assert IMID in json.loads(_rows(broker["db"])[0]["envelope_json"])[seat_note.OPEN_KEY]
     # The 60-second check at the turn's end finds the row and opens no second one.
     assert owed_client.hand_over_no_reply(IMID) is True and len(_rows(broker["db"])) == 1
 
@@ -307,13 +340,12 @@ def test_a_write_between_reads_starts_the_count_again(relay_mod, broker) -> None
     assert _rows(broker["db"]) == [] and broker["calls"] == []
 
 
-def test_another_connectors_content_read_counts_the_same(relay_mod, broker, monkeypatch) -> None:  # noqa: F811
-    """No vendor prefix: a made-up second case system's content read, once declared one, bounds the same."""
+def test_another_connectors_outside_text_counts_the_same(relay_mod, broker, monkeypatch) -> None:  # noqa: F811
+    """No vendor prefix: a made-up second case system's document read, once the fence holds it, bounds the same."""
     mod = relay_mod[0]
     other = "mcp_othercase_read_matter_document"
-    monkeypatch.setattr(
-        matter_binding, "_CONTENT_READ_TOOLS", matter_binding._CONTENT_READ_TOOLS | {other}
-    )
+    assert not fenced_reads.returns_outside_text(other)
+    monkeypatch.setattr(fenced_reads, "FENCED_READ_TOOLS", fenced_reads.FENCED_READ_TOOLS | {other})
     _turn("s-other")
     assert _calls(mod, "s-other", other, N) == [None] * N
     assert [r["request_ref"] for r in _rows(broker["db"])] == [IMID]
@@ -381,3 +413,52 @@ def test_each_lane_tells_its_turn_the_whole_email_is_the_workspaces(broker, monk
             said[True]["instruction"] == whole_email.INSTRUCTION and said[True]["say"] == "none"
         ), lane
         assert said[False]["instruction"] != whole_email.INSTRUCTION, lane
+
+
+def test_every_write_class_starts_the_count_again(relay_mod, broker) -> None:  # noqa: F811
+    mod = relay_mod[0]
+    _turn("s-classes")
+    for act in (MOVE, TASK, DELETE, "mcp_smokeball_create_matter"):
+        assert _calls(mod, "s-classes", READ, N - 1) == [None] * (N - 1)
+        assert _calls(mod, "s-classes", act) == [None], act
+    assert _rows(broker["db"]) == [] and broker["calls"] == []
+
+
+# --- a send after the hand-over: only the sender's ------------------------------------------------------------------
+
+
+def test_a_send_to_someone_else_runs_one_to_the_sender_does_not(relay_mod, broker) -> None:  # noqa: F811
+    mod = relay_mod[0]
+    _turn("s-third")
+    whole_email.note_handed(GRAPH)
+    refused = {"action": "block", "message": whole_email.SEND_REFUSAL}
+    # "Forward the defense letter to the adjuster": the lead can only answer the sender, so this stays the seat's.
+    assert _calls(mod, "s-third", NEW_MAIL, args={"to": [f"Pat <{ADJUSTER}>"]}) == [None]
+    assert _calls(mod, "s-third", "mcp_agentmail_forward_message", args={"to": ADJUSTER}) == [None]
+    # A message naming the sender (to, or riding on cc) is the email's answer, the lead's.
+    assert _calls(mod, "s-third", NEW_MAIL, args={"to": [ASKER.upper()]}) == [refused]
+    assert _calls(mod, "s-third", NEW_MAIL, args={"to": [ADJUSTER], "cc": [ASKER]}) == [refused]
+
+
+def test_a_send_whose_recipients_cannot_be_told_runs_as_before(relay_mod, broker) -> None:  # noqa: F811
+    mod = relay_mod[0]
+    _turn("s-unknown")
+    whole_email.note_handed(GRAPH)
+    # A draft this session never saw, and a reply to another email: today's behaviour, logged.
+    assert _calls(mod, "s-unknown", "mcp_agentmail_send_draft", args={"draft_id": "d-never"}) == [
+        None
+    ]
+    assert _calls(mod, "s-unknown", SEND, args={"message_id": "AAMk-some-other-email="}) == [None]
+    # A reply naming this email is into its thread.
+    assert _calls(mod, "s-unknown", SEND, args={"message_id": GRAPH}) == [
+        {"action": "block", "message": whole_email.SEND_REFUSAL}
+    ]
+
+
+def test_a_send_to_someone_else_is_an_act_and_starts_the_count_again(relay_mod, broker) -> None:  # noqa: F811
+    mod = relay_mod[0]
+    _turn("s-told")
+    for _ in range(3):
+        assert _calls(mod, "s-told", READ, N - 1) == [None] * (N - 1)
+        assert _calls(mod, "s-told", NEW_MAIL, args={"to": [ADJUSTER]}) == [None]
+    assert _rows(broker["db"]) == [] and broker["calls"] == []

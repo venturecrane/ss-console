@@ -49,7 +49,8 @@ THE WHOLE EMAIL (:func:`whole_email_on`, 2026-12-22). ``whole_email`` in ``hando
 file: a handed job request's answer says so (``job_intake.hand``), and the seat then sends nothing of its own
 on that email, keeping its closing text as a note on the row (``seat_note``, ``seat_note.py``) for the lead's
 one reply; and a turn still reading the matter past the seat's bound (overlay ``shared/whole_email.py``) may
-open the email's ``no_reply`` row before the turn ends. Off, absent or unreadable: today's path exactly.
+open the email's ``no_reply`` row before the turn ends. It needs ``request`` and ``no_reply`` on beside it
+(:data:`WHOLE_EMAIL_NEEDS`). Off, absent, unreadable or without both: today's path exactly.
 
 A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
 and demand lanes' record verbs, and the firm's workspace through
@@ -181,6 +182,9 @@ SWITCH_KEY = "handover_reasons"
 OPTIONS_KEY = "handover_options"
 WHOLE_EMAIL = "whole_email"
 OPTIONS = frozenset({WHOLE_EMAIL})
+#: The reasons the whole email needs on beside it (``jobs.lane_proof.WHOLE_EMAIL_NEEDS``, which refuses a file
+#: without them): a hand-edited file with either missing reads as the option off.
+WHOLE_EMAIL_NEEDS = frozenset({REQUEST, NO_REPLY})
 
 #: Each column and the one statement that adds it to a table made before it.
 COLUMNS = {
@@ -217,8 +221,9 @@ def switched_on() -> frozenset[str]:
 
 
 def whole_email_on() -> bool:
-    """Whether this seat hands over the whole email (see the module); off when absent or unreadable."""
-    return WHOLE_EMAIL in lane_takers.authored_list(OPTIONS_KEY)
+    """Whether this seat hands over the whole email (see the module); off when absent, unreadable, or without
+    both reasons it needs (:data:`WHOLE_EMAIL_NEEDS`) switched on."""
+    return WHOLE_EMAIL in lane_takers.authored_list(OPTIONS_KEY) and WHOLE_EMAIL_NEEDS <= switched_on()
 
 
 #: THE FILING FAMILY, one home for the seat and the workspace (``workrunner_adapters/handover_stops.py`` reads it):

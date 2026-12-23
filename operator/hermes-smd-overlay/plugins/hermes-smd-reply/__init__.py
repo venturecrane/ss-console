@@ -887,10 +887,7 @@ def on_post_tool_call(**kwargs: Any) -> None:
     """
     # A send attempt, and a tool whose ``say`` is a required block (step 5a).
     relay_checks.note_turn(kwargs)
-    tool = str(kwargs.get("tool_name") or "")
-    whole_email.observe(
-        tool, kwargs.get("session_id"), is_send=_is_send_shaped(tool), status=kwargs.get("status")
-    )
+    whole_email.observe(kwargs, is_send=_is_send_shaped(str(kwargs.get("tool_name") or "")))
     if (kwargs.get("tool_name") or "") == binding.TOOL_NAME:
         _record_binding(kwargs)
         return
@@ -924,7 +921,7 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
     try:
         session_id, tool = kwargs.get("session_id"), str(kwargs.get("tool_name") or "")
         message = whole_email.refusal(
-            tool, session_id, is_send=_is_send_shaped(tool)
+            tool, session_id, is_send=_is_send_shaped(tool), args=kwargs.get("args")
         ) or binding.wake_send_refusal(
             session_id if isinstance(session_id, str) else "", tool, kwargs.get("args")
         )
@@ -2246,14 +2243,12 @@ def _end_of_turn_text(
         return
     if origin is not None and getattr(origin, "message_id", ""):
         _TEXT_SEEN.claim(origin.message_id)
-    # An email the workspace has gets one reply, the lead's: no act line; the turn's text goes as its note.
-    held = whole_email.with_workspace(getattr(origin, "message_id", ""))
     try:
-        act = "none" if held else _deliver_owed_act(session_id, pending=pending, origin=origin)
+        act = _deliver_owed_act(session_id, pending=pending, origin=origin)
     except Exception as exc:  # noqa: BLE001
         logger.error("hermes-smd-reply: end-of-turn act delivery failed (%s)", exc)
         return
-    if act != "none":
+    if act not in ("none", "with_workspace"):  # held: the text goes as the note, the act with it
         return
     try:
         _deliver_text_reply(session_id, response, origin=origin, attempted=attempted)
@@ -2323,6 +2318,7 @@ def _end_of_turn_settle(
         _deliver_owed_act(session_id, pending=pending, origin=origin)
     except Exception as exc:  # noqa: BLE001
         logger.error("hermes-smd-reply: end-of-turn act delivery failed (%s)", exc)
+    whole_email.end_of_turn(origin)  # a held email whose turn left no text: its row stops waiting
     if act_delivery.owed_line(pending) is None:
         _text_reply_lost(session_id, origin, attempted, status)
 

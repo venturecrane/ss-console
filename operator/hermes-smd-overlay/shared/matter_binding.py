@@ -390,8 +390,6 @@ def _iter_dicts(node: Any, depth: int = 0):
 # * roles / relationships — membership records, add-only, not content.
 # * ``get_files_on_matter`` — metadata only, pinned by
 #   ``test_smokeball_document_read_taint.py``.
-# Every READ tool is decided against this set: tests/test_content_read_decisions.py fails on a new one in
-# neither it nor tests/fixtures/content_read_decisions.json. It also bounds a turn's reads (shared.whole_email).
 _CONTENT_READ_TOOLS: frozenset[str] = frozenset(
     {
         "mcp_smokeball_get_memos_on_matter",
