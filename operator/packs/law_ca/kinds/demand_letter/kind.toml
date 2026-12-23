@@ -176,7 +176,7 @@ mode = "agent"
 paid = true
 # The tier it ran on by default on a client's key (measured 2026-12-13: Haiku 5.5 and Sonnet 5
 # rejected for page reading).
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 reads = ["matter"]
 after = ["layout", "library"]
 check = true
@@ -197,7 +197,7 @@ mode = "agent"
 paid = true
 # The tier it ran on by default on a client's key (measured 2026-12-13: Haiku 5.5 and Sonnet 5
 # rejected for page reading).
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 reads = ["matter"]
 after = ["layout", "wall"]
 check = true
@@ -209,7 +209,7 @@ mode = "agent"
 paid = true
 # The tier it ran on by default on a client's key (measured 2026-12-13: Haiku 5.5 and Sonnet 5
 # rejected for page reading).
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 reads = ["matter"]
 after = ["layout", "wall"]
 check = true
@@ -227,7 +227,7 @@ timeout_s = 600
 id = "draft"
 mode = "agent"
 paid = true
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 reads = ["matter", "ask"]
 after = ["layout", "library", "wall", "bills", "notes", "gap"]
 check = true
@@ -238,7 +238,7 @@ timeout_s = 9000
 id = "check"
 mode = "agent"
 paid = true
-model = "claude-opus-5-5"
+model = "claude-opus-5-6"
 reads = ["matter", "ask"]
 after = ["layout", "wall", "bills", "notes", "gap", "draft"]
 check = true
