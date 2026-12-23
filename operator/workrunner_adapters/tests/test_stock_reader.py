@@ -184,13 +184,41 @@ def test_one_pass_at_a_time_and_it_yields_to_any_other_work(world: W.World, monk
     )
     assert seen == []
     other = os.getpgrp() + 1
-    for listing in (f"{other} /opt/ops/bin/ops-job /opt/ops/bin/claude -p x", f"{other} claude --resume",
+    for listing in (f"{other} /opt/ops/bin/ops-job /opt/ops/bin/claude -p x", f"{other} claude -p x --resume s",
                     f"{other} bash ops-workrunner-run 5", ""):  # fmt: skip
         assert R.others_running(world.root, ps=lambda listing=listing: listing), listing
     assert not R.others_running(world.root, ps=lambda: f"{other} bash\n{other} sleep 1")
     # another reader invocation is settled by the lock, never other work (it would make a running pass yield)
     assert not R.others_running(world.root, ps=lambda: f"{other} python -m x.stock_keeper reader /w")
     assert not R.others_running(world.root, ps=lambda: f"{other} claude -p x", mine=other)  # the reader itself
+
+
+@pytest.mark.parametrize(
+    ("line", "work"),
+    [
+        # a hand-work session, the shim's wrapper and the real claude it started: open, or finished and left open
+        ("/bin/bash /opt/ops/bin/claude --name ops-q-7 --remote-control ops-q-7 A task was handed over", False),
+        ("/usr/local/bin/claude --session-id 1a2b --name ops-q-7 --remote-control ops-q-7", False),
+        ("node /usr/lib/node_modules/x/bin/claude --resume 3c4d", False),
+        ("claude", False),
+        # the firm's own work: a lead under ops-job and its children, a bare print-mode claude, a job, a work run
+        ("/bin/bash /opt/ops/bin/ops-job /opt/ops/bin/claude -p hello --resume 9 --model m", True),
+        ("/bin/bash /opt/ops/bin/claude -p hello --session-id 9 --output-format json", True),
+        ("/usr/local/bin/claude --print --max-budget-usd 2 hello", True),
+        ("/opt/ops/bin/ops-job python3 -m workrunner_adapters.some_job", True),
+        ("bash /opt/ops/bin/ops-workrunner-run 12", True),
+    ],
+)
+def test_only_the_firms_own_work_makes_the_reader_yield(world: W.World, line: str, work: bool) -> None:
+    """Told by how a process was started: a job or a print-mode claude is the firm's work; an interactive session
+    (hand work, finished or not, under any name) is not.
+
+    FALSIFIER: any claude counted, so a finished hand-work session left open kept the reader from launching for
+    hours with no lead and no job running."""
+    other = os.getpgrp() + 1
+    listing = f"{other} /usr/sbin/sshd -D\n{other} {line}"
+    assert R.others_running(world.root, ps=lambda: listing) is work, line
+    assert R.others_running(world.root, ps=lambda: "   ")  # nothing listed is never "nothing runs"
 
 
 def test_a_run_is_sent_sigterm_then_sigkill_and_holds_no_seat_token(
