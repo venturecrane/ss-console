@@ -164,17 +164,26 @@ def test_codes_that_need_different_acts_never_share_one_line() -> None:
     assert all(lead_says.known(c) for c in FAMILY_CODES)
 
 
-def test_a_runs_failure_is_matched_before_a_tools_suffix(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_a_runs_failure_is_matched_before_a_tools_suffix() -> None:
     """``failed:step_in:pull_failed`` is a run's failure (its verb's words), never the ``_failed`` of a tool."""
     end = "failed:step_in:pull_failed"
     assert lead_says.known(end) != lead_says.FAILED_SUFFIX[1]
+    assert lead_says.known(end, "recipe-run") == lead_says.FAILED_BY_VERB["recipe-run"]
+
+
+def test_a_failed_reading_is_read_back_from_its_runs_own_log_and_never_run_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: read prepare.out's last line as the bare code and a failed reading, whose last line main writes as
+    ``PREPARE-RUN <row> failed:...``, is started again and paid again on every ``prepare``."""
+    end = "failed:no_matter"
     monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
     monkeypatch.setattr(row_tools, "run", lambda *_a, **_k: end)
-    row_tools.main(["recipe-run", "owed-5", "chronology", *_WHERE, str(tmp_path)])
-    *said, last = capsys.readouterr().out.strip().splitlines()
-    assert last == f"RECIPE-RUN owed-5 {end}" and said[-1] == f"{end}: {lead_says.FAILED_BY_VERB['recipe-run']}"
+    row_tools.main(["prepare-run", "owed-5", *_WHERE, str(tmp_path)])
+    home = tmp_path / "owed-5"
+    home.mkdir()
+    (home / row_tools.PREPARE_OUT).write_text(capsys.readouterr().out)  # the run's stdout, as side_run logs it
+    assert row_tools.prepare(home, "owed-5", []) == end
 
 
 def test_a_recipe_that_fails_to_start_is_said_by_its_code_and_never_sent_to_a_why_json() -> None:
@@ -350,6 +359,8 @@ def test_a_refused_keep_prints_its_reason_with_its_words(
 
 #: Every last line each row_tools verb can end with, an example of each, and the file:line that returns it (the
 #: derive test below finds these returns in the code). The gate's ends come before every verb's (row_tools ``gate``).
+#: The seat's and the broker's own codes (handover_seat.py, handover_settle.py, library_find's seat answers) are typed
+#: here by hand with their file:line: they are answered across the seat call, where no scan of this code reaches.
 GATE = [("not_this_sessions_row", "row_tools.py:127"), ("held_by_person", "row_tools.py:129"),
         ("handover_row_unread", "still_ours.py:95")]  # fmt: skip
 VERB_ENDS: dict[str, list[tuple[str, str]]] = {
@@ -390,6 +401,23 @@ VERB_ENDS: dict[str, list[tuple[str, str]]] = {
                  "exhibit_tool.py:435, 443"), ("needs_read 2", "exhibit_tool.py:300"),
                 ("build_failed ValueError", "exhibit_tool.py:304"),
                 ("pages_do_not_add_up f1: 3 in the file, 2 in the exhibit, 0 left out", "exhibit_tool.py:339")],
+    "prepare-run": [("refused:prepare_run_is_started_by_prepare", "row_tools.py:485"),
+                    ("failed:pull_refused", "row_tools.py:505"), ("failed:no_matter", "row_tools.py:507"),
+                    ("ready", "prepare_matter.py:367"), ("continue:prepare.unreachable.handover_row",
+                     "prepare_matter.py:352"), ("failed:handover_not_ours", "prepare_matter.py:354"),
+                    ("failed:no_cap", "prepare_matter.py:358"), ("failed:prepare_error", "prepare_matter.py:364"),
+                    ("failed:invented_code", "prepare_matter.py:366")],
+    "recipe-run": [("refused:recipe_run_is_started_by_recipe", "row_recipe.py:350"), ("<REHEARSAL>", "row_recipe.py:347"),
+                   ("failed:recipe_error", "row_recipe.py:352"), ("failed:no_recipe", "row_recipe.py:368"),
+                   ("failed:no_matter", "row_recipe.py:371 (units)"), ("refused:over_cap", "row_recipe.py:385"),
+                   ("failed:client_names_unread", "row_recipe.py:371 (units)"),
+                   ("failed:no_client", "row_recipe.py:371 (units)"),
+                   ("failed:more_than_one_client_name_one", "row_recipe.py:371 (units)"),
+                   ("failed:client_no_surname", "row_recipe.py:371 (units)"),
+                   ("failed:deadline", "row_recipe.py:400"), ("failed:stalled", "row_recipe.py:409"),
+                   ("failed:matter_listing_unread", "row_recipe.py:379 (_changed)"),
+                   ("done /invented/Chron.docx", "row_recipe.py:412"), ("failed:no_ending", "row_recipe.py:412"),
+                   ("failed:step_in:no_ending", "row_recipe.py:329 (_close)")],
     "prepare": [("ready", "row_tools.py:462"), ("running", "row_tools.py:464"), ("started", "side_run.py:97"),
                 ("failed:no_matter", "row_tools.py:471 (prepare.out, row_tools.py:506)"),
                 ("failed:pull_refused", "row_tools.py:471 (prepare.out, row_tools.py:504)"),
@@ -427,13 +455,80 @@ SOURCES = [
     ("exhibit", "exhibit_tool", ("exhibit", "clients", "_decided", "_cannot_open", "_other", "_emptied", "_add_up",
                                  "_built")),
     ("prepare", "row_tools", ("prepare", "_prepare_run")), ("prepare", "side_run", ("start", "_claim")),
-    ("recipe", "row_recipe", ("start",)), ("recipe", "row_recipe:failed", ("units", "_changed")), ("recipe", "side_run", ("start", "_claim")),
+    ("recipe", "row_recipe", ("start",)), ("recipe", "row_recipe:failed", ("units", "_changed")),
+    ("prepare-run", "row_tools", ("prepare_run", "_prepare_run")), ("prepare-run", "prepare_matter", ("again",)),
+    ("recipe-run", "row_recipe", ("run", "_drive", "_close")), ("recipe-run", "row_recipe:failed", ("units", "_changed")), ("recipe", "side_run", ("start", "_claim")),
     ("check", "row_tools", ("check",)),
 ]  # fmt: skip
 
 
+#: Each return in the scanned functions that is not a string literal, by its source text, with where its value
+#: comes from: a new ``code = "x"; return code`` is in none of these and fails the derive test.
+RESOLVED: dict[tuple[str, str], dict[str, str]] = {
+    ("row_tools", "gate"): {"still_ours.read(seat, rid)": "still_ours read, scanned (or the row itself)"},
+    ("still_ours", "read"): {"got['row']": "the row, not an end"},
+    ("row_tools", "new_mail"): {"sum((1 for m in msgs if not _queued(m, ours)))": "a count"},
+    ("row_tools", "thread"): {"str(len(msgs))": "a count"},
+    ("row_tools", "listing"): {"str(len(got.get('files') or []))": "a count"},
+    ("row_tools", "save"): {"_save_filed(home, Path(fid), page, reading)": "'saved 1' or a code above (row_tools.py)"},
+    ("row_tools", "related"): {"str(len(others))": "a count"},
+    ("row_tools", "matter"): {
+        "f\"ok {got.get('matter_id') or ''}\".strip() if got.get('ok') else str(got.get('error') "
+        "or 'matter_refused')": "ok, or the seat's code (VERB_ENDS matter)"
+    },
+    ("row_tools", "cases"): {
+        "str(len(found))": "a count",
+        "str(got.get('error') or 'cases_unread')": "the seat's code",
+    },
+    ("row_tools", "prepare"): {
+        "side_run.start(home, 'prepare', [*argv, 'prepare-run', rid], home / PREPARE_OUT)": "side_run start, scanned",
+        "end": "the run's stored failed: line",
+    },
+    ("row_tools", "prepare_run"): {"end": "_prepare_run's, scanned"},
+    ("row_tools", "_prepare_run"): {"again(home, seat_app, repo, given)": "prepare_matter again, scanned"},
+    ("row_library", "library"): {
+        "'signer_unread' if unread else str(chosen['hold'])": "the seat's hold code",
+        "f'{n} signer_unread' if unread else str(n)": "a count",
+        "stop": "_not_read, scanned",
+    },
+    ("row_examples", "find"): {
+        "str(len(got))": "a count",
+        "why": "library_find resolve/_held/candidates, scanned",
+        "why or '0'": "library_find candidates, scanned",
+    },
+    ("row_examples", "keep"): {
+        "row_library.library(seat, home, row, [key], str(where.get('signer') or ''))": "library, scanned",
+        "why": "library_find resolve, scanned",
+        "said.split()[0]": "library_find keep's first word, scanned",
+    },
+    ("library_find", "keep"): {"f\"not_kept {status} {(reasons[0] if reasons else '')}\".strip()": "not_kept"},
+    ("exhibit_tool", "clients"): {"str(len(people))": "a count"},
+    ("exhibit_tool", "exhibit"): {
+        "got": "clients, scanned",
+        "_decided(home, out, kind, files, copies, pages, without, "
+        "people, por if isinstance(por, dict) else None)": "_decided, scanned",
+    },
+    ("exhibit_tool", "_decided"): {"held": "_cannot_open/_other/_emptied/_add_up, scanned", "end": "_built, scanned"},
+    ("exhibit_tool", "_built"): {"hold.partition(':')[0]": "exhibits.check's hold code, cut at its colon"},
+    ("side_run", "start"): {"why": "_claim, scanned"},
+    ("row_recipe", "start"): {
+        "got": "side_run start, scanned",
+        "status(home)": "the status line (silent)",
+        "why": "refused: REHEARSAL",
+        "done[-1]": "a run's 'done <file>'",
+    },
+    ("row_recipe", "_changed"): {
+        "'' if now == known_ids(matter_side(home) / FOLDER / kept) else CHANGED": "no change, or CHANGED, which is dropped, never an end"
+    },
+    ("row_recipe", "units"): {"[unit]": "the client, not an end"},
+    ("row_recipe", "_close"): {"end": "_drive's, scanned, or failed:step_in:<it>"},
+    ("row_recipe", "run"): {"end": "_close's, scanned", "why": "refused: REHEARSAL"},
+}
+
+
 def _returned(module: str, names: tuple[str, ...]) -> set[str]:
-    """Each string a function returns, as a constant or the literal start of an f-string ("" when it has none)."""
+    """Each string a function returns, as a constant or the literal start of an f-string ("" when it has none). Any
+    other return must be one :data:`RESOLVED` names, else AssertionError."""
     import ast
 
     tree = ast.parse((Path(__file__).resolve().parents[1] / f"{module}.py").read_text(encoding="utf-8"))
@@ -454,10 +549,21 @@ def _returned(module: str, names: tuple[str, ...]) -> set[str]:
         elif isinstance(node, ast.Tuple) and node.elts:
             of(node.elts[-1])  # library_find's (key, why) and (rows, why): the why
 
+    def literal(node: ast.expr) -> bool:
+        if isinstance(node, (ast.Constant, ast.JoinedStr)):
+            return True
+        if isinstance(node, ast.IfExp):
+            return literal(node.body) and literal(node.orelse)
+        if isinstance(node, ast.BoolOp):
+            return all(literal(v) for v in node.values)
+        return isinstance(node, ast.Tuple) and (not node.elts or literal(node.elts[-1]))
+
     for fn in ast.walk(tree):
         if isinstance(fn, ast.FunctionDef) and fn.name in names:
             for n in ast.walk(fn):
                 if isinstance(n, ast.Return) and n.value is not None:
+                    text = ast.unparse(n.value)
+                    assert literal(n.value) or text in RESOLVED.get((module, fn.name), {}), (module, fn.name, text)
                     of(n.value)
     return out
 
@@ -470,7 +576,10 @@ def _ends(verb: str) -> list[str]:
 
 def test_every_end_a_verb_returns_is_listed() -> None:
     """FALSIFIER: a new ``return "some_code"`` in a verb's code that is not listed here fails, so it cannot fall to the
-    row generic unnoticed."""
+    row generic unnoticed; so does a verb with no ends listed, and a return of a value this test does not resolve."""
+    assert set(VERB_ENDS) == set(row_tools.VERBS)
+    with pytest.raises(AssertionError):  # an unresolved return is refused (row_tools ``side`` returns calls)
+        _returned("row_tools", ("side",))
     for verb, source, names in SOURCES:
         module, _, how = source.partition(":")
         listed = [e for v in (VERB_ENDS if verb == "*" else [verb]) for e in _ends(v)]
@@ -490,3 +599,31 @@ def test_every_end_of_every_verb_is_silent_has_its_own_words_or_is_generic_on_pu
                 continue
             line = lead_says.row_words(end, verb, rests.get(verb))  # raises under test for a code with no words
             assert line.startswith(f"{token}: ") and lead_says.ROW_GENERIC not in line, (verb, end)
+
+
+def _keys_once(node: Any) -> list[str]:
+    """The keys a dict literal defines, ``**dict.fromkeys((...), v)`` spread in; ValueError on a key given twice
+    (Python keeps the last silently, so an earlier say is dead)."""
+    import ast
+
+    keys: list[str] = []
+    for k, v in zip(node.keys, node.values, strict=True):
+        if k is None and isinstance(v, ast.Call) and isinstance(v.args[0], ast.Tuple):
+            keys += [ast.literal_eval(e) for e in v.args[0].elts]
+        elif isinstance(k, ast.Constant):
+            keys.append(k.value)
+    if dup := sorted({k for k in keys if keys.count(k) > 1}):
+        raise ValueError(f"defined twice: {dup}")
+    return keys
+
+
+def test_no_code_is_given_words_twice() -> None:
+    import ast
+
+    tree = ast.parse((Path(__file__).resolve().parents[1] / "lead_says.py").read_text(encoding="utf-8"))
+    (says,) = [
+        n.value for n in ast.walk(tree) if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "SAYS"
+    ]
+    assert set(_keys_once(says)) == set(lead_says.SAYS)
+    with pytest.raises(ValueError, match="defined twice"):  # FALSIFIER: the check sees a duplicate, spread or not
+        _keys_once(ast.parse('{"a": 1, **dict.fromkeys(("a", "b"), 2)}', mode="eval").body)

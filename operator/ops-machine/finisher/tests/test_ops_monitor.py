@@ -1196,11 +1196,12 @@ def test_every_say_that_hands_the_request_on_is_one_this_script_hands_on(tmp_pat
     the detector and the run can each fail, and a say that gains those words is run through this script."""
     from workrunner_adapters import check_exits, lead_says, result_bar
 
-    says = {**lead_says.SAYS, **result_bar.SAY, **check_exits.SAYS}
+    says = [*lead_says.SAYS.items(), *((c, w) for (_v, c), w in lead_says.BY_VERB.items())]
+    says += [*result_bar.SAY.items(), *check_exits.SAYS.items()]  # a verb's own words are scanned beside the code's
     assert _HANDS.search("This is not yours to fix: SMD is handed the request.")  # the detector sees the old words
     assert _handed_to_smd(tmp_path / "control-yes", "chronology_not_measured")  # the run can answer yes
     assert not _handed_to_smd(tmp_path / "control-no", "check_crashed")  # and no
-    for code in sorted(c for c, say in says.items() if _HANDS.search(say)):
+    for code in sorted({c for c, say in says if _HANDS.search(say)}):
         assert _handed_to_smd(tmp_path / code.replace(":", "-"), code), code
 
 
@@ -1227,21 +1228,65 @@ def test_a_quiet_ending_the_seat_refuses_resumes_the_lead_with_its_words(tmp_pat
         assert code != "refused" or lead_says.BY_VERB["quiet", "refused"] in words  # never the keep's words
 
 
-def test_a_quiet_ending_the_seat_could_not_look_at_waits_and_starts_no_lead(tmp_path: Path) -> None:
-    """FALSIFIER (review 3, first finding): map these to a resume and the lead is woken to end with no OUTCOME, which
-    the next tick resumes again, paid each time; map every code to a wait and a refusal the lead must act on is lost."""
-    for code in ("mailbox_unread", "no_mailbox", "not_answered"):
-        t = tmp_path / code
-        t.mkdir()
-        env = _env(t)
-        _request(env)
-        _say(t, f"OUTCOME: ALREADY ANSWERED {ROW} msg-sent-1")
-        _answers(t, "quiet", code, code, code)
-        _tick(env)
-        _tick(env)
-        _tick(env)
-        started = len(_lines(t / "agents"))
-        assert _closed(env) == [] and (started > 1) == (code == "not_answered"), (code, started)
+def _quiet_end(t: Path, form: str) -> dict:
+    t.mkdir()
+    e = _env(t)
+    _request(e)
+    _say(t, f"OUTCOME: ALREADY ANSWERED {ROW} msg-sent-1" if form == "quiet" else f"OUTCOME: NOTHING ASKED {ROW}")
+    return e
+
+
+def _smd_tasks(e: dict) -> list[Path]:
+    return list((Path(e["HOME"]) / "inbox").glob(f"pending-*-{ROW}-person.md"))
+
+
+def test_a_seat_with_no_mailbox_hands_the_quiet_ending_to_smd_once_and_starts_no_lead(tmp_path: Path) -> None:
+    """FALSIFIER (review 4, first finding): wait on no_mailbox and the row waits forever, one healthcheck after an
+    hour and then silence, with no inbox task for the hourly triage; resume on it and a lead is paid every tick."""
+    for form in ("quiet", "nothing"):
+        t = tmp_path / form
+        e = _quiet_end(t, form)
+        _answers(t, "quiet", "no_mailbox", "no_mailbox")
+        _tick(e)
+        _tick(e)
+        _tick(e)
+        assert len(_smd_tasks(e)) == 1 and len(_lines(t / "agents")) == 1, form
+        assert any("person:no_mailbox" in x for x in _closed(e)) and len(_lines(t / "pages")) == 1, form
+
+
+def test_a_quiet_ending_the_seat_could_not_read_waits_then_closes_when_it_answers(tmp_path: Path) -> None:
+    """FALSIFIER: resume on mailbox_unread and the lead is woken to end with no OUTCOME, paid each tick; map every
+    code to a wait and a refusal the lead must act on is lost (not_answered still resumes)."""
+    t = tmp_path / "unread"
+    e = _quiet_end(t, "quiet")
+    _answers(t, "quiet", "mailbox_unread", "mailbox_unread", "ok")
+    _tick(e)
+    _tick(e)
+    _tick(e)
+    assert _closed(e) == [] and len(_lines(t / "agents")) == 1 and _smd_tasks(e) == []
+    _tick(e)
+    assert any("closed:already_answered" in x for x in _closed(e)) and len(_lines(t / "agents")) == 1
+    t = tmp_path / "control"
+    e = _quiet_end(t, "quiet")
+    _answers(t, "quiet", "not_answered", "not_answered")
+    _tick(e)
+    _tick(e)
+    _tick(e)
+    assert len(_lines(t / "agents")) > 1  # a refusal the lead acts on resumes it
+
+
+def test_a_row_taken_back_while_its_quiet_ending_waits_is_closed_as_elsewhere(tmp_path: Path) -> None:
+    """FALSIFIER (review 4, first finding): return on the wait before reading the row and a row a person took back
+    answers mailbox_unread every tick and is never closed."""
+    t = tmp_path / "taken"
+    e = _quiet_end(t, "quiet")
+    _answers(t, "quiet", "mailbox_unread", "mailbox_unread")
+    _answers(t, "refresh", "0", "row_not_the_workspaces")
+    _tick(e)
+    _tick(e)
+    assert _closed(e) == []
+    _tick(e)
+    assert any("closed:elsewhere" in x for x in _closed(e)) and len(_lines(t / "agents")) == 1
 
 
 def test_a_recipe_that_ended_failed_resumes_the_lead_with_the_words_for_its_why_json(tmp_path: Path) -> None:

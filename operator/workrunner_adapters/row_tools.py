@@ -467,8 +467,9 @@ def prepare(home: Path, rid: str, argv: list[str]) -> str:
         if (home / PREPARE_OUT).exists()
         else []
     )
-    if last and last[0].startswith("failed:"):
-        return last[0]
+    end = last[0].removeprefix(f"PREPARE-RUN {rid} ") if last else ""  # the run's own last line (main)
+    if end.startswith("failed:"):
+        return end
     return side_run.start(home, "prepare", [*argv, "prepare-run", rid], home / PREPARE_OUT)
 
 

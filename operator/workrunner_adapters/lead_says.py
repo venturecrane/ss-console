@@ -41,6 +41,11 @@ _NO_FIND = (
     "No candidate was found this time (the code says why), so nothing is kept: draft from the Document Library as "
     "row_tools `library` laid it out; a later find in this row asks again."
 )
+#: The row was given back by the workspace's broker: a person at SMD has it (handover_return ``read_open``).
+_WENT_BACK = (
+    "This request went back to a person at SMD and is not this workspace's now, so nothing was changed: stop work on "
+    "it, write nothing to the firm about it, and name the code in your final message."
+)
 _MATTER_REFUSED = "The seat did not set that case: check the number and id with row_tools `cases`, then try again."
 _FRESH = (
     "have a fresh reader who wrote none of it check every fact against the pages it cites, with errors planted in a "
@@ -211,8 +216,9 @@ SAYS: dict[str, str] = {
     "matter_mismatch": _MATTER_REFUSED,  # that number's case has another id
     "no_matter_read": "The seat could not look the case up now, so nothing was set: run row_tools `matter` again "
     f"once. If it fails again, change nothing to get past it: {_AGAIN} to try it again.",
-    "not_the_workspaces": "The row changed, or is no longer the workspace's, while its case was being set, so nothing "
-    f"was set: run row_tools `matter` again once. If it is refused again, change nothing to get past it: {_AGAIN}.",
+    # the broker's (handover_return ``read_open`` and ``deliver``) on any verb but ``matter`` (BY_VERB)
+    "not_the_workspaces": _WENT_BACK,
+    "handover_row_not_the_workspaces": _WENT_BACK,  # the same, read by the gate before a verb (still_ours ``read``)
     "failed:not_started": "The run could not be started on this machine, so nothing ran and nothing was paid: run "
     f"the verb again once. If it fails again, change nothing to get past it: {_AGAIN} to try it again.",
     "fetch_first": "That file is not fetched yet: row_tools `fetch` it first, then run this again.",
@@ -226,9 +232,7 @@ SAYS: dict[str, str] = {
     "no_kind": "No kind of document was named and the row has none: give the kind's name to row_tools `library`.",
     "failed": "The check refused: read check.json and do what each finding's say tells you, then check again.",
     # -- row tools: examples-keep (row_examples.py) ----------------------------------------------------------------
-    **dict.fromkeys(
-        ("nothing_listed", "none_pulled", "ledger_unreadable", "record_unread", "library_unreadable"), _NO_FIND
-    ),
+    **dict.fromkeys(("nothing_listed", "library_unreadable"), _NO_FIND),
     "kind_name": "Name the kind of document to keep it for. " + NEVER_DRAFTED,
     "unknown_kind": "No kind there is has that name: name one of the kinds listed, or ask for a new kind with "
     "--new-kind --describe. " + NEVER_DRAFTED,
@@ -378,6 +382,9 @@ _RUN_STARTS = ("refused:", "failed:")
 BY_VERB: dict[tuple[str, str], str] = {
     ("examples-keep", "refused"): "The keep was refused for the reason on the EXAMPLE line above: the paper is not "
     "kept. " + NEVER_DRAFTED,
+    ("matter", "not_the_workspaces"): "The row changed, or is no longer the workspace's, while its case was being "
+    f"set, so nothing was set: run row_tools `matter` again once. If it is refused again, change nothing to get past "
+    f"it: {_AGAIN}.",
     ("quiet", "refused"): "The seat refused to close it as ALREADY ANSWERED and gave no reason, so nothing was closed "
     "and nobody was written to. Read the thread again with row_tools `thread`: end ALREADY ANSWERED again only with "
     "the id of our own reply in this thread sent after the request; else do the work and end READY TO FILE.",
@@ -439,6 +446,8 @@ def ended_well(end: str, verb: str = "", rest: list[str] | None = None) -> bool:
     ``recipe <row> status`` line (where each run stands, read as it is)."""
     if verb == "recipe" and (rest or [])[:1] == ["status"]:
         return True
+    if verb.endswith("-run"):  # a detached run's own output is its log, never the lead's: its ending reaches the lead
+        return True  # through ``prepare`` (prepare.out) or bin/ops-monitor (row_recipe ``news``), with its words there
     if verb == "seat":  # code's own read before it files (handover_job ``seat_turn``): every end is read by its caller
         return end in ("ok", "open") or end.startswith("new ")
     if verb in ("recipe", "recipe-run"):
