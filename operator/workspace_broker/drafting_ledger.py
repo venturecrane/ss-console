@@ -432,16 +432,16 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentJobs, SpendMeter):
         ).fetchone()["n"]
 
     # -- revise mode: the delivered briefs, and their filed files by id ------
-    def delivered_on_matter(self, matter_id: str, document_class: str, limit: int = 10) -> list[dict[str, Any]]:
-        """Delivered jobs of this class on this matter, newest first."""
+    def delivered_on_matter(self, matter_id: str, document_class: str | None, limit: int = 10) -> list[dict[str, Any]]:
+        """Delivered jobs of this class (None: of every class) on this matter, newest first."""
         conn = self._connect()
         try:
             return [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT * FROM drafting_jobs WHERE matter_id=? AND document_class=? AND state='delivered' "
-                    "ORDER BY created_at DESC LIMIT ?",
-                    (matter_id, document_class, int(limit)),
+                    "SELECT * FROM drafting_jobs WHERE matter_id=? AND (? IS NULL OR document_class=?) "
+                    "AND state='delivered' ORDER BY created_at DESC LIMIT ?",
+                    (matter_id, document_class, document_class, int(limit)),
                 )
             ]
         finally:

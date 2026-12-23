@@ -79,6 +79,7 @@ from .drafting_ledger import (
     incoming_delivery,
     validate_envelope,
 )
+from .drafting_unlisted import UNHANDED, unhanded, unlisted
 from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml
 from . import seat_config
 
@@ -161,19 +162,6 @@ REVISION_UNDERWAY = "revision_underway"
 #: The same email's revision failed after filing some new versions: SMD resumes
 #: it; a fresh job would make the same edits twice.
 PARTLY_FILED = "revision_partly_filed"
-#: A drafting ask naming none of the listed documents on a seat that hands requests over, whose hand-over row
-#: could not be opened: SMD's (no seat job runs without a class).
-UNHANDED = "class_unlisted_unhanded"
-#: The same ask on a seat that does not hand requests over: the model's call to correct, every time, never owed.
-UNLISTED = "class_unlisted"
-UNLISTED_REFUSAL = {
-    "ok": True,
-    "accepted": False,
-    "code": UNLISTED,
-    "correct_call": True,
-    "reason": f"document_class must be one of {list(DOCUMENT_CLASSES)}",
-}
-
 #: The closed ``code`` each submit refusal carries beside its ``reason``, so the
 #: overlay answers the firm from a code, never from the reason's prose. The
 #: firm's own causes (the overlay words each one plainly for the requester):
@@ -213,17 +201,6 @@ REFUSAL_DUPLICATE_CODE = "already_queued"
 REFUSAL_CODES = REFUSAL_FIRM_CODES | REFUSAL_OUR_CODES | {REFUSAL_DUPLICATE_CODE}
 
 
-def _unlisted(raw: Any) -> tuple[Any, dict[str, Any] | None]:
-    """A drafting ask naming none of the listed documents (the model left the class out, or named another
-    document) is carried with no class (""), never a stand-in a library kind could be read as. On a seat that
-    does not hand requests over it gets today's refusal instead: the model's to correct, never owed."""
-    if not (isinstance(raw, dict) and "document_class" in raw and raw["document_class"] not in DOCUMENT_CLASSES):
-        return raw, None
-    if not job_intake.handing() and handover.REQUEST not in handover.switched_on():
-        return raw, dict(UNLISTED_REFUSAL)
-    return {**raw, "document_class": ""}, None
-
-
 def _switched_off(klass: str, settings: Any) -> str:
     """Why a listed class the firm has not switched on is refused, else "". A class-less ask ("", handed over)
     names no class to switch on: the per-class switch governs the listed documents only, and CLASS_LABEL is
@@ -232,13 +209,6 @@ def _switched_off(klass: str, settings: Any) -> str:
         return ""
     label = CLASS_LABEL[klass]
     return f"{label[0].upper()}{label[1:]} isn't switched on for your firm; nothing was queued"
-
-
-def _unhanded(klass: str) -> bool:
-    """Every safeguard passed for a class-less ask that is not being handed over (a seat that hands requests
-    over whose row could not be opened, so job_intake runs the lane again; or a submit not the gateway's): no
-    seat job runs without a class, so SMD owes it."""
-    return klass == "" and not job_intake.handing()
 
 
 class DraftingVerbs:
@@ -319,7 +289,7 @@ class DraftingVerbs:
         if action == "drafting_job_status":
             return self._status(request, full=peer_uid == 0)
         if action == "drafting_job_submit":
-            raw, early = _unlisted(request.get("envelope") or {})
+            raw, early = unlisted(request.get("envelope") or {})
             return early if early is not None else self._submit({**request, "envelope": raw}, peer_uid)
         if action == "drafting_job_record":
             return self._record(request)
@@ -502,7 +472,7 @@ class DraftingVerbs:
                 f"{state['cycle']}); nothing was queued",
                 "allowance_spent",
             )
-        if _unhanded(klass):
+        if unhanded(klass):
             return refused("this drafting ask names none of the listed documents and was not handed over", UNHANDED)
         try:
             job_id = self._db.submit(

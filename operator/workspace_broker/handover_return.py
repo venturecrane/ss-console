@@ -107,7 +107,7 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
     (``handover_deliveries``, newest first). One file id once: a hand-over's newest version of a file stands for
     it (a revision files a new version under the same id)."""
     job = str(env.get("revise_of") or env.get("job_id") or "")
-    from .drafting_ledger import DOCUMENT_CLASSES, DraftingLedger
+    from .drafting_ledger import DraftingLedger
 
     out: dict[str, dict[str, Any]] = {}
     try:
@@ -116,16 +116,13 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
         matter = _matter_id(db_path, env)
         if not matter:
             return []
-        lane = str(env.get("lane") or "")
-        every = lane == "drafting" and not klass  # a drafting request naming no class: every class's
-        for f in _handed_on_matter(db_path, matter, lane, None if every else klass, owed_id):
+        # A drafting request naming no class: every class's (None). A class "" of any other lane: none.
+        scope = None if env.get("lane") == "drafting" and not klass else klass
+        for f in _handed_on_matter(db_path, matter, str(env.get("lane") or ""), scope, owed_id):
             out.setdefault(f["file_id"], f)
         ledger = DraftingLedger(db_path, "")
         jobs = [job] if _ULID.match(job) else []
-        classes = DOCUMENT_CLASSES if every else ((klass,) if klass else ())
-        filed = [r for c in classes for r in ledger.delivered_on_matter(matter, c)]
-        filed.sort(key=lambda r: str(r["created_at"]), reverse=True)
-        jobs += [str(r["id"]) for r in filed if str(r["id"]) != job]
+        jobs += [str(r["id"]) for r in ledger.delivered_on_matter(matter, scope) if str(r["id"]) != job]
         for j in jobs:
             for f in ledger.proven_files(j) or []:
                 if f.get("file_id"):

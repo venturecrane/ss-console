@@ -204,7 +204,11 @@ def filed_brief(monkeypatch):
 
     brief = {"role": "draft", "file_id": "F-SEAT", "name": "Invented Brief.docx", "size": 900, "sha256": "f" * 64}
     jobs = {("mediation_brief", MATTER): [{"id": PRIOR, "created_at": "2026-12-01T00:00:00.000Z"}]}
-    monkeypatch.setattr(DraftingLedger, "delivered_on_matter", lambda _s, m, c, limit=10: jobs.get((c, m), []))
+    monkeypatch.setattr(
+        DraftingLedger,
+        "delivered_on_matter",
+        lambda _s, m, c, limit=10: [r for (k, mm), rs in jobs.items() if mm == m and c in (None, k) for r in rs],
+    )
     monkeypatch.setattr(DraftingLedger, "proven_files", lambda _s, j: [brief] if j == PRIOR else None)
     return brief
 
@@ -235,3 +239,31 @@ def test_a_class_in_other_words_is_kept_as_no_class(db) -> None:
     _ask(db, "<req-I1@firm.example>", klass="motion_in_limine")
     (row,) = _rows(db)
     assert row["document_class"] == ""
+
+
+def test_the_ledger_reads_every_class_delivered_on_a_matter_only_when_asked_for_none(tmp_path) -> None:
+    """``delivered_on_matter`` with no class (a class-less request): every class's delivered rows on the matter, newest
+    first; a class: that class's only, as before. FALSIFIER: keep ``document_class=?`` and None matches nothing."""
+    import sqlite3
+
+    from workspace_broker.drafting_ledger import DraftingLedger
+
+    ledger = DraftingLedger(str(tmp_path / "b.db"), "")
+    conn = ledger._connect()
+    for jid, klass, matter, state, at in [
+        ("J1", "memo", "M-1", "delivered", "2026-12-01"),
+        ("J2", "mediation_brief", "M-1", "delivered", "2026-12-02"),
+        ("J3", "memo", "M-2", "delivered", "2026-12-03"),
+        ("J4", "memo", "M-1", "failed", "2026-12-04"),
+    ]:
+        conn.execute(
+            "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, file_to_matter_id,"
+            " document_class, requester, request_ref, envelope_digest) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (jid, at, at, state, matter, "900301", matter, klass, "a@firm.example", f"<{jid}@firm.example>", jid),
+        )
+    conn.commit()
+    conn.close()
+    assert isinstance(conn, sqlite3.Connection)
+    assert [r["id"] for r in ledger.delivered_on_matter("M-1", None)] == ["J2", "J1"]
+    assert [r["id"] for r in ledger.delivered_on_matter("M-1", "memo")] == ["J1"]
+    assert ledger.delivered_on_matter("M-1", "") == []
