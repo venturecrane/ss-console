@@ -335,8 +335,37 @@ def test_a_held_row_is_never_started_and_once_lifted_an_answered_thread_closes_q
     _say(tmp_path, f"OUTCOME: ALREADY ANSWERED {ROW} msg-sent-1")
     _tick(env)
     _tick(env)
-    assert _lines(tmp_path / "py") == [f"workrunner_adapters.lead_seat quiet {ROW} msg-sent-1"]
+    assert _lines(tmp_path / "py") == [
+        f"workrunner_adapters.handover_job refresh {ROW} --row-only",  # while held: is it still open?
+        f"workrunner_adapters.lead_seat quiet {ROW} msg-sent-1",
+    ]
     assert any("closed:already_answered" in x for x in _closed(env))
+
+
+def test_a_held_row_the_seat_has_closed_is_closed_here_and_one_still_open_is_left(tmp_path: Path) -> None:
+    """The hold is a folder someone left behind. FALSIFIER: return on the hold before asking, and ROW stays open."""
+    env = _env(tmp_path)
+    _request(env)
+    _request(env, row=ROW2, conv="c0ffee0000000000bbbb")
+    for row in (ROW, ROW2):
+        (Path(env["HOME"]) / "work" / "x" / "seat" / row).mkdir(parents=True)
+    # Asked in the conversations' order: ROW's, then ROW2's.
+    _answers(tmp_path, "refresh", "row_already_delivered", "0")
+    _tick(env)
+    assert any("closed:elsewhere" in x for x in _closed(env, ROW)) and _closed(env, ROW2) == []
+    asked = _lines(tmp_path / "py")
+    assert [a.split()[2:4] for a in asked] == [[ROW, "--row-only"], [ROW2, "--row-only"]]
+    _tick(env)
+    assert _lines(tmp_path / "py") == asked and _lines(tmp_path / "agents") == []  # within the hour: not asked again
+
+
+def test_a_held_row_is_not_closed_by_a_seat_that_cannot_be_read(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    (Path(env["HOME"]) / "work" / "x" / "seat" / ROW).mkdir(parents=True)
+    _answers(tmp_path, "refresh", "row_seat_unreachable")
+    _tick(env)
+    assert _closed(env) == [] and _lines(tmp_path / "agents") == []
 
 
 def test_a_hold_mid_run_stops_staging_and_the_finish(tmp_path: Path) -> None:
@@ -347,7 +376,10 @@ def test_a_hold_mid_run_stops_staging_and_the_finish(tmp_path: Path) -> None:
     hand = Path(env["HOME"]) / "inbox" / "task-20261215T010000-4242.md"
     hand.write_text(f"Take row {ROW} by hand.\n")
     _tick(env)
-    assert _lines(tmp_path / "py") == [] and len(_lines(tmp_path / "agents")) == 1
+    assert (
+        _lines(tmp_path / "py") == [f"workrunner_adapters.handover_job refresh {ROW} --row-only"]
+        and len(_lines(tmp_path / "agents")) == 1
+    )
 
 
 def test_a_refused_quiet_ending_resumes_the_lead(tmp_path: Path) -> None:

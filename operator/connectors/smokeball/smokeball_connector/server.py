@@ -42,7 +42,7 @@ from .webhook_target import subscription_body
 from .local_time import _next_day  # noqa: F401 - re-exported; tests import it from the server
 from .local_time import enrich_events, enrich_task, enrich_tasks, event_span, refuse_shifted_clocks
 from .listing import contact_listing_is_complete as _contact_listing_is_complete
-from .listing import with_listing_completeness, without_deleted_files
+from .listing import with_listing_completeness, without_deleted_files, without_deleted_tasks
 from .parties import (
     _contact_email,
     _contact_roles,
@@ -746,7 +746,8 @@ def list_tasks(
     ``probeArtifactsExcluded`` (ss #2403 — a probe task once outlived its test
     and became a live chase's tracking anchor). Pass
     ``include_probe_artifacts=True`` only for a probe census or teardown; probe
-    rows are never work.
+    rows are never work. A task the firm deleted is left out too, counted as
+    ``deletedTasksExcluded``.
 
     Each item is enriched with ``matterNumber`` and ``matterCaption`` resolved
     from its own ``matter.id`` (best-effort, bounded). Cite those fields — never
@@ -766,8 +767,8 @@ def list_tasks(
         Limit=limit,
         Offset=offset,
     )
-    if not include_probe_artifacts:
-        resp = _drop_probe_tasks(resp)
+    resp = without_deleted_tasks(resp)
+    resp = resp if include_probe_artifacts else _drop_probe_tasks(resp)
     _attach_matter_refs_to_list(client, resp)
     return enrich_tasks(resp)
 

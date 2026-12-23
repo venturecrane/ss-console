@@ -8,7 +8,9 @@
 #
 # Each tick, for each conversation (~/workrunner/<row>/conversation, else the row alone) with an open task:
 # - a person holds any of its rows (still_ours held: only exit 3 is "not held"), or a worker the earlier monitor
-#   started is still running on one: left alone, nothing started, resumed, staged or filed.
+#   started is still running on one: left alone, nothing started, resumed, staged or filed. Once an hour the seat is
+#   asked whether a held row is still open, and one that is not is closed (2026-12-23: 13 rows answered or taken back
+#   days before stayed open here, each held by a folder left behind).
 # - its lead is running: left alone.
 # - no lead yet: one is started, on the firm's key (the claude shim, no OPS_HAND_WORK), `claude -p
 #   --session-id <id> --max-budget-usd <what is left>`. A lead that ended is RESUMED (`--resume <id>`, same stop):
@@ -145,14 +147,21 @@ close() {  # close <row> <outbox line>
   echo "MONITOR $1 $2 at=$(now)" >> "$HOME/outbox/$(basename "$t")"
   mv "$t" "$HOME/inbox/closed-$(basename "$t" | sed 's/^task-//')"
 }
-gone() {  # gone <row>: the seat no longer gives the row as the workspace's (answered another way, back with SMD);
-  # GONE says which: closed, or a person's
+gone() {  # gone <row> [--row-only]: the seat no longer gives the row as the workspace's (answered another way, back
+  # with SMD); GONE says which: closed, or a person's. --row-only: its files are not refreshed
   GONE=""
-  case "$(py workrunner_adapters.handover_job refresh "$1")" in
+  case "$(py workrunner_adapters.handover_job refresh "$@")" in
     *row_already_delivered*) GONE=closed; return 0 ;;
     *row_not_the_workspaces*) GONE=person; return 0 ;;
   esac
   return 1
+}
+held_rows_gone() {  # held_rows_gone <lead dir>: of a held conversation's ROWS, those the seat has closed, closed here
+  # too; asked once an hour. A row the seat still gives, or a seat that cannot be read, changes nothing
+  local r
+  [ -z "$(find "$1/held-asked" -mmin -60 2>/dev/null)" ] || return 0
+  mkdir -p "$1"; : > "$1/held-asked"
+  for r in "${ROWS[@]}"; do if gone "$r" --row-only; then close "$r" closed:elsewhere; fi; done
 }
 own_key() { printf 'row:%s' "$1" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-20; }
 rejoined() {  # rejoined <row> <conversation>: a row alone in a conversation of its own (the seat named none at its
@@ -385,7 +394,7 @@ tend() {  # tend <conversation>
   # shellcheck disable=SC2207 # row ids: no spaces, no globs
   ROWS=($(rows_of "$key"))
   [ "${#ROWS[@]}" -gt 0 ] || return 0
-  for r in "${ROWS[@]}"; do held_by_person "$r" && return 0; done
+  for r in "${ROWS[@]}"; do held_by_person "$r" && { held_rows_gone "$d"; return 0; }; done
   mkdir -p "$d"
   alive "$d/pid" && return 0
   CAP=$(cap_of "${ROWS[@]}")
