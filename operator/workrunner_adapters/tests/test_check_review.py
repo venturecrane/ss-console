@@ -137,7 +137,7 @@ def test_the_bound_numbers_a_second_question_s_lines_after_the_first(tmp_path: P
     q = facts_question.QUESTION
     r = {"key": "k1", "_digest": "d", "code": "fact_differs_from_page", "say": "S.", "file": "L.docx",
          "paragraph": 1, "reference": BILLS, "page": 1, "_quote": {"sentence": "x", "prints": "y"}}  # fmt: skip
-    sent, _st, lines = check_bound.bound(tmp_path, q, [r], True, offset=2)
+    sent, _st, lines, _once = check_bound.bound(tmp_path, q, [r], True, offset=2)
     assert "Line 3 of facts-check.txt" in sent[0]["say"] and len(lines) == 1
 
 
