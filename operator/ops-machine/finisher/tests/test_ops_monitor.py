@@ -1165,7 +1165,9 @@ def _handed_to_smd(t: Path, code: str) -> bool:
 
 def test_every_say_that_hands_the_request_on_is_one_this_script_hands_on(tmp_path: Path) -> None:
     """FALSIFIER (the review's first high finding): tell the lead "SMD is handed the request" for a code this script
-    resumes the lead on, and the lead stops while nobody takes the request. The script is run, never read as text."""
+    resumes the lead on, and the lead stops while nobody takes the request. The script is run, never read as text.
+    No say today tells the lead SMD takes the request, so the per-code loop is empty by design: the two controls prove
+    the detector and the run can each fail, and a say that gains those words is run through this script."""
     from workrunner_adapters import check_exits, lead_says, result_bar
 
     says = {**lead_says.SAYS, **result_bar.SAY, **check_exits.SAYS}
@@ -1180,7 +1182,9 @@ def test_a_quiet_ending_the_seat_refuses_resumes_the_lead_with_its_words(tmp_pat
     """FALSIFIER: resume with the code alone and the lead reads only check.json, which says nothing of a quiet end."""
     import re
 
-    for code in ("not_answered", "filed_needs_reply", "answered_by_missing", "invented_quiet_code"):
+    from workrunner_adapters import lead_says
+
+    for code in ("not_answered", "filed_needs_reply", "answered_by_missing", "refused", "invented_quiet_code"):
         t = tmp_path / code
         t.mkdir()
         env = _env(t)
@@ -1194,3 +1198,43 @@ def test_a_quiet_ending_the_seat_refuses_resumes_the_lead_with_its_words(tmp_pat
         assert words.split(" --", 1)[0].strip() and _closed(env) == []
         named = set(re.findall(r"\bend (?:OUTCOME: )?([A-Z]{2,}(?: [A-Z]{2,})+)", words))
         assert named <= _OUTCOMES and (named or code == "invented_quiet_code"), (code, named)
+        assert code != "refused" or lead_says.BY_VERB["quiet", "refused"] in words  # never the keep's words
+
+
+def test_a_quiet_ending_the_seat_could_not_look_at_waits_and_starts_no_lead(tmp_path: Path) -> None:
+    """FALSIFIER (review 3, first finding): map these to a resume and the lead is woken to end with no OUTCOME, which
+    the next tick resumes again, paid each time; map every code to a wait and a refusal the lead must act on is lost."""
+    for code in ("mailbox_unread", "no_mailbox", "not_answered"):
+        t = tmp_path / code
+        t.mkdir()
+        env = _env(t)
+        _request(env)
+        _say(t, f"OUTCOME: ALREADY ANSWERED {ROW} msg-sent-1")
+        _answers(t, "quiet", code, code, code)
+        _tick(env)
+        _tick(env)
+        _tick(env)
+        started = len(_lines(t / "agents"))
+        assert _closed(env) == [] and (started > 1) == (code == "not_answered"), (code, started)
+
+
+def test_a_recipe_that_ended_failed_resumes_the_lead_with_the_words_for_its_why_json(tmp_path: Path) -> None:
+    """FALSIFIER (review 3, third finding): give the why.json line at the recipe's start and a start failure, which
+    writes none, sends the lead to a file that is not there; give it nowhere and a run that wrote one is not read."""
+    from workrunner_adapters import lead_says
+
+    words = lead_says.FAILED_BY_VERB["recipe-run"]
+    for ending, told in (("failed:stalled", True), ("done /invented/Chron.docx", False)):
+        t = tmp_path / ending.split()[0].replace(":", "-")
+        t.mkdir()
+        env = _env(t)
+        _request(env)
+        _say(t, "The chronology recipe is running.")
+        rh = Path(env["HOME"]) / "workrunner" / ROW
+        (rh / "recipe" / "recipe-1").mkdir(parents=True)
+        (rh / "recipe" / "recipe-1" / "unit").write_text("person")
+        (rh / "recipe" / "recipe-1" / "ending").write_text(ending)
+        _tick(env)
+        _tick(env)
+        resumed = _lines(t / "agents")[1]
+        assert f"{ROW} person {ending}" in resumed and (words in resumed) == told, (ending, resumed)

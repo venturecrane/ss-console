@@ -36,6 +36,12 @@ _AGAIN = "name the code in your final message, never in the reply, and end with 
 CODE = re.compile(r"[a-z][a-z0-9_:-]*")
 #: A refused keep's last words, whatever its reason (row_examples ``keep``).
 NEVER_DRAFTED = "A refused candidate is never drafted from."
+#: examples-find found no candidate (row_examples ``find``, library_find ``candidates``/``_held``).
+_NO_FIND = (
+    "No candidate was found this time (the code says why), so nothing is kept: draft from the Document Library as "
+    "row_tools `library` laid it out; a later find in this row asks again."
+)
+_MATTER_REFUSED = "The seat did not set that case: check the number and id with row_tools `cases`, then try again."
 _FRESH = (
     "have a fresh reader who wrote none of it check every fact against the pages it cites, with errors planted in a "
     "copy to prove it catches them,"
@@ -199,17 +205,30 @@ SAYS: dict[str, str] = {
     "operator_matter": "The Operator set another case for this request: keep its case, and say so in your final "
     "message, never in the reply.",
     "staged": "The row's result is already staged, so its case is settled: keep it.",
-    "matter_refused": "The seat did not set that case: check the number and id with row_tools `cases`, then try again.",
+    "matter_refused": _MATTER_REFUSED,
+    "bad_matter": _MATTER_REFUSED,  # the broker's (handover_settle.set_matter): not an id and a number
+    "matter_not_found": _MATTER_REFUSED,  # the seat's (handover_seat ``_matter``): no case has that number
+    "matter_mismatch": _MATTER_REFUSED,  # that number's case has another id
+    "no_matter_read": "The seat could not look the case up now, so nothing was set: run row_tools `matter` again "
+    f"once. If it fails again, change nothing to get past it: {_AGAIN} to try it again.",
+    "not_the_workspaces": "The row changed, or is no longer the workspace's, while its case was being set, so nothing "
+    f"was set: run row_tools `matter` again once. If it is refused again, change nothing to get past it: {_AGAIN}.",
+    "failed:not_started": "The run could not be started on this machine, so nothing ran and nothing was paid: run "
+    f"the verb again once. If it fails again, change nothing to get past it: {_AGAIN} to try it again.",
     "fetch_first": "That file is not fetched yet: row_tools `fetch` it first, then run this again.",
     "thread_first": "Run row_tools `thread` first: it records the sender this needs.",
     "no_such_page": "That file has no such page: give a page it has.",
     "reading_unread": "The reading file could not be read: give the path of a text file holding your reading.",
     "mail_unread": "The thread's messages could not be read: run row_tools `thread` again.",
     "signer_unread": "Who signs could not be read: run row_tools `library` again with --for the signer.",
+    "no_such_name": "The library holds no kind by that name: run row_tools `library` again with one of the names on "
+    "the THE LIBRARY HOLDS line above.",
     "no_kind": "No kind of document was named and the row has none: give the kind's name to row_tools `library`.",
     "failed": "The check refused: read check.json and do what each finding's say tells you, then check again.",
     # -- row tools: examples-keep (row_examples.py) ----------------------------------------------------------------
-    "refused": "The keep was refused for the reason on the EXAMPLE line above: the paper is not kept. " + NEVER_DRAFTED,
+    **dict.fromkeys(
+        ("nothing_listed", "none_pulled", "ledger_unreadable", "record_unread", "library_unreadable"), _NO_FIND
+    ),
     "kind_name": "Name the kind of document to keep it for. " + NEVER_DRAFTED,
     "unknown_kind": "No kind there is has that name: name one of the kinds listed, or ask for a new kind with "
     "--new-kind --describe. " + NEVER_DRAFTED,
@@ -276,13 +295,15 @@ SAYS: dict[str, str] = {
     "refused:recipe_run_is_started_by_recipe": "That is started only by row_tools `recipe`: run that instead.",
 }
 
-#: A run's failure by the verb that started it (row_tools ``prepare``, ``recipe``): verb -> say.
+#: A run's failure by its verb: ``prepare`` (its stored ending, sticky), ``recipe-run`` (the detached run's ending,
+#: given to the lead by bin/ops-monitor from row_recipe ``news``: ``_close`` writes why.json beside every one). A
+#: ``recipe`` start's own ``failed:<code>`` writes no why.json and is said by its code (:func:`known`).
 FAILED_BY_VERB: dict[str, str] = {
     "prepare": "The case's reading ended failed (the code after failed: says why) and is not run again on this row. "
     "Carry on without it, except that a chronology, a demand, a treatment summary or damages is drafted only once "
     "every page that bears on it has been read: read the rest yourself with row_tools `read` and `save`. With no case "
     "set (failed:no_matter), set it with row_tools `matter` first.",
-    "recipe": "The chronology recipe ended failed (the code after failed: says why). Read recipe/recipe-<n>/why.json "
+    "recipe-run": "The chronology recipe ended failed (the code after failed: says why). Read recipe/recipe-<n>/why.json "
     "in the row's folder and run row_tools `recipe` <row> chronology again; with no case set (failed:no_matter), set "
     "it with row_tools `matter` first. If it still cannot finish, write a new_document result with no file, say why in "
     "the message and end READY TO FILE: nothing is filed or sent.",
@@ -351,20 +372,30 @@ SUFFIXES: tuple[tuple[str, str], ...] = (
     ),
 )
 _RUN_STARTS = ("refused:", "failed:")
-#: A recipe's ``failed:<code>`` whose code has its own act (row_recipe ``units``): which client, not a rerun.
-_OWN = ("no_client", "more_than_one_client_name_one", "client_no_surname")
+#: The same code with a verb's own words: (verb, code) -> say. A bare ``refused`` is a keep refused for the reason
+#: on the EXAMPLE line (row_examples ``keep``), or the seat refusing ALREADY ANSWERED with no reason (lead_seat
+#: ``_closed``, said by bin/ops-monitor with ``--verb quiet``).
+BY_VERB: dict[tuple[str, str], str] = {
+    ("examples-keep", "refused"): "The keep was refused for the reason on the EXAMPLE line above: the paper is not "
+    "kept. " + NEVER_DRAFTED,
+    ("quiet", "refused"): "The seat refused to close it as ALREADY ANSWERED and gave no reason, so nothing was closed "
+    "and nobody was written to. Read the thread again with row_tools `thread`: end ALREADY ANSWERED again only with "
+    "the id of our own reply in this thread sent after the request; else do the work and end READY TO FILE.",
+}
 
 
 def known(code: str, verb: str = "") -> str:
-    """The words for ``code``: exact; then a run's ``refused:``/``failed:`` (by the verb that started it where it has
+    """The words for ``code``: by ``verb`` (:data:`BY_VERB`); exact; then a run's ``refused:``/``failed:`` (by the verb that started it where it has
     its own words); then ``_failed``; then the seat-read prefixes; then the other suffixes. "" when there are none."""
     code = str(code or "")
+    if (verb, code) in BY_VERB:
+        return BY_VERB[verb, code]
     if code in SAYS:
         return SAYS[code]
     if code.startswith(_RUN_STARTS):
         why = code.removeprefix("failed:")
-        if code.startswith("failed:") and verb == "recipe" and why in _OWN:
-            return SAYS[why]
+        if code.startswith("failed:") and verb == "recipe" and (got := known(why)):
+            return got  # a start's own code (row_recipe ``start``): which client, the case, a seat read to retry
         if code.startswith("failed:") and verb in FAILED_BY_VERB:
             return FAILED_BY_VERB[verb]
         return next(say for start, say in PREFIXES if code.startswith(start))
@@ -408,6 +439,13 @@ def ended_well(end: str, verb: str = "", rest: list[str] | None = None) -> bool:
     ``recipe <row> status`` line (where each run stands, read as it is)."""
     if verb == "recipe" and (rest or [])[:1] == ["status"]:
         return True
+    if verb == "seat":  # code's own read before it files (handover_job ``seat_turn``): every end is read by its caller
+        return end in ("ok", "open") or end.startswith("new ")
+    if verb in ("recipe", "recipe-run"):
+        from workrunner_adapters.row_recipe import REHEARSAL
+
+        if end == REHEARSAL:  # its own line says what to do
+            return True
     return end[:1].isdigit() or end.startswith(("ok", "saved", "started", "running", "ready", "done", "not_started"))
 
 
@@ -417,12 +455,15 @@ def row_words(end: str, verb: str = "", rest: list[str] | None = None) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python -m workrunner_adapters.lead_says <code> [ignored...]``: the code's words on one line (bin/ops-monitor's
-    resume for a quiet ending the seat refused). Never raises for a code with none: :data:`ROW_GENERIC`."""
+    """``python -m workrunner_adapters.lead_says <code> [--verb <verb>]``: the code's words on one line (bin/ops-monitor's
+    resume for a quiet ending the seat refused, and for a recipe run that ended failed). Other arguments are ignored.
+    Never raises for a code with none: :data:`ROW_GENERIC`."""
     import sys
 
-    given = (sys.argv[1:] if argv is None else argv)[:1]
-    print((known(given[0]) if given else "") or ROW_GENERIC)
+    given = sys.argv[1:] if argv is None else argv
+    at = given.index("--verb") if "--verb" in given else -1
+    verb = given[at + 1] if 0 <= at < len(given) - 1 else ""
+    print((known(given[0], verb) if given and at != 0 else "") or ROW_GENERIC)
     return 0
 
 
@@ -431,6 +472,7 @@ if __name__ == "__main__":
 
 
 __all__ = [
+    "BY_VERB",
     "CODE",
     "FAILED_BY_VERB",
     "FAILED_SUFFIX",

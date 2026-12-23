@@ -159,7 +159,7 @@ def test_codes_that_need_different_acts_never_share_one_line() -> None:
            "refused:over_cap", "fetch_failed"]  # fmt: skip
     says = [lead_says.known(c) for c in own]
     assert all(says) and len(set(says)) == len(own)
-    by_verb = {v: lead_says.known("failed:no_ending", v) for v in ("prepare", "recipe", "")}
+    by_verb = {v: lead_says.known("failed:no_ending", v) for v in ("prepare", "recipe-run", "")}
     assert len(set(by_verb.values())) == 3 and all(by_verb.values())
     assert all(lead_says.known(c) for c in FAMILY_CODES)
 
@@ -172,9 +172,52 @@ def test_a_runs_failure_is_matched_before_a_tools_suffix(
     assert lead_says.known(end) != lead_says.FAILED_SUFFIX[1]
     monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
     monkeypatch.setattr(row_tools, "run", lambda *_a, **_k: end)
-    row_tools.main(["recipe", "owed-5", "chronology", *_WHERE, str(tmp_path)])
+    row_tools.main(["recipe-run", "owed-5", "chronology", *_WHERE, str(tmp_path)])
     *said, last = capsys.readouterr().out.strip().splitlines()
-    assert last == f"RECIPE owed-5 {end}" and said[-1] == f"{end}: {lead_says.FAILED_BY_VERB['recipe']}"
+    assert last == f"RECIPE-RUN owed-5 {end}" and said[-1] == f"{end}: {lead_says.FAILED_BY_VERB['recipe-run']}"
+
+
+def test_a_recipe_that_fails_to_start_is_said_by_its_code_and_never_sent_to_a_why_json() -> None:
+    """FALSIFIER (review 3, third finding): a start writes no why.json (row_recipe ``start``), so its failure is said
+    by its own code: the case to set, the client to name, the seat read to retry."""
+    from workrunner_adapters import row_recipe
+
+    for why in ("no_matter", "no_client", "client_names_unread", "matter_listing_unread"):
+        got = lead_says.known(f"failed:{why}", "recipe")
+        assert got == lead_says.known(why) and row_recipe.WHY not in got, why
+    assert row_recipe.WHY in lead_says.FAILED_BY_VERB["recipe-run"]  # the run's ending, where _close writes it
+    assert lead_says.known("failed:not_started", "recipe") == lead_says.known("failed:not_started", "prepare")
+
+
+def test_a_rehearsal_and_the_seat_verbs_good_ends_print_only_their_last_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER (review 3, fourth and sixth findings): the rehearsal's end is the token ``recipe``, and ``open`` and
+    ``new <hash>`` are words: each printed the row generic above a line that needs none."""
+    from workrunner_adapters import rehearse_seat, row_recipe
+
+    home = tmp_path / "case" / "workrunner" / "owed-5"
+    home.mkdir(parents=True)
+    (tmp_path / "case" / rehearse_seat.MARKER).write_text("{}")  # a case home above the row (row_recipe ``refused``)
+    rehearsal = row_recipe.start(None, home, {"id": "owed-5"}, ["chronology"], [])
+    assert rehearsal == row_recipe.REHEARSAL
+    monkeypatch.setattr(row_tools, "seat_token", lambda _p: None)
+    for verb, end in (("recipe", rehearsal), ("seat", "open"), ("seat", "new 0123abcd"), ("seat", "ok")):
+        monkeypatch.setattr(row_tools, "run", lambda *_a, e=end, **_k: e)
+        row_tools.main([verb, "owed-5", "chronology", *_WHERE, str(tmp_path / "plain")])
+        assert capsys.readouterr().out.strip().splitlines() == [f"{verb.upper()} owed-5 {end}"], (verb, end)
+
+
+class _Refuses:
+    """The broker's refusal of the lead's ``matter``, through the seat: not an id and a number."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": False, "error": "bad_matter"}
+
+
+def test_a_matter_the_broker_refuses_as_malformed_gets_the_matter_refused_words() -> None:
+    end = row_tools.matter(_Refuses(), "owed-5", ["NUM-1", "id-1"])
+    assert end == "bad_matter" and lead_says.row_line(end, "matter") == f"{end}: {lead_says.SAYS['matter_refused']}"
 
 
 def test_a_row_line_names_its_code_once_and_a_status_line_has_no_words(
@@ -303,3 +346,147 @@ def test_a_refused_keep_prints_its_reason_with_its_words(
         assert row_examples.keep(None, home, {"id": "owed-6"}, "invented", "N1", where, stock=object()) == "refused"
         out = capsys.readouterr().out.splitlines()
         assert out[0] == f"EXAMPLE refused {reason}" and out[1].startswith(f"{reason}: ") and out[1][len(reason) + 2 :]
+
+
+#: Every last line each row_tools verb can end with, an example of each, and the file:line that returns it (the
+#: derive test below finds these returns in the code). The gate's ends come before every verb's (row_tools ``gate``).
+GATE = [("not_this_sessions_row", "row_tools.py:127"), ("held_by_person", "row_tools.py:129"),
+        ("handover_row_unread", "still_ours.py:95")]  # fmt: skip
+VERB_ENDS: dict[str, list[tuple[str, str]]] = {
+    "new": [("3", "row_tools.py:185"), ("thread_unread", "row_tools.py:182")],
+    "thread": [("4", "row_tools.py:245"), ("mail_unread", "row_tools.py:201")],
+    "seat": [("ok", "handover_job.py:224"), ("open", "handover_job.py:221"), ("new 0123abcd", "handover_job.py:229")],
+    "list": [("2", "row_tools.py:271"), ("no_matter", "row_tools.py:261"), ("listing_unread", "row_tools.py:264")],
+    "fetch": [("2 failed 1", "row_tools.py:304"), ("no_matter", "row_tools.py:285"),
+              ("fetch_refused", "row_tools.py:293")],
+    "related": [("2", "row_tools.py:430"), ("thread_first", "row_tools.py:414")],
+    "matter": [("ok id-1", "row_tools.py:439"), ("usage", "row_tools.py:435"), ("matter_refused", "row_tools.py:439"),
+               ("bad_matter", "handover_seat.py:185, handover_settle.py:160"), ("no_matter_read", "handover_seat.py:189"),
+               ("matter_not_found", "handover_seat.py:191"), ("matter_mismatch", "handover_seat.py:193"),
+               ("staged", "handover_settle.py:162"), ("operator_matter", "handover_settle.py:170"),
+               ("not_the_workspaces", "handover_settle.py:197")],
+    "cases": [("2", "row_tools.py:451"), ("usage", "row_tools.py:443"), ("cases_unread", "row_tools.py:445")],
+    "read": [("saved 2 unsaved 0", "row_tools.py:333"), ("fetch_first", "row_tools.py:319"),
+             ("usage", "row_tools.py:583")],
+    "save": [("saved 1", "row_tools.py:371"), ("fetch_first", "row_tools.py:357"), ("no_such_page", "row_tools.py:360"),
+             ("reading_unread", "row_tools.py:364"), ("usage", "row_tools.py:585")],
+    "library": [("3", "row_library.py:151"), ("2 signer_unread", "row_library.py:151"),
+                ("0 empty_slot", "row_library.py:157"), ("no_such_name", "row_library.py:157"),
+                ("no_kind", "row_library.py:107"), ("signer_unread", "row_library.py:114"),
+                ("library_unread", "row_library.py:86, 89"), ("voice_unread", "row_library.py:92")],
+    "examples-find": [("2", "row_examples.py:74"), ("0", "row_examples.py:61"), ("none_pulled", "row_examples.py:66"),
+                      ("kind_name", "library_find.py:128"), ("unknown_kind", "library_find.py:133"),
+                      ("ledger_unreadable", "library_find.py:471"), ("record_unread", "library_find.py:258"),
+                      ("library_unreadable", "library_find.py:262"), ("nothing_listed", "library_find.py:266"),
+                      ("usage", "row_examples.py:112")],
+    "examples-keep": [("3", "row_library.py:151"), ("refused", "library_find.py:549-558"),
+                      ("seat_behind", "library_find.py:568"), ("not_kept", "library_find.py:570"),
+                      ("not_from_this_find", "row_examples.py:92"), ("kind_name", "library_find.py:128"),
+                      ("unknown_kind", "library_find.py:133"), ("usage", "row_examples.py:115")],
+    "exhibit": [("4 pages", "exhibit_tool.py:461"), ("usage", "exhibit_tool.py:239"),
+                ("fetch_first", "exhibit_tool.py:251"), ("no_matter", "exhibit_tool.py:71"),
+                ("clients_none", "exhibit_tool.py:75"), ("cannot_open 1", "exhibit_tool.py:164"),
+                ("other_persons_page 2", "exhibit_tool.py:414"), ("nothing_kept f1: every page left out",
+                 "exhibit_tool.py:435, 443"), ("needs_read 2", "exhibit_tool.py:300"),
+                ("build_failed ValueError", "exhibit_tool.py:304"),
+                ("pages_do_not_add_up f1: 3 in the file, 2 in the exhibit, 0 left out", "exhibit_tool.py:339")],
+    "prepare": [("ready", "row_tools.py:462"), ("running", "row_tools.py:464"), ("started", "side_run.py:97"),
+                ("failed:no_matter", "row_tools.py:471 (prepare.out, row_tools.py:506)"),
+                ("failed:pull_refused", "row_tools.py:471 (prepare.out, row_tools.py:504)"),
+                ("failed:not_started", "side_run.py:95"), ("refused:recipe_running", "side_run.py:67"),
+                ("refused:over_cap 1.00", "side_run.py:83")],
+    "recipe": [("started", "side_run.py:97"), ("running", "side_run.py:69"), ("done /invented/Chron.docx",
+               "row_recipe.py:125"), ("usage: recipe <row> chronology [-- <client name words>] | recipe <row> status", "row_recipe.py:116"),
+               ("<REHEARSAL>", "row_recipe.py:118"), ("failed:no_matter", "row_recipe.py:121 (units)"),
+               ("failed:client_names_unread", "row_recipe.py:121 (units)"),
+               ("failed:no_client", "row_recipe.py:121 (units)"),
+               ("failed:more_than_one_client_name_one", "row_recipe.py:121 (units)"),
+               ("failed:client_no_surname", "row_recipe.py:121 (units)"),
+               ("failed:matter_listing_unread", "row_recipe.py:132 (_changed)"),
+               ("refused:recipe_running_for_another_client", "row_recipe.py:128"),
+               ("refused:prepare_running", "side_run.py:67"), ("refused:over_cap 1.00", "side_run.py:83"),
+               ("failed:not_started", "side_run.py:95")],
+    "check": [("ok", "row_tools.py:545"), ("failed 2", "row_tools.py:545"), ("usage", "row_tools.py:588")],
+}  # fmt: skip
+#: Ends given the row generic on purpose, each with why no words of their own fit: none today.
+DELIBERATE_GENERIC: dict[tuple[str, str], str] = {}
+#: A keep's return whose first word is not the verb's end: kept, it ends with the library's count (row_examples.py:105).
+NOT_ENDS = {"kept"}
+#: The code each verb's ends come from: (verb, module, functions); every string end those return is listed above.
+#: ``:word``: only its first word is the verb's end (row_examples.py:103, ``said.split()[0]``); ``:failed``: the end
+#: is it after ``failed:`` (row_recipe.py:121, 132).
+SOURCES = [
+    ("*", "row_tools", ("gate",)), ("*", "still_ours", ("read",)), ("new", "row_tools", ("new_mail",)),
+    ("thread", "row_tools", ("thread",)), ("seat", "handover_job", ("seat_turn",)), ("list", "row_tools", ("listing",)),
+    ("fetch", "row_tools", ("fetch",)), ("related", "row_tools", ("related",)), ("matter", "row_tools", ("matter",)),
+    ("cases", "row_tools", ("cases",)), ("read", "row_tools", ("read",)), ("save", "row_tools", ("save",)),
+    ("library", "row_library", ("library", "_not_read")), ("examples-find", "row_examples", ("find",)),
+    ("examples-find", "library_find", ("resolve", "_held", "candidates")),
+    ("examples-keep", "row_examples", ("keep",)), ("examples-keep", "library_find", ("resolve",)),
+    ("examples-keep", "library_find:word", ("keep",)),
+    ("exhibit", "exhibit_tool", ("exhibit", "clients", "_decided", "_cannot_open", "_other", "_emptied", "_add_up",
+                                 "_built")),
+    ("prepare", "row_tools", ("prepare", "_prepare_run")), ("prepare", "side_run", ("start", "_claim")),
+    ("recipe", "row_recipe", ("start",)), ("recipe", "row_recipe:failed", ("units", "_changed")), ("recipe", "side_run", ("start", "_claim")),
+    ("check", "row_tools", ("check",)),
+]  # fmt: skip
+
+
+def _returned(module: str, names: tuple[str, ...]) -> set[str]:
+    """Each string a function returns, as a constant or the literal start of an f-string ("" when it has none)."""
+    import ast
+
+    tree = ast.parse((Path(__file__).resolve().parents[1] / f"{module}.py").read_text(encoding="utf-8"))
+    out: set[str] = set()
+
+    def of(node: ast.expr) -> None:
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            out.add(node.value)
+        elif isinstance(node, ast.JoinedStr):
+            first = node.values[0] if node.values else None
+            out.add(first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else "")
+        elif isinstance(node, ast.IfExp):
+            of(node.body)
+            of(node.orelse)
+        elif isinstance(node, ast.BoolOp):
+            for v in node.values:
+                of(v)
+        elif isinstance(node, ast.Tuple) and node.elts:
+            of(node.elts[-1])  # library_find's (key, why) and (rows, why): the why
+
+    for fn in ast.walk(tree):
+        if isinstance(fn, ast.FunctionDef) and fn.name in names:
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Return) and n.value is not None:
+                    of(n.value)
+    return out
+
+
+def _ends(verb: str) -> list[str]:
+    from workrunner_adapters import row_recipe
+
+    return [row_recipe.REHEARSAL if e == "<REHEARSAL>" else e for e, _where in [*GATE, *VERB_ENDS[verb]]]
+
+
+def test_every_end_a_verb_returns_is_listed() -> None:
+    """FALSIFIER: a new ``return "some_code"`` in a verb's code that is not listed here fails, so it cannot fall to the
+    row generic unnoticed."""
+    for verb, source, names in SOURCES:
+        module, _, how = source.partition(":")
+        listed = [e for v in (VERB_ENDS if verb == "*" else [verb]) for e in _ends(v)]
+        got_all = {g.split(" ")[0] if how == "word" else g for g in _returned(module, names)} - {"", *NOT_ENDS}
+        for got in {f"failed:{g}" for g in got_all} if how == "failed" else got_all:
+            assert any(e == got or e.startswith(got) for e in listed), (verb, module, got)
+
+
+def test_every_end_of_every_verb_is_silent_has_its_own_words_or_is_generic_on_purpose(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rests = {"recipe": ["chronology"]}
+    for verb in VERB_ENDS:
+        for end in _ends(verb):
+            token = end.split(" ", 1)[0].rstrip(":")
+            if lead_says.ended_well(end, verb, rests.get(verb)) or (verb, token) in DELIBERATE_GENERIC:
+                continue
+            line = lead_says.row_words(end, verb, rests.get(verb))  # raises under test for a code with no words
+            assert line.startswith(f"{token}: ") and lead_says.ROW_GENERIC not in line, (verb, end)

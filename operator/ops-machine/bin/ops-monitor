@@ -307,7 +307,11 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
         *) got=$(finish "$d" "$r") ;;  # ok, or the read failed: the finish refuses a reply the seat still holds
       esac ;;
     quiet\ *) got=$(py workrunner_adapters.lead_seat quiet "$r" "$(echo "$2" | awk '{ print $3 }')"); got=${got#"QUIET $r "}
-      [ "$got" = ok ] && got="done:closed:already_answered" || got="code:$got" ;;
+      case "$got" in
+        ok) got="done:closed:already_answered" ;;
+        mailbox_unread | no_mailbox) got="wait:$got" ;;  # the seat could not look: tried again next tick, no lead paid
+        *) got="code:$got" ;;
+      esac ;;
     nothing\ *) got=$(py workrunner_adapters.lead_seat nothing-asked "$r"); got=${got#"QUIET $r "}
       case "$got" in
         ok) got="done:closed:nothing_asked" ;;
@@ -331,7 +335,7 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
         page "monitor $r $stuck"
         got="done:person:$stuck"
       elif [ "${2%% *}" = quiet ]; then  # the seat's refusal of ALREADY ANSWERED, with its words (lead_says.py)
-        got="resume:the seat did not close $r as ALREADY ANSWERED ($got): $(py workrunner_adapters.lead_says "$got")"
+        got="resume:the seat did not close $r as ALREADY ANSWERED ($got): $(py workrunner_adapters.lead_says "$got" --verb quiet)"
       elif [ "${2%% *}" = nothing ]; then
         got="resume:the seat did not close $r as NOTHING ASKED ($got): take the email as a request. Do not end it NOTHING ASKED again; do what it asks, or answer it, and end READY TO FILE $r."
       else got="resume:ending your OUTCOME for $r gave the code $got. Read ~/workrunner/$r/check.json again now, written after your last run: each finding's say is what to change. Fix it, or say plainly why not, and end again"; fi ;;
@@ -377,6 +381,9 @@ recipe_ended() {  # recipe_ended <lead dir>: a chronology recipe on one of its r
   case "$got" in
     running) return 0 ;;
     "") return 1 ;;
+  esac
+  case "$got" in  # a run that ended failed left why.json beside its ending: its words (lead_says.py)
+    *failed:*) got="$got. $(py workrunner_adapters.lead_says failed: --verb recipe-run)" ;;
   esac
   start "$1" "The chronology recipe finished: $got. Check its output against the sources (row_tools recipe <row> status), and carry on."
 }
