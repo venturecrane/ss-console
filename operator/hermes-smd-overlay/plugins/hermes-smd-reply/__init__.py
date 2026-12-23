@@ -149,11 +149,12 @@ from . import (
 # record), each a fresh copy for this module: a copy reads this module's names
 # at call time, so a plugin loaded twice (the tests load it per test) must not
 # share the first load's copy.
-for _fresh in ("relay_checks", "question_check", "relay_sent", "review_release"):
+for _fresh in ("relay_checks", "question_check", "relay_sent", "review_release", "reply_confirm"):
     sys.modules.pop(f"{__name__}.{_fresh}", None)
 relay_checks = importlib.import_module(f"{__name__}.relay_checks")
 relay_sent = importlib.import_module(f"{__name__}.relay_sent")
 review_release = importlib.import_module(f"{__name__}.review_release")
+reply_confirm = importlib.import_module(f"{__name__}.reply_confirm")
 
 logger = logging.getLogger(__name__)
 
@@ -301,6 +302,7 @@ def _send_msgraph_reply(
     attachments: list[dict[str, str]] | None = None,
     for_job: dict[str, str] | None = None,
     asker_only: bool = False,
+    dispatch_ref: str = "",
 ) -> str:
     """Reply in-thread via Microsoft Graph, keyed on the recorded message id.
 
@@ -379,6 +381,7 @@ def _send_msgraph_reply(
             # broker records it as that job's bound reply, with the send.
             **({"for_job": for_job} if for_job else {}),
             **({"asker_only": True} if asker_only else {}),
+            **({"dispatch_ref": dispatch_ref} if dispatch_ref else {}),
             # The participant fence: a reply's anchor is the email it answers,
             # which every caller took from a verified origin (never a guess).
             anchor={"kind": "graph_message", "graph_message_id": graph_message_id},
@@ -586,53 +589,10 @@ _SEND_FAILED_REASON = "send_failed"
 _FIXED_WORDING_REASON = "fixed_wording"
 
 
-def _send_failed(
-    why: str,
-    origin: inbound.InboundOrigin,
-    *,
-    adapter: str = "",
-    sender_class: str = "unclassified",
-    body_digest: str = "",
-    matter_ref: str | None = None,
-) -> None:
-    """A reply that did not go out: the row, the telling, and the page.
-
-    Until this existed a failed transmit wrote ``REPLY_FAILED`` and nothing
-    else, so the agent read ``create_draft -> ok`` and the person who wrote in
-    heard nothing: the ss-console#2367 silence, reached through the transport
-    instead of a gate. A failure is told exactly as a hold is (the notice the
-    transform hook appends to the draft's result) and paged through the same
-    notifier holds use. Never raises.
-    """
-    try:
-        recipient, device = _reply_recipient(origin)
-        _emit_reply_event(
-            action_type="REPLY_FAILED",
-            metadata={
-                "reason": why,
-                "adapter": adapter,
-                "recipient": recipient,
-                "message_id": origin.message_id,
-                **device,
-            },
-            matter_ref=matter_ref,
-        )
-        _HOLD_NOTICES.record(
-            tool_call_id=getattr(_CURRENT_CALL, "tool_call_id", "") or "",
-            reason=_SEND_FAILED_REASON,
-            recipient=recipient,
-            message_id=origin.message_id,
-        )
-        _notify_hold(
-            reason=_SEND_FAILED_REASON,
-            sender=recipient,
-            sender_class=sender_class,
-            adapter=adapter,
-            message_id=origin.message_id,
-            body_digest=body_digest,
-        )
-    except Exception as exc:  # noqa: BLE001 — telling must never break the hook
-        logger.warning("hermes-smd-reply: send failure not surfaced (%s)", exc)
+# A reply that did not go out (told and paged), and the replies whose broker answer was lost, kept until the
+# broker says whether each went (``reply_confirm``).
+_send_failed = reply_confirm.send_failed
+_UNCONFIRMED = reply_confirm.Unconfirmed()
 
 
 #: The bound kinds whose reply delivers a job's work to the firm, and so meets
@@ -1542,6 +1502,22 @@ def _relay_transmit_or_hold(
         body_digest,
     )
     if sent_id is _RELAY_DECIDED:
+        # A lost answer keeps what the one sent path needs, for when the broker says it went (reply_confirm).
+        _UNCONFIRMED.keep(
+            getattr(_CURRENT_CALL, "dispatch_ref", ""),
+            (
+                session_id,
+                origin,
+                reply_key,
+                route[0],
+                text[0],
+                wire,
+                matter,
+                adapter,
+                recipient_class,
+                internal,
+            ),
+        )
         return
     _relay_sent(
         session_id,
@@ -1721,6 +1697,8 @@ def _relay_transmit(
                 matter_ref=cited_matter_ref,
             )
         if adapter == _ADAPTER_MSGRAPH:
+            # This send's nonce on the broker's dispatch row: a lost answer is looked up by it (reply_confirm).
+            _CURRENT_CALL.dispatch_ref = reply_confirm.new_ref()
             return _send_msgraph_reply(
                 origin.message_id,
                 wire_text,
@@ -1728,6 +1706,7 @@ def _relay_transmit(
                 session_id=session_id,
                 matter_ref=cited_matter_ref,
                 to=reply_to if redirected else None,
+                dispatch_ref=_CURRENT_CALL.dispatch_ref,
                 attachments=(
                     matter_file_reply.Prepared.descriptors(prepared.batches[0])
                     if prepared
@@ -1761,6 +1740,8 @@ def _relay_transmit(
             # below, because delivery is not confirmed.
             _commit_reply(reply_key, origin)
             _ACT_BODIES.note(session_id, wire_text, wire_html)
+            # Asked about later by its nonce: if the broker sent it, it is counted as sent (reply_confirm).
+            _UNCONFIRMED.mark(getattr(_CURRENT_CALL, "dispatch_ref", ""))
         _send_failed(
             why,
             origin,
@@ -1768,6 +1749,12 @@ def _relay_transmit(
             sender_class=sender_class,
             body_digest=body_digest,
             matter_ref=cited_matter_ref,
+            # A promise the broker could not record is told to end the turn (its own notice).
+            **(
+                {"notice_reason": notice.PROMISE_UNRECORDED}
+                if isinstance(exc, relay.PromiseUnrecorded)
+                else {}
+            ),
         )
         return _RELAY_DECIDED
 
@@ -1920,6 +1907,7 @@ def _sender_is_internal(sender: str) -> bool:
 def _sweep_once() -> sweeper.SweepResult:
     """One release pass, with the policy resolved live."""
     _review_once()  # SMD-reviewed files replies (ADR 0102); never raises
+    reply_confirm.settle_once(_UNCONFIRMED)  # replies whose answer was lost; never raises
     if _HELD_STORE is None or _LIMITER is None:
         return sweeper.SweepResult()
     return sweeper.run_sweep_once(
