@@ -53,6 +53,10 @@ sends or ends a row (the finish does, bin/ops-monitor).
   pictures of each file's pages, beside its example's, to open (page_pairs.py), and ``exhibits.txt``: every place its
   documents speak of an exhibit, beside the files it holds and the firm's own rules for exhibits, for the lead to
   settle (exhibit_names.py).
+* ``signer-scan <row>``: the signing attorney's own messages in the matter's saved emails laid out in
+  ``case-files/signer-said.txt`` by a run detached from the lead (signer_said.py), which ``list`` and ``library``
+  also start once a signer is settled; ``list``, ``library``, ``fetch`` and ``check`` print where it stands
+  (``SIGNER SAID``). ``signer-scan-run`` is that detached run.
 
 Each verb works only on a row this workspace holds a task for (``~/inbox/[task-]monitor-*-<row>.md``), that no
 person holds (still_ours.held_by_person) and that the seat still gives as the workspace's. Prints file paths,
@@ -74,7 +78,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import lead_says, row_files, row_library, still_ours
+from workrunner_adapters import lead_says, row_files, row_library, signer_said, still_ours
 from workrunner_adapters.seat_calls import SeatCall, error_code
 from workrunner_adapters.seat_errors import case_turns, shown_name, unreachable
 from workrunner_adapters.seat_home import write_whole as _write_whole
@@ -99,6 +103,8 @@ VERBS = (
     "seat",
     "examples-find",
     "examples-keep",
+    "signer-scan",
+    "signer-scan-run",
 )
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
@@ -546,21 +552,9 @@ def check(home: Path, row: dict[str, Any], result: Path, seat: SeatCall | None =
     looks: list[result_check.Look] = []
     done = result_check.run(home, row, said, owed=str(row.get("id") or ""), looks=looks)
     print("\n".join([str(home / result_check.CHECK_JSON), *done.lines]))
-    for line in [*page_pairs.told(home, looks), *(_exhibits_named(seat, home, row, said) if seat else [])]:
+    for line in [*page_pairs.told(home, looks), *(exhibit_names.for_check(seat, home, row, said) if seat else [])]:
         print(line)
     return "ok" if done.ok else f"failed {len(done.findings)}"
-
-
-def _exhibits_named(seat: SeatCall, home: Path, row: dict[str, Any], said: dict[str, Any]) -> list[str]:
-    """``exhibits.txt`` laid out for the lead, never part of the check's own answer."""
-    from workrunner_adapters import exhibit_check, exhibit_names, exhibit_tool
-
-    try:
-        exhibit_tool.scope(seat, home)
-        firm = exhibit_check.load(home / CASE_FILES / exhibit_tool.FIRM)
-        return exhibit_names.write(home, said, firm, row_library.exhibit_rules(seat, home, row))
-    except Exception as exc:  # noqa: BLE001 - a read that fails is said; the check's own answer stands
-        return [f"EXHIBITS NAMED could not be laid out ({error_code(exc)}): run check again"]
 
 
 def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since: str = "", **where: Any) -> str:
@@ -573,10 +567,12 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return thread(seat, home, row)
     if verb in ("seat", "exhibit") or verb.startswith("examples-"):
         return _beside(verb, seat, home, row, rest, where)
-    if verb == "list":
-        return listing(seat, home, row)
+    if verb.startswith("signer-scan"):
+        return signer_said.verb(seat, home, rid, row, verb, _argv(where))
+    if verb == "list":  # once the signer is settled, the signer's own emails are read beside the lead
+        return signer_said.after(home, rid, _argv(where), listing(seat, home, row))
     if verb == "fetch":
-        return fetch(seat, home, row, rest)
+        return signer_said.after(home, rid, None, fetch(seat, home, row, rest))
     if verb == "related":
         return related(home)
     if verb == "matter":
@@ -584,14 +580,21 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
     if verb == "cases":
         return cases(seat, home, rest)
     if verb == "library":
-        return row_library.library(seat, home, row, rest, str(where.get("signer") or ""))
+        signer = str(where.get("signer") or "")
+        return signer_said.after(home, rid, _argv(where), row_library.library(seat, home, row, rest, signer))
     if verb == "read":
         return read(seat, home, rest[0], _pages(rest[1])) if len(rest) == 2 else "usage"
     if verb == "save":
         return save(home, rest[0], rest[1], Path(rest[2])) if len(rest) == 3 else "usage"
     if verb in SIDE:
         return side(verb, seat, home, rid, row, rest, **where)
-    return check(home, row, Path(rest[0]), seat) if rest else "usage"
+    return signer_said.after(home, rid, None, check(home, row, Path(rest[0]), seat)) if rest else "usage"
+
+
+def _argv(where: dict[str, Any]) -> list[str]:
+    """The flags a detached run of this row is begun with."""
+    flags = {"seat_app": "--seat-app", "repo": "--repo", "home_root": "--home"}
+    return [f"{flags[k]}={v}" for k, v in where.items() if k in flags]
 
 
 def _beside(verb: str, seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], where: dict[str, Any]) -> str:
@@ -618,8 +621,7 @@ def side(verb: str, seat: SeatCall, home: Path, rid: str, row: dict[str, Any], r
     """``prepare`` / ``recipe`` and the detached ``-run`` each starts, with the flags its run is begun with."""
     from workrunner_adapters import row_recipe
 
-    flags = {"seat_app": "--seat-app", "repo": "--repo", "home_root": "--home"}
-    argv = [f"{flags[k]}={v}" for k, v in where.items() if k in flags]
+    argv = _argv(where)
     if verb == "prepare":
         return prepare(home, rid, argv)
     if verb == "recipe":

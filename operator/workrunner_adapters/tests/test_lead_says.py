@@ -30,6 +30,7 @@ from workrunner_adapters import (
     result_structure,
     row_examples,
     row_tools,
+    signer_said,
     verify_carried,
     verify_pictures,
     voice_inputs,
@@ -51,6 +52,7 @@ FILES = {
     exhibit_names.OUT: "exhibit_names.OUT",
     voice_inputs.TEXT: "voice_inputs.TEXT",
     result_preferences.KEPT: "result_preferences.KEPT",
+    signer_said.LAID: "signer_said.LAID",
 }
 #: The lead's own result.json (check_dry ``RESULTS``) and the recipe's why.json (row_recipe) are read, not written.
 READ_FILES = {"result.json", "why.json"}
@@ -421,6 +423,11 @@ VERB_ENDS: dict[str, list[tuple[str, str]]] = {
                ("refused:recipe_running_for_another_client", "row_recipe.py:128"),
                ("refused:prepare_running", "side_run.py:67"), ("refused:over_cap 1.00", "side_run.py:83"),
                ("failed:not_started", "side_run.py:95")],
+    "signer-scan": [("started", "signer_said.py (start)"), ("running", "signer_said.py (start)"),
+                    ("done", "signer_said.py (wanted)"), ("no_listing", "signer_said.py (wanted)"),
+                    ("no_signer", "signer_said.py (wanted)")],
+    "signer-scan-run": [("done", "signer_said.py (run)"), ("running", "signer_said.py (run)"), ("no_listing", "signer_said.py (scan)"),
+                        ("no_signer", "signer_said.py (scan)")],
     "check": [("ok", "row_tools.py:551"), ("failed 2", "row_tools.py:551"), ("usage", "row_tools.py:594")],
 }  # fmt: skip
 #: Ends given the row generic on purpose, each with why no words of their own fit: none today.
@@ -446,6 +453,7 @@ SOURCES = [
     ("prepare-run", "row_tools", ("prepare_run", "_prepare_run")), ("prepare-run", "prepare_reads", ("pulled",)), ("prepare-run", "prepare_matter", ("again",)),
     ("recipe-run", "row_recipe", ("run", "_drive", "_close")), ("recipe-run", "row_recipe:failed", ("units", "_changed")), ("recipe", "side_run", ("start", "_claim")),
     ("check", "row_tools", ("check",)),
+    ("signer-scan", "signer_said", ("verb", "start", "wanted")), ("signer-scan-run", "signer_said", ("run",)),
 ]  # fmt: skip
 
 
@@ -519,6 +527,9 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
     ("row_recipe", "units"): {"[unit]": "the client, not an end"},
     ("row_recipe", "_close"): {"end": "_drive's, scanned, or failed:step_in:<it>"},
     ("row_recipe", "run"): {"end": "_close's, scanned", "why": "refused: REHEARSAL"},
+    ("signer_said", "verb"): {"run(seat, home, row)": "run, scanned", "got": "start, scanned"},
+    ("signer_said", "start"): {"why": "wanted, scanned"},
+    ("signer_said", "run"): {"str(got.get('ended') or 'done')": "scan's ended: done, no_listing or no_signer (listed)"},
 }
 
 
@@ -624,7 +635,7 @@ def test_no_code_is_given_words_twice() -> None:
         return got
 
     both = ast.Dict(keys=[], values=[])  # SAYS with ROW_SAYS spread in: one dict, read as one
-    for module, name in (("lead_says", "SAYS"), ("lead_says_rows", "ROW_SAYS")):
+    for module, name in (("lead_says", "SAYS"), ("lead_says_rows", "ROW_SAYS"), ("signer_said", "SAYS")):
         part = literal(module, name)
         both.keys += part.keys
         both.values += part.values
