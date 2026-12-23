@@ -143,14 +143,16 @@ def test_stocking_refuses_a_discovery_example_that_names_no_set_type(kind):
     assert stock.example_made(kind, _paper("filed"), None) == (None, {"status": "refused", "code": "set_type_required"})
 
 
-def test_stocking_an_untyped_example_of_a_kind_with_no_set_types_is_made():
-    made, _ = stock.example_made("memo", _paper("filed"), None)
+@pytest.mark.parametrize("kind", ["memo", "letter", "complaint", "cross_complaint", "answer", "motion_package"])
+def test_stocking_an_untyped_example_of_a_kind_with_no_set_types_is_made(kind):
+    made, _ = stock.example_made(kind, _paper("filed"), None)
     assert made is not None and made.set_type is None
 
 
-# A demand's example is its variant's own since 2026-12-09; a
-# demand with no variant, or a plain letter, still takes none.
-@pytest.mark.parametrize("kind", ["letter", "demand_letter"])
+# A demand's example is its variant's own since 2026-12-09; a demand with no
+# variant, or a name that is not a kind's key, still takes none. A kind no list
+# names takes one since 2026-12-22 (test_the_open_kind_is_the_root_writers_own).
+@pytest.mark.parametrize("kind", ["demand_letter", "Pleading Index"])
 def test_stocking_refuses_an_example_of_a_kind_nothing_drafts_from(kind, tmp_path, monkeypatch):
     assert stock.example_made(kind, _paper("filed"), None)[1]["code"] == "kind_has_no_examples"
     paper = tmp_path / "d.docx"
@@ -169,3 +171,17 @@ def test_stocking_refuses_a_paper_the_operator_wrote(monkeypatch):
 
     monkeypatch.setattr(adopt, "operator_authored", lambda _b: True)
     assert stock.example_made(RESPONSE, _paper("ours"), RFA)[1]["code"] == "operator_authored"
+
+
+def test_the_open_kind_is_the_root_writers_own():
+    """The stock's pattern for a kind no list names is the root writer's, as written (both read it as a string)."""
+    src = Path(__file__).resolve().parents[3] / "hermes-smd-overlay" / "establish_intake" / "library_accept.py"
+    found = {
+        n.targets[0].id: n.value.value
+        for n in ast.parse(src.read_text("utf-8")).body
+        if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.Constant)
+    }
+    assert found["OPEN_EXAMPLE_KIND"] == stock.OPEN_EXAMPLE_KIND
+    assert stock.example_kind("notice_of_lien_example") and not stock.example_kind("demand_letter")
+    made, answer = stock.example_made("Notice Of Lien", b"", None)
+    assert made is None and answer["code"] == "kind_has_no_examples"

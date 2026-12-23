@@ -137,9 +137,10 @@ def test_an_example_must_still_be_a_word_package(tmp_path: Path) -> None:
             "a discovery_set example must say which kind of set it is",
         ),
         (
-            # a demand's example is its variant's own since 2026-12-09; a plain letter still has none
-            {"kind": "letter", "set_type": None},
-            "no document of kind 'letter' is drafted from an example",
+            # a demand's example is its variant's own since 2026-12-09: the bare kind takes none. Every
+            # registry slot takes one since 2026-12-22 (a letter, a complaint: the workspace's lead reads them)
+            {"kind": "demand_letter", "set_type": None},
+            "no document of kind 'demand_letter' is drafted from an example",
         ),
     ],
 )
@@ -274,11 +275,18 @@ def test_a_base_is_accepted_with_the_switch_off(tmp_path: Path, monkeypatch) -> 
     assert LA.accept_file(base, _vault(tmp_path, fake)).status == "installed"
 
 
-def test_an_untyped_example_of_a_kind_with_no_set_types_is_accepted(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "kind", ["memo", "complaint", "cross_complaint", "answer", "letter", "motion_package"]
+)
+def test_an_untyped_example_of_a_kind_with_no_set_types_is_accepted(
+    tmp_path: Path, kind: str
+) -> None:
+    """Every registry slot takes the firm's finished paper since 2026-12-22: a complaint had no slot, so the
+    firm's own filed complaints could never be stocked and three were drafted from none."""
     fake = FakeVault()
-    out = LA.accept_file(_acc(kind="memo", set_type=None), _vault(tmp_path, fake))
+    out = LA.accept_file(_acc(kind=kind, set_type=None), _vault(tmp_path, fake))
     assert out.status == "installed", out.reasons
-    assert [e.kind for e in _ledger(fake).examples_for("memo", None, None)] == ["memo"]
+    assert [e.kind for e in _ledger(fake).examples_for(kind, None, None)] == [kind]
 
 
 def test_a_chronology_base_and_a_finished_chronology_are_accepted_for_the_firm(
@@ -314,3 +322,118 @@ def test_a_chronology_base_and_a_finished_chronology_are_accepted_for_the_firm(
 def test_the_ledgers_typed_kinds_are_the_writers() -> None:
     assert tuple(LA.EXAMPLE_SET_TYPES) == L.TYPED_EXAMPLE_KINDS
     assert set(L.TYPED_EXAMPLE_KINDS) <= set(LA.EXAMPLE_KINDS)
+
+
+def test_an_example_of_a_kind_the_firms_papers_named_is_accepted(tmp_path: Path) -> None:
+    """Which kinds exist is the firm's papers' to say, never a list's (2026-12-22): an example of a kind no
+    registry names, well formed, is kept in its own slot and read back by it. The name here is invented."""
+    fake = FakeVault()
+    out = LA.accept_file(_acc(kind="notice_of_lien_example", set_type=None), _vault(tmp_path, fake))
+    assert out.status == "installed", out.reasons
+    got = _ledger(fake).examples_for("notice_of_lien_example", None, None)
+    assert [e.kind for e in got] == ["notice_of_lien_example"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "contract"),
+    [
+        (
+            "Notice Of Lien",
+            L.EXAMPLE,
+        ),  # not a key: the reader's words are normalised before they come here
+        ("../escape", L.EXAMPLE),
+        ("x" * 60, L.EXAMPLE),
+        (
+            "demand_letter",
+            L.EXAMPLE,
+        ),  # a registry kind's base name keeps its own rule: its slots are its variants
+        (
+            "notice_of_lien_example",
+            L.STYLES,
+        ),  # only an example opens a slot; a base still needs a registry kind
+    ],
+)
+def test_an_open_kind_is_only_a_well_formed_example_kind(
+    tmp_path: Path, kind: str, contract: str
+) -> None:
+    over = {"kind": kind, "set_type": None, "contract": contract}
+    if contract != L.EXAMPLE:
+        over |= {"fixed_strings": FIXED, "data": docx()}
+    out = LA.accept_file(_acc(**over), _vault(tmp_path, FakeVault()))
+    assert out.status == "rejected", out.reasons
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "discovery_responses",
+        "complaints",
+        "medical_chronologies",
+        "demand_letters",
+        "depo_outlines",
+    ],
+)
+def test_a_spelling_of_a_registry_kind_is_refused_as_an_open_kind(
+    tmp_path: Path, kind: str
+) -> None:
+    """FALSIFIER: an open kind spelled like a registry kind (a plural, a separator) dodged that kind's rules
+    (its set type, its variant, its cap) in a slot of its own. The root, the last gate, compares one form."""
+    out = LA.accept_file(_acc(kind=kind, set_type=None), _vault(tmp_path, FakeVault()))
+    assert out.status == "rejected" and any("kind_is_a_registry_kind" in r for r in out.reasons), (
+        out.reasons
+    )
+
+
+def _distinct(i: int) -> bytes:
+    return docx(p(f"Finished paper number {i} of an invented firm."))
+
+
+def test_a_slot_holds_three_examples_at_the_root(tmp_path: Path) -> None:
+    fake = FakeVault()
+    vault = _vault(tmp_path, fake)
+    for i in range(LA.EXAMPLES_PER_SLOT):
+        assert (
+            LA.accept_file(_acc(data=_distinct(i), file_id=f"f-{i}"), vault).status == "installed"
+        )
+    out = LA.accept_file(_acc(data=_distinct(9), file_id="f-9"), vault)
+    assert out.status == "rejected" and out.reasons[0].startswith("slot_full"), out.reasons
+    again = LA.accept_file(
+        _acc(data=_distinct(0), file_id="f-0"), vault
+    )  # one it holds is not a fourth
+    assert again.status == "installed"
+
+
+def test_one_file_is_never_an_example_of_two_kinds_and_a_second_spelling_is_refused(
+    tmp_path: Path,
+) -> None:
+    fake = FakeVault()
+    vault = _vault(tmp_path, fake)
+    assert (
+        LA.accept_file(_acc(kind="notice_of_lien_example", set_type=None), vault).status
+        == "installed"
+    )
+    two = LA.accept_file(_acc(kind="lien_letter_example", set_type=None), vault)
+    assert two.status == "rejected" and two.reasons[0].startswith("sha_held_under_another_kind"), (
+        two.reasons
+    )
+    spelt = LA.accept_file(_acc(kind="notices_of_lien_example", set_type=None, data=OTHER), vault)
+    assert spelt.status == "rejected" and spelt.reasons[0].startswith("kind_is_a_held_kind"), (
+        spelt.reasons
+    )
+
+
+def test_the_open_kinds_are_capped_at_the_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(LA, "MAX_OPEN_KINDS", 2)
+    fake = FakeVault()
+    vault = _vault(tmp_path, fake)
+    for i, kind in enumerate(("alpha_paper_example", "beta_paper_example")):
+        assert (
+            LA.accept_file(_acc(kind=kind, set_type=None, data=_distinct(i)), vault).status
+            == "installed"
+        )
+    out = LA.accept_file(_acc(kind="gamma_paper_example", set_type=None, data=_distinct(5)), vault)
+    assert out.status == "rejected" and out.reasons[0].startswith("kinds_cap"), out.reasons
+    held = LA.accept_file(_acc(kind="alpha_paper_example", set_type=None, data=_distinct(6)), vault)
+    assert held.status == "installed"  # a kind it holds is not a new one

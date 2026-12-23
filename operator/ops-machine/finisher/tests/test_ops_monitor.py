@@ -722,7 +722,22 @@ def test_an_ending_that_waits_over_an_hour_pages_once(tmp_path: Path) -> None:
     _tick(env)
     _tick(env)
     (page,) = _lines(tmp_path / "pages")
-    assert "pending_over_an_hour" in page and _closed(env) == []
+    assert "pending_over_an_hour seat_unreachable" in page and _closed(env) == []  # what the seat last answered
+
+
+def test_a_nothing_asked_waiting_over_an_hour_pages_the_code_the_seat_last_gave(tmp_path: Path) -> None:
+    """The wait's other cause, a seat that answers but cannot look: the page names that code, not the restart's."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: NOTHING ASKED {ROW}")
+    _answers(tmp_path, "quiet", "mailbox_unread", "mailbox_unread")
+    _tick(env)
+    _tick(env)
+    (pending,) = (Path(env["HOME"]) / "state" / "monitor").glob("lead-*/pending")
+    os.utime(pending, (pending.stat().st_atime - 3700, pending.stat().st_mtime - 3700))
+    _tick(env)
+    (page,) = _lines(tmp_path / "pages")
+    assert "pending_over_an_hour mailbox_unread" in page
 
 
 def test_the_lead_runs_without_the_seat_token_and_code_keeps_it(tmp_path: Path) -> None:
@@ -964,6 +979,50 @@ def test_a_row_with_no_conversation_file_writes_nothing_to_the_log(tmp_path: Pat
     _request(env, conv=None)
     done = subprocess.run([str(BIN / "ops-monitor")], env=env, timeout=30, check=True, capture_output=True, text=True)  # noqa: S603 - the script under test, a fixed path
     assert "conversation: No such file" not in done.stderr
+
+
+def test_a_quiet_close_the_seat_made_but_whose_answer_was_lost_ends_closed_on_the_next_tick(tmp_path: Path) -> None:
+    """The seat DID close the row and the answer was lost (a restart mid-answer): the next tick's close is refused
+    as already done, the row is read as the seat's no more, and it ends closed, never delivered or resumed."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: ALREADY ANSWERED {ROW} msg-sent-1")
+    _answers(tmp_path, "quiet", "seat_unreachable:no_deliver_answer_from_the_seat", "row_not_open")
+    _answers(tmp_path, "refresh", "row_already_delivered")
+    for _ in range(3):
+        _tick(env)
+    quiet = [x for x in _lines(tmp_path / "py") if "lead_seat quiet" in x]
+    closed = _closed(env)
+    assert len(quiet) == 2 and len(_lines(tmp_path / "agents")) == 1
+    assert any("closed:row_not_open" in x for x in closed) and not any("filed" in x for x in closed)
+    assert not any("seat_job" in x for x in _lines(tmp_path / "py"))
+
+
+def test_a_lead_with_no_pid_file_yet_or_any_more_and_no_spend_base_says_nothing(tmp_path: Path) -> None:
+    """FALSIFIER: put the error redirect after the input redirect again and every tick prints `pid: No such file`
+    (2026-12-22, a lead's run removing its pid file), or `base: No such file` while spend is unread."""
+    env = _env(tmp_path)
+    _request(env)
+    (tmp_path / "spend-unread").write_text("")  # counted from the files (given_all), no delivery base yet
+    said, cmd = "", [str(BIN / "ops-monitor")]
+    for _ in range(3):  # no lead yet; its run ended (pid file removed); resumed
+        done = subprocess.run(cmd, env=env, timeout=30, check=True, capture_output=True, text=True)  # noqa: S603 - the script under test, a fixed path
+        said += done.stderr
+    assert _lines(tmp_path / "agents") and "No such file" not in said, said
+
+
+def test_a_quiet_close_the_restarting_seat_never_answered_waits_with_no_resume(tmp_path: Path) -> None:
+    """The adapter's code for a put that never reached the seat (seat_calls ``_placed``): a plain wait, no lead run."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: ALREADY ANSWERED {ROW} msg-sent-1")
+    _answers(tmp_path, "quiet", "seat_unreachable:no_answer_from_the_seat_placing_a_file",
+             "seat_unreachable:no_deliver_answer_from_the_seat", "ok")  # fmt: skip
+    for _ in range(3):
+        _tick(env)
+    assert _closed(env) == [] and len(_lines(tmp_path / "agents")) == 1
+    _tick(env)
+    assert any("closed:already_answered" in x for x in _closed(env)) and len(_lines(tmp_path / "agents")) == 1
 
 
 def test_a_lead_that_ended_while_its_recipe_runs_is_left_and_resumed_with_its_ending(tmp_path: Path) -> None:

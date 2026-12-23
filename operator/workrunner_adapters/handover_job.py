@@ -187,11 +187,8 @@ SEAT_NOTES = "seat_notes"
 #: ``row_tools thread``'s line while the seat's own turn on the row's email still runs (broker ``seat_note.py``).
 SEAT_TURN_OPEN = (
     "SEAT TURN OPEN the Operator is still working on this email on the seat and its note may not be here yet:"
-    " end as you would; code files and replies once its turn ends, and resumes you once if its note arrives"
+    " end as you would; code files and replies once its turn ends, and resumes you to read its note if it arrives later"
 )
-#: In the row's home: the seat notes the lead was resumed for once (:func:`seat_turn`), so it is never resumed
-#: twice for the same notes.
-SEAT_NOTE_TOLD = "seat-note-told.txt"
 
 
 def _seat_notes_text(row: dict[str, Any]) -> str:
@@ -213,25 +210,20 @@ def write_seat_notes(row: dict[str, Any], request: Path) -> Path | None:
 def seat_turn(row: dict[str, Any], home: Path) -> str:
     """Before code files the lead's READY TO FILE (``ops-monitor`` ``act``, ``row_tools seat``): ``open`` while the
     seat's own turn on one of the row's emails still runs (code waits: the lead is not resumed, nothing is paid);
-    ``new`` once when its note arrived after the lead last read the thread (the lead is resumed once to read it;
-    the notes are recorded as told, so the same notes never resume it again); else ``ok`` (code files)."""
+    ``new`` while the row holds seat notes the lead has not read (the lead is resumed to read them); else ``ok``
+    (code files). Read means laid out by the lead's own ``row_tools thread`` after the notes arrived: the
+    ``seat-note.txt`` it writes is the evidence, never the monitor's decision to resume (a resume that died before
+    the lead read its message leaves the notes unread, and the next READY TO FILE resumes it again)."""
     if row.get("seat_turn_open") is True:
         return "open"
     text = _seat_notes_text(row)
     if not text:
         return "ok"
-
-    def read(path: Path) -> str:
-        try:
-            return path.read_text(encoding="utf-8").strip()
-        except OSError:
-            return ""
-
-    if text.strip() in (read(home / "inputs" / "request" / SEAT_NOTE_FILE), read(home / SEAT_NOTE_TOLD)):
-        return "ok"
-    home.mkdir(parents=True, exist_ok=True)
-    write_whole(home / SEAT_NOTE_TOLD, text + "\n")
-    return "new"
+    try:
+        laid_out = (home / "inputs" / "request" / SEAT_NOTE_FILE).read_text(encoding="utf-8").strip()
+    except OSError:
+        laid_out = ""
+    return "ok" if laid_out == text.strip() else "new"
 
 
 def refresh_delivered(seat: SeatCall, home: Path, matter_id: str) -> list[str]:

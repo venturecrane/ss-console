@@ -36,14 +36,15 @@ from workrunner.ports.errors import NotSupported, ReceiverError, WorkDeferred
 from workrunner_adapters import doc_pages, form_sets, order_pages, seat_order
 from workrunner_adapters.rehearse_job import library_counts
 from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_errors import NOTHING_PLACED
 from workrunner_adapters.seat_home import write_whole
 
 #: The roles a filing may say it has beside a draft (the delivery record files it under its role): the firm's
 #: note, and an exhibit PDF code cut from the matter's pages (never a draft to revise, never a unit of one).
 ROLES = ("attorney_notes", "exhibit", "exhibit_index", "form")
 #: A filing that failed before any byte reached the seat's connector: safe to try again. Its intent is dropped, and
-#: the next finish files it.
-NOTHING_SENT = ("spool_failed", "no_such_op", "delivered_file_gone")
+#: the next finish files it. ``NOTHING_PLACED``: its file put never reached the seat (a restart).
+NOTHING_SENT = ("spool_failed", "no_such_op", "delivered_file_gone", NOTHING_PLACED)
 
 
 class SeatDoorway:

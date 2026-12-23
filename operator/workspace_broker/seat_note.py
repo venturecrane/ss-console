@@ -65,7 +65,7 @@ ANSWERED_WHY = "the Operator answered the email itself after the read bound offe
 STILL_OPEN = "seat_turn_open"
 STILL_OPEN_WHY = (
     "the Operator's own turn on this email is still running and its note may not be here yet: code files and"
-    " replies once it ends, and resumes you once if a note arrives after you read the thread"
+    " replies once it ends, and resumes you to read a note that arrives after you read the thread"
 )
 
 

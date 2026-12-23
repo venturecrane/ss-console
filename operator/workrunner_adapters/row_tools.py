@@ -97,6 +97,8 @@ VERBS = (
     "prepare-run",
     "recipe-run",
     "seat",
+    "examples-find",
+    "examples-keep",
 )
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
@@ -331,23 +333,15 @@ def read(seat: SeatCall, home: Path, fid: str, pages: list[int]) -> str:
 
 
 def _by_hand(home: Path, fid: str, path: Path, pages: list[int]) -> list[int]:
-    """No prepare (failed, refused or not started): each PDF page's text layer laid out from the fetched file. A page
-    with no text (a scan, an image file) is never laid out as read: its reading is the paid read's, else the lead's
-    own (``save``). The pages still not read."""
-    from workrunner_adapters.chron_records import is_pdf
+    """No prepare (failed, refused or not started): each PDF page's text layer laid out from the fetched file
+    (fetched_pages ``lay``). A page with no text (a scan, an image file) is never laid out as read: its reading is the
+    paid read's, else the lead's own (``save``). The pages still not read."""
+    from workrunner_adapters import fetched_pages
 
-    try:
-        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
-
-        sheets = PdfReader(str(path)).pages if is_pdf(path) else []
-        texts = {n: (sheets[n - 1].extract_text() or "").strip() for n in pages if 1 <= n <= len(sheets)}
-    except Exception:  # noqa: BLE001 - ImportError, an image or an unreadable PDF: no text layer is read
-        texts = {}
-    name = path.name.partition(" ")[2]
-    for n, text in sorted((n, t) for n, t in texts.items() if t):
-        write_whole(home / "pages" / fid / f"{n}.txt", f"=== {name} | page {n} ===\n{text}\n")
-        print(home / "pages" / fid / f"{n}.txt")
-    return [n for n in pages if not texts.get(n)]
+    laid, unread = fetched_pages.lay(home, fid, path, pages)
+    for p in laid:
+        print(p)
+    return unread
 
 
 def save(home: Path, fid: str, page: str, reading: Path) -> str:
@@ -596,6 +590,10 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return exhibit(seat, home, row, rest)
     if verb in SIDE:
         return side(verb, seat, home, rid, row, rest, **where)
+    if verb.startswith("examples-"):  # a kind with no example: the firm's own found and kept (row_examples.py)
+        from workrunner_adapters import row_examples
+
+        return row_examples.run(verb, seat, home, row, rest, where)
     return check(home, row, Path(rest[0]), seat) if rest else "usage"
 
 
@@ -646,6 +644,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("rest", nargs="*")
     ap.add_argument("--since", default="")
     ap.add_argument("--for", dest="signer", default="", help="library: the attorney who signs")
+    for flag in ("--attorney", "--why", "--describe", "--set-type", "--id"):  # examples-keep (row_examples.py)
+        ap.add_argument(flag, default="")
+    ap.add_argument("--new-kind", action="store_true", help="examples-keep: a kind no name there is matches")
     ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
     ap.add_argument("--repo", default=str(Path.home() / "dev" / "ss-console"))
     ap.add_argument("--home", default=str(Path.home() / "workrunner"))
@@ -666,6 +667,12 @@ def main(argv: list[str] | None = None) -> int:
                 repo=a.repo,
                 home_root=a.home,
                 signer=a.signer,
+                attorney=a.attorney,
+                why=a.why,
+                describe=a.describe,
+                set_type=a.set_type,
+                id=a.id,
+                new_kind=a.new_kind,
             )
     except Exception as exc:  # noqa: BLE001 - the last line is what the lead reads: it is printed whatever broke
         traceback.print_exc()

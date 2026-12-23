@@ -448,9 +448,31 @@ the statement in its reply. Planted dates and amounts are read after the real se
 (`facts_plants.py`; a run with none to read records planted 0 and its reason):
 the note `checker_catch_rate` (`at: [caught, planted, false_flags, sentences]`) and `worker-runs/check-rate.jsonl`. A
 check spends at most the row's side ceiling and the workspace's `monitor.check_max_usd`; every call holds its own most
-against that while it runs, and sections past it are the note `checker_partial`. Answers are cached in
+against that while it runs, and sections past it are the note `checker_partial`. A check that reads none of the
+document (a person holds the row, the row closed, a rehearsal, or its sentences made no section to ask), by the
+checking agent or by the two readers, is the same note at `[0, sentences]`, with `what` naming the reason and
+`verify` skipped, never a silent pass. For a held row, a closed row and a rehearsal its `say` tells the lead that
+the check was not run and to end as it otherwise would (READY TO FILE when the work is ready, never NOTHING ASKED for
+want of a check): a held row files once the person lets go, its result staged and checked again then; otherwise it asks the lead to check the facts
+itself. The one quiet way out is a document with no sentence to ask, counted: the sentences it prints less those
+left out by design, unchanged from a revision's base or the firm's own text (`check_exits.py`). The read is asked
+once nothing that will refuse is left: a repeated `format_differs` line passes as a note before that choice, never
+after it, so the lead's later checks and the check before filing read the facts too. A check that ends ok on a
+workspace with the read on, where the read was not asked, or answered nothing and read no section, carries the note
+`verify_not_run` with `verify` skipped (`check_refuse.py`). A row worked from fetched files alone (no prepare, no
+`read`): before the check, each page a claim or bill cites by file id or name is laid out from `case-files/files/`
+(the page's own text layer, `pages/<file id>/<n>.txt`), as `row_tools read` lays a page when no prepare ran, and
+marked as laid by the check (`<n>.laid` beside it, its digest, written before the page). The checking agent reads it,
+a text layer over a scan as the page's picture, and a quote found on it counts as checked. A quote not found on it
+stays `quote_unchecked`, a note, as it was before that page existed (a scan's layer, a word broken at a line and a
+quote across two pages all miss there with the quote right). A page the lead's own `row_tools read` laid, or a
+reading it saved (`row_tools save`), is unmarked: a quote missed there is refused as `quote_not_on_page`, as always.
+A page saved over one the check laid is the lead's own again. The check lays nothing on a prepared row
+(`fetched_pages.py`).
+Answers are cached in
 `checked.json`. Counts at no cost, with how many sections fit under the maximum:
-`python -m workrunner_adapters.check_agent dry <row home> --result <result.json> [--key <key file>]`.
+`python -m workrunner_adapters.check_agent dry <row home> [--result <result.json>] [--key <key file>]` (without
+`--result`, the row's `staged/staged.json`; a row whose sources are gone says which).
 
 `bin/ops-monitor` runs the finish; a person who holds the row runs the same one command:
 
@@ -489,7 +511,7 @@ With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person'
 
 With no lead running, each tick brings the checkout to main's newest and then the jobs venv to the checkout's pins (`ops-jobs-venv`, when `.jobs-pins.sha256` is another file's), under the lock the work runner takes and never while a job or anything else runs from that venv. A failed install is in `~/logs/monitor.log`, pages SMD once (`jobs_venv_install_failed`) until one works, and is tried again hourly, or at once for newer pins.
 
-Code does each of those once. On READY TO FILE it reads the thread for a new message from the firm in that conversation (the requester's own mail domain; the Operator's replies, SMD's, other senders and other threads do not count), stages and checks the result, reads the thread again, then finishes: one filing and one reply, with the lead's `message` as the reply. ALREADY ANSWERED closes the row quietly on the seat (`lead_seat quiet <row> <message id>`). The lead's third ending, `OUTCOME: NOTHING ASKED <row>`, is for an email that asks for nothing (a thank-you): it closes the row with no reply and no page (`lead_seat nothing-asked <row>`), `closed_why` `handover_nothing_asked`; the seat refuses a row it took as a request, an email with a file or a question mark or whose words it cannot read, one that follows a question of ours, and one with nothing of ours before it (`workspace_broker/nothing_asked.py`), and the lead then answers it. Not caught by any of those, and left to the lead: a request in plain words, a file shared as a link, an approval of something we proposed without asking, and a plainly stated rule. A delivery closes only its own row: another claimed row of the conversation resumes the lead, which ends it itself, `ALREADY ANSWERED` naming the reply when one reply answered both. When the same ending comes back with nothing changed (the same code, result and check), SMD is paged once and the lead is resumed as always. Any check finding, finish code, quiet refusal, new firm message or run that ended with no outcome resumes the same lead session (`--resume`) with what code found. The seat out of reach waits; a row the seat no longer gives as the workspace's is closed.
+Code does each of those once. On READY TO FILE it reads the thread for a new message from the firm in that conversation (the requester's own mail domain; the Operator's replies, SMD's, other senders and other threads do not count), stages and checks the result, reads the thread again, then finishes: one filing and one reply, with the lead's `message` as the reply. ALREADY ANSWERED closes the row quietly on the seat (`lead_seat quiet <row> <message id>`). The lead's third ending, `OUTCOME: NOTHING ASKED <row>`, is for an email that asks for nothing (a thank-you): it closes the row with no reply and no page (`lead_seat nothing-asked <row>`), `closed_why` `handover_nothing_asked`; the seat refuses a row it took as a request, an email with a file or a question mark or whose words it cannot read, one that follows a question of ours, and one with nothing of ours before it (`workspace_broker/nothing_asked.py`), and the lead then answers it. Not caught by any of those, and left to the lead: a request in plain words, a file shared as a link, an approval of something we proposed without asking, and a plainly stated rule. A delivery closes only its own row: another claimed row of the conversation resumes the lead, which ends it itself, `ALREADY ANSWERED` naming the reply when one reply answered both. When the same ending comes back with nothing changed (the same code, result and check), SMD is paged once and the lead is resumed as always. Any check finding, finish code, quiet refusal, new firm message or run that ended with no outcome resumes the same lead session (`--resume`) with what code found. The seat out of reach waits, with no lead run, until a later tick reaches it (an ending waiting over an hour pages SMD once, naming the code the seat last gave: `pending_over_an_hour <code>`): that includes a quiet close, a nothing-asked or a filing whose answer never came back, as while a release restarts the seat (no reply from the seat at all, or the seat up with its broker not yet listening, `broker_unreachable`: `seat_unreachable`, `workrunner_adapters/seat_errors.py` `unanswered_call` and `BROKER_NOT_UP`). A filing whose file never reached the seat (`seat_unreachable:nothing_placed`) is filed again by the next finish; one cut off after the upload ran stays unproven, and a person looks. Only the seat's own answer is a refusal that resumes the lead: a record it said it could not place (`record_not_placed`) or a command that crashed there (`no_payload`). A row the seat no longer gives as the workspace's is closed.
 
     python -m workrunner_adapters.handover_from_worker <row> <result.json> --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
     python -m workrunner_adapters.seat_job <row> --finish-from ~/workrunner/<row>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
@@ -607,11 +629,13 @@ What one pass does, resuming where the last invocation stopped (at most 20 minut
 
 1. Reads the roster, the library's ledger and the firm's matters (Open and Pending every pass; a Closed matter once, ever).
 2. Lists each matter's Word files, 60 matters per seat call. A matter whose listing fails keeps its last rows and is counted `unlisted`; the pass is not complete until every matter is listed.
-3. Judges each candidate on the seat (`own_papers`: named as the kind, finished, the signer a roster attorney, not the Operator's own paper by the seat's write record and the file's owner). File bytes and names never leave the seat; codes and digests come back.
+3. Judges each candidate on the seat (`own_papers`: named as the kind, finished, the signer a roster attorney, not the Operator's own paper by the seat's write record and the file's owner). File bytes and names never leave the seat in this step; codes and digests come back. (The lead's find below does pull papers to the workspace, as its `fetch` does.)
 4. Plans per kind: three examples per attorney (and set type), at most 4 MB per kind held and planned together, never a file already submitted, held or retired. Submits one at a time through `jobs.library_stock_seat submit`; an answer of `accepted_pending_install` or no answer holds the slot and is never sent again.
 5. Judges every held example again and keeps the ones the Operator wrote as STOCKBAD.
 
-A pass completed in the last 20 hours exits in under a second with no seat call. The first pass on a firm of about 880 matters takes about 22 minutes of listing, 13 minutes of judging and 35 seconds a submit, so it spreads over three or four hourly invocations; while it runs the workspace counts as busy and stays up (ops-idle-stop), and it stops an hour after. Later passes re-list only Open and Pending matters, usually within one invocation a day.
+A pass completed in the last 20 hours, of every kind, under the rules file as it is now (`hunt_rules.py`'s digest, read with no import), exits in under a second with no seat call. Every slot of the document-kind registry (`operator/contracts/document-kinds.yaml`) has a rule in `runners/jobs/jobs/firmbase/hunt_rules.py` or a stated reason in its `UNRULED` (a test fails otherwise), so a kind added there is stocked: a pass under other rules (a rule added or changed since), a `--kind` pass, is not fresh, and the next hourly tick runs one. A pass whose only gap is a kind the seat's image did not know yet is retried for that kind alone, from the listings it has, with no matter listed again. Verdicts are kept per kind, file and version, so nothing is reset; only the new kind's files are judged. The first pass on a firm of about 880 matters takes about 22 minutes of listing, 13 minutes of judging and 35 seconds a submit, so it spreads over three or four hourly invocations; while it runs the workspace counts as busy and stays up (ops-idle-stop), and it stops an hour after. Later passes re-list only Open and Pending matters, usually within one invocation a day.
+
+Code rules stock only the kinds a file's name and signature can tell. Every other slot (a complaint, an answer, a letter, a settlement statement, and any kind the firm's papers show that no list names) is a reader's judgment: `UNRULED` names it `judged_by_reader`. Today the reader is the lead at request time, and code makes every write (`workrunner_adapters/library_find.py`: the id came from this find, the attorney is on the roster, the write record does not show the file ours, three per attorney per slot and the byte cap, then the seat's one stock verb; who chose and why go in `library-keeper/kept.json`). At request time the lead runs `row_tools examples-find` and `examples-keep` (`finisher/lead-brief.md`); the papers a find pulls sit in `<row home>/library/<kind>/candidates/` and are deleted at the keep and when the row settles. A kind the lead names is a slot key (lowercase words and underscores) with its one-line description in `library-keeper/kinds.json`, at most 80; the seat's writer takes an example of any such key (`library_accept.OPEN_EXAMPLE_KIND`), and a seat on an older image refuses it as `seat_behind`.
 
 ### Switch it on (or off)
 
@@ -619,13 +643,15 @@ Set `workrunner.stock_keeper` to `true` in the workspace's entry in `operator/op
 
 ### Run it dry
 
-On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It runs whatever the switch says, so it is the reading to take before switching a workspace on.
+On the workspace, from the checkout: `cd ~/dev/ss-console/operator && PYTHONPATH="$PWD:$PWD/runners/jobs" runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper dry ~/workrunner`. It reads and judges like a pass but submits nothing, keeps its state in `~/workrunner/library-keeper-dry/` (never the real state), and prints counts and codes only. It runs whatever the switch says, so it is the reading to take before switching a workspace on. `--kind <kind>` (`dry` or `run`) takes one kind alone; a `run` for one kind covers that kind only, so the next hourly tick runs every kind. To run new keeper code before the workspace's own checkout has it, use a separate checkout (never the one running leads read) with `OPS_REPO` and `PYTHONPATH` pointed at it, and the workspace's jobs venv and `--seat-app "$OPS_SEAT_APP"` (from `~/.ops-secrets`).
 
 ### Read its lines
 
 `... -m workrunner_adapters.stock_keeper health ~/workrunner` prints, with no seat call, what the hourly watch reads:
 
 - `STOCKRUN <epoch of the last complete pass, or 0> <code>`: `ok`, `running` (a pass under way), `not_run`, `off`, or the code it stopped on (`roster_unreadable`, `ledger_unreadable`, `examples_not_enforced`, `seat_unreachable`, `owner_shared`).
+- `STOCKUNRULED <slot> <reason>`: a library slot the keeper has no rule for, with the reason in the code (a demand's variant slots: which variant a finished demand was is not on its paper). Information, never an item.
+- `STOCKSEATBEHIND <kind>`: a kind the seat's image did not know in the last complete pass (its rule came in a release the seat has not taken): nothing of it was downloaded or kept, and it is stocked once the seat takes the release. Information, never an item.
 - `STOCKBAD <kind> <file id> <code>`: a held example judged the Operator's own paper. A field that is not a plain code prints as `unknown`.
 - `STOCKLISTED`, last.
 

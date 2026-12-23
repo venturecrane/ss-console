@@ -116,6 +116,27 @@ RULES = {
 }
 
 
+#: Why a library slot has no code rule here. Deciding what a paper IS and WHOSE it is
+#: is judgment: a name rule for a new kind took the other side's letters and answers,
+#: a court's OSC order and a memo "re Complaint" as ours (review of 2026-12-22). These
+#: slots are judged by a reader (the keeper's reader pass, and the lead's
+#: ``examples-find`` when a request finds none), never by a rule; a demand's two
+#: variants because which variant a finished demand was is not on its paper.
+JUDGED_BY_READER = "judged_by_reader"
+UNRULED = {
+    "demand_letter.pre_suit": "variant_not_read_from_paper",
+    "demand_letter.litigation": "variant_not_read_from_paper",
+    **{
+        k: JUDGED_BY_READER
+        for k in (
+            "letter", "settlement_statement", "separate_statement", "motion_package", "minors_compromise",
+            "trial_binder", "production_list", "pleadings_chart", "osc_response", "complaint", "cross_complaint",
+            "answer",
+        )
+    },
+}  # fmt: skip
+
+
 def classify(cls: str, name: str) -> bool:
     """The file's name says it is of the class."""
     rule = RULES[cls]
