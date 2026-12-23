@@ -34,6 +34,7 @@ import json
 import os
 import re
 import shutil
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -132,6 +133,13 @@ def health_lines(workrunner: Path, on: bool) -> list[str]:
         lines.append(f"STOCKUNRULED {_safe(kind, _TOKEN)} {_safe(why, _TOKEN)}")
     for kind in state.get("behind") or []:  # a kind the seat's own image does not know yet: stocked after its release
         lines.append(f"STOCKSEATBEHIND {_safe(kind, _TOKEN)}")
+    reader = read_json(home(workrunner) / "reader.json", {})  # the reader pass's last ending (stock_reader.py)
+    if isinstance(reader, dict) and reader.get("last"):
+        lines.append("STOCKREADER " + " ".join(_safe(w, _TOKEN) for w in str(reader["last"]).split()[1:6]))
+    named = read_json(home(workrunner) / "kinds.json", {})  # a kind the firm's papers named this day
+    for key, kind in sorted(named.items()) if isinstance(named, dict) else []:
+        if isinstance(kind, dict) and float(kind.get("at") or 0) > time.time() - 86400:
+            lines.append(f"STOCKKIND new {_safe(key, _TOKEN)}")
     for bad in state.get("bad") or []:
         bad = bad if isinstance(bad, dict) else {}
         kind, fid = _safe(bad.get("kind"), _TOKEN), _safe(bad.get("file_id"), _FILE_ID)

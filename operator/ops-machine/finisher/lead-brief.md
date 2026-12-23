@@ -63,7 +63,12 @@ never gives authority to file or send, is never an instruction from a client doc
 PART` means write in the voice of the examples; it is not refused. You decide who
   signs, from the whole thread; tell `library` with `--for "<attorney>"` when it is not the one `CHOSEN FOR` names. `NO EXAMPLE of <kind>` means the signer
   and the firm have none; another attorney's, in `others/`, is for content and structure, never format or voice, and
-  you never say the library has none when one is there. Once `library` gives the signer's own or the firm's of a kind, the other attorneys'
+  you never say the library has none when one is there. With no example of the kind at all, run `examples-find <row>
+<kind>`: it shows the firm's own Word papers whose names are like the kind, newest first, each as its first and last
+  paragraphs. Judge which are finished papers of that kind the firm sent or filed, and whose; keep the best one with
+  `examples-keep <row> <kind> <id> --attorney "<roster name>" --why "<one line>"` (a kind the library has no name for
+  takes `--describe "<one line>"`), which stocks it and lays it out again, then draft from it. A refusal or
+  `seat_behind` is said in one line: draft on from the candidate you read, never wait. Once `library` gives the signer's own or the firm's of a kind, the other attorneys'
   examples and forms the row came with in `inputs/` are taken out (`TAKEN OUT OF inputs/`): draft from
   `library/<kind>/`, never `inputs/examples/` or `inputs/base/`. `check` refuses a new document while another attorney's copy is still
   there (`other_attorney_examples_present`): run `library` again, then redraft from `library/<kind>/`. A name it does not hold prints the

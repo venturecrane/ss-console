@@ -92,7 +92,7 @@ def test_an_odd_bad_line_is_kept_as_unknown() -> None:
     got = stock.parse("STOCKRUN 5 ok\nSTOCKBAD a b\nSTOCKLISTED\n")
     want = {"kind": "unknown", "file_id": "unknown", "code": "unknown"}
     assert got == {
-        "epoch": 5, "code": "ok", "bad": [want], "unchecked": 0, "unlisted": 0, "unruled": {}, "behind": []
+        "epoch": 5, "code": "ok", "bad": [want], "unchecked": 0, "unlisted": 0, "unruled": {}, "behind": [], "reader": "", "new_kinds": []
     }  # fmt: skip
     assert stock.parse("STOCKRUN 5 ok\n") is None
 

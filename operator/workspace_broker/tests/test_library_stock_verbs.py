@@ -109,7 +109,7 @@ def test_the_spooled_run_is_one_the_root_writer_reads(broker):
             {"kind": "demand_letter", "set_type": None},
             "kind_has_no_examples",
         ),  # a variant takes them, never the bare kind
-        ({"kind": "a_kind_nobody_drafts", "set_type": None}, "kind_has_no_examples"),
+        ({"kind": "x" * 60, "set_type": None}, "kind_has_no_examples"),  # longer than a kind's key: never a slot
         ({"kind": "discovery_set", "set_type": None}, "set_type_required"),
         ({"kind": "discovery_response", "set_type": None}, "set_type_required"),
         ({"kind": "discovery_set", "set_type": "form_interrogatories"}, "set_type_not_for_kind"),
@@ -166,6 +166,14 @@ def test_the_registry_is_the_root_writers_own():
     registry = V.example_registry()
     assert registry is not None
     assert list(registry[0]) == kinds and {k: list(v) for k, v in registry[1].items()} == types
+
+
+def test_a_kind_the_firms_papers_named_goes_through_to_the_writer(broker):
+    """An example of a well-formed kind no list names is the writer's to take (its OPEN_EXAMPLE_KIND, read from
+    its source like the kinds): the firm's papers decide which kinds exist. The name is invented."""
+    out = _submit(broker, kind="notice_of_lien_example", set_type=None)
+    assert out["spooled"] is True, out
+    assert V.open_kind("notice_of_lien_example") and not V.open_kind("demand_letter")
 
 
 def test_with_no_registry_to_read_the_writer_decides(monkeypatch, tmp_path):

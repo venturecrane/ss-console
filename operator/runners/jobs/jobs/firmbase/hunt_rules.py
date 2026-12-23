@@ -25,28 +25,13 @@ class ClassRule:
     """``names``: what a file of the class is called; ``not_names``: what also matches
     and is something else; ``words``: the band of a real one's length; ``signed``:
     a paper of the class is signed by an attorney, so whose it is is read from the
-    paper itself (``own_papers``), never from its matter; ``caption``: a signed
-    paper's attorney block at its top names whose it is (a pleading's), read when
-    its signature names nobody of the roster. A letter's top is its letterhead or
-    its addressee, which name others: its signature alone decides."""
+    paper itself (``own_papers``), never from its matter."""
 
     names: re.Pattern[str]
     not_names: re.Pattern[str]
     words: tuple[int, int]
     signed: bool = False
-    caption: bool = True
 
-
-#: What else a file of a filed paper's name may be: its service, the papers around
-#: it, the email or letter that sent it, and the firm's bills.
-_OTHER = r"notice|ntc|proof|pos|letter|ltr|email|invoice|bill\w*|stip\w*|transcript|calendar\w*|subpoena"
-#: The same, less a notice: a motion is filed as its "Notice of Motion and Motion".
-_PAPERS = r"proof|pos|letter|ltr|email|invoice|bill\w*|stip\w*|transcript|calendar\w*|subpoena"
-#: And for a pleading, the court's papers and the motions made against it.
-_FILINGS = (
-    r"demurrer\w*|motions?|mtn|strike|opposition|oppo|reply|summons|cover[\s_-]*sheet|cm[\s_-]*-?[\s_-]*010|"
-    r"order|ruling|dismissal|request|served|service|" + _OTHER
-)
 
 RULES = {
     "mediation_brief": ClassRule(
@@ -128,124 +113,28 @@ RULES = {
         ),
         (300, 150000),
     ),
-    # Every other slot of the registry (2026-12-22): the workspace's lead lays out any
-    # kind, so each needs its rule or it starts empty forever (own_papers.kinds). A
-    # court filing names its attorney in its caption; the other side's names only
-    # theirs, and is skipped (no_roster_signer). A pleadings chart and the documents
-    # SMD makes for the firm's own use are the matter's attorney's.
-    "complaint": ClassRule(
-        re.compile(r"(?i)(?<![a-z])(complaint|compl|cmplt)s?(?![a-z])"),
-        re.compile(
-            r"(?i)cross|(?<![a-z])xc(?![a-z])|(?<![a-z])(answer\w*|general[\s_-]*denial|" + _FILINGS + r")(?![a-z])"
-        ),
-        (250, 40000),
-        signed=True,
-    ),
-    "cross_complaint": ClassRule(
-        re.compile(r"(?i)cross[\s_-]*(complaint|compl|cmplt)s?|(?<![a-z])xc(?![a-z])"),
-        re.compile(r"(?i)(?<![a-z])(answer\w*|general[\s_-]*denial|" + _FILINGS + r")(?![a-z])"),
-        (250, 40000),
-        signed=True,
-    ),
-    # An answer to a complaint or a cross-complaint; answers to discovery are a response.
-    "answer": ClassRule(
-        re.compile(r"(?i)(?<![a-z])answers?(?![a-z])|general[\s_-]*denial"),
-        re.compile(
-            r"(?i)interrogator|request|production|admission|inspection|discovery|respon|verif|"
-            r"set[\s_-]*(one|two|three|four|five|\d)|(?<![a-z])((s|f)?rogs?|srog|frog|rfa|rfp|rpd|rfpd|"
-            + _FILINGS
-            + r")s?(?![a-z])"
-        ),
-        (150, 40000),
-        signed=True,
-    ),
-    # A motion and its papers: notice and points and authorities, a demurrer, an
-    # opposition or reply to one. Its separate statement, declarations and order are not.
-    "motion_package": ClassRule(
-        re.compile(
-            r"(?i)(?<![a-z])(motions?|mtn|mtc|msj|msa|mils?|demurrers?|oppositions?|oppo|mpa)(?![a-z])"
-            r"|points?[\s_-]*(and|&)[\s_-]*auth"
-        ),
-        re.compile(
-            r"(?i)separate[\s_-]*(statement|stmt)|(?<![a-z])osc(?![a-z])|show[\s_-]*cause|"
-            r"notice[\s_-]*of[\s_-]*(ruling|entry|hearing|continuance|unavailab\w*|withdraw\w*)|"
-            r"(?<![a-z])(decl\w*|exhibits?|proposed|minutes?|tentative|ruling|order|" + _PAPERS + r")(?![a-z])"
-        ),
-        (400, 40000),
-        signed=True,
-    ),
-    "separate_statement": ClassRule(
-        re.compile(r"(?i)separate[\s_-]*(statement|stmt)|(?<![a-z])sep[\s_-]*stmt"),
-        re.compile(r"(?i)(?<![a-z])(order|ruling|minutes?|" + _OTHER + r")(?![a-z])"),
-        (200, 80000),
-        signed=True,
-    ),
-    # A response to an Order to Show Cause: the court's order itself names no response.
-    "osc_response": ClassRule(
-        re.compile(
-            r"(?i)^(?=.*((?<![a-z])osc(?![a-z])|order[\s_-]*to[\s_-]*show[\s_-]*cause))"
-            r"(?=.*(respon|reply|opposition|oppo|decl|statement|brief|(?<![a-z])re(?![a-z])))"
-        ),
-        re.compile(r"(?i)(?<![a-z])(minutes?|tentative|ruling|proposed|" + _OTHER + r")(?![a-z])"),
-        (100, 20000),
-        signed=True,
-    ),
-    "minors_compromise": ClassRule(
-        re.compile(
-            r"(?i)minor'?s?[\s_-]*compromise|compromise[\s_-]*(of|for)[\s_-]*(a[\s_-]*)?(minor|disputed)"
-            r"|(?<![a-z])mc[\s_-]*-?[\s_-]*350(?![0-9])|petition[\s_-]*(to|for)[\s_-]*approv\w*[\s_-]*compromise"
-        ),
-        re.compile(r"(?i)(?<![a-z])(order|ruling|minutes?|tentative|" + _OTHER + r")(?![a-z])"),
-        (150, 30000),
-        signed=True,
-    ),
-    "letter": ClassRule(
-        re.compile(r"(?i)(?<![a-z])(letters?|ltrs?)(?![a-z])|correspondence"),
-        re.compile(
-            r"(?i)demand|(?<![a-z])(rep|representation|retainer|engagement|fax|cover|hipaa|authorization|auth|"
-            r"lien|invoice|bill\w*|email|template|form|chrono\w*|chron)(?![a-z])"
-        ),
-        (80, 6000),
-        signed=True,
-        caption=False,
-    ),
-    "settlement_statement": ClassRule(
-        re.compile(
-            r"(?i)settlement[\s_-]*(statement|stmt|breakdown|sheet|summary)|closing[\s_-]*statement"
-            r"|(disbursement|distribution)[\s_-]*(statement|sheet|breakdown)"
-        ),
-        re.compile(r"(?i)(?<![a-z])(conference|msc|brief|agreement|release|request|" + _OTHER + r")(?![a-z])"),
-        (30, 8000),
-    ),
-    "pleadings_chart": ClassRule(
-        re.compile(
-            r"(?i)pleadings?[\s_-]*(and[\s_-]*part(y|ies)[\s_-]*)?(chart|table|summary|index)|part(y|ies)[\s_-]*chart"
-        ),
-        re.compile(r"(?i)(?<![a-z])(" + _OTHER + r")(?![a-z])"),
-        (50, 40000),
-    ),
-    "production_list": ClassRule(
-        re.compile(
-            r"(?i)production[\s_-]*(list|log|index|tracker|chart)|bates[\s_-]*(index|log|list)|documents?[\s_-]*produced"
-        ),
-        re.compile(r"(?i)request|(?<![a-z])(rfp|rpd|respon\w*|motion|" + _OTHER + r")(?![a-z])"),
-        (30, 150000),
-    ),
-    "trial_binder": ClassRule(
-        re.compile(r"(?i)trial[\s_-]*(binder|notebook)"),
-        re.compile(r"(?i)(?<![a-z])(" + _OTHER + r")(?![a-z])"),
-        (100, 150000),
-    ),
 }
 
-#: The slots of the registry no rule here reads, each with why (``own_papers.kinds``;
-#: the keeper's ``STOCKUNRULED`` line). A demand's slot is its variant's, and which
-#: variant a finished demand was is the matter's state when it went out
-#: (``jobs/demand/firm.py`` ``litigation_phrases``), not anything its file says.
+
+#: Why a library slot has no code rule here. Deciding what a paper IS and WHOSE it is
+#: is judgment: a name rule for a new kind took the other side's letters and answers,
+#: a court's OSC order and a memo "re Complaint" as ours (review of 2026-12-22). These
+#: slots are judged by a reader (the keeper's reader pass, and the lead's
+#: ``examples-find`` when a request finds none), never by a rule; a demand's two
+#: variants because which variant a finished demand was is not on its paper.
+JUDGED_BY_READER = "judged_by_reader"
 UNRULED = {
     "demand_letter.pre_suit": "variant_not_read_from_paper",
     "demand_letter.litigation": "variant_not_read_from_paper",
-}
+    **{
+        k: JUDGED_BY_READER
+        for k in (
+            "letter", "settlement_statement", "separate_statement", "motion_package", "minors_compromise",
+            "trial_binder", "production_list", "pleadings_chart", "osc_response", "complaint", "cross_complaint",
+            "answer",
+        )
+    },
+}  # fmt: skip
 
 
 def classify(cls: str, name: str) -> bool:

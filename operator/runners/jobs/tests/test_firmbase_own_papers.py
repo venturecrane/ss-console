@@ -227,9 +227,9 @@ def test_plan_byte_cap_per_kind():
 
 
 def test_every_library_slot_has_a_rule_or_a_stated_reason():
-    """Parity: a slot the registry gives the library (``stock.EXAMPLE_KINDS``, the one list the lead's
-    ``row_tools library`` call and the root writer read) that the keeper has no rule for starts empty forever.
-    Each is ruled, or excluded in the data with why; none is ``no_rule``, and no rule is for a slot that is not."""
+    """Parity: every slot the library takes examples for (``stock.EXAMPLE_KINDS``) is ruled by code, or excluded
+    in the data with why; none is ``no_rule``, and no rule is for a slot the library does not have. The new kinds
+    are a reader's to judge, never a name rule's (review of 2026-12-22)."""
     from jobs.library_setup.stock import EXAMPLE_KINDS
 
     assert O.unruled() == hunt_rules.UNRULED
@@ -237,8 +237,8 @@ def test_every_library_slot_has_a_rule_or_a_stated_reason():
     assert not set(O.kinds()) & set(O.unruled())
     assert "no_rule" not in O.unruled().values()
     assert set(hunt_rules.RULES) <= set(EXAMPLE_KINDS), "a rule for a slot the library does not have"
-    for kind in ("complaint", "cross_complaint", "answer", "motion_package", "osc_response", "pleadings_chart"):
-        assert kind in O.kinds()
+    for kind in ("complaint", "cross_complaint", "answer", "letter", "osc_response", "pleadings_chart"):
+        assert O.unruled()[kind] == hunt_rules.JUDGED_BY_READER
 
 
 def test_the_parity_check_fails_on_a_slot_with_no_rule(monkeypatch):
@@ -250,15 +250,11 @@ def test_the_parity_check_fails_on_a_slot_with_no_rule(monkeypatch):
 
 
 def test_signed_is_declared_beside_the_rule():
-    unsigned = {k for k, r in hunt_rules.RULES.items() if not r.signed}
-    assert unsigned == {
-        "memo", "depo_outline", "medical_chronology", "settlement_statement", "pleadings_chart",
-        "production_list", "trial_binder",
-    }  # fmt: skip
-    for court_paper in ("complaint", "cross_complaint", "answer", "motion_package", "separate_statement",
-                        "osc_response", "minors_compromise"):  # fmt: skip
-        assert hunt_rules.RULES[court_paper].signed and hunt_rules.RULES[court_paper].caption
-    assert hunt_rules.RULES["letter"].signed and not hunt_rules.RULES["letter"].caption
+    assert {k for k, r in hunt_rules.RULES.items() if r.signed} == {
+        "mediation_brief",
+        "discovery_set",
+        "discovery_response",
+    }
     assert H.RULES is hunt_rules.RULES and H._paragraphs is hunt_rules.paragraphs
 
 
@@ -296,7 +292,7 @@ def test_what_also_says_chronology_is_something_else(name):
 
 def test_unmatched_counts_rows_no_rule_reads():
     rows = [_row(name="Mediation Brief.docx"), _row(name="Settlement Statement Final.docx"), _row(name="Notes.docx")]
-    assert O.unmatched(rows) == 1
+    assert O.unmatched(rows) == 2
 
 
 def test_chronology_takes_the_matters_attorney():

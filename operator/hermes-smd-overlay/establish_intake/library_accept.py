@@ -119,6 +119,22 @@ KIND_VARIANTS: dict[str, tuple[str, ...]] = {
 }
 #: Every kind to its variants, the shape ``library_ledger.slot_problems`` reads.
 REGISTRY: dict[str, tuple[str, ...]] = {k: KIND_VARIANTS.get(k, ()) for k in DOCUMENT_CLASSES}
+#: The key of an example's kind the registry does not name (2026-12-22): a kind
+#: the firm's own papers showed, named by the reader that read them (the keeper's
+#: reader pass, or the lead's ``examples-keep``). The firm's papers decide which
+#: kinds exist, never a list typed here: any such key is a slot an example may go
+#: in. Lowercase letters, digits and underscores, so it is one path segment; never
+#: a registry kind (those take the slots listed below, a kind with variants one of
+#: its variants). Read by the broker (workspace_broker/library_stock_verbs.py) as
+#: a constant, so it stays a plain string.
+OPEN_EXAMPLE_KIND = r"[a-z][a-z0-9_]{1,47}"
+
+
+def open_example_kind(kind: str) -> bool:
+    """A kind no list names that an example may still be accepted for (:data:`OPEN_EXAMPLE_KIND`)."""
+    return bool(re.fullmatch(OPEN_EXAMPLE_KIND, kind or "")) and kind not in REGISTRY
+
+
 #: The set types an example of each discovery kind may name: the sets the
 #: drafting job writes (``jobs/drafting/set_items.WORDS``) and, for a response,
 #: the sets it answers (``jobs/drafting/set_types.SET_TYPES``). Pinned to both by
@@ -352,7 +368,8 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
     """Every reason this acceptance is refused before anything is written, and
     the fixed strings the no-client-text check found in use."""
     out: list[str] = []
-    out += L.slot_problems(acc.kind, REGISTRY)
+    if not (acc.contract == L.EXAMPLE and open_example_kind(acc.kind)):
+        out += L.slot_problems(acc.kind, REGISTRY)
     if acc.contract == L.COURT_FORM:
         # A served court form is a PDF with its own description; its writer is
         # ``establish_intake.library_form``, never this Word-file acceptance.
@@ -401,7 +418,11 @@ def _example_held(acc: Acceptance) -> list[str]:
 
 
 def _set_type_refusals(acc: Acceptance) -> list[str]:
-    if acc.contract == L.EXAMPLE and acc.kind not in EXAMPLE_KINDS:
+    if (
+        acc.contract == L.EXAMPLE
+        and acc.kind not in EXAMPLE_KINDS
+        and not open_example_kind(acc.kind)
+    ):
         return [
             f"no document of kind {acc.kind!r} is drafted from an example ({list(EXAMPLE_KINDS)})"
         ]

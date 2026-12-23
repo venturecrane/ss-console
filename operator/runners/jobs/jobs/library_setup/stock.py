@@ -102,6 +102,24 @@ EXAMPLE_KINDS = (
     "answer",
 )
 EXAMPLE = "example"
+#: A kind the registry does not name, that the firm's own papers showed and a
+#: reader named (2026-12-22): an example of it is kept like any other (the root
+#: writer's ``library_accept.OPEN_EXAMPLE_KIND``, pinned equal by
+#: ``tests/test_drafting_library_examples.py``). Never a registry kind's base name.
+OPEN_EXAMPLE_KIND = r"[a-z][a-z0-9_]{1,47}"
+
+
+def open_example_kind(kind: str) -> bool:
+    """A kind no list names that an example may still be kept for (:data:`OPEN_EXAMPLE_KIND`)."""
+    import re
+
+    bases = {k.split(".", 1)[0] for k in EXAMPLE_KINDS}
+    return bool(re.fullmatch(OPEN_EXAMPLE_KIND, kind or "")) and kind not in bases
+
+
+def example_kind(kind: str) -> bool:
+    """An example may be kept for ``kind``: a registry slot, or an open kind."""
+    return kind in EXAMPLE_KINDS or open_example_kind(kind)
 
 
 @dataclass(frozen=True)
@@ -126,7 +144,7 @@ def example_made(
     from ..drafting import set_items
     from ..firmbase.adopt import operator_authored
 
-    if kind not in EXAMPLE_KINDS:
+    if not example_kind(kind):
         return None, {"status": "refused", "code": "kind_has_no_examples"}
     allowed = {"discovery_set": tuple(set_items.WORDS), "discovery_response": tuple(SET_TYPES)}.get(kind, ())
     if allowed and set_type is None:
@@ -288,11 +306,19 @@ def cmd(args: argparse.Namespace) -> int:
     return 0 if made is not None else 1
 
 
+def kind_arg(kind: str) -> str:
+    """``--kind``: a registry kind or a demand's variant, or a well-formed kind no list names (an example's only:
+    :func:`example_made` refuses nothing else for it, and every other contract refuses it, ``example_only``)."""
+    if kind in (*EXAMPLE_KINDS, *DEMAND_KINDS) or open_example_kind(kind):
+        return kind
+    raise argparse.ArgumentTypeError(f"{kind!r} is not a kind")
+
+
 def add_parser(sub: Any) -> None:
     p = sub.add_parser(
         "library-stock", help="make a firm's discovery, demand or chronology library file from its own papers"
     )
-    p.add_argument("--kind", required=True, choices=tuple(dict.fromkeys((*EXAMPLE_KINDS, *DEMAND_KINDS))))
+    p.add_argument("--kind", required=True, type=kind_arg, help="a registry kind, or a kind the firm's papers name")
     p.add_argument("--example", action="store_true", help="stock the paper whole, as a wording and voice example")
     p.add_argument("--set-type", default=None, help="an example's kind of discovery set (requests_for_admission)")
     p.add_argument(
@@ -316,6 +342,9 @@ __all__ = [
     "DEMAND_KINDS",
     "EXAMPLE",
     "EXAMPLE_KINDS",
+    "OPEN_EXAMPLE_KIND",
+    "example_kind",
+    "open_example_kind",
     "FRAME_KINDS",
     "MADE",
     "SIDECAR",

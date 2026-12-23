@@ -322,3 +322,42 @@ def test_a_chronology_base_and_a_finished_chronology_are_accepted_for_the_firm(
 def test_the_ledgers_typed_kinds_are_the_writers() -> None:
     assert tuple(LA.EXAMPLE_SET_TYPES) == L.TYPED_EXAMPLE_KINDS
     assert set(L.TYPED_EXAMPLE_KINDS) <= set(LA.EXAMPLE_KINDS)
+
+
+def test_an_example_of_a_kind_the_firms_papers_named_is_accepted(tmp_path: Path) -> None:
+    """Which kinds exist is the firm's papers' to say, never a list's (2026-12-22): an example of a kind no
+    registry names, well formed, is kept in its own slot and read back by it. The name here is invented."""
+    fake = FakeVault()
+    out = LA.accept_file(_acc(kind="notice_of_lien_example", set_type=None), _vault(tmp_path, fake))
+    assert out.status == "installed", out.reasons
+    got = _ledger(fake).examples_for("notice_of_lien_example", None, None)
+    assert [e.kind for e in got] == ["notice_of_lien_example"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "contract"),
+    [
+        (
+            "Notice Of Lien",
+            L.EXAMPLE,
+        ),  # not a key: the reader's words are normalised before they come here
+        ("../escape", L.EXAMPLE),
+        ("x" * 60, L.EXAMPLE),
+        (
+            "demand_letter",
+            L.EXAMPLE,
+        ),  # a registry kind's base name keeps its own rule: its slots are its variants
+        (
+            "notice_of_lien_example",
+            L.STYLES,
+        ),  # only an example opens a slot; a base still needs a registry kind
+    ],
+)
+def test_an_open_kind_is_only_a_well_formed_example_kind(
+    tmp_path: Path, kind: str, contract: str
+) -> None:
+    over = {"kind": kind, "set_type": None, "contract": contract}
+    if contract != L.EXAMPLE:
+        over |= {"fixed_strings": FIXED, "data": docx()}
+    out = LA.accept_file(_acc(**over), _vault(tmp_path, FakeVault()))
+    assert out.status == "rejected", out.reasons
