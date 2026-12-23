@@ -235,7 +235,8 @@ CHRON_ROUTES = {"direct", "sessions"}
 # not match. The 5.1-only list missed Fable 5.2 (released 2026-11-10).
 #: The model that looks at a flagged page's picture (stages/whose_page.py) when
 #: models.tiers.identity is absent: the one the 2026-11-23 proof ran on.
-IDENTITY_MODEL = "claude-opus-5-5"
+#: Moved to Opus 5.6 on 2026-12-22 with every other Opus 5.5 selection (same price).
+IDENTITY_MODEL = "claude-opus-5-6"
 #: Opus 5.6 and Sonnet 5.6 are listed with their 5.5 predecessors: a point release in the family is taken to
 #: keep the rule until measured otherwise, so a firm file naming one is refused here, not answered with a 400.
 NO_FORCED_TOOL_MODELS = (
@@ -427,7 +428,7 @@ def _model_tier_checks(data: dict[str, Any]) -> list[str]:
         out.append("models.tiers.review: when present, must name a model")
     # `identity` is OPTIONAL (2026-11-22): the model that looks at a flagged
     # page's picture and says whose record it is (stages/whose_page.py);
-    # absent, claude-opus-5-5, the model the proof ran on.
+    # absent, IDENTITY_MODEL (claude-opus-5-6 since 2026-12-22; the proof ran on 5.5).
     if "identity" in tiers and not (isinstance(tiers["identity"], str) and tiers["identity"].strip()):
         out.append("models.tiers.identity: when present, must name a model")
     # The audit forces its verdict tool (audit/verify.py TOOL_CHOICE); these

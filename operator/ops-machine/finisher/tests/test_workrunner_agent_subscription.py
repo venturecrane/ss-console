@@ -248,3 +248,33 @@ def test_the_canary_marks_this_image_and_only_a_full_pass_on_this_image_counts(
     assert _main(wall, monkeypatch, capsys, "--canary")[0] == 1  # a failed canary removes the mark
     assert not Path(agent.CANARY_MARK).exists()
     assert _main(wall, monkeypatch, capsys, "--canary-passed")[0] == 1
+
+
+def test_a_new_agent_program_is_a_new_image_key_even_at_the_same_size_and_time(
+    wall: dict[str, Any], monkeypatch: Any
+) -> None:
+    """npm writes every file of a package with one fixed time, so an agent update can leave the entry file's size
+    and time as they were (2.1.301 -> 2.1.355, 2026-12-22: the old canary pass still counted). The key reads the
+    agent by its bytes and its package's version."""
+    agent = wall["agent"]
+    pkg = wall["tmp"] / "lib" / "node_modules" / "@anthropic-ai" / "claude-code"
+    pkg.mkdir(parents=True)
+    entry = pkg / "cli.js"
+    entry.write_text("one")
+    (pkg / "package.json").write_text(json.dumps({"name": "@anthropic-ai/claude-code", "version": "2.1.301"}))
+    link = wall["tmp"] / "claude"
+    link.symlink_to(entry)
+    rest = []
+    for name in ("agent", "settings.json", "offline"):
+        rest.append(str(wall["tmp"] / name))
+        Path(rest[-1]).write_text(name)
+    monkeypatch.setattr(agent, "KEYED", (str(link), *rest))
+    first = agent._image_key()
+    assert agent._image_key() == first  # the same agent is the same key
+    held = os.stat(entry)
+    entry.write_text("two")  # the same size
+    os.utime(entry, ns=(held.st_atime_ns, held.st_mtime_ns))  # and the same time
+    second = agent._image_key()
+    assert second != first
+    (pkg / "package.json").write_text(json.dumps({"name": "@anthropic-ai/claude-code", "version": "2.1.355"}))
+    assert agent._image_key() != second  # a new version beside an unchanged entry file
