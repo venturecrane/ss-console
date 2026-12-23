@@ -31,11 +31,20 @@ REPO = OPERATOR.parent
 WORKFLOW = REPO / ".github/workflows/release-tick.yml"
 
 
-def _wait_for(path: Path, timeout: float = 60.0) -> None:  # a deadline, not a sleep: returns the moment path exists
+def _wait_for(path: Path, timeout: float = 60.0, parse: Any = None) -> Any:
+    """A deadline, not a sleep: returns the moment ``path`` exists, or with ``parse``, the moment its text is
+    whole and parses (a file can exist before its writer has written it), and returns what it parsed."""
     deadline = time.monotonic() + timeout
-    while not path.exists():
+    while True:
+        if path.exists():
+            if parse is None:
+                return None
+            try:
+                return parse(path.read_text())
+            except (OSError, ValueError):
+                pass
         if time.monotonic() > deadline:
-            raise AssertionError(f"{path.name} never appeared")
+            raise AssertionError(f"{path.name} never appeared whole")
         time.sleep(0.05)
 
 
@@ -333,7 +342,8 @@ out = Waves(store, lambda line: None).run(
     [Ring(1, ["seat-c"], 1)], deploy_again, release={{"release_id": "rel-2"}},
     only=None, parallel=1, dry_run=False, lease=None, holder="h-2",
 )
-(OUT / "second.json").write_text(json.dumps([[o.seat, o.state, o.detail] for o in out.outcomes]))
+(OUT / "second.json.tmp").write_text(json.dumps([[o.seat, o.state, o.detail] for o in out.outcomes]))
+(OUT / "second.json.tmp").rename(OUT / "second.json")
 """,
     )
     try:
@@ -348,7 +358,7 @@ out = Waves(store, lambda line: None).run(
         proc.send_signal(signal.SIGTERM)
         freed_in = _wait_until("the waiting seats freed", lambda: sorted(_leases(tmp_path)) == ["seat:seat-c"])
         assert freed_in < 6.0, f"waiting seats' leases freed only after {freed_in:.1f}s"
-        _wait_for(tmp_path / "second.json")
+        _wait_for(tmp_path / "second.json", parse=json.loads)
         row = _leases(tmp_path)["seat:seat-c"]
         assert row["holder"] == "h-1" and row["release_id"] == "rel-1:cancelled-mid-deploy"
         assert row["expires_at"].startswith("in ") and int(row["expires_at"][3:-1]) <= 1200 + 600
@@ -380,7 +390,8 @@ def test_a_cancelled_command_is_killed_and_only_a_read_frees_its_seat(
         "#!/bin/sh\n"
         'case "$*" in\n'
         f'  *\'machines list\'*) echo \'[{{"id": "m1", "state": "started"}}]\' ;;\n'
-        f"  *'machine exec'*) echo $$ > {tmp_path}/child.pid; exec sleep 60 ;;\n"
+        f"  *'machine exec'*) echo $$ > {tmp_path}/child.pid.tmp && mv {tmp_path}/child.pid.tmp {tmp_path}/child.pid;"
+        " exec sleep 60 ;;\n"
         "esac\n"
     )
     fake_fly.chmod(0o755)
@@ -420,8 +431,7 @@ finally:
 """,
     )
     try:
-        _wait_for(tmp_path / "child.pid")
-        child = int((tmp_path / "child.pid").read_text())
+        child = _wait_for(tmp_path / "child.pid", parse=int)
         proc.send_signal(signal.SIGTERM)
         took = _wait_until("the seat's lease settled", lambda: (tmp_path / "unwound").exists())
         assert took < 6.0
