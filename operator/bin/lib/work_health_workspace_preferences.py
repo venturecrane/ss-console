@@ -7,8 +7,9 @@ workspace's own checkout prints, with no seat call,
 
 * ``PREFERENCE <epoch> <row> <code>``: one line for each preference of a row dropped by the check for a kind the
   firm's rules cannot be kept for (``not_store_kind``) or past the most one request keeps (``too_many``), refused by
-  the seat (``seat_refused``) or never answered by it in all its tries (``seat_unanswered``); the epoch is when that
-  row's record was last written;
+  the seat (``seat_refused``) or never answered by it in all its tries (``seat_unanswered``), stated on a row whose
+  signer was never laid (``no_signer``) or by a check that could not run (``not_checked``), or a record that cannot
+  be read (``unreadable``, never read as clean); the epoch is when that row's record was last written;
 * ``PREFERENCESLISTED`` last, only when it ran.
 
 Ids and codes only; no sentence is printed. Each is an item while its record is inside :data:`WITHIN`, with a
@@ -42,6 +43,9 @@ _SAYS = {
     "too_many": "was past the most one request keeps",
     "seat_refused": "was refused by the seat",
     "seat_unanswered": "was never answered by the seat",
+    "no_signer": "came from a row whose signer was never laid",
+    "not_checked": "could not be checked",
+    "unreadable": "has a record that cannot be read",
 }
 
 

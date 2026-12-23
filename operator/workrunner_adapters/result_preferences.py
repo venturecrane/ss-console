@@ -11,14 +11,15 @@ A quote is kept (:func:`checked`, run by result_check; the list in :data:`KEPT` 
 
 * the requester (``<home>/requester``, else the request email's sender) is an attorney on the firm's roster, by that
   email, and is the attorney the row's files were laid for (attorney_marks ``signer``): never a paralegal, a staff
-  signer, or one attorney's sentence on another attorney's document (a row with no library laid has no signer: the
-  lead is told to lay it, :data:`NO_SIGNER_LAID`);
+  signer, or one attorney's sentence on another attorney's document (a row with no library laid has no signer, so
+  its quotes are dropped and listed, ``no_signer``; the lead is never told to lay another kind's library for one,
+  which would hand that kind's papers to this row's own checks);
 * it is one or more whole sentences, verbatim (punctuation aside), of a message THE REQUESTER sent in the request's
   thread, their own words only (result_departure ``own``: quoted history and ``>`` lines off): never a forwarded or
   pasted message (a laid message whose subject opens with the protocol's forward prefix is skipped whole), never
   anybody else's;
-* it is :data:`MIN_CHARS` to :data:`MAX_CHARS` characters, at most :data:`MAX_KEPT` of them, for a kind the row's
-  library was laid for, named as the root's wording store names it (:func:`canonical`: a library slot or the
+* it is :data:`MIN_CHARS` to :data:`MAX_CHARS` characters, at most :data:`MAX_KEPT` of them, for any kind the root's
+  wording store holds, laid for this row or not, named as the store names it (:func:`canonical`: a library slot or the
   pack's name for it maps to the store's kind, and a kind the store cannot hold, ``medical_chronology``, is
   dropped here, so nothing is asked of the seat that the root would refuse);
 * ``about``, when given, is ``wording`` or ``layout``: the lead says which (the seat keeps it under the store's
@@ -33,9 +34,10 @@ a seat still on a release without the verb: ``usage``, or a store it could not r
 asked again at the next delivery of any row, at most :data:`MAX_TRIES` times. Nothing here ever raises or changes
 the delivery.
 
-NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold or past :data:`MAX_KEPT` is kept in
-:data:`DROPPED` (its place and code), and :func:`listed` prints it with each preference the seat refused or never
-answered in :data:`MAX_TRIES`: ``PREFERENCE <epoch> <row> <code>`` lines and ``PREFERENCESLISTED`` last, ids and codes
+NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold, past :data:`MAX_KEPT`, on a row with no
+signer, or by a check that could not run is kept in :data:`DROPPED` (its place and code), and :func:`listed` prints
+it with each preference the seat refused or never answered in :data:`MAX_TRIES`, and a row whose record cannot be
+read (``unreadable``, never read as clean); both files are replaced whole (temp file, then rename): ``PREFERENCE <epoch> <row> <code>`` lines and ``PREFERENCESLISTED`` last, ids and codes
 only, read by the hourly triage (bin/lib/work_health_workspace_preferences.py). Run as
 ``python -m workrunner_adapters.result_preferences listed <workrunner>``.
 """
@@ -43,6 +45,7 @@ only, read by the hourly triage (bin/lib/work_health_workspace_preferences.py). 
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import time
@@ -65,10 +68,6 @@ MAX_TRIES = 4
 BUDGET_S = 300.0
 ABOUT = ("wording", "layout")
 NOT_SIGNER = "the requester is not the attorney who signs this document"
-NO_SIGNER_LAID = (
-    NOT_SIGNER + ': no library names its signer yet, so run row_tools `library <row> <kind> --for "<attorney>"` first'
-)
-NOT_KIND = "not a kind this row's library was laid for"
 NOT_STORE_KIND = "not a kind the firm's rules can be kept for"
 NOT_SHAPE = 'a preference is {"quote": text, "kind": name, "about": "wording" or "layout"}'
 NOT_CHECKED = "the preferences could not be checked"
@@ -76,8 +75,8 @@ SIZE = f"a preference is {MIN_CHARS} to {MAX_CHARS} characters"
 NOT_SENTENCE = "not a whole sentence the requester wrote in this thread"
 TOO_MANY = f"at most {MAX_KEPT} preferences are kept from one request"
 #: The codes :func:`listed` prints: a drop at the check, a refusal by the seat, no answer in all its tries.
-LISTED_CODES = {NOT_STORE_KIND: "not_store_kind", TOO_MANY: "too_many"}
-SEAT_REFUSED, SEAT_UNANSWERED = "seat_refused", "seat_unanswered"
+LISTED_CODES = {NOT_STORE_KIND: "not_store_kind", TOO_MANY: "too_many", NOT_CHECKED: "not_checked"}
+SEAT_REFUSED, SEAT_UNANSWERED, NO_SIGNER, UNREADABLE = "seat_refused", "seat_unanswered", "no_signer", "unreadable"
 _ROW = re.compile(r"^[0-9A-Za-z_.-]{1,80}$")
 KEPT_STATE, REFUSED_STATE, RETRY_STATE = "kept", "refused", "retry"
 #: A seat's own refusal of the call's shape: asking again changes nothing.
@@ -151,12 +150,6 @@ def _signs(home: Path, who: str, signer: str) -> bool:
     )  # fmt: skip
 
 
-def _kinds(home: Path) -> set[str]:
-    """The store's kinds of the slots this row's library was laid for."""
-    slots = [d.name for d in (home / "library").iterdir() if d.is_dir()] if (home / "library").is_dir() else []
-    return {canonical(s) for s in slots} - {""}
-
-
 def _shaped(entry: Any) -> bool:
     return (
         isinstance(entry, dict)
@@ -166,16 +159,13 @@ def _shaped(entry: Any) -> bool:
     )
 
 
-def _why(entry: Any, kinds: set[str], said: list[list[str]]) -> str:
+def _why(entry: Any, said: list[list[str]]) -> str:
     if not _shaped(entry):
         return NOT_SHAPE
     if not MIN_CHARS <= len(" ".join(entry["quote"].split())) <= MAX_CHARS:
         return SIZE
-    kind = canonical(entry["kind"])
-    if not kind:
+    if not canonical(entry["kind"]):
         return NOT_STORE_KIND
-    if kind not in kinds:
-        return NOT_KIND
     return "" if whole(entry["quote"], said) else NOT_SENTENCE
 
 
@@ -186,7 +176,8 @@ def checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
         return _checked(home, result)
     except Exception:  # noqa: BLE001 - a preference is never a reason the request is refused
         try:
-            (home / KEPT).write_text("[]", encoding="utf-8")
+            _whole(home / KEPT, [])
+            _whole(home / DROPPED, [{"answer": 0, "code": LISTED_CODES[NOT_CHECKED]}])
         except OSError:
             pass
         return [{"code": "preference_dropped", "answer": 0, "what": NOT_CHECKED}]
@@ -198,19 +189,26 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
     kept: list[dict[str, Any]] = []
     notes: list[dict[str, Any]] = []
     who, signer = requester(home), attorney_marks.signer(home)
-    whole_why = "" if _signs(home, who, signer) else (NOT_SIGNER if signer else NO_SIGNER_LAID)
-    kinds, said = _kinds(home), sentences(_their_texts(home, who)) if asked else []
+    whole_why = "" if _signs(home, who, signer) else NOT_SIGNER
+    said = sentences(_their_texts(home, who)) if asked else []
     for i, entry in enumerate(asked):
-        why = whole_why or (TOO_MANY if len(kept) >= MAX_KEPT else _why(entry, kinds, said))
+        why = whole_why or (TOO_MANY if len(kept) >= MAX_KEPT else _why(entry, said))
         if why:
             notes.append({"code": "preference_dropped", "answer": i + 1, "what": why})
         else:
             quote, about = " ".join(entry["quote"].split()), entry.get("about", "wording")
             kept.append({"quote": quote, "kind": canonical(entry["kind"]), "about": about, "signer": signer})
-    (home / KEPT).write_text(json.dumps(kept, indent=1), encoding="utf-8")
-    dropped = [{"answer": n["answer"], "code": LISTED_CODES[n["what"]]} for n in notes if n["what"] in LISTED_CODES]
-    (home / DROPPED).write_text(json.dumps(dropped), encoding="utf-8")
+    _whole(home / KEPT, kept)
+    codes = {**LISTED_CODES, **({NOT_SIGNER: NO_SIGNER} if not signer else {})}
+    _whole(home / DROPPED, [{"answer": n["answer"], "code": codes[n["what"]]} for n in notes if n["what"] in codes])
     return notes
+
+
+def _whole(path: Path, data: Any) -> None:
+    """A record replaced whole or not at all: a cut-off write leaves the old one, never half a file."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
 
 
 Seat = Callable[[str, dict[str, Any]], dict[str, Any]]
@@ -258,7 +256,7 @@ def _record(seat: Seat, home: Path, owed_id: str, deadline: float, clock: Callab
         out.append({**row, "state": _state(got), "tries": tries + 1})
     if out:
         (home / RECORDED).parent.mkdir(parents=True, exist_ok=True)
-        (home / RECORDED).write_text(json.dumps(out, indent=1), encoding="utf-8")
+        _whole(home / RECORDED, out)
     return out
 
 
@@ -292,11 +290,18 @@ def _listed_row(row: Path) -> list[str]:
     """The ``PREFERENCE`` lines of one row home: its drops at the check and the seat's refusals and silences."""
     out: list[str] = []
     for path, codes in ((row / DROPPED, None), (row / RECORDED, True)):
+        at = 0
         try:
             at = int(path.stat().st_mtime)
-        except OSError:
+            got = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
             continue
-        for entry in _load(path):
+        except (OSError, ValueError):
+            got = None
+        if not isinstance(got, list):
+            out.append(f"PREFERENCE {at} {row.name} {UNREADABLE}")
+            continue
+        for entry in got:
             if not isinstance(entry, dict):
                 continue
             if codes is None:
@@ -307,7 +312,7 @@ def _listed_row(row: Path) -> list[str]:
                 code = SEAT_UNANSWERED
             else:
                 continue
-            if code in {*LISTED_CODES.values(), SEAT_REFUSED, SEAT_UNANSWERED}:
+            if code in {*LISTED_CODES.values(), SEAT_REFUSED, SEAT_UNANSWERED, NO_SIGNER}:
                 out.append(f"PREFERENCE {at} {row.name} {code}")
     return out
 
