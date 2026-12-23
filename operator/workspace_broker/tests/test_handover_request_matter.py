@@ -192,3 +192,90 @@ def test_an_emails_second_submit_on_its_own_row_opens_no_other(db, monkeypatch) 
     assert len(_rows(db)) == 1
     _ask(db, "<req-L2@firm.example>", klass="mediation_brief")  # another email still opens its own
     assert len(_rows(db)) == 2
+
+
+# -- a drafting request naming none of the listed documents (2026-12-23) ------------------------------------------
+
+
+@pytest.fixture
+def filed_brief(monkeypatch):
+    """A mediation brief a seat job filed on MATTER (the drafting ledger's delivered rows and their read-back)."""
+    from workspace_broker.drafting_ledger import DraftingLedger
+
+    brief = {"role": "draft", "file_id": "F-SEAT", "name": "Invented Brief.docx", "size": 900, "sha256": "f" * 64}
+    jobs = {("mediation_brief", MATTER): [{"id": PRIOR, "created_at": "2026-12-01T00:00:00.000Z"}]}
+    monkeypatch.setattr(
+        DraftingLedger,
+        "delivered_on_matter",
+        lambda _s, m, c, limit=10: [r for (k, mm), rs in jobs.items() if mm == m and c in (None, k) for r in rs],
+    )
+    monkeypatch.setattr(DraftingLedger, "proven_files", lambda _s, j: [brief] if j == PRIOR else None)
+    return brief
+
+
+def test_a_class_less_revise_lays_out_the_matters_earlier_filed_drafts(db, filed_brief) -> None:
+    """A reply asking for changes to "what you sent" that names no listed document: the row carries no class, and is
+    shown every draft filed on the matter, a seat job's and an earlier hand-over's of another class, as a classed
+    revision is shown its class's. FALSIFIER: keep the class filter and it is shown only earlier class-less
+    hand-overs (none), so the lead starts with nothing to revise."""
+    _ask(db, "<req-G1@firm.example>", klass="memo")
+    handover_return.deliver(db, None, _owed(db, "<req-G1@firm.example>"), "new_document", _file("F-MEMO", "1" * 64), [])
+    _ask(db, "<req-G2@firm.example>", klass="")
+    row = handover_return.read_row(db, _owed(db, "<req-G2@firm.example>"))
+    assert row["document_class"] == ""
+    assert sorted(f["file_id"] for f in row["delivered"]) == ["F-MEMO", "F-SEAT"]
+    (seat,) = [f for f in row["delivered"] if f["file_id"] == "F-SEAT"]
+    assert seat["prior_job_id"] == PRIOR
+
+
+def test_a_classed_request_is_still_shown_only_its_class(db, filed_brief) -> None:
+    """The control: a memo request is never shown the matter's filed brief."""
+    _ask(db, "<req-H1@firm.example>", klass="memo")
+    assert handover_return.read_row(db, _owed(db, "<req-H1@firm.example>"))["delivered"] == []
+
+
+def test_a_class_in_other_words_is_kept_as_no_class(db) -> None:
+    """The row never carries a stand-in: a class outside the listed documents is "" (a library kind otherwise)."""
+    _ask(db, "<req-I1@firm.example>", klass="motion_in_limine")
+    (row,) = _rows(db)
+    assert row["document_class"] == ""
+
+
+def test_the_ledger_reads_every_class_delivered_on_a_matter_only_when_asked_for_none(tmp_path) -> None:
+    """``delivered_on_matter`` with no class (a class-less request): every class's delivered rows on the matter, newest
+    first; a class: that class's only, as before. FALSIFIER: keep ``document_class=?`` and None matches nothing."""
+    import sqlite3
+
+    from workspace_broker.drafting_ledger import DraftingLedger
+
+    ledger = DraftingLedger(str(tmp_path / "b.db"), "")
+    conn = ledger._connect()
+    for jid, klass, matter, state, at in [
+        ("J1", "memo", "M-1", "delivered", "2026-12-01"),
+        ("J2", "mediation_brief", "M-1", "delivered", "2026-12-02"),
+        ("J3", "memo", "M-2", "delivered", "2026-12-03"),
+        ("J4", "memo", "M-1", "failed", "2026-12-04"),
+    ]:
+        conn.execute(
+            "INSERT INTO drafting_jobs (id, created_at, updated_at, state, matter_id, matter_number, file_to_matter_id,"
+            " document_class, requester, request_ref, envelope_digest) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (jid, at, at, state, matter, "900301", matter, klass, "a@firm.example", f"<{jid}@firm.example>", jid),
+        )
+    conn.commit()
+    conn.close()
+    assert isinstance(conn, sqlite3.Connection)
+    assert [r["id"] for r in ledger.delivered_on_matter("M-1", None)] == ["J2", "J1"]
+    assert [r["id"] for r in ledger.delivered_on_matter("M-1", "memo")] == ["J1"]
+    assert ledger.delivered_on_matter("M-1", "") == []
+
+
+def test_a_class_less_request_is_shown_at_most_the_ten_newest_earlier_drafts(db, filed_brief) -> None:
+    """Review 1 of #4846: every class's drafts on a busy matter has no end; a class-less row is shown ten, the
+    newest hand-over files first. FALSIFIER: drop the cap and this row lists all twelve."""
+    for n in range(11):
+        ref = f"<req-K{n}@firm.example>"
+        _ask(db, ref, klass="memo")
+        handover_return.deliver(db, None, _owed(db, ref), "new_document", _file(f"F-K{n:02d}", f"{n:x}" * 64), [])
+    _ask(db, "<req-K-last@firm.example>", klass="")
+    shown = [f["file_id"] for f in handover_return.read_row(db, _owed(db, "<req-K-last@firm.example>"))["delivered"]]
+    assert len(shown) == 10 and "F-K00" not in shown and "F-SEAT" not in shown and "F-K10" in shown

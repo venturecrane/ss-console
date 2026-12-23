@@ -422,3 +422,13 @@ def test_a_row_or_lead_that_names_the_packs_kind_gets_the_rules_recorded_under_t
         dest = tmp_path / f"rules-{every}.txt"
         assert seat("rules", {"kind": asked, "dest": str(dest), "every": every})["ok"]
         assert text in dest.read_text(encoding="utf-8").split(firm_rules.OTHER_KINDS[:30])[0], every
+
+
+def test_no_kind_gives_every_rule_under_the_kinds_it_is_recorded_for() -> None:
+    """A drafting request naming none of the listed documents (handover_job lays it out with kind ""): no kind's
+    rules are picked, nor is the firm said to have none for a kind with an empty name; every rule of the
+    attorney's and the firm's is under the kinds it is for."""
+    text, told = _lead("", _store(MINE, CAPTION), _store(MANY))
+    assert "No rule is recorded" not in text and text.startswith(firm_rules.OTHER_KINDS)
+    assert "Number every page." in text and "Two blank lines above the court." in text
+    assert told["rules"] == 0 and told["recorded"] == ["discovery_response", "mediation_brief"]

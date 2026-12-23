@@ -188,12 +188,27 @@ def held_key(reason: object) -> str | None:
     return key if KEY_RE.match(key) else None
 
 
+def hands_over_requests(directory: str | Path | None = None) -> bool:
+    """Whether this seat hands a firm person's job requests to the firm's workspace: ``request`` in the authored
+    file's ``handover_reasons``, read as ss-console's broker reads it (``workspace_broker/handover.py``
+    ``switched_on``). False when absent or unreadable: the seat then answers as it did before the switch."""
+    try:
+        doc, _lanes, _revoked = _parse(
+            (proofs_dir(directory) / AUTHORED_NAME).read_text(encoding="utf-8")
+        )
+    except Exception:  # noqa: BLE001 - an unreadable file switches nothing on
+        return False
+    found = doc.get("handover_reasons")
+    return isinstance(found, list) and "request" in found
+
+
 __all__ = [
     "DIR_ENV",
     "HOLD_PREFIX",
     "KEY_RE",
     "Proofs",
     "authored_problems",
+    "hands_over_requests",
     "held_key",
     "load",
     "proofs_dir",

@@ -14,6 +14,7 @@ import pytest
 
 from shared import inbound, provenance
 from shared.action_classes import ActionClass, classify_tool
+from shared.jobs_client import JobsBrokerError
 from tests.email_turn import email_arrived, open_email
 
 ADMIN = "admin@firm.example"
@@ -154,11 +155,144 @@ def test_the_schema_has_no_requester_field_and_enumerates_the_classes(drafting) 
     assert set(schema["required"]) == {"matter_id", "matter_number", "document_class"}
 
 
-def test_a_class_outside_the_enum_submits_nothing(drafting) -> None:
-    mod, client = drafting
+def _switched(monkeypatch, tmp_path, on: bool) -> None:
+    """The seat's lane-proofs file: ``request`` among its hand-over reasons, or not."""
+    body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
+        "handover_reasons:\n  - request\n" if on else ""
+    )
+    (tmp_path / "lane-proofs.yaml").write_text(body, encoding="utf-8")
+    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(tmp_path))
+
+
+class _Broker(_Client):
+    """The broker's answer to a submit: ``handed`` (handed to the firm's workspace) or ``down`` (no answer)."""
+
+    def __init__(self, answer: str) -> None:
+        super().__init__()
+        self.answer = answer
+
+    def drafting_submit(self, envelope):
+        self.envelopes.append(envelope)
+        if self.answer == "down":
+            raise JobsBrokerError("invented: the broker did not answer")
+        return {"ok": True, "accepted": False, "code": "handed_to_workspace", "handed_to_workspace": True,
+                "smd_told": False}  # fmt: skip
+
+
+@pytest.fixture
+def broker_of(monkeypatch, tmp_path):
+    """The drafting plugin with its broker answering as ``answer`` says (:class:`_Broker`), on a seat that hands
+    requests over (``on``) or not."""
+    from tests.conftest import load_plugin
+
+    mod = load_plugin("hermes-smd-lanes").drafting
+
+    def make(answer: str, *, on: bool = True) -> tuple[object, _Broker]:
+        _switched(monkeypatch, tmp_path, on)
+        client = _Broker(answer)
+        monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+        return mod, client
+
+    _clear()
+    yield make
+    _clear()
+
+
+#: The refusal of a class outside the list before 2026-12-23, typed here so a change to it fails this test.
+MAIN_REFUSAL = json.dumps(
+    {"accepted": False, "reason": f"document_class must be one of {CLASSES}; nothing was queued"}
+)
+
+
+@pytest.mark.parametrize(
+    "args", [{"document_class": "demand"}, {"document_class": "Motion in limine"}, {}]
+)
+def test_off_the_switch_a_class_outside_the_list_is_refused_byte_for_byte_as_before(
+    broker_of, args
+) -> None:
+    """A seat that does not hand requests over answers exactly as before, before the matter number and before who
+    asked is looked at (the broker's check, never reached), and the broker is never asked. FALSIFIER: send it to the
+    broker and a broker write happens off the switch."""
+    mod, client = broker_of("handed", on=False)
     _email()
-    out = json.loads(mod.drafting_job_submit({**MATTER, "document_class": "demand"}))
-    assert out["accepted"] is False and client.envelopes == []
+    plain = {k: v for k, v in MATTER.items() if k != "document_class"}
+    for call in ({**plain, **args}, {**args}):
+        assert mod.drafting_job_submit(call) == MAIN_REFUSAL
+    assert client.envelopes == []
+
+
+def test_off_the_switch_the_tool_is_offered_as_before(broker_of) -> None:
+    mod, _client = broker_of("handed", on=False)
+    assert mod.for_seat(mod.TOOLS) is mod.TOOLS
+
+
+def test_on_a_switched_seat_the_class_may_be_left_out(broker_of) -> None:
+    """The model sees the class as optional only where the tool takes an ask without one."""
+    mod, _client = broker_of("handed")
+    description, schema, handler = mod.for_seat(mod.TOOLS)["drafting_job_submit"]
+    assert (
+        set(schema["required"]) == {"matter_id", "matter_number"}
+        and handler is mod.drafting_job_submit
+    )
+    assert schema["properties"]["document_class"]["enum"] == CLASSES
+    assert description.endswith(mod.CLASS_LESS_NOTE)
+    assert (
+        "Leave it out when none of these" in schema["properties"]["document_class"]["description"]
+    )
+    assert set(mod.TOOLS["drafting_job_submit"][1]["required"]) == {
+        "matter_id",
+        "matter_number",
+        "document_class",
+    }
+
+
+@pytest.mark.parametrize(
+    "args", [{"document_class": "motion_in_limine"}, {"document_class": "Memo"}, {}]
+)
+def test_on_a_switched_seat_a_class_less_ask_is_submitted_once_and_says_nothing(
+    broker_of, args
+) -> None:
+    """FALSIFIER: refuse a class outside the list in the tool (as before) and the broker never sees it: the firm is
+    told a limit instead of the request going to its workspace. The class is sent as asked: the broker reads it."""
+    mod, client = broker_of("handed")
+    _email()
+    plain = {k: v for k, v in MATTER.items() if k != "document_class"}
+    out = json.loads(mod.drafting_job_submit({**plain, **args}))
+    assert out["say"] == "none" and out["code"] == "handed_to_workspace", out
+    (env,) = client.envelopes
+    assert env["document_class"] == args.get("document_class", "")
+    assert env["request_ref"] == IMID and env["requested_by"] == ADMIN
+    assert env["matter"] == {"id": MATTER["matter_id"], "number": "900201"}
+
+
+def test_on_a_switched_seat_a_class_less_ask_with_no_matter_asks_for_it(broker_of) -> None:
+    mod, client = broker_of("handed")
+    _email()
+    out = json.loads(mod.drafting_job_submit({}))
+    assert (
+        out["code"] == "matter_number_missing"
+        and out["say"] == mod.MATTER_NUMBER_SAY
+        and client.envelopes == []
+    )
+
+
+def test_a_class_less_ask_the_broker_never_answered_ends_as_a_listed_one_does(broker_of) -> None:
+    """Review 2 of #4846: the broker down answers a class-less ask as it answers a listed class (``_broker_answer``):
+    silent, the same say. Neither records anything owed in the tool; the broker never saw it."""
+    mod, _client = broker_of("down")
+    _email()
+    plain = {k: v for k, v in MATTER.items() if k != "document_class"}
+    listed = json.loads(mod.drafting_job_submit(dict(MATTER)))
+    _email()
+    classless = json.loads(mod.drafting_job_submit(plain))
+    assert listed["code"] == classless["code"] == "broker_unanswered"
+    assert listed["say"] == classless["say"] == "none"
+    assert listed["instruction"] == classless["instruction"]
+    assert classless["forbid"] == {
+        "matter": "900201",
+        "words": [],
+    }  # no word "document" to block an honest reply
+    assert "smd_told" not in listed and "smd_told" not in classless
 
 
 def test_the_description_forbids_drafting_in_the_turn(drafting) -> None:
@@ -563,3 +697,141 @@ def test_a_reply_carrying_a_drafting_job_id_is_refused_by_the_outbound_checklist
     body = f"Received. Drafting job {JOB} is underway."
     for surface in (oc.STAFF_SEND, oc.EXTERNAL_REPLY):
         assert [v.rule for v in oc.refusing(oc.check(body, surface))] == ["internal_id"]
+
+
+class _Answers(_Client):
+    """The broker answering every submit with ``answer`` (raising when it is None)."""
+
+    def __init__(self, answer: dict | None) -> None:
+        super().__init__()
+        self.answer = answer
+
+    def drafting_submit(self, envelope):
+        self.envelopes.append(envelope)
+        if self.answer is None:
+            raise JobsBrokerError("invented: the broker did not answer")
+        return dict(self.answer)
+
+
+def _refusal(code: str, **extra) -> dict:
+    return {"ok": True, "accepted": False, "code": code, "reason": "an invented sentence", **extra}
+
+
+@pytest.mark.parametrize(
+    ("answer", "args", "email", "want"),
+    [
+        (_refusal("not_admin"), MATTER, {}, "not_admin"),
+        (_refusal("class_not_enabled"), MATTER, {}, "class_not_enabled"),
+        (_refusal("allowance_spent"), MATTER, {}, "allowance_spent"),
+        (_refusal("lane_not_enabled", smd_told=True), MATTER, {}, "lane_not_enabled"),
+        (_refusal("filing_target", smd_told=False), MATTER, {}, "filing_target"),
+        (_refusal("envelope_invalid", correct_call=True), MATTER, {}, "envelope_invalid"),
+        (_refusal("prior_which_delivery"), MATTER, {}, "prior_which_delivery"),
+        (_refusal("already_queued", queued_matter_number="900999"), MATTER, {}, "second_matter"),
+        (
+            _refusal("handed_to_workspace", handed_to_workspace=True, smd_told=False),
+            MATTER,
+            {},
+            "handed_to_workspace",
+        ),
+        (
+            {"ok": True, "accepted": False},
+            MATTER,
+            {},
+            "not_accepted",
+        ),  # an older broker: no code at all
+        (None, MATTER, {}, "broker_unanswered"),
+        (
+            _refusal("x"),
+            {"matter_id": MATTER["matter_id"], "document_class": "memo"},
+            {},
+            "matter_number_missing",
+        ),
+        (_refusal("x"), MATTER, {"imid": ""}, "request_ref_unavailable"),
+        (
+            _refusal("x"),
+            {**MATTER, "document_class": "demand"},
+            {},
+            "class_unlisted",
+        ),  # off the switch, as before
+        (
+            _refusal("Invented Client - Brief 2031.docx"),
+            MATTER,
+            {},
+            "other",
+        ),  # a code shaped like a filename
+        (_refusal("x"), MATTER, {"text": ""}, "request_words_unreadable"),
+    ],
+)
+def test_every_refusal_of_the_submit_reaches_the_audit_row_as_its_code(
+    monkeypatch, answer, args, email, want
+) -> None:
+    """The audit row records which refusal ended a drafting submit, as a closed code, never its sentence.
+    FALSIFIER: read only the reason (as before) and every one of these rows says ``not_accepted``."""
+    from tests.conftest import load_plugin
+
+    mod = load_plugin("hermes-smd-lanes").drafting
+    audit = load_plugin("hermes-smd-audit").emit
+    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Answers(answer))
+    _clear()
+    _email(**email)
+    out = mod.drafting_job_submit(dict(args))
+    assert audit._outcome_from_result(out) == ("shortfall", want), out
+    _clear()
+
+
+def test_no_email_this_turn_and_a_draft_underway_reach_the_audit_row_as_their_codes(
+    drafting, monkeypatch
+) -> None:
+    mod, _client = drafting
+    audit = load_audit()
+    assert audit._outcome_from_result(mod.drafting_job_submit(MATTER)) == (
+        "shortfall",
+        "no_email_this_turn",
+    )
+    monkeypatch.setattr(
+        mod, "JobsBrokerClient", lambda: _Answers(_refusal("underway", underway=True, job_id=JOB))
+    )
+    monkeypatch.setattr(
+        mod, "_add_to_request", lambda *_a, **_k: json.dumps({"result": "applied", "say": "x"})
+    )
+    _email()
+    assert audit._outcome_from_result(mod.drafting_job_submit(MATTER)) == ("shortfall", "underway")
+
+
+def load_audit():  # type: ignore[no-untyped-def]
+    from tests.conftest import load_plugin
+
+    return load_plugin("hermes-smd-audit").emit
+
+
+def test_the_audit_records_only_closed_codes() -> None:
+    """Review 1 of #4846: a code is recorded only when it is one of the closed set (membership, not shape)."""
+    from shared import submit_codes
+
+    audit = load_audit()
+    for parsed, want in [
+        ({"accepted": False, "code": "Invented Client - Brief.docx", "reason": "x"}, "other"),
+        ({"accepted": False, "code": "class_not_enabled", "reason": "x"}, "class_not_enabled"),
+        (
+            {"accepted": False, "reason": "Invented_Client_Brief.docx"},
+            "not_accepted",
+        ),  # a token-shaped sentence
+        ({"accepted": False, "reason": "handed_to_workspace"}, "handed_to_workspace"),
+        ({"accepted": False, "code": ["not", "a", "string"]}, "other"),
+    ]:
+        assert audit._outcome_from_result(json.dumps(parsed)) == ("shortfall", want), parsed
+    assert submit_codes.OTHER == "other"
+
+
+def test_the_closed_set_holds_every_code_the_broker_can_refuse_with() -> None:
+    """FALSIFIER: a broker code added without its place here would be recorded as ``other``."""
+    import sys
+    from pathlib import Path
+
+    from shared import submit_codes
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from workspace_broker import drafting_verbs  # noqa: E402 - the operator tree, on the path above
+
+    assert drafting_verbs.REFUSAL_CODES <= submit_codes.SUBMIT_CODES

@@ -163,3 +163,82 @@ def test_without_the_mailbox_the_seats_recorded_words_are_used_and_without_eithe
     assert words["ok"] and EMAIL in (tmp_path / "a" / "request" / "request.txt").read_text()
     bare = handover_job.lay_out(FakeSeat(mail=False), row, tmp_path / "b")
     assert not bare["ok"] and bare["error"] == "inputs_unreadable"
+
+
+class _RulesSeat(FakeSeat):
+    """FakeSeat, keeping each rules lookup it is asked for."""
+
+    def __init__(self, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.rules: list[dict[str, Any]] = []
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "rules":
+            self.rules.append(dict(args))
+        return super().__call__(op, args)
+
+
+@pytest.mark.parametrize(
+    ("envelope", "klass", "want"),
+    [
+        ({"lane": "drafting"}, "", {"kind": "", "every": True}),  # a drafting ask naming no listed document
+        ({"lane": "drafting"}, "mediation_brief", {"kind": "mediation_brief"}),  # its class's, as before
+        ({}, "", {"kind": "memo"}),  # a row of no lane and no class: as before
+    ],
+)
+def test_a_class_less_drafting_row_is_given_no_kinds_rules(tmp_path, envelope, klass, want) -> None:
+    """A drafting request naming none of the listed documents is laid out with the firm's rules, each under the kinds
+    it is recorded for, never the memo's as if it were one; the lead names its kind (row_tools library). FALSIFIER:
+    the old fallback, "memo", gives it the firm's memo rules."""
+    seat = _RulesSeat()
+    row = {**seat("handover_row", {"owed_id": OWED})["row"], "document_class": klass, "envelope": envelope}
+    assert handover_job.lay_out(seat, row, tmp_path / "inputs")["ok"]
+    (asked,) = seat.rules
+    assert {k: asked[k] for k in want} == want and ("every" in asked) == ("every" in want)
+    assert handover_job.library_slots(row) == ([(klass, "")] if klass else [])
+
+
+class _OneGone(FakeSeat):
+    """Two earlier drafts on the matter; the second is gone from it (moved or deleted)."""
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op == "handover_row":
+            got = super().__call__(op, args)
+            gone = {"file_id": "fi-1", "name": "Old Brief.docx", "role": "draft"}
+            return {**got, "row": {**got["row"], "delivered": [*got["row"]["delivered"], gone]}}
+        if op == "pull_files":
+            if not args.get("partial"):
+                return {"ok": False, "error": "delivered_file_missing", "failed": {"fi-1": "not_found"}}
+            got = super().__call__(op, args)
+            return {**got, "failed": {"fi-1": "not_found"}}
+        return super().__call__(op, args)
+
+
+@pytest.mark.parametrize(("envelope", "opens"), [({"lane": "drafting"}, True), ({}, False)])
+def test_a_class_less_row_opens_with_an_earlier_draft_unreadable_and_names_it(tmp_path, envelope, opens) -> None:
+    """Review 1 of #4846: a request naming no listed document is shown every earlier draft on its matter, so one old
+    file moved or deleted must not end the row: it opens, and the lead is told which draft could not be read. The
+    control: a stopped job's row (no lane) still needs every one of its own files."""
+    seat = _OneGone(delivered=True)
+    row = {**seat("handover_row", {"owed_id": OWED})["row"], "envelope": envelope}
+    got = handover_job.lay_out(seat, row, tmp_path / "inputs")
+    assert got["ok"] is opens, got
+    if opens:
+        note = (tmp_path / "inputs" / "delivered" / handover_job.UNREAD).read_text()
+        assert "Old Brief.docx" in note and "Responses.docx" not in note
+        assert list(got["delivered"]["files"]) == ["fi-0"]
+
+
+@pytest.mark.parametrize(("off", "line"), [(["memo", "x"], "a memo"), ([], None)])
+def test_the_lead_is_told_which_kinds_are_not_switched_on(tmp_path, off, line) -> None:
+    """Re-review of #4846: a class-less row carrying the kinds its email was refused as switched off tells the lead,
+    in one line, not to draft them; a row carrying none writes nothing."""
+    seat = FakeSeat()
+    row = {**seat("handover_row", {"owed_id": OWED})["row"], "envelope": {"lane": "drafting", "not_switched_on": off}}
+    assert handover_job.lay_out(seat, row, tmp_path / "inputs")["ok"]
+    note = tmp_path / "inputs" / "request" / handover_job.NOT_ON
+    if line is None:
+        assert not note.exists()
+    else:
+        text = note.read_text()
+        assert line in text and "not to be drafted on this row" in text and "x" not in text.split(":")[1]

@@ -63,7 +63,7 @@ import json
 import logging
 from typing import Any
 
-from shared import attachment_spool, email_adapter, msgraph_attachments, request_index
+from shared import attachment_spool, email_adapter, lane_proofs, msgraph_attachments, request_index
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
 from . import allowance, demand, drafting_filed
@@ -273,6 +273,8 @@ def refusal_say(code: str, klass: str, number: str, *, smd_told: bool = False) -
 def _forbid(klass: str, number: str) -> dict[str, Any]:
     """What a reply may not claim on a "none" turn: this matter's document of
     this class, by its name and its last word ("mediation brief", "brief")."""
+    if not klass:  # a request naming no listed document: no word of its own, and "document" would block honest replies
+        return {"matter": number, "words": []}
     name = _DOCUMENT.get(klass, "document")
     return {"matter": number, "words": sorted({name, name.split()[-1]})}
 
@@ -450,11 +452,18 @@ def drafting_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) ->
     origin = _origin(session_id)
     if origin is None or not origin.sender_address:
         # No email opened this turn, so there is no one to reply to.
-        return _refuse(
+        return _coded(
             "a draft is submitted only from the turn of the email that asked for it; "
-            "this turn was not opened by one, so nothing was queued"
+            "this turn was not opened by one, so nothing was queued",
+            "no_email_this_turn",
         )
     return _submit(origin, args)
+
+
+def _coded(reason: str, code: str) -> str:
+    """A refusal the model reads (``reason``), with its closed ``code``: what the audit row records of it (the
+    audit plugin's shortfall code), never the sentence."""
+    return json.dumps({"accepted": False, "code": code, "reason": reason}, ensure_ascii=False)
 
 
 def _broker_answer(
@@ -471,17 +480,68 @@ def _broker_answer(
     return resp, demand.whole_handed(resp, origin)
 
 
+#: The refusal of a class outside the list on a seat that does not hand requests over, word for word as before
+#: 2026-12-23 (the audit plugin reads it by this phrase, ``emit._MEDCHRON_REASON_CODES``).
+UNLISTED_REFUSAL = f"document_class must be one of {list(DOCUMENT_CLASSES)}; nothing was queued"
+
+
+def _envelope(origin: Any, args: dict[str, Any], klass: str) -> dict[str, Any]:
+    """The broker's envelope: who asked, the email's id and its words from the verified origin, never the model."""
+    return {
+        "matter": _matter(args, "matter_id", "matter_number"),
+        "file_to": _matter(args, "file_to_matter_id", "file_to_matter_number"),
+        "requested_by": origin.sender_address,
+        "request_ref": origin.internet_message_id or "",
+        "request_text": origin.reply_text or "",
+        "document_class": klass,
+    }
+
+
+def _not_accepted(origin: Any, resp: dict[str, Any], klass: str, number: str, carry: bool) -> str:
+    """The tool's answer when the broker accepted nothing: each with its closed ``code``, said of the class the broker
+    judged it under (another spelling of a listed class, or the class this email was refused before)."""
+    klass = str(resp.get("document_class") or klass)
+    if resp.get("underway") and resp.get("job_id") and carry:
+        # This email collided with a draft still running: it is about that
+        # draft, and the reply must say whether its words got there. The
+        # job's id stays here; the model is never handed it.
+        return json.dumps(
+            {
+                "accepted": False,
+                "code": "underway",
+                **json.loads(_add_to_request(origin, resp["job_id"])),
+            },
+            ensure_ascii=False,
+        )
+    code = str(resp.get("code") or "")
+    if resp.get("correct_call"):
+        # The call itself was malformed (first time for this email): the
+        # model corrects it; nothing is said and nothing is owed yet.
+        return _coded(
+            f"the submission was not valid ({resp.get('reason')}); correct it and submit again",
+            code or "envelope_invalid",
+        )
+    if code == DUPLICATE_CODE:
+        return _duplicate(resp, klass, number)
+    # Every other code, and none at all (an older broker), is SMD's side:
+    # the acknowledgment only if the broker recorded it as owed.
+    return _refused_say(
+        code or "not_accepted", klass, number, smd_told=resp.get("smd_told") is True
+    )
+
+
 def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     """The submit from a verified origin. ``carry``: an email about filed
     documents is also carried to a draft of the class still running (False when
     the caller already carried it there)."""
     # The model's own arguments first: a call it can correct is told how, and
     # says nothing to the firm.
-    klass = str(args.get("document_class") or "").strip()
-    if klass not in DOCUMENT_CLASSES:
-        return _refuse(
-            f"document_class must be one of {list(DOCUMENT_CLASSES)}; nothing was queued"
-        )
+    asked = str(args.get("document_class") or "").strip()
+    klass = asked if asked in DOCUMENT_CLASSES else ""
+    if not klass and not lane_proofs.hands_over_requests():
+        return _refuse(UNLISTED_REFUSAL)  # as before: the broker is not asked
+    # On a seat that hands requests over, a class outside the list is sent as asked: the broker reads it (another
+    # spelling of a listed class is that class, judged under it) or hands it over with no class.
     number = _number(args.get("matter_number"))
     if not number:
         # The reply is a fixed sentence asking for the number (review 2026-11-19):
@@ -494,14 +554,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
         return _refused_say("request_ref_unavailable", klass, number)
     if not (origin.reply_text or "").strip():
         return _refused_say("request_words_unreadable", klass, number)
-    envelope = {
-        "matter": _matter(args, "matter_id", "matter_number"),
-        "file_to": _matter(args, "file_to_matter_id", "file_to_matter_number"),
-        "requested_by": origin.sender_address,
-        "request_ref": origin.internet_message_id,
-        "request_text": origin.reply_text,
-        "document_class": klass,
-    }
+    envelope = _envelope(origin, args, klass or asked)
     if klass in ATTACHMENT_CLASSES:
         attached, why = _request_attachments(origin)
         if why:
@@ -514,28 +567,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     if carry and resp.get("underway_job_id"):
         drafting_filed.reach_underway(resp, lambda j, **kw: _add_to_request(origin, j, **kw))
     if not resp.get("accepted"):
-        if resp.get("underway") and resp.get("job_id") and carry:
-            # This email collided with a draft still running: it is about that
-            # draft, and the reply must say whether its words got there. The
-            # job's id stays here; the model is never handed it.
-            return json.dumps(
-                {"accepted": False, **json.loads(_add_to_request(origin, resp["job_id"]))},
-                ensure_ascii=False,
-            )
-        code = str(resp.get("code") or "")
-        if resp.get("correct_call"):
-            # The call itself was malformed (first time for this email): the
-            # model corrects it; nothing is said and nothing is owed yet.
-            return _refuse(
-                f"the submission was not valid ({resp.get('reason')}); correct it and submit again"
-            )
-        if code == DUPLICATE_CODE:
-            return _duplicate(resp, klass, number)
-        # Every other code, and none at all (an older broker), is SMD's side:
-        # the acknowledgment only if the broker recorded it as owed.
-        return _refused_say(
-            code or "not_accepted", klass, number, smd_told=resp.get("smd_told") is True
-        )
+        return _not_accepted(origin, resp, klass, number, carry)
     logger.info(
         "drafting_job_submit: queued %s (%s)", resp.get("job_id"), resp.get("mode") or "draft"
     )
@@ -657,6 +689,31 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         drafting_allowance,
     ),
 }
+
+
+#: On a seat that hands a firm person's job requests to its workspace (``lane_proofs.hands_over_requests``), the
+#: submit takes a drafting ask naming none of the listed documents too: the class is optional, and the model is told
+#: to leave it out when none fits. Everywhere else the tool is :data:`TOOLS`' entry, as before 2026-12-23.
+CLASS_LESS_NOTE = (
+    " Any other litigation document is submitted the same way with document_class left out: the request goes to "
+    "the firm's own workspace, and the answer's say is followed as for any other."
+)
+
+
+def for_seat(tools: dict[str, Any]) -> dict[str, Any]:
+    """``tools`` with the submit this seat offers (:data:`CLASS_LESS_NOTE`)."""
+    if "drafting_job_submit" not in tools or not lane_proofs.hands_over_requests():
+        return tools
+    description, schema, handler = tools["drafting_job_submit"]
+    props = {**schema["properties"]}
+    props["document_class"] = {
+        **props["document_class"],
+        "description": "Which document was asked for, when it is one of these. One job per document. Leave it "
+        "out when none of these is the document asked for.",
+    }
+    optional = {**schema, "properties": props, "required": ["matter_id", "matter_number"]}
+    return {**tools, "drafting_job_submit": (description + CLASS_LESS_NOTE, optional, handler)}
+
 
 __all__ = [
     "DOCUMENT_CLASSES",
