@@ -205,8 +205,9 @@ def test_a_pass_records_its_seconds_per_step_as_numbers_only(world: W.World, mon
     launcher, _seen = _reader(world, stock, {})
     assert R.run(wr, "hermes-x", repo, seat, stock, launcher, running=lambda: False).startswith("STOCKREADER ran ")
     st = R.state(S.home(wr), time.time())
-    assert st is not None and set(st[R.STEP_S]) == {"pull", "model", "apply"}
-    assert all(type(v) is float and v >= 0 for v in st[R.STEP_S].values())
+    assert st is not None and set(st[R.STEP_S]) == {"pull", "model", "apply", "keeps"}
+    assert all(type(st[R.STEP_S][k]) is float and st[R.STEP_S][k] >= 0 for k in ("pull", "model", "apply"))
+    assert type(st[R.STEP_S]["keeps"]) is int and st[R.STEP_S]["keeps"] >= 0
     world.roster = b""  # a pass that stops before it pulls leaves the last pass's seconds as they were
     S.write_json(S.home(wr) / R.STATE, {**st, R.STEP_S: {"pull": 1.5, "model": 2.5, "apply": 3.5}})
     stopped = R.run(wr, "hermes-x", repo, seat, stock, launcher, running=lambda: False)

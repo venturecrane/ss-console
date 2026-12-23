@@ -58,6 +58,10 @@ PROMPT_MAX_BYTES = 360_000
 FIXED_MAX_BYTES = 48_000
 PAPER_LINES_BYTES = 120
 PASS_FILES_MAX = (PROMPT_MAX_BYTES - FIXED_MAX_BYTES) // (F.EXTRACT_MAX_BYTES + PAPER_LINES_BYTES)
+#: Lanes (:func:`lanes`) acted on at once. A keep spends most of its time waiting on the seat (the library's
+#: applier polls every 30 s and the intake answers once it installed); two at once keep the seat's queue within
+#: the submit's wait (seat_stock.SUBMIT_WAIT_S 240 s against the intake's 90 s per answer).
+KEEP_AT_ONCE = 2
 
 
 def cacheable(said: str) -> bool:
@@ -220,15 +224,73 @@ def act(keeper: Path, seat_stock: Any, cand: dict[str, Any], item: dict[str, Any
     return verdict(keeper, cand, said, key)
 
 
-def apply(keeper: Path, seat_stock: Any, got: dict[str, dict[str, Any]], run_out: str) -> tuple[str, int, int]:
-    """('' or ``bad_answer``, items acted on, items dropped): every valid item acted on by code."""
+def apply(keeper: Path, seat_stock: Any, got: dict[str, dict[str, Any]], run_out: str) -> tuple[str, int, int, int]:
+    """('' or ``bad_answer``, items acted on, items dropped, keeps among them): every valid item acted on by code,
+    in :func:`lanes` side by side (at most :data:`KEEP_AT_ONCE`), through one :class:`PassSeat`."""
     ids = opaque(got)
     items, dropped = parse(run_out, set(ids))
     if items is None:
-        return "bad_answer", 0, 0
+        return "bad_answer", 0, 0, 0
+    seat, real = PassSeat(seat_stock), getattr(seat_stock, "seat", None)
+    told: Any = real if hasattr(real, "stopping") else _Told()  # what a stop is told to (library_find._side_by_side)
+
+    def run(lane: list[dict[str, Any]]) -> dict[str, Any]:
+        said = []
+        for item in lane:
+            if told.stopping():  # a stop starts no further item; the item under way ends with its own checks
+                break
+            said.append(act(keeper, seat, got[ids[item["id"]]], item))
+        return {"ok": True, "said": said}
+
+    F._side_by_side(run, lanes(keeper, items), KEEP_AT_ONCE, told)
+    return "", len(items), dropped, sum(1 for i in items if i["verdict"] == "keep")
+
+
+def lanes(keeper: Path, items: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
+    """The items in lanes, each in the answer's order: one lane per kind there is that a keep names, and one for
+    the rest (every ``not``, and a keep naming a new or unknown kind). What a keep's checks decide from what came
+    before it (the slot's room, the kind's bytes, the open-kind cap) is so decided within one lane, as when every
+    item ran in turn; different kinds' keeps share none of it, so their seat waits need not wait on each other."""
+    out: dict[str, list[dict[str, Any]]] = {}
     for item in items:
-        act(keeper, seat_stock, got[ids[item["id"]]], item)
-    return "", len(items), dropped
+        key = (F.resolve(keeper, item["kind"].strip(), False)[0] or "") if item["verdict"] == "keep" else ""
+        out.setdefault(key, []).append(item)
+    return list(out.values())
+
+
+class _Told:
+    """What a stop is told to when the seat has no ``stopping`` of its own (library_find._side_by_side)."""
+
+    @staticmethod
+    def stopping() -> bool:
+        return False
+
+
+class PassSeat:
+    """The seat for one answer's acts: the roster, and each matter's responsible attorney, read once (a read that
+    failed is read again); every other call, the ledger and the submit with them, goes to the seat each time."""
+
+    def __init__(self, seat_stock: Any) -> None:
+        self._seat, self._roster, self._whose = seat_stock, None, {}
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._seat, name)
+
+    def roster(self) -> dict[str, Any]:
+        if self._roster is None:
+            got = self._seat.roster()
+            if not got.get("ok"):
+                return got
+            self._roster = got
+        return self._roster
+
+    def responsible(self, matter_id: str) -> str | None:
+        if matter_id not in self._whose:
+            whose = self._seat.responsible(matter_id)
+            if whose is None:
+                return None
+            self._whose[matter_id] = whose
+        return self._whose[matter_id]
 
 
 def roster(seat_stock: Any) -> list[str] | None:
@@ -236,5 +298,6 @@ def roster(seat_stock: Any) -> list[str] | None:
     return [str(n) for n in got.get("names") or []] if got.get("ok") else None
 
 
-__all__ = ["FILE_REFUSALS", "KIND_REFUSALS", "NO_EXAMPLE_FILES", "PASS_FILES_MAX", "PROMPT_MAX_BYTES", "mark_of", "act", "apply", "cacheable", "excluded", "not_kind",
-           "opaque", "parse", "prompt", "roster", "verdict"]  # fmt: skip
+__all__ = ["FILE_REFUSALS", "KEEP_AT_ONCE", "KIND_REFUSALS", "NO_EXAMPLE_FILES", "PASS_FILES_MAX", "PROMPT_MAX_BYTES",
+           "PassSeat", "mark_of", "act", "apply", "cacheable", "excluded", "lanes", "not_kind", "opaque", "parse",
+           "prompt", "roster", "verdict"]  # fmt: skip
