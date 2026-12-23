@@ -174,7 +174,6 @@ def record_kind(keeper: Path, key: str, describe: str, by: str) -> None:
         return
     named[key] = {"describe": " ".join(str(describe or "").split())[:200], "by": by, "at": int(time.time())}
     S.write_json(keeper / KINDS, named)
-    print(f"STOCKKIND new {key}")
 
 
 def words_of(kind: str) -> set[str]:
@@ -285,8 +284,18 @@ def candidates(
     return out[:limit], ""
 
 
-def pull(seat: Any, rows: list[dict[str, Any]], dest: Path) -> dict[str, dict[str, Any]]:
-    """Each row's file pulled through the seat into ``dest`` as ``<id>.docx``: id -> {**row, path, sha256}."""
+#: The pull's codes for a file the seat will not give (seat_errors.why_not_read of a 403 or 404).
+GONE = frozenset({"refused", "not_held"})
+
+
+def pull(
+    seat: Any, rows: list[dict[str, Any]], dest: Path, refused: set[str] | None = None,
+    errors: set[str] | None = None,
+) -> dict[str, dict[str, Any]]:  # fmt: skip
+    """Each row's file pulled through the seat into ``dest`` as ``<id>.docx``: id -> {**row, path, sha256}.
+    ``refused``: filled with the ids the seat answered for and will not give (:data:`GONE`: refused or not held,
+    that file and not the seat; a 429 or 5xx passes and is never counted there). ``errors``: the ids the seat
+    answered with an error of its own for (a 5xx, a busy or full seat), counted on their own."""
     dest.mkdir(parents=True, exist_ok=True, mode=0o700)
     by_matter: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
@@ -299,6 +308,10 @@ def pull(seat: Any, rows: list[dict[str, Any]], dest: Path) -> dict[str, dict[st
             sha = (answer.get("sha256") or {}).get(str(r["id"])) if answer.get("ok") else None
             if sha:
                 got[str(r["id"])] = {**r, "path": str(dest / files[str(r["id"])]), "sha256": str(sha)}
+            elif refused is not None and answer.get("ok") and (answer.get("failed") or {}).get(str(r["id"])) in GONE:
+                refused.add(str(r["id"]))  # the seat's lasting no for this file; a busy or failing seat is not one
+            elif errors is not None and answer.get("ok") and str(r["id"]) in (answer.get("failed") or {}):
+                errors.add(str(r["id"]))  # the seat answered with an error of its own for this file (a 5xx)
     return got
 
 
@@ -490,8 +503,12 @@ def checks(
     """('' or the refusal, the roster's spelling of the attorney): every exact check before the seat is asked."""
     from operator_connector_sdk.library.caller import attorney_key
 
+    from jobs.library_setup.stock import set_type_refusal
+
     from workrunner_adapters.stock_plan import BYTE_CAP, _max_copy
 
+    if code := set_type_refusal(key, set_type):
+        return code, ""  # the seat's own rule, read here first: a wrong set never costs a seat call
     roster = seat_stock.roster()
     if not roster.get("ok"):
         return "roster_unreadable", ""
