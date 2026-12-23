@@ -141,4 +141,3 @@ def test_a_reply_sent_before_the_siblings_email_cannot_end_it(tmp_path, candidat
     assert _quiet(broker, second, early["id"]) == {"ok": False, "error": "not_answered"}
     assert _row(path, second)["closed_at"] is None
     assert _offered(candidates, path) == [second]
-

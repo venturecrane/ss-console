@@ -627,7 +627,9 @@ def test_a_row_the_lead_was_never_given_is_never_ended_by_naming_its_reply(tmp_p
     _tick(env)
     assert not [x for x in _lines(tmp_path / "py") if "lead_seat" in x]
     assert _closed(env) == [] and _closed(env, ROW2) == []
-    assert f"Your OUTCOME named {ROW2}, which is not an open row of this conversation" in _lines(tmp_path / "agents")[-1]
+    assert (
+        f"Your OUTCOME named {ROW2}, which is not an open row of this conversation" in _lines(tmp_path / "agents")[-1]
+    )
 
 
 def test_a_filing_refused_on_an_unconfirmed_case_resumes_the_lead(tmp_path: Path) -> None:
