@@ -210,11 +210,14 @@ def candidates(
     words: set[str] | None = None,
     limit: int = FIND_MAX,
     library_matter: str = "",
+    counts: dict[str, int] | None = None,
 ) -> tuple[list[dict[str, Any]], str]:
     """(the candidates, newest first, '' or why there are none). ``skip``: ids and digests held or retired, and
     ids already judged. ``words``: only names sharing one of them (None: every Word file). The firm's Document
     Library matter (``customer.yaml`` ``self_initiation.document_library``, as the keeper's matters read found it
-    in ``matters.json``) is never a source: it holds forms and bases, not finished papers."""
+    in ``matters.json``) is never a source: it holds forms and bases, not finished papers. The listing cache holds
+    Word files only (seat_stock_scripts LIST_SCRIPT keeps ``fileExtension`` ``.docx``), and a name there has no
+    extension, so the name is never the test. ``counts``: filled with how many rows each step left out."""
     from workrunner_adapters.stock_plan import _max_copy
 
     record = _written(keeper)
@@ -228,15 +231,22 @@ def candidates(
     if not rows:
         return [], "nothing_listed"
     cap, out = _max_copy(), []
+    tally = counts if counts is not None else {}
+    tally["rows"] = len(rows)
     for r in rows:
         name = str(r.get("name") or "")
-        if not name.lower().endswith(".docx") or int(r.get("sizeBytes") or 0) > cap:
-            continue
-        if str(r.get("id")) in skip or (library_matter and r["matter_id"] == library_matter) or ours(record, r):
-            continue
-        if words is not None and not words & set(re.findall(r"[a-z0-9]+", name.casefold())):
+        ext = str(r.get("fileExtension") or ".docx").lower()
+        code = ("not_word" if ext != ".docx" else "too_large" if int(r.get("sizeBytes") or 0) > cap
+                else "held_or_judged" if str(r.get("id")) in skip
+                else "library_matter" if library_matter and r["matter_id"] == library_matter
+                else "ours" if ours(record, r)
+                else "name_unlike" if words is not None and not words & set(re.findall(r"[a-z0-9]+", name.casefold()))
+                else "")  # fmt: skip
+        if code:
+            tally[code] = tally.get(code, 0) + 1
             continue
         out.append(r)
+    tally["kept"] = len(out)
     out.sort(key=lambda r: str(r.get("dateModified") or ""), reverse=True)
     return out[:limit], ""
 
