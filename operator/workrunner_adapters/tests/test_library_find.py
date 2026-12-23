@@ -465,3 +465,57 @@ def test_two_rows_finds_are_their_own(world: W.World, monkeypatch: pytest.Monkey
     assert row_examples.keep(seat, one, {"id": ROW}, LIEN, "N1", where, stock) == "1"
     assert not row_examples.folder(one, LIEN_KEY).exists()
     assert sorted(p.name for p in row_examples.folder(two, LIEN_KEY).glob("*.docx")) == ["N1.docx", "N2.docx"]
+
+
+def _opposing(our_attorney: str) -> bytes:
+    """Another firm's paper on one of our matters: our attorney named in its caption beside the case and in its
+    proof of service, its own attorney in its attorney block and its signature."""
+    top = ["Dana Elsewhere (SBN 900)", "Faraway Counsel LLP", "Attorneys for Defendant",
+           f"cc: {our_attorney}", "SUPERIOR COURT OF THE STATE OF CALIFORNIA", "NOTICE OF LIEN"]  # fmt: skip
+    tail = ["Respectfully submitted,", "Dana Elsewhere", "PROOF OF SERVICE", "I served the papers on:",
+            f"{our_attorney}, Example Law Group"]  # fmt: skip
+    return W.docx([*top, *[f"paraop {i}" for i in range(80)], *tail])
+
+
+def test_a_paper_is_its_attorneys_only_by_its_signature_or_its_own_attorney_block(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: a keep took the attorney the lead or reader named with no reading of the paper at all, so
+    another firm's paper that lists our attorney in its caption and its proof of service was kept as theirs.
+    Now the keeper's own rule decides: the signature block, else the attorney block only beside the firm's own
+    name; an unsigned kind is the matter's responsible attorney."""
+    w = W.firm(tmp_path)
+    w.answer = _root_writer
+    w.add("M05", "N5", "Notice of Lien - Served.docx", _opposing(AVERY), "2026-07-02T00:00:00Z")
+    w.add("M02", "N1", "Notice of Lien - Example.docx", _signed("NOTICE OF LIEN", AVERY, "n1"), "2026-07-01T00:00:00Z")
+    stock = W.seat(w, monkeypatch)
+    assert K.Keeper(stock, S.home(tmp_path / "wr"), log=lambda _m: None).run() == "ok"
+    seat, home = Seat(w), _row_home(w)
+    row_examples.find(seat, home, LIEN, stock)
+    capsys.readouterr()
+    where = {"attorney": AVERY, "why": "a signed notice", "describe": "A notice of lien", "new_kind": True}
+    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N5", where, stock) == "refused"
+    assert "no_roster_signer" in capsys.readouterr().out and "N5" not in w.submitted
+    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "1"  # our own paper: kept
+
+    class Facts:
+        def __init__(self, firm: str, responsible: str | None) -> None:
+            self.firm, self.resp = firm, responsible
+
+        def firm_name(self) -> str:
+            return self.firm
+
+        def responsible(self, _mid: str) -> str | None:
+            return self.resp
+
+    names = list(W.ATTORNEYS)
+    head_only = W.docx([f"{BLAIR} (SBN 301)", "Example Law Group", "Attorneys for Plaintiff",
+                        "SUPERIOR COURT OF THE STATE OF CALIFORNIA", "NOTICE", *[f"p {i}" for i in range(40)]])  # fmt: skip
+    cand = {"matter_id": "M07"}
+    assert F.whose(Facts("Example Law Group", None), LIEN_KEY, cand, head_only, BLAIR, names) == ""
+    assert F.whose(Facts("", None), LIEN_KEY, cand, head_only, BLAIR, names) == "no_roster_signer"  # name unread
+    assert F.whose(Facts("Example Law Group", None), LIEN_KEY, cand, head_only, AVERY, names) == "signer_is_another"
+    memo = W.memo("zz")  # an unsigned kind: the matter's responsible attorney, whoever the paper names
+    assert F.whose(Facts("", BLAIR), "memo", cand, memo, BLAIR, names) == ""
+    assert F.whose(Facts("", BLAIR), "memo", cand, memo, AVERY, names) == "signer_is_another"
+    assert F.whose(Facts("", None), "memo", cand, memo, AVERY, names) == "no_matter_attorney"

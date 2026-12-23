@@ -27,6 +27,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import hashlib
+import io
 import re
 import shutil
 import time
@@ -397,6 +398,31 @@ def _held(seat_stock: Any, keeper: Path) -> tuple[set[str], dict[Any, int], dict
     return (held | retired) - {""}, counts, size, ""
 
 
+def whose(seat_stock: Any, key: str, cand: Mapping[str, Any], blob: bytes, name: str, names: list[str]) -> str:
+    """'' when the paper is ``name``'s by the keeper's own rule (``own_papers.signer``), else the refusal. A
+    signed kind (every kind but one the keeper's rules call unsigned) is the attorney its signature block names,
+    else its attorney block, and that block only with the firm's own name in it (the seat's, ``firm_name``): a
+    paper of another firm's that lists our attorney in its caption or its proof of service is never theirs. An
+    unsigned kind (a memo, a chronology) is the matter's responsible attorney."""
+    from jobs.firmbase import own_papers as O
+    from jobs.firmbase.hunt_rules import RULES, paragraphs
+    from operator_connector_sdk.library.caller import attorney_key
+
+    try:
+        paras = paragraphs(zipfile.ZipFile(io.BytesIO(blob)))
+    except (zipfile.BadZipFile, KeyError, ValueError):
+        return "file_unread"
+    roster = [n for n in names if len(n.split()) > 1]
+    rule = RULES.get(key)
+    if rule is None or rule.signed:
+        who = O.signer(paras, roster, firm=seat_stock.firm_name())
+    else:
+        who = O.matter_attorney(seat_stock.responsible(str(cand.get("matter_id") or "")), roster)
+    if isinstance(who, O.Skip):
+        return who.code
+    return "" if attorney_key(who) == attorney_key(name) else "signer_is_another"
+
+
 def checks(
     seat_stock: Any, keeper: Path, cand: Mapping[str, Any], attorney: str, key: str, set_type: str | None
 ) -> tuple[str, str]:
@@ -426,6 +452,8 @@ def checks(
         return "file_unread", name
     if mine:
         return ("cannot_tell" if code == "before_record_owner_unknown" else "operator_upload"), name
+    if refusal := whose(seat_stock, key, cand, blob, name, list(roster["names"])):
+        return refusal, name
     size = int(cand.get("sizeBytes") or 0)
     if size > _max_copy():
         return "too_large", name

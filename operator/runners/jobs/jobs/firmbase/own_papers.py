@@ -189,10 +189,22 @@ def _caption(paras: Sequence[str]) -> list[str]:
     return [p for p in paras[: _head_end(paras)] if not _OF_RECORD.search(p)]
 
 
-def signer(paras: Sequence[str], roster: Sequence[str]) -> str | Skip:
+def _names_firm(lines: Sequence[str], firm: str) -> bool:
+    folded = " ".join(firm.split()).casefold()
+    return bool(folded) and folded in " ".join(" ".join(lines).split()).casefold()
+
+
+def signer(paras: Sequence[str], roster: Sequence[str], firm: str | None = None) -> str | Skip:
     """The one roster attorney a signed paper names: its signature, else its
-    attorney block. The signature decides when it names one."""
-    for place in (_signature(paras), _caption(paras)):
+    attorney block. The signature decides when it names one. ``firm``: the
+    firm's own name; given, the attorney block counts only when it names the
+    firm too (another firm's paper lists our attorney in its caption or its
+    service list, never in its own attorney block beside our firm's name), and
+    '' (the name unread) means the signature alone decides."""
+    caption = _caption(paras)
+    if firm is not None and not _names_firm(caption, firm):
+        caption = []
+    for place in (_signature(paras), caption):
         found = _named(place, roster)
         if len(found) > 1:
             return Skip("several_signers")
@@ -201,7 +213,8 @@ def signer(paras: Sequence[str], roster: Sequence[str]) -> str | Skip:
     return Skip("no_roster_signer")
 
 
-def _matter_attorney(responsible: str | None, roster: Sequence[str]) -> str | Skip:
+def matter_attorney(responsible: str | None, roster: Sequence[str]) -> str | Skip:
+    """An unsigned paper's attorney: the matter's responsible one, when the roster lists them."""
     key = attorney_key(responsible)
     match = [n for n in roster if key and attorney_key(n) == key]
     return match[0] if match else Skip("no_matter_attorney")
@@ -278,7 +291,7 @@ def judge(
     if not lo <= words <= hi:
         return Skip("words_out_of_band")
     roster = [n for n in roster_names if len((n or "").split()) > 1]
-    who = signer(paras, roster) if RULES[kind].signed else _matter_attorney(responsible, roster)
+    who = signer(paras, roster) if RULES[kind].signed else matter_attorney(responsible, roster)
     if isinstance(who, Skip):
         return who
     st = set_type(kind, str(row.get("name") or ""), paras)

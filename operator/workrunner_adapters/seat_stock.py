@@ -161,6 +161,18 @@ class StockSeat:
             return {"ok": False, "error": "ledger_unreadable"}
         return {"ok": True, **got}
 
+    def firm_name(self) -> str:
+        """The firm's own name as its seat's drafting settings hold it (``drafting_levers``), '' when unread:
+        then a paper's attorney block never decides whose it is (library_find.whose)."""
+        got = self.seat("drafting_levers", {})
+        return str(got.get("firm_name") or "") if isinstance(got, dict) and got.get("ok") else ""
+
+    def responsible(self, matter_id: str) -> str | None:
+        """The matter's responsible attorney, read the drafting lane's way (``matter_attorney``); None unread."""
+        got = self.seat("matter_attorney", {"matter_id": matter_id, "request": ""}) if matter_id else {}
+        whose = got.get("whose") if isinstance(got, dict) and got.get("ok") else None
+        return str(whose.get("name")) if isinstance(whose, dict) and whose.get("name") else None
+
     def roster(self) -> dict[str, Any]:
         """The roster's attorneys by name; ``roster_unreadable`` when it is absent or cannot be read (never
         "nobody")."""
