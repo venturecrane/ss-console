@@ -29,6 +29,18 @@
 #                                  (packs/law_ca/chronology on the job frame);
 #                                  no chat turn makes it, so it is not one of
 #                                  the renderer's classes
+#                    workspace_lead  a request handed to the firm's ops
+#                                  workspace, drafted there by its lead from
+#                                  the library slot of the kind's name
+#                                  (workrunner_adapters/row_library.py,
+#                                  ``row_tools library``), with no job recipe
+#
+# EVERY KIND TAKES EXAMPLES (2026-12-22). The workspace's lead lays out any
+# kind's library slot, the firm's finished papers of it included, so every slot
+# of this list is one the firm's own finals are stocked into (stock.py and
+# library_accept.py EXAMPLE_KINDS, and the library keeper's rule for each,
+# firmbase/hunt_rules.py RULES). Until then only a job's kinds took examples,
+# and a firm's complaints had no slot at all: three were drafted with none.
 #
 # NOT HERE, deliberately: the firm's fill-in forms (rep letters, fax covers, DMV
 # forms). A form's library file name is authored per firm in customer.yaml
@@ -166,4 +178,26 @@ kinds:
     library_title: Response to OSC
     variants: []
     produced_by: [drafting_job]
+    reader: court
+
+  # The pleadings a court files that open or answer a case (2026-12-22): the firm
+  # asked for three complaints and its library had no slot for one. Each is
+  # drafted by the workspace's lead from the firm's own filed pleadings of the
+  # kind, the attorney's caption and signature theirs; no job recipe makes one.
+  - key: complaint
+    library_title: Complaint
+    variants: []
+    produced_by: [workspace_lead]
+    reader: court
+
+  - key: cross_complaint
+    library_title: Cross Complaint
+    variants: []
+    produced_by: [workspace_lead]
+    reader: court
+
+  - key: answer
+    library_title: Answer
+    variants: []
+    produced_by: [workspace_lead]
     reader: court

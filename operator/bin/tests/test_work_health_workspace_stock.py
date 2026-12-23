@@ -91,7 +91,9 @@ def test_a_keeper_switched_on_with_no_pass_in_48_hours_is_an_item(tmp_path: Path
 def test_an_odd_bad_line_is_kept_as_unknown() -> None:
     got = stock.parse("STOCKRUN 5 ok\nSTOCKBAD a b\nSTOCKLISTED\n")
     want = {"kind": "unknown", "file_id": "unknown", "code": "unknown"}
-    assert got == {"epoch": 5, "code": "ok", "bad": [want], "unchecked": 0, "unlisted": 0}
+    assert got == {
+        "epoch": 5, "code": "ok", "bad": [want], "unchecked": 0, "unlisted": 0, "unruled": {}, "behind": [], "new_kinds": []
+    }  # fmt: skip
     assert stock.parse("STOCKRUN 5 ok\n") is None
 
 
@@ -122,3 +124,19 @@ def test_a_request_defect_and_a_seat_with_no_record_are_each_one_item(tmp_path: 
         reading = f"STOCKRUN {_epoch(3)} {code}\nSTOCKLISTED\n"
         items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / f"{code}.json", _runner(reading))
         assert [i.kind for i in items] == [kind] and gaps == {}
+
+
+def test_a_slot_with_no_rule_and_a_kind_the_seat_lacks_are_information_never_an_item(tmp_path: Path) -> None:
+    """The keeper names each library slot it has no rule for, with the code's reason, and each kind the seat's
+    image did not know: kept on the reading for the triage, never a miss of their own."""
+    reading = (
+        f"STOCKRUN {_epoch(3)} ok\nSTOCKUNRULED demand_letter.pre_suit variant_not_read_from_paper\n"
+        "STOCKSEATBEHIND complaint\nSTOCKUNCHECKED 0\nSTOCKUNLISTED 0\nSTOCKLISTED\n"
+    )
+    got = stock.parse(reading) or {}
+    assert got["unruled"] == {"demand_letter.pre_suit": "variant_not_read_from_paper"}
+    assert got["behind"] == ["complaint"] and got["bad"] == []
+    cache = tmp_path / "c.json"
+    items, gaps = tasks.items(_repo(tmp_path), NOW, cache, _runner(reading))
+    assert items == [] and gaps == {}
+    assert json.loads(cache.read_text())["ops-example-firm#stock"]["behind"] == ["complaint"]

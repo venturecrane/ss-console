@@ -77,6 +77,9 @@ SMD_STOCKED = "smd:from-firm-filing"
 #: The root writer's registry, by module and constant names (module doc).
 REGISTRY_MODULE = ("establish_intake", "library_accept.py")
 KINDS_NAME, SET_TYPES_NAME = "EXAMPLE_KINDS", "EXAMPLE_SET_TYPES"
+#: The writer's pattern for a kind the registry does not name (``library_accept.OPEN_EXAMPLE_KIND``): an example
+#: of such a kind is taken. A writer without it (an image before 2026-12-22) takes none.
+OPEN_NAME = "OPEN_EXAMPLE_KIND"
 LEDGER_REL = "library/accepted.json"
 #: The bytes' base64 must fit the broker's request frame (``server.MAX_REQUEST_BYTES``)
 #: with room for the other fields: base64 grows bytes by a third.
@@ -147,17 +150,33 @@ def _constants(tree: ast.Module) -> dict[str, Any]:
     return out
 
 
-def example_registry() -> tuple[tuple[str, ...], dict[str, tuple[str, ...]]] | None:
-    """(the kinds a draft reads examples for, each discovery kind's set types), or None."""
+def _registry_constants() -> dict[str, Any] | None:
     for path in registry_sources():
         try:
             found = _constants(ast.parse(path.read_text("utf-8")))
         except (OSError, SyntaxError, ValueError):
             continue
-        kinds, types = found.get(KINDS_NAME), found.get(SET_TYPES_NAME)
-        if isinstance(kinds, tuple) and isinstance(types, dict):
-            return tuple(str(k) for k in kinds), {str(k): tuple(v) for k, v in types.items()}
+        if isinstance(found.get(KINDS_NAME), tuple) and isinstance(found.get(SET_TYPES_NAME), dict):
+            return found
     return None
+
+
+def example_registry() -> tuple[tuple[str, ...], dict[str, tuple[str, ...]]] | None:
+    """(the kinds a draft reads examples for, each discovery kind's set types), or None."""
+    found = _registry_constants()
+    if found is None:
+        return None
+    kinds, types = found[KINDS_NAME], found[SET_TYPES_NAME]
+    return tuple(str(k) for k in kinds), {str(k): tuple(v) for k, v in types.items()}
+
+
+def open_kind(kind: str) -> bool:
+    """The writer takes an example of ``kind`` though no list names it: it fits the writer's own pattern and is no
+    registry kind's base name (a demand's bare kind stays refused: its slots are its variants)."""
+    found = _registry_constants() or {}
+    pattern = found.get(OPEN_NAME)
+    bases = {str(k).split(".", 1)[0] for k in found.get(KINDS_NAME) or ()}
+    return isinstance(pattern, str) and bool(re.fullmatch(pattern, kind or "")) and kind not in bases
 
 
 def kind_refusal(kind: str, set_type: str | None) -> tuple[str, str] | None:
@@ -166,7 +185,7 @@ def kind_refusal(kind: str, set_type: str | None) -> tuple[str, str] | None:
     if registry is None:
         return None  # the writer's own identical check stands (module doc)
     kinds, types = registry
-    if kind not in kinds:
+    if kind not in kinds and not open_kind(kind):
         return "kind_has_no_examples", f"no document of kind {kind!r} is drafted from an example"
     allowed = types.get(kind, ())
     if allowed and set_type is None:

@@ -108,6 +108,9 @@ DOCUMENT_CLASSES = (
     "medical_chronology",
     "pleadings_chart",
     "osc_response",
+    "complaint",
+    "cross_complaint",
+    "answer",
 )
 
 #: The registry's variants, for the kinds that have them (the rest have none).
@@ -116,6 +119,58 @@ KIND_VARIANTS: dict[str, tuple[str, ...]] = {
 }
 #: Every kind to its variants, the shape ``library_ledger.slot_problems`` reads.
 REGISTRY: dict[str, tuple[str, ...]] = {k: KIND_VARIANTS.get(k, ()) for k in DOCUMENT_CLASSES}
+#: The key of an example's kind the registry does not name (2026-12-22): a kind
+#: the firm's own papers showed, named by the reader that read them (the keeper's
+#: reader pass, or the lead's ``examples-keep``). The firm's papers decide which
+#: kinds exist, never a list typed here: any such key is a slot an example may go
+#: in. Lowercase letters, digits and underscores, so it is one path segment; never
+#: a registry kind (those take the slots listed below, a kind with variants one of
+#: its variants). Read by the broker (workspace_broker/library_stock_verbs.py) as
+#: a constant, so it stays a plain string.
+OPEN_EXAMPLE_KIND = r"[a-z][a-z0-9_]{1,47}"
+
+
+def open_example_kind(kind: str) -> bool:
+    """A kind no list names that an example may still be accepted for (:data:`OPEN_EXAMPLE_KIND`)."""
+    return bool(re.fullmatch(OPEN_EXAMPLE_KIND, kind or "")) and kind not in REGISTRY
+
+
+#: The examples one slot (kind, set type, attorney) holds at most, and the most
+#: open kinds a firm's ledger holds: the workspace keeps under both
+#: (workrunner_adapters/library_find.PER_ATTORNEY and MAX_KINDS, pinned by test),
+#: and this writer, the last gate, refuses past them.
+EXAMPLES_PER_SLOT = 3
+MAX_OPEN_KINDS = 80
+
+
+def _singular(word: str) -> str:
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if word.endswith("sses"):
+        word = word[:-2]
+    elif word.endswith("s") and not word.endswith("ss") and len(word) > 2:
+        word = word[:-1]
+    return word[:-1] if len(word) > 3 and word.endswith("e") else word
+
+
+def kind_form(name: str) -> str:
+    """One comparison form of a kind's name (casefolded, each word's plural ending
+    dropped, every other character gone): two names in one form are one kind. The
+    workspace's ``library_find.form``, pinned to this by test."""
+    return "".join(_singular(w) for w in re.findall(r"[a-z0-9]+", (name or "").casefold()))
+
+
+def _registry_twin(kind: str) -> str:
+    """The registry kind or slot an open kind is a spelling of, or ''."""
+    if not open_example_kind(kind):
+        return ""
+    want = kind_form(kind)
+    for slot in (*REGISTRY, *EXAMPLE_KINDS):
+        if kind_form(slot) == want or kind_form(slot.split(".", 1)[0]) == want:
+            return slot
+    return ""
+
+
 #: The set types an example of each discovery kind may name: the sets the
 #: drafting job writes (``jobs/drafting/set_items.WORDS``) and, for a response,
 #: the sets it answers (``jobs/drafting/set_types.SET_TYPES``). Pinned to both by
@@ -133,23 +188,34 @@ EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {
         "requests_for_admission",
     ),
 }
-#: The kinds a job reads examples for: every kind the registry says a job makes
+#: The kinds an example may be accepted for: every slot of the registry
 #: (``contracts/document-kinds.yaml``; ``jobs/library_setup/stock.EXAMPLE_KINDS``,
-#: both pinned to it by ``tests/document-kinds-registry.test.ts``):
-#: an example of any other kind, a demand's say, would sit in the library and
-#: never be read.
+#: both pinned to it by ``tests/document-kinds-registry.test.ts``), a kind with
+#: variants one slot per variant. Every kind since 2026-12-22: the firm's ops
+#: workspace's lead lays out any kind's slot, its finished papers included, so an
+#: example of any kind is read (until then a complaint had no slot to go in).
 EXAMPLE_KINDS = (
-    "mediation_brief",
     "discovery_set",
     "discovery_response",
-    "memo",
-    "depo_outline",
-    "pleadings_chart",
-    "osc_response",
-    "medical_chronology",
     # a demand's example is its variant's own (``jobs/demand/library_pick.pick_example``)
     "demand_letter.pre_suit",
     "demand_letter.litigation",
+    "mediation_brief",
+    "memo",
+    "depo_outline",
+    "letter",
+    "settlement_statement",
+    "separate_statement",
+    "motion_package",
+    "minors_compromise",
+    "trial_binder",
+    "production_list",
+    "medical_chronology",
+    "pleadings_chart",
+    "osc_response",
+    "complaint",
+    "cross_complaint",
+    "answer",
 )
 #: A demand prototype's tag, the only words its body may hold (``demand/house.py``).
 PROTO_TAG = re.compile(r"\APROTO:\w+\Z")
@@ -338,7 +404,8 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
     """Every reason this acceptance is refused before anything is written, and
     the fixed strings the no-client-text check found in use."""
     out: list[str] = []
-    out += L.slot_problems(acc.kind, REGISTRY)
+    if not (acc.contract == L.EXAMPLE and open_example_kind(acc.kind)):
+        out += L.slot_problems(acc.kind, REGISTRY)
     if acc.contract == L.COURT_FORM:
         # A served court form is a PDF with its own description; its writer is
         # ``establish_intake.library_form``, never this Word-file acceptance.
@@ -352,6 +419,10 @@ def refusals(acc: Acceptance) -> tuple[list[str], tuple[str, ...]]:
             f"at most {MAX_FIXED_STRINGS} fixed strings of at most {MAX_FIXED_CHARS} characters"
         )
     out += _set_type_refusals(acc) + _example_held(acc)
+    if acc.contract == L.EXAMPLE and (twin := _registry_twin(acc.kind)):
+        out.append(
+            f"kind_is_a_registry_kind: {acc.kind!r} is a spelling of {twin!r}; nothing written"
+        )
     if len(acc.data) > lib.MAX_COPY_BYTES:
         # The applier refuses a larger copy, and with it the whole new ledger.
         out.append(
@@ -387,7 +458,11 @@ def _example_held(acc: Acceptance) -> list[str]:
 
 
 def _set_type_refusals(acc: Acceptance) -> list[str]:
-    if acc.contract == L.EXAMPLE and acc.kind not in EXAMPLE_KINDS:
+    if (
+        acc.contract == L.EXAMPLE
+        and acc.kind not in EXAMPLE_KINDS
+        and not open_example_kind(acc.kind)
+    ):
         return [
             f"no document of kind {acc.kind!r} is drafted from an example ({list(EXAMPLE_KINDS)})"
         ]
@@ -405,10 +480,41 @@ def _set_type_refusals(acc: Acceptance) -> list[str]:
     return []
 
 
-def _slot_problems(ledger: L.Ledger, acc: Acceptance) -> list[str]:
+def _example_ledger_problems(ledger: L.Ledger, acc: Acceptance, digest: str) -> list[str]:
+    """An example's refusals the ledger decides: one file under two kinds, a
+    second spelling of a kind it holds, a full slot, too many open kinds."""
+    out: list[str] = []
+    examples = [e for e in ledger.entries if e.is_example]
+    if any(e.sha256 == digest and e.kind != acc.kind for e in examples):
+        out.append(
+            "sha_held_under_another_kind: this file is an example of another kind; nothing written"
+        )
+    open_kinds = {e.kind for e in examples if open_example_kind(e.kind)}
+    twin = next(
+        (k for k in open_kinds if k != acc.kind and kind_form(k) == kind_form(acc.kind)), ""
+    )
+    if twin:
+        out.append(f"kind_is_a_held_kind: {acc.kind!r} is a spelling of {twin!r}; nothing written")
+    same = ledger.examples_for(acc.kind, acc.set_type, acc.attorney)
+    if len(same) >= EXAMPLES_PER_SLOT and all(e.sha256 != digest for e in same):
+        out.append(f"slot_full: the slot holds {EXAMPLES_PER_SLOT} examples; nothing written")
+    if (
+        open_example_kind(acc.kind)
+        and acc.kind not in open_kinds
+        and len(open_kinds) >= MAX_OPEN_KINDS
+    ):
+        out.append(
+            f"kinds_cap: the library holds {MAX_OPEN_KINDS} kinds no list names; nothing written"
+        )
+    return out
+
+
+def _slot_problems(ledger: L.Ledger, acc: Acceptance, digest: str = "") -> list[str]:
     if acc.contract == L.EXAMPLE:
         # An example joins its slot's list; it replaces nothing.
-        return [] if acc.replaces is None else ["an example replaces nothing; nothing written"]
+        if acc.replaces is not None:
+            return ["an example replaces nothing; nothing written"]
+        return _example_ledger_problems(ledger, acc, digest)
     current = ledger.entry_for(acc.kind, acc.attorney)
     now = L.Replaced(current.file_id, current.version, current.sha256) if current else None
     if now == acc.replaces:
@@ -509,7 +615,7 @@ def accept_file(acc: Acceptance, vault: Vault) -> AcceptResult:
     current, ledger, fault = _current_ledger(vault)
     if ledger is None:
         return AcceptResult(STATUS_ERROR, (fault,), digest)
-    slot = _slot_problems(ledger, acc)
+    slot = _slot_problems(ledger, acc, digest)
     if slot:
         return AcceptResult(STATUS_REJECTED, tuple(slot), digest)
     try:
