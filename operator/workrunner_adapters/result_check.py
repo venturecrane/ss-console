@@ -20,7 +20,8 @@ with the firm's base and examples of its kind (result_structure.py): a differenc
 by its own code, one a single paper shows is a ``format_differs`` line (part ``structure``). A refusal by a structure
 code found again unchanged (the same file, code, section and table: ``structure_seen``, a count per finding carried from
 the last check, held at 3 so the same check writes the same check.json) refuses twice, then passes as the note
-``structure_passed_over`` (``was``: its code); a crashed check keeps the count.
+``structure_passed_over`` (``was``: its code); a crashed check keeps the count. Where the checking agent runs (check_questions
+``mode`` is ``agent``) this code check is skipped: its structure question (structure_question.py) judges it.
 
 THE LEAD NAMES WHAT IS FILED. Each file keeps its own name, type and folder (a folder not given is code's,
 jobs/drafting/folder.py). A new version's base is the live file's own bytes, by the file id the lead names: the copy
@@ -100,7 +101,7 @@ from workrunner_adapters.row_tools import CASE_FILES
 from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
-from workrunner_adapters import check_refuse, fetched_pages, look_only, result_preferences, verify_gate
+from workrunner_adapters import check_questions, check_refuse, fetched_pages, look_only, result_preferences, verify_gate
 from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
@@ -123,7 +124,7 @@ AMOUNT_SAY = (
 )
 CITED = (("claims", "claim", "text"), ("bills", "bill", "amount"))
 _KEYS = ("code", "class", "file", "url", "part", "paragraph", "claim", "bill", "sum", "row", "answer", "page",
-         "reference", "differences", "section", "table", "who", "what", "at", "signer", "was", "say")  # fmt: skip
+         "reference", "differences", "section", "table", "who", "what", "at", "signer", "was", "slot", "say")  # fmt: skip
 _RECORD = {
     "claim_number": re.compile(r"(?i)claim\s*(?:no\.?|number|#)\s*:?\s*([A-Z0-9-]*\d[A-Z0-9-]*)"),
     "insurer": re.compile(r"(?i)(?:insurer|carrier|insurance company)\s*:\s*([^\n]+)"),
@@ -492,10 +493,13 @@ def _file_checks(
     new = [(f.name, Path(f.src)) for f in held if word(f.name) and not f.file_id]
     out += result_format.voice_findings(home, row, new)
     whose, unread = library_lead.whose_findings(home, row, [name for name, _src in new])  # whose examples stand
+    if check_questions.mode() == check_questions.AGENT:  # the checking agent's reader judges structure there
+        return out + whose, notes + unread, held
     shaped = result_structure.findings(home, row, made, result or {})
     refused, over, counted = result_structure.passed_over(home / CHECK_JSON, shaped.findings)
     (seen if seen is not None else {}).update(counted)
-    return out + whose + refused, notes + unread + shaped.notes + over, held
+    said = notes + unread + shaped.notes + over  # a paper with no slot of its own is said once by both checks
+    return out + whose + refused, [n for i, n in enumerate(said) if n not in said[:i]], held
 
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",

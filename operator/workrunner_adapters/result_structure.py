@@ -147,28 +147,13 @@ def _slot_name(folder: Path) -> str:
     return folder.name
 
 
-def _beside(base: Path, home: Path) -> Path:
-    """The examples folder of a base folder's slot."""
-    inputs = home / "inputs"
-    if base == inputs / "base":
-        return inputs / "examples"
-    return inputs / "examples" / base.name if base.parent == inputs / "base" else base.parent / "examples"
-
-
 def references(home: Path, row: Mapping[str, Any]) -> list[Path]:
-    """Every folder a drafted paper may be compared with: result_format's example folders, every library slot's
-    examples that hold a Word file (asked or laid), and the base of each slot that holds a base and no example, which
-    then stands as the slot's one paper. Never ``others/``. Each folder once."""
-    lib, inputs = home / "library", home / "inputs" / "base"
-    out = [f for f in result_format.examples_dirs(home, dict(row)) if _docx(f)]
-    out += [f for f in sorted(lib.glob("*/examples")) if _docx(f)]
-    from workrunner_adapters.library_lead import answered
+    """Every folder a drafted paper of the row may be compared with: each slot laid out that holds a paper, by its
+    examples, or its base standing alone as its one paper (paper_slot ``laid``). Never ``others/``. Which of them one
+    paper is compared with is paper_slot ``pair``'s: never another kind's (2026-12-22)."""
+    from workrunner_adapters import paper_slot
 
-    claimed = [inputs, *sorted(p for p in inputs.glob("*") if p.is_dir())]
-    gone = answered(home, dict(row))  # once ``library`` answered for a slot, nothing the claim laid of it is read
-    bases = [*sorted(lib.glob("*/base")), *(b for b in claimed if b not in gone)]
-    out += [b for b in bases if _docx(b) and not _docx(_beside(b, home))]
-    return list(dict.fromkeys(out))
+    return list(dict.fromkeys(paper_slot.folder(s) for s in paper_slot.laid(home, dict(row)) if s.base or s.examples))
 
 
 class _Memo:
@@ -256,11 +241,12 @@ def chosen(folders: list[Path], data: bytes, live: bytes | None, memo: _Memo | N
 
 
 def own_slots(home: Path, row: Mapping[str, Any]) -> set[str]:
-    """The slot names the row lays out for its own kind and the lead last pulled (each ``sub`` or ``kind``)."""
-    from workrunner_adapters.handover_job import library_slots
+    """The names of the paper's own slots (paper_slot.py), by library folder and by each folder compared."""
+    from workrunner_adapters import paper_slot
 
-    asked = result_format._asked(home)  # the lead's last pull, read as the voice check reads it
-    return {sub or kind for kind, sub in [*asked, *library_slots(dict(row))]}
+    got = paper_slot.own(home, dict(row))
+    folders = [f for s in got.slots for f in (s.base, s.examples) if f is not None] if got.known else []
+    return {s.name for s in got.slots if got.known} | {_slot_name(f) for f in folders}
 
 
 def _departs(result: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -379,18 +365,26 @@ def one(home: Path, name: str, data: bytes, live: bytes | None, result: Mapping[
                         name=name)  # fmt: skip
 
 
-def _picked(drafted: list[Made], folders: list[Path]) -> list[Chosen | None | Exception]:
-    out: list[Chosen | None | Exception] = []
+Pick = Chosen | None | Exception | Finding
+
+
+def _picked(home: Path, row: Mapping[str, Any], drafted: list[Made]) -> list[Pick]:
+    """Each file's slot chosen among those paper_slot ``pair`` gives it, or the note of a file it gives none."""
+    from workrunner_adapters import paper_slot
+
+    out: list[Pick] = []
     memo = _Memo()  # each folder's rule made once for all the files
-    for _name, data, live in drafted:
+    for name, data, live in drafted:
         try:
-            out.append(chosen(folders, data, live, memo))
+            got = paper_slot.pair(home, dict(row), name, data, memo)
+            folders = [paper_slot.folder(s) for s in got.slots]
+            out.append(got.note if got.note is not None else chosen(folders, data, live, memo) if folders else None)
         except Exception as exc:  # noqa: BLE001 - its kind only is said: its words may be a client's
             out.append(exc)
     return out
 
 
-def kin(picks: list[Chosen | None | Exception], own: set[str]) -> list[bool]:
+def kin(picks: Sequence[Pick], own: set[str]) -> list[bool]:
     """Whether each file is of the kind of the slot chosen for it: it carries at least :data:`KIN` of the slot's rule,
     or the slot is one of the row's own (or the lead's last pull) and the file is the one of the files made nearest
     to it (a paper of the row's own kind that dropped most of its sections is still held to them)."""
@@ -420,15 +414,19 @@ def _findings(home: Path, row: Mapping[str, Any], made: Sequence[Made], result: 
     drafted = [(n, d, b) for n, d, b in made if n.lower().endswith(".docx") and _drafted(n)]
     if not drafted:
         return Checked([], [])
-    folders = references(home, row)
-    if not folders:
+    from workrunner_adapters import paper_slot
+
+    if not references(home, row) and not paper_slot.own(home, dict(row)).alone:  # alone: a note for each file
         return Checked([], [{"code": NO_LIBRARY, "say": SAY[NO_LIBRARY]}])
-    picks = _picked(drafted, folders)
+    picks = _picked(home, row, drafted)
     each: list[Checked] = []
     for (name, data, live), pick, held in zip(drafted, picks, kin(picks, own_slots(home, row)), strict=True):
         try:
             if isinstance(pick, Exception):
                 raise pick
+            if isinstance(pick, dict):  # compared with nothing: its own slot holds nothing, or is not known
+                each.append(Checked([], [pick], name=name))
+                continue
             each.append(one(home, name, data, live, result, pick, held))
         except Exception as exc:  # noqa: BLE001 - its kind only is said: its words may be a client's
             print(f"result_structure: {type(exc).__name__}", file=sys.stderr)
