@@ -115,7 +115,8 @@ def against(seat: SeatCall, row: dict[str, Any], home: Path, cut: dict[str, Any]
 
     def list_files() -> list[dict[str, Any]] | None:
         got = seat("matter_listing", {"matter_id": matter}) if matter else {"ok": True}
-        return (got.get("files") if isinstance(got.get("files"), list) else []) if got.get("ok") else None
+        files = got.get("files")
+        return None if not got.get("ok") else files if isinstance(files, list) else []
 
     def sha_of(fid: str) -> str | None:
         for _ in range(READ_TRIES if fid not in read else 0):
