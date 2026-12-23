@@ -19,12 +19,13 @@ _WENT_BACK = (
 )
 _MATTER_REFUSED = "The seat did not set that case: check the number and id with row_tools `cases`, then try again."
 
-#: A seat call that failed on its way (seat_errors ``transport_codes``): a read was asked again before this end
-#: (seat_calls ``again``); a write such as the matter set was asked once, as it may have landed.
+#: A seat call that failed on its way (seat_errors ``transport_codes``). Whether it was already asked again differs
+#: by code and op (seat_calls ``again``), so the words claim neither; asking again is safe for a read and for the
+#: matter set alike (the same case set again changes nothing).
 TRANSPORT = (
     "The call to the seat failed on its way (the code says why), not because of what you asked. Run the same row_tools "
-    "command again once: a read was already asked again before this; setting the case was not, and setting the same "
-    f"one again changes nothing. If it fails again, change nothing to get past it: {AGAIN} to try it again."
+    "command again once; setting the same case again changes nothing. If it fails again, change nothing to get past "
+    f"it: {AGAIN} to try it again."
 )
 
 ROW_SAYS: dict[str, str] = {
@@ -112,8 +113,8 @@ ROW_SAYS: dict[str, str] = {
     "client's name.",
     "set_type_required": "This kind keeps its examples by the set they belong to: keep it again with --set-type and "
     "the set's name, as the kind's names give it. " + NEVER_DRAFTED,
-    "set_type_not_for_kind": "That set does not go with this kind: keep it again with --set-type naming a set this "
-    "kind takes, or with none for a kind that has no sets. " + NEVER_DRAFTED,
+    "set_type_not_for_kind": "That set does not go with this kind: keep it again with --set-type naming one it takes, "
+    "or none for a kind with no sets. " + NEVER_DRAFTED,
     "client_no_surname": "That client's card gives no last name, so no chronology can be started for them: say so in "
     "your final message.",
     # -- row tools: prepare and recipe refusals (side_run.py, row_tools ``prepare``, row_recipe.py) --------------------
@@ -130,16 +131,24 @@ ROW_SAYS: dict[str, str] = {
     "refused:recipe_run_is_started_by_recipe": "That is started only by row_tools `recipe`: run that instead.",
 }
 
+#: The seat object's own refusal of what it was given, before anything is asked (seat_handover ``op_cases``,
+#: ``op_handover_matter``).
+ROW_SAYS_ARGS: dict[tuple[str, str], str] = {
+    ("cases", "bad_words"): "Nothing was looked up: give `cases` a name or number from the thread, under 120 "
+    "characters.",
+    ("matter", "bad_id"): "Nothing was set: give `matter` your task's row as your first message gives it.",
+}
+
 #: The same code with a row verb's own words: (verb, code) -> say (lead_says ``BY_VERB``, spread in).
 ROW_BY_VERB: dict[tuple[str, str], str] = {
+    **ROW_SAYS_ARGS,
     ("library", "signer_not_one_attorney"): "The name given with --for fits no one attorney of the firm: run row_tools "
     "`library` again with --for one of the attorneys on the --for FITS NO ONE ATTORNEY line above, as it spells them.",
     ("library", "roster_unreadable"): "The firm's roster could not be read now, so who signs is not settled and "
     f"nothing was laid out: run row_tools `library` again once. If it fails again, change nothing to get past it: "
     f"{AGAIN} to try it again.",
-    ("library", "attorney_not_rostered"): "That attorney is not on the firm's roster, and a document is never signed "
-    "for someone who is not: run row_tools `library` again with --for the attorney the thread shows signs it, as the "
-    f"roster spells them. If none of them does, change nothing to get past it: {AGAIN}.",
+    ("library", "attorney_not_rostered"): "That attorney is not on the firm's roster: run `library` again with --for "
+    f"the rostered attorney the thread shows signs it. If none does, change nothing to get past it: {AGAIN}.",
     ("library", "attorney_refused"): "Who signs could not be settled from the case and the request: run row_tools "
     "`library` again with --for the attorney the thread shows signs it.",
     ("quiet", "unworded"): "ALREADY ANSWERED files nothing and says nothing, and names the sent message that answers "

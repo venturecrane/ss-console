@@ -461,11 +461,11 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
     ("row_tools", "related"): {"str(len(others))": "a count"},
     ("row_tools", "matter"): {
         "f\"ok {got.get('matter_id') or ''}\".strip() if got.get('ok') else str(got.get('error') "
-        "or 'matter_refused')": "closed: transport (the seat's own refusals: VERB_ENDS matter)"
+        "or 'matter_refused')": "closed: transport seat_op (the seat's own refusals: VERB_ENDS matter)"
     },
     ("row_tools", "cases"): {
         "str(len(found))": "a count",
-        "str(got.get('error') or 'cases_unread')": "closed: transport",
+        "str(got.get('error') or 'cases_unread')": "closed: transport seat_op",
     },
     ("row_tools", "prepare"): {
         "reading_failed(home / PREPARE_OUT, rid) or side_run.start(home, 'prepare', begun, home / PREPARE_OUT)": (
