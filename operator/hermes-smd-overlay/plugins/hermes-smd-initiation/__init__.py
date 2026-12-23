@@ -92,10 +92,9 @@ import logging
 from collections import OrderedDict
 from typing import Any
 
-from shared import inbound, request_index
+from shared import inbound, reply_could_not, request_index
 from shared.customer_config import CustomerConfig
 from shared.inbound import SESSION_INBOUND_ORIGIN, UNTRUSTED_EMAIL_DELIMITER
-from shared.reply_could_not import LOOK_INTO
 from shared.tool_registration import register_wrapped_tool
 
 from . import (
@@ -226,7 +225,7 @@ _SEAT_FACTS_DESCRIPTION = (
     "read. Describe yourself by what you do, never by what you are not. Never answer these from "
     "memory: a fluent roster of a seat you are not is the failure this tool "
     "exists to prevent. Every section carries a 'read' flag; where read is "
-    f'false, leave that section out, end with "{LOOK_INTO}" and carry on with the rest. '
+    f'false, leave that section out, end with "{reply_could_not.LOOK_INTO}" and carry on with the rest. '
     "The matters and inbox counts are deliberately not read here — observe "
     "those yourself with your own connector tools this turn and report only "
     "what you observed. On depths 'introduction' and 'walkthrough', print the "
