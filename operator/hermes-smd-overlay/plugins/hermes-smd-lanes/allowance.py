@@ -22,7 +22,7 @@ PROCEED = "proceed"
 PROCEEDS = (
     "This seat proceeds past its allowance: work past it is billed as agreed and never stops or delays a "
     "request. A remainder of 0 is not a stop and never an operations request to SMD: submit the job, and say "
-    "nothing to the firm about the allowance."
+    "nothing about the allowance unless the sender asked about it."
 )
 
 

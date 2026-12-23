@@ -142,7 +142,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "adjuster's emails), PDFs or saved emails. Never search, list, read or name the matter's "
         "files in the turn, and never find, "
         "read, cut, attach or describe records in the turn: this queues a job that finds the "
-        "records on the Machine and sends them in this thread once SMD has reviewed them. Pass the "
+        "records on the Machine, checks the reply in code and sends it in this thread. Pass the "
         "matter number exactly as the email writes it (matter_number) when it gives one, and "
         "nothing when it does not; never a Smokeball id, and look nothing up. Who asked, the "
         "email's id and its words are taken from the email itself, never from you. "
