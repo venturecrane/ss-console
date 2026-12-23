@@ -216,13 +216,21 @@ def test_pip_audit_reporting_fewer_packages_than_the_floor_exits_2(
     assert exc.value.code == 2
 
 
+def test_split_tolerates_only_what_the_allowlist_names_by_id_or_alias() -> None:
+    by_id, by_alias, other = ({"id": i, "aliases": a} for i, a in (("CVE-1", []), ("P-2", ["CVE-2"]), ("CVE-3", [])))
+    assert gate.split([by_id, by_alias, other], {"CVE-1": "why", "CVE-2": "why"}) == ([other], [by_id, by_alias])
+    assert gate.split([by_id], {}) == ([by_id], [])
+
+
 _LIVE = os.environ.get("PIP_AUDIT_LIVE") == "1" and shutil.which("pip-audit") and shutil.which("uv")
 
 
 @pytest.mark.skipif(not _LIVE, reason="needs PIP_AUDIT_LIVE=1, network, pip-audit and uv")
 def test_live_hermes_lock_at_the_pin_is_clean_wherever_nothing_overrides_it(tmp_path: Path) -> None:
     """Every package hermes-security.txt does not override is audited at Hermes' locked
-    version, and none of those may carry an advisory: an override file that is empty
+    version, and none of those may carry an advisory but one the dated allowlist tolerates
+    (the gate's own rule: until 2026-12-23 this test knew no exceptions, so an advisory with
+    no released fix failed it daily while the gate beside it passed): an override file that is empty
     (v1.0.1) is honest only while Hermes' own lock is clean. FALSIFIER: at v0.22.5 the
     bare lock carried brotlicffi's PYSEC-2026-4323, which this test would report."""
     sha, extras = gate.hermes_pin()
@@ -232,7 +240,8 @@ def test_live_hermes_lock_at_the_pin_is_clean_wherever_nothing_overrides_it(tmp_
     # version, so a clean effective audit is the claim in the docstring.
     effective = tmp_path / "effective.txt"
     effective.write_text(gate.apply_overrides(export, overrides), encoding="utf-8")
-    assert gate.audit(effective, label="effective", hashed=False) == []
+    blocking, _tolerated = gate.split(gate.audit(effective, label="effective", hashed=False), gate.load_allowlist())
+    assert blocking == []
     assert len(gate.pins(export)) >= gate.HERMES_MIN_AUDITED
 
 

@@ -25,7 +25,11 @@ SRC = "records-x.pdf"
 
 class Slow:
     """A fake reader: every call waits ``delay`` and is recorded; the most calls in flight together is kept.
-    ``careless`` answers the planted control ``states``; ``down_at`` raises Unavailable on that call (from 1)."""
+    ``careless`` answers the planted control ``states``; ``down_at`` raises Unavailable on that call (from 1), and
+    every call begun after it waits until ``pool`` has the failure: how many begin does not depend on the machine's
+    speed (2026-12-23, eight began on a loaded CI runner while call four slept)."""
+
+    pool: verify_pool.Pool | None = None
 
     def __init__(self, delay: float = 0.02, *, careless: bool = False, down_at: int = 0, permanent: bool = False):
         self.delay, self.careless, self.down_at, self.permanent = delay, careless, down_at, permanent
@@ -50,9 +54,12 @@ class Slow:
             self.live += 1
             self.peak = max(self.peak, self.live)
         try:
-            time.sleep(self.delay)
             if self.down_at and n == self.down_at:
                 raise verify_reader.Unavailable("unreachable", permanent=self.permanent)
+            until = time.monotonic() + 10
+            while self.down_at and n > self.down_at and self.pool.failed is None and time.monotonic() < until:
+                time.sleep(0.001)
+            time.sleep(self.delay)
             return [self.verdict(model, s) for s in statements]
         finally:
             with self._lock:
@@ -84,8 +91,9 @@ def _run(tmp_path: Path, reader: Slow, at_once: int, *, gate: Any = None, clock:
          deadline: float = 1e9) -> rv.Run:  # fmt: skip
     home = tmp_path / f"home-{at_once}"
     home.mkdir(exist_ok=True)
+    reader.pool = verify_pool.Pool(at_once)
     return rv.Run(home, reader, rv.Cache(home), MODELS, deadline, clock or time.monotonic, gate or (lambda: None),
-                  pool=verify_pool.Pool(at_once))  # fmt: skip
+                  pool=reader.pool)  # fmt: skip
 
 
 def test_chunks_overlap_within_the_bound_and_read_what_one_at_a_time_reads(tmp_path: Path) -> None:

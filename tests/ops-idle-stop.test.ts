@@ -79,6 +79,9 @@ interface Setup {
   uptimeSec?: number
   lastBusyAgoSec?: number
   livePidLock?: boolean
+  ages?: Record<string, number> // pid -> seconds running; a process not named has run for hours
+  inbox?: string[]
+  heldRows?: string[] // rows a person's folder holds
 }
 
 function run(s: Setup): { out: string; stopRequested: boolean } {
@@ -96,7 +99,15 @@ function run(s: Setup): { out: string; stopRequested: boolean } {
     join(root, 'windows'),
     (s.windows ?? []).join('\n') + (s.windows?.length ? '\n' : '')
   )
-  writeFileSync(join(root, 'ps'), (s.ps ?? IDLE_PS).join('\n') + '\n')
+  // The script asks for pid, ppid, etimes, comm, args; the lists above carry no age.
+  const ps = (s.ps ?? IDLE_PS).map((line) =>
+    line.replace(/^(\d+) (\d+) /, (_m, pid, ppid) => `${pid} ${ppid} ${s.ages?.[pid] ?? 9999} `)
+  )
+  writeFileSync(join(root, 'ps'), ps.join('\n') + '\n')
+  mkdirSync(join(home, 'inbox'))
+  for (const name of s.inbox ?? []) writeFileSync(join(home, 'inbox', name), 'task')
+  for (const row of s.heldRows ?? [])
+    mkdirSync(join(home, 'work', 'x', 'seat', row), { recursive: true })
   writeFileSync(join(root, 'uptime'), `${s.uptimeSec ?? 10 * 24 * 3600}.42 1234.5\n`)
   const mode = s.tmux ?? 'ok'
   writeFileSync(
@@ -129,6 +140,7 @@ function run(s: Setup): { out: string; stopRequested: boolean } {
       PATH: `${shims}:${process.env.PATH}`,
       HOME: home,
       IDLE_MINUTES: '60',
+      OPS_WORKSPACE_SLUG: 'x',
       OPS_IDLE_UPTIME_FILE: join(root, 'uptime'),
     },
     encoding: 'utf8',
@@ -209,6 +221,55 @@ describe('ops-idle-stop', () => {
     })
     expect(r.out).toContain('busy: job running: 99 sha256sum')
     expect(r.stopRequested).toBe(false)
+  })
+
+  // 2026-12-16 to 12-23: the monitor's 5-minute tick starts in the same second as this script, was called a job
+  // every time, and the Machine never stopped.
+  const TICK_PS = [
+    ...REAL_IDLE_PS,
+    '50 1 sh /bin/sh -c /opt/ops/bin/ops-monitor >> /home/ops/logs/monitor.log 2>&1',
+    '51 50 ops-monitor /bin/bash /opt/ops/bin/ops-monitor',
+    '52 51 python python -m workrunner_adapters.still_ours held ROW',
+    '53 51 git git fetch origin main',
+    '54 1 ops-claude-fail /bin/bash /opt/ops/bin/ops-claude-failover',
+  ]
+  const quiet = { windows: [`main:0 ${now() - 300 * MIN}`], lastBusyAgoSec: 70 * MIN }
+  const YOUNG = { 50: 1, 51: 1, 52: 0, 53: 0, 54: 1 }
+
+  it('a cron tick that just started, and what it started, does not keep the Machine up', () => {
+    const r = run({ ...quiet, ps: TICK_PS, ages: YOUNG })
+    expect(r.out).toContain('idle 70m; requesting stop')
+    expect(r.stopRequested).toBe(true)
+  })
+
+  it('a monitor still running after a minute is work: a lead, or an install', () => {
+    const r = run({ ...quiet, ps: TICK_PS, ages: { ...YOUNG, 51: 300 } })
+    expect(r.out).toContain('busy: job running: 51 ops-monitor')
+    expect(r.stopRequested).toBe(false)
+  })
+
+  it('work beside a young tick is still busy', () => {
+    const r = run({ ...quiet, ps: [...TICK_PS, '60 1 loop.sh /bin/bash loop.sh'], ages: YOUNG })
+    expect(r.out).toContain('busy: job running: 60 loop.sh')
+    expect(r.stopRequested).toBe(false)
+  })
+
+  it.each(['monitor-20270101T000000-1-ROWA.md', 'task-monitor-20270101T000000-1-ROWA.md'])(
+    'an open firm request keeps the Machine up between its lead runs: %s',
+    (name) => {
+      const r = run({ ...quiet, inbox: [name], heldRows: ['ROWB'] })
+      expect(r.out).toContain('busy: firm request open ROWA')
+      expect(r.stopRequested).toBe(false)
+    }
+  )
+
+  it('a request a person holds does not: the monitor does nothing for it', () => {
+    const r = run({
+      ...quiet,
+      inbox: ['task-monitor-20270101T000000-1-ROWA.md', 'task-20270101T000000-1.md'],
+      heldRows: ['ROWA'],
+    })
+    expect(r.stopRequested).toBe(true)
   })
 
   it('a live lock is busy, as before', () => {
