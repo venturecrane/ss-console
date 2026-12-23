@@ -73,6 +73,7 @@ describe('instruction-page ratchet', () => {
         'operator/ops-machine/finisher/lead-brief.md',
         'operator/ops-machine/finisher/worker-brief.md',
         'operator/workrunner_adapters/lead_says.py::*',
+        'operator/workrunner_adapters/lead_says_rows.py::*',
       ])
     )
   })

@@ -20,6 +20,10 @@ import os
 import re
 from typing import Any
 
+from workrunner_adapters.lead_says_rows import AGAIN as _AGAIN
+from workrunner_adapters.lead_says_rows import NEVER_DRAFTED, ROW_BY_VERB, ROW_SAYS, TRANSPORT
+from workrunner_adapters.seat_errors import transport_codes
+
 #: The production words for a finding's code with none: never a crash for want of words.
 GENERIC = (
     "{code}: no words are held for this code. Change nothing to get past it and do not guess. Name the code in your "
@@ -30,24 +34,10 @@ ROW_GENERIC = (
     "no words are held for this end. Change nothing to get past it and do not guess: name it in your final message, "
     "never in the reply, and end with your OUTCOME; code checks again before filing."
 )
-#: How a lead that cannot go on yet ends: with no OUTCOME line it is resumed (bin/ops-monitor), to try it again.
-_AGAIN = "name the code in your final message, never in the reply, and end with no OUTCOME line, so you are resumed"
 #: What a code is: lower-case words joined by ``_``, ``:`` or ``-`` (a verb's end such as ``refused:over_cap``).
-CODE = re.compile(r"[a-z][a-z0-9_:-]*")
-#: A refused keep's last words, whatever its reason (row_examples ``keep``).
-NEVER_DRAFTED = "A refused candidate is never drafted from."
-#: examples-find found no candidate (row_examples ``find``, library_find ``candidates``/``_held``).
-_NO_FIND = (
-    "No candidate was found this time (the code says why), so nothing is kept: draft from the Document Library as "
-    "row_tools `library` laid it out; a later find in this row asks again."
-)
-#: The row was given back by the workspace's broker: a person at SMD has it (handover_return ``read_open``).
-_WENT_BACK = (
-    "This request went back to a person at SMD and is not this workspace's now, so nothing was changed: stop work on "
-    "it, write nothing to the firm about it, and name the code in your final message."
-)
-_MATTER_REFUSED = "The seat did not set that case: check the number and id with row_tools `cases`, then try again."
-_FRESH = (
+CODE = re.compile(r"[a-z_][a-z0-9_:-]*")  # a private type's code starts with _ (seat_errors ``type_code``)
+#: A fresh check of every fact, wherever a say asks for one (the brief no longer says it: test_lead_says_closed).
+FRESH = (
     "have a fresh reader who wrote none of it check every fact against the pages it cites, with errors planted in a "
     "copy to prove it catches them,"
 )
@@ -156,23 +146,23 @@ SAYS: dict[str, str] = {
     # -- the facts read --------------------------------------------------------------------------------------------
     "fact_differs_from_page": "A fact in this paragraph is not what the page it rests on prints: the page gives the "
     "same fact with another value or in another role. Correct it to what the page prints, cite in claims the page "
-    "that does state it, or take it out; never argue it in the reply. Then have a fresh reader who wrote none of it "
-    "check every fact against the pages it cites before you check again.",
+    "that does state it, or take it out; never argue it in the reply. Then "
+    f"{FRESH} before you check again.",
     "facts_not_verified": "The document's facts could not be read against their pages now. This is not yours: leave "
     "the document as it is and end READY TO FILE; code reads it again before filing.",
     "checker_partial": "The checker read too little of this document against the matter file (at: sections read, "
-    f"sections in all): {_FRESH} before the reply says they are right.",
+    f"sections in all): {FRESH} before the reply says they are right.",
     "checker_unasked": "Some sentences of this document were not asked of the checker (at: asked, in all): "
-    f"{_FRESH} before the reply says they are right.",
+    f"{FRESH} before the reply says they are right.",
     "checker_catch_rate": "How many planted errors the checker caught: nothing for you to do.",
     "verify_unreached": "The facts could not be read against their pages in time, so the document is filed unread: "
-    f"{_FRESH} before the reply says they are right.",
+    f"{FRESH} before the reply says they are right.",
     "verify_crashed": "The facts read failed, so the document's facts are unchecked: "
-    f"{_FRESH} before the reply says they are right.",
+    f"{FRESH} before the reply says they are right.",
     "verify_over_cap": "The facts read did not fit its spending limit, so the document's facts are unchecked: "
-    f"{_FRESH} before the reply says they are right.",
+    f"{FRESH} before the reply says they are right.",
     "verify_control_missed": "The facts reading was not trusted, so the document's facts are unchecked: "
-    f"{_FRESH} before the reply says they are right.",
+    f"{FRESH} before the reply says they are right.",
     "facts_unsupported": "The checker found no page stating a fact in these paragraphs: cite the page that states it "
     "in claims, or take it out.",
     "fact_not_confirmed": "The checker thought a fact here differs from its page, but a second read did not confirm it: "
@@ -202,102 +192,7 @@ SAYS: dict[str, str] = {
     "mailbox_unread": "The request's thread could not be read now, so nothing was closed and nobody was written to: "
     + _AGAIN
     + ".",
-    # -- row tools: the row ----------------------------------------------------------------------------------------
-    "usage": "The verb was given the wrong arguments: run it again as the brief gives it.",
-    "not_this_sessions_row": "This row is not one this workspace holds a task for: use the row of your task.",
-    "held_by_person": "A person holds this request: do nothing more on it until they let go.",
-    "no_matter": "The row has no case yet: find it with row_tools `cases`, set it with row_tools `matter`, then run "
-    "this again.",
-    "operator_matter": "The Operator set another case for this request: keep its case, and say so in your final "
-    "message, never in the reply.",
-    "staged": "The row's result is already staged, so its case is settled: keep it.",
-    "matter_refused": _MATTER_REFUSED,
-    "bad_matter": _MATTER_REFUSED,  # the broker's (handover_settle.set_matter): not an id and a number
-    "matter_not_found": _MATTER_REFUSED,  # the seat's (handover_seat ``_matter``): no case has that number
-    "matter_mismatch": _MATTER_REFUSED,  # that number's case has another id
-    "no_matter_read": "The seat could not look the case up now, so nothing was set: run row_tools `matter` again "
-    f"once. If it fails again, change nothing to get past it: {_AGAIN} to try it again.",
-    # the broker's (handover_return ``read_open`` and ``deliver``) on any verb but ``matter`` (BY_VERB)
-    "not_the_workspaces": _WENT_BACK,
-    "handover_row_not_the_workspaces": _WENT_BACK,  # the same, read by the gate before a verb (still_ours ``read``)
-    "failed:not_started": "The run could not be started on this machine, so nothing ran and nothing was paid: run "
-    f"the verb again once. If it fails again, change nothing to get past it: {_AGAIN} to try it again.",
-    "fetch_first": "That file is not fetched yet: row_tools `fetch` it first, then run this again.",
-    "thread_first": "Run row_tools `thread` first: it records the sender this needs.",
-    "no_such_page": "That file has no such page: give a page it has.",
-    "reading_unread": "The reading file could not be read: give the path of a text file holding your reading.",
-    "mail_unread": "The thread's messages could not be read: run row_tools `thread` again.",
-    "signer_unread": "Who signs could not be read: run row_tools `library` again with --for the signer.",
-    "no_such_name": "The library holds no kind by that name: run row_tools `library` again with one of the names on "
-    "the THE LIBRARY HOLDS line above.",
-    "no_kind": "No kind of document was named and the row has none: give the kind's name to row_tools `library`.",
-    "failed": "The check refused: read check.json and do what each finding's say tells you, then check again.",
-    # -- row tools: examples-keep (row_examples.py) ----------------------------------------------------------------
-    **dict.fromkeys(("nothing_listed", "library_unreadable"), _NO_FIND),
-    "kind_name": "Name the kind of document to keep it for. " + NEVER_DRAFTED,
-    "unknown_kind": "No kind there is has that name: name one of the kinds listed, or ask for a new kind with "
-    "--new-kind --describe. " + NEVER_DRAFTED,
-    "why_needed": 'A keep needs --why "<one line>": say why this paper is the one to keep. ' + NEVER_DRAFTED,
-    "signed_as_needed": 'A keep needs --signed-as "<the line, copied exactly>": the line of the paper that names the '
-    "attorney who signs it (its signature block, or for a paper nobody signs, the line showing the firm wrote it). "
-    + NEVER_DRAFTED,
-    "signed_as_not_in_paper": "The --signed-as line is not in the paper, or does not name that attorney: look again, "
-    "never guess. " + NEVER_DRAFTED,
-    "roster_unreadable": "The firm's roster could not be read now: nothing is kept; draft on from what you have. "
-    + NEVER_DRAFTED,
-    "not_on_roster": "That attorney is not on the firm's roster: give the name as the roster spells it. "
-    + NEVER_DRAFTED,
-    "record_unread": "The library's record could not be read now: nothing is kept; draft on from what you have. "
-    + NEVER_DRAFTED,
-    "ledger_unreadable": "The library's record of what it holds could not be read now: nothing is kept; draft on from "
-    "what you have. " + NEVER_DRAFTED,
-    "file_unread": "The candidate's file could not be read: nothing is kept. " + NEVER_DRAFTED,
-    "file_changed": "The candidate's file changed since the find: run examples-find again. " + NEVER_DRAFTED,
-    "cannot_tell": "Whether the paper is the firm's own or one we made cannot be told: it is not kept. "
-    + NEVER_DRAFTED,
-    "operator_upload": "That paper is one the Operator made, not the firm's own: it is not kept. " + NEVER_DRAFTED,
-    "too_large": "That paper is too large to keep. " + NEVER_DRAFTED,
-    "already_held": "The library already holds that paper: run row_tools `library` for the kind and draft from it.",
-    "slot_full": "The library holds as many of this attorney's papers of this kind as it keeps: draft from those "
-    "(row_tools `library`). " + NEVER_DRAFTED,
-    "kind_bytes_full": "The library holds as much of this kind as it keeps: draft from what it holds (row_tools "
-    "`library`). " + NEVER_DRAFTED,
-    "registry_kind_needs_its_slot": "That kind is kept under one of its own named kinds: name it as the KINDS THERE "
-    "ARE line gives it. " + NEVER_DRAFTED,
-    "new_kind_needs_describe": 'A new kind needs --describe "<one line>". ' + NEVER_DRAFTED,
-    "kinds_cap": "The library holds as many kinds as it keeps: keep the paper under a kind there is. " + NEVER_DRAFTED,
-    "not_from_this_find": "That id is not one this row's examples-find showed for the kind: run examples-find and "
-    "keep one it shows. " + NEVER_DRAFTED,
-    "not_kept": "The seat did not keep the paper: it is not in the library. " + NEVER_DRAFTED,
-    "seat_behind": "The seat has not taken the release that keeps this kind, so the paper is not kept; never wait on "
-    "it. A candidate you judged the firm's own finished paper of the kind may guide layout and section structure only, "
-    "never its words, names, facts or numbers (it is another client's paper), and your reply says nothing of it.",
-    "none_pulled": "The seat gave none of the papers this time: draft on from what you have.",
-    # -- row tools: exhibit (exhibit_tool.py) and recipe (row_recipe.py) --------------------------------------------
-    "needs_read": "Some pages must be read before the exhibit is built (the READ FIRST lines above): open each and "
-    "save your reading with row_tools `save`, then build again.",
-    "pages_do_not_add_up": "The exhibit's pages and the file's own count do not add up, so nothing was built: build it "
-    "again; if it still does not add up, leave that file out and name it in the reply.",
-    "nothing_kept": "Every page of a file was left out: take that file off the exhibit and build again.",
-    "cannot_open": "A file could not be opened (the CANNOT OPEN lines above say what to do): build the exhibit without "
-    "it, or from the copies those lines name.",
-    "no_client": "No client of the case has those name words: give words from the client's name as the case has it.",
-    "more_than_one_client_name_one": "More than one client of the case has those name words: give more of the one "
-    "client's name.",
-    "client_no_surname": "That client's card gives no last name, so no chronology can be started for them: say so in "
-    "your final message.",
-    # -- row tools: prepare and recipe refusals (side_run.py, row_tools ``prepare``, row_recipe.py) --------------------
-    "refused:prepare_running": "The case's reading (row_tools `prepare`) holds this row now, so the recipe did not "
-    "start: ask row_tools `prepare` until it says ready, then run row_tools `recipe` <row> chronology again.",
-    "refused:recipe_running": "A chronology recipe holds this row now, so the reading did not start: end with no "
-    "OUTCOME line; you are resumed when the recipe ends, and run row_tools `prepare` then if you still need it.",
-    "refused:recipe_running_for_another_client": "The recipe for another client of this case runs on this row now: "
-    "end with no OUTCOME line; you are resumed when it ends, then start this client's.",
-    "refused:over_cap": "This row's spending limit allows no more, so nothing was started. Do not run it again. Say in "
-    "your final message, never in the reply, what could not be done; a chronology the recipe cannot bring is a "
-    "new_document result with no file, its message saying why, ended READY TO FILE.",
-    "refused:prepare_run_is_started_by_prepare": "That is started only by row_tools `prepare`: run that instead.",
-    "refused:recipe_run_is_started_by_recipe": "That is started only by row_tools `recipe`: run that instead.",
+    **ROW_SAYS,
 }
 
 #: A run's failure by its verb: ``prepare`` (its stored ending, sticky), ``recipe-run`` (the detached run's ending,
@@ -381,6 +276,7 @@ _RUN_STARTS = ("refused:", "failed:")
 #: on the EXAMPLE line (row_examples ``keep``), or the seat refusing ALREADY ANSWERED with no reason (lead_seat
 #: ``_closed``, said by bin/ops-monitor with ``--verb quiet``).
 BY_VERB: dict[tuple[str, str], str] = {
+    **ROW_BY_VERB,
     ("examples-keep", "refused"): "The keep was refused for the reason on the EXAMPLE line above: the paper is not "
     "kept. " + NEVER_DRAFTED,
     ("matter", "not_the_workspaces"): "The row changed, or is no longer the workspace's, while its case was being "
@@ -398,8 +294,12 @@ def known(code: str, verb: str = "") -> str:
     code = str(code or "")
     if (verb, code) in BY_VERB:
         return BY_VERB[verb, code]
+    if verb and code == f"{verb}_failed":  # the verb itself raised (row_tools ``CRASHED``), whatever a finding says
+        return FAILED_SUFFIX[1]
     if code in SAYS:
         return SAYS[code]
+    if code.split(":", 1)[0] in transport_codes():
+        return TRANSPORT
     if code.startswith(_RUN_STARTS):
         why = code.removeprefix("failed:")
         if code.startswith("failed:") and verb == "recipe" and (got := known(why)):
@@ -483,6 +383,7 @@ if __name__ == "__main__":
 
 __all__ = [
     "BY_VERB",
+    "FRESH",
     "CODE",
     "FAILED_BY_VERB",
     "FAILED_SUFFIX",

@@ -461,11 +461,11 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
     ("row_tools", "related"): {"str(len(others))": "a count"},
     ("row_tools", "matter"): {
         "f\"ok {got.get('matter_id') or ''}\".strip() if got.get('ok') else str(got.get('error') "
-        "or 'matter_refused')": "ok, or the seat's code (VERB_ENDS matter)"
+        "or 'matter_refused')": "closed: transport (the seat's own refusals: VERB_ENDS matter)"
     },
     ("row_tools", "cases"): {
         "str(len(found))": "a count",
-        "str(got.get('error') or 'cases_unread')": "the seat's code",
+        "str(got.get('error') or 'cases_unread')": "closed: transport",
     },
     ("row_tools", "prepare"): {
         "reading_failed(home / PREPARE_OUT, rid) or side_run.start(home, 'prepare', begun, home / PREPARE_OUT)": (
@@ -483,7 +483,7 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
         "end": "prepare_reads pulled, scanned",
     },
     ("row_library", "library"): {
-        "'signer_unread' if unread else str(chosen['hold'])": "the seat's hold code",
+        "'signer_unread' if unread else str(chosen['hold'])": "closed: holds",
         "f'{n} signer_unread' if unread else str(n)": "a count",
         "stop": "_not_read, scanned",
     },
@@ -616,10 +616,18 @@ def _keys_once(node: Any) -> list[str]:
 def test_no_code_is_given_words_twice() -> None:
     import ast
 
-    tree = ast.parse((Path(__file__).resolve().parents[1] / "lead_says.py").read_text(encoding="utf-8"))
-    (says,) = [
-        n.value for n in ast.walk(tree) if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "SAYS"
-    ]
-    assert set(_keys_once(says)) == set(lead_says.SAYS)
+    def literal(module: str, name: str) -> Any:
+        tree = ast.parse((Path(__file__).resolve().parents[1] / f"{module}.py").read_text(encoding="utf-8"))
+        (got,) = [
+            n.value for n in ast.walk(tree) if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == name
+        ]
+        return got
+
+    both = ast.Dict(keys=[], values=[])  # SAYS with ROW_SAYS spread in: one dict, read as one
+    for module, name in (("lead_says", "SAYS"), ("lead_says_rows", "ROW_SAYS")):
+        part = literal(module, name)
+        both.keys += part.keys
+        both.values += part.values
+    assert set(_keys_once(both)) == set(lead_says.SAYS)
     with pytest.raises(ValueError, match="defined twice"):  # FALSIFIER: the check sees a duplicate, spread or not
         _keys_once(ast.parse('{"a": 1, **dict.fromkeys(("a", "b"), 2)}', mode="eval").body)

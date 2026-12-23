@@ -198,7 +198,6 @@ CUT_TO_SAYS = [
 #: The same, where the words are a module's own constant rather than lead_says's.
 CUT_TO_CONSTANTS = [
     (result_structure, "HARD_SAY"),  # section_* / table_*: the only way past is a departure the firm asked for
-    (facts_question, "STANDS_SAY"),  # fact_stands_after_review: one plain line naming document and statement
 ]
 
 
@@ -229,3 +228,15 @@ def test_the_brief_no_longer_names_a_code_it_handed_to_its_say():
     cut = {c for c, _ in CUT_TO_SAYS} - {"refused"}  # a bare word the brief may use in its own sense
     named = sorted(_named_codes(_brief()) & cut)
     assert not named, f"the brief again names codes their own say now carries: {named}"
+
+
+#: Codes the brief keeps naming, as a rule the lead must know before the moment: a third send-back of a fact can be
+#: found in code's own check after the lead ends (handover_from_worker ``main`` runs result_check, whose bound counts a
+#: changed file, check_bound ``bound``), and that note then files with the document unread by the lead.
+KEPT_IN_BRIEF = {facts_question.STANDS}
+
+
+def test_the_brief_still_names_what_can_end_after_the_lead_does():
+    """FALSIFIER: cut the fact_stands_after_review sentence from the brief again."""
+    missing = sorted(KEPT_IN_BRIEF - _named_codes(_brief()))
+    assert not missing, f"the brief no longer names codes the lead must know before they can end: {missing}"

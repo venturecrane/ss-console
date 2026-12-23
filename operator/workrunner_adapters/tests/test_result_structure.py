@@ -128,6 +128,7 @@ def test_a_difference_the_firms_papers_agree_on_refuses_by_its_own_code(tmp_path
     assert _codes(got.findings) == ["section_added", "table_rows_keyed_differently"]
     assert got.findings[0]["section"] == "Orchard History" and got.findings[1]["table"] == 1
     assert got.findings[0]["reference"].startswith("mediation_brief/") and got.references == 2 and not got.soft
+    assert all(f["say"].endswith(rs.HARD_SAY) for f in got.findings)  # the only way past is said with the refusal
 
 
 def test_one_paper_makes_a_soft_rule_said_as_a_format_line(tmp_path: Path, fake: Fake) -> None:
