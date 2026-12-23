@@ -134,7 +134,7 @@ describe('matter-inbox-router: the demand class', () => {
   })
 
   it('submits and never drafts in the turn', () => {
-    expect(bullet()).toContain(`/app/skills/${DEMAND}/SKILL.md`)
+    expect(bullet()).toContain(`<<SKILLS_DIR>>/${DEMAND}/SKILL.md`)
     expect(bullet()).toContain('REQUEST mode')
     expect(bullet()).toContain('demand_job_submit')
     expect(bullet()).toContain('NEVER draft, outline, summarize or value anything in this turn')
@@ -186,7 +186,7 @@ describe('matter-inbox-router: the demand class', () => {
     expect(flat(classTable(read(ROUTER)))).toContain('Demand request')
     const rubric = flat(read(RUBRIC))
     expect(rubric).toContain('**demand request**')
-    expect(rubric).toContain(`/app/skills/${DEMAND}/SKILL.md`)
+    expect(rubric).toContain(`<<SKILLS_DIR>>/${DEMAND}/SKILL.md`)
     expect(rubric).toContain('A demand is NEVER this class')
   })
 })
@@ -204,13 +204,13 @@ describe('matter-inbox-router: the document drafting class', () => {
   const bullet = () => flat(bulletFor(read(ROUTER), '**Document drafting request**'))
 
   it('is reachable on the email channel, queued and never drafted', () => {
-    expect(bullet()).toContain(`/app/skills/${SLUG}/SKILL.md`)
+    expect(bullet()).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
     expect(bullet()).toContain('`drafting_job_submit`')
     expect(bullet()).toContain('NEVER draft, outline, summarize or value anything in this turn')
     expect(flat(classTable(read(ROUTER)))).toContain('Document drafting request')
     const rubric = flat(read(RUBRIC))
     expect(rubric).toContain('**document drafting request**')
-    expect(rubric).toContain(`/app/skills/${SLUG}/SKILL.md`)
+    expect(rubric).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
   })
 
   it('stays admin-reserved, takes no requester from the model, and is never a demand', () => {
@@ -297,13 +297,13 @@ describe('matter-inbox-router: the litigation status class', () => {
   const bullet = () => flat(bulletFor(read(ROUTER), '**Litigation status request**'))
 
   it('is reachable on the email channel, queued and never read in the turn', () => {
-    expect(bullet()).toContain(`/app/skills/${SLUG}/SKILL.md`)
+    expect(bullet()).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
     expect(bullet()).toContain('`litigation_job_submit`')
     expect(bullet()).toContain("NEVER read, list, summarize or date any matter's court papers")
     expect(flat(classTable(read(ROUTER)))).toContain('Litigation status request')
     const rubric = flat(read(RUBRIC))
     expect(rubric).toContain('**litigation status request**')
-    expect(rubric).toContain(`/app/skills/${SLUG}/SKILL.md`)
+    expect(rubric).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
   })
 
   it('stays admin-reserved and takes no requester from the model', () => {
@@ -340,7 +340,7 @@ describe('matter-inbox-router: the chronology class', () => {
     const bullet = flat(bulletFor(read(ROUTER), '**Chronology package request**'))
     // A RUNTIME path. A repo path (operator/skills/...) does not exist on the
     // seat, so the read would fail on the one channel this class serves.
-    expect(bullet).toContain(`/app/skills/${CHRONOLOGY}/SKILL.md`)
+    expect(bullet).toContain(`<<SKILLS_DIR>>/${CHRONOLOGY}/SKILL.md`)
     expect(bullet).toContain('medchron_allowance')
     expect(flat(classTable(read(ROUTER)))).toContain('Chronology package request')
   })
@@ -416,9 +416,9 @@ describe('matter-inbox-router: the vendor invoice class', () => {
   const bullet = () => flat(bulletFor(read(ROUTER), '**Vendor invoice intake**'))
 
   it('is reachable on the email channel, executed in-turn', () => {
-    expect(bullet()).toContain(`/app/skills/${SLUG}/SKILL.md`)
+    expect(bullet()).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
     expect(flat(classTable(read(ROUTER)))).toContain('Vendor invoice intake')
-    expect(read(RUBRIC)).toContain(`/app/skills/${SLUG}/SKILL.md`)
+    expect(read(RUBRIC)).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
   })
 
   it('never writes for a sender outside the roster', () => {
@@ -463,9 +463,9 @@ describe('matter-inbox-router: the combined post class', () => {
   const bullet = () => flat(bulletFor(read(ROUTER), '**Combined post intake**'))
 
   it('is reachable on the email channel, executed in-turn', () => {
-    expect(bullet()).toContain(`/app/skills/${SLUG}/SKILL.md`)
+    expect(bullet()).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
     expect(flat(classTable(read(ROUTER)))).toContain('Combined post intake')
-    expect(read(RUBRIC)).toContain(`/app/skills/${SLUG}/SKILL.md`)
+    expect(read(RUBRIC)).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
   })
 
   it('selects a rostered bare PDF with an empty or boilerplate body', () => {
@@ -523,9 +523,9 @@ describe('matter-inbox-router: the file work class', () => {
   const bullet = () => flat(bulletFor(read(ROUTER), '**File work request**'))
 
   it('is reachable on the email channel, executed in-turn', () => {
-    expect(bullet()).toContain(`/app/skills/${SLUG}/SKILL.md`)
+    expect(bullet()).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
     expect(flat(classTable(read(ROUTER)))).toContain('File work request')
-    expect(read(RUBRIC)).toContain(`/app/skills/${SLUG}/SKILL.md`)
+    expect(read(RUBRIC)).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
   })
 
   it('never writes for a sender outside the roster', () => {
@@ -613,7 +613,7 @@ describe('matter-inbox-router: the chronology hold answer class', () => {
   const bullet = () => flat(bulletFor(read(ROUTER), '**Chronology hold answer**'))
 
   it('is reachable on the email channel and runs the ANSWER mode, never general mail', () => {
-    expect(bullet()).toContain(`/app/skills/${CHRONOLOGY}/SKILL.md`)
+    expect(bullet()).toContain(`<<SKILLS_DIR>>/${CHRONOLOGY}/SKILL.md`)
     expect(bullet()).toContain('ANSWER mode')
     expect(bullet()).toContain('`medchron_job_status`')
     expect(flat(classTable(read(ROUTER)))).toContain('Chronology hold answer')

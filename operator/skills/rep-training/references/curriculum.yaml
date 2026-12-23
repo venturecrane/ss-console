@@ -2,7 +2,7 @@
 #
 # Read by code (overlay shared/training.py) and by the guide when it teaches.
 # Every lesson reads sections of the product library
-# (/app/skills/product-guide/references/), the only source of product truth;
+# (<<SKILLS_DIR>>/product-guide/references/), the only source of product truth;
 # `guide` names a page of this skill's own references when a lesson has one.
 # `requires` is what code checks before a lesson can be marked complete:
 #   none        the guide marks it once the exercise is answered

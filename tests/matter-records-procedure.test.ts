@@ -48,7 +48,7 @@ describe('matter records procedure (router)', () => {
 
   it('queues when the lane tool is present, and reads the records skill to do it', () => {
     expect(body).toMatch(/\*\*If `records_job_submit` is among your tools\*\*/)
-    expect(body).toContain('`/app/skills/matter-records/SKILL.md`')
+    expect(body).toContain('`<<SKILLS_DIR>>/matter-records/SKILL.md`')
     expect(body).toMatch(/carry out its REQUEST mode/)
     expect(body).toMatch(/relay its sentence word for word as your whole reply/)
     expect(body).toMatch(/send no reply when it says `none`/)

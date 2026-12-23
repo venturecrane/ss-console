@@ -134,8 +134,8 @@ describe('operator-help: the skill', () => {
   it('ships the guide and the tips, which the seat facts tool delivers, volume first', () => {
     const body = flat(read(`${HELP}/SKILL.md`))
     expect(body).toContain('`operator_seat_facts` with `depth: "help"`')
-    expect(body).toContain('/opt/data/skills/operator-help/references/')
-    expect(body).toContain('/app/skills/operator-help/references/')
+    expect(body).toContain("from this skill's own copy on the seat")
+    expect(body).not.toContain('/app/skills/')
     // ss-console#3423: the tool carries the guide; the skill says so.
     expect(body).toContain('You need not read either file with `read_file`.')
     expect(body).toContain('`answer_shape`')
@@ -297,7 +297,7 @@ describe('operator-help: the router Help class', () => {
     expect(tableRow('Help request')).toContain('`operator-help`')
     const rubric = flat(read(RUBRIC))
     expect(rubric).toContain('**help request**')
-    expect(rubric).toContain('/app/skills/operator-help/SKILL.md')
+    expect(rubric).toContain('<<SKILLS_DIR>>/operator-help/SKILL.md')
   })
 
   it('composes from the tool result, whatever the wording of the help question', () => {
@@ -317,8 +317,7 @@ describe('operator-help: the router Help class', () => {
 
   it('reads the skill at runtime paths and says what to do when it will not load', () => {
     const b = bullet('Help request')
-    expect(b).toContain('/opt/data/skills/operator-help/SKILL.md')
-    expect(b).toContain('/app/skills/operator-help/SKILL.md')
+    expect(b).toContain('<<SKILLS_DIR>>/operator-help/SKILL.md')
     expect(b).toContain('If you cannot read the skill file this turn')
     expect(b).toContain('`depth: "help"`')
     expect(b).toContain('Not admin-reserved')

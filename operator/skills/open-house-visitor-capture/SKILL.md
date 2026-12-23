@@ -98,7 +98,7 @@ body and the transcript together and classify by shape:
 - **A question about what an Operator could take on for a brokerage, its agents
   or their clients, or how to make the case for one inside the brokerage.** Only
   on a seat that enables the product-guide skill. Read
-  `/app/skills/product-guide/SKILL.md` with `read_file` and answer under it, in
+  `<<SKILLS_DIR>>/product-guide/SKILL.md` with `read_file` and answer under it, in
   its Champion mode, with its `Source:` lines; the seat holds any such reply
   that cites no open library document. One difference on this seat: a question
   about this brokerage's own pilot, program or visitor records is answered here,

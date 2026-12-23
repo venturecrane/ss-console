@@ -2,7 +2,7 @@
  * The seat skill speaks the routine-11 allowance in PAGES (2026-09-09).
  *
  * This is a string gate on a skill body because the skill body IS the runtime
- * for these turns: the seat reads `/app/skills/<slug>/SKILL.md` at turn time
+ * for these turns: the seat reads `<<SKILLS_DIR>>/<slug>/SKILL.md` at turn time
  * and the model acts on what it says. There is no code path between the
  * sentence and the act to unit-test instead.
  *

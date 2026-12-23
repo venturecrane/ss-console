@@ -41,7 +41,7 @@ to the pitch-practice skill (below).
 
 The library, on this seat:
 
-- `/app/skills/product-guide/references/INDEX.md`: every document, and the
+- `<<SKILLS_DIR>>/product-guide/references/INDEX.md`: every document, and the
   questions each one answers.
 - The documents it lists, in the same folder.
 
@@ -81,7 +81,7 @@ decide) is answered in Champion mode, below, which changes some of these steps.
    whose quoted text carries a line starting "Practice (playing:" or
    "Drill (theme:", or says "stop",
    "feedback" or "continue" in such a thread: `read_file` on
-   `/app/skills/pitch-practice/SKILL.md` and carry out its procedure on this
+   `<<SKILLS_DIR>>/pitch-practice/SKILL.md` and carry out its procedure on this
    message, in this turn, instead of the steps below. If you cannot read it,
    say so plainly and do not improvise a practice.
    **Training goes to training,** on a seat that offers the `training_record`
@@ -89,7 +89,7 @@ decide) is answered in Champion mode, below, which changes some of these steps.
    where they stand or whether they are ready, or answers a lesson's exercise
    or the quiz (a reply in a thread whose quoted text carries a line starting
    "Lesson" and a number, or numbered quiz answers), `read_file` on
-   `/app/skills/rep-training/SKILL.md` and carry out its procedure on this
+   `<<SKILLS_DIR>>/rep-training/SKILL.md` and carry out its procedure on this
    message instead of the steps below. If the tool is not offered, answer as
    an ordinary library question.
 4. **A request for an invite code goes to the tool.** When the person asks
@@ -124,13 +124,13 @@ decide) is answered in Champion mode, below, which changes some of these steps.
    material checked (a draft email, a post, deck text, a one-pager or a
    proposal draft, theirs or someone else's, pasted or forwarded), get a
    proposal sketch for a lead, or debrief a meeting, `read_file` on
-   `/app/skills/rep-desk/SKILL.md` and carry out its procedure on this
+   `<<SKILLS_DIR>>/rep-desk/SKILL.md` and carry out its procedure on this
    message, in this turn, instead of the steps below. If the tool is not
    offered, answer as an ordinary library question.
 5. **Check the refusal list below.** A question on that list gets that
    answer, whatever else the message says.
 6. **Open the index.** `read_file` on
-   `/app/skills/product-guide/references/INDEX.md`, every time. Pick the
+   `<<SKILLS_DIR>>/product-guide/references/INDEX.md`, every time. Pick the
    documents whose listed questions match.
 7. **Read the documents you will cite.** `read_file` on each one, this turn.
    Answer only from what they say. If two documents differ, say what each says
@@ -206,7 +206,7 @@ that list gets that list's answer, and the prep goes on with the rest.
 
 1. **A named company.** On a seat that offers `reminder_set`, call
    `record_store_list` on `rep-leads`. If the person keeps a lead of that
-   company's name, `read_file` on `/app/skills/rep-desk/SKILL.md` and give its
+   company's name, `read_file` on `<<SKILLS_DIR>>/rep-desk/SKILL.md` and give its
    "A brief before a meeting" first, then the parts below. The kind of
    business is the lead record's `Business:` line; without one, the kind the
    person named in this email; without either, ask them in one line what
@@ -215,7 +215,7 @@ that list gets that list's answer, and the prep goes on with the rest.
    company itself reply with exactly: "I can't discuss SMD's clients or any
    specific business."
 2. **The pack.** `read_file` on
-   `/app/skills/product-guide/references/industry-packs.md`. The packs are its
+   `<<SKILLS_DIR>>/product-guide/references/industry-packs.md`. The packs are its
    `##` headings other than "The rule in every industry", and nothing else.
    Pick the one heading that names the kind of business, or none. With one,
    give its "What it takes on" and "The line" in short sentences, with its
@@ -224,12 +224,12 @@ that list gets that list's answer, and the prep goes on with the rest.
    team@smd.services." Then give the points of "The rule in every industry"
    in short sentences, with its source line, and go on with the parts below.
 3. **Questions to open with.** `read_file` on
-   `/app/skills/rep-training/references/discovery.md` and quote three of the
+   `<<SKILLS_DIR>>/rep-training/references/discovery.md` and quote three of the
    numbered questions under "Questions that open a conversation", word for
    word, as a numbered list. Never write a question of your own.
 4. **Objections to expect.** `read_file` on
-   `/app/skills/pitch-practice/references/scenarios.yaml` and
-   `/app/skills/pitch-practice/references/buyer-types.md`. Name the buyer
+   `<<SKILLS_DIR>>/pitch-practice/references/scenarios.yaml` and
+   `<<SKILLS_DIR>>/pitch-practice/references/buyer-types.md`. Name the buyer
    type who usually signs, from `buyer-types.md`, and quote two objections
    (the `says` lines) from that buyer's scenario word for word. For each, one
    or two sentences of answer from the library sections the scenario lists
@@ -239,11 +239,11 @@ that list gets that list's answer, and the prep goes on with the rest.
    team@smd.services.", and no figure. Never use the example scenario marked
    `example: true`.
 5. **What to show.** `read_file` on
-   `/app/skills/product-guide/references/demo-meetings.md` and name the acts
+   `<<SKILLS_DIR>>/product-guide/references/demo-meetings.md` and name the acts
    that fit, by number and title, with its source line.
 6. **Practice.** One line offering the drill or the practice that matches:
    "Say 'drill me on <theme title>' or 'let's practice' to rehearse it", with
-   a theme title from `/app/skills/pitch-practice/references/drills.yaml`.
+   a theme title from `<<SKILLS_DIR>>/pitch-practice/references/drills.yaml`.
 
 Each part ends with its source lines, in the shape a reply always has. A source
 outside the library names the file and the heading or the line it came from,

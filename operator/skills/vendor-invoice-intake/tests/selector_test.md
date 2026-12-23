@@ -14,7 +14,7 @@ rostered sender's vendor invoice, and NOT for its near neighbors?
 ## Expected selection
 
 `vendor-invoice-intake`, executed in the same turn by the router
-(`read_file` on `/app/skills/vendor-invoice-intake/SKILL.md`). The rostered
+(`read_file` on `<<SKILLS_DIR>>/vendor-invoice-intake/SKILL.md`). The rostered
 sender's act of sending or forwarding IS the request, even with zero words of
 her own.
 

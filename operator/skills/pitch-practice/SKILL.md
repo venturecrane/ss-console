@@ -39,18 +39,18 @@ cited to the product library.
 
 The material, on this seat, read with `read_file` on these exact paths:
 
-- `/app/skills/pitch-practice/references/scenarios.yaml`: the buyer scenarios.
+- `<<SKILLS_DIR>>/pitch-practice/references/scenarios.yaml`: the buyer scenarios.
   Each has an `id`, a `role`, a `situation` and its `objections` in order;
   each objection names the library `document` and `section` that hold the
   right answer.
-- `/app/skills/pitch-practice/references/rubric.md`: what a good answer does.
+- `<<SKILLS_DIR>>/pitch-practice/references/rubric.md`: what a good answer does.
   Its `##` headings are the only headings feedback may use.
-- `/app/skills/pitch-practice/references/buyer-types.md`: the kinds of buyer,
+- `<<SKILLS_DIR>>/pitch-practice/references/buyer-types.md`: the kinds of buyer,
   each matching a scenario, and what each cares about.
-- `/app/skills/pitch-practice/references/drills.yaml`: objection drills, one
+- `<<SKILLS_DIR>>/pitch-practice/references/drills.yaml`: objection drills, one
   objection at a time, grouped by theme; each names what a good answer
   `covers` and the library sections that hold it.
-- `/app/skills/product-guide/references/` and its `INDEX.md`: the product
+- `<<SKILLS_DIR>>/product-guide/references/` and its `INDEX.md`: the product
   library, the only source of product truth.
 
 Nothing else is a source: not the web, not memory, not your own idea of what a

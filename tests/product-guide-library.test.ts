@@ -604,7 +604,7 @@ describe('prospect prep, the proposal sketch and the material check', () => {
 
   it('the prep reads only the files it names, and each exists', () => {
     const section = guide.split('## Prospect prep')[1]?.split('\n## ')[0] ?? ''
-    const named = [...section.matchAll(/`\/app\/skills\/([\w/.-]+)`/g)].map((m) => m[1]).sort()
+    const named = [...section.matchAll(/`<<SKILLS_DIR>>\/([\w/.-]+)`/g)].map((m) => m[1]).sort()
     expect(named).toEqual([
       'pitch-practice/references/buyer-types.md',
       'pitch-practice/references/drills.yaml',

@@ -93,8 +93,7 @@ what the `help` section lists.
 ### 2. The guide and the tips come with the facts
 
 The tool reads `references/guide.md` and `references/tips.yaml` itself, from
-`/opt/data/skills/operator-help/references/` first, then
-`/app/skills/operator-help/references/`, and returns the guide's body without
+this skill's own copy on the seat, and returns the guide's body without
 its "Notes for the Operator" section, which reaches you as `answer_rules`
 instead. Those rules bind you; never quote them or mention them. You need not
 read either file with `read_file`.

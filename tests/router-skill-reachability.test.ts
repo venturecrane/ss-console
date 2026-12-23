@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
  * Every skill the router or self-initiation tells the model to READ is either
  * enabled on the seat or refused out loud (2026-10-06).
  *
- * The image ships every skill under /app/skills, and a seat's lane is
+ * The image ships every skill under /app/skills (a page names a skill's file as
+ * <<SKILLS_DIR>>/<slug>/..., the persona's own copy, filled at install), and a seat's lane is
  * fail-closed by OMISSION from its customer.yaml. On 2026-10-06 the router told
  * the model to read_file an omitted drafting skill and carry it out, and it
  * did. The overlay now refuses to load an omitted skill's files (its skill
@@ -46,11 +47,13 @@ function readTargets(): { slug: string; unit: string; file: string }[] {
   for (const file of SOURCES.filter((f) => existsSync(f))) {
     const units = readFileSync(file, 'utf8').split(/\n(?=\s*(?:- |\| |\d+\. ))/)
     for (const unit of units) {
-      for (const [, slug] of unit.matchAll(/\/(?:app|opt\/data)\/skills\/([a-z0-9-]+)\//g)) {
+      for (const [, slug] of unit.matchAll(
+        /(?:<<SKILLS_DIR>>|\/(?:app|opt\/data)\/skills)\/([a-z0-9-]+)\//g
+      )) {
         if (slugs.has(slug)) found.push({ slug, unit, file })
       }
       // The drafting lane names its slugs in backticks beside a <slug> path.
-      if (/\/app\/skills\/<slug>\//.test(unit)) {
+      if (/(?:<<SKILLS_DIR>>|\/app\/skills)\/<slug>\//.test(unit)) {
         for (const [, slug] of unit.matchAll(/`([a-z][a-z0-9-]+-drafter)`/g)) {
           if (slugs.has(slug)) found.push({ slug, unit, file })
         }

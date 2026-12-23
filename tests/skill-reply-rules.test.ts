@@ -24,7 +24,7 @@
  *
  * This gate pins the corrected prose. It is a string gate on skill bodies
  * because skill bodies ARE the runtime for these turns: the conductor reads
- * `/app/skills/<slug>/SKILL.md` at turn time and the model acts on what it
+ * `<<SKILLS_DIR>>/<slug>/SKILL.md` at turn time and the model acts on what it
  * says. There is no code path to unit-test between the sentence and the act.
  *
  * The third rule pinned here is the caption trap that started (1): the

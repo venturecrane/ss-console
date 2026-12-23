@@ -213,6 +213,39 @@ left = sorted(n for n in os.listdir(\"${SEAT_ROOT}/app/skills\") if n not in on 
 sys.exit(\"omitted skills on the volume: \" + \" \".join(left) if left else 0)
 '"
 
+# ---------- Step 6f: skill pages name the persona's own copy ----------
+# A skill page names another skill's file as <<SKILLS_DIR>>/<slug>/..., and
+# install writes it filled with the persona's skills directory, the copy a
+# skills release refreshes (overlay shared/skill_pages.py). A file in a
+# persona's skills that still holds the token sends the model to a path no copy
+# has, so every one is named here; an unreadable file counts too. The skills
+# release itself fails on the same finding (skills_applier.sync).
+# SMD_SMOKE_DATA_ROOT is unset on a seat; the tests point it at a fixture tree.
+SKILL_PAGES_CHECK="$(cat <<'SKILL_PAGES_CHECK'
+# skill-pages-filled
+root="${SMD_SMOKE_DATA_ROOT:-/opt/data}"
+bad=0
+checked=0
+for skills in "$root"/profiles/*/skills; do
+  [ -d "$skills" ] || continue
+  checked=$((checked + 1))
+  hits="$(grep -rlF '<<SKILLS_DIR>>' "$skills" 2>/dev/null)"
+  if [ -n "$hits" ]; then
+    printf '%s\n' "$hits" | sed 's/^/unfilled: /'
+    bad=1
+  fi
+  hits="$(find "$skills" -type f ! -readable 2>/dev/null)"
+  if [ -n "$hits" ]; then
+    printf '%s\n' "$hits" | sed 's/^/unreadable: /'
+    bad=1
+  fi
+done
+echo "checked: $checked persona skills folder(s)"
+exit "$bad"
+SKILL_PAGES_CHECK
+)"
+check_report "skill-pages-filled" "${SKILL_PAGES_CHECK}"
+
 # ---------- Step 7: overlay plugins installed ----------
 # bootstrap.sh copies the image's overlay pack into the root Hermes home and
 # the active profile's home and enables it in both. This reads that result back
