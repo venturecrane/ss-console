@@ -92,7 +92,7 @@ def test_an_odd_bad_line_is_kept_as_unknown() -> None:
     got = stock.parse("STOCKRUN 5 ok\nSTOCKBAD a b\nSTOCKLISTED\n")
     want = {"kind": "unknown", "file_id": "unknown", "code": "unknown"}
     assert got == {
-        "epoch": 5, "code": "ok", "bad": [want], "unchecked": 0, "unlisted": 0, "unruled": {}, "behind": [], "new_kinds": []
+        "epoch": 5, "code": "ok", "bad": [want], "unchecked": 0, "unlisted": 0, "unruled": {}, "behind": [], "new_kinds": 0, "reader": "", "kinds": None
     }  # fmt: skip
     assert stock.parse("STOCKRUN 5 ok\n") is None
 
@@ -140,3 +140,8 @@ def test_a_slot_with_no_rule_and_a_kind_the_seat_lacks_are_information_never_an_
     items, gaps = tasks.items(_repo(tmp_path), NOW, cache, _runner(reading))
     assert items == [] and gaps == {}
     assert json.loads(cache.read_text())["ops-example-firm#stock"]["behind"] == ["complaint"]
+
+
+def test_new_kinds_are_read_as_a_count_and_a_kind_key_is_never_taken() -> None:
+    assert stock.parse("STOCKRUN 5 ok\nSTOCKKIND new 3\nSTOCKLISTED\n")["new_kinds"] == 3  # type: ignore[index]
+    assert stock.parse("STOCKRUN 5 ok\nSTOCKKIND new invented_kind\nSTOCKLISTED\n")["new_kinds"] == 0  # type: ignore[index]
