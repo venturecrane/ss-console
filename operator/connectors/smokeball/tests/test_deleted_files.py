@@ -77,3 +77,24 @@ def test_paging_goes_on_past_a_full_page_holding_a_deleted_file() -> None:
 def test_only_an_explicit_true_drops_a_row() -> None:
     odd = [{"id": "a", "isDeleted": None}, {"id": "b", "isDeleted": "true"}, {"id": "c", "isDeleted": True}]
     assert ids(live_files(odd)) == ["a", "b"]
+
+
+class TasksClient:
+    def get(self, path: str, **params: Any) -> Any:
+        if path != "/tasks":
+            return {}
+        return {
+            "value": [
+                {"id": "live", "subject": "Serve responses", "isDeleted": False},
+                {"id": "gone", "subject": "Serve responses", "isDeleted": True},
+                {"id": "silent", "subject": "Call the court"},
+            ]
+        }
+
+
+def test_a_task_the_firm_deleted_is_not_listed_as_open_work(monkeypatch) -> None:
+    """The task is the firm's deadline item, and a deleted one read back as live is a deadline that is not there."""
+    monkeypatch.setattr(srv, "_get_client", TasksClient)
+    for resp in (srv.list_tasks(), srv.list_tasks(include_probe_artifacts=True)):
+        assert ids(resp["value"]) == KEPT
+        assert resp["deletedTasksExcluded"] == 1
