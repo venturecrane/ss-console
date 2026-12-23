@@ -553,6 +553,7 @@ def refresh_main(argv: list[str]) -> int:
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True)
     ap.add_argument("--home", required=True)
+    ap.add_argument("--row-only", action="store_true", help="only whether the seat still gives the row; writes nothing")
     args = ap.parse_args(argv)
     home = Path(args.home) / args.owed_id
     seat = RealSeat(
@@ -562,6 +563,9 @@ def refresh_main(argv: list[str]) -> int:
     if not got.get("ok"):
         print(f"REFRESHED {args.owed_id} row_{got.get('error') or 'unread'}")
         return 1
+    if args.row_only:
+        print(f"REFRESHED {args.owed_id} 0")
+        return 0
     print(f"REFRESHED {args.owed_id} {len(refresh(seat, home, got['row']))}")
     return 0
 

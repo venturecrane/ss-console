@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 from workrunner_adapters import lead_says, library_choice, library_find, library_who, seat_calls, seat_errors
+from workrunner_adapters import seat_handover
 from workrunner_adapters.tests.test_lead_says import RESOLVED
 
 OPERATOR = Path(__file__).resolve().parents[2]
@@ -84,10 +85,28 @@ def keep_refusals() -> set[str]:
     return out - {"kept"}
 
 
-#: A ``closed: <set>`` note in test_lead_says ``RESOLVED``: the set of codes that return can give.
-CLOSED: dict[str, Callable[[], set[str] | frozenset[str]]] = {
-    "holds": holds,
-    "transport": seat_errors.transport_codes,
+#: The seat op each verb asks (seat_handover), whose own refusals of its arguments reach the lead as the end.
+SEAT_OP = {"cases": "op_cases", "matter": "op_handover_matter"}
+
+
+def seat_op(verb: str) -> set[str]:
+    """Every literal ``"error"`` the verb's seat op returns before it asks anything (seat_handover)."""
+    out: set[str] = set()
+    for fn in ast.walk(_tree(Path(seat_handover.__file__))):
+        if isinstance(fn, ast.FunctionDef) and fn.name == SEAT_OP[verb]:
+            for d in ast.walk(fn):
+                if isinstance(d, ast.Dict):
+                    for k, v in zip(d.keys, d.values, strict=True):
+                        if isinstance(k, ast.Constant) and k.value == "error":
+                            out |= _named(v, seat_handover)
+    return out
+
+
+#: A ``closed: <set> [<set>...]`` note in test_lead_says ``RESOLVED``: the sets of codes that return can give.
+CLOSED: dict[str, Callable[[str], set[str] | frozenset[str]]] = {
+    "holds": lambda _verb: holds(),
+    "transport": lambda _verb: seat_errors.transport_codes(),
+    "seat_op": seat_op,
 }
 #: The verb each scanned function's ends are given for.
 VERB_OF = {("row_tools", "matter"): "matter", ("row_tools", "cases"): "cases", ("row_library", "library"): "library"}
@@ -99,8 +118,9 @@ def _closed() -> list[tuple[str, str, str]]:
     for (module, fn), returns in RESOLVED.items():
         for why in returns.values():
             if why.startswith("closed: "):
-                name = why.removeprefix("closed: ").split(" ", 1)[0]
-                out += [(VERB_OF[module, fn], name, code) for code in sorted(CLOSED[name]())]
+                verb = VERB_OF[module, fn]
+                for name in why.removeprefix("closed: ").split(" (", 1)[0].split():
+                    out += [(verb, name, code) for code in sorted(CLOSED[name](verb))]
     return out
 
 
@@ -109,6 +129,7 @@ def test_every_closed_set_is_read_from_code_and_is_not_empty() -> None:
     assert {name for _v, name, _c in CASES} == set(CLOSED)
     assert {"signer_not_one_attorney", "roster_unreadable", "attorney_not_rostered"} <= holds()
     assert {"set_type_required", "set_type_not_for_kind", "signed_as_needed"} <= keep_refusals()
+    assert seat_op("cases") == {"bad_words"} and seat_op("matter") == {"bad_id"}
 
 
 #: Read once: the transport set holds each loaded type, so a later read can hold more.
