@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from workrunner_adapters import handover_job, row_tools, tool_says
+from workrunner_adapters import handover_job, row_tools
 from workrunner_adapters.tests.test_row_tools import ROW, ROW_DATA, Seat, _home
 
 NOTE = "Moved the two invented letters into Correspondence."
@@ -26,7 +26,7 @@ def test_a_row_with_a_seat_note_lays_it_out_and_names_it(tmp_path: Path, capsys)
     home, out = _thread(tmp_path, capsys, {**ROW_DATA, "envelope": {"seat_notes": notes}})
     path = home / "inputs" / "request" / handover_job.SEAT_NOTE_FILE
     assert f"SEAT NOTE {path}" in out
-    assert path.read_text() == tool_says.seat_note(f"Email: <CAnote-1@mail.firm-invented.law>\n\n{NOTE}")
+    assert path.read_text() == f"Email: <CAnote-1@mail.firm-invented.law>\n\n{NOTE}\n"
     assert NOTE not in "\n".join(out)  # paths only on the lead's screen, never the note's words
 
 

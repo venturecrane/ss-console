@@ -131,7 +131,10 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
         held |= set(got.get("kinds") or [])
         ruled = laid_out["rules"]
         given = ruled.get("ok") and rules.is_file()
-        for line in [*([str(rules), tool_says.RULES] if given else []), *firm_rules.said(kind, ruled)]:
+        for line in [
+            *([str(rules), *tool_says.once(home, [tool_says.RULES])] if given else []),
+            *firm_rules.said(kind, ruled),
+        ]:
             print(line)
         for f in laid:  # the finished papers first: a new document starts as a copy of one
             print(f if f.parent.name == "examples" else f"{BLANK_FORM} {f}")

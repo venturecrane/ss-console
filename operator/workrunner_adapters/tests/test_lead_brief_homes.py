@@ -244,8 +244,10 @@ def test_the_brief_still_names_what_can_end_after_the_lead_does():
 
 # -- the third cut (2026-12-23): what a tool's own output now says, beside the line it explains --------------------
 #: (the brief's sentence, in short; the tool whose real output now carries it, by its tool_says name). Each is proved
-#: by running that tool on the path where its line is printed, and on one where it is not: below, and for ``exhibit``
-#: and exhibits.txt in test_exhibit_complete.py (the PDF library is the jobs venv's).
+#: by running that tool on the path where its line is printed, on one where it is not, and again on the same row
+#: (printed once per row): below, and for ``exhibit`` and exhibits.txt in test_exhibit_complete.py (the PDF library
+#: is the jobs venv's). A rule the lead needs before the call that would print it is not here: it stays in the brief
+#: (how other papers mark their exhibits, every bill in a bills exhibit, a picture file as any other exhibit).
 CUT_TO_TOOL = [
     ("a queued-as-its-own-request message is not the lead's to answer", "thread", "QUEUED"),
     ("an answers <id> message is read before answering another", "thread", "ANSWERS"),
@@ -266,9 +268,6 @@ CUT_TO_TOOL = [
     ("full name only is most often a letterhead or a cc", "check", "FULL_NAME"),
     ("render each document and read every page", "check", "RENDER"),
     ("exhibits.txt: which file each exhibit is, marked right; a produced one no file holds", "check", "EXHIBITS_HEAD"),
-    ("the firm's letters rule only a production; other papers as the signer's own mark theirs", "exhibit",
-     "OTHER_PAPERS"),
-    ("every bill in a bills exhibit or named in the reply", "exhibit", "BILLS"),
     ("say in the reply what was left out and why", "exhibit", "LEFT_OUT"),
     ("settle every other line exhibit prints by opening the page", "exhibit", "OPEN_PAGE"),
 ]  # fmt: skip
@@ -286,7 +285,8 @@ def test_every_sentence_the_third_cut_took_out_has_its_words_in_the_tool():
 def _thread_out(tmp_path: Path, capsys: pytest.CaptureFixture[str], row: dict, msgs: list, sent: list) -> list[str]:
     from workrunner_adapters.tests.test_row_tools import ROW, Seat, _home
 
-    home = _home(tmp_path)
+    home = tmp_path / "workrunner" / ROW
+    home = home if home.is_dir() else _home(tmp_path)
     row_tools.run("thread", Seat(msgs, row=row, sent=sent), home, ROW, [])
     return capsys.readouterr().out.splitlines()
 
@@ -294,7 +294,8 @@ def _thread_out(tmp_path: Path, capsys: pytest.CaptureFixture[str], row: dict, m
 def test_thread_says_what_each_marked_line_means_once_and_only_when_one_is_printed(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """FALSIFIER: drop one of the prints after thread's MESSAGE or file lines, or print it unconditionally."""
+    """FALSIFIER: drop one of the prints after thread's MESSAGE or file lines, print it unconditionally, or again on a
+    second thread of the same row."""
     from workrunner_adapters import tool_says
     from workrunner_adapters.tests.test_row_tools import ROW_DATA, _msg
 
@@ -306,31 +307,46 @@ def test_thread_says_what_each_marked_line_means_once_and_only_when_one_is_print
     assert any(tool_says.QUEUED_MARK in x for x in marked) and any(f" {tool_says.ANSWERS_MARK} " in x for x in marked)
     for words in (tool_says.QUEUED, tool_says.ANSWERS, tool_says.NOT_FETCHED, tool_says.NO_CASE):
         assert out.count(words) == 1, words
+    again = _thread_out(tmp_path, capsys, {**ROW_DATA, "matter_id": ""}, [big, queued], [ours])
+    assert any(tool_says.QUEUED_MARK in x for x in again)  # the lines stay; their words were said on this row
+    assert not {tool_says.QUEUED, tool_says.ANSWERS, tool_says.NOT_FETCHED, tool_says.NO_CASE} & set(again)
     (tmp_path / "plain").mkdir()
     plain = _thread_out(tmp_path / "plain", capsys, ROW_DATA, [], [])
     assert not {tool_says.QUEUED, tool_says.ANSWERS, tool_says.NOT_FETCHED, tool_says.NO_CASE} & set(plain)
+    (tmp_path / "named").mkdir()  # a file whose name holds a mark is no message carrying it
+    named = {**_msg("four@firm-invented.law"), "attachments": [{"attachment_id": "a2", "name": "Our answers g-1.pdf"}]}
+    files = _thread_out(tmp_path / "named", capsys, ROW_DATA, [named], [])
+    assert tool_says.NOT_FETCHED in files and tool_says.ANSWERS not in files
 
 
 @pytest.mark.parametrize("waiting", [True, False])
-def test_the_seat_note_file_says_how_to_use_it_and_the_not_done_words_only_beside_such_a_line(
+def test_thread_says_how_to_use_the_seat_note_and_the_check_never_reads_those_words_as_a_source(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], waiting: bool
 ) -> None:
-    """FALSIFIER: write the note bare, or the Not done words always or never."""
-    from workrunner_adapters import tool_says
+    """The words are printed beside ``SEAT NOTE <path>``; the note file holds the Operator's note alone, so nothing
+    in code's words can stand as a source for a fact (result_check ``_texts`` and verify_found ``other_texts`` read
+    inputs/request). FALSIFIER: write the words into the note file, print the Not done words always or never, or
+    print the words again on a second thread of the row."""
+    from workrunner_adapters import result_check, tool_says
     from workrunner_adapters.tests.test_row_tools import ROW_DATA
 
     text = "Moved the invented letter.\n" + (f"{tool_says.NOT_DONE_MARK} an invented order [act 0000abcd]" * waiting)
     row = {**ROW_DATA, "envelope": {"seat_notes": [{"request_ref": "<CA-1@firm-invented.law>", "text": text}]}}
     out = _thread_out(tmp_path, capsys, row, [], [])
-    assert tool_says.SEAT_NOTE_READ in out
-    laid = (tmp_path / "workrunner").glob(f"*/inputs/request/{handover_job.SEAT_NOTE_FILE}")
-    head, _, note = next(laid).read_text().partition(f"\n{tool_says.NOTE_STARTS}\n")
-    assert all(line in head for line in tool_says.SEAT_NOTE_HEAD) and "Moved the invented letter." in note
-    assert (tool_says.SEAT_NOT_DONE in head) is waiting
+    at = next(i for i, x in enumerate(out) if x.startswith("SEAT NOTE /"))
+    assert out[at + 1 : at + 1 + len(tool_says.SEAT_NOTE_HEAD)] == list(tool_says.SEAT_NOTE_HEAD)
+    assert (tool_says.SEAT_NOT_DONE in out) is waiting
+    home = tmp_path / "workrunner" / ROW_DATA["id"]
+    sources = "\n".join(result_check._texts(home / "inputs" / "request"))
+    assert "Moved the invented letter." in sources  # the reader reads the note ...
+    for words in [*tool_says.SEAT_NOTE_HEAD, tool_says.SEAT_NOT_DONE]:  # ... and never code's words for it
+        assert not any(piece in sources for piece in re.split(r"[.;:] ", words) if len(piece) > 20), words
+    again = _thread_out(tmp_path, capsys, row, [], [])
+    assert any(x.startswith("SEAT NOTE /") for x in again) and not set(tool_says.SEAT_NOTE_HEAD) & set(again)
 
 
 def test_cases_says_what_to_do_when_nothing_matched(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """FALSIFIER: drop NO_MATCH's print, or print it on a match too."""
+    """FALSIFIER: drop NO_MATCH's print, print it on a match too, or twice on one row."""
     from workrunner_adapters import tool_says
     from workrunner_adapters.tests.test_row_tools import ROW, ROW_DATA, Seat, _home
 
@@ -339,6 +355,8 @@ def test_cases_says_what_to_do_when_nothing_matched(tmp_path: Path, capsys: pyte
     assert tool_says.NO_MATCH in capsys.readouterr().out.splitlines()
     assert row_tools.run("cases", seat, home, ROW, ["invented", "store"]) == "1"
     assert tool_says.NO_MATCH not in capsys.readouterr().out
+    assert row_tools.run("cases", seat, home, ROW, ["nobody"]) == "0"
+    assert tool_says.NO_MATCH not in capsys.readouterr().out  # said once on this row
 
 
 @pytest.mark.parametrize("end", ["started", "running", "refused:recipe_running"])
@@ -358,6 +376,39 @@ def test_prepare_and_the_recipe_say_how_to_go_on_while_they_run(
     monkeypatch.setattr(row_recipe, "units", lambda *_a: [{"unit": "invented"}])
     assert row_recipe.start(None, home, {"id": "row"}, [row_recipe.CHRONOLOGY], []) == end
     assert (tool_says.RECIPE_RUNS in capsys.readouterr().out) is (end in tool_says.RUNNING)
+    assert row_tools.prepare(home, "row", []) == end
+    assert tool_says.PREPARE_RUNS not in capsys.readouterr().out  # said once on this row
+
+
+def test_prepare_already_running_says_how_to_go_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A second ``prepare`` while the reading holds the row (side_run ``holder``). FALSIFIER: drop the print on the
+    already-running path, or let it start the reading again."""
+    from workrunner_adapters import side_run, tool_says
+
+    home = tmp_path / "row"
+    home.mkdir()
+    monkeypatch.setattr(side_run, "holder", lambda _h: ("prepare", "prepare-1"))
+    monkeypatch.setattr(side_run, "start", lambda *_a, **_k: pytest.fail("started again"))
+    assert row_tools.prepare(home, "row", []) == "running"
+    assert capsys.readouterr().out.splitlines() == [tool_says.PREPARE_RUNS]
+
+
+@pytest.mark.parametrize(("runs", "says"), [("invented running", True), ("invented done /x/out.docx", False),
+                                            ("a running; b failed:no_ending", True), ("not_started", False)])  # fmt: skip
+def test_recipe_status_says_to_end_with_no_outcome_while_one_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], runs: str, says: bool
+) -> None:
+    """``recipe <row> status`` with a client's run still running. FALSIFIER: drop the print on status, or print it
+    with nothing running."""
+    from workrunner_adapters import row_recipe, tool_says
+
+    home = tmp_path / "row"
+    home.mkdir()
+    monkeypatch.setattr(row_recipe, "status", lambda _h: runs)
+    assert row_recipe.start(None, home, {"id": "row"}, ["status"], []) == runs
+    assert (capsys.readouterr().out.splitlines() == [tool_says.RECIPE_RUNS]) is says
 
 
 def test_library_says_to_follow_the_rules_file_word_for_word_beside_its_path(
@@ -395,7 +446,8 @@ def _checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, lines: lis
     doc = tmp_path / "Letter.docx"
     doc.write_bytes(b"invented")
     result = tmp_path / "handover-row" / "result.json"
-    result.parent.mkdir()
+    result.parent.mkdir(exist_ok=True)
+    (tmp_path / "home").mkdir(exist_ok=True)
     result.write_text(json.dumps({"form": "new_document", "files": [{"path": str(doc)}]}))
 
     def run(_h, _r, _s, owed="", looks=None):
@@ -424,6 +476,8 @@ def test_check_says_what_each_kind_of_line_it_printed_means(
     for words in ("SAYS", "COMPARED", "PAIRS", "ATTORNEY", "FULL_NAME"):
         assert out.count(getattr(tool_says, words)) == 1, words
     assert tool_says.NO_EXAMPLE not in out
+    again = _checked(tmp_path, monkeypatch, capsys, marks, told, [{"code": "x", "say": "Do x."}], b"example")
+    assert again == [x for x in out if x in set(marks) | set(told) or x.endswith(".json")]  # said once per row
     (render,) = [x for x in out if x.startswith(tool_says.RENDER.split("{", 1)[0])]
     assert str(tmp_path / "Letter.docx") in render and str(tmp_path / "handover-row" / "render") in render
     (tmp_path / "bare").mkdir()

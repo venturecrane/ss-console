@@ -174,7 +174,7 @@ def _firm_says(firm: dict[str, Any] | None, files: dict[str, Path], home: Path) 
     table = xp.table(firm)
     if table:
         print(f"FIRM'S EXHIBITS, {exhibit_names.LETTERS_FOR}: {exhibit_names.letters(firm)}")
-    print(tool_says.OTHER_PAPERS)  # with letters or none: how every paper but a production marks its exhibits
+        print(exhibit_names.OTHER_PAPERS)
     listing = xc.load(home / CASE_FILES / xc.LISTING)
     listed = {str(f.get("id")): f for f in listing if isinstance(f, dict)} if isinstance(listing, list) else {}
     for fid, path in files.items() if table else []:
@@ -262,19 +262,22 @@ def exhibit(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
         pages.close()
 
 
-def _said(report: dict[str, Any], rows: list[dict[str, Any]], copies: bool, kept: Any) -> None:
+def _said(home: Path, report: dict[str, Any], rows: list[dict[str, Any]], copies: bool, kept: Any) -> None:
     """Each page left out, to review or to read first, and each kept page that is not whole; then what to do with
-    them (tool_says), once each."""
+    them (tool_says), once per row."""
     for k, label in (("left_out", "LEFT OUT"), ("review", "REVIEW"), ("read", "READ FIRST")):
         for x in report[k]:
             print(f"{label} {x['id']} pages {x['pages']} {x['why']}")
     for r in rows:
         if (part := r.get("missing_part")) in NOT_WHOLE and r["decision"] in kept:
             print(f"{NOT_WHOLE[part].format(r['id'], r['page'])}; kept as it is; open it, and say so in the reply")
-    if report["left_out"] or copies or any(r.get("copy_of") for r in rows):  # left out, by a rule or as a copy
-        print(tool_says.LEFT_OUT)
-    if report["review"] or report["read"]:
-        print(tool_says.OPEN_PAGE)
+    left = report["left_out"] or copies or any(r.get("copy_of") for r in rows)  # left out, by a rule or as a copy
+    said = [
+        *([tool_says.LEFT_OUT] if left else []),
+        *([tool_says.OPEN_PAGE] if report["review"] or report["read"] else []),
+    ]
+    for line in tool_says.once(home, said):
+        print(line)
 
 
 def _decided(home: Path, out: Path, kind: str, files: dict[str, Path], copies: dict[str, str],
@@ -305,7 +308,7 @@ def _decided(home: Path, out: Path, kind: str, files: dict[str, Path], copies: d
     if kind == xc.OTHER_KIND and (held := _emptied(rows)):
         return held
     X.write_map(out / "data", rows)
-    _said(report, rows, bool(copies), X.KEPT)
+    _said(home, report, rows, bool(copies), X.KEPT)
     if report["read"]:
         return f"needs_read {len(report['read'])}"  # read and save those pages, then build again
     try:
@@ -463,14 +466,10 @@ def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: 
                 filed_reading(home, pdf.name, data, n, text)
     gone = ({str(r["id"]) for r in rows} - held) | copies
     if kind == xc.BILLS:
-        left = False
         listing = xc.load(home / CASE_FILES / xc.LISTING)
         for r in listing if isinstance(listing, list) else []:
             if isinstance(r, dict) and xc.bill(r, home) and str(r.get("id")) not in held | gone:
-                print(f"{tool_says.BILL_MARK} {r.get('id')}")
-                left = True
-        if left:
-            print(tool_says.BILLS)  # add it, or name it in the reply with why it is left out
+                print(f"BILL NOT IN EXHIBIT {r.get('id')}")  # add it, or name it in the reply with why it is left out
     print(built[0]["path"])
     return f"{built[0]['pages']} pages"
 

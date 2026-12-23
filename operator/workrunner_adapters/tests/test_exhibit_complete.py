@@ -833,30 +833,22 @@ def test_a_fax_tiff_with_uneven_dots_keeps_its_shape_when_turned(home, mark) -> 
 
 
 def test_exhibit_says_what_to_do_with_a_left_out_or_review_line_and_nothing_on_a_clean_build(home, capsys) -> None:
-    """FALSIFIER: drop the LEFT_OUT or OPEN_PAGE print, or print either on a build that left nothing out."""
+    """FALSIFIER: drop the LEFT_OUT or OPEN_PAGE print, print either on a build that left nothing out, or print it
+    again on a later build of the same row."""
     from workrunner_adapters import tool_says
 
     assert _run(home, "records", "A", "f-r1") == "4 pages"
     clean = capsys.readouterr().out.splitlines()
     assert tool_says.LEFT_OUT not in clean and tool_says.OPEN_PAGE not in clean
-    assert tool_says.OTHER_PAPERS in clean  # with no letters table too: a paper is marked as its signer marks it
     assert _run(home, "records", "A", "f-r1:without=2") == "3 pages"
     assert tool_says.LEFT_OUT in capsys.readouterr().out.splitlines()
     _write_pdf(_files(home) / "m-1 Chart.pdf", [MINE[0], SHEET])
     assert _run(home, "records", "A", "m-1") == "3 pages"
     said = capsys.readouterr().out.splitlines()
     assert any(x.startswith("REVIEW m-1") for x in said) and said.count(tool_says.OPEN_PAGE) == 1
-
-
-def test_a_bills_exhibit_says_once_where_each_bill_it_lacks_goes(home, capsys) -> None:
-    """FALSIFIER: drop the BILLS print, or print it on a bills exhibit that lacks none."""
-    from workrunner_adapters import tool_says
-
-    assert _run(home, "bills", "B", "f-b1") == "2 pages"
-    said = capsys.readouterr().out.splitlines()
-    assert f"{tool_says.BILL_MARK} f-b2" in said and said.count(tool_says.BILLS) == 1
-    assert _run(home, "bills", "B", "f-b1", "f-b2") != "usage"
-    assert tool_says.BILLS not in capsys.readouterr().out.splitlines()
+    assert _run(home, "records", "A", "m-1") == "3 pages"
+    again = capsys.readouterr().out.splitlines()
+    assert any(x.startswith("REVIEW m-1") for x in again) and tool_says.OPEN_PAGE not in again  # once per row
 
 
 def test_check_heads_exhibits_txt_with_what_to_settle_on_each_line(home, tmp_path, capsys) -> None:

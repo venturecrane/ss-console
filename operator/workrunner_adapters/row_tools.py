@@ -121,9 +121,9 @@ def own_task(ops_home: Path, rid: str) -> bool:
     return any(inbox.glob(f"monitor-*-{rid}.md")) or any(inbox.glob(f"task-monitor-*-{rid}.md"))
 
 
-def print_said(lines: list[str]) -> None:
-    """Each line, then what tool_says says of the kinds of line among them."""
-    for line in [*lines, *tool_says.after_thread(lines)]:
+def print_said(lines: list[str], home: Path | None = None) -> None:
+    """Each line, then what tool_says says of the kinds of line among them (once per row, with the row's folder)."""
+    for line in [*lines, *tool_says.after_thread(lines, home)]:
         print(line)
 
 
@@ -171,7 +171,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     note = write_seat_notes(row, home / "inputs" / "request")
     if note is not None:
         print(f"SEAT NOTE {note}")
-        print(tool_says.SEAT_NOTE_READ)
+        print_said(tool_says.seat_note(note.read_text(encoding="utf-8"), home))
     mail = seat("handover_mail", {"owed_id": str(row["id"])})
     if not lay_out_request_again(seat, row, home / "inputs" / "request", mail):
         return "mail_unread"
@@ -195,7 +195,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
             f" row_tools matter {row['id']} <number> <id>"
         )
     elif not row.get("matter_id"):
-        print(tool_says.NO_CASE)
+        print_said(tool_says.once(home, [tool_says.NO_CASE]))
     before = [mail["request"]] + [m for m in mail.get("thread") or [] if isinstance(m, dict)]
     after = [{**m, "ours": False} for m in msgs]  # the seat's received list: the firm's mail only
     sent = got.get("sent") if got.get("ok") else None
@@ -203,12 +203,12 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
         after += [{**m, "ours": True} for m in sent if isinstance(m, dict)]
     elif since:
         print("sent messages could not be read")
-    print_said(thread_lines.messages(before + after, ours_to_answer(seat, home, msgs)))
+    print_said(thread_lines.messages(before + after, ours_to_answer(seat, home, msgs)), home)
     # Every message is named before any file is fetched: a slow file never hides the thread from the lead.
     sys.stdout.flush()
     if not any("attachments" in m or "attachments_unread" in m for m in before):  # an older seat lists none
         print(row_files.OLD_SEAT_FILES)
-    print_said(row_files.fetch_files(seat, files, before + msgs))  # one not fetched: opened another way, or said
+    print_said(row_files.fetch_files(seat, files, before + msgs), home)  # one not fetched: opened another way, or said
     return str(len(msgs))
 
 
@@ -405,7 +405,7 @@ def cases(seat: SeatCall, home: Path, rest: list[str]) -> str:
     write_whole(home / "cases.txt", "".join(f"{x}\n" for x in lines))
     print(home / "cases.txt")
     if not found:
-        print(tool_says.NO_MATCH)
+        print_said(tool_says.once(home, [tool_says.NO_MATCH]))
     return str(len(found))
 
 
@@ -419,11 +419,10 @@ def prepare(home: Path, rid: str, argv: list[str]) -> str:
         print(home / PREPARED / INDEX)
         return "ready"
     if (side_run.holder(home) or ("",))[0] == "prepare":
-        print(tool_says.PREPARE_RUNS)
-        return "running"
+        return tool_says.said_while("running", tool_says.PREPARE_RUNS, home)
     begun = [*argv, "prepare-run", rid]  # a failed reading is said, never started (and paid) again
     return reading_failed(home / PREPARE_OUT, rid) or tool_says.said_while(
-        side_run.start(home, "prepare", begun, home / PREPARE_OUT), tool_says.PREPARE_RUNS
+        side_run.start(home, "prepare", begun, home / PREPARE_OUT), tool_says.PREPARE_RUNS, home
     )
 
 
@@ -512,11 +511,10 @@ def check(home: Path, row: dict[str, Any], result: Path, seat: SeatCall | None =
         print(line)
     paired = page_pairs.OPEN in pairs and any(look.example is not None for look in looks)
     has_say = bool(done.findings or done.notes)  # every one carries its say (lead_says ``said``)
-    for line in tool_says.after_check([*done.lines, *pairs], said=has_say, paired=paired):
-        print(line)
     docs = [Path(str(f.get("path") or "")) for f in said.get("files") or [] if isinstance(f, dict)]
-    if line := tool_says.render(str(row.get("id") or home.name), result.parent / "render", docs):
-        print(line)
+    render = tool_says.render(str(row.get("id") or home.name), result.parent / "render", docs)
+    after = tool_says.after_check([*done.lines, *pairs], said=has_say, paired=paired, home=home)
+    print_said([*after, *tool_says.once(home, [render])])
     return "ok" if done.ok else f"failed {len(done.findings)}"
 
 

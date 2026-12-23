@@ -39,7 +39,6 @@ from workrunner_adapters.seat_errors import set_call_deadline
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters.seat_revise import lay_out_delivered
 from workrunner_adapters.sitting_end import unreached
-from workrunner_adapters.tool_says import seat_note
 
 #: How long a claim may take: its seat calls wait no later than this, less the margin (seat_errors
 #: ``set_call_deadline``). The as_asked kind's own wall (kind.toml ``[limits] wall_s``) is the claim's.
@@ -227,13 +226,13 @@ def _seat_notes_text(row: dict[str, Any]) -> str:
 
 
 def write_seat_notes(row: dict[str, Any], request: Path) -> Path | None:
-    """The row's seat notes, one per email, written beside the request under code's words for using them
-    (tool_says ``seat_note``); the path, or None when the row has none (nothing is written, as before)."""
+    """The row's seat notes, one per email, written beside the request; the path, or None when the row has none
+    (nothing is written, as before)."""
     text = _seat_notes_text(row)
     if not text:
         return None
     request.mkdir(parents=True, exist_ok=True)
-    write_whole(request / SEAT_NOTE_FILE, seat_note(text))
+    write_whole(request / SEAT_NOTE_FILE, text + "\n")
     return request / SEAT_NOTE_FILE
 
 
@@ -252,10 +251,10 @@ def seat_turn(row: dict[str, Any], home: Path) -> str:
     if not text:
         return "ok"
     try:
-        laid_out = (home / "inputs" / "request" / SEAT_NOTE_FILE).read_text(encoding="utf-8")
+        laid_out = (home / "inputs" / "request" / SEAT_NOTE_FILE).read_text(encoding="utf-8").strip()
     except OSError:
         laid_out = ""
-    return "ok" if laid_out == seat_note(text) else f"new {hashlib.sha256(text.strip().encode()).hexdigest()[:16]}"
+    return "ok" if laid_out == text.strip() else f"new {hashlib.sha256(text.strip().encode()).hexdigest()[:16]}"
 
 
 def refresh_delivered(seat: SeatCall, home: Path, matter_id: str) -> list[str]:

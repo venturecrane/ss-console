@@ -112,7 +112,7 @@ def start(seat: Any, home: Path, row: dict[str, Any], rest: list[str], argv: lis
     from workrunner_adapters import side_run
 
     if rest[:1] == ["status"]:
-        return status(home)
+        return tool_says.said_while(status(home), tool_says.RECIPE_RUNS, home)
     if rest[:1] != [CHRONOLOGY]:
         return "usage: recipe <row> chronology [-- <client name words>] | recipe <row> status"
     if why := refused(home):
@@ -137,7 +137,7 @@ def start(seat: Any, home: Path, row: dict[str, Any], rest: list[str], argv: lis
     if got == "started" and (held := side_run.holder(home)):
         (home / FOLDER / held[1]).mkdir(parents=True, exist_ok=True)
         (home / FOLDER / held[1] / UNIT).write_text(unit, encoding="utf-8")
-    return tool_says.said_while(got, tool_says.RECIPE_RUNS)
+    return tool_says.said_while(got, tool_says.RECIPE_RUNS, home)
 
 
 def _text(path: Path) -> str:
