@@ -27,6 +27,17 @@
 #     after its tar finished and sha256sum was not on the list. Anything not
 #     known to be idle is work. Claude itself is on the idle list because a
 #     working Claude is caught by its window output, above;
+#     A cron tick is not work (2026-12-23): ops-monitor runs every 5 minutes, so
+#     every run of this script met one seconds old, called it a job, and the
+#     Machine never stopped from 2026-12-16 to 2026-12-23. A tick named in TICKS
+#     below, and what it started, is passed over for its first TICK_S seconds
+#     only; one still running after that is working (a lead, an install) and is
+#     busy;
+#   * a firm request is open for the monitor (~/inbox/monitor-*.md, or a
+#     task-monitor-*.md no person holds): its lead may be between two runs, and a
+#     stopped Machine would leave the request waiting. One held by a folder
+#     (~/work/<slug>/seat/<row>/, workrunner_adapters/still_ours.py) is a
+#     person's, and the monitor does nothing for it;
 #   * a lock in ~/locks/ whose pid is alive (ops-job holds one for any command);
 #   * the Machine has been up less than IDLE_MINUTES.
 #   The list was first written against an invented process table and missed
@@ -53,6 +64,9 @@
 # Test seam: OPS_IDLE_UPTIME_FILE stands in for /proc/uptime.
 set -uo pipefail
 IDLE_MINUTES="${IDLE_MINUTES:-60}"
+# The every-few-minutes cron scripts (crontab-workspace), as ps names them (15 characters at most).
+TICKS='ops-monitor|ops-task-nudge|ops-claude-fail'
+TICK_S=60
 S="$HOME/state"; mkdir -p "$S"
 now=$(date +%s)
 
@@ -108,12 +122,20 @@ if [ -z "$reason" ] && [ "$crc" -ne 1 ]; then
 fi
 if [ -z "$reason" ]; then
   me=$$
-  job=$(ps -u "$(id -u)" -o pid=,ppid=,comm=,args= | awk -v me="$me" '
-    $1 == me || $2 == me {next}
-    $3 ~ /^(bash|sh|dash|sleep|tmux|tmux:|cron|ps|awk|grep|cut|date|cat|tail|tee|less|ops-start)$/ {next}
-    $3 ~ /^(claude|node|node-MainThread)$/ && $0 ~ /claude|crane|mcp/ {next}
-    $3 == "flyctl" && $0 ~ /flyctl agent run/ {next}
-    {print $1, $3; exit}')
+  job=$(ps -u "$(id -u)" -o pid=,ppid=,etimes=,comm=,args= | awk -v me="$me" -v ticks="$TICKS" -v young="$TICK_S" '
+    {pid[NR] = $1; up[$1] = $2; line[NR] = $0; comm[NR] = $4
+     if ($4 ~ ("^(" ticks ")$") && $3 + 0 < young + 0) tick[$1] = 1}
+    function in_tick(p,  n) {for (n = 0; p in up && n < 50; n++) {if (p in tick) return 1; p = up[p]} return 0}
+    END {
+      for (i = 1; i <= NR; i++) {
+        if (pid[i] == me || up[pid[i]] == me) continue
+        if (comm[i] ~ /^(bash|sh|dash|sleep|tmux|tmux:|cron|ps|awk|grep|cut|date|cat|tail|tee|less|ops-start)$/) continue
+        if (comm[i] ~ /^(claude|node|node-MainThread)$/ && line[i] ~ /claude|crane|mcp/) continue
+        if (comm[i] == "flyctl" && line[i] ~ /flyctl agent run/) continue
+        if (in_tick(pid[i])) continue
+        print pid[i], comm[i]; exit
+      }
+    }')
   [ -n "$job" ] && reason="job running: ${job:0:80}"
 fi
 if [ -z "$reason" ]; then
@@ -122,6 +144,15 @@ if [ -z "$reason" ]; then
     pid=$(cat "$l" 2>/dev/null)
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then reason="lock $(basename "$l")"; break; fi
     rm -f "$l"
+  done
+fi
+if [ -z "$reason" ]; then
+  slug="${OPS_WORKSPACE_SLUG:-$(cat /etc/smd-ops-workspace 2>/dev/null)}"
+  for t in "$HOME"/inbox/monitor-*.md "$HOME"/inbox/task-monitor-*.md; do
+    [ -e "$t" ] || continue
+    row=$(basename "$t" .md); row=${row##*-}
+    [ -n "$slug" ] && [ -d "$HOME/work/$slug/seat/$row" ] && continue
+    reason="firm request open $row"; break
   done
 fi
 up=$(cut -d. -f1 "${OPS_IDLE_UPTIME_FILE:-/proc/uptime}" 2>/dev/null || echo 0)
