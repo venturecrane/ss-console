@@ -97,6 +97,8 @@ class World:
     listed: list[str] = field(default_factory=list)
     submitted: list[str] = field(default_factory=list)
     kill: Callable[[str], None] = lambda op: None
+    #: The firm's own name as its seat's drafting settings hold it.
+    firm_name: str = "Example Law Group"
 
     @property
     def db(self) -> Path:
@@ -215,6 +217,16 @@ class Inner:
 
     def broker_env(self) -> str:
         return "SOCK=/x"
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        """The RealSeat ops the keeper's checks read: the firm's name, a matter's responsible attorney."""
+        self.w.calls.append(op)
+        if op == "drafting_levers":
+            return {"ok": True, "firm_name": self.w.firm_name}
+        if op == "matter_attorney":
+            m = next((m for m in self.w.matters if m["id"] == args["matter_id"]), None)
+            return {"ok": True, "whose": {"name": STAFF.get(m["staff"]) if m else None}}
+        raise AssertionError(op)
 
     @staticmethod
     def _payload(stdout: bytes) -> dict[str, Any]:
