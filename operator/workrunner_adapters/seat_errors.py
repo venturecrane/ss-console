@@ -106,12 +106,19 @@ class SeatUnreachable(RuntimeError):
 CRASHED = b"Traceback (most recent call last)"
 
 
+#: The exits a command gives on the seat when it cannot be run there (POSIX: found but not executable, not found;
+#: ``env`` and ``timeout`` give the same).
+NOT_RUNNABLE = (126, 127)
+
+
 def unanswered_call(done: subprocess.CompletedProcess[bytes], mark: bytes) -> bool:
     """A seat command whose answer never came back: not ``done`` cleanly, no ``mark`` it prints on every answer,
     and no crash on its stderr (:data:`CRASHED`). The ssh connection failing, as while a release restarts the
     Machine (2026-12-22: a quiet close read as ``record_not_placed``, then ``no_payload``, and resumed a lead
-    twice): the seat out of reach, asked again later, never the seat saying no."""
-    return done.returncode != 0 and mark not in done.stdout and CRASHED not in (done.stderr or b"")
+    twice): the seat out of reach, asked again later, never the seat saying no. An exit of :data:`NOT_RUNNABLE`
+    is the seat's own: the command was found missing or not runnable there, which waiting never clears."""
+    ran_there = done.returncode in NOT_RUNNABLE or CRASHED in (done.stderr or b"")
+    return done.returncode != 0 and mark not in done.stdout and not ran_there
 
 
 def transient(exc: BaseException) -> bool:
@@ -167,6 +174,18 @@ def error_code(exc: BaseException) -> str:
     head = str(exc).split(":", 1)[0].lower()
     cause = re.sub(r"[^a-z0-9]+", "_", head).strip("_")[:60]
     return f"{kind}:{cause}" if cause else kind
+
+
+#: Why a file put (seat_calls ``_placed``) raised: it never reached the seat, before any command that uses the file
+#: ran. Its code, :data:`NOTHING_PLACED`, is out of reach (``unreachable``) and nothing was sent (seat_doorway
+#: ``NOTHING_SENT``): the filing is made again, never read as one that may be on the matter. A seat that dropped
+#: AFTER the connector ran ends with another cause and stays unproven.
+PUT_UNANSWERED = "nothing placed"
+NOTHING_PLACED = error_code(SeatUnreachable(PUT_UNANSWERED))
+#: A seat command's answer that its broker took nothing: nothing listened on its socket (jobs.handover_seat, as in
+#: the minute after a restart when ssh answers before the broker does). Out of reach, asked again later
+#: (seat_handover ``_handover``; stock_keeper ``NOT_NOW``).
+BROKER_NOT_UP = "broker_unreachable"
 
 
 def shown_name(row: dict[str, Any]) -> str:

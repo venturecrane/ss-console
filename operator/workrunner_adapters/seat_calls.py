@@ -88,7 +88,7 @@ from workrunner_adapters.seat_chron import CHRON_READS, ChronOps
 from workrunner_adapters.seat_kept import KeptOps
 from workrunner_adapters.seat_demand import DEMAND_READS, DemandOps
 from workrunner_adapters.seat_errors import SENTINEL as SENTINEL, SeatUnreachable as SeatUnreachable
-from workrunner_adapters.seat_errors import error_code as error_code, unanswered_call
+from workrunner_adapters.seat_errors import PUT_UNANSWERED, error_code as error_code, unanswered_call
 from workrunner_adapters.seat_errors import (
     case_turns,
     probe_env,
@@ -605,7 +605,7 @@ class RealSeat(
         """A file in the seat's /tmp for one command (root's, or ``owner``'s for the connector), removed when
         the call ends, whatever its end: a draft's bytes never wait there for the Machine's next restart.
         ``timeout_s``: the shorter bound of the call it is placed for (``_root``)."""
-        give = f"; chown {owner} {path}" if owner else ""
+        give = f" && chown {owner} {path}" if owner else ""  # placed only when the whole write and the chown went
         # Passed only when given: a stand-in ``_root`` (the tests') takes no bound.
         root = partial(self._root, timeout_s=timeout_s) if timeout_s else self._root
         # A put the seat refused says so (NOT_PLACED); one with no answer at all never reached the seat, as while a
@@ -614,7 +614,7 @@ class RealSeat(
         put = root(["sh", "-c", f"umask 077; {{ cat > {path}{give}; }} || {{ echo {refused}; exit 1; }}"], stdin=data)
         try:
             if unanswered_call(put, refused.encode()):
-                raise SeatUnreachable("no answer from the seat placing a file")
+                raise SeatUnreachable(PUT_UNANSWERED)
             yield put.returncode == 0
         finally:
             root(["rm", "-f", path])

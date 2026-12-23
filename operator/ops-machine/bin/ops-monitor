@@ -29,7 +29,8 @@
 #     handover_from_worker `verify_unavailable`) holds nothing and is tried again next tick, the lead not resumed;
 #     the check itself sets the read aside and files after 40 minutes of that (verify_wait.py).
 #   - anything else, a session that died with no outcome included: resumed, to carry on (three in a row page SMD
-#     once). A pending ending is acted on before anything else, and one waiting over an hour pages SMD once.
+#     once). A pending ending is acted on before anything else, and one waiting over an hour pages SMD once,
+#     naming the code the seat last gave (a code, never a client's words).
 #   - a filed row whose reply did not go (a `reply_*` code) is finished again next tick, paged once if it keeps
 #     coming back. A row the seat no longer gives after a pending file: delivered only when this finish's own
 #     receipts show every filing done and the reply asked (filed); a person's row closes elsewhere, else the code.
@@ -291,7 +292,7 @@ unfixable() {  # unfixable <row>: the chronology bar's own finding the lead cann
   jq -r '[.findings[]? | select(.fixable == false and .code == "chronology_not_measured") | .code] | first // empty' \
     "$HOME/workrunner/$1/check.json" 2>/dev/null
 }
-act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait, or resume:<what to tell the lead>
+act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's code>, or resume:<what to tell the lead>
   local d=$1 r got stuck
   r=$(echo "$2" | awk '{ print $2 }')
   case "$2" in
@@ -301,16 +302,16 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait, or resume:
     nothing\ *) got=$(py workrunner_adapters.lead_seat nothing-asked "$r"); got=${got#"QUIET $r "}
       case "$got" in
         ok) got="done:closed:nothing_asked" ;;
-        mailbox_unread | no_mailbox) got="wait" ;;  # the seat could not look: no answer, so nobody is written to
+        mailbox_unread | no_mailbox) got="wait:$got" ;;  # the seat could not look: no answer, so nobody is written to
         *) got="code:$got" ;;
       esac ;;
   esac
   case "$got" in
     code:*)
       got=${got#code:}
-      if unreached "$got"; then got="wait"
+      if unreached "$got"; then got="wait:$got"
       elif [ "${got#reply_}" != "$got" ]; then  # filed, its reply not sent: the finish sends it next tick
-        again "$d" "monitor $r $got"; got="wait"
+        again "$d" "monitor $r $got"; got="wait:$got"
       elif gone "$r"; then  # the row is the seat's no more: filed only when this finish's receipts say so
         if [ "$GONE" = person ]; then got="done:closed:elsewhere"  # a person's now: never filed by this finish
         else case "$2" in file\ *) filed "$r" && got="done:filed" || got="done:closed:$got" ;; *) got="done:closed:$got" ;; esac; fi
@@ -417,9 +418,10 @@ tend() {  # tend <conversation>
     got=$(act "$d" "$p")
     r=$(echo "$p" | awk '{ print $2 }')
     case "$got" in
-      wait)
+      wait:*)  # the page names what the seat last answered (a code, never a client's words)
         if [ -n "$(find "$d/pending" -mmin +60 2>/dev/null)" ] && [ ! -e "$d/pending.paged" ]; then
-          page "monitor $r pending_over_an_hour"; : > "$d/pending.paged"
+          m=$(printf '%s' "${got#wait:}" | tr -cd 'a-z0-9_:.-' | cut -c1-80)
+          page "monitor $r pending_over_an_hour ${m:-no_code}"; : > "$d/pending.paged"
         fi
         return 0 ;;
       done:*) rm -f "$d/pending" "$d/pending.paged" "$d/repeat" "$d/again"; close "$r" "${got#done:}"
