@@ -1,18 +1,18 @@
-"""Corrections become preferences: the sentences a signer's revision request states for every document of its kind
-(2026-12-22).
+"""Standing rules become preferences: the sentences a signer states, in any message of theirs in the request's thread,
+for every document of a kind (2026-12-22; any request, not only a revision, 2026-12-23).
 
-The lead decides whether the signer's revision request says how they want EVERY document of the kind written (not
-only a fix to this one), and names each such sentence in result.json: ``"preferences": [{"quote", "kind"}]``. Code
-never judges that. It checks only that each quote is the signer's own sentence, and the seat keeps it as their rule
+The lead decides whether a message of the signer's says how they want EVERY document of a kind written (not only a
+fix to this one), and names each such sentence in result.json: ``"preferences": [{"quote", "kind"}]``, whatever the
+result's form (a new document, a revision or an answer). Code never judges that. It checks only that each quote is the signer's own sentence, and the seat keeps it as their rule
 for the kind (workspace_broker/preference_record.py, which checks it again against the mailbox and the roster), so
 their next document of the kind is written that way the first time.
 
 A quote is kept (:func:`checked`, run by result_check; the list in :data:`KEPT` beside check.json) only when:
 
-* the result is a ``revision``;
 * the requester (``<home>/requester``, else the request email's sender) is an attorney on the firm's roster, by that
   email, and is the attorney the row's files were laid for (attorney_marks ``signer``): never a paralegal, a staff
-  signer, or one attorney's sentence on another attorney's document;
+  signer, or one attorney's sentence on another attorney's document (a row with no library laid has no signer: the
+  lead is told to lay it, :data:`NO_SIGNER_LAID`);
 * it is one or more whole sentences, verbatim (punctuation aside), of a message THE REQUESTER sent in the request's
   thread, their own words only (result_departure ``own``: quoted history and ``>`` lines off): never a forwarded or
   pasted message (a laid message whose subject opens with the protocol's forward prefix is skipped whole), never
@@ -25,19 +25,26 @@ A quote is kept (:func:`checked`, run by result_check; the list in :data:`KEPT` 
   property for it); code never classifies a sentence.
 
 A quote that fails is a note (``preference_dropped``, the reason in ``what``) and is dropped: it never refuses the
-revision, and nothing in the check can raise into result_check (:func:`checked` catches and notes). After the
+request, and nothing in the check can raise into result_check (:func:`checked` catches and notes). After the
 revision is filed, its reply has gone and the row is kept as delivered, the finish (handover_finish ``_deliver``)
 asks the seat to keep each (:func:`after_delivery`), each call under seat_handover ``PREFER_TIMEOUT_S`` and all of
 them under :data:`BUDGET_S`. What the seat answered is kept in :data:`RECORDED`; one it never answered (unreached,
 a seat still on a release without the verb: ``usage``, or a store it could not read now) stays ``retry`` and is
 asked again at the next delivery of any row, at most :data:`MAX_TRIES` times. Nothing here ever raises or changes
 the delivery.
+
+NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold or past :data:`MAX_KEPT` is kept in
+:data:`DROPPED` (its place and code), and :func:`listed` prints it with each preference the seat refused or never
+answered in :data:`MAX_TRIES`: ``PREFERENCE <epoch> <row> <code>`` lines and ``PREFERENCESLISTED`` last, ids and codes
+only, read by the hourly triage (bin/lib/work_health_workspace_preferences.py). Run as
+``python -m workrunner_adapters.result_preferences listed <workrunner>``.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import sys
 import time
 from email.utils import parseaddr
 from pathlib import Path
@@ -47,21 +54,31 @@ from workrunner_adapters import attorney_marks, firm_rules, result_departure as 
 
 KEPT = "preferences.json"
 RECORDED = "finish/preferences.json"
-MIN_CHARS, MAX_CHARS, MAX_KEPT = 20, 300, 3
+#: Each quote this row's check dropped for a reason the lead cannot fix here ({answer, code}), for :func:`listed`.
+DROPPED = "preferences-dropped.json"
+#: MAX_KEPT pairs with the seat's PER_ATTORNEY_KIND (workspace_broker/preference_record.py), which this side cannot
+#: import; test_result_preferences pins the two equal.
+MIN_CHARS, MAX_CHARS, MAX_KEPT = 20, 300, 5
 #: How many times one preference is asked of the seat in all, one try per delivery pass.
 MAX_TRIES = 4
 #: All of a pass's calls, this row's and the retries of others: the delivery is already done.
 BUDGET_S = 300.0
 ABOUT = ("wording", "layout")
-NOT_REVISION = "only a revision request's sentences are kept"
 NOT_SIGNER = "the requester is not the attorney who signs this document"
+NO_SIGNER_LAID = (
+    NOT_SIGNER + ': no library names its signer yet, so run row_tools `library <row> <kind> --for "<attorney>"` first'
+)
 NOT_KIND = "not a kind this row's library was laid for"
 NOT_STORE_KIND = "not a kind the firm's rules can be kept for"
 NOT_SHAPE = 'a preference is {"quote": text, "kind": name, "about": "wording" or "layout"}'
 NOT_CHECKED = "the preferences could not be checked"
 SIZE = f"a preference is {MIN_CHARS} to {MAX_CHARS} characters"
 NOT_SENTENCE = "not a whole sentence the requester wrote in this thread"
-TOO_MANY = f"at most {MAX_KEPT} preferences are kept from one revision"
+TOO_MANY = f"at most {MAX_KEPT} preferences are kept from one request"
+#: The codes :func:`listed` prints: a drop at the check, a refusal by the seat, no answer in all its tries.
+LISTED_CODES = {NOT_STORE_KIND: "not_store_kind", TOO_MANY: "too_many"}
+SEAT_REFUSED, SEAT_UNANSWERED = "seat_refused", "seat_unanswered"
+_ROW = re.compile(r"^[0-9A-Za-z_.-]{1,80}$")
 KEPT_STATE, REFUSED_STATE, RETRY_STATE = "kept", "refused", "retry"
 #: A seat's own refusal of the call's shape: asking again changes nothing.
 _FINAL_ERRORS = frozenset({"bad_id"})
@@ -167,7 +184,7 @@ def checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
     check that cannot run keeps none and says so in one note."""
     try:
         return _checked(home, result)
-    except Exception:  # noqa: BLE001 - a preference is never a reason the revision is refused
+    except Exception:  # noqa: BLE001 - a preference is never a reason the request is refused
         try:
             (home / KEPT).write_text("[]", encoding="utf-8")
         except OSError:
@@ -181,9 +198,7 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
     kept: list[dict[str, Any]] = []
     notes: list[dict[str, Any]] = []
     who, signer = requester(home), attorney_marks.signer(home)
-    whole_why = (NOT_REVISION if result.get("form") != "revision" else "") or (
-        "" if _signs(home, who, signer) else NOT_SIGNER
-    )
+    whole_why = "" if _signs(home, who, signer) else (NOT_SIGNER if signer else NO_SIGNER_LAID)
     kinds, said = _kinds(home), sentences(_their_texts(home, who)) if asked else []
     for i, entry in enumerate(asked):
         why = whole_why or (TOO_MANY if len(kept) >= MAX_KEPT else _why(entry, kinds, said))
@@ -193,6 +208,8 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
             quote, about = " ".join(entry["quote"].split()), entry.get("about", "wording")
             kept.append({"quote": quote, "kind": canonical(entry["kind"]), "about": about, "signer": signer})
     (home / KEPT).write_text(json.dumps(kept, indent=1), encoding="utf-8")
+    dropped = [{"answer": n["answer"], "code": LISTED_CODES[n["what"]]} for n in notes if n["what"] in LISTED_CODES]
+    (home / DROPPED).write_text(json.dumps(dropped), encoding="utf-8")
     return notes
 
 
@@ -271,8 +288,50 @@ def after_delivery(
     return out
 
 
+def _listed_row(row: Path) -> list[str]:
+    """The ``PREFERENCE`` lines of one row home: its drops at the check and the seat's refusals and silences."""
+    out: list[str] = []
+    for path, codes in ((row / DROPPED, None), (row / RECORDED, True)):
+        try:
+            at = int(path.stat().st_mtime)
+        except OSError:
+            continue
+        for entry in _load(path):
+            if not isinstance(entry, dict):
+                continue
+            if codes is None:
+                code = str(entry.get("code") or "")
+            elif entry.get("state") == REFUSED_STATE:
+                code = SEAT_REFUSED
+            elif entry.get("state") == RETRY_STATE and int(entry.get("tries") or 0) >= MAX_TRIES:
+                code = SEAT_UNANSWERED
+            else:
+                continue
+            if code in {*LISTED_CODES.values(), SEAT_REFUSED, SEAT_UNANSWERED}:
+                out.append(f"PREFERENCE {at} {row.name} {code}")
+    return out
+
+
+def listed(workrunner: Path) -> list[str]:
+    """Every row home's ``PREFERENCE`` lines, then ``PREFERENCESLISTED``."""
+    rows = sorted(p for p in Path(workrunner).iterdir() if p.is_dir() and _ROW.match(p.name)) if Path(
+        workrunner).is_dir() else []  # fmt: skip
+    return [line for row in rows for line in _listed_row(row)] + ["PREFERENCESLISTED"]
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 2 or args[0] != "listed":
+        print("usage: result_preferences listed <workrunner>", file=sys.stderr)
+        return 2
+    print("\n".join(listed(Path(args[1]).expanduser())))
+    return 0
+
+
 __all__ = [
     "ABOUT",
+    "DROPPED",
+    "LISTED_CODES",
     "BUDGET_S",
     "KEPT",
     "MAX_CHARS",
@@ -283,6 +342,12 @@ __all__ = [
     "after_delivery",
     "canonical",
     "checked",
+    "listed",
+    "main",
     "sentences",
     "whole",
 ]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
