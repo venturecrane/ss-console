@@ -15,7 +15,8 @@ from typing import Any
 
 import pytest
 
-from workrunner_adapters import check_agent, check_bound, handover_from_worker, handover_staged, lead_says
+from workrunner_adapters import check_agent, check_bound, handover_from_worker, handover_job, handover_staged
+from workrunner_adapters import lead_says
 from workrunner_adapters import reply_question, result_check, verify_wait
 from workrunner_adapters.check_questions import Unit
 from workrunner_adapters.tests import test_result_check as rc
@@ -122,14 +123,26 @@ def test_a_full_width_or_doubled_question_mark_mid_line_splits_and_is_found(tmp_
     assert reply_question.sentences("Done. Truly?? Yes.") == ["Done.", "Truly??", "Yes."]
 
 
+ACT_LINE = "[act 7Q2X] Order the records from the invented clinic for the case? Reply yes to confirm."
+
+
+def _seat_note(home: Path, act: str = ACT_LINE) -> None:
+    """The row's seat note as row_tools ``thread`` lays it out, with one act waiting for a go-ahead."""
+    note = home / "inputs" / "request" / handover_job.SEAT_NOTE_FILE
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(f"Moved the invented letter to Correspondence.\nNot done: this act waits. {reply_question.ACT_LINE}"
+                    f"{act}\n")  # fmt: skip
+
+
 def test_the_copied_act_line_is_never_handed_to_the_reader(tmp_path, world: Confirm) -> None:
-    act = "[act 7Q2X] Order the records from the invented clinic for the case? Reply yes to confirm."
+    act = ACT_LINE
     message = (
         "We filed the summary as Summary.docx in Notes.\n\nOrdering the records has not been done; a reply saying to "
         f"go ahead within a day will get it done.\n{act}\nThe file named Why not?.pdf is on the case."
     )
     model = Model(reader)
     home = _home(tmp_path)
+    _seat_note(home)
     found, _n, _s = run(home, [], model, result=_result(message), row={"matter_id": "m-1"})
     (text,) = [c[2] for c in model.calls if c[1].startswith("reply:")]
     assert "[act " not in text and "Reply yes" not in text
@@ -137,11 +150,24 @@ def test_the_copied_act_line_is_never_handed_to_the_reader(tmp_path, world: Conf
     assert "Why not?.pdf" in text
 
 
+def test_a_line_carrying_a_tag_that_is_not_the_seats_own_act_line_is_read(tmp_path, world: Confirm) -> None:
+    """A variation: the tag inside a line of the lead's own words, beside an ask, is never a way past the read."""
+    message = "We filed the summary as Summary.docx in Notes.\nReply go ahead [act 7Q2X]. Please confirm the dates."
+    home = _home(tmp_path)
+    _seat_note(home)
+    found, _n, _s = run(home, [], Model(reader), result=_result(message), row={"matter_id": "m-1"})
+    assert [f["paragraph"] for f in found if f["code"] == reply_question.ASKS] == [3]
+    assert not reply_question.read_clean(home, message)
+    # The seat's own line, copied with its spacing changed, is still the seat's line: compared word for word.
+    assert reply_question.sentences(f"Done.\n  {ACT_LINE.replace(' ', '  ')}", reply_question.acts(home)) == ["Done."]
+
+
 def test_the_ask_which_case_reply_is_not_read_and_stays_as_it_is(tmp_path, world: Confirm) -> None:
     message = "No case matched the names in this thread. Which case is this for?"
     asking = {"form": "answer", "message": message}
     model = Model(reader)
     home = _home(tmp_path)
+    (home / "cases.txt").write_text("")  # row_tools cases: the last search found no case
     found, _n, _s = run(home, [], model, result=asking, row={})
     assert reply_question.ASKS not in _codes(found) and not [c for c in model.calls if c[1].startswith("reply:")]
     assert reply_question.unread(home, {}, asking) == ([], [])
@@ -149,6 +175,16 @@ def test_the_ask_which_case_reply_is_not_read_and_stays_as_it_is(tmp_path, world
     assert _codes(_unread(home, {"matter_id": "m-1"}, asking)) == [reply_question.NOT_READ]
     (home / handover_staged.FINISH_HOME).mkdir()  # something of the row is filed already: never the asking reply
     assert _codes(_unread(home, {}, asking)) == [reply_question.NOT_READ]
+
+
+def test_an_answer_with_no_files_and_no_case_is_read_unless_a_search_found_no_case(tmp_path, world: Confirm) -> None:
+    """The bypass: an answer that files nothing on a row with no case set is not, by that alone, the asking reply."""
+    asking = {"form": "answer", "message": "We can attend the invented hearing. Please confirm you want us to attend?"}
+    home = _home(tmp_path)
+    found, _n, _s = run(home, [], Model(reader), result=asking, row={})
+    assert [f["paragraph"] for f in found if f["code"] == reply_question.ASKS] == [2]
+    (home / "cases.txt").write_text("A-1 | m-1 | Invented v. Invented | - | open\n")  # a search that found one
+    assert _codes(_unread(home, {}, {**asking, "message": "Which case?"})) == [reply_question.NOT_READ]
 
 
 def test_a_reader_that_cannot_be_reached_holds_the_reply_while_the_check_waits(tmp_path, world: Confirm) -> None:
@@ -220,8 +256,8 @@ def _filed_unread(end: str, home: Path, why: str) -> None:
     assert end == handover_staged.ENDING, rc._check(home)
     notes = [n for n in rc._check(home)["notes"] if n["code"] == reply_question.UNREAD]
     assert [n["was"] for n in notes] == [why]  # in check.json beside the facts' own note: the triage reads it there
-    record = json.loads((home / reply_question.RECORD).read_text())
-    assert record["unread"] == why and record["asks"] is None
+    record = reply_question.record(home)
+    assert list(record["unread"].values()) == [why] and record["read"] == {}
 
 
 def test_an_unread_reply_holds_the_stage_and_does_not_send_the_lead_back(tmp_path, monkeypatch, world) -> None:
@@ -358,5 +394,90 @@ def test_an_ask_found_again_and_again_is_refused_every_time_never_standing_as_a_
     for n in range(4):
         message = DELIVERED + f"\n\nWe also filed the cover letter, version {n + 1}."
         found, notes, _s = run(home, [], Model(reader), result=_result(message), row={"matter_id": "m-1"})
-        assert _codes(found).count(reply_question.ASKS) == 2, n
-        assert not [x for x in notes if x.get("was") == reply_question.ASKS]
+        code = reply_question.ASKS if n < 2 else reply_question.BOUND  # past the bound: SMD's, never sent
+        assert _codes(found) == [code, code], n
+        assert all(f["fixable"] is (n < 2) for f in found)
+        assert not [x for x in notes if x.get("was") in (reply_question.ASKS, reply_question.BOUND)]
+
+
+def test_a_suggestion_or_recommendation_is_an_ask_by_the_readers_instruction(tmp_path, world: Confirm) -> None:
+    """Today's miss in other words: a sentence whose point is that the person should act, worded as a suggestion."""
+    for n, sentence in enumerate(["The attorney may wish to request the imaging report from the invented clinic.",
+                                  "We recommend obtaining the invented billing ledger before mediation."]):  # fmt: skip
+        message = f"We filed the summary as Summary.docx in Notes.\n\n{sentence}"
+        home = _home(tmp_path / str(n))
+        found, _n, _s = run(home, [], suggests, result=_result(message), row={"matter_id": "m-1"})
+        assert [f["paragraph"] for f in found if f["code"] == reply_question.ASKS] == [2], sentence
+
+
+def suggests(unit: Unit, question: Any, **_k: Any) -> str:
+    """A stub reader held to its instruction: a suggestion is an ask only where the brief names suggestions and
+    recommendations as ways an ask is worded; never by a list of phrases in this test alone."""
+    brief = " ".join(question.brief.split())
+    named = "a suggestion or a recommendation" in brief and "obtain" in brief
+    out = []
+    for line in unit.text.splitlines():
+        n, _, sentence = line.partition("] ")
+        if named and any(w in sentence for w in ("may wish to", "recommend")):
+            out.append({"n": int(n[1:])})
+    return json.dumps({"findings": out})
+
+
+# -- a text read as asking never goes out, by any path; the disagreement is bounded --------------------------------
+
+
+def _asking_result(tmp_path: Path, text: str = rc.GOOD_TEXT[0]) -> dict[str, Any]:
+    message = DELIVERED.replace("Responses to Requests", "Its Own Name")
+    return rc._new(tmp_path, rc._brief(text, *rc.GOOD_TEXT[1:]), rc.CLAIMS, message=message)
+
+
+def test_a_reply_read_as_asking_is_refused_when_the_next_check_has_no_money(tmp_path, monkeypatch, world) -> None:
+    _reader(monkeypatch, Model(reader))
+    home = _staged_home(tmp_path)
+    end, seat = rc._stage(tmp_path, home, rc._row(), _asking_result(tmp_path), monkeypatch)
+    rc._refused(end, seat, home)
+    assert not reply_question.read_clean(home, DELIVERED.replace("Responses to Requests", "Its Own Name"))
+    (home / "cap_usd").unlink()  # the row's cap is spent
+    model = Model(reader)
+    _reader(monkeypatch, model)
+    for cause in ("spend_cap", "for good"):  # no money; then the reader down past any wait
+        if cause == "for good":
+            _reader(monkeypatch, Model(down="for good"))
+            (home / "cap_usd").write_text("50")
+        end, seat = rc._stage(tmp_path, home, rc._row(), _asking_result(tmp_path, rc.GOOD_TEXT[0] + " Again."),
+                              monkeypatch)  # fmt: skip  # the lead changed the document, not the reply
+        rc._refused(end, seat, home)
+        assert reply_question.ASKS in rc._codes(home), cause
+        assert not [n for n in rc._check(home)["notes"] if n["code"] == reply_question.UNREAD], cause
+        assert "Please confirm both dates" in _quoted(home), cause
+        rec = reply_question.record(home)
+        assert list(rec["read"].values()) == [[4, 5]] and rec["unread"] == {}, cause  # never overwritten
+    assert not [c for c in model.calls if c[1].startswith("reply:")]
+
+
+def test_a_reply_still_asking_past_the_bound_is_smds_and_never_filed(tmp_path, monkeypatch, world) -> None:
+    _reader(monkeypatch, Model(reader))
+    home = _staged_home(tmp_path)
+    for n in range(3):
+        message = DELIVERED.replace("Responses to Requests", "Its Own Name") + f"\n\nVersion {n + 1} of the cover."
+        result = rc._new(tmp_path, rc._brief(*rc.GOOD_TEXT), rc.CLAIMS, message=message)
+        end, seat = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
+        rc._refused(end, seat, home)
+    bound = [f for f in rc._check(home)["findings"] if f["code"] == reply_question.BOUND]
+    assert len(bound) == 2 and all(f["fixable"] is False for f in bound)  # the monitor takes it to SMD (ops-monitor)
+    assert "Please confirm both dates" in _quoted(home)
+
+
+def test_the_replys_estimate_holds_no_confirming_picture_read_it_never_makes(tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from packs.law_ca.documents import models as model_table
+    from workrunner_adapters import check_spend
+    from workrunner_adapters.check_questions import Ctx
+
+    ctx = Ctx(_home(tmp_path), {"matter_id": "m-1"}, _result(CLEAN), [], None, {}, {})
+    (unit,) = reply_question.whole(ctx)
+    run = SimpleNamespace(q=reply_question.QUESTION, model=model_table.of(reply_question.MODEL_KEY), prefix="",
+                          cache=SimpleNamespace(get=lambda _k: None))  # fmt: skip
+    (first,) = check_spend.first_costs(run, [unit])
+    assert first > 0 and check_spend.projected(run, [unit]) == [2 * first]  # asked twice at most, nothing else

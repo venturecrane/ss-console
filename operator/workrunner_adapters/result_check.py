@@ -584,7 +584,8 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     ):  # a reply with no clean read waits as the facts do, then goes unread (reply_question)
         found, noted = reply_question.unread(home, row, result, notes)
         found = [_clean(f) for f in found]
-        every, refusing, notes = every + found, refusing + found, notes + noted
+        kept = [n for n in notes if n.get("code") != reply_question.UNREAD] if found else notes  # an ask never goes
+        every, refusing, notes = every + found, refusing + found, kept + noted
     ctx = check_refuse.Ctx(home, row, result, files, saved, good, bar_bases or {})
     noted, unread = check_refuse.not_read(answer, units, refusing, ctx, replay)
     notes, skipped = notes + noted + passed, skipped + [s for s in unread if s not in skipped]

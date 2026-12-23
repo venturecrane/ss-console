@@ -176,10 +176,11 @@ def restage_message(home: Path, result: dict[str, Any]) -> str:
 
 
 def reply_read(home: Path, result: dict[str, Any]) -> str:
-    """ "" when the restaged reply was read and asks nothing (reply_question.py); else ``reply_asks`` (its sentences
-    in the quote file, check_bound ``QUOTES``) or :data:`VERIFY_UNAVAILABLE` (not read now: tried again next tick;
-    once the check is set aside, "" and it is sent unread, recorded in reply_question ``RECORD``). The same read as
-    a check's, of the reply alone: check.json, which the finish holds its filings to, is not touched."""
+    """ "" when the restaged reply was read and asks nothing (reply_question.py); else ``reply_asks`` or, past the
+    row's bound, ``reply_asks_bound`` (its sentences in the quote file, check_bound ``QUOTES``), or
+    :data:`VERIFY_UNAVAILABLE` (not read now: tried again next tick; once the check is set aside, "" and it is sent
+    unread, recorded in reply_question ``RECORD``). The same read as a check's, of the reply alone: check.json, which
+    the finish holds its filings to, is not touched."""
     from workrunner_adapters import reply_question, verify_gate
     from workrunner_adapters.result_cites import Saved
 
@@ -187,9 +188,12 @@ def reply_read(home: Path, result: dict[str, Any]) -> str:
         return ""  # the checking agent is off, or this very text was read clean already
     saved = Saved(home, result_check.prepared(home))
     (found, notes, _skipped), _n = verify_gate.read(home, {}, result, [], saved, {}, {}, False)
-    if any(f.get("code") == reply_question.ASKS for f in found):
-        return reply_question.ASKS
-    return VERIFY_UNAVAILABLE if reply_question.unread(home, {}, result, notes)[0] else ""
+    codes = {f.get("code") for f in found} & {reply_question.BOUND, reply_question.ASKS}
+    codes = codes or {f.get("code") for f in reply_question.unread(home, {}, result, notes)[0]}
+    for code in (reply_question.BOUND, reply_question.ASKS):
+        if code in codes:
+            return code  # its sentences are lines of the quote file
+    return VERIFY_UNAVAILABLE if codes else ""
 
 
 def main(argv: list[str] | None = None) -> int:

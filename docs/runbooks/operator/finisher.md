@@ -448,17 +448,23 @@ the statement in its reply. A fact no handed page, thread or typed field states 
 (`facts_plants.py`; a run with none to read records planted 0 and its reason):
 the note `checker_catch_rate` (`at: [caught, planted, false_flags, sentences]`) and `worker-runs/check-rate.jsonl`.
 The checking agent also reads the lead's reply, first and whether or not a file is filed (`check:reply`,
-`reply_question.py`): code cuts it into numbered sentences, leaving out any line carrying the seat's `[act ...]` tag,
-and a reader that did not write it names each one that asks the person to do, confirm, decide and tell us, or send
-something. Each refuses (`reply_asks`) every time it is found, never standing as a note, its words a line of
-`facts-check.txt`. A reply passes only once its exact text was read and found to ask nothing (`reply-read.json`);
-until then the check refuses `reply_not_read` (`fixable: false`): nothing is staged, the lead is not resumed, and
-the monitor tries again next tick (`verify_unavailable`). That wait is the facts' own: once the check is set aside
-(`verify_unreached` after the 40-minute bound, or at once for a cause waiting cannot clear; `verify_crashed`), the
-row files and sends with the reply unread, the note `reply_unread` (`was`: the cause) in check.json and `unread` in
-`reply-read.json`. A purse with no room for the reply is that note at once (`was: spend_cap`), never a wait:
-undelivered work is the worse miss. A reply read and found to ask still refuses every time. The reply restaged after a new email is read the same way. Not read: an empty message, and
-an answer that files nothing on a row with no case set and nothing filed (asking which case). A
+`reply_question.py`): code cuts it into numbered sentences, leaving out only a line that is, word for word, one of
+the seat's own act lines in the row's seat note, and a reader that did not write it names each sentence whose point
+is that the person should take an action, however it is worded (a question, a request, an instruction, a suggestion
+or a recommendation). Each refuses (`reply_asks`), never standing as a note, its words a line of
+`facts-check.txt`. Every text read is recorded by its sha256 with the sentences named (`reply-read.json`); a text
+recorded as asking is refused by every later check of it, read or not, and is never sent by any path. Once more
+than 2 different texts of a row were read as asking, the next is `reply_asks_bound` (`fixable: false`): the
+monitor takes the row to SMD (`to_smd`, the inbox task listing the asking sentences), nothing filed or sent; at
+most 3 reads of the reply, about $0.37 at their most and $0.20 typical. A text never read refuses `reply_not_read`
+(`fixable: false`): nothing is staged, the lead is not resumed, and the monitor tries again next tick
+(`verify_unavailable`). That wait is the facts' own: once the check is set aside (`verify_unreached` after the
+40-minute bound, or at once for a cause waiting cannot clear; `verify_crashed`), the row files and sends with the
+reply unread, the note `reply_unread` (`was`: the cause) in check.json and the cause in `reply-read.json`. A purse
+with no room for the reply is that note at once (`was: spend_cap`), never a wait: undelivered work is the worse
+miss. The reply restaged after a new email is read the same way. Not read: an empty message, and an answer that
+files nothing on a row with no case set and nothing filed whose last case search found no case (`cases.txt`
+empty: asking which case). A
 check spends at most the row's side ceiling and the workspace's `monitor.check_max_usd`; every call holds its own most
 against that while it runs, and sections past it are the note `checker_partial`. A check that reads none of the
 document (a person holds the row, the row closed, a rehearsal, or its sentences made no section to ask), by the
