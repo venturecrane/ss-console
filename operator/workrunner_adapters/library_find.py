@@ -9,8 +9,8 @@ checks exactly, stores and caps, and never dead-ends:
   already held, newest first;
 - each is pulled through the seat into a ``candidates/`` folder and shown as its first and last
   :data:`HEAD` paragraphs (tables and footers included), at most :data:`EXTRACT_MAX_BYTES`;
-- a keep is checked exactly (the id came from this find, the attorney is on the roster, the record still does
-  not show it ours, the slot's caps) and goes through the seat's one stock verb (seat_stock ``StockSeat.submit``,
+- a keep is checked exactly (the id came from this find, the attorney is on the roster, the bytes are the ones
+  pulled, the keeper's own judgment of the file says it is not the Operator's (:class:`Judge`), the slot's caps) and goes through the seat's one stock verb (seat_stock ``StockSeat.submit``,
   the root writer's checks), and who chose it and why is recorded in ``kept.json``.
 
 Which kinds exist is the firm's papers' to say: a kind is a registry slot or any well-formed key a reader names
@@ -26,9 +26,11 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import hashlib
 import re
 import shutil
 import time
+import zipfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -182,16 +184,44 @@ def words_of(kind: str) -> set[str]:
 
 
 def _written(keeper: Path) -> Any:
-    from jobs.firmbase.uploader import Written
+    from workrunner_adapters import stock_plan as P
 
     doc = S.read_json(keeper / "record.json", {})
-    return Written.from_rows(doc.get("rows") or []) if doc.get("read") else None
+    return P.written(doc.get("rows") or [], True, str(doc.get("first_ts") or "")) if doc.get("read") else None
 
 
-def ours(record: Any, row: Mapping[str, Any]) -> bool:
-    """The write record shows the Operator made or wrote the file (an upload, a content write, a delivery)."""
-    fid = str(row.get("id") or "")
-    return fid in record.created or fid in record.content or record.made(fid, str(row.get("dateCreated") or "") or None)
+class Judge:
+    """Whether the Operator wrote a file, by the keeper's own judgment (``uploader.verdict``, as stock_keeper
+    judges every file): the bytes the Operator wrote first (a draft the firm re-saved under a new file id is
+    still ours), the write record, the Operator's own owner id, the seat's start, and the file's own marks
+    (``adopt.marks``) when its bytes are at hand. A file the keeper cannot tell (``uploader.UNSURE``) is never
+    the firm's."""
+
+    def __init__(self, keeper: Path, record: Any) -> None:
+        from workrunner_adapters import stock_plan as P
+
+        doc = S.read_json(keeper / "record.json", {})
+        self.record, self.seat_since = record, str(doc.get("seat_since") or "") or None
+        self.owner, code = P.owner(listed(keeper), record)
+        self.exclusive = code == "owner_known"
+        self.firm = P.firm_digests(S.read_json(keeper / "verdicts.json", {}), record)
+
+    def verdict(self, row: Mapping[str, Any], blob: bytes | None = None, sha: str | None = None) -> tuple[bool, str]:
+        """(ours or cannot tell, the code). ``blob``: the file's bytes, for its marks; None judges without them."""
+        from jobs.firmbase import adopt
+        from jobs.firmbase.uploader import UNSURE, verdict
+
+        marks = adopt.marks(blob) if blob is not None else None
+        ours, code = verdict(str(row.get("id") or ""), str(row.get("ownerId") or "") or None, self.record,
+                             self.owner, marks, False, self.firm, sha, str(row.get("dateCreated") or "") or None,
+                             exclusive=self.exclusive, seat_since=self.seat_since)  # fmt: skip
+        return ours or code in UNSURE, code
+
+
+def ours(judge: Judge, row: Mapping[str, Any]) -> bool:
+    """The Operator made or wrote the file, as far as its listing row tells (no bytes: the record, the owner)."""
+    got, code = judge.verdict(row)
+    return got and code != "before_record_owner_unknown"  # without the bytes an older file is told at the keep
 
 
 def listed(keeper: Path) -> list[dict[str, Any]]:
@@ -223,6 +253,7 @@ def candidates(
     record = _written(keeper)
     if record is None:
         return [], "record_unread"  # without the write record an Operator upload cannot be told from the firm's
+    judge = Judge(keeper, record)
     lib = S.read_json(keeper / "matters.json", {}).get("library") or {}
     if lib.get("state") == "unreadable":
         return [], "library_unreadable"  # its forms and bases could not be told from finished papers
@@ -239,7 +270,7 @@ def candidates(
         code = ("not_word" if ext != ".docx" else "too_large" if int(r.get("sizeBytes") or 0) > cap
                 else "held_or_judged" if str(r.get("id")) in skip
                 else "library_matter" if library_matter and r["matter_id"] == library_matter
-                else "ours" if ours(record, r)
+                else "ours" if ours(judge, r)
                 else "name_unlike" if words is not None and not words & set(re.findall(r"[a-z0-9]+", name.casefold()))
                 else "")  # fmt: skip
         if code:
@@ -381,8 +412,20 @@ def checks(
     if not name:
         return "not_on_roster", ""
     record = _written(keeper)
-    if record is None or ours(record, cand):
-        return "operator_upload" if record is not None else "record_unread", name
+    if record is None:
+        return "record_unread", name
+    try:
+        blob = Path(str(cand.get("path") or "")).read_bytes()
+    except OSError:
+        return "file_unread", name
+    if hashlib.sha256(blob).hexdigest() != str(cand.get("sha256") or ""):
+        return "file_changed", name  # the bytes judged are the bytes the find pulled, or nothing is kept
+    try:
+        mine, code = Judge(keeper, record).verdict(cand, blob, str(cand["sha256"]))
+    except (zipfile.BadZipFile, KeyError, ValueError):
+        return "file_unread", name
+    if mine:
+        return ("cannot_tell" if code == "before_record_owner_unknown" else "operator_upload"), name
     size = int(cand.get("sizeBytes") or 0)
     if size > _max_copy():
         return "too_large", name
