@@ -58,7 +58,7 @@ from pathlib import Path
 from typing import Any
 
 from workrunner_adapters import check_bound, check_call, check_tally, facts_plants, prepare_reads
-from workrunner_adapters import check_exits, facts_sections, still_ours
+from workrunner_adapters import check_exits, facts_sections, lead_says, still_ours
 from workrunner_adapters import verify_pool, verify_reader, verify_wait
 from workrunner_adapters.check_bound import QUOTES, SEEN, bound
 from workrunner_adapters.check_cache import CACHE, Cache, _dedupe, _material, key
@@ -69,7 +69,7 @@ from workrunner_adapters.check_spend import round2_reserve
 WALL_S = 480.0
 PARTIAL, UNREACHED, CRASHED = "checker_partial", "verify_unreached", "verify_crashed"
 NOT_VERIFIED = "facts_not_verified"
-NOT_VERIFIED_SAY = "The document's facts could not be read against their pages now; nothing to change."
+NOT_VERIFIED_SAY = lead_says.SAYS[NOT_VERIFIED]
 Call = Callable[..., str]
 Answered = tuple[list[dict[str, Any]], Unit] | None
 

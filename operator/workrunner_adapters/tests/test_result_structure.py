@@ -578,7 +578,7 @@ def test_a_row_looping_on_another_finding_writes_the_same_check_json_so_its_page
     made = home.parent / "Brief.docx"
     made.write_bytes(EXAMPLE)
     fake.diffs = [Diff("section_missing", section="The Lamps")]
-    monkeypatch.setattr(result_check, "message_findings", lambda *_a: [{"code": "invented_finding"}])
+    monkeypatch.setattr(result_check, "message_findings", lambda *_a: [{"code": "invented_finding", "say": "s"}])
     runs = [_checked(home, made) for _ in range(6)]
     assert [r[0]["seen"] for r in runs] == [[1], [2], [3], [3], [3], [3]]
     assert all(not r[0]["ok"] for r in runs) and runs[2][0]["over"]

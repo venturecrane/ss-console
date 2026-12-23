@@ -110,7 +110,9 @@ def quiet_ok(conn: sqlite3.Connection, row: Any, form: str, ops: Any, answered_b
     except Exception as exc:  # could not look is never "answered": refused, nothing closed
         raise Refused("mailbox_unread", "the request's thread could not be read") from exc
     if not sent:
-        raise Refused("not_answered", "that message is not the Operator's reply in this thread after the request")
+        raise Refused(
+            "not_answered", "that message is not the Operator's reply in this thread after the request: do the work"
+        )
 
 
 def _nothing_asked_ok(row: Any, ops: Any) -> None:

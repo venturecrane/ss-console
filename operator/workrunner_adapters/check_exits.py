@@ -19,7 +19,8 @@ from typing import Any
 HELD, CLOSED, REHEARSAL, NO_UNITS = "row_held", "row_closed", "rehearsal", "no_section_to_ask"
 #: The lead's line for a check that read nothing of a document it will file: check the facts by hand.
 SAY = ("None of this document's{n} sentences was read against the matter file ({what}), so its facts are unchecked: "
-       "check them yourself against the pages they cite before the reply says they are right.")  # fmt: skip
+       "check them yourself: have a fresh reader who wrote none of it check every fact against the pages it cites "
+       "before the reply says they are right.")  # fmt: skip
 #: The lead's line where the row will not be filed from this run, so nothing is to be checked by hand: a held row's
 #: finish stops before filing or replying (handover_finish ``HELD``, bin/ops-monitor's ``--unless-held``), a closed
 #: row ends with its own ending (still_ours ``RowClosed``), and a rehearsal files and sends nothing.

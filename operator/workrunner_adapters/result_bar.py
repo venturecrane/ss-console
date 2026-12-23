@@ -61,7 +61,8 @@ SHARE = 0.10
 SAY = {
     NOT_MEASURED: "A chronology is staged only from a finished recipe run that met the bar (row_tools recipe <row> "
     "chronology), corrected against the sources; never written from scratch. Read recipe/recipe-<n>/why.json and run "
-    "the recipe again; if it still cannot finish, end with no chronology file and say so.",
+    "the recipe again; if it still cannot finish, write a new_document result with no file, say why in the message "
+    "and end READY TO FILE: nothing is filed or sent, and SMD is told.",
     NOT_THE_MEASURED: "Stage the recipe's own file (recipe/recipe-<n>/filed/) with your corrections, at most a tenth of "
     "its paragraphs changed or added; a chronology written another way is not measured.",
     ENTRY_REMOVED: "Keep every paragraph of the recipe's file: correct an entry in place, never leave one out.",
