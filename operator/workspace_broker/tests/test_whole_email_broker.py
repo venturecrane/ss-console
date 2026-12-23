@@ -10,12 +10,13 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from workspace_broker import handover, job_intake, seat_note, smd_owed
+from workspace_broker import handover, job_intake, seat_note, smd_owed, stop_owners
 from workspace_broker.tests.test_handover import ledger  # noqa: F401 - pytest finds the imported fixture by name
 
 REQUEST = "<CAwhole-broker1@mail.firm.example>"
@@ -327,8 +328,81 @@ def test_the_seat_answered_closes_only_the_row_the_bound_opened(ledger, switch) 
     assert row["closed_why"] == seat_note.ANSWERED_WHY and row["closed_at"]
     env = json.loads(row["envelope_json"])
     assert env[seat_note.OPEN_KEY] == {} and env[seat_note.BOUND_KEY] == REQUEST
+    assert env[seat_note.ANSWERED_REASON_KEY] == handover.NO_REPLY and row["reason"] == ""  # kept, out of the index
     # The email stays answered: the bound never opens it again.
-    assert _verb(db, **ask)["handed"] is True and len(_rows(db)) == 1
+    assert _verb(db, **ask)["handed"] is False and len(_rows(db)) == 1
+
+
+@pytest.mark.parametrize("later", ["alarm", "job"])
+def test_a_later_stop_of_an_email_the_seat_answered_is_handed_over(ledger, switch, later) -> None:
+    """The answered row is the record, not a hold: the no-reply alarm or a job's stop on the same email opens a row."""
+    db, _append, _pages = ledger
+    switch(handover.WHOLE_EMAIL, reasons=(handover.NO_REPLY, handover.REQUEST, handover.JOB_STOPPED))
+    ask = {"kind": smd_owed.KIND_NO_REPLY, "request_ref": REQUEST, "at": smd_owed.AT_READ_BOUND}
+    assert _verb(db, **ask)["handed"] is True
+    assert _verb(db, kind=smd_owed.KIND_SEAT_ANSWERED, request_ref=REQUEST) == {"ok": True}
+    conn = sqlite3.connect(db)
+    assert handover.held_for(conn, REQUEST, smd_owed.INTERNAL_KINDS) == ""
+    conn.close()
+    if later == "alarm":
+        assert _verb(db, kind=smd_owed.KIND_NO_REPLY, request_ref=REQUEST)["handed"] is True
+    else:
+        code = sorted(stop_owners.WORKSPACE_STOPS)[0]
+        job = {"id": "job-inv-1", "request_ref": REQUEST, "reason": code, "document_class": "invented"}
+        assert handover.on_job_ended(db, job) is True
+    closed, opened = _rows(db)
+    assert closed["closed_why"] == seat_note.ANSWERED_WHY
+    assert not opened["closed_at"] and opened["reason"] and opened["taker"] == handover.TAKER_WORKSPACE
+    assert seat_note.BOUND_KEY not in json.loads(opened["envelope_json"] or "{}")  # not the bound's: never closed by it
+
+
+def test_the_seats_answer_before_the_slow_offer_commits_opens_nothing(ledger, switch) -> None:
+    """The threaded broker: seat_answered lands while the offer is still on its way, and the offer then opens no row."""
+    db, _append, _pages = ledger
+    switch(handover.WHOLE_EMAIL)
+    assert _verb(db, kind=smd_owed.KIND_SEAT_ANSWERED, request_ref=REQUEST) == {"ok": False}  # no row yet
+    ask = {"kind": smd_owed.KIND_NO_REPLY, "request_ref": REQUEST, "at": smd_owed.AT_READ_BOUND}
+    assert _verb(db, **ask)["handed"] is False
+    assert _rows(db) == []
+    # Only the bound's offer reads the mark: a no-reply alarm of the same email still hands it over.
+    assert _verb(db, kind=smd_owed.KIND_NO_REPLY, request_ref=REQUEST)["handed"] is True and len(_rows(db)) == 1
+
+
+def test_the_offer_takes_its_lock_before_it_reads_the_mark(ledger, switch, monkeypatch) -> None:
+    """The mark is read inside the offer's own write transaction: an answer written while the offer waits on the
+    lock is seen, never missed between the read and the insert."""
+    db, _append, _pages = ledger
+    switch(handover.WHOLE_EMAIL)
+    real = seat_note.answered_first
+    seen = []
+
+    def reading(conn, ref, now=None):
+        seen.append(conn.in_transaction)
+        return real(conn, ref, now)
+
+    monkeypatch.setattr(seat_note, "answered_first", reading)
+    ask = {"kind": smd_owed.KIND_NO_REPLY, "request_ref": REQUEST, "at": smd_owed.AT_READ_BOUND}
+    assert _verb(db, **ask)["handed"] is True
+    assert seen == [True]
+    env = json.loads(_rows(db)[0]["envelope_json"])
+    assert env[seat_note.BOUND_KEY] == REQUEST and REQUEST in env[seat_note.OPEN_KEY]
+
+
+def test_an_answered_mark_lives_a_bounded_time_in_a_bounded_store(ledger, switch, monkeypatch) -> None:
+    db, _append, _pages = ledger
+    switch(handover.WHOLE_EMAIL)
+    old = datetime.now(timezone.utc) - seat_note.MARK_LIFE - timedelta(minutes=1)
+    assert seat_note._mark(db, REQUEST, now=old)
+    conn = sqlite3.connect(db)
+    assert not seat_note.answered_first(conn, REQUEST)  # too old to hold the offer
+    conn.close()
+    monkeypatch.setattr(seat_note, "MARKS_MAX", 3)
+    for n in range(5):
+        assert seat_note._mark(db, f"<CAwhole-mark{n}@mail.firm.example>")
+    conn = sqlite3.connect(db)
+    refs = {r[0] for r in conn.execute("SELECT request_ref FROM seat_answered_marks")}
+    conn.close()
+    assert len(refs) == 3 and REQUEST not in refs
 
 
 def test_the_seat_answered_keeps_a_rows_other_work(ledger, switch) -> None:

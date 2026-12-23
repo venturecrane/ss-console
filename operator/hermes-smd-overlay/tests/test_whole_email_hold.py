@@ -230,6 +230,23 @@ def test_lost_answer_no_reply_row_to_lead(relay_mod, broker, monkeypatch) -> Non
     assert not row["closed_at"] and json.loads(row["envelope_json"])[seat_note.OPEN_KEY] == {}
 
 
+def test_the_seats_answer_landing_before_its_slow_offer_leaves_no_row(relay_mod, broker) -> None:  # noqa: F811
+    """The broker is threaded: the seat's seat_answered can arrive while the offer it gave up on is still writing.
+    The offer then opens nothing, so the lead never replies beside the seat's own reply."""
+    assert owed_client.seat_answered(IMID) is False  # no row yet: only the mark is left
+    assert owed_client.offer_at_bound(IMID) is False
+    assert _rows(broker["db"]) == []
+
+
+def test_a_later_stop_of_an_email_the_seat_answered_is_handed_over(relay_mod, broker) -> None:  # noqa: F811
+    """The row the seat answered is the record, not a hold: the no-reply alarm on the same email hands it over."""
+    assert owed_client.offer_at_bound(IMID) is True
+    assert owed_client.seat_answered(IMID) is True
+    assert owed_client.hand_over_no_reply(IMID) is True
+    rows = _rows(broker["db"])
+    assert sorted(bool(r["closed_at"]) for r in rows) == [False, True]
+
+
 def test_every_broker_answer_lost_still_leaves_one_reply(relay_mod, broker, monkeypatch) -> None:  # noqa: F811
     """The broker does each call and every answer is lost on the way back: the turn is not held, its reply goes,
     and its word that it answered still closes the row the bound opened."""

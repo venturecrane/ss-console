@@ -564,10 +564,8 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return str(new_mail(seat, row, since or read_since(home, row), home))
     if verb == "thread":
         return thread(seat, home, row)
-    if verb == "seat":  # code's own read before it files (ops-monitor act): open, new or ok
-        from workrunner_adapters.handover_job import seat_turn
-
-        return seat_turn(row, home)
+    if verb in ("seat", "exhibit") or verb.startswith("examples-"):
+        return _beside(verb, seat, home, row, rest, where)
     if verb == "list":
         return listing(seat, home, row)
     if verb == "fetch":
@@ -584,17 +582,25 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return read(seat, home, rest[0], _pages(rest[1])) if len(rest) == 2 else "usage"
     if verb == "save":
         return save(home, rest[0], rest[1], Path(rest[2])) if len(rest) == 3 else "usage"
+    if verb in SIDE:
+        return side(verb, seat, home, rid, row, rest, **where)
+    return check(home, row, Path(rest[0]), seat) if rest else "usage"
+
+
+def _beside(verb: str, seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], where: dict[str, Any]) -> str:
+    """The verbs whose code lives in its own module, imported when called."""
+    if verb == "seat":  # code's own read before it files (ops-monitor act): open, new or ok
+        from workrunner_adapters.handover_job import seat_turn
+
+        return seat_turn(row, home)
     if verb == "exhibit":
         from workrunner_adapters.exhibit_tool import exhibit
 
         return exhibit(seat, home, row, rest)
-    if verb in SIDE:
-        return side(verb, seat, home, rid, row, rest, **where)
-    if verb.startswith("examples-"):  # a kind with no example: the firm's own found and kept (row_examples.py)
-        from workrunner_adapters import row_examples
+    # A kind with no example: the firm's own found and kept (row_examples.py).
+    from workrunner_adapters import row_examples
 
-        return row_examples.run(verb, seat, home, row, rest, where)
-    return check(home, row, Path(rest[0]), seat) if rest else "usage"
+    return row_examples.run(verb, seat, home, row, rest, where)
 
 
 #: The verbs of the paid runs beside the lead (side_run.py): each starter and the detached run it begins.
