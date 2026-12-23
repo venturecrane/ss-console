@@ -142,7 +142,7 @@ def test_a_new_request_is_done_by_its_lead_and_filed_once(tmp_path: Path) -> Non
     assert start.startswith("-p ") and "lead-brief.md" in start and f"task-monitor-20261215T000000-{ROW}.md" in start
     assert "--session-id " in start and "--max-budget-usd 200.00" in start and "--model model-x" in start
     assert "lead-settings.json" in start and "--permission-mode auto" in start
-    # From the repo, as the hand sessions run: its CLAUDE.md and notes load, and resume finds the session there.
+    # From the repo: its notes load and resume finds the session there (its CLAUDE.md pages are left out).
     assert (tmp_path / "cwd").read_text().strip() == str(Path(env["OPS_REPO"]).resolve())
     _tick(env)
     calls = [c.split()[0] for c in _lines(tmp_path / "py")]
@@ -423,6 +423,32 @@ def test_the_leads_settings_turn_off_the_repos_hooks_and_leave_only_the_notes_fo
     talk = "~/.claude/projects/-home-ops-dev-ss-console/0000-invented.jsonl"
     assert not any(hits(note, g) for g in edits)
     assert any(hits(talk, g) for g in edits) and any(hits("~/.claude/settings.json", g) for g in edits)
+
+
+def test_the_leads_settings_leave_out_every_page_written_for_smds_own_sessions() -> None:
+    """The lead read the repo's CLAUDE.md pages and rules on every handed request, twice its own brief and in
+    places against it (2026-12-23). Every such page the repo tracks is left out by the lead's settings, at the
+    workspace's checkout and a rehearsal's. FALSIFIER: drop a claudeMdExcludes line, or track a CLAUDE.md, AGENTS.md
+    or rules page no line covers."""
+    import re
+
+    def hits(path: str, glob: str) -> bool:  # ** crosses folders, * stops at /
+        rx = re.escape(glob).replace(r"\*\*/", "(.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*")
+        return re.fullmatch(rx, path) is not None
+
+    repo = BIN.parents[2]
+    globs = json.loads((BIN.parent / "finisher" / "lead-settings.json").read_text())["claudeMdExcludes"]
+    tracked = subprocess.run(["git", "ls-files"], cwd=repo, capture_output=True, text=True, check=True).stdout.split(
+        "\n"
+    )
+    names = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")  # AGENTS.md is read in place of a left-out CLAUDE.md
+    pages = [p for p in tracked if p.rsplit("/", 1)[-1] in names or p.startswith(".claude/rules/")]
+    assert {"CLAUDE.md", "AGENTS.md"} <= set(pages) and any(p.startswith(".claude/rules/") for p in pages)  # not blind
+    # The workspace's checkout, and a rehearsal's copy of it, which Claude Code sees by its real path.
+    for checkout in ("/home/ops/dev/ss-console", "/home/ops/rehearsal/ss-console"):
+        assert [p for p in pages if not any(hits(f"{checkout}/{p}", g) for g in globs)] == []
+        assert not any(hits(f"{checkout}/operator/ops-machine/finisher/lead-brief.md", g) for g in globs)
+    assert not any(hits("/home/ops/.claude/projects/-home-ops-dev-ss-console/memory/MEMORY.md", g) for g in globs)
 
 
 def test_a_follow_up_after_a_delivery_gets_the_whole_stop_again(tmp_path: Path) -> None:
