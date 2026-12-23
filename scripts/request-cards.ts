@@ -141,6 +141,12 @@ function outcome(row: CardRow): string {
     return `REQUESTER WROTE on held ${row.job_lane ?? 'job'} job at +${row.minutes}m`
   }
   if (row.kind === 'followup') return `later reply sent at +${row.minutes}m${fulfilledLabel(row)}`
+  // A request handed to the firm's workspace (migration 0155).
+  if (row.kind === 'handed') return `handed to the workspace at +${row.minutes}m`
+  if (row.kind === 'handed_waiting') return `NO REPLY after ${row.minutes}m, workspace not started`
+  if (row.kind === 'handed_done') {
+    return `workspace ${row.job_state === 'failed' ? 'could not' : 'ended'} at +${row.minutes}m`
+  }
   return `${row.job_lane ?? 'job'} ${row.job_state ?? 'ended'} at +${row.minutes}m`
 }
 
@@ -180,9 +186,12 @@ export interface Summary {
 
 export function summarize(rows: readonly CardRow[]): Summary {
   const answered = new Set(
-    rows.filter((r) => r.kind === 'replied').map((r) => requestIdOf(r.card_key))
+    rows
+      // A handed request is answered only when its ending recorded a reply reaching them (replies 1).
+      .filter((r) => r.kind === 'replied' || (r.kind === 'handed_done' && r.replies > 0))
+      .map((r) => requestIdOf(r.card_key))
   )
-  const alarms = rows.filter((r) => r.kind === 'no_reply')
+  const alarms = rows.filter((r) => r.kind === 'no_reply' || r.kind === 'handed_waiting')
   return {
     cards: rows.length,
     requests: new Set(rows.map((r) => requestIdOf(r.card_key))).size,

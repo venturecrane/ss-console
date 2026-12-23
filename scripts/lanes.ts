@@ -169,18 +169,29 @@ function latestEnding(endings: readonly Card[]): Card | undefined {
   return [...endings].sort((a, b) => a.event_at.localeCompare(b.event_at)).at(-1)
 }
 
-const REQUEST_KINDS = new Set(['replied', 'no_reply', 'lane_unproven'])
+// A request handed to the firm's workspace (migration 0155) is a request too: its
+// `handed` card names the lane of a job request, and its `handed_done` card is that
+// lane's ending, as a job_done card is for a job the seat ran.
+const REQUEST_KINDS = new Set(['replied', 'no_reply', 'lane_unproven', 'handed', 'handed_waiting'])
+const ENDING_KINDS = new Set(['job_done', 'handed_done'])
+
+/** The lanes a request touched: queued on its first reply, ended, or named on its hand-over. */
+function lanesOf(queued: string | null | undefined, ends: Card[], cards: Card[]): Set<string> {
+  const lanes = new Set<string>()
+  for (const l of (queued ?? '').split(',')) if (l.trim()) lanes.add(l.trim())
+  for (const e of ends) if (e.job_lane) lanes.add(e.job_lane)
+  for (const c of cards) if (c.kind === 'handed' && c.job_lane) lanes.add(c.job_lane)
+  return lanes
+}
 
 function toRequest(slug: string, id: string, cards: Card[]): Request | null {
   if (!cards.some((c) => REQUEST_KINDS.has(c.kind))) return null
   const replies = cards
     .filter((c) => c.kind === 'replied')
     .sort((a, b) => a.event_at.localeCompare(b.event_at))
-  const ends = cards.filter((c) => c.kind === 'job_done')
-  const lanes = new Set<string>()
+  const ends = cards.filter((c) => ENDING_KINDS.has(c.kind) && c.job_state)
   const queued = replies[0]?.jobs_queued
-  for (const l of (queued ?? '').split(',')) if (l.trim()) lanes.add(l.trim())
-  for (const e of ends) if (e.job_lane) lanes.add(e.job_lane)
+  const lanes = lanesOf(queued, ends, cards)
   const outcomes = new Map<string, Outcome>()
   const kinds = new Map<string, string | null>()
   const kindSeen = new Set<string>()
