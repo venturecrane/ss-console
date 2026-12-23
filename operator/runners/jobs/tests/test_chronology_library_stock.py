@@ -182,7 +182,7 @@ def test_the_stock_command_makes_a_styles_base_and_a_whole_example(tmp_path, mon
     paper.write_bytes(_chronology())
     parser = argparse.ArgumentParser()
     ST.add_parser(parser.add_subparsers())
-    assert "medical_chronology" in parser._subparsers._group_actions[0].choices["library-stock"]._actions[1].choices
+    assert parser._subparsers._group_actions[0].choices["library-stock"]._actions[1].type("medical_chronology")
 
     assert ST.cmd(_args(tmp_path, paper)) == 0
     side = json.loads((tmp_path / "out" / ST.SIDECAR).read_text())

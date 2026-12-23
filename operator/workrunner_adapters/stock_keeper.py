@@ -110,6 +110,9 @@ class Keeper:
     kinds: tuple[str, ...] = ()
     #: The kinds the seat's own jobs package did not know this invocation (``seat_stock_scripts.SEAT_BEHIND``).
     behind: set[str] = field(default_factory=set)
+    #: False for a retry of the kinds a seat did not know (:func:`behind_retry`): the last pass's matters and
+    #: listings are used as they are, never read again, so a seat behind for a kind costs no hourly re-listing.
+    relist: bool = True
 
     # -- the store -------------------------------------------------------------------------------
 
@@ -159,9 +162,14 @@ class Keeper:
             # The kinds this pass covered: a kind it did not (a new rule, a pass for one kind, a kind the seat
             # does not know yet) leaves the pass not fresh, so the next tick runs a pass that covers it.
             covered = set(self.kinds or _all_kinds()) - self.behind
-            whole = not self.kinds and not self.behind
-            state.update(complete_at=int(self.now()), started=0, kinds=sorted(covered), behind=sorted(self.behind))
-            state.update(whole=whole, rules=rules_digest())
+            if not self.relist:  # a retry of the behind kinds: the pass it retries keeps its time and its kinds
+                covered |= set(state.get("kinds") or [])
+                rest_whole = bool(state.get("rest_whole"))
+            else:
+                rest_whole = not self.kinds
+                state["complete_at"] = int(self.now())
+            state.update(started=0, kinds=sorted(covered), behind=sorted(self.behind), rules=rules_digest())
+            state.update(rest_whole=rest_whole, whole=rest_whole and not self.behind)
         self._put("pass.json", state)
         self.log(f"stock keeper: {code} " + " ".join(f"{k}={v}" for k, v in sorted(self.counts.items())))
         return code
@@ -243,7 +251,7 @@ class Keeper:
         """The firm's matters, read once a pass."""
         doc = self._get("matters.json", {})
         fresh = (doc.get("library") or {}).get("state") != "unreadable"  # an unreadable one is never reused
-        if fresh and doc.get("read_at", 0) >= state["started"] and doc.get("matters"):
+        if fresh and (doc.get("read_at", 0) >= state["started"] or not self.relist) and doc.get("matters"):
             return list(doc["matters"])
         since = (datetime.now(timezone.utc) - timedelta(days=365 * P.recent_years())).date().isoformat()
         got = self._need(self._call(self.seat.matters, since), "seat_unreachable")
@@ -307,7 +315,12 @@ class Keeper:
             if str(m["id"]) not in gave_up
             and (
                 (m.get("status") == "Closed" and str(m["id"]) not in listed)
-                or (m.get("status") != "Closed" and listed.get(str(m["id"]), 0) < float(state["started"]))
+                or (m.get("status") != "Closed" and str(m["id"]) not in listed)
+                or (
+                    self.relist
+                    and m.get("status") != "Closed"
+                    and listed.get(str(m["id"]), 0) < float(state["started"])
+                )
             )
         ]
         for at in range(0, len(due), CHUNK):
@@ -579,6 +592,18 @@ def fresh(workrunner: Path, now: float, kinds: tuple[str, ...] = ()) -> bool:
     return done.get("whole") is True if not kinds else set(kinds) <= set(covered)
 
 
+def behind_retry(workrunner: Path, now: float) -> tuple[str, ...]:
+    """The kinds to retry alone, with no re-listing: the last pass was whole but for kinds the seat did not know,
+    is fresh, and ran under these rules. Empty otherwise (the tick runs a whole pass, or nothing)."""
+    done = S.read_json(S.home(workrunner) / "pass.json", {})
+    if not isinstance(done, dict) or done.get("started") or not done.get("rest_whole"):
+        return ()
+    at = done.get("complete_at")
+    if not (isinstance(at, (int, float)) and now - at < FRESH_S and done.get("rules") == rules_digest()):
+        return ()
+    return tuple(str(k) for k in done.get("behind") or [])
+
+
 def _repo() -> Path:
     return Path(os.environ.get("OPS_REPO") or Path(__file__).resolve().parents[2])
 
@@ -605,25 +630,53 @@ def keep(
     submits nothing, and only a person starts it (the cron line runs ``run``)."""
     if not dry and not S.switched_on(_repo(), seat_app):
         return "off"
-    if not dry and fresh(workrunner, time.time() if now is None else now, kinds):
+    at = time.time() if now is None else now
+    if not dry and fresh(workrunner, at, kinds):
         return "fresh"
+    retry = () if dry or kinds else behind_retry(workrunner, at)
     root = S.home(workrunner, dry)
     with S.locked(root) as mine:
         if not mine:
             return "busy"
         got = seat if seat is not None else _stock_seat(seat_app)
-        return Keeper(got, root, dry=dry, budget_s=budget_s, kinds=kinds).run()
+        return Keeper(got, root, dry=dry, budget_s=budget_s, kinds=retry or kinds, relist=not retry).run()
+
+
+#: The reader pass and the verbs its agent answers with (stock_reader.py), and its count-only reading.
+READER_CMDS = ("reader", "reader-dry", "keep", "not")
+
+
+def _reader(args: argparse.Namespace) -> int:
+    from workrunner_adapters import stock_reader as R
+
+    if args.cmd == "reader-dry":
+        print(R.dry(args.workrunner))
+    elif args.cmd == "reader":
+        line = R.run(args.workrunner, args.seat_app, _repo())
+        R.remember(args.workrunner, line)
+        print(line)
+    elif args.cmd == "not":
+        R.verdict(args.workrunner, args.id, "not")
+        print("STOCKREADER not")
+    else:
+        said = R.keep(args.workrunner, args.seat_app, args.id, args.attorney, args.kind, args.why, args.describe)
+        print(f"EXAMPLE {said}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.stock_keeper")
-    ap.add_argument("cmd", choices=("run", "dry", "health", "purge", "probe"))
+    ap.add_argument("cmd", choices=("run", "dry", "health", "purge", "probe", *READER_CMDS))
     ap.add_argument("workrunner", type=Path)
     ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
     ap.add_argument("--budget-s", type=float, default=BUDGET_S)
     ap.add_argument("--matter", default="")
     ap.add_argument("--kind", default="", help="run or dry for this one kind (its pass covers it alone)")
+    for flag in ("--id", "--attorney", "--why", "--describe"):  # the reader's verbs (stock_reader.py)
+        ap.add_argument(flag, default="")
     args = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.cmd in READER_CMDS:
+        return _reader(args)
     if args.cmd == "health":
         on = bool(args.seat_app) and S.switched_on(_repo(), args.seat_app)
         print("\n".join(S.health_lines(args.workrunner, on)))

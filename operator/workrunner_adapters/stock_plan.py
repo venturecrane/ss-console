@@ -365,6 +365,8 @@ def planned(
             picks.append(own_papers.Pick(**v["pick"]))
         cap = max(0, BYTE_CAP - held_bytes.get(kind, 0))
         chosen = own_papers.plan(picks, held, retired, held_counts, TARGET, cap, counts)
+        # A file planned under this kind is held for the kinds after it: one paper never fills two slots.
+        held |= {x for p in chosen for x in (p.file_id, p.sha256) if x}
         out += [{f: getattr(p, f) for f in p.__dataclass_fields__} for p in chosen]
     return out
 
