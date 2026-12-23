@@ -42,6 +42,13 @@ FRESH = (
     "copy to prove it catches them,"
 )
 
+#: The check itself did not run (it crashed, or a part was unavailable): one line for both.
+NOT_RUN = (
+    "The check itself did not run, so nothing is filed from it. Leave the document as it is and run row_tools "
+    "`check` again. If it fails again, say so in your final message and end READY TO FILE: code checks again before "
+    "filing."
+)
+
 SAYS: dict[str, str] = {
     # -- the result itself ---------------------------------------------------------------------------------------
     "form_unknown": 'result.json "form" must be "new_document", "revision" or "answer": set it and check again.',
@@ -56,12 +63,8 @@ SAYS: dict[str, str] = {
     "then build the revision on that copy and check again.",
     "base_not_live": "The file you built this revision on has changed on the case since: row_tools `fetch` it again "
     "and build the revision on the copy as it is now.",
-    "check_crashed": "The check itself did not run, so nothing is filed from it. Leave the document as it is and run "
-    "row_tools `check` again. If it fails again, say so in your final message and end READY TO FILE: code checks "
-    "again before filing.",
-    "check_unavailable": "The check itself did not run, so nothing is filed from it. Leave the document as it is and "
-    "run row_tools `check` again. If it fails again, say so in your final message and end READY TO FILE: code checks "
-    "again before filing.",
+    "check_crashed": NOT_RUN,
+    "check_unavailable": NOT_RUN,
     "check_failed": "A part of the check failed on this file: check again; if it fails again, say so in your final "
     "message.",
     # -- the Word file -------------------------------------------------------------------------------------------
@@ -71,9 +74,8 @@ SAYS: dict[str, str] = {
     "internal_id_in_text": "One of our own ids is in this document's words: take it out and check again.",
     "internal_mark_in_file": "A mark of ours is left in this file: take it out and check again.",
     "cut_page_differs": "A page of this cut differs from its source: build it again from the source file.",
-    "another_matter_in_file": "This document was built from another case's file, and its words still show that "
-    "case's data: a field fills them from the old file's hidden data. Write this case's words in their place as "
-    "plain text and check again.",
+    "another_matter_in_file": "A field still shows the case data of the file this was built from: write this "
+    "case's words there as plain text and check again.",
     "wrong_matter": "This file is going to another case than this request's: file it only on this request's case.",
     "file_not_handed_over": "This revises a file the request was not handed: revise only a file of this case you "
     "fetched.",
