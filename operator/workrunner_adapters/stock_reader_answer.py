@@ -231,12 +231,18 @@ def apply(keeper: Path, seat_stock: Any, got: dict[str, dict[str, Any]], run_out
     items, dropped = parse(run_out, set(ids))
     if items is None:
         return "bad_answer", 0, 0, 0
-    seat = PassSeat(seat_stock)
+    seat, told = PassSeat(seat_stock), getattr(seat_stock, "seat", None)
+    told = told if hasattr(told, "stopping") else _Told()  # what a stop is told to (library_find._side_by_side)
 
     def run(lane: list[dict[str, Any]]) -> dict[str, Any]:
-        return {"ok": True, "said": [act(keeper, seat, got[ids[i["id"]]], i) for i in lane]}
+        said = []
+        for item in lane:
+            if told.stopping():  # a stop starts no further item; the item under way ends with its own checks
+                break
+            said.append(act(keeper, seat, got[ids[item["id"]]], item))
+        return {"ok": True, "said": said}
 
-    F._side_by_side(run, lanes(keeper, items), KEEP_AT_ONCE, getattr(seat_stock, "seat", None))
+    F._side_by_side(run, lanes(keeper, items), KEEP_AT_ONCE, told)
     return "", len(items), dropped, sum(1 for i in items if i["verdict"] == "keep")
 
 
@@ -250,6 +256,14 @@ def lanes(keeper: Path, items: list[dict[str, Any]]) -> list[list[dict[str, Any]
         key = (F.resolve(keeper, item["kind"].strip(), False)[0] or "") if item["verdict"] == "keep" else ""
         out.setdefault(key, []).append(item)
     return list(out.values())
+
+
+class _Told:
+    """What a stop is told to when the seat has no ``stopping`` of its own (library_find._side_by_side)."""
+
+    @staticmethod
+    def stopping() -> bool:
+        return False
 
 
 class PassSeat:

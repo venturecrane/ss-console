@@ -48,7 +48,7 @@ class _Clock:
             self.now += 1
             self.most = max(self.most, self.now)
         began = time.monotonic()
-        time.sleep(WAIT * (2 if cand["id"] in self.never else 1))  # an answer that never comes: the wait's end
+        time.sleep(WAIT * (3 if cand["id"] in self.never else 1))  # an answer that never comes: the wait's end
         with self._lock:
             self.now -= 1
         self.spans[cand["id"]] = (began, time.monotonic())
@@ -97,7 +97,7 @@ def test_an_answer_that_never_comes_holds_up_only_its_own_kind(tmp_path: Path, m
     assert out == ("", 3, 0, 3)
     assert clock.most <= A.KEEP_AT_ONCE
     assert clock.spans["F3"][1] <= clock.spans["F2"][1]  # the third finished while the silent one still waited
-    assert took < 3.5 * WAIT  # in turn: 1 + 2 + 1 waits
+    assert took < 4 * WAIT  # in turn: 1 + 3 + 1 waits
     judged = (R.state(keeper, time.time()) or {})["judged"]
     assert sorted(t.split("|")[0] for t in judged) == ["F1", "F3"]  # the unconfirmed one is read again
 
@@ -163,3 +163,42 @@ def test_a_pass_records_its_keeps_and_its_apply_seconds_even_when_the_acts_fail(
         R._acts(keeper, time.time(), object(), {}, "", secs)
     got = (R.state(keeper, time.time()) or {})[R.STEP_S]
     assert set(got) == {"pull", "model", "apply"} and got["apply"] >= 0
+
+
+def test_a_stop_during_a_lanes_first_keep_starts_none_of_the_rest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stop (SIGTERM, raised as an exit) arriving while a lane's first keep waits on the seat: that keep ends
+    with its own checks, the lane's other keeps are never made or submitted, nothing of theirs is cached, and the
+    stop is raised.
+
+    FALSIFIER: a lane acted on every item it held once it had begun, a stop seen only when a lane started."""
+    import os
+    import signal
+
+    keeper, made = S.home(tmp_path / "wr"), []
+
+    def keep(_seat: Any, _keeper: Path, cand: dict[str, Any], *a: Any, **_k: Any) -> str:
+        made.append(cand["id"])
+        if cand["id"] == "F1":
+            time.sleep(WAIT / 3)  # both lanes under way before the stop
+            os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(WAIT)
+        return f"kept {a[1]}"
+
+    def stopped(_n: int, _f: Any) -> None:
+        raise SystemExit(143)
+
+    monkeypatch.setattr(F, "keep", keep)
+    monkeypatch.setattr(A, "opaque", lambda _g: {f"P{i}": f"F{i}" for i in range(1, 5)})
+    before = signal.signal(signal.SIGTERM, stopped)
+    try:
+        items = [_keep("P1", ONE), _keep("P2", ONE), _keep("P3", ONE), _keep("P4", OTHER)]
+        with pytest.raises(SystemExit):
+            A.apply(keeper, object(), _cands(4), _answer(items))
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    time.sleep(3 * WAIT)  # long enough for the lane to have gone on, had it gone on
+    assert "F1" in made and "F2" not in made and "F3" not in made
+    judged = (R.state(keeper, time.time()) or {}).get("judged") or {}
+    assert not {t.split("|")[0] for t in judged} & {"F2", "F3"}
