@@ -216,12 +216,6 @@ def transition(text: str) -> bool:
     return bool(TRANSITION.match(s) or TRANS_LEAD.match(s + " x"))
 
 
-def lead_rest(text: str) -> str | None:
-    """The answer behind a transition lead-in (:data:`LEAD`), or None."""
-    m = LEAD.match(" ".join(text.split()))
-    return m.group("rest") if m else None
-
-
 def title_region(text: str) -> str | None:
     """The region a title's words name, or None."""
     t = norm(text)
@@ -237,7 +231,3 @@ def set_number(text: str) -> int | None:
         return None
     v = m.group(1).upper()
     return int(v) if v.isdigit() else (_WORD_NUMBERS.index(v) + 1 if v in _WORD_NUMBERS else None)
-
-
-def label_word(raw: str) -> str:
-    return " ".join(raw.upper().split())

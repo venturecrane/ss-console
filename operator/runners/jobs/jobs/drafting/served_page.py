@@ -7,7 +7,6 @@ name it had.
 
 from __future__ import annotations
 
-import datetime as dt
 import re
 
 from . import provenance, served_papers as papers
@@ -142,15 +141,3 @@ def ours(name: str, clients: list[str], others: list[str] | tuple[str, ...] = ()
 
 def on_page(value: str, text: str) -> bool:
     return bool(norm(value)) and norm(value) in norm(text)
-
-
-def date_on_page(iso: str, text: str) -> bool:
-    try:
-        d = dt.date.fromisoformat(iso)
-    except (TypeError, ValueError):
-        return False
-    month = d.strftime("%B")
-    forms = [iso, f"{d.month}/{d.day}/{d.year}", f"{d.month:02d}/{d.day:02d}/{d.year}", f"{month} {d.day}, {d.year}",
-             f"{month[:3]}. {d.day}, {d.year}", f"{d.day} {month} {d.year}"]  # fmt: skip
-    t = norm(text)
-    return any(norm(f) in t for f in forms)

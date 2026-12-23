@@ -384,17 +384,6 @@ def prior_of_kind(md: str, kind: str, digest: str, corpus: Mapping[str, str] | N
     return out
 
 
-def declarant_name(block_lines: list[str] | None) -> str | None:
-    """The attorney's name from the firm's authored attorney block: its first
-    line without the State Bar number or the "Esq." (the declaration is the
-    attorney's, and the firm authored whose block this set carries)."""
-    if not block_lines:
-        return None
-    name = re.sub(r"\(\s*SBN[^)]*\)", "", block_lines[0])
-    name = re.sub(r",?\s*Esq\.?", "", name).strip(" ,`*")
-    return name or None
-
-
 def _fill_decl(text: str, d: DeclDecision, doc: str = "", declarant: str | None = None) -> str:
     """The declaration's code-filled slots: the counts, the two parties as the
     set's own identification block names them (the set took them from the

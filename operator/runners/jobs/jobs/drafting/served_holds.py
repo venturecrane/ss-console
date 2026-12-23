@@ -35,17 +35,15 @@ The evidence rules, each by code before or after the one read:
 from __future__ import annotations
 
 import re
-from collections import Counter
 from dataclasses import replace
-from pathlib import Path
 from typing import Any, Iterable
 
 from . import parties, served_formset as formset, served_papers as papers
 from .outcome import DraftingFailed
-from .served import FIRM, OPERATOR, OTHER, SET_TYPES, SMD, ServedSet
-from .served_docs import Doc, load
+from .served import FIRM, OPERATOR, SET_TYPES, SMD, ServedSet
+from .served_docs import Doc
 from .served_page import norm, on_page, response_type, set_numbers, title_type
-from .served_slice import ASKING, PARTY_SHAPED, PARTY_WORDS, RESPONDING
+from .served_slice import PARTY_SHAPED, PARTY_WORDS
 
 # ---- the reasons, each a sentence the attorney reads -----------------------------------------
 
@@ -111,13 +109,6 @@ def firm_row(held: bool) -> dict[str, bool]:
     return {FIRM: False} if held and not TELL_FIRM else {}
 
 
-def hold_notes(keep: list[ServedSet], docs: dict) -> list[str]:
-    """The attorney-notes line of each held set; none while ``TELL_FIRM`` is off."""
-    if not TELL_FIRM:
-        return []
-    return [note_line(docs[s.source].name if s.source in docs else s.label, s.held) for s in keep if s.held]
-
-
 #: The holds whose paper may not be a set served on our client: the firm reply says we
 #: are reviewing it before any response (``served.review_line``), never that we are
 #: preparing responses. Every other hold is a served set to our client code could not
@@ -165,23 +156,6 @@ class Stop(DraftingFailed):
     def __init__(self, code: str, why: str, plain: str = "") -> None:
         super().__init__(f"{code}: {why}; stopped before any large spend")
         self.code, self.why, self.plain = code, why, plain
-
-
-# ---- a held paper as a set SMD drafts --------------------------------------------------------
-
-
-def paper_set(
-    d: Doc, kind: str | None, reason: str, number: int = 0, asking: str = "", answering: str = ""
-) -> ServedSet:
-    """A held paper as ``served.json`` carries it: what code read off its first
-    page (kind, the one set number, the party lines), the rest left out."""
-    k = kind if kind in SET_TYPES else OTHER
-    nums = sorted(page_sets(d))
-    return ServedSet(
-        k, number or (nums[0] if len(nums) == 1 else 0), asking or _value(ASKING, d.first),
-        answering or _value(RESPONDING, d.first), None, "", SMD,
-        other_label=f'the paper "{d.name}"' if k == OTHER else "", source=d.id, held=reason, paper=d.name,
-    )  # fmt: skip
 
 
 def hold(s: ServedSet, reason: str, paper: str = "") -> ServedSet:
@@ -239,22 +213,11 @@ def set_lines(text: str) -> list[tuple[str, int]]:
     return out
 
 
-def page_sets(d: Doc) -> set[int]:
-    """Every set number the paper prints: its SET lines and its title's."""
-    return set(set_numbers(d.text)) | {n for _l, n in set_lines(d.first)}
-
-
 def contradiction(d: Doc) -> tuple[list[int], list[str]] | None:
     """(the numbers, the lines naming them) when the first page names two set numbers."""
     got = set_lines(d.first)
     nums = sorted({n for _l, n in got})
     return (nums, [ln for ln, _n in got]) if len(nums) > 1 else None
-
-
-def by_first(nums: list[int], found: list[int]) -> int | None:
-    """Rule 1: requests numbered from above 1 are not Set One."""
-    above = [n for n in nums if n > 1]
-    return above[0] if found and found[0] > 1 and len(above) == 1 else None
 
 
 _NAME_SET = re.compile(r"(?i)\bSet[\s_-]+(?:No\.?\s*)?([A-Za-z]+|\d+)\b")
@@ -269,11 +232,6 @@ def settle(nums: list[int], taken: Iterable[int], name: str) -> tuple[int, str] 
     m = _NAME_SET.search(re.sub(r"_", " ", name or ""))
     n = papers.set_number(m.group(1)) if m else None
     return (n, "the file name") if n in nums else None
-
-
-def twice_note(name: str, lines: list[str], label: str, how: str) -> str:
-    quoted = " and ".join(f'"{ln}"' for ln in lines)
-    return f'"{name}": the paper names two set numbers ({quoted}); it is answered as {label}, by {how}.'
 
 
 # ---- a bare role word as the responding party ------------------------------------------------
@@ -293,11 +251,6 @@ def confirm(value: str, clients: list[str], our_role: str) -> str:
     return one if role and one and our_role == role else ""
 
 
-def generic_reason(value: str) -> str:
-    role = bare_role(value)
-    return GENERIC.format(word=value.strip(), role=role) if role else ""
-
-
 # ---- a paper from another case ---------------------------------------------------------------
 
 _CASE_NO = re.compile(r"(?i:\bcase\s+(?:no|number)\b\.?\s*:?\s*)([A-Z0-9][A-Z0-9./-]*(?:[ ][0-9][0-9./-]*)?)")
@@ -311,21 +264,6 @@ def case_key(number: str) -> str:
 def case_numbers(text: str) -> dict[str, str]:
     """The case numbers a page prints: normalised -> as printed."""
     return {case_key(m.group(1)): m.group(1) for m in _CASE_NO.finditer(text or "") if re.search(r"\d", m.group(1))}
-
-
-def matter_cases(data: Path, docs: list[Doc]) -> dict[str, str]:
-    """The matter's case number (normalised -> as printed): the caption record's,
-    and the one the file's papers print most (strictly most; a tie names none)."""
-    cap = load(Path(data) / "caption.json", {})
-    field = ((cap.get("fields") or {}).get("case_number") or {}) if isinstance(cap, dict) else {}
-    rec = field.get("value") if isinstance(field, dict) else None
-    out = {case_key(str(rec)): str(rec)} if rec else {}
-    printed = {k: v for d in docs for k, v in case_numbers(d.first).items()}
-    seen = Counter(k for d in docs for k in case_numbers(d.first))
-    top = seen.most_common(2)
-    if top and (len(top) == 1 or top[0][1] > top[1][1]):
-        out.setdefault(top[0][0], printed[top[0][0]])
-    return out
 
 
 def foreign(d: Doc, matter: dict[str, str], names: list[str]) -> str:
@@ -374,40 +312,6 @@ def unrelated(nums: Iterable[str], matter: Iterable[str]) -> bool:
 def name_words(names: list[str]) -> set[str]:
     """The words of the parties' names that could name one of them (three letters or more)."""
     return {w for n in names for w in re.findall(r"[A-Z]{3,}", n.upper())} - _NAME_FILLER
-
-
-def _certain(d: Doc, matter: dict[str, str], names: list[str], words: set[str]) -> bool:
-    if not foreign(d, matter, names) or not unrelated(case_numbers(d.first), matter):
-        return False
-    return not words & set(re.findall(r"[A-Z]+", d.pages.get(1, "").upper()))  # page 1: the caption and party lines
-
-
-def set_aside_foreign(f: Any, got: Any, data: Path, names: list[str]) -> None:
-    """Another case's paper is set aside only on positive evidence (2026-12-02,
-    3 requests): its case numbers are unrelated to the matter's (:func:`unrelated`)
-    AND no word of any party's name is on its first page (the caption and the
-    propounding and responding lines). Then it is not a candidate,
-    not a hold and never in the firm's reply, only a row in the finder's report.
-    A served paper :func:`foreign` names on less (a number printed with another
-    suffix, an abbreviated name) stays a visible hold (``FOREIGN``), never dropped."""
-    matter = matter_cases(data, list(f.docs.values()))
-    words = name_words(names)
-    gone = {d.id for d in f.docs.values() if _certain(d, matter, names, words)}
-    for d in (d for d in f.docs.values() if d.id in gone):
-        theirs, ours = ", ".join(case_numbers(d.first).values()), ", ".join(matter.values())
-        f.note(d, "other_case", False, f"another case's paper ({theirs}; the matter's is {ours}; it names no party "
-               "of record): not a candidate, not read")  # fmt: skip
-        f.settled.add(d.id)
-    got.served = [x for x in got.served if x[0].id not in gone]
-    got.responses = [x for x in got.responses if x[0].id not in gone]
-    got.unpaired = [x for x in got.unpaired if x[0].id not in gone]
-    got.unread = [x for x in got.unread if x[0].id not in gone]
-    got.others = [d for d in got.others if d.id not in gone]
-    for d, kind in list(got.served):  # less certain: held, visible; the other sets still draft
-        why = foreign(d, matter, names)
-        if why:
-            got.served.remove((d, kind))
-            f.add_held(d, kind, why, "served_ambiguous", "its case number is not this matter's")
 
 
 # ---- a first page shaped like a served set that code cannot read ------------------------------
@@ -472,33 +376,6 @@ def unserved_notes(keep: list[ServedSet], also: list[ServedSet], docs: dict[str,
 
 def note_line(name: str, reason: str) -> str:
     return f'"{name}": held for SMD. {reason}'
-
-
-# ---- after every read: two set numbers on one paper, two papers under one label ----------------
-
-
-def two_numbers(f: Any, kept: list) -> list:
-    """A paper whose title and SET line name two set numbers: settled by its
-    numbering (``read_set``), else a sibling holding the other, else its file
-    name, with an attorney note quoting both lines; otherwise held."""
-    out = []
-    for i, s, when, d, extra in kept:
-        two = extra.get("two_set_numbers")
-        if two and not s.held:
-            how = two["settled_by"]
-            if not how:
-                taken = [x[1].set_number for x in kept if x[1] is not s and not x[4].get("two_set_numbers")
-                         and x[1].set_type == s.set_type and parties.same(x[1].propounding_party, s.propounding_party)]  # fmt: skip
-                got = settle(two["numbers"], taken, d.name)
-                if got is None:
-                    lines = " and ".join(f'"{ln}"' for ln in two["lines"])
-                    s = f.held(s, SET_TWICE.format(lines=lines), "served_ambiguous", "two set numbers")
-                else:
-                    s, how = replace(s, set_number=got[0]), got[1]
-            if how:
-                f.notes.append(twice_note(d.name, two["lines"], s.label, how))
-        out.append((i, s, when, d, extra))
-    return out
 
 
 def one_label(f: Any, kept: list) -> list:

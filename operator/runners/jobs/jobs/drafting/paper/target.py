@@ -215,9 +215,6 @@ class Document:
         """The index's lines as a reader sees them, in order; [] without an index."""
         return [plain(self.blocks[i]) for i in self.index.blocks] if self.index else []
 
-    def exhibit_titles(self) -> list[str]:
-        return [e.title for e in self.index.exhibits] if self.index else []
-
     @property
     def is_index(self) -> bool:
         """A file that is only an Index of Exhibits: no response, an index region."""
