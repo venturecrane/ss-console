@@ -67,7 +67,6 @@ from .drafting_ledger import (
     ALLOWANCE_KEY,
     AUDIT_TYPE,
     CAP_KEY,
-    CLASS_LABEL,
     CLASSES_KEY,
     DOCUMENT_CLASSES,
     REPORT_LISTS,
@@ -79,6 +78,7 @@ from .drafting_ledger import (
     incoming_delivery,
     validate_envelope,
 )
+from .drafting_unlisted import UNHANDED, switched_off, unhanded, unlisted
 from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml
 from . import seat_config
 
@@ -179,6 +179,7 @@ REFUSAL_OUR_CODES = frozenset(
         "filing_target",
         "revise_of_root_only",
         "cap_root_only",
+        UNHANDED,
         "revise_of_unknown",
         "mailbox_unanswered",
         "prior_unidentified",
@@ -277,7 +278,8 @@ class DraftingVerbs:
         if action == "drafting_job_status":
             return self._status(request, full=peer_uid == 0)
         if action == "drafting_job_submit":
-            return self._submit(request, peer_uid)
+            raw, admit = unlisted(request.get("envelope") or {})
+            return self._submit({**request, "envelope": raw}, peer_uid, admit_unlisted=admit)
         if action == "drafting_job_record":
             return self._record(request)
         if action == "drafting_job_resume":
@@ -372,6 +374,23 @@ class DraftingVerbs:
             state=state,
         )
 
+    def _not_an_admin(self, envelope: dict[str, Any]) -> tuple[str, str] | None:
+        """Why the requester may not ask (the refusal and its code), or None when one of the Named Administrators."""
+        admins = admins_from_customer_yaml(self.customer_yaml)
+        if not admins:
+            return (
+                "the seat's administrator list (scope.admins) is empty or could not be read, so who may "
+                "request a draft cannot be established; nothing was queued",
+                "admins_unreadable",
+            )
+        if envelope["requested_by"] not in admins:
+            return (
+                "a draft may only be requested by one of the firm's Named Administrators, and the "
+                "requester on this submission is not one of them; nothing was queued",
+                "not_admin",
+            )
+        return None
+
     def _refused(self, raw: Any, reason: str, code: str, **extra: Any) -> dict[str, Any]:
         """A refusal. An our-side cause is recorded as work SMD owes in this same
         step (``smd_owed``), and the answer says whether it was (``smd_told``):
@@ -387,11 +406,18 @@ class DraftingVerbs:
             extra["smd_told"] = smd_owed.owe_drafting(db_path, self._audit_append, raw, code, note=note)
         return {"ok": True, "accepted": False, "reason": reason, "code": code, **extra}
 
-    def _submit(self, request: dict[str, Any], peer_uid: int | None = None, *, waited: bool = False) -> dict[str, Any]:
+    def _submit(
+        self,
+        request: dict[str, Any],
+        peer_uid: int | None = None,
+        *,
+        waited: bool = False,
+        admit_unlisted: bool = False,
+    ) -> dict[str, Any]:
         raw = request.get("envelope") or {}
         refused = functools.partial(self._refused, raw)
         try:
-            envelope = validate_envelope(raw)
+            envelope = validate_envelope(raw, unlisted=admit_unlisted)
         except EnvelopeError as exc:
             return refused(str(exc), "envelope_invalid")
         revise_of = str(raw.get("revise_of") or "") if isinstance(raw, dict) else ""
@@ -417,27 +443,12 @@ class DraftingVerbs:
                 f"no drafting allowance is authored for this seat ({ALLOWANCE_KEY}); nothing was queued",
                 "allowance_unauthored",
             )
-        admins = admins_from_customer_yaml(self.customer_yaml)
-        if not admins:
-            return refused(
-                "the seat's administrator list (scope.admins) is empty or could not be read, so who may "
-                "request a draft cannot be established; nothing was queued",
-                "admins_unreadable",
-            )
-        if envelope["requested_by"] not in admins:
-            return refused(
-                "a draft may only be requested by one of the firm's Named Administrators, and the "
-                "requester on this submission is not one of them; nothing was queued",
-                "not_admin",
-            )
+        if who := self._not_an_admin(envelope):
+            return refused(*who)
         # After the requester check, so someone who may not ask never learns
         # which classes the firm has switched on.
-        if klass not in enabled_classes_of(settings):
-            label = CLASS_LABEL[klass]
-            return refused(
-                f"{label[0].upper()}{label[1:]} isn't switched on for your firm; nothing was queued",
-                "class_not_enabled",
-            )
+        if off := switched_off(self.ledger._db_path if self.ledger else None, envelope, enabled_classes_of(settings)):
+            return refused(off[0], "class_not_enabled", document_class=off[1])
         if not self._filing_target_ok(envelope, settings):
             return refused(
                 "a draft is filed on the matter it reads, or on the firm's own authored "
@@ -463,6 +474,8 @@ class DraftingVerbs:
                 f"{state['cycle']}); nothing was queued",
                 "allowance_spent",
             )
+        if unhanded(klass):
+            return refused("this drafting ask names none of the listed documents and was not handed over", UNHANDED)
         try:
             job_id = self._db.submit(
                 envelope, allowance=state["allowance"], anchor_day=anchor, effective_from=effective_from, revise=revise

@@ -49,6 +49,23 @@ DELIVER_MARGIN_S = 300
 #: spend limits. we need a working product first."). A kind's own cap below it is raised to it; above it (the
 #: chronology's) is kept.
 DEFAULT_CAP_USD = 200.0
+#: In ``inputs/delivered``: the earlier drafts a request naming no listed document could not be given.
+UNREAD = "UNREAD.txt"
+#: In ``inputs/request``: the kinds this email asked for that the firm has not switched on.
+NOT_ON = "NOT_SWITCHED_ON.txt"
+
+
+def not_switched_on(row: dict[str, Any]) -> str:
+    """The lead's one line naming the listed kinds this email was refused as not switched on for the firm (the
+    broker's ``not_switched_on``, job_intake ``hand``), or "" when none."""
+    from workspace_broker.drafting_ledger import CLASS_LABEL
+
+    kinds = [CLASS_LABEL[k] for k in (row.get("envelope") or {}).get("not_switched_on") or [] if k in CLASS_LABEL]
+    if not kinds:
+        return ""
+    return f"Not switched on for this firm, and not to be drafted on this row: {', '.join(kinds)}."
+
+
 STARTED = time.monotonic()
 
 
@@ -66,7 +83,11 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     if row.get("delivered"):
         folders["delivered"] = inputs / "delivered"
         job = {"matter_id": row["matter_id"], "revise": {"files": row["delivered"], "folder_id": ""}}
-        delivered = lay_out_delivered(seat, job, inputs)
+        classless = not row.get("document_class") and (row.get("envelope") or {}).get("lane") == "drafting"
+        delivered = lay_out_delivered(seat, job, inputs, partial=classless)
+        if delivered.get("unread"):  # named in what the lead is given, never the firm
+            names = "\n".join(sorted(delivered["unread"].values()))
+            write_whole(folders["delivered"] / UNREAD, f"These earlier drafts could not be read:\n{names}\n")
         if "error" in delivered:
             return {"folders": folders, "ok": False, "delivered": None, "error": "inputs_unreadable"}
     if (inputs / ".ready").exists():
@@ -81,6 +102,8 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
     hold = f"reason: {row.get('reason')}\nstop: {row.get('refusal_code')}\nkind: {row.get('kind')}\n"
     write_whole(folders["request"] / held, hold)
     write_also(row, folders["request"])
+    if off := not_switched_on(row):
+        write_whole(folders["request"] / NOT_ON, off + "\n")
     klass = str(row.get("document_class") or "")
     slots = library_slots(row)
     library = {"ok": True}
@@ -95,8 +118,13 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
         # never a stop here; one the seat never answered waits like the library.
         got = got if not got["voice"].get("ok") and unreached(got["voice"]) else got["library"]
         library = library if not library.get("ok") else got
-    rules_kind = klass or LANE_KINDS.get(str((row.get("envelope") or {}).get("lane") or ""), "") or "memo"
-    rules = seat("rules", {"kind": rules_kind, "dest": str(folders["rules"]), **signer.rules})
+    lane = str((row.get("envelope") or {}).get("lane") or "")
+    rules_kind = klass or LANE_KINDS.get(lane, "") or ("" if lane == "drafting" else "memo")
+    # A drafting request naming none of the listed documents: no kind's rules are picked for it. The firm's rules,
+    # each with the kinds it is recorded for (firm_rules ``for_lead``); the lead reads the request and names the
+    # kind itself (``row_tools library <row> <kind>``).
+    every = {} if rules_kind else {"every": True}
+    rules = seat("rules", {"kind": rules_kind, "dest": str(folders["rules"]), **signer.rules, **every})
     ok = bool(request) and all(x.get("ok") for x in (library, rules))
     if ok:
         (inputs / ".ready").write_text("ready\n")

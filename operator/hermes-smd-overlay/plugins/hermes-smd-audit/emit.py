@@ -40,7 +40,7 @@ import re
 import time
 from typing import Any
 
-from shared import object_identity, search_egress
+from shared import object_identity, search_egress, submit_codes
 from shared.action_classes import (
     BannedToolError,
     ToolClassification,
@@ -487,6 +487,7 @@ _CODE_TOKEN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,79}$")
 _MEDCHRON_REASON_CODES: tuple[tuple[str, str], ...] = (
     ("allowance is spent", "allowance_spent"),
     ("no page allowance is authored", "allowance_unauthored"),
+    ("document_class must be one of", "class_unlisted"),  # lanes drafting.py ``UNLISTED_REFUSAL``
 )
 
 
@@ -544,10 +545,8 @@ def _shortfall_code(parsed: dict) -> str | None:
     if parsed.get("accepted") is False:
         reason = parsed.get("reason")
         text = reason.lower() if isinstance(reason, str) else ""
-        for phrase, code in _MEDCHRON_REASON_CODES:
-            if phrase in text:
-                return code
-        return "not_accepted"
+        phrased = next((code for phrase, code in _MEDCHRON_REASON_CODES if phrase in text), None)
+        return phrased or submit_codes.recorded(parsed)  # a closed code, never a sentence or a name
     if parsed.get("needsHumanRead") is True:
         return _code_token(parsed.get("extractionReason")) or "needs_human_read"
     return None
