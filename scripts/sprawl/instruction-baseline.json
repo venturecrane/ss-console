@@ -2,7 +2,7 @@
   "$comment": "Words allowed in each page of instructions an agent reads at run time (scripts/sprawl/instructions.ts); gated by tests/instruction-ratchet.test.ts. Lower only: scripts/sprawl-audit.ts --write-instruction-baseline.",
   "operator/ops-machine/finisher/lead-brief.md": 3813,
   "operator/ops-machine/finisher/worker-brief.md": 731,
-  "operator/skills/matter-inbox-router/SKILL.md": 12672,
+  "operator/skills/matter-inbox-router/SKILL.md": 12641,
   "operator/workrunner_adapters/facts_question.py::BRIEF": 696,
   "operator/workrunner_adapters/structure_question.py::BRIEF": 370,
   "operator/workrunner_adapters/verify_reader.py::BRIEF": 373,

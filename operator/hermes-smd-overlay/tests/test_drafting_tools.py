@@ -235,7 +235,7 @@ def test_on_a_switched_seat_the_class_may_be_left_out(broker_of) -> None:
         and handler is mod.drafting_job_submit
     )
     assert schema["properties"]["document_class"]["enum"] == CLASSES
-    assert description.endswith(mod.CLASS_LESS_NOTE)
+    assert mod.CLASS_LESS_NOTE in description
     assert (
         "Leave it out when none of these" in schema["properties"]["document_class"]["description"]
     )
@@ -244,6 +244,33 @@ def test_on_a_switched_seat_the_class_may_be_left_out(broker_of) -> None:
         "matter_number",
         "document_class",
     }
+
+
+def test_each_class_the_tool_takes_is_described_by_what_the_email_asks(drafting) -> None:
+    """The ask-to-class table has one home, built over the lane's own class list: every class the enum offers is in
+    the description with its asks, in the enum's order, and a class added to the list without its ask fails."""
+    mod, _client = drafting
+    asks = mod.drafting_asks
+    prop = mod.TOOLS["drafting_job_submit"][1]["properties"]["document_class"]
+    text = prop["description"]
+    at = [text.index(f"{klass}: {asks.ASKS[klass]}") for klass in prop["enum"]]
+    assert prop["enum"] == list(mod.DOCUMENT_CLASSES) and at == sorted(at)
+    with pytest.raises(ValueError):
+        asks.described((*mod.DOCUMENT_CLASSES, "motion_in_limine"))  # invented: a class with no ask
+    with pytest.raises(ValueError):
+        asks.described(mod.DOCUMENT_CLASSES[1:])
+
+
+def test_a_switched_seat_is_told_the_workspace_takes_the_request(broker_of) -> None:
+    """The routing page reads the lane's skill only where the submit does not say the workspace takes the request:
+    the sentence is on the switched seat's tool, with the asks still in the class description, and nowhere else."""
+    mod, _client = broker_of("handed")
+    description, schema, _handler = mod.for_seat(mod.TOOLS)["drafting_job_submit"]
+    assert description.endswith(mod.demand.HANDED_NOTE)
+    assert schema["properties"]["document_class"]["description"].startswith(
+        mod.TOOLS["drafting_job_submit"][1]["properties"]["document_class"]["description"]
+    )
+    assert mod.demand.HANDED_NOTE not in mod.TOOLS["drafting_job_submit"][0]
 
 
 @pytest.mark.parametrize(
