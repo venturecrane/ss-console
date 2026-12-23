@@ -1,10 +1,13 @@
 {
   "disableAllHooks": true,
   "claudeMdExcludes": [
-    "/home/ops/dev/ss-console/CLAUDE.md",
-    "/home/ops/dev/ss-console/**/CLAUDE.md",
-    "/home/ops/dev/ss-console/**/CLAUDE.local.md",
-    "/home/ops/dev/ss-console/.claude/rules/**"
+    "**/ss-console/CLAUDE.md",
+    "**/ss-console/**/CLAUDE.md",
+    "**/ss-console/**/CLAUDE.local.md",
+    "**/ss-console/AGENTS.md",
+    "**/ss-console/**/AGENTS.md",
+    "**/ss-console/.claude/rules/**",
+    "**/ss-console/**/.claude/rules/**"
   ],
   "permissions": {
     "deny": [
