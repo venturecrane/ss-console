@@ -126,7 +126,7 @@ def test_a_kind_no_list_names_goes_round_trip_from_the_lead_to_its_next_lay(
     assert out.index("CANDIDATE N2") < out.index("CANDIDATE N1")  # newest first
     folder = row_examples.folder(home, LIEN_KEY)
     assert sorted(p.name for p in folder.glob("*.docx")) == ["N1.docx", "N2.docx"]
-    where = {"attorney": AVERY.upper(), "why": "a signed notice to a lienholder", "describe": "A notice of lien",
+    where = {"attorney": AVERY.upper(), "signed_as": AVERY, "why": "a signed notice to a lienholder", "describe": "A notice of lien",
              "new_kind": True}  # fmt: skip
     said = row_examples.keep(seat, home, {"id": ROW, "matter_id": "M09"}, LIEN, "N1", where, stock)
     assert said == "1", capsys.readouterr().out
@@ -145,8 +145,13 @@ def test_a_kind_no_list_names_goes_round_trip_from_the_lead_to_its_next_lay(
         ("N9", {"attorney": AVERY, "why": "w", "new_kind": True}, "not_from_this_find"),
         ("N2", {"attorney": "Nobody Atall", "why": "w", "describe": "d", "new_kind": True}, "refused"),
         ("N2", {"attorney": BLAIR, "why": "", "new_kind": True}, "refused"),
-        ("N2", {"attorney": BLAIR, "why": "w", "new_kind": True}, "refused"),  # a new kind with no description
+        (
+            "N2",
+            {"attorney": BLAIR, "signed_as": BLAIR, "why": "w", "new_kind": True},
+            "refused",
+        ),  # a new kind with no description
         ("N2", {"attorney": BLAIR, "why": "w", "describe": "d"}, "unknown_kind"),  # a new kind not asked for
+        ("N2", {"attorney": BLAIR, "why": "w", "describe": "d", "new_kind": True}, "refused"),  # no line quoted
     ],
 )
 def test_a_keep_is_checked_exactly_and_nothing_is_submitted_when_it_fails(
@@ -168,7 +173,7 @@ def test_an_operator_upload_is_refused_even_when_the_record_grows_after_the_find
     doc["rows"].append({"phase": "result", "method": "PUT", "path": "/matters/M02/documents/files/N1/content",
                         "status": 200, "ts": "2026-09-02T00:00:00Z"})  # fmt: skip
     S.write_json(keeper / "record.json", doc)
-    where = {"attorney": AVERY, "why": "w", "describe": "d", "new_kind": True}
+    where = {"attorney": AVERY, "signed_as": AVERY, "why": "w", "describe": "d", "new_kind": True}
     assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "refused"
 
 
@@ -210,17 +215,23 @@ def test_the_keep_judges_the_file_as_the_keeper_does_and_refuses_every_operator_
     S.write_json(keeper / "record.json", doc)
     seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
     assert row_examples.find(seat, home, LIEN, stock) == "4"  # N1, N2, N7, N8: the listing row alone cannot tell
-    where = {"attorney": AVERY, "why": "w", "describe": "A notice of lien", "new_kind": True}
+    where = {"attorney": AVERY, "signed_as": AVERY, "why": "w", "describe": "A notice of lien", "new_kind": True}
     before = list(world.submitted)
     assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N7", where, stock) == "refused"  # re-saved draft
-    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N8", {**where, "attorney": BLAIR}, stock) == "refused"
+    assert (
+        row_examples.keep(seat, home, {"id": ROW}, LIEN, "N8", {**where, "attorney": BLAIR, "signed_as": BLAIR}, stock)
+        == "refused"
+    )
     found_at = row_examples.folder(home, LIEN_KEY)
     found = F.found(found_at)
     found["N1"]["ownerId"] = "U-op"  # the id every file the Operator created carries
     F.save_found(found_at, found)
     assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "refused"
     assert world.submitted == before
-    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N2", {**where, "attorney": BLAIR}, stock) == "1"
+    assert (
+        row_examples.keep(seat, home, {"id": ROW}, LIEN, "N2", {**where, "attorney": BLAIR, "signed_as": BLAIR}, stock)
+        == "1"
+    )
     judge = F.Judge(keeper, F._written(keeper))
     assert judge.verdict(found["N2"], world.blobs["N2"], found["N2"]["sha256"]) == (False, "firm_by_record")
     assert judge.verdict(F.found(found_at).get("N7") or {"id": "N7", "dateCreated": "2026-10-02T00:00:00Z"},
@@ -235,7 +246,7 @@ def test_a_seat_before_open_kinds_is_said_in_one_line_and_never_waited_on(
     seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
     row_examples.find(seat, home, LIEN, stock)
     monkeypatch.setattr(stock_mod, "open_example_kind", lambda _k: False)  # the seat's older stock
-    where = {"attorney": AVERY, "why": "w", "describe": "d", "new_kind": True}
+    where = {"attorney": AVERY, "signed_as": AVERY, "why": "w", "describe": "d", "new_kind": True}
     assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "seat_behind"
     assert "THE SEAT HAS NOT TAKEN THE RELEASE" in capsys.readouterr().out
 
@@ -389,7 +400,7 @@ def test_examples_keep_takes_a_kind_of_many_words(
     seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
     monkeypatch.setattr(row_examples, "_stock", lambda _s: stock)
     assert row_examples.run("examples-find", seat, home, {"id": ROW}, LIEN.split(), {}) == "2"
-    where: dict[str, Any] = {"attorney": AVERY, "why": "w", "describe": "d", "new_kind": True}
+    where: dict[str, Any] = {"attorney": AVERY, "signed_as": AVERY, "why": "w", "describe": "d", "new_kind": True}
     rest = LIEN.split() + ([] if by_flag else ["N1"])
     monkeypatch.setattr("workrunner_adapters.row_library.library", lambda *_a: "1")
     assert (
@@ -410,11 +421,15 @@ def test_two_keeps_of_one_file_never_both_reach_the_seat(world: W.World, monkeyp
     real = stock.submit
 
     def submit(pick: dict[str, Any]) -> dict[str, Any]:
-        inner.append(F.keep(stock, keeper, cand, AVERY, "Lien Letter Example", "w", "lead", "d", new_kind=True))
+        inner.append(
+            F.keep(stock, keeper, cand, AVERY, "Lien Letter Example", "w", "lead", "d", new_kind=True, signed_as=AVERY)
+        )
         return real(pick)
 
     monkeypatch.setattr(stock, "submit", submit)
-    assert F.keep(stock, keeper, cand, AVERY, LIEN, "w", "lead", "d", new_kind=True) == f"kept {LIEN_KEY}"
+    assert (
+        F.keep(stock, keeper, cand, AVERY, LIEN, "w", "lead", "d", new_kind=True, signed_as=AVERY) == f"kept {LIEN_KEY}"
+    )
     assert inner == ["refused already_held"]
     assert [e["file_id"] for e in world.examples if e["file_id"] == "N1"] == ["N1"]
     assert S.read_json(keeper / F.PENDING, {}) == {}  # the mark is gone once the keep ends
@@ -426,7 +441,9 @@ def test_a_failed_install_names_no_kind_and_leaves_no_mark(world: W.World, monke
     row_examples.find(seat, home, LIEN, stock)
     cand = F.found(row_examples.folder(home, LIEN_KEY))["N1"]
     monkeypatch.setattr(stock, "submit", lambda _p: {"status": "rejected", "reasons": ["seat_said_no"]})
-    assert F.keep(stock, keeper, cand, AVERY, LIEN, "w", "lead", "d", new_kind=True).startswith("not_kept rejected")
+    assert F.keep(stock, keeper, cand, AVERY, LIEN, "w", "lead", "d", new_kind=True, signed_as=AVERY).startswith(
+        "not_kept rejected"
+    )
     assert LIEN_KEY not in F.kinds(keeper) and S.read_json(keeper / F.PENDING, {}) == {}
 
 
@@ -448,7 +465,7 @@ def test_a_rows_find_pulls_once_even_when_the_seat_is_behind(world: W.World, mon
     seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
     row_examples.find(seat, home, LIEN, stock)
     monkeypatch.setattr(stock_mod, "open_example_kind", lambda _k: False)
-    where = {"attorney": AVERY, "why": "w", "describe": "d", "new_kind": True}
+    where = {"attorney": AVERY, "signed_as": AVERY, "why": "w", "describe": "d", "new_kind": True}
     assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "N1", where, stock) == "seat_behind"
     pulled = list(seat.pulled)
     assert row_examples.find(seat, home, LIEN, stock) == "2" and seat.pulled == pulled
@@ -461,7 +478,91 @@ def test_two_rows_finds_are_their_own(world: W.World, monkeypatch: pytest.Monkey
     row_examples.find(seat, one, LIEN, stock)
     row_examples.find(seat, two, LIEN, stock)
     monkeypatch.setattr("workrunner_adapters.row_library.library", lambda *_a: "1")
-    where = {"attorney": AVERY, "why": "w", "describe": "d", "new_kind": True}
+    where = {"attorney": AVERY, "signed_as": AVERY, "why": "w", "describe": "d", "new_kind": True}
     assert row_examples.keep(seat, one, {"id": ROW}, LIEN, "N1", where, stock) == "1"
     assert not row_examples.folder(one, LIEN_KEY).exists()
     assert sorted(p.name for p in row_examples.folder(two, LIEN_KEY).glob("*.docx")) == ["N1.docx", "N2.docx"]
+
+
+CHART = "Claim Chart"
+CHART_KEY = "claim_chart"
+
+
+def _listed(world: W.World, *mids: str) -> None:
+    """The keeper's listing cache, as a fresh listing read would write it, for papers added after the fixture."""
+    keeper = S.home(world.root / "wr")
+    for mid in mids:
+        S.write_json(keeper / "listing" / f"{mid}.json", {"rows": [
+            {k: v for k, v in r.items() if k != "folder"} | {"folder_id": "F-root"} for r in world.files[mid]]})  # fmt: skip
+
+
+def _lead_says_ours(extract: str) -> bool:
+    """The fake lead's reading: a paper is ours when a roster attorney signs it below its closing."""
+    tail = extract.split("Sincerely,")[-1].split("Respectfully submitted,")[-1]
+    return any(name in tail for name in W.ATTORNEYS)
+
+
+def test_whose_a_paper_is_rests_on_a_line_quoted_from_the_paper(
+    world: W.World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """FALSIFIER: a keep took the lead's attorney name on its word, so another firm's letter addressed to our
+    attorney, or a paper whose signature the lead misread, was kept as our attorney's own. The lead now quotes the
+    line it relied on, and code checks that line is in the paper and names that attorney."""
+    opposing = [f"Para {i} of the claim." for i in range(40)]
+    world.add("M11", "O1", "Notice of Lien Reply.docx", W.docx(["Other Side Firm LLP", f"Dear {AVERY}:", *opposing,
+              "Sincerely,", "Dana Opposer", "Other Side Firm LLP"]), "2026-10-05T00:00:00Z")  # fmt: skip
+    world.add("M10", "T1", "Notice of Lien Joint.docx", W.docx(["Example Law Group", "NOTICE OF LIEN", *opposing,
+              "Respectfully submitted,", f"/s/ {AVERY}", AVERY, "/s/ Blair O\u2019Thornbury", BLAIR]),
+              "2026-10-06T00:00:00Z")  # fmt: skip
+    _listed(world, "M10", "M11")
+    seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
+    row_examples.find(seat, home, LIEN, stock)
+    found = F.found(row_examples.folder(home, LIEN_KEY))
+    assert not _lead_says_ours(F.extract(Path(found["O1"]["path"])))  # so the lead keeps nothing of it
+    assert _lead_says_ours(F.extract(Path(found["T1"]["path"])))
+    where = {"attorney": AVERY, "why": "w", "describe": "A notice of lien", "new_kind": True}
+    before = list(world.submitted)
+    for quoted in ("Dana Opposer", f"{AVERY}, Esq.", "x" * 201):  # the other side's signer; a line not there
+        assert (
+            row_examples.keep(seat, home, {"id": ROW}, LIEN, "O1", {**where, "signed_as": quoted}, stock) == "refused"
+        )
+        assert "signed_as_not_in_paper" in capsys.readouterr().out
+    none = {**where, "signed_as": "none", "authored_because": "matter_attorney"}  # M11 is Blair's matter
+    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "O1", none, stock) == "refused"
+    assert world.submitted == before
+    monkeypatch.setattr("workrunner_adapters.row_library.library", lambda *_a: "1")
+    two = {**where, "attorney": BLAIR, "signed_as": "/s/ BLAIR O'THORNBURY"}  # one of two signers, folded
+    assert row_examples.keep(seat, home, {"id": ROW}, LIEN, "T1", two, stock) == "1"
+    kept = S.read_json(S.home(world.root / "wr") / F.KEPT, {})["T1"]
+    assert (kept["attorney"], kept["signed_as"]) == (BLAIR, "/s/ BLAIR O'THORNBURY")
+
+
+def test_an_unsigned_paper_is_the_matters_attorneys_only(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unsigned chart shows no line of any attorney's: it is kept only as the matter's responsible attorney's
+    (M10's is Avery), and only when the lead says that is why."""
+    world.add("M10", "C1", "Claim Chart.docx", W.docx(["CLAIM CHART", *[f"Row {i} | a | b" for i in range(40)]]),
+              "2026-10-07T00:00:00Z")  # fmt: skip
+    _listed(world, "M10")
+    seat, stock, home = Seat(world), _stock(world, monkeypatch), _row_home(world)
+    assert row_examples.find(seat, home, CHART, stock) == "1"
+    where = {"why": "w", "describe": "A claim chart", "new_kind": True, "signed_as": "none"}
+    for who in ({"attorney": BLAIR, "authored_because": "matter_attorney"}, {"attorney": AVERY}):
+        assert row_examples.keep(seat, home, {"id": ROW}, CHART, "C1", {**where, **who}, stock) == "refused"
+    monkeypatch.setattr("workrunner_adapters.row_library.library", lambda *_a: "1")
+    ok = {**where, "attorney": AVERY, "authored_because": "matter_attorney"}
+    assert row_examples.keep(seat, home, {"id": ROW}, CHART, "C1", ok, stock) == "1"
+    assert [e["file_id"] for e in world.examples if e["kind"] == CHART_KEY] == ["C1"]
+
+
+@pytest.mark.parametrize(
+    ("text", "name", "quoted", "ok"),
+    [
+        ("By: \u201cAvery\u201d Quill\u2013Feather,  Esq.", AVERY, 'by: "avery" quill-feather, esq.', True),
+        ("Avery Quill-Feather Jr.", "Avery Quill-Feather Jr.", "Avery Quill-Feather Jr.", True),  # surname, not Jr
+        ("Example Law Group", AVERY, "Example Law Group", False),  # the firm's line, no surname
+        ("Quill-Featherstone", AVERY, "Quill-Featherstone", False),  # a longer surname is not hers
+        ("", AVERY, "", False),
+    ],
+)
+def test_the_quote_check_folds_and_needs_the_surname(text: str, name: str, quoted: str, ok: bool) -> None:
+    assert (F.signed_check(text, name, quoted, "", lambda: None) == "") is ok

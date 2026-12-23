@@ -1,8 +1,8 @@
 """The lead's two library verbs for a kind the library holds no example of (row_tools, 2026-12-22).
 
     row_tools examples-find <row> <kind>
-    row_tools examples-keep <row> <kind> <id> --attorney "<roster name>" --why "<one line>"
-        [--set-type <set>] [--new-kind --describe "<line>"]
+    row_tools examples-keep <row> <kind> <id> --attorney "<roster name>" --signed-as "<the line quoted>"
+        --why "<one line>" [--authored-because matter_attorney] [--set-type <set>] [--new-kind --describe "<line>"]
 
 ``examples-find`` shows the firm's own Word papers whose names share a word with the kind (library_find.py),
 newest first, at most :data:`library_find.FIND_MAX`, each pulled through the seat into
@@ -67,7 +67,9 @@ def find(seat: Any, home: Path, kind: str, stock: Any = None) -> str:
     for c in got.values():
         print(F.show(c))
     new = "" if key in F.existing(keeper).values() else ' --new-kind --describe "<one line>"'
-    print(f'KEEP ONE WITH: examples-keep <row> {key} <id> --attorney "<roster name>" --why "<one line>"{new}')
+    print(
+        f'KEEP ONE WITH: examples-keep <row> {key} <id> --attorney "<roster name>" --signed-as "<the line it signs with>" --why "<one line>"{new}'
+    )
     return str(len(got))
 
 
@@ -89,7 +91,8 @@ def keep(
         return "not_from_this_find"
     said = F.keep(stock or _stock(seat), keeper, cand, str(where.get("attorney") or ""), key,
                   str(where.get("why") or ""), "lead", str(where.get("describe") or ""),
-                  where.get("set_type") or None, new_kind=bool(where.get("new_kind")))  # fmt: skip
+                  where.get("set_type") or None, new_kind=bool(where.get("new_kind")),
+                  signed_as=str(where.get("signed_as") or ""), because=str(where.get("authored_because") or ""))  # fmt: skip
     print(f"EXAMPLE {said}")
     if not said.startswith("kept"):
         if said.startswith("seat_behind"):  # the candidates stay: a second find in this row pulls nothing again

@@ -66,8 +66,16 @@ PART` means write in the voice of the examples; it is not refused. You decide wh
   you never say the library has none when one is there. With no example of the kind at all, run `examples-find <row>
 <kind>`: it shows the firm's own Word papers whose names are like the kind, newest first, each as its first and last
   paragraphs. Judge which are finished papers of that kind the firm sent or filed, and whose; keep the best one with
-  `examples-keep <row> <kind> <id> --attorney "<roster name>" --why "<one line>"` (a kind that matches none it names takes
-  `--new-kind --describe "<one line>"`), which stocks it and lays it out again, then draft from it. A refused
+  `examples-keep <row> <kind> <id> --attorney "<roster name>" --signed-as "<the line, copied exactly>" --why "<one line>"`
+  (a kind that matches none it names takes `--new-kind --describe "<one line>"`), which stocks it and lays it out
+  again, then draft from it. A paper is an attorney's when that attorney signs it: the signature block at its end
+  (a `/s/` line, or the name under "Respectfully submitted" or "Sincerely"), or for a paper nobody signs the line
+  showing the firm wrote it (its letterhead, from line or footer). `--signed-as` is that line as the paper has it,
+  naming the attorney. A paper addressed TO one of our attorneys, or signed by another firm, is not ours, and a
+  joint stipulation is not an example. An unsigned paper with no line of the firm's takes `--signed-as none
+--authored-because matter_attorney`, kept only as the matter's responsible attorney's. When you are not sure
+  whose it is, keep none of it. `signed_as_not_in_paper` means the line is not in the paper or does not name that
+  attorney: look again, never guess. A refused
   candidate is never drafted from. On `seat_behind` or an install not confirmed, a candidate you judged the firm's
   own finished paper of that kind may guide layout and section structure only, never its words, names, facts or
   numbers (it is another client's paper), and your reply says nothing of it; never wait. Once `library` gives the signer's own or the firm's of a kind, the other attorneys'
