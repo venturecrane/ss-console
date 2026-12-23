@@ -11,9 +11,10 @@ A quote is kept (:func:`checked`, run by result_check; the list in :data:`KEPT` 
 
 * the requester (``<home>/requester``, else the request email's sender) is an attorney on the firm's roster, by that
   email, and is the attorney the row's files were laid for (attorney_marks ``signer``): never a paralegal, a staff
-  signer, or one attorney's sentence on another attorney's document (a row with no library laid has no signer, so
-  its quotes are dropped and listed, ``no_signer``; the lead is never told to lay another kind's library for one,
-  which would hand that kind's papers to this row's own checks);
+  signer, or one attorney's sentence on another attorney's document. A row with no signer laid (a question) takes the
+  requester as signer when the roster names them an attorney (the row's kept roster, else the seat's, read after
+  delivery: :data:`ASK_SEAT`); a paralegal's is dropped and not listed. The lead is never told to lay another kind's
+  library for one, which would hand that kind's papers to this row's own checks;
 * it is one or more whole sentences, verbatim (punctuation aside), of a message THE REQUESTER sent in the request's
   thread, their own words only (result_departure ``own``: quoted history and ``>`` lines off): never a forwarded or
   pasted message (a laid message whose subject opens with the protocol's forward prefix is skipped whole), never
@@ -34,8 +35,8 @@ a seat still on a release without the verb: ``usage``, or a store it could not r
 asked again at the next delivery of any row, at most :data:`MAX_TRIES` times. Nothing here ever raises or changes
 the delivery.
 
-NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold, past :data:`MAX_KEPT`, on a row with no
-signer, or by a check that could not run is kept in :data:`DROPPED` (its place and code), and :func:`listed` prints
+NOTHING DROPPED SILENTLY. A quote dropped for a kind the store cannot hold, past :data:`MAX_KEPT`, or by a check
+that could not run is kept in :data:`DROPPED` (its place and code), and :func:`listed` prints
 it with each preference the seat refused or never answered in :data:`MAX_TRIES`, and a row whose record cannot be
 read (``unreadable``, never read as clean); both files are replaced whole (temp file, then rename): ``PREFERENCE <epoch> <row> <code>`` lines and ``PREFERENCESLISTED`` last, ids and codes
 only, read by the hourly triage (bin/lib/work_health_workspace_preferences.py). Run as
@@ -76,9 +77,11 @@ NOT_SENTENCE = "not a whole sentence the requester wrote in this thread"
 TOO_MANY = f"at most {MAX_KEPT} preferences are kept from one request"
 #: The codes :func:`listed` prints: a drop at the check, a refusal by the seat, no answer in all its tries.
 LISTED_CODES = {NOT_STORE_KIND: "not_store_kind", TOO_MANY: "too_many", NOT_CHECKED: "not_checked"}
-SEAT_REFUSED, SEAT_UNANSWERED, NO_SIGNER, UNREADABLE = "seat_refused", "seat_unanswered", "no_signer", "unreadable"
+SEAT_REFUSED, SEAT_UNANSWERED, UNREADABLE = "seat_refused", "seat_unanswered", "unreadable"
 _ROW = re.compile(r"^[0-9A-Za-z_.-]{1,80}$")
-KEPT_STATE, REFUSED_STATE, RETRY_STATE = "kept", "refused", "retry"
+KEPT_STATE, REFUSED_STATE, RETRY_STATE, NOT_THEIRS_STATE = "kept", "refused", "retry", "not_theirs"
+#: The signer of a quote kept on a row with no signer laid and no roster in it: read from the seat after delivery.
+ASK_SEAT = "?requester"
 #: A seat's own refusal of the call's shape: asking again changes nothing.
 _FINAL_ERRORS = frozenset({"bad_id"})
 _SENTENCES = re.compile(r"(?<=[.!?])\s+|\s*\n\s*")
@@ -138,16 +141,38 @@ def whole(quote: str, said: list[list[str]]) -> bool:
     )
 
 
-def _signs(home: Path, who: str, signer: str) -> bool:
+def _people(home: Path) -> list[dict[str, Any]] | None:
+    """The roster the row's library call kept (attorney_marks ``PEOPLE``), None when no library call kept one."""
     try:
         people = json.loads((home / "library" / attorney_marks.PEOPLE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
+        return None
+    return [p for p in people if isinstance(p, dict)] if isinstance(people, list) else None
+
+
+def _named(people: list[dict[str, Any]], who: str) -> str:
+    """The roster attorney whose email is ``who``, by name; "" for nobody (a paralegal, a staff signer)."""
     mark = [attorney_marks.EMAIL, attorney_marks._fold(attorney_marks.EMAIL, who)]
-    return bool(who and signer) and any(
-        isinstance(p, dict) and rd.norm(str(p.get("name") or "")) == rd.norm(signer) and mark in (p.get("marks") or [])
-        for p in (people if isinstance(people, list) else [])
-    )  # fmt: skip
+    return next((str(p.get("name") or "") for p in people if who and mark in (p.get("marks") or [])), "")
+
+
+def _signs(home: Path, who: str, signer: str) -> bool:
+    named = _named(_people(home) or [], who)
+    return bool(who and signer and named) and rd.norm(named) == rd.norm(signer)
+
+
+def _signer_of(home: Path, who: str) -> tuple[str, str]:
+    """(the signer a kept quote carries, why none is kept). The row's own laid signer, when the requester is them.
+    On a row with no signer laid (a question): the requester, when the roster names them an attorney; with no roster
+    in the row the name is read from the seat after delivery (:data:`ASK_SEAT`); a paralegal's is dropped, unlisted."""
+    signer = attorney_marks.signer(home)
+    if signer:
+        return (signer, "") if _signs(home, who, signer) else ("", NOT_SIGNER)
+    people = _people(home)
+    if people is None:
+        return (ASK_SEAT, "") if who else ("", NOT_SIGNER)
+    named = _named(people, who)
+    return (named, "") if named else ("", NOT_SIGNER)
 
 
 def _shaped(entry: Any) -> bool:
@@ -188,8 +213,8 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
     asked = asked if isinstance(asked, list) else ([] if asked is None else [asked])
     kept: list[dict[str, Any]] = []
     notes: list[dict[str, Any]] = []
-    who, signer = requester(home), attorney_marks.signer(home)
-    whole_why = "" if _signs(home, who, signer) else NOT_SIGNER
+    who = requester(home)
+    signer, whole_why = _signer_of(home, who)
     said = sentences(_their_texts(home, who)) if asked else []
     for i, entry in enumerate(asked):
         why = whole_why or (TOO_MANY if len(kept) >= MAX_KEPT else _why(entry, said))
@@ -198,24 +223,31 @@ def _checked(home: Path, result: dict[str, Any]) -> list[dict[str, Any]]:
         else:
             quote, about = " ".join(entry["quote"].split()), entry.get("about", "wording")
             kept.append({"quote": quote, "kind": canonical(entry["kind"]), "about": about, "signer": signer})
+            kept[-1].update({"requester": who} if signer == ASK_SEAT else {})
     _whole(home / KEPT, kept)
-    codes = {**LISTED_CODES, **({NOT_SIGNER: NO_SIGNER} if not signer else {})}
-    _whole(home / DROPPED, [{"answer": n["answer"], "code": codes[n["what"]]} for n in notes if n["what"] in codes])
+    _whole(home / DROPPED, [{"answer": n["answer"], "code": LISTED_CODES[n["what"]]} for n in notes
+                            if n["what"] in LISTED_CODES])  # fmt: skip
     return notes
 
 
 def _whole(path: Path, data: Any) -> None:
-    """A record replaced whole or not at all: a cut-off write leaves the old one, never half a file."""
+    """A record replaced whole or not at all: a cut-off write leaves the old one, never half a file, and no temp."""
     tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    os.replace(tmp, path)
+    try:
+        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 Seat = Callable[[str, dict[str, Any]], dict[str, Any]]
 
 
 def _state(got: dict[str, Any]) -> str:
-    """What one answer leaves: kept, refused for good, or asked again later."""
+    """What one answer leaves: kept, refused for good, not the requester's to keep, or asked again later."""
+    if got.get("not_theirs"):
+        return NOT_THEIRS_STATE
     if got.get("ok") and got.get("accepted"):
         return KEPT_STATE
     if got.get("ok"):
@@ -245,12 +277,7 @@ def _record(seat: Seat, home: Path, owed_id: str, deadline: float, clock: Callab
         if not was and clock() >= deadline:
             out.append({"kind": p.get("kind"), "owed_id": owed_id, "state": RETRY_STATE, "tries": 0})
             continue
-        try:
-            ask = {"owed_id": owed_id, **{k: p.get(k) for k in ("quote", "kind", "signer")}}
-            got = seat("handover_prefer", {**ask, "about": p.get("about") or "wording"})
-            got = got if isinstance(got, dict) else {"ok": False, "error": "no_answer"}
-        except Exception as exc:  # noqa: BLE001 - recorded, never raised: the delivery already went
-            got = {"ok": False, "error": type(exc).__name__}
+        got = _asked(seat, owed_id, p)
         said = {k: got.get(k) for k in ("ok", "accepted", "already_recorded", "proposal_id", "reason", "error")}
         row = {"kind": p.get("kind"), "owed_id": owed_id, **{k: v for k, v in said.items() if v is not None}}
         out.append({**row, "state": _state(got), "tries": tries + 1})
@@ -258,6 +285,30 @@ def _record(seat: Seat, home: Path, owed_id: str, deadline: float, clock: Callab
         (home / RECORDED).parent.mkdir(parents=True, exist_ok=True)
         _whole(home / RECORDED, out)
     return out
+
+
+def _call(seat: Seat, verb: str, body: dict[str, Any]) -> dict[str, Any]:
+    try:
+        got = seat(verb, body)
+    except Exception as exc:  # noqa: BLE001 - recorded, never raised: the delivery already went
+        return {"ok": False, "error": type(exc).__name__}
+    return got if isinstance(got, dict) else {"ok": False, "error": "no_answer"}
+
+
+def _asked(seat: Seat, owed_id: str, p: dict[str, Any]) -> dict[str, Any]:
+    """The seat's answer for one kept preference. One kept on a row with no signer laid first has its requester's
+    name read from the seat's roster (seat_handover ``attorney_of``): the seat keeps a rule only when the signer sent
+    is the roster attorney of the requester's email (workspace_broker/preference_record.py ``record``), so that is
+    the signer it accepts. A requester the roster names no attorney (a paralegal) is :data:`NOT_THEIRS_STATE`."""
+    signer = p.get("signer")
+    if signer == ASK_SEAT:
+        found = _call(seat, "attorney_of", {"email": str(p.get("requester") or "")})
+        if not found.get("ok"):
+            return found
+        if not (signer := str(found.get("attorney") or "")):
+            return {"ok": True, "accepted": False, "not_theirs": True}
+    ask = {"owed_id": owed_id, "quote": p.get("quote"), "kind": p.get("kind"), "signer": signer}
+    return _call(seat, "handover_prefer", {**ask, "about": p.get("about") or "wording"})
 
 
 def _waiting(home: Path) -> str:
@@ -290,7 +341,7 @@ def _listed_row(row: Path) -> list[str]:
     """The ``PREFERENCE`` lines of one row home: its drops at the check and the seat's refusals and silences."""
     out: list[str] = []
     for path, codes in ((row / DROPPED, None), (row / RECORDED, True)):
-        at = 0
+        at = int(time.time())  # a record whose time cannot be read is listed as of now, never as old
         try:
             at = int(path.stat().st_mtime)
             got = json.loads(path.read_text(encoding="utf-8"))
@@ -312,7 +363,7 @@ def _listed_row(row: Path) -> list[str]:
                 code = SEAT_UNANSWERED
             else:
                 continue
-            if code in {*LISTED_CODES.values(), SEAT_REFUSED, SEAT_UNANSWERED, NO_SIGNER}:
+            if code in {*LISTED_CODES.values(), SEAT_REFUSED, SEAT_UNANSWERED}:
                 out.append(f"PREFERENCE {at} {row.name} {code}")
     return out
 
@@ -336,6 +387,7 @@ def main(argv: list[str] | None = None) -> int:
 __all__ = [
     "ABOUT",
     "DROPPED",
+    "ASK_SEAT",
     "LISTED_CODES",
     "BUDGET_S",
     "KEPT",
