@@ -67,7 +67,10 @@ def _found(data: bytes) -> list[tuple[str, str]]:
 def test_a_clean_firm_file_passes_its_own_document_management_ids_and_words_included():
     """The firm's DMS GUID in its custom properties is not ours; "operator" in a sentence is the firm's word."""
     assert file_marks.marks_in(_docx()) == []
-    assert file_marks.scrub(_docx()) == _docx()
+    assert file_marks.scrub_ours(_docx()) == _docx()
+    # The filing scrub still resets the file's hidden data (records_contract.borrowed): a DMS id is another
+    # document's, not this filing's.
+    assert b"DocID" not in zipfile.ZipFile(io.BytesIO(file_marks.scrub(_docx()))).read("docProps/custom.xml")
 
 
 def test_a_mark_planted_in_core_properties_is_found_and_scrubbed():
@@ -262,7 +265,7 @@ def test_our_pleading_paper_in_drawingml_and_vml_comes_out_clean_under_its_plain
 
 def test_our_paper_under_its_plain_names_carries_nothing_to_scrub():
     data = _pleading_header(tuple(file_marks.RENAMED_SHAPES.values()))
-    assert file_marks.marks_in(data) == [] and file_marks.scrub(data) == data
+    assert file_marks.marks_in(data) == [] and file_marks.scrub_ours(data) == data
 
 
 # ---- a firm's own automation: its document variables, its merge fields, its ids ---------------------------
@@ -301,7 +304,7 @@ def test_a_firm_document_with_its_own_automation_ids_passes_untouched_byte_for_b
     data = _firm_automated()
     assert file_marks.marks_in(data) == []
     assert file_marks.left_after_scrub(data) == []
-    assert file_marks.scrub(data) == data
+    assert file_marks.scrub_ours(data) == data  # the filing scrub resets them (test_borrowed.py), as no mark
 
 
 def test_our_real_marks_are_still_caught_in_each_place():
@@ -338,7 +341,7 @@ def test_every_untouched_firm_example_fixture_passes_with_no_hold():
     assert examples, "no firm example fixtures found: the sweep measured nothing"
     held = {p.name: [m.line() for m in file_marks.left_after_scrub(p.read_bytes())] for p in examples}
     assert {n: m for n, m in held.items() if m} == {}
-    assert [p.name for p in examples if file_marks.scrub(p.read_bytes()) != p.read_bytes()] == []
+    assert [p.name for p in examples if file_marks.scrub_ours(p.read_bytes()) != p.read_bytes()] == []
 
 
 # ---- the seat's "<file id> <name>" layout: held only as the job's own layout record wrote it ---------------

@@ -22,6 +22,8 @@ bookmarks), and a person may be named Claude; so no broad pattern is read, only:
   properties (blanked), a custom property of ours (removed), a drawn shape's name in DrawingML and in its
   VML fallback (:data:`RENAMED_SHAPES`, or the mark taken out of it), and the role styles our starter once
   named after us (:data:`RENAMED_STYLES`). A file with nothing to fix comes back byte for byte.
+  :func:`scrub` also resets a Word file's hidden data (``borrowed.reset``): a draft built from another
+  matter's filed document carries none of that document's properties, variables or custom XML.
 * :func:`left_after_scrub` is what a filing holds on: the marks :func:`scrub` cannot fix (the document's
   words, a style's name), each one a defect in the code that made the file, held with :data:`CODE`.
 
@@ -47,7 +49,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from records_contract import safe_xml
+from records_contract import borrowed, safe_xml
 
 #: The stop code a filing holds with when a mark is left that code cannot scrub.
 CODE = "internal_mark_in_file"
@@ -399,8 +401,18 @@ def _scrub_part(part: str, xml: bytes) -> bytes:
 
 
 def scrub(data: bytes) -> bytes:
+    """The file as it is filed: every mark of ours that code can fix fixed (:func:`scrub_ours`), and a Word
+    file's hidden data reset (``borrowed.reset``: nothing of the document it was built from, another matter's
+    properties, document variables and custom XML among it); the same bytes when there is nothing to fix, or
+    when the bytes are not a readable Office file."""
+    return borrowed.reset(scrub_ours(data))
+
+
+def scrub_ours(data: bytes) -> bytes:
     """The file with every mark of ours that code can fix fixed; the same bytes when there is none, or when
-    the bytes are not a readable Word file. Every other part is copied byte for byte, in its order."""
+    the bytes are not a readable Word file. Every other part is copied byte for byte, in its order. Only this
+    is run on a firm base before a draft is rendered on it (``docx_base``): a base keeps its own properties
+    there, and the filing scrub resets them on what is filed."""
     try:
         src = zipfile.ZipFile(io.BytesIO(data))
         infos = src.infolist()
@@ -460,4 +472,5 @@ __all__ = [
     "rename_styles",
     "say",
     "scrub",
+    "scrub_ours",
 ]

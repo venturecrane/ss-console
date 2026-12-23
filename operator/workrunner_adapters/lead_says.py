@@ -71,6 +71,9 @@ SAYS: dict[str, str] = {
     "internal_id_in_text": "One of our own ids is in this document's words: take it out and check again.",
     "internal_mark_in_file": "A mark of ours is left in this file: take it out and check again.",
     "cut_page_differs": "A page of this cut differs from its source: build it again from the source file.",
+    "another_matter_in_file": "This document was built from another case's file, and its words still show that "
+    "case's data: a field fills them from the old file's hidden data. Write this case's words in their place as "
+    "plain text and check again.",
     "wrong_matter": "This file is going to another case than this request's: file it only on this request's case.",
     "file_not_handed_over": "This revises a file the request was not handed: revise only a file of this case you "
     "fetched.",
