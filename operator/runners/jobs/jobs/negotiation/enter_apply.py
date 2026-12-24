@@ -12,6 +12,13 @@ finished by the same confirm, which runs this again over the SAME saved plan (ne
   its email: the confirmed plan, not a re-plan, drives them. The delivered record goes through the lane's
   own report (``negotiation_lane.report``): the broker answers a repeat with the same notice ids, and
   each notice's wake is written once, so the firm gets one email per notice.
+* ONE NOTICE PER OFFER (2026-12-23). Each notice that names an offer is sent only when no OTHER job's
+  record of the matter (``announced.json``) holds it, and this job's offers are recorded with the matter's
+  state, BEFORE the notices go: a confirm cut short after that write sends the same notices again from the
+  same plan (the broker answers with the same ids), and no later job can send them a second time. A row the
+  tab did not take (it could not be updated, or did not read back) emails nothing: its file stays new and
+  the next run enters it, up to ``scan.MAX_ATTEMPTS`` runs, then it is held for SMD (``held.json``, which
+  pages SMD) and the firm is still sent nothing about it, by this route.
 """
 
 from __future__ import annotations
@@ -23,7 +30,7 @@ from smokeball_connector.layout_sections import norm
 
 from .. import arrivals, run_record, smd_stop, workspace_take
 from ..workspace_write import Transient
-from . import notice as notice_mod, offer_check, seat_view, state as state_mod, summary as summary_mod
+from . import notice as notice_mod, offer_check, scan as scan_mod, seat_view, state as state_mod, summary as summary_mod
 from . import plan_by_workspace
 
 #: The daemon state key: {group key: {"entries": [{status, row, reason?}], "summary_stale": bool}}.
@@ -32,6 +39,9 @@ TAB_CHANGED = "the tab changed while this was being entered"
 FIGURES = ("demand_amount", "demand_date", "offer_amount", "offer_date")
 #: The delivery's run block (``run_record``): the Operator's own, by code.
 EVENT = "workrunner_delivery"
+#: Why a row is entered again next run, and the firm told nothing now.
+NOT_TAKEN = "the tab could not be updated"
+HELD_WRITE = "the Operator could not enter it after three tries"
 
 
 def _log(msg: str) -> None:
@@ -64,8 +74,9 @@ def _mapped(status: str, entry: dict[str, Any]) -> dict[str, Any]:
             "status": "not_entered",
             "reason": "Smokeball did not show it as entered when checked",
             "mismatch": True,
+            "retry": True,
         }
-    return {"status": "not_entered", "reason": "the tab could not be updated"}
+    return {"status": "not_entered", "reason": NOT_TAKEN, "retry": True}
 
 
 def write_group(layout: Any, seat: Any, mid: str, g: dict[str, Any]) -> dict[str, Any]:
@@ -117,8 +128,9 @@ def _refresh_summary(layout: Any, mid: str, pidx: int, res: dict[str, Any]) -> b
     return isinstance(got, dict) and got.get("status") in ("written", "nothing_to_write")
 
 
-def _state(state: Any, mp: dict[str, Any]) -> None:
-    """The matter's state set to the plan's values (a repeat sets the same), then its cursor."""
+def _state(state: Any, mp: dict[str, Any], offers: list[dict[str, Any]], read: list[str], job_id: str) -> None:
+    """The matter's state set to the plan's values (a repeat sets the same), its record of the offers the
+    firm is told of, then its cursor."""
     mid = mp["matter"]["id"]
     attempts = state_mod.load(state / state_mod.ATTEMPTS, {})
     for k, v in mp["attempts"].items():
@@ -139,48 +151,94 @@ def _state(state: Any, mp: dict[str, Any]) -> None:
         got[mid] = sorted({*got.get(mid, []), *mp["not_read"]})
         state_mod.dump(state / state_mod.NOT_READ, got)
     offer_check.remember(state, mp["held"])
+    state_mod.record_announced(state, mid, offers, read, job_id)
     arrivals.commit(state_mod.LANE, mid, mp["cursor"], data=state)
 
 
-def _notices(mp: dict[str, Any], done: dict[str, Any]) -> list[dict[str, Any]]:
-    out = []
+def _outcome(n: dict[str, Any], done: dict[str, Any]) -> dict[str, Any] | None:
+    """What a notice's row became (None for a fixed notice)."""
+    if n["type"] == "fixed":
+        return None
+    return done[n["group"]]["entries"][n["entry"]]
+
+
+def _text(n: dict[str, Any], done: dict[str, Any]) -> tuple[str, str]:
+    """A notice's status and words."""
+    if n["type"] == "fixed":
+        return "not_entered", n["text"]
+    g = done[n["group"]]
+    got = g["entries"][n["entry"]]
+    status = "entered" if got["status"] == "written" else "not_entered"
+    rec = {**got, "event": n["event"], "status": "written" if status == "entered" else "not_entered"}
+    rec["summary_stale"] = g["summary_stale"]
+    if n["type"] == "acceptance":
+        return status, notice_mod.acceptance(n["matter"], n["doc"], n["event"], rec, n["plaintiff"])
+    return status, notice_mod.compose(n["matter"], n["doc"], rec, n["plaintiff"])
+
+
+def _settled(mp: dict[str, Any], done: dict[str, Any], before: dict[str, Any], job_id: str) -> dict[str, Any]:
+    """The matter's plan as the writes left it: each file a row of which the tab did not take kept new for the
+    next run (its notices not sent), or after the last try held for SMD; the notices to send (none for an offer
+    another job's record already holds); the offers to record; and the documents decided to the end."""
+    mp = {**mp, "attempts": dict(mp["attempts"]), "held": list(mp["held"]), "counts": dict(mp["counts"])}
+    again: set[str] = set()
+    for g in mp["groups"]:
+        fid = g["file_id"]
+        if not any(e and e.get("retry") for e in done[g["key"]]["entries"]):
+            mp["attempts"][f"{state_mod.WRITE_KEY}{fid}"] = None
+            continue
+        n = int((mp.get("write_attempts") or {}).get(fid) or 0) + 1
+        if n < scan_mod.MAX_ATTEMPTS:
+            mp["attempts"][f"{state_mod.WRITE_KEY}{fid}"] = n
+            again.add(fid)
+            continue
+        mp["attempts"][f"{state_mod.WRITE_KEY}{fid}"] = None
+        for i, e in enumerate(done[g["key"]]["entries"]):
+            if e and e.get("retry"):
+                f = g["entries"][i]["fields"]
+                mp["held"].append(
+                    {"matter_id": mp["matter"]["id"], "matter_number": mp["matter"]["number"], "file_id": fid,
+                     "file": "", "by": "", "kind": "offer" if f.get("offer_amount") or f.get("offer_date") else "demand",
+                     "amount": f.get("offer_amount") or f.get("demand_amount"),
+                     "date": f.get("offer_date") or f.get("demand_date"), "reason": HELD_WRITE,
+                     "channel": "triage", "held_by": "code", "retry": False}
+                )  # fmt: skip
+                mp["counts"]["offers_held_final"] = int(mp["counts"].get("offers_held_final") or 0) + 1
+    others = [k for k in before["offers"] if k.get("job") != job_id]
+    send, offers = [], list((mp.get("announce") or {}).get("seed") or [])
     for n in mp["notices"]:
-        status = "not_entered"
-        if n["type"] == "fixed":
-            text = n["text"]
-        else:
-            g = done[n["group"]]
-            got = g["entries"][n["entry"]]
-            if got["status"] == "already_present":
-                continue
-            status = "entered" if got["status"] == "written" else "not_entered"
-            rec = {**got, "event": n["event"], "status": "written" if status == "entered" else "not_entered"}
-            rec["summary_stale"] = g["summary_stale"]
-            fn = notice_mod.acceptance if n["type"] == "acceptance" else None
-            text = (
-                fn(n["matter"], n["doc"], n["event"], rec, n["plaintiff"])
-                if fn
-                else notice_mod.compose(n["matter"], n["doc"], rec, n["plaintiff"])
-            )
-        out.append(
-            {"matter_id": n["matter"]["id"], "matter_number": n["matter"]["number"], "status": status, "text": text}
-        )
-    return out
+        got = _outcome(n, done)
+        if got is not None and (got["status"] == "already_present" or got.get("retry")):
+            continue  # on the tab already; or entered again next run, and told then
+        offer = n.get("offer")
+        if offer and any(state_mod.same_offer(offer, k) for k in others):
+            continue
+        status, text = _text(n, done)
+        send.append({"matter_id": n["matter"]["id"], "matter_number": n["matter"]["number"], "status": status,
+                     "text": text})  # fmt: skip
+        if offer:
+            offers.append(offer)
+    if again:
+        mp["cursor"] = [r for r in mp["cursor"] if r["id"] not in again]
+    files = (mp.get("announce") or {}).get("files") or {}
+    read = [sha for sha in (mp.get("announce") or {}).get("read") or [] if files.get(sha) not in again]
+    return {"plan": mp, "send": send, "offers": offers, "read": read, "again": again}
 
 
-def _counts(plan: dict[str, Any], done: dict[str, Any]) -> dict[str, int]:
+def _counts(plan: dict[str, Any], done: dict[str, Any], settled: list[dict[str, Any]]) -> dict[str, int]:
     counts: dict[str, int] = {"matters_total": int(plan["counts"]["matters_total"]), "offers_reviewed": 0}
-    for mp in plan["matters"]:
-        for k, v in mp["counts"].items():
+    for st in settled:
+        for k, v in st["plan"]["counts"].items():
             counts[k] = counts.get(k, 0) + int(v)
     entries = [e for g in done.values() for e in g["entries"]]
     counts["rows_read_back"] = sum(1 for e in entries if e.get("read_back"))
     counts["rows_readback_mismatch"] = sum(1 for e in entries if e.get("mismatch"))
+    counts["rows_entered_again_next_run"] = sum(len(st["again"]) for st in settled)
     return counts
 
 
 def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
-    """The rows, each matter's state and cursor, then the notices and the delivered record."""
+    """The rows, each matter's state, record and cursor, then the notices and the delivered record."""
     from ..negotiation_lane import report
 
     env = workspace_take.envelope(lane, job_id)
@@ -188,6 +246,7 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
     layout = seat_view.bind_layout(seat, str(env.get("negotiation_design") or "") or None)
     state = state_mod.state_dir(getattr(lane, "state_dir", None))
     done = dict(lane._daemon_state(job_id).get(WRITES) or {})
+    settled = []
     for mp in plan["matters"]:
         for g in mp["groups"]:
             if g["key"] in done:
@@ -199,14 +258,17 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
                     f"a matter's Negotiation Details could not be written now ({type(exc).__name__})"
                 ) from exc
             lane._write_state(job_id, **{WRITES: done})
-        _state(state, mp)
-    counts = _counts(plan, done)
+        st = _settled(mp, done, state_mod.announced(state, mp["matter"]["id"]), job_id)
+        _state(state, st["plan"], st["offers"], st["read"], job_id)
+        settled.append(st)
+    state_mod.drop_legacy(state)
+    counts = _counts(plan, done, settled)
     verdict = {
         "verdict": "delivered",
         "stage": "report",
         "cents": int(plan["cents"]),
         **counts,
-        "notices": [n for mp in plan["matters"] for n in _notices(mp, done)],
+        "notices": [n for st in settled for n in st["send"]],
         "proof": offer_check.proof(counts, {}),
     }
     report(lane, job_id, verdict, run=run_record.block(EVENT, by="code", with_release=True))
@@ -215,4 +277,4 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
         smd_stop.set_aside(lane, queued, job_id, "delivered by the firm's workspace")
 
 
-__all__ = ["EVENT", "TAB_CHANGED", "WRITES", "apply", "write_group"]
+__all__ = ["EVENT", "HELD_WRITE", "NOT_TAKEN", "TAB_CHANGED", "WRITES", "apply", "write_group"]
