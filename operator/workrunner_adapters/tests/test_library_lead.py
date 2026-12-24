@@ -215,7 +215,9 @@ def test_no_example_by_anyone_is_said_as_before(tmp_path: Path, capsys) -> None:
     end, out, folder, examples, others = _run(tmp_path, _Seat(ANN, []), capsys)
     assert end == "0 empty_slot" and examples == others == {}
     assert out == [
-        "CHOSEN FOR Ann Roe: the matter's responsible attorney", *_voice(folder),
+        "CHOSEN FOR Ann Roe: the matter's responsible attorney",
+        "NOTHING LAID TO START FROM under discovery_response",  # document_start.py: the one line it adds
+        *_voice(folder),
         "NO FINISHED EXAMPLE under discovery_response", "THE LIBRARY HOLDS other_invented"]  # fmt: skip
 
 
@@ -225,8 +227,13 @@ def test_a_signer_who_has_every_kind_gets_his_own_and_nothing_more_is_said(tmp_p
     end, out, folder, examples, others = _run(tmp_path, _Seat(LEE, [*SHAPE[2:], *mine[:1]], base=firm), capsys)
     assert end == "5" and others == {} and len(examples) == 4
     assert {t for _n, _s, t in _choice(folder)} == {"attorney"}
+    starts = [x for x in out if x.startswith("START FROM ")]  # document_start.py: one for each paper started from
+    assert sorted(x.removeprefix("START FROM ").partition(" (")[0] for x in starts) == sorted(
+        str(folder / "examples" / n) for n in examples
+    )
     assert out == [
         "CHOSEN FOR Lee Park: the matter's responsible attorney",
+        *starts,
         *(str(folder / "examples" / n) for n in sorted(examples)),  # the finished papers first
         f"BLANK FORM, only where there is no finished paper: {folder / 'base' / 'base - firm - 1.docx'}",
         *_voice(folder),  # the voice after the papers, for the same attorney
