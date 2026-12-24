@@ -75,7 +75,7 @@ SAYS: dict[str, str] = {
     "internal_id_in_text": "One of our own ids is in this document's words: take it out and check again.",
     "internal_mark_in_file": "A mark of ours is left in this file: take it out and check again.",
     "cut_page_differs": "A page of this cut differs from its source: build it again from the source file.",
-    "field_reads_removed_data": "A field in {what} shows another matter's id: type this case's words there as "
+    "field_reads_removed_data": "A field in {what} shows another matter's words: type this case's words there as "
     "plain text.",
     "hidden_data_left": "Code left the source file's hidden data ({what}), ours to fix: say so in your final message.",
     "wrong_matter": "This file is going to another case than this request's: file it only on this request's case.",

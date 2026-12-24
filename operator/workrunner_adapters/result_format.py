@@ -116,12 +116,21 @@ def examples_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
 
 
 def filing_checks(home: Path, row: dict[str, Any], checks: Any) -> Any:
-    """The shared check's parts with when the row started: a tracked change or comment dated at or after it is the
-    lead's own (records_contract/borrowed.py)."""
+    """The shared check's parts with what the row knows of a paper's source: the firm's accepted library bases of
+    its own slot (paper_slot.py ``bases``: library_lead.lay_out writes there only the ledger's entries accepted as
+    bases, seat_scripts.py, never a kept example; what their fields show is the firm's, records_contract/borrowed.py)
+    and when the row started (a tracked change or comment dated at or after it is the lead's own)."""
     from dataclasses import replace
 
-    del home  # the check reads no base: a displayed field is judged by the words it shows (borrowed.py)
-    return replace(checks, since=str(row.get("claimed_at") or ""))
+    from workrunner_adapters import paper_slot
+
+    bases = []
+    for folder in paper_slot.own(home, row).bases:
+        try:
+            bases += [p.read_bytes() for p in sorted(folder.iterdir()) if p.suffix.lower() == ".docx"]
+        except OSError:
+            continue
+    return replace(checks, bases=tuple(bases), since=str(row.get("claimed_at") or ""))
 
 
 def laid_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
