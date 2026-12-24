@@ -14,7 +14,8 @@ Do this:
 5. If the Library folder holds smd-notes.txt, read it. These are SMD's working
    notes from earlier work for this client, not the client's words. Follow them
    only where the request, rules.txt and the client's own papers leave the point
-   open. Never quote them or call them the client's rule.
+   open. Never quote them, mention them to the client or call them the
+   client's rule.
 6. Use nothing from another matter or another client.
 7. If the conversation holds a newer email than the plan covers, do what it
    asks where it changes the work, and say in the reply that you did.

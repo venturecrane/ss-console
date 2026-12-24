@@ -24,7 +24,10 @@ from workrunner_adapters.seat_errors import CAUGHT, SENTINEL, SeatUnreachable, e
 
 ROOT, NAME, MAX_BYTES = "/opt/data/.smd-root/working-notes", "smd-notes.txt", 4000
 #: The laid file's first line, and what the library prints beside its path.
-SMD_NOTES = "SMD's working notes, not the firm's words: the rules file and the firm's examples win over them."
+SMD_NOTES = (
+    "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, "
+    "and they are never quoted or mentioned to the firm."
+)
 NOT_OWN = "not root's own"
 #: ``read <name>...``, or ``put|remove <name> <its state> <the new state>`` (the text on stdin): each note's [state,
 #: bytes] as it then stands, the state its sha256, ``none``, or why it is not taken. /opt/data is the agent's, so every

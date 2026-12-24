@@ -230,7 +230,9 @@ put a shorter one. Could not be read: the seat did not answer that once, and the
 next library call asks again. Not root's own: the command refuses it too, since
 something other than root put it there; find out what before anything else. A Checker's line
 that begins `NOTE DISAGREES` means a note is against the request, a rule or an
-example: correct or remove it.
+example: correct or remove it. That line is kept in the request's record on the
+workspace (`~ops/state/monitor/eight/<row>/state.json`) and is sent to nobody: read it there
+when reviewing a request.
 
 Code: `operator/workrunner_adapters/working_notes.py`. Tests:
 `operator/workrunner_adapters/tests/test_working_notes.py`.

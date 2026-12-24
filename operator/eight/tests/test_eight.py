@@ -384,5 +384,10 @@ def test_no_kind_of_document_is_named_in_the_pages_or_the_code() -> None:
 
 def test_smds_notes_are_read_below_the_clients_own_words_and_prove_nothing() -> None:
     worker, checker = (" ".join((PAGES / p).read_text().split()) for p in ("worker.md", "checker.md"))
-    assert "smd-notes.txt, read it." in worker and "Never quote them or call them the client's rule." in worker
-    assert "It is never proof for a finding." in checker and "beginning NOTE DISAGREES." in checker
+    assert (
+        "smd-notes.txt, read it." in worker
+        and "Never quote them, mention them to the client or call them the client's rule." in worker
+    )
+    assert (
+        "It is never proof for a finding." in checker and "beginning NOTE DISAGREES, above the VERDICT line." in checker
+    )
