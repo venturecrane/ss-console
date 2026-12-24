@@ -20,7 +20,8 @@ is the live file by the id the lead names, its sha256 read by code (result_check
 ``STAGED <row> <ending>``: ``staged_for_check`` is ready for the finish command it wrote into ``staged.json``.
 
 AFTER A NEW EMAIL (the finish filed, then found a new firm email before the reply: handover_finish ``AWAITING``),
-a result is the lead's new reply only (:func:`restage_message`): no files, nothing filed again.
+a result is the lead's new reply only (:func:`restage_message`): no files, nothing filed again, the reply read for
+asks as every reply is (:func:`reply_read`).
 
 AFTER A FILING CUT SHORT (the finish could not prove one filing landed: finish_from ``CUT_MARK``), a result is
 checked and staged afresh against the matter as it is now (matter_copies.py): each file the cut-short finish did
@@ -56,6 +57,8 @@ VERIFY_UNAVAILABLE = "verify_unavailable"
 #: not resumed, checked again next tick (bin/ops-monitor ``unreached``) up to verify_wait ``WAIT_S`` from the first,
 #: then filed as new with a note (matter_copies ``IDENTITY_UNPROVEN``).
 MATTER_UNREAD = "matter_unread"
+#: The refusals that say only that a read could not be had: the facts, or the reply (reply_question ``NOT_READ``).
+UNREAD = (VERIFY_UNREAD, "reply_not_read")
 
 
 def stage_result(seat: SeatCall, home: Path, owed_id: str, result: dict[str, Any], pack: str = "law_ca") -> str:
@@ -102,9 +105,9 @@ def _stage_locked(seat: SeatCall, home: Path, owed_id: str, result: dict[str, An
         write_whole(home / RESTAGE, json.dumps({**cut, "again": True}, indent=1, sort_keys=True))  # the next is SMD's
     if not checked.ok:
         codes = {str(f.get("code")) for f in checked.findings}
-        if codes <= {VERIFY_UNREAD}:
+        if codes <= set(UNREAD):
             return VERIFY_UNAVAILABLE
-        return MATTER_UNREAD if codes <= {VERIFY_UNREAD, matter_copies.UNREAD} else CHECK_FAILED
+        return MATTER_UNREAD if codes <= {*UNREAD, matter_copies.UNREAD} else CHECK_FAILED
     if cut is not None and finish.exists():  # passed: the cut-short finish set aside, its receipts kept
         finish.rename(home / f"{handover_staged.FINISH_HOME}-cut-{time.time_ns()}")
     result = {**result, "files": checked.files}  # code's names and the checked bytes, never the worker's
@@ -233,9 +236,32 @@ def restage_message(home: Path, result: dict[str, Any]) -> str:
     found = result_check.message_findings(said, names)
     if found:
         return found[0]["code"]
+    if asked := reply_read(home, result):
+        return asked
     record = {MESSAGE: said, "at": time.time()}
     write_whole(home / handover_finish.MESSAGE_JSON, json.dumps(record, indent=1))
     return handover_staged.ENDING
+
+
+def reply_read(home: Path, result: dict[str, Any]) -> str:
+    """ "" when the restaged reply was read and asks nothing (reply_question.py); else ``reply_asks`` or, past the
+    row's bound, ``reply_asks_bound``, or ``reply_not_reread`` (unread where one asked before; its sentences in the quote file, check_bound ``QUOTES``), or
+    :data:`VERIFY_UNAVAILABLE` (not read now: tried again next tick; once the check is set aside, "" and it is sent
+    unread, recorded in reply_question ``RECORD``). The same read as a check's, of the reply alone: check.json, which
+    the finish holds its filings to, is not touched."""
+    from workrunner_adapters import reply_question, verify_gate
+    from workrunner_adapters.result_cites import Saved
+
+    if not reply_question.pending(home, result):
+        return ""  # the checking agent is off, or this very text was read clean already
+    saved = Saved(home, result_check.prepared(home))
+    (found, notes, _skipped), _n = verify_gate.read(home, {}, result, [], saved, {}, {}, False)
+    codes = {f.get("code") for f in found} & {reply_question.BOUND, reply_question.CLOSED, reply_question.ASKS}
+    codes = codes or {f.get("code") for f in reply_question.unread(home, {}, result, notes)[0]}
+    for code in (reply_question.BOUND, reply_question.CLOSED, reply_question.ASKS):
+        if code in codes:
+            return code  # its sentences are lines of the quote file
+    return VERIFY_UNAVAILABLE if codes else ""
 
 
 def main(argv: list[str] | None = None) -> int:

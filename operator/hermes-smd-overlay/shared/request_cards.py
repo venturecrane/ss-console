@@ -27,6 +27,9 @@ When a firm person emails an Operator seat, SMD (team@smd.services) gets:
   hour later from his forward to the Captain). The card carries the person's
   own opening words and the held job's id; the Operator cannot record a
   decision on a held job, so the reader of this card does;
+* a ``handed`` card when the request is handed to the firm's workspace (and why), a
+  ``handed_done`` card when the workspace's work on it ends, and ``handed_waiting``, the NO REPLY of a
+  handed request nobody on the workspace has picked up (``shared.handed_cards``, 2026-12-23);
 * a ``followup`` card for every reply SENT that no ``replied`` card counted:
   a later reply in the same request, or a reply to a message the index never
   held (2026-10-26: an Operator corrected itself in a second reply 50 minutes
@@ -78,14 +81,17 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from shared import (
+    handed_cards,
     lane_proofs,
     msgraph_held,
     no_reply_handover,
     request_answers,
     request_card_kind,
+    request_card_words,
     request_index,
 )
 from shared.action_classes import TOOL_ACTION_CLASS_MAP
+from shared.request_card_words import TEXT_FIELDS, WITHHELD_SUBJECT, cards_carry_text, withhold_text
 
 logger = logging.getLogger(__name__)
 
@@ -650,6 +656,10 @@ def decide(
         | {r["vendor_message_id"] for r in requests}
     )
     jobs = _job_rows(audit_conn, refs, horizon)
+    # A request handed to the firm's workspace is carded from its hand-over row (shared.handed_cards):
+    # it has no lane job and, with whole_email on, no reply of the seat's own.
+    handed = handed_cards.rows(audit_conn, now)
+    held_by = handed_cards.holders(handed)
 
     cards: list[dict] = []
     for req in requests:
@@ -668,6 +678,7 @@ def decide(
             not sent
             and vid not in answered
             and job is None
+            and handed_cards.holder_of(held_by, req) is None
             and no_reply_handover.due(req, now, replies)
             and card_key(vid, "no_reply") not in done
         ):
@@ -676,24 +687,13 @@ def decide(
         if job is not None and job["state"] in JOB_TERMINAL:
             ended = _parse_ts(job["updated_at"]) or now
             key = job_done_key(vid, job["state"], job["attempt"])
-            if key in done or _legacy_covers(vid, ended, done, done_at):
-                continue
-            cards.append(
-                {
-                    "card_key": key,
-                    "kind": "job_done",
-                    **base,
-                    "event_at": _iso(ended),
-                    "minutes": _minutes(received, ended),
-                    "reply_opening": None,
-                    "matter": _clip(job["matter"], 60),
-                    "tools": [],
-                    "replies": len(sent),
-                    "refused": 0,
-                    "failed": 0,
-                    "job": _job_done_body(job),
-                }
-            )
+            if key not in done and not _legacy_covers(vid, ended, done, done_at):
+                cards.append(_job_done_card(key, base, received, ended, job, len(sent)))
+    cards.extend(
+        handed_cards.cards(
+            requests, handed, set(sent_by_vid) | answered, done, now, card_key, _base
+        )
+    )
     cards.extend(_held_reply_cards(requests, jobs, done))
     cards.extend(_followup_cards(requests, replies, done, done_at or {}, openings, texts, indexed))
     if proofs is not None:
@@ -701,6 +701,26 @@ def decide(
         cards.extend(held + in_turn)
     cards.sort(key=lambda c: (c["event_at"], c["card_key"]))
     return _named(cards, name_of)
+
+
+def _job_done_card(
+    key: str, base: dict, received: datetime, ended: datetime, job: dict, replies: int
+) -> dict:
+    """The ``job_done`` card of a request's job that ended."""
+    return {
+        "card_key": key,
+        "kind": "job_done",
+        **base,
+        "event_at": _iso(ended),
+        "minutes": _minutes(received, ended),
+        "reply_opening": None,
+        "matter": _clip(job["matter"], 60),
+        "tools": [],
+        "replies": replies,
+        "refused": 0,
+        "failed": 0,
+        "job": _job_done_body(job),
+    }
 
 
 def _job_done_body(job: dict) -> dict:
@@ -983,53 +1003,6 @@ def _authored_names() -> Callable[[str], str | None] | None:
         return None
 
 
-#: The card fields that carry a person's or the Operator's words, or a matter.
-#: A seat that authors ``escalation.request_card_text: false`` posts none of
-#: them: the card says who and what happened, never what was said.
-TEXT_FIELDS: tuple[str, ...] = (
-    "request_text",
-    "request_opening",
-    "reply_opening",
-    "reply_text",
-    "matter",
-)
-#: The subject a text-withheld card carries instead of the request's own.
-WITHHELD_SUBJECT = "(words not sent by this seat)"
-#: Subjects the seat writes itself, which carry no one's words and are kept.
-_SEAT_SUBJECTS = frozenset({"(no request on record)", "(no subject)"})
-
-
-def cards_carry_text(raw_config: object) -> bool:
-    """False only when the seat authors ``escalation.request_card_text: false``.
-    Anything else, an unreadable config included, is today's behaviour."""
-    if not isinstance(raw_config, dict):
-        return True
-    block = raw_config.get("escalation")
-    return not (isinstance(block, dict) and block.get("request_card_text") is False)
-
-
-def withhold_text(card: dict) -> dict:
-    """``card`` with every word field emptied and ``text_withheld`` set. The
-    sender, the outcome, the counts and the keys stay."""
-    out = dict(card)
-    for key in TEXT_FIELDS:
-        if key in out:
-            out[key] = None
-    if out.get("subject") not in _SEAT_SUBJECTS:
-        out["subject"] = WITHHELD_SUBJECT
-    out["text_withheld"] = True
-    return out
-
-
-def _seat_carries_text() -> bool:
-    try:
-        from shared.customer_config import CustomerConfig
-
-        return cards_carry_text(CustomerConfig.from_volume().raw)
-    except Exception:  # noqa: BLE001 - unreadable keeps today's cards
-        return True
-
-
 def _request_cards_due(
     store: CardStore,
     landed_at: dict[str, float],
@@ -1075,9 +1048,23 @@ def _request_cards_due(
         return []
 
 
-def _worded(cards: list[dict]) -> list[dict]:
-    """The cards as this seat may send them: without their words when it withholds them."""
-    return cards if _seat_carries_text() else [withhold_text(card) for card in cards]
+def _post(card: dict, *, slug: str, key: str, url: str, post_fn: Callable[..., int]) -> int | None:
+    """POST one card; its HTTP status, or None when the POST raised (logged, retried next tick)."""
+    body = json.dumps(card).encode("utf-8")
+    headers = {
+        "Authorization": f"Bearer {key}",
+        "X-Tenant-Slug": slug,
+        "Content-Type": "application/json",
+        "Content-Length": str(len(body)),
+    }
+    try:
+        status = post_fn(url, headers, body, POST_TIMEOUT_SECONDS)
+    except Exception as exc:  # noqa: BLE001 — one bad POST never stops the leg
+        logger.warning("request_cards: card POST failed: %s", exc)
+        return None
+    if status != 200:
+        logger.warning("request_cards: console returned %d for a %s card", status, card["kind"])
+    return status
 
 
 def send_due_cards(
@@ -1123,11 +1110,17 @@ def send_due_cards(
             proofs_dir,
             name_of,
         )
-        cards = _worded(cards)
+        cards = request_card_words.worded(cards)
         started, sent_this_tick = monotonic_fn(), 0
+        # A console that does not know a kind yet (its deploy behind the seat's) answers 4xx to every card
+        # of it: after the first, the rest of that kind wait for the next tick and leave the slots to the
+        # cards it does take (the handed kinds sort oldest, and would otherwise fill every slot).
+        unknown_kinds: set[str] = set()
         for card in cards:
             if sent_this_tick >= MAX_CARDS_PER_TICK:
                 break
+            if card["kind"] in unknown_kinds:
+                continue
             if monotonic_fn() - started >= TICK_BUDGET_SECONDS:
                 break
             first = state.get(card["card_key"], (None, 0, None))[0]
@@ -1143,25 +1136,12 @@ def send_due_cards(
                 continue
             store.note_attempt(card["card_key"], now_s)
             sent_this_tick += 1
-            body = json.dumps(card).encode("utf-8")
-            headers = {
-                "Authorization": f"Bearer {key}",
-                "X-Tenant-Slug": slug,
-                "Content-Type": "application/json",
-                "Content-Length": str(len(body)),
-            }
-            try:
-                status = post_fn(url, headers, body, POST_TIMEOUT_SECONDS)
-            except Exception as exc:  # noqa: BLE001 — one bad POST never stops the leg
-                logger.warning("request_cards: card POST failed: %s", exc)
-                continue
+            status = _post(card, slug=slug, key=key, url=url, post_fn=post_fn)
             if status == 200:
                 store.mark_done(card["card_key"], now_s)
                 landed += 1
-            else:
-                logger.warning(
-                    "request_cards: console returned %d for a %s card", status, card["kind"]
-                )
+            elif status is not None and handed_cards.refused_kind(card, status):
+                unknown_kinds.add(card["kind"])
         store.prune(now_s)
     except Exception:  # noqa: BLE001 — the leg must never take the ticker down
         logger.error("request_cards: leg failed", exc_info=True)

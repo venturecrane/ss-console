@@ -202,6 +202,55 @@ def test_a_finding_the_lead_cannot_fix_is_smds_with_one_page_and_the_lead_is_not
     assert not any("seat_job" in c for c in _lines(tmp_path / "py"))  # nothing filed, nothing sent
 
 
+def test_a_reply_still_asking_past_its_bound_is_smds_with_its_sentences_and_nothing_is_filed(tmp_path: Path) -> None:
+    """FALSIFIER: resume the lead on a reply the reader keeps finding asks in and the row pays a read per round
+    until the runaway stop (reply_question.py ``reply_asks_bound``, fixable false)."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(tmp_path, "stage", "check_failed", "check_failed")
+    home = Path(env["HOME"]) / "workrunner" / ROW
+    check = {"ok": False, "findings": [{"code": "reply_asks_bound", "fixable": False, "part": "reply"}]}
+    (home / "check.json").write_text(json.dumps(check))
+    (home / "facts-check.txt").write_text("1. the reply, sentence 2: Please confirm the invented date.\n")
+    for _ in range(3):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 1  # never resumed for it
+    (page,) = _lines(tmp_path / "pages")
+    assert "reply_asks_bound" in page
+    (task,) = (Path(env["HOME"]) / "inbox").glob(f"pending-*-{ROW}-person.md")
+    assert "Please confirm the invented date." in task.read_text()
+    assert not any("seat_job" in c for c in _lines(tmp_path / "py"))  # nothing filed, nothing sent
+
+
+def test_a_reply_unread_on_a_row_whose_reply_asked_before_is_smds(tmp_path: Path) -> None:
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(tmp_path, "stage", "check_failed", "check_failed")
+    check = {"ok": False, "findings": [{"code": "reply_not_reread", "fixable": False, "part": "reply"}]}
+    (Path(env["HOME"]) / "workrunner" / ROW / "check.json").write_text(json.dumps(check))
+    for _ in range(2):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 1 and any("person:reply_not_reread" in x for x in _closed(env))
+    assert not any("seat_job" in c for c in _lines(tmp_path / "py"))
+
+
+def test_a_restaged_reply_that_asks_resumes_the_lead_and_past_its_bound_is_smds(tmp_path: Path) -> None:
+    """FALSIFIER: take every ``reply_`` code as a reply the finish sends next tick and an asking reply waits
+    unseen: the lead is never told, and the row never reaches SMD."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: READY TO FILE {ROW}")
+    _answers(tmp_path, "stage", "reply_asks", "reply_asks_bound")
+    _tick(env)
+    _tick(env)
+    assert "was not sent" in _lines(tmp_path / "agents")[1]
+    _tick(env)
+    assert list((Path(env["HOME"]) / "inbox").glob(f"pending-*-{ROW}-person.md"))
+    assert any("person:reply_asks_bound" in x for x in _closed(env))
+
+
 def test_a_crashed_check_on_a_drafting_row_resumes_the_lead_as_before(tmp_path: Path) -> None:
     env = _env(tmp_path)
     _request(env)
@@ -669,6 +718,22 @@ def test_a_delivery_closes_only_its_row_and_the_lead_ends_the_other_naming_the_r
     _tick(env)
     assert f"workrunner_adapters.lead_seat quiet {ROW2} msg-our-reply" in _lines(tmp_path / "py")
     assert any("already_answered" in x for x in _closed(env, ROW2))
+
+
+def test_a_row_the_lead_was_never_given_is_never_ended_by_naming_its_reply(tmp_path: Path) -> None:
+    """The unseen variation of a reply that answers several rows: the lead names, as already answered, a request of
+    its conversation it was never given (the seat holds it, this workspace has no task for it). FALSIFIER: act on
+    an OUTCOME for any row the lead names and a request no lead read is closed by a reply never written for it."""
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, f"OUTCOME: ALREADY ANSWERED {ROW2} msg-our-reply")
+    _tick(env)
+    _tick(env)
+    assert not [x for x in _lines(tmp_path / "py") if "lead_seat" in x]
+    assert _closed(env) == [] and _closed(env, ROW2) == []
+    assert (
+        f"Your OUTCOME named {ROW2}, which is not an open row of this conversation" in _lines(tmp_path / "agents")[-1]
+    )
 
 
 def test_a_filing_refused_on_an_unconfirmed_case_resumes_the_lead(tmp_path: Path) -> None:

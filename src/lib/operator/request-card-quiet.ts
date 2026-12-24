@@ -19,9 +19,16 @@
 
 import type { RequestCard } from './request-card'
 
-/** The card itself reports success: an answer given, or a job delivered. */
+/**
+ * The card itself reports success: an answer given, a job delivered, a request
+ * handed to the workspace, or the workspace's reply reaching the requester.
+ */
 export function cardReportsSuccess(card: RequestCard): boolean {
   if (card.kind === 'replied' || card.kind === 'followup') return !card.couldNot
+  if (card.kind === 'handed') return true
+  if (card.kind === 'handed_done') {
+    return card.handover?.ending !== 'could_not' && card.handover?.replySent !== false
+  }
   return card.kind === 'job_done' && card.job?.state === 'delivered'
 }
 

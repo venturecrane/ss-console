@@ -38,6 +38,7 @@ from packs.law_ca.documents import format_check as fc
 from packs.law_ca.documents.chosen import CHOICE
 from workrunner_adapters import library_who
 from workrunner_adapters.result_sweep import PARTS
+from workrunner_adapters.tool_says import ATTORNEY_MARK, FULL_NAME_MARK
 
 NAMED, LEFT, UNCHECKED = "attorney_identity", "left_from_example", "attorney_marks_unchecked"
 #: What the check needs of each attorney, in the row's ``library`` folder: taken from the roster by its one reader
@@ -365,9 +366,9 @@ def _look(home: Path, row: dict[str, Any], made: list[tuple[str, bytes]]) -> tup
             )
             if what != ["name"]:
                 told = f"{who}: {', '.join(what)}" if who else f"{', '.join(what)} {UNKNOWN}"
-                lines.append(f"ATTORNEY in {name}: {told}; {signs}; {_at(at)}")
+                lines.append(f"{ATTORNEY_MARK} {name}: {told}; {signs}; {_at(at)}")
         if only := [f"{who} ({_at(at)})" for who, what, at in found if what == ["name"]]:
-            lines.append(f"ATTORNEY in {name}: full name only: {', '.join(only)}; {signs}")
+            lines.append(f"{ATTORNEY_MARK} {name}: {FULL_NAME_MARK}: {', '.join(only)}; {signs}")
     return notes, lines
 
 

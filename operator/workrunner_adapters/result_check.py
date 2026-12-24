@@ -42,7 +42,10 @@ Each check is an existing one, never a copy:
   saved is the note ``quote_unchecked``, never a refusal. Its value is in its quote (documents/cited ``holds``; a
   bill's amount in cents). Each claim's value is in the Word document.
 * the lead's reply (``message``): no full Social Security number, and every file filed named in it, each missing
-  one by name (``reply_misses_file``): a filed document is never left unannounced.
+  one by name (``reply_misses_file``): a filed document is never left unannounced. Where the checking agent is on,
+  it reads the reply for any sentence that asks the person for something (reply_question.py, ``reply_asks``), and
+  a reply with no clean read of its exact text waits as the facts do (``reply_not_read``), then is sent unread
+  (the note ``reply_unread``).
 * with prepare's matter (prepared/READY), the document itself and the answer, part by part (result_sweep.py): a
   revision only on its changed paragraphs, and a base paragraph it drops that the request does not name is the note
   ``base_text_removed``; no run of words from a walled file (demand/checks ``walled_findings``).
@@ -84,7 +87,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import Any, NamedTuple
 
 from records_contract import file_marks, filing_check
 
@@ -102,11 +105,8 @@ from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters import check_questions, check_refuse, fetched_pages, look_only, result_preferences, verify_gate
-from workrunner_adapters import lead_says, matter_copies
+from workrunner_adapters import lead_says, matter_copies, reply_question
 from workrunner_adapters.result_drafts import filed_as_new, word
-
-if TYPE_CHECKING:
-    from workrunner_adapters.seat_calls import SeatCall
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
 DEMAND_LANE, CHRONOLOGY_LANE = "demand", "medchron"
@@ -509,7 +509,7 @@ def _file_checks(
 
 def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = "law_ca", owed: str = "",
         replay: bool = False, looks: list[Look] | None = None,
-        fetch: Callable[[str], str] | None = None, seat: SeatCall | None = None) -> Checked:  # fmt: skip
+        fetch: Callable[[str], str] | None = None, seat: matter_copies.SeatCall | None = None) -> Checked:  # fmt: skip
     """Every check on ``result``; ``check.json`` written whatever the answer. ``looks``: where the lead's own check
     asks for each file it read, to draw its pages (page_pairs.py); filing's does not. ``fetch``: how a law page a
     claim cites is read (result_law.py; the network unless given). ``seat``: the matter's files are read through it
@@ -549,9 +549,8 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     examples: dict[bytes, result_format.Near] = {}
     seen: dict[str, int] = {}
     raw, (more, noted, files) = files, _file_checks(files, row, pack, home, examples, result, seen)
-    pairs = [(h.name, r.data, h.data, None if h.file_id else h.folder) for r, h in zip(raw, files, strict=True)]
-    copied, unproven, kept, carried = matter_copies.sort_out(pairs, matter_copies.on_seat(seat, row, home))
-    files, more, noted = [f for f, k in zip(files, kept, strict=True) if k], more + copied, noted + unproven
+    files, copied, unproven, carried = matter_copies.keep(raw, files, matter_copies.on_seat(seat, row, home))
+    more, noted = more + copied, noted + unproven
     if looks is not None:
         for f in files:
             near = examples.get(f.data)
@@ -585,6 +584,10 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
         found, noted, unread = answer
         found = [_clean(f) for f in found]
         every, refusing, notes, skipped = every + found, refusing + found, notes + noted, skipped + unread
+    # A reply with no clean read waits as the facts do, then goes unread; one read as asking never goes (reply_question).
+    if not refusing and not replay:
+        found, notes = reply_question.guard(home, row, result, notes)
+        every, refusing = every + [_clean(f) for f in found], refusing + [_clean(f) for f in found]
     ctx = check_refuse.Ctx(home, row, result, files, saved, good, bar_bases or {})
     noted, unread = check_refuse.not_read(answer, units, refusing, ctx, replay)
     notes, skipped = notes + noted + passed, skipped + [s for s in unread if s not in skipped]

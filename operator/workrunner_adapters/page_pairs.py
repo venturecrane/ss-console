@@ -26,6 +26,7 @@ from typing import Any
 
 from workrunner_adapters import result_format
 from workrunner_adapters.result_check import Look
+from workrunner_adapters.tool_says import COMPARED_MARK, NO_EXAMPLE_MARK
 
 FOLDER = "pairs"
 OPEN = "OPEN EVERY PICTURE BEFORE YOU END (a pair: the draft on the left, the finished example on the right)"
@@ -50,7 +51,11 @@ def told(home: Path, looks: list[Look]) -> list[str]:
     until = time.monotonic() + STEP_S
     lines, any_drawn = [], False
     for n, look in enumerate(looks, 1):
-        said = f"{look.name}: compared with {look.against}" if look.example is not None else f"{look.name}: no example"
+        said = (
+            f"{look.name}: {COMPARED_MARK} {look.against}"
+            if look.example is not None
+            else f"{look.name}: {NO_EXAMPLE_MARK}"
+        )
         try:
             made = write(home / FOLDER, look, n, until)
             any_drawn = True
