@@ -208,7 +208,7 @@ def test_the_reply_is_not_read_where_the_checking_agent_is_off(tmp_path, monkeyp
 
 @pytest.fixture
 def staged(monkeypatch: pytest.MonkeyPatch, world: Confirm) -> Model:
-    model = Model(reader)
+    model = Model(reader, catches=True)  # about the reply: the facts reader catches its planted errors
     monkeypatch.setattr(check_agent, "check", functools.partial(check_agent.check, call=model))
     return model
 

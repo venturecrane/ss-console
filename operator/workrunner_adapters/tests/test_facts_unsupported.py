@@ -111,10 +111,10 @@ def test_a_sentence_whose_claim_now_cites_a_page_that_states_it_is_clean(tmp_pat
                              for n, t in numbered(unit.text).items() if "$640.00" in t and "640.00" not in pages]}  # fmt: skip
 
     files = [file_of(doc(sentence))]
-    assert facts(run(home, files, Model(rule), {"claims": [claim("$640.00", FILE, 1)]})[0]) == [
+    assert facts(run(home, files, Model(rule, catches=True), {"claims": [claim("$640.00", FILE, 1)]})[0]) == [
         ("facts_unsupported", 1)
     ]
-    found, notes, _s = run(home, files, Model(rule), {"claims": [claim("$640.00", FILE, 2)]})
+    found, notes, _s = run(home, files, Model(rule, catches=True), {"claims": [claim("$640.00", FILE, 2)]})
     assert found == [] and unsup_notes(notes) == []
 
 

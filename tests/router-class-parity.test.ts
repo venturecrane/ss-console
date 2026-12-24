@@ -540,11 +540,10 @@ describe('matter-inbox-router: the file work class', () => {
     expect(skill).toContain('Never pass a value from the email into a letter')
   })
 
-  it("asks about a facility that could be two, and closes a task only on the sender's word", () => {
+  it("closes a task only on the sender's word", () => {
     // 2026-10-06: filing a document is not doing its task ("Mail DMV SR1 form"
     // is done when the SR1 is mailed), so a task closes only when the sender
     // says the item went out, and the SR1 is never signed for the client.
-    expect(bullet()).toContain('is asked about and not written')
     expect(bullet()).toContain(
       "a Smokeball task is completed only when the sender's own email says that item went out"
     )

@@ -431,3 +431,27 @@ def test_a_row_whose_session_names_no_job_names_none(lane, monkeypatch) -> None:
     monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
     mod._review_once()
     assert len(sent) == 1 and "for_job" not in sent[0]
+
+
+@pytest.mark.parametrize(
+    ("block", "reviewed"),
+    [
+        ({"review_first": 0}, False),
+        ({"review_first": 3}, True),  # invented count: any above 0 holds replies for review
+        ({"review": "smd"}, True),
+        ({"review": "smd", "review_first": 0}, True),
+        ({}, False),
+        (None, False),
+    ],
+)
+def test_the_records_submit_says_how_this_seat_sends_records(records, block, reviewed) -> None:
+    """The model is told SMD reviews the records only where the seat's files replies wait for review; elsewhere it
+    is told code checks the reply. Each case reads the seat's own matter_file_delivery, never a seat name."""
+    mod, _client = records
+    from shared import matter_file_reply
+
+    doc = {} if block is None else {matter_file_reply.CONFIG_BLOCK: block}
+    description = mod.for_seat(mod.TOOLS, doc)["records_job_submit"][0]
+    assert (mod.REVIEWED in description) is reviewed
+    assert (mod.CHECKED in description) is not reviewed
+    assert mod.for_seat({}, doc) == {}  # a seat without the records lane gets nothing added

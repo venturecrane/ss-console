@@ -80,7 +80,7 @@ class Kinds(Model):
     """A checker that also records how each page was handed to it: its text or its picture."""
 
     def __init__(self) -> None:
-        super().__init__(lambda u, r: {"findings": [], "asks": []})
+        super().__init__(lambda u, r: {"findings": [], "asks": []}, catches=True)
         self.kinds: list[tuple[str, str]] = []
 
     def __call__(self, unit: Any, *a: Any, **k: Any) -> str:
@@ -133,7 +133,7 @@ def test_a_wrong_fact_on_a_laid_page_is_caught_by_the_checker_never_by_a_code_ru
 def test_a_right_quote_a_laid_page_cannot_match_is_a_note_never_a_refusal(
     tmp_path: Path, world: Confirm, monkeypatch: pytest.MonkeyPatch, pages: list[str], quote: str
 ) -> None:
-    _answer(monkeypatch, Model(lambda u, r: {"findings": [], "asks": []}))
+    _answer(monkeypatch, Model(lambda u, r: {"findings": [], "asks": []}, catches=True))
     home = _row(tmp_path, record=_pdf(*pages))
     cites = [{"text": "Seen May 6, 2024.", "file": "record.pdf", "page": 1, "quote": quote}]
     got = _check(home, _result(home, cites, "The plaintiff was seen on May 6, 2024."))
@@ -196,7 +196,7 @@ def test_a_page_the_leads_own_read_laid_refuses_a_missed_quote_as_main_does_left
     (row_tools ``_by_hand``) is unmarked, so even a correct quote its scan's text layer misreads is refused."""
     from workrunner_adapters import row_tools
 
-    _answer(monkeypatch, Model(lambda u, r: {"findings": [], "asks": []}))
+    _answer(monkeypatch, Model(lambda u, r: {"findings": [], "asks": []}, catches=True))
     home = _row(tmp_path, ocr=_ocr())
     path = home / fetched_pages.FILES / "fid-ocr ocr.pdf"
     assert row_tools._by_hand(home, "fid-ocr", path, [1]) == []
@@ -248,7 +248,7 @@ def test_a_misquote_in_an_answer_on_a_page_the_leads_read_laid_is_refused_as_on_
 ) -> None:
     """The reviewer's probe: an answer files no Word file, so the checking agent never reads its statement; the
     code refusal is the only catch, and stands as on main."""
-    model = Model(lambda u, r: {"findings": [], "asks": []})
+    model = Model(lambda u, r: {"findings": [], "asks": []}, catches=True)
     _answer(monkeypatch, model)
     home = _row(tmp_path, record=_pdf(SEEN))
     _read_by_lead(home, "record")
