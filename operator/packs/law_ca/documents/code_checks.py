@@ -23,8 +23,9 @@ the note beside the filed documents.
   id (a ULID). A real index of exhibits carried 15 file-id prefixes into the firm's document (2026-12-09):
   the seat names each matter file "<id> <name>", and the index kept the id.
 - ``field_reads_removed_data`` and ``hidden_data_left`` (records_contract.borrowed ``findings``, the one rule
-  every filing route holds to): a Word file not this matter's own whose field shows words of the hidden data the
-  filing removes, the drafter's to type plainly; and hidden data the reset should have removed, ours to fix.
+  every filing route holds to): a Word file whose field shows another matter's case-system id, or, not this
+  matter's own, words of the hidden data the filing removes that no accepted base's same field shows, the
+  drafter's to type plainly; and hidden data the reset should have removed, ours to fix.
 - ``count_short``: a kind that counts (a propounded set) gives in result.json the count of requests the
   firm asked for and the count it wrote; fewer written than asked is short. The firm's own number or range
   is the firm's word (a real request asked for 125 to 150 and got 75, 2026-12-07).
@@ -86,8 +87,8 @@ MARK_SAY = (
     "bookmark. Name each style and shape plainly, as the firm would."
 )
 FIELD_SAY = (
-    "A field in {what} shows words read from the hidden data of the document this was built from, which the "
-    "filing removes: type this case's words there as plain text in place of the field."
+    "A field in {what} shows another matter's words (hidden data the filing removes, or its case-system id): type "
+    "this case's words there as plain text in place of the field."
 )
 LEFT_SAY = "Code left hidden data of the document this was built from in the file ({what}): a defect of ours."
 #: What a filed draft's note can carry of the hidden data reset: the count of the source's markup removed (its
@@ -189,8 +190,8 @@ def id_findings(documents: list[dict[str, Any]], read: Any) -> list[dict[str, An
 
 
 def _bases(ctx: Any) -> tuple[bytes, ...]:
-    """The firm's accepted library base of the kind, as the job reads it (``firm_base``): the hidden data it carries
-    is the firm's own. None read is none."""
+    """The firm's accepted library base of the kind, as the job reads it (``firm_base``, the library's base, never
+    an example): what its fields show is the firm's own. None read is none."""
     try:
         folder = Path(str(ctx.read("firm_base", {"matter": ctx.inputs()["matter"]})["path"]))
         return tuple(p.read_bytes() for p in sorted(folder.iterdir()) if p.suffix.lower() == ".docx")
