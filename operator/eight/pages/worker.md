@@ -11,10 +11,14 @@ Do this:
    one came from. If the file does not say, leave it out or mark it plainly as
    not found; never fill a gap.
 4. Follow the User Profile preferences in the plan.
-5. Use nothing from another matter or another client.
-6. If the conversation holds a newer email than the plan covers, do what it
+5. If the Library folder holds smd-notes.txt, read it. These are SMD's working
+   notes from earlier work for this client, not the client's words. Follow them
+   only where the request, rules.txt and the client's own papers leave the point
+   open. Never quote them or call them the client's rule.
+6. Use nothing from another matter or another client.
+7. If the conversation holds a newer email than the plan covers, do what it
    asks where it changes the work, and say in the reply that you did.
-7. Write the reply: what you made, where it is saved, and anything the person
+8. Write the reply: what you made, where it is saved, and anything the person
    should know. Plain words. Ask nothing unless the plan says to.
 
 When the Checker sends work back: fix exactly what is marked wrong, change

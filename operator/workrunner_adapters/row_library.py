@@ -9,7 +9,7 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from workrunner_adapters import attorney_marks, firm_rules, handed, library_who, tool_says
+from workrunner_adapters import attorney_marks, firm_rules, handed, library_who, tool_says, working_notes
 from workrunner_adapters.sitting_end import unreached
 from workrunner_adapters.library_lead import OTHERS, retire, said
 from workrunner_adapters.seat_calls import SeatCall
@@ -131,9 +131,12 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
         held |= set(got.get("kinds") or [])
         ruled = laid_out["rules"]
         given = ruled.get("ok") and rules.is_file()
+        notes, skipped = folder / working_notes.NAME, ruled.get("notes_skipped")
         for line in [
             *([str(rules), *tool_says.once(home, [tool_says.RULES])] if given else []),
             *firm_rules.said(kind, ruled),
+            *([str(notes), *tool_says.once(home, [working_notes.SMD_NOTES])] if notes.is_file() else []),
+            *([f"SMD NOTES LEFT OUT: {skipped}"] if skipped else []),
         ]:
             print(line)
         for f in laid:  # the finished papers first: a new document starts as a copy of one

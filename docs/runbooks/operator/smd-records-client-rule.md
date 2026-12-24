@@ -191,3 +191,42 @@ Code: `operator/workspace_broker/rule_retire_verbs.py`,
 real intake and applier),
 `operator/hermes-smd-overlay/tests/test_establish_intake_retire.py`, and
 `tests/activity-language.test.ts` (kept off the firm's feed).
+
+## SMD's own working notes for a firm
+
+A working note is SMD's correction for the firm's next request: what a delivered
+document missed that the firm has not said as a rule. It is SMD's words, never
+the firm's. It ranks below the request, the firm's recorded rules and its
+finished examples, and it is never quoted to the firm or called its rule. When
+the firm states the point itself, record it as a rule (above) and remove the
+note.
+
+The notes live on the firm's seat and nowhere else, as root's own files in
+`/opt/data/.smd-root/working-notes/`: `all.txt` for every kind of document and
+`<kind>.txt` for one kind (`<kind>.<variant>.txt` for one variant), up to 4000
+bytes each. Every `row_tools library` call reads them afresh and lays them
+beside the firm's rules as `smd-notes.txt`, so a change reaches the next request
+with no merge and no restart. A new firm starts with none.
+
+From the firm's ops workspace, write the note's whole new text to a file (it
+replaces the old one), then:
+
+```bash
+python -m workrunner_adapters.working_notes --seat-app hermes-<slug> --kind <kind> --text-file note.txt --dry-run
+python -m workrunner_adapters.working_notes --seat-app hermes-<slug> --kind <kind> --text-file note.txt --confirm <digest>
+```
+
+`--all` in place of `--kind` is the note for every kind; `--remove` in place of
+`--text-file` takes a note away, with the same dry run and digest. Use the kind's
+name as `row_tools library` gives it: a misspelled one is stored and never read,
+so read the file name the dry run prints. A digest is refused once the note on
+the seat has changed. The command prints fingerprints, bytes and lines, never the
+note's words, and deletes `note.txt` once the note is on the seat.
+
+`SMD NOTES LEFT OUT` in the library's lines names a note that was not read (too
+long, or not root's own file): put it again with the command. A Checker's line
+that begins `NOTE DISAGREES` means a note is against the request, a rule or an
+example: correct or remove it.
+
+Code: `operator/workrunner_adapters/working_notes.py`. Tests:
+`operator/workrunner_adapters/tests/test_working_notes.py`.
