@@ -20,6 +20,7 @@ import os
 import re
 from typing import Any
 
+from workrunner_adapters import matter_copies
 from workrunner_adapters.lead_says_rows import AGAIN as _AGAIN
 from workrunner_adapters.lead_says_rows import NEVER_DRAFTED, ROW_BY_VERB, ROW_SAYS, TRANSPORT
 from workrunner_adapters.seat_errors import transport_codes
@@ -192,6 +193,7 @@ SAYS: dict[str, str] = {
     "mailbox_unread": "The request's thread could not be read now, so nothing was closed and nobody was written to: "
     + _AGAIN
     + ".",
+    **matter_copies.SAYS,  # what the matter holds, and a filing cut short: the words beside their codes
     **ROW_SAYS,
 }
 
@@ -282,6 +284,7 @@ BY_VERB: dict[tuple[str, str], str] = {
     ("matter", "not_the_workspaces"): "The row changed, or is no longer the workspace's, while its case was being "
     f"set, so nothing was set: run row_tools `matter` again once. If it is refused again, change nothing to get past "
     f"it: {_AGAIN}.",
+    **matter_copies.BY_VERB,
     ("quiet", "refused"): "The seat refused to close it as ALREADY ANSWERED and gave no reason, so nothing was closed "
     "and nobody was written to. Read the thread again with row_tools `thread`: end ALREADY ANSWERED again only with "
     "the id of our own reply in this thread sent after the request; else do the work and end READY TO FILE.",
