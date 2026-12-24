@@ -237,6 +237,24 @@ RELAY = Decision(
             "tests/test_rule_confirm_live_path.py",
         ),
         (
+            "reply_confirm.new_ref",
+            "the nonce a Graph reply carries on the broker's dispatch row (2026-12-23); it "
+            "decides nothing, and it reaches the recorded _send_msgraph_reply as its "
+            "dispatch_ref argument",
+        ),
+        (
+            "_UNCONFIRMED.mark",
+            "notes that a send ended with its outcome unknown (2026-12-23); returns nothing, "
+            "decides nothing the relay does, and only the sweeper's reply_confirm.settle_once "
+            "reads it, outside this decision; proven in tests/test_reply_confirm.py",
+        ),
+        (
+            "_UNCONFIRMED.keep",
+            "keeps a send whose answer was lost for reply_confirm.settle_once on the sweeper "
+            "(2026-12-23); its result is not read, it decides nothing the relay does, and it "
+            "keeps only a send _UNCONFIRMED.mark noted; proven in tests/test_reply_confirm.py",
+        ),
+        (
             "firm_captions.quotable",
             "adds the captions the firm wrote in the email the reply answers (2026-12-15); "
             "it returns the register's captions unchanged in every case but those of "

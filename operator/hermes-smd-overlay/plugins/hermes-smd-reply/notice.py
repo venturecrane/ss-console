@@ -104,6 +104,11 @@ _REASON_HINTS: dict[str, str] = {
         "would reach the person twice. Escalate so a person confirms whether it "
         "arrived and reaches them if it did not."
     ),
+    "promise_unrecorded": (
+        "This reply says you will follow up, and that follow-up could not be recorded, so nothing was sent. "
+        "Do not resend or reword it, and send nothing else for this email: end the turn now. The email stays "
+        "unanswered and is handed to the firm's workspace, which answers it."
+    ),
     "matter_files_refused": (
         "The matter files staged for this reply cannot go on it, so nothing was "
         "sent and the staging is cleared. Draft the reply again WITHOUT saying any "
@@ -184,6 +189,9 @@ SAY_REFUSAL_LEAD = "fixed_wording: nothing was sent and the one reply is still y
 #: The broker's quoted wording: a held job's two or three sentences, or a
 #: delivered job's whole reply (a drafted document's marker and caption lines).
 _MAX_EXACT_DETAIL_LEN = 6000
+
+#: A reply that promised a follow-up the broker could not record, so it sent nothing (``relay.PromiseUnrecorded``).
+PROMISE_UNRECORDED = "promise_unrecorded"
 
 #: A reply that went out and then faulted before its record was finished
 #: (``relay_sent.trace_incomplete``). Not a hold: the one notice that says SENT.
