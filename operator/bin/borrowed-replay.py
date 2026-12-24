@@ -3,13 +3,13 @@
 
 ``refused`` and ``classes`` are the earlier rule (7b00be0ff: a displayed field showing a hidden value, unless a
 base's standard property held it), mirrored here; ``proposed_refused`` is the real ``borrowed.findings`` of this
-branch (a displayed field refused only when it shows another matter's id). For each ``.docx`` under ``--files`` it
+branch (a displayed field showing removed data refused unless an accepted base's same field shows the same words;
+one showing another matter's id always). For each ``.docx`` under ``--files`` it
 runs the real ``borrowed.findings`` exactly as the shared check does
 (records_contract/filing_check.py ``check``: the pack's ready scrub ``file_marks.scrub_ours`` first, then
-``findings(made, matter, revises, since)``), twice: with the firm's accepted bases under ``--bases`` and with
+``findings(made, matter, revises, bases, since)``), twice: with the firm's accepted bases under ``--bases`` and with
 none. It prints, per file, an opaque index and counts only: refused or not, the class of each refusal, what the reset
-removes (as codes), and the verdict under the proposed rule "refuse a displayed field only when its value names
-another matter's id". Then totals.
+removes (as codes), and the verdict of the real code. Then totals.
 
 It prints nothing read from a document (no name, path, id, text or property value), writes nothing (no file, no
 bytecode), uses no network and no model. ``--matter`` is the matter the files were filed on (one run per matter);
@@ -99,7 +99,7 @@ def _field_classes(made: bytes, matter: str, bases: tuple[bytes, ...], revises: 
 
 
 def _verdict(made: bytes, matter: str, bases: tuple[bytes, ...], since: str, revises: bool) -> dict[str, object]:
-    found = borrowed.findings(made, matter, revises, since)  # the real code: the rule now on this branch
+    found = borrowed.findings(made, matter, revises, bases, since)  # the real code: the rule now on this branch
     fields = _field_classes(made, matter, bases, revises)  # the earlier rule, mirrored
     left = [f for f in found if f["code"] == borrowed.LEFT]
     return {
@@ -263,17 +263,19 @@ def self_test() -> None:
     ]
     rows = replay(files, (base,), A_ID)
     want = [
-        (False, {}, False, False, {}),
-        (False, {}, False, True, {STANDARD: 1}),
-        (True, {CUSTOM: 1}, False, True, {CUSTOM: 1}),
-        (True, {VARIABLE: 1}, False, True, {VARIABLE: 1}),
-        (True, {OTHER_ID: 1}, True, True, {OTHER_ID: 1}),
-        (False, {}, False, False, {}),
+        (False, {}, False, False, {}, False),
+        (False, {}, False, True, {STANDARD: 1}, True),
+        (True, {CUSTOM: 1}, True, True, {CUSTOM: 1}, True),
+        (True, {VARIABLE: 1}, True, True, {VARIABLE: 1}, True),
+        (True, {OTHER_ID: 1}, True, True, {OTHER_ID: 1}, True),
+        (False, {}, False, False, {}, False),
     ]
-    for row, (ref, cls, prop, ref0, cls0) in zip(rows, want, strict=True):
+    for row, (ref, cls, prop, ref0, cls0, prop0) in zip(rows, want, strict=True):
         got = (row["with_bases"]["refused"], row["with_bases"]["classes"], row["with_bases"]["proposed_refused"],
-               row["no_bases"]["refused"], row["no_bases"]["classes"])  # fmt: skip
-        assert got == (ref, cls, prop, ref0, cls0), (row["file"], got)
+               row["no_bases"]["refused"], row["no_bases"]["classes"], row["no_bases"]["proposed_refused"])  # fmt: skip
+        assert got == (ref, cls, prop, ref0, cls0, prop0), (row["file"], got)
+    cleaned = replay([files[1]], (borrowed.reset(base),), A_ID)[0]  # a base the reset cleaned excuses as the raw one
+    assert not cleaned["with_bases"]["proposed_refused"], cleaned
     assert "document_properties" in rows[0]["removes"] and rows[5]["removes"] == {}
     printed = json.dumps([rows, totals(rows)])
     for secret in ("Sample", A_ID, B_ID, "Ref"):
