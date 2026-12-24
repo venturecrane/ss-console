@@ -71,3 +71,16 @@ Accepted from the builder: a proposal carries `whose` (own, firm, another), defa
 - A plain question arriving in a conversation with open work gets its own record and Operator turn (decision 12 stands; the built behaviour is to be changed).
 - Close reasons gain `corrected` and `asked_firm`.
 - Code must parse on Python 3.11.
+
+## Requirements carried from the old route's fixes (2026-12-23, 7:20 PM MST)
+
+Each was a miss a real request hit on the old route, fixed there small. The control must hold the same rule, and the Proof Bench needs a case for each.
+
+- A reply that delivers asks nothing (old fix #4859). Checklist reply row; the one exception is the `asked_firm` closing.
+- A check that cannot catch its plant does not pass (#4861). Already a Checklist decision: second miss is "not verified".
+- A promise of a follow-up is sent only with its request record written (#4864). Reply door: refuses a promising reply with no open record.
+- A delivery closes only the asks it says it answered (#4865). Coordinator close.
+- A Lead that cannot finish ends once: a bound on resumes, and a crashed run never counts as an attempt (#4868). Workspace tick limits; "needs a person" is never an ending the Lead may choose, the Supervisor and code decide a hold.
+- The Operator's own email turn cannot make a whole document, and never promises without a record (#4867). Intake: a document ask is work for the workspace; the gate plugin denies document-making tools in an email turn.
+- Automatic mail is never a request (#4873). Intake's code row, using the one shared function (file:line owed by Codebase Consolidation).
+- Filing goes into the folder the matter already has (#4863); a filed document carries no other matter's hidden properties (#4869). Checklist code rows and staging.
