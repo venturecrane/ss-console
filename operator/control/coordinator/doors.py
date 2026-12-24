@@ -274,20 +274,22 @@ class Doors:
 
     # -- close --
 
-    def close(self, request_id: str, why: str, *, now: float) -> bool:
+    def close(self, request_id: str, why: str, *, now: float, because: str = "") -> bool:
         """End the request; False when it had ended already. The only writer of ``closed_at``. Mail that the ending
-        does not cover moves to a record that follows this one, in the same transaction."""
+        does not cover moves to a record that follows this one, in the same transaction. ``because``: a code."""
         ending = limits.ENDINGS[why]
         with schema.tx(self._conn):
             held = machine.row(self._conn, request_id)
             if held["state"] == limits.CLOSED:
                 return False
-            if held["state"] not in ending.states:
+            if held["state"] not in ending.states or ending.origin not in ("", held["origin"]):
                 raise Refused("not_an_ending_here", why=why, state=held["state"])
-            if why == "released" and (self._filed_ids(request_id) or self._reply(request_id)):
-                raise Refused("something_went_out")
+            filed = self._filed_ids(request_id)
+            if why == "released":
+                self._may_be_released(held, filed)
             seen = self._covered(held, why) if ending.answers else held["mail_seq"]
-            facts = {"why": why, "firm": ending.firm, "flag": ending.flag, "filed": self._filed_ids(request_id)}
+            flag = ending.flag or (held["origin"] == limits.CORRECTION and why == "nothing_asked")
+            facts = {"why": why, "because": because, "firm": ending.firm, "flag": flag, "filed": filed}
             sets = {"closed_at": now, "why": why, "mail_seq": seen}
             machine.move(
                 self._conn,
@@ -304,6 +306,19 @@ class Doors:
         shutil.rmtree(self._spool / request_id, ignore_errors=True)
         return True
 
+    def _may_be_released(self, held: sqlite3.Row, filed: list[str]) -> None:
+        if filed or self._reply(held["id"]):
+            raise Refused("something_went_out")
+        if self._conn.execute("SELECT 1 FROM request_corrections WHERE request_id = ?", (held["id"],)).fetchone():
+            raise Refused("holds_a_correction")  # the older path would never hear of it
+
+    def told_how(self, request_id: str) -> str:
+        """The close reason of a request whose reply was sent."""
+        prior = self._reply(request_id)
+        if prior is None or prior["by"] == machine.OPERATOR:
+            return "answered"
+        return "asked_firm" if self.manifest(request_id)["asks_firm"] else "delivered"
+
     def _filed_ids(self, request_id: str) -> list[str]:
         done = "SELECT file_id FROM request_filings WHERE request_id = ? AND state = 'done' ORDER BY rowid"
         return [f["file_id"] for f in self._conn.execute(done, (request_id,))]
@@ -316,16 +331,24 @@ class Doors:
             manifest = self.manifest(held["id"])
             if why == "already_answered":
                 return manifest["covered"]
-            if manifest["reply_text"] or set(manifest["verdicts"].values()) != {NOTHING_ASKED}:
+            if why == "corrected":
+                if not self._filed_ids(held["id"]):
+                    raise Refused("nothing_corrected")
+            elif manifest["items"] or manifest["reply_text"] or not self._nothing_asked(held, manifest):
                 raise Refused("something_was_asked")
             return manifest["mail_seq_seen"]
         prior = self._reply(held["id"])
-        by = {"delivered": machine.COORDINATOR, "answered": machine.OPERATOR}[why]
-        if prior is None or prior["state"] != "sent" or prior["by"] != by:
+        if prior is None or prior["state"] != "sent" or self.told_how(held["id"]) != why:
             raise Refused("no_such_reply", why=why)
-        if by == machine.COORDINATOR:
+        if prior["by"] == machine.COORDINATOR:
             return self.manifest(held["id"])["mail_seq_seen"]
         return self.emails(held["id"])[prior["to_graph_id"]]["seq"]
+
+    @staticmethod
+    def _nothing_asked(held: sqlite3.Row, manifest: dict[str, Any]) -> bool:
+        if held["origin"] == limits.CORRECTION:
+            return bool(manifest["refutes"])
+        return set(manifest["verdicts"].values()) == {NOTHING_ASKED}
 
     def emails(self, request_id: str) -> dict[str, sqlite3.Row]:
         found = self._conn.execute("SELECT * FROM request_emails WHERE request_id = ? ORDER BY seq", (request_id,))

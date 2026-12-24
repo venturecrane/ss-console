@@ -49,7 +49,7 @@ def test_every_move_not_in_the_table_is_refused_and_writes_nothing(conn: sqlite3
 
 
 def test_every_move_in_the_table_is_made_once_with_one_event(conn: sqlite3.Connection) -> None:
-    for frm, to, by in sorted(TRANSITIONS - {("", "listed", "poller")}):
+    for frm, to, by in sorted(t for t in TRANSITIONS if t[0]):
         request_id = _in_new(conn, frm, to, by)
         sets = {"closed_at": 2.0, "why": "released"} if to == limits.CLOSED else {}
         made = machine.move(conn, request_id, frm, to, by, "once", {"a": 1}, now=2.0, sets=sets)
@@ -101,5 +101,5 @@ def test_the_limits_and_endings_name_only_what_there_is() -> None:
         assert ending.firm == limits.NOTHING or ending.firm in limits.SENTENCES
         assert {(s, limits.CLOSED, machine.CLOSE_DOOR) for s in ending.states} <= TRANSITIONS
     assert set(limits.ENDINGS) == {
-        "delivered", "answered", "nothing_asked", "already_answered", "not_a_request", "released"
+        "delivered", "answered", "nothing_asked", "already_answered", "not_a_request", "released", "asked_firm", "corrected"
     }  # fmt: skip

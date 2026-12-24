@@ -1,0 +1,16 @@
+{
+  "mailbox": "operator@firm.example",
+  "request": {
+    "id": "m-1",
+    "sender": "pat@firm.example",
+    "received_at": "2031-03-04T16:59:00Z",
+    "subject": "Automatic reply: Alder note",
+    "text": "I am away until Monday.",
+    "headers": {
+      "Auto-Submitted": "auto-replied"
+    }
+  },
+  "thread": [],
+  "later": [],
+  "promises": []
+}

@@ -3,6 +3,7 @@
 - the mailbox: ``listed``.
 - the Operator: ``operator_reply``, ``to_workspace``.
 - the workspace: ``offers``, ``take``, ``sync``, ``matter``, ``blob``, ``result``.
+- SMD: ``correct``.
 - the driver: ``advance``, and ``release`` when the control is switched off.
 
 Every answer is ``{"ok": bool, "protocol", "supports", ...}``; one that is not ok carries ``error``, a fixed code, and
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 import tempfile
 from collections.abc import Callable, Iterable
@@ -21,7 +23,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import IO, Any
 
-from control.coordinator import attach, clock, elsewhere, limits, machine, schema
+from control.coordinator import attach, clock, corrections, elsewhere, limits, machine, schema
 from control.coordinator import result as results
 from control.coordinator.doors import Doors, sha_of
 from control.coordinator.driver import Driver
@@ -31,7 +33,13 @@ from control.coordinator.machine import Receipt, Refused
 from control.ports import Message, PortFailed, Ports
 
 PROTOCOL = 1
-SUPPORTS = ("offers", "take", "sync", "matter", "blob", "result", "already_answered", "same_as", "revises")
+#: A code; and a list of ids and codes, each with a digit or a joining mark in it, which no name or plain word has.
+_CODE = re.compile(r"[a-z0-9][a-z0-9_.:-]{0,79}")
+_IDS = re.compile(r"(?=[^\s,]*[\d_:])[\w.:-]{1,80}(?:[\s,]+(?=[^\s,]*[\d_:])[\w.:-]{1,80}){0,49}", re.ASCII)
+SUPPORTS = (
+    *("offers", "take", "sync", "matter", "blob", "result", "correct"),
+    *("held", "delivered", "already_answered", "same_as", "revises", "asks_firm", "refutes"),
+)
 
 Answer = dict[str, Any]
 
@@ -40,7 +48,7 @@ class Coordinator:
     def __init__(self, db: Path | str, spool: Path | str, ports: Ports, reading: Reading) -> None:
         self._conn, self._ports = schema.connect(db), ports
         self._doors = Doors(self._conn, Path(spool), ports.practice, ports.mail)
-        self._driver = Driver(self._conn, ports, self._doors, reading)
+        self._driver, self._checks = Driver(self._conn, ports, self._doors, reading), reading.checks
 
     def close(self) -> None:
         self._conn.close()
@@ -92,15 +100,31 @@ class Coordinator:
         return self._call(act)
 
     def to_workspace(self, request_id: str, why: str) -> Answer:
-        """The Operator passes on what it cannot do itself. ``why`` is a code."""
+        """The Operator passes on what it cannot do itself. ``why`` is a code. ``given_back``: the seat's checks do not
+        let the workspace have it, and it is the Operator's own again, on the older path."""
 
         def act(now: float) -> Answer:
             if clock.in_flight(self._conn, machine.row(self._conn, request_id)):
                 raise Refused("reply_unsettled")
             how = (WITH_OPERATOR, OFFERED, machine.OPERATOR)
-            return {"at": machine.move(self._conn, request_id, *how, "to_workspace", {"why": why}, now=now).at}
+            made = machine.move(self._conn, request_id, *how, "to_workspace", {"why": why}, now=now)
+            self._driver.drive(request_id, now)
+            return {"at": made.at, "given_back": machine.row(self._conn, request_id)["why"] == "released"}
 
         return self._call(act)
+
+    # -- SMD --
+
+    def correct(
+        self, request_id: str, text: str, correction_id: str = "", speaks: Iterable[int] | None = None
+    ) -> Answer:
+        """Put delivered work right: ``text`` is SMD's word on what is wrong. ``request_id`` in the answer is the record
+        it is on, or None while it waits for the request to close. Refused for a request that is not on record."""
+
+        def act(now: float) -> Answer:
+            return corrections.correct(self._conn, self._doors, self._checks, request_id, text, correction_id, now)
+
+        return self._call(act, speaks)
 
     # -- the workspace --
 
@@ -118,8 +142,11 @@ class Coordinator:
 
     def _takeable(self, r: sqlite3.Row, now: float) -> bool:
         if r["state"] == OFFERED:
-            return not elsewhere.held_for(self._conn, r)
+            return self._allowed(r) and not elsewhere.held_for(self._conn, r)
         return clock.silent(r, now)
+
+    def _allowed(self, r: sqlite3.Row) -> bool:
+        return machine.receipt(self._conn, r["id"], corrections.ALLOWED) is not None
 
     def take(self, request_id: str, pass_n: int, taker: str, speaks: Iterable[int] | None = None) -> Answer:
         """Hold the work. ``taker`` names one worker's one attempt: the same one asking again gets the same answer."""
@@ -131,8 +158,9 @@ class Coordinator:
                     raise Refused("stale_pass", pass_n=r["pass_n"])
                 takes = self._takes(request_id, pass_n)
                 if takes and takes[-1].facts["taker"] == taker:
-                    return takes[-1].facts["answer"]
-                if r["control"] != attach.LIVE or r["state"] not in (OFFERED, WITH_WORKSPACE):
+                    return self._told_words(takes[-1].facts["answer"])
+                fresh = r["state"] == OFFERED and not self._allowed(r)
+                if r["control"] != attach.LIVE or r["state"] not in (OFFERED, WITH_WORKSPACE) or fresh:
                     raise Refused("not_offered", state=r["state"])
                 if not self._takeable(r, now):
                     held = elsewhere.held_for(self._conn, r) if r["state"] == OFFERED else ""
@@ -152,6 +180,7 @@ class Coordinator:
             "request_id": request_id,
             "pass_n": r["pass_n"],
             **work,
+            "origin": r["origin"],
             "follows": r["follows"],
             "related": attach.related(self._conn, request_id),
             "already_sent": near,  # to the same people, on what may be this same ask, since this one came
@@ -161,14 +190,20 @@ class Coordinator:
         facts = {"taker": taker, "answer": answer}
         machine.move(self._conn, request_id, *how, key, facts, now=now, sets={"heartbeat_at": now})
         elsewhere.tell(self._conn, r, near, machine.WORKSPACE, now)
-        return answer
+        return self._told_words(answer)
+
+    def _told_words(self, answer: Answer) -> Answer:
+        """With SMD's correction, when there is one: its words are kept in one place, never in a receipt."""
+        words = corrections.text(self._conn, answer["request_id"], answer["mail_seq"])
+        return {**answer, "correction": words}
 
     def _work(self, r: sqlite3.Row) -> Answer:
         """What the record holds now."""
         keys = ("graph_id", "conversation_id", "seq", "sender", "received_at")
         found = self._conn.execute("SELECT * FROM request_emails WHERE request_id = ? ORDER BY seq", (r["id"],))
         emails = [{k: e[k] for k in keys} for e in found]
-        return {"mail_seq": r["mail_seq"], "emails": emails, "matter_id": r["matter_id"]}
+        delivered = corrections.delivered(self._conn, r["id"])
+        return {"mail_seq": r["mail_seq"], "emails": emails, "matter_id": r["matter_id"], "delivered": delivered}
 
     def _holder(self, request_id: str, token: str) -> sqlite3.Row:
         """The record, when ``token`` is the one that holds its current pass."""
@@ -181,14 +216,31 @@ class Coordinator:
             raise Refused("stale_pass", pass_n=r["pass_n"])
         return r
 
-    def sync(self, request_id: str, token: str, speaks: Iterable[int] | None = None) -> Answer:
-        """The workspace is alive; what the record holds now, later emails included."""
+    def sync(
+        self,
+        request_id: str,
+        token: str,
+        speaks: Iterable[int] | None = None,
+        held: bool = False,
+        code: str = "",
+        why: str = "",
+    ) -> Answer:
+        """The workspace is alive; what the record holds now, later emails included. ``held``: nothing more is done on
+        it until something new comes, for the reason ``code``. That is raised on the record, once for each pass and
+        code however often it is said. ``why`` is ids and codes; one that is not is left out, never kept."""
 
         def act(now: float) -> Answer:
             r = self._holder(request_id, token)
+            if held and not _CODE.fullmatch(code):
+                raise Refused("malformed_hold")
             if r["state"] == WITH_WORKSPACE:
                 machine.beat(self._conn, request_id, now)
-            return {"state": r["state"], **self._work(r)}
+                if held:
+                    key, how = f"held:{r['pass_n']}:{code}", (WITH_WORKSPACE, WITH_WORKSPACE, machine.WORKSPACE)
+                    facts = {"code": code, "why": why if _IDS.fullmatch(why) else "", "flag": True}
+                    machine.move(self._conn, request_id, *how, key, facts, now=now)
+            told = self._told_words({"request_id": request_id, **self._work(r)})
+            return {"state": r["state"], **told}
 
         return self._call(act, speaks)
 
@@ -242,7 +294,10 @@ class Coordinator:
                 checked = results.check(self._conn, self._doors, self._ports.practice, r, manifest)
                 return self._accept(r, checked, sha, now)
             except Refused as exc:
-                self._count(r, exc, sha, now)
+                if r["origin"] == limits.CORRECTION and exc.code in limits.STOPS_A_CORRECTION:
+                    corrections.stop(self._conn, r, exc.code, now)
+                else:
+                    self._count(r, exc, sha, now)
                 raise
 
         return self._call(act, speaks)
@@ -251,6 +306,8 @@ class Coordinator:
         with schema.tx(self._conn):
             if machine.row(self._conn, r["id"])["mail_seq"] != checked["mail_seq_seen"]:
                 raise Refused("new_mail")  # it came while the result was being checked
+            if attach.being_sorted(self._conn, r, now):
+                raise Refused("mail_being_sorted")  # the same result again, once it is known whose that email is
             self._conn.execute(
                 "INSERT OR REPLACE INTO request_results VALUES (?, ?, ?, ?, ?)",
                 (r["id"], r["pass_n"], sha, checked["mail_seq_seen"], json.dumps(checked)),
@@ -289,7 +346,8 @@ class Coordinator:
         return self._call(act)
 
     def release(self) -> Answer:
-        """The control is switched off: every record with nothing filed or sent goes back to the older route."""
+        """The control is switched off: every record with nothing filed or sent goes back to the older route. One that
+        holds a correction is kept too, and finished here: the older route has no place for it."""
 
         def act(now: float) -> Answer:
             released, kept = [], []

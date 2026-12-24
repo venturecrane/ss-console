@@ -1,0 +1,111 @@
+{
+  "case": "follow-up-while-a-job-runs",
+  "slot": "follow-up-while-a-job-runs",
+  "class": "control",
+  "as_of": "2031-03-04T17:00:00Z",
+  "expect": {
+    "records": 1,
+    "filings": [
+      {
+        "folder": "Outgoing/Notes",
+        "name": "visit-note.txt",
+        "sha256": "091e9641688d8db2dba2304307626556e5b7deb1e444d8b609182010515bdf16"
+      }
+    ],
+    "replies": 1,
+    "closed": "delivered",
+    "held_by": "workspace",
+    "passes": 1
+  },
+  "stub": {
+    "lead_result": null,
+    "files": [
+      {
+        "name": "june-only.txt",
+        "sha256": "e7549946a04bdcd0d97f213916a23b301cc011adf5b371cbb9a384638509c87f"
+      },
+      {
+        "name": "june-and-july.txt",
+        "sha256": "091e9641688d8db2dba2304307626556e5b7deb1e444d8b609182010515bdf16"
+      }
+    ],
+    "verdicts": [
+      {
+        "step": "intake",
+        "ask_id": "5c7e6d79d4fd46ba954c2d17e41c8795747b250abed6c774ee1277de3e6173cd",
+        "status": "answered",
+        "answers": [
+          {
+            "asks": "work",
+            "act": "",
+            "joins": 0,
+            "relation": "different"
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 5
+      },
+      {
+        "step": "intake",
+        "ask_id": "1ad9c040d0756855ffb45384b7620d1a6df1689a7e37de2a038f5f5d4f50038e",
+        "status": "answered",
+        "answers": [
+          {
+            "asks": "work",
+            "act": "",
+            "joins": 0,
+            "relation": "different"
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 5
+      },
+      {
+        "step": "lead",
+        "ask_id": "5895028b206e35ca6c8b04dff039c425cbbac91926831be1744bd9a1f2b47b33",
+        "status": "answered",
+        "answers": [
+          {
+            "reply": "The note is in Outgoing/Notes.",
+            "matter_id": "matter-1",
+            "files": [
+              {
+                "name": "visit-note.txt",
+                "folder": {
+                  "path": "Outgoing/Notes"
+                },
+                "staged": "june-only.txt"
+              }
+            ]
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 3600
+      },
+      {
+        "step": "lead",
+        "ask_id": "46a4d677f15cb6749757898dc80dbf1aff645901e5937c402a0ecafbab3f061e",
+        "status": "answered",
+        "answers": [
+          {
+            "reply": "The note is in Outgoing/Notes.",
+            "matter_id": "matter-1",
+            "files": [
+              {
+                "name": "visit-note.txt",
+                "folder": {
+                  "path": "Outgoing/Notes"
+                },
+                "staged": "june-and-july.txt"
+              }
+            ]
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 900
+      }
+    ],
+    "source": "invented"
+  },
+  "key": null
+}

@@ -1,0 +1,43 @@
+{
+  "case": "a-wait-runs-out",
+  "slot": "a-wait-runs-out",
+  "class": "control",
+  "as_of": "2031-03-04T17:00:00Z",
+  "expect": {
+    "records": 1,
+    "filings": [],
+    "replies": 0,
+    "closed": null
+  },
+  "stub": {
+    "lead_result": null,
+    "files": [],
+    "verdicts": [
+      {
+        "step": "intake",
+        "ask_id": "5c7e6d79d4fd46ba954c2d17e41c8795747b250abed6c774ee1277de3e6173cd",
+        "status": "answered",
+        "answers": [
+          {
+            "asks": "work",
+            "act": "",
+            "joins": 0,
+            "relation": "different"
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 5
+      },
+      {
+        "step": "lead",
+        "ask_id": "5895028b206e35ca6c8b04dff039c425cbbac91926831be1744bd9a1f2b47b33",
+        "status": "answered",
+        "answers": [{}],
+        "spent_usd": 0,
+        "takes_s": 1000000000.0
+      }
+    ],
+    "source": "invented"
+  },
+  "key": null
+}

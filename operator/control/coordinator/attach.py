@@ -70,16 +70,42 @@ def joinable(conn: sqlite3.Connection, conversation: str | None, but: str) -> st
     return str(found[0]) if found else ""
 
 
-def _before(conn: sqlite3.Connection, conversation: str | None) -> str | None:
-    """The conversation's last request that takes no more mail: what a new one in it follows."""
+def _before(conn: sqlite3.Connection, conversation: str | None, own: str = "") -> str | None:
+    """The conversation's last request that takes no more mail: what a new one in it follows. Of a record that is there
+    already (``own``), the last one opened before it, so that no two records ever follow each other."""
     if joinable(conn, conversation, ""):
         return None
     found = conn.execute(
         "SELECT r.id FROM requests r JOIN request_conversations c ON c.request_id = r.id "
-        "WHERE c.conversation_id = ? AND r.why IS NOT 'not_a_request' ORDER BY r.n DESC LIMIT 1",
-        (conversation,),
+        "WHERE c.conversation_id = :conversation AND r.why IS NOT 'not_a_request' "
+        "AND (:own = '' OR r.n < (SELECT n FROM requests WHERE id = :own)) ORDER BY r.n DESC LIMIT 1",
+        {"conversation": conversation, "own": own},
     ).fetchone()
     return found[0] if found else None
+
+
+def stand(conn: sqlite3.Connection, own: str, conversation: str | None) -> None:
+    """A listed record stays one of its own. When the one that was open in its conversation has ended since, it follows
+    that one, and the conversation's next email joins it."""
+    if joinable(conn, conversation, ""):
+        return
+    before = _before(conn, conversation, own)
+    conn.execute("UPDATE requests SET follows = COALESCE(follows, ?) WHERE id = ?", (before, own))
+    conn.execute(
+        "UPDATE request_conversations SET joinable = 1 WHERE request_id = ? AND conversation_id = ?",
+        (own, conversation),
+    )
+
+
+def being_sorted(conn: sqlite3.Connection, r: sqlite3.Row, now: float) -> bool:
+    """Whether an email of the record's conversations is with Intake, which may put it on this record."""
+    found = conn.execute(
+        "SELECT 1 FROM request_emails e JOIN requests o ON o.id = e.request_id "
+        "WHERE o.state = 'listed' AND o.id <> :id AND o.control = :control AND e.verdict_due_at > :now "
+        "AND e.conversation_id IN (SELECT conversation_id FROM request_conversations WHERE request_id = :id)",
+        {"id": r["id"], "control": r["control"], "now": now},
+    ).fetchone()
+    return found is not None
 
 
 def _open(
@@ -114,7 +140,7 @@ def join(conn: sqlite3.Connection, own: str, into: str, *, now: float, why: str)
             _add(conn, into, email, why, now)
         conn.execute("UPDATE requests SET follows = ? WHERE follows = ?", (into, own))
         for near in related(conn, own):
-            relate(conn, into, near)
+            relate(conn, into, near, beside=near in beside(conn, own))
         conn.execute("DELETE FROM request_related WHERE request_id = ? OR other_id = ?", (own, own))
         conn.execute("DELETE FROM requests WHERE id = ?", (own,))
 
@@ -144,13 +170,24 @@ def carry(conn: sqlite3.Connection, ended: str, seen: int, now: float) -> None:
         )
 
 
-def relate(conn: sqlite3.Connection, request_id: str, other: str) -> None:
+def relate(conn: sqlite3.Connection, request_id: str, other: str, beside: bool = False) -> None:
+    """What is first said of two records stands."""
     if request_id != other:
-        conn.execute("INSERT OR IGNORE INTO request_related VALUES (?, ?)", (request_id, other))
+        conn.execute("INSERT OR IGNORE INTO request_related VALUES (?, ?, ?)", (request_id, other, int(beside)))
+
+
+def beside(conn: sqlite3.Connection, request_id: str) -> set[str]:
+    """The related records that are surely another ask: the one is a plain question asked while the other was open."""
+    found = conn.execute(
+        "SELECT other_id FROM request_related WHERE request_id = :id AND beside = 1 "
+        "UNION SELECT request_id FROM request_related WHERE other_id = :id AND beside = 1",
+        {"id": request_id},
+    )
+    return {str(r[0]) for r in found}
 
 
 def related(conn: sqlite3.Connection, request_id: str) -> list[str]:
-    """The records that may be the same ask, whichever of the two said so."""
+    """The records near this one, whichever of the two said so."""
     found = conn.execute(
         "SELECT r.id FROM requests r WHERE r.id IN (SELECT other_id FROM request_related WHERE request_id = ?) "
         "OR r.id IN (SELECT request_id FROM request_related WHERE other_id = ?) ORDER BY r.n",

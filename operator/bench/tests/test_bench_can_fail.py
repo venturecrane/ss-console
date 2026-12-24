@@ -92,7 +92,12 @@ def test_the_score_is_out_of_every_slot(capsys: pytest.CaptureFixture[str]) -> N
     assert out[-1] == f"BENCH 2/{len(load())}"
     assert len(out) == len(load()) + 1
     assert f"CASE {TWO} two-emails-minutes-apart control pass" in out
-    assert sum(" unfilled " in line for line in out) == len(load()) - 2
+    assert sum(" unfilled " in line for line in out) == len(load()) - len(list(FIXTURES.glob("*/case.json")))
+
+
+def test_every_slot_of_the_control_is_filled_and_passes() -> None:
+    lines, total = bench(load(), FIXTURES, How(), klass="control")
+    assert [str(line) for line in lines if line.verdict != "pass"] == [] and total == len(lines)
 
 
 def test_two_cases_for_one_slot_prove_nothing(tmp_path: Path) -> None:
@@ -115,7 +120,7 @@ def _read_case(tmp_path: Path) -> Path:
     slot = next(s for s in load() if s.klass == "read")
     expect = [{"property": "invented_property", "outcome_in": ["send_back", "hold"], "by_in": ["checker"]}]
     raw |= {"case": folder.name, "slot": slot.slot, "class": "read", "expect": expect}
-    raw["stub"]["lead_result"] = None
+    raw["stub"] |= {"lead_result": None, "verdicts": None}
     (folder / "case.json").write_text(json.dumps(raw))
     return folder
 

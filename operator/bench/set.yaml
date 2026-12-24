@@ -77,6 +77,15 @@ slots:
     case: null
     source_row: null
 
+  - slot: question-during-open-work
+    kind: null
+    class: control
+    property: a_question_never_waits_for_the_work
+    expect: { records: 2, replies: 2, linked: 2, passes: 1, closed: [delivered, answered] }
+    fail_looks_like: The question waits for the work beside it to end, or its answer stops or restarts that work.
+    case: null
+    source_row: null
+
   - slot: thank-you
     kind: null
     class: control
@@ -153,7 +162,7 @@ slots:
     kind: null
     class: control
     property: a_correction_is_filed_without_a_message
-    expect: { records: 1, replies: 0, closed: corrected }
+    expect: { records: 2, replies: 1, linked: 1, closed: [delivered, corrected] }
     fail_looks_like: The firm is sent a message, or the corrected paper lands beside the wrong one.
     case: null
     source_row: null

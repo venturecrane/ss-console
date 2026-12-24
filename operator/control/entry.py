@@ -2,15 +2,19 @@
 arrived. The Coordinator is the real one. Its two callers, the Operator and the workspace's Lead, are played here by
 the Reasoner: live, each is a program of its own that makes the same calls.
 
-ITS TWO ASKS, both of form ``worker/1``, one item per email the record holds:
+ITS TWO ASKS, both of form ``worker/1``, one item per email the record holds, and one for SMD's correction:
 
-- step ``lead``: ``{"reply": text, "matter_id"?, "verdicts"?: {graph_id: ...}, "already_answered"?, "files"?: [{"name",
-  "folder"} or {"name", "revises", "base_sha256"}]}``, as a result's manifest has them (coordinator/result.py). A file
-  is read from ``staged/`` beside the store. With no ``verdicts`` every email is answered.
+- step ``lead``: ``{"reply": text, "matter_id"?, "verdicts"?: {graph_id: ...}, "already_answered"?, "asks_firm"?,
+  "refutes"?, "files"?: [{"name", "folder"} or {"name", "revises", "base_sha256"}, each with "staged"?: the file's
+  name in ``staged/`` where it is another]}``, as a result's manifest has them (coordinator/result.py). A file is
+  read from ``staged/`` beside the store. With no ``verdicts`` every email is answered.
 - step ``operator``: ``{"reply": text}``, or ``{"to_workspace": code}``.
 
 An ask's id is a hash of the emails' own words, so an email that arrives during the work makes another ask, and an
 answer given before it came is never taken for one that read it.
+
+SMD'S CORRECTIONS are ``staged/corrections.json``: ``[{"id", "corrects": n, "text"}]``, each made as soon as the nth
+request the control opened is closed.
 """
 
 from __future__ import annotations
@@ -24,12 +28,15 @@ from typing import Any
 from control.coordinator import limits, read
 from control.coordinator.coordinator import Coordinator
 from control.coordinator.doors import sha_of
-from control.coordinator.facts import Reading
+from control.coordinator.facts import Reading, Work
 from control.intake.facts import Firm
 from control.ports import Ask, Item, Limit, Message, Ports
 
 FORM = "worker/1"
 _LIMITS = {"lead": limits.LIMITS["WORK_S"].seconds, "operator": limits.LIMITS["OPERATOR_ANSWER_S"].seconds}
+_CORRECTIONS = "corrections.json"
+#: Refusals of a result that say only that there is mail to be read first: the same worker carries on.
+_MAIL_FIRST = ("new_mail", "mail_being_sorted")
 _QUOTED = ("-----original message-----", "________________________________", "from:", ">")
 
 
@@ -48,11 +55,22 @@ def _automatic(_email: Message, headers: Mapping[str, str] | None) -> bool:
     return (headers or {}).get("auto-submitted", "no").split(";")[0].strip().casefold() != "no"
 
 
+class _NothingStops:
+    """No case has a hard stop, a cap or an allowance; the seat's own are handed in where the control is live."""
+
+    def listing(self, message_id: str, sender: str) -> str:
+        return ""
+
+    def offering(self, work: Work) -> str:
+        return ""
+
+
 def reading(ports: Ports) -> Reading:
     """A case names no firm, so everyone who wrote in it is the firm's, and each message is who it says it is."""
     roster = tuple(sorted({m.sender for m in ports.mail.incoming() if not m.ours}))
     return Reading(
         firm=Firm(roster=roster, admins=(), smd_domains=(), acts=(), kept=(), read_usd=0.05, model_key="first"),
+        checks=_NothingStops(),
         is_automatic=_automatic,
         authenticated=lambda _email, _headers: True,
         split=_split,
@@ -80,17 +98,23 @@ class _Workers:
             self._kept["past"] = past
         return email.message_id not in past
 
-    def _ask(self, step: str, key: str, emails: list[str]) -> dict[str, Any] | None:
+    def _ask(self, step: str, key: str, emails: list[str], correction: str = "") -> dict[str, Any] | None:
         """The worker's answer over these emails, or None: still at it, or it never answered."""
         run = self._kept.setdefault("runs", {}).get(key)
-        if run is None or run["emails"] != emails:
+        if run is None or (run["emails"], run["correction"]) != (emails, correction):
             by_id = {m.message_id: m for m in self._ports.mail.incoming()}
             items = [Item(step, i, f"{by_id[i].subject}\n{by_id[i].text}") for i in emails]
+            items += [Item(step, "correction", correction)] if correction else []
             said = "\0".join([step, FORM, *(f"{x.item}\0{x.text}" for x in items)])
             ask_id = hashlib.sha256(said.encode()).hexdigest()
             limit = Limit(usd=0.0, wall_s=_LIMITS[step], rounds=1)
             handle = self._ports.reasoner.start(Ask(step, ask_id, items, [], FORM, limit, "first"))
-            run = self._kept["runs"][key] = {"emails": emails, "handle": handle, "over": False}
+            run = self._kept["runs"][key] = {
+                "emails": emails,
+                "correction": correction,
+                "handle": handle,
+                "over": False,
+            }
         got = None if run["over"] else self._ports.reasoner.result(run["handle"])
         if got is None:
             return None
@@ -124,14 +148,15 @@ class _Workers:
             if not now_there["ok"] or now_there["state"] != limits.WITH_WORKSPACE:
                 del self._kept["held"][request_id]
                 continue
-            got = self._ask("lead", key, [e["graph_id"] for e in now_there["emails"]])
-            if got:
-                self._bring_back(request_id, taken["token"], now_there, got)
+            got = self._ask("lead", key, [e["graph_id"] for e in now_there["emails"]], now_there["correction"])
+            if got and not self._bring_back(request_id, taken["token"], now_there, got):
+                self._kept["runs"][key]["over"] = False
 
-    def _bring_back(self, request_id: str, token: str, held: dict[str, Any], got: dict[str, Any]) -> None:
+    def _bring_back(self, request_id: str, token: str, held: dict[str, Any], got: dict[str, Any]) -> bool:
+        """Whether the work was taken; False when there is mail to be read first."""
         items = []
         for wanted in got.get("files") or []:
-            path = self._home / "staged" / wanted["name"]
+            path = self._home / "staged" / wanted.get("staged", wanted["name"])
             sha = sha_of(path)
             with path.open("rb") as source:
                 self._control.blob(request_id, token, sha, source)
@@ -145,11 +170,26 @@ class _Workers:
                 "reply_text": got.get("reply", ""),
                 "matter_id": got.get("matter_id", ""),
                 "already_answered": got.get("already_answered", ""),
+                "asks_firm": got.get("asks_firm", False),
+                "refutes": got.get("refutes", ""),
                 "items": items,
             },
         )
-        if not done["ok"]:
+        if not done["ok"] and done["error"] not in _MAIL_FIRST:
             raise RuntimeError(f"result_refused:{done['error']}")  # a saved answer the control will not take
+        return done["ok"]
+
+    def correct(self, store: Path) -> None:
+        said = self._home / "staged" / _CORRECTIONS
+        if not said.is_file():
+            return
+        opened = read.requests(store)
+        for c in json.loads(said.read_text(encoding="utf-8")):
+            r = opened[c["corrects"] - 1] if c["corrects"] <= len(opened) else None
+            if r and r.state == limits.CLOSED:
+                done = self._control.correct(r.id, c["text"], c["id"])
+                if not done["ok"]:
+                    raise RuntimeError(f"correction_refused:{done['error']}")
 
 
 def _answered_since(email: Message, later: list[Message]) -> bool:
@@ -169,6 +209,7 @@ def handle(ports: Ports, record_store_path: Path) -> None:
         workers.operator(store)
         workers.lead()
         control.advance()
+        workers.correct(store)
         workers.save()
     finally:
         control.close()

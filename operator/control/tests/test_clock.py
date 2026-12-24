@@ -88,15 +88,26 @@ def test_a_new_email_offers_a_stuck_request_again(w: World) -> None:
     assert w.why(r) == "delivered"
 
 
-def test_a_stuck_request_is_tried_again_by_itself(w: World) -> None:
+def test_time_alone_never_offers_a_stuck_request_again(w: World) -> None:
     r = w.email("m-1")
     for _ in range(2):
         taken = w.take(r)
         for n in range(3):
             w.give(taken, None, reply_text=" " * (n + 1))
         w.control.advance()
-    w.wait(12.5 * HOUR)
-    assert w.state(r) == "offered"
+    w.wait(72 * HOUR)
+    assert w.state(r) == "stuck" and w.why(r) is None and "REQUEST_MAX_S" in w.flags(r)
+    assert not w.control.offers()["offers"]
+
+
+def test_work_whose_worker_is_gone_stays_on_offer_and_never_sticks(w: World) -> None:
+    """Nothing failed but the taking: no worker's silence, however often, is failed work."""
+    r = w.email("m-1")
+    for pass_n in (1, 2, 3, 4):
+        assert w.take(r, f"worker-{pass_n}")["pass_n"] == pass_n
+        w.wait(12.5 * HOUR)
+        assert w.state(r) == "offered" and "WORK_S" in w.flags(r)
+    assert w.give(w.take(r))["ok"]
 
 
 def test_the_seats_own_downtime_is_nobodys_delay(w: World) -> None:

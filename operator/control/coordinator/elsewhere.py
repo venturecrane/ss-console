@@ -1,5 +1,6 @@
 """One ask, one reply, across records: what else is under way, or was already answered, that may be the same ask as
-this record's. Two records may be one ask when Intake related them, or when they are on the same settled matter.
+this record's. Two records may be one ask when Intake related them, or when they are on the same settled matter; never
+when the one is a plain question asked during the other.
 """
 
 from __future__ import annotations
@@ -12,9 +13,10 @@ from control.coordinator.limits import UNDER_WAY
 
 
 def _near(conn: sqlite3.Connection, r: sqlite3.Row, matter: str) -> list[sqlite3.Row]:
-    others = set(attach.related(conn, r["id"]))
+    others, apart = set(attach.related(conn, r["id"])), attach.beside(conn, r["id"])
     found = conn.execute("SELECT * FROM requests WHERE id <> ? AND control = ? ORDER BY n", (r["id"], r["control"]))
-    return [o for o in found if o["id"] in others or (matter and o["matter_id"] == matter)]
+    near = [o for o in found if o["id"] in others or (matter and o["matter_id"] == matter)]
+    return [o for o in near if o["id"] not in apart]
 
 
 def held_for(conn: sqlite3.Connection, r: sqlite3.Row) -> str:

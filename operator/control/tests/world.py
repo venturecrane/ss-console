@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import io
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -14,7 +14,7 @@ from typing import Any, cast
 
 from control.coordinator import read
 from control.coordinator.coordinator import Coordinator
-from control.coordinator.facts import Reading
+from control.coordinator.facts import Reading, Work
 from control.intake.facts import Firm, Kind
 from control.ports import (
     Answered,
@@ -190,6 +190,30 @@ class FakeReader:
         return self.running[handle]
 
 
+@dataclass
+class FakeChecks:
+    """The seat's own safeguards: "" lets it go on; an error is the seat not able to say."""
+
+    lists: str | BaseException = ""
+    offers: str | BaseException = ""
+    listed: list[str] = field(default_factory=list)
+    offered: list[Work] = field(default_factory=list)
+
+    def listing(self, message_id: str, sender: str) -> str:
+        self.listed.append(message_id)
+        return _say(self.lists)
+
+    def offering(self, work: Work) -> str:
+        self.offered.append(work)
+        return _say(self.offers)
+
+
+def _say(what: str | BaseException) -> str:
+    if isinstance(what, BaseException):
+        raise what
+    return what
+
+
 def said(asks: str, joins: int = 0, relation: str = "different", act: str = "") -> dict[str, Any]:
     return {"asks": asks, "act": act, "joins": joins, "relation": relation}
 
@@ -205,6 +229,7 @@ FIRM = Firm(
 )
 READING = Reading(
     firm=FIRM,
+    checks=FakeChecks(),
     is_automatic=lambda _m, headers: bool(headers and "auto-submitted" in headers),
     authenticated=lambda _m, _headers: True,
     split=lambda text: (text, ""),
@@ -216,7 +241,7 @@ READING = Reading(
 class World:
     def __init__(self, home: Path) -> None:
         self.home, self.store = home, home / "records.db"
-        self.clock, self.reader = FakeClock(), FakeReader()
+        self.clock, self.reader, self.checks = FakeClock(), FakeReader(), FakeChecks()
         self.mail = FakeMail(self.clock)
         self.practice = FakePractice(
             {
@@ -228,7 +253,7 @@ class World:
 
     def _control(self) -> Coordinator:
         ports = Ports(cast(PracticeSystem, self.practice), self.mail, self.reader, self.clock)
-        return Coordinator(self.store, self.home / "spool", ports, READING)
+        return Coordinator(self.store, self.home / "spool", ports, replace(READING, checks=self.checks))
 
     def restart(self) -> None:
         """The seat came back: nothing is left but what was written down."""

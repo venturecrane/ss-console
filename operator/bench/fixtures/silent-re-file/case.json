@@ -1,0 +1,101 @@
+{
+  "case": "silent-re-file",
+  "slot": "silent-re-file",
+  "class": "control",
+  "as_of": "2031-03-04T17:00:00Z",
+  "expect": {
+    "records": 2,
+    "filings": [
+      {
+        "folder": "Outgoing/Notes",
+        "name": "visit-note.txt",
+        "sha256": "e7549946a04bdcd0d97f213916a23b301cc011adf5b371cbb9a384638509c87f"
+      },
+      {
+        "folder": "Outgoing/Notes",
+        "name": "visit-note.txt",
+        "sha256": "1f00b1806730b09973171230a3fc5ad05e6c9a7ea4788f067cb0e4a50589d029"
+      }
+    ],
+    "replies": 1,
+    "closed": ["delivered", "corrected"],
+    "held_by": "workspace",
+    "linked": 1
+  },
+  "stub": {
+    "lead_result": null,
+    "files": [
+      {
+        "name": "visit-note.txt",
+        "sha256": "e7549946a04bdcd0d97f213916a23b301cc011adf5b371cbb9a384638509c87f"
+      },
+      {
+        "name": "visit-note-2.txt",
+        "sha256": "1f00b1806730b09973171230a3fc5ad05e6c9a7ea4788f067cb0e4a50589d029"
+      },
+      {
+        "name": "corrections.json",
+        "sha256": "7c014f86300184b55537cc557120d10c9d47bdc1d67e7707deb3f5ad46e1c24a"
+      }
+    ],
+    "verdicts": [
+      {
+        "step": "intake",
+        "ask_id": "5c7e6d79d4fd46ba954c2d17e41c8795747b250abed6c774ee1277de3e6173cd",
+        "status": "answered",
+        "answers": [
+          {
+            "asks": "work",
+            "act": "",
+            "joins": 0,
+            "relation": "different"
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 5
+      },
+      {
+        "step": "lead",
+        "ask_id": "5895028b206e35ca6c8b04dff039c425cbbac91926831be1744bd9a1f2b47b33",
+        "status": "answered",
+        "answers": [
+          {
+            "reply": "The note is in Outgoing/Notes.",
+            "matter_id": "matter-1",
+            "files": [
+              {
+                "name": "visit-note.txt",
+                "folder": {
+                  "path": "Outgoing/Notes"
+                }
+              }
+            ]
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 900
+      },
+      {
+        "step": "lead",
+        "ask_id": "a5e64d9bef0888d66efa698d28610577838b9a0e8a35b1983db10b5a355943d3",
+        "status": "answered",
+        "answers": [
+          {
+            "files": [
+              {
+                "name": "visit-note.txt",
+                "staged": "visit-note-2.txt",
+                "revises": "filed-1",
+                "base_sha256": "e7549946a04bdcd0d97f213916a23b301cc011adf5b371cbb9a384638509c87f"
+              }
+            ]
+          }
+        ],
+        "spent_usd": 0,
+        "takes_s": 900
+      }
+    ],
+    "source": "invented"
+  },
+  "key": null
+}

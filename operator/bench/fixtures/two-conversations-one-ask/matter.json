@@ -1,0 +1,22 @@
+{
+  "matters": [
+    {
+      "id": "matter-1",
+      "number": "0001",
+      "title": "Alder",
+      "folders": [
+        {
+          "id": "f-1",
+          "name": "Outgoing",
+          "parent_id": ""
+        },
+        {
+          "id": "f-2",
+          "name": "Notes",
+          "parent_id": "f-1"
+        }
+      ],
+      "files": []
+    }
+  ]
+}

@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
-from bench.run import How, bench
-from bench.slots import load
 from control.coordinator import read
 from control.ports import PortFailed
 from control.tests.world import HOUR, MATTER, MIN, OTHER, REN, Killed, World
@@ -315,76 +312,3 @@ def test_switching_off_gives_back_only_what_nothing_went_out_for(w: World) -> No
     w.give(w.take(r))
     got = w.control.release()
     assert (got["released"], got["kept"]) == ([other], [r]) and w.why(other) == "released"
-
-
-# -- the same control through its one door, on the Proof Bench ---------------------------------------------------------
-
-WORK = {"asks": "work", "act": "", "joins": 0, "relation": "different"}
-NOTE = {
-    "reply": "Done.",
-    "matter_id": "matter-1",
-    "files": [{"name": "note.txt", "folder": {"path": "Outgoing/Notes"}}],
-}
-FILED = [{"folder": "Outgoing/Notes", "name": "note.txt"}]
-
-
-def _mail(message_id: str, at: str, text: str, **more: object) -> dict:
-    return {"id": message_id, "sender": "pat@firm.example", "received_at": f"2031-03-04T{at}:00Z", "text": text, **more}
-
-
-FIRST = _mail("m-1", "16:59", "Please write Ren Alder a note.")
-
-SHAPES: dict[str, dict] = {
-    "two-emails-minutes-apart": {
-        "later": [_mail("m-2", "17:04", "And the July visit.")],
-        "expect": {"filings": FILED, "closed": "delivered", "passes": 1},
-    },
-    "plain-question": {
-        "intake": {**WORK, "asks": "question"},
-        "operator": {"reply": "On Friday."},
-        "expect": {"closed": "answered"},
-    },
-    "out-of-office": {"first": {**FIRST, "headers": {"Auto-Submitted": "auto-replied"}}, "expect": {}},
-    "two-conversations-two-asks": {
-        "later": [_mail("m-2", "17:04", "Who is the other driver?", conversation_id="c-2")],
-        "lead": {"reply": "Here it is."},
-        "expect": {"filings": [], "closed": "delivered"},
-    },
-    "a-wait-runs-out": {"lead_takes": 1e9, "expect": {}},
-    "seat-down-then-back": {"down": "2031-03-04T17:05:00Z", "expect": {"filings": FILED, "closed": "delivered"}},
-    "email-after-the-result": {
-        "later": [_mail("m-2", "17:30", "Now one for Sol as well.")],
-        "lead": {"reply": "Here it is."},
-        "expect": {"filings": [], "closed": "delivered"},
-    },
-}
-
-
-@pytest.mark.parametrize("slot", SHAPES)
-def test_the_control_passes_the_bench_slot(tmp_path: Path, slot: str) -> None:
-    """Each answer the case has not saved is named by the bench, saved, and the case run again, as an author would."""
-    shape, held = SHAPES[slot], load()
-    case = tmp_path / "a-case"
-    (case / "stub").mkdir(parents=True)
-    (case / "stub" / "note.txt").write_bytes(b"a note")
-    folders = [{"id": "f-1", "name": "Outgoing"}, {"id": "f-2", "name": "Notes", "parent_id": "f-1"}]
-    (case / "matter.json").write_text(json.dumps({"matters": [{"id": "matter-1", "folders": folders}]}))
-    mail = {"mailbox": "desk@seat.example", "request": shape.get("first", FIRST), "later": shape.get("later", [])}
-    (case / "mail.json").write_text(json.dumps(mail))
-    raw: dict = {"case": "a-case", "slot": slot, "class": "control", "as_of": "2031-03-04T17:00:00Z", "key": None}
-    raw["expect"] = {s.slot: s for s in held}[slot].expect | shape["expect"]
-    if "down" in shape:
-        raw["seat_down_from"] = shape["down"]
-    saved: list[dict] = []
-    says = {"intake": shape.get("intake", WORK), "operator": shape.get("operator"), "lead": shape.get("lead", NOTE)}
-    for _ in range(9):
-        files = [{"name": "note.txt", "sha256": sha256(b"a note").hexdigest()}]
-        raw["stub"] = {"lead_result": None, "files": files, "verdicts": saved, "source": "invented"}
-        (case / "case.json").write_text(json.dumps(raw))
-        ((line,), _total) = bench(held, tmp_path, How(), only="a-case")
-        if line.verdict != "void":
-            break
-        step, ask_id = line.reason.split(",")[0].split(":")[1:]
-        takes = shape.get("lead_takes", 600) if step == "lead" else 5
-        saved.append({"ask_id": ask_id, "status": "answered", "answers": [says[step]], "takes_s": takes})
-    assert (line.verdict, line.reason) == ("pass", "")

@@ -1,0 +1,14 @@
+{
+  "mailbox": "operator@firm.example",
+  "request": {
+    "id": "m-1",
+    "sender": "pat@firm.example",
+    "received_at": "2031-03-04T16:59:00Z",
+    "subject": "Alder note",
+    "text": "Please correct the date in the intake sheet to June 9 and put the copy in the original folder.",
+    "headers": {}
+  },
+  "thread": [],
+  "later": [],
+  "promises": []
+}

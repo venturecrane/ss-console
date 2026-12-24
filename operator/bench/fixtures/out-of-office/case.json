@@ -1,0 +1,20 @@
+{
+  "case": "out-of-office",
+  "slot": "out-of-office",
+  "class": "control",
+  "as_of": "2031-03-04T17:00:00Z",
+  "expect": {
+    "records": 1,
+    "filings": [],
+    "replies": 0,
+    "closed": "not_a_request",
+    "held_by": "operator"
+  },
+  "stub": {
+    "lead_result": null,
+    "files": [],
+    "verdicts": [],
+    "source": "invented"
+  },
+  "key": null
+}

@@ -1,7 +1,8 @@
 """The record's one SQLite file: its tables, and the transaction every write is made in.
 
-The file's path is the caller's. Nothing is kept in the module. ``request_replies.text`` and
-``request_results.manifest_json`` hold a client's words; the rest is ids, addresses, codes, hashes and names.
+The file's path is the caller's. Nothing is kept in the module. ``request_replies.text``,
+``request_results.manifest_json`` and ``request_corrections.text`` hold a client's words; the rest is ids, addresses,
+codes, hashes and names.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ _TABLES = (
         id TEXT NOT NULL UNIQUE,
         state TEXT NOT NULL,
         why TEXT,
+        origin TEXT NOT NULL CHECK (origin IN ('email', 'correction')),
         control TEXT NOT NULL CHECK (control IN ('live', 'shadow')),
         pass_n INTEGER NOT NULL DEFAULT 0,
         mail_seq INTEGER NOT NULL DEFAULT 0,
@@ -39,6 +41,7 @@ _TABLES = (
         next_try_at REAL,
         opened_at REAL NOT NULL,
         closed_at REAL,
+        CHECK (origin <> 'correction' OR follows IS NOT NULL),
         CHECK ((state = 'closed') = (closed_at IS NOT NULL)),
         CHECK ((state = 'closed') = (why IS NOT NULL))
     )""",
@@ -50,10 +53,12 @@ _TABLES = (
     )""",
     # A conversation's next email joins one record at most, whatever else is still open in it.
     "CREATE UNIQUE INDEX one_joinable_per_conversation ON request_conversations (conversation_id) WHERE joinable = 1",
-    # Read both ways round: they may be one ask, and Intake could not say so.
+    # Read both ways round. beside 0: they may be one ask, and Intake could not say so. beside 1: the one is a plain
+    # question asked while the other was open, so they are surely two.
     """CREATE TABLE request_related (
         request_id TEXT NOT NULL REFERENCES requests (id),
         other_id TEXT NOT NULL REFERENCES requests (id),
+        beside INTEGER NOT NULL CHECK (beside IN (0, 1)),
         PRIMARY KEY (request_id, other_id)
     )""",
     """CREATE TABLE request_emails (
@@ -70,6 +75,19 @@ _TABLES = (
         verdict_due_at REAL NOT NULL,
         intake_class TEXT NOT NULL DEFAULT '',
         act TEXT NOT NULL DEFAULT '',
+        UNIQUE (request_id, seq)
+    )""",
+    # SMD's word on delivered work. request_id: the record it is on, whose emails it is counted with; NULL while it
+    # waits for the request it corrects to close.
+    """CREATE TABLE request_corrections (
+        n INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        corrects TEXT NOT NULL REFERENCES requests (id),
+        request_id TEXT REFERENCES requests (id),
+        seq INTEGER,
+        text TEXT NOT NULL,
+        at REAL NOT NULL,
+        CHECK ((request_id IS NULL) = (seq IS NULL)),
         UNIQUE (request_id, seq)
     )""",
     """CREATE TABLE request_events (

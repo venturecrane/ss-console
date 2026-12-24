@@ -17,6 +17,8 @@ from control.ports import Answered, Ask, PortFailed, Ports
 
 #: How the classes with no route end the record. The rest of them join, or go the older way.
 _ENDS = {f.NOTHING_ASKED: "nothing_asked", f.AUTOMATED: "not_a_request", f.ECHO: "not_a_request"}
+#: Mail that never joins the open record of its conversation: no request of the firm's, or one with its own answer.
+_APART = frozenset({f.AUTOMATED, f.ECHO, f.OUTSIDE, f.SMD, f.QUESTION})
 
 
 class Listing:
@@ -27,6 +29,8 @@ class Listing:
         """Take the listed record one step on; False while there is nothing to do but wait."""
         own = machine.row(self._conn, request_id)
         e = self._conn.execute("SELECT * FROM request_emails WHERE request_id = ? AND seq = 1", (own["id"],)).fetchone()
+        if own["control"] == attach.LIVE and not machine.receipt(self._conn, own["id"], "listing:allowed"):
+            return self._may_be_taken_up(own["id"], e, now)
         late = now >= e["verdict_due_at"]
         try:
             verdict = self._verdict(own, e, now, late)
@@ -41,6 +45,25 @@ class Listing:
         except PortFailed:  # the Operator's turn did not start: told again on the next step
             return False
 
+    def _may_be_taken_up(self, request_id: str, e: sqlite3.Row, now: float) -> bool:
+        try:
+            why = self._reading.checks.listing(e["graph_id"], e["sender"])
+        except PortFailed:
+            return False
+        if why:
+            return self.give_back(request_id, why, now)
+        machine.move(self._conn, request_id, LISTED, LISTED, machine.INTAKE, "listing:allowed", now=now)
+        return True
+
+    def give_back(self, request_id: str, why: str, now: float) -> bool:
+        """The seat's checks stopped it: the Operator has it the older way, once, and the record is over."""
+        try:
+            if machine.receipt(self._conn, request_id, "operator:started") is None:
+                self.start_turn(request_id)
+        except PortFailed:
+            return False
+        return self._doors.close(request_id, "released", now=now, because=why)
+
     def start_turn(self, request_id: str) -> None:
         """Hand the record's first email to the Operator."""
         e = self._conn.execute(
@@ -50,7 +73,7 @@ class Listing:
 
     def _verdict(self, own: sqlite3.Row, e: sqlite3.Row, now: float, late: bool) -> Verdict | bool:
         """The verdict; or whether the read moved on."""
-        email = facts.email_facts(self._conn, self._ports.mail, self._reading, own, facts.message(self._ports.mail, e))
+        email = facts.email_facts(self._ports.mail, self._reading, own, facts.message(self._ports.mail, e))
         firm = self._reading.firm
         if e["ask_id"]:
             near = facts.named(self._conn, self._ports.mail, self._reading, json.loads(e["near_json"]))
@@ -87,6 +110,9 @@ class Listing:
         return self._ports.reasoner.result(handle)
 
     def _act(self, own: sqlite3.Row, e: sqlite3.Row, got: Verdict, now: float) -> bool:
+        here = attach.joinable(self._conn, e["conversation_id"], own["id"])
+        if here and got.intake_class not in _APART:
+            got = Verdict(f.NONE, f.ATTACH, "same_conversation", joins=here, facts=got.facts)
         if got.joins:
             try:
                 attach.join(self._conn, own["id"], got.joins, now=now, why=got.why)
@@ -102,6 +128,9 @@ class Listing:
             # The Operator takes it the way it does today. Told first: a restart between the two tells it twice.
             self.start_turn(own["id"])
         with schema.tx(self._conn):
+            attach.stand(self._conn, own["id"], e["conversation_id"])
+            if here and got.intake_class == f.QUESTION:
+                attach.relate(self._conn, own["id"], here, beside=True)
             self._keep(own["id"], e["graph_id"], got)
             if got.route == f.NONE:
                 self._doors.close(own["id"], _ENDS.get(got.intake_class, "released"), now=now)

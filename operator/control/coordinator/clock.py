@@ -69,7 +69,7 @@ def in_flight(conn: sqlite3.Connection, r: sqlite3.Row) -> bool:
 def _next(conn: sqlite3.Connection, r: sqlite3.Row, name: str, now: float) -> Step | None:
     for step in LIMITS[name].then:
         left = step.times is None or machine.times_taken(conn, r["id"], name, step.do) < step.times
-        if left and not (step.alive and silent(r, now)):
+        if left and step.alive in (None, not silent(r, now)):
             return step
     return None
 
