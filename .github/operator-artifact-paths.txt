@@ -46,6 +46,7 @@ operator/requirements/connector-smokeball.txt
 # that, because an artifact path is allowed as a COPY source.
 operator/workrunner/**
 operator/workrunner_adapters/**
+operator/eight/**
 operator/packs/**
 operator/ops-machine/finisher/**
 # The client workspaces' own scripts (operator/ops-machine/bin): installed on a workspace by

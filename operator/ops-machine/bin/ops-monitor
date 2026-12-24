@@ -68,6 +68,8 @@
 # someone to run it by hand. Under the lock bin/ops-workrunner-run refreshes it under, never waited for, and never
 # while anything runs from that venv or a work-runner job is on: then the next tick tries. An install that fails is
 # logged, pages SMD once until one works, and is tried again in an hour, or at once for newer pins; the tick goes on.
+# THE EIGHT COMPONENTS (operator/eight/README.md): where this seat's monitor.eight is true (absent is off), the requests
+# are its Coordinator's and Supervisor's (eight/supervisor.py, each tick), and no lead is started here.
 # Test seams: OPS_CLAUDE_SHIM, OPS_JOB, OPS_REPO, OPS_SEAT_APP, OPS_PY, OPS_WORKSPACE_SLUG, OPS_MONITOR_WAIT,
 # OPS_CHECKOUT_LIB, OPS_JOBS_VENV_TOOL, OPS_PS, OPS_WORKRUNNER_REFRESH_SECONDS.
 set -uo pipefail
@@ -534,6 +536,13 @@ tend() {  # tend <conversation>
 }
 
 lead_running() { local p; for p in "$ST"/lead-*/pid; do [ -e "$p" ] && alive "$p" && return 0; done; return 1; }
+eight_running() {  # a request of the eight components runs: its lock, which an agent holds on after its Coordinator died
+  local l
+  for l in "$ST"/eight/*/lock; do
+    [ ! -e "$l" ] || (flock -n 8) 8< "$l" || return 0
+  done
+  return 1
+}
 refresh() {  # the checkout to main's newest; a refresh that fails is logged and the tick runs on what it has
   # shellcheck source=ops-checkout-lib.sh
   . "${OPS_CHECKOUT_LIB:-$(cd "$(dirname "$0")" && pwd)/ops-checkout-lib.sh}"
@@ -583,7 +592,7 @@ except subprocess.TimeoutExpired:
   fi
   exec 8>&-
 }
-lead_running || { refresh; pins_current; }
+lead_running || eight_running || { refresh; pins_current; }
 if ! names_lead; then
   echo "$(now) this checkout's workspaces.json names no monitor.lead for ${OPS_SEAT_APP:-no seat}: the monitor cannot run" >> "$HOME/logs/monitor.log"
   exit 1
@@ -601,6 +610,18 @@ if [ -z "$MODEL" ]; then
   exit 0
 fi
 rm -f "$ST/no-model"
+if [ "$(conf eight)" = true ]; then
+  export OPS_HC_URL
+  mkdir -p "$ST/eight"
+  lead_running && exit 0  # a lead started before the switch ends first
+  if py eight.supervisor --model "$MODEL"; then
+    rm -f "$ST/no-supervisor"
+  else  # said once until one works
+    [ -e "$ST/no-supervisor" ] || { : > "$ST/no-supervisor"; page "monitor monitor_supervisor_failed"; }
+  fi
+  exit 0
+fi
+eight_running && exit 0  # switched off while a request runs: it ends first, and no lead starts on it
 for key in $(for t in "$HOME"/inbox/task-monitor-*.md; do
   r=$(basename "$t" .md | grep -oE "$ID\$") && conv_of "$r"; done | sort -u); do
   tend "$key"
