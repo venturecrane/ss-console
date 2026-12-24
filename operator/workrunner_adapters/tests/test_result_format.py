@@ -607,13 +607,48 @@ def test_markup_the_source_carried_is_counted_for_the_lead_and_the_leads_own_is_
     assert said["what"] == "1 tracked changes and 0 comments" and said["file"] == "Letter.docx"
 
 
-def test_the_shared_check_is_given_the_rows_start_and_no_base(tmp_path: Path) -> None:
-    home = _home(tmp_path)
+def test_the_shared_check_is_given_the_slots_accepted_base_and_the_rows_start(tmp_path: Path) -> None:
+    """Only the slot's base folder is a base (library_lead.lay_out writes the seat's ``base`` answer there, the ledger's
+    entries accepted as bases, seat_scripts.py): the kept example of another matter beside it never is."""
+    home = _home(tmp_path)  # a kept example laid at inputs/examples/litigation
     (home / "inputs" / "base").mkdir()
     (home / "inputs" / "base" / "Base.docx").write_bytes(b"the firm's accepted base")
     row = {**DEMAND, "envelope": {}, "claimed_at": "2026-03-04T05:06:00Z"}
     checks = result_format.filing_checks(home, row, flow.checks_for("law_ca", [], ""))
-    assert checks.since == "2026-03-04T05:06:00Z" and not hasattr(checks, "bases")
+    assert checks.bases == (b"the firm's accepted base",) and checks.since == "2026-03-04T05:06:00Z"
+
+
+def test_unseen_a_draft_started_from_a_kept_example_is_refused_and_one_from_the_base_files(tmp_path: Path) -> None:
+    """The same footer field over another matter's finished document (a kept example) and over the firm's base: the
+    example is never passed as a base, so its words excuse nothing (records_contract/borrowed.py findings)."""
+    from records_contract import borrowed
+
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    field = ('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> DOCPROPERTY ClientName </w:instrText>'
+             '</w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Rae Sample</w:t></w:r>'
+             '<w:r><w:fldChar w:fldCharType="end"/></w:r>')  # fmt: skip
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", f"<w:document {w}><w:body><w:p/></w:body></w:document>")
+        z.writestr("word/footer1.xml", f"<w:ftr {w}><w:p>{field}</w:p></w:ftr>")
+        z.writestr("docProps/custom.xml", '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/'
+                   'custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+                   '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="ClientName">'
+                   '<vt:lpwstr>Rae Sample</vt:lpwstr></property></Properties>')  # fmt: skip
+    paper = buf.getvalue()
+    row = {**DEMAND, "envelope": {}}
+    home = tmp_path / "workrunner" / "owed-1"
+    slot = home / "library" / "litigation"  # the lead's own library pull (paper_slot.pulled), as library_lead lays it
+    for sub in ("examples", "base"):
+        (slot / sub).mkdir(parents=True)
+    (slot / "examples" / "choice.json").write_text("{}", encoding="utf-8")
+    (slot / "examples" / "example 1.docx").write_bytes(paper)  # another matter's finished document, kept
+    from_example = result_format.filing_checks(home, row, flow.checks_for("law_ca", [], ""))
+    assert from_example.bases == ()
+    assert [f["code"] for f in borrowed.findings(paper, "m-1", bases=from_example.bases)] == [borrowed.FIELD]
+    (slot / "base" / "Form.docx").write_bytes(paper)  # the same file accepted as the firm's base
+    from_base = result_format.filing_checks(home, row, flow.checks_for("law_ca", [], ""))
+    assert borrowed.findings(paper, "m-1", bases=from_base.bases) == []
 
 
 def test_a_locked_fields_shown_words_are_text_the_leads_content_checks_read() -> None:

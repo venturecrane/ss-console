@@ -216,7 +216,7 @@ def _codes(found):
 def test_a_field_showing_another_matters_id_refuses_the_lead_naming_the_place():
     found = borrowed.findings(_docx(shows=f"Case {OTHER}"), OWN)
     assert found == [{"code": borrowed.FIELD, "what": "word/document.xml (ClientName)"}]
-    assert borrowed.findings(_docx(), OWN) == []  # a name the hidden data holds is shown as words: judged as words
+    assert borrowed.findings(_docx(), OWN) == [{"code": borrowed.FIELD, "what": "word/document.xml (ClientName)"}]
 
 
 def test_unseen_this_matters_own_id_shown_files_and_another_written_in_capitals_refuses():
@@ -355,12 +355,9 @@ def test_unseen_fields_reading_any_emptied_property_are_locked_by_rule():
     assert b'w:instr=" PAGE ">' in doc
 
 
-def test_unseen_a_title_field_showing_the_source_title_files_locked_to_the_words_it_shows():
+def test_unseen_a_title_field_showing_the_source_title_refuses():
     simple = '<w:p><w:fldSimple w:instr=" TITLE "><w:r><w:t>Doe v. Roe Mediation Brief</w:t></w:r></w:fldSimple></w:p>'
-    data = _docx(shows="x", simple=simple)
-    assert borrowed.findings(data, OWN) == []
-    doc = _parts(borrowed.reset(data))["word/document.xml"]
-    assert b'w:instr=" TITLE " w:fldLock="1"' in doc and b"Doe v. Roe Mediation Brief" in doc
+    assert _codes(borrowed.findings(_docx(shows="x", simple=simple), OWN)) == [borrowed.FIELD]
 
 
 def test_a_content_control_bound_to_removed_data_refuses_and_loses_its_binding():
@@ -369,7 +366,7 @@ def test_a_content_control_bound_to_removed_data_refuses_and_loses_its_binding()
         "<w:sdtContent><w:p><w:r><w:t>Jane Doe</w:t></w:r></w:p></w:sdtContent></w:sdt>"
     )
     data = _docx(shows="x", simple=bound)
-    assert borrowed.findings(data, OWN) == []
+    assert borrowed.findings(data, OWN) == [{"code": borrowed.FIELD, "what": "word/document.xml (custom XML)"}]
     assert b"dataBinding" not in _parts(borrowed.reset(data))["word/document.xml"]
     with_id = _docx(shows="x", simple=bound.replace("Jane Doe", OTHER))
     assert borrowed.findings(with_id, OWN) == [{"code": borrowed.FIELD, "what": "word/document.xml (custom XML)"}]
@@ -437,13 +434,80 @@ def _company_footer(base: bytes) -> bytes:
     return _edit(base, {"word/footer1.xml": f"<w:ftr {W}><w:p>{footer}</w:p></w:ftr>".encode()})
 
 
-def test_a_footer_showing_its_company_files_with_no_base_read_locked_to_the_words_it_shows():
-    """The rule (2026-12-24): no base is read. The footer's Company field shows plain words, so the file files: its
-    hidden data reset as any borrowed file's, the field locked to the words it shows."""
-    draft = _company_footer(_docx(matter=BASE_ID, shows="Plaintiff", hidden=True))
+def _client_footer(doc: bytes, shows: str) -> bytes:
+    """``doc`` whose footer shows ``shows`` through ``DOCPROPERTY ClientName``, the case system's custom property."""
+    return _edit(doc, {"word/footer1.xml": f"<w:ftr {W}><w:p>{_field(shows)}</w:p></w:ftr>".encode()})
+
+
+def _footer_codes(found) -> list[str]:
+    return [f["code"] for f in found if "footer1" in str(f["what"])]
+
+
+#: The rule (design owner, 2026-12-24): a field showing removed data refuses; its one excuse is the same field of a
+#: file accepted into the firm's Document Library as a base, showing the same words, read from what it SHOWS.
+def _draft_naming(client: str) -> bytes:
+    """Another matter's finished document: its footer shows that matter's client through its custom property."""
+    return _client_footer(_docx(shows="x"), client)
+
+
+def test_a_footer_field_showing_another_matters_client_name_is_refused_with_no_base():
+    draft = _draft_naming("Jane Doe")
+    assert not borrowed.own(draft, OWN)
+    assert _footer_codes(borrowed.findings(draft, OWN)) == [borrowed.FIELD]
+
+
+def test_the_same_field_over_a_raw_library_base_showing_the_same_words_files():
+    base = _client_footer(_docx(matter=BASE_ID, shows="x"), "Jane Doe")  # the firm's blanked form, as accepted
+    assert _footer_codes(borrowed.findings(_draft_naming("Jane Doe"), OWN, bases=(base,))) == []
+
+
+def test_the_same_field_over_a_reset_cleaned_library_base_files_alike():
+    """The base's hidden data is gone; its field is locked to the words it shows, and those are what is compared."""
+    base = borrowed.reset(_client_footer(_docx(matter=BASE_ID, shows="x"), "Jane Doe"))
+    assert "docProps/custom.xml" not in _parts(base) and b"Jane Doe" in _parts(base)["word/footer1.xml"]
+    assert _footer_codes(borrowed.findings(_draft_naming("Jane Doe"), OWN, bases=(base,))) == []
+
+
+def test_unseen_a_base_whose_field_shows_other_words_or_reads_another_name_does_not_excuse():
+    draft = _draft_naming("Jane Doe")
+    other_words = _client_footer(_docx(matter=BASE_ID, shows="x"), "Client Name")
+    assert _footer_codes(borrowed.findings(draft, OWN, bases=(other_words,))) == [borrowed.FIELD]
+    company = _company_footer(_docx(matter=BASE_ID, shows="x"))
+    company = _edit(company, {"word/footer1.xml": _parts(company)["word/footer1.xml"].replace(
+        b"Example Firm LLP", b"Jane Doe")})  # fmt: skip
+    assert _footer_codes(borrowed.findings(draft, OWN, bases=(company,))) == [borrowed.FIELD]  # same words, Company
+
+
+def test_unseen_a_bases_raw_property_holding_the_words_never_excuses_when_its_field_shows_other_words():
+    """A base is read for what it shows, never for its hidden data: one whose custom property holds the client's
+    name, with no field showing it, excuses nothing."""
+    base = _client_footer(_docx(matter=BASE_ID, shows="x"), "Client Name")
+    assert b"Jane Doe" in _parts(base)["docProps/custom.xml"]
+    assert _footer_codes(borrowed.findings(_draft_naming("Jane Doe"), OWN, bases=(base,))) == [borrowed.FIELD]
+
+
+def test_another_matters_finished_document_is_never_a_base_so_it_starts_nothing_excused():
+    """The starting paper here is another matter's finished document, so no route passes it as a base (the base
+    folders hold only files accepted as bases: workrunner_adapters/tests/test_result_format.py); its fields excuse
+    nothing, and an id it shows refuses even when a base shows it too."""
+    finished = _draft_naming("Jane Doe")
+    assert _footer_codes(borrowed.findings(finished, OWN)) == [borrowed.FIELD]
+    shows_id = _client_footer(_docx(shows="x"), OTHER)
+    assert _footer_codes(borrowed.findings(shows_id, OWN, bases=(shows_id,))) == [borrowed.FIELD]
+
+
+def test_this_matters_own_file_is_not_judged_for_its_shown_data():
+    own = _client_footer(_docx(matter=OWN, shows="x"), "Jane Doe")
+    assert borrowed.own(own, OWN) and borrowed.findings(own, OWN) == []
+
+
+def test_a_library_base_whose_footer_shows_its_company_files_locked_to_the_words_it_shows():
+    base = draft = _company_footer(_docx(matter=BASE_ID, shows="Plaintiff", hidden=True))
     draft = _edit(draft, {"word/document.xml": _parts(_docx(shows="Lee Sample", hidden=False))["word/document.xml"]})
-    assert not borrowed.own(draft, OWN) and borrowed.findings(draft, OWN) == []
-    checks = filing_check.Checks(ready=file_marks.scrub_ours)
+    assert not borrowed.own(draft, OWN)
+    assert borrowed.findings(draft, OWN, bases=(base,)) == []
+    assert _codes(borrowed.findings(draft, OWN)) == [borrowed.FIELD]  # no base: refused as any borrowed file
+    checks = filing_check.Checks(ready=file_marks.scrub_ours, bases=(base,))
     doc = filing_check.Document("Brief.docx", draft, OWN)
     assert [
         f for f in filing_check.check([doc], matter=OWN, handed_files=None, checks=checks) if f["part"] == "borrowed"
@@ -453,43 +517,20 @@ def test_a_footer_showing_its_company_files_with_no_base_read_locked_to_the_word
     assert "docProps/custom.xml" not in filed and BASE_ID.encode() not in b"".join(filed.values())
 
 
-def test_a_displayed_custom_property_holding_the_firms_own_label_files():
-    label = _docx(matter=BASE_ID, shows="Example Firm Litigation Group")
-    label = _edit(
-        label,
-        {
-            "docProps/custom.xml": CUSTOM.format(matter=BASE_ID)
-            .replace("Jane Doe", "Example Firm Litigation Group")
-            .encode()
-        },
-    )
-    assert borrowed.findings(label, OWN) == []
-    assert b"Example Firm Litigation Group" in _parts(borrowed.reset(label))["word/document.xml"]
-
-
-def test_unseen_a_draft_from_a_reset_cleaned_base_with_its_company_refilled_on_save_files():
-    """The peer's probe: the library base is itself reset (its properties emptied), then Word refills Company on
-    save and the footer shows it. No base evidence is read, so it files the same whatever the base holds."""
-    cleaned = borrowed.reset(_company_footer(_docx(matter=BASE_ID, shows="Plaintiff")))
-    assert b"Example Firm LLP" not in _parts(cleaned)["docProps/app.xml"]
-    saved = _edit(cleaned, {"docProps/app.xml": APP.format(extra="").encode()})  # Word wrote Company back
-    assert borrowed.findings(saved, OWN) == [] and borrowed.left(borrowed.reset(saved)) == []
-
-
 def test_unseen_an_id_shown_from_any_store_refuses_a_variable_a_footer_and_a_base_alike():
-    """Where the shown value was kept does not matter, only what it shows: another matter's id in a footer field
-    reading Company, in a document variable's field, or in a draft that is its base byte for byte."""
+    """Another matter's id in a footer field reading Company, in a document variable's field, or in a draft that is
+    its base byte for byte, refuses whatever base shows it."""
     shows_id = _company_footer(_docx(matter=BASE_ID, app_extra=f"<Company>{OTHER}</Company>"))
     shows_id = _edit(
         shows_id,
         {"word/footer1.xml": _parts(shows_id)["word/footer1.xml"].replace(b"Example Firm LLP", OTHER.encode())},
     )
-    assert [f["what"] for f in borrowed.findings(shows_id, OWN)] == ["word/footer1.xml (Company)"]
+    assert [f["what"] for f in borrowed.findings(shows_id, OWN, bases=(shows_id,))] == ["word/footer1.xml (Company)"]
     variable = _docx(
         shows="x",
         simple=f'<w:p><w:fldSimple w:instr=" DOCVARIABLE CaseKey "><w:r><w:t>{OTHER}</w:t></w:r></w:fldSimple></w:p>',
     )
-    assert _codes(borrowed.findings(variable, OWN)) == [borrowed.FIELD]
+    assert _codes(borrowed.findings(variable, OWN, bases=(variable,))) == [borrowed.FIELD]
     source = _edit(_revised(), {"docProps/custom.xml": CUSTOM.format(matter=OTHER).encode()})
     assert not borrowed.own(source, OWN)
     whole = b"".join(_parts(borrowed.reset(source)).values())
