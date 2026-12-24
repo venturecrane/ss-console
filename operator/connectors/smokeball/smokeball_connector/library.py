@@ -66,9 +66,6 @@ CLASS_TITLES: dict[str, str] = {
     "complaint": "Complaint",
     "cross_complaint": "Cross Complaint",
     "answer": "Answer",
-    "declaration": "Declaration",
-    "pleading_notes": "Pleading Notes",
-    "fee_agreement_addendum": "Fee Agreement Addendum",
 }
 
 

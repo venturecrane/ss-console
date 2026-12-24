@@ -228,31 +228,6 @@ kinds:
     reader: court
     said: ['answer', 'answers']
 
-  # Asked for by the firm in the week of 2026-12-22, each drafted by the
-  # workspace's lead from the firm's own papers of the kind, as the pleadings
-  # above: a declaration filed with the court, an attorney's notes on a pleading,
-  # and an addendum to the client's fee agreement.
-  - key: declaration
-    library_title: Declaration
-    variants: []
-    produced_by: [workspace_lead]
-    reader: court
-    said: ['declaration', 'declarations']
-
-  - key: pleading_notes
-    library_title: Pleading Notes
-    variants: []
-    produced_by: [workspace_lead]
-    reader: internal
-    said: ['set of notes on a pleading', 'sets of notes on a pleading']
-
-  - key: fee_agreement_addendum
-    library_title: Fee Agreement Addendum
-    variants: []
-    produced_by: [workspace_lead]
-    reader: client
-    said: ['fee agreement addendum', 'fee agreement addenda']
-
 # The order the firm's rules name kinds in, a stored rule's doc_kinds and every
 # sentence that says them (operator/hermes-smd-overlay/shared/wording_rules_store.py
 # KINDS, in_order). Its first ten are the order the rules store has held since
@@ -279,9 +254,6 @@ rules_order:
   - complaint
   - cross_complaint
   - answer
-  - declaration
-  - pleading_notes
-  - fee_agreement_addendum
 
 # Which code reads the firm's recorded rules (classes/work_product/wording.json)
 # for what each producer makes, repo-relative under operator/. A kind one of whose

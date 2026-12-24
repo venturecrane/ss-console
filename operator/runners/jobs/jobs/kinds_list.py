@@ -33,9 +33,6 @@ KEYS: tuple[str, ...] = (
     "complaint",
     "cross_complaint",
     "answer",
-    "declaration",
-    "pleading_notes",
-    "fee_agreement_addendum",
 )
 
 #: The order the firm's rules name kinds in, a stored rule's kinds and every
@@ -61,9 +58,6 @@ RULES_ORDER: tuple[str, ...] = (
     "complaint",
     "cross_complaint",
     "answer",
-    "declaration",
-    "pleading_notes",
-    "fee_agreement_addendum",
 )
 
 #: How each kind is said to a person, singular and plural.
@@ -87,9 +81,6 @@ SAID: dict[str, tuple[str, str]] = {
     "complaint": ("complaint", "complaints"),
     "cross_complaint": ("cross-complaint", "cross-complaints"),
     "answer": ("answer", "answers"),
-    "declaration": ("declaration", "declarations"),
-    "pleading_notes": ("set of notes on a pleading", "sets of notes on a pleading"),
-    "fee_agreement_addendum": ("fee agreement addendum", "fee agreement addenda"),
 }
 
 #: The paths that make each kind today (the registry's ``produced_by``).
@@ -113,9 +104,6 @@ PRODUCED_BY: dict[str, tuple[str, ...]] = {
     "complaint": ("workspace_lead",),
     "cross_complaint": ("workspace_lead",),
     "answer": ("workspace_lead",),
-    "declaration": ("workspace_lead",),
-    "pleading_notes": ("workspace_lead",),
-    "fee_agreement_addendum": ("workspace_lead",),
 }
 
 #: The files that read the firm's recorded rules for what each producer makes,
