@@ -43,11 +43,11 @@ open(t + "/cum", "w").write(str(cum + cost))
 PYEOF
 [ ! -e {t}/die ] || exit 1
 # A resumed run's total_cost_usd is the whole session's so far (Claude Code 2.1.348, measured).
-{py} -c 'import json,sys; print(json.dumps({{"total_cost_usd": float(open(sys.argv[1]).read()), "result": open(sys.argv[2]).read()}}))' {t}/cum {t}/say
+{py} -c 'import json,os,sys; cut=open(sys.argv[3]).read() if os.path.exists(sys.argv[3]) else ""; print(json.dumps({{"total_cost_usd": float(open(sys.argv[1]).read()), "result": open(sys.argv[2]).read(), "is_error": cut == "error", "subtype": cut if cut.startswith("error_") else "success"}}))' {t}/cum {t}/say {t}/cut
 """
 PY = """#!/bin/sh
 case "$2" in *lead_spend) [ ! -e {t}/spend-unread ] || {{ echo "Traceback: invented"; exit 0; }} ;; esac
-case "$2" in *still_ours|*lead_spend|*row_recipe|*lead_says|*matter_copies) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
+case "$2" in *still_ours|*lead_spend|*row_recipe|*lead_says|*matter_copies|*lead_stuck) PYTHONPATH={root}:{root}/runners/jobs exec {py} "$@" ;; esac
 echo "$2 $3 $4${{5:+ $5}}" >> {t}/py
 echo "${{FLY_API_TOKEN:-none}}" > {t}/py-fly
 ans() {{ if [ -s "{t}/$1" ]; then head -n 1 "{t}/$1"; sed -i.b 1d "{t}/$1"; else echo "$2"; fi; }}
@@ -420,6 +420,7 @@ def test_the_runaway_stop_is_a_persons_with_one_page(tmp_path: Path) -> None:
     _request(env, cap="2.00")
     _tick(env)  # spends 1.50 of 2.00, ends with no outcome
     _tick(env)  # resumed with 0.50 left; spends 1.50 more
+    (Path(env["HOME"]) / "workrunner" / ROW / "worked.txt").write_text("Invented.\n")  # it did work: not unchanged
     _tick(env)
     assert len(_lines(tmp_path / "agents")) == 2
     (page,) = _lines(tmp_path / "pages")
@@ -757,8 +758,9 @@ def test_three_resumed_runs_are_charged_once_each_from_the_transcript(tmp_path: 
     env = _env(tmp_path)
     (tmp_path / "cost").write_text("10")
     _request(env, cap="200.00")
-    for _ in range(3):
+    for n in range(3):
         _tick(env)
+        (Path(env["HOME"]) / "workrunner" / ROW / "worked.txt").write_text(f"Invented {n}.\n")  # each run works
     assert _givens(tmp_path) == ["200.00", "190.00", "180.00"]
 
 
@@ -879,10 +881,12 @@ def test_a_job_finished_at_its_stop_is_still_filed(tmp_path: Path) -> None:
 
 
 def test_runs_that_keep_ending_with_no_outcome_page_once_and_carry_on(tmp_path: Path) -> None:
+    """Each run changes the row's files (the lead working on): never "unchanged", so carried on."""
     env = _env(tmp_path)
     _request(env)
-    for _ in range(5):
+    for n in range(5):
         _tick(env)
+        (Path(env["HOME"]) / "work" / "x" / f"handover-{ROW}" / "draft.txt").write_text(f"Invented draft {n}.\n")
     assert len(_lines(tmp_path / "agents")) == 5
     (page,) = _lines(tmp_path / "pages")
     assert "no_outcome_again" in page
@@ -1497,3 +1501,121 @@ def test_a_recipe_that_ended_failed_resumes_the_lead_with_the_words_for_its_why_
         _tick(env)
         resumed = _lines(t / "agents")[1]
         assert f"{ROW} person {ending}" in resumed and (words in resumed) == told, (ending, resumed)
+
+
+# -- a lead that keeps ending unchanged: code stops resuming it ----------------------------------------------------
+
+
+def _person(env: dict) -> list[str]:
+    return [x for f in sorted((Path(env["HOME"]) / "inbox").glob("pending-*-person.md")) for x in _lines(f)]
+
+
+def test_a_lead_that_ends_unchanged_with_no_outcome_twice_is_a_persons(tmp_path: Path) -> None:
+    """FALSIFIER: resume a no-OUTCOME end whatever changed and the lead is paid every five minutes for nothing."""
+    env = _env(tmp_path)
+    _request(env)
+    for _ in range(4):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 2  # started, resumed once, then SMD's: never resumed again
+    assert "Ending: lead_no_outcome_unchanged" in _person(env)
+    assert any("person:lead_no_outcome_unchanged" in x for x in _closed(env))
+    assert any("lead_no_outcome_unchanged" in p for p in _lines(tmp_path / "pages"))
+
+
+def _hold(env: dict) -> None:
+    from workrunner_adapters import side_run
+
+    pid = os.getpid()  # alive for the whole test, as a running prepare or recipe is
+    (Path(env["HOME"]) / "workrunner" / ROW / side_run.CLAIM).write_text(
+        f"{pid}|{side_run.started_at(pid)}|prepare|r1\n"
+    )
+
+
+def test_a_lead_waiting_on_its_side_run_is_resumed_however_unchanged(tmp_path: Path) -> None:
+    """FALSIFIER: count a row a prepare holds as unchanged and the lead waiting on it is handed to SMD."""
+    env = _env(tmp_path)
+    _request(env)
+    _hold(env)
+    for _ in range(4):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 4 and not _person(env)
+
+
+def test_a_lead_whose_read_waits_out_its_retry_window_is_resumed_however_unchanged(tmp_path: Path) -> None:
+    """FALSIFIER: ignore verify_wait's mark and a lead whose independent read is retried is handed to SMD."""
+    from workrunner_adapters import verify_wait
+
+    env = _env(tmp_path)
+    _request(env)
+    (Path(env["HOME"]) / "workrunner" / ROW / verify_wait.MARK).touch()
+    for _ in range(4):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 4 and not _person(env)
+
+
+def test_a_read_window_that_has_closed_no_longer_holds_the_rule_off(tmp_path: Path) -> None:
+    """FALSIFIER: count any mark as a wait, however old, and the lead is resumed unchanged forever."""
+    from workrunner_adapters import verify_wait
+
+    env = _env(tmp_path)
+    _request(env)
+    mark = Path(env["HOME"]) / "workrunner" / ROW / verify_wait.MARK
+    mark.touch()
+    old = time.time() - verify_wait.WAIT_S - 60
+    os.utime(mark, (old, old))
+    for _ in range(4):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 2 and "Ending: lead_no_outcome_unchanged" in _person(env)
+
+
+def test_runs_that_crash_are_never_counted_unchanged(tmp_path: Path) -> None:
+    """An outage: every run dies with no final message and changes nothing; each is resumed, never SMD's.
+    FALSIFIER: drop ``finished`` from ``no_change`` and the second crash closes the row to SMD."""
+    env = _env(tmp_path)
+    _request(env)
+    (tmp_path / "die").write_text("")
+    for _ in range(4):
+        _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 4 and not _person(env) and _closed(env) == []
+
+
+def test_a_cut_run_between_two_unchanged_ends_is_not_one_of_them(tmp_path: Path) -> None:
+    """A normal end, a crash, a normal end: the crash neither counts nor resets, so the second normal end is the
+    repeat. FALSIFIER: count the crash and SMD gets the row one run early."""
+    env = _env(tmp_path)
+    _request(env)
+    _tick(env)
+    (tmp_path / "die").write_text("")
+    _tick(env)
+    (tmp_path / "die").unlink()
+    _tick(env)
+    _tick(env)
+    _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 3 and "Ending: lead_no_outcome_unchanged" in _person(env)
+
+
+def test_the_unchanged_ending_names_the_staged_documents(tmp_path: Path) -> None:
+    """Code stops resuming and the SMD task names what is staged. FALSIFIER: leave the staged list out of ``to_smd``
+    and SMD must hunt for the documents."""
+    env = _env(tmp_path)
+    _request(env)
+    home = Path(env["HOME"]) / "workrunner" / ROW
+    (home / "staged" / "filed").mkdir(parents=True)
+    (home / "staged" / "filed" / "Invented Draft.txt").write_text("x")
+    for _ in range(4):
+        _tick(env)
+    person = _person(env)
+    assert "Ending: lead_no_outcome_unchanged" in person and "Staged documents: Invented Draft.txt" in person
+    assert len(_lines(tmp_path / "agents")) == 2
+
+
+def test_runs_cut_off_by_their_budget_are_never_counted_unchanged(tmp_path: Path) -> None:
+    """A run that returned an error result (an API error, or cut by its budget) is not a normal end. FALSIFIER: drop
+    the ``is_error`` or the ``subtype`` test from ``finished`` and the second cut run closes the row to SMD."""
+    for how in ("error", "error_max_budget_usd"):  # an API error's result; a run its budget cut off
+        env = _env(tmp_path / how)
+        _request(env)
+        (tmp_path / how / "cut").write_text(how)
+        for _ in range(4):
+            _tick(env)
+        assert len(_lines(tmp_path / how / "agents")) == 4 and not _person(env), how
