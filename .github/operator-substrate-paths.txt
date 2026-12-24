@@ -54,6 +54,10 @@ operator/workspace_broker/**
 # to it alone builds no seat image.
 operator/workrunner/**
 operator/workrunner_adapters/**
+# The control of a client's request, rebuilt beside the live route, and its Proof Bench
+# (docs/plans/job-runner/map.md). On the artifact list too, so they build no seat image.
+operator/control/**
+operator/bench/**
 operator/packs/**
 operator/ops-machine/finisher/**
 # 2026-12-07: the workspace scripts the finisher tests run (ops-finisher-claim,
