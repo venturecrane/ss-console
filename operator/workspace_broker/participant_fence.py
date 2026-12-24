@@ -64,8 +64,31 @@ from .recipient_policy import (
 )
 from . import note_recipients, seat_config
 
-#: SMD's own domains. Mirrors the overlay's ``customer_config.OPS_REPLY_DOMAINS``.
-SMD_DOMAINS = frozenset({"smd.services", "smdurgan.com"})
+
+def _smd_addresses() -> Any:
+    """The overlay's ``shared/smd_addresses.py`` (stdlib only), SMD's addresses' one home: the broker image copies it
+    under the overlay's import name (``operator/templates/Dockerfile``); a process that imports this module from the
+    repo with no overlay on its path (the jobs runner, the workspace's adapters, the replay tool) loads the same file
+    from the tree beside it."""
+    try:
+        from shared import smd_addresses  # pyright: ignore[reportMissingImports]
+
+        return smd_addresses
+    except ImportError:
+        import importlib.util
+
+        path = Path(__file__).resolve().parents[1] / "hermes-smd-overlay" / "shared" / "smd_addresses.py"
+        spec = importlib.util.spec_from_file_location("workspace_broker._smd_addresses", path)
+        if spec is None or spec.loader is None:
+            raise
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+
+#: SMD's own domains: the overlay's ``shared.smd_addresses``, their one home (the broker image copies it,
+#: ``operator/templates/Dockerfile``).
+SMD_DOMAINS: frozenset[str] = _smd_addresses().OPS_REPLY_DOMAINS
 
 FENCE_PARTICIPANTS = "participants"
 FENCE_UNVERIFIABLE = "participants_unverifiable"
