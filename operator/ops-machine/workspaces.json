@@ -21,6 +21,7 @@
       },
       "workrunner": {
         "stock_keeper": true,
+        "firm_standard_attorney": "Chris Price",
         "stock_reader": { "first_fill_max_usd": 25, "recent_months": 24 },
         "enabled_kinds": [
           "discovery_response",
