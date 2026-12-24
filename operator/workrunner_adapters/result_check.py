@@ -468,15 +468,9 @@ def _cited(
     return findings, good, notes
 
 
-def _file_checks(
-    files: list[File],
-    row: dict[str, Any],
-    pack: str,
-    home: Path,
-    examples: dict[bytes, result_format.Near] | None = None,
-    result: dict[str, Any] | None = None,
-    seen: dict[str, int] | None = None,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[File]]:
+def _file_checks(files: list[File], row: dict[str, Any], pack: str, home: Path,
+                 examples: dict[bytes, result_format.Near] | None = None, result: dict[str, Any] | None = None,
+                 seen: dict[str, int] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[File]]:  # fmt: skip
     """The shared check on every file, and the Word checks on its ready bytes, what differs from the firm's example
     named and its tables read off the rendered pages (result_format.py), and its sections and tables
     (result_structure.py; ``seen`` filled with each structure refusal's count for check.json): (findings, notes, the
