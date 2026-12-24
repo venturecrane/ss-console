@@ -17,6 +17,7 @@ from pathlib import Path
 
 from jobs import case_turn  # pyright: ignore[reportMissingImports] - the jobs runner
 from jobs.matter.store import PageStore  # pyright: ignore[reportMissingImports] - the jobs runner
+from records_contract import first_copy
 
 from eight.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UNREACHABLE, Row, Seat, ops
 from eight.plumbing.thread import Say, again, fitted, whole
@@ -24,8 +25,6 @@ from eight.plumbing.thread import Say, again, fitted, whole
 FOUND = "case-files/matters.txt"
 #: Which matter the files here are of.
 OF_MATTER = "case-files/of-matter"
-#: The sha256 of the first copy of each file fetched here, by its id: what the work was begun from.
-FIRST = "case-files/first"
 #: In a page folder: the sha256 of the file its pages were read from.
 OF_BYTES = ".sha256"
 #: The workspace's own store of page readings, in the folder that holds every row's home.
@@ -134,31 +133,6 @@ def fetched(home: Path, fid: str) -> Path | None:
     return found[0] if found else None
 
 
-def _first(home: Path, fid: str) -> Path:
-    return home / FIRST / fid.replace("/", "_")
-
-
-def first_sha(home: Path, fid: str) -> str:
-    """The sha256 of the first copy of that file ever fetched here, "" when none was. An agent that fetches again gets
-    the client's newer copy, and work begun from the older one must not pass as made from it. One that cannot be read
-    raises: it is never "none was"."""
-    try:
-        sha = _first(home, fid).read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return ""
-    if not re.fullmatch(r"[0-9a-f]{64}", sha):
-        raise ValueError("the record of a first fetch is unreadable")
-    return sha
-
-
-def start_over(home: Path, fid: str) -> None:
-    """The work on that file is to be done again from the client's copy as it is now: the next fetch is a first one.
-    The record goes first, so one cut short leaves a copy with no record, never an old record trusted."""
-    _first(home, fid).unlink(missing_ok=True)
-    if copy := fetched(home, fid):
-        copy.unlink()
-
-
 def _here(home: Path, row: Row, fid: str, say: Say) -> Path | None:
     _own(home, row)
     if (path := fetched(home, fid)) is None:
@@ -185,8 +159,7 @@ def fetch(seat: Seat, home: Path, row: Row, ids: list[str], say: Say) -> bool:
         for fid in got["sha256"]:
             for old in dest.glob(f"{glob.escape(fid)} *"):  # the client may have renamed it since
                 old.unlink()
-            if not first_sha(home, fid):  # before the copy is here to work from; a later fetch never moves it
-                whole(_first(home, fid), _sha(Path(came, names[fid])))
+            first_copy.keep(home, fid, _sha(Path(came, names[fid])))  # before the copy is here to work from
             path = Path(came, names[fid]).rename(dest / names[fid])
             _pages_of(home, path)
             say(str(path))

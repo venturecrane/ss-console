@@ -4,11 +4,14 @@ chronology's delivery carries its page debit (``chronology_record``). Every valu
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from records_contract import first_copy
 
 from workrunner_adapters import handover_job, row_tools
 from workspace_broker import handover, handover_chron
@@ -272,8 +275,36 @@ def test_a_worker_sent_back_starts_from_the_firms_live_version(tmp_path: Path) -
     assert now["fi-1"]["base_sha256"] == "9" * 64 and now["fi-2"]["base_sha256"] == "2" * 64
     assert (folder / "Brief.docx").read_bytes() == b"the firm's edit"
     assert (folder / "Notes.docx").read_bytes() == b"as delivered"
+    # The work may have been begun from the first copy: it is on record, and a second edit does not move it.
+    assert first_copy.sha(home, "fi-1") == "1" * 64 and not first_copy.path(home, "fi-2").exists()
+    assert handover_job.refresh_delivered(LiveSeat({"fi-1": "8" * 64}), home, MATTER) == ["fi-1"]
+    assert first_copy.sha(home, "fi-1") == "1" * 64
+    # Work to be done again waits for the lead's own fetch: a copy laid out meanwhile is no first copy.
+    first_copy.start_over(home, "fi-1")
+    assert handover_job.refresh_delivered(LiveSeat({"fi-1": "7" * 64}), home, MATTER) == ["fi-1"]
+    assert first_copy.sha(home, "fi-1") == "" and first_copy.path(home, "fi-1").exists()
     # A file that cannot be read now is left as it was.
     assert handover_job.refresh_delivered(LiveSeat({}), home, MATTER) == []
+
+
+def test_work_begun_before_a_newer_copy_was_laid_out_is_refused(tmp_path: Path) -> None:
+    """Handed back after the refresh, with no word of what it was made from. FALSIFIER: leave the record out of
+    ``refresh_delivered`` and it passes as made from the firm's edit, which it would undo."""
+    from workrunner_adapters import result_check
+    from workrunner_adapters.seat_revise import KEPT
+
+    home, now = tmp_path / OWED, hashlib.sha256(b"the firm's edit").hexdigest()
+    (home / "inputs" / "delivered").mkdir(parents=True)
+    (home / "inputs" / "delivered" / "Brief.docx").write_bytes(b"as delivered")
+    first = {"name": "Brief.docx", "base_sha256": hashlib.sha256(b"as delivered").hexdigest(), "bytes": 12}
+    (home / "inputs" / KEPT).write_text(json.dumps({"files": {"fi-1": first}}))
+    (tmp_path / "made.docx").write_bytes(b"as delivered, and ours")
+    row = _row(delivered=[{"file_id": "fi-1", "name": "Brief.docx"}])
+    result = {"form": "revision", "files": [{"path": str(tmp_path / "made.docx"), "file_id": "fi-1"}]}
+    assert result_check.resolve(home, row, result, None, OWED)[1] == []
+    assert handover_job.refresh_delivered(LiveSeat({"fi-1": now}), home, MATTER) == ["fi-1"]
+    files, found = result_check.resolve(home, row, result, None, OWED)
+    assert not files and [f["code"] for f in found] == ["base_not_live"]
 
 
 def test_a_later_email_on_the_row_is_laid_out_beside_the_request(tmp_path: Path) -> None:

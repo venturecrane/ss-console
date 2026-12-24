@@ -81,6 +81,7 @@ from typing import Any
 
 
 from packs.law_ca.documents import models
+from records_contract import first_copy
 from workrunner_adapters import chron_records as CR
 from workrunner_adapters import order_pages
 from workrunner_adapters.prepare_layout import (
@@ -296,8 +297,21 @@ def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: A
             return _paused(out, reader.matter, entries, record)
         reader.give_up(DIGEST)
     write_index(out, reader.matter, entries, record)
+    _laid_over(out.parent, row, entries)
     (out / READY).write_text("", encoding="utf-8")
     return _outcome("ready", "prepare.ready")
+
+
+def _laid_over(home: Path, row: dict[str, Any], entries: list[dict[str, Any]]) -> None:
+    """From READY on, a Word file read here stands in place of the copy laid out with the request (result_check
+    ``_live``): where the firm changed it between the two, the copy the work may have been begun from is on record."""
+    from workrunner_adapters import result_check
+
+    before = result_check.laid(home, row)
+    for e in entries:
+        was = before.get(str(e["file_id"])) if e.get("word") else None
+        if was and was != e["sha256"]:
+            first_copy.laid_over(home, str(e["file_id"]), was)
 
 
 def _unread(work: Path, out: Path, matter: str, entries: list[dict[str, Any]], record: dict[str, Any]) -> Outcome:

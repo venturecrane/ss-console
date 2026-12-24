@@ -313,6 +313,29 @@ def test_a_renamed_word_file_in_a_subfolder_is_copied_byte_for_byte(tmp_path: Pa
     assert got["sha256"] == hashlib.sha256(data).hexdigest() and got["modified"]
 
 
+@pytest.mark.parametrize("changed", [True, False])
+def test_work_begun_before_the_matter_was_prepared_is_not_based_on_prepares_newer_copy(
+    tmp_path: Path, changed: bool
+) -> None:
+    """Prepare runs beside the lead, and its Word copy stands in place of the one laid out with the request.
+    FALSIFIER: leave the record out and work made from the older copy passes as made from the firm's edit."""
+    from workrunner_adapters import result_check
+
+    was, now = fake_docx("Invented draft words."), fake_docx("Invented draft words, the firm's edit.")
+    home = _row(tmp_path, {"w9 Final Brief.docx": now if changed else was})
+    row = {"id": home.name, "matter_id": "m-1", "delivered": [{"file_id": "w9", "name": "Final Brief.docx"}]}
+    (home / "inputs" / "delivered").mkdir()
+    (home / "inputs" / "delivered" / "Final Brief.docx").write_bytes(was)
+    (home / "made.docx").write_bytes(fake_docx("Invented draft words, and ours."))
+    result = {"form": "revision", "files": [{"path": str(home / "made.docx"), "file_id": "w9"}]}
+    PM.prepare(home, home / "inputs" / "matter", Seat(RECORD, PRIVILEGE), row, 10.0, client=FakeClient(),
+               tools=FakeTools(), render=lambda _p, _n, _name: B64)  # fmt: skip
+    prep = result_check.prepared(home)
+    assert prep is not None and [e["file_id"] for e in prep.word_files()] == ["w9"]
+    _files, found = result_check.resolve(home, row, result, prep, home.name)
+    assert [f["code"] for f in found] == (["base_not_live"] if changed else [])
+
+
 def test_a_summary_keeps_only_lines_whose_figures_are_on_their_page(tmp_path: Path, monkeypatch: Any) -> None:
     monkeypatch.setattr(PL, "SUMMARY_MIN_CHARS", 300)
     home = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(" ".join([PAGE] * 3)), "f2 Short.pdf": fake_pdf(PAGE)})

@@ -14,8 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from records_contract import first_copy
 
-from workrunner_adapters import prepare_reads, result_bar, row_tools, seat_calls
+from workrunner_adapters import prepare_reads, result_bar, result_check, revision_base, row_tools, seat_calls
 from workrunner_adapters.tests import test_result_bar as bar
 
 from eight import agents, coordinator, finish, standalone, tool
@@ -60,9 +61,9 @@ class Wire:
 
 
 class Stand:
-    """One request on a workspace whose switch says ``standalone``."""
+    """One request on a workspace whose switch says ``standalone``, or true: the route before it."""
 
-    def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch, switch: str | bool = take.STANDALONE) -> None:
         self.seat, self.home, self.repo = FakeSeat(), root / "home", root / "repo"
         for d in ("inbox", "outbox", "logs", f"workrunner/{ROW}"):
             (self.home / d).mkdir(parents=True)
@@ -73,7 +74,7 @@ class Stand:
         shutil.copy(REPO / layout, self.repo / layout)
         spaces = self.repo / "operator" / "ops-machine" / "workspaces.json"
         spaces.parent.mkdir(parents=True)
-        monitor = {"lead": True, "model": "model-x", "eight": "standalone"}
+        monitor = {"lead": True, "model": "model-x", "eight": switch}
         spaces.write_text(json.dumps({"workspaces": {"x": {"seat_app": APP, "monitor": monitor}}}))
         monkeypatch.setenv("HOME", str(self.home))
         monkeypatch.setenv("OPS_WORKSPACE_SLUG", "x")
@@ -87,7 +88,10 @@ class Stand:
         monkeypatch.setattr(standalone.cost, "settings", lambda _repo, _app: self.settings)
         self.place = Place(self.repo, APP, "model-x", self.home)
         door = plumbing_seat.open_seat(APP, self.repo, self.row_home)
-        assert take.take(door, self.row_home, self.settings) == take.TAKEN
+        if switch is True:
+            (self.row_home / cost.LIMIT).write_text("50.00\n")
+        else:
+            assert take.take(door, self.row_home, self.settings) == take.TAKEN
         self.does: dict[str, Callable[[], None]] = {}
         self.ran: list[tuple[str, str]] = []
 
@@ -96,7 +100,7 @@ class Stand:
         return Record(self.place, ROW)
 
     def launch(self, _place: Place, settings: Path, message: str, _usd: float, _sid: str, out: Path, *_a: Any) -> None:
-        assert settings == self.repo / "operator" / "eight" / "settings.json"
+        assert settings == coordinator.route_of(self.rec.route).agent_settings(self.repo)
         step = self.rec.state["step"]
         self.ran.append((step, message))
         page = next(p for p in ("lead", "worker", "checker") if f"pages/{p}.md" in message)
@@ -120,6 +124,10 @@ class Stand:
 
     def fetch(self, fid: str) -> Path:
         """An agent's ``fetch``, its download left out: the bytes come from the fake seat itself."""
+        if not self.rec.route:
+            assert row_tools.fetch(self.seat, self.row_home, {"matter_id": MATTER}, [fid]) == "1 failed 0"
+            (path,) = (self.row_home / CASE_FILES).glob(f"{fid} *")
+            return path
         row = thread.still_ours(self.seat, self.row_home)
         assert not isinstance(row, str) and files.fetch(self.seat, self.row_home, row, [fid], lambda _line: None)
         path = files.fetched(self.row_home, fid)
@@ -253,8 +261,10 @@ def test_a_ready_made_run_is_given_no_more_than_the_route_before_gave_a_run_besi
 # -- a new version of the client's file --------------------------------------------------------------------------------
 
 
-@pytest.fixture
-def revised(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> tuple[Stand, str]:
+@pytest.fixture(params=[take.STANDALONE, True])
+def revised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest) -> tuple[Stand, str]:
+    """On each of the two routes: both save over the same rule (result_check ``resolve``)."""
+    stand = Stand(tmp_path, monkeypatch, request.param)
     fid = stand.seat.add_file("Draft.txt", b"their words")
     held = stand.seat.matters[MATTER]["files"]
     # The client's system itself, which the fake wire does not carry: a file's sha256 now, and a new version of it.
@@ -277,7 +287,7 @@ def revised(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> tuple[Stand, str]:
 def test_a_file_the_client_changed_is_never_saved_over_and_the_worker_goes_back_once(
     revised: tuple[Stand, str], fetched_again: bool
 ) -> None:
-    """FALSIFIER: leave ``_bases`` out and the first case is saved over the client's words, its base the new copy."""
+    """FALSIFIER: leave ``begun_from`` out and the first case is saved over the client's words, its base the new copy."""
     stand, fid = revised
 
     def hand_back(**more: Any) -> None:
@@ -292,14 +302,14 @@ def test_a_file_the_client_changed_is_never_saved_over_and_the_worker_goes_back_
         hand_back(base_sha256=sha(stand.fetch(fid).read_bytes()) if fetched_again else first)
 
     def works_again() -> None:
-        assert files.fetched(stand.row_home, fid) is None and files.first_sha(stand.row_home, fid) == ""
+        assert files.fetched(stand.row_home, fid) is None and first_copy.sha(stand.row_home, fid) == ""
         hand_back()  # it never fetched it again, so this is refused too, and goes to SMD
 
     stand.does |= {"worker": works, "fix refused": works_again}
     assert stand.go().startswith("person:")
     steps = [step for step, _m in stand.ran]
     assert steps.count("fix refused") == 1
-    assert standalone.FETCH_AGAIN in next(m for s, m in stand.ran if s == "fix refused")
+    assert finish.FETCH_AGAIN in next(m for s, m in stand.ran if s == "fix refused")
     assert stand.seat.matters[MATTER]["files"][fid]["data"] == b"their newer words"
     assert not stand.seat.replies and not stand.seat.deliveries
 
@@ -322,6 +332,62 @@ def test_a_worker_sent_back_to_a_changed_file_saves_once_on_the_clients_own_newe
     assert len(stand.seat.replies) == len(stand.seat.deliveries) == 1
 
 
+def test_the_client_changes_it_after_the_hand_back_and_the_checker_fetches_the_newer_copy(
+    revised: tuple[Stand, str],
+) -> None:
+    """The Worker fetched once and says nothing of a base: the copy on disk is now one its work never saw."""
+    stand, fid = revised
+    draft, held = stand.rec.work / "Draft.txt", stand.seat.matters[MATTER]["files"][fid]
+
+    def works() -> None:
+        draft.write_bytes(stand.fetch(fid).read_bytes() + b" and ours")
+        stand.back("revision", "Draft.txt is changed.", {"path": str(draft), "file_id": fid})
+
+    def checks() -> None:
+        held["data"] = b"their newer words"
+        assert stand.fetch(fid).read_bytes() == b"their newer words"
+
+    stand.does |= {"worker": works, "checker": checks, "fix refused": works}
+    assert stand.go() == "filed"
+    assert [step for step, _m in stand.ran].count("fix refused") == 1
+    assert held["data"] == b"their newer words and ours" and held["version"] == 2
+    assert len(stand.seat.replies) == len(stand.seat.deliveries) == 1
+
+
+def test_a_version_of_an_unchanged_file_is_saved_at_the_first_try_however_often_it_is_fetched(
+    revised: tuple[Stand, str],
+) -> None:
+    stand, fid = revised
+    draft, held = stand.rec.work / "Draft.txt", stand.seat.matters[MATTER]["files"][fid]
+
+    def works() -> None:
+        draft.write_bytes(stand.fetch(fid).read_bytes() + b" and ours")
+        stand.back("revision", "Draft.txt is changed.", {"path": str(draft), "file_id": fid})
+
+    stand.does |= {"worker": works, "checker": lambda: stand.fetch(fid) and None}
+    assert stand.go() == "filed" and [step for step, _m in stand.ran] == ["lead", "worker", "checker"]
+    assert held["data"] == b"their words and ours" and held["version"] == 2
+    assert len(stand.seat.replies) == len(stand.seat.deliveries) == 1
+
+
+def test_work_begun_from_the_copy_laid_out_with_the_request_is_not_based_on_a_later_fetch(tmp_path: Path) -> None:
+    """The route before lays the files already delivered out itself: the first fetch may be the Checker's."""
+    seat, row = FakeSeat(), {"id": ROW, "matter_id": MATTER}
+    fid = seat.add_file("Draft.txt", b"their newer words")
+    row["delivered"] = [{"file_id": fid, "name": "Draft.txt"}]
+    laid = tmp_path / "inputs" / "delivered" / "Draft.txt"
+    laid.parent.mkdir(parents=True)
+    laid.write_bytes(b"their words")
+    (tmp_path / "made.txt").write_text("their words and ours")
+    result = {"form": "revision", "files": [{"path": str(tmp_path / "made.txt"), "file_id": fid}]}
+    for fetches, code in ((1, ["base_not_live"]), (0, ["base_not_live"]), (1, [])):  # refused, not fetched again, done
+        if fetches:
+            assert row_tools.fetch(seat, tmp_path, row, [fid]) == "1 failed 0"
+        _files, found = result_check.resolve(tmp_path, row, result, None, ROW)
+        revision_base.start_over(tmp_path, result, result_check._live(tmp_path, row, None), found)
+        assert [f["code"] for f in found] == code
+
+
 def test_a_copy_with_no_record_of_its_first_fetch_is_never_a_base(revised: tuple[Stand, str]) -> None:
     """FALSIFIER: write the empty base and it is saved, on a copy nobody can say the work was made from."""
     stand, fid = revised
@@ -330,7 +396,7 @@ def test_a_copy_with_no_record_of_its_first_fetch_is_never_a_base(revised: tuple
 
     def works() -> None:
         stand.fetch(fid)
-        files._first(stand.row_home, fid).unlink()
+        first_copy.path(stand.row_home, fid).unlink()
         draft.write_text("ours")
         stand.back("revision", "Draft.txt is changed.", {"path": str(draft), "file_id": fid})
 
@@ -344,18 +410,24 @@ def test_a_copy_with_no_record_of_its_first_fetch_is_never_a_base(revised: tuple
     assert not stand.seat.replies
 
 
-def test_a_version_named_by_the_file_it_revises_gets_its_base_from_code_too(revised: tuple[Stand, str]) -> None:
+def test_a_version_named_by_the_file_it_revises_is_held_to_the_first_copy_too(revised: tuple[Stand, str]) -> None:
     stand, fid = revised
-    first = stand.fetch(fid)
-    base, name = sha(first.read_bytes()), first.name.partition(" ")[2]
-    stand.rec.work.mkdir(parents=True, exist_ok=True)
+    name = stand.fetch(fid).name.partition(" ")[2]
+    made, row = stand.row_home / "made.txt", {"id": ROW, "matter_id": MATTER}
+    made.write_text("ours")
+    result = {"form": "revision", "files": [{"path": str(made), "revises": name}]}
+    (one,), none = result_check.resolve(stand.row_home, row, result, None, ROW)
+    assert not none and one.base_sha256 == sha(b"their words")
+    other = {**result, "files": [result["files"][0] | {"base_sha256": "0" * 64}]}
+    none, found = result_check.resolve(stand.row_home, row, other, None, ROW)
+    assert not none and [f["code"] for f in found] == ["base_not_live"]  # the hand-back's own word is held to it too
     stand.seat.matters[MATTER]["files"][fid]["data"] = b"their newer words"
     stand.fetch(fid)
-    stand.back("revision", "Changed.", {"path": "x", "revises": name, "base_sha256": "0" * 64}, {"path": "y"})
-    route = standalone.Route(stand.rec, (stand.seat, finish.Route.open_seat(stand.rec)))
-    route._bases()
-    one, other = json.loads((stand.rec.work / "result.json").read_text())["files"]
-    assert one["base_sha256"] == base and "base_sha256" not in other
+    files_, found = result_check.resolve(stand.row_home, row, result, None, ROW)
+    assert not files_ and [f["code"] for f in found] == ["base_not_live"]
+    assert files.fetched(stand.row_home, fid)  # looking alone removes nothing
+    revision_base.start_over(stand.row_home, result, result_check._live(stand.row_home, row, None), found)
+    assert files.fetched(stand.row_home, fid) is None
 
 
 # -- the name of a fetched file ----------------------------------------------------------------------------------------

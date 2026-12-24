@@ -15,11 +15,20 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from records_contract import file_marks
+from records_contract import file_marks, first_copy
 
 from workrunner_adapters import finish_from, handover_finish, handover_from_worker, handover_job, handover_staged
 from workrunner_adapters import lead_spend, prepare_reads, row_recipe, side_run
-from workrunner_adapters import matter_copies, result_bar, result_check, result_preferences, row_tools, still_ours
+from workrunner_adapters import (
+    matter_copies,
+    result_bar,
+    result_check,
+    result_preferences,
+    revision_base,
+    row_tools,
+    still_ours,
+)
+from workrunner_adapters.dry_sitting import FINISH
 from workrunner_adapters.seat_calls import RealSeat, SeatCall
 
 from eight.record import Record
@@ -32,6 +41,12 @@ NOT_YET = ("seat_unreachable", "seat_error", "seat_draining", "connection_", "br
            "timeout_error", "finish_held_by_person", "finish_stage_running", "stage_busy", "finish_seat_older",
            "finish_upload_pending", "finish_folders_pending", "matter_unread", "mailbox_unread", "no_mailbox",
            "seat_turn_open", "row_unread", "answered_unread")  # fmt: skip
+#: The seat's word that the client changed a file after it was fetched, nothing saved.
+CHANGED = ("revise_delivered_changed", "file_delivered_file_changed")
+FETCH_AGAIN = (
+    "WRONG: not saved: the client has changed a document you made a new version of. `fetch` each document you revise "
+    "again, make your changes in the new copy, and hand that back. Keep every change of theirs."
+)
 
 
 def not_yet(code: str) -> bool:
@@ -41,7 +56,9 @@ def not_yet(code: str) -> bool:
 def ready_to_save(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str, owed: str,
                   seat: SeatCall) -> result_check.Checked:  # fmt: skip
     """result_check ``run``'s place in the staging: the files named, stripped and held, and check.json written."""
-    raw, found = result_check.resolve(home, row, result, result_check.prepared(home), owed)
+    prep = result_check.prepared(home)
+    raw, found = result_check.resolve(home, row, result, prep, owed)
+    revision_base.start_over(home, result, result_check._live(home, row, prep), found)
     if raw and not row.get("matter_id"):
         found.append({"code": "no_case_set_it_first_with_row_tools_matter"})
     files = []
@@ -155,8 +172,21 @@ Nobody resumes you. Where a tool's line says to end, to be resumed, to give an O
         return finish(self.rec, self.call, self.held)
 
     def sent_back(self, code: str) -> str:
-        """What the save refused, in words for the Worker; "" when it is SMD's."""
-        return handover_from_worker.sent_back(self.rec.home, code)
+        """What the save refused, in words for the Worker; "" when it is SMD's. A document the client has changed since
+        is made again, from the copy it has now."""
+        back = handover_from_worker.sent_back(self.rec.home, code)
+        if code in CHANGED and self._nothing_saved():
+            for f in json.loads((self.rec.home / handover_staged.OUT / FINISH).read_text(encoding="utf-8"))["filings"]:
+                if f["kind"] == "version":
+                    first_copy.start_over(self.rec.home, f["file_id"])
+        elif f"not saved, {revision_base.NOT_LIVE}" not in back:
+            return back
+        return "\n".join([*(line for line in back.splitlines() if revision_base.NOT_LIVE not in line), FETCH_AGAIN])
+
+    def _nothing_saved(self) -> bool:
+        done = self.rec.home / handover_staged.FINISH_HOME
+        cut = (self.rec.home / handover_from_worker.RESTAGE).exists()
+        return not cut and (not done.exists() or handover_from_worker.nothing_reached(done))
 
     def reserve(self, least: float) -> tuple[Path, float] | None:
         """Half of what is left, set aside: what today's lead spent on the request before the switch counts too."""

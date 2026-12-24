@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from records_contract import first_copy
 
 from packs.law_ca import wordxml
 from packs.law_ca.tests import revise_support as docs
@@ -519,6 +520,91 @@ def test_a_revision_made_from_a_copy_that_is_not_the_live_one_is_refused(tmp_pat
     assert _check(home)["findings"] == [said({"code": "base_not_live", "file": "Brief.docx", "fixable": True})]
 
 
+def test_an_unchanged_result_is_refused_again_after_the_newer_copy_is_fetched_again(tmp_path: Path) -> None:
+    """The lead states the copy it worked from; the client saves another; the refusal starts the work over, and the
+    next fetch begins a new record, which must not make the same old work pass. FALSIFIER: let the record alone
+    decide and the second round passes."""
+    home = _home(tmp_path)
+    theirs, newer = _brief(*GOOD_TEXT), _brief(*GOOD_TEXT, "The client's own new sentence.")
+    held = home / row_tools.CASE_FILES / "files" / "f-1 Brief.docx"
+
+    def fetch(data: bytes) -> str:
+        held.parent.mkdir(parents=True, exist_ok=True)
+        held.write_bytes(data)
+        first_copy.keep(home, "f-1", hashlib.sha256(data).hexdigest())
+        return hashlib.sha256(data).hexdigest()
+
+    path = tmp_path / "edited.docx"
+    path.write_bytes(_brief(*GOOD_TEXT, "Ours."))
+    result = {"form": "revision", "files": [{"path": str(path), "file_id": "f-1", "base_sha256": fetch(theirs)}]}
+    for _round in range(2):
+        now = fetch(newer)
+        result_check.run(home, _row(), result, owed="owed-1")
+        assert "base_not_live" in _codes(home) and not held.exists()
+    result["files"][0]["base_sha256"] = fetch(newer)
+    path.write_bytes(_brief(*GOOD_TEXT, "The client's own new sentence.", "Ours."))  # done again
+    result_check.run(home, _row(), result, owed="owed-1")
+    assert "base_not_live" not in _codes(home) and held.exists()
+
+
+def test_a_stop_before_the_refusal_is_saved_gives_the_same_refusal_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Killed once the work was marked to start over, asked again: the same refusal for both files, the one the client
+    never changed too, and the work done again from the copies fetched then passes. FALSIFIER: leave ``marked`` out of
+    ``resolve`` and the restart says revise_base_not_fetched."""
+    home, copies = _home(tmp_path), tmp_path / "workrunner" / "owed-1" / row_tools.CASE_FILES / "files"
+    copies.mkdir(parents=True)
+
+    def fetch(fid: str, *words: str) -> None:
+        data = _brief(*GOOD_TEXT, fid, *words)
+        (copies / f"{fid} {fid}.docx").write_bytes(data)
+        first_copy.keep(home, fid, hashlib.sha256(data).hexdigest())
+
+    result: dict[str, Any] = {"form": "revision", "files": []}
+    for fid in ("f-1", "f-2"):
+        fetch(fid)
+        (tmp_path / f"{fid}.docx").write_bytes(_brief(*GOOD_TEXT, fid, "Ours."))
+        result["files"].append({"path": str(tmp_path / f"{fid}.docx"), "file_id": fid})
+    fetch("f-1", "Theirs.")  # the client changed the first of the two
+
+    def killed(*_a: Any, **_k: Any) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as m, pytest.raises(KeyboardInterrupt):
+        m.setattr(result_check, "_file_checks", killed)
+        m.setattr(result_check, "_written", killed)
+        result_check.run(home, _row(), result, owed="owed-1")
+    assert not list(copies.iterdir()) and not (home / result_check.CHECK_JSON).exists()
+
+    def codes() -> list[str]:
+        result_check.run(home, _row(), result, owed="owed-1")
+        return [f["code"] for f in _check(home)["findings"] if f["code"].startswith(("base_", "revise_"))]
+
+    assert codes() == ["base_not_live"] * 2
+    fetch("f-1", "Theirs.")
+    fetch("f-2")
+    (tmp_path / "f-1.docx").write_bytes(_brief(*GOOD_TEXT, "f-1", "Theirs.", "Ours."))
+    assert codes() == []
+
+
+@pytest.mark.parametrize("recorded", ["", "a" * 64])
+def test_a_dry_count_over_a_saved_revision_leaves_its_files_and_counts_it(tmp_path: Path, recorded: str) -> None:
+    """A home saved before the record was kept has none; one whose record names another copy is only looked at too.
+    FALSIFIER: the dry counts without ``replay`` counted no document and, before, deleted the fetched copy."""
+    from workrunner_adapters import check_dry, verify_dry
+
+    home, result = _plain_named(tmp_path, _brief(*GOOD_TEXT, "The visit was on a Tuesday."))
+    record = first_copy.path(home, "f-plain-1")
+    record.write_text(recorded) if recorded else record.unlink()
+    (home / "row.json").write_text(json.dumps(_row()))
+    before = {p: p.read_bytes() for p in (home / row_tools.CASE_FILES).rglob("*") if p.is_file()}
+    ctx = check_dry._ctx(home, result)
+    assert ctx is not None and [f.file_id for f in ctx.files] == ["f-plain-1"]
+    assert "documents 1" in verify_dry.dry(home, result)
+    assert {p: p.read_bytes() for p in (home / row_tools.CASE_FILES).rglob("*") if p.is_file()} == before
+
+
 def test_a_format_only_revision_is_read_on_the_bytes_that_are_held(tmp_path, monkeypatch) -> None:
     """The filing scrub's bytes are compared with the live file: a scrub that undoes the restyle leaves nothing to file."""
     good = _brief(*GOOD_TEXT)
@@ -740,6 +826,7 @@ def test_a_renamed_attorney_copy_is_revised_by_its_file_id(tmp_path, monkeypatch
     fetched = home / row_tools.CASE_FILES / "files"
     fetched.mkdir(parents=True)
     (fetched / "f-renamed-1 Brief FINAL edits.docx").write_bytes(_single(good))
+    first_copy.keep(home, "f-renamed-1", hashlib.sha256(_single(good)).hexdigest())
     path = tmp_path / "worker" / "edited.docx"
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(good)
@@ -967,7 +1054,9 @@ def _plain_named(tmp_path: Path, body: bytes) -> tuple[Path, dict[str, Any]]:
     home = _home(tmp_path)
     fetched = home / row_tools.CASE_FILES / "files"
     fetched.mkdir(parents=True)
-    (fetched / "f-plain-1 Opening Statement - second draft").write_bytes(_single(_brief(*GOOD_TEXT)))
+    live = _single(_brief(*GOOD_TEXT))
+    (fetched / "f-plain-1 Opening Statement - second draft").write_bytes(live)
+    first_copy.keep(home, "f-plain-1", hashlib.sha256(live).hexdigest())
     path = tmp_path / "worker" / "edited.docx"
     path.parent.mkdir(exist_ok=True)
     path.write_bytes(body)

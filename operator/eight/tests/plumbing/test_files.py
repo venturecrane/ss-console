@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from jobs import case_turn, seat_bound
 from jobs.matter.store import PageStore
+from records_contract import first_copy
 
 from eight.plumbing import CASE_FILES, LISTING, PAGES, Row, files, ops
 from eight.tests.plumbing.fake_seat import AFTER, MATTER, ROW, FakeSeat, Killed, killed_everywhere, sha
@@ -180,17 +181,17 @@ def test_a_fetch_cut_short_leaves_no_half_file_to_be_read(seat: FakeSeat, home: 
 
 def test_the_first_copy_fetched_is_remembered_until_the_work_starts_over(seat: FakeSeat, home: Path) -> None:
     fid = seat.add_file("One.txt", b"one")
-    assert files.first_sha(home, fid) == ""
+    assert first_copy.sha(home, fid) == ""
     fetch(seat, home, fid)
     seat.matters[MATTER]["files"][fid]["data"] = b"two"
     fetch(seat, home, fid)
     copy = files.fetched(home, fid)
-    assert copy and copy.read_bytes() == b"two" and files.first_sha(home, fid) == sha(b"one")
-    files.start_over(home, fid)
-    files.start_over(home, fid)  # cut short and done again: nothing to break
-    assert files.fetched(home, fid) is None and files.first_sha(home, fid) == ""
+    assert copy and copy.read_bytes() == b"two" and first_copy.sha(home, fid) == sha(b"one")
+    first_copy.start_over(home, fid)
+    first_copy.start_over(home, fid)  # cut short and done again: nothing to break
+    assert files.fetched(home, fid) is None and first_copy.sha(home, fid) == ""
     fetch(seat, home, fid)
-    assert files.first_sha(home, fid) == sha(b"two")
+    assert first_copy.sha(home, fid) == sha(b"two")
 
 
 def test_another_matter_and_back_never_loses_which_copy_the_work_began_from(seat: FakeSeat, home: Path) -> None:
@@ -203,7 +204,7 @@ def test_another_matter_and_back_never_loses_which_copy_the_work_began_from(seat
     assert files.fetched(home, fid) is None  # the other matter's work never sees it
     assert set_matter(seat, home, "1001", MATTER)[0]
     assert fetch(seat, home, fid)[0]
-    assert files.first_sha(home, fid) == sha(b"one")
+    assert first_copy.sha(home, fid) == sha(b"one")
 
 
 def test_a_first_copy_is_on_record_before_it_can_be_worked_from(
@@ -218,14 +219,14 @@ def test_a_first_copy_is_on_record_before_it_can_be_worked_from(
         cut.setattr(Path, "rename", killed)
         with pytest.raises(Killed):
             fetch(seat, home, fid)
-    assert files.fetched(home, fid) is None and files.first_sha(home, fid) == sha(b"one")
+    assert files.fetched(home, fid) is None and first_copy.sha(home, fid) == sha(b"one")
 
 
 @pytest.mark.parametrize("held", ["", "half", "x" * 64])
 def test_a_record_of_the_first_copy_that_is_broken_is_never_none(held: str, home: Path) -> None:
-    files.whole(home / files.FIRST / "f-1", held)
+    files.whole(first_copy.path(home, "f-1"), held)
     with pytest.raises(ValueError, match="unreadable"):
-        files.first_sha(home, "f-1")
+        first_copy.sha(home, "f-1")
 
 
 def test_a_name_no_disk_takes_is_made_one_it_does(home: Path) -> None:

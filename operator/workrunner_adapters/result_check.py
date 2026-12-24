@@ -26,8 +26,8 @@ the last check, held at 3 so the same check writes the same check.json) refuses 
 THE LEAD NAMES WHAT IS FILED. Each file keeps its own name, type and folder (a folder not given is code's,
 jobs/drafting/folder.py). A new version's base is the live file's own bytes, by the file id the lead names: the copy
 ``row_tools fetch`` laid out (``case-files/files/<file id> <name>``), else prepare's live Word file or the row's delivered
-copy; its name is the live file's, so a copy the attorney renamed or edited is revised as it is; its ``base_sha256``
-is those bytes' and the finish files nothing if the live file changed since (finish_from ``revised_changed``).
+copy, and never one fetched after the work began (revision_base ``begun_from``); its name is the live file's, so a copy the
+attorney renamed or edited is revised as it is; its ``base_sha256`` is those bytes' and the finish files nothing if the live file changed since (finish_from ``revised_changed``).
 
 Each check is an existing one, never a copy:
 
@@ -89,7 +89,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from records_contract import file_marks, filing_check
+from records_contract import file_marks, filing_check, first_copy
 
 from packs.general.handover import flow
 from packs.law_ca.chronology import values
@@ -105,7 +105,7 @@ from workrunner_adapters.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from workrunner_adapters.seat_home import write_whole
 from workrunner_adapters import check_questions, check_refuse, fetched_pages, look_only, result_preferences, verify_gate
-from workrunner_adapters import lead_says, matter_copies, reply_question
+from workrunner_adapters import lead_says, matter_copies, reply_question, revision_base
 from workrunner_adapters.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
@@ -298,7 +298,7 @@ def _live(home: Path, row: dict[str, Any], prep: Prepared | None) -> list[dict[s
     for p in sorted(fetched.iterdir()) if fetched.is_dir() else []:
         fid, _, name = p.name.partition(" ")
         if name and p.is_file():
-            out[fid] = {"name": name, "path": p}
+            out[fid] = {"name": name, "path": p, "fetched": True}
     for fid, x in out.items():
         data = x.pop("data", None)
         path = x.pop("path", None)
@@ -307,19 +307,9 @@ def _live(home: Path, row: dict[str, Any], prep: Prepared | None) -> list[dict[s
     return list(out.values())
 
 
-def _target(f: dict[str, Any], live: list[dict[str, Any]]) -> Any:
-    """The live file a new version replaces, by the file id the lead names (else by its name, never one of two),
-    with the bytes it is built on; or the code the lead can act on."""
-    wanted = shown(str(f.get("revises") or ""))
-    hits = [x for x in live if f.get("file_id") and x["file_id"] == str(f["file_id"])]
-    hits = hits or ([x for x in live if x["name"] == wanted] if wanted and not f.get("file_id") else [])
-    if len(hits) > 1:
-        return "ambiguous_revise_target"
-    if not hits or hits[0]["data"] is None:
-        return "revise_base_not_fetched"  # row_tools fetch <row> <file id> first: the base is the live copy
-    if f.get("base_sha256") and f["base_sha256"] != hits[0]["sha256"]:
-        return "base_not_live"
-    return hits[0]
+def laid(home: Path, row: dict[str, Any]) -> dict[str, str]:
+    """The sha256 of each copy of a live file here now, by the file's id."""
+    return {x["file_id"]: x["sha256"] for x in _live(home, row, prepared(home))}
 
 
 def typed(name: str, made: str) -> str:
@@ -330,17 +320,24 @@ def typed(name: str, made: str) -> str:
 
 
 def resolve(
-    home: Path, row: dict[str, Any], result: dict[str, Any], prep: Prepared | None, owed: str
+    home: Path, row: dict[str, Any], result: dict[str, Any], prep: Prepared | None, owed: str, replay: bool = False
 ) -> tuple[list[File], list[dict[str, Any]]]:
     """Every file of the result, under the lead's own name, type and folder; a revision's base the live copy's
-    bytes by the file id the lead names, its name the live file's (a copy the attorney renamed keeps its name)."""
+    bytes by the file id the lead names, its name the live file's (a copy the attorney renamed keeps its name). One
+    made from an older copy is refused (revision_base ``start_over`` is its caller's). Nothing here is changed."""
     folder = _folder_module()
     stamp, live = folder.date_stamp(time.localtime()), _live(home, row, prep)
     out, findings = [], []
     for f in result.get("files") or []:
         src = Path(str(f["path"]))
-        if f.get("file_id") or (result.get("form") == "revision" and f.get("revises")):
-            hit = _target(f, live)
+        if revision_base.revises(result, f):
+            hit = revision_base.target(f, live)
+            if isinstance(hit, dict) and not revision_base.begun_from(home, f, hit, replay):
+                hit = revision_base.NOT_LIVE
+            elif hit == revision_base.NOT_FETCHED and not replay:
+                # To be done again: a stop before that refusal was saved must not make it "fetch it first".
+                marked = first_copy.marked(home, str(f.get("file_id") or ""))
+                hit = revision_base.NOT_LIVE if marked else hit
             if isinstance(hit, str):
                 findings.append({"code": hit, "file": src.name})
                 continue
@@ -527,8 +524,10 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     if result.get("files") and not row.get("matter_id"):
         findings.append({"code": "no_case_set_it_first_with_row_tools_matter"})
     try:
-        files, found = resolve(home, row, result, prep, owed or str(row.get("id") or ""))
+        files, found = resolve(home, row, result, prep, owed or str(row.get("id") or ""), replay)
         findings += found
+        if not replay:
+            revision_base.start_over(home, result, _live(home, row, prep), found)
     except (OSError, KeyError, TypeError, ValueError):
         files, findings = [], [*findings, {"code": "result_file_unreadable"}]
     if not replay:  # the pages the lead cited from fetched files, read as row_tools read reads them (fetched_pages)

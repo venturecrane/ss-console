@@ -68,7 +68,7 @@ def _ctx(home: Path, result: dict[str, Any]) -> Ctx | None:
 
     row, prep = _row(home), rc.prepared(home)
     try:
-        files, _found = rc.resolve(home, row, result, prep, str(row.get("id") or home.name))
+        files, _found = rc.resolve(home, row, result, prep, str(row.get("id") or home.name), replay=True)
     except (OSError, KeyError, TypeError, ValueError):
         return None
     saved = Saved(home, prep)
