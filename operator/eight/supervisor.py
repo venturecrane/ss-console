@@ -18,7 +18,8 @@ import uuid
 from workrunner_adapters import handover_job, still_ours
 
 from eight import agents
-from eight.coordinator import place_from
+from eight.coordinator import place_from, route_of
+from eight.plumbing import take
 from eight.record import Place, Record
 
 LOOK_EVERY_S, LOOK_USD = 3600.0, 1.00
@@ -57,7 +58,8 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
     out = place.home / "state" / "monitor" / "eight" / "look.json"
     message = f"Read {agents.PAGES / 'supervisor.md'} and do what it says.\n" + ASK.format(lines="\n".join(lines))
     try:
-        agents.launch(place, message, LOOK_USD, str(uuid.uuid4()), out, seconds=LOOK_S)
+        settings = route_of("" if place.switch() is True else take.STANDALONE).agent_settings(place.repo)
+        agents.launch(place, settings, message, LOOK_USD, str(uuid.uuid4()), out, seconds=LOOK_S)
         said = agents.words(agents.answer(out))
     except (agents.Stopped, agents.CostLimit):
         return {}
@@ -123,7 +125,7 @@ def look(place: Place) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     place, _a = place_from(argv, "eight.supervisor")
-    return 0 if not place.switched_on() or look(place) else 1
+    return 0 if not place.open_rows() or look(place) else 1
 
 
 if __name__ == "__main__":

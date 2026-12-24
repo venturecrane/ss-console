@@ -1,0 +1,126 @@
+"""The contract of the plumbing: every call the eight components make to a client's seat, and the shapes they share.
+All of them read, but ``handover_matter``. Saving and replying are today's code (workrunner_adapters), not here.
+
+Call shapes only, no logic. The code behind them is in this folder's other modules (README.md names each); the
+recording fake every test uses is ``eight/tests/plumbing/fake_seat.py``.
+
+THE ONE DOOR. Everything goes through ``Seat.call(op, **args)``. It answers a dict, always with ``ok``; when not ok,
+``error`` is a code. It does not raise for a seat out of reach. Paths in ``args`` are on the workspace's own disk.
+
+READ    may be asked again (3 tries; a restarting seat is waited out about 5 minutes).
+ONCE    asked once, never again by itself. For a write, a lost answer is NOT "nothing happened": look first.
+
+THE REQUEST (op, arguments [optional], what a good answer holds)
+  handover_row [READ]       owed_id -> row, supports. The first read is the claim, made once.
+      row: id kind reason refusal_code request_ref document_class matter_number matter_id inferred_matter_id
+      inferred_matter_number deadline_at request_graph_id conversation_id claimed_at envelope delivered seat_turn_open
+      refuses: already_delivered (closed), not_the_workspaces (ended or gone to SMD), no_such_row, bad_id
+  handover_mail [READ]      owed_id -> request, thread. The conversation up to the claim. Each message:
+      graph_message_id internet_message_id sender received_at ours subject text, and attachments (attachment_id name
+      content_type size inline) with attachments_skipped (name type), or attachments_unread
+  answer_thread [READ]      request_ref since -> requester, messages, [sent]. Mail after ``since`` (use claimed_at):
+      messages are received mail only, each with ``queued``. ``sent`` ABSENT means Sent Items was not read.
+  answer_file [READ]        graph_message_id attachment_id dest -> name sha256 bytes. The file is written whole to dest
+  handover_matter [ONCE]    owed_id number id -> set matter_id. The seat checks number against id; the same pair again
+      is harmless. Refuses: staged, matter_mismatch, matter_not_found, no_matter_read, operator_matter
+
+THE CLIENT'S SYSTEM, READ
+  cases [READ]              words (1-120 characters) -> more, matters (number id title caption status)
+  matter_listing [READ]     matter_id -> files (id name ext size folderId updated modified created folder). No hash.
+      name is WITHOUT the extension; a few rows carry it in both (jobs.filing.full_name). folder: whole path. A file
+      just saved can be missing for minutes.
+  pull_files [READ]         matter_id files{id: name} dest [partial] -> sha256{id}, created{id}, failed{id: why}
+  page_readings [READ]      sha256 pages (400 at most) -> pages{"n": text or null}. Refuses: no_reader
+
+THE FIRM'S LIBRARY AND RULES, READ RAW. NEW SHAPES: today's ops of this part also choose and lay out; that is
+library.py's work, alone in asking for these.
+  library [READ]            kind dest -> files (role "base" or "examples", attorney set_type file_id sha256
+      accepted_at), kinds, attorneys. In the order accepted. attorney is the folded name ("avery quill"), null for the
+      firm's own. Each file's bytes are written to dest/<sha256>.docx. kind "" -> files []; kinds and attorneys are
+      always the whole library's. No library folder on the seat is an empty library; a folder
+      without a readable accepted.json refuses library_unreadable
+  firm_files [READ]         names -> files{name: text or null}. Names are paths in the seat's settings; null: not
+      on the seat, never "could not be read"
+  responsible_attorney [READ]  matter_id -> name ("" for none)
+  working_notes [READ]      names -> notes{name: [state, text]}. SMD's own. state: the note's sha256, "none", or why it
+      was not taken (text "" then). A name has no ".txt".
+
+VERIFIED against the code on 2026-12-24 by reading it, never by a call to a seat (names and arguments also by
+``test_contract.py``, against today's door).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, NamedTuple, Protocol
+
+
+class Seat(Protocol):
+    """The one door to a client's seat. Real: ``plumbing/seat.py``. In tests: ``fake_seat.FakeSeat``."""
+
+    def call(self, op: str, **args: Any) -> dict[str, Any]: ...
+
+
+class Op(NamedTuple):
+    """One entry point: its arguments (``?`` marks an optional one) and whether it may be asked again."""
+
+    args: str
+    read: bool
+
+
+READ, ONCE = True, False
+OPS: dict[str, Op] = {
+    "handover_row": Op("owed_id", READ),
+    "handover_mail": Op("owed_id", READ),
+    "answer_thread": Op("request_ref since", READ),
+    "answer_file": Op("graph_message_id attachment_id dest", READ),
+    "handover_matter": Op("owed_id number id", ONCE),
+    "cases": Op("words", READ),
+    "matter_listing": Op("matter_id", READ),
+    "pull_files": Op("matter_id files dest partial?", READ),
+    "page_readings": Op("sha256 pages", READ),
+    "library": Op("kind dest", READ),
+    "firm_files": Op("names", READ),
+    "responsible_attorney": Op("matter_id", READ),
+    "working_notes": Op("names", READ),
+}
+
+# WHAT AN ERROR CODE MEANS. A code in none of these is the seat REFUSING: asking again changes nothing.
+#: Nothing was sent: safe to ask again, a write too. Look here BEFORE UNREACHABLE, whose first word one shares.
+NOTHING_SENT = frozenset({"seat_unreachable:nothing_placed", "record_not_placed"})
+#: The seat cannot be reached now, each perhaps with ``:cause`` after it. A WRITE MAY HAVE HAPPENED.
+UNREACHABLE = frozenset(
+    {"seat_unreachable", "seat_error", "seat_draining", "connection_error", "broken_pipe_error"}
+    | {"connection_refused_error", "connection_reset_error", "connection_aborted_error"}
+)
+#: The call was cut off by its own clock, or ended there with no answer (no_payload), or this machine failed
+#: under it (os_error). A WRITE MAY HAVE HAPPENED, or may still be happening.
+CUT_OFF = frozenset({"timeout_expired", "timeout_error", "no_payload", "os_error"})
+#: The seat answered, and it is not the time: ask again later, nothing is wrong and nothing is ended.
+LATER = frozenset({"seat_turn_open", "matter_unread", "mailbox_unread", "no_mailbox", "no_matter_read"})
+
+# WHERE THINGS LIE under a row's home, ``~/workrunner/<row>/``. Agents read there and never write there.
+REQUEST_DIR = "inputs/request"  # the request email's own files
+THREAD_FILES = "thread/files"  # every other message's files
+AFTER_CLAIM = "thread/after-claim.json"  # mail that came after the claim, as last read
+LISTING = "case-files/listing.json"  # the matter's files, as last listed
+CASE_FILES = "case-files/files"  # the ones fetched
+PAGES = "pages"  # <file id>/<n>.txt, a file's pages as text
+LIBRARY = "library"  # <slot>/base, <slot>/examples, <slot>/others
+RULES = "rules.txt"
+STAGED = "staged"  # the finished work and its result, held for a check
+#: Where today's finish keeps its receipts: a request that has them here before it was taken was begun elsewhere.
+OLD_RECEIPTS = "finish"
+
+
+@dataclass(frozen=True)
+class Row:
+    """One request, as ``handover_row`` answers it; ``raw`` is the whole row."""
+
+    owed_id: str
+    request_ref: str
+    conversation_id: str
+    claimed_at: str
+    matter_id: str = ""
+    matter_number: str = ""
+    raw: dict[str, Any] = field(default_factory=dict, repr=False)

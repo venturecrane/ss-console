@@ -242,6 +242,10 @@ esac
 driver=workrunner_adapters.seat_job
 if [ "$kind" = as_asked ]; then
   driver=workrunner_adapters.handover_job
+  # A firm whose monitor.eight is "standalone" has its new requests taken by the eight components' own code
+  # (operator/eight/plumbing/take.py), which writes down the route they end on.
+  [ "$(jq -r --arg s "$OPS_SEAT_APP" '[.workspaces[] | select(.seat_app == $s) | .monitor.eight] | first // empty' \
+    "$REPO/operator/ops-machine/workspaces.json" 2>>"$log")" != standalone ] || driver=eight.plumbing.take
   kwall=$(cd "$REPO/operator" && PYTHONPATH="$REPO/operator" "$PY" -c 'import sys
 from pathlib import Path
 from workrunner.core.declaration import load

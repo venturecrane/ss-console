@@ -1,21 +1,26 @@
 """The finished work saved once and replied to once, by today's finish (handover_from_worker ``stage_result``, then
 finish_from ``finish``), which is safe to ask again after a kill. ``ready_to_save`` stands in result_check's place: it
-strips hidden data, leaves out a file the matter holds, and keeps two stops, a full SSN and result_bar's accuracy."""
+strips hidden data, leaves out a file the matter holds, and keeps two stops, a full SSN and result_bar's accuracy.
+
+:class:`Route` is the rest of what the Coordinator asks of the seat, the money and the firm's own programs where
+``monitor.eight`` is ``true``. standalone.py answers the same from ``plumbing``, and saves and replies here."""
 
 from __future__ import annotations
 
 import contextlib
 import io
 import json
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import finish_from, handover_finish, handover_from_worker, handover_staged
+from workrunner_adapters import finish_from, handover_finish, handover_from_worker, handover_job, handover_staged
+from workrunner_adapters import lead_spend, prepare_reads, row_recipe, side_run
 from workrunner_adapters import matter_copies, result_bar, result_check, result_preferences, row_tools, still_ours
-from workrunner_adapters.seat_calls import SeatCall
+from workrunner_adapters.seat_calls import RealSeat, SeatCall
 
 from eight.record import Record
 
@@ -98,3 +103,67 @@ def finish(rec: Record, seat: SeatCall, held: Callable[[], bool]) -> str:
     out = rec.home / handover_staged.OUT
     end = finish_from.finish(rec.row, out=out, home_root=rec.home.parent, seat=seat, held=held)
     return "delivered" if end.startswith("delivered") else end
+
+
+class Route:
+    TOOLS = """
+You run from the checkout {repo}. The request is laid out in {home}/inputs/ (the conversation in inputs/request/).
+Your reach into the client's file, the conversation, the Document Library and the User Profile is row_tools; its verbs
+are explained at the top of {repo}/operator/workrunner_adapters/row_tools.py:
+  cd {repo}/operator && PYTHONPATH=$PWD:$PWD/runners/jobs runners/jobs/.venv/bin/python -m workrunner_adapters.row_tools <verb> {row}
+Start with `thread {row}`, the whole conversation as it is now. `library {row}` names the Library's kinds, and
+`library {row} <kind> --for "<person>"` lays one out: the person's own papers where they have them, else the firm-wide
+ones, in base/ and examples/; other people's in others/, the last resort; the User Profile beside them in rules.txt and
+examples/voice.txt. `prepare {row}` reads the whole file, and `recipe` makes some kinds of document whole: the top of
+row_tools.py names them. Both run on in the background. The work goes in {work}/.
+Nobody resumes you. Where a tool's line says to end, to be resumed, to give an OUTCOME or READY TO FILE, or to run
+`check`, do not: wait and ask the tool again, or hand back."""
+
+    def __init__(self, rec: Record, seat: Any) -> None:
+        self.rec, self.call = rec, seat
+
+    @staticmethod
+    def open_seat(rec: Record) -> Any:
+        said = lambda line: print(line, file=sys.stderr)  # noqa: E731 - one word for the log, as the seat takes it
+        return RealSeat(rec.place.seat_app, rec.place.repo, log=said, scratch=rec.home / "readback")
+
+    @staticmethod
+    def agent_settings(repo: Path) -> Path:
+        return repo / "operator" / "ops-machine" / "finisher" / "lead-settings.json"
+
+    def held(self) -> bool:
+        return still_ours.held_by_person(self.rec.place.home, self.rec.row)
+
+    def ours(self) -> str:
+        """``ok`` while the row is open, the workspace's, and the Operator's own turn on the email is over."""
+        row = still_ours.read(self.call, self.rec.row)
+        if isinstance(row, str):
+            return row
+        if self.held():
+            return "finish_held_by_person"
+        return "seat_turn_open" if handover_job.seat_turn(row, self.rec.home) == "open" else "ok"
+
+    def lay(self, step: str) -> str:
+        """The conversation laid out before a Lead's ``step``: the claim did it for the first."""
+        return read_now(self.rec, self.call) if self.rec.state.get("again") else "ok"
+
+    def busy(self) -> bool:
+        """Whether a run was left going that the work needs."""
+        return (side_run.holder(self.rec.home) or ("",))[0] == row_recipe.KIND
+
+    def finish(self) -> str:
+        return finish(self.rec, self.call, self.held)
+
+    def sent_back(self, code: str) -> str:
+        """What the save refused, in words for the Worker; "" when it is SMD's."""
+        return handover_from_worker.sent_back(self.rec.home, code)
+
+    def reserve(self, least: float) -> tuple[Path, float] | None:
+        """Half of what is left, set aside: what today's lead spent on the request before the switch counts too."""
+        left = prepare_reads.conversation_left(self.rec.home)
+        return None if left < least else (prepare_reads.reserve(self.rec.home, "eight", left / 2), left / 2)
+
+    def settle(self, out: Path, session: str, begun: str) -> None:
+        cost = lead_spend.spent(lead_spend.projects_dir(), session, begun)
+        if cost is not None:  # else it stays counted at all it was given
+            prepare_reads.settle(out, cost)

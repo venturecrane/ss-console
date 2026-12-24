@@ -72,6 +72,34 @@ has gone, given to the seat, which keeps it only if it is their own sentence.
 
 A mistake on a real request is fixed in a page. Code changes only for the five.
 
+## The two routes
+
+A workspace's `monitor.eight` (ops-machine/workspaces.json) says how a new
+request is taken. Absent is off.
+
+- `true`: the agents' one tool is `row_tools`, and everything code does is
+  today's (`finish.py`, over `workrunner_adapters/`).
+- `standalone`: the conversation, the client's file, the Document Library, the
+  User Profile, the cost limit and the ready-made runs are reached through clean
+  code of their own (`standalone.py`, over `plumbing/`). The agents' one tool is
+  `tool.py`, and `settings.json` denies them any other way to the seat. Saving,
+  replying and every other ending are `finish.py`'s, the same as on `true`.
+
+No workspace says `standalone` yet. A request ends on the route it was taken on,
+even when the switch is moved or turned off meanwhile: `plumbing/take.py` writes
+it down.
+
+Save-and-reply was rewritten too, and set aside: it is on the branch
+`aside/eight-save-reply-rewrite`, and nothing here uses it.
+
+Two things are accepted as they are:
+
+- A Worker or a Checker that reads the conversation again moves the mark of what
+  has been read, on both routes. An email that came just before counts as read,
+  though the Lead has not seen it. The Worker's page tells it what to do then.
+- On `standalone`, a lasting preference stated by someone who is not the signer
+  is recorded under the name of the person who made the request.
+
 ## What makes it this client's
 
 Their Document Library, their User Profiles, and the connection to the system
