@@ -3,16 +3,21 @@ measured output, corrected. Every value is invented: the clients, providers, dat
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from records_contract import file_marks
+
+from eight import finish as eight_finish
 from packs.law_ca.chronology import paper
 from packs.law_ca.tests import chron_support as cs
 from packs.law_ca.tests import revise_support as docs
-from workrunner_adapters import handover_job, rehearse_seat, result_bar, result_check
+from workrunner_adapters import handover_from_worker, handover_job, rehearse_seat, result_bar, result_check
+from workrunner_adapters import lead_says
 
 MATTER = "matter-0812-invented"
 CODES = set(result_bar.CODES)
@@ -261,3 +266,67 @@ def test_a_chronology_written_into_the_reply_is_refused_and_a_question_back_is_n
         home, row(), {"form": "answer", "message": "Which client is the chronology for, Ana Invented or Bo Invented?"}
     )
     assert bar_findings(home) == []
+
+
+# -- the eight components' save (operator/eight/finish.py ``ready_to_save``), which stands in result_check.run's place
+
+
+def save(home: Path, r: dict[str, Any], result: dict[str, Any]) -> result_check.Checked:
+    def seat(op: str, _args: dict[str, Any]) -> dict[str, Any]:
+        return {"ok": True, "files": [], "folders": []} if op.startswith("matter_") else {"ok": False}
+
+    return eight_finish.ready_to_save(home, r, result, pack="law_ca", owed=home.name, seat=seat)
+
+
+@pytest.mark.parametrize("lane", ["medchron", "drafting"])
+def test_the_eight_components_never_save_a_chronology_no_run_measured(tmp_path, lane) -> None:
+    """FALSIFIER: take result_bar out of ``ready_to_save`` and both are saved."""
+    home = home_of(tmp_path)
+    recipe(home, 1, "failed:deadline")
+    got = save(home, row(lane), staged(tmp_path, chronology(entries(12, first=60))))
+    assert not got.ok and not got.files and [f["code"] for f in bar_findings(home)] == ["chronology_not_measured"]
+    back = handover_from_worker.sent_back(home, handover_from_worker.CHECK_FAILED)
+    assert back.startswith("WRONG: not saved, chronology_not_measured Medical Chronology 0.docx: ") and "recipe" in back
+    assert handover_from_worker.sent_back(home, "finish_seat_older") == ""
+
+
+def test_the_eight_components_tell_smd_at_once_when_no_run_can_bring_a_measured_one(tmp_path) -> None:
+    home = home_of(tmp_path)
+    recipe(home, 1, "failed:step_in:help_work_failed")
+    assert not save(home, row(), staged(tmp_path, chronology(entries(12, first=60)))).ok
+    assert handover_from_worker.sent_back(home, handover_from_worker.CHECK_FAILED) == ""
+
+
+def test_the_eight_components_save_a_measured_chronology_and_any_other_document_as_before(tmp_path) -> None:
+    home = home_of(tmp_path)
+    got = save(home, row("drafting"), staged(tmp_path, LETTER))
+    assert got.ok and len(got.files) == 1 and got.notes == []
+    recipe(home, 1, "", chronology(MEASURED))
+    fixed = [*MEASURED[:4], MEASURED[4].replace("/2024", "/2023"), *MEASURED[5:]]
+    got = save(home, row(), staged(tmp_path, chronology(fixed), LETTER))
+    assert got.ok and len(got.files) == 2 and bar_findings(home) == []
+
+
+def test_a_file_with_no_matter_set_is_sent_back_in_words(tmp_path) -> None:
+    home = home_of(tmp_path)
+    assert not save(home, {**row("drafting"), "matter_id": ""}, staged(tmp_path, LETTER)).ok
+    back = handover_from_worker.sent_back(home, handover_from_worker.CHECK_FAILED)
+    assert lead_says.SAYS["no_case_set_it_first_with_row_tools_matter"] in back
+
+
+@pytest.mark.parametrize("also", [True, False])
+def test_a_measured_kinds_file_the_matter_already_holds_leaves_no_bar_finding(tmp_path, also) -> None:
+    """Filed once already, so it is not filed again and no bar is asked of it; alone, there is nothing new to save."""
+    home, held = home_of(tmp_path), chronology(entries(12, first=60))
+    recipe(home, 1, "failed:deadline")
+    result = staged(tmp_path, held, *([LETTER] if also else []))
+    data = file_marks.scrub(Path(result["files"][0]["path"]).read_bytes())
+    listed = {"id": "f-1", "name": "Old.docx", "size": len(data), "folderId": ""}
+
+    def seat(op: str, _args: dict[str, Any]) -> dict[str, Any]:
+        if op == "read_sha":
+            return {"ok": True, "sha256": hashlib.sha256(data).hexdigest()}
+        return {"ok": True, "files": [listed], "folders": []}
+
+    got = eight_finish.ready_to_save(home, row("drafting"), result, pack="law_ca", owed=home.name, seat=seat)
+    assert got.ok is also and len(got.files) == int(also) and bool(bar_findings(home)) is not also

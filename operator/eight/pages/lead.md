@@ -20,10 +20,17 @@ Do this:
    labels "firm standard" is the firm-wide paper: name it so in the plan.
 6. List the User Profile preferences that apply: firm-wide first, then this
    person's.
-7. List what the Worker must read in the file to do the work.
+7. List what the Worker must read in the file to do the work. If the document's
+   facts come from the whole file, say so.
+8. If row_tools offers a ready-made run (`recipe`) for a new document of this
+   kind, say so in the plan and give the command.
 
 Write the plan as plain numbered lines. If the Library says the firm standard is
 from another person's paper, name that person in the plan, and say that the
-caption, signature block and personal details are the signer's. Do not ask the
-client anything unless the work truly cannot be done without an answer; then
-write the one question.
+caption, signature block and personal details are the signer's.
+
+Do not ask the client anything. If the request can be read more than one way,
+take the likeliest reading and say in the plan what you assumed. If part of it
+cannot be done, plan the rest and say what is missing. A short reply such as
+"yes, go ahead", or the client telling us how they want something done, is a
+request: plan what it lets us do.

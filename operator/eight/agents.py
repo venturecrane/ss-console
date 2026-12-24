@@ -1,8 +1,7 @@
 """One agent run: the claude shim under ops-job on the client's key, as bin/ops-monitor starts its lead.
 
-A request's runs are reserved and counted with its other paid runs (prepare_reads ``reserve``, ``conversation_left``), so the
-limit is one number whoever spent it. Each run may spend half of what is left, so that it and the paid reads it starts
-beside itself (side_run.py) can never pass the limit together.
+A request's runs are reserved and counted with its other paid runs (prepare_reads ``reserve``, ``conversation_left``).
+Each may spend half of what is left, so it and the paid runs it starts (side_run.py) never pass the limit together.
 """
 
 from __future__ import annotations
@@ -41,11 +40,10 @@ def launch(place: Place, message: str, limit: float, sid: str, out: Path, lock: 
     settings = place.repo / "operator" / "ops-machine" / "finisher" / "lead-settings.json"
     cmd = [OPS_JOB, CLAUDE, "-p", message, "--session-id", sid, "--model", place.model, "--settings", str(settings),
            "--max-budget-usd", f"{limit:.2f}", "--permission-mode", "auto", "--output-format", "json"]  # fmt: skip
-    keep = () if lock is None else (lock,)
     with out.open("w", encoding="utf-8") as said:
         run = subprocess.Popen(  # noqa: S603 - no shell: the fixed shim path, our own words as one argument
-            cmd, cwd=place.repo, env=env, stdin=subprocess.DEVNULL, stdout=said, pass_fds=keep,
-            start_new_session=seconds is not None,
+            cmd, cwd=place.repo, env=env, stdin=subprocess.DEVNULL, stdout=said,
+            pass_fds=() if lock is None else (lock,), start_new_session=seconds is not None,
         )  # fmt: skip
         try:
             run.wait(seconds)

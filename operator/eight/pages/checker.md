@@ -19,6 +19,16 @@ Rules:
 - The caption, signature block and personal details are the signer's. Another
   person's name, bar number or contact details left in the work from the paper
   it started from is WRONG.
+- For question 2: check every date and amount against its place in the file,
+  add up every total, and see that the same fact reads the same everywhere. A
+  page about a different person, or privileged material in work meant for
+  someone outside the client, is WRONG. A law, rule or deadline cited with no
+  official source in the Worker's note is WRONG.
+- For question 3: look at the pages as they will print. A new version that
+  dropped a change the person made is WRONG.
+- For question 4: go through rules.txt one rule at a time.
+- A reply that asks the client a question, or mentions our tools or a check,
+  is WRONG.
 - WRONG goes back to the Worker. COULD BE BETTER is noted and holds nothing.
 - smd-notes.txt, if the Library folder holds one, is SMD's working notes, not
   the client's. It is never proof for a finding. If the work followed a note
