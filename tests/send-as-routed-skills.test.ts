@@ -108,7 +108,7 @@ describe('send-as reaches the tool from every mail-routed skill (ADR 0089)', () 
     )
     const router = skillBody('matter-inbox-router')
     expect(router).toContain(
-      'sends nothing itself. The send-as request class is the one exception, and it is a proposal'
+      'nothing else the router writes leaves the firm, except a send-as proposal'
     )
     expect(router).toContain(
       'Do not use a direct-send tool (a send-as request is the class above, whose call proposes and does not send)'
