@@ -21,6 +21,19 @@ LIMIT = seat_upload.read_limit(REPO)
 SIG = "invented-signature-0000"
 
 
+def _in_f(seat: Any) -> Any:
+    """``seat``, on a matter whose folder "F" is read first (matter_folders.py ``target``)."""
+
+    def call(op: str, args: dict[str, Any]) -> dict[str, Any]:
+        return (
+            {"ok": True, "folders": [{"id": "fo", "path": "/F"}], "files": []}
+            if op == "matter_folders"
+            else seat(op, args)
+        )
+
+    return call
+
+
 class Killed(BaseException):
     """The uploader dying between the begin and the PUT: nothing in the seat driver catches it."""
 
@@ -350,7 +363,7 @@ def test_a_file_never_readable_after_two_sends_and_their_waits_ends_with_the_cod
     m = {"matter_id": "m-1", "filings": [{"kind": "new", "name": "a.pdf", "kept": "a.pdf", "sha256": "s",
                                           "bytes": 1, "folder_name": "F", "dry_file_id": "dry-1"}]}  # fmt: skip
     home.mkdir()
-    end = finish_from.file_all(lambda _op, _a: got, home, out, m, lambda _f: "F")
+    end = finish_from.file_all(_in_f(lambda _op, _a: got), home, out, m, lambda _f: "F")
     assert end == "help_filing_unproven"  # back to the lead, never another wait
 
 
@@ -419,15 +432,15 @@ def test_a_finish_completes_a_new_file_whose_begin_was_recorded_and_hands_one_wi
     asked: list[dict[str, Any]] = []
 
     def call(op: str, args: dict[str, Any]) -> dict[str, Any]:
-        if op == "file":  # the matter's folders are read first (matter_folders.py)
+        if op == "file":
             asked.append(args)
         return {"ok": True, "folder_id": "fo", "file_id": "f-1", "name": "a.pdf", "bytes": 1, "sha256": "s"}
 
-    assert finish_from.file_all(call, home, out, m, lambda _f: "F") == "help_filing_cut_short" and not asked
+    assert finish_from.file_all(_in_f(call), home, out, m, lambda _f: "F") == "help_filing_cut_short" and not asked
     begun = home / finish_from.BEGUN / "0.json"
     begun.parent.mkdir()
     begun.write_text("{}")
-    got = finish_from.file_all(call, home, out, m, lambda _f: "F")
+    got = finish_from.file_all(_in_f(call), home, out, m, lambda _f: "F")
     assert isinstance(got, list) and got[0]["file_id"] == "f-1" and asked[0]["begun"] == str(begun)
 
 
@@ -439,7 +452,7 @@ def test_a_finish_whose_filing_cannot_be_read_yet_waits_with_it_still_in_flight(
                                           "bytes": 1, "folder_name": "F", "dry_file_id": "dry-1"}]}  # fmt: skip
     home.mkdir()
     wait = {"ok": False, "error": seat_upload.UPLOAD_PENDING, "folder_id": "fo"}
-    assert finish_from.file_all(lambda _op, _a: wait, home, out, m, lambda _f: "F") == finish_from.UPLOAD_WAIT
+    assert finish_from.file_all(_in_f(lambda _op, _a: wait), home, out, m, lambda _f: "F") == finish_from.UPLOAD_WAIT
     assert json.loads((home / finish_from.FINISH_FILED).read_text())["0"]["in_flight"]
 
 
@@ -479,7 +492,9 @@ def _finish(tmp_path: Path, answer: dict[str, Any]) -> str | list[dict[str, Any]
     m = {"matter_id": "m-1", "filings": [{"kind": "new", "name": "a.pdf", "kept": "a.pdf", "sha256": "s",
                                           "bytes": 1, "folder_name": "F", "dry_file_id": "dry-1"}]}  # fmt: skip
     home.mkdir(exist_ok=True)
-    return finish_from.file_all(lambda op, _a: answer if op == "file" else {"ok": False}, home, out, m, lambda _f: "F")
+    return finish_from.file_all(
+        _in_f(lambda op, _a: answer if op == "file" else {"ok": False}), home, out, m, lambda _f: "F"
+    )
 
 
 def test_a_store_that_refuses_twice_ends_the_filing_never_waits_on(

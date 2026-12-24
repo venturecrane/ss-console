@@ -100,13 +100,13 @@ class Against:
     cut: dict[str, Any] | None = None
     #: (a staged file's sha256, whether its match is unread now) -> whether it has been unread past the bound.
     waited: Callable[[str, bool], bool] = lambda _sha, _unread: False
-    #: The matter's folders and its files' folders (matter_folders ``FolderOps``), read once when a new file names one.
-    list_folders: Callable[[], dict[str, Any]] = dict
+    #: The matter's folders and its files' folders (matter_folders ``read``), read once when a new file names one;
+    #: None when unread: no ambiguity is found at check time then, and the filing itself waits for them (``target``).
+    list_folders: Callable[[], dict[str, Any] | None] = lambda: None
 
     @cached_property
-    def folders(self) -> dict[str, Any]:
-        got = self.list_folders()
-        return got if got.get("ok") and isinstance(got.get("folders"), list) else {"folders": [], "files": []}
+    def folders(self) -> dict[str, Any] | None:
+        return self.list_folders()
 
     @cached_property
     def listing(self) -> list[dict[str, Any]] | None:
@@ -175,8 +175,10 @@ def against(seat: SeatCall, row: dict[str, Any], home: Path, cut: dict[str, Any]
         _save(home / WAITS, waits)
         return time.time() - float(first) > WAIT_S
 
-    def folders() -> dict[str, Any]:
-        return seat("matter_folders", {"matter_id": matter}) if matter else {}
+    def folders() -> dict[str, Any] | None:
+        from workrunner_adapters import matter_folders
+
+        return matter_folders.read(seat, matter) if matter else None
 
     return Against(list_files, sha_of, dict((cut or {}).get("carried") or {}), cut, waited, folders)
 
@@ -258,10 +260,8 @@ def sort_out(
         if fo is not None and sha256(held).hexdigest() not in on.carried
     ]
     found = copies([(n, raw, held) for n, raw, held, _fo in new], on) + unchanged(shas, on)
-    if new and on is not NOTHING:
-        found += matter_folders.ambiguous(
-            [(n, fo) for n, _r, _h, fo in new], on.folders["folders"], on.folders["files"]
-        )
+    if new and on is not NOTHING and (held_in := on.folders) is not None:  # unread: the filing waits for it
+        found += matter_folders.ambiguous([(n, fo) for n, _r, _h, fo in new], held_in["folders"], held_in["files"])
     notes = [f for f in found if f.pop("note", False)]
     kept = [s not in on.carried for s in shas]
     return [f for f in found if f not in notes], notes, kept, [on.carried[s] for s in shas if s in on.carried]

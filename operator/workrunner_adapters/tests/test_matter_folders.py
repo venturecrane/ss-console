@@ -24,6 +24,7 @@ class FolderSeat(MatterSeat):
         super().__init__({i: (n, d, fo) for i, (n, d, fo) in files.items()})
         self.tree = dict(folders)  # id -> (name, parent id)
         self.into: list[tuple[str, str]] = []  # (file name, folder id) of each filing
+        self.unread = False  # the folders cannot be listed (an outage)
 
     def _path(self, fid: str) -> str:
         name, parent = self.tree[fid]
@@ -37,6 +38,8 @@ class FolderSeat(MatterSeat):
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "matter_folders":
             self.ops.append(op)
+            if self.unread:
+                return {"ok": False, "error": "seat_unreachable"}
             rows = [
                 {"id": i, "name": n, "parentId": p or None, "path": self._path(i)} for i, (n, p) in self.tree.items()
             ]
@@ -160,6 +163,72 @@ def test_the_rule_in_one_place() -> None:
     """find: an empty name resolves nothing; copies with no files are told apart by the seat's order."""
     tree = [{"id": "a", "path": "/Pleadings"}, {"id": "b", "path": "/Pleadings"}]
     assert matter_folders.find(tree, [], "") == {}
-    assert matter_folders.find(tree, [], "PLEADINGS") == {"folder_id": "a"}
-    assert matter_folders.find(tree, [{"folderId": "b", "created": "2026-01-01"}], "Pleadings") == {"folder_id": "b"}
+    assert matter_folders.find(tree, [], "PLEADINGS")["folder_id"] == "a"
+    got = matter_folders.find(tree, [{"folderId": "b", "created": "2026-01-01"}], "Pleadings")
+    assert got == {"folder_id": "b", "path": "Pleadings", "why": "most_files"}
     assert result_check.CHECK_JSON  # the check's file, read by the stage tests above
+
+
+def _when(monkeypatch: pytest.MonkeyPatch, at: float) -> None:
+    monkeypatch.setattr(matter_folders.time, "time", lambda: at)
+
+
+def test_folders_that_cannot_be_read_are_never_filed_into_by_name(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An outage at filing time: nothing is filed (the seat would make a new top-level folder of the name), the
+    filing waits, and past verify_wait WAIT_S it ends ``file_folders_unread``, nothing filed. FALSIFIER: return ""
+    on an unread listing (the old target) and a second "Pleadings" is made at the top."""
+    from workrunner_adapters.verify_wait import WAIT_S
+
+    seat = FolderSeat({"fo-1": ("Pleadings", "")}, {})
+    result = _result(tmp_path, {"Invented Pleading.txt": DOC})
+    result["files"][0]["folder_name"] = "Pleadings/Set One"
+    assert _stage(seat, home, result) == handover_staged.ENDING
+    seat.unread = True
+    _when(monkeypatch, 1000.0)
+    assert _finish(seat, home) == matter_folders.WAIT
+    _when(monkeypatch, 1000.0 + WAIT_S)
+    assert _finish(seat, home) == matter_folders.WAIT
+    _when(monkeypatch, 1001.0 + WAIT_S)
+    assert _finish(seat, home) == matter_folders.UNREAD
+    assert seat.into == [] and len(seat.tree) == 1
+
+
+def test_a_listing_read_again_in_time_files_into_the_matters_folder(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seat = FolderSeat({"fo-1": ("Pleadings", "")}, {})
+    seat.unread = True
+    _when(monkeypatch, 1000.0)
+    assert _file_into(tmp_path, home, seat, "Pleadings") == matter_folders.WAIT  # unread at the check too: staged
+    seat.unread = False
+    assert _finish(seat, home) == "delivered" and seat.into == [("Invented Pleading.txt", "fo-1")]
+    assert not (home / handover_staged.FINISH_HOME / matter_folders.UNREAD_AT).exists()
+
+
+def test_folders_differing_only_in_case_are_one_folder_never_refused(tmp_path: Path, home: Path) -> None:
+    """ "/Pleadings" and "/PLEADINGS": the lead's own spelling wins when it is one of them; else the one holding most
+    of the matter's files; the choice recorded. FALSIFIER: tell paths apart raw in ``find`` and every filing here
+    is refused for good."""
+    tree = {"fo-1": ("Pleadings", ""), "fo-2": ("PLEADINGS", "")}
+    files = {"f-1": ("A.txt", OLD, "fo-2"), "f-2": ("B.txt", OLD, "fo-2")}
+    seat = FolderSeat(tree, files)
+    assert _file_into(tmp_path, home, seat, "Pleadings") == "delivered"
+    assert seat.into == [("Invented Pleading.txt", "fo-1")]
+    chosen = json.loads((home / handover_staged.FINISH_HOME / matter_folders.CHOSEN).read_text())
+    assert chosen["Pleadings"] == {"path": "Pleadings", "why": "exact"}
+    assert matter_folders.find(
+        [{"id": "fo-1", "path": "/Pleadings"}, {"id": "fo-2", "path": "/PLEADINGS"}],
+        [{"folderId": "fo-2"}, {"folderId": "fo-2"}], "pleadings ")["folder_id"] == "fo-2"  # fmt: skip
+
+
+def test_a_plain_name_found_only_nested_is_used_once_and_recorded() -> None:
+    """Trailing punctuation and look-alike quotes fold; a nested folder of the name is used only when one path has
+    it, and why says so. FALSIFIER: drop the trailing-punctuation trim in ``norm`` and "Client’s Letters." makes
+    a new folder."""
+    tree = [{"id": "a", "path": "/Matter/Client's Letters"}]
+    assert matter_folders.find(tree, [], "Client\u2019s Letters.") == {
+        "folder_id": "a", "path": "Matter/Client's Letters", "why": "nested"}  # fmt: skip
+    two = tree + [{"id": "b", "path": "/Other/Client's Letters"}]
+    assert "ambiguous" in matter_folders.find(two, [], "Client's Letters")

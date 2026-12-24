@@ -65,7 +65,9 @@ class MatterSeat:
         if op == "handover_deliver":
             self.record = args["record"]
             return {"ok": True, "reply": "sent"}
-        return {"ok": True}
+        if op == "matter_folders":  # each folder named is made (matter_folders.py)
+            return {"ok": True, "folders": [], "files": []}
+        return {"ok": True, "folder_id": "fo-1"}
 
     def _file(self, args: dict[str, Any]) -> dict[str, Any]:
         data = Path(args["path"]).read_bytes()

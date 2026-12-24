@@ -288,6 +288,25 @@ def test_a_filing_cut_short_resumes_the_lead_with_the_finishs_own_words(tmp_path
     assert _closed(env) == []
 
 
+def test_folders_unread_past_their_bound_are_smds_and_a_wait_for_them_is_not(tmp_path: Path) -> None:
+    """matter_folders ``WAIT`` waits with the lead not resumed; ``UNREAD`` is SMD's with one page, nothing filed by
+    name. FALSIFIER: leave ``file_folders_unread`` to the resume branch and the lead re-ends READY TO FILE forever."""
+    from workrunner_adapters import matter_folders
+
+    env = _env(tmp_path)
+    _request(env)
+    _say(tmp_path, "OUTCOME: READY TO FILE")
+    _answers(tmp_path, "finish", matter_folders.WAIT, matter_folders.UNREAD)
+    _tick(env)
+    _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 1 and _closed(env) == []
+    _tick(env)
+    assert len(_lines(tmp_path / "agents")) == 1
+    (page,) = _lines(tmp_path / "pages")
+    assert matter_folders.UNREAD in page
+    assert any(f"person:{matter_folders.UNREAD}" in x for x in _closed(env))
+
+
 def test_the_cut_short_staging_sent_again_unchanged_twice_is_smds_and_nothing_more_is_filed(tmp_path: Path) -> None:
     """FALSIFIER: leave ``restage_unchanged_after_cut_short`` out of ``unfixable`` and the lead is sent back with the
     same files forever."""

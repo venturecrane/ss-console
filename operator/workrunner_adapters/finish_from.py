@@ -231,9 +231,9 @@ def file_all(
             return _cut(home, key, f, CUT_SHORT)  # a new file cut short: never searched for by name
         place = str(f.get("folder_name"))
         if f["kind"] != "version" and not folders.get(place, first_folder):  # the matter's own folder, by code
-            folders[place] = matter_folders.target(seat, m["matter_id"], folder_name_of(f))
-            if folders[place].startswith("file_"):
-                return folders.pop(place)  # nothing of this filing was sent
+            folders[place] = matter_folders.target(seat, m["matter_id"], folder_name_of(f), home)
+            if folders[place].startswith("file_") or folders[place] == matter_folders.WAIT:
+                return folders.pop(place)  # nothing of this filing was sent: never filed by name
         held[key] = {"in_flight": True, "name": f["name"], "sha256": f["sha256"], "bytes": f["bytes"]}
         write_whole(path, json.dumps(held, indent=1))
         kept = str(out / "filed" / str(f["kept"]))
