@@ -99,6 +99,16 @@ def bound(home: Path, q: Question, refusals: list[dict[str, Any]], whole: bool, 
     return out, stands, quotes, once
 
 
+def unbounded(q: Question, refusals: list[dict[str, Any]], offset: int = 0
+              ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str], dict[str, list[Any]]]:  # fmt: skip
+    """As :func:`bound` returns, for a question that is never bounded (``Question.bounded`` false): every refusal
+    sent back, each with its line of the quote file, none counted and none standing as a note."""
+    quotes = [q.quote(r) if q.quote else "" for r in refusals]
+    out = [{**r, "say": f"{r.get('say', '')} Line {offset + n} of {QUOTES} in this row's folder gives it.".strip()}
+           for n, r in enumerate(refusals, 1)]  # fmt: skip
+    return out, [], quotes, {}
+
+
 def commit(home: Path, once: dict[str, list[Any]]) -> None:
     """Write the once-only counts :func:`bound` returned, once the check's findings are on their way (module doc)."""
     if once:
@@ -129,4 +139,4 @@ def row_lock(home: Path) -> Iterator[bool]:
             fcntl.flock(fh, fcntl.LOCK_UN)
 
 
-__all__ = ["LOCK", "QUOTES", "SEEN", "bound", "commit", "once_key", "quotes", "row_lock", "seen"]
+__all__ = ["LOCK", "QUOTES", "SEEN", "bound", "commit", "once_key", "quotes", "row_lock", "seen", "unbounded"]
