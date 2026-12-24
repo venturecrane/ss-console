@@ -23,7 +23,7 @@ kinds:
   list: contracts/document-kinds.yaml
   # Kinds the firm has asked for that the list does not hold yet. Each gets the same slots as a listed kind, marked
   # as waiting, and is taken from the list instead once it is there under this key: the total does not move.
-  waiting: [declaration, attorney_notes, fee_agreement_addendum]
+  waiting: [declaration, pleading_notes, fee_agreement_addendum]
   slots:
     - suffix: ''
       class: draft
