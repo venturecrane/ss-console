@@ -304,13 +304,21 @@ def test_graph_automatic_reply_with_no_headers_is_caught_by_its_type_and_counted
     ]
 
 
+@pytest.mark.parametrize(
+    "answering", [False, True], ids=["new-scan", "scan-answering-the-operator"]
+)
 def test_graph_scanner_mail_stamped_automatic_with_an_attachment_is_forwarded(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, answering
 ) -> None:
+    """Even a stamped scan sent in answer to the Operator's own email is work:
+    its attachment keeps it a request."""
     stamped = [{"name": "Auto-Submitted", "value": "auto-generated"}]
+    if answering:
+        stamped.append({"name": "In-Reply-To", "value": _NOTICE})
     client = _Graph(
         "g-scan",
         _signals(stamped, attachments=True, conversation="conv-scan"),
+        sent_ids={_NOTICE},
         sent_conversations={"conv-scan"},
         frm="copier@firm.example",
     )
