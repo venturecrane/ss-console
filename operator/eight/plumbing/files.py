@@ -2,8 +2,7 @@
 
 Only the row's own matter is ever read: a file of another cannot be fetched, and what was fetched before the matter was
 changed is taken away. Setting the matter is the one write here. Nothing is paid for: a page nobody has read yet, and
-that has no text of its own, is said to be unread.
-"""
+that has no text of its own, is said to be unread."""
 
 from __future__ import annotations
 
@@ -119,13 +118,15 @@ def listing(seat: Seat, home: Path, row: Row, say: Say) -> bool:
 
 
 def _shown(home: Path, fid: str) -> str:
-    """``<id> <name>``, the name a fetched file has here: its id first, so two of one name stay two files."""
+    """``<id> <name>``, the name a fetched file has here: its id first, so two of one name stay two files. It is
+    exactly the one today's fetch gives, since the finish names a new version by it."""
     try:
         listed = json.loads((home / LISTING).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         listed = []
     f = next((f for f in listed if str(f.get("id")) == fid), {})
-    return fitted(f"{fid} {f.get('name') or fid}{f.get('ext') or ''}".replace("/", "_"))
+    name, end = Path(str(f.get("name") or fid)).name, f".{str(f.get('ext') or '').lstrip('.')}".rstrip(".")
+    return fitted(f"{fid} {name}{'' if name.lower().endswith(end.lower()) else end}".replace("/", "_"))
 
 
 def fetched(home: Path, fid: str) -> Path | None:

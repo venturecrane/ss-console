@@ -110,7 +110,7 @@ def stage_result(
     All of it under the row's stage lock (``<home>/.stage.lock``, handover_finish ``STAGE_LOCK``), which the finish
     takes too, with the finish re-tested once the lock is held: a stage and a finish never interleave. Any error
     leaves check.json failed (``check_crashed``) and nothing staged. ``check``: what stands in result_check ``run``'s
-    place (operator/eight/old_route.py); none given, it is that check."""
+    place (operator/eight/finish.py); none given, it is that check."""
     home.mkdir(parents=True, exist_ok=True)
     with open(home / STAGE_LOCK, "a+") as lock:
         try:

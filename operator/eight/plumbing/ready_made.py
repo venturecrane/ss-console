@@ -5,10 +5,6 @@ Each is an entry of ``eight.ready_made`` in workspaces.json:
   name, describe    what the Lead reads to choose it
   start             the program, a list of words, run in ``operator/`` on its own until it ends: exit 0, it did its work
   status            optional: a command that says where it stands. It is asked only when nothing is running
-  accept            optional: a command asked about every piece of finished work before it is saved (:func:`accept`)
-  record            optional: the name in the seat's delivery record for what ``accept`` answers
-  record_for        with ``record``, always: which requests the seat needs that on, {field: [values]} as cost.py
-                    ``is_named`` reads it. A request it names is not saved without it
   share_of_limit    the part of what is left of the request's cost limit that one run is given
   work_waits        true when the work needs what it makes: the next agent is not started while it goes on
   limit_usd, limit_for, limit_not_for    optional: cost.py ``limit``
@@ -30,27 +26,15 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
-from eight.plumbing import Row, cost, files, save, since
+from eight.plumbing import cost
 from eight.plumbing.thread import whole
 
-FOLDER, LOCK, PASSED, BROKE = "ready", "ready/lock", "ready/passed.json", "ready/broke.txt"
+FOLDER, LOCK = "ready", "ready/lock"
 TRIES, ASK_S = 3, 900.0
-#: accept's exits: 1, the Worker can put it right; 3, nobody here can. Each with its plain lines on stdout.
-MENDABLE, FINAL = 1, 3
 #: The program, and its exit written down after it: nothing of ours stays behind to wait for it.
 RUN = '"$@"; echo $? > "$0"'
-
-
-class Finding(NamedTuple):
-    name: str  # the run's
-    line: str
-    fixable: bool
-
-
-class Unanswered(Exception):
-    """An accept command that broke or said nothing: the work was not judged, so it is not saved."""
 
 
 def declared(settings: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -178,8 +162,7 @@ def _at(settings: dict[str, Any]) -> Path:
 
 def _env(settings: dict[str, Any]) -> dict[str, str]:
     at = _at(settings)
-    ours = {k: v for k, v in os.environ.items() if k != since.STEP}  # a run is no Lead: it reads nothing for one
-    return {**ours, "PYTHONPATH": f"{at}:{at / 'runners' / 'jobs'}"}
+    return {**os.environ, "PYTHONPATH": f"{at}:{at / 'runners' / 'jobs'}"}
 
 
 def _filled(cmd: list[str], home: Path, settings: dict[str, Any], words: list[str] | None = None) -> list[str]:
@@ -191,59 +174,11 @@ def _filled(cmd: list[str], home: Path, settings: dict[str, Any], words: list[st
     return out
 
 
-def _ask(cmd: list[str], home: Path, settings: dict[str, Any], given: str = "") -> subprocess.CompletedProcess[str]:
+def _ask(cmd: list[str], home: Path, settings: dict[str, Any]) -> subprocess.CompletedProcess[str]:
     """A command run to its end. One that cannot be, or takes too long, answers with an exit no command here uses."""
     argv = _filled(cmd, home, settings)
     try:
-        return subprocess.run(argv, cwd=_at(settings), env=_env(settings), input=given, capture_output=True,  # noqa: S603 - the settings' own command, no shell
+        return subprocess.run(argv, cwd=_at(settings), env=_env(settings), stdin=subprocess.DEVNULL, capture_output=True,  # noqa: S603 - the settings' own command, no shell
                               text=True, errors="replace", timeout=ASK_S, check=False)  # fmt: skip
     except (OSError, subprocess.TimeoutExpired):
         return subprocess.CompletedProcess(argv, -1, "", "")
-
-
-# -- what a run has to say about the finished work ---------------------------------------------------------------------
-
-
-def accept(
-    home: Path, row: Row, result: dict[str, Any], made: list[dict[str, Any]], settings: dict[str, Any]
-) -> list[Finding]:
-    """Every declared ``accept`` asked about the work, whether or not its run was used: work made without the run that
-    should have made it is the very thing one of them is there to stop. Any finding refuses the save. ``made``: the
-    files handed back, as the Worker listed them. Raises :class:`Unanswered`.
-
-    The command is given one JSON object on stdin: row, result and files (path, name,
-    file_id, base: the copy of the file it revises). It exits 0, having printed nothing or one JSON object for
-    the delivery record; or 1 or 3, having said in plain lines what is wrong."""
-    if save.began(home):  # what the client has is not judged again, and what was said of it stays for the record
-        return []
-    (home / PASSED).unlink(missing_ok=True)
-    listed = []
-    for f in made:
-        fid = str(f.get("file_id") or "")
-        base, path = files.fetched(home, fid), str(f.get("path") or "")
-        name = str(f.get("name") or (base.name.removeprefix(f"{fid} ") if base else Path(path).name))
-        listed.append({"path": path, "name": name, "file_id": fid, "base": str(base or "")})
-    given = json.dumps({"row": row.raw, "result": result, "files": listed})
-    found: list[Finding] = []
-    record: dict[str, Any] = {}
-    for name, entry in declared(settings).items():
-        if "accept" not in entry:
-            continue
-        got = _ask(entry["accept"], home, settings, given)
-        lines = [line.strip() for line in got.stdout.splitlines() if line.strip()]
-        if got.returncode in (MENDABLE, FINAL) and lines:  # with no line it crashed: Python's own exit is 1 too
-            found += [Finding(name, line, got.returncode == MENDABLE) for line in lines]
-        elif got.returncode != 0:
-            whole(home / BROKE, got.stderr)  # here alone: it may hold the client's words
-            raise Unanswered(name)
-        elif lines and "record" in entry:
-            record[entry["record"]] = json.loads(lines[-1])
-    if not found:
-        save.keep(home / PASSED, record)
-    return found
-
-
-def for_the_record(home: Path) -> dict[str, Any] | None:
-    """What the accepted work adds to the seat's delivery record, passed on unread; None when no work was accepted. Kept
-    on disk, so a finish that goes on after a death sends the same and does not judge again what is already saved."""
-    return save.load(home / PASSED) if (home / PASSED).exists() else None

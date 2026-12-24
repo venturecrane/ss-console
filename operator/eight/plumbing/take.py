@@ -17,7 +17,7 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
-from eight.plumbing import OLD_RECEIPTS, STAGED, Seat, cost, ops, reply
+from eight.plumbing import OLD_RECEIPTS, STAGED, Seat, cost, ops
 from eight.plumbing.thread import ROW_ID, whole
 
 STANDALONE = "standalone"
@@ -51,7 +51,7 @@ def _begun_elsewhere(home: Path) -> bool:
 def take(seat: Seat, home: Path, settings: dict[str, Any]) -> str:
     """:data:`TAKEN`, or why not. Safe to ask again: the limit stays as first written, and a conversation the seat
     could not name the first time is written once it can."""
-    if (home / reply.DONE).exists() or (home / "delivered.json").exists():
+    if (home / "delivered.json").exists():
         return DELIVERED
     if route(home) != STANDALONE and _begun_elsewhere(home):
         return OTHER_ROUTE

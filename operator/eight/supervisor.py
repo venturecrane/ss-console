@@ -15,9 +15,11 @@ import time
 import traceback
 import uuid
 
+from workrunner_adapters import handover_job, still_ours
+
 from eight import agents
 from eight.coordinator import place_from, route_of
-from eight.plumbing import take, thread
+from eight.plumbing import take
 from eight.record import Place, Record
 
 LOOK_EVERY_S, LOOK_USD = 3600.0, 1.00
@@ -65,11 +67,13 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
 
 
 def begin(rec: Record, rows: list[str]) -> None:
-    """A new request started, once no other of its conversation is open before it: the second reads the first's reply.
-    One that a person has taken is not waited for on the standalone route: nothing says when they are done."""
-    homes = {row: rec.home.parent / row for row in rows}
-    same = [row for row, home in homes.items() if take.conversation(home) == take.conversation(rec.home)
-            and not (rec.route and thread.held_by_person(home))]  # fmt: skip
+    """A new request started, once no other of its conversation is open before it: the second reads the first's reply."""
+
+    def talk(row: str) -> str:
+        path = rec.home.parent / row / handover_job.CONVERSATION
+        return path.read_text(encoding="utf-8").strip() if path.is_file() else row
+
+    same = [row for row in rows if talk(row) == talk(rec.row)]
     if same[0] == rec.row and not any("at" in Record(rec.place, row).state for row in same):
         rec.save()
         start(rec.place, rec.row)
@@ -85,15 +89,8 @@ def carry_out(rec: Record, moving: bool, verb: str, line: str) -> None:
         rec.save(restarts=1)
         start(rec.place, rec.row)
     else:
-        if first := not (rec.route and rec.state["told"]):
-            rec.tell_smd(
-                "supervisor", line or f"Stopped twice at the step {rec.state['step']}: {rec.state['stopped']}."
-            )
-        if first and rec.route:  # its Coordinator gives the row back on the seat, and closes the task
-            rec.save(told="supervisor")
-            start(rec.place, rec.row)
-        else:
-            rec.close(f"person:{rec.state['told'] or 'supervisor'}" if rec.route else "person:supervisor")
+        rec.tell_smd("supervisor", line or f"Stopped twice at the step {rec.state['step']}: {rec.state['stopped']}.")
+        rec.close("person:supervisor")
 
 
 def look(place: Place) -> bool:
@@ -102,7 +99,7 @@ def look(place: Place) -> bool:
     well, rows = True, place.open_rows()
     for row in rows:
         try:
-            if thread.held_by_person(place.home / "workrunner" / row):
+            if still_ours.held_by_person(place.home, row):
                 continue
             rec = Record(place, row)
             if "at" in rec.state:

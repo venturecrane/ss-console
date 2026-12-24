@@ -53,9 +53,6 @@ def is_named(raw: dict[str, Any], named: dict[str, list[str]]) -> bool:
     return any(has.get(field) in values for field, values in named.items())
 
 
-_is = is_named  # the name reply.py still asks by; it goes when reply.py takes the one above
-
-
 def _usd(given: Any) -> float:
     if isinstance(given, bool) or not isinstance(given, int | float) or not 0 < given < math.inf:
         raise ValueError("a cost limit in the settings is not an amount")

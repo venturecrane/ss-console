@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from eight.plumbing import CUT_OFF, LATER, NOTHING_SENT, REQUEST_DIR, UNREACHABLE, Row, Seat
-from eight.plumbing import cost, files, library, ready_made, since, thread
+from eight.plumbing import cost, files, library, ready_made, thread
 from eight.plumbing.thread import Say
 
 #: Where the seat's name is, in the environment of each agent (agents.py sets it).
@@ -115,8 +115,7 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
             say(line)
         return ok
     return {
-        # A Lead's own reading is what the work is made from, and nobody else's: only its run holds the step's name.
-        "thread": lambda: since.lay(seat, home, row, say, os.environ.get(since.STEP, "")),
+        "thread": lambda: thread.lay(seat, home, row, say),
         "new": lambda: new(seat, home, row, say),
         "related": lambda: thread.related(home, say),
         "cases": lambda: files.cases(seat, home, " ".join(rest), say),
