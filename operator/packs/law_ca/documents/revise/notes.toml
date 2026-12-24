@@ -37,3 +37,9 @@ text = "The formatting already follows your firm's examples."
 
 [answers.format_already_unchanged]
 text = "The documents are unchanged, so nothing new was filed."
+
+# What the note beside a draft says when the file it was built from carried tracked changes or comments, none of
+# them this case's: removed before filing (records_contract.borrowed NOTE; code_checks ``borrowed_findings``), the
+# count after it as code counted it. Review of #4869: a dropped markup is said, never silent.
+[notes.source_markup_removed]
+text = "Removed before filing, from the file this was built from:"

@@ -111,8 +111,12 @@ def shown(name: str) -> str:
 def ready_bytes(data: bytes) -> bytes:
     """A Word file as it is filed: every mark of ours code can fix scrubbed
     (``file_marks.scrub``: the properties, a drawing's name, the role styles'
-    old names). The same bytes when there is nothing to fix."""
-    return file_marks.scrub(data)
+    old names) and the thumbnail removed. What depends on where the file came
+    from (``records_contract.borrowed``) was decided by the route that knows it
+    (the document job, the shared check): never undone here, so a revision's own
+    redline the firm asked for is filed as it is. The same bytes when there is
+    nothing to fix."""
+    return file_marks.scrub(data, own=True)
 
 
 def ready_file(path: Path) -> bytes:

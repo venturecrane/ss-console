@@ -56,3 +56,43 @@ def test_a_draft_showing_its_own_words_is_filed_with_the_hidden_data_reset(tmp_p
     parts = zipfile.ZipFile(io.BytesIO(filed)).namelist()
     assert "docProps/custom.xml" not in parts
     assert b'w:fldLock="1"' in zipfile.ZipFile(io.BytesIO(filed)).read("word/header1.xml")
+
+
+def test_a_draft_built_from_the_firms_accepted_base_keeps_the_property_its_footer_shows(tmp_path: Path) -> None:
+    """Review of #4869, item 1: the base the job reads (``firm_base``) carries the property its field shows: the
+    firm's own, so the draft is filed, not held, and keeps it."""
+    (tmp_path / "firm_base").mkdir()
+    (tmp_path / "firm_base" / "Base.docx").write_bytes(_draft("Pat Example"))
+    drafted = {"Set.docx": _draft("Pat Example"), "result.json": {"documents": [{"file": "Set.docx"}]}}
+    ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert isinstance(checked, job.Done) and "holdfix" not in ctx.brief_of
+    filed = ctx.blobs[next(p for p in ctx.effects if p["name"] == "Set.docx")["sha256"]]
+    assert b"Pat Example" in zipfile.ZipFile(io.BytesIO(filed)).read("docProps/custom.xml")
+
+
+def test_unseen_a_tracked_change_the_source_carried_is_removed_and_said_never_silently(tmp_path: Path) -> None:
+    """Review of #4869, item 2: no code of the job writes a tracked change, so one in a draft built from another
+    file came with it: removed before filing, and the count is in the note filed beside the draft."""
+    data = _draft("Lee Sample")
+    z = zipfile.ZipFile(io.BytesIO(data))
+    parts = {n: z.read(n) for n in z.namelist()}
+    parts["word/document.xml"] = parts["word/document.xml"].replace(
+        b"<w:r><w:t>Body.</w:t></w:r>",
+        b'<w:r><w:t>Body.</w:t></w:r><w:del w:id="1" w:author="Someone Else" w:date="2020-01-01T00:00:00Z">'
+        b"<w:r><w:delText>old words</w:delText></w:r></w:del>",
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as out:
+        for n, b in parts.items():
+            out.writestr(n, b)
+    drafted = {"Set.docx": buf.getvalue(), "result.json": {"documents": [{"file": "Set.docx"}]}}
+    ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert isinstance(checked, job.Done)
+    noted = [n for n in checked.result["noted"] if n["code"] == "source_markup_removed"]
+    assert [n["say"] for n in noted] == [
+        "Removed before filing: 1 tracked changes and 0 comments the file this was built from carried."
+    ]
+    filed = ctx.blobs[next(p for p in ctx.effects if p["name"] == "Set.docx")["sha256"]]
+    assert b"old words" not in zipfile.ZipFile(io.BytesIO(filed)).read("word/document.xml")

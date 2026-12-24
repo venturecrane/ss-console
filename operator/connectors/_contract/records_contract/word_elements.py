@@ -13,7 +13,7 @@ from __future__ import annotations
 import functools
 import html
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from dataclasses import field as dc_field
 
@@ -36,6 +36,12 @@ DROPPED = (
 )  # fmt: skip
 #: Tracked-change elements whose content is the new state: their content kept, the mark itself dropped.
 UNWRAPPED = ("ins", "moveTo")
+#: The tracked changes themselves, as counted (not the range marks of a move or a comment, nor a data binding).
+CHANGES = tuple(
+    n for n in (*UNWRAPPED, *DROPPED) if not n.endswith(("RangeStart", "RangeEnd", "Reference")) and n != "dataBinding"
+)
+#: Whether a tracked change or comment mark, by its opening tag, is kept (markup the job itself made).
+Kept = Callable[[bytes], bool]
 ANY = rb"(?:[\w.-]+:)?"
 W_NS = b"http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
@@ -87,31 +93,42 @@ def spans(xml: bytes, name: str, p: bytes = ANY) -> list[tuple[int, int, int, in
     return out
 
 
-def edit(xml: bytes, name: str, keep_inner: bool, p: bytes = ANY) -> bytes:
+def edit(xml: bytes, name: str, keep_inner: bool, p: bytes = ANY, kept: Kept | None = None) -> bytes:
+    """Every outermost ``name`` element dropped (``keep_inner``: its content kept), but one whose opening tag
+    ``kept`` keeps."""
     for start, inner, close, end in reversed(spans(xml, name, p)):
-        xml = xml[:start] + (xml[inner:close] if keep_inner else b"") + xml[end:]
+        if kept is None or not kept(xml[start:inner]):
+            xml = xml[:start] + (xml[inner:close] if keep_inner else b"") + xml[end:]
     return xml
 
 
-def _deleted_rows(xml: bytes, p: bytes) -> bytes:
-    """A table row marked deleted (``trPr`` holding ``del``) goes whole."""
+def _deleted_rows(xml: bytes, p: bytes, kept: Kept | None = None) -> bytes:
+    """A table row marked deleted (``trPr`` holding ``del``) goes whole, unless ``kept`` keeps that mark."""
     for start, _inner, _close, end in reversed(spans(xml, "tr", p)):
         row = xml[start:end]
         props = spans(row, "trPr", p)
-        if props and spans(row[props[0][0] : props[0][3]], "del", p):
+        marks = spans(row[props[0][0] : props[0][3]], "del", p) if props else []
+        if marks and not (kept is not None and kept(row[props[0][0] :][marks[0][0] : marks[0][1]])):
             xml = xml[:start] + xml[end:]
     return xml
 
 
-def resolved(xml: bytes) -> bytes:
-    """A story part with every tracked change resolved, every comment mark and data binding gone."""
+def resolved(xml: bytes, kept: Kept | None = None) -> bytes:
+    """A story part with every tracked change resolved, every comment mark and data binding gone, but those whose
+    opening tag ``kept`` keeps (markup the job made itself)."""
     p = w_prefix(xml)
-    xml = _deleted_rows(xml, p)
+    xml = _deleted_rows(xml, p, kept)
     for name in DROPPED:
-        xml = edit(xml, name, keep_inner=False, p=p)
+        xml = edit(xml, name, keep_inner=False, p=p, kept=kept)
     for name in UNWRAPPED:
-        xml = edit(xml, name, keep_inner=True, p=p)
+        xml = edit(xml, name, keep_inner=True, p=p, kept=kept)
     return xml
+
+
+def changes(xml: bytes, kept: Kept | None = None) -> int:
+    """How many tracked changes a story part holds that ``kept`` does not keep."""
+    p = w_prefix(xml)
+    return sum(1 for n in CHANGES for s, i, _c, _e in spans(xml, n, p) if kept is None or not kept(xml[s:i]))
 
 
 # -- the fields ----------------------------------------------------------------------------------------------------
@@ -212,4 +229,17 @@ def lock(xml: bytes, fields: list[Field]) -> bytes:
     return xml
 
 
-__all__ = ["READING_FIELDS", "W_NS", "Field", "bound", "fields", "lock", "resolved", "spans", "w_prefix"]
+__all__ = [
+    "CHANGES",
+    "READING_FIELDS",
+    "W_NS",
+    "Kept",
+    "changes",
+    "Field",
+    "bound",
+    "fields",
+    "lock",
+    "resolved",
+    "spans",
+    "w_prefix",
+]

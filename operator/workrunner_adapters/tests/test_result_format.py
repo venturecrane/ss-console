@@ -572,3 +572,43 @@ def test_replay_a_paper_set_unlike_its_own_slots_example_is_still_refused(tmp_pa
     got = _run(home, OFF)
     assert got["ok"] is False and [f["code"] for f in got["findings"]] == ["format_differs"]
     assert got["findings"][0]["reference"].endswith("example 1.docx")
+
+
+def _with_markup(data: bytes, dates: list[str]) -> bytes:
+    """``data`` with one tracked insertion per date, by another author, after its first paragraph's first run."""
+    import io
+    import zipfile
+
+    src = zipfile.ZipFile(io.BytesIO(data))
+    parts = {n: src.read(n) for n in src.namelist()}
+    ins = b"".join(
+        f'<w:ins w:id="{90 + i}" w:author="Someone" w:date="{d}"><w:r><w:t>added</w:t></w:r></w:ins>'.encode()
+        for i, d in enumerate(dates)
+    )
+    doc = parts["word/document.xml"]
+    at = doc.index(b"</w:r>") + len(b"</w:r>")
+    parts["word/document.xml"] = doc[:at] + ins + doc[at:]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as out:
+        for n, b in parts.items():
+            out.writestr(n, b)
+    return buf.getvalue()
+
+
+def test_markup_the_source_carried_is_counted_for_the_lead_and_the_leads_own_is_not(tmp_path: Path) -> None:
+    """Review of #4869, item 2: the shared check removes a new document's tracked changes made before the row
+    started (they came with the file it was built from) and says how many; one made since is the lead's, kept."""
+    row = {**DEMAND, "claimed_at": "2026-03-04T05:06:00Z"}
+    draft = _with_markup(docs.made(docs.letter(address=4)), ["2025-01-01T00:00:00Z", "2026-03-04T06:00:00Z"])
+    got = _run(_home(tmp_path), draft, row)
+    (said,) = [n for n in got["notes"] if n["code"] == "source_markup_removed"]
+    assert said["what"] == "1 tracked changes and 0 comments" and said["file"] == "Letter.docx"
+
+
+def test_the_shared_check_is_given_the_slots_accepted_base_and_the_rows_start(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    (home / "inputs" / "base").mkdir()
+    (home / "inputs" / "base" / "Base.docx").write_bytes(b"the firm's accepted base")
+    row = {**DEMAND, "envelope": {}, "claimed_at": "2026-03-04T05:06:00Z"}
+    checks = result_format.filing_checks(home, row, flow.checks_for("law_ca", [], ""))
+    assert checks.bases == (b"the firm's accepted base",) and checks.since == "2026-03-04T05:06:00Z"
