@@ -65,7 +65,6 @@ def test_a_rule_for_an_unknown_kind_is_kept_and_selected_by_nobody(_spec_store):
     store = wording_rules_store.read(_spec_store)
     assert store.status == wording_rules_store.OK
     assert [r["rule_id"] for r in store.rules] == ["u1", "r1", "r2", "r3"]
-    assert store.unknown_kind_rules == 1
     assert wording_rules_store.block(wording_rules_store.applicable(store.rules, KNOWN)) == OLD_BLOCK
     for kind in wording_rules_store.KINDS:
         assert "u1" not in [r["rule_id"] for r in wording_rules_store.applicable(store.rules, kind)]

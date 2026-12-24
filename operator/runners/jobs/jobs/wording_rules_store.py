@@ -29,9 +29,9 @@ A KIND THIS RELEASE DOES NOT KNOW (2026-12-23). The image and the jobs bundle
 are released apart and either can be rolled back, so a reader can meet a file a
 newer writer made. A rule whose ``doc_kinds`` names a well-formed kind outside
 :data:`KINDS` is kept and selected by no document this release makes for
-that kind; it is said as its name (:func:`kind_words`) and counted
-(``Store.unknown_kind_rules``). Only a malformed kind makes the file a problem,
-because one stored rule must never stop every job. What may be RECORDED is
+that kind, and it is said as its name (:func:`kind_words`). Only a malformed
+kind makes the file a problem, because one stored rule must never stop every
+job. What may be RECORDED is
 unchanged: the writers still accept only :data:`KINDS`.
 
 STDLIB ONLY: both venvs and both test suites load it.
@@ -167,8 +167,6 @@ class Store:
     status: str
     rules: list[dict[str, Any]] = field(default_factory=list)
     reason: str = ""
-    #: How many kept rules name a kind outside :data:`KINDS` (a later release's).
-    unknown_kind_rules: int = 0
 
 
 def _unusable(reason: str) -> Store:
@@ -270,8 +268,7 @@ def read(spec_dir: str | Path) -> Store:
     found = [p for rule in rules for p in _rule_problems(rule)]
     if found:
         return _unusable("; ".join(found)[:200])
-    unknown = sum(1 for rule in rules if any(k not in KINDS for k in rule["doc_kinds"]))
-    return Store(OK, rules, unknown_kind_rules=unknown)
+    return Store(OK, rules)
 
 
 def applicable(
