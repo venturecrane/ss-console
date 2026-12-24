@@ -16,7 +16,11 @@ definition and never on a second copy of it. Nothing is written anywhere; no fil
 
 Prints a ``STOCKHIDDEN <kind> <file id> <codes> changes=<n> comments=<n>`` per held Word file that still carries
 hidden data (codes joined by commas: each kind of data the filing check names, its words joined by ``_``), then
-``STOCKHIDDENCHECKED <held> <with hidden data> <missing copies>``; ``STOCKHIDDEN unread <code>`` when it could not
+a ``STOCKHIDDENPROPS <field> <files>`` per core or application property field (its element name, as
+``title`` or ``Company``) non-empty in that many held files, ``STOCKHIDDENPROPS_IN_BODY <n> NOT_IN_BODY <m>``: of
+the held files with any such value, how many hold one (four characters or more, folded for case and white space)
+that the document's own words also hold in their first 20,000 characters, and how many hold only values its words
+do not; then ``STOCKHIDDENCHECKED <held> <with hidden data> <missing copies>``; ``STOCKHIDDEN unread <code>`` when it could not
 read. Codes, ids and counts only; never a name, a value or a word.
 """
 
@@ -37,6 +41,7 @@ from typing import Any
 MODULES = ("safe_xml", "word_parts", "word_elements", "borrowed")
 CONTRACT_REL = "operator/connectors/_contract/records_contract"
 _TOKEN = re.compile(r"^[a-z0-9_.]{1,80}$")
+_FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,40}$")
 _FILE_ID = re.compile(r"^[0-9A-Za-z_.:-]{1,80}$")
 MARK = "@@HIDDEN@@"
 
@@ -54,8 +59,18 @@ for name, src in q["sources"]:
 B = sys.modules["records_contract.borrowed"]
 from operator_connector_sdk.library import copies, ledger as L
 read = L.read_installed(q["specs"])
+import html, re
+TEXT = re.compile(rb"<(?:[A-Za-z_][\w.-]*:)?t(?:\s[^>]*)?>([^<]*)<")
+fold = lambda t: " ".join(t.casefold().split())
+def props(data):
+    read = B._parts(data)
+    if read is None:
+        return {}, False
+    pairs = [(k, v) for p, k, v in B._pairs(read[1]) if p in (B.CORE, B.APP) and fold(v)]
+    body = fold(html.unescape(b" ".join(TEXT.findall(read[1]["word/document.xml"])).decode("utf-8", "replace")))[:20000]
+    return {k for k, _v in pairs}, any(len(fold(v)) >= 4 and fold(v) in body for _k, v in pairs)
 out = {"ok": read.ledger is not None or read.status == "empty", "error": "" if read.ledger is not None
-       or read.status == "empty" else "ledger_unreadable", "held": 0, "missing": 0, "files": []}
+       or read.status == "empty" else "ledger_unreadable", "held": 0, "missing": 0, "files": [], "props": {}, "in_body": 0, "not_in_body": 0}
 files = __import__("pathlib").Path(q["specs"]) / copies.COPIES_REL
 for e in (read.ledger.entries if read.ledger is not None else ()):
     if e.is_court_form:
@@ -66,6 +81,11 @@ for e in (read.ledger.entries if read.ledger is not None else ()):
         continue
     out["held"] += 1
     left = B.left(got.data, own_file=False)
+    fields, in_body = props(got.data)
+    for k in fields:
+        out["props"][k] = out["props"].get(k, 0) + 1
+    if fields:
+        out["in_body" if in_body else "not_in_body"] += 1
     if left:
         changes, comments = B.removed(got.data)
         out["files"].append({"kind": e.kind, "file_id": e.file_id, "contract": e.contract, "labels": left,
@@ -112,6 +132,11 @@ def lines(got: dict[str, Any]) -> list[str]:
         f"changes={int(f.get('changes') or 0)} comments={int(f.get('comments') or 0)}"
         for f in files
     ]
+    props = got.get("props") if isinstance(got.get("props"), dict) else {}
+    out += [f"STOCKHIDDENPROPS {_safe(k, _FIELD)} {int(n)}" for k, n in sorted(props.items())]
+    out.append(
+        f"STOCKHIDDENPROPS_IN_BODY {int(got.get('in_body') or 0)} NOT_IN_BODY {int(got.get('not_in_body') or 0)}"
+    )
     return [*out, f"STOCKHIDDENCHECKED {int(got.get('held') or 0)} {len(files)} {int(got.get('missing') or 0)}"]
 
 
