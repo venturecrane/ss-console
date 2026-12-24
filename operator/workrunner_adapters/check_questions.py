@@ -23,6 +23,8 @@ bound, the asking again of a malformed answer, the bound of two send-backs, and 
 - ``plants(ctx, unit, seed) -> list[Unit] | None``: copies of the unit with known errors put in, each unit's
   ``context["planted"]`` the list of (paragraph, sentence) planted. None when the question plants nothing. A
   planted unit's answer is never a finding and never written.
+  With ``proof``, a planted copy missed is read once more with another seed, and missed again it holds the filing
+  (check_tally ``proven``).
 - ``confirm(ctx, unit, refusal, guarded) -> (refusal | None, note | None)``: an optional second, independent read of
   one refusal; ``guarded(fn, *args, _cost=usd, **kw)`` runs ``fn`` as one of the run's paid calls (wall, gate, pool,
   and ``_cost`` held against the purse, :class:`NoRoom` when it does not fit). A refusal it does not back becomes its
@@ -147,6 +149,9 @@ class Question:
     notes: Callable[[Ctx, Any], list[dict[str, Any]]] | None = None
     #: The note of one unit the check's purse left unread (``unread(unit) -> note``), beside ``checker_partial``.
     unread: Callable[[Unit], dict[str, Any]] | None = None
+    #: Whether a planted copy missed twice holds the filing (check_tally ``again``, ``proven``): a section is
+    #: proven only when its reader caught what was planted in it.
+    proof: bool = False
     #: A question about the result as a whole, not one file (``whole(ctx) -> list[Unit]``): its units are asked
     #: whether or not a file is filed, and it reads no page of the matter (the reply, reply_question.py).
     whole: Callable[[Ctx], list[Unit]] | None = None
