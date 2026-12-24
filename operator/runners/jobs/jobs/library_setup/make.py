@@ -47,7 +47,7 @@ from typing import Any, Iterable
 
 from lxml import etree
 
-from ..firmbase import FirmBase, FirmBaseUnfit, Source
+from ..firmbase import FirmBase, FirmBaseUnfit, Source, library_clean
 from ..firmbase.base import DOCUMENT, W
 from ..firmbase.markers import unwritable
 
@@ -403,6 +403,7 @@ def make(kind: str, blob: bytes, source: Source, identity: Iterable[str], chart_
     removed = dropped(adopted)
     made, _n = drop_body_pictures(adopted)
     made = drop_foreign_fields(drop_document_links(drop_custom_xml(made)))
+    made = library_clean(made)  # no hidden data of its matter: the filing check's own reset
     removed["body_pictures"], lost = picture_parts(blob, made)
     if lost:
         raise Unusable("header_picture_lost", f"{lost} picture(s) of a header or footer")

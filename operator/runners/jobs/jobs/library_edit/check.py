@@ -80,10 +80,10 @@ RENDERER_STYLES = ("Normal", *NAMED_STYLES, *LEGACY_STYLE_NAMES)
 
 def clean(blob: bytes) -> bytes:
     """The firm's save without what a save adds that is not the look (step 1)."""
-    from ..firmbase.adopt import clean_package
+    from ..firmbase.adopt import clean_package, library_clean
     from ..library_setup.make import drop_custom_xml, drop_document_links, drop_foreign_fields
 
-    return drop_foreign_fields(drop_document_links(drop_custom_xml(clean_package(blob))))
+    return library_clean(drop_foreign_fields(drop_document_links(drop_custom_xml(clean_package(blob)))))
 
 
 def _fold(text: str) -> str:

@@ -26,6 +26,18 @@ the next client's document: the custom properties (a document system's matter
 and file ids), the people, title and subject in the core properties, the titles
 in the application properties, and the thumbnail, a picture of the source's first
 page.
+
+``library_clean``: the one clean of a file accepted into the firm's Document Library, whatever its contract
+(a base, a marked form, a prototypes reference, an example). It is the filing check's own reset of a file not
+this matter's own (``records_contract.borrowed.reset``, one definition of hidden data, never a second list):
+custom properties, document variables, the attached template and mail merge, custom XML parts with their
+relationships, content types and data bindings, comments with their marks and the people who wrote them, the
+thumbnail, and every describing word of the core and app properties go; tracked changes are resolved as
+ACCEPTED (an insertion's words kept, a deletion's dropped, a formatting change's old formatting dropped),
+because the library holds finished papers. Every other part (the words, styles, numbering, headers, footers,
+sections, fields, the latter locked where they read the data removed) is copied byte for byte, each entry
+with its own ZIP header, so the output is a function of the input bytes alone and a second clean returns the
+same bytes. So a file that passes acceptance can never be refused at filing for hidden data it came with.
 """
 
 from __future__ import annotations
@@ -37,6 +49,7 @@ import zipfile
 from dataclasses import dataclass
 
 from lxml import etree
+from records_contract import borrowed
 from smokeball_connector.docx_format_types import NAMED_STYLES
 
 from .base import Source
@@ -241,3 +254,15 @@ def clean_package(blob: bytes, document: bytes | None = None, stories: bool = Fa
                 raw = _without_thumbnail(raw)
             out.writestr(info, raw)
     return buf.getvalue()
+
+
+def library_clean(blob: bytes) -> bytes:
+    """``blob`` as the Document Library keeps it: no hidden data of the matter it came from (module doc). The
+    same bytes when it holds none, or when it is not a readable Word package (the root writer refuses that)."""
+    return borrowed.reset(blob, own=False)
+
+
+def library_hidden(blob: bytes) -> list[str]:
+    """What hidden data ``blob`` still holds that :func:`library_clean` removes, by kind of data (never a value);
+    [] when none. The filing check's own reading (``records_contract.borrowed.left``)."""
+    return borrowed.left(blob, own_file=False)

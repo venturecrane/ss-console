@@ -139,9 +139,26 @@ def test_a_changed_fixed_word_is_refused(tmpl):
     assert "words_changed" in C.problems(CLS, MARKED, tmpl.bytes, C.clean(saved))
 
 
-def test_a_word_typed_in_the_body_and_a_tracked_change_are_refused(tmpl):
+def test_a_word_typed_in_the_body_is_refused_and_a_tracked_change_is_resolved_as_accepted(tmpl):
+    """The library holds finished papers: the clean resolves a firm save's tracked changes as accepted
+    (``firmbase.adopt.library_clean``), so a deletion leaves no struck word and no author, and a word a tracked
+    insertion typed is the save's own word, judged like any other."""
     assert "words_changed" in C.problems(CLS, MARKED, tmpl.bytes, C.clean(word_save(tmpl.bytes, body_word="Gamma")))
-    assert "tracked_changes" in C.problems(CLS, MARKED, tmpl.bytes, C.clean(word_save(tmpl.bytes, tracked=True)))
+    cleaned = C.clean(word_save(tmpl.bytes, tracked=True))
+    assert b"delText" not in _member(cleaned, "word/document.xml")
+    assert "tracked_changes" not in C.problems(CLS, MARKED, tmpl.bytes, cleaned)
+    inserted = word_save(tmpl.bytes, tracked=True)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(inserted)) as src, zipfile.ZipFile(buf, "w") as out:
+        for i in src.infolist():
+            data = src.read(i.filename)
+            if i.filename == "word/document.xml":
+                data = data.replace(
+                    b'<w:del w:id="9" w:author="x"><w:r><w:delText>gone</w:delText></w:r></w:del>',
+                    b'<w:ins w:id="9" w:author="x"><w:r><w:t>Gamma</w:t></w:r></w:ins>',
+                )
+            out.writestr(i, data)
+    assert "words_changed" in C.problems(CLS, MARKED, tmpl.bytes, C.clean(buf.getvalue()))
 
 
 def test_a_marked_place_taken_out_is_refused(tmpl):

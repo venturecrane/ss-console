@@ -1,0 +1,161 @@
+"""What hidden data each Word file a firm's Document Library already holds still carries, read only (2026-12-23).
+
+    python -m workrunner_adapters.stock_hidden ~/workrunner --seat-app hermes-<slug> [--contract-ref REF]
+
+WHY. Since 2026-12-23 a file is cleaned of the hidden data of the matter it came from before the library accepts it
+(``jobs.firmbase.adopt.library_clean``), and the filing check refuses or resets a filed file that still holds any
+(``records_contract.borrowed``). Files accepted before then were not cleaned. This reads each one, so how many
+carry hidden data is a count, not a guess, before any is re-cleaned.
+
+HOW. One root seat call: a script run by the seat's jobs python (``-I``) reads the installed ledger and each Word
+copy it names (every base and example in use; a court form is a PDF), from the seat's own spec folder. The
+definition of hidden data is the filing check's own (``records_contract`` ``safe_xml``, ``word_parts``,
+``word_elements`` and ``borrowed``, loaded as a package of their own, never the seat's installed copy), read here from the package this python imports, or with ``--contract-ref`` from that git ref of the
+checkout (``git show``), and sent to the seat on standard input, so it runs on a seat whose image predates the
+definition and never on a second copy of it. Nothing is written anywhere; no file's bytes or words leave the seat.
+
+Prints a ``STOCKHIDDEN <kind> <file id> <codes> changes=<n> comments=<n>`` per held Word file that still carries
+hidden data (codes joined by commas: each kind of data the filing check names, its words joined by ``_``), then
+``STOCKHIDDENCHECKED <held> <with hidden data> <missing copies>``; ``STOCKHIDDEN unread <code>`` when it could not
+read. Codes, ids and counts only; never a name, a value or a word.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+#: The definition's modules, in the order they import one another.
+MODULES = ("safe_xml", "word_parts", "word_elements", "borrowed")
+CONTRACT_REL = "operator/connectors/_contract/records_contract"
+_TOKEN = re.compile(r"^[a-z0-9_.]{1,80}$")
+_FILE_ID = re.compile(r"^[0-9A-Za-z_.:-]{1,80}$")
+MARK = "@@HIDDEN@@"
+
+#: Run on the seat as root by the jobs python, the definition's sources on standard input (module doc).
+SCRIPT = r"""
+import base64, hashlib, json, sys, types
+q = json.loads(sys.stdin.buffer.read().decode())
+pkg = types.ModuleType("records_contract"); pkg.__path__ = []; sys.modules["records_contract"] = pkg
+for name, src in q["sources"]:
+    mod = types.ModuleType("records_contract." + name)
+    mod.__package__ = "records_contract"
+    sys.modules[mod.__name__] = mod
+    setattr(pkg, name, mod)
+    exec(compile(base64.b64decode(src).decode(), "records_contract/" + name + ".py", "exec"), mod.__dict__)
+B = sys.modules["records_contract.borrowed"]
+from operator_connector_sdk.library import copies, ledger as L
+read = L.read_installed(q["specs"])
+out = {"ok": read.ledger is not None or read.status == "empty", "error": "" if read.ledger is not None
+       or read.status == "empty" else "ledger_unreadable", "held": 0, "missing": 0, "files": []}
+files = __import__("pathlib").Path(q["specs"]) / copies.COPIES_REL
+for e in (read.ledger.entries if read.ledger is not None else ()):
+    if e.is_court_form:
+        continue
+    got = copies.read_copy(files, e.sha256)
+    if got.status != copies.PRESENT or got.data is None:
+        out["missing"] += 1
+        continue
+    out["held"] += 1
+    left = B.left(got.data, own_file=False)
+    if left:
+        changes, comments = B.removed(got.data)
+        out["files"].append({"kind": e.kind, "file_id": e.file_id, "contract": e.contract, "labels": left,
+                             "changes": changes, "comments": comments})
+print("@@HIDDEN@@" + json.dumps(out))
+"""
+
+
+def code_of(label: str) -> str:
+    """A kind of hidden data, as the filing check names it, as one token (``custom_properties_or_custom_xml_data``)."""
+    return "_".join("".join(c if c.isalnum() else " " for c in label.casefold()).split())
+
+
+def sources(contract_ref: str = "", repo: Path | None = None) -> list[tuple[str, str]]:
+    """The definition's modules, base64, from the imported package or from ``contract_ref`` of ``repo``."""
+    out: list[tuple[str, str]] = []
+    for name in MODULES:
+        if contract_ref:
+            data = subprocess.run(  # noqa: S603 - git with a ref and fixed paths; no shell
+                ["git", "-C", str(repo or Path.cwd()), "show", f"{contract_ref}:{CONTRACT_REL}/{name}.py"],
+                check=True, capture_output=True,
+            ).stdout  # fmt: skip
+        else:
+            import records_contract
+
+            data = (Path(records_contract.__file__).parent / f"{name}.py").read_bytes()
+        out.append((name, base64.b64encode(data).decode("ascii")))
+    return out
+
+
+def _safe(value: object, pattern: re.Pattern[str]) -> str:
+    text = str(value or "")
+    return text if pattern.match(text) else "unknown"
+
+
+def lines(got: dict[str, Any]) -> list[str]:
+    """The report's lines from the seat's answer (module doc)."""
+    if not got.get("ok"):
+        return [f"STOCKHIDDEN unread {_safe(got.get('error'), _TOKEN)}"]
+    files = [f for f in got.get("files") or [] if isinstance(f, dict)]
+    out = [
+        f"STOCKHIDDEN {_safe(f.get('kind'), _TOKEN)} {_safe(f.get('file_id'), _FILE_ID)} "
+        f"{','.join(_safe(code_of(str(x)), _TOKEN) for x in f.get('labels') or []) or 'unknown'} "
+        f"changes={int(f.get('changes') or 0)} comments={int(f.get('comments') or 0)}"
+        for f in files
+    ]
+    return [*out, f"STOCKHIDDENCHECKED {int(got.get('held') or 0)} {len(files)} {int(got.get('missing') or 0)}"]
+
+
+def answer(stdout: bytes) -> dict[str, Any]:
+    text = stdout.decode("utf-8", "replace")
+    if MARK not in text:
+        return {"ok": False, "error": "no_payload"}
+    got = json.loads(text.split(MARK, 1)[1].strip().splitlines()[0])
+    return got if isinstance(got, dict) else {"ok": False, "error": "no_payload"}
+
+
+def read(seat: Any, src: list[tuple[str, str]]) -> dict[str, Any]:
+    """The seat's answer: one root call of :data:`SCRIPT` (``seat`` a ``seat_calls.RealSeat``)."""
+    payload = json.dumps({"sources": src, "specs": seat.layout["SPECS"]}).encode()
+    try:
+        done = seat._root([seat.layout["JOBS_PYTHON"], "-I", "-c", SCRIPT], stdin=payload)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+        return {"ok": False, "error": "seat_unreachable" if "nreach" in type(exc).__name__ else "seat_failed"}
+    return answer(done.stdout)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.stock_hidden")
+    ap.add_argument("workrunner", type=Path, help="the workspace's work runner home (unused: nothing is kept)")
+    ap.add_argument("--seat-app", default="", help="hermes-<slug>, the workspace's seat")
+    ap.add_argument("--contract-ref", default="", help="read the definition from this git ref of the checkout")
+    args = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    if not args.seat_app.startswith("hermes-"):
+        ap.error("--seat-app hermes-<slug> is required")
+    from workrunner_adapters.seat_calls import RealSeat
+
+    repo = Path(os.environ.get("OPS_REPO") or Path(__file__).resolve().parents[2])
+    try:
+        src = sources(args.contract_ref, repo)
+    except (OSError, subprocess.CalledProcessError, ImportError):
+        print("STOCKHIDDEN unread definition_missing")
+        return 1
+    with tempfile.TemporaryDirectory(prefix="stock-hidden-") as scratch:
+        got = read(RealSeat(args.seat_app, repo, log=lambda _m: None, scratch=Path(scratch)), src)
+    print("\n".join(lines(got)))
+    return 0 if got.get("ok") else 1
+
+
+__all__ = ["MODULES", "SCRIPT", "answer", "code_of", "lines", "main", "read", "sources"]
+
+if __name__ == "__main__":
+    raise SystemExit(main())

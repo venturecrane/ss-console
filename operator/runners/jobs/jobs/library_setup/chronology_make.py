@@ -372,7 +372,7 @@ def make_chronology_base(blob: bytes, identity: Iterable[str]) -> ChronologyMade
     """The chronology base made from the firm's finished chronology ``blob`` (the
     module docstring). Raises ``Unusable`` with a code; never returns a file that
     kept a line the judge did not pass."""
-    from ..firmbase.adopt import clean_package
+    from ..firmbase.adopt import clean_package, library_clean
     from .frame_make import _with_body
     from .styles_make import _blank_notes_and_people
 
@@ -381,6 +381,7 @@ def make_chronology_base(blob: bytes, identity: Iterable[str]) -> ChronologyMade
     made, counts["body_pictures"] = make_mod.drop_body_pictures(body)
     made = make_mod.drop_foreign_fields(make_mod.drop_document_links(make_mod.drop_custom_xml(made)))
     made = _with_body(_blank_notes_and_people(clean_package(made)), [])  # also drops the paper's dates and counts
+    made = library_clean(made)  # no hidden data of its matter (firmbase.adopt.library_clean)
     made, counts["embedded_fonts"] = drop_embedded_fonts(made)  # the 4 MB package limit (fonts.py)
     _gone, lost = make_mod.picture_parts(blob, made)
     if lost:

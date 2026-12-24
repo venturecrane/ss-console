@@ -5,6 +5,7 @@
     python -m workrunner_adapters.stock_keeper health <workrunner dir> [--seat-app ...]
     python -m workrunner_adapters.stock_keeper purge  <workrunner dir> --matter <id>
     python -m workrunner_adapters.stock_keeper probe  <workrunner dir> --matter <id>
+    python -m workrunner_adapters.stock_keeper hidden <workrunner dir> [--seat-app hermes-<slug>]
 
 WHY (2026-12-21). Every document the Operator makes starts from the firm's Document Library, in the firm's own
 format and the signing attorney's own voice. Stocking it with each attorney's own finals was hand work; this is
@@ -651,7 +652,7 @@ READER_CMDS = ("reader", "reader-dry", "kinds")
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workrunner_adapters.stock_keeper")
-    ap.add_argument("cmd", choices=("run", "dry", "health", "purge", "probe", *READER_CMDS))
+    ap.add_argument("cmd", choices=("run", "dry", "health", "hidden", "purge", "probe", *READER_CMDS))
     ap.add_argument("workrunner", type=Path)
     ap.add_argument("--seat-app", default=os.environ.get("OPS_SEAT_APP", ""))
     ap.add_argument("--budget-s", type=float, default=BUDGET_S)
@@ -677,6 +678,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if left else 0
     if not args.seat_app.startswith("hermes-"):
         ap.error("--seat-app hermes-<slug> (or OPS_SEAT_APP) is required")
+    if args.cmd == "hidden":  # read only: what each held file still carries (stock_hidden.py)
+        from workrunner_adapters import stock_hidden
+
+        return stock_hidden.main([str(args.workrunner), "--seat-app", args.seat_app])
     if args.kind and args.kind not in _all_kinds():
         ap.error(f"--kind: one of {', '.join(_all_kinds())}")
     kinds = (args.kind,) if args.kind else ()
