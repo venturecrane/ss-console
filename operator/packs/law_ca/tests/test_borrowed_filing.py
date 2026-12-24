@@ -1,8 +1,7 @@
 """The drafting job holds to the same hidden-data rule as the hand-over (records_contract.borrowed): review of #4869.
 
-A job's draft built from a document of another matter, whose header field still shows that document's client
-through its properties, was reset and filed showing it: the job reset but never refused. It now gets its one
-code-written revision and is held unfiled; a draft with nothing showing is filed with its hidden data reset.
+A job's draft built from a document of another matter is reset and filed, every field locked to the words it
+shows; one whose field shows another matter's case-system id gets its one code-written revision and is held unfiled.
 Every value is invented.
 """
 
@@ -15,6 +14,7 @@ from pathlib import Path
 from packs.law_ca.documents import job
 from packs.law_ca.tests.test_document_job import CLEAN_SET, GENERAL, Ctx, _runs, _through
 
+OTHER = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"  # another matter's case-system id, invented
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 CUSTOM = (
     '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
@@ -39,8 +39,8 @@ def _draft(header_shows: str) -> bytes:
     return buf.getvalue()
 
 
-def test_a_draft_whose_field_shows_the_source_documents_data_is_revised_once_then_held(tmp_path: Path) -> None:
-    drafted = {"Set.docx": _draft("Pat Example"), "result.json": {"documents": [{"file": "Set.docx"}]}}
+def test_a_draft_whose_field_shows_another_matters_id_is_revised_once_then_held(tmp_path: Path) -> None:
+    drafted = {"Set.docx": _draft(f"Pat Example {OTHER}"), "result.json": {"documents": [{"file": "Set.docx"}]}}
     ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
     checked = _through(GENERAL, ctx)
     assert isinstance(checked, job.NeedHelp) and checked.stop_code == "field_reads_removed_data" and ctx.effects == []
@@ -75,11 +75,9 @@ def _company(data: bytes) -> bytes:
     return buf.getvalue()
 
 
-def test_a_draft_built_from_the_firms_accepted_base_files_its_footer_as_shown(tmp_path: Path) -> None:
-    """Review of #4869: the base the job reads (``firm_base``) carries the property its field shows, so the field is
-    not refused; the draft is still reset as any borrowed file (the field locked to its words), never "own"."""
-    (tmp_path / "firm_base").mkdir()
-    (tmp_path / "firm_base" / "Base.docx").write_bytes(_company(_draft("Pat Example")))
+def test_a_draft_whose_header_shows_the_firms_company_files_with_no_base_read(tmp_path: Path) -> None:
+    """The rule (2026-12-24): no base is read. The header's Company field shows plain words, so the draft files,
+    reset as any borrowed file (the field locked to its words), never "own"."""
     drafted = {"Set.docx": _company(_draft("Pat Example")), "result.json": {"documents": [{"file": "Set.docx"}]}}
     ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
     checked = _through(GENERAL, ctx)
@@ -90,14 +88,15 @@ def test_a_draft_built_from_the_firms_accepted_base_files_its_footer_as_shown(tm
     assert b"Example Firm" in z.read("word/header1.xml") and b'w:fldLock="1"' in z.read("word/header1.xml")
 
 
-def test_unseen_a_bases_custom_property_shown_in_a_field_is_still_held(tmp_path: Path) -> None:
-    """The base's custom property names a person: the case system's, never the firm's, so the field is refused."""
-    (tmp_path / "firm_base").mkdir()
-    (tmp_path / "firm_base" / "Base.docx").write_bytes(_draft("Pat Example"))
+def test_unseen_a_custom_property_shown_in_a_header_field_files_locked_to_the_words_it_shows(tmp_path: Path) -> None:
+    """A custom property's words shown in a field are words of the page, judged as any word is: the draft files."""
     drafted = {"Set.docx": _draft("Pat Example"), "result.json": {"documents": [{"file": "Set.docx"}]}}
     ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
     checked = _through(GENERAL, ctx)
-    assert isinstance(checked, job.NeedHelp) and checked.stop_code == "field_reads_removed_data"
+    assert isinstance(checked, job.Done) and "holdfix" not in ctx.brief_of
+    filed = ctx.blobs[next(p for p in ctx.effects if p["name"] == "Set.docx")["sha256"]]
+    header = zipfile.ZipFile(io.BytesIO(filed)).read("word/header1.xml")
+    assert b"Pat Example" in header and b'w:fldLock="1"' in header
 
 
 def test_unseen_a_tracked_change_the_source_carried_is_removed_and_said_never_silently(tmp_path: Path) -> None:

@@ -84,8 +84,6 @@ class Checks:
     examples: Sequence[bytes] = field(default_factory=tuple)
     #: The filing scrub, run before every part (None: the bytes are filed as they are).
     ready: Ready | None = None
-    #: The firm's accepted library bases a document may be started from: the hidden data they carry is the firm's.
-    bases: tuple[bytes, ...] = ()
     #: When the row started (ISO, UTC): a tracked change or comment dated at or after it is the job's own.
     since: str = ""
 
@@ -141,7 +139,7 @@ def check(
         if _word(doc.name):
             try:
                 made = checks.ready(doc.data) if checks.ready is not None else doc.data
-                found = borrowed.findings(made, matter, bool(doc.revises), checks.bases, checks.since)
+                found = borrowed.findings(made, matter, bool(doc.revises), checks.since)
                 out += [{**f, "file": doc.name, "part": "borrowed"} for f in found]
             except Exception:  # noqa: BLE001 - a part that cannot run blocks, never passes
                 out.append({"code": "check_failed", "file": doc.name, "part": "borrowed"})
@@ -166,7 +164,7 @@ def notes(documents: Iterable[Document], checks: Checks) -> list[dict[str, Any]]
         if _word(doc.name):
             try:
                 made = checks.ready(doc.data) if checks.ready is not None else doc.data
-                found = borrowed.notes(made, doc.matter, bool(doc.revises), checks.bases, checks.since)
+                found = borrowed.notes(made, doc.matter, bool(doc.revises), checks.since)
             except Exception:  # noqa: BLE001 - a note that cannot be counted: check() blocks on the same bytes
                 continue
             out += [{**f, "file": doc.name, "part": "borrowed"} for f in found]

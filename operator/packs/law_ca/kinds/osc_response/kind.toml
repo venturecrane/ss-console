@@ -63,7 +63,7 @@ text = "After its revisions a Word file still carries a mark of ours (our name, 
 owner = "smd"
 
 [stops.field_reads_removed_data]
-text = "After its revisions a Word file built from another document still shows, in a field, words of that document's hidden data, which filing removes, so it was not filed."
+text = "After its revisions a Word file still shows, in a field, another matter's case-system id, so it was not filed."
 owner = "workspace"
 
 [stops.hidden_data_left]
