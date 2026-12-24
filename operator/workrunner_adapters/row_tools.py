@@ -54,9 +54,9 @@ sends or ends a row (the finish does, bin/ops-monitor).
   documents speak of an exhibit, beside the files it holds and the firm's own rules for exhibits, for the lead to
   settle (exhibit_names.py).
 * ``signer-scan <row>``: the signing attorney's own messages in the matter's saved emails laid out in
-  ``case-files/signer-said.txt`` by a run detached from the lead (signer_said.py), which ``list`` and ``library``
-  also start once a signer is settled; ``list``, ``library``, ``fetch`` and ``check`` print where it stands
-  (``SIGNER SAID``). ``signer-scan-run`` is that detached run.
+  ``case-files/signer-said.txt`` by a run detached from the lead (signer_said.py), which ``list``, ``library``,
+  ``fetch`` and ``check`` also start once one is wanted, each printing where it stands (``SIGNER SAID``).
+  ``signer-scan-run`` is that detached run.
 
 Each verb works only on a row this workspace holds a task for (``~/inbox/[task-]monitor-*-<row>.md``), that no
 person holds (still_ours.held_by_person) and that the seat still gives as the workspace's. Prints file paths,
@@ -539,7 +539,7 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
     if verb == "list":  # once the signer is settled, the signer's own emails are read beside the lead
         return signer_said.after(home, rid, _argv(where), listing(seat, home, row))
     if verb == "fetch":
-        return signer_said.after(home, rid, None, fetch(seat, home, row, rest))
+        return signer_said.after(home, rid, _argv(where), fetch(seat, home, row, rest))
     if verb == "related":
         return related(home)
     if verb == "matter":
@@ -555,7 +555,7 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
         return save(home, rest[0], rest[1], Path(rest[2])) if len(rest) == 3 else "usage"
     if verb in SIDE:
         return side(verb, seat, home, rid, row, rest, **where)
-    return signer_said.after(home, rid, None, check(home, row, Path(rest[0]), seat)) if rest else "usage"
+    return signer_said.after(home, rid, _argv(where), check(home, row, Path(rest[0]), seat)) if rest else "usage"
 
 
 def _argv(where: dict[str, Any]) -> list[str]:

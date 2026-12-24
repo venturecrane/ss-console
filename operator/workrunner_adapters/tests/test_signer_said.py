@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from email.message import EmailMessage
 from pathlib import Path
@@ -18,7 +19,8 @@ from typing import Any
 import pytest
 
 from packs.law_ca.documents.chosen import CHOICE
-from workrunner_adapters import attorney_marks, check_refuse, lead_says, result_check, row_tools, signer_said
+from workrunner_adapters import attorney_marks, handover_from_worker, lead_says, result_check, row_tools
+from workrunner_adapters import signer_read, signer_said
 
 ANN = {"name": "Ann Quill", "names": ["Ann Quill"], "marks": [["email address", "ann@quill-law.test"]],
        "letters": ["aq"], "firm": []}  # fmt: skip
@@ -26,6 +28,19 @@ BEN = {"name": "Ben Lark", "names": ["Ben Lark"], "marks": [["email address", "b
        "letters": ["bl"], "firm": []}  # fmt: skip
 OPPOSING = "Cal Other <cal@other-side.test>"
 PARALEGAL = "Dee Para <dee@quill-law.test>"
+
+
+@pytest.fixture(autouse=True)
+def _no_wait_no_child(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """No check waits in a test, and a run the check begins is only recorded (its pid this test's own)."""
+    begun: list[list[str]] = []
+
+    class Child:
+        pid = os.getpid()
+
+    monkeypatch.setattr(signer_said, "WAIT_S", 0)
+    monkeypatch.setattr(signer_said, "_spawn", lambda argv, **_k: begun.append(argv) or Child())
+    return begun
 
 
 def _home(tmp_path: Path, people: list[dict[str, Any]] | None = None, signer: str = "Ann Quill") -> Path:
@@ -150,7 +165,9 @@ def test_two_attorneys_sharing_a_name_with_no_address_bind_neither(tmp_path: Pat
     mine, others = ANN, [twin]
     assert not signer_said.theirs("Ann Quill", mine, others)
     assert signer_said.theirs("Ann Quill", mine, [BEN])  # alone, the name binds
-    assert not signer_said.theirs("Ann Quill <other@else.test>", mine, [BEN])  # an address that is not hers
+    assert signer_said.theirs("Ann Quill <aq@second-domain.test>", mine, [BEN])  # an address the roster gives nobody
+    assert not signer_said.theirs("Ann Quill <ben@quill-law.test>", mine, [BEN])  # another attorney's never binds
+    assert not signer_said.theirs("Cal Other <aq@second-domain.test>", mine, [BEN])  # nor an unlisted one, unnamed
 
 
 def test_an_unaddressed_on_wrote_head_binds_by_name(tmp_path: Path) -> None:
@@ -187,7 +204,7 @@ def test_a_thousand_email_listing_is_capped_named_and_never_none(
     told = _told(home)
     assert "none" not in told.split("\n")[0] and f"scanned {signer_said.MAX_EMAILS} of 1000" in told
     assert "NOT READ and" in told and "NOT READ" in _laid(home)
-    assert not any((home / signer_said.CASE / signer_said.PULLS).glob("*"))  # pulled bytes deleted
+    assert not list((home / signer_said.CASE).glob(f"{signer_said.PULLS}-*"))  # pulled bytes deleted
     assert signer_said.check(home, True, False)[1][0]["code"] == signer_said.PARTIAL
 
 
@@ -198,6 +215,7 @@ def test_bytes_cap_and_oversize_and_refused_files_are_named(tmp_path: Path, monk
     monkeypatch.setattr(signer_said, "MAX_BYTES", 150)
     got = signer_said.scan(Seat({"h2": _eml(OPPOSING, "x")}), home, "m-1")
     assert got["not_read"][0] == "h1 oversize" and "h3 over_cap" in got["not_read"]
+    (home / signer_said.CASE / signer_read.READ).unlink()  # what the first run read is not carried
     got = signer_said.scan(Seat({}), home, "m-1")
     assert "h2 not_found" in got["not_read"]
 
@@ -266,6 +284,8 @@ def test_the_check_refuses_while_the_scan_lives_and_proceeds_after(tmp_path: Pat
     assert signer_said.check(home, True, True) == ([], [])  # skipped under replay
     (home / signer_said.CASE / signer_said.MARK).unlink()
     signer_said.scan(Seat({"f1": _eml(OPPOSING, "x")}), home, "m-1")
+    assert [f["code"] for f in signer_said.check(home, True, False)[0]] == [signer_said.UNSEEN]  # not yet shown
+    _told(home)
     assert signer_said.check(home, True, False) == ([], [])
 
 
@@ -282,16 +302,6 @@ def test_a_stale_mark_of_a_dead_pid_never_refuses(tmp_path: Path) -> None:
     assert not signer_said.alive(home)  # past the wall, a live pid is not waited on either
 
 
-def test_the_wait_is_never_an_unfixable_repeat(tmp_path: Path) -> None:
-    check_json = tmp_path / "check.json"
-    wait = {"code": signer_said.READING, "what": "0 in hand"}
-    check_json.write_text(json.dumps({"ok": False, "findings": [wait], "notes": []}))
-    assert not check_refuse.repeat(check_json, [wait])
-    other = {"code": "form_unknown"}
-    check_json.write_text(json.dumps({"ok": False, "findings": [other], "notes": []}))
-    assert check_refuse.repeat(check_json, [other])  # FALSIFIER: an ordinary repeat still is one
-
-
 def test_a_broken_record_is_a_note_never_a_refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = _home(tmp_path)
     monkeypatch.setattr(signer_said, "alive", lambda _h: (_ for _ in ()).throw(OSError("invented")))
@@ -300,9 +310,9 @@ def test_a_broken_record_is_a_note_never_a_refusal(tmp_path: Path, monkeypatch: 
 
 
 def test_the_check_codes_have_words_and_the_full_check_refuses_during_a_scan(tmp_path: Path) -> None:
-    for code in (signer_said.READING, signer_said.PARTIAL):
+    for code in (signer_said.READING, signer_said.UNSEEN, signer_said.PARTIAL):
         assert lead_says.said({"code": code, "what": "1 of 2"})["say"]
-    assert set(signer_said.SAYS) == {signer_said.READING, signer_said.PARTIAL}
+    assert set(signer_said.SAYS) == {signer_said.READING, signer_said.UNSEEN, signer_said.PARTIAL}
     assert signer_said.CASE == row_tools.CASE_FILES and "signer_said" in result_check.__dict__
 
 
@@ -320,15 +330,10 @@ def test_start_is_refused_without_a_listing_or_signer_and_once_done(tmp_path: Pa
     assert signer_said.wanted(nobody) == "no_signer"
 
 
-def test_start_begins_one_detached_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_start_begins_one_detached_run(tmp_path: Path, _no_wait_no_child: list[list[str]]) -> None:
     home = _home(tmp_path)
     _listing(home, [_row("f1", "2026-01-05")])
-    begun: list[list[str]] = []
-
-    class Child:
-        pid = os.getpid()
-
-    monkeypatch.setattr(signer_said, "_spawn", lambda argv, **_k: begun.append(argv) or Child())
+    begun = _no_wait_no_child
     assert signer_said.start(home, "owed-7", ["--home=/x"]) == "started"
     assert begun[0][-3:] == ["signer-scan-run", "owed-7", "--home=/x"]
     assert signer_said.start(home, "owed-7", []) == "running" and len(begun) == 1
@@ -348,7 +353,7 @@ def test_the_real_check_refuses_a_word_document_while_the_scan_reads_and_stages_
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The real path, no model: a new brief staged through handover_from_worker and result_check. FALSIFIER: with the
-    scan alive it is refused by the wait alone, never as a repeat; once the scan has ended, the same result stages."""
+    scan alive it waits (the monitor's next tick, no lead resumed); once the scan has ended, the same result stages."""
     from workrunner_adapters import handover_staged
     from workrunner_adapters.tests import test_result_check as rc
 
@@ -356,10 +361,10 @@ def test_the_real_check_refuses_a_word_document_while_the_scan_reads_and_stages_
     (home / signer_said.CASE).mkdir(parents=True, exist_ok=True)
     _alive_mark(home, os.getpid())
     result = rc._new(tmp_path, rc._brief(*rc.GOOD_TEXT), rc.CLAIMS)
-    for _again in range(2):
+    for _again in range(2):  # the monitor's wait: nothing held, the lead not sent back
         end, seat = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
-        rc._refused(end, seat, home)
-        assert rc._codes(home) == {signer_said.READING} and rc._check(home)["repeat"] is False
+        assert end == handover_from_worker.VERIFY_UNAVAILABLE and "handover_stage" not in seat.ops
+        assert rc._codes(home) == {signer_said.READING}
         assert rc._check(home)["findings"][0]["say"] == signer_said.READING_SAY
     (home / signer_said.CASE / signer_said.MARK).unlink()
     end, _ = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
@@ -383,3 +388,141 @@ def test_a_second_run_while_one_holds_the_row_does_nothing_and_progress_moves(tm
         holder.wait()
     assert signer_said.run(Seat({}), home, {"matter_id": "m-1"}) == "done"
     assert not (home / signer_said.CASE / signer_said.MARK).exists()
+
+
+# -- the review of 2026-12-23: signer changed, unlisted address, rehearsal, bounds, carry, order ------------------
+
+
+def _choose(home: Path, name: str) -> None:
+    (home / "library" / "pleading" / "examples" / CHOICE).write_text(json.dumps({"attorney": {"name": name}}))
+
+
+def test_a_signer_settled_anew_is_never_told_the_last_signers_words(
+    tmp_path: Path, _no_wait_no_child: list[list[str]]
+) -> None:
+    """FALSIFIER: Ann's finished scan, then Ben settled: Ann's words are not told as binding, the check begins a run
+    for Ben and refuses while it reads; once Ben's is done, Ben's words are what is told."""
+    home = _home(tmp_path)
+    _listing(home, [_row("f1", "2026-01-05"), _row("f2", "2026-01-04")])
+    _on_disk(home, "f1", _eml("Ann Quill <ann@quill-law.test>", "Ann's invented rule."))
+    _on_disk(home, "f2", _eml("Ben Lark <ben@quill-law.test>", "Ben's invented rule."))
+    signer_said.scan(Seat({}), home, "m-1")
+    assert "1 messages" in _told(home)
+    _choose(home, "Ben Lark")
+    assert signer_said.wanted(home) == "" and "BINDS" not in _told(home) and "1 messages" not in _told(home)
+    found, _notes = signer_said.check(home, True, False)
+    assert [f["code"] for f in found] == [signer_said.READING] and _no_wait_no_child[-1][-2:] == [
+        "signer-scan-run",
+        home.name,
+    ]
+    (home / signer_said.CASE / signer_said.MARK).unlink()
+    signer_said.scan(Seat({}), home, "m-1")
+    assert "Ben's invented rule." in _laid(home) and "Ann's" not in _laid(home)
+
+
+def test_a_signer_writing_from_an_address_the_roster_lacks_is_read_by_name(tmp_path: Path) -> None:
+    home = _home(tmp_path, people=[{**ANN, "marks": []}, BEN])  # a roster entry with no address at all
+    _listing(home, [_row("f1", "2026-01-05"), _row("f2", "2026-01-04")])
+    _on_disk(home, "f1", _eml("Ann Quill <ann.q@second-domain.test>", "Keep footnotes out of the brief."))
+    _on_disk(home, "f2", _eml("Ann Quill <ben@quill-law.test>", "A spoofed name on Ben's address."))
+    got = signer_said.scan(Seat({}), home, "m-1")
+    assert got["messages"] == 1 and "footnotes" in _laid(home) and "spoofed" not in _laid(home)
+
+
+def test_a_rehearsed_scan_never_pulls_and_names_what_it_left(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path)
+    _listing(home, [_row("f1", "2026-01-05"), _row("f2", "2026-01-04")])
+    _on_disk(home, "f2", _eml("Ann Quill <ann@quill-law.test>", "On disk already."))
+    monkeypatch.setenv("OPS_REHEARSAL_CASE", str(tmp_path / "case"))
+    seat = Seat({"f1": _eml("Ann Quill <ann@quill-law.test>", "Only on the live seat.")})
+    got = signer_said.scan(seat, home, "m-1")
+    assert seat.pulls == 0 and got["not_read"] == ["f1 not_pulled_in_rehearsal"] and "On disk already." in _laid(home)
+
+
+def test_a_pull_past_its_bound_is_named_and_the_run_goes_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path)
+    _listing(home, [_row("f1", "2026-01-05"), _row("f2", "2026-01-04")])
+    monkeypatch.setattr(signer_read, "PULL_TIMEOUT_S", 0.2)
+
+    class Slow(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            if "f1" in args["files"]:
+                time.sleep(5)
+            return super().__call__(op, args)
+
+    began = time.monotonic()
+    got = signer_said.scan(Slow({"f2": _eml("Ann Quill <ann@quill-law.test>", "Second one.")}), home, "m-1")
+    assert time.monotonic() - began < 3 and got["not_read"] == ["f1 pull_timed_out"] and got["messages"] == 1
+
+
+def test_a_run_that_no_longer_holds_the_row_writes_nothing(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    _listing(home, [_row("f1", "2026-01-05")])
+    _on_disk(home, "f1", _eml("Ann Quill <ann@quill-law.test>", "x"))
+    assert signer_said.scan(Seat({}), home, "m-1", ours=lambda: False) == {"ended": "abandoned"}
+    case = home / signer_said.CASE
+    assert not (case / signer_said.LAID).exists() and not (case / signer_said.SUMMARY).exists()
+    assert not (case / signer_read.READ).exists()
+
+
+def test_what_was_read_is_carried_and_only_new_emails_restart_the_scan(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    _listing(home, [_row("f1", "2026-01-05")])
+    _on_disk(home, "f1", _eml("Ann Quill <ann@quill-law.test>", "Carried instruction."))
+    signer_said.scan(Seat({}), home, "m-1")
+    _listing(home, [_row("f1", "2026-01-05"), {"id": "p9", "name": "scan.pdf", "ext": "pdf", "updated": "2026-02-01"}])
+    assert signer_said.wanted(home) == "done"  # a new file of another kind changes nothing
+    _listing(home, [_row("f1", "2026-01-05"), _row("f2", "2026-02-01")])
+    assert signer_said.wanted(home) == ""
+    for f in (home / signer_said.CASE / "files").glob("f1 *"):
+        f.unlink()  # gone from disk: carried, never pulled again
+    seat = Seat({"f2": _eml(OPPOSING, "New.")})
+    got = signer_said.scan(seat, home, "m-1")
+    assert seat.pulls == 1 and got["scanned"] == 2 and "Carried instruction." in _laid(home)
+    _listing(home, [_row("f1", "2026-03-01"), _row("f2", "2026-02-01")])  # f1 saved again: read again
+    assert "f1 not_found" in signer_said.scan(Seat({}), home, "m-1")["not_read"]
+
+
+def test_the_check_waits_for_a_run_that_ends_inside_its_bound(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path)
+    monkeypatch.setattr(signer_said, "WAIT_S", 20)
+    monkeypatch.setattr(signer_said, "POLL_S", 0.1)
+    holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(1)"])
+    threading.Thread(target=holder.wait, daemon=True).start()  # reaped as it ends, as a detached run is
+    try:
+        _alive_mark(home, holder.pid)
+        began = time.monotonic()
+        found, _notes = signer_said.check(home, True, False)
+        assert found == [] and time.monotonic() - began < 15
+    finally:
+        holder.kill()
+        holder.wait()
+
+
+def test_attachment_text_is_not_the_signers_words_and_laid_order_is_by_sent_date(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    att = "Use the long form.\n\n[Attachment 1 of 1: invented.pdf]\nA filed paper's invented text."
+    _listing(home, [_row("f1", "2026-03-01"), _row("f2", "2026-01-01")])  # saved order is not sent order
+    _on_disk(home, "f1", _eml("Ann Quill <ann@quill-law.test>", att, "Mon, 5 Jan 2026 10:00:00 -0700"))
+    _on_disk(home, "f2", _eml("Ann Quill <ann@quill-law.test>", "Later rule.", "Fri, 9 Jan 2026 10:00:00 -0700"))
+    signer_said.scan(Seat({}), home, "m-1")
+    laid = _laid(home)
+    assert "filed paper" not in laid and laid.index("Later rule.") < laid.index("Use the long form.")
+    assert "newest saved first, back to one saved 2026-01-01" in _told(home)
+
+
+def test_a_short_assent_carries_the_message_it_answers_labelled_as_anothers(tmp_path: Path) -> None:
+    home = _home(tmp_path)
+    body = ("Agreed.\n\nOn Sun, Jan 4, 2026 at 9:00 AM Dee Para <dee@quill-law.test> wrote:\n"
+            "> Shall we drop the second cause of action from the amended complaint?\n")  # fmt: skip
+    _listing(home, [_row("f1", "2026-01-05")])
+    _on_disk(home, "f1", _eml("Ann Quill <ann@quill-law.test>", body))
+    signer_said.scan(Seat({}), home, "m-1")
+    laid = _laid(home)
+    assert "Agreed." in laid and "the message it answers, not the signer's words" in laid
+    assert laid.index("Agreed.") < laid.index("second cause of action")
+    long_one = "Agreed, and " + "number every paragraph " * 30
+    _on_disk(home, "f1", _eml("Ann Quill <ann@quill-law.test>", body.replace("Agreed.", long_one)))
+    (home / signer_said.CASE / signer_read.READ).unlink()
+    signer_said.scan(Seat({}), home, "m-1")
+    assert "the message it answers" not in _laid(home)  # FALSIFIER: a message of its own length stands alone
