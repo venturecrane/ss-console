@@ -806,12 +806,15 @@ def test_the_readers_own_processes_are_not_other_work_by_their_real_argv(tmp_pat
     shim.symlink_to(sys.executable)
     proc = subprocess.Popen([str(shim), "-c", "import time; time.sleep(30)", "-p", "x"], start_new_session=True)  # noqa: S603 - a fake shim this test wrote; no shell
     try:
-        time.sleep(0.3)
 
         def mine() -> str:
             return "\n".join(row for row in R._ps().splitlines() if row.split()[:1] == [str(proc.pid)])
 
-        assert "/claude " in mine()  # the shim's argv as ps shows it
+        for _ in range(100):  # until the child has exec'd the shim, 10 s at most: a deadlock guard, never a time
+            if "/claude " in mine():
+                break
+            time.sleep(0.1)
+        assert "/claude " in mine(), "the shim's argv never showed in ps"  # the shim's argv as ps shows it
         assert R.others_running(tmp_path, ps=mine) and not R.others_running(tmp_path, ps=mine, mine=proc.pid)
     finally:
         proc.kill()

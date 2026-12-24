@@ -235,15 +235,58 @@ def test_a_pass_records_its_keeps_and_its_apply_seconds_even_when_the_acts_fail(
     assert set(got) == {"pull", "model", "apply"} and got["apply"] >= 0
 
 
-def test_a_stop_during_a_lanes_first_keep_starts_none_of_the_rest(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A stop (SIGTERM, raised as an exit) arriving while a lane's first keep waits on the seat: that keep ends
-    with its own checks, the lane's other keeps are never made or submitted, nothing of theirs is cached, and the
-    stop is raised.
+def _stop_told(seat: Any) -> threading.Event:
+    """The stop ``library_find._side_by_side`` points a seat's ``stopping`` at (its Event's ``is_set``), to wait on
+    with no clock; a seat whose ``stopping`` is not an Event's fails here, loudly."""
+    told = getattr(seat.stopping, "__self__", None)
+    assert isinstance(told, threading.Event), "the seat's stopping was not pointed at the pass's stop"
+    return told
 
-    FALSIFIER: a lane acted on every item it held once it had begun, a stop seen only when a lane started."""
+
+def _main_waits_on_the_pool() -> bool:
+    """True once the main thread is parked waiting on the pool's results (a future's ``result`` or the module's
+    ``wait``, under a threading wait), the moment a stop handed to another thread is the one it would not wake for. Looked at until
+    it holds, :data:`GUARD` at most: a deadlock guard, never a time measured."""
+    import concurrent.futures._base as base
+    import sys
+
+    main = threading.main_thread().ident
+    for _ in range(int(GUARD / 0.001)):
+        frame = sys._current_frames().get(main)  # the documented way to see another thread's frame
+        if frame is not None and frame.f_code.co_filename == threading.__file__:
+            while frame is not None and frame.f_code.co_filename != base.__file__:
+                frame = frame.f_back
+            if frame is not None and frame.f_code.co_name in {"result", "wait"}:  # not starting a thread in map
+                return True
+        time.sleep(0.001)
+    return False
+
+
+def _send_stop(to: str, failed: list[str]) -> None:
+    """SIGTERM as ops-idle-stop or a release sends it: to the process, which the kernel may hand to any thread, or
+    to this pool thread itself once the main thread waits on the pool, the case the kernel's choice can make and
+    an unbroken wait does not wake for."""
     import os
+    import signal
+
+    if to == "process":
+        os.kill(os.getpid(), signal.SIGTERM)
+        return
+    if not _main_waits_on_the_pool():
+        failed.append("the main thread never came to wait on the pool")
+    signal.pthread_kill(threading.get_ident(), signal.SIGTERM)
+
+
+@pytest.mark.parametrize("to", ["process", "a pool thread"])
+def test_a_stop_during_a_lanes_first_keep_starts_none_of_the_rest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, to: str
+) -> None:
+    """A stop (SIGTERM, raised as an exit by the reader's own handler) arriving while a lane's first keep waits on
+    the seat: that keep ends with its own checks, the lane's other keeps are never made or submitted, nothing of
+    theirs is cached, and the stop is raised. Sent to a pool thread, it is still seen while the keep waits.
+
+    FALSIFIER: a lane acted on every item it held once it had begun, a stop seen only when a lane started; or the
+    waiting thread waited once for every lane, so a stop the kernel handed a pool thread waited for the lanes."""
     import signal
 
     keeper, made, other_in, failed = S.home(tmp_path / "wr"), [], threading.Event(), []
@@ -262,21 +305,15 @@ def test_a_stop_during_a_lanes_first_keep_starts_none_of_the_rest(
         if cand["id"] == "F1":
             if not other_in.wait(GUARD):  # both lanes under way before the stop
                 failed.append("the other kind's lane never began")
-            os.kill(os.getpid(), signal.SIGTERM)
-            for _ in range(int(GUARD / 0.01)):  # F1 ends only once the stop is seen, as a real keep's checks would
-                if stock.seat.stopping():
-                    break
-                time.sleep(0.01)
-            else:
-                failed.append("the stop was never seen")
+            stop = _stop_told(stock.seat)
+            _send_stop(to, failed)
+            if not stop.wait(GUARD):  # F1 ends only once the stop is seen, as a real keep's checks would
+                failed.append(f"the stop sent to {to} was never seen while the keep waited")
         return f"kept {a[1]}"
-
-    def stopped(_n: int, _f: Any) -> None:
-        raise SystemExit(143)
 
     monkeypatch.setattr(F, "keep", keep)
     monkeypatch.setattr(A, "opaque", lambda _g: {f"P{i}": f"F{i}" for i in range(1, 5)})
-    before = signal.signal(signal.SIGTERM, stopped)
+    before = signal.signal(signal.SIGTERM, R._stopped)  # the handler ``stock_keeper reader`` installs
     try:
         items = [_keep("P1", ONE), _keep("P2", ONE), _keep("P3", ONE), _keep("P4", OTHER)]
         with pytest.raises(SystemExit):
@@ -287,3 +324,48 @@ def test_a_stop_during_a_lanes_first_keep_starts_none_of_the_rest(
     assert "F1" in made and "F2" not in made and "F3" not in made
     judged = (R.state(keeper, time.time()) or {}).get("judged") or {}
     assert not {t.split("|")[0] for t in judged} & {"F2", "F3"}
+
+
+def test_a_stop_a_pool_thread_takes_during_a_pull_is_seen_while_the_pull_runs(tmp_path: Path) -> None:
+    """The pass's pull side by side (library_find.pull, two matters at once): SIGTERM handed to the thread running
+    one matter's call is seen by the seat while that call still runs, the matters not begun are never pulled, and
+    the stop is raised.
+
+    VARIATION: not the case the fix was built from (the keeps' lanes, the stop sent to the process).
+    FALSIFIER: the waiting thread waited once for every call, so the stop was run only once the call had ended."""
+    import signal
+
+    failed, second_in = cast("list[str]", []), threading.Event()
+
+    class Seat:
+        def __init__(self) -> None:
+            self.matters: list[str] = []
+
+        @staticmethod
+        def stopping() -> bool:
+            return False
+
+        def __call__(self, _op: str, args: dict[str, Any]) -> dict[str, Any]:
+            self.matters.append(args["matter_id"])
+            stop = _stop_told(self)
+            if args["matter_id"] == "MX1":
+                second_in.set()
+            if args["matter_id"] == "MX0":
+                if not second_in.wait(GUARD):  # both calls in flight before the stop
+                    failed.append("the second matter's pull never began")
+                _send_stop("a pool thread", failed)
+            if not stop.wait(GUARD):  # both calls in flight are held until the stop is seen, so none begins after
+                failed.append(f"the stop was never seen while {args['matter_id']}'s pull ran")
+            return {"ok": True, "sha256": {}}
+
+    seat = Seat()
+    picks = [{"id": f"P{m}", "matter_id": f"MX{m}"} for m in range(6)]
+    before = signal.signal(signal.SIGTERM, R._stopped)
+    try:
+        with pytest.raises(SystemExit):
+            F.pull(seat, picks, tmp_path / "pulled", set(), set(), at_once=2)
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    assert failed == []
+    assert sorted(seat.matters) == ["MX0", "MX1"]  # the two in flight at the stop, none begun after it
+    assert seat.stopping() is False  # the seat's own check is put back

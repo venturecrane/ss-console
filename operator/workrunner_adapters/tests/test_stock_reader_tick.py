@@ -271,7 +271,9 @@ class _Stopping(_Pulls):
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if args["matter_id"] == "MX1":
             raise SystemExit(143)
-        out = super().__call__(op, args)
+        told = getattr(self.stopping, "__self__", None)  # the pass's stop (library_find._side_by_side), an Event
+        assert isinstance(told, threading.Event) and told.wait(10), "the stop was never told to the seat"
+        out = super().__call__(op, args)  # every other call in flight waits for the stop, so none begins after it
         self.told.append(self.stopping())
         return out
 

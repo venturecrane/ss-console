@@ -326,11 +326,18 @@ def _side_by_side(call: Callable[[Any], dict[str, Any]], items: list[Any], at_on
     (SIGTERM raised as an exit in this thread) starts no further call, tells the seat (its ``stopping``, which its
     calls read before their own retries and its details passes, seat_calls.RealSeat; a download's own retries in
     jobs/matter/pull.py ``fetch_all`` do not read it, so a running call may still pause there) and waits for the
-    running ones; it is then raised, so nothing is counted as pulled."""
+    running ones; it is then raised, so nothing is counted as pulled.
+
+    The waiting thread looks every :data:`verify_pool.LOOK_S` rather than waiting once for all: a SIGTERM the kernel
+    hands to one of the pool's threads (any thread may take a signal sent to the process) is run by Python only in
+    the main thread, and only when it next wakes, so a single unbroken wait would hold the stop until the slowest
+    running call ended (2026-12-23, seen 12 s late under load)."""
     if at_once <= 1 or len(items) <= 1:
         return [call(i) for i in items]
     import threading
-    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
+
+    from workrunner_adapters.verify_pool import LOOK_S
 
     stop, told = threading.Event(), hasattr(seat, "stopping")
     before = seat.stopping if told else None
@@ -338,7 +345,14 @@ def _side_by_side(call: Callable[[Any], dict[str, Any]], items: list[Any], at_on
         seat.stopping = stop.is_set
     pool = ThreadPoolExecutor(max_workers=min(at_once, len(items)), thread_name_prefix="pull")
     try:
-        return list(pool.map(lambda i: {"ok": False, "error": "stopped"} if stop.is_set() else call(i), items))
+        futures = [pool.submit(lambda i: {"ok": False, "error": "stopped"} if stop.is_set() else call(i), i)
+                   for i in items]  # fmt: skip
+        left = set(futures)
+        while left:  # each wake runs a stop that landed meanwhile; an item's own error ends the wait as map's did
+            done, left = wait(left, timeout=LOOK_S, return_when=FIRST_EXCEPTION)
+            for f in done:
+                f.result()
+        return [f.result() for f in futures]
     except BaseException:
         stop.set()
         raise
