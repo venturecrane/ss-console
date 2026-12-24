@@ -61,6 +61,7 @@ from . import (
 from . import library_edit_verbs, library_setup_verbs, library_stock_verbs
 from . import (
     attachment_intake,
+    control_verbs,
     delivery_proof,
     firm_answer,
     handover,
@@ -369,6 +370,15 @@ VERBS: tuple[Verb, ...] = (
     # digest_recipient and the email is code-rendered, sent through the fenced
     # audited transmit, at most once per seat-local day.
     Verb("mailbox_keeper_run", ROOT_OR_AGENT, mailbox_keeper_verbs.run_verb),
+    # The request control (control_verbs.py). The mailbox poller lists an email; the rest is the root control loop's.
+    # No caller asks while a seat's request_control is off.
+    Verb("control_listed", _only(AGENT), control_verbs.listed),
+    Verb("control_rows", _only(ROOT), control_verbs.rows),
+    Verb("control_settle", _only(ROOT), control_verbs.settle),
+    Verb("control_mail", _only(ROOT), control_verbs.mail),
+    Verb("control_answered", _only(ROOT), control_verbs.answered),
+    Verb("control_reply", _only(ROOT), control_verbs.reply),
+    Verb("control_sent", _only(ROOT), control_verbs.sent),
     # Gateway-only from here down.
     Verb("audit_append", _only(GATEWAY), audit_verbs.audit_append),
     Verb("agentmail_send", _only(GATEWAY), transmit_verbs.agentmail),

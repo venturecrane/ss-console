@@ -13,6 +13,10 @@ on the seat (``operator/bin/lane-proof.sh`` wraps it from a laptop).
 * ``keep ID``     keep a finished job's envelope past its job dir's 72 h, for
                  14 days, so a lane still being fixed can be proved on it
                  again (``proof_run.keep``); the request only, never records.
+* ``control on|shadow --why ... --by NAME``
+                 root's own word on the request control. ``on`` counts only while
+                 the authored file says ``request_control: on`` too; ``shadow``
+                 ends it.
 * ``revoke KEY --why ... --by NAME [--taken-by workrunner]``
                  un-prove a lane (new jobs of that kind wait again).
 
@@ -77,6 +81,8 @@ def _status(run_dir: Path) -> int:
         print("  (none)")
     for p in proofs.problems:
         print(f"  PROBLEM: {p}")
+    ceiling, last = _control_says(run_dir)
+    print(f"Request control: authored {ceiling}; on the seat {last.get('value') or 'nothing'} {last.get('at') or ''}")
     print("Waiting on a proof:")
     held = lane_proof.holds(run_dir)
     for h in held:
@@ -165,10 +171,34 @@ def _revoke(run_dir: Path, key: str, why: str, by: str, taken_by: str = "") -> i
     return 0
 
 
+def _control_says(run_dir: Path) -> tuple[str, dict[str, Any]]:
+    """The authored ceiling, and root's last word on the seat."""
+    import yaml
+
+    authored = run_dir / lane_proof.AUTHORED_NAME
+    doc = yaml.safe_load(authored.read_text(encoding="utf-8")) if authored.is_file() else {}
+    said = [e for e in lane_proof.read_events(run_dir) if e.get("event") == lane_proof.CONTROL_EVENT]
+    return str(lane_proof.control_ceiling(doc or {})), said[-1] if said else {}
+
+
+def _control(run_dir: Path, value: str, why: str, by: str) -> int:
+    if value not in ("on", "shadow") or not why.strip():
+        print("control needs on or shadow, and --why")
+        return 2
+    ceiling, _last = _control_says(run_dir)
+    if value == "on" and ceiling != "on":
+        print(f"refused: the authored file holds this seat at {ceiling}")
+        return 1
+    event = {"event": lane_proof.CONTROL_EVENT, "value": value, "why": why.strip()[:300], "by": by}
+    row = lane_proof.append_event(run_dir, event)
+    print(f"request control: {value} from {row['at']}")
+    return 0
+
+
 def run(args: argparse.Namespace) -> int:
     run_dir = Path(args.run_dir)
     if args.action != "status" and not args.target:
-        print(f"{args.action} needs a job id or a lane key")
+        print(f"{args.action} needs a job id, a lane key, or on|shadow")
         return 2
     if args.action == "status":
         return _status(run_dir)
@@ -181,18 +211,22 @@ def run(args: argparse.Namespace) -> int:
         return 2
     if args.action == "accept":
         return _accept(run_dir, args.target, args.evidence, args.by.strip())
+    if args.action == "control":
+        return _control(run_dir, args.target, args.why, args.by.strip())
     return _revoke(run_dir, args.target, args.why, args.by.strip(), getattr(args, "taken_by", "") or "")
 
 
 def add(sub: Any) -> None:
     lp = sub.add_parser("lane-proof", help="the lane-proof gate: status, dry-run a held job, accept, revoke")
-    lp.add_argument("action", choices=["status", "dry-run", "keep", "accept", "revoke"])
-    lp.add_argument("target", nargs="?", default="", help="a job id (dry-run, accept) or a lane key (revoke)")
+    lp.add_argument("action", choices=["status", "dry-run", "keep", "accept", "revoke", "control"])
+    lp.add_argument(
+        "target", nargs="?", default="", help="a job id (dry-run, accept) a lane key (revoke), or on|shadow (control)"
+    )
     lp.add_argument("--run-dir", default=DEFAULT_RUN_DIR)
     lp.add_argument("--wait", type=float, default=0.0, help="dry-run: seconds to wait for the result")
     lp.add_argument("--evidence", default="", help="accept: the crane_verify id of reading the artifacts")
-    lp.add_argument("--why", default="", help="revoke: the reason")
-    lp.add_argument("--by", default="", help="accept/revoke: who")
+    lp.add_argument("--why", default="", help="revoke, control: the reason")
+    lp.add_argument("--by", default="", help="accept/revoke/control: who")
     lp.add_argument("--taken-by", default="", help="revoke: who takes this kind now (workrunner)")
     lp.set_defaults(fn=run)
 

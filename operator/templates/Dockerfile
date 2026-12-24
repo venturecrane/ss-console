@@ -574,6 +574,22 @@ RUN uv venv /opt/workspace-broker/.venv \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker
 
+# ---------- Request control ----------
+# operator/control's seat half (control/live), run by root's own loop, asked by the mailbox poller and called by the
+# firm's workspace over ssh. Its own import root, never a venv's: the overlay joins it (shared/request_control.py).
+# It does nothing until the seat's request_control switch says so. Only what it loads, by name; the import check
+# fails the build when a module it needs is not here.
+COPY operator/control/__init__.py operator/control/ports.py operator/control/pricing.py operator/control/asking.py operator/control/state.py /opt/smd-control/control/
+COPY operator/control/coordinator/ /opt/smd-control/control/coordinator/
+COPY operator/control/intake/ /opt/smd-control/control/intake/
+COPY operator/control/reasoners/__init__.py operator/control/reasoners/asks.py operator/control/reasoners/live.py /opt/smd-control/control/reasoners/
+COPY operator/control/live/ /opt/smd-control/control/live/
+COPY operator/workrunner_adapters/__init__.py operator/workrunner_adapters/check_questions.py /opt/smd-control/workrunner_adapters/
+RUN cd / && PYTHONPATH=/opt/smd-control /opt/hermes/.venv/bin/python -c \
+      "import control.live as live; live.join_broker(); import control.live.driver_loop, control.live.listed, control.live.purge, control.live.reasoner, control.live.ready_seat, control.live.seat_cmd, control.reasoners.asks, shared.request_control" \
+ && chmod -R a+rX /opt/smd-control \
+ && chown -R root:root /opt/smd-control
+
 # ---------- Clio MCP server (law vertical practice-management connector) ----------
 # @oktopeak/clio-mcp (MIT) is a LOCAL stdio MCP server. The overlay (v0.4.6+)
 # materializes customer.yaml `mcp:clio-oktopeak` into the profile mcp_servers

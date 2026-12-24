@@ -180,7 +180,7 @@ umask 027
 # Both names of the jobs tree are pruned, whatever entrypoint-lanes.sh's
 # JOBS_VOLUME_EPOCH says (ADR 0103): this sweep runs before that fragment, and an
 # image booting over the other name must never hand the root-owned tree to hermes.
-find /opt/data \( -path "${AUDIT_DIR}" -o -path "${GATEWAY_LIVENESS_LEDGER_DIR}" -o -path /opt/data/sender-enrollment -o -path /opt/data/mailbox-keeper -o -path "${JOBS_DATA_DIR}" -o -path /opt/data/medchron -o -path "${HERMES_HOME:-/opt/data}/.smd-root" \) -prune -o -print0 | xargs -0 -r chown hermes:hermes
+find /opt/data \( -path "${AUDIT_DIR}" -o -path "${GATEWAY_LIVENESS_LEDGER_DIR}" -o -path /opt/data/sender-enrollment -o -path /opt/data/mailbox-keeper -o -path /opt/data/control -o -path "${JOBS_DATA_DIR}" -o -path /opt/data/medchron -o -path "${HERMES_HOME:-/opt/data}/.smd-root" \) -prune -o -print0 | xargs -0 -r chown hermes:hermes
 
 # NOTE: the broker reaches the ledger via the bind mount established below, NOT
 # by traversing /opt/data. The Hermes gateway chmods its home (/opt/data) to

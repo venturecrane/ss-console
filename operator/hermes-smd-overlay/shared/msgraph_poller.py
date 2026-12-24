@@ -51,7 +51,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from shared import forward_signature, msgraph_client, msgraph_held, release_hold
+from shared import forward_signature, msgraph_client, msgraph_held, release_hold, request_control
 from shared.customer_config import CustomerConfig, CustomerConfigError
 
 logger = logging.getLogger("hermes-smd-msgraph-poller")
@@ -700,17 +700,16 @@ class MsGraphPoller:
         if failing and not handled:
             if msgraph_held.left_by_older_image(raw, message_id, state.held, now):
                 raise msgraph_held.SetAside(msgraph_held.OLDER_IMAGE)
-        if handled or msgraph_held.dealt_with(
+        handled = handled or msgraph_held.dealt_with(
             raw, message_id, failing=failing, now=now, ledger=self._audit_db_path_fn()
-        ):
-            # Nobody is waiting on it: seen, and nothing to say.
-            state.mark_seen(message_id)
-            state.clear_failure(message_id)
-            return False
-        with self._forwarding.one(retry=failing):
-            self._forward(dto, message_id)
+        )
+        if not (handled := handled or request_control.taken(dto)):
+            with self._forwarding.one(retry=failing):
+                self._forward(dto, message_id)
         state.mark_seen(message_id)
         state.clear_failure(message_id)
+        if handled:
+            return False  # nobody is waiting on a turn for it: seen, and nothing to say
         if isinstance(received_at, str):
             cycle_received.append(received_at)
         # Persist IMMEDIATELY after each accepted forward: the adapter has the

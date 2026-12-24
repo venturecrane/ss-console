@@ -86,12 +86,12 @@ RUN useradd --uid 1001 --create-home --shell /bin/bash finisher \
  && chmod 0750 /usr/local/bin/flyctl /usr/bin/gh \
  && if find / -xdev -uid 1001 -not -path '/home/finisher*' | grep -q .; then \
       echo 'a file outside /home/finisher is owned by uid 1001 (finisher); a tarball kept its uid' >&2; exit 1; fi
-COPY finisher/settings.json /opt/ops/finisher/
+COPY finisher/settings.json finisher/reader-settings.json /opt/ops/finisher/
 COPY finisher/sudoers /etc/sudoers.d/smd-finisher
 # The work runner's no-network runner (finisher/offline): root-owned and 0755, so the finisher user runs
 # it and cannot change it; bin/workrunner-agent allows python3 and four others only through it.
 COPY finisher/offline /opt/ops/finisher/offline
-RUN chmod 0644 /opt/ops/finisher/settings.json \
+RUN chmod 0644 /opt/ops/finisher/settings.json /opt/ops/finisher/reader-settings.json \
  && chown root:root /opt/ops/finisher/offline \
  && chmod 0755 /opt/ops/finisher/offline \
  && chmod 0440 /etc/sudoers.d/smd-finisher \
