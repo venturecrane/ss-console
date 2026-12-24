@@ -1,0 +1,17 @@
+#!/bin/bash
+# ops-correct <request id> --text-file F: SMD's word on something already delivered, put on the seat's record of that
+# request (operator/control/workspace/correct.py). It attaches nothing and edits nothing: the text is all that goes.
+#
+# Test seams: OPS_REPO (the checkout), OPS_CONTROL_PY (the python).
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+[ $# -eq 3 ] && [ "$2" = "--text-file" ] || { echo "usage: ops-correct <request id> --text-file F"; exit 2; }
+[ -f "$3" ] || { echo "no such file: $3"; exit 2; }
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+[ -n "${OPS_SEAT_APP:-}" ] || { echo "OPS_SEAT_APP names no seat"; exit 2; }
+PY="${OPS_CONTROL_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
+[ -x "$PY" ] || { echo "no jobs venv at $PY"; exit 1; }
+file=$(cd "$(dirname "$3")" && pwd)/$(basename "$3") || exit 2
+cd "$REPO/operator" || exit 1
+export PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs"
+exec "$PY" -m control.workspace.correct "$1" --text-file "$file" --seat-app "$OPS_SEAT_APP"

@@ -1,0 +1,17 @@
+#!/bin/bash
+# ops-control (cron, every minute, client workspaces only): one tick of the workspace's side of the hand-off
+# (operator/control/workspace/tick.py): requests in hand are moved on, one new one is taken. It never waits: the
+# lead's runs and the check are programs of their own.
+#
+# Does nothing on a workspace that has no control set up, and nothing while the seat offers no request. It prints ids
+# and codes only.
+#
+# Test seams: OPS_REPO (the checkout), OPS_CONTROL_PY (the python).
+REPO="${OPS_REPO:-$HOME/dev/ss-console}"
+# shellcheck disable=SC1091
+[ -f "$HOME/.ops-secrets" ] && . "$HOME/.ops-secrets"
+PY="${OPS_CONTROL_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
+[ -x "$PY" ] || { echo "$(date -u +%FT%TZ) no jobs venv at $PY"; exit 0; }
+cd "$REPO/operator" || exit 0
+export PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs"
+exec "$PY" -m control.workspace.tick 2>/dev/null
