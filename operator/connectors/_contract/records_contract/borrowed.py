@@ -14,7 +14,7 @@ version of a file of this matter (``revises``), or the file's own hidden data na
 Either is this matter's own document, and keeps its own properties, variables, template, tracked changes and
 comments (a revision the firm asked for as a redline among them). Matching the firm's accepted library base never
 makes a file own (a base can itself still carry another matter's ids, variables or struck text): it clears only the
-refusal of a field showing words a base's own document property holds (``bases``, read from the library's accepted
+refusal of a field showing words a base's own standard (core or app) property holds (``bases``, read from the library's accepted
 record, never a list of names: a firm base whose footer shows the firm's name through a property files, the
 field locked to the words it shows), and never for a value holding a case-system id.
 
@@ -352,13 +352,12 @@ def _hidden(parts: dict[str, bytes]) -> list[str]:
 
 @functools.lru_cache(maxsize=4)
 def _firm_shown(bases: tuple[bytes, ...]) -> frozenset[str]:
-    """The words the firm's accepted library bases carry in a document property (core, app or custom), which a field
-    of theirs may show: a footer showing the firm's name. Never a value holding a case-system id, never a document
-    variable or custom XML data: what names a matter is another matter's, whatever base holds it."""
+    """The words the firm's accepted library bases carry in a standard document property (core or app), which a
+    field of theirs may show: a footer showing the firm's name (``Company``). Never a custom property (the case
+    system's, which names a client), a value holding a case-system id, a document variable or custom XML data: what
+    names a matter or a person in it is another matter's, whatever base holds it."""
     found = (_pairs(read[1]) for b in bases if (read := _parts(b)) is not None)
-    return frozenset(
-        _fold(v) for pairs in found for p, _k, v in pairs if p in (CORE, APP, CUSTOM) and not CASE_ID.search(v)
-    )
+    return frozenset(_fold(v) for pairs in found for p, _k, v in pairs if p in (CORE, APP) and not CASE_ID.search(v))
 
 
 def own(data: bytes, matter: str, revises: bool = False) -> bool:
