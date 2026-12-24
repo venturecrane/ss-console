@@ -72,6 +72,21 @@ has gone, given to the seat, which keeps it only if it is their own sentence.
 
 A mistake on a real request is fixed in a page. Code changes only for the five.
 
+## The two routes
+
+A workspace's `monitor.eight` (ops-machine/workspaces.json) says how a new
+request is taken. `standalone`: everything code does is in `plumbing/`, reached
+through `finish.py`, and the agents' one tool is `tool.py`. `true`: the route
+before it, whose code is elsewhere and is reached through `old_route.py`. Absent
+is off. A request ends on the route it was taken on, even when the switch is
+turned back or off meanwhile. When no workspace says
+`true` and none of its requests is open, `old_route.py` is deleted.
+
+On `standalone` a new email, or a reply somebody else sent, is read by the Lead
+before ours goes, up to three times. Once a document is saved it stays as it
+is, and only the words of our reply can still change. A request that goes to SMD
+is given back on the seat as well, so nothing here can still answer it.
+
 ## What makes it this client's
 
 Their Document Library, their User Profiles, and the connection to the system

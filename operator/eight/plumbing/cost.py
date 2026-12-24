@@ -1,0 +1,173 @@
+"""The cost limit of one request: every paid run takes its share before it starts and is settled after.
+
+On disk under the request's home: ``cap_usd``, its limit, written once when it is taken; and for each paid run
+``worker-runs/<kind>-<n>.given``, what it was given, with ``<kind>-<n>.json`` beside it once what it spent is known.
+A run that left no spend counts at all it was given, so a death never makes money look unspent. Whatever ran for the
+request counts: an earlier agent, a ready-made run, a run before a restart. Spend that cannot be read leaves nothing.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import math
+import os
+import re
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from eight.plumbing.thread import whole
+
+LIMIT, RUNS = "cap_usd", "worker-runs"
+#: What a request may cost where the firm's settings name no ``limit_usd``: today's number for every request that has
+#: none of its own (workrunner_adapters/handover_job.py ``DEFAULT_CAP_USD``).
+DEFAULT_LIMIT_USD = 200.0
+OPERATOR = Path(__file__).resolve().parents[2]
+PRICES = OPERATOR / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
+
+
+def settings(repo: Path, seat_app: str) -> dict[str, Any]:
+    """This firm's ``eight`` block of workspaces.json, with the checkout and the seat its programs are started with."""
+    path = repo / "operator" / "ops-machine" / "workspaces.json"
+    spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"].values()
+    own = next((w.get("eight") or {} for w in spaces if w.get("seat_app") == seat_app), {})
+    return {**own, "repo": str(repo), "seat_app": seat_app}
+
+
+def limit(settings: dict[str, Any], raw: dict[str, Any]) -> float:
+    """What this request may cost: the firm's one number, or a ready-made run's own where that is higher, one field of
+    the request is as its ``limit_for`` says ({field: the values that count}) and none is as its ``limit_not_for``
+    says. Settled from the request alone, so no agent raises it by starting something."""
+    most = _usd(settings.get("limit_usd", DEFAULT_LIMIT_USD))
+    for run in settings.get("ready_made") or []:
+        if "limit_usd" in run:
+            if is_named(raw, run["limit_for"]) and not is_named(raw, run.get("limit_not_for") or {}):
+                most = max(most, _usd(run["limit_usd"]))
+    return most
+
+
+def is_named(raw: dict[str, Any], named: dict[str, list[str]]) -> bool:
+    """Whether the settings mean this request: one field of it holds one of the values named, {field: [values]}. A
+    field is the row's own, or its envelope's when it says so (``envelope.<field>``): never one for the other."""
+    has = {**raw, **{f"envelope.{k}": v for k, v in (raw.get("envelope") or {}).items()}}
+    return any(has.get(field) in values for field, values in named.items())
+
+
+_is = is_named  # the name reply.py still asks by; it goes when reply.py takes the one above
+
+
+def _usd(given: Any) -> float:
+    if isinstance(given, bool) or not isinstance(given, int | float) or not 0 < given < math.inf:
+        raise ValueError("a cost limit in the settings is not an amount")
+    return float(given)
+
+
+def spent(home: Path) -> float:
+    """Everything the request's paid runs cost, one not settled at all it was given."""
+    runs = home / RUNS
+    total = 0.0
+    for stem in sorted({p.stem for p in runs.iterdir() if p.suffix in (".json", ".given")}) if runs.is_dir() else []:
+        usd = _settled(runs / f"{stem}.json")
+        total += _given(runs / f"{stem}.given") if usd is None else usd
+    return total
+
+
+def _settled(path: Path) -> float | None:
+    """What a run cost, None when its file does not say. NaN and a minus are no amounts: either would lift the limit."""
+    try:
+        lines = [x for x in path.read_text(encoding="utf-8", errors="replace").splitlines() if x.startswith("{")]
+        usd = [float(json.loads(x)["total_cost_usd"]) for x in lines]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return sum(usd) if usd and all(0 <= x < math.inf for x in usd) else None
+
+
+def _given(path: Path) -> float:
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+        usd = float(text or 0)  # empty: cut short before its run was started
+    except FileNotFoundError:
+        return 0.0
+    except (OSError, ValueError):
+        return math.inf
+    return usd if 0 <= usd < math.inf else math.inf
+
+
+def left(home: Path) -> float:
+    """What the request may still cost; 0 when its limit or its spend cannot be read."""
+    try:
+        rest = float((home / LIMIT).read_text(encoding="utf-8")) - spent(home)
+    except (OSError, ValueError):
+        return 0.0
+    return rest if 0 < rest < math.inf else 0.0
+
+
+class Reserved(NamedTuple):
+    result: Path  # where :func:`settle` writes
+    usd: float
+
+
+def reserve(home: Path, kind: str, share: float, least: float = 0.0) -> Reserved | None:
+    """``share`` of what is left, set aside before the run starts. None when nothing, or less than ``least``, is left:
+    then nothing may be started. Less than the whole is given so that a run which starts another leaves it a part."""
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", kind) or not 0 < share <= 1:
+        raise ValueError("a paid run needs a plain name and a share of at most the whole")
+    runs = home / RUNS
+    runs.mkdir(parents=True, exist_ok=True)
+    with (runs / ".lock").open("a") as lock:  # two starters at once would each be given a share of the same money
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not (rest := left(home)) or rest < least:
+            return None
+        taken = (re.fullmatch(rf"{kind}-(\d+)\.(?:given|json)", p.name) for p in runs.iterdir())
+        n = max((int(m.group(1)) for m in taken if m), default=0) + 1
+        whole(runs / f"{kind}-{n}.given", f"{rest * share:.6f}\n")
+    return Reserved(runs / f"{kind}-{n}.json", rest * share)
+
+
+def settle(result: Path, usd: float) -> None:
+    whole(result, json.dumps({"total_cost_usd": round(usd, 6)}) + "\n")
+
+
+def settle_agent(result: Path, session: str, reported: float | None = None, projects: Path | None = None) -> None:
+    """An agent's run settled from its transcript, never from its words. ``reported`` is the total its program printed
+    on ending: the higher of the two counts. With neither, the run stays counted at all it was given."""
+    known = [x for x in (transcript_usd(session, projects), reported) if x is not None and 0 <= x < math.inf]
+    if known:
+        settle(result, max(known))
+
+
+def transcript_usd(session: str, projects: Path | None = None) -> float | None:
+    """What a session cost, by its own transcript and those of the agents it started. None when there is no transcript,
+    or it used a model without a price: that is never nothing."""
+    at = projects or Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    found = [*at.glob(f"*/{session}.jsonl"), *at.glob(f"*/{session}/subagents/*.jsonl")]
+    used: dict[str, tuple[str, dict[str, Any]]] = {}  # a message comes over several lines, its last one whole
+    for path in found:
+        for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines()):
+            try:
+                message = json.loads(line)["message"]
+                usage, model = message["usage"], str(message.get("model") or "")
+            except (ValueError, KeyError, TypeError):
+                continue
+            if usage and model != "<synthetic>":
+                used[str(message.get("id") or f"{path}:{n}")] = (model, usage)
+    try:
+        card = json.loads(PRICES.read_text(encoding="utf-8"))
+        return sum(_price(card, model, usage) for model, usage in used.values()) if found else None
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def _price(card: dict[str, Any], model: str, usage: dict[str, Any]) -> float:
+    """One message in dollars. The card is in cents a million; a dated model name is priced as the name it begins with."""
+    times = card["_meta"]["multipliers"]
+    names = [m for m in card["models"] if model.startswith(m)]
+    if not names:
+        raise KeyError(model)
+    rate = card["models"][max(names, key=len)]
+    hour = int((usage.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0)
+    tokens = int(usage.get("input_tokens") or 0) + hour * (times["cache_write_1h"] - times["cache_write_5m"])
+    tokens += int(usage.get("cache_creation_input_tokens") or 0) * times["cache_write_5m"]
+    tokens += int(usage.get("cache_read_input_tokens") or 0) * rate.get("cache_read_multiplier", times["cache_read"])
+    out = int(usage.get("output_tokens") or 0) * rate["output_per_million_cents"]
+    return (tokens * rate["input_per_million_cents"] + out) / 100_000_000
