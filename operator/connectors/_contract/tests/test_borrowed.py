@@ -424,10 +424,17 @@ def _base() -> bytes:
     return _docx(matter=BASE_ID)
 
 
-def test_a_library_base_with_a_displayed_property_files_unrefused_its_footer_showing_the_same_words():
-    """The base's own property shown in a field clears that field's refusal only: the file is still not own, so its
-    hidden data is reset as any borrowed file's and the field is locked to the words it shows."""
-    base = draft = _base()
+def _company_footer(base: bytes) -> bytes:
+    """``base`` whose footer shows the firm's name through ``DOCPROPERTY Company``, as Word saves it."""
+    footer = _field("Example Firm LLP").replace("DOCPROPERTY  ClientName", "DOCPROPERTY  Company")
+    return _edit(base, {"word/footer1.xml": f"<w:ftr {W}><w:p>{footer}</w:p></w:ftr>".encode()})
+
+
+def test_a_library_base_whose_footer_shows_its_company_files_unrefused_the_footer_showing_the_same_words():
+    """The base's own standard property shown in a field clears that field's refusal only: the file is still not
+    own, so its hidden data is reset as any borrowed file's and the field is locked to the words it shows."""
+    base = draft = _company_footer(_docx(matter=BASE_ID, shows="Plaintiff", hidden=True))
+    draft = _edit(draft, {"word/document.xml": _parts(_docx(shows="Lee Sample", hidden=False))["word/document.xml"]})
     assert not borrowed.own(draft, OWN)
     assert borrowed.findings(draft, OWN, bases=(base,)) == []
     assert _codes(borrowed.findings(draft, OWN)) == [borrowed.FIELD]  # no base read: refused as any borrowed file
@@ -436,8 +443,15 @@ def test_a_library_base_with_a_displayed_property_files_unrefused_its_footer_sho
     found = filing_check.check([doc], matter=OWN, handed_files=None, checks=checks)
     assert [f for f in found if f["part"] == "borrowed"] == []
     filed = _parts(filing_check.ready(doc, checks).data)
-    assert b"Jane Doe" in filed["word/document.xml"] and b'w:fldLock="1"' in filed["word/document.xml"]
+    assert b"Example Firm LLP" in filed["word/footer1.xml"] and b'w:fldLock="1"' in filed["word/footer1.xml"]
     assert "docProps/custom.xml" not in filed and BASE_ID.encode() not in b"".join(filed.values())
+
+
+def test_unseen_a_bases_custom_property_naming_a_person_never_excuses_the_field_showing_it():
+    """The reviewer's probe: the base's custom property holds a person's name, no id, and a field shows it: the
+    case system's property names a client, so the field is refused whatever the base holds."""
+    base = draft = _docx(matter=BASE_ID, shows="Jane Doe")
+    assert _codes(borrowed.findings(draft, OWN, bases=(base,))) == [borrowed.FIELD]
 
 
 def test_unseen_a_base_that_still_carries_another_matters_id_and_struck_text_makes_nothing_own():
@@ -449,11 +463,14 @@ def test_unseen_a_base_that_still_carries_another_matters_id_and_struck_text_mak
     whole = b"".join(filed.values())
     assert OTHER.encode() not in whole and b"struck words" not in whole and b"docVar" not in filed["word/settings.xml"]
     assert not any(n.startswith("customXml/") for n in filed)
-    shows_id = _edit(_base(), {"word/document.xml": _parts(_docx(shows=BASE_ID))["word/document.xml"]})
+    shows_id = _company_footer(_docx(matter=BASE_ID, app_extra=f"<Company>{BASE_ID}</Company>"))
     shows_id = _edit(
-        shows_id, {"docProps/custom.xml": CUSTOM.format(matter=BASE_ID).replace("Jane Doe", BASE_ID).encode()}
+        shows_id,
+        {"word/footer1.xml": _parts(shows_id)["word/footer1.xml"].replace(b"Example Firm LLP", BASE_ID.encode())},
     )
-    assert _codes(borrowed.findings(shows_id, OWN, bases=(shows_id,))) == [borrowed.FIELD]
+    shows_id = _edit(shows_id, {"docProps/app.xml": APP.format(extra="").replace("Example Firm LLP", BASE_ID).encode()})
+    footer = [f for f in borrowed.findings(shows_id, OWN, bases=(shows_id,)) if "footer1" in str(f["what"])]
+    assert _codes(footer) == [borrowed.FIELD]  # an id in the firm's own Company property still refuses
     docvar = _edit(_docx(shows="Jane Doe"), {"docProps/custom.xml": b"<Properties/>"})
     assert _codes(borrowed.findings(docvar, OWN, bases=(docvar,))) == [borrowed.FIELD]  # a variable is never the firm's
 

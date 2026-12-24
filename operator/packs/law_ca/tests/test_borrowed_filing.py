@@ -58,19 +58,46 @@ def test_a_draft_showing_its_own_words_is_filed_with_the_hidden_data_reset(tmp_p
     assert b'w:fldLock="1"' in zipfile.ZipFile(io.BytesIO(filed)).read("word/header1.xml")
 
 
+def _company(data: bytes) -> bytes:
+    """``data`` whose header field shows the firm's name through ``DOCPROPERTY Company`` (app.xml)."""
+    z = zipfile.ZipFile(io.BytesIO(data))
+    parts = {n: z.read(n) for n in z.namelist()}
+    parts["word/header1.xml"] = (
+        parts["word/header1.xml"].replace(b"ClientName", b"Company").replace(b"Pat Example", b"Example Firm")
+    )
+    parts["docProps/app.xml"] = (
+        b'<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Company>Example Firm</Company></Properties>'
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as out:
+        for n, b in parts.items():
+            out.writestr(n, b)
+    return buf.getvalue()
+
+
 def test_a_draft_built_from_the_firms_accepted_base_files_its_footer_as_shown(tmp_path: Path) -> None:
     """Review of #4869: the base the job reads (``firm_base``) carries the property its field shows, so the field is
     not refused; the draft is still reset as any borrowed file (the field locked to its words), never "own"."""
     (tmp_path / "firm_base").mkdir()
-    (tmp_path / "firm_base" / "Base.docx").write_bytes(_draft("Pat Example"))
-    drafted = {"Set.docx": _draft("Pat Example"), "result.json": {"documents": [{"file": "Set.docx"}]}}
+    (tmp_path / "firm_base" / "Base.docx").write_bytes(_company(_draft("Pat Example")))
+    drafted = {"Set.docx": _company(_draft("Pat Example")), "result.json": {"documents": [{"file": "Set.docx"}]}}
     ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
     checked = _through(GENERAL, ctx)
     assert isinstance(checked, job.Done) and "holdfix" not in ctx.brief_of
     filed = ctx.blobs[next(p for p in ctx.effects if p["name"] == "Set.docx")["sha256"]]
     z = zipfile.ZipFile(io.BytesIO(filed))
     assert "docProps/custom.xml" not in z.namelist()
-    assert b"Pat Example" in z.read("word/header1.xml") and b'w:fldLock="1"' in z.read("word/header1.xml")
+    assert b"Example Firm" in z.read("word/header1.xml") and b'w:fldLock="1"' in z.read("word/header1.xml")
+
+
+def test_unseen_a_bases_custom_property_shown_in_a_field_is_still_held(tmp_path: Path) -> None:
+    """The base's custom property names a person: the case system's, never the firm's, so the field is refused."""
+    (tmp_path / "firm_base").mkdir()
+    (tmp_path / "firm_base" / "Base.docx").write_bytes(_draft("Pat Example"))
+    drafted = {"Set.docx": _draft("Pat Example"), "result.json": {"documents": [{"file": "Set.docx"}]}}
+    ctx = Ctx(runs=_runs(drafted, CLEAN_SET), tmp=tmp_path)
+    checked = _through(GENERAL, ctx)
+    assert isinstance(checked, job.NeedHelp) and checked.stop_code == "field_reads_removed_data"
 
 
 def test_unseen_a_tracked_change_the_source_carried_is_removed_and_said_never_silently(tmp_path: Path) -> None:
