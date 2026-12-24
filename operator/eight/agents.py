@@ -22,6 +22,7 @@ from workrunner_adapters import lead_spend, prepare_reads
 from eight.record import Place, Record
 
 PAGES = Path(__file__).resolve().parent / "pages"
+OPS_JOB, CLAUDE = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude"
 LEAST_USD = 0.50  # bin/ops-monitor's runaway stop: with less than this left, nothing is started
 
 
@@ -38,12 +39,11 @@ def launch(place: Place, message: str, limit: float, sid: str, out: Path, lock: 
     """The run, its words in ``out``. ``seconds``: past it the run is killed, all of it, and :class:`Stopped` raised."""
     env = {k: v for k, v in os.environ.items() if k not in ("OPS_HAND_WORK", "FLY_API_TOKEN")} | {"OPS_LEAD": "1"}
     settings = place.repo / "operator" / "ops-machine" / "finisher" / "lead-settings.json"
-    cmd = [os.environ.get("OPS_JOB", "/opt/ops/bin/ops-job"), os.environ.get("OPS_CLAUDE_SHIM", "/opt/ops/bin/claude"),
-           "-p", message, "--session-id", sid, "--model", place.model, "--settings", str(settings),
+    cmd = [OPS_JOB, CLAUDE, "-p", message, "--session-id", sid, "--model", place.model, "--settings", str(settings),
            "--max-budget-usd", f"{limit:.2f}", "--permission-mode", "auto", "--output-format", "json"]  # fmt: skip
     keep = () if lock is None else (lock,)
     with out.open("w", encoding="utf-8") as said:
-        run = subprocess.Popen(  # noqa: S603 - the shim, with our own words
+        run = subprocess.Popen(  # noqa: S603 - no shell: the fixed shim path, our own words as one argument
             cmd, cwd=place.repo, env=env, stdin=subprocess.DEVNULL, stdout=said, pass_fds=keep,
             start_new_session=seconds is not None,
         )  # fmt: skip

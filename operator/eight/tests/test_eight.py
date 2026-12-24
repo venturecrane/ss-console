@@ -18,7 +18,7 @@ from docx import Document
 
 from workrunner_adapters import handover_staged, result_check
 
-from eight import supervisor
+from eight import agents, supervisor
 from eight.agents import PAGES
 from eight.coordinator import Coordinator
 from eight.record import Place, Record
@@ -123,6 +123,8 @@ def place(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Place:
         (tmp_path / name).chmod(0o755)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    monkeypatch.setattr(agents, "OPS_JOB", str(tmp_path / "ops-job"))
+    monkeypatch.setattr(agents, "CLAUDE", str(tmp_path / "claude"))
     monkeypatch.setenv("OPS_JOB", str(tmp_path / "ops-job"))
     monkeypatch.setenv("OPS_CLAUDE_SHIM", str(tmp_path / "claude"))
     monkeypatch.setenv("OPS_WORKSPACE_SLUG", "x")
@@ -356,7 +358,7 @@ def test_switched_off_nothing_here_runs_and_todays_route_does(place: Place, tmp_
             (tmp_path / old).unlink(missing_ok=True)
         (tmp_path / "fails").write_text(str(fails))
         switch(place.repo, lead=True, model="model-x", **more)
-        subprocess.run([str(OPERATOR / "ops-machine/bin/ops-monitor")], check=True, timeout=30)  # noqa: S603
+        subprocess.run([str(OPERATOR / "ops-machine/bin/ops-monitor")], check=True, timeout=30)  # noqa: S603 - no shell: this checkout's own bin/ops-monitor
         ran = (tmp_path / "ran").read_text() if (tmp_path / "ran").exists() else ""
         return "eight.supervisor" in ran, any("lead-brief.md" in a[1] for a in asked(tmp_path))
 

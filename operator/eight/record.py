@@ -106,6 +106,7 @@ def page(words: str) -> None:
     if not (url := os.environ.get("OPS_HC_URL")):
         print(f"no OPS_HC_URL; not paged: {words}")
         return
-    cmd = ["curl", "-fsS", "-m", "10", "--retry", "3", "--data-raw", words, f"{url}/fail"]
-    if subprocess.run(cmd, stdout=subprocess.DEVNULL, check=False).returncode:  # noqa: S603 - bin/ops-monitor's own page
+    cmd = ["curl", "-fsS", "-m", "10", "--retry", "3", "--data-raw", words, "--config", "-"]  # the url, on its stdin
+    got = subprocess.run(cmd, input=f'url = "{url}/fail"', text=True, stdout=subprocess.DEVNULL, check=False)  # noqa: S603 - no shell: fixed curl flags and our own code words
+    if got.returncode:
         print(f"page failed: {words}")

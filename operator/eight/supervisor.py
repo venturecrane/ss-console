@@ -10,7 +10,6 @@ again once, then SMD's.
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 import sys
@@ -37,10 +36,10 @@ SMD <request> <the one plain line for SMD>"""
 
 def start(place: Place, row: str) -> None:
     """The request's Coordinator, on its own, under ops-job so the workspace is not stopped beneath it."""
-    cmd = [os.environ.get("OPS_JOB", "/opt/ops/bin/ops-job"), sys.executable, "-m", "eight.coordinator", row,
+    cmd = [agents.OPS_JOB, sys.executable, "-m", "eight.coordinator", row,
            "--seat-app", place.seat_app, "--repo", str(place.repo), "--model", place.model]  # fmt: skip
     with (place.home / "logs" / "monitor.log").open("a", encoding="utf-8") as log:
-        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)  # noqa: S603
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)  # noqa: S603 - no shell: fixed program paths, and a row id matched as one
 
 
 def running(rec: Record) -> bool:
@@ -119,7 +118,7 @@ def look(place: Place) -> bool:
     for rec, moving in recs:
         try:
             carry_out(rec, moving, *given.get(rec.row, ("", "")))
-        except Exception:  # noqa: BLE001 - as above
+        except Exception:  # noqa: BLE001 - one bad request never holds up the rest
             traceback.print_exc()
             well = False
     return well
