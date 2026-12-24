@@ -425,7 +425,7 @@ def _hidden(parts: dict[str, bytes]) -> set[str]:
     return {_fold(v) for _p, _k, v in _pairs(parts)}
 
 
-def _shown(parts: dict[str, bytes]) -> set[tuple[str, str, str]]:
+def _fields_shown(parts: dict[str, bytes]) -> set[tuple[str, str, str]]:
     """Each reading field and bound control of a package's story parts: (kind, the name it reads, its words)."""
     out = set()
     for name in word_parts.read(parts).story:
@@ -439,7 +439,7 @@ def _shown(parts: dict[str, bytes]) -> set[tuple[str, str, str]]:
 def _base_shown(bases: tuple[bytes, ...]) -> frozenset[tuple[str, str, str]]:
     """What the fields of the firm's accepted library bases show, as a reader sees them: the words survive the
     reset (it locks every such field), so a cleaned base and a raw base give the same answer."""
-    return frozenset(x for b in bases if (read := _parts(b)) is not None for x in _shown(read[1]))
+    return frozenset(x for b in bases if (read := _parts(b)) is not None for x in _fields_shown(read[1]))
 
 
 def own(data: bytes, matter: str, revises: bool = False) -> bool:
