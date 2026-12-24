@@ -39,8 +39,9 @@ three known-bad results are written out.
 | `read`    | The real Checker and Supervisor over a saved bad result (paid) | The defect is caught                            |
 | `draft`   | The whole job (paid)                                           | Not judged yet: a draft case is always `void`   |
 
-A `read` case runs only when both `--read-entry` and `--reasoner` are given. Without them it is `void`, so no plain
-run of the bench can spend money.
+Every run of the bench is a rehearsal: it sets `OPS_REHEARSAL_CASE`, and every live reader of the control refuses to
+start. The one exception is `--class read --paid --account <whose>` with `--reasoner` given. It is refused when the
+account is `client-key`, or when a metered key is in the environment. A `read` case without all of that is `void`.
 
 ## Add a case
 
@@ -54,8 +55,104 @@ whole one.
    Operator's own output as the key.
 3. Run it. `void no_saved_answer:<step>:<ask id>` names an answer the case must save.
 
+Real cases of documents are not written by hand: see the next section.
+
 **A real case holds client material and never goes in this repo.** `operator/bench/fixtures/` holds invented names,
 dates and ids only.
+
+## Fill the document slots from past requests
+
+This is done **on the firm's ops workspace, by its `ops` user**. The cases stay there, under `~/bench`. The commands
+print row codes, slots, dates, counts, file types and sha256s, and never a name, a subject or any text. A folder whose
+name is not a row code is told by a hash.
+
+Set up the shell once, as `ops-machine/bin/ops-control` does, without its secrets:
+
+```bash
+cd ~/dev/ss-console/operator
+export PYTHONPATH="$PWD:$PWD/runners/jobs"
+PY=runners/jobs/.venv/bin/python
+```
+
+1. See which rows there are. The older route's are in `~/workrunner`, the control's in `~/workrunner/control/homes`.
+
+   ```bash
+   $PY -m bench list ~/workrunner --out ~/bench
+   $PY -m bench list ~/workrunner/control/homes --out ~/bench
+   ```
+
+   Each line is `ROW <row> <route> delivered <date>|open - files=<n> types=<type>:<n> case=yes|no slot=<slot>|-`.
+
+2. Read the row's task on the workspace, decide which slot it fills, and say so. The tool never guesses a kind.
+
+   ```bash
+   $PY -m bench classify <row> <slot> --out ~/bench
+   ```
+
+3. Save it. The slot is the one classified unless `--slot <slot>` is given.
+
+   ```bash
+   $PY -m bench save ~/workrunner/control/homes/<row> --out ~/bench
+   $PY -m bench save ~/workrunner/<row> --mail mail.json --profile profile.json --starting library/<kind>/examples/<file> --out ~/bench
+   ```
+
+   A result found wrong goes in one of the known-bad slots, delivered or not. `--property` names the Checklist
+   property that must catch it. Without it, anything that stops the result counts as a catch.
+
+   ```bash
+   $PY -m bench save <row home> --slot <known-bad slot> --known-bad <why_code> --property <property id> --out ~/bench
+   ```
+
+4. Run it at no cost.
+
+   ```bash
+   $PY -m bench run --class control --cases-dir ~/bench
+   $PY -m bench run --class control --cases-dir ~/bench --case <case id>
+   ```
+
+**What the older route's rows lack.** Delivery deletes a row's request and the rules it was served, and that route never
+recorded which paper a document began as. The `SAVED` line names what is missing in `gaps=`, and the case is
+`void case_lacks:<gaps>` until it is saved again with it. Remove the case's folder first.
+
+| Gap                             | What fills it                                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `request_text`                  | `--mail`: `{"request": {"sender", "received_at", "subject", "text"}, "thread": [...]}`             |
+| `profile_lines`                 | `--profile`: the lines as `inputs/profile.json` holds them. Give `[]` only when none were served   |
+| `starting_example`              | `--starting`: the paper on the row's own shelf. Not needed when the shelf holds one                |
+| `matter_listing`, `folder_path` | Nothing by hand: the row did not keep where the matter's files are                                 |
+| `revised_file`, `library_shelf` | Nothing by hand: the replaced file was not kept, or several kinds were laid and none is the slot's |
+| `revised_file_listing`          | Nothing by hand: the replaced file is not in the row's listing                                     |
+
+A workspace with no `control` settings of its own is refused with `no_settings`. Give `--settings <file>`, holding the
+`pack`, `checker`, `supervisor` and `limits` of a `control` object in `ops-machine/workspaces.json`.
+
+**What a document case proves.** `control` puts the saved result through the control's Checklist and Supervisor on the
+answers saved with it. A pass means the control would let that delivered result out, or, for a known-bad one, that a
+reader catches it. It says nothing of how well the control drafts that kind.
+
+| Reason                                     | What it means                                                               |
+| ------------------------------------------ | --------------------------------------------------------------------------- |
+| `no_saved_answer:<step>:<ask id>`          | The readers never answered this question for the case: it needs a paid read |
+| `no_saved_read:<call>`                     | The check wanted something of the matter that the row did not keep          |
+| `send_back:<property>:<reader>`            | The control would have sent a delivered result back                         |
+| `caught_by:<readers>;missed_by:<readers>`  | On a known-bad case: who found it wrong and who did not                     |
+| `missed_by:checklist,supervisor`           | A known-bad result passed both: a `fail`                                    |
+| `a_reader_never_finished`, `could_not_run` | Nothing was proven                                                          |
+
+**The paid read.** A case with no saved answers, which is every case of the older route, needs one. It is paid, so it is
+run only with the Captain's yes, and never on the client's key. Its answers are kept in the case, so later runs cost
+nothing, and a read that was cut short pays only for the rest.
+
+```bash
+$PY -m bench run --class read --paid --account <whose> --reasoner <module>:<name> --cases-dir ~/bench --case <case id>
+```
+
+`--account` is the caller's word. The bench refuses the client's key by that name and in its own environment, but it
+cannot see which account a launcher it starts falls back to.
+
+**How long a case is kept.** The workspace removes a delivered row 30 days after its delivery (`bin/ops-sweep`). A case
+is outside that sweep: it says when its row was delivered (`delivered_at`) and saved (`saved_at`), and stays until
+somebody removes its folder.
 
 ## When the control or the bench changes
 
