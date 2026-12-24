@@ -1,7 +1,7 @@
 """Everything a pass is handed, and the parts of the flow made of it. Nothing here has a value of its own: what a
 workspace may spend, its models, its roster and its kinds are authored for it and passed in (:class:`Setup`).
 
-Where a workspace gets its ``Setup`` live is ``control.live.workspace:setup``. Until that is written there is none, and
+Where a workspace gets its ``Setup`` live is ``control.live.workspace:setup``; one with nothing authored has none, and
 ops-control does nothing.
 """
 
@@ -10,13 +10,13 @@ from __future__ import annotations
 import importlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
-from functools import cached_property
 from pathlib import Path
 from typing import Any, Protocol
 
 from control import checklist as cl
 from control import checklist_run as cr
 from control import flow, pricing, profile_lines
+from control import pack as packs
 from control import supervisor_inputs as si
 from control.corrections import UserProfile, decide, found, proof
 from control.items import code_inputs, reasoning_inputs
@@ -27,6 +27,7 @@ from control.reasoners.route import Route
 from control.state import FOLDER
 from control.supervisor_memory import Memory, ProposedLine
 from control.workspace import home as hm
+from control.workspace.older import Older
 from control.workspace.runs import Checks, Leads
 from control.workspace.seat import Seat
 
@@ -41,14 +42,14 @@ class Profile(UserProfile, Protocol):
         ...
 
 
-def readers(
-    models: Mapping[str, str], send: asks.Send, launch: live_reader.Launch, at_once: int
-) -> Callable[[Path], Reasoner]:
+def readers(send: asks.Send, launch: live_reader.Launch, at_once: int) -> Callable[[Path], Reasoner]:
     """The control's one Reasoner, for one request's folder: Claude Code itself for an ask that is a folder, one plain
-    call for one that carries its material. ``at_once``: how many such calls one check makes together."""
-    prices = pricing.by_key(models, pricing.table())
+    call for one that carries its material, on the models of the pack its row names. ``at_once``: how many such calls
+    one check makes together."""
 
     def of(home: Path) -> Reasoner:
+        models = packs.load((hm.read_json(home / "row.json") or {}).get("pack")).models()
+        prices = pricing.by_key(models, pricing.table())
         carried = asks.Asks(home / FOLDER / "reads", models, send, prices=prices, at_once=at_once)
         return Route(live_reader.Live(models, launch), carried)
 
@@ -71,22 +72,26 @@ class Setup:
     lead_usd: float  # the Lead's, per request
     limits: flow.Limits
     checker: Mapping[str, Any]  # {"model_key", "read_usd", "wall_s"}: the first reader and one read's limits
-    models: Mapping[str, str]  # the pack's model keys, and the model of each
     supervisor: Limit
-    supervisor_model: str  # a key of ``models``
+    supervisor_model: str  # a key of the pack's models
     memory: Path
-    eyes: si.Eyes
+    eyes: Callable[[str], si.Eyes]  # by the pack's name: live, ``supervisor_inputs.live_eyes``
     is_forward: Callable[[Message], bool]
     #: Does one act of a result's. It may be asked for the same act again, and then does nothing. None: no act is done.
     act: Callable[[hm.Pass, Mapping[str, Any]], None] | None = None
+    #: The older route's work on this workspace, while there is any to look out for. None: nothing is waited for.
+    older: Older | None = None
     #: The parts of the flow, handed in by a rehearsal; None: the control's own.
     given: flow.Parts | None = None
 
-    @cached_property
-    def parts(self) -> flow.Parts:
-        return self.given or flow.Parts.own(
-            models=self.models, limit=self.supervisor, model_key=self.supervisor_model, memory=Memory(self.memory),
-            eyes=self.eyes, starting=_starting, lines=_lines,
+    def parts_for(self, row: Mapping[str, Any]) -> flow.Parts:
+        """For the request of this row (home.lay_row), by the pack it names."""
+        if self.given is not None:
+            return self.given
+        name = str(row.get("pack") or "")
+        return flow.Parts.own(
+            models=packs.load(name).models(), limit=self.supervisor, model_key=self.supervisor_model, memory=Memory(self.memory),
+            eyes=self.eyes(name), starting=_starting, lines=_lines,
         )  # fmt: skip
 
     def ports_for(self, home: Path) -> Ports:
@@ -131,12 +136,13 @@ def _said_of(home: Path, ids: Sequence[str]) -> dict[str, str]:
 def proven(setup: Setup, home: Path) -> tuple[tuple[proof.Hold, ...], tuple[proof.Flag, ...]]:
     """Whether each line served to the documents was answered in their last check, and what looks wrong with a line.
     Work with no document of its own has no line to answer."""
-    ctx = cr.load_work(home, setup.ports, hm.read_json(home / "row.json") or {})
+    row = hm.read_json(home / "row.json") or {}
+    ctx = cr.load_work(home, setup.ports, row)
     if not ctx.files or not code_inputs.drafted(ctx):
         return (), ()
     ids = [ln.entry_id for ln in reasoning_inputs.served(ctx)]
     outcome = hm.read_json(home / FOLDER / "outcome.json") or {}
-    reads = setup.parts.listed.rows(cl.MAIN, cl.REASONING)
+    reads = setup.parts_for(row).listed.rows(cl.MAIN, cl.REASONING)
     of_lines = {r.id for r in reads if cl.built(r) is profile_lines.lines}
     rows = [r for r in outcome.get("properties") or [] if r["property"] in of_lines]
     # A reading there was no money for, or that could not be trusted, is one outcome for all the lines.

@@ -7,21 +7,21 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 
 from control import flow
-from control.ports import Ports
 from control.workspace import home as hm
 from control.workspace import limits, wiring
 
 
-def _look(setup: wiring.Setup, ports: Ports, home: Path, attempt: str) -> flow.Ending:
-    row = hm.read_json(home / "row.json") or {}
-    return flow.run(home, ports, setup.limits, attempt=attempt, row=row, parts=setup.parts)
-
-
 def run(setup: wiring.Setup, home: Path, attempt: str) -> flow.Ending:
-    ports = setup.ports_for(home)
-    while (got := _look(setup, ports, home, attempt)).ending == flow.WAITING:
+    row: dict[str, Any] = hm.read_json(home / "row.json") or {}
+    ports, parts = setup.ports_for(home), setup.parts_for(row)
+
+    def look() -> flow.Ending:
+        return flow.run(home, ports, setup.limits, attempt=attempt, row=row, parts=parts)
+
+    while (got := look()).ending == flow.WAITING:
         setup.ports.clock.advance(limits.CHECK_EVERY_S)
     return got
 

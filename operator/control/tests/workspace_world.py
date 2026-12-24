@@ -185,9 +185,9 @@ class Workspace:
             ports=Ports(cast(PracticeSystem, firm.practice), firm.mail, none, firm.clock),
             reasoner=lambda _home: self.reads, leads=self.lead, checks=self.checks, profile=self.profile,
             people=decide.People((decide.Person("pat", (PAT,)), decide.Person("ren", (REN,), attorney=False))),
-            kinds=(KIND,), pack="lamps", lead_usd=10.0, limits=pt.LIMITS,
-            checker={"model_key": "first", "read_usd": 0.1, "wall_s": 60}, models={}, supervisor=Limit(1.0, 60, 1),
-            supervisor_model="third", memory=self.root / "memory", eyes=si.Eyes(lambda _p, _n: {}, lambda _p: None),
+            kinds=(KIND,), pack="law_ca", lead_usd=10.0, limits=pt.LIMITS,
+            checker={"model_key": "first", "read_usd": 0.1, "wall_s": 60}, supervisor=Limit(1.0, 60, 1),
+            supervisor_model="third", memory=self.root / "memory", eyes=lambda _: si.Eyes(lambda _p, _n: {}, lambda _p: None),
             is_forward=lambda _m: False, given=parts,
         )  # fmt: skip
 

@@ -2,8 +2,13 @@
 """workrunner-agent <inputs_dir> <out_dir> <account|budget_usd> <timeout_s> [<model>] | --accounts | --canary |
 --takes-model: one work run of the work runner's agent, walled as the finisher is (docs/runbooks/operator/finisher.md).
 
-``--api <op> [<batch id>]`` and ``--api-ready``: one direct Messages API request with no tools, on a client
-workspace's own key, made here so the driver never holds the key (``api`` below; 2026-12-11).
+``--api <op> [<batch id>] [--timeout <seconds>]`` and ``--api-ready``: one direct Messages API request with no tools,
+on a client workspace's own key, made here so the driver never holds the key (``api`` below; 2026-12-11). With
+``--timeout`` the whole call ends by then (``NET TimeoutError``, exit 7); without it, as it always has.
+
+``--read-only`` before the run's own arguments: a run that only reads. Its settings are its own
+(finisher/reader-settings.json), its tools are Read, Glob and Grep and no others exist in it, and nothing is copied
+back: its answer is what it prints. Refused when that settings file is not root's or does not deny every writer.
 
 Root-owned, run as root through sudo by ops and nobody else
 (/etc/sudoers.d/smd-finisher), keeping nothing from ops's environment. It
@@ -111,6 +116,7 @@ import re
 import secrets
 import shlex
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -122,6 +128,10 @@ OPS_WORK = "/home/ops/workrunner/"
 JOBS = "/home/finisher/jobs"
 CLAUDE = "/usr/local/bin/claude"
 SETTINGS = "/opt/ops/finisher/settings.json"
+#: A ``--read-only`` run's settings, the tools that exist in it, and what its settings must deny as well.
+READ_SETTINGS = "/opt/ops/finisher/reader-settings.json"
+READ_TOOLS = ("Read", "Glob", "Grep")
+READ_DENIED = ("Write", "Edit", "Bash", "NotebookEdit", "WebFetch", "WebSearch", "Task", "Agent")
 MAX_TIMEOUT_S = 4 * 3600
 TURNS = 400
 #: The no-network runner every python run goes through (ops-machine/finisher/offline, installed root-owned
@@ -145,8 +155,8 @@ TIMEOUT = "/usr/bin/timeout"
 CANARY_MARK = "/var/lib/smd-finisher/workrunner-canary.json"
 #: Whose the mark must be: root's, as this wrapper writes it.
 MARK_UID = 0
-#: The files the canary proves: the agent, this wrapper, the finisher's settings and the no-network runner.
-KEYED = (CLAUDE, "/opt/ops/bin/workrunner-agent", SETTINGS, "/opt/ops/finisher/offline")
+#: The files the canary proves: the agent, this wrapper, both settings files and the no-network runner.
+KEYED = (CLAUDE, "/opt/ops/bin/workrunner-agent", SETTINGS, "/opt/ops/finisher/offline", READ_SETTINGS)
 ACCOUNT = re.compile(r"^[A-Z]$")
 #: The optional fifth argument: the model the run is named to run on (``claude --model``), a name or alias.
 MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,63}$")
@@ -346,6 +356,37 @@ def _argv(job: str, budget: float | None = None, model: str | None = None) -> li
     ]
 
 
+def _read_argv(job: str, budget: float | None = None, model: str | None = None) -> list[str]:
+    """A ``--read-only`` run's command line: the folder may be read, and no tool that could change anything exists."""
+    capped = ["--max-budget-usd", f"{budget:.2f}"] if budget is not None else []
+    named = ["--model", model] if model else []
+    return [
+        CLAUDE, "-p", *capped, *named, "--settings", READ_SETTINGS, "--permission-mode", "default",
+        "--max-turns", str(TURNS), "--tools", ",".join(READ_TOOLS),
+        "--allowedTools", *[f"{tool}(/{job}/**)" for tool in READ_TOOLS],
+        "--disallowedTools", *READ_DENIED, "--output-format", "json",
+    ]  # fmt: skip
+
+
+def reader_fault() -> str:
+    """Why a ``--read-only`` run may not start: its settings are not root's own file, or let a writer in; "" when
+    neither."""
+    try:
+        fd = os.open(READ_SETTINGS, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return "its settings are not there"
+    with os.fdopen(fd, "rb") as fh:
+        info = os.fstat(fh.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != MARK_UID or info.st_mode & 0o022:
+            return "its settings are not root's own"
+        try:
+            denied = json.loads(fh.read(1 << 16))["permissions"]["deny"]
+        except (ValueError, KeyError, TypeError):
+            return "its settings cannot be read"
+    let_in = [tool for tool in READ_DENIED if tool not in denied]
+    return f"its settings do not deny {let_in[0]}" if let_in else ""
+
+
 def _run(
     job: str,
     task: str,
@@ -354,6 +395,7 @@ def _run(
     key: str | None = None,
     budget: float | None = None,
     model: str | None = None,
+    read_only: bool = False,
 ) -> tuple[int, str]:
     """(exit, what the program printed) of one run of the agent in ``job``: on the client's ``key`` under
     ``budget`` dollars, else on the account ``token``."""
@@ -361,7 +403,8 @@ def _run(
     os.makedirs(conf, mode=0o700)
     pw = pwd.getpwnam("finisher")
     os.chown(conf, pw.pw_uid, pw.pw_gid)
-    argv = [TIMEOUT, "--kill-after=30", str(timeout), *_argv(job, budget if key is not None else None, model)]
+    line = _read_argv if read_only else _argv
+    argv = [TIMEOUT, "--kill-after=30", str(timeout), *line(job, budget if key is not None else None, model)]
     done = _as_finisher(argv, _env(conf, token, key), job, task)
     return done.returncode, done.stdout
 
@@ -575,6 +618,9 @@ def canary() -> int:
         ok = refused if want == "REFUSED" else want in done.stdout
         rc |= 0 if ok else 1
         print(f"{'PASS' if ok else 'FAIL'} workrunner-agent: {name}")
+    fault = reader_fault()
+    rc |= 1 if fault else 0
+    print(f"{'FAIL' if fault else 'PASS'} workrunner-agent: a reader has no tool that writes{f' ({fault})' if fault else ''}")
     key = client_key()
     if key:
         ok, why = key_canary(key)
@@ -634,8 +680,41 @@ def _carries_tools(body: object) -> bool:
     return False
 
 
-def api(argv: list[str], key: str, body: bytes) -> int:
+class _Walled:
+    """The whole of a call inside ``seconds``: urllib's own timeout is per read, so an answer that trickles in would
+    outlast it. None: no wall but urllib's."""
+
+    def __init__(self, seconds: int | None) -> None:
+        self.seconds = seconds
+
+    @staticmethod
+    def _up(_signum: int, _frame: object) -> None:
+        raise TimeoutError
+
+    def __enter__(self) -> None:
+        if self.seconds is not None:
+            signal.signal(signal.SIGALRM, self._up)
+            signal.alarm(self.seconds)
+
+    def __exit__(self, *_exc: object) -> None:
+        if self.seconds is not None:
+            signal.alarm(0)
+
+
+def _wall(argv: list[str]) -> tuple[list[str], int | None] | None:
+    """``--timeout <seconds>`` taken off the end of an ``--api`` call; None when it names no time this takes."""
+    if "--timeout" not in argv:
+        return argv, None
+    said = argv[-1]
+    if argv[-2:-1] != ["--timeout"] or not (said.isascii() and said.isdigit()) or not 0 < int(said) <= API_TIMEOUT_S:
+        return None
+    return argv[:-2], int(said)
+
+
+def api(argv: list[str], key: str, body: bytes, wall: int | None = None) -> int:
     """One op: its answer printed, 0; else its failure's first line and ``API_HTTP_EXIT`` or ``API_NET_EXIT``."""
+    if not argv:
+        return _refuse("an op is named")
     op, ident = argv[0], argv[1] if len(argv) > 1 else ""
     if op not in API_OPS or len(argv) > 2:
         return _refuse("usage: workrunner-agent --api <" + "|".join(API_OPS) + "> [<batch id>]")
@@ -656,10 +735,11 @@ def api(argv: list[str], key: str, body: bytes) -> int:
     headers = {"content-type": "application/json", "anthropic-version": API_VERSION, "x-api-key": key}
     request = urllib.request.Request(f"https://{API_HOST}{path.replace('{id}', ident)}", data=data, method=method,
                                      headers=headers)  # fmt: skip
+    opener = urllib.request.build_opener(_NoRedirect)
     try:
         # The URL is the fixed Messages API host and a fixed path; a batch id is checked above.
         # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=API_TIMEOUT_S) as response:
+        with _Walled(wall), opener.open(request, timeout=wall or API_TIMEOUT_S) as response:
             said = response.read()
     except urllib.error.HTTPError as exc:
         print(f"HTTP {exc.code}")
@@ -708,12 +788,20 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["--api"]:
         if not key:
             return _refuse("a direct call runs on a client's own key only")
-        return api(argv[1:], key, sys.stdin.buffer.read(MAX_API_BODY + 1))
+        walled = _wall(argv[1:])
+        if walled is None:
+            return _refuse(f"--timeout comes last, 1 to {API_TIMEOUT_S} seconds")
+        return api(walled[0], key, sys.stdin.buffer.read(MAX_API_BODY + 1), walled[1])
     if argv == ["--takes-model"]:
         # The runner names each run's model only to a wrapper that answers this (an older one refuses the
         # fifth argument), so a checkout ahead of the image never breaks a run (worker_cli.WalledWorker).
         print(TAKES_MODEL)
         return 0
+    read_only = argv[:1] == ["--read-only"]
+    if read_only:
+        argv = argv[1:]
+        if fault := reader_fault():
+            return _refuse(f"a reader does not run: {fault}")
     if len(argv) not in (4, 5):
         return _refuse("usage: workrunner-agent <inputs_dir> <out_dir> <account> <timeout_s> [<model>]")
     inputs, out, account, timeout_s = argv[:4]
@@ -757,7 +845,7 @@ def main(argv: list[str]) -> int:
     try:
         _owned_copy(inputs, f"{job}/inputs", "finisher")
         _owned_copy(out, f"{job}/out", "finisher")
-        rc, said = _run(job, task, token, timeout, key, budget, model)
+        rc, said = _run(job, task, token, timeout, key, budget, model, read_only)
         if _leaked(f"{job}/out", said, key or token or ""):
             # Nothing leaves the job dir: no file is copied back and the result is not printed.
             print(f"{CREDENTIAL_IN_OUTPUT} the run's output held a credential; nothing was copied back")
@@ -765,7 +853,8 @@ def main(argv: list[str]) -> int:
         for here, theirs in {f"{job}/inputs": inputs, f"{job}/out": out}.items():
             said = said.replace(here, theirs)
         sys.stdout.write(said)
-        _owned_copy(f"{job}/out", out, "ops")
+        if not read_only:
+            _owned_copy(f"{job}/out", out, "ops")
         return rc
     finally:
         shutil.rmtree(job, ignore_errors=True)

@@ -82,6 +82,7 @@ interface Setup {
   ages?: Record<string, number> // pid -> seconds running; a process not named has run for hours
   inbox?: string[]
   heldRows?: string[] // rows a person's folder holds
+  passes?: Record<string, string> // the control's requests: id -> its pass file, as control/workspace/home.py writes it
 }
 
 function run(s: Setup): { out: string; stopRequested: boolean } {
@@ -108,6 +109,10 @@ function run(s: Setup): { out: string; stopRequested: boolean } {
   for (const name of s.inbox ?? []) writeFileSync(join(home, 'inbox', name), 'task')
   for (const row of s.heldRows ?? [])
     mkdirSync(join(home, 'work', 'x', 'seat', row), { recursive: true })
+  const passes = join(home, 'workrunner', 'control', 'passes')
+  if (s.passes) mkdirSync(passes, { recursive: true })
+  for (const [id, text] of Object.entries(s.passes ?? {}))
+    writeFileSync(join(passes, `${id}.json`), text)
   writeFileSync(join(root, 'uptime'), `${s.uptimeSec ?? 10 * 24 * 3600}.42 1234.5\n`)
   const mode = s.tmux ?? 'ok'
   writeFileSync(
@@ -270,6 +275,41 @@ describe('ops-idle-stop', () => {
       heldRows: ['ROWA'],
     })
     expect(r.stopRequested).toBe(true)
+  })
+
+  // The control's pass file: sorted keys, one space of indent (control/workspace/home.py write_json). The step a
+  // failed try names is a level deeper and is not the request's own.
+  const pass = (step: string) =>
+    JSON.stringify({ cannot: { step: 'lead' }, step, token: 'k' }, null, 1) + '\n'
+
+  it.each(['take', 'lay', 'lead', 'check', 'deliver'])(
+    'a request the control has in the step %s keeps the Machine up',
+    (step) => {
+      const r = run({ ...quiet, passes: { r1: pass('idle'), r2: pass(step) } })
+      expect(r.out).toContain('busy: control pass r2')
+      expect(r.stopRequested).toBe(false)
+    }
+  )
+
+  it.each(['held', 'settle', 'idle'])('one in the step %s does not', (step) => {
+    expect(run({ ...quiet, passes: { r1: pass(step) } }).stopRequested).toBe(true)
+  })
+
+  it.each(['', '{}', '{ half'])('a pass that cannot be read is busy: %j', (text) => {
+    const r = run({ ...quiet, passes: { r1: text } })
+    expect(r.out).toContain('busy: control pass r1')
+    expect(r.stopRequested).toBe(false)
+  })
+
+  it('the control looking for work each minute keeps no Machine up; one still running after a minute does', () => {
+    const ps = [
+      ...REAL_IDLE_PS,
+      '70 1 ops-control /bin/bash /opt/ops/bin/ops-control',
+      '71 70 python python -m control.workspace.tick',
+    ]
+    expect(run({ ...quiet, ps, ages: { 70: 1, 71: 1 } }).stopRequested).toBe(true)
+    const r = run({ ...quiet, ps, ages: { 70: 300, 71: 300 } })
+    expect(r.out).toContain('busy: job running: 70 ops-control')
   })
 
   it('a live lock is busy, as before', () => {

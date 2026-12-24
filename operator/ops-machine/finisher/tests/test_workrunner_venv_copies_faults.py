@@ -236,6 +236,7 @@ def test_the_real_trees_projects_are_the_ones_the_venv_check_knows() -> None:
         "adapter", "bin", "jobs", "packs", "rehearsal", "safety_substrate", "workrunner", "workrunner_adapters",
         "workspace_broker", "operator_connector_sdk", "records_contract", "reference_connector", "ga4_connector",
         "msgraph_mail_connector", "smokeball_connector", "wordpress_connector", "youtube_public_connector",
+        "bench", "control",
     }  # fmt: skip
     assert names == {
         "smd-operator", "jobs", "operator-connector-sdk", "operator-records-contract", "reference-connector",

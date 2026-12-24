@@ -14,4 +14,6 @@ PY="${OPS_CONTROL_PY:-$REPO/operator/runners/jobs/.venv/bin/python}"
 [ -x "$PY" ] || { echo "$(date -u +%FT%TZ) no jobs venv at $PY"; exit 0; }
 cd "$REPO/operator" || exit 0
 export PYTHONPATH="$REPO/operator:$REPO/operator/runners/jobs"
-exec "$PY" -m control.workspace.tick 2>/dev/null
+# Not exec: under this script's own name bin/ops-idle-stop knows it for a tick, which keeps no Machine up.
+"$PY" -m control.workspace.tick 2>/dev/null
+exit $?

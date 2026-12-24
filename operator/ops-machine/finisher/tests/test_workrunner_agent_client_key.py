@@ -197,6 +197,7 @@ def test_a_pass_on_the_subscription_never_counts_for_the_client_key(
         Path(keyed[-1]).write_text(name)
     monkeypatch.setattr(agent, "KEYED", tuple(keyed))
     monkeypatch.setattr(agent, "MARK_UID", os.getuid())
+    monkeypatch.setattr(agent, "READ_SETTINGS", str(Path(__file__).resolve().parents[1] / "reader-settings.json"))
 
     def wall_checks(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
         if argv[:4] == ["runuser", "-u", "finisher", "--"]:
@@ -274,3 +275,67 @@ def test_with_no_model_named_the_agent_runs_on_its_own_choice_as_before(
     assert rc == 0, out
     ((argv, _kw),) = wall["ran"]
     assert "--model" not in argv
+
+
+def _reads(wall: dict[str, Any], monkeypatch: Any, text: str | None = None) -> Path:
+    settings = wall["tmp"] / "reader-settings.json"
+    shipped = Path(__file__).resolve().parents[1] / "reader-settings.json"
+    settings.write_text(text if text is not None else shipped.read_text())
+    settings.chmod(0o644)
+    monkeypatch.setattr(wall["agent"], "READ_SETTINGS", str(settings))
+    monkeypatch.setattr(wall["agent"], "MARK_UID", os.getuid())
+    return settings
+
+
+def test_a_reader_has_the_reading_tools_alone_and_nothing_it_leaves_comes_back(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any
+) -> None:
+    settings = _reads(wall, monkeypatch)
+    wall["act"]["files"] = {"left.txt": b"x"}
+    job = wall["work"] / "job"
+    said = _main(wall, monkeypatch, capsys, "--read-only", str(job / "inputs"), str(job / "out"), "3.00", "60", "m-1")
+    assert said[0] == 0 and '"done"' in said[1]
+    ((argv, kw),) = wall["ran"]
+    assert argv[argv.index("--tools") + 1] == "Read,Glob,Grep"
+    assert argv[argv.index("--settings") + 1] == str(settings)
+    allowed = argv[argv.index("--allowedTools") + 1 : argv.index("--disallowedTools")]
+    assert allowed == [f"{t}(/{kw['cwd']}/**)" for t in ("Read", "Glob", "Grep")]
+    refused = argv[argv.index("--disallowedTools") + 1 : argv.index("--output-format")]
+    assert {"Write", "Edit", "Bash"} <= set(refused)
+    assert argv[argv.index("--max-budget-usd") + 1] == "3.00" and argv[argv.index("--model") + 1] == "m-1"
+    assert argv[:3] == ["/usr/bin/timeout", "--kill-after=30", "60"]
+    assert kw["user"] == "finisher" and kw["env"]["ANTHROPIC_API_KEY"] == KEY
+    assert list((job / "out").iterdir()) == [] and list(wall["jobs"].iterdir()) == []
+
+
+def _letting_in(tool: str) -> str:
+    shipped = json.loads((Path(__file__).resolve().parents[1] / "reader-settings.json").read_text())
+    shipped["permissions"]["deny"].remove(tool)
+    return json.dumps(shipped)
+
+
+@pytest.mark.parametrize(
+    "fault", ["absent", "another's", "anyone may write it", "a link", "not json", "Write", "Edit", "Bash"]
+)
+def test_a_reader_whose_settings_let_a_writer_in_or_are_not_roots_never_runs_and_fails_the_canary(
+    wall: dict[str, Any], monkeypatch: Any, capsys: Any, fault: str
+) -> None:
+    agent = wall["agent"]
+    text = "{" if fault == "not json" else _letting_in(fault) if fault in ("Write", "Edit", "Bash") else None
+    settings = _reads(wall, monkeypatch, text)
+    if fault == "absent":
+        settings.unlink()
+    elif fault == "another's":
+        monkeypatch.setattr(agent, "MARK_UID", os.getuid() + 1)
+    elif fault == "anyone may write it":
+        settings.chmod(0o666)
+    elif fault == "a link":
+        settings.rename(wall["tmp"] / "elsewhere")
+        settings.symlink_to(wall["tmp"] / "elsewhere")
+    job = wall["work"] / "job"
+    rc, out = _main(wall, monkeypatch, capsys, "--read-only", str(job / "inputs"), str(job / "out"), "3.00", "60")
+    assert rc == 2 and out.startswith("REFUSED_HERE a reader does not run") and wall["ran"] == []
+    # A run that writes is not a reader: it goes on as it always has.
+    assert _run_job(wall, monkeypatch, capsys)[0] == 0
+    rc, out = _main(wall, monkeypatch, capsys, "--canary")
+    assert rc == 1 and "FAIL workrunner-agent: a reader has no tool that writes" in out

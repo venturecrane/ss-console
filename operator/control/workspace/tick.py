@@ -21,6 +21,8 @@ request again, and its own bounds end that. ``pass.json`` is written before each
 from __future__ import annotations
 
 import hashlib
+import re
+import shutil
 import sys
 import uuid
 from collections.abc import Callable, Mapping
@@ -35,13 +37,11 @@ from control.supervisor_memory import Memory
 from control.workspace import home as hm
 from control.workspace import lead as ld
 from control.workspace import limits, wiring
-from control.workspace.home import CHECK, DELIVER, HELD, IDLE, LAY, LEAD, SETTLE, TAKE, Pass
+from control.workspace.home import AT_WORK, CHECK, DELIVER, HELD, IDLE, LAY, LEAD, SETTLE, TAKE, Pass
 from control.workspace.seat import Answer
 
 #: The seat's words for a pass that is not this workspace's any more, or never was.
 GONE = ("not_holder", "stale_pass", "taken", "held_for", "not_offered", "no_such_request")
-#: The steps something is being done or spent in.
-AT_WORK = (TAKE, LAY, LEAD, CHECK, DELIVER)
 
 #: Why a request is held, beside the check's own codes.
 LEAD_OVER_SPEND, LEAD_RUNS_SPENT, LEAD_SILENT = "lead_over_spend", "lead_runs_spent", "lead_gave_no_answer"
@@ -67,7 +67,8 @@ class Tick:
 
     def take_one(self) -> None:
         with hm.locked(self.s.root / "take.lock") as mine:
-            if not mine or sum(p.step in AT_WORK for p in hm.passes(self.s.root)) >= limits.AT_ONCE:
+            busy = sum(p.step in AT_WORK and not p.get("behind") for p in hm.passes(self.s.root))
+            if not mine or busy >= limits.AT_ONCE:
                 return
             got = self.s.seat.offers()
             for offer in got.get("offers") or [] if got.get("ok") else []:
@@ -125,15 +126,26 @@ class Tick:
 
     def beat(self, p: Pass) -> None:
         """Still at it; and what the seat's record holds now, mail that came since among it."""
-        got = self.s.seat.sync(p.request_id, p["token"])
+        got = self.s.seat.sync(p.request_id, p["token"], **self.held_words(p))
         if got.get("ok"):
             matter = got.get("matter_id") or p.get("matter_id")
             now = {"emails": got["emails"], "mail_seq": got["mail_seq"], "correction": got.get("correction") or ""}
+            now |= {k: got[k] for k in ("delivered", "origin") if k in got}
             p.save(matter_id=matter, **now)
             if got["state"] != WITH_WORKSPACE and p.step != DELIVER:
                 p.save(step=IDLE)
         elif got.get("error") in GONE:
             p.save(step=IDLE)
+
+    @staticmethod
+    def held_words(p: Pass) -> dict[str, Any]:
+        """Said on every beat of a held request; the seat raises it once. A code it could not take as one is made one:
+        a hold that is not heard is a request nobody knows is stuck."""
+        if p.step != HELD:
+            return {}
+        held = p.get("held") or {}
+        code = re.sub(r"[^a-z0-9_.:-]", "_", str(held.get("code") or "").lower()).lstrip("_.:-")[:80]
+        return {"held": True, "code": code or "held", "why": str(held.get("why") or "")}
 
     def take(self, p: Pass) -> None:
         got = self.s.seat.take(p.request_id, p["wanted"], f"{self.s.machine}:{p['nonce']}")
@@ -189,16 +201,28 @@ class Tick:
             if ended is None:
                 return
             self.heard(p, ended.usd, ended.lost)
-        if p.step == LEAD and not p["lead"]["running"]:
+        if p.step == LEAD and not p["lead"]["running"] and not self.behind(p):
             self.start(p)
+
+    def behind(self, p: Pass) -> bool:
+        """Whether a row of the older route is at work on the same matter or conversation: the pass waits for as long
+        as that lasts, which is no fault of its own and is not counted."""
+        row = self.s.older.ahead(p) if self.s.older else ""
+        if row:
+            self.say(f"{p.request_id} waits for {row}")
+        return bool(row)
 
     @staticmethod
     def run(p: Pass, what: str, n: int) -> Path:
         return p.path.parent / "runs" / p.request_id / f"{what}-{n}"
 
+    def left(self, lead: Mapping[str, Any]) -> float:
+        """Of what the request may cost."""
+        return self.s.lead_usd - lead["usd"]
+
     def start(self, p: Pass) -> None:
         lead = p["lead"]
-        left = self.s.lead_usd - lead["usd"]
+        left = self.left(lead)
         if left < limits.LEAD_LEAST_USD:
             return self.hold(p, LEAD_OVER_SPEND)
         if lead["runs"] >= limits.LEAD_RUNS:
@@ -218,6 +242,8 @@ class Tick:
         the answer asks for is done, so a tick that dies here is done again."""
         spent = usd > p["lead"]["usd"]
         lead, answer = {**p["lead"], "running": False, "usd": max(usd, p["lead"]["usd"])}, ld.read(self.s, p)
+        if answer is not None and answer.raw.get("asks_firm") is True and self.left(lead) >= limits.LEAD_LEAST_USD:
+            answer.faults.append(ld.TOO_SOON)
         if lost and answer is None and not spent:
             # It never began: the same words again on the next tick, for as long as a step may take.
             p.save(lead={**lead, "n": lead["n"] - 1, "runs": lead["runs"] - 1}, tell=p["telling"])
@@ -348,7 +374,7 @@ class Tick:
                 self.s.act(p, one)
             p.save(acted=True)
         row = hm.read_json(p.home / "row.json") or {}
-        got = flow.after_act(p.home, self.s.ports, listed=self.s.parts.listed, row=row)
+        got = flow.after_act(p.home, self.s.ports, listed=self.s.parts_for(row).listed, row=row)
         if got.ending == flow.HOLD:
             self.hold(p, got.code, got.why)
         return got.ending == flow.DONE
@@ -369,6 +395,8 @@ class Tick:
         elif code == "new_mail":
             p.save(manifest=None)
             self.beat(p)
+        elif code == "mail_being_sorted":
+            p.save(cannot=None)  # nothing is wrong with the work: the same result again on the next tick
         elif code == "not_those_bytes":
             self.hold(p, NOT_READY)
         elif code in ld.REFUSED:
@@ -385,7 +413,7 @@ class Tick:
         owed = {k: raw[k] for k in ("corrections", "withdraws") if raw.get(k)}
         if ld.Answer(raw=raw).work:
             files = (hm.read_json(p.home / "result.json") or {}).get("files") or []
-            hm.write_json(p.home / "delivered.json", [{"file_id": f["file_id"]} for f in files if f.get("file_id")])
+            hm.write_json(p.home / "delivered.json", [{"file_id": f["revises"]} for f in files if f.get("revises")])
             owed["proposed"] = State(p.home).ending().get("proposed") or []
         p.save(step=SETTLE, accepted=self.s.ports.clock.now(), owed=owed)
         self.keep(p)
@@ -411,6 +439,7 @@ class Tick:
         over = got.get("ok") and got["state"] == CLOSED
         if over:
             Memory(self.s.memory).close(p.home.name)
+            shutil.rmtree(hm.side(p), ignore_errors=True)  # a paid reading under way ends itself: it is not in hand
         if over or got.get("error") in GONE or self.s.ports.clock.now() - p["accepted"] >= limits.SETTLE_S:
             p.save(step=IDLE)
 

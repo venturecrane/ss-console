@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from control.ports import Answered, Ask
+from control.reasoners import refuse_in_rehearsal
 
 OPERATOR = Path(__file__).resolve().parents[2]
 AGENT = ("sudo", "-n", "/opt/ops/bin/workrunner-agent")
@@ -68,6 +69,7 @@ def attend(run: Path, argv: list[str]) -> None:
     from workrunner_adapters.accounts import KEEP
     from workrunner_adapters.stock_reader_launch import busy
 
+    refuse_in_rehearsal()
     env = {k: v for k, v in os.environ.items() if k in KEEP}
     with busy(Path.home()), open(run / "task.txt", "rb") as task, open(run / "said.json", "wb") as said:
         try:
@@ -99,6 +101,7 @@ class Live:
     def start(self, ask: Ask) -> str:
         if not isinstance(ask.material, Path):
             raise ValueError("this reader reads a folder")
+        refuse_in_rehearsal()
         folder = ask.material
         beside = folder.parent / "out"
         beside.mkdir(parents=True, exist_ok=True)

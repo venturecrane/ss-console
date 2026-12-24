@@ -19,3 +19,6 @@ TZ=America/Phoenix
 # off unless workspaces.json workrunner.stock_keeper is true; the entrypoint also adds this line to a volume
 # crontab that lacks it).
 23 * * * * /opt/ops/bin/ops-library-keeper >> /home/ops/logs/library-keeper.log 2>&1
+# Work on the requests the firm's Operator offers (bin/ops-control; nothing where workspaces.json has no control for
+# the workspace, and nothing while none is offered; the entrypoint also adds this line to a volume crontab that lacks it).
+* * * * * /opt/ops/bin/ops-control >> /home/ops/logs/control.log 2>&1

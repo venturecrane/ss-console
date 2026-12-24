@@ -38,6 +38,9 @@
 #     stopped Machine would leave the request waiting. One held by a folder
 #     (~/work/<slug>/seat/<row>/, workrunner_adapters/still_ours.py) is a
 #     person's, and the monitor does nothing for it;
+#   * a request of the control's is being worked on (~/workrunner/control/passes/*.json, control/workspace/home.py)
+#     in a step its tick moves on: its lead or its check may be between two runs. One held or settling, or idle,
+#     keeps no Machine up. A pass whose step cannot be read is busy;
 #   * a lock in ~/locks/ whose pid is alive (ops-job holds one for any command);
 #   * the Machine has been up less than IDLE_MINUTES.
 #   The list was first written against an invented process table and missed
@@ -65,7 +68,7 @@
 set -uo pipefail
 IDLE_MINUTES="${IDLE_MINUTES:-60}"
 # The every-few-minutes cron scripts (crontab-workspace), as ps names them (15 characters at most).
-TICKS='ops-monitor|ops-task-nudge|ops-claude-fail'
+TICKS='ops-monitor|ops-task-nudge|ops-claude-fail|ops-control'
 TICK_S=60
 S="$HOME/state"; mkdir -p "$S"
 now=$(date +%s)
@@ -153,6 +156,14 @@ if [ -z "$reason" ]; then
     row=$(basename "$t" .md); row=${row##*-}
     [ -n "$slug" ] && [ -d "$HOME/work/$slug/seat/$row" ] && continue
     reason="firm request open $row"; break
+  done
+fi
+if [ -z "$reason" ]; then
+  for p in "$HOME"/workrunner/control/passes/*.json; do
+    [ -e "$p" ] || continue
+    step=$(sed -n 's/^ "step": "\([a-z]*\)",\{0,1\}$/\1/p' "$p" 2>/dev/null | head -1)
+    case "$step" in held|settle|idle) continue;; esac
+    reason="control pass $(basename "$p" .json)"; break
   done
 fi
 up=$(cut -d. -f1 "${OPS_IDLE_UPTIME_FILE:-/proc/uptime}" 2>/dev/null || echo 0)

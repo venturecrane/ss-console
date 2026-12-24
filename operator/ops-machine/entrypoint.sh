@@ -144,6 +144,10 @@ EOF
 # Keep the firm's Document Library stocked with each attorney's own finished papers (off unless switched on).
 23 * * * * /opt/ops/bin/ops-library-keeper >> /home/ops/logs/library-keeper.log 2>&1
 EOF
+    grep -q ops-control "$HOME_DIR/.crontab" || cat >> "$HOME_DIR/.crontab" <<'EOF'
+# Work on the requests the firm's Operator offers (nothing where the workspace has no control set up).
+* * * * * /opt/ops/bin/ops-control >> /home/ops/logs/control.log 2>&1
+EOF
   else
     # smd-ops only: the tick (bin/ops-finisher-tick) wakes client workspaces
     # from here; a client workspace never runs it. Its line is the image's copy

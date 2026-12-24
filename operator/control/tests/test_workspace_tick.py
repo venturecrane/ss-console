@@ -7,11 +7,13 @@ from typing import Any
 
 import pytest
 
+from control.coordinator import read
 from control.corrections import Line
 from control.tests import parts as pt
 from control.tests.workspace_world import KIND, NONE_TIME, Workspace, lay, ready
 from control.tests.world import MATTER, MIN, Killed
 from control.workspace import home as hm
+from control.workspace import lead as ld
 from control.workspace import limits
 
 
@@ -303,3 +305,85 @@ def test_a_matter_or_a_signer_that_is_not_there_is_the_leads_to_settle(tmp_path:
     w.tick(9)
     assert "the matter could not be found" in w.lead.told[1] and "who signs could not be found" in w.lead.told[2]
     assert w.firm.state(one) == "closed"
+
+
+def test_a_hold_is_said_to_the_seat_and_raised_once(tmp_path: Path) -> None:
+    w = Workspace(tmp_path, lay(), *[ready("grey")] * 9)
+    one = w.firm.email("m-1")
+    w.tick(12)
+    code = w.at(one)["held"]["code"]
+    (view,) = read.requests(w.firm.store)
+    assert view.flags == (code,) and view.state == "with_workspace"
+
+
+def test_a_code_of_a_hold_is_always_one_the_seat_takes(tmp_path: Path) -> None:
+    w = Workspace(tmp_path, lay())
+    one = w.firm.email("m-1")
+    w.tick()
+    w.at(one).save(step=hm.HELD, held={"code": "Not read: page 4", "why": "Pat Quill's own words"})
+    w.tick()
+    (view,) = read.requests(w.firm.store)
+    assert view.flags == ("not_read:_page_4",)
+
+
+def test_what_the_seat_says_was_delivered_is_kept_as_it_changes(tmp_path: Path) -> None:
+    w = Workspace(tmp_path, lay(), ready(), lay())
+    one = w.firm.email("m-1")
+    w.tick(8)
+    two = w.firm.control.correct(one, "The visit is in June, not in May.")["request_id"]
+    w.tick()
+    p = w.at(two)
+    assert p["origin"] == "correction" and [f["file_id"] for f in p["delivered"]] == ["file-1"]
+    p.save(delivered=[])
+    w.tick()
+    assert [f["file_id"] for f in w.at(two)["delivered"]] == ["file-1"]
+
+
+def test_a_result_given_while_an_email_is_being_sorted_is_given_again(tmp_path: Path) -> None:
+    w = Workspace(tmp_path, lay(), ready())
+    one, call, given = w.firm.email("m-1"), w.setup.seat._call, []
+
+    def sorting(verb: str, args: dict[str, Any], body: Path | None = None) -> dict[str, Any]:
+        if verb != "result":
+            return call(verb, args, body)
+        given.append(args["manifest"])
+        if len(given) <= limits.STEP_S // MIN + 2:
+            return {"ok": False, "error": "mail_being_sorted", "protocol": 1}
+        return call(verb, args, body)
+
+    w.setup.seat._call = sorting
+    w.tick(int(limits.STEP_S // MIN) + 10)
+    assert w.firm.state(one) == "closed" and len(w.lead.told) == 2 and w.calls.count("take") == 1
+    assert all(m == given[0] for m in given)
+
+
+def test_a_question_to_the_firm_goes_alone(tmp_path: Path) -> None:
+    ask = {"reply": "Which visit is meant?", "asks_firm": True}
+    w = Workspace(tmp_path, lay(), ready(**ask), ready(files=[], **ask))
+    w.lead.each = 3.4  # the last of the three runs passes what the request may cost
+    one = w.firm.email("m-1")
+    w.tick(8)
+    assert "the question in `reply` and nothing else" in w.lead.told[2]
+    assert w.firm.why(one) == "asked_firm" and w.firm.practice.uploads == 0
+    assert [r.text for r in w.firm.mail.sent] == ["Which visit is meant?"]
+
+
+def test_nothing_is_asked_of_the_firm_while_there_is_money_to_go_on_with(tmp_path: Path) -> None:
+    asked = ready(files=[], reply="Which visit is meant?", asks_firm=True)
+    w = Workspace(tmp_path, lay(), asked, ready())
+    one = w.firm.email("m-1")
+    w.tick(8)
+    assert ld.TOO_SOON in w.lead.told[2] and w.firm.why(one) != "asked_firm"
+    assert [r.text for r in w.firm.mail.sent] == ["The letter is in Notes."]
+
+
+def test_a_correction_is_never_a_message(tmp_path: Path) -> None:
+    said = {"say": "already_answered", "message_id": "sent-1"}
+    asked = {"say": "ready", "emails": {}, "reply": "Which visit?", "asks_firm": True}
+    w = Workspace(tmp_path, lay(), ready(), lay(), lambda _h, _w: said, lambda _h, _w: asked, _fix)
+    one = w.firm.email("m-1")
+    w.tick(8)
+    two = w.firm.control.correct(one, "The visit is in June, not in May.")["request_id"]
+    w.tick(9)
+    assert "no message answers it" in w.lead.told[4] and w.firm.why(two) == "corrected"
+    assert len(w.firm.mail.sent) == 1

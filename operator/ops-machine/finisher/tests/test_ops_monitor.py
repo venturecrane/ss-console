@@ -901,6 +901,8 @@ def test_the_lead_cannot_write_its_stop_its_spend_or_the_finish_and_no_adapter_s
     got = json.loads((BIN.parent / "finisher" / "lead-settings.json").read_text())["permissions"]["deny"]
     for sub in ("cap_usd", "worker-runs/**", "staged/**", "finish/**"):
         assert f"Write(~/workrunner/*/{sub})" in got and f"Edit(//home/ops/workrunner/*/{sub})" in got
+    for sub in ("passes/**", "homes/*/cap_usd", "homes/*/worker-runs/**"):  # the control's own
+        assert f"Write(~/workrunner/control/{sub})" in got and f"Edit(//home/ops/workrunner/control/{sub})" in got
     assert not any("workrunner_adapters." in r for r in got)  # the bare module name matches the slash spelling too
     assert {
         "Bash(*seat_job*)",

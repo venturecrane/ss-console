@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from control.reasoners import refuse_in_rehearsal
 from workrunner_adapters.seat_home import write_whole
 
 OPERATOR = Path(__file__).resolve().parents[2]
@@ -134,6 +135,7 @@ class LiveLeads:
     def start(self, run: Path, words: str, session: str, usd: float, wall_s: float) -> None:
         from workrunner_adapters import lead_spend
 
+        refuse_in_rehearsal()
         known = lead_spend.transcripts(lead_spend.projects_dir(), session)
         argv = [self.claude, "-p", "--resume" if known else "--session-id", session, "--model", self.model,
                 "--settings", str(self.settings), "--max-budget-usd", f"{usd:.2f}", "--permission-mode", "auto",

@@ -205,7 +205,7 @@ def test_a_page_nobody_can_draw_leaves_its_items_not_verified_at_once(home: Path
     w.parts = replace(w.parts, supervisor=who)
     assert w.tick().ending == "ready"
     assert outcomes(w) == {(READ.id, "one"): "not_verified", (READ.id, "two"): "not_verified"}
-    assert who.told is not None and "log.pdf | page 2" in who.told.not_verified[0].says
+    assert who.told is not None and "log.pdf | page 2" in who.told.not_verified[0].why
     assert w.reasoner._asked[ASK] == 1  # it is not put to the other model, nor asked again
 
 
@@ -416,7 +416,7 @@ def test_what_a_row_could_not_settle_is_told_to_the_supervisor(home: Path) -> No
     who = Supervisor()
     w.parts = replace(w.parts, supervisor=who)
     assert w.tick().ending == "ready" and who.told is not None
-    assert [n.says for n in who.told.not_verified] == ["It is so (a.docx: the ink is thin)"]
+    assert [(n.says, n.file, n.why) for n in who.told.not_verified] == [("It is so", "a.docx", "the ink is thin")]
 
 
 @pytest.mark.parametrize(

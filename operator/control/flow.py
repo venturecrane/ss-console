@@ -256,7 +256,7 @@ class _Flow:
                 raise cr.Fault("not_built:supervisor")
             return self.ready(False, cr.NOT_BUILT)
         earlier = self.state.noes()
-        put, asking = who.ask(self.ctx, _told(done), earlier), self.asking()
+        put, asking = who.ask(self.ctx, done, earlier), self.asking()
         if self.state.spent(self.step) + asking.price([put]) > self.limits.supervisor_usd:
             return self.end(HOLD, SUPERVISOR_UNFINISHED, why=cr.OVER_SPEND)
 
@@ -331,17 +331,6 @@ class _Flow:
         self.write_ready(ok, verdict)
         self.state.forget_sent()
         return self.end(READY, proposed=proposed)
-
-
-def _told(done: cr.Checked) -> cr.Checked:
-    """The same, each property not verified said with what its row could not settle and in which file: a layout or a
-    cover code could not judge is for the Supervisor to look at."""
-    more: dict[str, list[str]] = {}
-    for n in done.not_verified:
-        if n.why or n.file:
-            more.setdefault(n.property, []).append(": ".join(x for x in (n.file, n.why) if x))
-    said = {i: f" ({'; '.join(dict.fromkeys(every))})" for i, every in more.items()}
-    return replace(done, not_verified=[replace(n, says=n.says + said.get(n.property, "")) for n in done.not_verified])
 
 
 def _why(err: Exception) -> str:
