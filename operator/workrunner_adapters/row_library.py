@@ -142,6 +142,8 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
             print(line)
         for f in laid:  # the finished papers first: a new document starts as a copy of one
             print(f if f.parent.name == "examples" else f"{BLANK_FORM} {f}")
+        for line in got.get("standard") or []:  # whose paper stands for the firm's, or why nobody's does
+            print(line)
         for line in handed.told(folder / "examples"):  # the voice the paper is written in, after the papers
             print(line)
         others = _docx(folder / OTHERS)
