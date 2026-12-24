@@ -14,7 +14,10 @@ delivery calls, which this control does not have.
 
 WHAT A CASE SAVES. ``matter.json``: ``{"matters": [{"id", "number", "title", "folders": [{"id", "name",
 "parent_id"}], "files": [{"id", "name", "folder_id", "path", "created", "updated"}]}]}``; ``path`` is the file's
-bytes in the case. ``reads.json``: ``{"<call>": [{"args": {...}, "result": {...}, "lay": {"<argument naming a folder
+bytes in the case; a file a request never fetched has instead its ``size``, and its ``sha256`` where that is known.
+Asked for bytes it has not, the case answers as for any read it did not save.
+
+``reads.json``: ``{"<call>": [{"args": {...}, "result": {...}, "lay": {"<argument naming a folder
 or file>": ["path in the case", ...]}}]}``; the first entry whose ``args`` are all in the call's own answers it.
 """
 
@@ -53,7 +56,8 @@ class Filing:
 class _File:
     matter: str
     row: FileRow
-    path: Path
+    path: Path | None  # None: listed and never fetched
+    sha256: str = ""  # of one never fetched, when it is known
 
 
 def _sha(path: Path) -> str:
@@ -88,10 +92,11 @@ class CasePractice:
         return {i: Folder(i, str(f["name"]), str(f.get("parent_id") or ""), path(i)) for i, f in raw.items()}
 
     def _saved_file(self, matter: str, f: dict[str, Any]) -> _File:
-        path = under(self._case, f["path"])
+        path = under(self._case, f["path"]) if f.get("path") else None
+        size = path.stat().st_size if path else int(f["size"])
         made, changed = str(f.get("created") or ""), str(f.get("updated") or f.get("created") or "")
-        row = FileRow(str(f["id"]), str(f.get("folder_id") or ""), f["name"], path.stat().st_size, "v1", made, changed)
-        return _File(matter, row, path)
+        row = FileRow(str(f["id"]), str(f.get("folder_id") or ""), f["name"], size, "v1", made, changed)
+        return _File(matter, row, path, str(f.get("sha256") or ""))
 
     # -- the file door ------------------------------------------------------------------------------------
 
@@ -129,7 +134,11 @@ class CasePractice:
 
     def read_back(self, file_id: str) -> ReadBack:
         held = self._file(file_id)
-        return ReadBack(_sha(held.path), held.row.size, held.row.folder_id)
+        sha = _sha(held.path) if held.path else held.sha256
+        if not sha:
+            self.missing.append("read_back")
+            raise NotSaved("read_back")
+        return ReadBack(sha, held.row.size, held.row.folder_id)
 
     def _on(self, matter: str) -> dict[str, Folder]:
         if matter not in self._folders:
@@ -162,12 +171,17 @@ class CasePractice:
 
     def pull_files(self, matter_id: str, files: dict[str, str], dest: str, partial: bool = False) -> dict[str, Any]:
         held = {f: self._files[f] for f in files if f in self._files and self._files[f].matter == matter_id}
+        if any(f.path is None for f in held.values()):
+            self.missing.append("pull_files")
+            raise NotSaved("pull_files")
         failed = {f: "not_held" for f in files if f not in held}
         if failed and not partial:
             return {"ok": False, "error": "delivered_file_missing", "failed": failed}
+        shas, made = {}, {i: f.row.created for i, f in held.items()}
         for fid, f in held.items():
-            shutil.copyfile(f.path, Path(dest) / Path(files[fid]).name)
-        shas, made = {i: _sha(f.path) for i, f in held.items()}, {i: f.row.created for i, f in held.items()}
+            if f.path is not None:
+                shutil.copyfile(f.path, Path(dest) / Path(files[fid]).name)
+                shas[fid] = _sha(f.path)
         return {"ok": True, "sha256": shas, "created": made, "failed": failed}
 
     def page_readings(self, sha256: str, pages: list[int]) -> dict[str, Any]:

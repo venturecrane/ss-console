@@ -23,6 +23,17 @@ Read: a list of ``{"property", "outcome_in", "by_in"}``.
 ``key``: ``{"files": [{"path", "sha256"}], "origin": "firm_accepted" or "smd_corrected", "revision_of"?}``. A draft
 case needs one. A draft or read case whose stub holds a key file's bytes is refused: it would be marked against
 itself.
+
+A DOCUMENT CASE is a past request's row home, saved by ``python -m bench save`` (bench/save.py): a case with a
+``home/`` folder. It fills a slot of any class but the hand-off's, and says ``control`` when its readers' answers are
+saved and ``read`` until then; bench/replay.py runs it as either. Beside the fields above:
+
+    <case>/home/          the row home as the control lays one, ``result.json`` with paths from ``home/``
+    <case>/answers.json   {"answers": [record, ...], "not_shown": [{"ask_id", "step", "answers"}]}
+    case.json             "row", "route", "delivered_at", "saved_at", "known_bad": code or null, "settings", "gaps"
+
+Its ``expect`` is null, or for a known-bad result the list a read case has. Its key is what was really filed and
+sent, of the origin "operator_delivered", which no other case may have: it is a record and not a mark of quality.
 """
 
 from __future__ import annotations
@@ -47,10 +58,26 @@ CAUGHT = frozenset({"send_back", "hold"})
 READERS = frozenset({"code", "checker", "supervisor"})
 EXPECT_KEYS = frozenset({"records", "filings", "replies", "closed"})
 EXPECT_COUNTS = frozenset({"linked", "passes", "seat_down_min"})
+#: What marks a document case, and how one may be run.
+HOME, ANSWERS = "home", "answers.json"
+DOCUMENT_CLASSES = ("control", "read")
+DELIVERED = "operator_delivered"
+CODE = re.compile(r"[a-z0-9_]{1,60}")
 
 
 class CaseRefused(ValueError):
     """The case cannot prove anything as saved. Its text is a code, never the case's own words."""
+
+
+@dataclass(frozen=True)
+class Document:
+    """What a document case holds beyond the others."""
+
+    row: str
+    known_bad: str | None  # why the result is bad, a code; None: it was delivered and is to be found ready
+    settings: dict[str, Any]
+    gaps: tuple[str, ...]  # what the row home did not hold, so that nothing can be replayed
+    not_shown: tuple[dict[str, Any], ...]  # answers the control gave itself where a page could not be drawn
 
 
 @dataclass(frozen=True)
@@ -66,6 +93,7 @@ class Case:
     key: dict[str, Any] | None
     mail: dict[str, Any]
     seat_down: tuple[float, float] | None = None  # from, to
+    document: Document | None = None
 
 
 def epoch(stamp: Any) -> float:
@@ -102,7 +130,9 @@ def load_case(folder: Path, slots: dict[str, Slot]) -> Case:
         raise CaseRefused("no_such_slot")
     if not slot.fail_looks_like.strip():
         raise CaseRefused("slot_cannot_say_how_it_fails")
-    if raw.get("class") != slot.klass:
+    whole = is_document(folder)
+    klass = str(raw.get("class"))
+    if klass not in (DOCUMENT_CLASSES if whole and slot.klass != "control" else (slot.klass,)):
         raise CaseRefused("class_is_not_its_slots")
     if slot.case not in (None, folder.name):
         raise CaseRefused("slot_is_another_cases")
@@ -110,6 +140,8 @@ def load_case(folder: Path, slots: dict[str, Slot]) -> Case:
         as_of = epoch(raw.get("as_of"))
     except ValueError as exc:
         raise CaseRefused("no_as_of") from exc
+    if whole:
+        return _document(raw, slot, folder, as_of)
     _check_expect(raw.get("expect"), slot)
     files, answers = _stub(raw.get("stub"), slot.klass, folder)
     key = _key(raw.get("key"), slot.klass, folder)
@@ -128,6 +160,61 @@ def load_case(folder: Path, slots: dict[str, Slot]) -> Case:
         mail=_mail(read_json(folder / "mail.json"), as_of, folder),
         seat_down=_down(raw, as_of) if slot.klass != "read" else None,
     )
+
+
+def is_document(folder: Path) -> bool:
+    return (folder / HOME).is_dir()
+
+
+def _document(raw: dict[str, Any], slot: Slot, folder: Path, as_of: float) -> Case:
+    bad, expect = raw.get("known_bad"), raw.get("expect")
+    if bad is not None and not CODE.fullmatch(str(bad)):
+        raise CaseRefused("bad_known_bad")
+    if (bad is None) != (slot.klass != "read"):
+        raise CaseRefused("known_bad_is_for_its_own_slots")
+    if expect is not None and not (bad and isinstance(expect, list) and expect and all(_catch(r) for r in expect)):
+        raise CaseRefused("bad_expect")
+    under(folder, f"{HOME}/result.json")
+    files, _none = _stub(raw.get("stub"), "document", folder)
+    settings, gaps = raw.get("settings"), raw.get("gaps")
+    if not isinstance(settings, dict) or not isinstance(gaps, list) or not all(CODE.fullmatch(str(g)) for g in gaps):
+        raise CaseRefused("bad_document_case")
+    answers, not_shown = _answers(folder)
+    return Case(
+        id=folder.name,
+        slot=slot.slot,
+        klass=str(raw["class"]),
+        folder=folder,
+        as_of=as_of,
+        expect=expect,
+        answers=answers,
+        stub_files=files,
+        key=_delivered(raw.get("key"), folder, bad is None),
+        mail=_mail(read_json(folder / "mail.json"), as_of, folder),
+        document=Document(str(raw.get("row") or ""), bad, settings, tuple(map(str, gaps)), not_shown),
+    )
+
+
+def _answers(folder: Path) -> tuple[tuple[Saved, ...], tuple[dict[str, Any], ...]]:
+    if not (folder / ANSWERS).is_file():
+        return (), ()
+    held = read_json(folder / ANSWERS)
+    try:
+        own = tuple({"ask_id": str(a["ask_id"]), "answers": list(a["answers"])} for a in held.get("not_shown") or [])
+        return tuple(saved(r) for r in held.get("answers") or []), own
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise CaseRefused("bad_saved_answer") from exc
+
+
+def _delivered(key: Any, folder: Path, needed: bool) -> dict[str, Any] | None:
+    if key is None and not needed:
+        return None
+    files = key.get("files") if isinstance(key, dict) else None
+    if not isinstance(files, list) or not all(isinstance(f, dict) for f in files) or key.get("origin") != DELIVERED:
+        raise CaseRefused("bad_key" if key else "no_key")
+    for f in files:
+        _held(folder, f.get("path"), f.get("sha256"))
+    return key
 
 
 def _down(raw: dict[str, Any], as_of: float) -> tuple[float, float] | None:
@@ -250,4 +337,19 @@ def _mail(mail: dict[str, Any], as_of: float, folder: Path) -> dict[str, Any]:
     return mail
 
 
-__all__ = ["CASE_ID", "Case", "CaseRefused", "epoch", "load_case", "read_json", "under"]
+__all__ = [
+    "ANSWERS",
+    "CASE_ID",
+    "CODE",
+    "DELIVERED",
+    "DOCUMENT_CLASSES",
+    "HOME",
+    "Case",
+    "CaseRefused",
+    "Document",
+    "epoch",
+    "is_document",
+    "load_case",
+    "read_json",
+    "under",
+]
