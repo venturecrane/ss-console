@@ -54,6 +54,7 @@ operator/workspace_broker/**
 # to it alone builds no seat image.
 operator/workrunner/**
 operator/workrunner_adapters/**
+operator/eight/**
 operator/packs/**
 operator/ops-machine/finisher/**
 # 2026-12-07: the workspace scripts the finisher tests run (ops-finisher-claim,
