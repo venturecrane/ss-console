@@ -534,3 +534,94 @@ def test_unseen_markup_older_than_the_row_is_the_sources_and_removed_never_silen
     ]
     assert "5 tracked changes and 2 comments" in found[0]["say"]
     assert borrowed.notes(data, OWN, revises=True) == []  # this matter's own keeps its redline, nothing to note
+
+
+# -- every part that can hold them, read from the package (review of #4869) ----------------------------------------
+
+MAIN = "application/vnd.openxmlformats-officedocument.wordprocessingml"
+GLOSSARY_DOC = (
+    f'<w:glossaryDocument {W}><w:docParts><w:docPart><w:docPartBody><w:p><w:r><w:t xml:space="preserve">Block </w:t>'
+    '</w:r><w:del w:id="8" w:author="Other Author" w:date="2024-01-01T00:00:00Z"><w:r><w:delText>struck in glossary'
+    '</w:delText></w:r></w:del><w:commentRangeStart w:id="3"/><w:r><w:t>part</w:t></w:r><w:commentRangeEnd w:id="3"/>'
+    '<w:r><w:commentReference w:id="3"/></w:r></w:p></w:docPartBody></w:docPart></w:docParts></w:glossaryDocument>'
+)
+
+
+def _glossary(data: bytes) -> bytes:
+    """``data`` with a glossary (Quick Parts) carrying another matter's id as a document variable, a tracked
+    deletion and a comment, each reached as Word reaches it: by relationship and content type."""
+    parts = _parts(data)
+    types = (
+        parts["[Content_Types].xml"]
+        .decode()
+        .replace(
+            "</Types>",
+            f'<Override PartName="/word/glossary/document.xml" ContentType="{MAIN}.document.glossary+xml"/>'
+            f'<Override PartName="/word/glossary/settings.xml" ContentType="{MAIN}.settings+xml"/>'
+            f'<Override PartName="/word/glossary/comments.xml" ContentType="{MAIN}.comments+xml"/></Types>',
+        )
+    )
+    rels = (
+        parts["word/_rels/document.xml.rels"]
+        .decode()
+        .replace(
+            "</Relationships>",
+            '<Relationship Id="rId20" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/glossaryDocument" '
+            'Target="glossary/document.xml"/></Relationships>',
+        )
+    )
+    glossary_rels = (
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>'
+        "</Relationships>"
+    )
+    return _edit(data, {
+        "[Content_Types].xml": types.encode(), "word/_rels/document.xml.rels": rels.encode(),
+        "word/glossary/document.xml": GLOSSARY_DOC.encode(), "word/glossary/_rels/document.xml.rels": glossary_rels.encode(),
+        "word/glossary/settings.xml": f'<w:settings {W}><w:docVars><w:docVar w:name="Key" w:val="{OTHER}"/></w:docVars></w:settings>'.encode(),
+        "word/glossary/comments.xml": COMMENTS.replace('w:id="0"', 'w:id="3"').encode(),
+    })  # fmt: skip
+
+
+def test_the_glossarys_variable_tracked_deletion_and_comment_are_seen_before_and_removed_by_the_reset():
+    data = _glossary(_docx(matter=OWN.replace("1", "7"), shows="Lee Sample", hidden=False))
+    before = borrowed.left(data)
+    assert "document variables, template or mail merge" in before and "comments" in before
+    assert "tracked changes or comment marks" in before
+    after = borrowed.reset(data)
+    assert borrowed.left(after) == []
+    filed = _parts(after)
+    assert (
+        OTHER.encode() not in b"".join(filed.values())
+        and b"struck in glossary" not in filed["word/glossary/document.xml"]
+    )
+    assert "word/glossary/comments.xml" not in filed and b"commentReference" not in filed["word/glossary/document.xml"]
+    assert b"comments" not in filed["word/glossary/_rels/document.xml.rels"]
+    assert borrowed.removed(data) == (1, 1)
+
+
+def test_unseen_a_header_at_a_path_no_list_names_and_a_word_file_embedded_inside_are_reset_too():
+    """Two parts the reset was not written against: a header Word stored at ``word/parts/top.xml`` (known only by its
+    content type) with a tracked deletion, and a Word file embedded inside the draft carrying another matter's id."""
+    inner = _docx(matter=OTHER)
+    data = _docx(shows="Lee Sample", hidden=False)
+    types = (
+        _parts(data)["[Content_Types].xml"]
+        .decode()
+        .replace(
+            "</Types>",
+            f'<Default Extension="docx" ContentType="{MAIN}.document"/>'
+            f'<Override PartName="/word/parts/top.xml" ContentType="{MAIN}.header+xml"/></Types>',
+        )
+    )
+    header = f'<w:hdr {W}><w:p><w:del w:id="9" w:author="Other Author"><w:r><w:delText>old header</w:delText></w:r></w:del></w:p></w:hdr>'
+    data = _edit(data, {"[Content_Types].xml": types.encode(), "word/parts/top.xml": header.encode(),
+                        "word/embeddings/Document1.docx": inner})  # fmt: skip
+    before = borrowed.left(data)
+    assert "tracked changes or comment marks" in before
+    assert any(w.startswith("word/embeddings/Document1.docx: ") for w in before)
+    after = _parts(borrowed.reset(data))
+    assert b"old header" not in after["word/parts/top.xml"]
+    assert OTHER.encode() not in b"".join(_parts(after["word/embeddings/Document1.docx"]).values())
+    assert borrowed.left(borrowed.reset(data)) == []
