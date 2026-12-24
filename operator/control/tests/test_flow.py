@@ -13,9 +13,13 @@ import pytest
 from control import checklist as cl
 from control import checklist_run as cr
 from control import flow
-from control.asking import GRACE_S
+from control.asking import GRACE_S, NOT_SHOWN
+from control.ports import Ask
+from control.reasoners.scripted import Saved
 from control.state import State, may_file
-from control.tests.parts import LIMIT, WORDS, World, both, judges, listed, prop, record, said, second, verdict
+from control.tests.parts import (
+    LIMIT, WORDS, Supervisor, World, both, judges, listed, prop, record, said, second, verdict,
+)  # fmt: skip
 
 INK = prop("ink_not_grey", "grey_ink")
 READ = prop("ledger_reads_true", "reads", check=cl.REASONING, worth=9)
@@ -191,6 +195,44 @@ def test_a_missed_planted_error_voids_what_that_read_said(home: Path) -> None:
     assert outcomes(w) == {(READ.id, "one"): "not_verified", (READ.id, "two"): "not_verified"}
 
 
+def never_drawn(ask_id: str) -> Saved:
+    return record(ask_id, [{"label": "log.pdf | page 2"}], NOT_SHOWN)
+
+
+def test_a_page_nobody_can_draw_leaves_its_items_not_verified_at_once(home: Path) -> None:
+    w = World(home, PLANTED, answers=(never_drawn(ASK), never_drawn("planted-1"), verdict(1)))
+    who = Supervisor()
+    w.parts = replace(w.parts, supervisor=who)
+    assert w.tick().ending == "ready"
+    assert outcomes(w) == {(READ.id, "one"): "not_verified", (READ.id, "two"): "not_verified"}
+    assert who.told is not None and "log.pdf | page 2" in who.told.not_verified[0].says
+    assert w.reasoner._asked[ASK] == 1  # it is not put to the other model, nor asked again
+
+
+def test_the_other_asks_of_the_row_are_read_and_planted_all_the_same(home: Path) -> None:
+    w = World(home, replace(PLANTED, runs="control.tests.parts:reads_two"), answers=(
+        never_drawn(ASK), never_drawn("planted-1"), record("other", [said(READ.id, "three")]),
+        record("planted-1-other", [said(READ.id, "three")]), verdict(1),
+    ))  # fmt: skip
+    assert w.tick().ending == "ready"
+    assert outcomes(w) == {
+        (READ.id, "one"): "not_verified", (READ.id, "two"): "not_verified", (READ.id, "three"): "pass",
+    }  # fmt: skip
+
+
+def test_what_the_second_model_could_not_be_shown_is_neither_wrong_nor_right(home: Path) -> None:
+    w = World(home, READ, answers=(record(ASK, BROKEN), never_drawn(second(READ.id, "two")), verdict(1)))
+    assert w.tick().ending == "ready"
+    assert outcomes(w) == {(READ.id, "one"): "pass", (READ.id, "two"): "not_verified"}
+
+
+def test_an_item_read_only_in_part_is_not_met(home: Path) -> None:
+    w = World(home, replace(READ, runs="control.tests.parts:reads_in_parts"), answers=(
+        never_drawn(ASK), record("other", [said(READ.id, "one")]), verdict(1),
+    ))  # fmt: skip
+    assert w.tick().ending == "ready" and outcomes(w)[(READ.id, "one")] == "not_verified"
+
+
 def test_a_planted_row_is_never_read_without_its_plants(home: Path) -> None:
     w = World(home, PLANTED, answers=(both(READ.id), verdict(1)))
     w.parts = replace(w.parts, plants=None)
@@ -272,8 +314,14 @@ def test_a_row_that_did_not_do_its_part_never_passes(home: Path, runs: str) -> N
 # -- the Supervisor --
 
 
-def finding(mark: str = flow.WRONG, name: str = "tuesday") -> dict[str, Any]:
-    return {"id": name, "mark": mark, "property": flow.OPEN, "quote": "Tuesday", "why": "never a Tuesday"}
+def finding(mark: str = flow.WRONG, name: str = "tuesday", **over: Any) -> dict[str, Any]:
+    base = {"id": name, "mark": mark, "property": flow.OPEN, "quote": "Tuesday", "why": "never a Tuesday"}
+    return {**base, "file": "a.docx", "place": "P1", "kind": "wrong", "late": False, "cause": "", **over}
+
+
+def words_at(home: Path, pointer: str) -> str:
+    path, _, n = pointer.partition("#")
+    return (home / path).read_text(encoding="utf-8").splitlines()[int(n) - 1]
 
 
 def test_what_the_supervisor_finds_wrong_goes_back_twice_then_holds(home: Path) -> None:
@@ -298,6 +346,184 @@ def test_a_judgment_stops_nothing_and_is_kept_in_the_outcome(home: Path) -> None
     w = World(home, INK, answers=(verdict(1, finding(flow.JUDGMENT)),))
     assert w.tick() == flow.Ending("ready")
     assert outcomes(w)[(flow.OPEN, "")] == "judgment"
+    (kept,) = w.outcome()["judgment"]
+    assert (kept["mark"], kept["file"], kept["place"]) == (flow.JUDGMENT, "a.docx", "P1")
+    assert (words_at(home, kept["evidence"]), words_at(home, kept["why"])) == ("Tuesday", "never a Tuesday")
+
+
+def test_the_outcome_says_how_the_list_let_a_wrong_thing_past(home: Path) -> None:
+    w = World(home, INK, answers=(verdict(1, finding(cause="missing_property")),))
+    assert w.tick().ending == "send_back"
+    assert w.outcome()["properties"][-1]["cause"] == "missing_property"
+
+
+@pytest.mark.parametrize(("quote", "ending"), [("Tuesday", "ready"), ("ledger", "send_back")])
+def test_a_wrong_thing_first_seen_late_goes_back_once_in_the_same_words(home: Path, quote: str, ending: str) -> None:
+    reads = (
+        verdict(1, finding(name="a", quote="blue")),
+        verdict(2, finding(name="b", late=True)),
+        verdict(3, finding(name="c", late=True, quote=quote)),
+    )
+    w = World(home, INK, answers=reads)
+    got = []
+    for text in ("a", "b", "c"):
+        w.work(text)
+        got.append(w.tick().ending)
+    assert got == ["send_back", "send_back", ending]
+    judged = [(f["mark"], f["late"]) for f in w.outcome()["judgment"]]
+    assert judged == ([(flow.WRONG, True)] if ending == "ready" else [])
+
+
+def test_a_late_one_is_in_the_same_words_by_its_passage_wherever_that_moved(home: Path) -> None:
+    reads = (
+        verdict(1, finding(name="a", quote="blue")),
+        verdict(2, finding(name="b", late=True, quote="signed", paper="finished/a.docx.txt", place="P1")),
+        verdict(3, finding(name="c", late=True, quote="ledger", paper="finished/a.docx.txt", place="P2")),
+    )
+    w = World(home, INK, answers=reads)
+    passage = "The ledger was signed."
+    for n, text in enumerate(("x", f"[P1] {passage}\n", f"[P1] A new first line.\n[P2] {passage}\n")):
+        kept = home / "control" / "supervisor" / "reads" / str(n) / "a.docx.txt"
+        kept.parent.mkdir(parents=True)
+        kept.write_text(text, encoding="utf-8")
+        w.work(f"work {n}")
+        ended = w.tick().ending
+    assert ended == "ready"
+
+
+def test_what_it_proposes_is_handed_back_with_ready_work_and_only_then(home: Path) -> None:
+    w = World(home, INK, answers=(verdict(1, finding()), verdict(2)))
+    who = Supervisor("Dates are written out.")
+    w.parts = replace(w.parts, supervisor=who)
+    assert (w.tick().proposed, who.remembered) == ([], 0)
+    w.work("bluer")
+    got = w.tick()
+    assert [p["says"] for p in got.proposed] == ["Dates are written out."]
+    assert w.tick() == got and who.remembered == 1
+
+
+def test_a_memory_that_cannot_be_written_leaves_the_gate_shut(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def full(*_: Any) -> Any:
+        raise OSError("no room")
+
+    monkeypatch.setattr(Supervisor, "remember", full)
+    w = World(home, INK, answers=(verdict(1),))
+    assert (w.tick(), w.ready.exists()) == (flow.Ending("waiting", why="fault:OSError"), False)
+
+
+def test_what_a_row_could_not_settle_is_told_to_the_supervisor(home: Path) -> None:
+    w = World(home, prop("ink_not_grey", "bare", not_verified_when=("nothing_to_read",)), answers=(verdict(1),))
+    who = Supervisor()
+    w.parts = replace(w.parts, supervisor=who)
+    assert w.tick().ending == "ready" and who.told is not None
+    assert [n.says for n in who.told.not_verified] == ["It is so (a.docx: the ink is thin)"]
+
+
+@pytest.mark.parametrize(
+    ("text", "found", "ending"),
+    [("grey", (finding(),), "send_back"), ("grey", (), "send_back"), ("blue", (finding(),), "send_back"), ("blue", (), "ready")],
+)  # fmt: skip
+def test_the_bench_has_both_read_one_case_and_it_can_never_be_filed(
+    home: Path, text: str, found: tuple[dict[str, Any], ...], ending: str
+) -> None:
+    w = World(home, INK, answers=(verdict(1, *found),))
+    sha = w.work(text)
+    assert w.tick(read_anyway=True).ending == ending
+    by = {p["by"] for p in w.outcome()["properties"] if p["outcome"] == "send_back"}
+    assert by == ({"code"} if text == "grey" else set()) | ({"supervisor"} if found else set())
+    assert json.loads(w.ready.read_text(encoding="utf-8"))["ok"] is False
+    assert not may_file(home, [sha], w.outcome()["reply_sha256"])
+
+
+# -- before the bytes are named, and after the act --
+
+
+def test_the_files_are_staged_before_their_bytes_are_named(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def blank(row_home: Path) -> list[str]:
+        (row_home / "a.docx").write_text("blue, staged", encoding="utf-8")
+        return ["a.docx"]
+
+    monkeypatch.setattr(flow.staging, "stage", blank)
+    w = World(home, INK, answers=(verdict(1),))
+    assert w.tick().ending == "ready"
+    assert may_file(home, [hashlib.sha256(b"blue, staged").hexdigest()], w.outcome()["reply_sha256"])
+
+
+def test_files_that_cannot_be_staged_wait_then_hold(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(row_home: Path) -> list[str]:
+        raise OSError("words of a client")
+
+    monkeypatch.setattr(flow.staging, "stage", broken)
+    w = World(home, INK, answers=(verdict(1),))
+    assert w.tick() == flow.Ending("waiting", why="fault:OSError")
+    w.clock.advance(flow.UNAVAILABLE_S)
+    assert (w.tick().ending, w.ready.exists()) == ("hold", False)
+
+
+BACK = prop("ink_was_dried", "done_or_not", list=cl.ACT, when=cl.ACTED, on_fail=cl.HOLD)
+
+
+def acted(w: World, **act: str) -> flow.Ending:
+    w.work("", form="acts", acts=[act])
+    assert w.tick().ending == "ready"
+    return flow.after_act(w.home, w.ports, listed=w.parts.listed)
+
+
+def test_an_act_is_read_back_after_it_and_told_beside_the_rest(home: Path) -> None:
+    w = World(home, INK, BACK, answers=(verdict(1),))
+    assert acted(w, done="yes") == flow.Ending("done")
+    assert outcomes(w) == {(INK.id, ""): "pass", (BACK.id, "act 0"): "pass"}
+    assert flow.after_act(w.home, w.ports, listed=w.parts.listed) == flow.Ending("done")
+    assert len(w.outcome()["properties"]) == 2
+
+
+def test_an_act_not_found_done_holds_and_work_with_none_has_nothing_to_read(home: Path) -> None:
+    w = World(home, INK, BACK, answers=(verdict(1),))
+    assert flow.after_act(w.home, w.ports, listed=w.parts.listed) == flow.Ending("done")
+    got = acted(w, done="no")
+    assert (got.ending, got.code, got.findings[0]["item"]) == ("hold", BACK.id, "act 0")
+    row = w.outcome()["properties"][-1]
+    assert (row["outcome"], words_at(home, row["evidence"])) == ("hold", "not there")
+    assert w.ready.exists() and w.tick().ending == "ready"  # neither the gate nor the ending is this one's to change
+
+
+def test_an_act_that_cannot_be_read_back_waits_then_holds(home: Path) -> None:
+    w = World(home, INK, BACK, answers=(verdict(1),))
+    assert acted(w, did="something") == flow.Ending("waiting", why="fault:KeyError")
+    w.clock.advance(flow.UNAVAILABLE_S)
+    got = flow.after_act(w.home, w.ports, listed=w.parts.listed)
+    assert (got.ending, got.code) == ("hold", BACK.id)
+
+
+def test_a_list_that_reads_no_act_back_never_calls_one_done(home: Path) -> None:
+    w = World(home, INK, answers=(verdict(1),))
+    assert acted(w, done="yes") == flow.Ending("waiting", why="nothing_reads_an_act_back")
+
+
+# -- a workspace's own parts --
+
+
+def test_a_workspaces_own_parts_need_every_piece_and_its_prices(tmp_path: Path) -> None:
+    from control.pricing import table
+    from control.supervisor_inputs import Eyes
+    from control.supervisor_memory import Memory
+
+    model = sorted(table())[0]
+    whole: dict[str, Any] = {
+        "models": {"first": model, "third": model}, "limit": LIMIT, "model_key": "third",
+        "memory": Memory(tmp_path / "memory"), "eyes": Eyes(lambda *_: {}, lambda _: []),
+        "starting": lambda _: None, "lines": lambda _: {},
+    }  # fmt: skip
+    parts = flow.Parts.own(**whole)
+    one = Ask("checker", "x", [], [], "items/1", LIMIT, "first")
+    assert 0 < parts.typical(one) < LIMIT.usd
+    with pytest.raises(KeyError):
+        parts.typical(replace(one, model_key="second"))
+    for name in whole:
+        with pytest.raises(cr.Fault):
+            flow.Parts.own(**{**whole, name: None})
+    with pytest.raises(cr.Fault):
+        flow.Parts.own(**{**whole, "models": {**whole["models"], "second": "no such model"}})
 
 
 # -- the shipped list --

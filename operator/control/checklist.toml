@@ -8,8 +8,8 @@
 #   runs               "module:callable"; the callable's form is in control/checklist_run.py
 #   on_fail            "send_back" (the lead can fix it) | "hold" (the lead cannot)
 #   not_verified_when  the closed list of codes for an input that does not exist; empty: never. Beside these the runner
-#                      itself leaves a reasoning property not verified when the money for it is spent or its readers
-#                      twice missed a planted error (checklist_run.py)
+#                      itself leaves a reasoning property not verified when the money for it is spent, its readers
+#                      twice missed a planted error or a page it is read against cannot be drawn (checklist_run.py)
 #   plants             copies with known errors are read beside it; every reasoning property has them
 #   list               "document" | "act" (work that is not a document: only when the result lists acts)
 #   when               "first": before anything else, its failure uncounted (the world moved, not the work);
@@ -117,7 +117,7 @@ says = "Every total adds up"
 check = "code"
 runs = "control.code_items:totals"
 on_fail = "send_back"
-not_verified_when = []
+not_verified_when = ["no_readable_units"]
 plants = false
 list = "document"
 when = "main"
@@ -169,7 +169,7 @@ says = "No page is labelled as another person's"
 check = "code"
 runs = "control.code_items:other_persons_page"
 on_fail = "send_back"
-not_verified_when = []
+not_verified_when = ["no_readable_units"]
 plants = false
 list = "document"
 when = "main"
@@ -182,7 +182,7 @@ says = "No other attorney's or matter's details are in the words"
 check = "code"
 runs = "control.code_items:other_details"
 on_fail = "send_back"
-not_verified_when = []
+not_verified_when = ["no_readable_units"]
 plants = false
 list = "document"
 when = "main"
@@ -195,7 +195,7 @@ says = "Nothing of ours was left in a file, read before code cleans it"
 check = "code"
 runs = "control.code_items:our_marks"
 on_fail = "send_back"
-not_verified_when = []
+not_verified_when = ["no_readable_units"]
 plants = false
 list = "document"
 when = "main"
@@ -208,7 +208,7 @@ says = "No full social security number is in a document or the reply"
 check = "code"
 runs = "control.code_items:social_security"
 on_fail = "send_back"
-not_verified_when = []
+not_verified_when = ["no_readable_units"]
 plants = false
 list = "document"
 when = "main"
@@ -221,7 +221,7 @@ says = "Nothing comes from a walled file"
 check = "code"
 runs = "control.code_items:walled"
 on_fail = "send_back"
-not_verified_when = []
+not_verified_when = ["no_readable_units"]
 plants = false
 list = "document"
 when = "main"
@@ -290,7 +290,7 @@ not_verified_when = ["no_readable_page_in_matter", "no_readable_units"]
 plants = true
 list = "document"
 when = "main"
-reply = false
+reply = true
 worth = 70
 
 [[property]]

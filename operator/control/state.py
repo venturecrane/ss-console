@@ -1,7 +1,10 @@
 """What the control keeps about one request, under ``<row home>/control/``. Only this module writes there, except
-``supervisor/out/``, which the Supervisor writes.
+``supervisor/``, which the Supervisor (control/supervisor.py) lays and writes.
 
-    outcome.json     every property's outcome and the ending: all that a caller and the Proof Bench read
+    outcome.json     every property's outcome and the ending: all that a caller and the Proof Bench read. A thing the
+                     Supervisor found wrong has its ``cause``: "property_defect" (its property passed and should not
+                     have) or "missing_property" (none covers it). ``judgment``: what it found that stopped nothing.
+                     ``unable_both``: the pairs of served profile lines that cannot both be met, by entry id
     ready.json       only while the work named in it may be filed: every file's sha256 and the reply's
     ending.json      the last ending, for which attempt and which work, so asking again gives the same answer
     quotes.txt       the words an outcome rests on, one line each; outcome.json points at the line, never quotes it
@@ -14,6 +17,8 @@
     noes.json        what the Supervisor found wrong, read by read
     supervisor/in/   what the Supervisor is given
     supervisor/out/  what it writes
+    supervisor/laid.json     for which work ``in/`` was laid, and what the answer is checked with
+    supervisor/reads/<n>/    the finished papers as its read ``n`` (from 0) had them, to see what changed since
 """
 
 from __future__ import annotations
@@ -39,6 +44,15 @@ class Outcome:
     by: str  # "code" | "checker" | "supervisor"
     round: int = 1
     quote: str = ""  # for the quote file only
+    cause: str = ""  # of what the Supervisor found wrong: how the list let it past
+
+
+def _line(lines: list[str], said: Any) -> str:
+    """Puts the words in the quote file's lines; where they stand there. "" for none."""
+    if not (words := " ".join(str(said or "").split())):
+        return ""
+    lines.append(words)
+    return f"{FOLDER}/quotes.txt#{len(lines)}"
 
 
 class State:
@@ -80,17 +94,34 @@ class State:
         )
 
     def write_outcome(self, head: dict[str, Any], outcomes: Sequence[Outcome]) -> None:
+        """``head`` may hold the Supervisor's ``judgment``, whole: its words too go to the quote file."""
         lines: list[str] = []
-        rows = []
-        for o in outcomes:
-            if o.quote:
-                lines.append(" ".join(o.quote.split()))
-            rows.append({
-                "property": o.property, "item": o.item, "outcome": o.outcome, "by": o.by, "round": o.round,
-                "evidence": f"{FOLDER}/quotes.txt#{len(lines)}" if o.quote else "",
-            })  # fmt: skip
+        rows = [self._outcome_row(o, lines) for o in outcomes]
+        judged = [
+            {k: str(f.get(k) or "") for k in ("mark", "property", "cause", "kind", "file", "place")}
+            | {"late": bool(f.get("late")), "evidence": _line(lines, f.get("quote")), "why": _line(lines, f.get("why"))}
+            for f in head.get("judgment") or []
+        ]
         self._write_text("quotes.txt", "".join(f"{line}\n" for line in lines))
-        self._write("outcome.json", {**head, "properties": rows})
+        self._write("outcome.json", {**head, "judgment": judged, "properties": rows})
+
+    @staticmethod
+    def _outcome_row(o: Outcome, lines: list[str]) -> dict[str, Any]:
+        return {
+            "property": o.property, "item": o.item, "outcome": o.outcome, "by": o.by, "round": o.round,
+            "evidence": _line(lines, o.quote), "cause": o.cause,
+        }  # fmt: skip
+
+    def add_outcomes(self, outcomes: Sequence[Outcome]) -> None:
+        """What is known only after the act, beside what is there; a property told again is told once."""
+        got = self._read("outcome.json", {"properties": []})
+        path = self.home / "quotes.txt"
+        lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+        new = {o.property for o in outcomes}
+        rows = [r for r in got["properties"] if r["property"] not in new]
+        rows += [self._outcome_row(o, lines) for o in outcomes]
+        self._write_text("quotes.txt", "".join(f"{line}\n" for line in lines))
+        self._write("outcome.json", {**got, "properties": rows})
 
     # -- rounds --
 

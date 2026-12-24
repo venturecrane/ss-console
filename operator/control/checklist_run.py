@@ -30,13 +30,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
 
 from control import checklist as cl
-from control.asking import MALFORMED, UNFINISHED, Asking, Stop, put_again
+from control.asking import ANSWERS, MALFORMED, NOT_SHOWN, UNFINISHED, Asking, Stop, put_again
 from control.ports import Ask, Ports
 from control.state import Outcome, State
 
@@ -105,6 +105,8 @@ class NotVerified:
     item: str
     says: str
     code: str
+    why: str = ""  # what the row could not settle, and in which file: for the Supervisor
+    file: str = ""
 
 
 @dataclass(frozen=True)
@@ -151,6 +153,8 @@ class Checked:
     findings: list[dict[str, Any]] = field(default_factory=list)
     not_verified: list[NotVerified] = field(default_factory=list)
     does_not_apply: list[tuple[str, str]] = field(default_factory=list)  # (property, item), for the Supervisor
+    #: What each reasoning property's readers answered, as it was settled, by the property.
+    answers: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
 
 def load_work(row_home: Path, ports: Ports, row: Mapping[str, Any]) -> Ctx:
@@ -213,6 +217,17 @@ class _Read(NamedTuple):
     other: str
 
 
+_Got = dict[str, list[dict[str, Any]]]  # each ask's answers, by its id
+
+
+def _not_shown(answers: Iterable[dict[str, Any]]) -> bool:
+    return any(a["answer"] == NOT_SHOWN for a in answers)
+
+
+def _unshown(answers: Iterable[dict[str, Any]]) -> dict[str, Found]:
+    return {a["item"]: Found(NOT_VERIFIED, a["item"], NOT_SHOWN, why=a["why"]) for a in answers}
+
+
 @dataclass
 class Run:
     listed: cl.Checklist
@@ -244,6 +259,12 @@ class Run:
                     done.ending, done.code = cl.HOLD, held.property
                 if done.ending:
                     return done
+        return done
+
+    def acted(self, ctx: Ctx) -> Checked:
+        """The rows about an act once it was done, by code alone."""
+        done = Checked()
+        self._settle(ctx, done, self._code(ctx, self.listed.rows(cl.ACTED, cl.CODE, (cl.ACT,))))
         return done
 
     def _built(self, row: cl.Property) -> Any:
@@ -288,6 +309,7 @@ class Run:
             raise Fault("asks_without_end")
         for row in rows:
             self._heard(row, answers[row.id], said[row.id], done)
+            done.answers[row.id] = answers[row.id]
         return [(row, f) for row in rows for f in said[row.id].values()]
 
     def _heard(self, row: cl.Property, answers: list[dict[str, Any]], said: dict[str, Found], done: Checked) -> None:
@@ -296,9 +318,9 @@ class Run:
             said[""] = Found(NOT_VERIFIED, code=OVER_SPEND)
             return
         for a in answers:
-            earlier = said.get(a["item"])
-            if earlier is None or earlier.status != "broken":
-                status = "broken" if a["answer"] == "broken" else "met"
+            earlier, status = said.get(a["item"]), "broken" if a["answer"] == "broken" else "met"
+            if earlier is None or earlier.status == "met" or (earlier.status, status) == (NOT_VERIFIED, "broken"):
+                # an item asked about in parts is met only when every part of it was read
                 said[a["item"]] = Found(status, a["item"], "", a["file"], a["place"], a["quote"], a["why"])
             if a["answer"] == "does_not_apply":
                 done.does_not_apply.append((row.id, a["item"]))
@@ -331,11 +353,8 @@ class Run:
         by_id = {r.id: r for r in rows}
         left = {i: [(a, self.second_model) for a in asks] for i, asks in new.items()}
         for read in (1, 2):
+            wanted, copies, got = self._shown(ctx, rows, left, said, read)
             asks = {i: [a for a, _ in pairs] for i, pairs in left.items()}
-            copies = {i: self._copies(by_id[i], asks[i], read) for i in left}
-            wanted = {i: [*asks[i], *copies[i]] for i in left}
-            self._afford(ctx, rows, wanted, said)
-            got = self.asking.read(a for row in wanted.values() for a in row)
             missed: dict[str, list[Ask]] = {}
             for i in wanted:
                 bad = self.plants.missed(by_id[i], asks[i], read, got) if self.plants and copies[i] else set()
@@ -350,6 +369,26 @@ class Run:
             for i, m in missed.items():
                 said[i].update({t.item: Found(NOT_VERIFIED, t.item, READ_NOT_TRUSTED) for a in m for t in a.items})
         return out
+
+    def _shown(
+        self, ctx: Ctx, rows: Sequence[cl.Property], left: dict[str, list[tuple[Ask, str]]], said: _Said, read: int
+    ) -> tuple[dict[str, list[Ask]], dict[str, list[Ask]], _Got]:
+        """One read of what is left, with its planted copies. An ask with a page nobody can draw leaves ``left``, its
+        items not verified, and the errors are planted in the others: a copy of it would show no reader to be good."""
+        by_id = {r.id: r for r in rows}
+        while True:
+            copies = {i: self._copies(by_id[i], [a for a, _ in pairs], read) for i, pairs in left.items()}
+            wanted = {i: [*(a for a, _ in pairs), *copies[i]] for i, pairs in left.items()}
+            self._afford(ctx, rows, wanted, said)
+            got = self.asking.read(a for row in wanted.values() for a in row)
+            unseen = {i: [a for a, _ in left[i] if _not_shown(got[a.ask_id])] for i in wanted}
+            if not any(unseen.values()):
+                return wanted, copies, got
+            for i, gone in unseen.items():
+                said[i].update(_unshown(x for a in gone for x in got[a.ask_id]))
+                left[i] = [(a, o) for a, o in left[i] if a not in gone]
+                if not left[i]:
+                    del left[i]
 
     def _copies(self, row: cl.Property, asks: list[Ask], read: int) -> list[Ask]:
         if not row.plants:
@@ -366,20 +405,27 @@ class Run:
     ) -> dict[str, list[dict[str, Any]]]:
         """The answers by property, each "broken" the other model does not bear out turned to "met"."""
         second: dict[str, list[Ask]] = {}
+        of: dict[str, str] = {}  # the first reader's ask each came from
         for i, reads in read.items():
             for r in reads:
                 broken = {a["item"] for a in r.answers if a["answer"] == "broken"}
                 if broken:
                     again = put_again(r.ask, r.other, [t for t in r.ask.items if t.item in broken])
                     second.setdefault(i, []).append(again)
+                    of[again.ask_id] = r.ask.ask_id
         self._afford(ctx, rows, second, said)
         got = self.asking.read(a for asks in second.values() for a in asks)
+        # What only the first reader was shown is not borne out, and not cleared either.
+        gone = {(of[k], a["item"]) for k, given in got.items() for a in given if a["answer"] == NOT_SHOWN}
+        for i, asks in second.items():
+            said[i].update(_unshown(a for r in asks for a in got.get(r.ask_id, []) if a["answer"] == NOT_SHOWN))
         stands = {(a["property"], a["item"]) for given in got.values() for a in given if a["answer"] == "broken"}
         return {
             i: [
                 a if a["answer"] != "broken" or (i, a["item"]) in stands else {**a, "answer": "met"}
                 for r in reads
                 for a in r.answers
+                if (r.ask.ask_id, a["item"]) not in gone
             ]
             for i, reads in read.items()
         }
@@ -395,11 +441,11 @@ class Run:
             elif f.status in ("met", "broken"):
                 done.outcomes.append(Outcome(row.id, f.item, PASS, by))
             elif f.status == NOT_VERIFIED:
-                own = (OVER_SPEND, READ_NOT_TRUSTED) if row.check == cl.REASONING else ()
+                own = (OVER_SPEND, READ_NOT_TRUSTED, NOT_SHOWN) if row.check == cl.REASONING else ()
                 if f.code not in (*row.not_verified_when, *own, *([NOT_BUILT] if self.allow_unbuilt else [])):
                     raise Fault(f"may_not_be_unverified:{row.id}")
                 done.outcomes.append(Outcome(row.id, f.item, NOT_VERIFIED, by))
-                done.not_verified.append(NotVerified(row.id, f.item, row.says, f.code))
+                done.not_verified.append(NotVerified(row.id, f.item, row.says, f.code, f.why, f.file))
             else:
                 raise Fault(f"unknown_status:{row.id}")
 
@@ -411,7 +457,7 @@ class Run:
         ask = self.rebuttals.tie_break(ctx, row, f, kept)
         if ask is None or self.asking.price([ask]) > self._room():
             return False
-        return all(a["answer"] != "broken" for a in self.asking.read([ask])[ask.ask_id])
+        return all(a["answer"] in ANSWERS and a["answer"] != "broken" for a in self.asking.read([ask])[ask.ask_id])
 
     def _broken(self, done: Checked, row: cl.Property, f: Found, by: str) -> None:
         nth, outcome, code, key = 1, row.on_fail, row.id, finding_id(row.id, f.item)
