@@ -94,10 +94,6 @@ class ConnectorManifest(BaseModel):
     # A tool the connector intends to leave UNCLASSIFIED (to prove fail-closed
     # refusal) is simply omitted here.
     tool_classes: dict[str, str] = Field(default_factory=dict)
-    # Bare-tool-name -> the argument that carries a whole document the tool makes, or "none". Every tool with an
-    # argument that can carry free text declares either way (``schema_text``, ``conformance.check_tool_documents``);
-    # the overlay's ``shared/tool_documents.py`` must agree under the runtime names.
-    tool_documents: dict[str, str] = Field(default_factory=dict)
     description: str = ""
 
     @field_validator("required_secrets")
@@ -106,14 +102,6 @@ class ConnectorManifest(BaseModel):
         envs = [s.runtime_env for s in v]
         if len(envs) != len(set(envs)):
             raise ValueError("duplicate runtime_env names in required_secrets")
-        return v
-
-    @field_validator("tool_documents")
-    @classmethod
-    def _named_documents(cls, v: dict[str, str]) -> dict[str, str]:
-        for tool, arg in v.items():
-            if not isinstance(arg, str) or not arg.strip():
-                raise ValueError(f'tool_documents[{tool!r}] must name the argument or be "none"')
         return v
 
     @field_validator("tool_classes")

@@ -22,7 +22,6 @@ from collections.abc import Iterable
 from .manifest import ConnectorManifest
 from .naming import runtime_tool_name
 from .resolution import PARAM as RESOLUTION_PARAM
-from .schema_text import NO_DOCUMENT, free_text_args
 from .server import ConnectorServer
 
 
@@ -120,36 +119,6 @@ def check_tool_classes(
     return {runtime_tool_name(manifest.name, tool): cls for tool, cls in manifest.tool_classes.items()}
 
 
-def check_tool_documents(server: ConnectorServer, manifest: ConnectorManifest) -> dict[str, str | None]:
-    """Every live tool with an argument that can carry free text (``schema_text.free_text_args``) declares in the
-    manifest's ``tool_documents`` whether it makes a whole document, and under which of those arguments, or
-    ``"none"``. An undeclared one fails, as does a declaration naming an argument the tool does not take or a tool
-    the server does not expose. Returns the runtime-prefixed name -> argument (None for "none") map the overlay's
-    ``shared/tool_documents.py`` must equal."""
-    surface = {t.name: t.input_schema for t in server.tool_surface()}
-    declared = manifest.tool_documents
-    phantom = set(declared) - set(surface)
-    if phantom:
-        raise AssertionError(
-            f"{server.name}: tool_documents declares {sorted(phantom)}, which the server does not expose"
-        )
-    for name, schema in sorted(surface.items()):
-        free = free_text_args(schema)
-        arg = declared.get(name)
-        if free and arg is None:
-            raise AssertionError(
-                f"{server.name}.{name}: takes free text ({', '.join(free)}) and does not declare in tool_documents "
-                f'whether it makes a whole document: name the argument that carries it, or "none"'
-            )
-        if arg is not None and arg != NO_DOCUMENT and arg not in free:
-            raise AssertionError(
-                f"{server.name}.{name}: tool_documents names {arg!r}, not one of its free-text arguments"
-            )
-    return {
-        runtime_tool_name(manifest.name, tool): (None if arg == NO_DOCUMENT else arg) for tool, arg in declared.items()
-    }
-
-
 def run_all(
     server: ConnectorServer,
     manifest: ConnectorManifest,
@@ -163,5 +132,4 @@ def run_all(
     check_tool_schemas(server)
     check_resolution_schemas(server)
     check_no_banned_tools(server, banned)
-    check_tool_documents(server, manifest)
     return check_tool_classes(server, manifest, expected_unclassified=expected_unclassified)
