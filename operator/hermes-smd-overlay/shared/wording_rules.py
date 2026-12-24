@@ -37,7 +37,14 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from shared import layout_rules, logic_in_code, seat_config, wording_rules_store
+from shared import (
+    kinds_list,
+    lane_proofs,
+    layout_rules,
+    logic_in_code,
+    seat_config,
+    wording_rules_store,
+)
 
 #: The output class whose rules a job lane reads for wording.
 RULE_CLASS = wording_rules_store.RULE_CLASS
@@ -47,6 +54,13 @@ PROPERTIES = ("voice", "format")
 SWITCH = logic_in_code.WORDING_RULES
 #: Ceiling on one recorded attorney name.
 MAX_ATTORNEY_CHARS = 120
+
+#: The reach of a rule whose words named no kind of document (``shared/rule_reach.py``, 2026-12-23): the rule is
+#: recorded as stated, applies to no document, and is put on SMD's desk; the person is never asked about it. A
+#: well-formed kind that is no kind of the list, so every reader since the rollback floor (ss-console #4877) keeps it
+#: as stored and selects it for nobody; it is the rule's only kind, and no kind of the list may take its name
+#: (``tests/test_rule_reach_said_words.py``).
+UNRESOLVED_KIND = "unresolved"
 
 
 def reach_fields(
@@ -76,6 +90,7 @@ def reach_fields(
             or not kinds
             or len(set(kinds)) != len(kinds)
             or not all(_kind_ok(k, stored) for k in kinds)
+            or (UNRESOLVED_KIND in kinds and len(kinds) != 1)
         ):
             errors.append(
                 f"{where}.doc_kinds: must be a non-empty list of distinct kinds from "
@@ -125,7 +140,7 @@ def reach_fields(
 
 def _kind_ok(kind: Any, stored: bool) -> bool:
     """A kind this release knows; or, in a stored rule, a well-formed one it does not."""
-    if kind in wording_rules_store.KINDS:
+    if kind in wording_rules_store.KINDS or kind == UNRESOLVED_KIND:
         return True
     return stored and isinstance(kind, str) and bool(wording_rules_store.KIND_SLUG.match(kind))
 
@@ -409,8 +424,8 @@ def reach_required(output_class: str, adjustment: dict[str, Any] | None) -> list
     if adjustment.get("doc_kinds"):
         return []
     return [
-        "a rule about the firm's documents must name the kinds of document it covers; "
-        "ask the person which documents it is for, then propose it again"
+        "a rule about the firm's documents must record the kinds of document it covers, or its reach as "
+        "unresolved; propose it again through the reach check, which records it either way"
     ]
 
 
@@ -439,15 +454,48 @@ def lane_truth(
         if rule.get("rule_id") != rule_id or not rule.get("wording"):
             continue
         kinds = list(rule["doc_kinds"])
-        read = [k for k in kinds if k in wording_rules_store.LANE_KINDS]
+        lanes = seat_lane_kinds()
+        read = [k for k in kinds if k in lanes]
         if not read:
             return None
-        unread = [k for k in kinds if k not in wording_rules_store.LANE_KINDS]
+        unread = [k for k in kinds if k not in lanes]
         return {"read": read, "unread": unread, "attorney": rule.get("attorney")}
     return None
 
 
-def lane_reads(output_class: Any, doc_kinds: Any, on: bool | None = None) -> tuple[str, ...]:
+#: The producer that makes whatever a seat hands to the firm's workspace (the list's ``workspace_lead``): its lead.
+HANDED_PRODUCER = "workspace_lead"
+
+
+def seat_lane_kinds(hands: bool | None = None) -> frozenset[str]:
+    """The kinds a rule is IN EFFECT for on this seat: one of whose producers on this seat reads the firm's
+    rules (the list's ``rules_read_by``, 2026-12-23).
+
+    ``hands`` is whether this seat hands a firm person's requests to its workspace
+    (:func:`shared.lane_proofs.hands_over_requests` when ``None``, the one switch the lanes read). Such a seat
+    hands a request for any kind to the workspace's lead, so every kind gains the lead's producer; a seat that
+    does not hands nothing to it, so no kind has it. Until now the install letter took one answer for every seat
+    (``wording_rules_store.LANE_KINDS``): on a handing seat it called a kind only a chat turn makes "not yet in
+    effect" though the lead reads the rule for it, and on another it called a kind only the lead makes "in effect"
+    though nothing there makes it."""
+    if hands is None:
+        hands = lane_proofs.hands_over_requests()
+    listed = wording_rules_store.kinds_list  # the list the store's kinds come from
+
+    def producers(kind: str) -> set[str]:
+        made = set(listed.PRODUCED_BY.get(kind, ())) - {HANDED_PRODUCER}
+        return made | {HANDED_PRODUCER} if hands else made
+
+    return frozenset(
+        k
+        for k in wording_rules_store.KINDS
+        if any(listed.RULES_READ_BY.get(p) for p in producers(k))
+    )
+
+
+def lane_reads(
+    output_class: Any, doc_kinds: Any, on: bool | None = None, hands: bool | None = None
+) -> tuple[str, ...]:
     """The kinds whose NEXT draft on this seat reads a rule just committed, in
     the registry's order; ``()`` when none will (2026-11-19).
 
@@ -467,9 +515,8 @@ def lane_reads(output_class: Any, doc_kinds: Any, on: bool | None = None) -> tup
         return ()
     if not (switched_on() if on is None else on):
         return ()
-    return tuple(
-        k for k in wording_rules_store.KINDS if k in kinds and k in wording_rules_store.LANE_KINDS
-    )
+    lanes = seat_lane_kinds(hands)
+    return tuple(k for k in wording_rules_store.KINDS if k in kinds and k in lanes)
 
 
 __all__ = [
@@ -484,9 +531,12 @@ __all__ = [
     "fold_text",
     "lane_reads",
     "lane_truth",
+    "HANDED_PRODUCER",
+    "seat_lane_kinds",
     "for_no_known_kind",
     "reach_fields",
     "unknown_kinds",
+    "UNRESOLVED_KIND",
     "reach_required",
     "render",
     "stated_on",

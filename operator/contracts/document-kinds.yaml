@@ -55,6 +55,12 @@
 #   variant_readers  a variant whose reader is not the kind's: a litigation
 #                  demand goes to defense counsel, not to a carrier
 #                  (readers.py VARIANT_READERS).
+#   also_said      optional: other words a firm's message names the kind in
+#                  (shared/rule_reach.py reads a rule's kinds from the
+#                  requester's words: each kind's said words, singular and
+#                  plural, and these), only where the said words do not cover a
+#                  word firms use (operator/hermes-smd-overlay/tests/
+#                  test_rule_reach_said_words.py shows each one is needed).
 #   said           how the kind is said to a person, [singular, plural]: the
 #                  firm's rules and their letters say it so (rendered into
 #                  shared/kinds_list.py SAID by operator/bin/gen-kinds-list.py,
@@ -76,6 +82,22 @@ kinds:
     produced_by: [drafting_job, chat_tool]
     reader: opposing_counsel
     said: ['set of discovery requests', 'sets of discovery requests']
+    also_said:
+      [
+        'discovery set',
+        'discovery sets',
+        'discovery request',
+        'discovery requests',
+        'interrogatories',
+        'set of discovery',
+        'sets of discovery',
+        'request for production',
+        'requests for production',
+        'request for admission',
+        'requests for admission',
+        'request for admissions',
+        'requests for admissions',
+      ]
 
   - key: discovery_response
     library_title: Discovery Response
@@ -83,6 +105,7 @@ kinds:
     produced_by: [drafting_job, chat_tool]
     reader: opposing_counsel
     said: ['discovery response', 'discovery responses']
+    also_said: ['answer to interrogatories', 'answers to interrogatories']
 
   - key: demand_letter
     library_title: Demand Letter
@@ -91,6 +114,7 @@ kinds:
     reader: adjuster
     variant_readers: { litigation: opposing_counsel }
     said: ['demand letter', 'demand letters']
+    also_said: ['demands']
 
   - key: mediation_brief
     library_title: Mediation Brief
@@ -98,6 +122,7 @@ kinds:
     produced_by: [drafting_job, chat_tool]
     reader: mediator
     said: ['mediation brief', 'mediation briefs']
+    also_said: ['brief', 'briefs', 'persuasive brief', 'persuasive briefs']
 
   - key: memo
     library_title: Memo
@@ -105,6 +130,7 @@ kinds:
     produced_by: [drafting_job, chat_tool]
     reader: internal
     said: ['memo', 'memos']
+    also_said: ['memoranda', 'memorandum', 'memorandums']
 
   - key: depo_outline
     library_title: Deposition Outline
@@ -112,6 +138,7 @@ kinds:
     produced_by: [drafting_job, chat_tool]
     reader: internal
     said: ['deposition outline', 'deposition outlines']
+    also_said: ['depo outline', 'depo outlines']
 
   - key: letter
     library_title: Letter
@@ -152,7 +179,7 @@ kinds:
     variants: []
     produced_by: [chat_tool]
     reader: court
-    said: ["minor's compromise", "minor's compromises"]
+    said: ["minor's compromise", "minors' compromises"]
 
   - key: trial_binder
     library_title: Trial Binder

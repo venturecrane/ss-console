@@ -23,6 +23,7 @@ interface Kind {
   reader: string
   variant_readers?: Record<string, string>
   said: [string, string]
+  also_said?: string[]
 }
 
 const PRODUCERS = [
@@ -185,7 +186,7 @@ describe('the registry itself', () => {
       DQ
     )
     for (const k of registry.kinds) {
-      const keys = Object.keys(k).filter((x) => x !== 'variant_readers')
+      const keys = Object.keys(k).filter((x) => x !== 'variant_readers' && x !== 'also_said')
       expect(keys.sort(), k.key).toEqual([
         'key',
         'library_title',

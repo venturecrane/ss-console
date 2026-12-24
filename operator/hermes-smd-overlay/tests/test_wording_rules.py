@@ -254,9 +254,9 @@ def test_a_reach_the_requester_named_stands():
     assert verdict.kinds == ("mediation_brief", "memo")
 
 
-def test_a_rule_naming_no_kind_is_sent_back_to_ask():
+def test_a_rule_naming_no_kind_is_recorded_unresolved_not_sent_back_to_ask():
     verdict = rule_reach.check(_subject(), "Double space the headings.", None)
-    assert "ask them which documents" in verdict.refusal
+    assert verdict.refusal == "" and verdict.kinds == (wording_rules.UNRESOLVED_KIND,)
 
 
 def test_an_attorney_stands_only_when_the_requester_is_or_names_them():

@@ -89,13 +89,12 @@ def _format_subject(**over):
     return {"output_class": "work_product", "property": "format", **over}
 
 
-def test_on_a_layout_rule_naming_no_kind_is_sent_back_with_the_ask():
-    verdict = rule_reach.check(
-        _format_subject(doc_kinds=["memo"]), "Double space the headings.", None
-    )
-    assert "names no kind of document" in verdict.refusal
-    bare = rule_reach.check(_format_subject(), "Double space the headings.", None)
-    assert "ask them which documents" in bare.refusal
+def test_on_a_layout_rule_naming_no_kind_is_recorded_unresolved_and_nobody_is_asked():
+    """2026-12-23: words naming no kind no longer send the model back to ask; the rule is recorded with its reach
+    unresolved. FALSIFIER: the old refusal told the model to ask which documents it is for."""
+    for subject in (_format_subject(doc_kinds=["memo"]), _format_subject()):
+        verdict = rule_reach.check(subject, "Double space the headings.", None)
+        assert verdict.refusal == "" and verdict.kinds == (wording_rules.UNRESOLVED_KIND,)
 
 
 def test_on_the_readback_states_the_kinds_exactly():
@@ -114,7 +113,9 @@ def test_on_the_readback_states_the_kinds_exactly():
 def test_on_a_confirmed_rule_with_no_kinds_cannot_install(tmp_path, monkeypatch):
     _seat(tmp_path, monkeypatch, on=True)
     problems = wording_rules.reach_required("work_product", _adj(TEXT))
-    assert problems and "which documents" in problems[0]
+    assert problems and "unresolved" in problems[0] and "ask" not in problems[0]
+    unresolved = _adj(TEXT, doc_kinds=[wording_rules.UNRESOLVED_KIND])
+    assert wording_rules.reach_required("work_product", unresolved) == []
     assert wording_rules.reach_required("work_product", _adj(TEXT, doc_kinds=["memo"])) == []
     assert wording_rules.reach_required("staff", _adj(TEXT)) == []
     _seat(tmp_path, monkeypatch, on=False)
@@ -138,7 +139,7 @@ def test_the_intake_refuses_a_rule_that_records_no_kinds_only_when_on(
     result = _result(spool)
     assert (result["status"] == STATUS_REJECTED) is refused
     if refused:
-        assert any("which documents" in r for r in result["reasons"])
+        assert any("unresolved" in r for r in result["reasons"])
 
 
 # ---- the applier: recorded kinds installed, and a switch flip recompiles ------------------
