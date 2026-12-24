@@ -50,7 +50,10 @@ def test_the_report_names_each_held_file_with_hidden_data_by_codes_and_counts_on
     assert (got["ok"], got["held"], got["missing"]) == (True, 2, 1), got
     lines = H.lines(got)
     assert lines[-1] == "STOCKHIDDENCHECKED 2 1 1"
-    (line,) = lines[:-1]
+    (line,) = [x for x in lines if x.startswith("STOCKHIDDEN ")]
+    props = {x.split()[1]: x.split()[2] for x in lines if x.startswith("STOCKHIDDENPROPS ")}
+    assert {"title": "1", "creator": "1", "keywords": "1", "description": "1"}.items() <= props.items(), props
+    assert "STOCKHIDDENPROPS_IN_BODY 0 NOT_IN_BODY 1" in lines
     kind, fid, codes, changes, comments = line.split()[1:]
     assert (kind, fid) == ("memo", "f-1") and changes.startswith("changes=") and comments == "comments=1"
     assert {"comments", "document_variables_template_or_mail_merge"} <= set(codes.split(","))
@@ -58,9 +61,32 @@ def test_the_report_names_each_held_file_with_hidden_data_by_codes_and_counts_on
     assert HIDDEN not in "\n".join(lines) and "Ivy" not in "\n".join(lines)
 
 
+def test_a_property_value_the_words_also_hold_is_counted_in_body(tmp_path: Path) -> None:
+    import io
+    import zipfile
+
+    src = zipfile.ZipFile(io.BytesIO(dirty()))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as out:
+        for info in src.infolist():
+            raw = src.read(info.filename)
+            if info.filename == "word/document.xml":  # the title's value, also in the words (split across runs)
+                raw = raw.replace(
+                    b"</w:body>",
+                    b'<w:p><w:r><w:t>quillon  VARROW</w:t></w:r><w:r><w:t xml:space="preserve"> 4417</w:t></w:r></w:p></w:body>',
+                )
+            out.writestr(info, raw)
+    data = buf.getvalue()
+    sha = hashlib.sha256(data).hexdigest()
+    _installed(tmp_path, [_entry("f-1", sha)], {sha: data})
+    lines = H.lines(H.read(_Seat(tmp_path), H.sources()))
+    assert "STOCKHIDDENPROPS_IN_BODY 1 NOT_IN_BODY 0" in lines
+    assert HIDDEN not in "\n".join(lines) and "quillon" not in "\n".join(lines).casefold()
+
+
 def test_the_report_reads_its_definition_from_a_git_ref_and_says_when_it_cannot_read(tmp_path: Path) -> None:
     repo = Path(__file__).resolve().parents[4]
     assert H.sources("HEAD", repo) == H.sources()  # the committed definition is the one this python imports
     assert H.lines({"ok": False, "error": "ledger_unreadable"}) == ["STOCKHIDDEN unread ledger_unreadable"]
     empty = H.read(_Seat(tmp_path / "none"), H.sources())
-    assert H.lines(empty) == ["STOCKHIDDENCHECKED 0 0 0"]
+    assert H.lines(empty) == ["STOCKHIDDENPROPS_IN_BODY 0 NOT_IN_BODY 0", "STOCKHIDDENCHECKED 0 0 0"]
