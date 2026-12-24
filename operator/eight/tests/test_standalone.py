@@ -258,7 +258,7 @@ def revised(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> tuple[Stand, str]:
     fid = stand.seat.add_file("Draft.txt", b"their words")
     held = stand.seat.matters[MATTER]["files"]
     # The client's system itself, which the fake wire does not carry: a file's sha256 now, and a new version of it.
-    now = lambda _self, matter_id, file_id: {"ok": bool(matter_id), "sha256": sha(held[file_id]["data"])}  # noqa: E731 - one line of a fake
+    now = lambda _self, matter_id, file_id: {"ok": bool(matter_id), "sha256": sha(held[file_id]["data"])}  # noqa: E731 - one line of a fake seat's file read, bound as a method below
 
     def version(_self: Any, matter_id: str, file_id: str, base_sha256: str, path: str) -> dict[str, Any]:
         f, data = held[file_id], Path(path).read_bytes()
