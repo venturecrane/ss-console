@@ -47,6 +47,8 @@ operator/
 ├── workspace_broker/               # the seat's broker: mail, ledgers, the hand-over to the firm's workspace
 ├── workrunner/                     # the rebuilt job runner (ADR 0108): records, the negotiation watch and any job queued on a seat run on it
 ├── workrunner_adapters/            # the job runner's doors to a seat, and the workspace lead's tools (row_tools)
+├── control/                        # the control of a client's request, rebuilt beside the live route (docs/plans/job-runner/map.md)
+├── bench/                          # the Proof Bench: saved requests run through control/, nothing filed or sent
 ├── packs/                          # kinds of work by trade (law_ca, general), each a declaration and a plug-in
 ├── runners/                        # the seat's older jobs code (runners/jobs), still imported by the new route
 ├── ops-machine/                    # smd-ops and the firm workspaces: image, crontab, ops-monitor, the lead's briefs
