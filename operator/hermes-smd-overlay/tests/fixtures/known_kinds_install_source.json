@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "classes": {
+    "work_product": {
+      "voice": {
+        "adjustments": [
+          {
+            "id": "0000000a",
+            "text": "Number every paragraph.",
+            "instructed_by": "admin@firm.example",
+            "at": "2026-12-01T00:00:00Z",
+            "doc_kinds": [
+              "memo",
+              "mediation_brief"
+            ]
+          },
+          {
+            "id": "0000000b",
+            "text": "Say plaintiff, never claimant.",
+            "instructed_by": "admin@firm.example",
+            "at": "2026-12-01T00:00:00Z",
+            "attorney": "Dana Q. Example",
+            "doc_kinds": [
+              "discovery_response"
+            ]
+          },
+          {
+            "id": "0000000c",
+            "text": "Write plainly.",
+            "instructed_by": "admin@firm.example",
+            "at": "2026-12-01T00:00:00Z"
+          }
+        ]
+      },
+      "format": {
+        "adjustments": [
+          {
+            "id": "0000000f",
+            "text": "Two blank lines before the court name.",
+            "instructed_by": "admin@firm.example",
+            "at": "2026-12-01T00:00:00Z",
+            "doc_kinds": [
+              "memo"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
