@@ -85,7 +85,7 @@ request is taken. Absent is off.
   `tool.py`, and `settings.json` denies them any other way to the seat. Saving,
   replying and every other ending are `finish.py`'s, the same as on `true`.
 
-No workspace says `standalone` yet. A request ends on the route it was taken on,
+The firm's workspace says `standalone`; the way back is `true`. A request ends on the route it was taken on,
 even when the switch is moved or turned off meanwhile: `plumbing/take.py` writes
 it down.
 
