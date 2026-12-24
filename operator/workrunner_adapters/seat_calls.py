@@ -80,7 +80,7 @@ from typing import Any
 from records_contract import file_marks
 
 from workrunner_adapters import attorney_marks, firm_rules, form_sets, library_choice, library_lead, library_who
-from workrunner_adapters import rehearse_seat
+from workrunner_adapters import rehearse_seat, working_notes
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
 from workrunner_adapters.seat_answers import ANSWER_READS, AnswerOps
@@ -472,7 +472,9 @@ class RealSeat(
         attorney's matter gets that attorney's rules). Without it, the requester's, the roster's by their
         email, as before the attorney was read. One numbered rules.txt (firm_rules.py). ``kind`` may be a library
         slot's name: its kind's rules. ``every``: the lead's, the other kinds' after them (firm_rules ``for_lead``).
-        ``unread``: the job's attorney could not be read, and rules.txt says so."""
+        ``unread``: the job's attorney could not be read, and rules.txt says so. The lead's own Library folder takes
+        SMD's working notes beside them (working_notes.py); a recipe's ``inputs/`` never does."""
+        slot, folder = kind, Path(dest).parent
         kind, variant = firm_rules.kind_of(kind)
         stores = {n: self._read_file(f"{SPECS}/classes/work_product/{n}.json") for n in ("wording", "layout")}
         if whose is not None:
@@ -487,7 +489,11 @@ class RealSeat(
         if every:
             text, told = firm_rules.for_lead(kind, stores, who, reader)
             Path(dest).write_text(text, encoding="utf-8")
-            return {"ok": True, **told}
+            try:  # after the rules, asked once: notes that cannot be read never hold the firm's rules back
+                left_out = working_notes.lay(self._root, slot, folder) if slot else ""
+            except (SeatUnreachable, subprocess.SubprocessError, ConnectionError, TimeoutError):
+                left_out = "the notes could not be read"
+            return {"ok": True, **told, **({"notes_skipped": left_out} if left_out else {})}
         text, count = firm_rules.compose(kind, stores["wording"], stores["layout"], who, reader, unread)
         Path(dest).write_text(text, encoding="utf-8")
         return {"ok": True, "rules": count}
