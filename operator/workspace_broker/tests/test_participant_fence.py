@@ -883,3 +883,30 @@ def test_the_smd_note_lane_admits_its_authored_admin_and_no_one_else(tmp_path: P
     for other in ("attorney@firm.example", "paralegal@firm.example"):
         with pytest.raises(pf.FenceRefused):
             pf.check_send(facts, [other], lane="skill:smd-note", anchor=None, resolve=resolve)
+
+
+def test_smd_domains_have_one_home() -> None:
+    """SMD's own domains come from the overlay's shared.smd_addresses, never a second copy here."""
+    from shared import smd_addresses  # pyright: ignore[reportMissingImports]
+
+    from workspace_broker import rehearsal_fence
+
+    assert pf.SMD_DOMAINS is smd_addresses.OPS_REPLY_DOMAINS
+    assert rehearsal_fence.SMD_DOMAINS is smd_addresses.OPS_REPLY_DOMAINS
+
+
+def test_smd_domains_load_with_no_overlay_on_the_path(monkeypatch) -> None:
+    """The jobs runner and the workspace import this module with no ``shared`` package: the same file, by path."""
+    import builtins
+
+    real_import = builtins.__import__
+
+    def no_shared(name, *args, **kwargs):
+        if name == "shared" or name.startswith("shared."):
+            raise ImportError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", no_shared)
+    module = pf._smd_addresses()
+    assert module.__name__ == "workspace_broker._smd_addresses"
+    assert module.OPS_REPLY_DOMAINS == pf.SMD_DOMAINS
