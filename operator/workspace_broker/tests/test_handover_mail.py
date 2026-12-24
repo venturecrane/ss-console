@@ -1,5 +1,5 @@
 """The hand-over row carries its request email's Graph id and thread id; the workspace reads the request and
-the thread by them, up to its claim; a later email in the thread is covered or queued (``handover_mail.py``).
+the thread by them, up to its claim; a later email in the thread with a row of its own waits (``handover_mail.py``).
 Every value is invented."""
 
 from __future__ import annotations
@@ -84,8 +84,9 @@ def _set(path: str, owed: str, **cols: str) -> None:
         conn.close()
 
 
-def test_a_delivery_covers_an_earlier_unclaimed_row_of_its_thread_and_leaves_a_later_one_queued(tmp_path) -> None:
-    """Before the claim a later email is part of the row (covered by its delivery); after it, its own row waits."""
+def test_a_delivery_closes_only_its_own_row_and_every_later_email_of_its_thread_waits(tmp_path) -> None:
+    """Before the claim or after it, a later email with a row of its own is never closed by this row's delivery:
+    it waits its turn (test_handover_sibling.py)."""
     path = str(tmp_path / "audit.db")
     now = datetime.now(timezone.utc)
     first, before, after = (_open(path, f"AAMkTHREADMESSAGE{n}0000=") for n in (1, 2, 3))
@@ -95,7 +96,7 @@ def test_a_delivery_covers_an_earlier_unclaimed_row_of_its_thread_and_leaves_a_l
     _set(path, before, created_at=_stamp(now - timedelta(minutes=20)))
     _set(path, after, created_at=_stamp(now - timedelta(minutes=5)))
     assert handover_return.deliver(path, None, first, "new_document", FILED, [])["delivered"] is True
-    assert _row(path, before)["closed_why"] == f"handover_covered:{first}"
+    assert _row(path, before)["closed_at"] is None
     assert _row(path, after)["closed_at"] is None
 
 
