@@ -84,3 +84,5 @@ Each was a miss a real request hit on the old route, fixed there small. The cont
 - The Operator's own email turn cannot make a whole document, and never promises without a record (#4867). Intake: a document ask is work for the workspace; the gate plugin denies document-making tools in an email turn.
 - Automatic mail is never a request (#4873). Intake's code row, using the one shared function (file:line owed by Codebase Consolidation).
 - Filing goes into the folder the matter already has (#4863); a filed document carries no other matter's hidden properties (#4869). Checklist code rows and staging.
+- After a delivery, a signer's standing rule is recorded: the control's finish calls `result_preferences.after_delivery(home, seat, ...)` (owned by the Document Library session, signature kept stable; old fix #4866). Without it nothing records the rule.
+- The signer's own emails (old fix #4870; `signer_said.py`, `signer_read.py`, `signer_share.py` stay): the Checklist waits while the scan is alive, states a partial read as "not verified", and puts every line of signer-said.txt to the reader as its own numbered question (the User Profile piece).
