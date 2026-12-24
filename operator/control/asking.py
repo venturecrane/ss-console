@@ -36,6 +36,9 @@ NOT_SHOWN = "not_shown"
 #: The form whose items are answered one by one.
 ITEMS = "items/1"
 
+#: The label of the material that is the instruction and never the work: a reader is given it as its system prompt.
+HOW = "how to answer"
+
 ANSWERS = ("met", "broken", "does_not_apply")
 _ANSWER_KEYS = {"property", "item", "answer", "file", "place", "quote", "why"}
 
@@ -164,6 +167,7 @@ class Asking:
 __all__ = [
     "ANSWERS",
     "MALFORMED",
+    "HOW",
     "NOT_SHOWN",
     "UNFINISHED",
     "Asking",
