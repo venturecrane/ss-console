@@ -128,7 +128,7 @@ class _Again(Exception):
         self.why, self.checks = why, checks
 
 
-def _lay(case: Case, made: Path) -> Path:
+def laid(case: Case, made: Path) -> Path:
     """The row home alone in its folder, so that no other request's is taken for a sibling of it."""
     row = case.document.row if case.document else case.id
     home = made / "homes" / (row if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", row) else case.id)
@@ -200,7 +200,7 @@ def _run(case: Case, made: Path, eyes: Any, clock: Clock, reasoner: Callable[[Pa
     document = case.document
 
     def lay(name: str) -> Path:
-        home = _lay(case, made / name)
+        home = laid(case, made / name)
         for a in document.not_shown:
             State(home).keep_answer(a["ask_id"], a["answers"])
         return home
@@ -294,4 +294,4 @@ def _caught(case: Case, home: Path, stopped: list[dict[str, Any]], gone: set[str
     return "pass", ";".join(told)
 
 
-__all__ = ["EYES", "Void", "code", "keep", "kept_answers", "live", "saved"]
+__all__ = ["EYES", "Void", "code", "keep", "kept_answers", "laid", "live", "saved"]

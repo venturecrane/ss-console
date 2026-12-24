@@ -43,7 +43,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -80,6 +81,8 @@ class Document:
     settings: dict[str, Any]
     gaps: tuple[str, ...]  # what the row home did not hold: the checks that need it are not run
     not_shown: tuple[dict[str, Any], ...]  # answers the control gave itself where a page could not be drawn
+    route: str = ""
+    sources: Mapping[str, Any] = field(default_factory=dict)  # by input, where the case has it from: codes only
 
 
 @dataclass(frozen=True)
@@ -193,7 +196,15 @@ def _document(raw: dict[str, Any], slot: Slot, folder: Path, as_of: float) -> Ca
         stub_files=files,
         key=_delivered(raw.get("key"), folder, bad is None),
         mail=_mail(read_json(folder / "mail.json"), as_of, folder),
-        document=Document(str(raw.get("row") or ""), bad, settings, tuple(map(str, gaps)), not_shown),
+        document=Document(
+            str(raw.get("row") or ""),
+            bad,
+            settings,
+            tuple(map(str, gaps)),
+            not_shown,
+            str(raw.get("route") or ""),
+            raw.get("sources") or {},
+        ),
     )
 
 

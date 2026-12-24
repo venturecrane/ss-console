@@ -50,7 +50,10 @@ PAIRS = "pairs.json"
 ROW = re.compile(r"[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}|(?=.*\d)[0-9a-f][0-9a-f-]{7,39}")
 #: A kind as the Library's folders are named. Any other name is told by its hash too.
 KIND = re.compile(r"[a-z0-9][a-z0-9_-]{0,59}")
-_TYPE = re.compile(r"\.[a-z0-9]{1,5}")
+#: File types by name. The end of any other name ("J.Bell") may be a person's, and is not said.
+_TYPES = frozenset(
+    "csv doc docx eml heic htm html jpeg jpg json msg pdf png pptx rtf tif tiff txt xls xlsx zip".split()
+)
 READERS, CATCHES = ["code", "checker", "supervisor"], ["send_back", "hold"]
 
 
@@ -69,8 +72,13 @@ def kinds(names: Sequence[str]) -> str:
     return ",".join(n if KIND.fullmatch(n) else row_code(f"/{n}") for n in names) or "none"
 
 
+def file_type(file: Path) -> str:
+    ext = file.suffix.lower()[1:]
+    return ext if ext in _TYPES else "other"
+
+
 def types(files: Sequence[Path]) -> str:
-    got = Counter(e[1:] if _TYPE.fullmatch(e := f.suffix.lower()) else "other" for f in files)
+    got = Counter(file_type(f) for f in files)
     return ",".join(f"{k}:{n}" for k, n in sorted(got.items())) or "none"
 
 
@@ -260,6 +268,8 @@ class _Save:
                 (into / rel).parent.mkdir(parents=True, exist_ok=True)
                 (into / rel).write_text(text, encoding="utf-8")
             self._filled(row, "request_text", source)
+        if row.route == sr.OLD:
+            fill.asked(row.result["files"], [m["text"] for m in sm.messages(into)])
         if self.profile is not None:
             _json(into / sr.PROFILE, self.profile)
             self._filled(row, "profile_lines", "by_hand")
@@ -267,15 +277,17 @@ class _Save:
             _json(into / sr.PROFILE, lines)
             self._filled(row, "profile_lines", "rules_laid" if lines else "none_laid")
 
-    def _request(self, row: sr.Row) -> tuple[dict[Path, str] | None, str]:
+    def _request(self, row: sr.Row) -> tuple[dict[Path, str], str]:
         if self.mail is not None:
             try:
                 return dict(zip((sr.REQUEST, sr.THREAD), sm.heads(self.mail), strict=True)), "by_hand"
             except (KeyError, TypeError, AttributeError):
                 raise sr.NotSavable("mail_unreadable") from None
         if "request_text" not in row.gaps:
-            return None, ""
-        return fill.request(row, self.monitor, self.sessions), "lead_session"
+            return {}, ""
+        got = fill.request(row.home, self.monitor, self.sessions)
+        row.sources["request_recovery"] = got.step
+        return got.texts, "lead_session"
 
     @staticmethod
     def _filled(row: sr.Row, gap: str, source: str) -> None:
@@ -308,11 +320,14 @@ class _Save:
     def _told(self, row: sr.Row, files: int, size: int, answers: int) -> list[str]:
         filed = "unknown" if row.filed_shas is None else str(len(row.filed_shas))
         at = row.delivered_at[:10] if row.delivered_at else "-"
+        request = row.sources["request_text"]
+        if request == "not_kept" and (step := row.sources.get("request_recovery")):
+            request = f"{request}:{step}"
         kept = [sr.sha(row.home / f["path"]) for f in row.result.get("files") or []]
         return [
             f"SAVED {self.id} row={row_code(row.home.name)} slot={self.slot.slot} route={row.route} delivered={at} "
             f"files={files} bytes={size} finished={len(kept)} filed={filed} answers={answers} "
-            f"kinds={kinds(row.shelf_kinds)} request={row.sources['request_text']} gaps={','.join(sorted(set(row.gaps))) or 'none'}",
+            f"kinds={kinds(row.shelf_kinds)} request={request} gaps={','.join(sorted(set(row.gaps))) or 'none'}",
             *(f"SHA {self.id} {s}" for s in kept),
         ]
 
@@ -388,4 +403,4 @@ if __name__ == "__main__":
     sys.exit(main())
 
 
-__all__ = ["VERBS", "Quiet", "case_id", "list_rows", "main", "row_code"]
+__all__ = ["VERBS", "Quiet", "case_id", "file_type", "list_rows", "main", "row_code"]

@@ -142,6 +142,51 @@ def test_half_a_request_or_another_rows_is_not_taken(tmp_path: Path) -> None:
         root = tmp_path / str(n)
         raw, folder = _saved(home, root, *_session(root, *shown))
         assert raw["gaps"] == ["request_text"] and not (folder / "home" / sr.REQUEST).exists()
+        assert raw["sources"]["request_recovery"] == fill.NOT_WHOLE
+
+
+def _shell(command: str, out: str, n: int = 1, **more: Any) -> tuple[str, str]:
+    """A command of the lead's, and what it printed."""
+    use = {"type": "tool_use", "id": f"t{n}", "name": "Bash", "input": {"command": command}}
+    back = {"type": "tool_result", "tool_use_id": f"t{n}", "content": out}
+    result = {"stdout": out, "stderr": "", "interrupted": False, **more}
+    return (
+        json.dumps({"type": "assistant", "message": {"content": [use]}}),
+        json.dumps({"type": "user", "message": {"content": [back]}, "toolUseResult": result}),
+    )
+
+
+def _recovered(home: Path, root: Path, *lines: str) -> fill.Recovery:
+    _session(root, *lines)
+    rows.lay(home / "conversation", KEY)
+    return fill.request(home, root / "monitor", root / "sessions")
+
+
+def test_a_file_printed_whole_by_a_command_of_its_own_counts_as_read(tmp_path: Path) -> None:
+    home = rows.old_row(tmp_path)
+    thread = _shell(f"cat {home / sr.THREAD}", "", 2)
+    got = _recovered(home, tmp_path / "a", *_shell(f"cat '{home / sr.REQUEST}'", SAID), *thread)
+    assert (got.step, got.texts, got.seen["shell"]) == (fill.FOUND, {sr.REQUEST: SAID, sr.THREAD: ""}, 2)
+    for n, first in enumerate((
+        _shell(f"head -5 {home / sr.REQUEST}", SAID),
+        _shell(f"cat {home / sr.REQUEST} {home / sr.THREAD}", SAID),
+        _shell(f"cat {home / sr.REQUEST}", SAID, persistedOutputPath="/x"),
+        _shell(f"cat {home / sr.REQUEST}", SAID + "x" * 30_000),
+    )):  # fmt: skip
+        got = _recovered(home, tmp_path / str(n), *first, *thread)
+        assert (got.step, got.texts, got.seen["shell"]) == (fill.NOT_WHOLE, {}, 2)
+
+
+def test_how_far_the_way_to_the_request_went_is_said(tmp_path: Path) -> None:
+    home, monitor, sessions = rows.old_row(tmp_path), tmp_path / "monitor", tmp_path / "sessions"
+    rows.lay(home / "conversation", KEY)
+    assert fill.request(home, monitor, sessions).step == fill.NO_SID
+    rows.lay(monitor / "lead-other" / "sid", SID)
+    assert fill.request(home, monitor, sessions).step == fill.NO_SID
+    rows.lay(monitor / "lead-other" / "rows", f"another\n{rows.ROW}\n")  # its conversation was named again after
+    assert fill.request(home, monitor, sessions).step == fill.NO_SESSION
+    rows.lay(sessions / "p" / f"{SID}.jsonl", "")
+    assert fill.request(home, monitor, sessions).step == fill.NOT_WHOLE
 
 
 def test_the_mail_a_person_read_again_goes_before_the_session(tmp_path: Path) -> None:
