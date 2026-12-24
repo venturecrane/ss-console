@@ -30,7 +30,9 @@ from typing import Any
 
 from control.checklist import Property
 from control.checklist_run import Ctx, Fault, Filed, Found
+from control.coordinator.limits import CORRECTION
 from control.items import reasoning_inputs as given
+from control.pack import Pack
 from control.ports import FileRow
 from records_contract import file_marks, safe_xml
 
@@ -49,6 +51,7 @@ class Piece:
     entry: Mapping[str, Any]
     filed: Filed
     paper: given.Paper
+    pack: Pack
 
     @property
     def name(self) -> str:
@@ -67,7 +70,7 @@ def pieces(ctx: Ctx) -> list[Piece]:
     entries = ctx.result.get("files")
     listed = entries if isinstance(entries, list) else []
     rows = zip(listed, ctx.files, given.papers(ctx), strict=True)
-    return [Piece(e if isinstance(e, dict) else {}, f, p) for e, f, p in rows if f.sha256]
+    return [Piece(e if isinstance(e, dict) else {}, f, p, given.pack(ctx)) for e, f, p in rows if f.sha256]
 
 
 def drafted(ctx: Ctx) -> list[Piece]:
@@ -92,6 +95,18 @@ def under(home: Path, said: Any) -> Path:
     if not path.is_relative_to(home.resolve()) or not path.is_file():
         raise Fault("build_record_names_no_file")
     return path
+
+
+def corrects(ctx: Ctx) -> bool:
+    """Whether the request is SMD's own word that delivered work is wrong: it is put right and nobody is written to."""
+    return ctx.row.get("origin") == CORRECTION
+
+
+def asks_firm(ctx: Ctx) -> bool:
+    """Whether the result is the one question a request may put to the firm: it then ends as asked, with nothing filed
+    or done (the coordinator refuses any other). That its money has run out, the row does not say."""
+    said = ctx.result.get("asks_firm") is True and bool(ctx.reply.strip())
+    return said and not ctx.result.get("files") and not ctx.acts and not corrects(ctx)
 
 
 def matter_id(ctx: Ctx) -> str:
@@ -127,13 +142,6 @@ def flat(text: str) -> str:
     return " ".join(re.findall(r"\w+", unicodedata.normalize("NFKC", text).casefold()))
 
 
-def page_texts(data: bytes) -> list[str] | None:
-    """Each page's own text of a PDF; None when it does not open."""
-    from workrunner_adapters.exhibit_check import page_texts as read
-
-    return read(data)
-
-
 def _cells(data: bytes) -> list[tuple[str, str]]:
     """A workbook's words: its shared strings and what each sheet holds of its own."""
     try:
@@ -157,7 +165,7 @@ def words_of(piece: Piece) -> list[tuple[str, str]]:
         return [(p.place, p.text) for p in piece.paper.paras]
     data = piece.data()
     if data[:5] == b"%PDF-":
-        read = [(f"page {n}", t) for n, t in enumerate(page_texts(data) or [], 1)]
+        read = [(f"page {n}", t) for n, t in enumerate(piece.pack.page_texts(data) or [], 1)]
     elif zipfile.is_zipfile(BytesIO(data)):
         read = _cells(data)
     elif file_marks.is_office(piece.name):
@@ -199,13 +207,14 @@ __all__ = [
     "NO_UNITS",
     "Piece",
     "all_of",
+    "asks_firm",
     "built",
+    "corrects",
     "drafted",
     "flat",
     "later",
     "live",
     "matter_id",
-    "page_texts",
     "pieces",
     "record",
     "thread_says",

@@ -13,6 +13,7 @@ from control.checklist import Property
 from control.checklist_run import Ctx, Fault, Found
 from control.items import code_inputs as code
 from control.items import code_tables
+from control.pack import Pack
 
 EMPTY_SHELF, CANNOT_SETTLE = "empty_shelf", "code_cannot_settle"
 #: Differences told of one file: enough to see what kind they are.
@@ -119,14 +120,10 @@ def layout(ctx: Ctx, row: Property) -> list[Found]:
 # -- the tables, on the pages ----------------------------------------------------------------------------------
 
 
-def rendered(data: bytes) -> list[str] | None:
+def rendered(by: Pack, data: bytes) -> list[str] | None:
     """The words of each page the document prints to; None when this machine could not print it."""
-    from workrunner_adapters import result_format
-
-    pages = result_format.render(data)
-    if pages is None:  # it keeps a failure for as long as the process runs: the next pass is to try again
-        result_format._PDFS.pop(result_format._sha(data), None)
-    return pages
+    pdf = by.pdf(data)
+    return by.page_texts(pdf) if pdf is not None else None
 
 
 def _rows_lost(p: code.Piece) -> Found:
@@ -134,12 +131,10 @@ def _rows_lost(p: code.Piece) -> Found:
         return Found("not_verified", p.name, CANNOT_SETTLE, p.name, why="No table can be read from this file.")
     if not any(any(cell for cell in r) for t in code_tables.tables(p.data()) for r in t):
         return Found("met", p.name)
-    from workrunner_adapters import result_format
-
-    pages = rendered(p.data())
+    pages = rendered(p.pack, p.data())
     if pages is None:
         raise Fault("not_rendered")
-    lost = result_format.lost_rows(p.data(), pages)
+    lost = p.pack.lost_rows(p.data(), pages)
     if lost is None:
         why = "The words on its pages are not those of the file, so its tables could not be compared."
         return Found("not_verified", p.name, CANNOT_SETTLE, p.name, why=why)

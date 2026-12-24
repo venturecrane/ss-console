@@ -140,7 +140,7 @@ def test_a_saved_email_says_who_wrote_it_and_when(desk: Desk) -> None:
 
 def test_a_new_version_comes_with_the_copy_it_replaces_and_the_change(desk: Desk) -> None:
     result = json.loads((desk.home / "result.json").read_text(encoding="utf-8"))
-    result["files"][0]["file_id"] = "f7"
+    result["files"][0]["revises"] = "f7"
     (desk.home / "result.json").write_text(json.dumps(result), encoding="utf-8")
     assert "live copy it replaces is not here" in text(lay(desk), "index.txt")
     copies = desk.home / "case-files" / "files"
@@ -150,6 +150,22 @@ def test_a_new_version_comes_with_the_copy_it_replaces_and_the_change(desk: Desk
     changed = text(folder, "base/changes.txt")
     assert "The boat is grey." in changed and "The boat is green." in changed and "Two oars" not in changed
     assert folder.papers["base/Boat.docx.txt"]["group"] == si.BASE
+
+
+@pytest.mark.parametrize(
+    ("folder", "said"),
+    [
+        ({"path": "Letters/Sent"}, "new, in folder: Letters/Sent"),
+        ({"id": "d1"}, "new, in folder: d1"),
+        ({"same_as": "f7"}, "new, beside file f7"),
+        (None, "new, in folder: (not named)"),
+    ],
+)
+def test_where_a_new_file_goes_is_what_the_result_says(desk: Desk, folder: Any, said: str) -> None:
+    result = json.loads((desk.home / "result.json").read_text(encoding="utf-8"))
+    result["files"][0]["folder"] = folder
+    (desk.home / "result.json").write_text(json.dumps(result), encoding="utf-8")
+    assert said in text(lay(desk), "folders.txt")
 
 
 def test_the_thread_is_told_in_order_with_what_came_after(desk: Desk) -> None:
@@ -222,6 +238,15 @@ def test_only_the_lines_the_checklist_left_open_are_given(tmp_path: Path) -> Non
     desk.ask()
     given = desk.given("profile.txt")
     assert "Say vessel." in given and "Sign in blue." in given and "Count the oars." not in given
+
+
+def test_what_a_row_could_not_settle_is_said_with_its_file_and_once(desk: Desk) -> None:
+    desk.done.outcomes.append(cr.Outcome("hull_dry", "a.docx", cr.NOT_VERIFIED, "code"))
+    for _ in range(2):
+        desk.done.not_verified.append(cr.NotVerified("hull_dry", "x", "The hull is dry", "c", "Not seen.", "a.docx"))
+    desk.ask()
+    assert desk.given("properties.txt").count("(a.docx: Not seen.)") == 1
+    assert "not verified: The hull is dry (a.docx: Not seen.)" in desk.given("properties.txt")
 
 
 def test_work_that_changed_since_it_was_read_is_not_laid(tmp_path: Path) -> None:

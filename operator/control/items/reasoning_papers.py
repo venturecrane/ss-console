@@ -13,8 +13,8 @@ from control.checklist import Property
 from control.checklist_run import Ctx, Fault, Found
 from control.items import reasoning_form as form
 from control.items import reasoning_inputs as given
+from control.pack import Pack
 from control.ports import Ask, Item
-from workrunner_adapters import structure_question
 from workrunner_adapters.check_questions import Material
 
 # -- what is said of an attachment -----------------------------------------------------------------------------
@@ -127,17 +127,20 @@ _PARTS = {
 }
 
 
-def _outline(name: str, data: bytes, mark: str) -> Material | None:
+def _outline(by: Pack, name: str, data: bytes, mark: str) -> Material | None:
     try:
-        return form.text(label(name, OUTLINE), structure_question.shown(structure_question.items(data, mark)))
+        return form.text(label(name, OUTLINE), by.outline(data, mark))
     except Exception:  # noqa: BLE001 - whatever a broken Word file raises; the caller says what that ends in
         return None
 
 
 def _sections(ctx: Ctx, row: Property) -> list[Ask | Found]:
     out: list[Ask | Found] = []
+    by = given.pack(ctx)
     for paper in given.drafted(ctx):
-        own = _outline(paper.name, paper.path.read_bytes(), "D") if paper.paras else None
+        if by.companion(paper.name):
+            continue
+        own = _outline(by, paper.name, paper.path.read_bytes(), "D") if paper.paras else None
         if own is None:
             out.append(form.unread(paper))
             continue
@@ -146,7 +149,7 @@ def _sections(ctx: Ctx, row: Property) -> list[Ask | Found]:
             continue
         # each under a name of its own: the paper may keep its example's
         firm = [
-            _outline(f"the firm's {n}: {e.name}", e.read_bytes(), f"R{n}.") for n, e in enumerate(paper.examples, 1)
+            _outline(by, f"the firm's {n}: {e.name}", e.read_bytes(), f"R{n}.") for n, e in enumerate(paper.examples, 1)
         ]
         if None in firm:
             raise Fault("example_unreadable")

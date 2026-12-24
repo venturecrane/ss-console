@@ -46,6 +46,7 @@ def test_what_the_blank_form_holds_is_not_asked_and_what_only_an_example_holds_i
     desk.matter(log=["The gate is green."])
     form, shared, new = "We write about the gate.", "The gate cost $90.00.", "The gate is blue."
     desk.draft("a.docx", word(form, shared, new), base=word(form), examples=[word(form, shared)])
+    desk.result["message"] = ""
     (ask,) = desk.asks(FACTS)
     asked = [texts(ask)[i.text.partition("\n")[0]] for i in ask.items]
     assert asked == [shared, new]
@@ -70,6 +71,8 @@ def test_not_verified_only_when_nobody_could_read_a_page(desk: Desk) -> None:
     desk.draft("a.docx", word("The gate is blue."))
     (found,) = desk.says(FACTS)
     assert isinstance(found, cr.Found) and found.status == "not_verified"
+    desk.result["message"] = "The gate was painted on May 2, 2031."
+    assert [f.item for f in desk.says(FACTS) if isinstance(f, cr.Found)] == ["a.docx", "the reply"]
     desk.put("case-files/files/id-9 scan.pdf", b"%PDF")
     assert desk.asks(FACTS)  # a page no search can find is still no page that gives it
 
@@ -79,6 +82,7 @@ def test_a_cited_page_with_no_text_is_handed_as_a_picture(desk: Desk) -> None:
     desk.put("case-files/files/id-9 scan.pdf", b"%PDF")
     desk.draft("a.docx", word("The bell cost $77.00."))
     desk.result["bills"] = [{"amount": "$77.00", "file": "id-9", "page": 4, "quote": "$77.00"}]
+    desk.result["message"] = ""
     (ask,) = desk.asks(FACTS)
     assert isinstance(ask.material, list)
     assert [m.label for m in ask.material if m.kind == "picture"] == ["scan.pdf | page 4"]
@@ -97,6 +101,7 @@ def test_every_paragraph_is_asked_about_once_in_calls_of_a_bounded_size(desk: De
     desk.draft(
         "a.docx", word(*(f"On day {n} the crew of boat {n} painted hull {n}." for n in range(90)), "Done.", "Done.")
     )
+    desk.result["message"] = ""
     asks = desk.asks(FACTS)
     named = [i.item for a in asks for i in a.items]
     assert len(named) == len(set(named)) == 92
@@ -117,8 +122,22 @@ def test_the_same_work_is_the_same_ask_and_a_paragraph_put_in_changes_no_items_n
 def test_an_exhibit_is_not_asked_whether_it_is_true(desk: Desk) -> None:
     desk.matter(log=["The gate is green."])
     desk.exhibit("b.docx", word("The gate is pink."))
+    desk.result["message"] = ""
     (found,) = desk.says(FACTS)
     assert isinstance(found, cr.Found) and found.status == "met"
+
+
+def test_the_reply_is_read_against_the_matter_with_a_file_and_with_none(desk: Desk) -> None:
+    pages = [f"Entry {n}. {'The tide was noted. ' * 200}" for n in range(30)]
+    pages[17] = "The ferry ticket cost $41.00."
+    desk.matter(log=pages)
+    desk.result |= {"form": "answer", "message": "The ferry ticket cost $14.00."}
+    (alone,) = desk.asks(FACTS)
+    assert document_of(alone.items[0].item) == "the reply" and "log | page 18" in texts(alone)
+    desk.draft("a.docx", word("The gate is blue."))
+    beside, reply = desk.asks(FACTS)
+    assert [document_of(a.items[0].item) for a in (beside, reply)] == ["a.docx", "the reply"]
+    assert texts(beside)[HOW] != texts(reply)[HOW] == texts(alone)[HOW]
 
 
 # -- one file against another ----------------------------------------------------------------------------------

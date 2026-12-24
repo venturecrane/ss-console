@@ -33,8 +33,9 @@ from typing import Any
 from control.asking import label
 from control.checklist_run import Ctx, Fault, Filed
 from control.corrections import Line
+from control.pack import Pack, load
 from control.ports import Limit
-from workrunner_adapters import result_sweep, verify_tables
+from control.supervisor_word import word
 from workrunner_adapters.check_questions import Material
 
 REPLY = "the reply"
@@ -55,6 +56,11 @@ def _json(path: Path, what: str) -> Any:
         raise Fault(f"unreadable:{what}") from None
 
 
+def pack(ctx: Ctx) -> Pack:
+    """What this request's trade knows (control/pack.py)."""
+    return load(ctx.row.get("pack"))
+
+
 # -- the reader ------------------------------------------------------------------------------------------------
 
 
@@ -62,6 +68,7 @@ def _json(path: Path, what: str) -> Any:
 class Reader:
     model_key: str
     limit: Limit
+    pack: str  # its name, for a plant made from the ask alone
 
 
 def reader(ctx: Ctx) -> Reader:
@@ -72,7 +79,7 @@ def reader(ctx: Ctx) -> Reader:
         raise Fault("no_checker_settings") from None
     if not isinstance(key, str) or not key or usd <= 0 or wall <= 0:
         raise Fault("no_checker_settings")
-    return Reader(key, Limit(usd=usd, wall_s=wall, rounds=1))
+    return Reader(key, Limit(usd=usd, wall_s=wall, rounds=1), str(ctx.row.get("pack") or ""))
 
 
 # -- papers ----------------------------------------------------------------------------------------------------
@@ -92,11 +99,18 @@ class Para:
 
 
 def paras(name: str, data: bytes) -> tuple[Para, ...]:
+    """The words alone of a Word file, where no pack is at hand: a table's cells each stand for themselves."""
+    doc = word(data)
+    said = doc.words() if doc is not None else []
+    return tuple(Para(name, place, " ".join(text.split())) for place, text in said if words_on(text))
+
+
+def read_paras(by: Pack, name: str, data: bytes) -> tuple[Para, ...]:
     """Every paragraph with words, headers, footers and notes included; none when it is no Word file."""
-    read = result_sweep.paragraphs(data)
+    read = by.paragraphs(data)
     if read is None:
         return ()
-    rows = {n: r for r in verify_tables.rows(data) for n in r.paragraphs}
+    rows = {n: r for r in by.table_rows(data) for n in r.paragraphs}
     out: list[Para] = []
     done: set[tuple[int, int]] = set()
     for p in read:
@@ -134,11 +148,10 @@ def _under(home: Path, said: Any) -> Path:
     return path
 
 
-def _paper(home: Path, filed: Filed, built: Mapping[str, Any]) -> Paper:
-    exhibit = built.get("exhibit") is True and bool(filed.sha256) and built.get("sha256") == filed.sha256
+def _paper(by: Pack, home: Path, filed: Filed, built: Mapping[str, Any]) -> Paper:
     data = filed.path.read_bytes() if filed.sha256 else b""
-    read = paras(filed.name, data)
-    if exhibit:
+    read = read_paras(by, filed.name, data)
+    if by.exhibit(built, filed.sha256):
         pages = built.get("pages")
         return Paper(filed.name, filed.path, True, str(built.get("mark") or ""), pages if type(pages) is int else 0,
                      paras=read)  # fmt: skip
@@ -155,7 +168,8 @@ def papers(ctx: Ctx) -> tuple[Paper, ...]:
     if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
         raise Fault("unreadable:build_record")
     built = {str(e.get("name")): e for e in entries}
-    return tuple(_paper(ctx.row_home, f, built.get(f.name, {})) for f in ctx.files)
+    by = pack(ctx)
+    return tuple(_paper(by, ctx.row_home, f, built.get(f.name, {})) for f in ctx.files)
 
 
 def drafted(ctx: Ctx) -> list[Paper]:
@@ -298,9 +312,11 @@ __all__ = [
     "Reader",
     "drafted",
     "matter",
+    "pack",
     "papers",
     "paras",
     "picture",
+    "read_paras",
     "reader",
     "reply",
     "served",

@@ -49,7 +49,7 @@ def _said(ctx: Ctx) -> Iterable[tuple[str, str, str]]:
         yield from ((p.file, p.place, p.text) for p in paper.paras)
     yield from ((p.file, p.place, p.text) for p in given.reply(ctx))
     for name, path in shelf.items():
-        yield from ((p.file, p.place, p.text) for p in given.paras(name, path.read_bytes()))
+        yield from ((p.file, p.place, p.text) for p in given.read_paras(given.pack(ctx), name, path.read_bytes()))
     matter = given.matter(ctx)
     yield from ((name, f"page {n}", text) for (name, n), text in matter.pages.items())
     for m in given.thread(ctx):

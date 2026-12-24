@@ -4,12 +4,10 @@ matter made here. Only the readers are stood in for, each by a judge that knows 
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from functools import cache
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
 import pytest
@@ -29,7 +27,6 @@ from control.tests.test_plants_gate import CAREFUL
 from control.tests.test_supervisor import answer, eyes, finding, resolved
 from workrunner.standins.clock import ManualClock
 
-PACK = "driftwood"
 HEADS = ("Background", "Terms")
 #: The two pages of the matter, and the letter that says what they say.
 PAGES = ("The gate was painted on May 2, 2031 for $90.00.", "The bell rang on June 4, 2031.")
@@ -88,7 +85,7 @@ class Office(Desk):
         super().__init__(home)
         self.clock = ManualClock(home.parent / "clock.db")
         self.readers = Readers(self.clock, reads)
-        self.row |= {"checker": CHECKER, "pack": PACK}
+        self.row |= {"checker": CHECKER, "pack": "law_ca"}
         self.limits, self.attempt = LIMITS, 0
         self.lay("inputs/request/request.txt", "Please draft the letter to the caretaker.")
         entry = {"name": "log.pdf", "file_id": "f1", "kind": "pdf", "text": "text/log.txt", "pages": 2, "no_text": []}
@@ -163,16 +160,6 @@ class Office(Desk):
         return may_file(self.home, shas, sha(self.result["message"].encode()))
 
 
-@pytest.fixture(autouse=True)
-def pack(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A pack with no rule of its own."""
-    package, rules = ModuleType(f"packs.{PACK}"), ModuleType(f"packs.{PACK}.control_rules")
-    package.__path__ = []
-    vars(rules)["rules"] = lambda _ctx: []
-    monkeypatch.setitem(sys.modules, package.__name__, package)
-    monkeypatch.setitem(sys.modules, rules.__name__, rules)
-
-
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     return tmp_path / "rows" / "row-1"
@@ -237,18 +224,14 @@ REPLY = "The gate was painted on May 2, 2031."
 FALSE_REPLY = REPLY.replace("May 2", "May 9")
 
 
-def test_a_reply_alone_with_a_false_fact_is_stopped_by_the_supervisor(home: Path) -> None:
-    o = Office(home, wrong("May 9", file="finished/reply.txt", place="P1"), nothing)
-    got = o.try_(message=FALSE_REPLY)
-    assert (got.ending, got.findings[0]["quote"]) == ("send_back", "May 9")
+def test_what_the_supervisor_finds_wrong_in_a_reply_alone_goes_back(home: Path) -> None:
+    said = f"{REPLY} The caretaker was glad."
+    o = Office(home, wrong("was glad", file="finished/reply.txt", place="P1"), nothing)
+    got = o.try_(message=said)
+    assert (got.ending, got.findings[0]["quote"]) == ("send_back", "was glad")
     assert o.try_(message=REPLY).ending == "ready" and o.may_file()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="the facts row (items/reasoning_facts.py) reads drafted files only, never a reply",
-)
 def test_a_reply_alone_with_a_false_fact_is_stopped_by_the_checklist(home: Path) -> None:
     o = Office(home, nothing)
     assert about(o.try_(message=FALSE_REPLY)) == {row("facts").id}

@@ -29,8 +29,14 @@ ALLOWED_EXACT = ("workrunner.api",)
 # copy the seat's drafting lane and the workspace route both take (documents/subkinds.py).
 ALLOWED_EXACT += ("operator_connector_sdk.library.pick",)
 
+# The pack's door to the control, and it alone (control/pack.py): part of what it answers with still lives in the old
+# route's adapters, and goes from here as each moves to a home that imports no pack.
+DOOR, DOOR_PREFIXES = "control_pack.py", ("workrunner_adapters",)
 
-def _allowed(module: str) -> bool:
+
+def _allowed(module: str, at: str = "") -> bool:
+    if at == DOOR and module.split(".")[0] in DOOR_PREFIXES:
+        return True
     if module in ALLOWED_EXACT or any(module == p or module.startswith(p + ".") for p in ALLOWED_PREFIXES):
         return True
     return module.split(".")[0] in sys.stdlib_module_names
@@ -72,7 +78,7 @@ def violations(root: Path) -> list[str]:
             continue
         for line, module in _imports(ast.parse(path.read_text(encoding="utf-8"), str(path))):
             # A relative import could step outside the pack unseen; the pack writes absolute ones.
-            if module == DYNAMIC or module.startswith(".") or not _allowed(module):
+            if module == DYNAMIC or module.startswith(".") or not _allowed(module, str(path.relative_to(root))):
                 out.append(f"{path.relative_to(root)}:{line} imports {module}")
     return out
 
@@ -94,6 +100,16 @@ def test_a_planted_import_is_found_even_inside_a_function(tmp_path: Path) -> Non
     target.write_text(target.read_text(encoding="utf-8") + "\n\ndef _sneak():\n    import workrunner.core.store\n")
     found = violations(copy)
     assert len(found) == 1 and "workrunner.core.store" in found[0]
+
+
+def test_only_the_door_to_the_control_reaches_the_adapters(tmp_path: Path) -> None:
+    for at in (DOOR, "control_rules.py", f"discovery/{DOOR}"):
+        (tmp_path / at).parent.mkdir(exist_ok=True)
+        (tmp_path / at).write_text("import workrunner_adapters.result_sweep\n", encoding="utf-8")
+    found = violations(tmp_path)
+    assert [v.partition(":")[0] for v in found] == ["control_rules.py", f"discovery/{DOOR}"]
+    (tmp_path / DOOR).write_text("import workrunner.core.store\n", encoding="utf-8")
+    assert any(v.startswith(DOOR) for v in violations(tmp_path))
 
 
 def test_a_planted_relative_import_is_found(tmp_path: Path) -> None:

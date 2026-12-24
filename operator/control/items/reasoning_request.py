@@ -11,6 +11,7 @@ from control.checklist import Property
 from control.checklist_run import Ctx, Found
 from control.items import reasoning_form as form
 from control.items import reasoning_inputs as given
+from control.items.code_inputs import asks_firm, corrects
 from control.items.reasoning_search import Index
 from control.ports import Ask, Item
 from workrunner_adapters.check_questions import Material
@@ -21,11 +22,11 @@ MADE, ACTS = "the files that go with it", "the acts done"
 WHOLE_CHARS, EDGE, NEAREST, HEADING_WORDS = 90_000, 6, 4, 12
 
 
-def glance(papers: Iterable[given.Paper], near: Iterable[str], most: int) -> list[given.Para]:
+def glance(pack: str, papers: Iterable[given.Paper], near: Iterable[str], most: int) -> list[given.Para]:
     """Of each paper, in order: how it opens and closes, every short line (its headings), and the ``most`` paragraphs
     nearest each of the ``near`` texts."""
     paras = [p for paper in papers for p in paper.paras]
-    index = Index({p.label: f"{p.place} {p.text}" for p in paras})
+    index = Index(pack, {p.label: f"{p.place} {p.text}" for p in paras})
     keep = {at for said in near for at in index.find(said, most)}
     for paper in papers:
         ends = [*paper.paras[:EDGE], *paper.paras[-EDGE:]]
@@ -70,12 +71,16 @@ work asked for does not need; quote where it shows. When unsure whether a thing 
 
 
 def _request_done(ctx: Ctx, row: Property) -> list[Ask | Found]:
+    """Not of the one question the firm may be asked: nothing is made then, and the question is what is judged."""
+    if asks_firm(ctx):
+        return []
     papers = given.papers(ctx)
     drafted = [p for p in papers if not p.exhibit]
     asked = given.thread(ctx)
     paras = [p for paper in drafted for p in paper.paras]
     if sum(len(p.text) for p in paras) > WHOLE_CHARS:
-        paras = glance(drafted, [ln for m in asked for ln in m.text.splitlines() if given.words_on(ln)], NEAREST)
+        near = [ln for m in asked for ln in m.text.splitlines() if given.words_on(ln)]
+        paras = glance(given.reader(ctx).pack, drafted, near, NEAREST)
     items = [
         Item(row.id, form.item(RESULT, ASKED), f"{asked[0].label}\nIs everything the thread asks for now done?"),
         Item(row.id, form.item(RESULT, ONLY), f"{MADE}\nIs all that was made or done something the thread asks for?"),
@@ -111,6 +116,16 @@ not found or not checked, asks for nothing.
 
 "broken" quotes the sentence that asks."""
 
+_ONE_QUESTION = """\
+You are given a request and its thread, the matter's typed fields, and a reply that puts one question to the person \
+who asked, because the work is said to be unable to go on without the answer. A reply may ask for something only then.
+
+- "met": the reply asks one thing, the work asked for cannot be done rightly without it, and neither the thread nor \
+the typed fields give it.
+- "broken": it asks more than one thing; or asks what the thread or the typed fields already say; or asks for \
+approval, a check, a preference or anything the work could go on without; or asks nothing at all. Quote the sentence \
+that asks, or where nothing is asked, the reply's first sentence."""
+
 _STATES = """\
 You are given a reply that goes out with finished work, and things about the work that could not be verified. For \
 each item: does the reply say, as a plain fact its reader would understand, that this was not or could not be \
@@ -126,6 +141,10 @@ thing, or in another place, than the lists give. What it says a document contain
 def _reply_asks(ctx: Ctx, row: Property) -> list[Ask | Found]:
     if not (said := _reply(ctx)):
         return []
+    if asks_firm(ctx):
+        asked = f"{given.REPLY}\nIs this one question, which the work cannot go on without?"
+        one = Item(row.id, form.item(given.REPLY, "asks"), asked)
+        return [form.put(given.reader(ctx), [one], _ONE_QUESTION, [*given.thread(ctx), *given.typed(ctx), *said])]
     one = Item(row.id, form.item(given.REPLY, "asks"), f"{given.REPLY}\nDoes the reply ask its reader for nothing?")
     return [form.put(given.reader(ctx), [one], _ASKS, said)]
 
@@ -162,7 +181,7 @@ def _reply_states(ctx: Ctx, row: Property) -> list[Ask | Found]:
         # a document's name, where the item is one or is a part of one
         of = next((x for x in (n.item, form.document_of(n.item)) if x in names), "")
         where.setdefault(n.property, []).extend([of] if of and of not in where.get(n.property, []) else [])
-    if not where:
+    if not where or corrects(ctx):  # nobody is written to about a correction
         return []
     pairs = []
     for n, (key, files) in enumerate(where.items(), 1):

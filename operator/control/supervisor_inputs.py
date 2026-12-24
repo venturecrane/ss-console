@@ -334,6 +334,14 @@ def _delivered(ctx: cr.Ctx, folder: Folder) -> None:
         folder.paper(f"delivered/{other.name}.txt", TOLD, other.name, [x for x in paper if x[1]], "an earlier delivery")
 
 
+def _goes(said: Any) -> str:
+    """Where a new file goes, as the result says it: a folder by its path or id, or beside a file."""
+    said = said if isinstance(said, dict) else {}
+    if beside := said.get("same_as"):
+        return f"new, beside file {beside}"
+    return f"new, in folder: {said.get('path') or said.get('id') or '(not named)'}"
+
+
 def lay(ctx: cr.Ctx, root: Path, eyes: Eyes, told: Told) -> Folder:
     """Everything but the earlier reads' findings (supervisor.py). ``Fault`` when the work is not as it was read."""
     home, folder = ctx.row_home, Folder(root, eyes)
@@ -345,8 +353,8 @@ def lay(ctx: cr.Ctx, root: Path, eyes: Eyes, told: Told) -> Folder:
             raise cr.Fault("work_changed")
         rel = folder.document("finished", FINISHED, f.name, f.path, True, f"TO BE FILED: {f.name}")
         entry = entry if isinstance(entry, dict) else {}
-        fid = str(entry.get("file_id") or "")
-        targets.append((f.name, f"a new version of file {fid}" if fid else f"new, in folder: {entry.get('folder_name') or '(not named)'}"))  # fmt: skip
+        fid = str(entry.get("revises") or "")
+        targets.append((f.name, f"a new version of file {fid}" if fid else _goes(entry.get("folder"))))
         if fid and (base := _source(home, "", fid)) is not None:
             was = folder.document(
                 "base", BASE, base.name.partition(" ")[2], base, False, f"the live copy {f.name} replaces"
@@ -380,9 +388,13 @@ def lay(ctx: cr.Ctx, root: Path, eyes: Eyes, told: Told) -> Folder:
 # -- the live eyes --
 
 
-def live_eyes() -> Eyes:
-    """The workspace's own readers: its converter for a Word file, its PDF library for the rest."""
-    from workrunner_adapters import result_format, verify_pictures
+def live_eyes(pack: str) -> Eyes:
+    """The workspace's own readers: its converter for a Word file, its PDF library for the rest. ``pack``: the name of
+    the one the workspace's requests are of."""
+    from control.pack import load
+    from control.reasoners.asks import renderer
+
+    by = load(pack)
 
     def draw(path: Path, pages: Sequence[int] | None) -> Mapping[int, bytes]:
         import base64
@@ -391,12 +403,12 @@ def live_eyes() -> Eyes:
         data = path.read_bytes()
         with tempfile.TemporaryDirectory() as tmp:
             if word(data) is not None:
-                pdf = result_format.pdf_of(data)
+                pdf = by.pdf(data)
                 if pdf is None:
                     return {}
                 path = Path(tmp) / "document.pdf"
                 path.write_bytes(pdf)
-            docs = verify_pictures.Renderer()
+            docs = renderer()
             try:
                 every = pages if pages is not None else range(1, len(texts(path) or [""]) + 1)
                 got = {n: docs.render(path, n) for n in every}

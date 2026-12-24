@@ -1,4 +1,4 @@
-"""Whether what a document says is so: each paragraph against the matter's own pages, and the drafted files and the
+"""Whether what a document or the reply says is so: each paragraph against the matter's own pages, and the drafted files and the
 reply against each other.
 
 THE PAGES a paragraph is read against are found by code's own search of the whole matter, beside those the lead
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 from collections.abc import Iterable, Sequence
+from pathlib import Path
 from random import Random
 from typing import Any
 
@@ -19,8 +20,9 @@ from control.checklist_run import Ctx, Found
 from control.items import reasoning_form as form
 from control.items import reasoning_inputs as given
 from control.items.reasoning_search import Index, values
+from control.pack import Pack
 from control.ports import Ask, Item
-from workrunner_adapters import verify_statements as vs
+from control.state import FOLDER
 from workrunner_adapters.check_questions import Material
 
 #: What one call is handed: of the document, and of the matter.
@@ -58,14 +60,29 @@ and place in "why".
 - "does_not_apply": they state no fact in common."""
 
 
+#: Said besides, of the reply.
+_OF_THE_REPLY = """
+
+The paragraph here is the reply that goes out with the work, whole. What it says of the matter is checked as above. \
+What it says of the work itself is no fact of the matter: what was made, changed, filed or sent and where, what could \
+not be verified, and what a paper made in this work says or adds up to; a reply that says nothing else is \
+"does_not_apply". That something is not in the file, or was not found, is "broken" only when what you are given has \
+it."""
+
+
 # -- facts against the matter ----------------------------------------------------------------------------------
 
+#: The matter's pages as the search read them, in the control's folder of the request's home.
+READ = "search.db"
+#: The reply is read as a paper of its own, which is no file.
+_REPLY = Path(given.REPLY)
 
-def _own(paper: given.Paper) -> set[str]:
+
+def _own(by: Pack, paper: given.Paper) -> set[str]:
     """What the blank form the paper was started from holds."""
     if paper.base is None:
         return set()
-    return {form.flat(p.text) for p in given.paras(paper.base.name, paper.base.read_bytes())}
+    return {form.flat(p.text) for p in given.read_paras(by, paper.base.name, paper.base.read_bytes())}
 
 
 def _claims(ctx: Ctx, matter: given.Matter) -> list[dict[str, Any]]:
@@ -79,19 +96,15 @@ def _claims(ctx: Ctx, matter: given.Matter) -> list[dict[str, Any]]:
     return out
 
 
-def _cited(p: given.Para, claims: Sequence[dict[str, Any]]) -> list[given.At]:
-    said = vs.Statement(p.file, "body", 0, 1, p.text, "", True)
-    return [(at.source, at.page) for at in vs.claimed(said, claims)]
-
-
 def _pages(ctx: Ctx, matter: given.Matter, papers: Iterable[given.Paper]) -> dict[str, list[Material]]:
     """The matter's pages each paragraph is read against, by the paragraph's label."""
     claims = _claims(ctx, matter)
     whole = list(matter.pages) if sum(map(len, matter.pages.values())) <= PAGE_CHARS else None
-    index = Index(matter.pages if whole is None else {})
+    keep = ctx.row_home / FOLDER / READ
+    by, index = given.pack(ctx), Index(given.reader(ctx).pack, matter.pages if whole is None else {}, keep)
     out = {}
     for p in (p for paper in papers for p in paper.paras):
-        places = [*_cited(p, claims), *(whole if whole is not None else index.find(p.text, FOUND))]
+        places = [*by.cited(p.text, claims), *(whole if whole is not None else index.find(p.text, FOUND))]
         out[p.label] = [m for at in dict.fromkeys(places) if (m := matter.material(at)) is not None]
     return out
 
@@ -117,31 +130,46 @@ def _sections(paper: given.Paper, pages: dict[str, list[Material]]) -> list[tupl
     return [*out, (run, held)]
 
 
-def _items(row: Property, paper: given.Paper) -> dict[str, Item]:
+def _items(by: Pack, row: Property, paper: given.Paper) -> dict[str, Item]:
     """The paragraphs to be answered for, by label."""
-    own = _own(paper)
+    own = _own(by, paper)
     said = [p for p in paper.paras if form.flat(p.text) not in own]
     return form.per_paragraph(row, said, "Is every fact this paragraph states what the matter's file says?")
 
 
+def _no_page(ctx: Ctx, papers: Iterable[given.Paper]) -> list[Ask | Found]:
+    """With no page of the matter to read, nothing drafted is verified, nor a reply that gives a value; one that
+    gives none ("The letter is filed.") has nothing a page was wanted for."""
+    pack, out = given.reader(ctx).pack, list[Ask | Found]()
+    for p in papers:
+        if p.path != _REPLY:
+            out.append(Found("not_verified", p.name, NO_PAGE, p.name))
+        elif values(pack, ctx.reply):
+            out.append(Found("not_verified", given.REPLY, NO_PAGE))
+    return out
+
+
 def _facts(ctx: Ctx, row: Property) -> list[Ask | Found]:
-    papers = given.drafted(ctx)
-    out: list[Ask | Found] = [form.unread(p) for p in papers if not p.paras]
-    papers = [p for p in papers if p.paras]
+    """Every drafted file and the reply, which is all there is of an answer that files nothing."""
+    drafted, by = given.drafted(ctx), given.pack(ctx)
+    out: list[Ask | Found] = [form.unread(p) for p in drafted if not p.paras]
+    papers = [p for p in drafted if p.paras]
+    papers += [given.Paper("", _REPLY, paras=said)] if (said := given.reply(ctx)) else []
     if not papers:
         return out
     matter = given.matter(ctx)
     if not matter.readable:
-        return [*out, *(Found("not_verified", p.name, NO_PAGE, p.name) for p in papers)]
+        return [*out, *_no_page(ctx, papers)]
     pages, beside = _pages(ctx, matter, papers), [*given.thread(ctx), *given.typed(ctx)]
     for paper in papers:
-        items = _items(row, paper)
+        items = _items(by, row, paper)
+        question = _FACTS + (_OF_THE_REPLY if paper.path == _REPLY else "")
         if not items:
             out.append(Found("met", paper.name))
         for run, held in _sections(paper, pages):
             if asked := [items[p.label] for p in run if p.label in items]:
                 work = [form.text(p.label, p.text) for p in run]
-                out.append(form.put(given.reader(ctx), asked, _FACTS, [*beside, *held, *work]))
+                out.append(form.put(given.reader(ctx), asked, question, [*beside, *held, *work]))
     return out
 
 
@@ -167,15 +195,15 @@ def _wrong_facts(ask: Ask, rng: Random) -> form.Planted:
     invented fact."""
     material = form.pieces(ask)
     texts = {m.label: m.text for m in material if m.kind == "text"}
-    own = f"{form.document_of(ask.items[0].item)} | "
-    printed = values("\n".join(t for at, t in texts.items() if at != form.HOW and not at.startswith(own)))
+    by, pack = form.pack_of(ask), form.pack_named(ask)
+    own, no_page = f"{form.document_of(ask.items[0].item)} | ", (form.HOW, given.REPLY)
+    printed = values(pack, "\n".join(t for at, t in texts.items() if at not in no_page and not at.startswith(own)))
     everywhere = "\n".join(texts.values())
     expect: set[str] = set()
     for one in rng.sample(ask.items, len(ask.items)):
         at = form.about(one)
-        said = vs.Statement("", "body", 0, 1, texts[at], "", True)
-        made = vs.plants(said, everywhere, rng.random()) if len(expect) < 2 else []
-        if made := [t for t in made if (values(texts[at]) - values(t)) & printed]:
+        made = by.misstated(texts[at], everywhere, rng.random()) if len(expect) < 2 else []
+        if made := [t for t in made if (values(pack, texts[at]) - values(pack, t)) & printed]:
             material, expect = form.written(material, at, made[0]), expect | {one.item}
     if not expect:
         one = rng.choice(ask.items)

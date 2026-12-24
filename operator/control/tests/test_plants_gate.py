@@ -13,6 +13,7 @@ from control import plants_gate as gate
 from control import profile_lines as pl
 from control.items import reasoning_form as form
 from control.items import reasoning_request as rr
+from control.items.reasoning_inputs import REPLY
 from control.items.reasoning_papers import FILED
 from control.items.reasoning_search import values
 from control.ports import Ask
@@ -33,9 +34,10 @@ def _about(ask: Ask) -> dict[str, tuple[str, str]]:
 
 
 def facts(ask: Ask) -> Broken:
-    given = {at: t for at, t in texts(ask).items() if at != form.HOW and not at.startswith("a.docx")}
-    known = values("\n".join(given.values()))
-    return {i: said for i, said in _about(ask).items() if values(said[1]) - known}
+    own = form.document_of(ask.items[0].item)
+    given = {at: t for at, t in texts(ask).items() if at != form.HOW and not at.startswith((own, REPLY))}
+    known = values("law_ca", "\n".join(given.values()))
+    return {i: said for i, said in _about(ask).items() if values("law_ca", said[1]) - known}
 
 
 def same(ask: Ask) -> Broken:
@@ -178,13 +180,14 @@ def test_a_miss_in_one_document_leaves_the_other_trusted(desk: Desk) -> None:
         broken = {one.item: (form.about(one), texts(c)[form.about(one)])} if one.item.startswith("a.docx") else {}
         caught[c.ask_id] = answers(c, broken)
     bad = gate.missed(listed, asks, 1, caught)
-    assert bad == {a.ask_id for a in asks if a.items[0].item.startswith("b.docx")}
+    assert bad == {a.ask_id for a in asks if not a.items[0].item.startswith("a.docx")}
 
 
 def test_only_a_value_the_pages_print_is_swapped(desk: Desk) -> None:
     """A date the matter does not give may be no fact of it, and a reader would rightly pass over it."""
     desk.matter(log=["The bell rang."])
     desk.draft("a.docx", word("May 2, 2031", "The bell rang."))
+    desk.result["message"] = ""
     asks = desk.asks("facts")
     for read in range(1, 20):
         (copy,) = gate.plant(row("facts"), asks, read)

@@ -266,7 +266,19 @@ def test_a_picture_is_shown_and_one_that_cannot_be_is_not_asked_about(make: Make
     blind = make(http)
     sent = len(http.sent)
     got = wait(blind, blind.start(replace(shown, ask_id="three")))
-    assert (got.status, got.spent_usd, len(http.sent)) == ("unreached", 0.0, sent)
+    assert (got.status, got.spent_usd, len(http.sent)) == ("not_shown", 0.0, sent)
+    assert got.answers == [{"label": page.label}] and got.status == asking.NOT_SHOWN
+
+
+def test_what_draws_a_page_not_being_installed_is_a_fault_and_no_page(
+    make: Make, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "pymupdf", None)
+    shown = ask(material=[Material("picture", "scan.pdf | page 2", "/somewhere/scan.pdf#page=2")])
+    http = Http()
+    with pytest.raises(ImportError):
+        make(http, render=asks.drawn).start(shown)
+    assert http.sent == []
 
 
 def test_a_page_is_drawn_from_its_token(tmp_path: Path) -> None:
