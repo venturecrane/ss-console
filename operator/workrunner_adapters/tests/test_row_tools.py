@@ -594,7 +594,11 @@ def test_thread_says_which_email_each_of_ours_answered(tmp_path: Path, capsys) -
         {**_msg("hand@operator-invented.example"), "received_at": "2026-12-15T12:30:00Z", "answers": ""},
     ]
     assert row_tools.run("thread", Seat([], sent=sent), home, ROW, []) == "0"
-    ours = [x.split(" ours", 1)[1] for x in capsys.readouterr().out.splitlines() if " ours" in x]
+    ours = [
+        x.split(" ours", 1)[1]
+        for x in capsys.readouterr().out.splitlines()
+        if x.startswith("MESSAGE ") and " ours" in x
+    ]
     assert ours == ["", " answers g-any-update", " answers-which-email-unknown"]  # the first: an older seat
 
 

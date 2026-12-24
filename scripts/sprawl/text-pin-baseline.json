@@ -168,7 +168,7 @@
   "tests/register-cli.test.ts": 3,
   "tests/reply-log.test.ts": 3,
   "tests/role-persona-delivery.test.ts": 2,
-  "tests/router-class-parity.test.ts": 189,
+  "tests/router-class-parity.test.ts": 188,
   "tests/runtime-read-transport.test.ts": 9,
   "tests/scaffold.test.ts": 4,
   "tests/scheduled-scan-memo-fence.test.ts": 2,

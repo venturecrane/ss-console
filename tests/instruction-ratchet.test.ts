@@ -67,7 +67,7 @@ describe('instruction-page ratchet', () => {
   )
   const census = instructionCensus(Object.keys(baseline))
 
-  it('still lists the briefs the workspace lead and worker read, the words its refusals say and the seat routing page, so deleting a line cannot drop a page from the cap', () => {
+  it('still lists the briefs the workspace lead and worker read, the words its refusals say, the words its tools print and the seat routing page, so deleting a line cannot drop a page from the cap', () => {
     expect(Object.keys(baseline)).toEqual(
       expect.arrayContaining([
         'operator/ops-machine/finisher/lead-brief.md',
@@ -75,6 +75,7 @@ describe('instruction-page ratchet', () => {
         'operator/skills/matter-inbox-router/SKILL.md',
         'operator/workrunner_adapters/lead_says.py::*',
         'operator/workrunner_adapters/lead_says_rows.py::*',
+        'operator/workrunner_adapters/tool_says.py::*',
       ])
     )
   })

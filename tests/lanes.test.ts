@@ -66,6 +66,28 @@ function row(cards: Card[], lane: string, seat: SeatInfo = SEAT) {
   return report.lanes.find((l) => l.lane === lane)
 }
 
+describe('a request handed to the workspace (0155)', () => {
+  it('a handed job request with no ending yet is open, and its workspace ending is counted', () => {
+    // FALSIFIER: drop 'handed' from REQUEST_KINDS and the request is not counted at all;
+    // drop 'handed_done' from ENDING_KINDS and the delivered request reads open.
+    const handed = card(h('k'), 'handed', { job_lane: 'drafting' })
+    expect(row([handed], 'drafting')).toMatchObject({ jobs: 1, open: 1 })
+    const done = card(h('k'), 'handed_done', {
+      job_lane: 'drafting',
+      job_state: 'delivered',
+      event_at: '2026-11-02T12:00:00Z',
+    })
+    expect(row([handed, done], 'drafting')).toMatchObject({ jobs: 1, first: 1, open: 0 })
+  })
+
+  it('a handed plain question names no lane and counts in none', () => {
+    const handed = card(h('m'), 'handed')
+    const done = card(h('m'), 'handed_done')
+    const lane = row([handed, done], 'drafting')
+    expect(lane?.jobs ?? 0).toBe(0)
+  })
+})
+
 describe('one request, one lane', () => {
   it('one delivered ending at attempt 1 is delivered first time', () => {
     const r = row(
