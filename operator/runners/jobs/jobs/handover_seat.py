@@ -43,8 +43,8 @@ layout). Each subcommand is one broker verb of
   ``workspace_broker/firm_answer.py``); text, for the workspace's job home only;
 * ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``); with a byte offset, the
   piece of a larger file from there.
-* ``prefer``: ``{"owed_id", "quote", "kind", "signer", "about"}``, a sentence the signer wrote in their revision request kept
-  as their rule for the kind, once the revision is filed and replied (``preference_record``,
+* ``prefer``: ``{"owed_id", "quote", "kind", "signer", "about"}``, a sentence the signer wrote in a message of theirs in the
+  request's thread kept as their rule for a kind, once the request is filed and replied (``preference_record``,
   ``workspace_broker/preference_record.py``): the broker checks it is theirs against the mailbox and the roster.
 
 Prints one line, ``@@SEAT@@<json>``, and exits 0 when the broker answered: ids and codes only, but for ``answers``
