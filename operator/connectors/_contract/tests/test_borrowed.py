@@ -233,7 +233,7 @@ def test_unseen_an_unknown_id_is_never_taken_for_another_matter():
 
 
 def test_what_the_reset_should_have_removed_goes_to_smd_never_the_lead(monkeypatch):
-    monkeypatch.setattr(borrowed, "reset", lambda data, own=False: data)
+    monkeypatch.setattr(borrowed, "reset", lambda data, own=False, since="": data)
     found = borrowed.findings(_docx(shows="x"), OWN)
     assert _codes(found) == [borrowed.LEFT] and found[0]["fixable"] is False
     assert "custom properties" in str(found[0]["what"]) and "document variables" in str(found[0]["what"])
@@ -412,3 +412,88 @@ def test_every_firm_example_fixture_keeps_its_words_and_styles_through_the_filin
             else:
                 assert after[name].replace(b' w:fldLock="1"', b"") == xml, (p.name, name)
         assert not [n for n in after if n.startswith("customXml/")], p.name
+
+
+# -- the firm's own library base (review of #4869, item 1) ---------------------------------------------------------
+
+BASE_ID = "99999999-8888-4777-8666-555555555555"  # the id the firm's case system wrote into its accepted base
+
+
+def _base() -> bytes:
+    """The firm's accepted library base: its footer shows a property the base itself carries."""
+    return _docx(matter=BASE_ID)
+
+
+def test_a_library_base_with_a_displayed_property_files_unchanged():
+    base = draft = _base()
+    assert borrowed.own(draft, OWN, bases=(base,))
+    assert borrowed.findings(draft, OWN, bases=(base,)) == []
+    assert borrowed.reset(draft, own=borrowed.own(draft, OWN, bases=(base,))) == draft
+    checks = filing_check.Checks(ready=file_marks.scrub_ours, bases=(base,))
+    doc = filing_check.Document("Brief.docx", draft, OWN)
+    assert [
+        f for f in filing_check.check([doc], matter=OWN, handed_files=None, checks=checks) if f["part"] == "borrowed"
+    ] == []
+    kept = _parts(filing_check.ready(doc, checks).data)
+    assert b"Jane Doe" in kept["docProps/custom.xml"] and b"Example Firm LLP" in kept["docProps/app.xml"]
+
+
+def test_unseen_the_same_property_carrying_another_matters_value_is_still_refused_and_reset():
+    base = _base()
+    draft = _edit(base, {"docProps/custom.xml": CUSTOM.format(matter=OTHER).replace("Jane Doe", "Rex Roe").encode()})
+    draft = _edit(draft, {"word/document.xml": _parts(_docx(shows="Rex Roe"))["word/document.xml"]})
+    assert not borrowed.own(draft, OWN, bases=(base,))
+    assert _codes(borrowed.findings(draft, OWN, bases=(base,))) == [borrowed.FIELD]
+    reset = _parts(borrowed.reset(draft))
+    assert "docProps/custom.xml" not in reset and b"Example Firm LLP" not in reset["docProps/app.xml"]
+    assert _codes(borrowed.findings(draft, OWN, bases=(_docx(matter=OWN),))) == [borrowed.FIELD]
+
+
+# -- the markup the job made itself (review of #4869, item 2) ------------------------------------------------------
+
+SINCE = "2026-03-04T05:06:00Z"  # the row's start
+
+
+def _marked(ours: str) -> bytes:
+    """A borrowed file whose source markup is old, with one tracked change and one comment dated ``ours``."""
+    doc = REVISED.replace(
+        "</w:p><w:tbl>",
+        f'<w:ins w:id="7" w:author="Operator" w:date="{ours}"><w:r><w:t>the job added</w:t></w:r></w:ins>'
+        '<w:commentRangeStart w:id="5"/><w:r><w:t>asked</w:t></w:r><w:commentRangeEnd w:id="5"/>'
+        '<w:r><w:commentReference w:id="5"/></w:r></w:p><w:tbl>',
+    )
+    comments = COMMENTS.replace(
+        "</w:comments>",
+        f'<w:comment w:id="5" w:author="Operator" w:date="{ours}"><w:p><w:r><w:t>our note</w:t></w:r></w:p>'
+        "</w:comment></w:comments>",
+    )
+    return _edit(_revised(), {"word/document.xml": doc.encode(), "word/comments.xml": comments.encode()})
+
+
+def test_a_tracked_change_and_comment_made_in_this_job_are_kept_and_the_sources_counted():
+    data = _marked("2026-03-04T07:00:00Z")
+    after = _parts(borrowed.reset(data, since=SINCE))
+    doc = after["word/document.xml"]
+    assert b'w:id="7"' in doc and b"the job added" in doc and b'commentReference w:id="5"' in doc
+    assert b"Other Author" not in doc and b"struck words" not in doc and b'commentReference w:id="0"' not in doc
+    assert b"our note" in after["word/comments.xml"] and b"see the other file" not in after["word/comments.xml"]
+    assert borrowed.left(borrowed.reset(data, since=SINCE), since=SINCE) == []
+    assert borrowed.removed(data, since=SINCE) == (4, 1)
+    assert [(n["code"], n["what"]) for n in borrowed.notes(data, OWN, since=SINCE)] == [
+        (borrowed.NOTE, "4 tracked changes and 1 comments")
+    ]
+
+
+def test_unseen_markup_older_than_the_row_is_the_sources_and_removed_never_silently():
+    data = _marked("2026-03-04T05:05:59Z")  # a minute before the row began: it came with the source
+    after = _parts(borrowed.reset(data, since=SINCE))
+    assert b"the job added" in after["word/document.xml"] and b"<w:ins" not in after["word/document.xml"]
+    assert "word/comments.xml" not in after
+    assert borrowed.removed(data, since=SINCE) == (5, 2) == borrowed.removed(data)
+    checks = filing_check.Checks(ready=file_marks.scrub_ours, since=SINCE)
+    found = filing_check.notes([filing_check.Document("Brief.docx", data, OWN)], checks)
+    assert [(n["code"], n["what"], n["file"]) for n in found] == [
+        (borrowed.NOTE, "5 tracked changes and 2 comments", "Brief.docx")
+    ]
+    assert "5 tracked changes and 2 comments" in found[0]["say"]
+    assert borrowed.notes(data, OWN, revises=True) == []  # this matter's own keeps its redline, nothing to note

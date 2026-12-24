@@ -9,10 +9,18 @@ tracked changes with their authors, and its comments. Drafts built that way were
 matter's case-system ids (2026-12-23), because the filing scrub (``file_marks.scrub``) removed only marks of
 ours, and nothing in the drafting or filing path reset a borrowed file.
 
-WHERE THE FILE CAME FROM decides what is reset, and code knows it two ways (:func:`own`): the filing is a new
-version of a file of this matter (``revises``), or the file's own hidden data names this matter's case-system
-id. Either is this matter's own document, and keeps its own properties, variables, template, tracked changes
-and comments (a revision the firm asked for as a redline among them). Anything else may be a library example
+WHERE THE FILE CAME FROM decides what is reset, and code knows it three ways (:func:`own`): the filing is a new
+version of a file of this matter (``revises``), the file's own hidden data names this matter's case-system id, or
+every hidden value it holds is one the firm's accepted library base holds in the same place (``bases``, read from
+the library's accepted record, never a list of names: a firm base whose footer shows the firm's name through a
+property files as it is). Each is this matter's or the firm's own document, and keeps its own properties,
+variables, template, tracked changes and comments (a revision the firm asked for as a redline among them). In a
+file that is not, a value the base holds is still the firm's, never read as borrowed; any other is.
+
+MARKUP MADE IN THIS JOB is kept by the one rule code can decide: a tracked change or comment dated at or after the
+row's start (``since``, Word's own ``w:date`` stamp) was made in this job; one dated before, or with no date, came
+with the source and is removed. What is removed is never silent: :func:`notes` counts it ("N tracked changes and
+M comments"), which the lead's check and the job's note to the attorney read. Anything else may be a library example
 or another matter's file, and code cannot tell which; no code in this repository writes a custom property, a
 document variable, a custom XML part, a tracked change or a comment into a document it files (the drafting
 renderer, the form builder ``smokeball_connector/form_docx.py`` and the format step ``format_strict.py``, which
@@ -40,6 +48,7 @@ this does not change is copied byte for byte. Element names are matched by local
 
 from __future__ import annotations
 
+import functools
 import html
 import io
 import posixpath
@@ -53,6 +62,9 @@ FIELD = "field_reads_removed_data"
 #: The reset left what it should have removed: a defect of ours, sent to SMD, never the lead's to fix.
 LEFT = "hidden_data_left"
 CODES = (FIELD, LEFT)
+#: Tracked changes and comments a file not this matter's own came with, removed by the reset: a counted note, for
+#: the lead and the check to read, never a refusal and never silent.
+NOTE = "source_markup_removed"
 
 CORE, APP, CUSTOM = "docProps/core.xml", "docProps/app.xml", "docProps/custom.xml"
 SETTINGS, SETTINGS_RELS, TYPES = "word/settings.xml", "word/_rels/settings.xml.rels", "[Content_Types].xml"
@@ -89,6 +101,10 @@ _REL = re.compile(
     re.S,
 )
 _TYPE_ENTRY = re.compile(rb"<" + word_elements.ANY + rb"Override\b[^>]*?/>")
+COMMENTS = "word/comments.xml"
+_DATE = re.compile(rb'\s(?:[\w.-]+:)?date="([^"]+)"')
+_ID = re.compile(rb'\s(?:[\w.-]+:)?id="([^"]+)"')
+_COMMENT_TAG = re.compile(rb"<(?:[\w.-]+:)?comment")
 
 
 def _local(tag: str) -> str:
@@ -137,15 +153,65 @@ def _hlinks_shown(app: bytes, shown: set[str]) -> bool:
     return all(v.isdigit() or v in shown for el in lists for v in _strings(el))
 
 
+# -- the markup made in this job ----------------------------------------------------------------------------------
+
+
+def _after(tag: bytes, since: str) -> bool:
+    """Whether a mark's own date (``w:date``, Word's UTC stamp) is at or after ``since`` (the row's start)."""
+    d = _DATE.search(tag)
+    return bool(since and d and d.group(1).decode("ascii", "replace")[:19] >= since[:19])
+
+
+def _ours_comments(parts: dict[str, bytes], since: str) -> set[bytes]:
+    """The ids of the comments written at or after ``since``: the job's own."""
+    xml = parts.get(COMMENTS)
+    if not xml or not since:
+        return set()
+    p = word_elements.w_prefix(xml)
+    tags = [xml[s:i] for s, i, _c, _e in word_elements.spans(xml, "comment", p)]
+    return {m.group(1) for t in tags if _after(t, since) and (m := _ID.search(t))}
+
+
+def _kept(since: str, ids: set[bytes]) -> word_elements.Kept | None:
+    """What of a file's markup is the job's own and kept: a tracked change dated at or after ``since``, and the
+    marks of a comment that is (by its id). None: nothing is."""
+    if not since:
+        return None
+
+    def kept(tag: bytes) -> bool:
+        if _COMMENT_TAG.match(tag):
+            m = _ID.search(tag)
+            return bool(m and m.group(1) in ids)
+        return _after(tag, since)
+
+    return kept
+
+
+def _markup(parts: dict[str, bytes], since: str) -> tuple[int, int]:
+    """(tracked changes, comments) the file holds that are not the job's own (written before ``since``)."""
+    ids = _ours_comments(parts, since)
+    kept = _kept(since, ids)
+    changes = sum(word_elements.changes(xml, kept) for n, xml in parts.items() if _STORY.match(n))
+    xml = parts.get(COMMENTS, b"")
+    tags = [xml[s:i] for s, i, _c, _e in word_elements.spans(xml, "comment", word_elements.w_prefix(xml))]
+    return changes, sum(1 for t in tags if not ((m := _ID.search(t)) and m.group(1) in ids))
+
+
+def removed(data: bytes, own: bool = False, since: str = "") -> tuple[int, int]:
+    """(tracked changes, comments) :func:`reset` removes from the file: none from this matter's own."""
+    read = _parts(data)
+    return (0, 0) if own or read is None else _markup(read[1], since)
+
+
 # -- the package: parts, relationships, content types -------------------------------------------------------------
 
 
-def _dropped(name: str, own: bool) -> bool:
+def _dropped(name: str, own: bool, ours: bool = False) -> bool:
     """Whether a part goes: the thumbnail always; for a file not this matter's own, its custom properties, custom
-    XML data and comments too."""
+    XML data and comments too (its comments kept where the job wrote one of its own, ``ours``)."""
     if name.startswith(THUMBNAIL):
         return True
-    return not own and (name == CUSTOM or name.startswith(CUSTOM_XML) or bool(_COMMENTS.match(name)))
+    return not own and (name == CUSTOM or name.startswith(CUSTOM_XML) or (bool(_COMMENTS.match(name)) and not ours))
 
 
 def _target(rels: str, target: str) -> str:
@@ -185,8 +251,8 @@ def _drop_types(xml: bytes, gone: set[str]) -> bytes:
 # -- the reset -----------------------------------------------------------------------------------------------------
 
 
-def _reset_part(name: str, xml: bytes, shown: set[str]) -> bytes:
-    """A part of a file not this matter's own, as filed."""
+def _reset_part(name: str, xml: bytes, shown: set[str], kept: word_elements.Kept | None = None) -> bytes:
+    """A part of a file not this matter's own, as filed: ``kept`` keeps the job's own markup."""
     if name == CORE:
         return _blank_children(xml, KEPT_CORE)
     if name == APP:
@@ -196,12 +262,14 @@ def _reset_part(name: str, xml: bytes, shown: set[str]) -> bytes:
             xml = word_elements.edit(xml, setting, keep_inner=False, p=word_elements.w_prefix(xml))
         return xml
     if _STORY.match(name):
-        return _story(name, xml)
+        return _story(name, xml, kept)
+    if name == COMMENTS and kept is not None:
+        return word_elements.edit(xml, "comment", keep_inner=False, p=word_elements.w_prefix(xml), kept=kept)
     return xml
 
 
-def _story(name: str, xml: bytes) -> bytes:
-    resolved = word_elements.resolved(xml)
+def _story(name: str, xml: bytes, kept: word_elements.Kept | None = None) -> bytes:
+    resolved = word_elements.resolved(xml, kept)
     return word_elements.lock(resolved, list(word_elements.fields(name, resolved)))
 
 
@@ -215,22 +283,25 @@ def _parts(data: bytes) -> tuple[list[zipfile.ZipInfo], dict[str, bytes]] | None
     return (infos, parts) if "word/document.xml" in parts else None
 
 
-def reset(data: bytes, own: bool = False) -> bytes:
-    """The Word file as filed (module doc): ``own`` when it is this matter's own document (:func:`own`). The same
-    bytes when there is nothing to reset, or when the bytes are not a readable Word package. Every other part is
-    copied byte for byte, in its order."""
+def reset(data: bytes, own: bool = False, since: str = "") -> bytes:
+    """The Word file as filed (module doc): ``own`` when it is this matter's own document (:func:`own`); ``since``
+    the row's start, when known: a tracked change or comment of a file not this matter's own dated at or after it
+    is the job's own and kept. The same bytes when there is nothing to reset, or when the bytes are not a readable
+    Word package. Every other part is copied byte for byte, in its order."""
     read = _parts(data)
     if read is None:
         return data
     infos, parts = read
-    gone = {n for n in parts if _dropped(n, own)}
+    ids = set() if own else _ours_comments(parts, since)
+    kept = _kept(since, ids)
+    gone = {n for n in parts if _dropped(n, own, bool(ids))}
     shown = _links_shown(parts)
     fixed: dict[str, bytes] = {}
     for n, b in parts.items():
         if n in gone:
             continue
         if not own and n.endswith(".xml"):
-            b = _reset_part(n, b, shown)
+            b = _reset_part(n, b, shown, kept)
         if n.endswith(".rels"):
             b = _drop_rels(n, b, gone)
         if n == TYPES:
@@ -251,40 +322,53 @@ def reset(data: bytes, own: bool = False) -> bytes:
 # -- what the file holds, read by parsing --------------------------------------------------------------------------
 
 
-def _hidden(parts: dict[str, bytes]) -> list[str]:
-    """Every value the file's hidden data holds that a reset of a file not this matter's own removes: its
-    describing properties (not a kept stamp or count), its custom properties, document variables and custom XML
-    data."""
-    out: list[str] = []
+def _pairs(parts: dict[str, bytes]) -> set[tuple[str, str, str]]:
+    """Every value the file's hidden data holds that a reset of a file not this matter's own removes, with where it
+    is held: (part, property, value). Its describing properties (not a kept stamp or count), its custom properties,
+    document variables and custom XML data."""
+    out: set[tuple[str, str, str]] = set()
     for name, xml in parts.items():
         kept = {CORE: KEPT_CORE, APP: KEPT_APP | {HLINKS}}.get(name, frozenset())
         try:
             if name in (CORE, APP, CUSTOM) or name.startswith(CUSTOM_XML):
-                root = safe_xml.parse(xml)
-                out += [t for el in root if _local(el.tag) not in kept for t in _strings(el)]
+                part = CUSTOM_XML if name.startswith(CUSTOM_XML) else name
+                for el in safe_xml.parse(xml):
+                    key = el.attrib.get("name") or _local(el.tag)
+                    out |= {(part, key, t) for t in _strings(el)} if _local(el.tag) not in kept else set()
             elif name == SETTINGS:
-                out += [
-                    v
-                    for el in safe_xml.parse(xml).iter()
-                    if _local(el.tag) == "docVar"
-                    for k, v in el.attrib.items()
-                    if _local(k) == "val" and v.strip()
-                ]
+                for el in safe_xml.parse(xml).iter():
+                    if _local(el.tag) == "docVar":
+                        got = {_local(k): v.strip() for k, v in el.attrib.items()}
+                        out |= {(SETTINGS, got.get("name", ""), got["val"])} if got.get("val") else set()
         except safe_xml.Refused:
             continue
-    return [v.strip() for v in out if v.strip()]
+    return out
 
 
-def own(data: bytes, matter: str, revises: bool = False) -> bool:
-    """Whether the file is this matter's own document: a new version of one of its files, or a file whose own
-    hidden data names this matter's case-system id."""
+def _hidden(parts: dict[str, bytes]) -> list[str]:
+    return sorted({v for _p, _k, v in _pairs(parts)})
+
+
+@functools.lru_cache(maxsize=4)
+def _firm(bases: tuple[bytes, ...]) -> frozenset[tuple[str, str, str]]:
+    """The hidden data the firm's accepted library bases themselves carry: the firm's own, never another matter's."""
+    return frozenset().union(*(_pairs(read[1]) for b in bases if (read := _parts(b)) is not None))
+
+
+def own(data: bytes, matter: str, revises: bool = False, bases: tuple[bytes, ...] = ()) -> bool:
+    """Whether the file is this matter's own document: a new version of one of its files, a file whose own hidden
+    data names this matter's case-system id, or one whose hidden data is all the firm's accepted library base's
+    (``bases``: the base it was started from, as the library accepted it), value for value."""
     if revises:
         return True
-    want = matter.strip().strip("{}").casefold()
     read = _parts(data)
-    if not want or read is None:
+    if read is None:
         return False
-    return want in {m.group(0).casefold() for v in _hidden(read[1]) for m in CASE_ID.finditer(v)}
+    pairs = _pairs(read[1])
+    if bases and pairs and pairs <= _firm(tuple(bases)):
+        return True
+    want = matter.strip().strip("{}").casefold()
+    return bool(want) and want in {m.group(0).casefold() for _p, _k, v in pairs for m in CASE_ID.finditer(v)}
 
 
 def _names(xml: bytes, ns: bytes = word_elements.W_NS) -> set[str]:
@@ -293,7 +377,7 @@ def _names(xml: bytes, ns: bytes = word_elements.W_NS) -> set[str]:
     return {_local(el.tag) for el in safe_xml.parse(xml).iter() if el.tag.startswith(want)}
 
 
-def left(data: bytes, own_file: bool = False) -> list[str]:
+def left(data: bytes, own_file: bool = False, since: str = "") -> list[str]:
     """What a file as filed still holds that :func:`reset` removes, each named; [] when nothing is left. Read by
     parsing every part it could be in, so a part written with any namespace prefix is read the same."""
     read = _parts(data)
@@ -306,14 +390,16 @@ def left(data: bytes, own_file: bool = False) -> list[str]:
     try:
         if any(n == CUSTOM or n.startswith(CUSTOM_XML) for n in parts):
             out.append("custom properties or custom XML data")
-        if any(_COMMENTS.match(n) for n in parts):
+        changes, comments = _markup(parts, since)
+        ours = _ours_comments(parts, since)
+        if comments or (not ours and any(_COMMENTS.match(n) for n in parts)):
             out.append("comments")
         if SETTINGS in parts and _names(parts[SETTINGS]) & set(LINK_SETTINGS):
             out.append("document variables, template or mail merge")
         if _hidden(parts):
             out.append("document properties")
         story = set().union(*(_names(b) for n, b in parts.items() if _STORY.match(n)))
-        if story & {*word_elements.DROPPED, *word_elements.UNWRAPPED} - {"dataBinding"}:
+        if changes or (not ours and any(n.startswith("comment") for n in story)):
             out.append("tracked changes or comment marks")
         if "dataBinding" in story:
             out.append("data bindings")
@@ -333,28 +419,42 @@ def _fold(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().casefold()
 
 
-def findings(data: bytes, matter: str, revises: bool = False) -> list[dict[str, object]]:
+def findings(data: bytes, matter: str, revises: bool = False, bases: tuple[bytes, ...] = (), since: str = ""
+             ) -> list[dict[str, object]]:  # fmt: skip
     """What refuses the Word file (module doc): ``{"code", "what"}`` each, ``"fixable": False`` on what the lead
-    cannot fix. ``data``: the file as made, before the filing scrub. [] for bytes that are not a Word package."""
+    cannot fix. ``data``: the file as made, our own marks scrubbed. A value the firm's accepted base (``bases``)
+    holds in the same place is the firm's, never borrowed. [] for bytes that are not a Word package."""
     read = _parts(data)
     if read is None:
         return []
-    mine = own(data, matter, revises)
+    mine = own(data, matter, revises, bases)
     out: list[dict[str, object]] = []
     if not mine:
-        values = {_fold(v) for v in _hidden(read[1])}
+        firm = _firm(tuple(bases))
+        values = {_fold(v) for p, k, v in _pairs(read[1]) if (p, k, v) not in firm}
         for name, xml in read[1].items():
             if _STORY.match(name):
                 for f in [*word_elements.fields(name, xml), *word_elements.bound(name, xml)]:
                     if _fold(f.shows) and _fold(f.shows) in values:
                         out.append({"code": FIELD, "what": f"{name} ({f.reads})"})
-    gone = left(reset(data, own=mine), own_file=mine)
+    gone = left(reset(data, own=mine, since=since), own_file=mine, since=since)
     if gone:
         out.append({"code": LEFT, "what": ", ".join(gone), "fixable": False})
     return out
 
 
+def notes(data: bytes, matter: str, revises: bool = False, bases: tuple[bytes, ...] = (), since: str = ""
+          ) -> list[dict[str, object]]:  # fmt: skip
+    """The counted note of what markup the reset removes from a file not this matter's own (:data:`NOTE`): the
+    tracked changes and comments it came with, never the job's own (dated at or after ``since``). [] for none."""
+    changes, comments = removed(data, own(data, matter, revises, bases), since)
+    if not changes and not comments:
+        return []
+    what = f"{changes} tracked changes and {comments} comments"
+    return [{"code": NOTE, "what": what, "say": f"Removed before filing: {what} the file this was built from carried."}]
+
+
 __all__ = [
-    "CASE_ID", "CODES", "FIELD", "KEPT_APP", "KEPT_CORE", "LEFT", "LINK_SETTINGS", "findings",
-    "left", "own", "reset",
+    "CASE_ID", "CODES", "FIELD", "KEPT_APP", "KEPT_CORE", "LEFT", "LINK_SETTINGS", "NOTE", "findings",
+    "left", "notes", "own", "removed", "reset",
 ]  # fmt: skip

@@ -1,6 +1,7 @@
 """A standing-folder filing makes its bytes ready at the last step before they leave, and records their hash after
-(review of #4869): a resume across the release that added the hidden-data reset files the reset bytes, not the raw
-ones whose hash an earlier attempt recorded before any send. Only bytes a send already took keep what they were.
+(review of #4869): a resume across the release that added the hidden-data reset files the ready bytes (here: the
+thumbnail gone), not the raw ones whose hash an earlier attempt recorded before any send. Only bytes a send already
+took keep what they were. What depends on where the file came from was decided by the route that knows it.
 Every name, id and byte is invented."""
 
 from __future__ import annotations
@@ -23,10 +24,7 @@ def _docx() -> bytes:
         z.writestr(
             "word/document.xml", f"<w:document {W}><w:body><w:p><w:r><w:t>List</w:t></w:r></w:p></w:body></w:document>"
         )
-        z.writestr(
-            "docProps/custom.xml",
-            '<Properties xmlns="p"><property name="Ref"><vt:lpwstr xmlns:vt="v">x</vt:lpwstr></property></Properties>',
-        )
+        z.writestr("docProps/thumbnail.jpeg", b"a picture of the first page")
     return buf.getvalue()
 
 
@@ -43,5 +41,5 @@ def test_a_hash_recorded_before_any_send_is_not_a_reason_to_file_raw_bytes(tmp_p
     blob = local.read_bytes()
     assert [s["size"] for s in seat.sent if s.get("name") == "List.docx"] == [len(blob)]
     doc = json.loads(record.read_text())
-    assert "docProps/custom.xml" not in zipfile.ZipFile(io.BytesIO(blob)).namelist()
+    assert "docProps/thumbnail.jpeg" not in zipfile.ZipFile(io.BytesIO(blob)).namelist()
     assert doc["sha256"] == hashlib.sha256(blob).hexdigest() != hashlib.sha256(raw).hexdigest()

@@ -84,6 +84,10 @@ class Checks:
     examples: Sequence[bytes] = field(default_factory=tuple)
     #: The filing scrub, run before every part (None: the bytes are filed as they are).
     ready: Ready | None = None
+    #: The firm's accepted library bases a document may be started from: the hidden data they carry is the firm's.
+    bases: tuple[bytes, ...] = ()
+    #: When the row started (ISO, UTC): a tracked change or comment dated at or after it is the job's own.
+    since: str = ""
 
 
 def _word(name: str) -> bool:
@@ -94,10 +98,11 @@ def _office(name: str) -> bool:
     return name.lower().endswith((".docx", ".xlsx"))
 
 
-def _ready_bytes(doc: Document, ready_fn: Ready) -> bytes:
-    data = ready_fn(doc.data)
+def _ready_bytes(doc: Document, checks: Checks) -> bytes:
+    data = checks.ready(doc.data) if checks.ready is not None else doc.data
     if _word(doc.name):
-        data = borrowed.reset(data, own=borrowed.own(doc.data, doc.matter, bool(doc.revises)))
+        mine = borrowed.own(data, doc.matter, bool(doc.revises), checks.bases)
+        data = borrowed.reset(data, own=mine, since=checks.since)
     return data
 
 
@@ -107,7 +112,7 @@ def ready(doc: Document, checks: Checks) -> Document:
     if checks.ready is None or not _office(doc.name):
         return doc
     try:
-        data = _ready_bytes(doc, checks.ready)
+        data = _ready_bytes(doc, checks)
     except Exception:  # noqa: BLE001 - check() reports it; the bytes stay as they were
         return doc
     return doc if data == doc.data else replace(doc, data=data)
@@ -135,13 +140,14 @@ def check(
     for doc in docs:
         if _word(doc.name):
             try:
-                found = borrowed.findings(doc.data, matter, bool(doc.revises))
+                made = checks.ready(doc.data) if checks.ready is not None else doc.data
+                found = borrowed.findings(made, matter, bool(doc.revises), checks.bases, checks.since)
                 out += [{**f, "file": doc.name, "part": "borrowed"} for f in found]
             except Exception:  # noqa: BLE001 - a part that cannot run blocks, never passes
                 out.append({"code": "check_failed", "file": doc.name, "part": "borrowed"})
         if checks.ready is not None and _office(doc.name):
             try:
-                doc = replace(doc, data=_ready_bytes(doc, checks.ready))
+                doc = replace(doc, data=_ready_bytes(doc, checks))
             except Exception:  # noqa: BLE001 - a scrub that cannot run blocks, never passes
                 out.append({"code": "check_failed", "file": doc.name, "part": "ready"})
         if doc.matter != matter:
@@ -149,6 +155,21 @@ def check(
         if doc.revises and (handed_files is None or doc.revises not in handed_files):
             out.append({"code": "file_not_handed_over", "file": doc.name, "part": "row"})
         out += _parts(doc, checks)
+    return out
+
+
+def notes(documents: Iterable[Document], checks: Checks) -> list[dict[str, Any]]:
+    """What the filing removes and says, never refuses: each Word file's count of the tracked changes and comments
+    it came with from a document not this matter's own (records_contract.borrowed ``notes``)."""
+    out: list[dict[str, Any]] = []
+    for doc in documents:
+        if _word(doc.name):
+            try:
+                made = checks.ready(doc.data) if checks.ready is not None else doc.data
+                found = borrowed.notes(made, doc.matter, bool(doc.revises), checks.bases, checks.since)
+            except Exception:  # noqa: BLE001 - a note that cannot be counted: check() blocks on the same bytes
+                continue
+            out += [{**f, "file": doc.name, "part": "borrowed"} for f in found]
     return out
 
 
@@ -180,4 +201,16 @@ def _parts(doc: Document, checks: Checks) -> list[dict[str, Any]]:
     return out
 
 
-__all__ = ["CODES", "PARTS", "Checks", "CutCheck", "Document", "FormatCheck", "MarksCheck", "Ready", "check", "ready"]
+__all__ = [
+    "CODES",
+    "PARTS",
+    "Checks",
+    "CutCheck",
+    "Document",
+    "FormatCheck",
+    "MarksCheck",
+    "Ready",
+    "check",
+    "notes",
+    "ready",
+]

@@ -36,6 +36,7 @@ import html
 import io
 import re
 import zipfile
+from pathlib import Path
 from typing import Any
 
 from records_contract import borrowed, file_marks
@@ -89,6 +90,9 @@ FIELD_SAY = (
     "filing removes: type this case's words there as plain text in place of the field."
 )
 LEFT_SAY = "Code left hidden data of the document this was built from in the file ({what}): a defect of ours."
+#: What a filed draft's note can carry of the hidden data reset: the count of the source's markup removed (its
+#: sentence in revise/notes.toml, shared by every kind).
+NOTE_CODES = (borrowed.NOTE,)
 COUNT_SAY = (
     "The request asks for at least {asked} requests and this set has {written}. Write the set to the count "
     "the request asks for, every request numbered in order."
@@ -184,26 +188,42 @@ def id_findings(documents: list[dict[str, Any]], read: Any) -> list[dict[str, An
     return out
 
 
-def _own(data: bytes, d: dict[str, Any], inputs: dict[str, Any]) -> bool:
-    """A made file is this matter's own when it is a new version of a delivered file (``revises``, on a revision)
-    or its hidden data names the row's matter (records_contract.borrowed ``own``)."""
-    return borrowed.own(data, str(inputs["matter"]), inputs.get("revise") is True and bool(d.get("revises")))
+def _bases(ctx: Any) -> tuple[bytes, ...]:
+    """The firm's accepted library base of the kind, as the job reads it (``firm_base``): the hidden data it carries
+    is the firm's own. None read is none."""
+    try:
+        folder = Path(str(ctx.read("firm_base", {"matter": ctx.inputs()["matter"]})["path"]))
+        return tuple(p.read_bytes() for p in sorted(folder.iterdir()) if p.suffix.lower() == ".docx")
+    except Exception:  # noqa: BLE001 - a base that cannot be read: no value is taken for the firm's
+        return ()
 
 
-def scrubbed(data: bytes, d: dict[str, Any], inputs: dict[str, Any]) -> bytes:
-    """A made Office file as it is filed (records_contract.file_marks ``scrub``), its provenance read here."""
-    return file_marks.scrub(data, own=_own(data, d, inputs))
+def _whose(d: dict[str, Any], ctx: Any) -> tuple[str, bool, tuple[bytes, ...]]:
+    """(the row's matter, whether ``d`` is a new version of a delivered file, the firm's accepted bases)."""
+    inputs = ctx.inputs()
+    return str(inputs["matter"]), inputs.get("revise") is True and bool(d.get("revises")), _bases(ctx)
 
 
-def borrowed_findings(documents: list[dict[str, Any]], read: Any, inputs: dict[str, Any]) -> list[dict[str, Any]]:
-    """records_contract.borrowed ``findings`` on each made Word file (``read(ref)`` its bytes, before the scrub),
-    against the row's matter; a new version of a delivered file (``revises``, on a revision) is this matter's own."""
+def scrubbed(data: bytes, d: dict[str, Any], ctx: Any) -> bytes:
+    """A made Office file as it is filed (records_contract.file_marks ``scrub``), its provenance read here
+    (records_contract.borrowed ``own``) on the file with our own marks scrubbed."""
+    return file_marks.scrub(data, own=borrowed.own(file_marks.scrub_ours(data), *_whose(d, ctx)))
+
+
+def borrowed_findings(documents: list[dict[str, Any]], read: Any, ctx: Any) -> list[dict[str, Any]]:
+    """records_contract.borrowed ``findings`` on each made Word file (``read(ref)`` its bytes, our own marks
+    scrubbed), against the row's matter and the firm's accepted base, and its ``notes``: the count of the tracked
+    changes and comments the file came with, noted (never held). No code of the job writes either, so none is the
+    job's own."""
     out = []
     for d in documents:
         if not str(d.get("name", "")).lower().endswith(".docx"):
             continue
-        revises = inputs.get("revise") is True and bool(d.get("revises"))
-        for f in borrowed.findings(read(d), str(inputs["matter"]), revises):
+        data, whose = file_marks.scrub_ours(read(d)), _whose(d, ctx)
+        for f in borrowed.findings(data, *whose):
             say = (FIELD_SAY if f["code"] == borrowed.FIELD else LEFT_SAY).format(what=f["what"])
             out.append({"file": d["name"], "request": None, "code": f["code"], "rule": None, "say": say})
+        for f in borrowed.notes(data, *whose):
+            out.append({"file": d["name"], "request": None, "code": f["code"], "rule": None, "say": f["say"],
+                        "detail": f"{f['what']}."})  # fmt: skip
     return out
