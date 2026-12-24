@@ -201,13 +201,20 @@ def _bases(ctx: Any) -> tuple[bytes, ...]:
 def _whose(d: dict[str, Any], ctx: Any) -> tuple[str, bool, tuple[bytes, ...]]:
     """(the row's matter, whether ``d`` is a new version of a delivered file, the firm's accepted bases)."""
     inputs = ctx.inputs()
-    return str(inputs["matter"]), inputs.get("revise") is True and bool(d.get("revises")), _bases(ctx)
+    return str(inputs["matter"]), _revises(d, inputs), _bases(ctx)
+
+
+def _revises(d: dict[str, Any], inputs: dict[str, Any]) -> bool:
+    return inputs.get("revise") is True and bool(d.get("revises"))
 
 
 def scrubbed(data: bytes, d: dict[str, Any], ctx: Any) -> bytes:
     """A made Office file as it is filed (records_contract.file_marks ``scrub``), its provenance read here
     (records_contract.borrowed ``own``) on the file with our own marks scrubbed."""
-    return file_marks.scrub(data, own=borrowed.own(file_marks.scrub_ours(data), *_whose(d, ctx)))
+    inputs = ctx.inputs()
+    return file_marks.scrub(
+        data, own=borrowed.own(file_marks.scrub_ours(data), str(inputs["matter"]), _revises(d, inputs))
+    )
 
 
 def borrowed_findings(documents: list[dict[str, Any]], read: Any, ctx: Any) -> list[dict[str, Any]]:

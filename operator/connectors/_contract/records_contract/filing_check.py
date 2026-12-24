@@ -101,7 +101,7 @@ def _office(name: str) -> bool:
 def _ready_bytes(doc: Document, checks: Checks) -> bytes:
     data = checks.ready(doc.data) if checks.ready is not None else doc.data
     if _word(doc.name):
-        mine = borrowed.own(data, doc.matter, bool(doc.revises), checks.bases)
+        mine = borrowed.own(data, doc.matter, bool(doc.revises))
         data = borrowed.reset(data, own=mine, since=checks.since)
     return data
 

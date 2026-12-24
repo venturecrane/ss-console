@@ -9,13 +9,14 @@ tracked changes with their authors, and its comments. Drafts built that way were
 matter's case-system ids (2026-12-23), because the filing scrub (``file_marks.scrub``) removed only marks of
 ours, and nothing in the drafting or filing path reset a borrowed file.
 
-WHERE THE FILE CAME FROM decides what is reset, and code knows it three ways (:func:`own`): the filing is a new
-version of a file of this matter (``revises``), the file's own hidden data names this matter's case-system id, or
-every hidden value it holds is one the firm's accepted library base holds in the same place (``bases``, read from
-the library's accepted record, never a list of names: a firm base whose footer shows the firm's name through a
-property files as it is). Each is this matter's or the firm's own document, and keeps its own properties,
-variables, template, tracked changes and comments (a revision the firm asked for as a redline among them). In a
-file that is not, a value the base holds is still the firm's, never read as borrowed; any other is.
+WHERE THE FILE CAME FROM decides what is reset, and code knows it two ways (:func:`own`): the filing is a new
+version of a file of this matter (``revises``), or the file's own hidden data names this matter's case-system id.
+Either is this matter's own document, and keeps its own properties, variables, template, tracked changes and
+comments (a revision the firm asked for as a redline among them). Matching the firm's accepted library base never
+makes a file own (a base can itself still carry another matter's ids, variables or struck text): it clears only the
+refusal of a field showing words a base's own document property holds (``bases``, read from the library's accepted
+record, never a list of names: a firm base whose footer shows the firm's name through a property files, the
+field locked to the words it shows), and never for a value holding a case-system id.
 
 MARKUP MADE IN THIS JOB is kept by the one rule code can decide: a tracked change or comment dated at or after the
 row's start (``since``, Word's own ``w:date`` stamp) was made in this job; one dated before, or with no date, came
@@ -350,23 +351,26 @@ def _hidden(parts: dict[str, bytes]) -> list[str]:
 
 
 @functools.lru_cache(maxsize=4)
-def _firm(bases: tuple[bytes, ...]) -> frozenset[tuple[str, str, str]]:
-    """The hidden data the firm's accepted library bases themselves carry: the firm's own, never another matter's."""
-    return frozenset().union(*(_pairs(read[1]) for b in bases if (read := _parts(b)) is not None))
+def _firm_shown(bases: tuple[bytes, ...]) -> frozenset[str]:
+    """The words the firm's accepted library bases carry in a document property (core, app or custom), which a field
+    of theirs may show: a footer showing the firm's name. Never a value holding a case-system id, never a document
+    variable or custom XML data: what names a matter is another matter's, whatever base holds it."""
+    found = (_pairs(read[1]) for b in bases if (read := _parts(b)) is not None)
+    return frozenset(
+        _fold(v) for pairs in found for p, _k, v in pairs if p in (CORE, APP, CUSTOM) and not CASE_ID.search(v)
+    )
 
 
-def own(data: bytes, matter: str, revises: bool = False, bases: tuple[bytes, ...] = ()) -> bool:
-    """Whether the file is this matter's own document: a new version of one of its files, a file whose own hidden
-    data names this matter's case-system id, or one whose hidden data is all the firm's accepted library base's
-    (``bases``: the base it was started from, as the library accepted it), value for value."""
+def own(data: bytes, matter: str, revises: bool = False) -> bool:
+    """Whether the file is this matter's own document: a new version of one of its files, or a file whose own hidden
+    data names this matter's case-system id. A file matching the firm's library base is never own by that alone:
+    a base can itself still carry another matter's data."""
     if revises:
         return True
     read = _parts(data)
     if read is None:
         return False
     pairs = _pairs(read[1])
-    if bases and pairs and pairs <= _firm(tuple(bases)):
-        return True
     want = matter.strip().strip("{}").casefold()
     return bool(want) and want in {m.group(0).casefold() for _p, _k, v in pairs for m in CASE_ID.finditer(v)}
 
@@ -427,15 +431,14 @@ def findings(data: bytes, matter: str, revises: bool = False, bases: tuple[bytes
     read = _parts(data)
     if read is None:
         return []
-    mine = own(data, matter, revises, bases)
+    mine = own(data, matter, revises)
     out: list[dict[str, object]] = []
     if not mine:
-        firm = _firm(tuple(bases))
-        values = {_fold(v) for p, k, v in _pairs(read[1]) if (p, k, v) not in firm}
+        values, firm = {_fold(v) for v in _hidden(read[1])}, _firm_shown(tuple(bases))
         for name, xml in read[1].items():
             if _STORY.match(name):
                 for f in [*word_elements.fields(name, xml), *word_elements.bound(name, xml)]:
-                    if _fold(f.shows) and _fold(f.shows) in values:
+                    if _fold(f.shows) and _fold(f.shows) in values and _fold(f.shows) not in firm:
                         out.append({"code": FIELD, "what": f"{name} ({f.reads})"})
     gone = left(reset(data, own=mine, since=since), own_file=mine, since=since)
     if gone:
@@ -447,7 +450,8 @@ def notes(data: bytes, matter: str, revises: bool = False, bases: tuple[bytes, .
           ) -> list[dict[str, object]]:  # fmt: skip
     """The counted note of what markup the reset removes from a file not this matter's own (:data:`NOTE`): the
     tracked changes and comments it came with, never the job's own (dated at or after ``since``). [] for none."""
-    changes, comments = removed(data, own(data, matter, revises, bases), since)
+    del bases  # what the reset removes does not depend on the base: a base can carry another matter's markup
+    changes, comments = removed(data, own(data, matter, revises), since)
     if not changes and not comments:
         return []
     what = f"{changes} tracked changes and {comments} comments"
