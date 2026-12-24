@@ -125,6 +125,10 @@ class Seat:
                     "sha256": sha}  # fmt: skip
         if op == "handover_mail":
             return {"ok": False, "error": "not_resolved"}
+        if op == "matter_folders":  # the matter's folders, read before a new file is filed
+            return {"ok": True, "folders": [], "files": []}
+        if op == "make_folder":
+            return {"ok": True, "folder_id": "folder-1"}
         return {"ok": True}  # pull_matter, library, rules: the inputs laid out
 
 
