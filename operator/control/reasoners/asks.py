@@ -33,15 +33,13 @@ from pathlib import Path
 from typing import Any
 
 from control import pricing
-from control.asking import AT_ONCE, Valid, in_form
+from control.asking import AT_ONCE, HOW, Valid, in_form
 from control.intake import read as intake
 from control.ports import Answered, Ask
+from control.reasoners import refuse_in_rehearsal
 from control.reasoners.live import AGENT
 from workspace_broker import model_call
 
-#: The label of the material that is the instruction, as control/items/reasoning_form.py writes it (a test holds them
-#: the same). Not imported: that module brings a workspace's document readers, and an ask may be put where none are.
-HOW = "how to answer"
 #: Room to think and answer in, in tokens, where the money allows it; and more for every item.
 ROOM, ROOM_EACH = 16_000, 300
 EFFORT = "high"
@@ -51,6 +49,9 @@ KEPT = "#kept"
 #: that failed on the way. Any other failure of its own is before the model or an error the API did not charge for.
 _MAY_HAVE_ANSWERED = (4, 7)
 _PAGE = "#page="
+#: The longest the wrapper lets one call take (ops-machine/bin/workrunner-agent ``API_TIMEOUT_S``; a test holds them
+#: the same).
+WRAPPER_MOST_S = 1800
 
 #: The forms this reader can judge. An answer in any other needs only to be JSON objects; its caller judges it.
 FORMS: Mapping[str, Valid] = {
@@ -80,10 +81,12 @@ def walled(agent: Sequence[str] = AGENT) -> Send:
     from workrunner_adapters.accounts import KEEP
 
     def send(params: dict[str, Any], seconds: float) -> dict[str, Any]:
+        refuse_in_rehearsal()
         env = {k: v for k, v in os.environ.items() if k in KEEP}
+        wall = max(1, min(int(seconds), WRAPPER_MOST_S))
         try:
             ran = subprocess.Popen(  # noqa: S603 - the root wrapper's fixed argv, no shell
-                [*agent, "--api", "messages"],
+                [*agent, "--api", "messages", "--timeout", str(wall)],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
             )  # fmt: skip
         except OSError:
@@ -91,7 +94,7 @@ def walled(agent: Sequence[str] = AGENT) -> Send:
         try:
             out, _ = ran.communicate(json.dumps(params).encode(), timeout=seconds)
         except subprocess.TimeoutExpired:
-            with suppress(PermissionError):  # it runs as root, and then ends at its own limit; nobody waits for it
+            with suppress(PermissionError):  # it runs as root, and ends itself at its wall
                 ran.kill()
             raise NoAnswer(billed=True) from None
         if ran.returncode:
@@ -106,6 +109,7 @@ def walled(agent: Sequence[str] = AGENT) -> Send:
 
 def keyed(key: str, post: model_call.Post | None = None) -> Send:
     def send(params: dict[str, Any], seconds: float) -> dict[str, Any]:
+        refuse_in_rehearsal()
         try:
             return model_call.call(params, key=key, deadline=time.monotonic() + seconds, post=post)
         except model_call.ModelCallError as err:
@@ -317,7 +321,6 @@ class Asks:
 
 __all__ = [
     "FORMS",
-    "HOW",
     "KEPT",
     "Asks",
     "NoAnswer",

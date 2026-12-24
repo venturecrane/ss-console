@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib.machinery
+import importlib.util
 import json
 import subprocess
 import sys
@@ -15,8 +17,8 @@ from typing import Any
 import pytest
 
 from control import asking
+from control.asking import HOW
 from control.intake import read as intake
-from control.items import reasoning_form
 from control.ports import Answered, Ask, Item, Limit
 from control.pricing import Price
 from control.reasoners import asks
@@ -32,7 +34,7 @@ BROKEN = {**MET, "answer": "broken", "file": "a.docx", "place": "P1", "quote": "
 
 
 def ask(name: str = "one", **changes: Any) -> Ask:
-    material = [Material("text", asks.HOW, "Answer in JSON."), Material("text", "a.docx | P1", SAID)]
+    material = [Material("text", HOW, "Answer in JSON."), Material("text", "a.docx | P1", SAID)]
     made = Ask(
         "checker", name, [Item("p", "i", "a.docx | P1\nIs it so?")], material, "items/1", Limit(1, 60, 1), "first"
     )
@@ -326,10 +328,6 @@ def test_what_it_cannot_read_and_a_handle_never_given_are_refused(make: Make, tm
             reader.result(handle)
 
 
-def test_the_instruction_is_known_by_the_label_it_is_written_under() -> None:
-    assert asks.HOW == reasoning_form.HOW
-
-
 # -- through the root wrapper, a program standing in for it --
 
 
@@ -343,7 +341,7 @@ def test_the_wrapper_is_handed_the_request_and_no_credential(monkeypatch: pytest
         "import json, os, sys; got = json.load(sys.stdin); "
         f"print(json.dumps([sys.argv[1:], got, {model_call.KEY_ENV!r} in os.environ]))"
     )
-    assert _wrapper(code)({"model": "m"}, 30) == [["--api", "messages"], {"model": "m"}, False]
+    assert _wrapper(code)({"model": "m"}, 30) == [["--api", "messages", "--timeout", "30"], {"model": "m"}, False]
 
 
 @pytest.mark.parametrize(
@@ -366,3 +364,38 @@ def test_no_wrapper_on_this_machine() -> None:
     with pytest.raises(asks.NoAnswer) as none:
         asks.walled(["/no/such/program"])({}, 2)
     assert none.value.billed is False
+
+
+def test_the_wrapper_is_given_a_time_it_takes() -> None:
+    said = "import json, sys; print(json.dumps(sys.argv[-1]))"
+    assert [_wrapper(said)({}, s) for s in (45.9, 9000)] == ["45", "1800"]
+    path = Path(asks.__file__).resolve().parents[2] / "ops-machine" / "bin" / "workrunner-agent"
+    loader = importlib.machinery.SourceFileLoader("wrapper_of_asks", str(path))
+    spec = importlib.util.spec_from_loader("wrapper_of_asks", loader)
+    assert spec is not None
+    wrapper = importlib.util.module_from_spec(spec)
+    loader.exec_module(wrapper)
+    call, most = ["messages", "--timeout"], asks.WRAPPER_MOST_S
+    assert wrapper._wall([*call, str(most)]) == (["messages"], most)
+    assert wrapper._wall([*call, str(most + 1)]) is None
+
+
+# -- a rehearsal --
+
+
+def test_in_a_rehearsal_no_way_to_ask_pays_for_a_model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from control.reasoners import REHEARSAL_ENV, InRehearsal
+    from workrunner_adapters import rehearse_seat
+
+    assert REHEARSAL_ENV == rehearse_seat.ENV
+    monkeypatch.setenv(REHEARSAL_ENV, str(tmp_path))
+    ran = tmp_path / "ran"
+    with pytest.raises(InRehearsal):
+        _wrapper(f"open({str(ran)!r}, 'w')")({}, 30)
+
+    def post(*_a: Any, **_k: Any) -> Any:
+        ran.touch()
+
+    with pytest.raises(InRehearsal):
+        asks.keyed("test-key", post)({}, 30)
+    assert not ran.exists()
