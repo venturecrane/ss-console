@@ -1,0 +1,52 @@
+{
+  "rules": [
+    {
+      "applied_by": null,
+      "at": "2026-12-01T00:00:00Z",
+      "attorney": null,
+      "doc_kinds": [
+        "mediation_brief",
+        "memo"
+      ],
+      "instructed_by": "admin@firm.example",
+      "property": "voice",
+      "reader": null,
+      "rule_id": "0000000a",
+      "text": "Number every paragraph.",
+      "wording": [
+        "Number every paragraph."
+      ]
+    },
+    {
+      "applied_by": null,
+      "at": "2026-12-01T00:00:00Z",
+      "attorney": "Dana Q. Example",
+      "doc_kinds": [
+        "discovery_response"
+      ],
+      "instructed_by": "admin@firm.example",
+      "property": "voice",
+      "reader": null,
+      "rule_id": "0000000b",
+      "text": "Say plaintiff, never claimant.",
+      "wording": [
+        "Say plaintiff, never claimant."
+      ]
+    },
+    {
+      "applied_by": null,
+      "at": "2026-12-01T00:00:00Z",
+      "attorney": null,
+      "doc_kinds": [
+        "memo"
+      ],
+      "instructed_by": "admin@firm.example",
+      "property": "format",
+      "reader": null,
+      "rule_id": "0000000f",
+      "text": "Two blank lines before the court name.",
+      "wording": []
+    }
+  ],
+  "schema_version": 1
+}

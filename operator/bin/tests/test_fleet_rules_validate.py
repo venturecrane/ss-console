@@ -14,6 +14,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from bin.lib.fleet.preflight import PreflightChecker
 from bin.lib.fleet.r2 import image_key
 from bin.lib.fleet.r2 import R2
@@ -104,14 +106,15 @@ def test_the_child_runs_under_an_interpreter_that_has_pyyaml() -> None:
 
 
 def test_the_rule_refuses_only_what_the_seats_current_release_reads() -> None:
-    assert check_rules(SEAT, True, None).problems == []
-    (line,) = check_rules(SEAT, None, None).problems  # could not be asked: ours, refused
-    assert line.startswith("rules: ") and SEAT in line
-    for current in (True, None):  # the current release reads it, or could not be asked: refused
-        (line,) = check_rules(SEAT, False, current).problems
-        assert line.startswith("rules: ") and "firm states" in line
+    assert check_rules(SEAT, True, None) == check_rules(SEAT, True, True) == check_rules(SEAT, True, False)
+    assert check_rules(SEAT, True, None).problems == check_rules(SEAT, True, None).unasked == []
+    (line,) = check_rules(SEAT, False, True).problems  # the one real refusal
+    assert line.startswith("rules: ") and "firm states" in line
+    for new, current in ((None, None), (False, None)):  # a reader could not be asked: ours, stalled, never refused
+        got = check_rules(SEAT, new, current)
+        assert got.problems == [] and got.unasked and "next tick" in got.unasked[0]
     both = check_rules(SEAT, False, False)  # refused today already: reported, not blocking
-    assert both.problems == [] and both.notes and both.notes[0].startswith("rules: ")
+    assert both.problems == [] == both.unasked and both.notes and both.notes[0].startswith("rules: ")
 
 
 def test_a_document_the_current_release_refuses_too_does_not_block_the_release() -> None:
@@ -122,7 +125,7 @@ def test_a_document_the_current_release_refuses_too_does_not_block_the_release()
 
 def test_a_rollback_below_the_tolerance_is_refused_when_the_seat_reads_the_document_today() -> None:
     got = _validator(UNKNOWN)[0].verdict(SEAT, BEFORE_TOLERANCE, _head())
-    assert got.problems and not got.notes
+    assert got.problems and not got.notes and not got.unasked
     assert _validator(UNKNOWN)[0].verdict(SEAT, _head(), BEFORE_TOLERANCE).problems == []
     assert _validator(None)[0].verdict(SEAT, BEFORE_TOLERANCE, _head()).problems == []
 
@@ -154,23 +157,56 @@ def test_only_the_clients_own_not_found_code_is_no_document() -> None:
 
 
 class _Stub:
-    def __init__(self, answer: bool | None) -> None:
-        self.answer = answer
+    def __init__(self, new: bool | None, current: bool | None = True) -> None:
+        self.new, self.current = new, current
+        self.asked = 0
 
     def verdict(self, seat: str, target_sha: str | None, current_sha: str | None) -> Any:
-        return check_rules(seat, self.answer, True)
+        self.asked += 1
+        return check_rules(seat, self.new, self.current)
 
 
-def test_the_checker_runs_the_rules_question_and_refuses_on_it() -> None:
-    """FALSIFIER: leave the question out of ``run`` and a refusing release passes preflight."""
+def test_the_checker_refuses_only_the_real_refusal_and_raises_the_rest_as_tooling() -> None:
+    """FALSIFIER: leave the question out of ``run`` and a refusing release passes preflight; turn "could not be
+    asked" into a refusal and one R2 or uv blip halts the release until a person acts."""
     r2 = FakeR2()
     rel = release()
     r2.objects[image_key(str(rel["image_digest"]), "required-env.json")] = b'{"required": []}'
-    for answer, ok in ((True, True), (False, False), (None, False)):
-        checker = PreflightChecker(FakeFly(), r2, None, None, _Stub(answer))  # type: ignore[arg-type]
-        got = checker.run(SEAT, rel, "", None, False)
-        assert got.ok is ok, (answer, got)
+    for stub, ok in ((_Stub(True), True), (_Stub(False, True), False), (_Stub(False, False), True)):
+        got = PreflightChecker(FakeFly(), r2, None, None, stub).run(SEAT, rel, "", None, False)  # type: ignore[arg-type]
+        assert got.ok is ok, got
         assert any(p.startswith("rules: ") for p in got.problems) is (not ok)
+    for stub in (_Stub(None), _Stub(False, None)):
+        with pytest.raises(ToolingError, match="next tick asks again"):
+            PreflightChecker(FakeFly(), r2, None, None, stub).run(SEAT, rel, "", None, False)  # type: ignore[arg-type]
+
+
+def _ticks(tmp_path: Path, stub: _Stub) -> tuple[Any, list[int]]:
+    from bin.tests.test_fleet_tick import _tick, _tick_world
+
+    w = _tick_world(tmp_path)
+    w.roll.preflight.rules_validator = stub
+    return w, [_tick(w, 0), _tick(w, 20)]
+
+
+def test_a_reader_that_could_not_be_asked_stalls_the_seat_and_the_next_tick_asks_again(tmp_path: Path) -> None:
+    """A fetch, uv or git failure: ``tooling_error``, nothing deployed, and the next tick asks again."""
+    from bin.lib.fleet.tick import TICK_PROGRESS
+
+    stub = _Stub(None)
+    w, codes = _ticks(tmp_path, stub)
+    assert codes == [TICK_PROGRESS, TICK_PROGRESS]
+    assert w.store.states()["ap-staging"] == "tooling_error"
+    assert stub.asked == 2 and w.fly.deploys == []
+
+
+def test_the_real_refusal_still_halts(tmp_path: Path) -> None:
+    from bin.lib.fleet.tick import TICK_HALT, TICK_HALTED_STANDING
+
+    stub = _Stub(False, True)
+    w, codes = _ticks(tmp_path, stub)
+    assert codes == [TICK_HALT, TICK_HALTED_STANDING]
+    assert w.store.states()["ap-staging"] == "failed" and stub.asked == 1 and w.fly.deploys == []
 
 
 def test_an_archive_member_outside_the_overlay_is_never_unpacked() -> None:

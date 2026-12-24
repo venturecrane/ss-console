@@ -12,12 +12,17 @@ a commit (``git archive``, never the checkout's working tree), and runs that tre
 ``uv`` the release tick already sets up; plain ``python3`` there may lack it). Only a count crosses back: the
 document holds the firm's own sentences.
 
-THE RULE (:func:`check_rules`). The release is refused when its reader refuses a document the seat's CURRENT release
-reads, and when it cannot be asked for a reason of ours (a commit this clone has never seen, the vault unreadable,
-the child failing). A document the current release refuses too is already refused on the seat today, so a new
-release changes nothing for it: that is reported, never blocking, or one damaged document would hold every
-unrelated fix to the seat with no override. When the current release cannot be asked (none recorded, a commit
-before the overlay was folded in), the new release's refusal stands.
+THE RULE (:func:`check_rules`). The release is refused (``failed``, which halts until a person acts) only when its
+reader refuses a document the seat's CURRENT release reads. When either reader could not be asked (the vault
+unreadable, git or tar failing, ``uv`` unable to fetch PyYAML, a commit this clone has never seen) the question is
+ours and usually passing, so the preflight raises it as a tooling error (``tooling_error``: stalled, tried again on
+the next tick, paged when it repeats), never a refusal. A document the current release refuses too is already
+refused on the seat today, so a new release changes nothing for it: that is reported, never blocking, or one
+damaged document would hold every unrelated fix to the seat with no override.
+
+A release older than the overlay's fold into this repo (3b0cc4b80, where ``parse_and_verify`` first sits at
+:data:`OVERLAY_ROOT`) has no reader here to ask: on a seat that has a rules document it is held as a tooling error
+(never deployed, paged when it repeats); on a seat with none nothing is asked and it goes on.
 
 :meth:`RulesValidator.readable` answers True (no document, or the reader reads it), False (it refuses it), or None
 (the question could not be asked), never a guess.
@@ -62,10 +67,12 @@ _VERDICT_RE = re.compile(r"^problems=(\d+)$")
 
 @dataclass(frozen=True)
 class RulesVerdict:
-    """What the preflight says: ``problems`` refuse the release, ``notes`` are reported only."""
+    """What the preflight says: ``problems`` refuse the release, ``unasked`` stalls it for the next tick (raised as
+    a ``ToolingError`` by the preflight), ``notes`` are reported only."""
 
     problems: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    unasked: list[str] = field(default_factory=list)
 
 
 class RulesValidator:
@@ -150,11 +157,12 @@ def check_rules(seat: str, new: bool | None, current: bool | None) -> RulesVerdi
     running release's (asked only when ``new`` refuses it)."""
     if new is True:
         return RulesVerdict()
-    if new is None:
+    if new is None or current is None:
+        which = "this release's reader" if new is None else "the reader of the release the seat runs now"
         return RulesVerdict(
-            [
-                f"rules: this release's reader could not be asked about the firm's rules document in the vault of "
-                f"{seat}; release it once the question can be asked"
+            unasked=[
+                f"rules: {which} could not be asked about the firm's rules document in the vault of {seat}; "
+                "nothing was deployed, and the next tick asks again"
             ]
         )
     if current is False:
@@ -164,15 +172,11 @@ def check_rules(seat: str, new: bool | None, current: bool | None) -> RulesVerdi
                 "the seat runs now; the seat keeps its last good install either way, and the document needs repair"
             ]
         )
-    now = (
-        "which the release the seat runs now reads"
-        if current
-        else "and the release the seat runs now could not be asked"
-    )
     return RulesVerdict(
         [
-            f"rules: this release's reader refuses the firm's rules document in the vault of {seat}, {now}; on that "
-            "seat no rule the firm states would reach its documents. Release a build that reads it"
+            f"rules: this release's reader refuses the firm's rules document in the vault of {seat}, which the "
+            "release the seat runs now reads; on that seat no rule the firm states would reach its documents. "
+            "Release a build that reads it"
         ]
     )
 
