@@ -9,14 +9,13 @@ import re
 import subprocess
 import sys
 import time
-import zipfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-from workrunner_adapters import handover_staged, result_check
+from workrunner_adapters import handover_staged, result_check, side_run
 
 from eight import agents, supervisor
 from eight.agents import PAGES
@@ -102,6 +101,8 @@ class Seat:
         if op == "handover_deliver":
             if self.closed:
                 return {"ok": True, "already": True, "reply": "already_sent"}
+            if args["record"]["form"] in result_check.FORMS - {"answer"} and not args["record"]["files"]:
+                return {"ok": False, "error": "nothing_filed"}  # handover_settle ``reply_text``
             self.closed = True
             self.replies += [args["record"]["message"]] if args["record"].get("message") else []
             return {"ok": True, "delivered": True, "reply": "sent"}
@@ -163,9 +164,13 @@ def closed(place: Place) -> str:
     return out.read_text()
 
 
-def test_a_request_is_planned_drafted_sent_back_once_saved_once_and_answered_once(place: Place, tmp_path: Path) -> None:
-    seat = Seat()
-    assert go(place, seat) == "filed"
+def test_a_request_is_planned_fixed_once_saved_once_answered_once(place: Place, tmp_path: Path, monkeypatch) -> None:
+    seat, going = (
+        Seat(),
+        [("recipe", "")] * 2 + [None],
+    )  # a ready-made run left going is waited for before the next step
+    monkeypatch.setattr(side_run, "holder", lambda _home: going.pop(0) if going else None)
+    assert go(place, seat) == "filed" and not going
     assert seat.saved == [b"draft 3"] and seat.replies == ["Paper.txt is saved."]
     pages = [re.search(r"pages/(\w+)\.md", a[1]) for a in asked(tmp_path)]
     assert [m and m.group(1) for m in pages] == ["lead", "worker", "checker", "worker", "checker"]
@@ -296,20 +301,6 @@ def test_what_todays_lead_spent_counts_against_the_limit(place: Place, tmp_path:
     assert go(place, Seat()) == "person:cost_limit" and asked(tmp_path) == []
 
 
-def test_a_document_with_a_full_social_security_number_is_not_saved(place: Place, tmp_path: Path) -> None:
-    word = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
-    said = "<w:body><w:p><w:r><w:t>Her number is 219-09-9999.</w:t></w:r></w:p></w:body>"
-    with zipfile.ZipFile(tmp_path / "made.docx", "w") as made:
-        made.writestr("word/document.xml", f"<w:document {word}>{said}</w:document>")
-    agent = (tmp_path / "claude").read_text().replace("Paper.txt", "Paper.docx")
-    copied = '(work / "Paper.docx").write_bytes((t / "made.docx").read_bytes())'
-    (tmp_path / "claude").write_text(agent.replace('(work / "Paper.docx").write_text(f"draft {n}")', copied))
-    seat = Seat()
-    assert go(place, seat) == "person:check_failed"
-    assert not seat.saved and not seat.replies and "person:check_failed" in closed(place)
-    assert "ssn_in_file" in (place.home / "workrunner" / ROW / "check.json").read_text()
-
-
 def test_at_the_cost_limit_it_stops_and_tells_smd(place: Place, tmp_path: Path) -> None:
     seat = Seat()
     script(tmp_path, [GOOD[0], ["Written.", 48.8], *GOOD[2:]])
@@ -384,13 +375,9 @@ def test_no_kind_of_document_is_named_in_the_pages_or_the_code() -> None:
 
 def test_smds_notes_are_read_below_the_clients_own_words_and_prove_nothing() -> None:
     worker, checker = (" ".join((PAGES / p).read_text().split()) for p in ("worker.md", "checker.md"))
-    assert (
-        "smd-notes.txt, read it." in worker
-        and "Never quote them, mention them to the client or call them the client's rule." in worker
-    )
-    assert (
-        "It is never proof for a finding." in checker and "beginning NOTE DISAGREES, above the VERDICT line." in checker
-    )
+    assert "smd-notes.txt, read it." in worker and "It is never proof for a finding." in checker
+    assert "Never quote them, mention them to the client or call them the client's rule." in worker
+    assert "beginning NOTE DISAGREES, above the VERDICT line." in checker
 
 
 def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:

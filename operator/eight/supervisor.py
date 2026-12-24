@@ -2,10 +2,8 @@
 
     python -m eight.supervisor --seat-app A --repo R --model M
 
-Starts the Coordinator on a new request. Then shows the Supervisor (pages/supervisor.md) every open request and carries
-out its one order for each: start the stopped step again, once, or tell SMD. It is asked when a request has stopped, and
-otherwise once an hour while any is open. A stopped request it gives no order for is never left silent: it is started
-again once, then SMD's.
+Starts the Coordinator on a new request. Shows the Supervisor (pages/supervisor.md) every open one, when one has stopped
+or else hourly, and carries out its order: start the stopped step again, once, or tell SMD. No order means the same.
 """
 
 from __future__ import annotations
@@ -67,8 +65,7 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
 
 
 def begin(rec: Record, rows: list[str]) -> None:
-    """A new request started, once no other of its conversation is open before it or running: one at a time, so the
-    second reads what the first replied."""
+    """A new request started, once no other of its conversation is open before it: the second reads the first's reply."""
 
     def talk(row: str) -> str:
         path = rec.home.parent / row / handover_job.CONVERSATION

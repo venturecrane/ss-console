@@ -30,7 +30,9 @@ User Profile applies, and what the Worker must gather.
 ## 4. Worker (pages/worker.md)
 
 Does the work in the plan: reads the file, starts from the Library paper, and
-writes the document. Fixes what the Checker sends back, once.
+writes the document. Where the system has a ready-made run for the document, it
+starts from that. Fixes what the Checker sends back, once, and what the save
+refuses, once.
 
 ## 5. Checker (pages/checker.md)
 
@@ -60,6 +62,13 @@ someone states one in a request, and from that person's own writing.
 Code does five things only: pass work between components, save one copy in the
 client's system, send one reply, strip hidden data from a file, stop at the cost
 limit. Everything else is the four pages of instructions.
+
+Before it saves, code also asks the system's own two stops: a full Social
+Security number in the work or the reply, and the measured accuracy a
+ready-made run is held to. What they refuse goes back to the Worker once, then
+to SMD. Work the Worker could not make goes to SMD at once. A lasting
+preference the signer stated is handed back with the work and, once the reply
+has gone, given to the seat, which keeps it only if it is their own sentence.
 
 A mistake on a real request is fixed in a page. Code changes only for the five.
 
