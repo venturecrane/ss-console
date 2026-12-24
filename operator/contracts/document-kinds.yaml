@@ -55,6 +55,13 @@
 #   variant_readers  a variant whose reader is not the kind's: a litigation
 #                  demand goes to defense counsel, not to a carrier
 #                  (readers.py VARIANT_READERS).
+#   said           how the kind is said to a person, [singular, plural]: the
+#                  firm's rules and their letters say it so (rendered into
+#                  shared/kinds_list.py SAID by operator/bin/gen-kinds-list.py,
+#                  read by wording_rules_store.KIND_WORDS).
+#
+# Below the kinds, rules_order and rules_read_by: the order a rule names kinds
+# in, and which code reads the firm's rules for what each producer makes.
 #
 # Order is the renderer's (docx_format.py DOCUMENT_CLASSES) for the kinds a chat
 # turn makes; a kind no chat turn makes comes after them.
@@ -68,12 +75,14 @@ kinds:
     variants: []
     produced_by: [drafting_job, chat_tool]
     reader: opposing_counsel
+    said: ['set of discovery requests', 'sets of discovery requests']
 
   - key: discovery_response
     library_title: Discovery Response
     variants: []
     produced_by: [drafting_job, chat_tool]
     reader: opposing_counsel
+    said: ['discovery response', 'discovery responses']
 
   - key: demand_letter
     library_title: Demand Letter
@@ -81,30 +90,35 @@ kinds:
     produced_by: [demand_job, chat_tool]
     reader: adjuster
     variant_readers: { litigation: opposing_counsel }
+    said: ['demand letter', 'demand letters']
 
   - key: mediation_brief
     library_title: Mediation Brief
     variants: []
     produced_by: [drafting_job, chat_tool]
     reader: mediator
+    said: ['mediation brief', 'mediation briefs']
 
   - key: memo
     library_title: Memo
     variants: []
     produced_by: [drafting_job, chat_tool]
     reader: internal
+    said: ['memo', 'memos']
 
   - key: depo_outline
     library_title: Deposition Outline
     variants: []
     produced_by: [drafting_job, chat_tool]
     reader: internal
+    said: ['deposition outline', 'deposition outlines']
 
   - key: letter
     library_title: Letter
     variants: []
     produced_by: [chat_tool]
     reader: addressee
+    said: ['letter', 'letters']
 
   # The client's settlement statement, made in a chat turn by the
   # settlement-statement-feeder skill (output-classes.yaml: settlement_statement,
@@ -114,6 +128,7 @@ kinds:
     variants: []
     produced_by: [chat_tool]
     reader: client
+    said: ['settlement statement', 'settlement statements']
 
   # Made in a chat turn by the skill named for each (2026-12-03): every draft names
   # its class, so each starts from the firm's own file of its kind. A production
@@ -123,30 +138,35 @@ kinds:
     variants: []
     produced_by: [chat_tool]
     reader: court
+    said: ['separate statement', 'separate statements']
 
   - key: motion_package
     library_title: Motion Package
     variants: []
     produced_by: [chat_tool]
     reader: court
+    said: ['motion package', 'motion packages']
 
   - key: minors_compromise
     library_title: Minors Compromise
     variants: []
     produced_by: [chat_tool]
     reader: court
+    said: ["minor's compromise", "minor's compromises"]
 
   - key: trial_binder
     library_title: Trial Binder
     variants: []
     produced_by: [chat_tool]
     reader: court
+    said: ['trial binder', 'trial binders']
 
   - key: production_list
     library_title: Production List
     variants: []
     produced_by: [chat_tool]
     reader: internal
+    said: ['production list', 'production lists']
 
   # The medical chronology of a matter, made by the chronology job from the
   # matter's records (2026-12-07), never in a chat turn. Declared so a firm's
@@ -157,6 +177,7 @@ kinds:
     variants: []
     produced_by: [chronology_job]
     reader: internal
+    said: ['medical chronology', 'medical chronologies']
 
   # A pleadings and parties chart: every pleading in the matter's file with its
   # filed date, who filed it and whom it names, and each party's counsel now.
@@ -169,6 +190,7 @@ kinds:
     variants: []
     produced_by: [drafting_job]
     reader: internal
+    said: ['pleadings chart', 'pleadings charts']
 
   # A response to an Order to Show Cause: the court's values (case number,
   # hearing date, time and department, each deadline) from the order, each found
@@ -179,6 +201,7 @@ kinds:
     variants: []
     produced_by: [drafting_job]
     reader: court
+    said: ['response to an Order to Show Cause', 'responses to an Order to Show Cause']
 
   # The pleadings a court files that open or answer a case (2026-12-22): the firm
   # asked for three complaints and its library had no slot for one. Each is
@@ -189,15 +212,63 @@ kinds:
     variants: []
     produced_by: [workspace_lead]
     reader: court
+    said: ['complaint', 'complaints']
 
   - key: cross_complaint
     library_title: Cross Complaint
     variants: []
     produced_by: [workspace_lead]
     reader: court
+    said: ['cross-complaint', 'cross-complaints']
 
   - key: answer
     library_title: Answer
     variants: []
     produced_by: [workspace_lead]
     reader: court
+    said: ['answer', 'answers']
+
+# The order the firm's rules name kinds in, a stored rule's doc_kinds and every
+# sentence that says them (operator/hermes-smd-overlay/shared/wording_rules_store.py
+# KINDS, in_order). Its first ten are the order the rules store has held since
+# 2026-11-06: a rule already recorded is stored, and said back, in that order, so
+# they never move. A kind added above is added at the end here; the generator
+# refuses a list that is not every kind once (operator/bin/gen-kinds-list.py).
+rules_order:
+  - mediation_brief
+  - discovery_set
+  - discovery_response
+  - memo
+  - depo_outline
+  - pleadings_chart
+  - osc_response
+  - demand_letter
+  - letter
+  - settlement_statement
+  - separate_statement
+  - motion_package
+  - minors_compromise
+  - trial_binder
+  - production_list
+  - medical_chronology
+  - complaint
+  - cross_complaint
+  - answer
+
+# Which code reads the firm's recorded rules (classes/work_product/wording.json)
+# for what each producer makes, repo-relative under operator/. A kind one of whose
+# producers has a reader is one the install letter calls "in effect" for a rule
+# (wording_rules_store.LANE_KINDS); a kind only a chat turn makes reads the rule
+# from its class's installed spec instead, and the letter says so.
+#   drafting_job, demand_job  the seat's job reads it (runners/jobs/jobs/firm_wording.py),
+#                    and so does the workspace's lead when the request is handed there
+#   chronology_job   handed to the workspace at intake: its lead is laid the
+#                    chronology's rules (workrunner_adapters/handover_job.py, the
+#                    medchron lane's rules kind) and reads them (firm_rules.py)
+#   workspace_lead   the lead's ``row_tools library`` (workrunner_adapters/firm_rules.py for_lead)
+rules_read_by:
+  chat_tool: []
+  drafting_job: [runners/jobs/jobs/firm_wording.py, workrunner_adapters/firm_rules.py]
+  demand_job: [runners/jobs/jobs/firm_wording.py, workrunner_adapters/firm_rules.py]
+  chronology_job: [workrunner_adapters/handover_job.py, workrunner_adapters/firm_rules.py]
+  workspace_lead: [workrunner_adapters/firm_rules.py]

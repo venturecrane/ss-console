@@ -349,10 +349,13 @@ def test_a_damaged_store_is_recorded_not_in_effect(tmp_path, monkeypatch, pages)
 # ---- a wording rule is "in effect" only for a kind a job lane reads it for (2026-11-06) ------
 def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
     """PARITY, the wording half. :data:`shared.wording_rules_store.LANE_KINDS` is
-    what the install letter may call in effect. It must be the drafting lane's
-    classes plus the demand lane's kind, so a kind added to the set with no
-    lane behind it (a letter, a chronology) fails here."""
-    from shared import wording_rules_store
+    what the install letter may call in effect. It is the drafting lane's
+    classes plus the demand lane's kind, and since 2026-12-23 the kinds made only
+    where the workspace's lead reads the firm's rules (a complaint, a medical
+    chronology handed to the workspace at intake): the one list's
+    ``rules_read_by`` names the code that reads them. A kind added with no
+    reader behind it (a letter, a kind only a chat turn makes) fails here."""
+    from shared import kinds_list, wording_rules_store
 
     assert _JOBS_RUNNER.is_dir(), f"the jobs runner is not at {_JOBS_RUNNER}"
     lanes = Path(__file__).resolve().parents[1] / "plugins" / "hermes-smd-lanes" / "drafting.py"
@@ -361,7 +364,14 @@ def test_the_lane_kinds_are_exactly_the_kinds_the_job_lanes_read_rules_for():
     drafting = set(re.findall(r'"([a-z_]+)"', found.group(1)))
     firm_wording = (_JOBS_RUNNER / "jobs" / "firm_wording.py").read_text("utf-8")
     demand = set(re.findall(r'^DEMAND_KIND = "([a-z_]+)"$', firm_wording, re.M))
-    assert wording_rules_store.LANE_KINDS == frozenset(drafting | demand)
+    lead = {
+        k
+        for k, made in kinds_list.PRODUCED_BY.items()
+        if not set(made) & {"drafting_job", "demand_job", "chat_tool"}
+        and all("workrunner_adapters/firm_rules.py" in kinds_list.RULES_READ_BY[p] for p in made)
+    }
+    assert lead, "the workspace's lead reads rules for kinds no seat job makes"
+    assert wording_rules_store.LANE_KINDS == frozenset(drafting | demand | lead)
     # The seat's own drafting run, which froze the rules for its document's reader and handed them to
     # every drafter it built (drafting/run.py, finish.py, evidence_lane.py), was removed 2026-12-14 with
     # the seat's closed routes: the firm's workspace drafts. What stays is the set the letter may name.

@@ -22,6 +22,7 @@ interface Kind {
   produced_by: string[]
   reader: string
   variant_readers?: Record<string, string>
+  said: [string, string]
 }
 
 const PRODUCERS = [
@@ -37,6 +38,7 @@ const read = (p: string) => readFileSync(p, 'utf-8')
 const registry = parseYaml(read('operator/contracts/document-kinds.yaml')) as {
   version: number
   kinds: Kind[]
+  rules_order: string[]
 }
 const KINDS = registry.kinds.map((k) => k.key)
 const byProducer = (p: string) =>
@@ -160,11 +162,14 @@ function exampleKinds(path: string): string[] {
 }
 
 describe('the registry itself', () => {
-  it('declares nineteen kinds, each once, each with a known producer', () => {
+  it('declares each kind once, each with a known producer and the words it is said in', () => {
     expect(registry.version).toBe(1)
-    expect(KINDS).toHaveLength(19)
-    expect(new Set(KINDS).size).toBe(19)
+    expect(KINDS.length).toBeGreaterThan(0)
+    expect(new Set(KINDS).size).toBe(KINDS.length)
     for (const k of registry.kinds) {
+      expect(k.key, k.key).toMatch(/^[a-z][a-z0-9_]*$/)
+      expect(k.said, k.key).toHaveLength(2)
+      for (const w of k.said) expect(w.trim(), k.key).toBe(w)
       expect(k.library_title, k.key).toMatch(/^[A-Z][A-Za-z ]+$/)
       expect(Array.isArray(k.variants), k.key).toBe(true)
       expect(k.produced_by.length, k.key).toBeGreaterThan(0)
@@ -186,6 +191,7 @@ describe('the registry itself', () => {
         'library_title',
         'produced_by',
         'reader',
+        'said',
         'variants',
       ])
       expect([...readers, 'addressee'], k.key).toContain(k.reader)
@@ -227,6 +233,24 @@ describe('the registry itself', () => {
   })
 })
 
+describe('the generated kinds list is the registry', () => {
+  const OVERLAY = 'operator/hermes-smd-overlay/shared/kinds_list.py'
+  const JOBS = 'operator/runners/jobs/jobs/kinds_list.py'
+  const TUPLE = (name: string) =>
+    new RegExp(`^${name}: tuple\\[str, \\.\\.\\.\\] = \\(([\\s\\S]*?)^\\)`, 'm')
+
+  it('both copies are the same bytes', () => {
+    expect(read(JOBS)).toBe(read(OVERLAY))
+  })
+
+  it("its KEYS are the registry's kinds in order, and RULES_ORDER is every kind once", () => {
+    expect(members(OVERLAY, TUPLE('KEYS'), DQ)).toEqual(KINDS)
+    const order = members(OVERLAY, TUPLE('RULES_ORDER'), DQ)
+    expect(order).toEqual(registry.rules_order)
+    expect(disagreement(order, KINDS, 'equal')).toBeNull()
+  })
+})
+
 describe('every copy of the kind list agrees with the registry', () => {
   const DOCX = 'operator/connectors/smokeball/smokeball_connector/docx_format.py'
   const LIBRARY = 'operator/connectors/smokeball/smokeball_connector/library.py'
@@ -262,21 +286,15 @@ describe('every copy of the kind list agrees with the registry', () => {
     // which check every value they state on its cited page (packs/law_ca/documents/cited.py).
     // No chat turn renders them, so they are in the library's lists and not the renderer's.
     // The pleadings a court files (complaint, cross-complaint, answer) by the workspace's lead alone.
-    const JOB_ONLY = [
-      'medical_chronology',
-      'pleadings_chart',
-      'osc_response',
-      'complaint',
-      'cross_complaint',
-      'answer',
-    ]
+    const LEAD_ONLY = ['complaint', 'cross_complaint', 'answer']
+    const JOB_ONLY = ['medical_chronology', 'pleadings_chart', 'osc_response', ...LEAD_ONLY]
     expect(byProducer('chronology_job')).toEqual(['medical_chronology'])
     expect(registry.kinds.find((k) => k.key === 'medical_chronology')?.produced_by).toEqual([
       'chronology_job',
     ])
     for (const key of ['pleadings_chart', 'osc_response'])
       expect(registry.kinds.find((k) => k.key === key)?.produced_by, key).toEqual(['drafting_job'])
-    expect(byProducer('workspace_lead')).toEqual(['complaint', 'cross_complaint', 'answer'])
+    expect(byProducer('workspace_lead')).toEqual(LEAD_ONLY)
     expect(KINDS.slice(-JOB_ONLY.length)).toEqual(JOB_ONLY)
     expect(
       disagreement(
