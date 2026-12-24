@@ -498,12 +498,13 @@ def _paid(home: Path, fid: str, pages: list[int]) -> list[int]:
 
 
 def check(home: Path, row: dict[str, Any], result: Path, seat: SeatCall | None = None) -> str:
-    from workrunner_adapters import exhibit_names, page_pairs, result_check
+    from workrunner_adapters import document_start, exhibit_names, page_pairs, result_check
 
     page_pairs.clear(home)  # first: whatever breaks below, an earlier draft's pictures are never this one's
     (home / exhibit_names.OUT).unlink(missing_ok=True)  # nor its exhibits
     said = json.loads(result.read_text(encoding="utf-8"))
     looks: list[result_check.Look] = []
+    document_start.bind(home, said)  # what each file began from, by code; a fact, never a refusal
     done = result_check.run(home, row, said, owed=str(row.get("id") or ""), looks=looks, seat=seat)
     print("\n".join([str(home / result_check.CHECK_JSON), *done.lines]))
     pairs = page_pairs.told(home, looks)
