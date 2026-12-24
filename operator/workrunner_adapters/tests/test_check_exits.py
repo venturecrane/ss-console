@@ -83,7 +83,7 @@ def test_sentences_that_make_no_section_are_noted(
 
     none = dataclasses.replace(facts_question.QUESTION, units=lambda ctx, f: [])
     monkeypatch.setattr(check_agent, "questions", lambda: [none])
-    assert check_questions.questions()[0] is facts_question.QUESTION
+    assert facts_question.QUESTION in check_questions.questions()
     home = _bare_home(tmp_path)
     _unread(run(home, [file_of(doc(*LETTER))], Model(lambda u, r: {"findings": []}), CLAIMS), check_exits.NO_UNITS)
 

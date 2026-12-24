@@ -22,8 +22,8 @@ empty one though it has attachments, says so
 is read once more.
 Each message this mailbox sent says which email it answered (``answers``, the broker's own record; "" when
 nothing says), so an answer to one email of the thread is never read as the answer to another.
-A later email after the claim is not part of this row: it goes through the seat's routing, and its own row
-waits behind this one (``candidates.py``). Nothing here writes the text anywhere: no audit row, no log.
+A later email that has a row of its own, before the claim or after it, is not answered by this row's delivery:
+its own row waits behind this one (``candidates.py``) and ends by its own outcome (``handover_return.deliver``). Nothing here writes the text anywhere: no audit row, no log.
 """
 
 from __future__ import annotations

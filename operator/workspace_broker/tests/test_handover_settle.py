@@ -1,6 +1,6 @@
 """What the firm's workspace settles on a hand-over row besides its result (``handover_settle.py``): its own reply
 text, the matter, the quiet ending naming the reply that answered, the deadline its first claim sets once, and
-which sibling rows one delivery covers.
+that a delivery closes only its own row.
 
 Every value is invented.
 """
@@ -289,12 +289,12 @@ def test_a_number_the_row_named_stays_settled_after_the_workspace_matches_it(tmp
     assert handover_return.read_row(path, owed)["matter_id"] == M_ONE
 
 
-# -- 4. one delivery covers only the unclaimed emails of its conversation ----------------------------------
+# -- 4. one delivery closes only its own row ------------------------------------------------------------
 
 
 def test_of_two_claimed_rows_one_delivers_and_the_other_stays_open(tmp_path) -> None:
     """A claimed sibling is its own work: it ends by its own delivery or its own quiet ending.
-    FALSIFIER: drop ``claimed_at = ''`` from the cover and the second email's row closes unanswered."""
+    FALSIFIER: close the conversation's other rows on a delivery and the second email's row closes unanswered."""
     path = str(tmp_path / "audit.db")
     now = datetime.now(timezone.utc)
     first, second = (_open(path, f"AAMkCONVMESSAGE{n}00000=", "CONV-5") for n in (1, 2))
@@ -305,7 +305,7 @@ def test_of_two_claimed_rows_one_delivers_and_the_other_stays_open(tmp_path) -> 
     assert _row(path, second)["closed_at"] is None
     handover_return.stage(path, second)
     assert handover_return.deliver(path, None, first, "answer", [], None, message="x")["delivered"] is False
-    assert _row(path, second)["closed_at"] is None  # a staged sibling is never covered either
+    assert _row(path, second)["closed_at"] is None  # nor a staged one
 
 
 def _two_requests(path: str) -> tuple[str, str]:
@@ -319,9 +319,10 @@ def _two_requests(path: str) -> tuple[str, str]:
     return a, b
 
 
-def test_a_quiet_ending_never_covers_a_sibling(tmp_path, monkeypatch) -> None:
+def test_a_quiet_ending_never_closes_a_sibling(tmp_path, monkeypatch) -> None:
     """A answered at 10:10, B arrived 10:15, A claimed 10:20 and ended quietly naming the 10:10 reply: that reply
-    never saw B, so B stays open. FALSIFIER: run the cover on the quiet ending and B is closed, never answered."""
+    never saw B, so B stays open. FALSIFIER: close the conversation's other rows on the quiet ending and B is
+    closed, never answered."""
     path = str(tmp_path / "audit.db")
     a, b = _two_requests(path)
     monkeypatch.setattr(handover_settle, "quiet_ok", lambda *a, **k: None)  # the named reply is the Operator's
@@ -329,11 +330,13 @@ def test_a_quiet_ending_never_covers_a_sibling(tmp_path, monkeypatch) -> None:
     assert _row(path, b)["closed_at"] is None
 
 
-def test_a_real_delivery_still_covers_an_unclaimed_sibling(tmp_path) -> None:
+def test_a_real_delivery_leaves_an_unclaimed_sibling_open(tmp_path) -> None:
+    """B arrived before A's claim and no lead was given B: A's reply is not B's answer until B's own ending says so
+    (test_handover_sibling.py). FALSIFIER: close B with A's delivery and B's request is dropped unanswered."""
     path = str(tmp_path / "audit.db")
     a, b = _two_requests(path)
     assert handover_return.deliver(path, None, a, "answer", [], None, message="Both are done.")["delivered"]
-    assert _row(path, b)["closed_at"] is not None
+    assert _row(path, b)["closed_at"] is None
 
 
 # -- 5. the deadline: moved once, at the first claim ------------------------------------------------------
