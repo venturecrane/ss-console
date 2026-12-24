@@ -46,7 +46,13 @@ import sys
 import time
 from collections.abc import Callable
 
-from shared import forward_signature, msgraph_client, msgraph_held, rewake_outcome
+from shared import (
+    forward_signature,
+    msgraph_automatic,
+    msgraph_client,
+    msgraph_held,
+    rewake_outcome,
+)
 from shared.msgraph_poller import (
     EVENT_TYPE,
     SOURCE,
@@ -85,7 +91,7 @@ def _adapter_status(payload: bytes) -> str:
 
 
 def build_envelope(
-    raw: dict, *, mailbox: str, rewake_id: str | None = None
+    raw: dict, *, mailbox: str, rewake_id: str | None = None, client: object | None = None
 ) -> tuple[bytes, str] | None:
     """The poller's exact forward body + message id, or None for an id-less item.
 
@@ -93,8 +99,13 @@ def build_envelope(
     same compact separators, because the signature is over these exact bytes.
     A re-wake appends ONE signed field, the re-wake id; ``event_id`` and the DTO
     keep the original Graph message id, so the request index, reply threading
-    and every other consumer see the client's own email."""
+    and every other consumer see the client's own email. With a Graph
+    ``client`` the DTO is marked as the poller marks it
+    (``shared.msgraph_automatic``), so a replayed automatic reply to the seat's
+    own mail is dropped by the same rule as a live one."""
     dto = msgraph_client.normalize_message(raw, mailbox=mailbox)
+    if client is not None:
+        dto = msgraph_automatic.mark(client, dto)
     message_id = dto.get("message_id") or ""
     if not message_id:
         return None
@@ -235,6 +246,7 @@ def rewake(
         forward_fn=forward_fn,
         request_id=request_id,
         rewake_id=request_id,
+        client=graph,
     )
     if code != 0:
         return code
@@ -251,13 +263,13 @@ def replay(
     forward_fn: Callable[..., tuple[int, bytes]] | None = None,
     request_id: str | None = None,
     rewake_id: str | None = None,
+    client: object | None = None,
 ) -> int:
     """Replay one dead-letter file. Returns the process exit code.
 
-    ``forward_fn`` returns ``(status, response_body)``; the body is read because
-    the adapter answers HTTP 200 ``{"status":"duplicate"}`` for a delivery already
-    committed under the same ``webhook-id``: this replay starts no turn, because that
-    earlier delivery (the poller's, or an attempt whose answer was lost) already did."""
+    ``forward_fn`` returns ``(status, response_body)``: an HTTP 200 ``{"status":"duplicate"}`` is a
+    delivery already committed under its ``webhook-id``, so this replay starts no turn. ``client``
+    marks it as the poller does."""
     try:
         with open(path, encoding="utf-8") as fh:
             letter = json.load(fh)
@@ -268,7 +280,7 @@ def replay(
     if not isinstance(raw, dict):
         logger.error("replay: %s carries no raw item", path)
         return 2
-    built = build_envelope(raw, mailbox=mailbox, rewake_id=rewake_id)
+    built = build_envelope(raw, mailbox=mailbox, rewake_id=rewake_id, client=client)
     if built is None:
         logger.error(
             "replay: item in %s has no message id; it cannot be replayed through the "
@@ -281,9 +293,8 @@ def replay(
     timestamp, signature = forward_signature.sign_forward(
         body, signing_secret, request_id=request_id
     )
-    forward = forward_fn or _post_forward
     try:
-        status, payload = forward(
+        status, payload = (forward_fn or _post_forward)(
             body=body, signature=signature, timestamp=timestamp, request_id=request_id
         )
     except Exception as exc:  # noqa: BLE001 — report, don't traceback, on a seat console
@@ -411,7 +422,13 @@ def main(
     if not args.path:
         logger.error("replay: give a dead-letter file or --message-id")
         return 2
-    return replay(args.path, mailbox=mailbox, signing_secret=signing_secret, forward_fn=forward_fn)
+    return replay(
+        args.path,
+        mailbox=mailbox,
+        signing_secret=signing_secret,
+        forward_fn=forward_fn,
+        client=msgraph_client.build_client_from_env(),
+    )
 
 
 if __name__ == "__main__":

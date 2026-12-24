@@ -187,11 +187,8 @@ def _emit_inbound_received(
     EMPTY on the live email path (core carries none at dispatch, observed
     2026-07-15) and is then omitted rather than written as "".
     """
-    metadata = {
-        "per_inbound_received": True,
-        "customer": customer,
-        **envelope.audit_metadata(),
-    }
+    metadata = {"per_inbound_received": True, "customer": customer, **envelope.audit_metadata()}
+    metadata.update(automatic.audit_marks(dto))
     if dto is not None:
         key = sender_key(getattr(dto, "from_addr", None))
         if key:
@@ -925,11 +922,11 @@ def _dispatch(**kwargs: Any) -> dict | None:
         return {"action": "skip"}
 
     # Decided here, where the delivery is verified, before any model turn, each
-    # dropping it or leaving it to flow as before: a machine's email (an
-    # out-of-office, a list mailing: automatic.py); ADR 0106's invite code from
+    # dropping it or leaving it to flow as before: a machine's answer to the
+    # seat's own email (an out-of-office: automatic.py); ADR 0106's invite code from
     # an unlisted sender on a guide seat that switches enrollment on; the
     # per-sender daily limit (sender_enrollment.daily_limit, daily_limit.py).
-    dropped = (lambda s, p: automatic.attempt(s, p, _D1_CLIENT), _enrollment_attempt)
+    dropped = (lambda s, p: automatic.attempt(s, p, _D1_CLIENT, _YAML_PATH), _enrollment_attempt)
     for attempt in (*dropped, _daily_limit_attempt):
         decided = attempt(source, payload)
         if decided is not None:
