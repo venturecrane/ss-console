@@ -46,6 +46,7 @@ import {
   JOB_LANES as CAPABILITY_JOB_LANES,
   type JobLane,
 } from './customer-yaml/sections-capabilities'
+import { HANDED_KINDS, parseHandover, type CardHandover } from './request-card-handover'
 
 export const CARD_KINDS = [
   'replied',
@@ -54,6 +55,8 @@ export const CARD_KINDS = [
   'lane_unproven',
   'held_reply',
   'followup',
+  // A request handed to the firm's workspace (migration 0155, request-card-handover.ts).
+  ...HANDED_KINDS,
 ] as const
 export type CardKind = (typeof CARD_KINDS)[number]
 // The job lanes a card may name: every lane a seat can author (ADR 0100), from
@@ -94,7 +97,7 @@ export type CouldNotCode = (typeof COULD_NOT_CODES)[number]
 // a short hash of the reply SENT: each later reply is its own card, grouped
 // under the request it answers.
 const CARD_KEY_RE =
-  /^[0-9a-f]{64}:(?:(replied|no_reply|held_reply)|(job_done)(?::(?:delivered|failed|held)-[1-9]\d{0,3})?|(lane_unproven):([a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?)|(followup)-[0-9a-f]{16})$/
+  /^[0-9a-f]{64}:(?:(replied|no_reply|held_reply)|(job_done)(?::(?:delivered|failed|held)-[1-9]\d{0,3})?|(lane_unproven):([a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?)|(followup)-[0-9a-f]{16}|(handed|handed_done|handed_waiting))$/
 const TOKEN_RE = /^[a-z0-9_:.-]{1,64}$/
 /** A lane key: the skill that queues the job, plus the drafting class. */
 const LANE_KEY_RE = /^[a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?$/
@@ -207,6 +210,8 @@ export interface RequestCard {
   couldNot: CouldNotCode | null
   job: CardJob | null
   lane: CardLane | null
+  /** A handed request's hand-over (migration 0155); null on every other kind. */
+  handover: CardHandover | null
   /**
    * The seat authors `escalation.request_card_text: false`: it sent no words
    * (subject, request, reply, matter), and the email must carry none. False on
@@ -386,7 +391,10 @@ function parseIdentity(body: Record<string, unknown>): Identity | { field: strin
   const key = body.card_key
   if (typeof key !== 'string') return { field: 'card_key' }
   const keyMatch = CARD_KEY_RE.exec(key)
-  if (!keyMatch || (keyMatch[1] ?? keyMatch[2] ?? keyMatch[3] ?? keyMatch[5]) !== kind) {
+  if (
+    !keyMatch ||
+    (keyMatch[1] ?? keyMatch[2] ?? keyMatch[3] ?? keyMatch[5] ?? keyMatch[6]) !== kind
+  ) {
     return { field: 'card_key' }
   }
   const laneKey = keyMatch[4]
@@ -448,6 +456,21 @@ interface KindFields {
   couldNot: CouldNotCode | null
   job: CardJob | null
   lane: CardLane | null
+  handover: CardHandover | null
+}
+
+/**
+ * A job card carries its job, and so does a held_reply (the job the requester
+ * wrote about, which must be held); a handed request's ending names its lane's
+ * job when the request was a job's (0155); a reply or alarm card carries none.
+ */
+function parseKindJob(v: unknown, kind: CardKind): CardJob | null | undefined {
+  const job = parseJob(v)
+  const wantsJob = kind === 'job_done' || kind === 'held_reply'
+  const mayJob = wantsJob || kind === 'handed_done'
+  if (job === undefined || (job !== null && !mayJob) || (wantsJob && job === null)) return undefined
+  if (kind === 'held_reply' && job?.state !== 'held') return undefined
+  return job
 }
 
 /** The fields only some kinds carry, each checked against the card's kind. */
@@ -460,18 +483,16 @@ function parseKindFields(
   if (couldNot === undefined || (couldNot !== null && !REPLY_KINDS.has(id.kind))) {
     return { field: 'could_not' }
   }
-  const job = parseJob(body.job)
-  // A job card carries its job, and so does a held_reply (the job the
-  // requester wrote about, which must be held); a reply or alarm card carries none.
-  const wantsJob = id.kind === 'job_done' || id.kind === 'held_reply'
-  if (job === undefined || wantsJob !== (job !== null)) return { field: 'job' }
-  if (id.kind === 'held_reply' && job?.state !== 'held') return { field: 'job' }
+  const job = parseKindJob(body.job, id.kind)
+  if (job === undefined) return { field: 'job' }
   // A lane card carries its lane, the same lane its key names; no other does.
   const lane = parseLane(body.lane, id.laneKey)
   if (lane === undefined || (id.kind === 'lane_unproven') !== (lane !== null)) {
     return { field: 'lane' }
   }
-  return { couldNot, job, lane }
+  const handover = parseHandover(body.handover, id.kind)
+  if (handover === undefined) return { field: 'handover' }
+  return { couldNot, job, lane, handover }
 }
 
 /** Parse a card body against the wire contract. Any deviation names its field. */
@@ -493,7 +514,7 @@ export function parseRequestCard(body: Record<string, unknown>): ParseResult {
   if (withheld !== undefined && withheld !== null && typeof withheld !== 'boolean') {
     return { ok: false, field: 'text_withheld' }
   }
-  const { couldNot, job, lane } = kindFields
+  const { couldNot, job, lane, handover } = kindFields
   const { laneKey: _laneKey, ...identity } = id
   return {
     ok: true,
@@ -508,6 +529,7 @@ export function parseRequestCard(body: Record<string, unknown>): ParseResult {
       couldNot,
       job,
       lane,
+      handover,
       textWithheld: withheld === true,
     },
   }
@@ -562,7 +584,7 @@ export async function recordCard(
       card.replies,
       card.refused,
       card.failed,
-      card.job?.lane ?? card.lane?.jobLane ?? null,
+      card.job?.lane ?? card.lane?.jobLane ?? card.handover?.lane ?? null,
       card.job?.state ?? null,
       // A lane_unproven card's lane, else a job card's request kind. LANE_KEY_RE
       // caps a key at 105 characters, the column's CHECK (migration 0145).

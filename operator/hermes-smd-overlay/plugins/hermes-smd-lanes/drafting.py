@@ -66,7 +66,7 @@ from typing import Any
 from shared import attachment_spool, email_adapter, lane_proofs, msgraph_attachments, request_index
 from shared.jobs_client import JobsBrokerClient, JobsBrokerError
 
-from . import allowance, demand, drafting_filed
+from . import allowance, demand, drafting_asks, drafting_filed
 from .demand import STRING, _matter, _origin, _refuse, _schema
 
 logger = logging.getLogger(__name__)
@@ -623,8 +623,8 @@ def drafting_allowance(args: dict[str, Any], **_: Any) -> str:
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     "drafting_job_submit": (
-        "Queue a litigation draft on a matter (a mediation brief, a discovery set, discovery "
-        "responses, a memo, or a deposition outline) for the Named Administrator whose email opened "
+        "Queue a litigation draft on a matter (one of the documents document_class lists) for the "
+        "Named Administrator whose email opened "
         "this turn. Never draft in the turn: this queues a job that drafts on the Machine's runner "
         "and files the document in the matter. Resolve the matter first. Who asked, the email's id "
         "and the request's words are taken from the email itself, never from you. A reply asking "
@@ -644,7 +644,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                 "document_class": {
                     "type": "string",
                     "enum": list(DOCUMENT_CLASSES),
-                    "description": "Which document was asked for. One job per document.",
+                    "description": drafting_asks.described(DOCUMENT_CLASSES),
                 },
                 "file_to_matter_id": {
                     "type": "string",
@@ -708,11 +708,14 @@ def for_seat(tools: dict[str, Any]) -> dict[str, Any]:
     props = {**schema["properties"]}
     props["document_class"] = {
         **props["document_class"],
-        "description": "Which document was asked for, when it is one of these. One job per document. Leave it "
-        "out when none of these is the document asked for.",
+        "description": props["document_class"]["description"]
+        + " Leave it out when none of these is the document asked for.",
     }
     optional = {**schema, "properties": props, "required": ["matter_id", "matter_number"]}
-    return {**tools, "drafting_job_submit": (description + CLASS_LESS_NOTE, optional, handler)}
+    return demand.for_seat(
+        {**tools, "drafting_job_submit": (description + CLASS_LESS_NOTE, optional, handler)},
+        "drafting_job_submit",
+    )
 
 
 __all__ = [

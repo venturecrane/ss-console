@@ -8,7 +8,9 @@
  * asked for a kind of job not proven on the seat; the job waits for SMD's proof
  * run, migration 0125, docs/runbooks/operator/lane-proof.md), `held_reply`
  * (the requester wrote again in the thread of a request whose job is held;
- * SMD reads the words and records the decision on the seat, migration 0136).
+ * SMD reads the words and records the decision on the seat, migration 0136),
+ * and for a request handed to the firm's workspace `handed`, `handed_done` and
+ * `handed_waiting` (migration 0155, `src/lib/operator/request-card-handover.ts`).
  *
  * Auth: per-seat Bearer key + X-Tenant-Slug header, the heartbeat's
  * credential (`src/lib/auth/machine-key.ts`).

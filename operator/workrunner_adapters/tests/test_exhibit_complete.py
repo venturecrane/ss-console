@@ -156,6 +156,7 @@ def test_a_picture_too_large_to_open_is_refused_by_name(home, capsys, monkeypatc
     from jobs.drafting import exhibit_image  # pyright: ignore[reportMissingImports] - the jobs runner
 
     monkeypatch.setattr(exhibit_image, "MAX_PIXELS", 100_000)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", Image.MAX_IMAGE_PIXELS)  # opening sets PIL's own: put it back
     _photo((800, 600)).save(_files(home) / "p-1 Huge.png")
     assert _run(home, "other", "D", "p-1") == "cannot_open 1"
     assert "CANNOT OPEN p-1" in capsys.readouterr().out
@@ -826,3 +827,42 @@ def test_a_fax_tiff_with_uneven_dots_keeps_its_shape_when_turned(home, mark) -> 
     (shot,) = _drawn(kit._built(home, "F"))
     left, top, right, bottom = ImageOps.invert(shot.convert("L")).point(lambda v: 255 if v > 128 else 0).getbbox()
     assert abs((right - left) - (bottom - top)) <= 2
+
+
+# -- what exhibit's output says of its own lines (once a sentence of the lead's brief, 2026-12-23) -------------------
+
+
+def test_exhibit_says_what_to_do_with_a_left_out_or_review_line_and_nothing_on_a_clean_build(home, capsys) -> None:
+    """FALSIFIER: drop the LEFT_OUT or OPEN_PAGE print, print either on a build that left nothing out, or print it
+    again on a later build of the same row."""
+    from workrunner_adapters import tool_says
+
+    from workrunner_adapters.tests.test_lead_brief_homes import as_lead
+
+    as_lead(home)
+    assert _run(home, "records", "A", "f-r1") == "4 pages"
+    clean = capsys.readouterr().out.splitlines()
+    assert tool_says.LEFT_OUT not in clean and tool_says.OPEN_PAGE not in clean
+    assert _run(home, "records", "A", "f-r1:without=2") == "3 pages"
+    assert tool_says.LEFT_OUT in capsys.readouterr().out.splitlines()
+    _write_pdf(_files(home) / "m-1 Chart.pdf", [MINE[0], SHEET])
+    assert _run(home, "records", "A", "m-1") == "3 pages"
+    said = capsys.readouterr().out.splitlines()
+    assert any(x.startswith("REVIEW m-1") for x in said) and said.count(tool_says.OPEN_PAGE) == 1
+    assert _run(home, "records", "A", "m-1") == "3 pages"
+    again = capsys.readouterr().out.splitlines()
+    assert (
+        any(x.startswith("REVIEW m-1") for x in again) and tool_says.OPEN_PAGE not in again
+    )  # once per run of the lead
+
+
+def test_check_heads_exhibits_txt_with_what_to_settle_on_each_line(home, tmp_path, capsys) -> None:
+    """FALSIFIER: start exhibits.txt with anything but EXHIBITS_HEAD."""
+    from workrunner_adapters import tool_says
+
+    assert _run(home, "records", "A", "f-r1") == "4 pages"
+    doc = _word(tmp_path / "Paper.docx", "See Exhibit A.")
+    _out, text = _checked(
+        home, [(doc, "Paper.docx"), (_built(home, "A"), "Exhibit A.pdf")], "Attached.", Seat(), capsys
+    )
+    assert text.startswith(tool_says.EXHIBITS_HEAD)

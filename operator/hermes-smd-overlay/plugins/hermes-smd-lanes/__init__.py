@@ -418,7 +418,7 @@ def register(ctx: Any) -> None:
         logger.info("hermes-smd-lanes: customer.yaml unreadable; no lane tools")
         return
     lanes = capabilities.authored_lanes(doc)
-    tools = drafting.for_seat(tools_for(doc))
+    tools = demand.for_seat(drafting.for_seat(tools_for(doc)))
     for name, (description, schema, handler) in tools.items():
         register_wrapped_tool(
             ctx,
