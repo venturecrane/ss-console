@@ -13,7 +13,9 @@ message's head and first lines, bounded, so a bare assent is read with what it a
 never by its words.
 
 WHAT IS KEPT. Each email read is kept with its ``updated`` stamp in the row's own ``case-files/signer-scan-read.json``
-for the signer it was read for: a later run of the same row reads only what is new or changed. Never across rows.
+for the signer and the roster it was read against (:func:`roster_key`): a later run of the row reads only what is
+new or changed. An email is kept as begun before it is read, so one a run died reading is named, never read again
+for that saved date. Across rows of one matter, signer_share.py.
 
 PULLS. One email at a time, under :data:`PULL_TIMEOUT_S` with no retry; under a rehearsal (``OPS_REHEARSAL_CASE``,
 rehearse_seat.py) never: a rehearsed run reads the files already on disk and names the rest.
@@ -165,19 +167,36 @@ def pairs(rows: list[dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(got).encode("utf-8")).hexdigest()
 
 
-def carried(home: Path, signer: str) -> dict[str, dict[str, Any]]:
-    """What an earlier run of this row read for this signer, by email id: ``{"updated", "said"}``."""
-    doc = load(home / CASE / READ)
-    if not isinstance(doc, dict) or doc.get("signer") != signer or not isinstance(doc.get("emails"), dict):
+def roster_key(mine: dict[str, Any], others: list[dict[str, Any]]) -> str:
+    """The roster a read was made against: every attorney's name and addresses. A changed roster reads again."""
+    seen = sorted((str(p.get("name") or ""), sorted(_emails(p))) for p in [mine, *others])
+    return hashlib.sha256(json.dumps(seen).encode("utf-8")).hexdigest()
+
+
+def usable(e: Any) -> bool:
+    """A kept entry: one read (its messages), or one begun by a run that never finished it (``begun``)."""
+    return isinstance(e, dict) and (isinstance(e.get("said"), list) or e.get("begun") is True)
+
+
+def carried(path: Path, signer: str, key: str) -> dict[str, dict[str, Any]]:
+    """What earlier runs read for this signer against this roster (:func:`roster_key`), by email id."""
+    doc = load(path)
+    if not isinstance(doc, dict) or (doc.get("signer"), doc.get("roster")) != (signer, key):
         return {}
-    return {k: v for k, v in doc["emails"].items() if isinstance(v, dict) and isinstance(v.get("said"), list)}
+    emails = doc.get("emails")
+    return {k: v for k, v in emails.items() if usable(v)} if isinstance(emails, dict) else {}
 
 
-def keep(home: Path, signer: str, read: dict[str, dict[str, Any]]) -> None:
+def keep(path: Path, signer: str, key: str, read: dict[str, dict[str, Any]]) -> None:
     from workrunner_adapters.seat_home import write_whole
 
     with contextlib.suppress(OSError):
-        write_whole(home / CASE / READ, json.dumps({"signer": signer, "emails": read}))
+        write_whole(path, json.dumps({"signer": signer, "roster": key, "emails": read}))
+
+
+def begun(updated: str) -> dict[str, Any]:
+    """The entry kept just before an email is read: a run killed reading it leaves this, and the next names it."""
+    return {"updated": updated, "begun": True}
 
 
 def entry(updated: str, got: list[Said]) -> dict[str, Any]:
@@ -185,7 +204,7 @@ def entry(updated: str, got: list[Said]) -> dict[str, Any]:
 
 
 def unkept(e: dict[str, Any]) -> list[Said]:
-    return [Said(*(list(s) + [""])[:5]) for s in e["said"] if isinstance(s, list) and len(s) >= 4]
+    return [Said(*(list(s) + [""])[:5]) for s in e.get("said") or [] if isinstance(s, list) and len(s) >= 4]
 
 
 def rehearsal(seat: Any) -> bool:
@@ -237,4 +256,5 @@ def pull(seat: Any, folder: Path, matter: str, row: dict[str, Any]) -> Path | st
     return found if found.is_file() else str((got.get("failed") or {}).get(str(row["id"])) or "missing")
 
 
-__all__ = ["PULL_TIMEOUT_S", "Said", "carried", "emails", "keep", "kept", "pairs", "pull", "roster", "said", "theirs"]
+__all__ = ["PULL_TIMEOUT_S", "Said", "begun", "carried", "emails", "keep", "kept", "pairs", "pull", "roster",
+           "roster_key", "said", "theirs"]  # fmt: skip
