@@ -51,6 +51,7 @@ from typing import Any
 
 from workrunner_adapters import job_measures
 from workrunner_adapters.dry_sitting import FINISH
+from workrunner_adapters.matter_copies import CUT_SHORT, UNPROVEN
 from workrunner_adapters.seat_calls import SeatCall
 from workrunner_adapters.seat_doorway import NOTHING_SENT
 from workrunner_adapters.seat_home import keep_as_delivered, write_whole
@@ -65,6 +66,10 @@ FINISH_FILED = "finish-filed.json"
 BEGUN = "finish-begun"
 #: Its ending while such a file reads no bytes yet: tried again next tick (ops-monitor ``unreached``).
 UPLOAD_WAIT = "finish_upload_pending"
+#: A filing the finish could not prove landed, written as the finish ends with it (``CUT_SHORT``, ``UNPROVEN``): the
+#: filing's place, name, kind and sha256. While it stands, a newer staging of the row carries what did land and files
+#: only the rest (handover_from_worker ``stage_result``, matter_copies.py).
+CUT_MARK = "cut-short.json"
 #: The work runner's claims on this workspace (bin/ops-finisher-claim ``CLAIMS``): one record per job,
 #: ``<job>.json``, whose ``state`` says whether a sitting may be on the job now or next tick.
 CLAIMS_ENV = "OPS_FINISHER_CLAIMS"
@@ -215,14 +220,14 @@ def file_all(
         if got and f["kind"] == "version":
             back = seat("read_sha", {"matter_id": m["matter_id"], "file_id": f["file_id"]})
             if not back.get("ok") or back.get("sha256") != f["sha256"]:
-                return "help_filing_cut_short"
+                return _cut(home, key, f, CUT_SHORT)
             held[key] = {"folder_id": back.get("folder_id"), "file_id": f["file_id"], "name": back.get("name"),
                          "bytes": f["bytes"], "sha256": f["sha256"], "dry_file_id": f["dry_file_id"]}  # fmt: skip
             write_whole(path, json.dumps(held, indent=1))
             continue
         begun = home / BEGUN / f"{key}.json"
         if got and not begun.exists():
-            return "help_filing_cut_short"  # a new file cut short: never searched for by name, a person looks
+            return _cut(home, key, f, CUT_SHORT)  # a new file cut short: never searched for by name
         held[key] = {"in_flight": True, "name": f["name"], "sha256": f["sha256"], "bytes": f["bytes"]}
         write_whole(path, json.dumps(held, indent=1))
         kept = str(out / "filed" / str(f["kept"]))
@@ -239,14 +244,34 @@ def file_all(
             write_whole(path, json.dumps(held, indent=1))
             return f"file_{sent.get('error')}"
         if sent.get("error") == UPLOAD_PENDING:
-            return UPLOAD_WAIT  # a PUT of ours may yet read back: nothing ended, this same filing next tick
+            # A PUT of ours may yet read back: this same filing next tick, resumed by id by code. Bounded by the seat
+            # (seat_upload ``_complete``: ``SENDS`` sends, ``RESEND_AFTER_S`` apart, then ``upload_never_read``;
+            # ``SENDS`` refusals, then ``upload_refused``; a begun file gone, one fresh begin, then ``begun_file_gone``).
+            return UPLOAD_WAIT
         if not sent.get("ok") or sent.get("sha256") != f["sha256"]:
-            return "help_filing_unproven"  # it may be on the matter and was not read back as sent: a person looks
+            return _cut(home, key, f, UNPROVEN)  # any other answer ends: what landed is carried, the row the lead's
         held[key] = {k: sent.get(k) for k in ("folder_id", "file_id", "name", "bytes", "sha256")}
         held[key]["dry_file_id"] = f["dry_file_id"]
         write_whole(path, json.dumps(held, indent=1))
         folders.setdefault(str(f.get("folder_name")), str(sent.get("folder_id") or ""))
+    (home / CUT_MARK).unlink(missing_ok=True)  # every filing proven: nothing is left cut short
     return [held[str(n)] for n in range(len(m["filings"]))]
+
+
+def _cut(home: Path, key: str, f: dict[str, Any], end: str) -> str:
+    """``end``, with the filing it could not prove written down first (``CUT_MARK``)."""
+    mark = {"key": key, "name": f["name"], "kind": f["kind"], "sha256": f["sha256"], "end": end}
+    write_whole(home / CUT_MARK, json.dumps(mark, indent=1))
+    return end
+
+
+def cut_mark(home: Path) -> dict[str, Any] | None:
+    """The filing a finish in ``home`` could not prove landed, or None."""
+    try:
+        got = json.loads((home / CUT_MARK).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return got if isinstance(got, dict) else None
 
 
 def before_filing(seat: SeatCall, home: Path, m: dict[str, Any]) -> str | None:

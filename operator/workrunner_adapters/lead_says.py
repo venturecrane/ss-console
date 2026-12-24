@@ -20,6 +20,7 @@ import os
 import re
 from typing import Any
 
+from workrunner_adapters import matter_copies
 from workrunner_adapters.lead_says_rows import AGAIN as _AGAIN
 from workrunner_adapters.lead_says_rows import NEVER_DRAFTED, ROW_BY_VERB, ROW_SAYS, TRANSPORT
 from workrunner_adapters.seat_errors import transport_codes
@@ -160,7 +161,7 @@ SAYS: dict[str, str] = {
     f"sections in all): {FRESH} before the reply says they are right.",
     "checker_unasked": "Some sentences of this document were not asked of the checker (at: asked, in all): "
     f"{FRESH} before the reply says they are right.",
-    "checker_catch_rate": "How many planted errors the checker caught: nothing for you to do.",
+    "checker_catch_rate": "Planted errors (at: caught, planted, false-flags, sentences; unread=no-room); twice-missed, unrefused: held.",
     "verify_unreached": "The facts could not be read against their pages in time, so the document is filed unread: "
     f"{FRESH} before the reply says they are right.",
     "verify_crashed": "The facts read failed, so the document's facts are unchecked: "
@@ -198,6 +199,7 @@ SAYS: dict[str, str] = {
     "mailbox_unread": "The request's thread could not be read now, so nothing was closed and nobody was written to: "
     + _AGAIN
     + ".",
+    **matter_copies.SAYS,  # what the matter holds, and a filing cut short: the words beside their codes
     **ROW_SAYS,
 }
 
@@ -288,6 +290,7 @@ BY_VERB: dict[tuple[str, str], str] = {
     ("matter", "not_the_workspaces"): "The row changed, or is no longer the workspace's, while its case was being "
     f"set, so nothing was set: run row_tools `matter` again once. If it is refused again, change nothing to get past "
     f"it: {_AGAIN}.",
+    **matter_copies.BY_VERB,
     ("quiet", "refused"): "The seat refused to close it as ALREADY ANSWERED and gave no reason, so nothing was closed "
     "and nobody was written to. Read the thread again with row_tools `thread`: end ALREADY ANSWERED again only with "
     "the id of our own reply in this thread sent after the request; else do the work and end READY TO FILE.",

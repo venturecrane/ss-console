@@ -35,11 +35,13 @@ def numbered(unit_text: str) -> dict[int, str]:
 
 class Model:
     """A fake checker: ``rule(unit, round) -> dict`` (the answer) or a str (sent as it is); every call recorded;
-    ``down`` raises Unavailable."""
+    ``down`` raises Unavailable. The rule alone answers every unit, planted copies too; with ``catches`` a facts
+    planted copy's planted sentences are flagged besides (a test of something else that is not to be held by
+    check_tally ``proven``)."""
 
-    def __init__(self, rule: Any = None, *, down: Any = False) -> None:
+    def __init__(self, rule: Any = None, *, down: Any = False, catches: bool = False) -> None:
         self.rule = rule or (lambda unit, r: {"findings": [], "asks": []})
-        self.down, self.calls = down, []
+        self.down, self.calls, self.catches = down, [], catches
 
     def __call__(self, unit: Unit, question: Any, *, model: str, home: Path, prefix: str = "", render: Any = None,
                  client: Any = None) -> str:  # fmt: skip
@@ -47,6 +49,12 @@ class Model:
         if self.down:
             raise verify_reader.Unavailable("unreachable", permanent=self.down == "for good")
         got = self.rule(unit, 2 if ":r2" in unit.key else 1)
+        if self.catches and isinstance(got, dict) and question.proof and "planted" in unit.context:
+            have = {f.get("n") for f in got.get("findings") or []}
+            more = [
+                {"n": n, "verdict": "unsupported", "what": "other"} for n in unit.context["planted"] if n not in have
+            ]
+            got = {**got, "findings": [*(got.get("findings") or []), *more]}
         return got if isinstance(got, str) else json.dumps(got)
 
 
