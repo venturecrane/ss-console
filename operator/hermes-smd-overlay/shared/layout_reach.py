@@ -36,7 +36,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from shared import layout_rules, logic_in_code, rule_reach
+from shared import layout_rules, logic_in_code, rule_reach, wording_rules
 
 #: The manifest's record of whether layout.json was compiled with recorded kinds.
 MANIFEST_KEY = "layout_reach"
@@ -81,8 +81,11 @@ def compile_adjustments(adjustments: Any, reach_on: bool) -> dict[str, Any]:
 
     Off, or for a rule that recorded no kinds, exactly
     :func:`shared.layout_rules.compile_adjustments`. On, a rule that recorded its
-    kinds compiles for them and nothing else.
+    kinds compiles for them and nothing else. On or off, a stored rule whose kinds
+    this release knows none of (a newer release wrote it, 2026-12-23) compiles for
+    nothing: off, it would otherwise be laid on every document.
     """
+    adjustments = [adj for adj in adjustments or () if not wording_rules.for_no_known_kind(adj)]
     if not reach_on:
         return layout_rules.compile_adjustments(adjustments)
     rules: list[dict[str, Any]] = []
