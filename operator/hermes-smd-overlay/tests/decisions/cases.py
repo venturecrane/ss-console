@@ -416,6 +416,11 @@ RELAY: tuple[Case, ...] = (
         **_f(_email_adapter="msgraph", _send_msgraph_reply=_err("relay.RelayOutcomeUnknown", "t")),
     ),
     case(
+        "send_promise_unrecorded",
+        "condition",
+        **_f(_email_adapter="msgraph", _send_msgraph_reply=_err("relay.PromiseUnrecorded", "t")),
+    ),
+    case(
         "send_failed_bound",
         "condition",
         knobs={"origin": "none"},

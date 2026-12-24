@@ -90,7 +90,15 @@ class _FakeGraphBroker:
         self.vendor_id: str = ""
 
     def send_reply(
-        self, message_id, comment, *, html="", session_id="", matter_ref=None, anchor=None
+        self,
+        message_id,
+        comment,
+        *,
+        html="",
+        session_id="",
+        matter_ref=None,
+        anchor=None,
+        dispatch_ref="",
     ):
         self.replies.append((message_id, comment))
         self.reply_calls.append((message_id, comment, html))
