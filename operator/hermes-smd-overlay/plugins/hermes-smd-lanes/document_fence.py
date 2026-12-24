@@ -7,14 +7,21 @@ itself instead: ``render_docx_draft`` is registered on every seat and any drafti
 model to call it. The firm then got a document made outside the workspace, by a turn with none of its checks.
 
 The rule. In an email turn on such a seat, a tool call whose arguments carry a whole document the model wrote is
-refused, and the refusal names the submit. The test is the ARGUMENT, never a tool or document name: a Word draft's
-``draft_markdown``, a template's ``skeleton_markdown``, a workbook's ``sheets``, a text file's ``content_text``
-(the arguments ``hermes-smd-trust``'s ``outbound._DRAFT_SCAN_KEYS`` already reads as whole documents). Everything
-else stays open: the reply itself (``body``/``text``), filing or copying a file a tool fetched (``content_base64``,
-``download_url``, ``file_ids``), a firm form filled from the firm's own words (``render_firm_form_letter``), a
-matter note, the record stores, an SMD note, and every submit. After the refusal the model can still submit the
-request or send the promise, and the promise is sent only with its hand-over written (the broker's
-``promise_owed``), so the email is never left unanswered.
+refused, and the refusal names the submit. Which calls carry one is the TOOL'S OWN DECLARATION
+(``shared.tool_documents``: a connector tool's ``manifest.toml`` ``tool_documents``, an overlay tool's entry there),
+never a list of argument names: every registered tool that takes free text declares the argument carrying the whole
+document it makes, or that it makes none, and a new tool fails CI until it does. A tool no repo surface declares (a
+vendored server, a Hermes built-in) carries one when its text runs to about a page. Everything else stays open: the
+reply itself, filing or copying a file a tool fetched, a firm form filled from the firm's own words, a matter note,
+the record stores, an SMD note, and every submit.
+
+THE REPLY AFTER A REFUSAL (review of #4867). The refused turn could still paste the draft into its email. So the
+refusal also binds this email's reply (``shared.turn_says.ONLY_ENTRY``, read by the relay's step 5a): it may be only
+the fixed sentences this turn's tools returned (a submit's ``say``), or, when there are none, exactly the promise
+(``reply_could_not.LOOK_INTO``), with nothing else; anything else is held and redrafted, and after the redraft cap
+nothing is sent, which leaves the email to the seat's NO REPLY hand-over. A promise is sent only with its hand-over
+written (the broker's ``promise_owed``), so the email is never left unanswered. A turn with no refusal is untouched:
+its reply, short or long, is read as before.
 
 Not refused: a turn no email opened (a job segment, a cron or wake turn, a call with no session, which is how root
 and SMD's own tools reach the connector), and every turn on a seat that does not hand requests over.
@@ -30,13 +37,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from shared import inbound, lane_proofs
+from shared import inbound, lane_proofs, tool_documents, turn_says
 
 logger = logging.getLogger(__name__)
-
-#: The arguments that carry a whole document the model wrote. A non-empty value is a document; an empty or absent
-#: one is not.
-DOCUMENT_ARGS: tuple[str, ...] = ("draft_markdown", "skeleton_markdown", "sheets", "content_text")
 
 REFUSAL = (
     "Nothing was made or filed. On this seat the firm's workspace makes documents, not this email's turn. Submit "
@@ -46,26 +49,20 @@ REFUSAL = (
 )
 
 
-def carries_document(args: Any) -> bool:
-    """Whether a tool call's arguments carry a whole document the model wrote."""
-    if not isinstance(args, dict):
-        return False
-    for key in DOCUMENT_ARGS:
-        value = args.get(key)
-        if isinstance(value, str) and value.strip():
-            return True
-        if isinstance(value, (list, dict)) and value:
-            return True
-    return False
+def _bind_reply(session_id: Any) -> bool:
+    """Bind this email's reply to the fixed sentences or the promise (module docstring). True when bound."""
+    sid = inbound.turn_session(session_id)
+    email_id = inbound.turn_email_id(session_id)
+    return bool(sid and email_id) and turn_says.note(sid, email_id, turn_says.ONLY_ENTRY)
 
 
 def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
     """Refuse a document the seat's own email turn wrote, on a seat that hands requests over (module docstring)."""
-    if not carries_document(kwargs.get("args")):
+    tool_name = str(kwargs.get("tool_name") or "")
+    if not tool_documents.carries_document(tool_name, kwargs.get("args")):
         return None
     if not lane_proofs.hands_over_requests():  # never raises; unreadable is "not switched"
         return None
-    tool_name = str(kwargs.get("tool_name") or "")
     try:
         email_turn = bool(inbound.turn_email_id(kwargs.get("session_id")))
     except Exception:  # noqa: BLE001 - a switched seat that cannot tell the turn refuses the document
@@ -75,11 +72,16 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
         return {"action": "block", "message": REFUSAL}
     if not email_turn:
         return None
+    try:
+        bound = _bind_reply(kwargs.get("session_id"))
+    except Exception:  # noqa: BLE001 - the refusal stands whether or not the reply could be bound
+        bound = False
     logger.info(
-        "hermes-smd-lanes: refused %s, a document made in an email turn on a seat that hands over",
+        "hermes-smd-lanes: refused %s, a document made in an email turn on a seat that hands over (reply bound: %s)",
         tool_name,
+        bound,
     )
     return {"action": "block", "message": REFUSAL}
 
 
-__all__ = ["DOCUMENT_ARGS", "REFUSAL", "carries_document", "on_pre_tool_call"]
+__all__ = ["REFUSAL", "on_pre_tool_call"]

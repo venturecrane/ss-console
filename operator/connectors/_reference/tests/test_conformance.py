@@ -87,3 +87,34 @@ def test_phantom_classification_fails_oracle() -> None:
 def test_banned_tool_absent_is_enforced() -> None:
     with pytest.raises(AssertionError):
         conformance.check_no_banned_tools(server, banned=("echo",))
+
+
+# -- tool_documents: every tool that takes free text declares whether it makes a whole document (document fence)
+
+
+def test_every_free_text_tool_declares_whether_it_makes_a_document() -> None:
+    runtime = conformance.check_tool_documents(server, _manifest())
+    assert runtime == {"mcp_reference_echo": None, "mcp_reference_record": None, "mcp_reference_surprise": None}
+
+
+def test_a_free_text_tool_that_has_not_declared_fails() -> None:
+    m = _manifest()
+    del m.tool_documents["echo"]
+    with pytest.raises(AssertionError, match="echo"):
+        conformance.check_tool_documents(server, m)
+
+
+def test_a_declared_document_argument_must_be_one_of_the_tools_free_text_arguments() -> None:
+    m = _manifest()
+    m.tool_documents["echo"] = "draft"
+    with pytest.raises(AssertionError, match="draft"):
+        conformance.check_tool_documents(server, m)
+    m.tool_documents["echo"] = "text"
+    assert conformance.check_tool_documents(server, m)["mcp_reference_echo"] == "text"
+
+
+def test_a_declaration_for_a_tool_the_server_does_not_expose_fails() -> None:
+    m = _manifest()
+    m.tool_documents["ghost"] = "none"
+    with pytest.raises(AssertionError, match="ghost"):
+        conformance.check_tool_documents(server, m)

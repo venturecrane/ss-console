@@ -20,3 +20,13 @@ record = "internal_write"
 [[connector.required_secrets]]
 runtime_env = "REFERENCE_API_KEY"
 purpose = "Dummy key proving the static-auth env path and the data-driven secret-staging step."
+
+# Whether each tool that takes free text makes a whole document, and under which argument, or "none"
+# (operator_connector_sdk.conformance.check_tool_documents). The overlay's shared/tool_documents.py must
+# agree under the runtime names; a seat that hands requests over refuses a whole document made in an
+# email turn (hermes-smd-lanes document_fence). A new tool with a free-text argument fails conformance
+# until it is declared here either way.
+[connector.tool_documents]
+echo = "none"
+record = "none"
+surprise = "none"

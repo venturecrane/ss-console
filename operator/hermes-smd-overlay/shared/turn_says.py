@@ -349,6 +349,39 @@ def result_forbid(forbid: dict[str, object]) -> str:
     return forbid_entry(str(forbid.get("matter") or ""), list(forbid.get("words") or []))
 
 
+#: The register entry the document fence notes when it refused a whole document in this email's turn
+#: (``hermes-smd-lanes/document_fence.py``): the reply may then be ONLY this turn's fixed sentences, or, when it has
+#: none, exactly the promise (``reply_could_not.LOOK_INTO``), with no other paragraph (:func:`only_problem`).
+ONLY_ENTRY = FORBID + json.dumps({"only": True})
+
+
+def only_allowed(blocks: tuple[str, ...] | list[str]) -> list[str]:
+    """What a reply bound by :data:`ONLY_ENTRY` must consist of: the turn's real blocks, else the promise."""
+    from shared import reply_could_not
+
+    real = [b for b in blocks if not b.startswith(FORBID)]
+    return real or [reply_could_not.LOOK_INTO]
+
+
+def only_problem(blocks: tuple[str, ...] | list[str], text: str) -> str:
+    """Why ``text`` is not exactly :func:`only_allowed` (each block once, as its own paragraph, any order, nothing
+    else), or ``""``. Read only on a turn whose register holds :data:`ONLY_ENTRY`."""
+    allowed = only_allowed(blocks)
+    body = _lines(text)
+    covered: set[int] = set()
+    for block in allowed:
+        want = _lines(block)
+        starts = [i for i in range(len(body) - len(want) + 1) if body[i : i + len(want)] == want]
+        if len(starts) != 1:
+            break
+        covered.update(range(starts[0], starts[0] + len(want)))
+    else:
+        if len(covered) == len(body):
+            return ""
+    quoted = " ".join(f'"{b}"' for b in allowed)
+    return f"must be only {'this sentence' if len(allowed) == 1 else 'these sentences'}, each once as its own paragraph, and nothing else: {quoted}"
+
+
 def _promise(paragraph: str, entry: str) -> str:
     """The promise phrase ``paragraph`` carries when ``entry`` is the promise entry, else ''."""
     if entry != PROMISE_ENTRY:
@@ -406,6 +439,8 @@ def block_problem(blocks: tuple[str, ...] | list[str], text: str, mechanics: boo
     sentence is in the reply and ``mechanics`` (the relay passes False for a
     reply to SMD's own address). A ``FORBID`` entry refuses a paragraph that
     claims that "none" point's document anyway (:func:`_claims`)."""
+    if ONLY_ENTRY in blocks:
+        return only_problem(blocks, text)
     body = _lines(text)
     forbids = [b for b in blocks if b.startswith(FORBID)]
     blocks = [b for b in blocks if not b.startswith(FORBID)]
@@ -469,6 +504,8 @@ def refusal(problem: str, blocks: tuple[str, ...] | list[str] = ()) -> str:
     """What the model reads: the sentence missing or altered, or the phrase to
     take out. On a turn with more than one required sentence it then lists every
     one, so a redraft cannot drop a sentence it was never shown."""
+    if ONLY_ENTRY in blocks:
+        return f"{REFUSAL_LEAD}{problem}. Send nothing else for this email."
     real = [b for b in blocks if not b.startswith(FORBID)]
     every = ""
     if len(real) > 1:
@@ -486,6 +523,9 @@ def refusal(problem: str, blocks: tuple[str, ...] | list[str] = ()) -> str:
 __all__ = [
     "FORBID",
     "MECHANICS_PHRASES",
+    "ONLY_ENTRY",
+    "only_allowed",
+    "only_problem",
     "PROMISE_ENTRY",
     "PROMISE_PHRASES",
     "result_forbid",

@@ -4,9 +4,7 @@ other turn and every other seat is as before. All values are invented."""
 
 from __future__ import annotations
 
-import ast
 import time
-from pathlib import Path
 
 import pytest
 
@@ -17,9 +15,10 @@ from tests.email_turn import email_arrived, open_email
 ADMIN = "paralegal@firm.example"
 GRAPH = "AAMkInventedGraphId01"
 SESSION = "mail-turn-fence-1"
-CONNECTORS = Path(__file__).resolve().parents[2] / "connectors"
 
 DRAFT = "# Mediation brief\n\nThe parties met on an invented date and agreed to nothing."
+#: A document about a page long, under an argument name no declaration lists.
+LONG = DRAFT + "\n\n" + ("The invented facts continue at length. " * 60)
 SHEETS = [{"name": "Costs", "columns": [{"header": "Item"}], "rows": [["Filing fee"]]}]
 
 
@@ -89,8 +88,12 @@ REFUSED = [
         "mcp_smokeball_add_file",
         {"matter_id": "m-1", "file_name": "list.csv", "content_text": "a,b\n1,2\n"},
     ),
-    # the argument decides, not the tool's name: a tool not yet written that takes a draft is refused too
-    ("mcp_other_render_anything", {"draft_markdown": DRAFT}),
+    # the tool's own declaration decides, under whatever name it carries the document
+    ("smd_deliver_draft", {"output_class": "work_product", "body": DRAFT, "seam": "memo"}),
+    ("mcp_wordpress_create_pending_post", {"title": "t", "content_html": "<p>" + DRAFT + "</p>"}),
+    # a tool no repo surface declares (a vendored server, a Hermes built-in) is read by size: about a page
+    ("mcp_vendored_make_anything", {"markdown": LONG}),
+    ("write_file", {"path": "/tmp/brief.md", "content": LONG}),
 ]
 
 #: Each kept call: legitimate in an email turn on a switched seat.
@@ -250,42 +253,6 @@ def test_the_check_with_a_document_is_fast(fence, monkeypatch, tmp_path) -> None
     for _ in range(200):
         _call(fence, *REFUSED[0])
     assert (time.perf_counter() - start) / 200 < 0.02
-
-
-def _connector_params() -> dict[str, set[str]]:
-    """Every connector function's parameter names, read from the source."""
-    out: dict[str, set[str]] = {}
-    for path in CONNECTORS.rglob("*.py"):
-        if "tests" in path.parts:
-            continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.FunctionDef):
-                a = node.args
-                out.setdefault(node.name, set()).update(x.arg for x in a.args + a.kwonlyargs)
-    return out
-
-
-def test_each_document_argument_is_one_a_connector_takes() -> None:
-    fence_mod = load_plugin("hermes-smd-lanes").document_fence
-    params = _connector_params()
-    taken = set().union(*params.values())
-    assert set(fence_mod.DOCUMENT_ARGS) <= taken
-
-
-@pytest.mark.parametrize(
-    "tool",
-    [
-        "render_firm_form_letter",
-        "file_attachment_to_matter",
-        "copy_files_to_folder_tool",
-        "list_matter_files",
-    ],
-)
-def test_the_kept_connector_tools_take_no_document_argument(tool) -> None:
-    fence_mod = load_plugin("hermes-smd-lanes").document_fence
-    params = _connector_params()
-    assert tool in params
-    assert not params[tool] & set(fence_mod.DOCUMENT_ARGS)
 
 
 @pytest.mark.parametrize("lanes", [(), ("drafting",)])
