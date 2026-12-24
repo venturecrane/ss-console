@@ -79,7 +79,15 @@ from typing import Any
 
 from records_contract import file_marks
 
-from workrunner_adapters import attorney_marks, firm_rules, form_sets, library_choice, library_lead, library_who
+from workrunner_adapters import (
+    attorney_marks,
+    firm_rules,
+    firm_standard,
+    form_sets,
+    library_choice,
+    library_lead,
+    library_who,
+)
 from workrunner_adapters import rehearse_seat, working_notes
 from workrunner_adapters.drafting_levers import DraftingLeverOps
 from workrunner_adapters.names import fit_name
@@ -209,7 +217,7 @@ def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
     drafter tells them apart. Only letters, digits, spaces and dashes of the ledger's own words are kept.
     """
 
-    whose = whose_word(entry.get("attorney"))
+    whose = firm_standard.LABEL if entry.get("standard_of") else whose_word(entry.get("attorney"))
     if key == "base":
         return f"base - {whose} - {n}.docx"
     return f"example - {_word(entry.get('set_type'), 'any set')} - {whose} - {n}.docx"
@@ -423,14 +431,22 @@ class RealSeat(
         beside the examples. ``forms_dir``: where the firm's served court forms are laid out, every attorney's
         (form_sets.py: the caption takes the job's attorney's own copy). With nothing under ``kind``,
         ``kinds``: every kind name the library holds a base or an example under. ``others_dir``: the lead's own
-        layout, each file once and the other attorneys' kept apart (library_lead.py)."""
+        layout, each file once and the other attorneys' kept apart (library_lead.py). Where the firm names one
+        person's papers for its standard (firm_standard.py), ``standard``: what the lead is told of it."""
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
         got = self._payload(done.stdout)
         if got.get("error") == "no_payload":
             raise SeatUnreachable("no library from the seat")
         who = library_choice.Whose.of(whose) if whose is not None else None
+        named = firm_standard.setting(getattr(self, "repo", None), getattr(self, "app", ""))
+        got, told = firm_standard.stand_in(got, who, named, kind)
+        standard = {"standard": told} if told else {}
         if others_dir is not None:
-            return library_lead.lay_out(got, who, (Path(base_dir), Path(examples_dir), Path(others_dir)), library_name)
+            folders = (Path(base_dir), Path(examples_dir), Path(others_dir))
+            out = library_lead.lay_out(got, who, folders, library_name)
+            if who is None and not told and (told := firm_standard.unsigned(got, named, kind, folders[:2])):
+                standard = {"standard": told}
+            return out | standard
         kept: dict[str, list[dict[str, Any]]] = {}
         laid: dict[str, list[dict[str, Any]]] = {}
         for folder, key in ((base_dir, "base"), (examples_dir, "examples")):
@@ -443,8 +459,9 @@ class RealSeat(
                 kept[key].append({"name": name, "set_type": entry.get("set_type"), "tier": tier})
         if not kept["base"] and laid["examples"]:
             # No accepted base: the newest of the job's own examples is its base. It is still the firm's own
-            # document, so nobody is asked; only no base and no example asks (documents/job.py _library).
-            newest = max(laid["examples"], key=lambda e: str(e.get("accepted_at") or ""))
+            # document, so nobody is asked; only no base and no example asks (documents/job.py _library). A paper
+            # standing for the firm's (firm_standard.py) is one only where there is no other.
+            newest = max(laid["examples"], key=lambda e: ("standard_of" not in e, str(e.get("accepted_at") or "")))
             name = library_name("base", 1, newest)
             (Path(base_dir) / name).write_bytes(base64.b64decode(newest["data"]))
             kept["base"].append({"name": name, "set_type": newest.get("set_type"), "tier": "example"})
@@ -456,7 +473,7 @@ class RealSeat(
         if forms_dir is not None:
             form_sets.write_stocked(Path(forms_dir), list(got.get("forms") or []))
             out |= form_sets.counts(Path(forms_dir), (whose or {}).get("name"))
-        return out
+        return out | standard
 
     def op_rules(
         self,

@@ -16,6 +16,9 @@ Rules:
   No proof, no finding.
 - Sort each finding: WRONG (a reader at the client would be misled, or would
   have to fix it) or COULD BE BETTER (a matter of taste or polish).
+- The caption, signature block and personal details are the signer's. Another
+  person's name, bar number or contact details left in the work from the paper
+  it started from is WRONG.
 - WRONG goes back to the Worker. COULD BE BETTER is noted and holds nothing.
 - smd-notes.txt, if the Library folder holds one, is SMD's working notes, not
   the client's. It is never proof for a finding. If the work followed a note

@@ -58,10 +58,11 @@ def court_forms():
     return out
 mine = entries()
 kinds = sorted({str(e.get("kind")) for e in ledger() if e.get("contract") in BASES + (EXAMPLE,)})
+attorneys = sorted({str(e["attorney"]) for e in ledger() if e.get("contract") in BASES + (EXAMPLE,) and e.get("attorney")})
 base = [e for e in mine if e["contract"] in BASES]
 examples = [e for e in mine if e["contract"] == EXAMPLE]
 print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples],
-                               "forms": court_forms(), "kinds": kinds}))
+                               "forms": court_forms(), "kinds": kinds, "attorneys": attorneys}))
 """
 )
 

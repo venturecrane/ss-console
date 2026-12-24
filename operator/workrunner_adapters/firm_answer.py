@@ -74,17 +74,23 @@ _EMPTY = frozenset(
 _WORD = re.compile(r"[A-Za-z][A-Za-z'.-]*")
 
 
-def workrunner_switch(repo: Path, seat_app: str, name: str) -> bool:
-    """One of this workspace's switches: its entry in workspaces.json carries ``workrunner.<name>: true``;
-    absent, false or unreadable is off."""
+def workrunner_settings(repo: Path, seat_app: str) -> dict[str, Any]:
+    """This workspace's ``workrunner`` entry in workspaces.json; {} when absent or unreadable."""
     try:
         doc = json.loads((repo / "operator" / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return False
-    for entry in (doc.get("workspaces") or {}).values():
+        return {}
+    for entry in (doc.get("workspaces") or {}).values() if isinstance(doc, dict) else ():
         if isinstance(entry, dict) and entry.get("seat_app") == seat_app:
-            return (entry.get("workrunner") or {}).get(name) is True
-    return False
+            got = entry.get("workrunner")
+            return got if isinstance(got, dict) else {}
+    return {}
+
+
+def workrunner_switch(repo: Path, seat_app: str, name: str) -> bool:
+    """One of this workspace's switches: its entry in workspaces.json carries ``workrunner.<name>: true``;
+    absent, false or unreadable is off."""
+    return workrunner_settings(repo, seat_app).get(name) is True
 
 
 def switched_on(repo: Path, seat_app: str) -> bool:
@@ -296,5 +302,6 @@ __all__ = [
     "switched_on",
     "take",
     "waiting",
+    "workrunner_settings",
     "workrunner_switch",
 ]

@@ -391,3 +391,12 @@ def test_smds_notes_are_read_below_the_clients_own_words_and_prove_nothing() -> 
     assert (
         "It is never proof for a finding." in checker and "beginning NOTE DISAGREES, above the VERDICT line." in checker
     )
+
+
+def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:
+    lead, checker = (" ".join((PAGES / p).read_text().split()) for p in ("lead.md", "checker.md"))
+    assert (
+        "from another person's paper, name that person in the plan, and say that the caption, signature block and "
+        "personal details are the signer's." in lead
+    )
+    assert "name, bar number or contact details left in the work from the paper it started from is WRONG." in checker

@@ -6,7 +6,8 @@ Do this:
 
 1. Read what the plan lists, in the client's file. Read more if you need it.
 2. Start from the Library paper the plan names. Keep its layout, headings,
-   order and tone. Change only what this matter needs.
+   order and tone. Change only what this matter needs. The caption, signature
+   block and personal details are always those of the person who signs.
 3. Every fact you write comes from the client's file. Keep a note of where each
    one came from. If the file does not say, leave it out or mark it plainly as
    not found; never fill a gap.
