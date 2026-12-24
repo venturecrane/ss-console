@@ -86,6 +86,7 @@ import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -467,21 +468,16 @@ def _cited(
     return findings, good, notes
 
 
-def _file_checks(
-    files: list[File],
-    row: dict[str, Any],
-    pack: str,
-    home: Path,
-    examples: dict[bytes, result_format.Near] | None = None,
-    result: dict[str, Any] | None = None,
-    seen: dict[str, int] | None = None,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[File]]:
+def _file_checks(files: list[File], row: dict[str, Any], pack: str, home: Path,
+                 examples: dict[bytes, result_format.Near] | None = None, result: dict[str, Any] | None = None,
+                 seen: dict[str, int] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[File]]:  # fmt: skip
     """The shared check on every file, and the Word checks on its ready bytes, what differs from the firm's example
     named and its tables read off the rendered pages (result_format.py), and its sections and tables
     (result_structure.py; ``seen`` filled with each structure refusal's count for check.json): (findings, notes, the
     files as held)."""
     matter = str(row.get("matter_id") or "")
-    checks = flow.checks_for(pack, result_format.examples_dirs(home, row), row_kind(row))
+    shared = flow.checks_for(pack, result_format.examples_dirs(home, row), row_kind(row))
+    checks = result_format.filing_checks(home, row, shared)  # with the firm's bases and the row's start
     handed = frozenset(f.file_id for f in files if f.file_id) | frozenset(
         x["file_id"] for x in _live(home, row, prepared(home))
     )
@@ -495,6 +491,7 @@ def _file_checks(
         held.append(kept)
     made = [(f.name, f.data, f.base) for f in held if word(f.name)]
     out, notes = result_format.named(home, row, made, out, examples=examples)
+    notes += filing_check.notes([f.doc(matter) for f in files], checks)  # markup the source came with, counted
     new = [(f.name, Path(f.src)) for f in held if word(f.name) and not f.file_id]
     out += result_format.voice_findings(home, row, new)
     whose, unread = library_lead.whose_findings(home, row, [name for name, _src in new])  # whose examples stand
@@ -567,7 +564,7 @@ def run(home: Path, row: dict[str, Any], result: dict[str, Any], *, pack: str = 
     marked, lines = attorney_marks.look(home, row, [(f.name, f.data) for f in files if word(f.name)])
     notes += marked + result_preferences.checked(home, result)  # the signer's own sentences only; never refuses
     revised = [(f.name, f.data, f.base) for f in files if word(f.name) and f.file_id and f.base is not None]
-    found, noted = look_only.findings(home / CHECK_JSON, revised, file_marks.scrub)
+    found, noted = look_only.findings(home / CHECK_JSON, revised, partial(file_marks.scrub, own=True))  # its own
     findings, notes = findings + found, notes + noted
     if prep is not None:
         found, noted = _document_findings(home, files, prep, good, row, result, replay, bar_bases)

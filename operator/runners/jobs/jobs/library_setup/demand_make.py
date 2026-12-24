@@ -143,12 +143,13 @@ def judge_headers(blob: bytes, identity: list[str]) -> tuple[str, ...]:
 def make_prototypes(blob: bytes, layout: str, identity: Iterable[str]) -> DemandMade:
     """The demand library file made from the firm's tagged house reference
     ``blob`` for ``layout``. Raises ``Unusable`` with a code."""
-    from ..firmbase.adopt import clean_package
+    from ..firmbase.adopt import clean_package, library_clean
     from .frame_make import _with_body
     from .styles_make import _blank_notes_and_people
 
     if layout not in LAYOUTS:
         raise Unusable("unknown_layout", layout)
+    make_mod.refuse_shown(blob)
     body, kinds, counts = blank_body(blob)
     if not kinds:
         raise Unusable("untagged", "no PROTO:<kind> paragraph; a filed letter must be tagged first")
@@ -157,6 +158,7 @@ def make_prototypes(blob: bytes, layout: str, identity: Iterable[str]) -> Demand
         raise Unusable("prototypes_missing", ", ".join(missing))
     made = make_mod.drop_foreign_fields(make_mod.drop_document_links(make_mod.drop_custom_xml(body)))
     made = _with_body(_blank_notes_and_people(clean_package(made)), [])  # also drops the paper's dates and counts
+    made = library_clean(made)  # no hidden data of its matter (firmbase.adopt.library_clean)
     ids = list(identity)
     fixed = (*judge_headers(made, ids), *(f"PROTO:{k}" for k in kinds))
     return DemandMade(made, tuple(dict.fromkeys(fixed)), tuple(kinds), counts)

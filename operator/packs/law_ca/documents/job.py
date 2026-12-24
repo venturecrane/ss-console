@@ -99,13 +99,13 @@ UNCLASSIFIED = verdicts.UNCLASSIFIED
 #: own hold codes follow (Spec.stop_order). A hold none of them names stops on DRAFT_CHECK_FAILED. Spec.stops
 #: is the subset a kind can reach, and every one of those is declared in the kind's [stops] (an undeclared stop
 #: is a kind defect at run time: workrunner/core/help.py); tests/test_kind_stops_declared.py holds every kind.
-SHARED_STOPS = ("markup_in_text", "internal_id_in_text", file_marks.CODE, "placeholder_in_paper", format_check.CODE)
+SHARED_STOPS = ("markup_in_text", "internal_id_in_text", *code_checks.FILE_CODES, "placeholder_in_paper", format_check.CODE)  # fmt: skip
 DRAFT_CHECK_FAILED = "draft_check_failed"
 #: The codes ``Job._code`` gives on every kind's draft, whatever its Spec (code_checks and reference.py).
 GENERAL_CODES = (
     "markup_in_text",
     "internal_id_in_text",
-    file_marks.CODE,
+    *code_checks.FILE_CODES,
     format_check.CODE,
     format_strict.NO_EXAMPLE_OF_ITS_TYPE,
 )
@@ -187,7 +187,7 @@ class Spec:
         kind shares (notes_of): a settled format tie's, and a formatting revision's (revise/formatting.py)."""
         counted = ("count_short",) if self.counted else ()
         forms = (*(forms_step.NOTE_CODES if self.forms else ()), *((planned.ORDER_NOTE,) if self.planned else ()))
-        shared = (format_tie.NOTE, *_FORMAT_NOTES.values())
+        shared = (format_tie.NOTE, *code_checks.NOTE_CODES, *_FORMAT_NOTES.values())
         return tuple(dict.fromkeys((*self.checker_codes, *counted, *self.code_codes, *forms, UNCLASSIFIED, *shared)))
 
 
@@ -274,7 +274,7 @@ def _scrubbed(ctx: Ctx, documents: list[dict[str, Any]]) -> list[dict[str, Any]]
     out = []
     for d in documents:
         data = _readable(ctx, d) if file_marks.is_office(str(d.get("name", ""))) else b""
-        clean = file_marks.scrub(data) if data else data
+        clean = code_checks.scrubbed(data, d, ctx) if data else data
         out.append({**d, **dict(ctx.keep(d["name"], clean))} if clean != data else d)
     return out
 
@@ -631,6 +631,7 @@ class Job:
         said = frozenset(f["file"] for f in ids)
         found += code_checks.mark_findings(drafted["documents"], lambda d: _readable(ctx, d), _layout(ctx), said)
         found += ids
+        found += code_checks.borrowed_findings(drafted["documents"], partial(_readable, ctx), ctx)
         if self.spec.counted:
             found += code_checks.count_findings(_listed(drafted["result"]))
         found += planned.findings(self._plan(ctx), _listed(drafted["result"]))

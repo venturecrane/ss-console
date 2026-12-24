@@ -437,3 +437,36 @@ def test_the_open_kinds_are_capped_at_the_root(
     assert out.status == "rejected" and out.reasons[0].startswith("kinds_cap"), out.reasons
     held = LA.accept_file(_acc(kind="alpha_paper_example", set_type=None, data=_distinct(6)), vault)
     assert held.status == "installed"  # a kind it holds is not a new one
+
+
+_W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+#: A form's stored answer and a tracked deletion: hidden data another matter's file carries, invented here.
+_DOC_VARS = {
+    "word/settings.xml": f'<w:settings xmlns:w="{_W}"><w:docVars><w:docVar w:name="Q1" w:val="Zed 9"/>'
+    "</w:docVars></w:settings>"
+}
+_STRUCK = p("Responding party answers.").replace(
+    "</w:p>",
+    '<w:del w:id="1" w:author="Ivy" w:date="2020-01-01T00:00:00Z"><w:r><w:delText>Zed 9</w:delText>'
+    "</w:r></w:del></w:p>",
+)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [docx(p("Responding party answers."), extra_parts=_DOC_VARS), docx(_STRUCK)],
+    ids=["document_variables", "tracked_deletion"],
+)
+@pytest.mark.parametrize("contract", [L.EXAMPLE, L.STYLES])
+def test_a_file_still_carrying_hidden_data_is_refused_and_nothing_written(
+    tmp_path: Path, data: bytes, contract: str
+) -> None:
+    """The root writer's last gate reads hidden data the filing check's way (``records_contract.borrowed``),
+    for every contract: a file it accepts is never refused at filing for what it came with."""
+    fake = FakeVault()
+    over = {} if contract == L.EXAMPLE else {"set_type": None, "fixed_strings": FIXED}
+    out = LA.accept_file(_acc(data=data, contract=contract, **over), _vault(tmp_path, fake))
+    assert out.status == "rejected"
+    assert any(r.startswith(LA.HIDDEN_DATA_LEFT) for r in out.reasons), out.reasons
+    assert "Zed" not in " ".join(out.reasons)  # kinds of data, never a value
+    assert lib.ledger_key(SLUG) not in fake.objects

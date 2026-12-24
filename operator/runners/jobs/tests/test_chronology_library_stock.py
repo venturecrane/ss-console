@@ -194,7 +194,10 @@ def test_the_stock_command_makes_a_styles_base_and_a_whole_example(tmp_path, mon
     assert ST.cmd(_args(tmp_path, paper, example=True, out=str(tmp_path / "ex"))) == 0
     side = json.loads((tmp_path / "ex" / ST.SIDECAR).read_text())
     assert (side["kind"], side["contract"], side["set_type"]) == ("medical_chronology", ST.EXAMPLE, None)
-    assert (tmp_path / "ex" / ST.MADE).read_bytes() == paper.read_bytes()  # an example is kept whole
+    from jobs.firmbase import library_clean
+
+    # An example is kept whole: its words and look, only hidden data of its matter gone (firmbase.library_clean).
+    assert (tmp_path / "ex" / ST.MADE).read_bytes() == library_clean(paper.read_bytes())
 
     assert ST.cmd(_args(tmp_path, paper, set_type="requests_for_admission", out=str(tmp_path / "no"))) == 1
     assert not (tmp_path / "no").exists()

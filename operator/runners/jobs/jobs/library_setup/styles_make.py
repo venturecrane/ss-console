@@ -116,13 +116,14 @@ def _body_words(blob: bytes) -> int:
 def make_styles(kind: str, blob: bytes, identity: Iterable[str] = ()) -> StylesMade:
     """The styles base for ``kind`` made from ``blob`` (the module docstring).
     Raises ``Unusable`` with a code; never returns a file that kept a client word."""
-    from ..firmbase.adopt import clean_package
+    from ..firmbase.adopt import clean_package, library_clean
 
+    make_mod.refuse_shown(blob)
     cleared = _cleared_body(kind, blob)
     removed = make_mod.dropped(cleared)
     made, removed["body_pictures"] = make_mod.drop_body_pictures(cleared)
     made = make_mod.drop_foreign_fields(make_mod.drop_document_links(make_mod.drop_custom_xml(made)))
-    made = _blank_notes_and_people(clean_package(made))
+    made = library_clean(_blank_notes_and_people(clean_package(made)))  # no hidden data of its matter
     _pictures_gone, lost = make_mod.picture_parts(blob, made)
     if lost:
         raise Unusable("header_picture_lost", f"{lost} picture(s) of a header or footer")

@@ -62,7 +62,14 @@ def test_a_hold_the_stop_order_does_not_name_ends_on_draft_check_failed() -> Non
     A kind with no such hold never reaches it, and is not made to declare it."""
     bare = job.Spec(draft_brief=str, check_brief=str, checker_codes=(), need_codes=(), numbered=False, exhibits=False)
     assert job.DRAFT_CHECK_FAILED not in bare.stops
-    assert set(bare.stops) == {"markup_in_text", "internal_id_in_text", "internal_mark_in_file", "format_differs"}
+    assert set(bare.stops) == {
+        "markup_in_text",
+        "internal_id_in_text",
+        "internal_mark_in_file",
+        "format_differs",
+        "field_reads_removed_data",
+        "hidden_data_left",
+    }
     assert "placeholder_in_paper" not in bare.stops  # no general check gives it
     with_exhibits = job.Spec(
         draft_brief=str, check_brief=str, checker_codes=(), need_codes=(), numbered=False, exhibits=True

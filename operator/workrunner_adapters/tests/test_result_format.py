@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -572,3 +574,103 @@ def test_replay_a_paper_set_unlike_its_own_slots_example_is_still_refused(tmp_pa
     got = _run(home, OFF)
     assert got["ok"] is False and [f["code"] for f in got["findings"]] == ["format_differs"]
     assert got["findings"][0]["reference"].endswith("example 1.docx")
+
+
+def _with_markup(data: bytes, dates: list[str]) -> bytes:
+    """``data`` with one tracked insertion per date, by another author, after its first paragraph's first run."""
+    import io
+    import zipfile
+
+    src = zipfile.ZipFile(io.BytesIO(data))
+    parts = {n: src.read(n) for n in src.namelist()}
+    ins = b"".join(
+        f'<w:ins w:id="{90 + i}" w:author="Someone" w:date="{d}"><w:r><w:t>added</w:t></w:r></w:ins>'.encode()
+        for i, d in enumerate(dates)
+    )
+    doc = parts["word/document.xml"]
+    at = doc.index(b"</w:r>") + len(b"</w:r>")
+    parts["word/document.xml"] = doc[:at] + ins + doc[at:]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as out:
+        for n, b in parts.items():
+            out.writestr(n, b)
+    return buf.getvalue()
+
+
+def test_markup_the_source_carried_is_counted_for_the_lead_and_the_leads_own_is_not(tmp_path: Path) -> None:
+    """Review of #4869, item 2: the shared check removes a new document's tracked changes made before the row
+    started (they came with the file it was built from) and says how many; one made since is the lead's, kept."""
+    row = {**DEMAND, "claimed_at": "2026-03-04T05:06:00Z"}
+    draft = _with_markup(docs.made(docs.letter(address=4)), ["2025-01-01T00:00:00Z", "2026-03-04T06:00:00Z"])
+    got = _run(_home(tmp_path), draft, row)
+    (said,) = [n for n in got["notes"] if n["code"] == "source_markup_removed"]
+    assert said["what"] == "1 tracked changes and 0 comments" and said["file"] == "Letter.docx"
+
+
+def test_the_shared_check_is_given_the_slots_accepted_base_and_the_rows_start(tmp_path: Path) -> None:
+    """Only the slot's base folder is a base (library_lead.lay_out writes the seat's ``base`` answer there, the ledger's
+    entries accepted as bases, seat_scripts.py): the kept example of another matter beside it never is."""
+    home = _home(tmp_path)  # a kept example laid at inputs/examples/litigation
+    (home / "inputs" / "base").mkdir()
+    (home / "inputs" / "base" / "Base.docx").write_bytes(b"the firm's accepted base")
+    row = {**DEMAND, "envelope": {}, "claimed_at": "2026-03-04T05:06:00Z"}
+    checks = result_format.filing_checks(home, row, flow.checks_for("law_ca", [], ""))
+    assert checks.bases == (b"the firm's accepted base",) and checks.since == "2026-03-04T05:06:00Z"
+
+
+def test_unseen_a_draft_started_from_a_kept_example_is_refused_and_one_from_the_base_files(tmp_path: Path) -> None:
+    """The same footer field over another matter's finished document (a kept example) and over the firm's base: the
+    example is never passed as a base, so its words excuse nothing (records_contract/borrowed.py findings)."""
+    from records_contract import borrowed
+
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    field = ('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> DOCPROPERTY ClientName </w:instrText>'
+             '</w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Rae Sample</w:t></w:r>'
+             '<w:r><w:fldChar w:fldCharType="end"/></w:r>')  # fmt: skip
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("word/document.xml", f"<w:document {w}><w:body><w:p/></w:body></w:document>")
+        z.writestr("word/footer1.xml", f"<w:ftr {w}><w:p>{field}</w:p></w:ftr>")
+        z.writestr("docProps/custom.xml", '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/'
+                   'custom-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+                   '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="ClientName">'
+                   '<vt:lpwstr>Rae Sample</vt:lpwstr></property></Properties>')  # fmt: skip
+    paper = buf.getvalue()
+    row = {**DEMAND, "envelope": {}}
+    home = tmp_path / "workrunner" / "owed-1"
+    slot = home / "library" / "litigation"  # the lead's own library pull (paper_slot.pulled), as library_lead lays it
+    for sub in ("examples", "base"):
+        (slot / sub).mkdir(parents=True)
+    (slot / "examples" / "choice.json").write_text("{}", encoding="utf-8")
+    (slot / "examples" / "example 1.docx").write_bytes(paper)  # another matter's finished document, kept
+    from_example = result_format.filing_checks(home, row, flow.checks_for("law_ca", [], ""))
+    assert from_example.bases == ()
+    assert [f["code"] for f in borrowed.findings(paper, "m-1", bases=from_example.bases)] == [borrowed.FIELD]
+    (slot / "base" / "Form.docx").write_bytes(paper)  # the same file accepted as the firm's base
+    from_base = result_format.filing_checks(home, row, flow.checks_for("law_ca", [], ""))
+    assert borrowed.findings(paper, "m-1", bases=from_base.bases) == []
+
+
+def test_a_locked_fields_shown_words_are_text_the_leads_content_checks_read() -> None:
+    """Why the rule is sound (records_contract/borrowed.py findings): after the reset a footer field is locked to its
+    result, and that result is in the text result_sweep.paragraphs gives every content check, its code never."""
+    from records_contract import borrowed
+
+    from workrunner_adapters import result_sweep
+
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    field = ('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> DOCPROPERTY Company </w:instrText></w:r>'
+             '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Sample Firm Shown</w:t></w:r>'
+             '<w:r><w:fldChar w:fldCharType="end"/></w:r>')  # fmt: skip
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(
+            "word/document.xml", f"<w:document {w}><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>"
+        )
+        z.writestr("word/footer1.xml", f"<w:ftr {w}><w:p>{field}</w:p></w:ftr>")
+        z.writestr("docProps/app.xml", '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/'
+                   'extended-properties"><Company>Sample Firm Stored</Company></Properties>')  # fmt: skip
+    filed = borrowed.reset(buf.getvalue())
+    assert b'w:fldLock="1"' in zipfile.ZipFile(io.BytesIO(filed)).read("word/footer1.xml")
+    footer = [p.text for p in result_sweep.paragraphs(filed) or [] if p.part == "footer"]
+    assert footer == ["Sample Firm Shown"]  # the result the reader sees; never "DOCPROPERTY", never the stored value

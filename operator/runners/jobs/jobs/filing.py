@@ -111,8 +111,12 @@ def shown(name: str) -> str:
 def ready_bytes(data: bytes) -> bytes:
     """A Word file as it is filed: every mark of ours code can fix scrubbed
     (``file_marks.scrub``: the properties, a drawing's name, the role styles'
-    old names). The same bytes when there is nothing to fix."""
-    return file_marks.scrub(data)
+    old names) and the thumbnail removed. What depends on where the file came
+    from (``records_contract.borrowed``) was decided by the route that knows it
+    (the document job, the shared check): never undone here, so a revision's own
+    redline the firm asked for is filed as it is. The same bytes when there is
+    nothing to fix."""
+    return file_marks.scrub(data, own=True)
 
 
 def ready_file(path: Path) -> bytes:
@@ -677,12 +681,14 @@ def file_into_standing_folder(
     Raises ``FilingHeld`` or ``FilingFailed``."""
     rec = SendRecord.load(data / record)
     raw = local.read_bytes()
-    # A send recorded before this release keeps its bytes (never "changed after a send"); else made ready.
-    blob = raw if rec.doc.get("sha256") == hashlib.sha256(raw).hexdigest() else ready_file(local)
+    # Made ready at the last step before the bytes leave, and hashed after. Only bytes a send already took (the
+    # intent row or the sent flag) keep what they were: they may be on the matter, and are never sent changed.
+    went = bool(rec.doc.get("pending") or rec.doc.get("sent"))
+    blob = raw if went and rec.doc.get("sha256") == hashlib.sha256(raw).hexdigest() else ready_file(local)
     sha, name = hashlib.sha256(blob).hexdigest(), local.name
     if marked([{"name": name, "local_path": str(local)}], log):
         raise FilingFailed(f"{file_marks.CODE}: file: {name} carries a mark of ours; nothing was filed")
-    if rec.doc.get("sha256") and rec.doc["sha256"] != sha:
+    if went and rec.doc.get("sha256") and rec.doc["sha256"] != sha:
         raise FilingFailed("stage_unfinished: file: the built workbook changed after a send was recorded; not resent")
     folder_id = _standing_folder(seat, matter_id, folder_name, rec, log)
     rec.doc.update(folder_id=folder_id, name=name, sha256=sha, bytes=len(blob))

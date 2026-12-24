@@ -164,7 +164,10 @@ def example_made(
         return None, {"status": "refused", "code": "operator_authored"}
     from .fonts import drop_embedded_fonts
 
+    from ..firmbase.adopt import library_clean
+
     kept, fonts = drop_embedded_fonts(blob)  # a saved font is not the firm's format (fonts.py)
+    kept = library_clean(kept)  # kept whole, but no hidden data of the matter it came from
     answer: dict[str, Any] = {"status": "made", "contract": EXAMPLE, "set_type": set_type}
     if fonts:
         answer["embedded_fonts_dropped"] = fonts
