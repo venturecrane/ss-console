@@ -22,7 +22,9 @@ THE RECORD (version 1), every path under the row home:
   file of the result. A drafted Word file's look (``LOOK_PARTS``, read by look_only's own reader) is compared with
   every Word file code laid in the row home; the best share at or above ``MATCH_SHARE`` is what it ``started`` from,
   a tie going to :func:`start`'s pick, then to the most body paragraphs shared. ``STARTED`` names every ending.
-  Those endings are facts the control reports: nothing here holds or refuses work for any of them, and ``bind``
+  Every one of them, ``not_matched``, ``unreadable`` and ``stale`` (an entry whose start was taken away or changed
+  by a later ``row_tools library``, until it is bound again) included, is a fact the control reports and never a
+  hold: nothing here holds or refuses work for any of them, a row holding any of them binds again, and ``bind``
   never raises.
 * ``cover``: the firm's exhibit cover is not yet taken from its shelf, so it is null with that reason.
 
@@ -37,6 +39,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import io
 import json
 import sys
 import zipfile
@@ -47,15 +50,17 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
+from packs.law_ca.documents.word_parts import parse, part
 from workrunner_adapters import look_only
 from workrunner_adapters.seat_home import write_whole
 
 VERSION = 1
 BUILD, LOCK = "build.json", ".build.lock"
-#: The parts compared: styles, theme, numbering, headers and footers, each read by look_only's reader, which leaves
-#: out what the library's re-clean changes in them (look_only ``UNLOOKED``: a field's lock). Not ``word/settings.xml``,
-#: left out whole: what the re-clean removes from it (look_only ``RESET``) look_only drops too, but every save
-#: rewrites the rest of it (zoom, proofing state, revision ids). Not docProps, not customXml, not the body.
+#: The parts compared: styles, theme, numbering, headers and footers, each read by look_only's reader with
+#: ``reclean=True``, which leaves out what the library's re-clean changes in them (look_only ``UNLOOKED``: a field's
+#: lock). Not ``word/settings.xml``, left out whole: what the re-clean removes from it (look_only ``RESET``) that
+#: reader drops too, but every save rewrites the rest of it (zoom, proofing state, revision ids). Not docProps, not
+#: customXml, not the body. The revision check reads with the default and is not changed by this.
 LOOK_PARTS = ("word/styles.xml", "word/theme/", "word/numbering.xml", "word/header", "word/footer")
 #: The least share of look items another file must hold with a draft to be what it began from. Measured 2026-12-23:
 #: a draft made from a file (its body rewritten, a style added, every revision id renumbered, saved again by another
@@ -74,9 +79,16 @@ MATCHED, NOT_MATCHED, REVISION, UNREADABLE, STALE = "matched", "not_matched", "r
 STARTED = (MATCHED, NOT_MATCHED, NONE, REVISION, UNREADABLE, STALE)
 NO_COVER = "no_cover_on_shelf"
 #: The folders code lays Word files in, under the row home.
-LAID_GLOBS = ("library/*/examples/*.docx", "library/*/base/*.docx", "library/*/others/*.docx",
-              "library/*/candidates/*.docx", "inputs/examples/**/*.docx", "inputs/base/**/*.docx",
-              "case-files/files/*.docx")  # fmt: skip
+#: The folders code lays Word files in, under the row home, nearest first: the library's folders (what ``laid``
+#: recorded is among them), then what is read only when none of those matched: the older inputs and the matter's
+#: own fetched files.
+LIBRARY_GLOBS = ("library/*/examples/*.docx", "library/*/base/*.docx", "library/*/others/*.docx",
+                 "library/*/candidates/*.docx")  # fmt: skip
+FALLBACK_GLOBS = ("inputs/examples/**/*.docx", "inputs/base/**/*.docx", "case-files/files/*.docx")
+LAID_GLOBS = (*LIBRARY_GLOBS, *FALLBACK_GLOBS)
+#: The most part bytes (uncompressed) one bind reads across every Word file it opens: past it, a draft not yet
+#: matched is ``unreadable`` (a fact). Each part is also held to word_parts ``MAX_PART_BYTES`` before it is read.
+READ_BUDGET = 96 * 1024 * 1024
 _SIGNER_TIERS = ("attorney", "attorney_any_set")  # operator_connector_sdk.library.pick ATTORNEY, ATTORNEY_ANY_SET
 _FIRM_TIERS = ("firm", "firm_any_set", "other_set_type")
 
@@ -143,7 +155,11 @@ def _why(choice: Mapping[str, Any], unread: bool) -> tuple[str | None, str]:
 
 
 def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def _rel(home: Path, path: Path) -> str:
@@ -177,9 +193,13 @@ def _update(home: Path, change: Any) -> dict[str, Any]:
 
 
 def _laid_entry(home: Path, asked: str, kind: str, folder: Path, whose: Mapping[str, Any] | None,
-                unread: bool) -> dict[str, Any]:  # fmt: skip
+                unread: bool, library_read: bool = True) -> dict[str, Any]:  # fmt: skip
     from packs.law_ca.documents import chosen
 
+    if not library_read:  # what is in the folder is an earlier call's: none of it is this call's start
+        signer, why = _why({"attorney": dict(whose or {})}, True)
+        return {"asked": asked, "slot": kind, "folder": _rel(home, folder), "listed": listed(kind),
+                "signer": signer, "signer_why": why, "starts": []}  # fmt: skip
     choice = chosen.read(folder / "examples") or {"attorney": dict(whose or {})}
     signer, why = _why(choice, unread)
     starts = []
@@ -208,12 +228,14 @@ def _fresh(home: Path, entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def note_laid(home: Path, asked: str, slots: Sequence[tuple[str, Path]], whose: Mapping[str, Any] | None = None,
-              *, unread: bool = False) -> list[str]:  # fmt: skip
+              *, unread: bool = False, library_read: bool = True, say: bool = True) -> list[str]:  # fmt: skip
     """After ``row_tools library`` laid ``slots`` out (each a kind and its folder): their starts recorded, each slot's
-    entry replacing its last, and every file already bound made to agree with the disk. Prints, and returns, one
-    line for each slot: the paper to start from, or that nothing was laid to start from."""
+    entry replacing its last, and every file already bound made to agree with the disk. Prints (unless ``say`` is
+    false: the call ended on something it could not read, which is its last word), and returns, one line for each
+    slot: the paper to start from, or that nothing was laid to start from. A library that could not be read
+    (``library_read`` false) is recorded with no start and ``signer_why`` "unread", and no line."""
     try:
-        news = [_laid_entry(home, asked, kind, folder, whose, unread) for kind, folder in slots]
+        news = [_laid_entry(home, asked, kind, folder, whose, unread, library_read) for kind, folder in slots]
     except Exception:  # noqa: BLE001 - the record is a fact beside the library, never a reason it fails
         return []
 
@@ -227,8 +249,8 @@ def note_laid(home: Path, asked: str, slots: Sequence[tuple[str, Path]], whose: 
         _update(home, change)
     except Exception:  # noqa: BLE001 - the same: the files are laid out whatever the record says
         return []
-    lines = [line for n in news for line in _said(home, n)]
-    for line in lines:
+    lines = [line for n in news for line in _said(home, n)] if library_read else []
+    for line in lines if say else []:
         print(line)
     return lines
 
@@ -253,16 +275,39 @@ class _Look:
     paras: frozenset[str]
 
 
-def look(data: bytes) -> _Look:
+class _Spent(Exception):
+    """The bind's read budget ran out."""
+
+
+class _Budget:
+    def __init__(self, left: int | None = None) -> None:
+        self.left = READ_BUDGET if left is None else left
+
+
+def look(data: bytes | Path, budget: _Budget | None = None) -> _Look:
     """A Word file's look items: each top-level element of each part in ``LOOK_PARTS``, as canonical XML without its
-    revision ids (look_only's reader), and its body paragraphs' words. Raises on a file code cannot open."""
-    f = look_only._File(data)  # pyright: ignore[reportPrivateUsage] - the one Word reader, shared on purpose
+    revision ids and what the library's re-clean changes (look_only's reader, ``reclean=True``), and its body
+    paragraphs' words. Only those parts are read, each held to word_parts' cap before it is read, and each counted
+    against ``budget`` (raises ``_Spent`` past it). Raises on a file code cannot open."""
+    budget = budget or _Budget()
     items: Counter[str] = Counter()
-    for name, root in sorted(f.roots.items()):
-        family = next((p for p in LOOK_PARTS if name.startswith(p)), None)
-        if family is not None:
-            items.update(f"{family}\0{look_only._xml(el)}" for el in root)  # pyright: ignore[reportPrivateUsage]
-    body = f.roots.get(look_only.DOCUMENT)
+    body = None
+    with zipfile.ZipFile(io.BytesIO(data) if isinstance(data, bytes) else data) as z:
+        for info in sorted(z.infolist(), key=lambda i: i.filename):
+            name = info.filename
+            family = next((p for p in LOOK_PARTS if name.startswith(p)), None)
+            if (family is None and name != look_only.DOCUMENT) or not name.endswith(".xml"):
+                continue
+            if info.file_size > budget.left:
+                raise _Spent(name)
+            budget.left -= info.file_size
+            root = parse(part(z, name))
+            if root is None:
+                continue
+            if family is None:
+                body = root
+            else:
+                items.update(f"{family}\0{look_only._xml(el, reclean=True)}" for el in root)  # pyright: ignore[reportPrivateUsage]
     paras = [" ".join("".join(w).split()) for w in look_only._words(body)] if body is not None else []  # pyright: ignore[reportPrivateUsage]
     return _Look(items, frozenset(p for p in paras if p))
 
@@ -273,22 +318,34 @@ def share(a: _Look, b: _Look) -> Fraction:
     return Fraction(sum((a.items & b.items).values()), union) if union else Fraction(0)
 
 
+def _globbed(home: Path, globs: Iterable[str]) -> list[Path]:
+    return sorted(dict.fromkeys(p for g in globs for p in sorted(home.glob(g)) if p.is_file()))
+
+
 def laid_files(home: Path) -> list[Path]:
     """Every Word file code laid in the row home, in one order."""
-    return sorted(dict.fromkeys(p for g in LAID_GLOBS for p in sorted(home.glob(g)) if p.is_file()))
+    return _globbed(home, LAID_GLOBS)
+
+
+_UNREAD = (OSError, ValueError, KeyError, zipfile.BadZipFile, SyntaxError, EOFError)
 
 
 class _Shelf:
-    """The laid files, each read once in a run."""
+    """The laid files, each read once in a bind and only when it is reached, within one read budget."""
 
     def __init__(self, home: Path) -> None:
-        self.home, self.files, self._read = home, laid_files(home), dict[Path, _Look | None]()
+        self.home, self.budget, self.spent = home, _Budget(), False
+        self.tiers = [_globbed(home, LIBRARY_GLOBS), _globbed(home, FALLBACK_GLOBS)]
+        self.files = [p for t in self.tiers for p in t]
+        self._read = dict[Path, _Look | None]()
 
     def look(self, path: Path) -> _Look | None:
         if path not in self._read:
             try:
-                self._read[path] = look(path.read_bytes())
-            except (OSError, ValueError, KeyError, zipfile.BadZipFile, SyntaxError):
+                self._read[path] = look(path, self.budget)
+            except _Spent:
+                self.spent, self._read[path] = True, None
+            except _UNREAD:
                 self._read[path] = None
         return self._read[path]
 
@@ -301,14 +358,18 @@ def match(shelf: _Shelf, draft: Path, laid: Sequence[Mapping[str, Any]]) -> tupl
     """(what the draft began from, ``STARTED``, whether others shared its best share)."""
     if not shelf.files:
         return None, NONE, False
-    try:
-        mine = look(draft.read_bytes())
-    except (OSError, ValueError, KeyError, zipfile.BadZipFile, SyntaxError):
+    mine = shelf.look(draft)
+    if mine is None:
         return None, UNREADABLE, False
-    scored = [(share(mine, got), p) for p in shelf.files if p.resolve() != draft.resolve() if (got := shelf.look(p))]
-    best = max((s for s, _p in scored), default=Fraction(0))
+    scored: list[tuple[Fraction, Path]] = []
+    best = Fraction(0)
+    for tier in shelf.tiers:  # the matter's own files and the older inputs only when the library matched nothing
+        scored += [(share(mine, got), p) for p in tier if p.resolve() != draft.resolve() if (got := shelf.look(p))]
+        best = max((s for s, _p in scored), default=Fraction(0))
+        if best >= MATCH_SHARE:
+            break
     if best < MATCH_SHARE:
-        return None, NOT_MATCHED, False
+        return None, UNREADABLE if shelf.spent else NOT_MATCHED, False
     top = [p for s, p in scored if s == best]
     picks = [p for p in _picks(shelf.home, laid) if p in top]
     if len(top) == 1 or picks:
@@ -334,19 +395,27 @@ def _shelf_of(home: Path, folder: Path | None, began: Path | None) -> dict[str, 
     return {"examples": [_rel(home, p) for p in examples], "base": _rel(home, first) if first else None}
 
 
-def _exhibit(home: Path, path: Path) -> dict[str, Any] | None:
-    from workrunner_adapters.records_rehearsal import pdf_pages
+class _Exhibits:
+    """The row's exhibits, each hashed once in a bind, the first time a file of the result is looked up."""
 
-    marks = {
-        p.parent.name: p
-        for p in sorted(home.glob("exhibits/*/Exhibit *.pdf"))
-        if p.name == f"Exhibit {p.parent.name}.pdf"
-    }
-    sha = _sha(path) if path.is_file() else ""
-    for mark, pdf in marks.items():
-        if sha and _sha(pdf) == sha:
-            return {"exhibit": True, "sha256": sha, "mark": mark, "pages": pdf_pages(pdf) or 0}
-    return None
+    def __init__(self, home: Path) -> None:
+        self.home = home
+        self._by_sha: dict[str, tuple[str, Path]] | None = None
+
+    def of(self, path: Path) -> dict[str, Any] | None:
+        from workrunner_adapters.records_rehearsal import pdf_pages
+
+        if not path.is_file():
+            return None
+        if self._by_sha is None:
+            self._by_sha = {}
+            for pdf in sorted(self.home.glob("exhibits/*/Exhibit *.pdf")):
+                if pdf.name == f"Exhibit {pdf.parent.name}.pdf":
+                    self._by_sha.setdefault(_sha(pdf), (pdf.parent.name, pdf))
+        sha = _sha(path)
+        if (got := self._by_sha.get(sha)) is None:
+            return None
+        return {"exhibit": True, "sha256": sha, "mark": got[0], "pages": pdf_pages(got[1]) or 0}
 
 
 def _src(home: Path, said: Any) -> Path:
@@ -362,11 +431,11 @@ def _revises(f: Mapping[str, Any]) -> bool:
 def entries(home: Path, result: Mapping[str, Any], laid: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """One entry for each file of ``result`` (its ``files``: ``path`` and, as the lead gave them, ``name``,
     ``file_id`` or ``revises``). Reads only."""
-    shelf, out = _Shelf(home), []
+    shelf, exhibits, out = _Shelf(home), _Exhibits(home), []
     for f in [x for x in result.get("files") or [] if isinstance(x, dict)]:
         path = _src(home, f.get("path"))
         name = Path(str(f.get("name") or "")).name or path.name
-        if (made := _exhibit(home, path)) is not None:
+        if (made := exhibits.of(path)) is not None:
             out.append({"name": name, **made})
             continue
         if _revises(f):

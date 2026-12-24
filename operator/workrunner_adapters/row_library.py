@@ -124,8 +124,10 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
         got = laid_out["library"]
         laid = _docx(folder / "examples") + _docx(folder / "base")  # Word files only: a choice record is none
         gone = retire(home, row, folder, unread=unread)  # what it answered is the row's now: the claim's others go
-        document_start.note_laid(home, " ".join(rest), [(kind, folder)], whose, unread=unread)  # every ending
-        if stop := _not_read(folder, laid_out, laid):
+        stop = _not_read(folder, laid_out, laid)
+        document_start.note_laid(home, " ".join(rest), [(kind, folder)], whose, unread=unread,  # every ending
+                                 library_read=not stop.startswith("library_"), say=not stop)  # fmt: skip
+        if stop:
             return stop
         if gone:
             print(f"TAKEN OUT OF inputs/: {gone} other attorneys' examples and forms of {kind}; draft from {folder}")
