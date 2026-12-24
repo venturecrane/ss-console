@@ -10,6 +10,9 @@ from __future__ import annotations
 import io
 import zipfile
 
+#: Every entry's date in the zip: the earliest a zip can carry.
+ZIP_STAMP = (1980, 1, 1, 0, 0, 0)
+
 NS = (
     'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
     'xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"'
@@ -68,12 +71,12 @@ def table(*rows: list[str]) -> str:
 def docx(body: str) -> bytes:
     xml = f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {NS}><w:body>{body}{SECT}</w:body></w:document>'
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", TYPES)
-        z.writestr("_rels/.rels", RELS)
-        z.writestr("word/document.xml", xml)
-        z.writestr("word/styles.xml", STYLES)
-        z.writestr("word/settings.xml", SETTINGS)
+    with zipfile.ZipFile(buffer, "w") as z:
+        for name, data in (("[Content_Types].xml", TYPES), ("_rels/.rels", RELS), ("word/document.xml", xml),
+                           ("word/styles.xml", STYLES), ("word/settings.xml", SETTINGS)):  # fmt: skip
+            # A fixed stamp, not the clock (zipfile's default, at 2 s grain): the same body is the same bytes, so a
+            # check keyed on the file's hash (result_verify's control) reads the same file whenever it is built.
+            z.writestr(zipfile.ZipInfo(name, date_time=ZIP_STAMP), data, compress_type=zipfile.ZIP_DEFLATED)
     return buffer.getvalue()
 
 
