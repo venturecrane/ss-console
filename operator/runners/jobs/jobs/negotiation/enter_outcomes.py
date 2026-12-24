@@ -25,9 +25,10 @@ reply quoting it), a re-saved document, or a re-read that moved the message inde
 notice that names an offer now carries the offer's key (``state.offer_key``: whose, its class, its amount,
 its own date), and is not sent when the matter's record (``announced.json``) or its Negotiation Details
 already hold that offer (``state.same_offer``), or when this run already plans it. A matter's first run
-under the record SEEDS it: the offers on its tabs, and every offer in a document the cursor already held
-before this run (a document re-read now, not a new one), are recorded without an email; a document still
-waiting for a retry keeps its own notice keys. The apply writes the record (``enter_apply``).
+under the record SEEDS it with no email: the offers on its tabs, and the offers named by the notice keys
+``retrying.json`` kept for its documents waiting for a retry (their figure, any date). An offer in any
+document, old or new, that matches a seeded key is silent; one that matches none, such as a new offer added
+to an old thread, is announced. The apply writes the record (``enter_apply``).
 """
 
 from __future__ import annotations
@@ -87,6 +88,20 @@ def _offer(ev: dict[str, Any]) -> dict[str, Any]:
     return state_mod.offer_key("theirs", ev.get("kind"), ev.get("amount"), ev.get("date"))
 
 
+def _told_before(kept: dict[str, Any]) -> list[dict[str, Any]]:
+    """The offers the per-document notice keys of ``retrying.json`` name (``_key``: file, message, kind,
+    cents), with no date: what the firm was told from documents still waiting for a retry, for the seed."""
+    out = []
+    for keys in (kept.get("files") or {}).values():
+        for k in keys or []:
+            parts = str(k).rsplit(":", 3)
+            if len(parts) != 4 or not parts[3].isdigit():
+                continue
+            kind = "acceptance" if parts[2] == decide.ACCEPTANCE else parts[2]
+            out.append(state_mod.offer_key("theirs", kind, int(parts[3]) / 100, None))
+    return out
+
+
 def _key(o: Outcome) -> str:
     return f"{o.file_id}:{o.message}:{o.kind or 'figure'}:{o.cents}"
 
@@ -130,13 +145,6 @@ class _Matter:
         """The matter's first run under the record: nothing says yet what the firm was told before it."""
         return not self.rec.get("seeded")
 
-    def old(self, fid: str) -> bool:
-        """A document the cursor already held before this run, not one waiting for a retry: read again now (a
-        moved stamp, a retry the old keys do not cover), never new."""
-        prior = self.m.prior or {}
-        retrying = ((self.ctx.notified.get(self.m.id) or {}).get("files") or {}).keys()
-        return fid in prior and fid not in retrying
-
     def known(self, offer: dict[str, Any]) -> bool:
         """The firm was told of this offer, or it is on the matter's Negotiation Details, or this run already
         plans it."""
@@ -148,14 +156,14 @@ class _Matter:
 
     def notify(self, fid: str, key: str, spec: dict[str, Any], offer: dict[str, Any] | None = None) -> None:
         """One notice to the firm per offer, ever: never for an offer the matter's record or tabs hold or this
-        run already plans (``offer``), nor for a key this document already sent. A quiet seed's offer, or one
-        in an old document on the matter's first run under the record, is recorded with no email."""
+        run already plans (``offer``), nor for a key this document already sent. A quiet seed's offer is recorded
+        with no email."""
         if key in self.before(fid) or key in self.sent.get(fid, []):
             return
         if offer is not None:
             if self.known(offer):
                 return
-            if fid in self.m.quiet or (self.seeding and self.old(fid)):
+            if fid in self.m.quiet:
                 self.seed.append(offer)
                 return
         elif fid in self.m.quiet:
@@ -322,7 +330,7 @@ def matter_plan(
     """One matter's writes, notices, state and cursor (JSON)."""
     pm = _Matter(ctx, m, len(tabs) > 1, on_tab=state_mod.tab_offers(tabs), rec=ctx.record(m.id))
     if pm.seeding:
-        pm.seed += pm.on_tab
+        pm.seed += pm.on_tab + _told_before(ctx.notified.get(m.id) or {})
     pm.counts["matters_seeded"] += int(m.seed)
     by_fid = {d["file_id"]: d for d in rm["docs"]}
     outcomes, where = _decided(ctx, tabs, by_fid, docs, other)

@@ -16,9 +16,9 @@ finished by the same confirm, which runs this again over the SAME saved plan (ne
   record of the matter (``announced.json``) holds it, and this job's offers are recorded with the matter's
   state, BEFORE the notices go: a confirm cut short after that write sends the same notices again from the
   same plan (the broker answers with the same ids), and no later job can send them a second time. A row the
-  tab did not take (it could not be updated, or did not read back) emails nothing: its file stays new and
-  the next run enters it, up to ``scan.MAX_ATTEMPTS`` runs, then it is held for SMD (``held.json``, which
-  pages SMD) and the firm is still sent nothing about it, by this route.
+  tab did not take (it could not be updated, or did not read back) is still told to the firm, once, in the
+  lane's "not entered" words, and recorded: its file stays new and the next run enters it with no second
+  email, up to ``scan.MAX_ATTEMPTS`` runs, then it is held for SMD (``held.json``, which pages SMD).
 """
 
 from __future__ import annotations
@@ -208,8 +208,8 @@ def _settled(mp: dict[str, Any], done: dict[str, Any], before: dict[str, Any], j
     send, offers = [], list((mp.get("announce") or {}).get("seed") or [])
     for n in mp["notices"]:
         got = _outcome(n, done)
-        if got is not None and (got["status"] == "already_present" or got.get("retry")):
-            continue  # on the tab already; or entered again next run, and told then
+        if got is not None and got["status"] == "already_present":
+            continue  # on the tab already
         offer = n.get("offer")
         if offer and any(state_mod.same_offer(offer, k) for k in others):
             continue
