@@ -50,6 +50,8 @@ class FakeLive:
             return {"ok": True, "sha256": "b" * 64, "folder_id": "f1", "name": "x.docx"}
         if op == "pull_files":
             return {"ok": True, "sha256": {k: "b" * 64 for k in args["files"]}}
+        if op == "matter_folders":
+            return {"ok": True, "folders": [{"id": "f1", "name": "F", "path": "/F"}], "files": []}
         return {"ok": True}
 
 

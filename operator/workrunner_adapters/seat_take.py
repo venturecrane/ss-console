@@ -220,7 +220,9 @@ class TakeOps:
         folders = {str(f.get("id")): str(f.get("path") or "").strip("/") for f in seat.folder_tree(matter_id)}
         keep = ("id", "name", "ext", "size", "folderId")
         # ``updated``: the file's last change as the jobs runner's rows name it (jobs/seat.py ``normalize_file``:
-        # ``modified``, else ``created``), never read under a key those rows do not have; ``created`` as it is.
+        # ``modified``, else ``created``), never read under a key those rows do not have; ``created`` as it is;
+        # ``modified`` alone, None when the system gave no change time (matter_copies keeps no read without one).
         return {"ok": True, "files": [{**{k: r.get(k) for k in keep}, "updated": r.get("modified") or r.get("created"),
+                                       "modified": r.get("modified"),
                                        "created": r.get("created"), "folder": folders.get(str(r.get("folderId")), "")}
                                       for r in rows]}  # fmt: skip

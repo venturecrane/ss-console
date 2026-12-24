@@ -111,7 +111,7 @@ unreached() {  # unreached <code>: the seat could not be reached (a restart), a 
   case "$1" in
     *seat_unreachable* | *seat_error* | *seat_draining* | *connection_* | *broken_pipe_error* | *timeout_expired* \
       | *timeout_error* | *finish_held_by_person* | *finish_stage_running* | *stage_busy* | *finish_seat_older* \
-      | *finish_upload_pending* | *verify_unavailable* | *matter_unread*) return 0 ;;
+      | *finish_upload_pending* | *finish_folders_pending* | *verify_unavailable* | *matter_unread*) return 0 ;;
   esac
   return 1
 }
@@ -365,6 +365,8 @@ act() {  # act <lead dir> <pending>: do it; prints done:<line>, wait:<the seat's
         else case "$2" in file\ *) filed "$r" && got="done:filed" || got="done:closed:$got" ;; *) got="done:closed:$got" ;; esac; fi
       elif [ "${2%% *}" = file ] && [ "$got" = check_failed ] && stuck=$(unfixable "$r") && [ -n "$stuck" ]; then
         got=$(to_smd "$d" "$r" "$stuck")  # a chronology no recipe run can bring, a reply asking past its bound
+      elif [ "${2%% *}" = file ] && [ "$got" = file_folders_unread ]; then  # matter_folders.py: the matter's folders
+        got=$(to_smd "$d" "$r" "$got")  # unread past the bound; never filed by name, its documents staged for SMD
       elif [ "${2%% *}" = quiet ]; then  # the seat's refusal of ALREADY ANSWERED, with its words (lead_says.py)
         got="resume:the seat did not close $r as ALREADY ANSWERED ($got): $(py workrunner_adapters.lead_says "$got" --verb quiet)"
       elif [ "${2%% *}" = nothing ]; then

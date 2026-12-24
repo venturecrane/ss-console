@@ -52,6 +52,8 @@ class BrokerSeat:
             got = self.broker.handle({"action": op, **args}, **ROOT)
             # A seat released with the lead's own reply (#4722 adds this to every row read).
             return {"supports": ["message"], **got} if op == "handover_row" else got
+        if op == "matter_folders":  # each folder named is made (matter_folders.py)
+            return {"ok": True, "folders": [], "files": []}
         return {"ok": True, "reply": "sent", "folder_id": "fo-1", "file_id": "fi-1", "bytes": 5, "sha256": SHA}
 
 

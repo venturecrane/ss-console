@@ -11,7 +11,7 @@ row_tools ``check``).
    of the same byte count whose sha256, read by id now (seat ``read_sha``), equals the bytes the lead staged or the
    bytes code would file (the filing scrub can rewrite a PDF). The name is never read: a renamed copy is refused,
    and a different file under the same name never is, whatever its size. Each listed file is read at most once a
-   check, and a sha256 read is kept by file id, size and change time (``SHAS``), so it is not downloaded again. A
+   check, and a sha256 read is kept by file id, size and change time (``SHAS``; with no real change time, never kept), so it is not downloaded again. A
    listing, or a same-size file's bytes, that cannot be read holds the result (``UNREAD``) for at most
    verify_wait ``WAIT_S`` from the first such check (``WAITS``); past that the staged file is filed as new with a
    note that its identity was not proven (``IDENTITY_UNPROVEN``): a possible second copy, never an undelivered
@@ -100,6 +100,13 @@ class Against:
     cut: dict[str, Any] | None = None
     #: (a staged file's sha256, whether its match is unread now) -> whether it has been unread past the bound.
     waited: Callable[[str, bool], bool] = lambda _sha, _unread: False
+    #: The matter's folders and its files' folders (matter_folders ``read``), read once when a new file names one;
+    #: None when unread: no ambiguity is found at check time then, and the filing itself waits for them (``target``).
+    list_folders: Callable[[], dict[str, Any] | None] = lambda: None
+
+    @cached_property
+    def folders(self) -> dict[str, Any] | None:
+        return self.list_folders()
 
     @cached_property
     def listing(self) -> list[dict[str, Any]] | None:
@@ -134,7 +141,13 @@ def against(seat: SeatCall, row: dict[str, Any], home: Path, cut: dict[str, Any]
         if not got.get("ok"):
             return None
         files = files if isinstance(files, list) else []
-        version.update({str(f.get("id")): f"{f.get('size')}|{f.get('updated')}" for f in files if isinstance(f, dict)})
+        version.update(
+            {
+                str(f.get("id")): f"{f.get('size')}|{f['modified']}"
+                for f in files
+                if isinstance(f, dict) and f.get("modified")
+            }
+        )  # no change time: none kept
         return files
 
     def sha_of(fid: str) -> str | None:
@@ -162,7 +175,12 @@ def against(seat: SeatCall, row: dict[str, Any], home: Path, cut: dict[str, Any]
         _save(home / WAITS, waits)
         return time.time() - float(first) > WAIT_S
 
-    return Against(list_files, sha_of, dict((cut or {}).get("carried") or {}), cut, waited)
+    def folders() -> dict[str, Any] | None:
+        from workrunner_adapters import matter_folders
+
+        return matter_folders.read(seat, matter) if matter else None
+
+    return Against(list_files, sha_of, dict((cut or {}).get("carried") or {}), cut, waited, folders)
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -228,13 +246,22 @@ def unchanged(shas: list[str], on: Against) -> list[dict[str, Any]]:
 
 
 def sort_out(
-    pairs: list[tuple[str, bytes, bytes, bool]], on: Against
+    pairs: list[tuple[str, bytes, bytes, str | None]], on: Against
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[bool], list[dict[str, Any]]]:
-    """``pairs``: each checked file's (name, bytes staged, bytes held, whether it is new). (the findings, the notes
-    (``IDENTITY_UNPROVEN``), for each file whether it is held to be filed, the receipts of the files carried as filed
-    already)."""
-    shas = [sha256(held).hexdigest() for _n, _r, held, _new in pairs]
-    found = copies([(n, raw, held) for n, raw, held, new in pairs if new], on) + unchanged(shas, on)
+    """``pairs``: each checked file's (name, bytes staged, bytes held, its folder name, or None for a new version).
+    (the findings, the notes (``IDENTITY_UNPROVEN``), for each file whether it is held to be filed, the receipts of
+    the files carried as filed already)."""
+    from workrunner_adapters import matter_folders
+
+    shas = [sha256(held).hexdigest() for _n, _r, held, _f in pairs]
+    new = [
+        (n, raw, held, fo)
+        for n, raw, held, fo in pairs
+        if fo is not None and sha256(held).hexdigest() not in on.carried
+    ]
+    found = copies([(n, raw, held) for n, raw, held, _fo in new], on) + unchanged(shas, on)
+    if new and on is not NOTHING and (held_in := on.folders) is not None:  # unread: the filing waits for it
+        found += matter_folders.ambiguous([(n, fo) for n, _r, _h, fo in new], held_in["folders"], held_in["files"])
     notes = [f for f in found if f.pop("note", False)]
     kept = [s not in on.carried for s in shas]
     return [f for f in found if f not in notes], notes, kept, [on.carried[s] for s in shas if s in on.carried]
@@ -243,7 +270,7 @@ def sort_out(
 def keep(raw: list[Any], files: list[Any], on: Against) -> tuple[list[Any], list[dict], list[dict], list[dict]]:
     """result_check ``run``: of the checked ``files`` (each beside its staged ``raw``), those held to be filed, then
     :func:`sort_out`'s findings, notes and receipts carried."""
-    pairs = [(h.name, r.data, h.data, not h.file_id) for r, h in zip(raw, files, strict=True)]
+    pairs = [(h.name, r.data, h.data, None if h.file_id else h.folder) for r, h in zip(raw, files, strict=True)]
     found, notes, kept, carried = sort_out(pairs, on)
     return [f for f, k in zip(files, kept, strict=True) if k], found, notes, carried
 
@@ -254,7 +281,9 @@ def main(argv: list[str] | None = None) -> int:
     import sys
 
     given = sys.argv[1:] if argv is None else argv
-    print(BY_VERB.get(("finish", given[0]), "") if given else "")
+    from workrunner_adapters.lead_says import BY_VERB as WORDS  # every finish ending's words, one home
+
+    print(WORDS.get(("finish", given[0]), "") if given else "")
     return 0
 
 
