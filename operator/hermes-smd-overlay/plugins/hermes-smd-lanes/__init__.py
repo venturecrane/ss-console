@@ -30,7 +30,16 @@ from shared import capabilities, seat_doc
 from shared.jobs_client import JobsBrokerClient
 from shared.tool_registration import register_wrapped_tool
 
-from . import allowance, demand, drafting, library_setup, litigation, negotiation, records
+from . import (
+    allowance,
+    demand,
+    document_fence,
+    drafting,
+    library_setup,
+    litigation,
+    negotiation,
+    records,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -412,7 +421,9 @@ def tools_for(doc: dict[str, Any] | None) -> dict[str, Any]:
 def register(ctx: Any) -> None:
     """Register the tools of each job lane this seat authors (ADR 0100): a lane is
     authored when a persona enables its skill. A seat that authors no lane, or
-    whose config will not read, registers none. All require the broker socket."""
+    whose config will not read, registers none. All require the broker socket. The document fence
+    (``document_fence``) is registered on every seat: it acts only on one that hands requests over."""
+    ctx.register_hook("pre_tool_call", document_fence.on_pre_tool_call)
     doc = seat_doc.live_doc()
     if doc is None:
         logger.info("hermes-smd-lanes: customer.yaml unreadable; no lane tools")
