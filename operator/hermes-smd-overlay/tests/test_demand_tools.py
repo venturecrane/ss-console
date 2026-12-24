@@ -294,3 +294,25 @@ def test_an_unbound_email_chronology_submits_nothing_and_never_the_model_values(
     out = json.loads(plugin._medchron_job_submit(dict(_CHRONOLOGY)))
     assert out["accepted"] is False and "nothing was queued" in out["reason"]
     assert client.envelopes == []
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_submit_says_the_workspace_takes_it_only_on_a_switched_seat(
+    demand, monkeypatch, tmp_path, on
+) -> None:
+    """The routing page skips the demand page's read only where this sentence is on the tool; a seat that does not
+    hand requests over is offered the tool exactly as before."""
+    mod, _client = demand
+    body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
+        "handover_reasons:\n  - request\n" if on else ""
+    )
+    (tmp_path / "lane-proofs.yaml").write_text(body, encoding="utf-8")
+    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(tmp_path))
+    offered = mod.for_seat(mod.TOOLS)
+    if not on:
+        assert offered is mod.TOOLS
+        return
+    description, schema, handler = offered["demand_job_submit"]
+    base = mod.TOOLS["demand_job_submit"]
+    assert description == base[0] + mod.HANDED_NOTE and (schema, handler) == base[1:]
+    assert mod.for_seat({}) == {}  # a seat without the demand lane gets nothing added

@@ -122,6 +122,17 @@ def _lead(row_home: Path) -> Path:
     return row_home.parent.parent / "state" / "monitor" / f"lead-{key}"
 
 
+def lead_run(row_home: Path) -> str:
+    """The lead that runs the row's tools now, as bin/ops-monitor started it: its Claude session id (``sid`` in the
+    lead's folder) and its newest run (``runs/<n>.given``, one per start or resume), as ``<sid>:<n>``. A fresh lead
+    after a crash or failover has another session; a resume, another run. "" when no lead's folder names one (an SMD
+    session's hand run, a test)."""
+    lead = _lead(row_home)
+    sid = _read(lead / "sid")
+    runs = [int(g.stem) for g in (lead / "runs").glob("*.given") if g.stem.isdigit()]
+    return f"{sid}:{max(runs)}" if sid and runs and " " not in sid else ""
+
+
 def conversation_left(row_home: Path) -> float:
     """What the row's conversation has left of its runaway stop, as bin/ops-monitor counts it: the stop and the open
         rows its lead last ran with (``cap`` and ``homes`` in the lead's folder) less lead_spend ``conversation``; and

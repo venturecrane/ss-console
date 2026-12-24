@@ -254,17 +254,10 @@ describe('matter-inbox-router: the document drafting class', () => {
     )
   })
 
-  it('names all five classes the broker accepts, and its DELIVER mode keeps failures from the client', () => {
+  it('keeps failures from the client in its DELIVER mode', () => {
+    // The classes and their asks live on the submit tool, built over the lane's own list
+    // (hermes-smd-overlay/tests/test_drafting_tools.py), not on this page.
     const skill = flat(read(SKILL))
-    for (const klass of [
-      'mediation_brief',
-      'discovery_set',
-      'discovery_response',
-      'memo',
-      'depo_outline',
-    ]) {
-      expect(skill, klass).toContain(`\`${klass}\``)
-    }
     expect(skill).toContain('**This skill never drafts in the turn.**')
     expect(skill).toContain("Run the document-drafter skill's DELIVER mode for drafting job <id>.")
     // 2026-11-06 (Captain): a stopped drafting job pages SMD and the firm is told

@@ -462,7 +462,7 @@ SOURCES = [
 RESOLVED: dict[tuple[str, str], dict[str, str]] = {
     ("row_tools", "gate"): {"still_ours.read(seat, rid)": "still_ours read, scanned (or the row itself)"},
     ("still_ours", "read"): {"got['row']": "the row, not an end"},
-    ("row_tools", "new_mail"): {"sum((1 for m in msgs if not _queued(m, ours)))": "a count"},
+    ("row_tools", "new_mail"): {"sum((1 for m in msgs if not thread_lines.queued(m, ours)))": "a count"},
     ("row_tools", "thread"): {"str(len(msgs))": "a count"},
     ("row_tools", "listing"): {"str(len(got.get('files') or []))": "a count"},
     ("row_tools", "save"): {"_save_filed(home, Path(fid), page, reading)": "'saved 1' or a code above (row_tools.py)"},
@@ -476,9 +476,10 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
         "str(got.get('error') or 'cases_unread')": "closed: transport seat_op",
     },
     ("row_tools", "prepare"): {
-        "reading_failed(home / PREPARE_OUT, rid) or side_run.start(home, 'prepare', begun, home / PREPARE_OUT)": (
+        "reading_failed(home / PREPARE_OUT, rid) or tool_says.said_while(side_run.start(home, 'prepare', begun, home / PREPARE_OUT), tool_says.PREPARE_RUNS, home)": (
             "reading_failed, then side_run start, both scanned"
         ),
+        "tool_says.said_while('running', tool_says.PREPARE_RUNS, home)": "'running', as it is",
     },
     ("row_tools", "reading_failed"): {
         "end if end.startswith('failed:') else f'failed:{code}' if code and (not unreachable(code)) else ''": (
@@ -517,7 +518,8 @@ RESOLVED: dict[tuple[str, str], dict[str, str]] = {
     ("side_run", "start"): {"why": "_claim, scanned"},
     ("row_recipe", "start"): {
         "got": "side_run start, scanned",
-        "status(home)": "the status line (silent)",
+        "tool_says.said_while(got, tool_says.RECIPE_RUNS, home)": "side_run start, scanned, as it is",
+        "tool_says.said_while(status(home), tool_says.RECIPE_RUNS, home)": "the status line (silent), as it is",
         "why": "refused: REHEARSAL",
         "done[-1]": "a run's 'done <file>'",
     },
